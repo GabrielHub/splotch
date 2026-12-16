@@ -68,7 +68,7 @@ function rand(game: Game) {
 function polar(angle: number, r: number): Point {
   return { x: r * Math.sin(angle), z: r * Math.cos(angle) }
 }
-function actor(player: Player, p: Point, kind: Kind = 'player', hp = HP[player.role]): Actor {
+export function actor(player: Player, p: Point, kind: Kind = 'player', hp = HP[player.role]): Actor {
   const d = Math.hypot(p.x, p.z)
   return {
     ...player,
@@ -536,7 +536,11 @@ function crowdedShot(game: Game, a: Actor, range: number) {
 
 function monster(game: Game, a: Actor, dt: number) {
   if (a.kind === 'player') return
-  if (game.mode === 'training' || a.stun > 0 || (a.kind === 'pouncer' && a.root > 0)) {
+  if (
+    (game.mode === 'training' && game.tutorial?.stage !== 'duel') ||
+    a.stun > 0 ||
+    (a.kind === 'pouncer' && a.root > 0)
+  ) {
     // Catch a pouncer with Bramble, or stun it in the air to break the slam.
     if (a.kind === 'pouncer' && a.windup > 0) {
       a.charge = a.windup = 0

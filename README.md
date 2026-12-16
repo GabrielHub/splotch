@@ -19,7 +19,13 @@ Open [localhost on port 5173](http://localhost:5173). For a local production bui
 
 ## First match
 
-Choose your class below the fighter. Drag the model to inspect it. **How to play → Start tutorial** opens a practice pit with respawning targets. Try Water + Fire for Steam. Use Fire + Fire + Spark to summon a Meteor. Hold a trigger to charge, then release. **How to play → Mix book** lists 63 working recipes and six unstable mixes grouped by slot count. Use the arrows to page through a tier. Pause during training to restart or leave.
+Choose your class below the fighter. Drag the model to inspect it. **Play → Tutorial** or **How to play → Start tutorial** starts _First Whiteout_. Follow Pulse, Rook and Jinx through eight short steps at the Waterworks. Move and dash, land Water and Steam, try two combat routines, clear a Backfire and beat a Pouncer. The Pouncer can hurt you but leaves your last HP intact. The recap shows the hits you landed in each drill, including Meteor’s delayed strike separately from any initial volley or spin.
+
+- **For speed**, circle the target and tap light Storm (Water + Spark). The instant beam or close Warrior sweep can stun. Keep your dash for the enemy’s landing circle.
+- **For power**, load Meteor (Fire + Fire + Spark) before the leap. Dash sideways, then charge heavy while the Pouncer recovers. Aim at the center of the landing area or stay close as a Warrior. In regular matches, ranged splash can hurt you too.
+- **Two pairs? Clear!** After a double, stop at three inputs or choose a third color. The recap shows all six Backfires. Even alternating the colors makes two pairs.
+
+Pause to restart or switch to **Free practice** with three respawning targets and all elements available. **How to play → Mix book** lists 63 working recipes and six unstable mixes grouped by slot count. Use the arrows to page through a tier.
 
 | Action                           | Xbox        | Keyboard and mouse    |
 | -------------------------------- | ----------- | --------------------- |
@@ -58,7 +64,7 @@ Spells can also combine in flight, on a fighter, or on fresh ground. Soak an ene
 | Glacier       | X X Y   | 1 1 3   | Freeze foes in a line                    |
 | Supernova     | X B Y A | 1 2 3 4 | Pull fighters together before detonation |
 
-Three or four inputs in a working mix add a delayed effect. The marks on the ground show where it will hit. A Mage can place a heavy summon directly. A Ranger adds a smaller summon to a volley. A Warrior empowers a close swing, with a forward strike on light and a centered blast on heavy. With a mouse, point at the ground to position a summon or mortar. With a controller, aim toward your target or release the right stick for assistance.
+Two inputs give standard damaging attacks a 21% base boost over a single input with the same delivery and charge. A beam, a dart and a sweep have different starting values. Three or four inputs in a working mix add a delayed effect. The initial strike, if any, uses 72% of base power. A fourth input increases the summon’s base power by 22% over three and adds 0.21 seconds of recovery. Patterns split damage differently and grazing the edge of a blast deals less. The marks on the ground show where it will hit. A Mage can place a heavy summon directly. A Ranger adds a smaller summon to a volley. A Warrior empowers a close swing, with a forward strike on light and a centered blast on heavy. With a mouse, point at the ground to position a summon or mortar. With a controller, aim toward your target or release the right stick for assistance.
 
 | Class   | Light             | Heavy                                               |
 | ------- | ----------------- | --------------------------------------------------- |

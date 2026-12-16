@@ -6,12 +6,14 @@ import {
   RECIPES,
   ELEMENTS,
   recipe,
-  type Actor,
   type Game,
   type GameEvent,
 } from './model'
 import { ball, keyOf } from './menu'
 import { icon } from './icons'
+import { available } from './tutorial'
+import { lessonMarkup } from './lessonHud'
+import './tutorial.css'
 import { touchActive, touchMarkup, touchPalette } from './touch'
 import type { World } from './world'
 
@@ -42,28 +44,22 @@ function slots(id: string, queue: Hue[], pad: boolean, arrows = false) {
 }
 export class Hud {
   private marks = new Map<string, HTMLElement>()
-  private actions = new Set<string>()
-  private moving = false
   private pad?: boolean
   private touch = false
   private goal = ''
   private lastMix = ''
-  private started = -1
   private hit = 0
   begin() {
     this.marks.clear()
-    this.actions.clear()
-    this.moving = false
     this.pad = undefined
     this.goal = this.lastMix = ''
-    this.started = -1
     this.hit = 0
     view.innerHTML = `<div class="damage"></div><div id="labels"></div>
     <div id="status"><div id="phase"></div><div id="count"></div></div><div id="boss" hidden><b id="bossName"></b><i id="bossHp"></i></div>
     <div id="vitals"><strong id="hp"></strong><div class="life"><i id="hpbar"></i></div><div class="dash"><i id="dashbar"></i></div></div>
     <div id="party"></div>
     <div id="load"><div id="palette"></div><div id="formula"><div class="slots" id="slots"></div><div class="delivery"><div id="mix"></div><small id="delivery"></small></div></div><div id="charge"><i id="power"></i></div></div>
-    <div id="help"></div><div id="training"></div>
+    <div id="help"></div><div id="training" role="status"></div>
     <button id="stop" aria-label="Pause">${icon('pause')}</button>${touchMarkup}`
   }
   events(events: GameEvent[], self: string) {
@@ -77,14 +73,6 @@ export class Hud {
           })
         }
       }
-      if (e.owner !== self) continue
-      if (e.kind === 'cast') {
-        if (e.spell === 'bby') this.actions.add('meteor')
-        if (e.spell === 'xb') this.actions.add('steam')
-        if (e.heavy && (e.charge ?? 0) >= 0.72) this.actions.add('charge')
-        if (!e.heavy) this.actions.add('light')
-      }
-      this.actions.add(e.kind)
     }
   }
   private party(couch: Couch, g: Game) {
@@ -115,58 +103,6 @@ export class Hud {
       slots('queue' + i, a.queue, device.startsWith('pad'), device === 'arrows')
     })
   }
-  private tutorial(a: Actor, pad: boolean, g: Game) {
-    if (Math.hypot(a.vx, a.vz) > 1) this.moving = true
-    const light = this.touch ? 'Light' : pad ? 'LT' : 'left click'
-    const heavy = this.touch ? 'Heavy' : pad ? 'RT' : 'right click'
-    const goals = [
-      [this.moving, this.touch ? 'Drag the left stick' : pad ? 'Move with the left stick' : 'Move with WASD'],
-      [
-        this.actions.has('steam'),
-        recipe(a.queue) === 'xb'
-          ? (a.attack ? 'Release ' + (a.attack === 'heavy' ? heavy : light) : 'Tap ' + light) +
-            ' to cast Steam'
-          : a.queue.length >= 2 || (a.queue.length === 1 && !a.queue.every((k) => k === 'x' || k === 'b'))
-            ? 'Clear with ' + (pad ? 'LB' : this.touch ? 'Clear' : 'Shift')
-            : this.touch
-              ? 'Tap Water + Fire'
-              : 'Mix Water (' + keyOf('x', pad) + ') + Fire (' + keyOf('b', pad) + ')',
-      ],
-      [
-        this.actions.has('light'),
-        this.touch ? 'Tap Light for a quick shot' : 'Tap ' + light + ' for a light attack',
-      ],
-      [
-        this.actions.has('charge'),
-        a.charge >= 0.72 && a.attack === 'heavy'
-          ? 'Release to fire'
-          : this.touch
-            ? 'Hold Heavy and drag to aim'
-            : 'Hold ' + heavy + ' to charge a heavy attack',
-      ],
-      [this.actions.has('dash'), this.touch ? 'Tap Dash' : 'Dash with ' + (pad ? 'RB' : 'Space')],
-      [
-        this.actions.has('meteor'),
-        recipe(a.queue) === 'bby'
-          ? a.attack
-            ? 'Release to call a Meteor'
-            : 'Hold ' + heavy + ' for a Meteor'
-          : (a.queue.length > 0 && !['b', 'bb', 'y', 'by', 'yb'].includes(a.queue.join(''))
-              ? 'Clear with ' + (pad ? 'LB' : this.touch ? 'Clear' : 'Shift') + ' · '
-              : '') +
-            'Meteor · ' +
-            (this.touch ? 'Fire + Fire + Spark' : pad ? 'B + B + Y' : '2 + 2 + 3'),
-      ],
-      [this.actions.has('break'), 'Shatter part of the arena'],
-    ] as const
-    const i = goals.findIndex(([done]) => !done)
-    if (i < 0 && this.started === -1) this.started = g.time
-    const text = i >= 0 ? goals[i][1] : g.time - this.started < 3 ? 'Training complete' : 'Free play'
-    if (this.goal !== text) {
-      this.goal = text
-      get('training').innerHTML = (i >= 0 ? '<b>' + (i + 1) + ' / ' + goals.length + '</b>' : '') + text
-    }
-  }
   update(g: Game, id: string, pad: boolean, world: World, dt: number, couch?: Couch) {
     const me = g.actors.find((a) => a.id === id)
     if (!me) return
@@ -191,7 +127,16 @@ export class Hud {
         : '<b>LMB</b> Light &nbsp; <b>RMB</b> Heavy <br><b>Space</b> Dash &nbsp; <b>Shift</b> Clear'
       this.lastMix = '-'
     }
-    if (g.mode === 'training') this.tutorial(me, pad, g)
+    if (g.tutorial) {
+      const markup = lessonMarkup(g, pad, touch)
+      if (this.goal !== markup) {
+        this.goal = markup
+        get('training').innerHTML = markup
+      }
+      const unlocked = available(g.tutorial.stage)
+      for (const [i, button] of Array.from(get('palette').children).entries())
+        button.classList.toggle('locked', i >= unlocked)
+    }
     const team = g.actors.filter((a) => a.kind === 'player')
     const alive = g.actors.filter((a) => a.hp > 0 && a.kind !== 'player')
     const timer = Math.max(0, Math.ceil(g.timer))
@@ -242,7 +187,9 @@ export class Hud {
     write(
       'delivery',
       spell.dud
-        ? (pad ? 'LB' : touch ? 'Tap' : 'Shift') + ' · Clear'
+        ? touch
+          ? 'Tap Clear'
+          : (pad ? 'LB' : 'Shift') + ' · Clear'
         : me.attack
           ? form(selected, me.role, me.attack)
           : light === heavy
@@ -275,7 +222,13 @@ export class Hud {
       const nx = Math.max(17, Math.min(innerWidth - 17, anchor.x)),
         ny = Math.max(18, Math.min(innerHeight - 24, anchor.y))
       node.style.transform = 'translate(-50%,-100%) translate(' + nx + 'px,' + ny + 'px)'
-      node.firstElementChild!.textContent = off ? '' : mine ? '' : actor.kind === 'player' ? actor.name : ''
+      node.firstElementChild!.textContent = off
+        ? ''
+        : mine
+          ? ''
+          : actor.kind === 'player' || g.tutorial
+            ? actor.name
+            : ''
       ;(node.lastElementChild as HTMLElement).style.transform = off
         ? 'rotate(' + Math.atan2(anchor.y - ny, anchor.x - nx) + 'rad)'
         : 'scaleX(' + actor.hp / actor.maxHp + ')'

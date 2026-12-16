@@ -109,9 +109,15 @@ export function hurt(
   dx: number,
   dz: number,
   silent = false,
+  strike?: Strike,
 ) {
   if (target.hp <= 0 || target.invuln > 0 || power <= 0) return
-  if (game.mode === 'training' && target.kind === 'player') return
+  if (game.mode === 'training' && target.kind === 'player') {
+    // The last lesson lets a real Pouncer connect, but never ends a run.
+    if (game.tutorial?.stage !== 'duel' || owner === target.id) return
+    power = Math.min(power, target.hp - 1)
+    if (power <= 0) return
+  }
   const source = game.actors.find((a) => a.id === owner)
   const friendly = !opposed(game, owner, target)
   if (friendly) {
@@ -136,6 +142,13 @@ export function hurt(
       y: target.y + target.scale,
       value,
       friendly,
+      ...(game.tutorial &&
+        strike && {
+          castSpell: strike.castSpell ?? spell,
+          hazard: strike.hazard,
+          heavy: strike.heavy,
+          charge: strike.charge,
+        }),
     })
   if (target.hp > 0) return
   target.deaths++
@@ -195,6 +208,7 @@ type Strike = {
   dz: number
   hazard?: HazardKind
   reaction?: Reaction
+  castSpell?: Spell
   surface?: Field
 }
 function playerStrike(a: Actor, attack = a.attack): Strike {
@@ -309,7 +323,7 @@ function strikeActor(game: Game, target: Actor, strike: Strike, dx: number, dz: 
     target.vy = Math.max(target.vy, ((eruption ? 6.2 : 2.5) + 4 * charge) * resist)
     target.stun = Math.max(target.stun, (0.13 + 0.16 * charge) * resist)
   }
-  hurt(game, owner, target, damage, spell, dx, dz)
+  hurt(game, owner, target, damage, spell, dx, dz, false, strike)
   return electric
 }
 
@@ -353,7 +367,7 @@ function resolve(
           r = Math.max(r, field.r)
         }
       }
-      strike = { ...strike, spell: reaction, reaction, power: strike.power * 1.18 }
+      strike = { ...strike, castSpell: strike.spell, spell: reaction, reaction, power: strike.power * 1.18 }
       if (!strike.hazard) r = Math.max(r, reaction === 'xb' ? 1.8 : 2.2)
     }
   }
@@ -537,7 +551,9 @@ function playerShot(game: Game, a: Actor, strike: Strike, range: number, angle =
 }
 
 // Base damage and the extra damage earned by fully charging.
-const SUMMON_DAMAGE = {
+export const PAIR_BOOST = 1.21
+export const FOUR_BOOST = 1.22
+export const SUMMON_DAMAGE = {
   warrior: { light: [25, 19], heavy: [38, 34] },
   ranger: { light: [23, 15], heavy: [34, 24] },
   mage: { light: [30, 24], heavy: [58, 52] },
@@ -560,7 +576,7 @@ function summon(game: Game, a: Actor, strike: Strike, range: number) {
   const delay = (kind === 'meteor' || kind === 'nova' ? 0.57 : 0.32) + (boss ? 0.58 : heavy ? 0.22 : 0)
   const [base, bonus] = SUMMON_DAMAGE[a.role][heavy ? 'heavy' : 'light']
   const damage = boss ? (19 + game.wave * 0.8) * enemyDamage(game, a) : base + bonus * charge
-  const power = damage * (spell.length === 4 ? 1.22 : 1)
+  const power = damage * (spell.length === 4 ? FOUR_BOOST : 1)
   const first = game.hazards.length
   function mark(forward: number, side: number, offset: number, scale = 1) {
     const point = clampTarget(game, {
@@ -683,7 +699,7 @@ export function cast(game: Game, a: Actor, attack: Attack) {
   const { spell, dx, dz, heavy, charge: c } = strike
   const delivery = form(spell, a.role, attack)
   const advanced = RECIPES[spell].summon
-  const boost = advanced ? 0.72 : a.queue.length === 2 ? 1.21 : a.queue.length === 1 ? 1 : 0.8
+  const boost = advanced ? 0.72 : a.queue.length === 2 ? PAIR_BOOST : a.queue.length === 1 ? 1 : 0.8
   const range = attackRange(a)
   const area = a.role === 'warrior' ? aimRange(a) : 1
   if (game.mode === 'pvp' && a.dash <= 0) a.invuln = 0

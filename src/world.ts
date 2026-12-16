@@ -237,15 +237,17 @@ export class World {
     this.packet = game.time
     const players = game.actors.filter((a) => a.kind === 'player' && !a.bot)
     const live = players.filter((a) => a.hp > 0)
-    const group = couch && players.length > 1
+    const group = !!game.tutorial || (couch && players.length > 1)
     const me = players.find((a) => a.id === self)
     // Keep a knocked-out player's position in frame during short Versus
     // respawns. Otherwise each KO zooms straight to the survivor and back.
-    const subjects = group
-      ? game.mode === 'pvp' || !live.length
-        ? players
-        : live
-      : [me?.hp ? me : (live[0] ?? me!)]
+    const subjects = game.tutorial
+      ? game.actors
+      : group
+        ? game.mode === 'pvp' || !live.length
+          ? players
+          : live
+        : [me?.hp ? me : (live[0] ?? me!)]
     let left = Infinity,
       right = -Infinity,
       back = Infinity,

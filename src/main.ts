@@ -6,6 +6,7 @@ import './party.css'
 import './combat.css'
 import { loadHero } from './hero'
 import { createGame, step } from './sim'
+import { createTutorial, stepTutorial } from './tutorial'
 import { idle, type Mode, type Game, type Player, type GameEvent } from './model'
 import { send, type Lobby, type ServerMessage, type RoomMode } from './protocol'
 import { poster } from './poster'
@@ -161,8 +162,10 @@ async function start() {
     self = 'p1'
     begin(createGame(couch.mode, couch.roster(), Math.floor(Math.random() * 0xffffffff), data.difficulty))
   }
-  function solo(mode: Mode) {
+  function solo(mode: Mode | 'tutorial') {
     self = 'p1'
+    const seed = Math.floor(Math.random() * 0xffffffff)
+    if (mode === 'tutorial') return begin(createTutorial(player(), seed))
     const rivals: Player[] =
       mode === 'pvp'
         ? roles.map((role, i) => ({
@@ -177,7 +180,7 @@ async function start() {
             role,
           }))
         : []
-    begin(createGame(mode, [player(), ...rivals], Math.floor(Math.random() * 0xffffffff), data.difficulty))
+    begin(createGame(mode, [player(), ...rivals], seed, data.difficulty))
   }
   function leave(page: Page) {
     if (page !== 'couch') couch = undefined
@@ -341,7 +344,7 @@ async function start() {
       data[cmd] = !data[cmd]
       save()
       show(page)
-    } else if (cmd === 'horde' || cmd === 'pvp' || cmd === 'training') {
+    } else if (cmd === 'horde' || cmd === 'pvp' || cmd === 'training' || cmd === 'tutorial') {
       if (socket) leave('home')
       solo(cmd)
     } else if (cmd === 'hostHorde' || cmd === 'hostPvp') connect(cmd === 'hostHorde' ? 'horde' : 'pvp')
@@ -369,7 +372,7 @@ async function start() {
     else if (cmd === 'return') {
       waitingForLobby = true
       send(socket!, { type: 'lobby' })
-    } else if (cmd === 'again') couch ? local() : solo(game!.mode)
+    } else if (cmd === 'again') couch ? local() : solo(game!.tutorial ? 'tutorial' : game!.mode)
     else if (cmd === 'pauseGuide') show('guide')
     else if (cmd === 'resume') {
       const missing = couch?.seats.find((s) => !ctrl.connected(s.device))
@@ -434,7 +437,8 @@ async function start() {
               }),
             )
           : { [self]: read(ctrl.device, self) }
-        step(game, inputs, dt)
+        if (game.tutorial) stepTutorial(game, inputs[self], dt)
+        else step(game, inputs, dt)
         pending.push(...game.events)
       }
       if (pending.length) {
