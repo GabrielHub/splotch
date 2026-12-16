@@ -15,7 +15,7 @@ const singe = /* glsl */ `
 export function clothMaterial(outfit: string, effects: ReturnType<typeof fighterArt>['effects']) {
   const material = new MeshLambertMaterial({ side: DoubleSide, toneMapped: false })
   const depth = new MeshDepthMaterial({ side: DoubleSide, depthPacking: RGBADepthPacking })
-  const cut = outfit === 'Jacket' ? 0 : outfit === 'Scarf' ? 1 : 2
+  const cut = ['Jacket', 'Scarf', 'Flightsuit', 'BoltCape', 'SplitCape'].indexOf(outfit)
   for (const mat of [material, depth]) {
     mat.onBeforeCompile = (shader) => {
       shader.vertexShader =
@@ -52,15 +52,33 @@ export function clothMaterial(outfit: string, effects: ReturnType<typeof fighter
         float fold=dot(normal,normalize(vec3(-.45,.81,.39)));
         float bands=.49+.31*smoothstep(-.18,-.11,fold)+.26*smoothstep(.44,.49,fold);
         vec3 col=dye;
-        float chevron=st.y-.1*abs(2.*st.x-1.);
-        float stripe=abs(chevron-.75);
-        if(cut<.5)stripe=min(abs(edge-.078),abs(st.y-.84));
-        if(cut>1.5){
-          col=mix(dye,vec3(.012,.008,.02),.77);
-          stripe=min(abs(chevron-.57),abs(chevron-.73));
+        vec3 ink=vec3(.012,.008,.02);
+        float piping=.027;
+        if(cut<2.5){
+          float chevron=st.y-.1*abs(2.*st.x-1.);
+          float stripe=min(abs(edge-.078),abs(st.y-.84));
+          if(cut>.5){
+            piping=.055;
+            stripe=min(abs(st.y-.69),abs(st.y-.82));
+          }
+          if(cut>1.5){
+            col=mix(dye,ink,.77);
+            stripe=min(abs(chevron-.57),abs(chevron-.73));
+          }
+          col=mix(col,trim,1.-smoothstep(.033-aa,.033+aa,stripe));
+        }else if(cut<3.5){
+          // Two raked strokes with a shared diagonal cut at the elbow.
+          float x=1.-st.x;
+          float elbow=st.y+.21*x-.56;
+          float stroke=x+.84*st.y;
+          float bolt=min(max(abs(stroke-.78)-.158,elbow),max(abs(stroke-.97)-.158,-elbow));
+          col=mix(trim,dye,smoothstep(-aa,aa,bolt));
+          col=mix(col,ink,smoothstep(.88-aa,.88+aa,st.y));
+        }else{
+          float angle=st.y-.22*st.x;
+          col=mix(trim,ink,smoothstep(.54-aa,.54+aa,angle));
+          col=mix(col,dye,smoothstep(.85-aa,.85+aa,st.y));
         }
-        col=mix(col,trim,1.-smoothstep(.033-aa,.033+aa,stripe));
-        float piping=cut<.5?.027:.055;
         vec2 print=st*vec2(26.,48.);
         float dots=1.-smoothstep(.16,.27,length(fract(print)-.5));
         float detail=1.-smoothstep(.28,.74,max(fwidth(print.x),fwidth(print.y)));

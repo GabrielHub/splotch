@@ -47,7 +47,9 @@ Big hits briefly freeze the image in black, white and the spell’s color. Comba
 
 ### Audio
 
-Open **Settings → Audio** from the main menu or Pause to preview a soundtrack. **Shuffle** picks one per match. Choose **Ink Rush** for syncopated breaks, **High Tide** for swung keys, **Overprint** for heavy half-time bass or **Classic** for the original drum and bass groove. The score builds as you trade hits, face a boss, run low on health or approach the end of a Versus match. It drops back between waves.
+Open **Settings → Audio** from the main menu or Pause to hear the Splotch theme. **Shuffle** picks one of three arrangements per match. In **Ink Rush**, the sax rides a funk bass line. **High Tide** slows things down for a conversation between piano and tenor sax. **Overprint** brings in swinging brass and walking bass. Pick **Classic** for the original drum and bass groove.
+
+The band builds as you trade hits, face a boss, run low on health or approach the end of a Versus match. Between waves, the piano carries the tune alone.
 
 Drag the Music and SFX sliders or select a slider and press left or right. Set either to 0% to silence it. Master sound mutes both without changing your levels. The browser saves your choices.
 
@@ -97,7 +99,7 @@ The mix changes delivery for Mage and Ranger. Spark, Lightning and Storm fire in
 
 Choose **Play → Couch play** with the first player's device. Additional players press **A** on their own controller. A keyboard player can join with Enter or the first keyboard button. Use **+ Keyboard 2** or **K** to assign a second keyboard layout. Combine keyboard layouts and controllers for up to four players. A controller or keyboard is needed for each local seat. Touch controls are available in the other modes.
 
-Select a player to customize their class, avatar, outfit, headwear, color and visor. Each pad can use LB / RB for its class and X for its avatar. Switch **Mode** between Horde and Versus with left / right. Select **Start match** or press Menu. One camera follows the team. Each player's tag color matches their HUD and spells have independent queues. A disconnected pad pauses the match. Reconnect it to resume, or choose **Change players** to set up a new match.
+Select a player to customize their class, head, outfit, back cloth, color and eyes. Each pad can use LB / RB for its class and X for its head. Switch **Mode** between Horde and Versus with left / right. Select **Start match** or press Menu. One camera follows the team. Each player's tag color matches their HUD and spells have independent queues. A disconnected pad pauses the match. Reconnect it to resume, or choose **Change players** to set up a new match.
 
 | Second keyboard layout        | Keys                           |
 | ----------------------------- | ------------------------------ |
@@ -125,4 +127,4 @@ Choose **Play → Swarm practice** to face Monolith alone on the selected diffic
 - **Horde** is endless solo or cooperative survival. Clear waves to revive fallen teammates and face bosses. A team wipe ends the run.
 - **Versus** is a free-for-all against bots, on the couch or in a private room. Race to the knockout target before time runs out.
 - **Multiplayer** lets one person host a room. Use the room code or the copy button to invite friends on the same server. Choose a class and cosmetics before joining. The host starts the match. Each person uses a separate browser client. The world keeps running when someone opens their menu online.
-- **Fighter** saves your name, class, avatar (Pulse, Rook or Jinx), outfit, headwear, colorway and visor. Finish matches to earn XP from damage, KOs, cleared waves and victories. Training is for practice. Leaving Horde early keeps earned XP and your best wave. Local matches pause when the window loses focus. Online matches keep running. Progress lives in local storage for the current browser and origin. It is suitable for friends and casual play. There is no account sync or ranked economy.
+- **Fighter** saves your name, class, head, outfit, back cloth, colorway and eyes. Choose **Back cloth** to try on a scarf or cape. Drag the fighter to turn it. Any eye design fits any head. Finish matches to earn XP from damage, KOs, cleared waves and victories. Training is for practice. Leaving Horde early keeps earned XP and your best wave. Local matches pause when the window loses focus. Online matches keep running. Progress lives in local storage for the current browser and origin. It is suitable for friends and casual play. There is no account sync or ranked economy.

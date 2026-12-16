@@ -19,7 +19,7 @@ type Particle = { rest: Vector3; pin: number; u: number; v: number; reach: numbe
 type Pattern = { particles: Particle[]; links: Link[]; faces: number[] }
 const patterns = new Map<string, Pattern>()
 
-// Blender exports the two halves separately. Reconstruct the pattern by UV,
+// Blender exports separate panels. Reconstruct the pattern by UV,
 // since glTF is free to reorder the vertices. Share the cut and rest lengths.
 export function readPanel(outfit: string, geometry: BufferGeometry) {
   const { position, uv } = geometry.attributes
@@ -136,6 +136,7 @@ export class Cloth {
   private elapsed = 0
   private remainder = 0
   readonly scarf: boolean
+  private readonly shoulder: boolean
   readonly anchor: 'coat' | 'chest'
   private readonly jacket = new Cuff(0, 0)
   private readonly left = new Cuff(0.11, -0.12)
@@ -148,6 +149,7 @@ export class Cloth {
     this.anchor = outfit === 'Jacket' ? 'coat' : 'chest'
     const { particles, faces } = this.pattern
     this.scarf = outfit === 'Scarf'
+    this.shoulder = this.scarf || outfit.endsWith('Cape')
     const n = particles.length
     this.points = particles.map(() => new Vector3())
     this.last = particles.map(() => new Vector3())
@@ -300,11 +302,15 @@ export class Cloth {
         // A tapered backstop prevents the loose panels passing through
         // the torso on a sudden reversal. Let the sides wrap the hips.
         local.copy(p).applyMatrix4(inverse)
-        const lift = particles[pin].rest.y + 0.26 * reach
+        const lift = particles[pin].rest.y + (this.shoulder ? 0.06 : 0.26) * reach
+        // Shoulder fabrics pass outside the flight harness and ranger
+        // cells. Keep them behind the helmet even during a dash.
+        const clearance = this.shoulder ? Math.min(0.39, Math.max(0.25, 0.52 + local.y * 0.56)) : 0.234
+        const waist = this.shoulder ? 0.38 : 0.19
         // Project along the contact normal around the corners. Pushing
         // straight back would stretch the outside stitch at the hip.
-        const slope = Math.abs(local.x) > 0.19 ? Math.sign(local.x) * 3 : 0
-        const back = -0.234 + Math.min(0.31, Math.max(0, Math.abs(local.x) - 0.19) * 3)
+        const slope = Math.abs(local.x) > waist ? Math.sign(local.x) * 3 : 0
+        const back = -clearance + Math.min(0.31, Math.max(0, Math.abs(local.x) - waist) * 3)
         if (local.y > lift || (local.z > back && local.y > -0.68)) {
           local.y = Math.min(local.y, lift)
           if (local.z > back) {

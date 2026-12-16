@@ -1,4 +1,4 @@
-"""Build Pulse, Rook, Jinx, their equipment and the arena rivals. Run via
+"""Build the playable fighters, their equipment and the arena rivals. Run via
 blender --background --factory-startup --python art/fighter.py
 
 Coordinates below are in turnaround pixels, Y up, facing +Z. One Blender object
@@ -112,18 +112,32 @@ def shell(avatar, rear, edge):
         ],helmetpaint,cap='Visor',line=4.6,base=('Core',lambda v:.81+(v.y-539)*.003,lambda v:.93-(v.y-551)/84-(119-abs(v.x))*.011))
 shell('Pulse',back,outer)
 def lensz(x,y): return facez(x,y)-12
-# The display sits behind the front rim, with screen glare near the brow.
-plaque('head__Grin',[(-93,605),(-55,577),(-32,598),(-1,572),(30,606),(53,587),(101,644),(58,558),(31,578),(0,545),(-32,574),(-55,550)],lensz,('Neon',lambda v:.91+(v.y-550)*.004,0))
+# Keep the menu swatches registered to the same cut paths as the visor.
+glyphs={}
+def display(face,pts,paint='Neon'):
+    joint='head__'+face
+    plaque(joint,pts,lensz,paint)
+    glyphs[joint]=glyphs.get(joint,'')+'M'+' '.join(f'{x},{round(595-y)}' for x,y in pts)+'Z'
+display('Grin',[(-93,605),(-55,577),(-32,598),(-1,572),(30,606),(53,587),(101,644),(58,558),(31,578),(0,545),(-32,574),(-55,550)],('Neon',lambda v:.91+(v.y-550)*.004,0))
 # Alternate visor graphics. The two eyes share a slight rake with the brow.
 for side in (-1,1):
     def eye(face,points):
-        plaque('head__'+face, [(x*side,y+x*side*.045) for x,y in points],lensz,'Neon')
+        display(face,[(x*side,y+x*side*.045) for x,y in points])
     eye('Rush',[(9,594),(93,625),(75,603),(83,604),(52,578),(20,575)])
     eye('Rush',[(38,565),(64,575),(57,565),(40,560)])
     eye('Lovestruck',[(12,603),(25,621),(39,621),(49,608),(60,621),(74,621),
                        (85,608),(84,594),(46,557),(12,589)])
     eye('Knockout',[(16,612),(28,624),(48,605),(67,626),(80,615),(61,593),
                     (78,575),(64,562),(47,581),(28,563),(15,574),(35,593)])
+    eye('Bolt',[(82,624),(24,591),(48,586),(17,551),(77,594),(54,599)])
+    eye('Joy',[(10,576),(43,614),(51,614),(87,578),(75,566),(47,592),(22,564)])
+    eye('Glimmer',[(48,630),(59,605),(87,593),(59,582),(48,554),(37,582),(9,593),(37,605)])
+    eye('Ovals',[(31,575),(31,612),(36,622),(46,627),(56,627),(66,622),(71,612),
+                 (71,575),(66,565),(56,560),(46,560),(36,565)])
+    for i in range(3):
+        x=20+i*23
+        h=593+14*(i if side>0 else 2-i)
+        eye('Levels',[(x,565),(x+17,565),(x+17,h),(x,h)])
 plaque('head__player',[(-96,645),(-71,657),(7,667),(-66,624)],lensz,'Glass')
 plaque('head__player',[(-96,635),(-99,645),(-102,613)],lensz,'Glass')
 plaque('head__Pulse',[(-105,667),(-77,678),(42,687),(-57,684)],facez,'Flash')
@@ -204,52 +218,111 @@ for s in (-1,1):
     plaque(j,mirror([(30,676),(73,652),(106,668)],s),lambda x,y:-122,'Rubber',-2)
 fin(j,[-6,704,17,26,33,-3],[-15,735,12,17,26,-11],[26,774,-3,1,1,1],'Cloth')
 
-# The headphones leave the screen unobstructed even on the broadest shell.
+# Reef. A swept dorsal blade with a sharp leading ridge, flanking fins
+# and three gill slots in each of the wide cheek plates.
+shark=[(-166,648),(-130,692),(-59,712),(111,704),(171,652),(142,548),(77,512),(-68,512),(-144,546)]
+shell('Reef',scale(shark,.91),shark)
+j='head__Reef'
+def dorsal(y,front,rear,r):
+    mid=.4*front+.6*rear
+    return [(0,y,front),(r,y,mid),(.56*r,y,rear),(-.56*r,y,rear),(-r,y,mid)]
+loft(j,[dorsal(678,95,-103,50),dorsal(751,21,-96,31),
+        dorsal(817,-50,-109,17),dorsal(864,-134,-140,2)],
+     lambda r,k:('Core',[.86,.69,.53,1.04,1.31][k],.41 if k==1 and r==0 else 0),line=3.6)
 for s in (-1,1):
-    j='head__Phones'
-    shaft(j,(124*s,633,33),(167*s,633,33),65,66,'Rubber',12)
-    shaft(j,(167*s,633,33),(199*s,633,33),64,57,'Cloth',12)
-    shaft(j,(199*s,633,33),(207*s,633,33),47,45,'Core',12)
-    shaft(j,(207*s,633,33),(211*s,633,33),31,31,'Rubber')
-    for l in [-1,0,1]:
-        w=19-abs(l)*8
-        shaft(j,(213*s,633-w,33+l*12),(213*s,633+w,33+l*12),3,3,'Neon',6,0)
-    stem=[(156*s,680,43),(129*s,725,65),(57*s,751,75),(0,756,75)]
-    for p,q in zip(stem,stem[1:]):
-        shaft(j,p,q,13,14,'Rubber',6,1.8)
-        shaft(j,(p[0],p[1]+4,p[2]+8),(q[0],q[1]+4,q[2]+8),7,7,'Cloth',6,0)
+    def flipper(x,y,z,h,r):
+        return [(x*s,y+h,z),(x*s,y,z+r),(x*s,y-h,z),(x*s,y-h*.32,z-r)]
+    loft(j,[flipper(136,603,-19,47,87),flipper(197,595,-90,22,49),
+            flipper(252,582,-176,2,2)],lambda r,k:('Core',[1.2,.58,.67,1.03][k],0),line=3.4)
+    for i in range(3):
+        x,y=101+7*i,554+23*i
+        plaque(j,mirror([(x,y),(x+29,y+15),(x+31,y+24),(x,y+10)],s),facez,'Ink',4)
+plaque(j,[(-119,673),(-102,684),(-4,695),(-76,683)],facez,'Flash',3)
 
-# Jewel-set crown with a continuous under-band and five rising points.
-j='head__Crown'
-shaft(j,(0,691,58),(0,747,58),84,98,'Rubber',10)
-shaft(j,(0,709,58),(0,731,58),96,103,'Core',10)
-shaft(j,(0,746,58),(0,755,58),79,65,('Cloth',.64,.11),10,1.8)
-for i in range(5):
-    angle=i*2*pi/5
-    def crownpoint(t,y,r):
-        a=angle+t*pi/5
-        return (sin(a)*r,y,58+cos(a)*r)
-    h=839 if i==0 else 819
-    profile=[(-1,741,103),(-1,751,105),(0,h,122),(1,751,105),(1,741,103),(0,741,102)]
-    loft(j,[[crownpoint(t,y,r+d) for t,y,r in profile] for d in [-12,0]],'Core',line=2.2)
-    shaft(j,crownpoint(0,h-1,122),crownpoint(0,h+13,122),10,7,'Sole',6,1.8)
-    # Front-facing inset gems as opposed to cylindrical studs.
-    gem=[(-.23,772,109),(0,793,114),(.23,772,109),(0,754,105)]
-    loft(j,[[crownpoint(t,y,r+d) for t,y,r in gem] for d in [1,7]],'Rubber',cap='Neon',line=1.9)
+# Skip. The shorter ear folds down and forward over the top of its socket.
+hare=[(-154,647),(-123,698),(-58,720),(113,709),(155,656),(126,541),(69,510),(-55,510),(-124,541)]
+shell('Skip',scale(hare,.95),hare)
+j='head__Skip'
+for s,outline,inlay in [
+    (-1,[(36,686),(43,834),(86,890),(124,887),(148,841),(99,683)],
+        [(54,698),(59,827),(91,867),(114,864),(128,839),(85,694)]),
+    (1,[(30,690),(76,799),(121,812),(151,763),(97,688)],
+       [(48,701),(83,782),(117,791),(130,768),(82,701)])]:
+    pts=mirror(outline,s)
+    loft(j,[contour(pts,-62),contour(pts,12),contour(pts,33)],
+         lambda r,k:'Rubber' if r==0 and k==0 else ('Core',.74 if r==0 else 1.18,0),
+         cap='Core',line=4.2)
+    plaque(j,mirror(inlay,s),34,'Rubber',6,1.6)
+    inset=[(s*(85+.78*(x-85)),710+.91*(y-710)) for x,y in inlay]
+    plaque(j,inset,41,('Cloth',lambda v:.72+(v.y-710)*.004,.12),2)
+fold=[(75,797),(112,818),(177,801),(201,757),(187,735),(138,746)]
+loft(j,[contour(fold,-32),contour(fold,50),contour(fold,72)],
+     lambda r,k:'Rubber' if k>=3 else 'Core',cap=('Core',1.13,lambda v:.72-(v.y-739)*.021),line=4)
+plaque(j,[(92,797),(116,810),(166,797),(110,804)],73,'Flash')
+plaque(j,[(-120,675),(-101,695),(-30,705),(-90,691)],facez,'Flash',3)
 
-# Sculpted, hovering segmented halo. A separate pivot can bob and rotate.
-for i in range(12):
-    j='orbit__Halo'
-    pts=[]
-    for t in (i+.04,i+.96):
-        a=t*pi/6
-        pts.append([(sin(a)*r,y,-98+cos(a)*r) for r,y in
-                    [(176,807),(152,807),(150,794),(178,794)]])
-    loft(j,pts,lambda r,k:'Neon' if k==3 else 'Sole',line=2.5)
-    if i%3==0:
-        x,_,z=pts[0][0]
-        shaft(j,(x,783,z),(x,813,z),4,17,'Core',4,1.6)
-        shaft(j,(x,813,z),(x,840,z),17,1,'Sole',4,1.6)
+# Stag. Inward hooks are solid forks, with a lacquered tip and a dark
+# inside plane that keeps the negative space clear at arena scale.
+beetle=[(-171,643),(-126,698),(-90,713),(117,711),(173,651),(127,545),(76,512),(-73,512),(-131,542)]
+shell('Stag',scale(beetle,.98),beetle)
+j='head__Stag'
+for s in (-1,1):
+    horn=mirror([(74,683),(135,745),(98,797),(149,789),(145,817),
+                 (188,831),(222,746),(149,662)],s)
+    def hornz(x,y):return 38-(y-685)*.49
+    loft(j,[contour(horn,lambda x,y:hornz(x,y)-75),contour(horn,hornz)],
+         lambda r,k:'Ink' if k in (0,1,2) else ('Rubber',1.7,0),
+         cap=('Rubber',2.2,lambda v:.85-(v.y-675)*.011),line=4.4)
+    tip=mirror([(143,797),(125,832),(92,870),(147,853),(190,831),(183,810)],s)
+    loft(j,[contour(tip,lambda x,y:hornz(x,y)-73),contour(tip,lambda x,y:hornz(x,y)+6)],
+         ('Core',.71,.24),cap=('Core',1.19,0),line=3.6)
+    plaque(j,mirror([(131,727),(150,749),(107,791),(145,744)],s),
+           lambda x,y:hornz(x,y)+3,'Steel')
+crest=[(-82,692),(-53,747),(0,738),(53,747),(82,692),(3,684)]
+loft(j,[contour(crest,-72),contour(crest,36),contour(crest,brow)],
+     ('Core',.84,0),cap=('Core',1.16,0),line=3.2)
+plaque(j,[(-46,739),(0,732),(24,736),(-39,728)],lambda x,y:brow(x,y)+2,'Flash')
+
+# Pip. A squat amphibian shell with two recessed circular beacons.
+frog=[(-182,628),(-153,675),(-80,705),(130,695),(185,630),(140,543),(82,511),(-80,511),(-139,542)]
+shell('Pip',scale(frog,.94),frog)
+j='head__Pip'
+for s in (-1,1):
+    def pod(z,r):
+        return [(s*(108+r*cos(a*pi/5)),726+r*sin(a*pi/5),z) for a in range(10)]
+    loft(j,[pod(-84,48),pod(-47,70),pod(54,68),pod(93,54),pod(98,41),pod(92,37)],
+         lambda r,k:'Rubber' if r==4 else ('Core',[.72,.91,1.17,1.03][r],.48 if k>6 else 0),
+         cap='Visor',line=3.6)
+    loft(j,[pod(93,24),pod(99,21)],'Cloth',cap='Neon',line=0)
+    plaque(j,mirror([(131,769),(112,778),(83,771),(112,782)],s),92,'Flash')
+plaque(j,[(-77,691),(-52,696),(25,692),(-33,691)],facez,'Flash',3)
+
+# Beat. A fitted arch with a continuous colour insert, large padded cups,
+# and a five-bar meter recessed inside each stepped speaker rim.
+phones=[(-141,649),(-111,686),(-85,718),(87,718),(146,656),(110,543),(62,510),(-57,510),(-113,540)]
+shell('Beat',scale(phones,.94),phones)
+j='head__Beat'
+def band(a,r,z):
+    return (r*sin(a),646+r*.88*cos(a),z)
+angles=[i*.16 for i in range(-8,9)]
+loft(j,[[band(a,r,z) for r,z in [(157,32),(197,32),(197,-46),(157,-46)]] for a in angles],
+     'Rubber',line=4.5)
+loft(j,[[band(a,r,z) for r,z in [(169,36),(187,36),(187,-51),(169,-51)]] for a in angles],
+     lambda r,k:'Cloth' if k%2==0 else 'Rubber',line=0)
+for s in (-1,1):
+    block(j,[(169*s,699,-7,34,55),(163*s,726,-7,34,56),(153*s,742,-7,35,53)],'Core',line=3.2)
+    def cup(x,r):
+        return [(x*s,622+r*cos(k*pi/7),-7+r*sin(k*pi/7)) for k in range(14)]
+    loft(j,[cup(116,74),cup(138,94),cup(159,94),cup(184,86),cup(208,67)],
+         lambda r,k:'Rubber' if r<2 else ('Cloth',1.22 if k<3 or k>11 else .81,.36 if 5<k<10 else 0),
+         cap='Cloth',line=3.9)
+    loft(j,[cup(208,61),cup(215,59),cup(215,50),cup(211,48)],
+         lambda r,k:'Core' if r==1 else 'Ink',cap='Visor',line=1.7)
+    for i in range(5):
+        z=-7+s*(i-2)*14
+        loft(j,[[(x*s,y,z+w) for y,w in [(601,-5),(601,5),(618+9*i,5),(618+9*i,-5)]]
+                for x in (212,215)],'Neon',line=0)
+plaque(j,[(-94,685),(-65,695),(39,693),(-53,689)],facez,'Flash',3)
 
 # Neck, black base layer, flared jacket, split lapels and zip.
 block('chest',[(0,412,0,55,53),(0,527,0,56,52)],'Rubber',line=2.8)
@@ -278,8 +351,8 @@ for s in (-1,1):
 # Rear crest follows the taper of the jacket.
 plaque('coat',[(13,465),(-52,465),(-7,423),(-38,425),(38,345),(18,403),(46,398)],lambda x,y:-79+(y-346)*.080,'Core',d=-1)
 
-# Wrapped infinity scarf. The knot stays seated on the left shoulder.
-j='chest__Scarf'
+# Wrapped collar. The knot and streamers can be worn with any outfit.
+j='chest__Wrap'
 for floor,tilt in [(458,.105),(482,-.12),(502,.06)]:
     loft(j,[[(x,y+tilt*x,z) for x,y,z in ring((0,floor+u,0),w,12)]
         for u,w in [(-15,100),(-7,118),(13,113),(21,86)]],
@@ -287,7 +360,14 @@ for floor,tilt in [(458,.105),(482,-.12),(502,.06)]:
 plaque(j,[(-86,480),(-28,471),(-14,457),(-55,415),(-96,449)],114,'Core',8,3)
 plaque(j,[(-83,460),(-57,471),(-34,458),(-56,430)],123,'Rubber',3)
 plaque(j,[(-62,461),(-49,461),(-47,449),(-58,442)],127,'Neon')
-block(j,[(-83,442,-91,30,39),(-84,473,-96,47,47),(-75,498,-102,37,41)],'Core')
+block('chest__Scarf',[(-83,442,-106,30,42),(-84,473,-122,47,47),(-75,498,-110,37,41)],'Cloth')
+shaft('chest__Scarf',(-95,473,-161),(-95,473,-172),18,16,'Core',6,2)
+# A raised shoulder seam bridges the ranger's two cells.
+for name,paint in [('BoltCape','Cloth'),('SplitCape','Core')]:
+    block('chest__'+name,[(0,435,-111,82,39),(0,459,-109,91,46),(0,473,-102,79,43)],
+          'Rubber',cap=paint,line=2.5)
+    for s in (-1,1):
+        shaft('chest__'+name,(s*62,455,-146),(s*62,455,-162),16,13,paint,6,1.9)
 
 # Flight suit. A segmented yoke, double webbing and metallic chest buckle
 # leave the same gap at the spine as the ranger's power cells.
@@ -573,6 +653,13 @@ def panel(name, cols, rows, point):
     mesh.update()
     bpy.context.collection.objects.link(bpy.data.objects.new(name,mesh))
 
+# One uninterrupted weave so the central bolt can bend across the spine.
+def cape(u,t):
+    x=2*u-1
+    return (x*(77+153*t),452-t*(360-22*x*x),
+            -150-103*t+14*t*cos(4*pi*u)+28*x*x*t)
+panel('panel__BoltCape',10,10,cape)
+
 for side,label in [(-1,'Left'),(1,'Right')]:
     # Split riding jacket with a swept corner and a short centre vent.
     def coat(u,t):
@@ -586,8 +673,13 @@ for side,label in [(-1,'Left'),(1,'Right')]:
     def streamer(u,t):
         w=(2*u-1)*(24+23*t)
         return (-81+side*(16+112*t)+w, 477-(187-35*side)*t**1.5+12*t*sin(pi*u),
-                -121-(244+26*side)*t+w*side*.22+24*t**5*(1-abs(2*u-1)))
+                -154-(244+26*side)*t+w*side*.22+24*t**5*(1-abs(2*u-1)))
     panel('panel'+label+'__Scarf',4,10,streamer)
+    # Each half tapers to a long outside corner. U runs spine to tip.
+    def swallow(u,t):
+        return (side*(2+u*75+t*(37+145*u)),452-t*(228+155*u),
+                -150-99*t+19*u*t+15*t*sin(2*pi*u))
+    panel('panel'+label+'__SplitCape',5,9,swallow)
     # Loose ends of the double webbing under the flight harness.
     def strap(u,t):
         return (side*(89+67*t)+(u-.5)*(34+16*t),
@@ -609,8 +701,10 @@ for joint,rows in parts.items():
             uv.data[loop].uv=(l,1.-dot)
     mesh.update()
     obj=bpy.data.objects.new(joint,mesh)
+    if joint in glyphs: obj['glyph']=glyphs[joint]
     bpy.context.collection.objects.link(obj)
-bpy.ops.export_scene.gltf(filepath=str(root/'public'/'fighter.glb'),export_format='GLB',export_animations=False)
+bpy.ops.export_scene.gltf(filepath=str(root/'public'/'fighter.glb'),export_format='GLB',
+                          export_animations=False,export_extras=True)
 
 # Present the editable source as a clean default outfit. Swap collections in
 # the Outliner. The browser loads all options from the export above.

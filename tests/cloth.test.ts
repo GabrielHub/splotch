@@ -2,15 +2,20 @@ import assert from 'node:assert/strict'
 import { readFile } from 'node:fs/promises'
 import { test } from 'vite-plus/test'
 import { Mesh, Vector3 } from 'three'
-import { GEAR, Hero, loadHero } from '../src/hero.ts'
+import { Hero, loadHero } from '../src/hero.ts'
 import type { Field } from '../src/model.ts'
 
 const glb = await readFile(new URL('../public/fighter.glb', import.meta.url))
 await loadHero(glb.buffer.slice(glb.byteOffset, glb.byteOffset + glb.byteLength))
 
-function outfit(gear: number) {
-  const hero = new Hero({ role: 'mage', skin: 1, gear })
-  const mesh = hero.root.getObjectByName(GEAR[gear].replace(' ', '') + ' cloth')
+function outfit(gear: number, accessory = 0, role = 'mage') {
+  const hero = new Hero({ role, skin: 1, gear, accessory })
+  const panels: Mesh[] = []
+  hero.root.traverse((part) => {
+    if (part instanceof Mesh && part.geometry.attributes.fabric) panels.push(part)
+  })
+  assert.equal(panels.length, 1, 'only one set of free panels should be simulated')
+  const [mesh] = panels
   assert.ok(mesh instanceof Mesh)
   const { position, uv, fabric } = mesh.geometry.attributes
   function hem() {
@@ -27,9 +32,17 @@ function outfit(gear: number) {
   return { hero, mesh, position, uv, fabric, hem }
 }
 
-test('all three outfits bend during a sideways dash without losing their sewn edge', () => {
-  for (const gear of GEAR.keys()) {
-    const { hero, position, uv, hem } = outfit(gear)
+test.each([
+  [0, 0, 'Jacket'],
+  [2, 0, 'Flightsuit'],
+  [0, 1, 'Scarf'],
+  [1, 2, 'BoltCape'],
+  [2, 3, 'SplitCape'],
+] as const)(
+  'outfit %i with back %i trails a dash without losing its sewn edge (%s)',
+  (gear, accessory, name) => {
+    const { hero, mesh, position, uv, hem } = outfit(gear, accessory, 'ranger')
+    assert.equal(mesh.name, name + ' cloth')
     const rest = position.clone()
     const pins = new Vector3()
     for (let i = 0; i < 60; i++) hero.animate(1 / 60)
@@ -44,16 +57,16 @@ test('all three outfits bend during a sideways dash without losing their sewn ed
         )
       }
     }
-    assert.ok(hem().x < idle.x - 0.1, GEAR[gear] + ' must trail movement')
+    assert.ok(hem().x < idle.x - 0.1, mesh.name + ' must trail movement')
     for (let i = 0; i < 100; i++) hero.animate(1 / 60)
     assert.ok(Math.abs(hem().x - idle.x) < 0.07, 'the garment should settle')
     hero.dispose()
-  }
-})
+  },
+)
 
 test('a soaked scarf hangs lower, resists scorching until dry and keeps the damage through a fall', () => {
-  const dry = outfit(1),
-    wet = outfit(1)
+  const dry = outfit(1, 1),
+    wet = outfit(1, 1)
   for (let i = 0; i < 90; i++) {
     dry.hero.animate(1 / 60)
     wet.hero.animate(1 / 60, { slow: 1 })

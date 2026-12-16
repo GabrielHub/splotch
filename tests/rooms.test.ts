@@ -126,10 +126,10 @@ test('private PvP requires a rival and the host, replicates a quick tap, declare
 test('four clients see the same outfits, queued runes, Supernova and terrain deltas', async (t) => {
   const join = await roomServer(t)
   const looks = Array.from({ length: 4 }, (_, i) => ({
-    avatar: i % 3,
+    avatar: 7 - i,
     gear: (i + 1) % 3,
     accessory: i,
-    face: 3 - i,
+    face: 8 - i,
   }))
   const host = await join('pvp', 'Nova', undefined, { ...looks[0], role: 'mage' })
   const {

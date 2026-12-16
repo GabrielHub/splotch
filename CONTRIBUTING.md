@@ -55,7 +55,7 @@ The Node process simulates matches and sends updates with paint and damage delta
 
 ## Fighter assets
 
-Edit [the Blender generator](art/fighter.py) and regenerate both the scene and the shipped model with the command below. Open [Splotch.blend](art/Splotch.blend) to inspect equipment and visor collections. Regenerating replaces edits made directly in Blender.
+Use the [head turnarounds](art/concepts/heads.png), [Beat turnaround](art/concepts/beat.png) and [cloth patterns](art/concepts/cloth.png) for modeling reference. Edit [the Blender generator](art/fighter.py) and regenerate both the scene and the shipped model with the command below. Open [Splotch.blend](art/Splotch.blend) to inspect equipment and visor collections. Regenerating replaces edits made directly in Blender.
 
 ```sh
 blender --background --factory-startup --python art/fighter.py

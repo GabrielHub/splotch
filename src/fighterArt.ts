@@ -10,20 +10,17 @@ import {
 } from 'three'
 import { GLTFLoader } from 'three/addons/loaders/GLTFLoader.js'
 import { readPanel } from './cloth.ts'
+import { ACCESSORIES, AVATARS, FACES, GEAR, SKINS } from './wardrobe.ts'
 
-export const SKINS = [
-  { name: 'High Voltage', primary: 0xffe400, secondary: 0xf21a72 },
-  { name: 'Afterglow', primary: 0x21ebfc, secondary: 0x9431e5 },
-  { name: 'Citrus', primary: 0xccff32, secondary: 0xff6810 },
-  { name: 'Wildfire', primary: 0xff3344, secondary: 0xffefdf },
-  { name: 'Daydream', primary: 0xba77ff, secondary: 0x23febb },
-  { name: 'Eclipse', primary: 0x34303f, secondary: 0xffc300 },
-]
-export const FACES = ['Grin', 'Rush', 'Lovestruck', 'Knockout']
-export const AVATARS = ['Pulse', 'Rook', 'Jinx']
-export const GEAR = ['Jacket', 'Scarf', 'Flight suit']
-export const outfitName = (gear: number) => (GEAR[gear] ?? 'Jacket').replace(' ', '')
-export const ACCESSORIES = ['None', 'Phones', 'Crown', 'Halo']
+export const eyeGlyphs = new Map<string, string>()
+const outfitName = (gear: number) => (GEAR[gear] ?? 'Jacket').replace(' ', '')
+const backName = (accessory: number) => (ACCESSORIES[accessory] ?? 'None').replace(' cape', 'Cape')
+// Replace the free hem rather than stacking intersecting simulations.
+export function clothName(gear: number, accessory: number) {
+  const back = backName(accessory)
+  if (back !== 'None') return back
+  return outfitName(gear) === 'Flightsuit' ? 'Flightsuit' : 'Jacket'
+}
 const rivals: Record<string, [number, number, number?]> = {
   grunt: [0xf6f0ec, 0x464253],
   gunner: [0x4f4566, 0xf8f0e6],
@@ -46,7 +43,6 @@ export const bind = {
   shinR: [-72, 202, 0],
   footR: [-87, 121, 0],
   tail: [-70, 492, -96],
-  orbit: [0, 800, -98],
   thighL: [48, 325, 0],
   shinL: [72, 202, 0],
   footL: [87, 121, 0],
@@ -117,6 +113,7 @@ function assemble(scene: Group) {
     weights: number[] = []
   for (const piece of scene.children) {
     const [name, filter = 'base'] = piece.name.split('__')
+    if (piece.userData.glyph) eyeGlyphs.set(filter, piece.userData.glyph)
     if (name.startsWith('panel')) {
       if (!(piece instanceof Mesh)) throw Error('Expected a cloth panel mesh')
       readPanel(filter, piece.geometry)
@@ -170,7 +167,7 @@ function outfit(kind: string, face: number, avatar: number, gear: number, access
       FACES[face] ?? 'Grin',
       AVATARS[avatar] ?? 'Pulse',
       outfitName(gear),
-      ACCESSORIES[accessory] ?? 'None',
+      backName(accessory),
     )
   } else if (!(kind in creatures)) {
     parts.push('enemy', 'Jacket')
