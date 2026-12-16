@@ -108,7 +108,18 @@ function tick(room: Room) {
 export function serveRooms(server: HTTPServer) {
   const rooms = new Map<string, Room>()
   const peers = new Set<Peer>()
-  const wss = new WebSocketServer({ noServer: true, maxPayload: 2048 })
+  const wss = new WebSocketServer({
+    noServer: true,
+    maxPayload: 2048,
+    perMessageDeflate: {
+      // Snapshots repeat many keys within one frame. Skip small messages
+      // and avoid keeping a compression dictionary for each peer between ticks.
+      threshold: 1024,
+      serverNoContextTakeover: true,
+      clientNoContextTakeover: true,
+      zlibDeflateOptions: { level: 1 },
+    },
+  })
   server.on('upgrade', (req, socket, head) => {
     if (req.url !== '/play') return
     const origin = req.headers.origin
