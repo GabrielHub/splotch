@@ -1,4 +1,5 @@
-import { pool, type Actor, type Field, type Game, type Paint, type Point, type Spell } from './model.ts'
+import { ecs } from './ecs/world.ts'
+import { pool, type Combatant, type Field, type Game, type Paint, type Point, type Spell } from './model.ts'
 import { distance, obstacle } from './collision.ts'
 import { covers, family, reach, type Family } from './footprint.ts'
 
@@ -27,7 +28,7 @@ export function mix(a?: Element, b?: Element): Reaction | undefined {
   return 'ba'
 }
 
-export function statusMix(spell: Spell, target: Actor) {
+export function statusMix(spell: Spell, target: Combatant) {
   const element = reagent(spell)
   return (
     (target.slow > 0 && mix(element, 'water')) ||
@@ -77,11 +78,15 @@ export function placeField(game: Game, stain: Paint) {
   if (!kind) return
   // A fan can leave multiple fires on the same spot. Boiling there douses
   // every flame inside the burst, so the mist is safe to run through.
-  if (kind === 'steam')
-    game.fields = game.fields.filter((f) => (f.kind !== 'water' && f.kind !== 'fire') || !covers(stain, f))
+  const world = ecs(game)
+  if (kind === 'steam') {
+    for (const f of world.fields)
+      if ((f.kind === 'water' || f.kind === 'fire') && covers(stain, f)) world.destroy(f)
+    world.flush()
+  }
   const duration = lifetime(kind, spell)
-  game.fields.push({ ...stain, kind, life: duration, duration })
-  if (game.fields.length > 48) game.fields.shift()
+  if (world.fields.length >= 48) world.remove([world.fields[0]])
+  world.spawnField({ ...stain, kind, life: duration, duration })
 }
 
 export function surfaceMix(game: Game, point: Point, spell: Spell) {

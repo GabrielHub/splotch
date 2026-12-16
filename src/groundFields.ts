@@ -71,7 +71,7 @@ export class GroundFields {
     }
   }
 
-  update(fields: Field[], age: number, draw: (x: number, z: number, radius: number) => void) {
+  update(fields: readonly Field[], age: number, draw: (x: number, z: number, radius: number) => void) {
     // Most frames only the shader clock changes. Quantize the final fade to
     // the texture's precision, including between network snapshots.
     let key = ''

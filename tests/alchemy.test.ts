@@ -1,3 +1,4 @@
+import { ecs } from '../src/ecs/world.ts'
 import assert from 'node:assert/strict'
 import { test } from 'vite-plus/test'
 import { cast, hurt, plannedSummon, preview } from '../src/combat.ts'
@@ -22,7 +23,7 @@ function arena(mode: 'horde' | 'pvp' = 'pvp', role: Role = 'mage') {
     mode,
     ['p', 'q', 'r'].map((id) => ({ id, name: id, role, skin: 0 })),
   )
-  game.actors.length = 3
+  ecs(game).remove(game.actors.slice(3))
   game.nextSpawn = 100
   const [a, b, c] = game.actors
   Object.assign(a, { x: 0, z: 4, dx: 0, dz: -1, invuln: 0 })

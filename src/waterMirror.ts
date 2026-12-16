@@ -22,7 +22,7 @@ export class WaterMirror {
     renderer: T.WebGLRenderer,
     scene: T.Scene,
     camera: T.PerspectiveCamera,
-    fields: Field[],
+    fields: readonly Field[],
     paving: T.Texture,
     high: boolean,
   ) {

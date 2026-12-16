@@ -1,6 +1,9 @@
 import * as T from 'three'
 import {
   aimRange,
+  SWARM_ARC,
+  RUSH_SPEED,
+  RUSH_TIME,
   mortarTime,
   summonRadius,
   splashRadius,
@@ -225,11 +228,32 @@ export class Effects {
     l.color.set(color)
     l.intensity = intensity
   }
-  event(e: GameEvent, actors: Actor[], self: string) {
+  event(e: GameEvent, actors: readonly Actor[], self: string) {
     const { kind, x, y, z, spell, color, heavy, dx, dz, hazard } = e
     const impact = kind === 'impact',
       ko = kind === 'death',
       cast = kind === 'cast'
+    if (e.small) {
+      // Keep a local splash on each shell without a hero-sized flash or
+      // a light, camera impulse and particle shower per member of a rank.
+      if (ko)
+        for (let i = 0; i < 5 && this.sparks.length < 1900; i++) {
+          const a = rand() * tau
+          this.sparks.push({
+            x,
+            y: y + 0.1,
+            z,
+            u: Math.cos(a) * 2,
+            v: 2 + rand() * 4,
+            w: Math.sin(a) * 2,
+            size: 0.043,
+            life: 0.21 + rand() * 0.2,
+            color: i % 2 ? color : '#ff3150',
+            dust: false,
+          })
+        }
+      return
+    }
     const big = !!hazard || !!heavy
     const family = element(spell)
     const fire = family === 'meteor' || family === 'flame'
@@ -1164,7 +1188,24 @@ export class Effects {
     }
     if (a.windup > 0) {
       const radius = aimRange(a)
-      if (a.kind === 'pouncer' || a.kind === 'sower') {
+      if (a.brood?.sent === 0) {
+        const bearing = Math.atan2(dx, dz)
+        const len = RUSH_SPEED * RUSH_TIME + bodyRadius(a) + 0.32
+        for (let j = -2; j <= 2; j++) {
+          const angle = bearing + (j * SWARM_ARC) / 2
+          const nx = Math.sin(angle),
+            nz = Math.cos(angle)
+          for (let i = 0; i < segment.length; i++) {
+            const d = 1 + ((len - 1) * i) / (segment.length - 1)
+            const p = { x: x + nx * d, z: z + nz * d }
+            segment[i].set(p.x, ground(g, p) + 0.09, p.z)
+          }
+          m.strip(segment, Math.abs(j) === 2 ? 0.13 : 0.07, alert, 0.85, false)
+          const d = 1 + (len - 1) * a.charge
+          const p = { x: x + nx * d, z: z + nz * d }
+          m.stamp('glow', p.x, ground(g, p) + 0.13, p.z, 0.32, alert, 0.95)
+        }
+      } else if (a.kind === 'pouncer' || a.kind === 'sower') {
         const distance = a.range ?? 0
         const p = clampTarget(g, { x: x + dx * distance, z: z + dz * distance })
         const bottom = ground(g, p)

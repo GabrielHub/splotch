@@ -1,3 +1,4 @@
+import { ecs } from '../src/ecs/world.ts'
 import assert from 'node:assert/strict'
 import { OrthographicCamera } from 'three'
 import { test } from 'vite-plus/test'
@@ -12,7 +13,7 @@ camera.updateMatrixWorld()
 function meteor(multiple = false) {
   const g = createGame('training', [{ id: 'p1', name: 'Mage', role: 'mage', skin: 0 }])
   const mage = g.actors[0]
-  if (!multiple) g.actors.length = 2
+  if (!multiple) ecs(g).remove(g.actors.slice(2))
   g.actors[1].hp = 1
   mage.attack = 'heavy'
   mage.queue = ['b', 'b', 'y']
