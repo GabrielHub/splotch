@@ -1,0 +1,45 @@
+name: Bug report
+description: Something in the game or the server is broken
+labels: [bug]
+body:
+  - type: textarea
+    id: what
+    attributes:
+      label: What happened
+      description: What you did, what you expected and what you saw instead.
+    validations:
+      required: true
+  - type: textarea
+    id: repro
+    attributes:
+      label: Steps to reproduce
+      placeholder: |
+        1. Play → Couch play with two controllers
+        2. ...
+    validations:
+      required: true
+  - type: dropdown
+    id: mode
+    attributes:
+      label: Mode
+      options:
+        - Tutorial or training
+        - Horde
+        - Versus
+        - Couch play
+        - Online room
+        - Menus or fighter editor
+        - Other
+    validations:
+      required: true
+  - type: input
+    id: environment
+    attributes:
+      label: Browser, OS and input device
+      placeholder: Chrome 143 on Windows 11, Xbox controller over Bluetooth
+    validations:
+      required: true
+  - type: textarea
+    id: extra
+    attributes:
+      label: Console errors, screenshots or clips

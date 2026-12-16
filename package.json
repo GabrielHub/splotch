@@ -2,6 +2,7 @@
   "name": "splotch",
   "private": true,
   "version": "1.0.0",
+  "license": "MIT",
   "type": "module",
   "engines": {
     "node": ">=22.18.0"
@@ -11,6 +12,8 @@
     "build": "tsc --noEmit && vite build && node tools/compress.mjs",
     "start": "node server/start.ts",
     "test": "node --test tests/*.test.ts",
+    "format": "prettier --write .",
+    "format:check": "prettier --check .",
     "playtest": "npm run build && node tools/playtest.mjs"
   },
   "dependencies": {
