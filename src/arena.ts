@@ -163,6 +163,9 @@ export class Arena {
     for (const batch of this.batches) batch.mesh.count = 0
   }
 
+  ebb(dt: number) {
+    this.pigment.ebb(dt)
+  }
   paint(p: Paint) {
     this.pigment.stamp(p)
     this.splashes.push({ x: p.x, z: p.z, r: p.death ? p.r * 1.25 : p.r, dye: new Color(p.color) })

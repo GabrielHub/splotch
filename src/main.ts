@@ -21,6 +21,7 @@ import { Controls, type Device } from './controls'
 import { touchActive } from './touch'
 import { Couch, cycle, deviceName, type Field } from './couch'
 import { roles, data, costs, faceCosts, player, reward, save } from './profile'
+import { nextQuality } from './resolution'
 
 async function start() {
   poster()
@@ -131,8 +132,8 @@ async function start() {
     if (menu.page !== page) ctrl.reset()
     world.shake = data.shake
     world.numbers = data.numbers
-    if (world.quality !== data.quality) {
-      world.quality = data.quality
+    if (world.resolution.quality !== data.quality) {
+      world.resolution.quality = data.quality
       world.resize()
     }
     audio.configure()
@@ -456,7 +457,11 @@ async function start() {
         ? document.exitFullscreen()
         : document.documentElement.requestFullscreen?.()
       promise?.catch(() => notify('Full screen unavailable'))
-    } else if (cmd === 'sound' || cmd === 'quality' || cmd === 'shake' || cmd === 'numbers') {
+    } else if (cmd === 'quality') {
+      data.quality = nextQuality(data.quality)
+      save()
+      show(page)
+    } else if (cmd === 'sound' || cmd === 'shake' || cmd === 'numbers') {
       data[cmd] = !data[cmd]
       save()
       show(page)

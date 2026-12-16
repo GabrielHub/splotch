@@ -74,7 +74,7 @@ export class ImpactFrames {
         float gray=dot(source,vec3(.25,.63,.12));
         float chroma=max(source.r,max(source.g,source.b))-min(source.r,min(source.g,source.b));
         vec3 ink=vec3(.044,.032,.073), paper=vec3(1.,.99,.93);
-        vec2 grid=mat2(.92,.39,-.39,.92)*gl_FragCoord.xy/6.;
+        vec2 grid=mat2(.92,.39,-.39,.92)*gl_FragCoord.xy/(6.*max(1.,size.y/1080.));
         float dots=1.-smoothstep(.18,.29,length(fract(grid)-.5));
         vec3 print=mix(paper,ink,smoothstep(.53,.59,gray));
         print+=accent*dots*.3*smoothstep(.16,.49,r);

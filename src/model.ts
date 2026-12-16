@@ -118,6 +118,8 @@ export type Hazard = Point & {
 }
 export type Paint = Point & {
   id: number
+  // Heading of the splash, as Math.atan2(dx, dz). See footprint.ts.
+  turn?: number
   r: number
   color: string
   owner: string

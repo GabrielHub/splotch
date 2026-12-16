@@ -231,8 +231,9 @@ export class Hud {
       }
       node.hidden = false
       node.classList.toggle('off', off)
-      const nx = Math.max(17, Math.min(innerWidth - 17, anchor.x)),
-        ny = Math.max(18, Math.min(innerHeight - 24, anchor.y))
+      const edge = Math.max(17, innerHeight * 0.016)
+      const nx = Math.max(edge, Math.min(innerWidth - edge, anchor.x)),
+        ny = Math.max(edge, Math.min(innerHeight - edge * 1.4, anchor.y))
       node.style.transform = 'translate(-50%,-100%) translate(' + nx + 'px,' + ny + 'px)'
       node.firstElementChild!.textContent = off
         ? ''

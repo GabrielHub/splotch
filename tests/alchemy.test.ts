@@ -116,6 +116,7 @@ test('a delayed Spark catches lingering water and cooling fires, but never a dri
 
 test('overlapping flames cool without stacking and a late Water cast puts them out', () => {
   const { game, a, b } = arena()
+  b.z = -9
   for (let i = 0; i < 2; i++) release(game, a, 'b', 'heavy', 4)
   step(game, {}, 0.9)
   assert.equal(game.fields.length, 2)
@@ -219,7 +220,7 @@ test('direct Bloom respects cursor depth and the first body while a lob clears t
     ['heavy', 9, false],
   ] as const) {
     const { game, a, b } = arena('horde')
-    b.z = 0
+    b.z = -0.3
     b.hp = 35
     const point = { ...idle(), az: -1, aimDistance: range }
     step(game, { p: { ...point, [attack]: true, press: ['x', 'a'] } }, 0.25)
