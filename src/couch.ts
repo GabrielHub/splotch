@@ -1,10 +1,11 @@
+import { movement } from './bindings'
 import type { Device } from './controls'
 import { player, roles, costs, faceCosts, data } from './profile'
 import type { Player } from './model'
 
 export const tags = ['#ffe000', '#29dbff', '#ff669f', '#91f760']
 export const deviceName = (d: Device) =>
-  d === 'keys' ? 'WASD + mouse' : d === 'arrows' ? 'Arrow keys' : 'Pad ' + (Number(d.slice(3)) + 1)
+  d === 'keys' ? movement() + ' + mouse' : d === 'arrows' ? 'Keyboard 2' : 'Pad ' + (Number(d.slice(3)) + 1)
 type Seat = { device: Device; fighter: Player }
 export type Field = 'role' | 'avatar' | 'gear' | 'accessory' | 'skin' | 'face'
 export function cycle(f: Pick<Player, Field>, field: Field, direction = 1) {

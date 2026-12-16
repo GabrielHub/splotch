@@ -1,3 +1,4 @@
+import { label, movement, bindings, guestMix, altMix, type Binding } from './bindings'
 import { padPanel, windowsHost } from './gamepads'
 import { touchActive, touchBall } from './touch'
 import { deviceName, tags, type Couch } from './couch'
@@ -26,6 +27,7 @@ export type Page =
   | 'pads'
   | 'options'
   | 'audio'
+  | 'bindings'
   | 'style'
   | 'couch'
   | 'rooms'
@@ -36,13 +38,53 @@ export type Page =
   | 'radio'
   | 'pause'
   | 'results'
-export const keyOf = (k: Hue, pad: boolean) => (pad ? k.toUpperCase() : String(ELEMENTS.indexOf(k) + 1))
+export const keyOf = (k: Hue, pad: boolean) => (pad ? k.toUpperCase() : label(k))
 export const ball = (k: Hue, pad: boolean) =>
   !pad && touchActive()
     ? touchBall(k)
     : `<b class="ball" style="--color:${RECIPES[k].color}">${keyOf(k, pad)}</b>`
 const btn = (action: string, word: string, symbol?: Icon, suffix = '') =>
   `<button data-act="${action}" class="row"><span>${symbol ? icon(symbol) : ''}${word}</span>${suffix ? '<em>' + suffix + '</em>' : ''}${icon('right')}</button>`
+const actions: Record<Binding, string> = {
+  up: 'Up',
+  left: 'Left',
+  down: 'Down',
+  right: 'Right',
+  x: 'Water',
+  b: 'Fire',
+  y: 'Spark',
+  a: 'Growth',
+  altX: 'Water · alt',
+  altB: 'Fire · alt',
+  altY: 'Spark · alt',
+  altA: 'Growth · alt',
+  dash: 'Dash',
+  clear: 'Clear',
+  guestUp: 'Up',
+  guestLeft: 'Left',
+  guestDown: 'Down',
+  guestRight: 'Right',
+  guestX: 'Water',
+  guestB: 'Fire',
+  guestY: 'Spark',
+  guestA: 'Growth',
+  light: 'Light',
+  heavy: 'Heavy',
+  guestDash: 'Dash',
+  guestClear: 'Clear',
+}
+function keyGrid(guest: boolean) {
+  return (
+    '<div class="keyGrid">' +
+    bindings
+      .filter((k) => (k.startsWith('guest') || k === 'light' || k === 'heavy') === guest)
+      .map((k) => btn('bind-' + k, actions[k], undefined, label(k)))
+      .join('') +
+    '</div>'
+  )
+}
+const guestHelp = () =>
+  `<p>${label('guestUp')}${label('guestLeft')}${label('guestDown')}${label('guestRight')} move · ${ELEMENTS.map((k) => label(guestMix[k])).join(' ')} mix · ${label('light')} / ${label('heavy')} cast · ${label('guestDash')} dash · ${label('guestClear')} clear</p>`
 const square = (action: string, symbol: Icon, label: string) =>
   `<button class="square" data-act="${action}" aria-label="${label}" title="${label}">${icon(symbol)}</button>`
 const hex = (color: number) => '#' + color.toString(16).padStart(6, '0')
@@ -69,12 +111,12 @@ function guide(pad: boolean, match: boolean, couch?: Couch) {
     ? ['Stick', 'Drag', 'Light', 'Heavy', 'Dash', 'Clear']
     : pad
       ? ['LS', 'RS', 'LT', 'RT', 'RB', 'LB']
-      : ['WASD', 'Mouse', 'LMB', 'RMB', 'Space', 'Shift']
+      : [movement(), 'Mouse', 'LMB', 'RMB', label('dash'), label('clear')]
   return `<div class="controls">${keys.map((k, i) => '<span><kbd>' + k + '</kbd>' + (touch ? ['Move', 'Aim', 'Quick', 'Strong', 'Evade', 'Reset'] : ['Move', 'Aim', 'Light', 'Heavy', 'Dash', 'Clear'])[i] + '</span>').join('')}</div>
    <div class="colors">${ELEMENTS.map((k) => '<span>' + ball(k, pad) + '<b>' + RECIPES[k].name + '</b><small>' + { x: 'Push', b: 'Burn', y: 'Chain', a: 'Drain' }[k] + '</small></span>').join('')}</div>
-   <p>Load up to four elements in any order. Hold to charge, then release. Hit gates to open new routes. Dash across craters. ${pad ? 'Tilt RS partway to place a cast. Let go for auto-aim.' : touch ? 'Drag Light or Heavy to aim. Tap for auto-aim.' : 'Q E R F also load colors.'}</p>
+   <p>Load up to four elements in any order. Hold to charge, then release. Hit gates to open new routes. Dash across craters. ${pad ? 'Tilt RS partway to place a cast. Let go for auto-aim.' : touch ? 'Drag Light or Heavy to aim. Tap for auto-aim.' : ELEMENTS.map((k) => label(altMix[k])).join(' ') + ' also load colors.'}</p>
    <p class="guide-note">Spark fires a beam. Double Fire arcs over cover. Water + Growth heals on contact. Hit wet ground with Fire for steam or Spark for a shock. A red cross warns of friendly fire. Two pairs backfire.</p>
-   ${couch && couch.find('arrows') >= 0 ? '<p>Arrow keys move · U I O P mix · J / K cast · L dash · Semicolon clears</p>' : ''}
+   ${couch && couch.find('arrows') >= 0 ? guestHelp() : ''}
    ${match ? btn('resume', 'Resume', 'play') : btn('tutorial', 'Start tutorial', 'target')}${btn('recipes', 'Mix book', 'book')}`
 }
 const all = (Object.keys(RECIPES) as Spell[]).filter((k) => k !== 'ink')
@@ -105,8 +147,8 @@ function local(c: Couch) {
     btn('localStart', 'Start match', 'play', c.seats.length + ' / 4') +
     `<div class="seats">${c.seats.map(({ device, fighter }, i) => `<button class="${c.selected === i ? 'chosen' : ''}" data-act="seat${i}" style="--tag:${tags[i]}"><b>P${i + 1}</b><span>${deviceName(device)}</span>${fighter.role}</button>`).join('')}</div>
  <div class="closet">${pick('role', 'Class', f.role) + outfit(f) + pick('skin', 'Color', SKINS[f.skin].name) + pick('face', 'Visor', FACES[f.face ?? 0])}</div>
- <div class="joins">${c.seats.length < 4 ? (c.find('keys') < 0 ? '<button data-act="addKeys">+ WASD</button>' : '') + (c.find('arrows') < 0 ? '<button data-act="addGuest">+ Arrow keys</button>' : '') : ''}${c.seats.length > 1 ? '<button data-act="drop">Remove P' + (c.selected + 1) + '</button>' : ''}</div>
- <p class="bindings">${c.seats.length < 4 ? 'Press A on a controller to join. ' : ''}LB / RB change class. X switches avatar.${c.find('arrows') < 0 ? '' : '<br>Arrows move · U I O P mix · J / K cast · L dash · Semicolon clears'}</p>` +
+ <div class="joins">${c.seats.length < 4 ? (c.find('keys') < 0 ? '<button data-act="addKeys">+ Keyboard 1</button>' : '') + (c.find('arrows') < 0 ? '<button data-act="addGuest">+ Keyboard 2</button>' : '') : ''}${c.seats.length > 1 ? '<button data-act="drop">Remove P' + (c.selected + 1) + '</button>' : ''}</div>
+ <div class="bindings">${c.seats.length < 4 ? 'Press A on a controller to join. ' : ''}LB / RB change class. X switches avatar.${c.find('arrows') < 0 ? '' : guestHelp()}</div>` +
     btn('mode', 'Mode', 'friends', c.mode === 'pvp' ? 'Versus' : 'Horde') +
     (c.mode === 'horde' ? difficulty() : '')
   )
@@ -185,10 +227,20 @@ function content(page: Page, info: Info): [string, string] {
           track('shuffle') +
           tracks.map(track).join(''),
       ]
+    case 'bindings':
+      return [
+        'Keyboard',
+        '<p>Select an action and press a key. Used keys swap. Esc cancels.</p><strong>Keyboard 1 + mouse</strong>' +
+          keyGrid(false) +
+          '<strong>Keyboard 2 · Couch</strong>' +
+          keyGrid(true) +
+          btn('resetKeys', 'Reset both layouts'),
+      ]
     case 'options':
       return [
         'Settings',
         audio() +
+          btn('bindings', 'Keyboard controls') +
           btn('shake', 'Shake & impact frames', undefined, data.shake ? 'On' : 'Off') +
           btn('quality', 'Resolution', undefined, data.quality ? 'High' : 'Low') +
           numbers() +
@@ -245,9 +297,7 @@ function content(page: Page, info: Info): [string, string] {
             : '') +
           (info.couch ? btn('lineup', 'Change players', 'friends') : '') +
           btn('pauseGuide', 'Controls', 'book') +
-          numbers() +
-          btn('pads', 'Controller test', 'friends') +
-          audio() +
+          btn('options', 'Settings', 'settings') +
           btn('quit', 'Exit match', 'back'),
       ]
     case 'results': {
@@ -342,6 +392,7 @@ export class Menu {
     this.buttons.forEach((b, index) => b.classList.toggle('active', index === i))
   }
   render(page: Page, info: Info) {
+    const scroll = ui.querySelector('nav')?.scrollTop ?? 0
     const same = this.page === page && ui.classList.contains(page)
     this.page = page
     const match = !!info.game
@@ -373,6 +424,7 @@ export class Menu {
           ? Math.min(this.selected, this.buttons.length - 1)
           : fallback,
     )
+    if (same && page === 'bindings') ui.querySelector('nav')!.scrollTop = scroll
     const code = ui.querySelector<HTMLInputElement>('#code')
     if (code)
       code.oninput = () => {
@@ -417,7 +469,8 @@ export class Menu {
     if (n) {
       const step = k === 'down' || k === 'right' ? 1 : -1
       this.highlight((this.selected + step + n) % n)
-      if (this.page === 'results') this.buttons[this.selected].scrollIntoView({ block: 'nearest' })
+      if (this.page === 'results' || this.page === 'bindings' || this.page === 'options')
+        this.buttons[this.selected].scrollIntoView({ block: 'nearest' })
       if (this.page === 'style' && this.selected >= 3 && this.selected < 3 + SKINS.length + FACES.length)
         this.buttons[this.selected].click()
     }

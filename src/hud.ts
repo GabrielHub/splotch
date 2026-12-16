@@ -1,3 +1,4 @@
+import { label, guestMix } from './bindings'
 import { FIELD_SECONDS } from './alchemy'
 import { tags, type Couch } from './couch'
 import {
@@ -38,7 +39,7 @@ function slots(id: string, queue: Hue[], pad: boolean, arrows = false) {
       ? '<b style="--color:' +
           RECIPES[k].color +
           '">' +
-          (arrows ? 'UIOP'[ELEMENTS.indexOf(k)] : !pad && touchActive() ? ball(k, false) : keyOf(k, pad)) +
+          (arrows ? label(guestMix[k]) : !pad && touchActive() ? ball(k, false) : keyOf(k, pad)) +
           '</b>'
       : '<b></b>'
   }).join('')
@@ -50,6 +51,10 @@ export class Hud {
   private goal = ''
   private lastMix = ''
   private hit = 0
+  refreshKeys() {
+    this.pad = undefined
+    view.querySelectorAll<HTMLElement>('[data-sig]').forEach((el) => delete el.dataset.sig)
+  }
   begin() {
     this.marks.clear()
     this.pad = undefined
@@ -125,7 +130,11 @@ export class Hud {
           ).join('')
       get('help').innerHTML = pad
         ? '<b>LT</b> Light &nbsp; <b>RT</b> Heavy <br><b>RB</b> Dash &nbsp; <b>LB</b> Clear'
-        : '<b>LMB</b> Light &nbsp; <b>RMB</b> Heavy <br><b>Space</b> Dash &nbsp; <b>Shift</b> Clear'
+        : '<b>LMB</b> Light &nbsp; <b>RMB</b> Heavy <br><b>' +
+          label('dash') +
+          '</b> Dash &nbsp; <b>' +
+          label('clear') +
+          '</b> Clear'
       this.lastMix = '-'
     }
     if (g.tutorial) {
@@ -192,7 +201,7 @@ export class Hud {
       spell.dud
         ? touch
           ? 'Tap Clear'
-          : (pad ? 'LB' : 'Shift') + ' · Clear'
+          : (pad ? 'LB' : label('clear')) + ' · Clear'
         : me.attack
           ? form(selected, me.role, me.attack)
           : light === heavy

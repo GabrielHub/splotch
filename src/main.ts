@@ -1,3 +1,4 @@
+import { bindings, bind, defaults, keys, type Binding } from './bindings'
 import '@fontsource/barlow-condensed/latin-800-italic.css'
 import '@fontsource/barlow/latin-600.css'
 import '@fontsource/barlow/latin-800.css'
@@ -103,7 +104,27 @@ async function start() {
   }
   const codeFromLink = new URL(location.href).searchParams.get('room')
   if (codeFromLink && /^[0-9A-Z]{5}$/.test(codeFromLink)) code = codeFromLink
+  let capturing: Binding | undefined
+  addEventListener(
+    'keydown',
+    (e) => {
+      if (!capturing) return
+      e.preventDefault()
+      if (e.repeat) return
+      if (e.code !== 'Escape') {
+        if (e.ctrlKey || e.metaKey || e.altKey || !bind(capturing, e.code)) {
+          notify('Choose a single letter, number, arrow or punctuation key')
+          return
+        }
+        save()
+        hud.refreshKeys()
+      }
+      show('bindings')
+    },
+    true,
+  )
   function show(page: Page) {
+    capturing = undefined
     if (menu.page !== page) ctrl.reset()
     world.shake = data.shake
     world.numbers = data.numbers
@@ -142,7 +163,7 @@ async function start() {
     finished = -1
     waitingForLobby = false
     pending.length = 0
-    pending.push(...g.events)
+    if (!socket || !document.hidden) pending.push(...g.events)
     if (g.tutorial) radioPortraits(world.renderer)
     world.begin()
     hud.begin()
@@ -188,6 +209,7 @@ async function start() {
     begin(createGame(mode, [player(), ...rivals], seed, data.difficulty))
   }
   function leave(page: Page) {
+    if (game?.mode === 'horde' && finished < 0) reward(game, self, !!couch)
     if (page !== 'couch') couch = undefined
     const old = socket
     socket = lobby = game = undefined
@@ -240,7 +262,7 @@ async function start() {
         Object.assign(game.damage, msg.data.damage)
         game.paint.push(...msg.data.paint)
         if (game.paint.length > 600) game.paint.splice(0, game.paint.length - 600)
-        pending.push(...msg.data.events)
+        if (!document.hidden) pending.push(...msg.data.events)
         game = { ...msg.data, paint: game.paint, damage: game.damage }
         if (game.phase === 'over') finish()
       }
@@ -298,6 +320,21 @@ async function start() {
         return
       }
     }
+    if (cmd.startsWith('bind-')) {
+      const key = bindings.find((k) => cmd === 'bind-' + k)
+      if (!key) return
+      show('bindings')
+      capturing = key
+      document.querySelector('[data-act="' + cmd + '"] em')!.textContent = 'Press key…'
+      return
+    }
+    if (cmd === 'resetKeys') {
+      Object.assign(keys, defaults)
+      save()
+      hud.refreshKeys()
+      show('bindings')
+      return
+    }
     if (cmd === 'pads') {
       padReturn = page
       show('pads')
@@ -314,8 +351,8 @@ async function start() {
       return
     }
     if (cmd === 'back') {
-      if (page === 'audio') {
-        show(game ? 'pause' : 'options')
+      if (page === 'bindings' || page === 'audio') {
+        show(capturing ? 'bindings' : 'options')
         return
       }
       if (page === 'pads') {
@@ -326,7 +363,7 @@ async function start() {
         if (page === 'radio') show('pause')
         else if (page === 'pause') action('resume')
         else if (page === 'recipes') show('guide')
-        else if (page === 'guide') show('pause')
+        else if (page === 'guide' || page === 'options') show('pause')
         else if (page === 'results') leave('home')
       } else if (socket) leave('rooms')
       else if (page === 'keypad') show('rooms')
@@ -443,9 +480,14 @@ async function start() {
   canvas.onlostpointercapture = () => {
     drag = undefined
   }
-  addEventListener('visibilitychange', () => {
+  function pauseLocal() {
+    if (fight() && !socket) show('pause')
+  }
+  addEventListener('blur', pauseLocal)
+  document.addEventListener('visibilitychange', () => {
     audio.configure()
-    if (document.hidden && fight() && !socket) show('pause')
+    if (socket) pending.length = 0
+    if (document.hidden) pauseLocal()
   })
   let last = performance.now()
   function frame(now: number) {
