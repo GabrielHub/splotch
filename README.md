@@ -125,3 +125,7 @@ See [CONTRIBUTING.md](CONTRIBUTING.md) for setup, the branch and pull request wo
 ## Verification
 
 `npm test` exercises combat, room lifecycle and the GLB-driven ragdoll. `npm run playtest` builds the production client, runs a temporary server and uses Playwright to exercise the tutorial, saved fighter, two-player room, four simulated gamepads, blocked browser input with a simulated Windows reader, saved combat settings, pause and reconnect, and both couch modes. The room tests also drive four actual WebSocket clients. These automated checks do not exercise physical gamepad drivers or vibration. Browser screenshots go to `output/playwright`. Use `npx playwright install chromium` if neither Playwright Chromium nor Chrome is installed. `BROWSER_CHANNEL=chrome` explicitly selects the system browser.
+
+## License
+
+[MIT](LICENSE). Bundled third-party notices are in `public/licenses`.
