@@ -86,11 +86,11 @@ void main(){
  float under=1.-smoothstep(-9.,-.3,p.y);
  float floorLayer=exp(-max(0.,p.y-.15)*.94);
  float cloudiness=smoothstep(.31,.74,n);
- float density=(.003+.073*floorLayer)*cloudiness+(.032+.11*cloudiness)*under;
+ float density=(.002+.025*floorLayer)*cloudiness+(.021+.073*cloudiness)*under;
  vec2 sunUV=(p.xz+vec2(.48,-.4)*max(p.y,0.))/float(${FIELD})+.5;
  float ao=texture2D(contact,sunUV).r;
  float beam=smoothstep(.53,.69,texture(mist,vec3(sunUV*1.14,elapsed*.013)).g);
- density+=beam*.015;
+ density+=beam*.006;
  float vapor=0.;
  for(int i=0;i<6;i++){
    if(i>=plumes)break;
@@ -100,8 +100,7 @@ void main(){
    vapor+=inside*(.14+.44*cloudiness);
  }
  density+=min(vapor,.54);
- vec3 shade=mix(vec3(.63,.64,.72),vec3(.27,.25,.35),under);
- shade+=vec3(.28,.25,.19)*beam;
+ vec3 shade=vec3(mix(.85,.36,under)+.24*beam);
  shade=mix(shade,vec3(.96,.94,1.),min(1.,vapor*3.));
  shade*=.59+.41*ao;
  vec3 light=vec3(0.);

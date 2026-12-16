@@ -40,7 +40,10 @@ test('fire and water fade independently and empty fields leave no live tiles', (
   assert.ok(data)
   const mid = (4 * (width + 1) * width) / 2
   assert.equal(data[mid + 1], 255)
-  assert.equal(data[mid + 3], 126)
+  const cooling = data[mid + 3]
+  assert.ok(cooling > 0 && cooling < 255)
+  ground.update([water, fire], 0.12, () => {})
+  assert.ok(data[mid + 3] > 0 && data[mid + 3] < cooling)
   ground.update([water, fire], 0.21, () => {})
   assert.equal(data[mid + 1], 255)
   assert.equal(data[mid + 3], 0)

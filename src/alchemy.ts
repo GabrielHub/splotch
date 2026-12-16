@@ -57,7 +57,30 @@ export function statusMix(spell: Spell, target: Actor) {
   )
 }
 
-export const FIELD_SECONDS = 3.2
+// Water and growth prime the two-step drills. Their live window also
+// drives the tutorial's countdown, including its slow-motion first try.
+export const FIELD_SECONDS = 5.5
+
+function lifetime(kind: Field['kind'], spell: Spell) {
+  switch (kind) {
+    case 'steam':
+      return 0.95
+    case 'storm':
+      return 1.4
+    case 'heal':
+      return 3.2
+    case 'fire':
+      return pool(spell) === 'burn' ? 5.25 : 4
+    default:
+      return FIELD_SECONDS
+  }
+}
+
+// Low embers still react at full radius. Their light and contact damage
+// die down together, leaving the last coals at about 2 HP/s.
+export function fireHeat(remaining: number) {
+  return 0.25 + 0.75 * Math.min(1, Math.max(0, remaining / 2.25))
+}
 
 // Paint is a permanent, append-only record shared with remote players.
 // Active surfaces can be consumed without invalidating a paint delta.
@@ -78,8 +101,7 @@ export function placeField(game: Game, stain: Paint) {
     game.fields = game.fields.filter(
       (f) => (f.kind !== 'water' && f.kind !== 'fire') || distance(f, stain) > stain.r,
     )
-  const duration =
-    kind === 'steam' ? 0.95 : kind === 'storm' ? 1.4 : kind === 'fire' && !pool(spell) ? 1.8 : FIELD_SECONDS
+  const duration = lifetime(kind, spell)
   game.fields.push({ ...stain, kind, life: duration, duration })
   if (game.fields.length > 48) game.fields.shift()
 }

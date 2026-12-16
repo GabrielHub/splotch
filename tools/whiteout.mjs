@@ -109,7 +109,12 @@ export async function whiteout(p, choose, snap) {
     await hold([1])
     await hold()
     await hold([1, 3, 7])
-    await p.waitForFunction(() => document.querySelector('#power')?.style.transform === 'scaleX(1)')
+    // CSS rounds a nearly full meter to scaleX(1). Wait for the same
+    // exact full-charge signal the player uses to release the trigger.
+    await p
+      .locator('[data-stage=meteor] .task')
+      .filter({ hasText: /release .* now/i })
+      .waitFor()
     if (!i) await snap(p, 'charged')
     await hold()
     if (!i) await p.locator('[data-stage=meteor][data-count="1"]').waitFor()

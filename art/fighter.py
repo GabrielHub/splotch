@@ -258,11 +258,11 @@ def coatpaint(i,k):
     if i==0:return 'Ink'
     if k in (0,4):return ('Cloth',1.04 if i==1 else .53,.0)
     return ('Cloth',[1,.64,.75,.8,1,.76,.77,.95][k],lambda v:max(0,1.17-abs(abs(v.x)-104)*.012-max(v.y-352,0)*.021))
-block('chest',[(0,332,0,99,68,.20),(0,346,0,104,78,.19),(0,426,0,84,70,.20),(0,457,0,92,69,.24)],coatpaint,line=4.3)
-plaque('chest',[(-4,344),(-2,453),(2,453),(4,344)],lambda x,y:79-(y-346)*.076,'Ink')
+block('coat',[(0,332,0,99,68,.20),(0,346,0,104,78,.19),(0,426,0,84,70,.20),(0,457,0,92,69,.24)],coatpaint,line=4.3)
+plaque('coat',[(-4,344),(-2,453),(2,453),(4,344)],lambda x,y:79-(y-346)*.076,'Ink')
 for s in (-1,1):
-    plaque('chest',mirror([(43,398),(82,384),(83,350)],s),lambda x,y:79-(y-346)*.096,('Cloth',.58,lambda v:max(0,1.-(v.y-350)*.02)))
-    plaque('chest',mirror([(69,448),(80,449),(99,353)],s),lambda x,y:78-(y-346)*.095,'Ink')
+    plaque('coat',mirror([(43,398),(82,384),(83,350)],s),lambda x,y:79-(y-346)*.096,('Cloth',.58,lambda v:max(0,1.-(v.y-350)*.02)))
+    plaque('coat',mirror([(69,448),(80,449),(99,353)],s),lambda x,y:78-(y-346)*.095,'Ink')
     # A rolled collar curling up in front and folding down behind the neck.
     collar=[
       [(1,438,96),(28,480,103),(36,502,105),(34,507,84),(1,452,82)],
@@ -276,10 +276,9 @@ for s in (-1,1):
         cap=('Cloth',.71,0),base='Ink',line=3.7)
     plaque('chest__Jacket',mirror([(7,446),(37,497),(52,477)],s),lambda x,y:106-(y-462)*.12,('Cloth',.88,0))
 # Rear crest follows the taper of the jacket.
-plaque('chest',[(13,465),(-52,465),(-7,423),(-38,425),(38,345),(18,403),(46,398)],lambda x,y:-79+(y-346)*.080,'Core',d=-1)
+plaque('coat',[(13,465),(-52,465),(-7,423),(-38,425),(38,345),(18,403),(46,398)],lambda x,y:-79+(y-346)*.080,'Core',d=-1)
 
-# Wrapped infinity scarf with two cut tails. Tail movement is driven by
-# velocity and casting, while the knot stays seated on the left shoulder.
+# Wrapped infinity scarf. The knot stays seated on the left shoulder.
 j='chest__Scarf'
 for floor,tilt in [(458,.105),(482,-.12),(502,.06)]:
     loft(j,[[(x,y+tilt*x,z) for x,y,z in ring((0,floor+u,0),w,12)]
@@ -289,12 +288,6 @@ plaque(j,[(-86,480),(-28,471),(-14,457),(-55,415),(-96,449)],114,'Core',8,3)
 plaque(j,[(-83,460),(-57,471),(-34,458),(-56,430)],123,'Rubber',3)
 plaque(j,[(-62,461),(-49,461),(-47,449),(-58,442)],127,'Neon')
 block(j,[(-83,442,-91,30,39),(-84,473,-96,47,47),(-75,498,-102,37,41)],'Core')
-for x,dy,dz in [(-1,-55,0),(1,19,-29)]:
-    end=369+dy
-    path=[(-73,485,-97,22),(-90+28*x,467,-169,34),(-81+74*x,436,-223,41),
-          (-91+92*x,end+26,-268+dz,41),(-84+98*x,end+13,-281+dz,42),(-81+101*x,end-5,-302+dz,43)]
-    loft('tail__Scarf',[[(cx+u*w,y+v*4,z+u*x*5) for u,v in [(-1,0),(.27,1),(1,0),(1,-2),(-1,-2)]]
-        for cx,y,z,w in path],lambda r,i:'Core' if r==3 else ('Cloth',[1.1,.72,.6,.53,.82][i],.14 if r==4 else 0),line=2.8)
 
 # Flight suit. A segmented yoke, double webbing and metallic chest buckle
 # leave the same gap at the spine as the ranger's power cells.
@@ -323,7 +316,7 @@ for s,tag in [(-1,'R'),(1,'L')]:
     def section(rows):return [(x*s,y,*rest) for x,y,*rest in rows]
     shaft(upper,(127*s,411,0),(181*s,341,7),27,29,'Rubber')
     sleeve=[(77,433,0,38,41),(111,419,0,56,59),(137,398,0,57,55),(140,384,0,52,52),(144,377,0,43,45)]
-    loft(upper,[tilted(*row,s,.66) for row in sleeve],
+    loft('sleeve'+tag,[tilted(*row,s,.66) for row in sleeve],
         lambda r,i:('Cloth',[.46,1.1,.53,.22][r]*([1,1.1,1,.68,1,.64,.6,.68][i]),.19 if r==2 else 0),
         line=3.8,base='Rubber',cap='Ink')
     loft(upper+'__Flightsuit',[tilted(*row,s,.66) for row in [(96,444,0,50,66),(113,431,0,66,73),(139,405,0,67,67),(148,397,0,61,62)]],
@@ -555,6 +548,51 @@ for k in range(7):
     normal=V((x,144,z))
     shaft(j,a-normal*.088,a+normal*.045,39 if k%2 else 48,26 if k%2 else 35,'Sole',7,line=1.9)
 shaft(j,(0,621,0),(0,662,0),68,44,'Neon')
+
+# The first row of each cloth panel is sewn to the chest. UVs encode the
+# cut pattern, independent of vertex reordering by the glTF exporter.
+def panel(name, cols, rows, point):
+    mesh=bpy.data.meshes.new(name)
+    coords=[]
+    faces=[]
+    for j in range(rows+1):
+        for i in range(cols+1):
+            x,y,z=point(i/cols,j/rows)
+            k=len(coords)
+            coords.append((x/375,-z/375,y/375))
+            if i and j:
+                faces.append((k-cols-2,k-cols-1,k,k-1))
+    mesh.from_pydata(coords,[],faces)
+    mesh.materials.append(mats[2])
+    uv=mesh.uv_layers.new(name='Pattern')
+    for poly in mesh.polygons:
+        poly.use_smooth=True
+        for loop in poly.loop_indices:
+            j,i=divmod(mesh.loops[loop].vertex_index,cols+1)
+            uv.data[loop].uv=(i/cols,1-j/rows)
+    mesh.update()
+    bpy.context.collection.objects.link(bpy.data.objects.new(name,mesh))
+
+for side,label in [(-1,'Left'),(1,'Right')]:
+    # Split riding jacket with a swept corner and a short centre vent.
+    def coat(u,t):
+        a=1.82*u
+        flare=t**1.18
+        return (side*((112+47*flare)*sin(a)+17*flare),
+                350-t*(183+59*sin(pi*(u+.16))-42*u),
+                -(82+42*flare)*cos(a)-65*flare+10*t*sin(3*pi*u))
+    panel('panel'+label+'__Jacket',6,7,coat)
+    # Two unequal lengths emerge from opposite halves of the same knot.
+    def streamer(u,t):
+        w=(2*u-1)*(24+23*t)
+        return (-81+side*(16+112*t)+w, 477-(187-35*side)*t**1.5+12*t*sin(pi*u),
+                -121-(244+26*side)*t+w*side*.22+24*t**5*(1-abs(2*u-1)))
+    panel('panel'+label+'__Scarf',4,10,streamer)
+    # Loose ends of the double webbing under the flight harness.
+    def strap(u,t):
+        return (side*(89+67*t)+(u-.5)*(34+16*t),
+                332-t*(164+22*side+18*u),-90-86*t+9*t*sin(pi*u))
+    panel('panel'+label+'__Flightsuit',3,7,strap)
 
 for joint,rows in parts.items():
     mesh=bpy.data.meshes.new(joint)

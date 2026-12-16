@@ -9,8 +9,11 @@ import {
   MeshBasicMaterial,
   GreaterDepth,
 } from 'three'
-import { bind, creatures, joints, fighterArt, type Joint } from './fighterArt.ts'
+import { bind, creatures, joints, seams, fighterArt, outfitName, type Joint } from './fighterArt.ts'
 import { Tumble } from './tumble.ts'
+import { shockPrint } from './shockPrint.ts'
+import { Cloth } from './cloth.ts'
+import type { Field } from './model.ts'
 
 export { ACCESSORIES, AVATARS, GEAR, FACES, SKINS, loadHero } from './fighterArt.ts'
 type Pose = {
@@ -21,6 +24,9 @@ type Pose = {
   charge?: number
   tint?: number
   hit?: number
+  heat?: number
+  slow?: number
+  fields?: Field[]
   dash?: number
   menu?: boolean
 }
@@ -36,6 +42,7 @@ throughCover.onBeforeCompile = (shader) => {
   )
 }
 const parents: Partial<Record<Joint, Joint>> = {
+  ...seams,
   head: 'chest',
   armL: 'chest',
   armR: 'chest',
@@ -92,7 +99,8 @@ export class Hero {
   private readonly effects: ReturnType<typeof fighterArt>['effects']
   private readonly role: string
   private readonly kind: string
-  private readonly scarf: boolean
+  private readonly cloth?: Cloth
+  private fallGround?: Pose['ground']
   private clock = 0
   private stride = 0
   private moving = 0
@@ -106,6 +114,8 @@ export class Hero {
   private elapsed = 1
   private heavy = false
   private tumble?: Tumble
+  private bones?: ReturnType<typeof shockPrint>
+  private shockLeft = 0
 
   constructor({
     role,
@@ -126,7 +136,6 @@ export class Hero {
   }) {
     this.kind = kind
     this.role = kind === 'player' ? role : kind === 'gunner' ? 'ranger' : 'fighter'
-    this.scarf = kind === 'player' && gear === 1
     const { geometry, material, effects } = fighterArt(role, skin, kind, face, avatar, gear, accessory)
     this.effects = effects
     this.body = new SkinnedMesh(geometry, material)
@@ -150,6 +159,10 @@ export class Hero {
       this.rig[name] = joint
     }
     this.body.bind(new Skeleton(joints.map((name) => this.rig[name])))
+    if (!(kind in creatures)) {
+      this.cloth = new Cloth(kind === 'player' ? outfitName(gear) : 'Jacket', effects)
+      this.rig[this.cloth.anchor].add(this.cloth.mesh)
+    }
     this.animate(0, {})
   }
 
@@ -163,6 +176,9 @@ export class Hero {
       charge = 0,
       tint = 0xffffff,
       hit = 0,
+      heat = 0,
+      slow = 0,
+      fields,
       dash: dodge = 0,
       menu = false,
     }: Pose = {},
@@ -170,10 +186,22 @@ export class Hero {
     dt = Math.min(0.1, dt)
     const fx = this.effects
     fx.hitFlash.value = hit
+    this.shockLeft = Math.max(0, this.shockLeft - dt)
+    fx.shock.value = Math.min(1, this.shockLeft * 9)
+    if (this.bones) {
+      this.bones.visible = this.shockLeft > 0
+      this.bones.material.uniforms.strength.value = fx.shock.value
+    }
+    fx.scorch.value = Math.max(heat, fx.scorch.value - dt * 1.15)
+    fx.heat.value = this.tumble
+      ? Math.max(0, fx.heat.value - dt * 2)
+      : heat * (0.84 + 0.16 * Math.sin(this.clock * 16))
+    fx.wet.value = Math.min(1, slow * 3)
     fx.pigment.value.setHex(tint)
     fx.power.value = Math.max(charge, dodge)
     if (this.tumble) {
       this.tumble.update(dt)
+      this.cloth?.update(dt, this.rig, { ground: this.fallGround, heat: fx.heat.value })
       return
     }
     this.clock += dt
@@ -228,7 +256,7 @@ export class Hero {
     const lift = 0.011 * breath - 0.089 * running + kick * kick * 0.076 - 0.1 * dash - 0.041 * windup
     const twist =
       0.16 * swing + 0.18 * this.beside + (blade ? 0.55 : 0.34) * strike - 0.28 * windup - 0.13 * idle
-    const { chest, head, armL, armR, handL, handR, thighL, thighR, shinL, shinR, tail, orbit } = this.rig
+    const { chest, head, armL, armR, handL, handR, thighL, thighR, shinL, shinR, orbit } = this.rig
     chest.position.x = 0.034 * kick
     chest.position.y = 330 / 375 + lift
     chest.rotation.set(
@@ -240,11 +268,6 @@ export class Hero {
       -0.15 * this.forward - 0.42 * dash + 0.024 * breath - 0.09 * idle - 0.06 * strike,
       -twist * 0.77 + 0.048 * sway + 0.07 * idle,
       0.12 * this.beside + 0.042 * idle - 0.022 * breath + 0.135 * this.flinch,
-    )
-    tail.rotation.set(
-      0.49 * this.forward + 0.6 * dash + 0.088 * Math.sin(this.clock * 4.3) + 0.11 * kick,
-      0.29 * this.beside - 0.49 * twist,
-      0.085 * sway + 0.2 * sidestep,
     )
     orbit.position.y = (800 - 509) / 375 + 0.027 * Math.sin(this.clock * 3.4)
     orbit.rotation.set(0.04 * breath, 0.38 * this.clock, 0.07 * sway)
@@ -312,6 +335,7 @@ export class Hero {
       goal.set(side * width, (121 / 375) * sole + gradeHeight + step * 0.105 + 0.22 * Math.abs(pitch), -reach)
       plant(thigh, shin, foot, angle, pitch)
     }
+    this.cloth?.update(dt, this.rig, { ground, heat, slow, fields })
   }
 
   private animateCreature(strike: number, air: number) {
@@ -405,11 +429,35 @@ export class Hero {
     this.heavy = heavy
     this.elapsed = 0
   }
+  shock() {
+    if (!this.bones) {
+      this.bones = shockPrint(this.body, this.kind)
+      this.root.add(this.bones)
+    }
+    this.shockLeft = 0.38
+  }
+  scorch() {
+    this.effects.scorch.value = this.effects.heat.value = 1
+  }
   fall(vx: number, vz: number, vy = 4.8, ground?: (x: number, z: number) => number) {
-    this.tumble ??= new Tumble(this.root, this.rig, vx, vy, vz, this.role, ground, this.scarf, this.kind)
+    this.fallGround = ground
+    this.tumble ??= new Tumble(
+      this.root,
+      this.rig,
+      vx,
+      vy,
+      vz,
+      this.role,
+      ground,
+      this.cloth?.scarf,
+      this.kind,
+    )
   }
   reset() {
     this.tumble = undefined
+    this.fallGround = undefined
+    this.cloth?.reset()
+    this.shockLeft = this.effects.scorch.value = 0
     this.elapsed = 1
     this.flinch = 0
     this.moving =
@@ -426,6 +474,8 @@ export class Hero {
   }
   dispose() {
     this.root.removeFromParent()
+    this.bones?.material.dispose()
+    this.cloth?.dispose()
     this.body.skeleton.dispose()
     const mat = this.body.material
     if (!Array.isArray(mat)) mat.dispose()

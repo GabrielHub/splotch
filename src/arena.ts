@@ -16,10 +16,11 @@ import {
   Object3D,
   Vector3,
 } from 'three'
-import { broken, type Block, type Game } from './model.ts'
+import { broken, type Block, type Game, type Paint } from './model.ts'
 import { clamp, contact, ground, subsidence } from './collision.ts'
 import { court, fractures, insignia, Pigment, noise, mist } from './pigment.ts'
 import { printMaterial } from './printMaterial.ts'
+import { REFLECTED } from './waterMirror'
 import { gate, bumper, slab, parapet, tower, flywheel, skerry, orrery } from './stands.ts'
 
 import { active, CARDINAL, key, layout, tileAt, type Layout } from './terrain.ts'
@@ -81,7 +82,7 @@ export class Arena {
     return this.pigment.depth
   }
   private readonly time = { value: 0 }
-  private readonly print = court()
+  readonly print = court()
   private readonly seal = insignia()
   private readonly cracks = fractures()
   private readonly material = printMaterial(this.pigment, this.print, this.seal, this.cracks, this.time)
@@ -95,7 +96,7 @@ export class Arena {
   private readonly gears = batch(orrery(), 4, 8, this.material)
   private readonly clouds = new Mesh(
     new PlaneGeometry(180, 180),
-    new MeshBasicMaterial({ map: mist(), fog: false, color: 0x918fa0 }),
+    new MeshBasicMaterial({ map: mist(), fog: false, color: 0x939393 }),
   )
   private readonly rocks = batch(skerry(), 4, 128, this.material)
   private readonly batches = [
@@ -130,6 +131,8 @@ export class Arena {
   private started = false
 
   constructor() {
+    for (const mesh of [this.chips, this.props.mesh, this.locks.mesh, this.outline])
+      mesh.layers.enable(REFLECTED)
     this.chips.castShadow = true
     this.chips.receiveShadow = true
     this.chips.frustumCulled = false
@@ -160,10 +163,9 @@ export class Arena {
     for (const batch of this.batches) batch.mesh.count = 0
   }
 
-  paint(x: number, z: number, r: number, color: string | number, death = false) {
-    const dye = new Color(color)
-    this.pigment.stamp(x, z, r, '#' + dye.getHexString(), death)
-    this.splashes.push({ x, z, r: death ? r * 1.25 : r, dye })
+  paint(p: Paint) {
+    this.pigment.stamp(p)
+    this.splashes.push({ x: p.x, z: p.z, r: p.death ? p.r * 1.25 : p.r, dye: new Color(p.color) })
   }
 
   update(dt: number, game: Game, camera: Camera) {

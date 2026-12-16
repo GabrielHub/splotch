@@ -162,12 +162,14 @@ export class Tumble {
           b = shells[j]
         this.links.push([a, b, this.radii[a] + this.radii[b] + 0.09, Infinity])
       }
+    // Keep the knot and the weight of the trailing fabric in the torso
+    // solve. The individual folds continue to follow the animated chest.
     if (scarf) {
       const knot = this.points.length
       anchor('tail', 0.088)
       anchor('tail', 0.055, -20, -135, -211)
       for (let i = 0; i < 6; i++) tie(i, knot)
-      limb('tail', knot, knot + 1, 'chest')
+      tie(knot, knot + 1)
       tie(0, knot + 1, 0.49, 1.29)
     }
   }

@@ -9,6 +9,7 @@ import {
   type Material,
 } from 'three'
 import { GLTFLoader } from 'three/addons/loaders/GLTFLoader.js'
+import { readPanel } from './cloth.ts'
 
 export const SKINS = [
   { name: 'High Voltage', primary: 0xffe400, secondary: 0xf21a72 },
@@ -21,6 +22,7 @@ export const SKINS = [
 export const FACES = ['Grin', 'Rush', 'Lovestruck', 'Knockout']
 export const AVATARS = ['Pulse', 'Rook', 'Jinx']
 export const GEAR = ['Jacket', 'Scarf', 'Flight suit']
+export const outfitName = (gear: number) => (GEAR[gear] ?? 'Jacket').replace(' ', '')
 export const ACCESSORIES = ['None', 'Phones', 'Crown', 'Halo']
 const rivals: Record<string, [number, number, number?]> = {
   grunt: [0xf6f0ec, 0x464253],
@@ -48,7 +50,11 @@ export const bind = {
   thighL: [48, 325, 0],
   shinL: [72, 202, 0],
   footL: [87, 121, 0],
+  coat: [0, 330, 0],
+  sleeveL: [103, 422, 0],
+  sleeveR: [-103, 422, 0],
 }
+export const seams = { coat: 'chest', sleeveL: 'armL', sleeveR: 'armR' } as const
 export type Joint = keyof typeof bind
 export const joints = Object.keys(bind) as Joint[]
 // Match the creature anatomy in art/fighter.py. Keep the shared set of
@@ -101,8 +107,8 @@ const source = new BufferGeometry()
 const triangles = new Map<string, number[]>()
 const variants = new Map<string, BufferGeometry>()
 
-// Combine all of a fighter's rigid parts into one shared skinned mesh. Palette
-// lookup replaces the Blender materials so each fighter takes one draw call.
+// Combine the fitted pieces into a shared skinned mesh. Loose fabric is
+// batched separately because its positions are unique to each fighter.
 function assemble(scene: Group) {
   const positions: number[] = [],
     normals: number[] = [],
@@ -111,10 +117,16 @@ function assemble(scene: Group) {
     weights: number[] = []
   for (const piece of scene.children) {
     const [name, filter = 'base'] = piece.name.split('__')
+    if (name.startsWith('panel')) {
+      if (!(piece instanceof Mesh)) throw Error('Expected a cloth panel mesh')
+      readPanel(filter, piece.geometry)
+      continue
+    }
     if (!triangles.has(filter)) triangles.set(filter, [])
     const indices = triangles.get(filter)!
     const id = joints.indexOf(name as Joint)
     if (id < 0) throw new Error('Unknown joint ' + name)
+    const anchor = name in seams ? joints.indexOf(seams[name as keyof typeof seams]) : -1
     piece.traverse((mesh) => {
       if (!(mesh instanceof Mesh)) return
       const slot = slots.indexOf((mesh.material as Material).name)
@@ -125,8 +137,17 @@ function assemble(scene: Group) {
         positions.push(position.getX(i), position.getY(i), position.getZ(i))
         normals.push(normal.getX(i), normal.getY(i), normal.getZ(i))
         artwork.push(slot, uv.getX(i), uv.getY(i))
-        bones.push(id, 0, 0, 0)
-        weights.push(1, 0, 0, 0)
+        if (anchor < 0) {
+          bones.push(id, 0, 0, 0)
+          weights.push(1, 0, 0, 0)
+        } else {
+          // Ease from the sewn neckline/shoulder to the moving hem/cuff.
+          const y = 375 * position.getY(i)
+          const along = (426 - y) * 0.8 + (375 * Math.abs(position.getX(i)) - 93) * 0.6
+          const free = Math.max(0, Math.min(1, name === 'coat' ? (450 - y) / 100 : along / 65))
+          bones.push(anchor, id, 0, 0)
+          weights.push(1 - free, free, 0, 0)
+        }
       }
       for (let i = 0; i < (index?.count ?? position.count); i++)
         indices.push(offset + (index ? index.getX(i) : i))
@@ -148,7 +169,7 @@ function outfit(kind: string, face: number, avatar: number, gear: number, access
       'player',
       FACES[face] ?? 'Grin',
       AVATARS[avatar] ?? 'Pulse',
-      (GEAR[gear] ?? 'Jacket').replace(' ', ''),
+      outfitName(gear),
       ACCESSORIES[accessory] ?? 'None',
     )
   } else if (!(kind in creatures)) {
@@ -207,6 +228,12 @@ export function fighterArt(
   const effects = {
     palette: { value: colors },
     hitFlash: { value: 0 },
+    shock: { value: 0 },
+    scorch: { value: 0 },
+    heat: { value: 0 },
+    wet: { value: 0 },
+    dampCloth: { value: 0 },
+    burntCloth: { value: 0 },
     power: { value: 0 },
     pigment: { value: new Color() },
   }
@@ -215,6 +242,8 @@ export function fighterArt(
     shader.vertexShader =
       `
       attribute vec3 art;
+      varying float fitted;
+      varying vec3 rest;
       uniform vec3 palette[10];
       varying vec3 paint;
       varying vec3 printData;
@@ -224,6 +253,8 @@ export function fighterArt(
         '#include <begin_vertex>',
         `
       #include <begin_vertex>
+      rest = position;
+      fitted=step(.5,skinIndex.y);
       int slot = int(art.x+0.5);
       paint = palette[slot];
       printData = art;
@@ -241,6 +272,10 @@ export function fighterArt(
       varying vec3 printData;
       varying vec2 printCoord;
       uniform float hitFlash;
+      varying vec3 rest;
+      uniform float shock, scorch, heat, wet;
+      varying float fitted;
+      uniform float dampCloth, burntCloth;
       uniform float power;
       uniform vec3 pigment;
     ` +
@@ -279,7 +314,28 @@ export function fighterArt(
       float edge = max(.025,footprint*.5);
       float dots = 1. - smoothstep(radius-edge,radius+edge,length(fract(printCoord)-.5));
       base *= 1.-.988*dots*(1.-smoothstep(.25,.87,footprint))*smoothstep(.0,.15,radius);
-      outgoingLight = mix(base,vec3(1.,.94,.91),hitFlash*(slot==0?.18:.88));
+      float moisture=max(wet,fitted*dampCloth);
+      if (moisture>0. && slot!=0) {
+        vec3 reflected=reflect(-eye,normal);
+        float stripe=smoothstep(.64,.69,reflected.y+.16*reflected.x);
+        float glint=pow(max(0.,dot(reflected,normalize(vec3(-.42,.54,.74)))),46.);
+        base=mix(base,base*vec3(.34,.69,.84)+vec3(.05,.56,1.)*(.12+rim+.24*stripe)+1.7*glint,moisture);
+      }
+      float soot=max(scorch,fitted*burntCloth);
+      if (soot>0. && slot!=0) {
+        // Burn through the original print in bind space. Hot contours
+        // quench with the status, leaving just the cooling charcoal.
+        vec3 p=rest*17.;
+        float ash=dot(sin(p+cos(p.zxy*1.63)),vec3(.34,.29,.37));
+        float coverage=smoothstep(-.52,-.2,ash+.11)*soot;
+        float seam=1.-smoothstep(.018,.12,abs(ash+.25));
+        vec3 coal=vec3(.014,.009,.018)*(.81+facet)+base*.055;
+        base=mix(base,coal,coverage);
+        base+=vec3(1.,.15,.012)*heat*(seam*1.45+rim*.61+.045);
+        if (slot==8) base+=heat*vec3(1.,.53,.08);
+      }
+      base = mix(base,vec3(1.,.94,.91),hitFlash*(slot==0?.18:.88));
+      outgoingLight=mix(base,vec3(.009,.003,.028)+vec3(.36,.23,1.)*rim,shock);
       #include <opaque_fragment>
     `,
       )

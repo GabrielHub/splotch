@@ -112,7 +112,8 @@ test('pre-mixing, dry hits and stale patches cannot count as two consecutive cas
   act(g, 4)
   cast(['x'])
   assert.equal(tutorialSpeed(t), 0.4)
-  act(g, 9)
+  // The first drill runs in slow motion. Wait out the field in game time.
+  act(g, (t.primedUntil - g.time) / tutorialSpeed(t) + 0.1)
   assert.equal(t.feedback, 'dry')
   assert.equal(t.primedUntil, 0)
   cast(['x'])

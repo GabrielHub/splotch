@@ -64,6 +64,8 @@ export type Actor = Player &
     lock?: string
     aimHold: number
     backlashUntil?: number
+    // Glow from damaging ground. This has no burn timer or status reaction.
+    fieldHeat?: number
     // Remaining times. Windup telegraphs AI attacks and locks their aim.
     windup: number
     leaping?: boolean
@@ -156,6 +158,7 @@ export type GameEvent = Point & {
   value?: number
   hazard?: HazardKind
   friendly?: boolean
+  shock?: boolean
   // Original input before surface or status reactions change the impact.
   castSpell?: Spell
 }
