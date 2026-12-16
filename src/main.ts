@@ -5,6 +5,7 @@ import '@fontsource/barlow/latin-800.css'
 import './style.css'
 import './party.css'
 import './combat.css'
+import './finale.css'
 import { loadHero } from './hero'
 import { Prediction } from './prediction'
 import { createGame, createBossPractice, step } from './sim'
@@ -19,6 +20,9 @@ import { Hud } from './hud'
 import { Sound } from './audio'
 import { Controls, type Device } from './controls'
 import { touchActive } from './touch'
+import { Recap, Series } from './results'
+import { finishCall, staging, type Finale } from './finale'
+import { announce, clearBanner, stamp, sweep, updateBanner } from './banner'
 import { Couch, cycle, deviceName, type Field } from './couch'
 import { roles, data, costs, faceCosts, player, reward, save } from './profile'
 import { nextQuality } from './resolution'
@@ -33,7 +37,10 @@ async function start() {
     code = '',
     skin = data.skin,
     face = data.face
-  let result = { xp: 0, unlocks: [] as number[], faces: [] as number[] },
+  let finale: Finale | undefined,
+    recap: Recap | undefined,
+    series = new Series(),
+    resting = false,
     finished = -1
   let socket: WebSocket | undefined,
     lobby: Lobby | undefined,
@@ -144,7 +151,12 @@ async function start() {
     if (!game) world.preview(couch?.active.fighter ?? { ...player(), skin, face }, page !== 'home', rear)
     if (page === 'fight') document.getElementById('notice')!.classList.remove('show')
     root.hidden = page !== 'fight'
-    document.body.classList.toggle('match', !!game)
+    const stage = page === 'results' && finale ? staging(finale) : undefined
+    if (stage) world.finale(stage.cast, stage.together)
+    document.body.classList.toggle('match', !!game && !stage)
+    document.body.classList.toggle('lost', !!stage?.lost)
+    document.body.style.setProperty('--splash', stage?.splash ?? '')
+    document.body.style.setProperty('--accent', stage?.accent ?? '')
     document.body.classList.toggle('playing', page === 'fight')
     menu.render(page, {
       pad: ctrl.pad,
@@ -153,7 +165,8 @@ async function start() {
       lobby,
       game,
       online: !!socket,
-      ...result,
+      finale,
+      wins: (id) => series.won(id),
       skin,
       face,
       couch,
@@ -165,7 +178,14 @@ async function start() {
     game = g
     audio.begin(g, self, !!couch)
     finished = -1
+    finale = undefined
+    resting = false
     waitingForLobby = false
+    const fresh = series.begin(g)
+    if (fresh || !recap) recap = new Recap(g)
+    clearBanner()
+    if (fresh && g.mode === 'pvp')
+      announce({ title: 'Round ' + series.round, seconds: 1 }, { title: 'Fight!', seconds: 0.75 })
     pending.length = 0
     if (!socket || !document.hidden) pending.push(...g.events)
     if (g.tutorial) radioPortraits(world.renderer)
@@ -218,6 +238,9 @@ async function start() {
     if (page !== 'couch') couch = undefined
     const old = socket
     socket = lobby = game = undefined
+    finale = recap = undefined
+    series = new Series()
+    clearBanner()
     token = ''
     old?.close(1000)
     pending.length = 0
@@ -298,6 +321,7 @@ async function start() {
         game.paint.push(...msg.data.paint)
         if (game.paint.length > 600) game.paint.splice(0, game.paint.length - 600)
         if (!document.hidden) pending.push(...msg.data.events)
+        recap?.record(msg.data.events, msg.data.winner)
         game = { ...msg.data, paint: game.paint, damage: game.damage }
         prediction.reconcile(game, self, msg.ack[self])
         if (game.phase === 'over') finish()
@@ -307,8 +331,17 @@ async function start() {
   function finish() {
     if (!game || finished >= 0) return
     finished = performance.now()
-    result = reward(game, self, !!couch)
-    audio.finish(game, !!(result.unlocks.length || result.faces.length))
+    const result = reward(game, self, !!couch)
+    if (game.tutorial || !recap) {
+      audio.finish(game, false)
+      return
+    }
+    series.finish(game.winner)
+    finale = { game, self, couch: !!couch, recap, series, result }
+    const { title, note, color, focus } = finishCall(game, recap)
+    stamp(title, note, color)
+    audio.slam()
+    if (focus) world.linger(focus)
   }
   function action(cmd: string) {
     const page = menu.page
@@ -540,7 +573,7 @@ async function start() {
     const dt = Math.max(0.001, Math.min(0.09, (now - last) * 0.001))
     last = now
     ctrl.poll()
-    if (!game) world.menu(dt)
+    if (!game || (finale && menu.page === 'results')) world.menu(dt)
     else {
       const target = ctrl.mouse ? world.aim(game, ...ctrl.mouse) : null
       function read(device: Device, id: string) {
@@ -578,9 +611,18 @@ async function start() {
         if (game.tutorial) stepTutorial(game, inputs[self], dt)
         else step(game, inputs, dt)
         pending.push(...game.events)
+        recap?.record(game.events, game.winner)
       }
       if (pending.length) {
         world.events(pending, game, self)
+        if (pending.some((e) => e.kind === 'wave')) {
+          const boss = game.actors.find((a) => a.kind === 'boss' && a.hp > 0)
+          announce(
+            boss && game.practiceBoss
+              ? { title: boss.name, note: 'Practice', seconds: 1.5 }
+              : { title: 'Wave ' + game.wave, note: boss && 'Boss · ' + boss.name, seconds: 1.5 },
+          )
+        }
         hud.events(pending, self)
         for (const e of pending) {
           const id = e.kind === 'hit' ? e.target : e.owner
@@ -596,11 +638,22 @@ async function start() {
         if (game.tutorial?.briefing && fight()) show('radio')
         if (!root.hidden) hud.update(game, self, ctrl.pad, world, dt, couch)
       }
+      if (game.mode === 'horde' && resting !== (game.phase === 'break')) {
+        resting = !resting
+        if (resting) announce({ title: 'Wave ' + game.wave + ' clear', seconds: 2 })
+      }
       if (game.phase === 'over') {
         finish()
-        if (now - finished > 1150 && menu.page !== 'results') show('results')
+        const elapsed = now - finished
+        if (finale && elapsed > 1900) sweep()
+        if (elapsed > (finale ? 2250 : 1150) && menu.page !== 'results') {
+          clearBanner()
+          show('results')
+          if (finale) audio.finish(game, !!(finale.result.unlocks.length || finale.result.faces.length))
+        }
       }
     }
+    if (menu.page === 'fight') updateBanner(dt)
     audio.track(fight() ? game : undefined, menu.page === 'audio')
     ctrl.endFrame()
     requestAnimationFrame(frame)

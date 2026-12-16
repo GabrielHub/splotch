@@ -34,7 +34,9 @@ type Pose = {
   fields?: readonly Field[]
   dash?: number
   menu?: boolean
+  mood?: Mood
 }
+export type Mood = 'win' | 'lose'
 // A dim, striped print is visible only for the local fighter behind tall scenery.
 const throughCover = new MeshBasicMaterial({ color: 0xffe300, depthFunc: GreaterDepth, depthWrite: false })
 throughCover.onBeforeCompile = (shader) => {
@@ -189,6 +191,7 @@ export class Hero {
       fields,
       dash: dodge = 0,
       menu = false,
+      mood,
     }: Pose = {},
   ) {
     dt = Math.min(0.1, dt)
@@ -261,7 +264,16 @@ export class Hero {
     const blade = this.role === 'warrior'
     const strike = extension * (this.heavy ? 1.3 : 1)
     const windup = this.coil * (1 - extension)
-    const lift = 0.011 * breath - 0.089 * running + kick * kick * 0.076 - 0.1 * dash - 0.041 * windup
+    // Sink into each cheer so both soles stay planted.
+    const cheer = mood === 'win' ? 0.5 - 0.5 * Math.cos(this.clock * 6.4) : 0
+    const lift =
+      0.011 * breath -
+      0.089 * running +
+      kick * kick * 0.076 -
+      0.1 * dash -
+      0.041 * windup -
+      0.052 * cheer -
+      (mood === 'lose' ? 0.06 : 0)
     const twist =
       0.16 * swing + 0.18 * this.beside + (blade ? 0.55 : 0.34) * strike - 0.28 * windup - 0.13 * idle
     const { chest, head, armL, armR, handL, handR, thighL, thighR, shinL, shinR } = this.rig
@@ -323,6 +335,29 @@ export class Hero {
         -0.13 * idle,
         0.11 * idle,
       )
+    }
+    if (mood === 'win') {
+      chest.rotation.x -= 0.13 - 0.07 * cheer
+      chest.rotation.z += 0.07
+      head.rotation.x -= 0.1
+      if (blade || ranger) {
+        // Plant the nib or show off the barrel. Mages punch the air.
+        armR.rotation.set(-2.72, 0, -0.3)
+        handR.rotation.set(-0.28, 0, 0.1)
+      } else {
+        armR.rotation.set(-0.5, 0, -1.02 - 0.12 * cheer)
+        handR.rotation.set(-0.2, 0, -0.5 - 0.25 * cheer)
+      }
+      armL.rotation.set(0.28, 0.2, 0.62)
+      handL.rotation.set(-1.05, 0, -1.2)
+    } else if (mood === 'lose') {
+      chest.rotation.x += 0.36 + 0.03 * breath
+      head.rotation.x += 0.42
+      head.rotation.y += 0.1 * sway
+      armL.rotation.set(-0.42, 0, 0.1)
+      armR.rotation.set(-0.42, 0, -0.1)
+      handL.rotation.set(-0.16, 0, -0.06)
+      handR.rotation.set(-0.16, 0, 0.06)
     }
     const sole = Math.hypot(1, this.gradeX, this.gradeZ)
     for (const side of [-1, 1]) {

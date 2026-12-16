@@ -7,6 +7,7 @@ import { data, costs, faceCosts, abilities, save } from './profile'
 import { icon, type Icon } from './icons'
 import { tracks, songs, type Track } from './music'
 import { radio } from './radio'
+import { report, type Finale } from './finale'
 import { ROOM_KEYS, cleanName, type Lobby } from './protocol'
 import type { Nav } from './controls'
 import { RECIPES, ELEMENTS, type Element as Hue, type Game, type Spell, type Player } from './model'
@@ -162,11 +163,10 @@ type Info = {
   online: boolean
   book: number
   couch?: Couch
-  xp: number
-  unlocks: number[]
+  finale?: Finale
+  wins: (id: string) => number
   skin: number
   face: number
-  faces: number[]
 }
 function content(page: Page, info: Info): [string, string] {
   const { pad, id, lobby, game: g, skin, face } = info
@@ -281,7 +281,7 @@ function content(page: Page, info: Info): [string, string] {
       return [
         lobby!.mode === 'pvp' ? 'Versus' : 'Horde · ' + lobby!.difficulty,
         `<button class="copy" data-act="copy"><small>Room</small>${lobby!.code} ${icon('copy')}</button>
-      <div class="roster">${lobby!.players.map((p) => `<div><b>${p.name}${p.id === id ? ' · You' : ''}</b>${p.role}</div>`).join('')}</div>` +
+      <div class="roster">${lobby!.players.map((p) => `<div><b>${p.name}${p.id === id ? ' · You' : ''}</b>${info.wins(p.id) ? `<em>${info.wins(p.id)} won</em>` : ''}${p.role}</div>`).join('')}</div>` +
           (id === lobby!.host ? btn('launch', 'Start match', 'play') : '<p>Waiting for the host…</p>') +
           btn('leave', 'Leave room', 'back'),
       ]
@@ -336,34 +336,20 @@ function content(page: Page, info: Info): [string, string] {
             btn('quit', 'Main menu', 'back'),
         ]
       }
-      const me = g!.actors.find((a) => a.id === id)!
-      const unlocked = [...info.unlocks.map((i) => SKINS[i].name), ...info.faces.map((i) => FACES[i])]
-      const title = g!.practiceBoss
-        ? g!.winner
-          ? 'Swarm cleared'
-          : 'Overrun'
-        : g!.mode === 'horde'
-          ? 'Wave ' + g!.wave
-          : !info.couch && g!.winner === id
-            ? 'Victory'
-            : g!.winner
-              ? g!.actors.find((a) => a.id === g!.winner)?.name + ' wins'
-              : 'Draw'
       return [
-        title,
-        (info.couch
-          ? `<div class="scoreboard">${g!.actors
-              .filter((a) => a.kind === 'player')
-              .map(
-                (a) =>
-                  `<div><b>${a.name} · ${a.role}</b><span>${a.kills} KOs</span><span>${Math.round(a.damage)} DMG</span></div>`,
-              )
-              .join('')}<strong>+${info.xp} XP</strong></div>`
-          : `<div class="stats"><span>${me.kills} KOs</span><span>${Math.round(me.damage)} DMG</span>${g!.practiceBoss ? '<span>Practice</span>' : '<span>+' + info.xp + ' XP</span>'}</div>`) +
-          (unlocked.length ? '<p>Unlocked ' + unlocked.join(' · ') + '</p>' : '') +
-          (info.online ? btn('return', 'Return to room', 'friends') : btn('again', 'Play again', 'play')) +
-          (info.couch ? btn('lineup', 'Change players', 'friends') : '') +
-          btn('quit', 'Main menu', 'back'),
+        '',
+        report(
+          info.finale!,
+          (info.online
+            ? btn('return', 'Back to room', 'friends')
+            : btn(
+                'again',
+                g!.mode === 'pvp' ? 'Next round' : g!.winner ? 'Play again' : 'Try again',
+                'play',
+              )) +
+            (info.couch ? btn('lineup', 'Change players', 'friends') : '') +
+            btn('quit', 'Main menu', 'back'),
+        ),
       ]
     }
     default:
@@ -374,6 +360,7 @@ export class Menu {
   page: Page = 'home'
   private selected = 0
   private buttons: HTMLElement[] = []
+  private ready = 0
   private act: (action: string) => void
   constructor(act: (action: string) => void) {
     this.act = act
@@ -409,14 +396,19 @@ export class Menu {
     const scroll = ui.querySelector('nav')?.scrollTop ?? 0
     const same = this.page === page && ui.classList.contains(page)
     this.page = page
-    const match = !!info.game
-    ui.className = page + (match ? ' overlay' : '') + (same ? ' same' : '')
+    const finale = page === 'results' && !!info.finale
+    const match = !!info.game && !finale
+    ui.className = page + (match ? ' overlay' : '') + (finale ? ' finale' : '') + (same ? ' same' : '')
+    // Buttons mashed in the last exchange shouldn't answer the result screen.
+    if (page === 'results' && !same) this.ready = performance.now() + 750
     const [title, body] = content(page, info)
     if (page === 'fight') {
       ui.innerHTML = ''
       return
     }
-    ui.innerHTML = `${!match && page !== 'pads' && page !== 'audio' && !info.online ? iconBar() : ''}
+    ui.innerHTML = finale
+      ? body
+      : `${!match && page !== 'pads' && page !== 'audio' && !info.online ? iconBar() : ''}
       <section>${page === 'home' ? '<img class="logo" src="/splotch.svg" alt="Splotch">' : '<h1>' + title + '</h1>'}
       <nav>${body}</nav></section>
       ${match || page === 'pads' || page === 'audio' || page === 'couch' || page === 'recipes' || page === 'keypad' || page === 'lobby' || page === 'joining' ? '' : rolePicker()}
@@ -447,6 +439,7 @@ export class Menu {
   }
   nav(k: Nav) {
     const n = this.buttons.length
+    if (this.page === 'results' && performance.now() < this.ready) return
     if (k === 'back' || k === 'pause') {
       this.act('back')
       return
@@ -476,12 +469,15 @@ export class Menu {
       this.highlight(target)
       return
     }
-    if (k === 'next' || k === 'prev' || (this.page !== 'style' && (k === 'left' || k === 'right'))) {
+    if (
+      this.page !== 'results' &&
+      (k === 'next' || k === 'prev' || (this.page !== 'style' && (k === 'left' || k === 'right')))
+    ) {
       this.act(k === 'right' || k === 'next' ? 'next' : 'prev')
       return
     }
     if (n) {
-      const step = k === 'down' || k === 'right' ? 1 : -1
+      const step = k === 'down' || k === 'right' || k === 'next' ? 1 : -1
       this.highlight((this.selected + step + n) % n)
       if (this.page === 'results' || this.page === 'bindings' || this.page === 'options')
         this.buttons[this.selected].scrollIntoView({ block: 'nearest' })

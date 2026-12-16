@@ -5,7 +5,7 @@ import { reagent } from './alchemy'
 import { Impacts } from './impacts'
 import { ImpactFrames } from './impactFrames'
 import { Atmosphere } from './atmosphere'
-import { Hero } from './hero'
+import { Hero, type Mood } from './hero'
 import { Arena } from './arena'
 import { recipe, RECIPES, type Actor, type Game, type GameEvent, type Player } from './model'
 import { Effects } from './effects'
@@ -37,6 +37,21 @@ const vector = new T.Vector3()
 const ray = new T.Raycaster(),
   floor = new T.Plane(new T.Vector3(0, 1, 0), 0)
 const hex = new T.Color()
+export type Standee = { player: Player; mood?: Mood }
+// The front fighter leads. Everyone else lines up over their shoulders.
+const marks = [
+  [0, 0, -0.2],
+  [-1.78, -2.2, 0.3],
+  [1.45, -2.3, -0.42],
+  [-0.96, -4, 0.1],
+]
+// A team shares the front, with the other two filling the gaps.
+const ranks = [
+  [-0.75, -1.2, 0.14],
+  [1.02, -1.2, -0.3],
+  [0.15, -3.2, 0],
+  [-1.75, -3.4, 0.3],
+]
 type Puppet = { hero: Hero; blob: typeof shadow; dead: number; hit: number }
 export class World {
   renderer = new T.WebGLRenderer({
@@ -59,6 +74,9 @@ export class World {
   private sun = new T.DirectionalLight(0xfff7ef, 2.1)
   private cast = new Map<string, Puppet>()
   private portrait?: Hero
+  private lineup: { hero: Hero; mood?: Mood; yaw: number }[] = []
+  private spotlight?: Pick<Actor, 'id' | 'x' | 'y' | 'z' | 'vx' | 'vz'>
+  private lingering = 0
   private look = ''
   private blob = shadow.clone()
   private plane = new T.Mesh(new T.PlaneGeometry(42, 42), new T.ShadowMaterial({ opacity: 0.23 }))
@@ -152,9 +170,9 @@ export class World {
     this.playing = play
     this.resize()
   }
-  preview(player: Player, detail = false, rear = false) {
-    if (this.rear !== rear) this.spin = 0
-    this.rear = rear
+  private studio(detail: boolean) {
+    for (const { hero } of this.lineup) hero.dispose()
+    this.lineup = []
     if (this.detail !== detail) {
       this.detail = detail
       this.resize()
@@ -170,6 +188,32 @@ export class World {
       this.impact.clear()
       this.damage.clear()
     }
+  }
+  // Pose the finished match's fighters on the menu stage.
+  finale(cast: Standee[], together: boolean) {
+    this.studio(true)
+    if (this.portrait) this.portrait.root.visible = false
+    this.intro = this.spin = 0
+    this.lineup = cast.slice(0, marks.length).map(({ player, mood }, i) => {
+      const hero = new Hero(player)
+      const [x, z, yaw] = (together && cast.length > 1 ? ranks : marks)[i]
+      hero.root.position.set(x, 0, z)
+      this.scene.add(hero.root)
+      return { hero, mood, yaw }
+    })
+    this.blob.visible = !together || cast.length === 1
+  }
+  // Push in on the last blow and slow its fall while the match settles.
+  linger({ x, y, z }: Actor) {
+    if (this.reducedMotion.matches) return
+    this.spotlight = { id: '', x, y, z, vx: 0, vz: 0 }
+    this.lingering = 0
+  }
+  preview(player: Player, detail = false, rear = false) {
+    if (this.rear !== rear) this.spin = 0
+    this.rear = rear
+    this.studio(detail)
+    this.blob.visible = true
     const key = [player.role, player.skin, player.face, player.avatar, player.gear, player.accessory].join(
       '-',
     )
@@ -186,6 +230,16 @@ export class World {
   menu(dt: number) {
     if (!this.portrait) return
     this.intro += dt
+    if (this.lineup.length) {
+      const still = this.reducedMotion.matches
+      this.lineup.forEach(({ hero, mood, yaw }, i) => {
+        const enter = still ? 0 : Math.exp(-7 * Math.max(0, this.intro - 0.09 * i))
+        hero.root.rotation.y = yaw + (still ? 0 : Math.sin(this.intro * 0.7 + i) * 0.05) + enter * 1.1
+        hero.animate(still ? 0 : dt, { menu: true, mood })
+      })
+      this.renderer.render(this.scene, this.camera)
+      return
+    }
     this.turn += ((this.rear ? Math.PI : 0) - this.turn) * (1 - Math.exp(-11 * dt))
     this.portrait.root.rotation.y =
       -0.23 + this.turn + this.spin + Math.sin(this.intro * 0.78) * 0.075 + Math.exp(-12 * this.intro) * 0.58
@@ -193,6 +247,8 @@ export class World {
     this.renderer.render(this.scene, this.camera)
   }
   begin() {
+    this.studio(false)
+    this.spotlight = undefined
     this.portrait!.root.visible = false
     if (!this.arena) {
       this.arena = new Arena()
@@ -270,7 +326,7 @@ export class World {
     const live = players.filter((a) => a.hp > 0)
     const boss = game.actors.find((a) => a.brood && a.hp > 0)
     const shared = couch && players.length > 1
-    const group = !!game.tutorial || shared || !!boss
+    const group = !this.spotlight && (!!game.tutorial || shared || !!boss)
     const me = players.find((a) => a.id === self)
     // Keep a knocked-out player's position in frame during short Versus
     // respawns. Otherwise each KO zooms straight to the survivor and back.
@@ -283,7 +339,7 @@ export class World {
         : [me?.hp ? me : (live[0] ?? me!)]
     // Give the lock-on warning a visible origin even when the boss
     // starts at the far edge of a Horde map.
-    const subjects = boss ? [...party, boss] : party
+    const subjects = this.spotlight ? [this.spotlight] : boss ? [...party, boss] : party
     let left = Infinity,
       right = -Infinity,
       back = Infinity,
@@ -300,14 +356,14 @@ export class World {
     // Frame the living team with extra room on the near side for the HUD.
     const midX = (left + right) * 0.5,
       midZ = (front + back) * 0.5
-    const depth = group ? 0.85 + (front - back) * 0.068 : -0.48
+    const depth = group ? 0.85 + (front - back) * 0.068 : this.spotlight ? -1.9 : -0.48
     const focus = vector.set(midX * (group ? 1 : 0.91), 0.46, midZ * (group ? 1 : 0.92) + depth)
     this.focus.lerp(focus, this.intro > 0 ? 1 - Math.exp(-dt * (group ? 5.6 : 8.5)) : 1)
     const slope = Math.tan((camera.fov * Math.PI) / 360)
     const angle = group ? 1.04 : 0.99,
       c = Math.cos(angle),
       s = Math.sin(angle)
-    let target = Math.max(20.2, 5.95 / (slope * camera.aspect))
+    let target = this.spotlight ? 13.5 : Math.max(20.2, 5.95 / (slope * camera.aspect))
     if (group)
       for (const a of subjects) {
         // Project head and feet independently. The near plane consumes more room.
@@ -333,6 +389,10 @@ export class World {
         : target
     this.intro += dt
     const dist = this.distance + Math.exp(-this.intro * 3) * 4
+    if (this.spotlight) {
+      this.lingering += dt
+      dt *= Math.min(1, 0.2 + Math.max(0, this.lingering - 0.5) * 1.3)
+    }
     const kick = (this.shake ? this.effects.flash ** 1.45 : 0) * (group ? 0.62 : 1)
     camera.position.set(this.focus.x, this.focus.y + dist * s, this.focus.z + dist * c)
     camera.lookAt(this.focus)

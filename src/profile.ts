@@ -94,7 +94,7 @@ export function player(): Player {
 }
 export function reward(g: Game, id: string, couch = false) {
   const me = g.actors.find((a) => a.id === id)
-  if (!me || g.mode === 'training' || g.practiceBoss) return { xp: 0, unlocks: [], faces: [] }
+  if (!me || g.mode === 'training' || g.practiceBoss) return { xp: 0, unlocks: [], faces: [], record: false }
   const before = data.xp
   const waves = g.mode === 'horde' ? Math.max(0, g.wave - 1) : 0
   const xp =
@@ -107,11 +107,13 @@ export function reward(g: Game, id: string, couch = false) {
         (g.winner === a.id && a.damage > 0 ? 45 : 0),
       0,
     )
+  const record = g.wave > data.best
   data.xp += xp
   data.best = Math.max(g.wave, data.best)
   save()
   return {
     xp,
+    record,
     faces: faceCosts.flatMap((n, i) => (n > before && n <= data.xp ? [i] : [])),
     unlocks: costs.flatMap((n, i) => (n > before && n <= data.xp ? [i] : [])),
   }

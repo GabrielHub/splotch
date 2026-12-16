@@ -1,0 +1,96 @@
+// What a finished match has to say for itself. This reads the game without
+// advancing it, so local and online matches share the same account.
+import { PVP_KILLS, type Actor, type Game, type GameEvent, type Player, type Spell } from './model.ts'
+
+export type Ending = 'ko' | 'time' | 'forfeit' | 'wipe' | 'clear'
+export function ending(game: Game): Ending {
+  if (game.mode !== 'pvp') return game.winner ? 'clear' : 'wipe'
+  if (game.actors.some((a) => a.kind === 'player' && a.kills >= PVP_KILLS)) return 'ko'
+  return game.timer <= 0 ? 'time' : 'forfeit'
+}
+
+export function standings(game: Game) {
+  const rank = (a: Actor, b: Actor) => b.kills - a.kills || a.deaths - b.deaths || b.damage - a.damage
+  return game.actors
+    .filter((a) => a.kind === 'player')
+    .sort((a, b) => Number(b.id === game.winner) - Number(a.id === game.winner) || rank(a, b))
+}
+
+// Rematches between the same fighters count as rounds of one series.
+export class Series {
+  round = 0
+  private wins = new Map<string, number>()
+  private key = ''
+  private match?: number
+  private settled = false
+  // A reconnect resumes the match in progress. It doesn't start a round.
+  begin(game: Game) {
+    if (this.match === game.layout && !this.settled) return false
+    const players = game.actors.filter((a) => a.kind === 'player')
+    const key = [game.mode, ...players.map((a) => a.id).sort()].join('/')
+    if (key !== this.key) {
+      this.key = key
+      this.round = 0
+      this.wins.clear()
+    }
+    this.match = game.layout
+    this.settled = false
+    this.round++
+    return true
+  }
+  finish(winner: string | null) {
+    if (this.settled) return
+    this.settled = true
+    if (winner) this.wins.set(winner, this.won(winner) + 1)
+  }
+  won(id: string) {
+    return this.wins.get(id) ?? 0
+  }
+}
+
+export type Blow = { owner: string; target: string; spell: Spell; value: number }
+export class Recap {
+  best?: Blow
+  private lastKnockout?: Blow
+  private lastFall?: Blow
+  readonly roster: Player[]
+  constructor(game: Game) {
+    this.roster = game.actors.filter((a) => a.kind === 'player').map((a) => ({ ...a }))
+  }
+  private fighter(id?: string) {
+    return this.roster.find((p) => p.id === id)
+  }
+  record(events: GameEvent[], winner: string | null = null) {
+    for (const e of events) {
+      if (e.small) continue
+      if (!e.target || e.friendly || e.owner === e.target) {
+        if (e.kind === 'death' && this.fighter(e.target)) this.lastFall = this.blow(e)
+        continue
+      }
+      if (e.kind === 'hit' && this.fighter(e.owner) && (e.value ?? 0) > (this.best?.value ?? 0))
+        this.best = this.blow(e)
+      if (e.kind === 'death') {
+        if (this.fighter(e.target)) this.lastFall = this.blow(e)
+        // Two fighters can fall on the last tick. Credit the one who won.
+        if (this.fighter(e.owner) && (!winner || e.owner === winner)) this.lastKnockout = this.blow(e)
+      }
+    }
+  }
+  private blow(e: GameEvent): Blow {
+    return { owner: e.owner, target: e.target!, spell: e.spell, value: Math.round(e.value ?? 0) }
+  }
+  finisher(game: Game) {
+    const how = ending(game)
+    if (how === 'ko' || how === 'clear')
+      return this.lastKnockout?.owner === game.winner ? this.lastKnockout : undefined
+    return how === 'wipe' ? this.lastFall : undefined
+  }
+}
+
+// Progress between the previous reward and the next one.
+export function progress(xp: number, rewards: number[]) {
+  const steps = [...new Set([0, ...rewards])].sort((a, b) => a - b)
+  const next = steps.find((n) => n > xp)
+  const from = steps.filter((n) => n <= xp).at(-1) ?? 0
+  return { next, fill: next === undefined ? 1 : (xp - from) / (next - from) }
+}
