@@ -174,9 +174,12 @@ void main(){
   }else if(mode<.5){
     // Light diffraction and a short white core.
     float f=exp(-5.*r*r);
-    light=f*.53+1.44*exp(-25.*r*r);
+    // A four-point glint inside the soft falloff reads like the HUD sparks.
+    vec2 ray=abs(p);
+    float star=1.-smoothstep(.21,.27,ray.x+ray.y+10.*ray.x*ray.y);
+    light=f*.39+.92*exp(-25.*r*r)+star*.62;
     c+=vec3(exp(-18.*r*r));
-    alpha=f*.42;
+    alpha=f*.36+star*.34;
   }else if(mode<1.5){
     vec2 axis=abs(p);
     float f=exp(-p.x*p.x*3.5-axis.y*18.);
@@ -192,8 +195,10 @@ void main(){
     float rim=exp(-abs(r-.924)*22.);
     float pulse=.5+.5*sin(a*6.+clock*5.);
     c+=vec3(lines*.28);
-    alpha=lines+rim*.33;
-    light=lines*(.32+.5*pulse)+rim*.42;
+    float trim=1.-smoothstep(.004,.014,abs(r-.95));
+    c=mix(c,vec3(.08,.045,.15),trim*.87);
+    alpha=lines+rim*.33+trim*.51;
+    light=lines*(.19+.32*pulse)+rim*.31;
   }else{
     vec2 drift=vec2(seed,-time*.55);
     vec2 bend=vec2(texture2D(flow,p*.73+drift).r,texture2D(flow,p*.7-drift.yx).r)-.5;
@@ -207,9 +212,9 @@ void main(){
       float wisps=texture2D(flow,p*vec2(2.,1.1)+drift*1.8+bend*.48).r;
       float turbulence=(f-.5)*1.98+(wisps-.5)*.57;
       float heat=clamp((.91-r)*1.31+turbulence-age*1.39,0.,1.);
-      c=mix(vec3(.105,.064,.09),dye*vec3(1.,.46,.22),smoothstep(.03,.34,heat));
-      c=mix(c,vec3(1.,.69,.13),smoothstep(.3,.58,heat));
-      c=mix(c,vec3(1.,.98,.78),smoothstep(.61,.94,heat));
+      c=mix(vec3(.12,.043,.15),vec3(.96,.055,.21),smoothstep(.08,.18,heat));
+      c=mix(c,vec3(1.,.69,.13),smoothstep(.36,.47,heat));
+      c=mix(c,vec3(1.,.98,.78),smoothstep(.68,.79,heat));
       alpha=(1.-smoothstep(.59,.975,r-turbulence*.48))*smoothstep(.0,.31,heat+.08);
       light=alpha*heat*.76;
     }else if(mode<4.5){
@@ -229,7 +234,9 @@ void main(){
       float edge=abs(r+(f-.5)*.23-.83);
       float wave=exp(-edge*39.)+.33*exp(-abs(edge-.056)*57.)*smoothstep(.3,.64,n);
       c+=vec3(wave*.45);
-      alpha=wave*.93;
+      float stroke=exp(-abs(edge-.035)*85.);
+      c=mix(c,vec3(.075,.045,.13),.76*stroke);
+      alpha=wave*.93+stroke*.45;
       light=wave+.29*exp(-edge*11.);
     }else if(mode<7.5){
       float veins=texture2D(flow,p*.42+bend*.046+seed).g;
@@ -308,10 +315,11 @@ void main(){
       float wisps=texture2D(flow,p*vec2(2.1,1.02)+wind*1.82+gas.ba*.11).r;
       float heat=.93-width*1.07-u*.89+(tongue-.5)*1.19+(gas.r-.5)*.61+(wisps-.5)*.73;
       float base=smoothstep(.02,.17,u)*(1.-smoothstep(.59,.99,u));
-      alpha=base*smoothstep(.01,.27,heat);
-      c=mix(vec3(.79,.065,.008),vec3(1.,.39,.032),smoothstep(.07,.38,heat));
-      c=mix(c,vec3(1.,.92,.56),smoothstep(.36,.76,heat));
-      light=alpha*.48+base*.32*exp(-3.5*width-u*2.);
+      alpha=base*smoothstep(.005,.115,heat);
+      c=mix(vec3(.83,.025,.17),vec3(1.,.34,.025),smoothstep(.19,.27,heat));
+      c=mix(c,vec3(1.,.92,.56),smoothstep(.43,.56,heat));
+      c=mix(vec3(.18,.025,.15),c,smoothstep(.057,.13,heat));
+      light=alpha*.32+base*.25*exp(-3.5*width-u*2.);
     }else{
       // An inward spiral with a dark eye.
       float theta=atan(p.y,p.x)+radius*5.+time*4.;
@@ -581,6 +589,13 @@ class Ribbons {
             c*=alpha;
           }
         }
+        // Outline the sides of broad strokes, leaving fine electrical arcs intact.
+        float dx=fwidth(d);
+        float accent=1.-smoothstep(.06,.18,dx);
+        float ink=accent*smoothstep(.48,.8,edge)*(1.-smoothstep(.84,.99,edge));
+        float highlight=accent*(1.-smoothstep(.018,.045,abs(d+.32)));
+        c=mix(c,vec3(.045,.03,.09)*alpha,ink*.8);
+        c+=vec3(.95,.95,.82)*highlight*alpha*.47;
         gl_FragColor=vec4(c,alpha)*col.a;
       }`,
       }),

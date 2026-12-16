@@ -157,8 +157,10 @@ export class Effects {
         float sky=reflect(-eye,normal).y*.5+.5;
         float bevel=1.-smoothstep(.0,.055,min(abs(local.x),abs(local.z)));
         float striae=pow(.5+.5*sin(local.y*33.+local.x*13.-local.z*7.),8.);
-        vec3 glass=mix(shade*vec3(.16,.4,.63),shade,.22+.71*sky);
+        vec3 glass=mix(shade*vec3(.16,.4,.63),shade,.22+.37*sky+.34*smoothstep(.44,.57,sky));
         glass+=vec3(.6,.86,1.)*(.46*bevel+.45*rim+.11*striae+.37*max(local.y,0.));
+        float edge=min(abs(local.x),abs(local.z));
+        glass=mix(vec3(.035,.08,.23),glass,smoothstep(.0,.04,edge));
         gl_FragColor=vec4(glass,1.);
       }`,
     }),
@@ -1228,7 +1230,7 @@ export class Effects {
     m.stamp('glow', px, py, pz, s * 3.82, c, 0.7)
     m.stamp('flash', px, py, pz, s * 6, c, charge * 0.82, charge, 0, 0.13)
     this.core.put(px, py, pz, s * 0.64, s * 0.64, s * 0.64, pale)
-    this.light(px, py, pz, c, charge * 25 + 4)
+    this.light(px, py, pz, c, charge * 19 + 4)
     // Each loaded color is drawn from the glyph, bends up around the
     // fighter and feeds into a single point at the front of the cast.
     for (let i = 0; i < count; i++) {
