@@ -4,10 +4,10 @@
 
 ## How it was tested
 
-- [ ] `npm run format:check`
-- [ ] `npm test`
-- [ ] `npm run build`
-- [ ] `npm run playtest` (for gameplay, input, menu or room changes)
+- [ ] `vp check`
+- [ ] `vp test run`
+- [ ] `vp run build`
+- [ ] `vp run playtest` (for gameplay, input, menu or room changes)
 - [ ] Played it in a browser
 
 ## Notes for the reviewer

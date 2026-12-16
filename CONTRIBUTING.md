@@ -2,11 +2,11 @@
 
 ## Setup
 
-Use Node 24 (`.nvmrc`) and npm.
+Use Node 24 (`.nvmrc`) and [Vite+](https://viteplus.dev/guide/). Vite+ manages the pinned pnpm version.
 
 ```sh
-npm ci
-npm run dev
+vp install --frozen-lockfile
+vp run dev
 ```
 
 The game runs on [localhost port 5173](http://localhost:5173). No accounts, keys or database are needed.
@@ -22,15 +22,15 @@ The game runs on [localhost port 5173](http://localhost:5173). No accounts, keys
 
 ## Checks
 
-| Command                | What it covers                                                 |
-| ---------------------- | -------------------------------------------------------------- |
-| `npm run format`       | Rewrites files with Prettier                                   |
-| `npm run format:check` | Fails if anything is unformatted                               |
-| `npm test`             | Combat, rooms, terrain and ragdoll unit tests                  |
-| `npm run build`        | Type check and production bundle                               |
-| `npm run playtest`     | Builds, then drives the real game in a browser with Playwright |
+| Command           | What it covers                                                 |
+| ----------------- | -------------------------------------------------------------- |
+| `vp fmt`          | Rewrites files with Oxfmt                                      |
+| `vp check`        | Checks formatting and lint rules                               |
+| `vp test run`     | Combat, rooms, terrain and ragdoll unit tests                  |
+| `vp run build`    | Type check and production bundle                               |
+| `vp run playtest` | Builds, then drives the real game in a browser with Playwright |
 
-CI runs the format check, the tests and the build, then builds the production Docker image and checks `/health`. It does not run `npm run playtest`, so run that locally for gameplay, input, menu or room changes. It needs Chromium (`npx playwright install chromium`) or an installed Chrome.
+CI runs formatting and lint checks, the tests and the build, then builds the production Docker image and checks `/health`. It does not run `vp run playtest`, so run that locally for gameplay, input, menu or room changes. It needs Chromium (`vp exec playwright install chromium`) or an installed Chrome.
 
 ## Where things live
 

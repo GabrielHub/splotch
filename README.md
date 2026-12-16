@@ -8,14 +8,14 @@ An original 3D arena brawler for the browser. Cast elemental magic across a mono
 
 ## Run locally
 
-Use Node 24 and npm. The Blender export is included. No account, external services, API keys, or local database are required.
+Use Node 24 and [Vite+](https://viteplus.dev/guide/). Vite+ manages the pinned pnpm version. The Blender export is included. No account, external services, API keys, or local database are required.
 
 ```sh
-npm ci
-npm run dev
+vp install --frozen-lockfile
+vp run dev
 ```
 
-Open [localhost on port 5173](http://localhost:5173). For a local production build run `npm run build` followed by `npm start`. Stop the development server first or set a different `PORT`. The development server binds to loopback, and the production server binds to all interfaces by default. Both accept `HOST` and `PORT`.
+Use `vp run dev` so the game server handles multiplayer and controller input alongside Vite. Open [localhost on port 5173](http://localhost:5173). For a local production build run `vp run build` followed by `vp run start`. Stop the development server first or set a different `PORT`. The development server binds to loopback, and the production server binds to all interfaces by default. Both accept `HOST` and `PORT`.
 
 ## First match
 
@@ -144,7 +144,7 @@ See [CONTRIBUTING.md](CONTRIBUTING.md) for setup, the branch and pull request wo
 
 ## Verification
 
-`npm test` exercises combat, room lifecycle and the GLB-driven ragdoll. `npm run playtest` builds the production client, runs a temporary server and uses Playwright to exercise all nine chapters at game speed, the saved fighter, two-player room, four simulated gamepads, blocked browser input with a simulated Windows reader, saved combat settings, pause and reconnect, and both couch modes. The room tests also drive four actual WebSocket clients. These automated checks do not exercise physical gamepad drivers or vibration. Browser screenshots go to `output/playwright`. Use `npx playwright install chromium` if neither Playwright Chromium nor Chrome is installed. `BROWSER_CHANNEL=chrome` explicitly selects the system browser.
+`vp test run` exercises combat, room lifecycle and the GLB-driven ragdoll. `vp run playtest` builds the production client, runs a temporary server and uses Playwright to exercise all nine chapters at game speed, the saved fighter, two-player room, four simulated gamepads, blocked browser input with a simulated Windows reader, saved combat settings, pause and reconnect, and both couch modes. The room tests also drive four actual WebSocket clients. These automated checks do not exercise physical gamepad drivers or vibration. Browser screenshots go to `output/playwright`. Use `vp exec playwright install chromium` if neither Playwright Chromium nor Chrome is installed. `BROWSER_CHANNEL=chrome` explicitly selects the system browser.
 
 ## License
 
