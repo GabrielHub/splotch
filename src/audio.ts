@@ -111,6 +111,15 @@ export class Sound {
     this.cue()?.('keys', 740, 115, 0.22, 0.13)
   }
 
+  slam() {
+    this.stop()
+    const play = this.cue()
+    if (!play) return
+    play('triangle', 128, 31, 0.85, 0.34)
+    play('noise', 2600, 90, 0.5, 0.26)
+    play('buzz', 74, 38, 0.36, 0.12, 0.03)
+  }
+
   finish(game: Game, unlocked: boolean) {
     this.stop()
     const play = this.cue()

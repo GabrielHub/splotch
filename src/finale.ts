@@ -1,0 +1,139 @@
+import { tags } from './couch'
+import { FACES, SKINS } from './hero'
+import { costs, data, faceCosts, type reward } from './profile'
+import { PVP_KILLS, RECIPES, type Actor, type Element, type Game, type Player, type Spell } from './model'
+import { ending, progress, standings, type Recap, type Series } from './results'
+import type { Standee } from './world'
+
+const css = (color: number) => '#' + color.toString(16).padStart(6, '0')
+export const hue = (p: Pick<Player, 'skin'>) => {
+  const { primary, secondary } = SKINS[p.skin] ?? SKINS[0]
+  // Eclipse leads with charcoal, which would swallow the fighter in front of it.
+  return p.skin === 5 ? [css(secondary), '#8d35ff'] : [css(primary), css(secondary)]
+}
+const names = { ko: 'K.O.', time: 'Time!', forfeit: 'Forfeit', wipe: 'Wiped out' }
+
+// The call that lands over the arena on the last blow.
+export function finishCall(g: Game, recap: Recap) {
+  const how = ending(g)
+  const blow = recap.finisher(g)
+  const winner = g.actors.find((a) => a.id === g.winner)
+  const faller = g.actors.find((a) => a.id === blow?.target)
+  return {
+    title: names[how],
+    note: how === 'ko' && blow ? RECIPES[blow.spell].name : how === 'wipe' ? 'Wave ' + g.wave : '',
+    color: hue(winner ?? faller ?? { skin: 0 })[0],
+    focus: faller ?? winner,
+  }
+}
+
+export type Finale = {
+  game: Game
+  self: string
+  couch: boolean
+  recap: Recap
+  series: Series
+  result: ReturnType<typeof reward>
+}
+export function staging({ game: g, self, couch, result }: Finale) {
+  const order = standings(g)
+  const pvp = g.mode === 'pvp'
+  const draw = pvp && !g.winner
+  const lost = pvp ? !draw && !couch && g.winner !== self : !result.record
+  const fighters = draw ? order.slice(0, 2) : order
+  const rank = ({ player }: Standee) => (player.id === order[0].id ? 0 : player.id === self ? 1 : 2)
+  const cast: Standee[] = fighters.map((a) => ({
+    player: a,
+    mood: draw ? undefined : (pvp ? a.id === g.winner : result.record) ? 'win' : 'lose',
+  }))
+  // Keep the local fighter in clear view beside the winner.
+  if (!couch) cast.sort((a, b) => rank(a) - rank(b))
+  const [splash, accent] = hue(order[0])
+  return { cast, together: draw || !pvp, lost, splash, accent }
+}
+
+const drops = (spell: Spell) =>
+  spell === 'ink'
+    ? ''
+    : `<i class="drops">${Array.from(spell, (k) => `<i style="--color:${RECIPES[k as Element].color}"></i>`).join('')}</i>`
+
+function board(f: Finale, order: Actor[]) {
+  const pvp = f.game.mode === 'pvp'
+  const row = (a: Actor, i: number) => {
+    const color = f.couch ? tags[Number(a.id.slice(1)) - 1] : hue(a)[0]
+    const pips = Array.from({ length: PVP_KILLS }, (_, n) => `<i class="${n < a.kills ? 'on' : ''}"></i>`)
+    const lead = pvp ? a.id === f.game.winner : i === 0
+    return `<tr class="${lead ? 'lead' : ''}" style="--tint:${color};--i:${i}">
+      <th scope="row"><b>${a.name}</b><small>${!f.couch && a.id === f.self ? 'You · ' : !pvp && lead && a.kills ? 'MVP · ' : ''}${a.role}</small></th>
+      <td class="kos">${pvp ? `<span class="pips" aria-hidden="true">${pips.join('')}</span>` : ''}<b>${a.kills}</b></td>
+      <td>${a.deaths}</td><td>${Math.round(a.damage)}</td>${pvp ? `<td class="won">${f.series.won(a.id)}</td>` : ''}</tr>`
+  }
+  return `<table class="board"><thead><tr><th scope="col">Fighter</th><th scope="col">KOs</th><th scope="col">Falls</th><th scope="col">Damage</th>${pvp ? '<th scope="col">Rounds</th>' : ''}</tr></thead>
+    <tbody>${order.map(row).join('')}</tbody></table>`
+}
+function tally(a: Actor, recap: Recap) {
+  const cells = [
+    ['KOs', a.kills],
+    ['Damage', Math.round(a.damage)],
+    ['Biggest hit', recap.best?.value ?? 0],
+  ]
+  return `<dl class="tally">${cells.map(([k, v], i) => `<div style="--i:${i}"><dt>${k}</dt><dd>${v}</dd></div>`).join('')}</dl>`
+}
+function experience({ xp, unlocks, faces }: Finale['result']) {
+  const rewards = [...costs, ...faceCosts]
+  const { next, fill } = progress(data.xp, rewards)
+  const before = progress(data.xp - xp, rewards)
+  const goal = next && (SKINS[costs.indexOf(next)]?.name ?? FACES[faceCosts.indexOf(next)] + ' visor')
+  const unlocked = [...unlocks.map((i) => SKINS[i].name), ...faces.map((i) => FACES[i] + ' visor')]
+  return `<div class="xp"><b>+${xp} XP</b><div class="track"><i style="--from:${before.next === next ? before.fill : 0};--to:${fill}"></i></div><small>${goal ? `${data.xp} / ${next} · ${goal}` : data.xp + ' XP · All unlocked'}</small></div>${
+    unlocked.length ? `<p class="unlock"><b>Unlocked</b> ${unlocked.join(' · ')}</p>` : ''
+  }`
+}
+function plate({ game: g, recap }: Finale) {
+  const blow = recap.finisher(g)
+  if (!blow) return ''
+  const { name, color } = RECIPES[blow.spell]
+  const who = (id: string) => recap.roster.find((p) => p.id === id)?.name
+  const foe = g.actors.find((a) => a.id === blow.owner && a.kind !== 'player')
+  return `<div class="plate" style="--color:${color}"><small>${who(blow.owner) && blow.owner !== blow.target ? 'Final blow' : 'Knocked out by'}</small>
+    <b>${foe?.name ?? name}</b>${foe ? '' : drops(blow.spell)}</div>`
+}
+
+export function report(f: Finale, actions: string) {
+  const { game: g, recap, series, self, couch, result } = f
+  const order = standings(g)
+  const pvp = g.mode === 'pvp'
+  const how = ending(g)
+  const winner = order.find((a) => a.id === g.winner)
+  const [lead, tail] = pvp ? (winner ? [winner.name, 'wins'] : ['Draw', '']) : ['Wave', String(g.wave)]
+  const verdict = pvp
+    ? winner && !couch
+      ? winner.id === self
+        ? 'Victory'
+        : 'Defeat'
+      : how === 'time'
+        ? 'Time up'
+        : winner
+          ? 'Winner'
+          : 'Level'
+    : result.record
+      ? 'New best'
+      : names.wipe
+  const best = recap.best
+  const striker = recap.roster.find((p) => p.id === best?.owner)
+  return `<section>
+    <p class="kicker"><span>${pvp ? 'Round ' + series.round : 'Horde · ' + g.difficulty}</span><b>${verdict}</b></p>
+    <h1 class="${pvp ? '' : 'single'}" style="--len:${Math.max(5, lead.length)}"><span>${lead}</span> ${tail ? `<em>${tail}</em>` : ''}</h1>
+    ${pvp || order.length > 1 ? board(f, order) : tally(order[0], recap)}
+    ${
+      how === 'forfeit'
+        ? '<p class="best">Your rivals left the match.</p>'
+        : best && striker && (pvp || order.length > 1)
+          ? `<p class="best">Biggest hit ${drops(best.spell)} <b>${RECIPES[best.spell].name} ${best.value}</b> ${striker.name}</p>`
+          : !pvp && !result.record
+            ? `<p class="best">Your best is <b>wave ${data.best}</b></p>`
+            : ''
+    }
+    ${experience(result)}
+    <nav>${actions}</nav></section>${plate(f)}`
+}
