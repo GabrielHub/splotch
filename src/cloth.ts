@@ -11,6 +11,7 @@ import {
 import type { fighterArt, Joint } from './fighterArt.ts'
 import { clothMaterial } from './clothMaterial.ts'
 import { fireHeat } from './alchemy.ts'
+import { covers } from './footprint.ts'
 import type { Field } from './model.ts'
 
 type Link = { a: number; b: number; rest: number; stiffness: number }
@@ -236,7 +237,7 @@ export class Cloth {
         let height: number | undefined
         for (const f of fields) {
           if (f.kind !== 'water' && f.kind !== 'storm' && f.kind !== 'fire') continue
-          if (f.life <= 0 || (p.x - f.x) ** 2 + (p.z - f.z) ** 2 > f.r * f.r) continue
+          if (f.life <= 0 || !covers(f, p)) continue
           height ??= (p.y - (ground?.(p.x, p.z) ?? 0)) / s
           if (f.kind === 'fire') fire = Math.max(fire, fireHeat(f.life) * (0.85 - height) * 1.5)
           if (f.kind === 'water' || f.kind === 'storm')

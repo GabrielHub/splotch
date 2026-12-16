@@ -1,8 +1,8 @@
 # Art direction
 
-**An ink illustration lit by real magic.** Keep the drawing unmistakable and aim for photorealistic elemental effects. The reference is the contrast in Minecraft with high-end shaders, where sunlight, reflections and atmosphere give a deliberately stylized world a startling physical presence.
+**An ink illustration lit by real magic.** Keep the drawing unmistakable and aim for photorealistic light, water and electricity. Fire belongs to the drawing. The reference is the contrast in Minecraft with high-end shaders, where sunlight, reflections and atmosphere give a deliberately stylized world a startling physical presence.
 
-These captures show the current game. The lighting and material goals below describe where we want to take it.
+These captures come from the game. The lighting and material goals below describe where we want to take it.
 
 ## The drawing
 
@@ -16,18 +16,22 @@ Use pale stone, dark edges, broken pen strokes, halftones and hatched shadows. L
 
 ## The light
 
-![A Meteor charge throws orange rings across a painted court](images/charged.jpg)
+![A fighter charges Meteor beside a jagged pool of inked fire on a painted court](images/charged.jpg)
 
 Keep the elemental hues recognizable. Water starts cyan, Fire hot pink, Spark yellow and Growth green. Let intensity, reflection and distance change how they appear. The clearest sign of a convincing effect is what happens to the surfaces around it.
 
 - **Water** reflects the drawn tower above it. Ripples break up the reflection and refract the ink lines below.
 - **Electricity** branches in sharp, brilliant pulses. A wet floor catches the flash and nearby relief throws a momentary shadow.
-- **Fire** has a bright core, turbulent edges and rising smoke. Light flickers across a fighter’s coat and falls away across the stone.
+- **Fire** is printed in a few flat colors, from crimson to a pale core, with halftone between them and a broken ink edge. Its motion and the light it throws stay real. Light flickers across a fighter’s coat and falls away across the stone.
 - **Growth** pushes up through the paving. Leaves catch light along thin edges and cast small moving shadows.
+
+Every element leaves its own outline on the ground. Water pools in soft lobes, Fire throws out tongues and Growth opens like leaves. Avoid a plain circle. Wherever a spell lands, the line a player sees is the line that counts.
 
 When the energy fades, let the illustration take over again. A stain can stay vivid after its active outline disappears.
 
 ## What can a player see?
+
+Enemies come first. A bright contour holds a dark body apart from scorched ground and flames. Warnings about an enemy stay vivid while a player’s own marks step back. Paint records the fight in front of you, then ebbs between waves.
 
 ![Four players sharing a court beneath overlapping fire and growth effects](images/crossfire.jpg)
 

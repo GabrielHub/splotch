@@ -28,7 +28,7 @@ Open [localhost on port 5173](http://localhost:5173). The dev command starts the
 ## Explore the project
 
 - [Vision](docs/VISION.md) and [game design](docs/GAME_DESIGN.md) explain what a fight should feel like.
-- [Art direction](docs/ART_DIRECTION.md) shows how ink and paint meet photorealistic elemental effects.
+- [Art direction](docs/ART_DIRECTION.md) shows how ink and paint meet inked fire and photorealistic light and water.
 - [Roadmap](docs/ROADMAP.md) outlines creative priorities and open questions.
 - [Architecture](docs/ARCHITECTURE.md) maps the code. [Contributing](CONTRIBUTING.md) covers setup, checks, Blender exports and [manual deployment](CONTRIBUTING.md#deployment).
 - [Report security issues privately](SECURITY.md).

@@ -100,6 +100,16 @@ try {
   await choose(a, 'resetKeys')
   await choose(a, 'back')
   await choose(a, 'numbers')
+  const height = () => a.locator('#scene').evaluate((canvas) => canvas.height)
+  for (const [label, pixels] of [
+    ['Ultra', 800],
+    ['Low', 770],
+    ['Auto', 800],
+  ]) {
+    await choose(a, 'quality')
+    assert.equal(await a.locator('[data-act=quality] em').textContent(), label)
+    assert.equal(await height(), pixels)
+  }
   await choose(a, 'back')
   await choose(a, 'play')
   assert.equal(await a.locator('[data-act=difficulty] em').textContent(), 'normal')

@@ -703,7 +703,7 @@ kbd {
   }
 }
 #hud {
-  font-size: clamp(13px, 2.1vh, 24px);
+  font-size: clamp(13px, 2.1vh, max(24px, 1.2vw));
   color: white;
   font-weight: 800;
   text-transform: uppercase;

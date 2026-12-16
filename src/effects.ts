@@ -21,6 +21,7 @@ import { sprig } from './sprig'
 import { Magic } from './magic'
 import { tags } from './couch'
 import { ground, radius as bodyRadius } from './collision'
+import { covers, outline, type Footprint } from './footprint'
 import { clampTarget } from './terrain'
 
 const tau = Math.PI * 2,
@@ -49,6 +50,7 @@ const brush = (s: Spell) => {
   return 'beam'
 }
 const pale = '#fffde4'
+const alert = '#ff124e'
 const path = Array.from({ length: 25 }, () => new T.Vector3())
 // Branches and the main arc are assembled in the same call. They must not
 // point at the same vectors or a late fork drags the start of the trunk.
@@ -119,6 +121,8 @@ export class Effects {
   flash = 0
   private clock = 0
   private high = true
+  private self = ''
+  private couch = false
   private magic = new Magic(this.root)
   readonly mirror = this.magic.mirror
   private lastTime = -1
@@ -128,7 +132,6 @@ export class Effects {
   private launches = new Map<number, number>()
   private fan = new Batch(wedge, flat)
   private ring = new Batch(band(0.05), flat)
-  private warning = new Batch(band(0.014), flat)
   private core = new Batch(new T.IcosahedronGeometry(1, 1), new T.MeshBasicMaterial(), 680)
   private star = new Batch(new T.OctahedronGeometry(1), flat, 2400)
   private chip = new Batch(
@@ -188,7 +191,6 @@ export class Effects {
     this.crystal,
     this.grasses,
     this.flowers,
-    this.warning,
   ]
   private lights = Array.from({ length: 3 }, () => new T.PointLight(0xffffff, 0, 10, 1.62))
   get emitters() {
@@ -440,14 +442,14 @@ export class Effects {
       y = Math.max(e.y, floor) + 0.14
     const r = Math.max(0.86, e.r)
     const family = element(spell)
+    const shape: Footprint = { x, z, r, spell, turn: Math.atan2(dx, dz) }
     if (kind === 'reaction') {
       const front = 1 - (1 - saturate(f * 1.8)) ** 3
       if (spell === 'xy' || spell === 'xa') {
-        m.stamp('foam', x, floor, z, r * front * 1.16, '#08c6ff', fade * 0.76, f, id)
+        m.mark('foam', shape, front * 1.16, '#08c6ff', fade * 0.76, f, id)
         m.surfaces.sheet(
-          x,
-          z,
-          r * front,
+          shape,
+          front,
           Math.min(1.53, r) * Math.sin(Math.sqrt(f) * Math.PI),
           c,
           f,
@@ -512,7 +514,7 @@ export class Effects {
     }
     if (kind === 'spawn' || kind === 'heal') {
       if (kind === 'heal') m.stamp('glow', x, y + f * 0.57, z, 0.68 * fade, '#afffb2', fade * 0.63)
-      m.stamp('wave', x, floor + 0.13, z, r * (0.5 + f), c, fade)
+      m.mark('wave', shape, 0.5 + f, c, fade)
       return
     }
     if (kind === 'dash') {
@@ -583,9 +585,9 @@ export class Effects {
     // Knockouts already carry an impact, persistent pigment and a ragdoll.
     // Keep the ink crown low to preserve the silhouette of the falling body.
     if (kind === 'death') {
-      const d = r * (1 - 0.89 * fade ** 4)
-      m.stamp('wave', x, floor, z, d * 1.33, c, fade ** 2, f, id)
-      m.surfaces.sheet(x, z, d, 0.74 * Math.sin(Math.PI * Math.sqrt(f)), c, f, true, fade * 0.76, id)
+      const d = 1 - 0.89 * fade ** 4
+      m.mark('wave', shape, d * 1.33, c, fade ** 2, f, id)
+      m.surfaces.sheet(shape, d, 0.74 * Math.sin(Math.PI * Math.sqrt(f)), c, f, true, fade * 0.76, id)
       m.stamp('flash', x, y + 0.64, z, r * 1.53, c, fade ** 8, f, id, hash(id) - 0.5)
       return
     }
@@ -602,11 +604,11 @@ export class Effects {
     const duration = saturate(1 - t / (big ? 0.63 : 0.33))
     const thrust = Math.sin(Math.sqrt(f) * Math.PI)
     if (family === 'frost' || family === 'vine') {
-      m.stamp(family === 'frost' ? 'rime' : 'roots', x, floor, z, r * front * 1.19, c, fade, f, id)
+      m.mark(family === 'frost' ? 'rime' : 'roots', shape, front * 1.19, c, fade, f, id)
     } else if (family === 'vortex' || family === 'prism') {
-      m.stamp('spiral', x, floor, z, r * front * 1.15, c, fade * 0.89, f, id)
+      m.mark('spiral', shape, front * 1.15, c, fade * 0.89, f, id)
     } else if (big && !water && !steam && family !== 'bolt') {
-      m.stamp('crack', x, floor, z, r * 1.14, c, fade, f, id)
+      m.mark('crack', shape, 1.14, c, fade, f, id)
     }
     // Secondary reactions stay subordinate to the main shape and timing.
     if (charged && t < 0.39) {
@@ -662,11 +664,10 @@ export class Effects {
       }
     }
     if (water) {
-      m.stamp('foam', x, floor, z, r * front * 1.23, c, fade * 0.85, f, id)
+      m.mark('foam', shape, front * 1.23, c, fade * 0.85, f, id)
       m.surfaces.sheet(
-        x,
-        z,
-        r * front * 1.08,
+        shape,
+        front * 1.08,
         Math.min(4.2, r) * thrust * (big ? 0.94 : 0.72),
         c,
         f,
@@ -675,9 +676,9 @@ export class Effects {
         id,
       )
     } else if (big) {
-      m.surfaces.sheet(x, z, r * front * 1.22, Math.min(r, 4) * duration * 0.52, c, f, false, duration, id)
+      m.surfaces.sheet(shape, front * 1.22, Math.min(r, 4) * duration * 0.52, c, f, false, duration, id)
     }
-    m.stamp('wave', x, floor, z, r * front * 1.32, c, duration * 0.76, f, id)
+    m.mark('wave', shape, front * 1.32, c, duration * 0.76, f, id)
     if (steam || boom) {
       const h = Math.min(4.3, r) * (0.16 + 0.67 * front + 0.3 * f)
       const vapor = steam || family === 'prism'
@@ -715,7 +716,7 @@ export class Effects {
           )
         }
       if (fire) {
-        m.stamp('seams', x, floor, z, r * front * 1.17, '#ff9800', fade, f, id)
+        m.mark('seams', shape, front * 1.17, '#ff9800', fade, f, id)
         // Delayed jets of molten debris fan out through the cooling gas.
         if (big && t < 0.62)
           for (let i = 0; i < 8; i++) {
@@ -756,7 +757,7 @@ export class Effects {
         }
       }
     }
-    if (family === 'bolt') m.stamp('seams', x, floor, z, r * front * 1.36, c, fade, f, id)
+    if (family === 'bolt') m.mark('seams', shape, front * 1.36, c, fade, f, id)
     if (family === 'vortex' || family === 'prism') {
       for (let i = 0; i < 3; i++)
         this.spiral(
@@ -912,14 +913,7 @@ export class Effects {
     if (big) m.stamp('flash', x, center, z, r * 1.83, c, flash * flare * 0.69, f, id, 1.29)
   }
   // Follow moving allies both while aiming and after the marks have landed.
-  private dangerToTeam(
-    g: Game,
-    owner: string,
-    spell: Spell,
-    at: { x: number; z: number },
-    r: number,
-    sweep?: Actor,
-  ) {
+  private dangerToTeam(g: Game, owner: string, spell: Spell, at: Footprint, sweep?: Actor) {
     if (g.mode === 'training' || RECIPES[spell].field === 'heal') return false
     return g.actors.some((ally) => {
       if (ally.kind !== 'player' || ally.hp <= 0 || ally.dash > 0 || opposed(g, owner, ally)) return false
@@ -927,8 +921,20 @@ export class Effects {
       const dx = ally.x - at.x,
         dz = ally.z - at.z
       const d = Math.hypot(dx, dz)
-      return d <= r + bodyRadius(ally) && (!sweep || dx * sweep.dx + dz * sweep.dz >= 0.23 * d)
+      if (!sweep) return covers(at, ally, bodyRadius(ally))
+      return d <= at.r + bodyRadius(ally) && dx * sweep.dx + dz * sweep.dz >= 0.23 * d
     })
+  }
+  // Friendly marks step back so that enemies and their warnings stand out.
+  // On a shared couch in Versus, everybody's marks are a warning to someone.
+  private quiet(g: Game, owner: string) {
+    if (g.mode === 'pvp') return !this.couch && owner === this.self ? 0.5 : 1
+    return this.hostile(g, owner) ? 1 : 0.5
+  }
+  // A spell outlives the monster that cast it and is still aimed at players.
+  private hostile(g: Game, owner: string) {
+    const source = g.actors.find((a) => a.id === owner)
+    return source ? source.kind !== 'player' : owner.startsWith('mob-')
   }
   private hazard(g: Game, h: Hazard) {
     const { x, z, r, color: c, id, kind } = h
@@ -939,23 +945,23 @@ export class Effects {
     const t = this.clock
     const bright = 0.41 + 0.49 * f
     // Show exactly the affected ground even when a crater cuts the ring.
-    const enemy = g.actors.some((a) => a.id === h.owner && a.kind !== 'player')
-    const risk = !enemy && this.dangerToTeam(g, h.owner, h.spell, h, r)
+    const enemy = this.hostile(g, h.owner)
+    const shape: Footprint = { x, z, r, spell: h.spell, turn: Math.atan2(h.dx, h.dz) }
+    const risk = !enemy && this.dangerToTeam(g, h.owner, h.spell, shape)
     const danger = enemy || risk ? '#ff1450' : c
-    m.stamp(
+    const quiet = this.quiet(g, h.owner)
+    m.mark(
       !enemy && RECIPES[h.spell].field === 'heal' ? 'sanctuary' : 'danger',
-      x,
-      y,
-      z,
-      r / 0.855,
+      shape,
+      1,
       danger,
-      0.79 + 0.21 * f,
+      (0.79 + 0.21 * f) * (risk ? 1 : quiet),
       f,
       id,
     )
     if (risk) this.misfire(x, y + 0.085, z, Math.min(0.95, r * 0.44), 0.8)
     if (g.hazards.length <= 4 || kind === 'meteor')
-      m.stamp('glyph', x, y, z, r * 0.87, c, bright * 0.72, f, id, t * 0.78)
+      m.mark('glyph', shape, 0.87, c, bright * 0.72 * quiet, f, id, t * 0.78)
     if (kind === 'meteor' && life < 0.65) {
       const p = life / 0.65,
         height = 13 * p * (1.4 - 0.4 * p)
@@ -1008,7 +1014,7 @@ export class Effects {
       }
       m.stamp('flash', x, y, z, r, c, bright)
     } else if (kind === 'vortex' || kind === 'nova') {
-      m.stamp('spiral', x, y, z, r * 1.07, c, 0.9, f, id, t)
+      m.mark('spiral', shape, 1.07, c, 0.9 * quiet, f, id, t)
       for (let j = 0; j < 3; j++)
         this.spiral(x, y + 0.18, z, r * (1 - f * 0.76), r * 0.48, t * 7 + (j * tau) / 3, c, bright)
       if (kind === 'nova') {
@@ -1055,7 +1061,7 @@ export class Effects {
         rot.setFromUnitVectors(up, axis.normalize()),
       )
   }
-  private indicator(a: Actor, radius: number, color: string) {
+  private indicator(a: Actor, radius: number, color: string, opacity: number, age: number) {
     const { x, z, dx, dz } = a
     const y = a.y + 0.09
     if (a.attack === 'light') {
@@ -1065,7 +1071,10 @@ export class Effects {
         const rad = angle + i * fanAngle
         this.line(x, y, z, Math.sin(rad) * radius, 0, Math.cos(rad) * radius, 0.023, color)
       }
-    } else this.warning.put(x, y, z, radius, 1, radius, color)
+    } else {
+      const shape = { x, z, r: radius, spell: recipe(a.queue), turn: Math.atan2(dx, dz) }
+      this.magic.mark('danger', shape, 1, color, opacity, age, 0)
+    }
   }
   private stance(g: Game, a: Actor, tag?: string) {
     const { x, y, z, dx, dz, charge } = a
@@ -1074,6 +1083,8 @@ export class Effects {
       c = ink(spell),
       m = this.magic,
       t = this.clock
+    const turn = Math.atan2(dx, dz)
+    const quiet = this.quiet(g, a.id)
     if (tag) {
       this.ring.put(x, floor + 0.052, z, 0.86, 1, 0.86, '#16131b')
       this.ring.put(x, floor + 0.064, z, 0.806, 1, 0.806, tag)
@@ -1096,24 +1107,24 @@ export class Effects {
           const marks = plannedSummon(g, a)
           for (const [i, p] of marks.entries()) {
             if (i && marks[0].x === p.x && marks[0].z === p.z) continue
-            const risk = this.dangerToTeam(g, a.id, spell, p, p.r)
+            const shape = { x: p.x, z: p.z, r: p.r, spell, turn }
+            const risk = this.dangerToTeam(g, a.id, spell, shape)
             const heal = RECIPES[spell].field === 'heal'
-            m.stamp(
+            m.mark(
               heal ? 'sanctuary' : 'danger',
-              p.x,
-              0,
-              p.z,
-              p.r / 0.855,
+              shape,
+              1,
               risk ? '#ff1447' : c,
-              risk ? 0.9 : i ? 0.39 : 0.79,
+              risk ? 0.9 : quiet * (i ? 0.6 : 1),
               0.06,
             )
             if (risk) this.misfire(p.x, ground(g, p) + 0.18, p.z, Math.min(1, p.r * 0.46), 0.78)
           }
         }
         if (delivery === 'spin' || delivery === 'sweep') {
-          const risk = this.dangerToTeam(g, a.id, spell, a, dist, heavy ? undefined : a)
-          this.indicator(a, dist, risk ? '#ff1447' : c)
+          const shape = { x, z, r: dist, spell, turn }
+          const risk = this.dangerToTeam(g, a.id, spell, shape, heavy ? undefined : a)
+          this.indicator(a, dist, risk ? '#ff1447' : c, risk ? 0.9 : quiet, 0.06)
           if (risk) this.misfire(x + dx * dist * 0.6, floor + 0.18, z + dz * dist * 0.6, 0.56, 0.86)
         } else if (delivery !== 'dud' && delivery !== 'summon') {
           const stop = preview(g, a)
@@ -1125,17 +1136,12 @@ export class Effects {
           const u = Math.min(1, length / Math.max(0.01, Math.hypot(center.x - x, center.z - z)))
           const time = mortar ? mortarTime(dist) * u : 0
           if (stop) {
-            const heal = RECIPES[stop.spell].field === 'heal'
-            const warn = stop.friendly ? '#ff1447' : ink(stop.spell)
-            m.stamp(heal ? 'sanctuary' : 'danger', stop.cx, 0, stop.cz, stop.r / 0.855, warn, 0.86, 0.06)
-            if (stop.friendly)
-              this.misfire(
-                stop.cx,
-                ground(g, { x: stop.cx, z: stop.cz }) + 0.18,
-                stop.cz,
-                Math.min(1.2, stop.r * 0.52),
-                0.73,
-              )
+            const { mark, friendly } = stop
+            const heal = RECIPES[mark.spell].field === 'heal'
+            const warn = friendly ? '#ff1447' : ink(mark.spell)
+            m.mark(heal ? 'sanctuary' : 'danger', mark, 1, warn, friendly ? 0.9 : quiet, 0.06)
+            if (friendly)
+              this.misfire(mark.x, ground(g, mark) + 0.18, mark.z, Math.min(1.2, mark.r * 0.52), 0.73)
             m.stamp('glow', p.x, p.y, p.z, 0.47, warn, 0.75)
           }
           for (let j = -fan; j <= fan; j++) {
@@ -1143,7 +1149,7 @@ export class Effects {
             const side = j ? preview(g, a, j * 0.135) : undefined
             const reach = j ? (side ? Math.hypot(side.x - x, side.z - z) : dist) : length
             if (side?.friendly)
-              this.misfire(side.cx, ground(g, { x: side.cx, z: side.cz }) + 0.18, side.cz, 0.39, 0.82)
+              this.misfire(side.mark.x, ground(g, side.mark) + 0.18, side.mark.z, 0.39, 0.82)
             for (let i = 1.34; i < reach; i += 0.58) {
               const q = i / reach
               const px = j ? x + Math.sin(angle) * i : x + q * (p.x - x),
@@ -1157,13 +1163,12 @@ export class Effects {
       }
     }
     if (a.windup > 0) {
-      const radius = aimRange(a),
-        alert = '#ff124e'
+      const radius = aimRange(a)
       if (a.kind === 'pouncer' || a.kind === 'sower') {
         const distance = a.range ?? 0
         const p = clampTarget(g, { x: x + dx * distance, z: z + dz * distance })
         const bottom = ground(g, p)
-        m.stamp('danger', p.x, bottom, p.z, radius / 0.855, alert, 0.96, 1 - saturate(a.windup))
+        m.mark('danger', { ...p, r: radius, spell, turn }, 1, alert, 0.96, 1 - saturate(a.windup))
         if (a.kind === 'sower') {
           const time = 0.6 + distance / 22,
             h = y + 1.1 * a.scale
@@ -1195,8 +1200,9 @@ export class Effects {
         const distance = a.range ?? radius
         const p = clampTarget(g, { x: x + dx * distance, z: z + dz * distance })
         const w = summonRadius(spell, 'mage', false, 1)
-        m.stamp('danger', p.x, 0, p.z, w / 0.855, alert, 0.94, 1 - saturate(a.windup))
-        m.stamp('glyph', p.x, 0.12, p.z, w * 0.91, alert, 0.71, 0, 0, t)
+        const shape = { ...p, r: w, spell, turn }
+        m.mark('danger', shape, 1, alert, 0.94, 1 - saturate(a.windup))
+        m.mark('glyph', shape, 0.91, alert, 0.71, 0, 0, t)
       } else if (a.kind === 'boss' && a.attack === 'light') {
         const double = g.wave % 6 === 0
         const n = (a.hp < a.maxHp / 2 ? 16 : 12) - (double ? 4 : 0)
@@ -1206,8 +1212,8 @@ export class Effects {
           this.line(x, y + 0.12, z, Math.sin(angle) * len, 0, Math.cos(angle) * len, 0.03, alert)
         }
       } else {
-        this.indicator(a, radius, alert)
-        this.indicator(a, radius / (1 + a.windup * 1.7), pale)
+        this.indicator(a, radius, alert, 0.96, 1 - saturate(a.windup))
+        if (a.attack === 'light') this.indicator(a, radius / (1 + a.windup * 1.7), pale, 1, 0)
       }
     }
     if (a.burn > 0 || a.slow > 0 || a.root > 0 || a.stun > 0) {
@@ -1260,12 +1266,10 @@ export class Effects {
         }
       }
       if (a.root > 0 || a.slow > 0) {
-        m.stamp(
+        m.mark(
           a.root > 0 ? 'roots' : 'rime',
-          x,
-          floor,
-          z,
-          1.12,
+          { x, z, r: 1.12, spell: a.root > 0 ? 'a' : 'xxy' },
+          1,
           a.root > 0 ? '#86ff59' : '#72dcff',
           0.87 * saturate(Math.max(a.slow, a.root) * 5),
           0,
@@ -1316,8 +1320,9 @@ export class Effects {
       r = (heavy ? 2.4 : 1.77) * (0.63 + charge * 0.37),
       family = element(spell),
       count = Math.max(2, a.queue.length)
-    m.stamp('glyph', x, floor, z, r, c, (0.38 + charge * 0.59) * (error ? 0.48 : 1), charge, 0, -t)
-    if (heavy) m.stamp('wave', x, floor, z, r * (1.31 - (t % 1) * 0.88), c, charge * 0.52 * (1 - (t % 1)))
+    const seal = { x, z, r, spell, turn }
+    m.mark('glyph', seal, 1, c, (0.45 + charge * 0.55) * (error ? 0.48 : quiet), charge, 0, -t)
+    if (heavy) m.mark('wave', seal, 1.31 - (t % 1) * 0.88, c, charge * 0.52 * quiet * (1 - (t % 1)))
     m.stamp('glow', px, py, pz, s * 3.82, c, 0.7)
     m.stamp('flash', px, py, pz, s * 6, c, charge * 0.82, charge, 0, 0.13)
     this.core.put(px, py, pz, s * 0.64, s * 0.64, s * 0.64, pale)
@@ -1418,12 +1423,12 @@ export class Effects {
       for (let i = 0; i < (this.high ? 6 : 3); i++) {
         const u = (elapsed * 0.73 + i * 0.381) % 1,
           a = id + i * 2.4
-        const d = r * (0.35 + 0.54 * hash(id + i))
+        const d = r * outline(p, a) * (0.35 + 0.54 * hash(id + i))
         m.stamp(
           'snow',
-          x + Math.cos(a) * d + 0.22 * Math.sin(a + u * 5),
+          x + Math.sin(a) * d + 0.22 * Math.sin(a + u * 5),
           floor + 0.21 + (1 - u) * 1.12,
-          z + Math.sin(a) * d,
+          z + Math.cos(a) * d,
           0.11 + 0.085 * hash(id - i),
           pale,
           fade * 0.84 * Math.sin(Math.PI * u),
@@ -1437,14 +1442,15 @@ export class Effects {
       if (kind === 'storm') {
         const now = Math.floor(elapsed * 6)
         const theta = hash(id + now) * tau
-        m.stamp('seams', x, floor, z, r * 1.17, c, 0.6 * fade, age, id)
+        const reach = r * outline(p, theta)
+        m.mark('seams', p, 1.17, c, 0.6 * fade, age, id)
         this.bolt(
           x,
           floor + 0.19,
           z,
-          r * Math.cos(theta),
+          reach * Math.sin(theta),
           0.22,
-          r * Math.sin(theta),
+          reach * Math.cos(theta),
           '#af83ff',
           id,
           0.58 * fade,
@@ -1456,12 +1462,12 @@ export class Effects {
       for (let i = 0; i < 6; i++) {
         const t = (elapsed * 0.76 + i / 6) % 1,
           a = i * 2.4 + id,
-          d = r * Math.sqrt(hash(id - i)) * 0.69
+          d = r * outline(p, a) * Math.sqrt(hash(id - i)) * 0.69
         m.stamp(
           'smoke',
-          x + Math.cos(a) * d,
+          x + Math.sin(a) * d,
           floor + 0.23 + t * r * 0.57,
-          z + Math.sin(a) * d,
+          z + Math.cos(a) * d,
           r * (0.34 + 0.22 * t),
           '#dee5ff',
           fade * Math.sin(t * Math.PI) * 0.61,
@@ -1477,7 +1483,7 @@ export class Effects {
       const count = Math.min(this.high ? 33 : 16, Math.ceil(r * r * 2.1))
       for (let i = 0; i < count; i++) {
         const a = i * 2.4 + id,
-          d = r * Math.sqrt((i + 0.45) / count) * 0.93
+          d = r * outline(p, a) * Math.sqrt((i + 0.45) / count) * 0.93
         const px = x + d * Math.sin(a),
           pz = z + d * Math.cos(a)
         const bud = hash(id * 3 + i)
@@ -1503,7 +1509,7 @@ export class Effects {
     const count = fire ? 7 : kind === 'growth' ? 4 : 10
     for (let i = 0; i < count; i++) {
       const a = i * 2.4 + id,
-        d = r * Math.sqrt((i + 0.5) / count)
+        d = r * outline(p, a) * Math.sqrt((i + 0.5) / count)
       const f = (elapsed * (fire ? 1.08 : 0.73) + i * 0.31) % 1
       const s = Math.sin(Math.PI * f) * fade * Math.min(0.068, r * 0.034) * heat
       const px = x + Math.sin(a) * d,
@@ -1581,6 +1587,8 @@ export class Effects {
     high = true,
   ) {
     this.high = high
+    this.self = self
+    this.couch = couch
     this.age = online && g.time === this.lastTime ? Math.min(0.05, this.age + dt) : 0
     this.lastTime = g.time
     this.clock += dt
@@ -1679,14 +1687,13 @@ export class Effects {
       if (p.lob) {
         const hit = { x: p.x + p.vx * p.life, z: p.z + p.vz * p.life }
         const heal = p.placed || RECIPES[p.spell].field === 'heal'
-        m.stamp(
+        const enemy = this.hostile(g, p.owner)
+        m.mark(
           heal ? 'sanctuary' : 'danger',
-          hit.x,
-          0,
-          hit.z,
-          splashRadius(p.spell, p.splash) / 0.855,
-          c,
-          0.77,
+          { ...hit, r: splashRadius(p.spell, p.splash), spell: p.spell, turn: Math.atan2(p.vx, p.vz) },
+          1,
+          enemy ? alert : c,
+          enemy ? 0.95 : 0.9 * this.quiet(g, p.owner),
           elapsed / (elapsed + p.life),
           p.id,
         )
