@@ -177,6 +177,7 @@ try {
   await choose(a, 'return')
   await a.locator('.lobby').waitFor()
   await b.close()
+  await a.close()
   const phone = await browser.newPage({
     deviceScaleFactor,
     hasTouch: true,
@@ -221,10 +222,33 @@ try {
   const test = await open()
   await controller(test, url, choose, snap)
   await test.close()
-  await couch(a, url, choose, snap)
+  const party = await open()
+  await couch(party, url, choose, snap)
+  await party.close()
+  const practice = await open()
+  await choose(practice, 'prev')
+  await choose(practice, 'play')
+  await choose(practice, 'brood')
+  await practice.locator('#swarm.incoming').waitFor()
+  await practice.locator('#swarm').filter({ hasText: '512 roaches' }).waitFor()
+  await snap(practice, 'swarm-wave')
+  await key(practice, '1')
+  await key(practice, '2')
+  await practice.mouse.down({ button: 'right' })
+  await practice.waitForFunction(
+    () =>
+      parseInt(document.querySelector('#hp').textContent) < 178 &&
+      document.querySelector('#delivery').textContent === 'spin',
+  )
+  await snap(practice, 'swarm-close')
+  await practice.mouse.up({ button: 'right' })
+  await practice.waitForFunction(() => parseInt(document.querySelector('#count').textContent) < 128)
+  assert.equal(await practice.locator('#bossName').textContent(), 'Monolith')
+  await snap(practice, 'swarm-clear')
+  await practice.close()
   assert.deepEqual(errors, [])
   console.log(
-    'Passed browser combat, cosmetics, private match, lobby, Windows fallback with a blocked browser API, four local pads, shared keyboard and both couch modes.',
+    'Passed browser combat, cosmetics, private match, lobby, Windows fallback with a blocked browser API, four local pads, shared keyboard, both couch modes and swarm practice.',
   )
 } catch (error) {
   for (const [i, page] of browser

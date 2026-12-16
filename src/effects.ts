@@ -53,11 +53,32 @@ export class Effects {
     for (const b of this.draw.all) b.count = 0
     for (const l of this.draw.lights) l.intensity = 0
   }
-  event(e: GameEvent, actors: Actor[], self: string) {
+  event(e: GameEvent, actors: readonly Actor[], self: string) {
     const { kind, x, y, z, spell, color, heavy, dx, dz, hazard } = e
     const impact = kind === 'impact',
       ko = kind === 'death',
       cast = kind === 'cast'
+    if (e.small) {
+      // Keep a local splash on each shell without a hero-sized flash or
+      // a light, camera impulse and particle shower per member of a rank.
+      if (ko)
+        for (let i = 0; i < 5 && this.sparks.length < 1900; i++) {
+          const a = rand() * tau
+          this.sparks.push({
+            x,
+            y: y + 0.1,
+            z,
+            u: Math.cos(a) * 2,
+            v: 2 + rand() * 4,
+            w: Math.sin(a) * 2,
+            size: 0.043,
+            life: 0.21 + rand() * 0.2,
+            color: i % 2 ? color : '#ff3150',
+            dust: false,
+          })
+        }
+      return
+    }
     const big = !!hazard || !!heavy
     const family = element(spell)
     const fire = family === 'meteor' || family === 'flame'

@@ -4,7 +4,7 @@ import type { GameEvent } from './model'
 // Damage is capped at remaining HP. Recognize a charged finisher even when
 // its victim only had one HP, but never trigger on a miss or friendly fire.
 function contact(hit: GameEvent, events: GameEvent[]) {
-  if (hit.kind !== 'hit' || hit.friendly || !hit.value) return
+  if (hit.small || hit.kind !== 'hit' || hit.friendly || !hit.value) return
   // The simulation emits the footprint just after the hits it resolved.
   // Anchor an explosion there even if a secondary target had more HP.
   const blast = events.find(

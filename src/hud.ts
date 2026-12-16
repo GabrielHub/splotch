@@ -61,7 +61,7 @@ export class Hud {
     this.goal = this.lastMix = ''
     this.hit = 0
     view.innerHTML = `<div class="damage"></div><div id="labels"></div>
-    <div id="status"><div id="phase"></div><div id="count"></div></div><div id="boss" hidden><b id="bossName"></b><i id="bossHp"></i></div>
+    <div id="status"><div id="phase"></div><div id="count"></div></div><div id="boss" hidden><b id="bossName"></b><i id="bossHp"></i><div id="swarm"></div></div>
     <div id="vitals"><strong id="hp"></strong><div class="life"><i id="hpbar"></i></div><div class="dash"><i id="dashbar"></i></div></div>
     <div id="party"></div>
     <div id="load"><div id="palette"></div><div id="formula"><div class="slots" id="slots"></div><div class="delivery"><div id="mix"></div><small id="delivery"></small></div></div><div id="charge"><i id="power"></i></div></div>
@@ -154,9 +154,17 @@ export class Hud {
     const timer = Math.max(0, Math.ceil(g.timer))
     const time = Math.floor(timer / 60) + ':' + String(timer % 60).padStart(2, '0')
     const pvp = g.mode === 'pvp'
+    const bugs = g.swarm.reduce((n, b) => n + Number(b.hp > 0), 0)
     const boss = alive.find((a) => a.kind === 'boss')
     get('status').hidden = g.mode === 'training'
-    write('phase', pvp ? time + '  ·  First to 5' : 'Wave ' + String(g.wave).padStart(2, '0'))
+    write(
+      'phase',
+      g.practiceBoss
+        ? 'Practice'
+        : pvp
+          ? time + '  ·  First to 5'
+          : 'Wave ' + String(g.wave).padStart(2, '0'),
+    )
     write(
       'count',
       pvp
@@ -165,12 +173,20 @@ export class Hud {
             .join('  /  ')
         : g.phase === 'break'
           ? 'Next wave in ' + timer
-          : alive.length + g.remaining + ' left',
+          : alive.length + g.remaining + bugs + ' left',
     )
-    get('boss').hidden = !boss
-    if (boss) {
-      write('bossName', boss.name)
-      bar('bossHp', boss.hp / boss.maxHp)
+    get('boss').hidden = !boss && !bugs
+    if (boss || bugs) {
+      write('bossName', boss?.name ?? 'Clear the swarm')
+      get('bossHp').hidden = !boss
+      if (boss) bar('bossHp', boss.hp / boss.maxHp)
+      const incoming = boss?.brood?.sent === 0
+      const tip = me.role === 'warrior' ? 'Heavy spin' : me.role === 'ranger' ? 'Double Fire' : 'Heavy mortar'
+      write(
+        'swarm',
+        incoming ? 'Swarm incoming' : bugs ? bugs + (bugs === 1 ? ' roach' : ' roaches') + '  ·  ' + tip : '',
+      )
+      get('swarm').classList.toggle('incoming', incoming)
     }
     write(
       'hp',

@@ -1,3 +1,4 @@
+import { ecs } from '../src/ecs/world.ts'
 import type { Server as HTTPServer } from 'node:http'
 import { randomInt, randomUUID } from 'node:crypto'
 import { WebSocketServer, WebSocket } from 'ws'
@@ -13,6 +14,7 @@ import {
 } from '../src/model.ts'
 import {
   ROOM_KEYS,
+  encodeState,
   cleanName,
   type ClientMessage,
   type ServerMessage,
@@ -63,8 +65,10 @@ function filterInput(data: Input): Input {
   }
 }
 function send(peer: Peer, message: ServerMessage) {
-  // Lobby messages include a private reconnect token alongside player names.
-  if (!peer.expires) peer.socket.send(JSON.stringify(message), { compress: message.type === 'state' })
+  if (peer.expires) return
+  // Keep private reconnect tokens in lobby messages out of compressed frames.
+  if (message.type === 'state') peer.socket.send(encodeState(message))
+  else peer.socket.send(JSON.stringify(message), { compress: false })
 }
 function lobby(room: Room, recipients = room.peers) {
   const data = {
@@ -94,9 +98,7 @@ function snapshot(room: Room, first = false) {
     ack: acknowledgements(room),
     data: { ...g, paint, damage, events: room.events },
   }
-  const payload = JSON.stringify(message, (key, v) =>
-    typeof v === 'number' && !Number.isInteger(v) ? Math.round(v * 1000) / 1000 : v,
-  )
+  const payload = encodeState(message)
   for (const p of room.peers) {
     if (p.expires) continue
     if (p.socket.bufferedAmount > 1024 * 512) p.socket.terminate()
@@ -135,7 +137,9 @@ export function serveRooms(server: HTTPServer) {
       return
     }
     if (r.game.phase === 'over') return
-    r.game.actors = r.game.actors.filter((a) => a.id !== p.player.id)
+    const world = ecs(r.game)
+    const actor = world.fighter(p.player.id)
+    if (actor) world.remove([actor])
     if (r.mode === 'pvp' && r.peers.length === 1) {
       r.game.phase = 'over'
       r.game.winner = r.peers[0].player.id
@@ -192,7 +196,7 @@ export function serveRooms(server: HTTPServer) {
         p.expires = Date.now() + 15000
         p.pending = []
         p.input = { ...idle(), clear: true }
-        const actor = r.game.actors.find((a) => a.id === p.player.id)
+        const actor = ecs(r.game).fighter(p.player.id)
         if (actor) {
           actor.attack = null
           actor.charge = 0

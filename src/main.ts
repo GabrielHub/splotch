@@ -7,11 +7,11 @@ import './party.css'
 import './combat.css'
 import { loadHero } from './hero'
 import { Prediction } from './prediction'
-import { createGame, step } from './sim'
+import { createGame, createBossPractice, step } from './sim'
 import { createTutorial, stepTutorial, retryChapter } from './tutorial'
 import { radioPortraits } from './radio'
 import { idle, type Mode, type Game, type Player, type GameEvent } from './model'
-import { send, type Lobby, type ServerMessage, type RoomMode } from './protocol'
+import { send, type Lobby, decodeMessage, type RoomMode } from './protocol'
 import { poster } from './poster'
 import { World } from './world'
 import { Menu, notify, type Page } from './menu'
@@ -192,9 +192,10 @@ async function start() {
     self = 'p1'
     begin(createGame(couch.mode, couch.roster(), Math.floor(Math.random() * 0xffffffff), data.difficulty))
   }
-  function solo(mode: Mode | 'tutorial') {
+  function solo(mode: Mode | 'tutorial' | 'brood') {
     self = 'p1'
     const seed = Math.floor(Math.random() * 0xffffffff)
+    if (mode === 'brood') return begin(createBossPractice(player(), seed, data.difficulty))
     if (mode === 'tutorial') return begin(createTutorial(player(), seed))
     const rivals: Player[] =
       mode === 'pvp'
@@ -270,7 +271,7 @@ async function start() {
     }
     ws.onmessage = (event) => {
       if (ws !== socket) return
-      const msg: ServerMessage = JSON.parse(event.data)
+      const msg = decodeMessage(event.data)
       if (msg.type === 'error') {
         if (!lobby) {
           code = ''
@@ -465,7 +466,13 @@ async function start() {
       data[cmd] = !data[cmd]
       save()
       show(page)
-    } else if (cmd === 'horde' || cmd === 'pvp' || cmd === 'training' || cmd === 'tutorial') {
+    } else if (
+      cmd === 'horde' ||
+      cmd === 'brood' ||
+      cmd === 'pvp' ||
+      cmd === 'training' ||
+      cmd === 'tutorial'
+    ) {
       if (socket) leave('home')
       solo(cmd)
     } else if (cmd === 'hostHorde' || cmd === 'hostPvp') connect(cmd === 'hostHorde' ? 'horde' : 'pvp')
@@ -495,7 +502,7 @@ async function start() {
       send(socket!, { type: 'lobby' })
     } else if (cmd === 'again') {
       if (couch) local()
-      else solo(game!.tutorial ? 'tutorial' : game!.mode)
+      else solo(game!.tutorial ? 'tutorial' : game!.practiceBoss ? 'brood' : game!.mode)
     } else if (cmd === 'pauseGuide') show('guide')
     else if (cmd === 'resume') {
       const missing = couch?.seats.find((s) => !ctrl.connected(s.device))

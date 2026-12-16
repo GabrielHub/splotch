@@ -1,4 +1,5 @@
 import { enemies } from './enemies.ts'
+import { ecs } from './ecs/world.ts'
 import { FIELD_SECONDS } from './alchemy.ts'
 import { actor, createGame, step } from './sim.ts'
 import { emit } from './combat.ts'
@@ -109,7 +110,7 @@ function spawn(g: Game, kind: Enemy, trial = false) {
   )
   foe.y = ground(g, p)
   foe.cooldown = trial ? 1.6 : 0.9
-  g.actors.push(foe)
+  ecs(g).spawnFighter(foe)
   emit(g, 'spawn', foe.id, foe, 'ink', { target: foe.id, r: foe.scale })
 }
 
@@ -117,7 +118,7 @@ function targets(g: Game) {
   const stage = g.tutorial!.stage
   const spots = [{ x: 0, z: -1.6 }]
   if (stage === 'storm' || stage === 'nova') spots.push({ x: -2.6, z: -2.4 }, { x: 2.6, z: -2.4 })
-  g.actors.length = 1
+  ecs(g).remove(g.actors.slice(1))
   for (const [i, p] of spots.entries()) {
     const foe = actor(
       { id: 'dummy-' + i, name: i ? 'Echo' : 'Sentinel', role: 'warrior', skin: 0 },
@@ -126,7 +127,7 @@ function targets(g: Game) {
       320,
     )
     foe.y = ground(g, p)
-    g.actors.push(foe)
+    ecs(g).spawnFighter(foe)
   }
 }
 
@@ -148,15 +149,13 @@ function prepare(g: Game, stage: Lesson) {
   })
   // Keep the same arena and stains. Clear committed spells between exercises
   // so an old volley cannot complete a fresh objective.
-  g.projectiles = []
-  g.hazards = []
-  g.fields = stage === 'wildfire' ? g.fields.filter((f) => f.kind === 'heal') : []
+  ecs(g).clearSpells(stage === 'wildfire')
   const me = g.actors[0]
   me.queue = []
   me.attack = null
   me.charge = 0
   if (stage === 'counter' || stage === 'dash' || stage === 'water') return
-  g.actors.length = 1
+  ecs(g).remove(g.actors.slice(1))
   if (briefing || stage === 'dodge') {
     const { id, name, role, skin, avatar, gear, accessory, face, kills, damage, casts } = me
     Object.assign(
@@ -201,7 +200,7 @@ function next(g: Game) {
 
 function defend(g: Game, stage: keyof typeof defenses) {
   const t = g.tutorial!
-  g.actors = g.actors.filter((a) => a.hp > 0)
+  ecs(g).remove(g.actors.filter((a) => a.hp <= 0))
   const left = g.actors.length - 1
   t.count += g.events.filter((e) => e.kind === 'death').length
   if (t.elapsed >= defenses[stage]) {
@@ -325,7 +324,7 @@ export function stepTutorial(g: Game, input: Input, dt: number) {
     if (++t.count >= 2 || stage === 'nova') return next(g)
     t.feedback = 'again'
     if (isChain(stage) || heavy) {
-      g.fields = []
+      ecs(g).remove(g.fields)
       targets(g)
     }
     return
@@ -341,7 +340,7 @@ export function stepTutorial(g: Game, input: Input, dt: number) {
   ) {
     t.primedUntil = 0
     t.feedback = 'dry'
-    g.fields = []
+    ecs(g).remove(g.fields)
     targets(g)
   }
 }

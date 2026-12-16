@@ -13,7 +13,7 @@ import {
 import { preview, plannedSummon, opposed } from '../combat'
 import { ground, radius as bodyRadius } from '../collision'
 import { clampTarget } from '../terrain'
-import { enemies, bossVolley } from '../enemies'
+import { enemies, bossVolley, roach } from '../enemies'
 import { type Footprint, covers } from '../footprint'
 import {
   type EffectDraw,
@@ -249,7 +249,24 @@ export function drawWindup(fx: EffectDraw, g: Game, a: Actor) {
   const spell = recipe(a.queue),
     turn = Math.atan2(dx, dz)
   const radius = aimRange(a)
-  if (a.kind === 'pouncer' || a.kind === 'sower') {
+  if (a.brood?.sent === 0) {
+    const bearing = Math.atan2(dx, dz)
+    const len = roach.rushSpeed * roach.rushTime + bodyRadius(a) + 0.32
+    for (let j = -2; j <= 2; j++) {
+      const angle = bearing + (j * roach.arc) / 2
+      const nx = Math.sin(angle),
+        nz = Math.cos(angle)
+      for (let i = 0; i < segment.length; i++) {
+        const d = 1 + ((len - 1) * i) / (segment.length - 1)
+        const p = { x: x + nx * d, z: z + nz * d }
+        segment[i].set(p.x, ground(g, p) + 0.09, p.z)
+      }
+      m.strip(segment, Math.abs(j) === 2 ? 0.13 : 0.07, alert, 0.85, false)
+      const d = 1 + (len - 1) * a.charge
+      const p = { x: x + nx * d, z: z + nz * d }
+      m.stamp('glow', p.x, ground(g, p) + 0.13, p.z, 0.32, alert, 0.95)
+    }
+  } else if (a.kind === 'pouncer' || a.kind === 'sower') {
     const distance = a.range ?? 0
     const p = clampTarget(g, { x: x + dx * distance, z: z + dz * distance })
     const bottom = ground(g, p)

@@ -6,7 +6,7 @@ import { WebSocket } from 'ws'
 import { serveRooms } from '../server/rooms.ts'
 import { idle, type Element, type Player, type Difficulty } from '../src/model.ts'
 import { tileAt } from '../src/terrain.ts'
-import type { ClientMessage, RoomMode, ServerMessage } from '../src/protocol.ts'
+import { decodeMessage, type ClientMessage, type RoomMode, type ServerMessage } from '../src/protocol.ts'
 
 type Packet<T> = Extract<ServerMessage, { type: T }>
 
@@ -32,7 +32,7 @@ async function roomServer(t: TestContext) {
   ) => {
     const ws = new WebSocket(url, { perMessageDeflate })
     const inbox: ServerMessage[] = []
-    ws.on('message', (bytes) => inbox.push(JSON.parse(bytes.toString())))
+    ws.on('message', (bytes) => inbox.push(decodeMessage(bytes.toString())))
     const send = (packet: ClientMessage) => ws.send(JSON.stringify(packet))
     await once(ws, 'open')
     send({

@@ -57,6 +57,16 @@
   top: calc(var(--top) + 35px);
   width: min(55vw, 240px);
 }
+@media (min-width: 606px) and (max-height: 500px) {
+  #hud.touch:has(#boss:not([hidden])) #status {
+    left: max(var(--edge), env(safe-area-inset-left));
+    top: calc(var(--top) + 48px);
+    transform: none;
+  }
+  #hud.touch #boss {
+    top: var(--top);
+  }
+}
 #hud.touch #load {
   left: 50%;
   bottom: var(--inset);

@@ -189,6 +189,7 @@ function content(page: Page, info: Info): [string, string] {
           btn('rooms', 'Multiplayer', 'friends', 'Online') +
           btn('tutorial', 'Tutorial', 'target', '≈ 5 min') +
           btn('training', 'Free practice', 'target') +
+          btn('brood', 'Swarm practice', 'horde', 'Monolith') +
           difficulty() +
           `<p class="tip"><strong>${data.role}</strong> ${ability[2]}</p>`,
       ]
@@ -292,7 +293,7 @@ function content(page: Page, info: Info): [string, string] {
       return [
         info.online ? 'Live match' : 'Paused',
         btn('resume', 'Resume', 'play') +
-          (g!.mode === 'training'
+          (g!.mode === 'training' || g!.practiceBoss
             ? btn('again', g!.tutorial ? 'Restart tutorial' : 'Restart', 'target')
             : '') +
           (g!.tutorial
@@ -332,8 +333,11 @@ function content(page: Page, info: Info): [string, string] {
       }
       const me = g!.actors.find((a) => a.id === id)!
       const unlocked = [...info.unlocks.map((i) => SKINS[i].name), ...info.faces.map((i) => FACES[i])]
-      const title =
-        g!.mode === 'horde'
+      const title = g!.practiceBoss
+        ? g!.winner
+          ? 'Swarm cleared'
+          : 'Overrun'
+        : g!.mode === 'horde'
           ? 'Wave ' + g!.wave
           : !info.couch && g!.winner === id
             ? 'Victory'
@@ -350,7 +354,7 @@ function content(page: Page, info: Info): [string, string] {
                   `<div><b>${a.name} · ${a.role}</b><span>${a.kills} KOs</span><span>${Math.round(a.damage)} DMG</span></div>`,
               )
               .join('')}<strong>+${info.xp} XP</strong></div>`
-          : `<div class="stats"><span>${me.kills} KOs</span><span>${Math.round(me.damage)} DMG</span><span>+${info.xp} XP</span></div>`) +
+          : `<div class="stats"><span>${me.kills} KOs</span><span>${Math.round(me.damage)} DMG</span>${g!.practiceBoss ? '<span>Practice</span>' : '<span>+' + info.xp + ' XP</span>'}</div>`) +
           (unlocked.length ? '<p>Unlocked ' + unlocked.join(' · ') + '</p>' : '') +
           (info.online ? btn('return', 'Return to room', 'friends') : btn('again', 'Play again', 'play')) +
           (info.couch ? btn('lineup', 'Change players', 'friends') : '') +

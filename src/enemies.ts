@@ -24,6 +24,33 @@ export const horde = {
   hard: { pack: 1.11, hp: 1.1, speed: 1.1, windup: 0.9, spawn: 0.9, recovery: 0, damage: 1.12, charge: 0.83 },
 }
 
+// Biters have a body and health, but no fighter role or spell loadout.
+export const roach = {
+  hp: 1,
+  scale: 0.084,
+  knockback: 1,
+  arc: 0.68,
+  rushSpeed: 10.6,
+  rushTime: 0.94,
+  speed: 4.6,
+  speedVariation: 0.8,
+  reach: 0.95,
+  damage: 0.014,
+  hitsPerSecond: 5,
+}
+export const brood = {
+  sizes: {
+    easy: { width: 32, ranks: 16, delay: 6.8 },
+    normal: { width: 48, ranks: 16, delay: 5.6 },
+    hard: { width: 60, ranks: 16, delay: 4.9 },
+  },
+  windup: 1.13,
+  recovery: 0.9,
+  extraRanks: 4,
+  rankInterval: 0.028,
+  groupInterval: 0.135,
+}
+
 type EnemyStats = {
   name: string
   role: Role
