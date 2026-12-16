@@ -1,3 +1,4 @@
+import { waitForStride } from './whiteout.mjs'
 import assert from 'node:assert/strict'
 
 // Exercise the real input reader and in-game menus with an embedded webview
@@ -41,7 +42,7 @@ export async function controller(p, url, choose, snap) {
   send()
   await p.locator('[data-stage=move]').waitFor()
   send(0, 0, 0, 0, -32768)
-  await p.locator('[data-count="5"], [data-count="6"]').first().waitFor()
+  await waitForStride(p)
   send(0, 0, 0, 0, 32767)
   await p.locator('[data-stage=dash]').filter({ hasText: 'RB' }).waitFor()
   send(512)

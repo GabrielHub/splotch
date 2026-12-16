@@ -1,5 +1,10 @@
 import assert from 'node:assert/strict'
 
+// A slow renderer can advance past the 5–6 m window between polls.
+export function waitForStride(p) {
+  return p.waitForFunction(() => Number(document.querySelector('[data-stage=move]')?.dataset.count) >= 5)
+}
+
 // Follow the same HUD as a player. The only emulation is a standard pad.
 // No simulation hooks, time skips or fixed seed.
 export async function whiteout(p, choose, snap) {
@@ -14,7 +19,7 @@ export async function whiteout(p, choose, snap) {
   await stage('move')
   await snap(p, 'whiteout')
   await p.keyboard.down('s')
-  await p.locator('[data-count="5"], [data-count="6"]').first().waitFor()
+  await waitForStride(p)
   await p.keyboard.up('s')
   await p.keyboard.down('w')
   await stage('dash')

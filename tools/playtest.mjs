@@ -6,7 +6,7 @@ import { existsSync } from 'node:fs'
 import sirv from 'sirv'
 import { chromium } from 'playwright'
 import { controller } from './controller.mjs'
-import { whiteout } from './whiteout.mjs'
+import { whiteout, waitForStride } from './whiteout.mjs'
 import { couch } from './couch.mjs'
 import { serveRooms } from '../server/rooms.ts'
 
@@ -177,7 +177,7 @@ try {
     type: 'touchStart',
     touchPoints: [{ x: box.x + box.width / 2, y: box.y + 10 }],
   })
-  await phone.locator('[data-count="5"], [data-count="6"]').first().waitFor()
+  await waitForStride(phone)
   await touch.send('Input.dispatchTouchEvent', {
     type: 'touchMove',
     touchPoints: [{ x: box.x + box.width / 2, y: box.y + box.height - 10 }],
