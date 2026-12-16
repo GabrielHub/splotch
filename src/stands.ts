@@ -2,7 +2,7 @@ import { BufferGeometry, Float32BufferAttribute } from 'three'
 import { noise } from './pigment.ts'
 
 // Per-face finish controls the screen-printed marks, the parts of a prop
-// that take dye, and the moving fabric and spectators above the ring.
+// that take dye, and the moving counterweights and lift machinery.
 const Face = {
   stone: 0,
   floor: 1,
@@ -11,10 +11,10 @@ const Face = {
   brim: 4,
   dye: 5,
   seal: 6,
-  fan: 7,
-  flag: 8,
-  arm: 9,
-  visor: 10,
+  wheel: 7,
+  crystal: 8,
+  ore: 9,
+  orrery: 10,
   rim: 11,
 }
 type V = [number, number, number]
@@ -85,21 +85,6 @@ class Sculpt {
     this.face(high, gray, style)
   }
 
-  // Sections widen at the outer radius. No overlap where adjacent stands meet.
-  tier(y: number, z: number, h: number, d: number, gray: number, style = Face.stone) {
-    const a = z - d / 2,
-      b = z + d / 2,
-      k = Math.tan(Math.PI / 32)
-    const ring = (y: number): V[] => [
-      [-(16.5 + a) * k, y, a],
-      [-(16.5 + b) * k, y, b],
-      [(16.5 + b) * k, y, b],
-      [(16.5 + a) * k, y, a],
-    ]
-    this.join(ring(y), ring(y + h), gray, style)
-    this.face(ring(y + h), gray, style)
-  }
-
   geometry() {
     const g = new BufferGeometry()
     g.setAttribute('position', new Float32BufferAttribute(this.pos, 3))
@@ -119,7 +104,10 @@ export function slab(ruined: boolean) {
     const mid = m.ring(0, -0.024, 0, size, size, 0.048)
     m.join(m.ring(0, -0.72, 0, size, size, 0.048), mid, 68)
     m.join(mid, upper, 183)
-    m.face(upper, 255, Face.floor)
+    // A fan keeps the centre of the stone attached to the impact height field.
+    for (let i = 0; i < upper.length; i++) {
+      m.face([[0, 0, 0], upper[i], upper[(i + 1) % upper.length]], 255, Face.floor)
+    }
   } else {
     // Clip each shard by the perpendicular bisectors to its neighbours. A
     // small bevel on each Voronoi cell leaves a hairline gap in the rubble.
@@ -157,12 +145,12 @@ export function slab(ruined: boolean) {
       m.face(top, 158 + random() * 63, Face.floor)
       m.join(edge, top, 113 + random() * 63)
       m.join(
-        cell.map(([x, , z]) => [x, -0.166, z]),
+        cell.map(([x, , z]) => [x, -0.65, z]),
         edge,
         52,
       )
     })
-    m.brick(0, -0.55, 0, 2, 0.38, 2, 32)
+    m.brick(0, -1.26, 0, 2, 0.18, 2, 33)
   }
   return m.geometry()
 }
@@ -212,267 +200,219 @@ export function bumper(outline = false) {
   return m.geometry()
 }
 
-function arcade(m: Sculpt) {
-  m.tier(0.04, 6.79, 5.96, 0.92, 74)
-  m.tier(5.98, 6.79, 0.38, 1.08, 210)
-  m.tier(6.36, 7.07, 5.2, 0.65, 48)
-  for (const side of [-1, 1]) {
-    m.brick(side * 1.94, 6.1, 6.51, 0.65, 4.24, 0.9, 169, 0.12)
-    m.brick(side * 1.94, 6.28, 6.51, 0.78, 1, 1.12, 205, 0.08)
-    m.brick(side * 1.94, 9.2, 6.51, 0.79, 0.28, 1.1, 218, 0.08)
-  }
-  for (let i = 0; i < 11; i++) {
-    const a = ((i + 0.014) * Math.PI) / 11,
-      b = ((i + 0.986) * Math.PI) / 11
-    const p = (t: number, r: number, z: number): V => [Math.cos(t) * r, 9.47 + Math.sin(t) * r, z]
-    const radius = i === 5 ? 2.19 : 2.08,
-      z = i === 5 ? 5.75 : 5.89
-    m.face([p(a, 1.59, z), p(b, 1.59, z), p(b, radius, z), p(a, radius, z)], i === 5 ? 255 : 201)
-    m.face([p(a, 1.59, z), p(a, 1.59, 6.82), p(b, 1.59, 6.82), p(b, 1.59, z)], 138)
-  }
-  m.tier(11.49, 6.79, 0.23, 1.69, 152)
-  m.tier(11.72, 6.79, 0.47, 1.51, 211)
-  m.tier(12.19, 6.79, 0.12, 1.65, 252)
-  for (const side of [-1, 1]) {
-    m.brick(side * 1.38, 12.31, 6.79, 1.33, 0.72, 1.24, 213, 0.11)
-    m.brick(side * 1.38, 12.92, 6.79, 1.47, 0.28, 1.36, 234, 0.1)
-  }
-}
-
-function banner(m: Sculpt) {
-  m.brick(0.08, 7.9, 6.34, 2.16, 3.72, 0.09, 28)
-  m.brick(0, 7.56, 6.02, 2.12, 4.3, 0.1, 47)
-  m.brick(0, 11.38, 5.86, 2.55, 0.13, 0.14, 166, 0.04)
-  m.face(
-    [
-      [-1.06, 7.57, 5.97],
-      [1.06, 7.57, 5.97],
-      [0, 6.74, 5.94],
-    ],
-    47,
-  )
-  m.face(
-    [
-      [1.03, 8.31, 5.95],
-      [-1.03, 8.31, 5.95],
-      [-1.03, 10.37, 5.95],
-      [1.03, 10.37, 5.95],
-    ],
-    255,
-    Face.seal,
-  )
-  for (const x of [-0.88, 0.88]) m.brick(x, 7.52, 5.95, 0.055, 3.85, 0.04, 209)
-  for (let j = 0; j < 2; j++) {
-    const y = 7.55 + j * 0.28
-    for (const s of [-1, 1]) {
-      const arc: V[] = [
-        [0, y - 0.52, 5.91],
-        [0.82 * s, y, 5.91],
-        [0.82 * s, y + 0.15, 5.91],
-        [0, y - 0.37, 5.91],
-      ]
-      m.face(s < 0 ? arc : arc.reverse(), 236, Face.dye)
-    }
-  }
-}
-
-function spectator(m: Sculpt, x: number, y: number, z: number, random: () => number) {
-  const h = 0.27 + 0.28 * random(),
-    gray = 86 + 145 * random()
-  const raised = random() < 0.5
-  const celebrant = random() < 0.52
-  m.phase = 9.42 * random()
-  const shoulders = m.ring(x, y + h, z, 0.51, 0.38)
-  m.join(m.ring(x, y - 0.085, z, 0.38, 0.28), shoulders, gray * 0.51, Face.fan)
-  m.face(shoulders, gray * 0.76, Face.fan)
-  const chin = m.ring(x, y + h, z, 0.43, 0.36)
-  const brow = m.ring(x, y + h + 0.395, z, 0.53, 0.45)
-  const crown = m.ring(x, y + h + 0.47, z, 0.44, 0.39)
-  m.join(chin, brow, gray, Face.fan)
-  m.join(brow, crown, gray * 1.14, Face.fan)
-  m.face(crown, gray, Face.fan)
-  const v = z - 0.231
-  m.face(
-    [
-      [x + 0.172, y + h + 0.06, v],
-      [x - 0.172, y + h + 0.06, v],
-      [x - 0.21, y + h + 0.34, v],
-      [x + 0.21, y + h + 0.34, v],
-    ],
-    245,
-    Face.visor,
-  )
-  if (celebrant) {
-    for (const side of [-1, 1]) {
-      const a: V = [x + 0.21 * side, y + h + 0.47, z - 0.14],
-        b: V = [x + 0.07 * side, y + h + 0.47, z - 0.14]
-      const c: V = [x + 0.19 * side, y + h + 0.47, z + 0.05]
-      const tip: V = [x + 0.254 * side, y + h + (side < 0 ? 0.68 : 0.599), z + 0.037]
-      for (const tri of [
-        [a, b, tip],
-        [b, c, tip],
-        [c, a, tip],
-      ]) {
-        m.face(side < 0 ? tri.reverse() : tri, gray, Face.fan)
-      }
-    }
-  } else {
-    m.brick(x, y + h + 0.47, z, 0.089, 0.08, 0.37, gray * 0.55, 0, Face.fan)
-  }
-  for (const side of [-1, 1]) {
-    const waving = raised && (side > 0 || celebrant)
-    const top = waving ? h + 0.49 : h - 0.04
-    const arm = side * 0.25 + x
-    m.join(
-      m.ring(arm, y + 0.06, z - 0.065, 0.114, 0.081),
-      m.ring(arm, y + top, z - 0.113, 0.14, 0.13),
-      gray * 0.64,
-      waving ? Face.arm : Face.fan,
-    )
-    m.brick(arm, y + top, z - 0.125, 0.174, 0.18, 0.194, gray * 1.08, 0, waving ? Face.arm : Face.fan)
-  }
-}
-
-function pennant(m: Sculpt, x: number, y: number, z: number) {
-  m.brick(x, y - 2.03, z, 0.065, 2.11, 0.065, 45)
-  m.brick(x, y, z, 0.111, 0.112, 0.111, 216)
-  const edge = (t: number, low: boolean): V => [
-    x + t * 1.47,
-    y - (low ? 0.79 - 0.38 * t : 0.04 + 0.21 * t),
-    z + 0.045,
-  ]
-  for (let i = 0; i < 8; i++) {
-    const a = i / 8,
-      b = (i + 1) / 8
-    const corners = [edge(b, true), edge(a, true), edge(a, false), edge(b, false)]
-    m.face(corners, 245, Face.flag, [b, 1, a, 1, a, 0, b, 0])
-    m.face(corners.reverse(), 223, Face.flag, [b, 0, a, 0, a, 1, b, 1])
-  }
-}
-
-export function audience(variant: number) {
+// The lock's teeth point towards the suspended district behind it.
+export function gate() {
   const m = new Sculpt()
-  const random = noise(0.3781 * (variant + 1))
-  for (let i = 0; i < 5; i++) {
-    const z = 1 + i * 1.06,
-      y = 3.49 + i * 0.62
-    const columns = 5 + Math.floor(i * 0.4)
-    for (let j = 0; j < columns; j++) {
-      if (random() < 0.105) continue
-      const x = (j + 0.5 - columns * 0.5) * 0.638
-      const v = z + 0.29 * (random() - 0.5)
-      spectator(m, x, y, v, random)
-    }
-  }
-  if (variant % 2 === 1) pennant(m, -1.32, 6.63, 1.52)
-  return m.geometry()
-}
-
-export function stands(variant: number) {
-  const m = new Sculpt()
-  // Seen through a breach in the neighbouring section.
-  m.tier(-10, 13.1, 9.23, 27, 42)
-  arcade(m)
-  if (variant === 0 || variant === 2) banner(m)
-  for (let i = 0; i < 5; i++) {
-    const z = 1 + i * 1.06,
-      y = 3.49 + i * 0.62
-    m.tier(0.2, z, y - 0.2, 1.08, 85 + i * 14)
-    m.tier(y - 0.16, z, 0.18, 1.1, 156 + i * 13)
-  }
-  m.tier(-0.68, 0, 4.1, 1, 129)
-  m.tier(0.13, 0, 0.22, 1.15, 60)
-  m.tier(2.95, 0, 0.24, 1.09, 59)
-  m.tier(3.18, 0, 0.33, 1.19, 215)
-  m.tier(3.51, 0, 0.09, 1.12, 212, Face.rim)
-  // Recessed wall panel and colored enamel badges.
-  m.brick(0, 0.29, -0.51, 2.97, 2.7, 0.07, 60)
-  m.brick(0, 0.38, -0.53, 2.89, 2.55, 0.079, 173, 0.02, Face.dye)
+  m.brick(0, -1.35, 0, 6, 1.67, 1.18, 43, 0.14)
+  m.brick(0, 0.32, 0, 5.87, 2.77, 0.79, 44, 0.09)
+  m.brick(0, 3.07, 0, 5.99, 0.21, 1.14, 33, 0.11)
+  m.brick(0, 3.27, 0, 5.96, 0.22, 1.1, 216, 0.09, Face.rim)
   for (const s of [-1, 1]) {
-    m.brick(s * 1.41, 0.15, -0.56, 0.19, 2.99, 0.19, 123, 0.04)
-    m.brick(s * 1.41, 0.39, -0.64, 0.14, 2.33, 0.092, 209, 0.018)
-    m.brick(s * 1.41, 2.76, -0.58, 0.33, 0.29, 0.41, 217, 0.036)
+    m.brick(s * 2.56, 0, 0, 0.87, 3.55, 1.33, 135, 0.1)
+    m.brick(s * 2.56, 0.21, 0, 0.99, 0.58, 1.45, 201, 0.18)
+    m.brick(s * 2.56, 2.73, 0, 0.96, 0.38, 1.45, 50, 0.15)
+    m.brick(s * 2.56, 3.09, 0, 1.04, 0.54, 1.49, 214, 0.14)
+    m.brick(s * 2.56, 3.61, 0, 0.75, 0.18, 1.15, 76, 0.14)
+    for (let i = 0; i < 3; i++) {
+      const x = s * (1.18 + i * 0.36)
+      m.brick(x, 0.41, 0, 0.28, 2.55, 0.93, 116 + i * 22, 0.04, Face.dye)
+    }
+    m.brick(s * 2.56, 0.8, 0, 0.28, 1.93, 1.36, 39)
+    m.brick(s * 2.56, 1, 0, 0.092, 1.53, 1.38, 241, 0, Face.dye)
   }
-  if (variant === 0 || variant === 2) {
-    m.brick(0, 0.43, -0.605, 2.31, 2.45, 0.12, 29, 0.045)
+  for (const s of [-1, 1]) {
+    const z = s * 0.59
+    const rhomb = (size: number, dep: number): V[] => [
+      [0, 1.79 - size, z * dep],
+      [s * size, 1.79, z * dep],
+      [0, 1.79 + size, z * dep],
+      [-s * size, 1.79, z * dep],
+    ]
+    m.face(rhomb(1.59, 1.03), 35)
+    m.face(rhomb(1.39, 1.05), 246, Face.dye)
+    m.face(rhomb(1.32, 1.08), 26)
     m.face(
       [
-        [1.05, 0.63, -0.68],
-        [-1.05, 0.63, -0.68],
-        [-1.05, 2.73, -0.68],
-        [1.05, 2.73, -0.68],
+        [s * -0.79, 1.03, z * 1.14],
+        [s * 0.79, 1.03, z * 1.14],
+        [s * 0.79, 2.61, z * 1.14],
+        [s * -0.79, 2.61, z * 1.14],
       ],
       255,
       Face.seal,
     )
-  } else {
-    for (let i = 0; i < 3; i++) {
-      const x = i * 0.67 - 0.91
-      const s = variant === 1 ? 1 : -1
-      for (const dy of [-1, 1]) {
-        const strip: V[] = [
-          [x * s, 1.67 + dy * 0.89, -0.59],
-          [(x + 0.52) * s, 1.67 + dy * 0.89, -0.59],
-          [(x + 1.04) * s, 1.67, -0.59],
-          [(x + 0.52) * s, 1.67, -0.59],
+  }
+  return m.geometry()
+}
+
+// Segmented cantilevers continue below each visible lip. Matching this mesh
+// to the current footprint also cuts away the seam on a newly raised bridge.
+export function parapet() {
+  const m = new Sculpt()
+  m.brick(0, -0.4, 0, 2, 0.53, 0.47, 52)
+  m.brick(0, 0.12, 0, 1.977, 0.046, 0.44, 194, 0, Face.dye)
+  m.brick(0, 0.16, 0, 1.966, 0.023, 0.23, 42)
+  m.brick(0, -0.42, 0, 1.99, 0.091, 0.57, 203)
+  m.brick(0, -1.25, 0, 1.99, 0.85, 0.44, 92)
+  m.brick(0, -1.29, 0, 1.99, 0.2, 0.69, 163)
+  m.brick(0, -5.3, 0, 2, 4, 0.36, 46)
+  m.join(m.ring(0, -6.8, 0, 0.72, 0.44), m.ring(0, -1.3, 0, 1.72, 0.64), 77)
+  m.brick(0, -4.72, 0.24, 0.16, 3.33, 0.23, 195, 0, Face.dye)
+  return m.geometry()
+}
+
+function prism(m: Sculpt, x: number, y: number, z: number, r: number, h: number) {
+  const ring = m.ring(x, y, z, r, r, 0.24 * r)
+  const low = m.ring(x, y - h * 0.75, z, r * 0.61, r * 0.61, 0.146 * r)
+  m.join(low, ring, 181, Face.crystal)
+  for (let i = 0; i < ring.length; i++) {
+    m.face(
+      [ring[i], ring[(i + 1) % ring.length], [x + r * 0.18, y + h, z]],
+      i % 3 === 0 ? 239 : 154,
+      Face.crystal,
+    )
+  }
+}
+
+export function tower() {
+  const m = new Sculpt()
+  m.join(m.ring(0, -23, 0, 2.11, 2.11, 0.58), m.ring(0, -4, 0, 3.98, 4, 0.74), 58)
+  for (const s of [-1, 1]) {
+    m.join(m.ring(s * 1.2, -16, -1.24, 0.32, 1), m.ring(s * 1.6, -4, -1.77, 0.9, 1.36), 102)
+    m.join(m.ring(s * 1.2, -16, 1.24, 0.32, 1), m.ring(s * 1.6, -4, 1.77, 0.9, 1.36), 102)
+    m.join(m.ring(s * 2.18, -11, 0, 0.22, 0.72), m.ring(s * 2.3, -4, 0, 0.85, 1.47), 151)
+    m.brick(s * 2.27, -6.6, 0, 1.14, 0.27, 1.81, 192, 0.13)
+    m.brick(s * 2.39, -8.29, 0, 0.09, 3.28, 1.63, 42)
+    m.brick(s * 2.27, -8.38, 0, 1.1, 0.17, 1.69, 212, 0.13)
+    // Suspended counterweights on alternating iron links.
+    const x = s * 2.4
+    for (let i = 0; i < 10; i++) {
+      const y = -8.38 - i * 0.65
+      if (i % 2 === 0) {
+        const frame = (y: number, r: number): V[] => [
+          [x - r, y, -0.1],
+          [x - r, y, 0.1],
+          [x + r, y, 0.1],
+          [x + r, y, -0.1],
         ]
-        m.face(dy * s > 0 ? strip : strip.reverse(), 77)
-      }
+        const a = frame(y, 0.26),
+          b = frame(y - 0.87, 0.26)
+        const c = frame(y - 0.15, 0.12),
+          d = frame(y - 0.72, 0.12)
+        m.join(b, a, 72)
+        m.join(c, d, 66)
+        for (const [u, v] of [
+          [0, 3],
+          [2, 1],
+        ]) {
+          m.face([a[u], a[v], c[v], c[u]], 164)
+          m.face([c[u], d[u], b[u], a[u]], 133)
+          m.face([b[v], b[u], d[u], d[v]], 104)
+          m.face([d[v], c[v], a[v], b[v]], 133)
+        }
+      } else m.brick(x, y - 0.87, 0, 0.14, 0.87, 0.47, 67)
+    }
+    m.join(m.ring(x, -16.94, 0, 0.14, 0.14), m.ring(x, -15.46, 0, 0.83, 0.83), 124)
+    m.brick(x, -15.46, 0, 0.85, 0.52, 0.85, 78)
+    m.brick(x, -15.07, 0, 0.87, 0.11, 0.87, 217)
+    for (const h of [-2.68, -1.14, 0.32]) m.brick(s * 1.82, h, 0, 0.96, 0.075, 1.95, 66, 0.04)
+  }
+  for (let i = -1; i <= 1; i++) {
+    m.join(m.ring(i * 0.52, -21, -1.28, 0.16, 0.3), m.ring(i * 0.78, -4, -1.98, 0.32, 0.31), 29)
+    m.brick(i * 0.78, -6.71, -2, 0.12, 2.41, 0.18, 163)
+  }
+  m.brick(0, -7, 0, 4.35, 0.53, 4.4, 164, 0.85)
+  m.brick(0, -4.35, 0, 4.62, 0.69, 4.68, 184, 0.76)
+  m.brick(0, -3.64, 0, 4.43, 0.36, 4.4, 52, 0.64)
+  m.brick(0, -3.28, 0, 4.68, 0.33, 4.6, 238, 0.71)
+  for (const s of [-1, 1]) {
+    m.brick(s * 1.82, -3, 0, 0.82, 3.97, 1.83, 147, 0.13)
+    m.brick(s * 1.82, -2.98, 0, 1.01, 0.57, 2.11, 193, 0.12)
+    m.brick(s * 1.82, 0.47, 0, 1, 0.53, 2.08, 221, 0.17)
+    m.brick(s * 1.82, -13, -1.6, 0.28, 8.8, 0.32, 43)
+    m.brick(s * 1.82, -9.72, -1.6, 0.1, 5.51, 0.46, 222)
+  }
+  // Broken voussoirs above the flywheel.
+  for (let i = 0; i < 13; i++) {
+    const a = (Math.PI * (i + 0.016)) / 13,
+      b = (Math.PI * (i + 0.982)) / 13
+    const at = (angle: number, r: number, z: number): V => [
+      Math.cos(angle) * r,
+      0.91 + Math.sin(angle) * r,
+      z,
+    ]
+    const r = i === 6 ? 2.54 : 2.28
+    const back = [at(a, 1.41, 1), at(b, 1.41, 1), at(b, r, 1), at(a, r, 1)]
+    const front = [at(a, 1.41, -1), at(b, 1.41, -1), at(b, r, -1), at(a, r, -1)]
+    m.join(front, back, 121)
+    m.face(front, 185)
+    m.face(back.reverse(), 210)
+  }
+  prism(m, 0, 0, 0, 1.06, 2.15)
+  for (const s of [-1, 1]) prism(m, s * 1.85, 1.67, 0, 0.58, 1.69)
+  return m.geometry()
+}
+
+export function flywheel() {
+  const m = new Sculpt()
+  const p = (a: number, r: number, z: number): V => [Math.cos(a) * r, Math.sin(a) * r, z]
+  for (let i = 0; i < 32; i++) {
+    const a = (i * Math.PI) / 16,
+      b = a + Math.PI / 16
+    const r = i % 2 === 0 ? 2.54 : 2.23
+    const front = [p(a, 1.91, -0.22), p(b, 1.91, -0.22), p(b, r, -0.22), p(a, r, -0.22)]
+    const back = [p(a, 1.91, 0.22), p(b, 1.91, 0.22), p(b, r, 0.22), p(a, r, 0.22)]
+    m.join(front, back, 65, Face.wheel)
+    m.face(front, 174, Face.wheel)
+    m.face(back.reverse(), 184, Face.wheel)
+    if (i % 4 === 0) {
+      m.face(
+        [p(a, 0.69, -0.05), p(a + 0.28, 0.69, -0.05), p(a + 0.13, 1.95, -0.05), p(a, 1.95, -0.05)],
+        117,
+        Face.wheel,
+      )
     }
   }
   return m.geometry()
 }
 
-// A breached sector reveals the buried masonry and the drop beyond the lip.
-// Falling fighters can clear the gap before they reach the lower terraces.
-export function breach() {
+export function skerry() {
   const m = new Sculpt()
-  const random = noise(0.7406)
-  m.tier(-1.68, -0.54, 1.28, 0.62, 41)
-  m.tier(-0.4, -0.28, 0.47, 0.31, 69)
-  m.tier(0.07, -0.28, 0.026, 0.31, 197, Face.dye)
-  for (let j = -3; j <= 3; j++) {
-    const x = j * 0.412
-    m.face(
-      [
-        [x - 0.18, 0.102, -0.43],
-        [x - 0.045, 0.102, -0.13],
-        [x + 0.18, 0.102, -0.13],
-        [x + 0.045, 0.102, -0.43],
-      ],
-      26,
-    )
+  const random = noise(0.834)
+  const ring = m.ring(0, 0, 0, 2, 2, 0.5)
+  for (const v of ring) v[1] = random() * 0.25
+  m.face(ring, 162, Face.ore)
+  m.join(m.ring(0.3, -1, 0, 0.74, 0.8, 0.15), ring, 75, Face.ore)
+  return m.geometry()
+}
+
+// One spindle beneath each concourse. The teeth, relief and windows share a
+// pivot so the mechanism turns without submitting an object per tooth.
+export function orrery() {
+  const m = new Sculpt()
+  const point = (a: number, r: number, h: number): V => [Math.cos(a) * r, h, Math.sin(a) * r]
+  function band(a: number, b: number, inner: number, outer: number, h: number, gray: number) {
+    const layer = (y: number) => [
+      point(a, inner, y),
+      point(b, inner, y),
+      point(b, outer, y),
+      point(a, outer, y),
+    ]
+    const hi = layer(h)
+    m.join(layer(-0.69), hi, 52, Face.orrery)
+    m.face(hi, gray, Face.orrery)
   }
-  m.tier(-9, 6, 1, 14, 28)
-  m.tier(-9, 8.7, 6.64, 2.1, 39)
-  m.tier(-9, 7.05, 5.35, 1.28, 35)
-  for (let i = 0; i < 7; i++) {
-    m.tier(-9, 10.8 + 2.5 * i, 7.34 + i * 0.19, 2.5, 62 + i * 7)
-    m.tier(-1.65 + i * 0.19, 10.8 + 2.5 * i, 0.15, 2.5, 64 + i * 9)
-  }
-  for (let i = 0; i < 15; i++) {
-    const x = random() * 2.55 - 1.275,
-      z = random() * 6.04 + 0.38
-    const y = -5.1 + random() * 1.69
-    const width = 0.5 + random() * 0.72,
-      depth = 0.6 + random() * 0.58
-    const lo = m.ring(x, -8, z, width, depth, 0.08)
-    const upper = m.ring(x, y, z, width, depth, 0.08)
-    const a = random() - 0.5,
-      b = random() - 0.5
-    for (const p of upper) p[1] += (p[0] - x) * a + (p[2] - z) * b
-    m.join(lo, upper, 36)
-    m.face(upper, 55 + random() * 37)
-  }
-  for (let j = 0; j < 5; j++) {
-    const x = -1.34 + j * 0.68
-    const h = 0.11 + random() * 0.51
-    const lo = m.ring(x, -5, 0.33, 0.62, 0.81, 0.08)
-    const hi = m.ring(x, -0.95 + h, 0.35, 0.55, 0.72, 0.08)
-    const t = random() - 0.5
-    for (const p of hi) p[1] += t * (p[0] - x) + random() * 0.11
-    m.join(lo, hi, 63)
-    m.face(hi, 126, Face.dye)
+  for (let i = 0; i < 72; i++) {
+    const a = (i * Math.PI) / 36,
+      b = ((i + 1) * Math.PI) / 36
+    band(a, b, 5.4, 6.54, 0, 144)
+    band(a, b, 5.59, 5.92, 0.02, 65)
+    if (i % 2 === 0) band(a, b, 6.54, 7.23, 0, 161)
+    if (i % 6 === 0) {
+      band(a, b + 0.1, 2.25, 5.4, 0, 98)
+      band(a + 0.04, b + 0.06, 2.25, 5.4, 0.04, 183)
+    }
+    band(a, b, 1.84, 2.25, 0.09, 192)
   }
   return m.geometry()
 }

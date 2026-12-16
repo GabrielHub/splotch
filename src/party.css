@@ -1,0 +1,373 @@
+.closet,
+.tiers,
+.seats,
+.joins,
+.pager,
+.scoreboard > div {
+  display: flex;
+  gap: 0.45em;
+  align-items: center;
+}
+.closet {
+  display: grid;
+  grid-template-columns: repeat(3, minmax(0, 1fr));
+}
+.closet button,
+.seats button,
+.joins button,
+.tiers button {
+  text-transform: uppercase;
+  text-align: left;
+  font: var(--head);
+  font-size: 1.16em;
+  padding: 0.43em 0.5em;
+  background: #1813190c;
+  border-bottom: 2px solid;
+  position: relative;
+}
+.closet small,
+.seats span {
+  display: block;
+  font: 800 0.56em Barlow;
+  letter-spacing: 0.04em;
+  opacity: 0.75;
+  margin-bottom: 0.25em;
+}
+.closet .icon {
+  position: absolute;
+  right: 0.24em;
+  top: 0.42em;
+  font-size: 0.6em;
+}
+.closet button.active,
+.seats button.active,
+.tiers button.active,
+.joins button.active,
+.pager .active {
+  background: var(--yellow);
+  color: var(--black);
+}
+.style .item,
+.style .field,
+.style .equipment {
+  padding: 0.36em 0;
+}
+.style .swatches {
+  padding: 0.6em 0;
+}
+.style .face-label {
+  margin: 0.1em 0 0.55em;
+}
+.couch section {
+  width: min(42vw, 69vh);
+}
+.couch .row {
+  width: 100%;
+  min-height: 6.8vh;
+}
+.couch .row em {
+  font-size: 0.48em;
+}
+.couch h1,
+.style h1 {
+  margin-bottom: calc(2.7 * var(--unit));
+  font-size: calc(8 * var(--unit));
+}
+.seats,
+.joins {
+  margin: 0.55em 0;
+}
+.seats button {
+  flex: 1;
+  font-size: 1.14em;
+  min-height: 4.25em;
+}
+.seats b {
+  background: var(--tag);
+  color: var(--black);
+  padding: 0.11em 0.38em;
+  display: inline-block;
+  margin-bottom: 0.25em;
+}
+.seats button.chosen {
+  border-bottom-color: var(--pink);
+  box-shadow: 0 2px var(--pink);
+}
+.seats button:not(.active).chosen {
+  background: var(--black);
+  color: white;
+}
+.joins:empty {
+  display: none;
+}
+.joins button {
+  font-size: 0.94em;
+}
+.bindings {
+  font-size: 0.82em;
+  margin: 0 0 0.66em;
+}
+.scoreboard > div,
+.pager {
+  justify-content: space-between;
+}
+.scoreboard > div {
+  border-bottom: 1px solid #fff5;
+  padding: 0.52em 0;
+}
+.scoreboard strong {
+  display: block;
+  text-align: right;
+  margin: 0.58em 0;
+  color: var(--yellow);
+}
+.tiers button {
+  flex: 1;
+  text-align: center;
+  font-size: 1em;
+}
+.tiers button.chosen {
+  box-shadow: 0 2px var(--pink);
+  border-color: var(--pink);
+}
+.spells {
+  min-height: 24em;
+}
+.spells > div {
+  display: flex;
+  align-items: center;
+  gap: 0.16em;
+  min-height: 2.34em;
+  font-size: 0.99em;
+  border-bottom: 1px solid #8a82864a;
+}
+.spells .ball {
+  font-size: 0.78em;
+}
+.spells span {
+  flex: 1;
+  display: flex;
+  justify-content: space-between;
+  align-items: center;
+  margin-left: 0.5em;
+  gap: 0.4em;
+}
+.spells span b {
+  font: var(--head);
+  font-size: 1.04em;
+  text-transform: uppercase;
+}
+.spells small {
+  text-align: right;
+  font-size: 0.78em;
+}
+.pager b {
+  text-transform: uppercase;
+  font-size: 0.83em;
+}
+#formula,
+.slots,
+.slots > b,
+.seat header,
+#party {
+  display: flex;
+  align-items: center;
+}
+#formula {
+  justify-content: center;
+  gap: 0.62em;
+  margin-top: 0.64em;
+  background: var(--black);
+  padding: 0.26em 0.38em 0.26em 0.3em;
+  transform: skew(-7deg);
+  min-width: 14.6em;
+  border-bottom: 2px solid var(--pigment);
+}
+#formula #mix {
+  position: static;
+  translate: 0;
+  transform: none;
+  font: var(--head);
+  font-size: 1.18em;
+  flex: 1;
+  padding: 0 0.32em;
+}
+.slots {
+  gap: 0.16em;
+}
+.slots > b {
+  background: var(--color, #37333e);
+  color: var(--black);
+  height: 1.55em;
+  width: 1.55em;
+  justify-content: center;
+}
+.slots > b:empty {
+  box-shadow: inset 0 0 0 1px #ffffff24;
+}
+.slots > b:not(:empty) {
+  animation: slot 0.14s ease-out;
+}
+.slots .ball {
+  border: 0;
+  box-shadow: none;
+}
+.slots svg {
+  width: 1.1em;
+  height: 1.1em;
+}
+@keyframes slot {
+  0% {
+    transform: translateY(-0.4em) scale(1.15);
+  }
+  100% {
+    transform: none;
+  }
+}
+#load #charge {
+  bottom: calc(100% + 1.08em);
+}
+#load #palette .loaded {
+  transform: translateY(-0.22em) scale(1.05);
+}
+#load #palette .double .ball {
+  outline: 0.08em solid white;
+}
+#hud.shared :is(#load, #help, #vitals) {
+  display: none;
+}
+#party {
+  position: absolute;
+  bottom: 2%;
+  left: 3%;
+  right: 3%;
+  gap: 1.6%;
+  justify-content: center;
+}
+.seat {
+  background: var(--black);
+  width: min(23%, 16em);
+  padding: 0.3em 0.45em;
+  transform: skew(-6deg);
+  border-top: 0.18em solid var(--tag);
+  box-shadow: 0.2em 0.2em 0 #18131b55;
+}
+.seat header {
+  gap: 0.45em;
+  font-size: 0.85em;
+  white-space: nowrap;
+}
+.seat header b {
+  color: var(--tag);
+  font: var(--head);
+  font-size: 1.38em;
+}
+.seat em {
+  margin-left: auto;
+  font: var(--head);
+  font-size: 1.15em;
+}
+.stamina,
+.reload,
+.force {
+  height: 0.45em;
+  background: #403949;
+  margin: 0.25em 0;
+}
+.reload,
+.force {
+  height: 0.18em;
+}
+#hud .reload i {
+  background: #82e3ff;
+}
+#hud .stamina i,
+#hud .local i {
+  background: var(--tag);
+}
+.seat .slots {
+  margin-top: 0.33em;
+}
+.seat .slots > b {
+  flex: 1;
+  height: 1.26em;
+}
+.tag.local span {
+  color: var(--tag);
+  font: var(--head);
+  font-size: 1.04em;
+  background: var(--black);
+  padding: 0 0.34em 0.11em;
+  text-shadow: none;
+  bottom: 105%;
+}
+@media (max-aspect-ratio: 1.3/1) {
+  .couch section {
+    width: 46vw;
+  }
+  .spells span {
+    display: block;
+  }
+  .spells small {
+    display: block;
+    text-align: left;
+  }
+  .seat {
+    font-size: min(1.56vw, 1.9vh);
+  }
+}
+@media (max-aspect-ratio: 0.88/1) {
+  .couch section {
+    width: 81%;
+    top: 66%;
+  }
+  .style section {
+    top: 65%;
+  }
+  .style .field input {
+    padding: 0.3em 0.45em;
+  }
+  .couch .row {
+    min-height: 4.8vh;
+  }
+  .seats,
+  .joins {
+    margin: 0.1em 0;
+  }
+  .style .swatches button {
+    max-height: 5vh;
+  }
+  .spells > div {
+    min-height: 3.25em;
+  }
+  .recipes nav {
+    font-size: 1.13em;
+  }
+  .style footer,
+  .couch footer {
+    bottom: 1%;
+  }
+  #hud:not(.touch) #load {
+    font-size: 2.94vw;
+    left: 70%;
+  }
+  #party {
+    left: 1%;
+    right: 1%;
+    gap: 0.5%;
+  }
+  .seat {
+    font-size: 2vw;
+  }
+  .seat header {
+    flex-wrap: wrap;
+  }
+  .seat em {
+    width: 100%;
+  }
+}
+@media (prefers-reduced-motion: reduce) {
+  .slots > b:not(:empty) {
+    animation: none;
+  }
+}

@@ -1,12 +1,13 @@
 import {
-  ARENA_RADIUS,
   ELEMENTS,
+  MAX_MIX,
   PVP_KILLS,
   PVP_TIME,
   broken,
   idle,
   recipe,
   type Actor,
+  type Block,
   type Element,
   type Game,
   type Input,
@@ -16,10 +17,11 @@ import {
   type Point,
 } from './model.ts'
 import { cast, emit, fracture, hurt, monsterCast, opposed, projectiles, tickPaint } from './combat.ts'
-import { contact, covers, distance, ground, obstacle, radius, wallAt } from './collision.ts'
+import { confine, contact, distance, ground, obstacle, radius, route } from './collision.ts'
+import { active, layout } from './terrain.ts'
 
-const HP = { mage: 120, ranger: 106, warrior: 170 }
-const SPEED = { mage: 6.8, ranger: 7.5, warrior: 7.1 }
+const HP = { mage: 112, ranger: 128, warrior: 180 }
+const SPEED = { mage: 6.8, ranger: 7.7, warrior: 7.4 }
 const SCALE = { player: 1, grunt: 0.85, gunner: 0.9, brute: 1.28, boss: 1.8 }
 const PI2 = Math.PI * 2
 function rand(game: Game) {
@@ -54,6 +56,7 @@ function actor(player: Player, p: Point, kind: Kind = 'player', hp = HP[player.r
     dash: 0,
     dashCd: 0,
     attack: null,
+    aimHold: 0,
     charge: 0,
     cooldown: 0,
     queue: [],
@@ -71,21 +74,29 @@ function actor(player: Player, p: Point, kind: Kind = 'player', hp = HP[player.r
 const players = (game: Game) => game.actors.filter((a) => a.kind === 'player')
 
 function safest(game: Game, r: number): Point {
-  let p = polar(0, r),
+  let p: Point = { x: 0, z: 0 },
     best = -Infinity
-  const start = rand(game) * PI2
-  for (let i = 0; i < 14; i++) {
-    const candidate = polar(start + (i * PI2) / 14, r)
+  const { floors, structures } = layout(game)
+  const start = Math.floor(rand(game) * floors.length)
+  for (let i = 0; i < floors.length; i++) {
+    const candidate = floors[(start + i) % floors.length]
+    const radial = Math.hypot(candidate.x, candidate.z)
+    if (r > 10 ? radial < 10 : Math.abs(radial - r) > 1.25) continue
+    if (
+      !active(game, candidate) ||
+      structures.some((b) => active(game, b) && !broken(game, b) && contact(candidate, 1, b))
+    )
+      continue
     let gap = 30
     for (const a of game.actors) {
       if (a.hp <= 0) continue
       const d = distance(candidate, a)
       gap = Math.min(gap, a.kind === 'player' ? d : 2 * d)
     }
-    const score = gap + rand(game) * 2
+    const score = Math.min(gap, 14) + rand(game) * 3
     if (score > best) {
       best = score
-      p = candidate
+      p = { x: candidate.x, z: candidate.z }
     }
   }
   return p
@@ -111,6 +122,8 @@ function respawn(game: Game, a: Actor) {
     damage,
     casts,
     launch: undefined,
+    lock: undefined,
+    range: undefined,
     invuln: kind === 'player' ? 1.5 : 0,
   })
   emit(game, 'spawn', a.id, a, 'ink', { target: a.id, r: a.scale })
@@ -173,9 +186,11 @@ export function createGame(mode: Mode, roster: Player[], seed = 1): Game {
     winner: null,
     actors: [],
     projectiles: [],
+    hazards: [],
     events: [],
     damage: {},
     paint: [],
+    layout: seed >>> 0,
     seed,
     seq: 0,
     remaining: 0,
@@ -205,9 +220,11 @@ function targetFor(game: Game, a: Actor, ax = 0, az = 0) {
     const d = distance(a, other)
     if (d < 0.001) continue
     const dot = aim > 0 ? (ax * (other.x - a.x) + az * (other.z - a.z)) / (d * aim) : 1
-    if (dot < (a.role === 'warrior' ? 0.91 : 0.989)) continue
+    const locked = a.lock === other.id
+    if (dot < (a.role === 'warrior' ? 0.91 : 0.989) - (locked ? 0.006 : 0)) continue
     const coverPenalty = obstacle(game, a, other) ? 9 : 0
-    const score = d + coverPenalty + (1 - dot) * 200
+    // Opponents crossing paths shouldn't pull aim back and forth every frame.
+    const score = d + coverPenalty + (1 - dot) * 200 - (locked ? 1.4 : 0)
     if (score < best) {
       best = score
       target = other
@@ -223,12 +240,25 @@ function look(a: Actor, dx: number, dz: number) {
     a.dz = dz / d
   }
 }
+function launched(a: Actor) {
+  return !!a.launch && (Math.abs(a.vy) > 0.01 || a.stun > 0)
+}
 function walk(a: Actor, mx: number, mz: number, speed: number, dt: number) {
   if (a.dash > 0) return
+  // Airborne knockback is ballistic. Opposing the hit with the stick must
+  // not let a fighter steer out of a wall slam before touching down.
+  if (launched(a)) {
+    const air = Math.exp(-1.65 * dt)
+    a.vx *= air
+    a.vz *= air
+    return
+  }
   if (a.stun > 0 || a.root > 0) speed = 0
   if (a.slow > 0) speed *= 0.6
+  speed *= 1 + Math.min(0, a.y) * 0.25
   const factor = speed / Math.max(1, Math.hypot(mx, mz))
-  const drag = a.stun > 0 || Math.abs(a.vy) > 1 ? 3 : 11
+  const braking = a.vx * mx + a.vz * mz <= 0
+  const drag = a.launch ? 7 : a.stun > 0 ? 4 : braking ? 22 : 16
   const gain = 1 - Math.exp(-drag * dt)
   a.vx += (mx * factor - a.vx) * gain
   a.vz += (mz * factor - a.vz) * gain
@@ -237,11 +267,32 @@ function walk(a: Actor, mx: number, mz: number, speed: number, dt: number) {
 function control(game: Game, a: Actor, input: Input, dt: number, first: boolean) {
   const { mx, mz, ax, az } = input
   const aim = Math.hypot(ax, az) > 0.12
-  const target = targetFor(game, a, aim ? ax : 0, aim ? az : 0)
-  a.range = target && a.role === 'mage' ? Math.min(18, distance(a, target)) : undefined
-  if (target) look(a, target.x - a.x, target.z - a.z)
-  else if (aim) look(a, ax, az)
-  else look(a, mx, mz)
+  const attacking = !input.clear && !a.cancelled && (a.attack || input.heavy || input.light)
+  if (attacking) {
+    // A pointer chooses a ground point for area magic. Keep a short snap
+    // radius around a fighter, so a target behind the cursor cannot steal it.
+    const point =
+      aim &&
+      input.aimDistance !== undefined &&
+      a.role !== 'warrior' &&
+      (a.queue.length >= 3 ||
+        (a.role === 'mage' && (a.attack ?? (input.heavy ? 'heavy' : 'light')) === 'heavy'))
+    let target = targetFor(game, a, aim ? ax : 0, aim ? az : 0)
+    if (point && target && Math.abs(distance(a, target) - input.aimDistance!) > 1.7) target = undefined
+    a.lock = target?.id
+    a.range = target
+      ? Math.min(18, distance(a, target))
+      : point
+        ? Math.max(0.6, Math.min(18, input.aimDistance!))
+        : undefined
+    if (target) look(a, target.x - a.x, target.z - a.z)
+    else if (aim) look(a, ax, az)
+    else look(a, mx, mz)
+  } else if (a.aimHold <= 0) {
+    a.lock = a.range = undefined
+    if (Math.hypot(mx, mz) > 0.08) look(a, mx, mz)
+    else if (aim) look(a, ax, az)
+  }
   if (first) {
     if (input.clear) {
       a.queue = []
@@ -251,11 +302,11 @@ function control(game: Game, a: Actor, input: Input, dt: number, first: boolean)
     } else {
       for (const button of input.press) {
         if (!ELEMENTS.includes(button)) continue
-        if (a.queue.length === 2) a.queue.shift()
+        if (a.queue.length === MAX_MIX) a.queue.shift()
         a.queue.push(button)
       }
     }
-    if (input.dash && a.dashCd <= 0 && a.stun <= 0 && a.root <= 0) {
+    if (input.dash && a.dashCd <= 0 && a.stun <= 0 && a.root <= 0 && !launched(a)) {
       const d = Math.hypot(mx, mz)
       const dx = d > 0.1 ? mx / d : a.dx
       const dz = d > 0.1 ? mz / d : a.dz
@@ -263,12 +314,14 @@ function control(game: Game, a: Actor, input: Input, dt: number, first: boolean)
       a.launch = undefined
       a.dashCd = 1.4
       a.invuln = Math.max(0.2, a.invuln)
-      a.vx = dx * 20
-      a.vz = dz * 20
+      const speed = a.role === 'warrior' ? 22 : 20
+      a.vx = dx * speed
+      a.vz = dz * speed
       emit(game, 'dash', a.id, a, recipe(a.queue), { dx, dz, r: 1.2 })
     }
   }
-  walk(a, mx, mz, SPEED[a.role] * (a.attack ? 0.78 : 1), dt)
+  const mobility = a.role === 'warrior' ? 0.92 : 0.82
+  walk(a, mx, mz, SPEED[a.role] * (attacking ? mobility : 1), dt)
   if (!input.light && !input.heavy) a.cancelled = false
   if (a.stun > 0 || a.cancelled) return
   if (!a.attack) a.attack = input.heavy ? 'heavy' : input.light ? 'light' : null
@@ -282,22 +335,56 @@ function bot(game: Game, a: Actor, dt: number) {
   if (!target) return walk(a, 0, 0, 0, dt)
   const d = distance(a, target)
   const melee = a.role === 'warrior'
-  const forward = melee ? (d > 2 ? 1 : 0) : d > 10 ? 1 : d < 6 ? -0.65 : 0
+  const forward = melee ? (d > 2 ? 1 : 0) : d > 10 ? 0.8 : d < 6 ? -0.52 : 0
   const side = melee ? 0 : Math.sin(game.time * 1.45 + a.deaths + 2 * a.skin) * 0.8
   const t = idle()
-  const nx = (target.x - a.x) / Math.max(0.01, d),
-    nz = (target.z - a.z) / Math.max(0.01, d)
-  t.mx = (nx * forward - nz * side) * 0.8
-  t.mz = (nz * forward + nx * side) * 0.8
-  if (!a.attack && a.cooldown <= 0 && (melee ? d < 3.7 || !!obstacle(game, a, target) : d < 15)) {
-    t.press = [ELEMENTS[Math.floor(rand(game) * 4)]]
-    if (rand(game) < 0.65) t.press.push(ELEMENTS[Math.floor(rand(game) * 4)])
+  const next = route(game, a, target)
+  const travel = Math.max(0.01, distance(a, next))
+  const nx = (next.x - a.x) / travel,
+    nz = (next.z - a.z) / travel
+  t.mx = next === target ? nx * forward - nz * side * 0.8 : nx
+  t.mz = next === target ? nz * forward + nx * side * 0.8 : nz
+  const detour = next !== target && obstacle(game, a, next)
+  if (detour) {
+    t.ax = nx
+    t.az = nz
+  }
+  if (
+    !a.attack &&
+    a.stun <= 0 &&
+    a.cooldown <= 0 &&
+    (detour || (melee ? d < 3.7 || !!obstacle(game, a, target) : d < 15))
+  ) {
+    const roll = rand(game)
+    const count = roll < 0.21 ? 1 : roll < 0.68 ? 2 : roll < 0.89 ? 3 : 4
+    for (let i = 0; i < count; i++) t.press.push(ELEMENTS[Math.floor(rand(game) * 4)])
+    if (count <= 2 && (target.slow || target.burn)) t.press[0] = target.slow ? 'y' : 'x'
+    if (melee && a.hp < 0.35 * a.maxHp && count === 2) t.press = ['x', 'a']
     t.heavy = rand(game) < 0.5
     t.light = !t.heavy
   } else if (a.attack) {
-    t[a.attack] = a.charge < (a.attack === 'heavy' ? 0.54 : 0.32)
+    const full = a.queue.length === 4 || (a.role === 'ranger' && d > 6)
+    const parry =
+      melee &&
+      a.attack === 'light' &&
+      a.charge >= 0.2 &&
+      game.projectiles.some(
+        (p) => opposed(game, p.owner, a) && distance(p, a) < 2 && (p.x - a.x) * p.vx + (p.z - a.z) * p.vz < 0,
+      )
+    t[a.attack] = !parry && a.charge < (a.attack === 'heavy' ? (full ? 0.9 : 0.54) : 0.32)
   }
-  if (melee && d > 4 && d < 6 && a.dashCd <= 0) t.dash = true
+  if (a.dashCd <= 0) {
+    if (melee && d > 4 && d < 7.5) t.dash = true
+    if (a.role === 'mage' && d < 2.8 && a.attack) t.dash = true
+    const threat = game.hazards.find(
+      (h) => h.life < 0.24 && opposed(game, h.owner, a) && distance(h, a) < h.r,
+    )
+    if (threat) {
+      t.dash = true
+      t.mx = a.x - threat.x
+      t.mz = a.z - threat.z
+    }
+  }
   control(game, a, t, dt, true)
 }
 
@@ -318,31 +405,34 @@ function monster(game: Game, a: Actor, dt: number) {
     return
   }
   look(a, target.x - a.x, target.z - a.z)
-  const block = obstacle(game, a, target)
+  a.lock = target.id
+  const next = route(game, a, target)
+  const block = obstacle(game, a, next)
   const range = boss ? 4 : brute ? 2.65 : gun ? 12 : 1.65
   const blocked = block && contact(a, range, block)
-  if ((d <= range || blocked || (boss && a.casts % 2 === 0)) && a.cooldown <= 0) {
+  if (((d <= range && next === target) || blocked || (boss && a.casts % 2 === 0)) && a.cooldown <= 0) {
+    if (blocked && next !== target && !boss) look(a, next.x - a.x, next.z - a.z)
     a.windup = duration
     a.attack = brute || (boss && a.casts % 2 === 1) ? 'heavy' : 'light'
     const palette: Element[] = game.wave % 6 === 0 ? ['y', 'x', 'a', 'b'] : ['b', 'a', 'x', 'y']
-    if (boss && game.wave % 6 === 0 && a.attack === 'heavy') a.queue = ['y', 'a']
+    if (boss && a.casts % 4 === 0) {
+      a.range = d
+      a.queue = game.wave % 6 === 0 ? ['x', 'b', 'y', 'a'] : ['b', 'b', 'b', 'y']
+    } else if (boss && game.wave % 6 === 0 && a.attack === 'heavy') a.queue = ['y', 'a']
     else a.queue = boss ? [palette[a.casts % 4]] : gun ? ['b'] : []
     return
   }
   const forward = gun && d < 6 ? -0.55 : d > range * 0.68 ? 1 : 0
   const side = gun ? Math.sin(game.time * 1.8) * 0.48 : 0
   const speed = (boss ? 3.75 : brute ? 2.4 : gun ? 3.2 : 3.05) * Math.min(1.5, 1 + 0.024 * (game.wave - 1))
+  if (next !== target) {
+    look(a, next.x - a.x, next.z - a.z)
+    return walk(a, a.dx, a.dz, speed, dt)
+  }
   walk(a, a.dx * forward - a.dz * side, a.dz * forward + a.dx * side, speed, dt)
 }
 
-function collide(
-  game: Game,
-  a: Actor,
-  block: (typeof covers)[number],
-  nx: number,
-  nz: number,
-  depth: number,
-) {
+function collide(game: Game, a: Actor, block: Block, nx: number, nz: number, depth: number) {
   const impulse = -(a.vx * nx + a.vz * nz)
   if (a.launch && a.dash <= 0 && impulse > 7.6) {
     const { owner, spell } = a.launch
@@ -365,24 +455,12 @@ function physics(game: Game, a: Actor, dt: number) {
   a.z += a.vz * dt
   a.vy -= 26 * dt
   a.y += a.vy * dt
-  for (const b of covers) {
-    if (broken(game, b) || a.y >= b.h) continue
+  for (const b of layout(game).structures) {
+    if (!active(game, b) || broken(game, b) || a.y >= b.h) continue
     const n = contact(a, r, b)
     if (n) collide(game, a, b, n.x, n.z, n.depth)
   }
-  const d = Math.hypot(a.x, a.z)
-  if (d > ARENA_RADIUS - r) {
-    const b = wallAt(a)
-    const nx = -a.x / d,
-      nz = -a.z / d
-    // The lip catches ordinary movement, even at an open breach. An enemy
-    // launch can still send a fighter out of the arena for a ring-out.
-    if (!broken(game, b) || !a.launch || a.dash > 0) {
-      collide(game, a, b, nx, nz, d + r - ARENA_RADIUS)
-    } else if (d > ARENA_RADIUS + 0.38) {
-      hurt(game, a.launch.owner, a, a.hp, a.launch.spell, -nx, -nz)
-    }
-  }
+  confine(game, a)
   const floor = ground(game, a)
   if (a.y < floor) {
     a.y = floor
@@ -410,7 +488,17 @@ function separate(actors: Actor[]) {
   }
 }
 
-const countdowns = ['cooldown', 'invuln', 'dashCd', 'dash', 'root', 'stun', 'slow', 'burn'] as const
+const countdowns = [
+  'cooldown',
+  'invuln',
+  'dashCd',
+  'dash',
+  'root',
+  'stun',
+  'slow',
+  'burn',
+  'aimHold',
+] as const
 function tick(game: Game, inputs: Record<string, Input>, dt: number, first: boolean) {
   game.time += dt
   if (game.mode === 'horde') {
@@ -463,6 +551,7 @@ function tick(game: Game, inputs: Record<string, Input>, dt: number, first: bool
       game.phase = 'break'
       game.timer = 3.5
       game.projectiles = []
+      game.hazards = []
       for (const a of team) {
         if (a.hp <= 0) respawn(game, a)
         else a.hp = Math.min(a.maxHp, a.hp + 0.27 * a.maxHp)

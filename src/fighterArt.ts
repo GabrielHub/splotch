@@ -19,6 +19,9 @@ export const SKINS = [
   { name: 'Eclipse', primary: 0x34303f, secondary: 0xffc300 },
 ]
 export const FACES = ['Grin', 'Rush', 'Lovestruck', 'Knockout']
+export const AVATARS = ['Pulse', 'Rook', 'Jinx']
+export const GEAR = ['Jacket', 'Scarf', 'Flight suit']
+export const ACCESSORIES = ['None', 'Phones', 'Crown', 'Halo']
 const rivals: Record<string, [number, number]> = {
   grunt: [0xf6f0ec, 0x464253],
   gunner: [0x4f4566, 0xf8f0e6],
@@ -36,34 +39,32 @@ export const bind = {
   handL: [162, 357, 8],
   thighR: [-48, 325, 0],
   shinR: [-72, 202, 0],
+  footR: [-87, 121, 0],
+  tail: [-70, 492, -96],
+  orbit: [0, 800, -98],
   thighL: [48, 325, 0],
   shinL: [72, 202, 0],
+  footL: [87, 121, 0],
 }
 export type Joint = keyof typeof bind
 export const joints = Object.keys(bind) as Joint[]
 const slots = ['Ink', 'Core', 'Cloth', 'Sole', 'Rubber', 'Visor', 'Glass', 'Flash', 'Neon', 'Steel']
-const variants = new Map<string, BufferGeometry[]>()
+const source = new BufferGeometry()
+const triangles = new Map<string, number[]>()
+const variants = new Map<string, BufferGeometry>()
 
 // Combine all of a fighter's rigid parts into one shared skinned mesh. Palette
 // lookup replaces the Blender materials so each fighter takes one draw call.
-function assemble(scene: Group, variant: string) {
+function assemble(scene: Group) {
   const positions: number[] = [],
     normals: number[] = [],
     artwork: number[] = []
-  const indices: number[] = [],
-    bones: number[] = [],
+  const bones: number[] = [],
     weights: number[] = []
-  const enemy = variant in rivals
-  const displays = FACES.map(() => [] as number[])
-  const parts = new Set<string>([variant])
-  if (enemy) parts.add('enemy')
-  if (variant === 'boss') parts.add('brute')
-  if (variant === 'gunner') parts.add('ranger')
   for (const piece of scene.children) {
-    const [name, filter] = piece.name.split('__')
-    const face = FACES.indexOf(filter)
-    if (face >= 0 ? enemy : filter ? !parts.has(filter) : name === 'head' && enemy) continue
-    const triangles = face < 0 ? indices : displays[face]
+    const [name, filter = 'base'] = piece.name.split('__')
+    if (!triangles.has(filter)) triangles.set(filter, [])
+    const indices = triangles.get(filter)!
     const id = joints.indexOf(name as Joint)
     if (id < 0) throw new Error('Unknown joint ' + name)
     piece.traverse((mesh) => {
@@ -80,28 +81,42 @@ function assemble(scene: Group, variant: string) {
         weights.push(1, 0, 0, 0)
       }
       for (let i = 0; i < (index?.count ?? position.count); i++)
-        triangles.push(offset + (index ? index.getX(i) : i))
+        indices.push(offset + (index ? index.getX(i) : i))
     })
   }
-  const g = new BufferGeometry()
+  const g = source
   g.setAttribute('position', new Float32BufferAttribute(positions, 3))
   g.setAttribute('normal', new Float32BufferAttribute(normals, 3))
   g.setAttribute('art', new Float32BufferAttribute(artwork, 3))
   g.setAttribute('skinIndex', new Uint16BufferAttribute(bones, 4))
   g.setAttribute('skinWeight', new Float32BufferAttribute(weights, 4))
-  // Visors share all vertex attributes. Only the triangle index changes,
-  // so unlocking extra expressions doesn't duplicate the whole character.
-  const faces = enemy ? [[]] : displays
-  variants.set(
-    variant,
-    faces.map((visor, i) => {
-      const mesh = i === 0 ? g : new BufferGeometry()
-      if (mesh !== g) {
-        for (const [name, attr] of Object.entries(g.attributes)) mesh.setAttribute(name, attr)
-      }
-      return mesh.setIndex(indices.concat(visor))
-    }),
-  )
+}
+
+// Outfits share the same uploaded attributes. Only triangle indices vary.
+function outfit(kind: string, face: number, avatar: number, gear: number, accessory: number) {
+  const parts = ['base', kind]
+  if (kind in rivals) {
+    parts.push('enemy', 'Jacket')
+    if (kind === 'boss') parts.push('brute')
+    if (kind === 'gunner') parts.push('ranger')
+  } else {
+    parts.push(
+      'player',
+      FACES[face] ?? 'Grin',
+      AVATARS[avatar] ?? 'Pulse',
+      (GEAR[gear] ?? 'Jacket').replace(' ', ''),
+      ACCESSORIES[accessory] ?? 'None',
+    )
+  }
+  const key = parts.join('+')
+  let geometry = variants.get(key)
+  if (geometry) return geometry
+  if (!triangles.size) throw new Error('Call loadHero() before creating a fighter.')
+  geometry = new BufferGeometry()
+  for (const [name, attr] of Object.entries(source.attributes)) geometry.setAttribute(name, attr)
+  geometry.setIndex(parts.flatMap((name) => triangles.get(name) ?? []))
+  variants.set(key, geometry)
+  return geometry
 }
 
 let loading: Promise<void> | undefined
@@ -110,26 +125,32 @@ export function loadHero(source?: ArrayBuffer) {
   const loader = new GLTFLoader()
   const model = source ? loader.parseAsync(source, '') : loader.loadAsync('/fighter.glb')
   loading = model.then(({ scene }) => {
-    for (const variant of ['mage', 'ranger', 'warrior', ...Object.keys(rivals)]) assemble(scene, variant)
+    assemble(scene)
   })
   return loading
 }
 
-export function fighterArt(role: string, skin: number, kind: string, face: number) {
+export function fighterArt(
+  role: string,
+  skin: number,
+  kind: string,
+  face: number,
+  avatar: number,
+  gear: number,
+  accessory: number,
+) {
   const variant = kind in rivals ? kind : role
-  const faces = variants.get(variant) ?? variants.get('mage')
-  const geometry = faces?.[face] ?? faces?.[0]
-  if (!geometry) throw new Error('Call loadHero() before creating a fighter.')
+  const geometry = outfit(variant, face, avatar, gear, accessory)
   const { primary, secondary } = SKINS[skin] ?? SKINS[0]
   const [core, cloth] = rivals[variant] ?? [primary, secondary]
   const colors = [
-    0x0b070d,
+    0x0c080b,
     core,
     cloth,
     0xfff1eb,
-    0x282127,
-    0x19151b,
-    0x5c5460,
+    0x211c20,
+    0x1b1419,
+    0x655b61,
     0xfffcf5,
     variant in rivals ? 0xff1540 : secondary,
     0x988d9b,
@@ -163,7 +184,7 @@ export function fighterArt(role: string, skin: number, kind: string, face: numbe
       vec3 n = abs(normal);
       vec2 plane = n.x > n.z && n.x > n.y ? position.zy
                  : n.y > n.z ? position.xz : position.xy;
-      printCoord = mat2(.866,.50,-.50,.866) * plane * 52.0;
+      printCoord = mat2(.866,.50,-.50,.866) * plane * 60.0;
     `,
       )
     shader.fragmentShader =
@@ -183,20 +204,29 @@ export function fighterArt(role: string, skin: number, kind: string, face: numbe
       float rim = pow(1.0-clamp(dot(eye,normal),0.0,1.0), 4.0);
       float facet = dot(normal,normalize(vec3(-.6,.8,.6)));
       vec3 illumination = clamp(outgoingLight,.05,1.8);
-      vec3 base = paint * printData.y * (.28 + illumination*.69 + .33*facet);
+      float occlusion = .91 + .09 * dot(normal,eye);
+      vec3 base = paint * printData.y * (.34 + illumination*.68 + .26*facet)*occlusion;
       vec3 ink = pigment * (power*.55) * (.15+rim);
       if (slot==1 || slot==2 || slot==3) {
-        float glint = pow(max(0.,dot(normal,normalize(vec3(-.32,.58,.75)))),32.);
-        base += vec3(.98,.94,.91)*(.133*glint+.095*rim);
+        float gloss = slot==1?1.:slot==2?.21:.62;
+        vec3 reflection = reflect(-eye,normal);
+        float glint = pow(max(0.,dot(reflection,normalize(vec3(-.3,.73,.61)))),27.);
+        float strip = smoothstep(.72,.75,reflection.y)*(1.-smoothstep(.77,.79,reflection.y));
+        base += vec3(.98,.94,.91)*(.31*glint+.085*rim+.18*strip)*gloss;
         base += ink;
+        if (slot==1) base *= mix(vec3(1.,.82,.67),vec3(1.),smoothstep(.31,.78,illumination.r));
       } else if (slot==5) {
-        base = paint * (.8 + .4*facet) + .055*rim + ink*.3;
+        vec3 reflection = reflect(-eye,normal);
+        float gleam = smoothstep(.44,.85, reflection.y - reflection.x*.21);
+        base = paint * (.75 + .35*facet) + .035*rim + ink*.3 + gleam*.046;
+      } else if (slot==9) {
+        base += pow(max(0.,dot(reflect(-eye,normal),normalize(vec3(.15,.6,.79)))),24.)*.53;
       } else if (slot==8) {
-        base = mix(paint*1.13,pigment,power);
+        base = mix(paint*1.13*printData.y,pigment,power);
       } else if (slot==0) {
         base = paint;
       }
-      float radius = clamp(printData.z,0.,1.)*.43;
+      float radius = clamp(printData.z,0.,1.)*.398;
       float footprint = max(fwidth(printCoord.x),fwidth(printCoord.y));
       float edge = max(.025,footprint*.5);
       float dots = 1. - smoothstep(radius-edge,radius+edge,length(fract(printCoord)-.5));

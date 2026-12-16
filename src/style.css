@@ -686,8 +686,7 @@ kbd {
 #boss,
 #help,
 #stop,
-#training,
-#mix:not(:empty) {
+#training {
   background: var(--black);
   padding: 0.24em 0.67em;
   transform: skew(-10deg);
@@ -759,10 +758,6 @@ kbd {
   outline: 0.16em double white;
 }
 #mix {
-  position: absolute;
-  bottom: 125%;
-  left: 50%;
-  translate: -50% 0;
   color: var(--pigment);
   white-space: nowrap;
 }

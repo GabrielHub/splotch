@@ -2,6 +2,7 @@ import '@fontsource/barlow-condensed/latin-800-italic.css'
 import '@fontsource/barlow/latin-600.css'
 import '@fontsource/barlow/latin-800.css'
 import './style.css'
+import './party.css'
 import { loadHero } from './hero'
 import { createGame, step } from './sim'
 import { idle, type Mode, type Game, type Player, type GameEvent } from './model'
@@ -11,7 +12,9 @@ import { World } from './world'
 import { Menu, notify, type Page } from './menu'
 import { Hud } from './hud'
 import { Sound } from './audio'
-import { Controls } from './controls'
+import { Controls, type Device } from './controls'
+import { touchActive } from './touch'
+import { Couch, cycle, deviceName, type Field } from './couch'
 import { roles, data, costs, faceCosts, player, reward, save } from './profile'
 
 async function start() {
@@ -32,19 +35,56 @@ async function start() {
   let sentAt = 0,
     lastInput = '',
     lastTrigger = ''
+  let couch: Couch | undefined
+  let book = 0
   const menu = new Menu(action)
   const hud = new Hud()
   const pending: GameEvent[] = []
   const fight = () => !!game && menu.page === 'fight' && game.phase !== 'over'
   const ctrl = new Controls(
     fight,
-    (k) => {
+    (k, d) => {
+      if (couch && menu.page === 'couch') {
+        const n = couch.find(d)
+        if (n < 0 && (k === 'ok' || k === 'join')) {
+          join(d)
+          return
+        }
+        if (n < 0 && d.startsWith('pad')) return
+        if (n >= 0 && (k === 'next' || k === 'prev' || k === 'look')) {
+          couch.selected = n
+          cycle(couch.active.fighter, k === 'look' ? 'avatar' : 'role', k === 'prev' ? -1 : 1)
+          show('couch')
+          return
+        }
+        if (n > 0 && d.startsWith('pad') && k === 'back') {
+          couch.remove(n)
+          show('couch')
+          return
+        }
+        if (k === 'pause') {
+          action('localStart')
+          return
+        }
+        if (k === 'left' || k === 'right') {
+          action('mode')
+          return
+        }
+      }
+      if (k === 'join' || k === 'look') return
       if (fight()) {
         if (k === 'pause') show('pause')
       } else menu.nav(k)
     },
     (key) => audio.mix(key),
     () => audio.enable(),
+    () => !!couch,
+    (d) => !game || !couch || couch.find(d) >= 0,
+    (d) => {
+      if (!couch || couch.find(d) < 0) return
+      if (fight()) show('pause')
+      notify(deviceName(d) + ' disconnected')
+    },
   )
   const root = document.getElementById('hud')!
   root.onclick = (e) => {
@@ -65,11 +105,24 @@ async function start() {
       skin = data.skin
       face = data.face
     }
-    if (!game) world.preview({ ...player(), skin, face }, page !== 'home')
+    if (!game) world.preview(couch?.active.fighter ?? { ...player(), skin, face }, page !== 'home')
+    if (page === 'fight') document.getElementById('notice')!.classList.remove('show')
     root.hidden = page !== 'fight'
     document.body.classList.toggle('match', !!game)
     document.body.classList.toggle('playing', page === 'fight')
-    menu.render(page, { pad: ctrl.pad, id: self, code, lobby, game, online: !!socket, ...result, skin, face })
+    menu.render(page, {
+      pad: ctrl.pad,
+      id: self,
+      code,
+      lobby,
+      game,
+      online: !!socket,
+      ...result,
+      skin,
+      face,
+      couch,
+      book,
+    })
   }
   function begin(g: Game) {
     if (game) world.preview(player())
@@ -81,6 +134,25 @@ async function start() {
     world.begin()
     hud.begin()
     show('fight')
+  }
+  function join(device: Device) {
+    if (!couch) return
+    if (!couch.join(device)) notify('Four players already joined')
+    show('couch')
+  }
+  function local() {
+    if (!couch) return
+    if (couch.mode === 'pvp' && couch.seats.length < 2) {
+      notify('Join a second player for Versus')
+      return
+    }
+    const missing = couch.seats.find((s) => !ctrl.connected(s.device))
+    if (missing) {
+      notify('Reconnect ' + deviceName(missing.device))
+      return
+    }
+    self = 'p1'
+    begin(createGame(couch.mode, couch.roster(), Math.floor(Math.random() * 0xffffffff)))
   }
   function solo(mode: Mode) {
     self = 'p1'
@@ -97,6 +169,7 @@ async function start() {
     begin(createGame(mode, [player(), ...rivals], Math.floor(Math.random() * 0xffffffff)))
   }
   function leave(page: Page) {
+    if (page !== 'couch') couch = undefined
     const old = socket
     socket = lobby = game = undefined
     old?.close()
@@ -156,7 +229,7 @@ async function start() {
   function finish() {
     if (!game || finished >= 0) return
     finished = performance.now()
-    result = reward(game, self)
+    result = reward(game, self, !!couch)
   }
   function action(cmd: string) {
     const page = menu.page
@@ -166,18 +239,43 @@ async function start() {
     audio.select(cmd === 'back')
     if (cmd === 'back') {
       if (game) {
-        if (page === 'pause') show('fight')
+        if (page === 'pause') action('resume')
         else if (page === 'recipes') show('guide')
         else if (page === 'guide') show('pause')
         else if (page === 'results') leave('home')
       } else if (socket) leave('rooms')
       else if (page === 'keypad') show('rooms')
-      else if (page === 'rooms') show('play')
+      else if (page === 'rooms' || page === 'couch') leave('play')
       else if (page === 'recipes') show('guide')
       else if (page !== 'home') show('home')
       return
     }
-    if (cmd === 'prev' || cmd === 'next') {
+    if (cmd === 'couch') {
+      couch = new Couch()
+      join(ctrl.device)
+      if (touchActive() && !ctrl.pad) notify('Couch play uses keyboards or controllers')
+    } else if (cmd === 'localStart') local()
+    else if (cmd === 'lineup') leave('couch')
+    else if (cmd === 'mode' && couch) {
+      couch.mode = couch.mode === 'pvp' ? 'horde' : 'pvp'
+      show('couch')
+    } else if (cmd === 'addKeys') join('keys')
+    else if (cmd === 'addGuest') join('arrows')
+    else if (cmd.startsWith('seat') && couch) {
+      couch.selected = Number(cmd.slice(4))
+      show('couch')
+    } else if (cmd === 'drop' && couch) {
+      couch.remove(couch.selected)
+      show('couch')
+    } else if (cmd.startsWith('pick')) {
+      const field = cmd.slice(4) as Field
+      cycle(couch?.active.fighter ?? data, field)
+      if (!couch) save()
+      show(page)
+    } else if (cmd === 'recipes' || cmd.startsWith('book')) {
+      book = cmd === 'recipes' ? 0 : Math.max(0, Number(cmd.slice(4)))
+      show('recipes')
+    } else if (cmd === 'prev' || cmd === 'next') {
       if (!game && !socket) {
         data.role = roles[(roles.indexOf(data.role) + (cmd === 'next' ? 1 : 2)) % 3]
         save()
@@ -234,10 +332,13 @@ async function start() {
     else if (cmd === 'return') {
       waitingForLobby = true
       send(socket!, { type: 'lobby' })
-    } else if (cmd === 'again') solo(game!.mode)
+    } else if (cmd === 'again') couch ? local() : solo(game!.mode)
     else if (cmd === 'pauseGuide') show('guide')
-    else if (cmd === 'resume') show('fight')
-    else show(cmd as Page)
+    else if (cmd === 'resume') {
+      const missing = couch?.seats.find((s) => !ctrl.connected(s.device))
+      if (missing) notify('Reconnect ' + deviceName(missing.device) + ' or change players')
+      else show('fight')
+    } else show(cmd as Page)
   }
   let drag: number | undefined
   const canvas = world.renderer.domElement
@@ -266,12 +367,14 @@ async function start() {
     audio.track(fight())
     if (!game) world.menu(dt)
     else {
-      const me = game.actors.find((a) => a.id === self)!
-      const target = ctrl.mouse ? world.aim(...ctrl.mouse) : null
-      const input = fight()
-        ? ctrl.sample(target ? { x: target.x - me.x, z: target.z - me.z } : undefined)
-        : idle()
+      const target = ctrl.mouse ? world.aim(game, ...ctrl.mouse) : null
+      function read(device: Device, id: string) {
+        if (!fight()) return idle()
+        const a = game!.actors.find((a) => a.id === id)!
+        return ctrl.sample(device, target ? { x: target.x - a.x, z: target.z - a.z } : undefined)
+      }
       if (socket) {
+        const input = read(ctrl.device, self)
         const serialized = JSON.stringify(input)
         const trigger = Number(input.light) + '/' + Number(input.heavy)
         const instant = input.dash || input.clear || input.press.length || lastTrigger !== trigger
@@ -286,28 +389,39 @@ async function start() {
           lastInput = input.press.length || input.dash || input.clear ? '' : serialized
         }
       } else if (fight()) {
-        step(game, { [self]: input }, dt)
+        const inputs = couch
+          ? Object.fromEntries(
+              couch.seats.map(({ device }, i) => {
+                const id = 'p' + (i + 1)
+                return [id, read(device, id)]
+              }),
+            )
+          : { [self]: read(ctrl.device, self) }
+        step(game, inputs, dt)
         pending.push(...game.events)
       }
       if (pending.length) {
         world.events(pending, game, self)
         hud.events(pending, self)
         for (const e of pending) {
-          audio.event(e, self)
-          if ((e.kind === 'hit' && e.target === self) || (e.kind === 'cast' && e.owner === self && e.heavy))
-            ctrl.rumble(e.kind === 'hit')
+          const id = e.kind === 'hit' ? e.target : e.owner
+          const seat = couch?.seats[Number(id?.slice(1)) - 1]
+          audio.event(e, seat ? id! : self)
+          if ((seat || id === self) && (e.kind === 'hit' || (e.kind === 'cast' && e.heavy)))
+            ctrl.rumble(e.kind === 'hit', seat?.device)
         }
         pending.length = 0
       }
       if (fight() || socket || game.phase === 'over') {
-        world.draw(dt, game, self, !!socket)
-        if (!root.hidden) hud.update(game, self, ctrl.pad, world, dt)
+        world.draw(dt, game, self, !!socket, !!couch)
+        if (!root.hidden) hud.update(game, self, ctrl.pad, world, dt, couch)
       }
       if (game.phase === 'over') {
         finish()
         if (now - finished > 1150 && menu.page !== 'results') show('results')
       }
     }
+    ctrl.endFrame()
     requestAnimationFrame(frame)
   }
   show(code ? 'rooms' : 'home')

@@ -5,6 +5,7 @@ import assert from 'node:assert/strict'
 import { existsSync } from 'node:fs'
 import sirv from 'sirv'
 import { chromium } from 'playwright'
+import { couch } from './couch.mjs'
 import { serveRooms } from '../server/rooms.ts'
 
 const server = createServer(sirv('dist', { brotli: true }))
@@ -97,8 +98,12 @@ try {
   await a.locator('.results').filter({ hasText: 'Victory' }).waitFor()
   await choose(a, 'return')
   await a.locator('.lobby').waitFor()
+  await b.close()
+  await couch(a, url, choose, snap)
   assert.deepEqual(errors, [])
-  console.log('Passed browser combat, cosmetics, private match and return to lobby.')
+  console.log(
+    'Passed browser combat, cosmetics, private match, lobby, four local pads, shared keyboard and both couch modes.',
+  )
 } finally {
   if (errors.length) console.error(errors)
   await browser?.close()

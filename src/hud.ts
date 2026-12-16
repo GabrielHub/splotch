@@ -1,4 +1,14 @@
-import { RECIPES, ELEMENTS, recipe, type Actor, type Game, type GameEvent } from './model'
+import { tags, type Couch } from './couch'
+import {
+  MAX_MIX,
+  type Element as Hue,
+  RECIPES,
+  ELEMENTS,
+  recipe,
+  type Actor,
+  type Game,
+  type GameEvent,
+} from './model'
 import { ball, keyOf } from './menu'
 import { icon } from './icons'
 import { touchActive, touchMarkup, touchPalette } from './touch'
@@ -12,6 +22,22 @@ function bar(id: string, size: number) {
 function write(id: string, value: string) {
   const el = get(id)
   if (el.textContent !== value) el.textContent = value
+}
+function slots(id: string, queue: Hue[], pad: boolean, arrows = false) {
+  const el = get(id)
+  const sig = (arrows ? 'g' : pad ? 'p' : touchActive() ? 't' : 'k') + queue.join('')
+  if (el.dataset.sig === sig) return
+  el.dataset.sig = sig
+  el.innerHTML = Array.from({ length: MAX_MIX }, (_, i) => {
+    const k = queue[i]
+    return k
+      ? '<b style="--color:' +
+          RECIPES[k].color +
+          '">' +
+          (arrows ? 'UIOP'[ELEMENTS.indexOf(k)] : !pad && touchActive() ? ball(k, false) : keyOf(k, pad)) +
+          '</b>'
+      : '<b></b>'
+  }).join('')
 }
 export class Hud {
   private marks = new Map<string, HTMLElement>()
@@ -34,7 +60,8 @@ export class Hud {
     view.innerHTML = `<div class="damage"></div><div id="labels"></div>
     <div id="status"><div id="phase"></div><div id="count"></div></div><div id="boss" hidden><b id="bossName"></b><i id="bossHp"></i></div>
     <div id="vitals"><strong id="hp"></strong><div class="life"><i id="hpbar"></i></div><div class="dash"><i id="dashbar"></i></div></div>
-    <div id="load"><div id="palette"></div><div id="mix"></div><div id="charge"><i id="power"></i></div></div>
+    <div id="party"></div>
+    <div id="load"><div id="palette"></div><div id="formula"><div class="slots" id="slots"></div><div id="mix"></div></div><div id="charge"><i id="power"></i></div></div>
     <div id="help"></div><div id="training"></div>
     <button id="stop" aria-label="Pause">${icon('pause')}</button>${touchMarkup}`
   }
@@ -43,12 +70,38 @@ export class Hud {
       if (e.target === self && e.kind === 'hit') this.hit = 0.47
       if (e.owner !== self) continue
       if (e.kind === 'cast') {
+        if (e.spell === 'bby') this.actions.add('meteor')
         if (e.spell === 'xb') this.actions.add('steam')
         if (e.heavy && (e.charge ?? 0) >= 0.72) this.actions.add('charge')
         if (!e.heavy) this.actions.add('light')
       }
       this.actions.add(e.kind)
     }
+  }
+  private party(couch: Couch, g: Game) {
+    const el = get('party')
+    if (!el.childElementCount) {
+      el.innerHTML = couch.seats
+        .map(
+          (_, i) =>
+            `<div style="--tag:${tags[i]}" class="seat"><header><b>P${i + 1}</b><span id="hp${i}"></span><em id="spell${i}"></em></header><div class="stamina"><i id="life${i}"></i></div><div class="reload"><i id="dash${i}"></i></div><div class="slots" id="queue${i}"></div><div class="force"><i id="force${i}"></i></div></div>`,
+        )
+        .join('')
+    }
+    couch.seats.forEach(({ device }, i) => {
+      const a = g.actors.find((a) => a.id === 'p' + (i + 1))!
+      const mix = RECIPES[recipe(a.queue)]
+      write(
+        'hp' + i,
+        a.hp <= 0 ? (g.mode === 'pvp' ? Math.ceil(a.respawn) + 's' : 'Down') : Math.ceil(a.hp) + ' HP',
+      )
+      write('spell' + i, mix.name)
+      bar('life' + i, Math.max(0, a.hp / a.maxHp))
+      bar('dash' + i, 1 - a.dashCd / 1.4)
+      bar('force' + i, a.charge)
+      get('force' + i).style.background = mix.color
+      slots('queue' + i, a.queue, device.startsWith('pad'), device === 'arrows')
+    })
   }
   private tutorial(a: Actor, pad: boolean, g: Game) {
     if (Math.hypot(a.vx, a.vz) > 1) this.moving = true
@@ -61,9 +114,11 @@ export class Hud {
         recipe(a.queue) === 'xb'
           ? (a.attack ? 'Release ' + (a.attack === 'heavy' ? heavy : light) : 'Tap ' + light) +
             ' to cast Steam'
-          : this.touch
-            ? 'Tap Water + Fire'
-            : 'Mix Water (' + keyOf('x', pad) + ') + Fire (' + keyOf('b', pad) + ')',
+          : a.queue.length >= 2 || (a.queue.length === 1 && !a.queue.every((k) => k === 'x' || k === 'b'))
+            ? 'Clear with ' + (pad ? 'LB' : this.touch ? 'Clear' : 'Shift')
+            : this.touch
+              ? 'Tap Water + Fire'
+              : 'Mix Water (' + keyOf('x', pad) + ') + Fire (' + keyOf('b', pad) + ')',
       ],
       [
         this.actions.has('light'),
@@ -78,6 +133,18 @@ export class Hud {
             : 'Hold ' + heavy + ' to charge a heavy attack',
       ],
       [this.actions.has('dash'), this.touch ? 'Tap Dash' : 'Dash with ' + (pad ? 'RB' : 'Space')],
+      [
+        this.actions.has('meteor'),
+        recipe(a.queue) === 'bby'
+          ? a.attack
+            ? 'Release to call a Meteor'
+            : 'Hold ' + heavy + ' for a Meteor'
+          : (a.queue.length > 0 && !['b', 'bb', 'y', 'by', 'yb'].includes(a.queue.join(''))
+              ? 'Clear with ' + (pad ? 'LB' : this.touch ? 'Clear' : 'Shift') + ' · '
+              : '') +
+            'Meteor · ' +
+            (this.touch ? 'Fire + Fire + Spark' : pad ? 'B + B + Y' : '2 + 2 + 3'),
+      ],
       [this.actions.has('break'), 'Shatter part of the arena'],
     ] as const
     const i = goals.findIndex(([done]) => !done)
@@ -88,12 +155,14 @@ export class Hud {
       get('training').innerHTML = (i >= 0 ? '<b>' + (i + 1) + ' / ' + goals.length + '</b>' : '') + text
     }
   }
-  update(g: Game, id: string, pad: boolean, world: World, dt: number) {
+  update(g: Game, id: string, pad: boolean, world: World, dt: number, couch?: Couch) {
     const me = g.actors.find((a) => a.id === id)
     if (!me) return
     this.hit = Math.max(0, this.hit - dt)
     view.style.setProperty('--hurt', String(this.hit))
-    const touch = !pad && touchActive()
+    const touch = !couch && !pad && touchActive()
+    if (couch) this.party(couch, g)
+    view.classList.toggle('shared', !!couch)
     if (this.pad !== pad || this.touch !== touch) {
       this.pad = pad
       this.touch = touch
@@ -122,7 +191,9 @@ export class Hud {
     write(
       'count',
       pvp
-        ? team.map((a) => (a.id === id ? 'You' : a.name) + ' ' + a.kills).join('  /  ')
+        ? team
+            .map((a) => (a.id === id && !couch ? 'You' : a.name) + (couch ? ' · ' : ' ') + a.kills)
+            .join('  /  ')
         : g.phase === 'break'
           ? 'Next wave in ' + timer
           : alive.length + g.remaining + ' left',
@@ -136,7 +207,7 @@ export class Hud {
       'hp',
       me.hp > 0 ? Math.ceil(me.hp) + ' HP' : g.mode === 'pvp' ? 'Back in ' + Math.ceil(me.respawn) : 'Down',
     )
-    bar('hpbar', me.hp / me.maxHp)
+    bar('hpbar', Math.max(0, me.hp / me.maxHp))
     bar('dashbar', 1 - me.dashCd / 1.4)
     if (touch) get('attacks').style.setProperty('--dash-ready', String(1 - me.dashCd / 1.4))
     const key = me.queue.join('')
@@ -148,7 +219,8 @@ export class Hud {
         btn.classList.toggle('loaded', key.includes(k))
         btn.classList.toggle('double', key === k + k)
       }
-      write('mix', key ? spell.name : '')
+      write('mix', spell.name)
+      slots('slots', me.queue, pad)
       get('load').style.setProperty('--pigment', spell.color)
     }
     get('charge').style.opacity = me.attack ? '1' : '0'
@@ -156,7 +228,8 @@ export class Hud {
     for (const node of this.marks.values()) node.hidden = true
     for (const actor of g.actors) {
       if (actor.hp <= 0) continue
-      const mine = actor.id === id
+      const mine = !couch && actor.id === id
+      const local = couch && actor.kind === 'player'
       const anchor = world.tag(actor)
       const off = anchor.x < 20 || anchor.x > innerWidth - 20 || anchor.y < 18 || anchor.y > innerHeight - 24
       let node = this.marks.get(actor.id)
@@ -164,6 +237,10 @@ export class Hud {
         node = document.createElement('div')
         node.innerHTML = '<span></span><i></i>'
         node.className = 'tag' + (mine ? ' self' : actor.kind === 'player' && !pvp ? ' friend' : '')
+        if (local) {
+          node.className = 'tag local'
+          node.style.setProperty('--tag', tags[Number(actor.id.slice(1)) - 1])
+        }
         get('labels').append(node)
         this.marks.set(actor.id, node)
       }

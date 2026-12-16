@@ -1,8 +1,8 @@
-import { CanvasTexture, LinearFilter, SRGBColorSpace } from 'three'
-import { MAP, type Block } from './model.ts'
+import { CanvasTexture, DataTexture, RedFormat, LinearFilter, SRGBColorSpace } from 'three'
+import { type Block } from './model.ts'
 
 const TAU = Math.PI * 2
-export const FIELD = 36
+export const FIELD = 50
 
 function surface(size: number, mips = false) {
   const canvas = document.createElement('canvas')
@@ -84,71 +84,58 @@ export function court() {
   const scale = 2048 / FIELD
   ctx.translate(1024, 1024)
   ctx.scale(scale, scale)
-  ctx.fillStyle = '#d0d0d0'
-  ctx.fillRect(-18, -18, 36, 36)
-  const ring = (r: number, w: number, color: string, dashes: number[] = []) => {
+  ctx.fillStyle = '#adadad'
+  ctx.fillRect(-25, -25, 50, 50)
+  const line = (points: number[], width: number, color: string, dashes: number[] = []) => {
+    ctx.lineWidth = width
     ctx.strokeStyle = color
-    ctx.lineWidth = w
     ctx.setLineDash(dashes)
     ctx.beginPath()
-    ctx.arc(0, 0, r, 0, TAU)
+    for (let j = 0; j < points.length; j += 2) ctx.lineTo(points[j], points[j + 1])
     ctx.stroke()
   }
-  ring(15.55, 1.4, '#555555')
-  ring(15.45, 0.35, '#292929')
-  ring(15.5, 0.2, '#bcbcbc', [0.84, 0.68])
-  ring(14.7, 0.1, '#fff')
-  ring(14.48, 0.025, '#666')
-  ring(13.95, 0.035, '#aaa')
-  ring(9, 0.055, '#eee')
-  ring(8.83, 0.06, '#bebebe', [0.1, 0.21])
-  ring(4.02, 0.08, '#b1b1b1')
-  ring(3.85, 0.075, '#fff', [2.54, 0.48])
-  ring(3.6, 0.15, '#b1b1b1', [0.06, 0.1756])
+  // A stone compass. Long enamel inlays lead the eye to the four lifts.
+  for (let i = 0; i < 4; i++) {
+    ctx.rotate(TAU / 4)
+    for (const sign of [-1, 1]) {
+      ctx.save()
+      ctx.scale(sign, 1)
+      line([0, 5.55, 1.93, 3.93, 4, 3.93, 4, 2.18, 5.55, 0], 0.19, '#767676')
+      line([0, 5.55, 1.93, 3.93, 4, 3.93, 4, 2.18, 5.55, 0], 0.065, '#cccccc')
+      line([0, 4.55, 1.95, 3.43, 3.43, 3.43, 3.43, 1.95, 4.55, 0], 0.065, '#777777')
+      line([2, 3.7, 3.68, 3.7, 3.68, 2], 0.058, '#777777', [0.07, 0.115])
+      line([0.36, 6.05, 1.44, 5.06, 1.44, 9.4, 1.74, 9.7, 1.74, 24], 0.07, '#979797')
+      line([0.22, 6, 0.22, 24], 0.062, '#eeeeee')
+      poly(ctx, [0, 4.09, 0.34, 3.7, 0, 5.37], '#fff')
+      poly(ctx, [0.07, 6.2, 0.83, 5.67, 0.4, 6.21, 0.4, 8.02], '#a2a2a2')
+      poly(ctx, [0.07, 6.2, 0.44, 6.03, 0.3, 6.4], '#fff')
+      poly(ctx, [0.43, 10.25, 1.13, 9.4, 1.13, 11.3, 0.43, 12.15], '#aeaeae')
+      poly(ctx, [0.43, 10.25, 1.13, 9.4, 0.64, 10.34, 0.43, 12.15], '#f2f2f2')
+      poly(ctx, [1.93, 3.62, 2.3, 3.27, 3.04, 3.04, 2.28, 3.1], '#f6f6f6')
+      for (const n of [8.8, 13.3, 17.8, 22.3]) {
+        poly(ctx, [0, n, 0.63, n - 0.42, 0, n + 0.34], '#e8e8e8')
+        poly(ctx, [0, n + 0.4, 0.78, n - 0.26, 0, n + 0.88], '#858585')
+      }
+      ctx.restore()
+    }
+  }
   ctx.save()
   ctx.scale(3.08, 3.08)
   ctx.translate(0, 0.1)
-  crest(ctx, '#acacac', '#ddd')
+  crest(ctx, '#7f7f7f', '#cccccc')
   ctx.restore()
-  for (let i = 0; i < 16; i++) {
-    ctx.save()
-    ctx.rotate((i * TAU) / 16)
-    poly(ctx, [-0.43, 14.63, 0, 14.22, 0.43, 14.63], '#fff')
-    if (i % 2 === 0) {
-      poly(ctx, [-1.6, 14.44, -0.8, 13.89, 0, 14.12, 0.8, 13.89, 1.6, 14.44, 0, 13.69], '#a3a3a3')
-      for (const side of [-1, 1]) {
-        ctx.save()
-        ctx.scale(side, 1)
-        poly(ctx, [1.6, 13.8, 1.11, 13.52, 0.75, 12.94, 1.12, 13.17], '#fff')
-        poly(ctx, [1.11, 4.15, 0.25, 4.88, -0.25, 4.88, -1.11, 4.15, 0, 4.49], '#e6e6e6')
-        ctx.restore()
-      }
-    } else {
-      for (let j = 0; j < 3; j++)
-        poly(
-          ctx,
-          [-0.6, 13.4 - j * 0.39, 0.6, 13.4 - j * 0.39, 0.4, 13.17 - j * 0.39, -0.4, 13.17 - j * 0.39],
-          j === 0 ? '#eee' : '#bcbcbc',
-        )
+  ctx.fillStyle = 'rgba(70,70,70,.15)'
+  for (let i = -160; i <= 160; i++)
+    for (let j = -160; j <= 160; j++) {
+      const x = (i + 0.5 * (j % 2)) * 0.154,
+        y = j * 0.154
+      const strength = Math.sin(0.93 * x + 0.48 * y) * Math.cos(0.21 * x - 0.79 * y)
+      if (strength > 0.33) disc(ctx, x, y, 0.044 * strength)
     }
-    ctx.restore()
-  }
-  // Offset dot screen and scattered flecks of aggregate soften the repeating grid.
-  ctx.fillStyle = 'rgba(25,25,25,.19)'
-  for (let i = -110; i <= 110; i++)
-    for (let j = -110; j <= 110; j++) {
-      const x = (i + 0.5 * (j % 2)) * 0.144,
-        y = j * 0.144
-      const r = Math.hypot(x, y)
-      const size = Math.max((r - 12) * 0.017, (3.82 - r) * 0.01, 0.017 * Math.sin(x * 0.72 + y * 1.1) - 0.005)
-      if (size > 0.012 && r < 15) disc(ctx, x, y, size)
-    }
-  for (let i = 0; i < 13000; i++) {
-    ctx.fillStyle = random() < 0.5 ? 'rgba(0,0,0,.055)' : 'rgba(255,255,255,.3)'
-    const x = random() * 34 - 17,
-      y = random() * 34 - 17
-    const s = 0.014 + random() ** 3 * 0.057
-    ctx.fillRect(x, y, s, s * 0.64)
+  for (let i = 0; i < 35000; i++) {
+    ctx.fillStyle = random() < 0.5 ? 'rgba(0,0,0,.08)' : 'rgba(255,255,255,.32)'
+    const s = 0.02 + random() ** 3 * 0.08
+    ctx.fillRect(random() * 50 - 25, random() * 50 - 25, s, s * 0.57)
   }
   map.anisotropy = 4
   return map
@@ -180,9 +167,16 @@ export function fractures() {
 }
 
 export class Pigment {
-  readonly field = surface(1536)
+  readonly field = surface(1024)
   readonly occlusion = surface(512)
+  private readonly samples = new Uint8Array(25 * 25)
+  readonly depth = new DataTexture(this.samples, 25, 25, RedFormat)
   private dirty = false
+
+  height(b: Block, value: number) {
+    this.samples[b.x / 2 + 12 + 25 * (b.z / 2 + 12)] = Math.round(value * 255)
+    this.depth.needsUpdate = true
+  }
   private nextUpload = 0
 
   reset() {
@@ -190,7 +184,9 @@ export class Pigment {
     ctx.clearRect(0, 0, ctx.canvas.width, ctx.canvas.height)
     this.dirty = true
     this.nextUpload = 0
-    this.contacts(new Set())
+    this.samples.fill(0)
+    this.depth.minFilter = this.depth.magFilter = LinearFilter
+    this.depth.needsUpdate = true
     this.flush(0)
   }
 
@@ -204,14 +200,14 @@ export class Pigment {
     }
   }
 
-  contacts(gone: Set<Block>) {
+  contacts(props: Block[], gone: Set<Block>) {
     const { ctx, map } = this.occlusion
     ctx.save()
     ctx.fillStyle = 'white'
     ctx.fillRect(0, 0, 512, 512)
     ctx.translate(256, 256)
     ctx.scale(512 / FIELD, 512 / FIELD)
-    for (const b of MAP) {
+    for (const b of props) {
       if (b.kind === 'floor' || gone.has(b)) continue
       ctx.save()
       ctx.translate(b.x, b.z)
@@ -238,84 +234,46 @@ export class Pigment {
     ctx.translate(ctx.canvas.width * 0.5 + x * unit, ctx.canvas.height * 0.5 + z * unit)
     ctx.scale(pixels, pixels)
     ctx.rotate(random() * TAU)
-    const drop = new Path2D()
-    const spray = new Path2D()
-    // Join uneven lobes to thin fingers that taper into satellite drops.
-    const lobes = 10 + Math.floor(random() * 7)
-    drop.moveTo(0.86, 0)
-    let extent = 0.86
-    for (let i = 0; i < lobes; i++) {
-      const prev = (i * TAU) / lobes,
-        next = ((i + 1) * TAU) / lobes
-      const a = prev + (next - prev) * (0.28 + random() * 0.44)
-      const c = Math.cos(a),
-        s = Math.sin(a)
-      const l = 0.89 + random() ** 2 * 0.47
-      const w = (0.026 + random() * 0.16) * (1.6 - l)
-      const neck = 0.71 + random() * 0.29
-      drop.bezierCurveTo(
-        Math.cos(prev) * extent,
-        Math.sin(prev) * extent,
-        c * neck + s * w,
-        s * neck - c * w,
-        c * l + s * w,
-        s * l - c * w,
-      )
-      drop.quadraticCurveTo(c * (l + w * 2), s * (l + w * 2), c * l - s * w, s * l + c * w)
-      extent = i === lobes - 1 ? 0.86 : 0.68 + random() * 0.35
-      drop.quadraticCurveTo(
-        c * extent - s * w,
-        s * extent + c * w,
-        Math.cos(next) * extent,
-        Math.sin(next) * extent,
-      )
-      if (random() < 0.64) {
-        const d = l + 0.09 + random() * 0.31
-        const sr = 0.018 + random() * 0.078
-        spray.moveTo(c * d + sr, s * d)
-        spray.arc(c * d, s * d, sr, 0, TAU)
-      }
-    }
-    drop.closePath()
-    drop.addPath(spray)
-    for (let i = 0; i < 32; i++) {
-      const a = random() * TAU,
-        d = 1 + random() ** 2 * 0.88
-      const dx = d * Math.cos(a),
-        dz = d * Math.sin(a),
-        size = 0.01 + random() * 0.031
-      drop.moveTo(dx + size, dz)
-      drop.arc(dx, dz, size, 0, TAU)
-    }
-    ctx.fillStyle = color
-    ctx.strokeStyle = 'rgba(20,11,28,.8)'
-    ctx.lineWidth = 1.92 / pixels
-    ctx.lineJoin = 'round'
-    ctx.stroke(drop)
-    ctx.fill(drop)
-    ctx.save()
-    ctx.clip(drop)
-    const thick = ctx.createRadialGradient(-0.12, -0.17, 0.04, 0, 0, 1.37)
-    thick.addColorStop(0, 'rgba(255,255,255,.088)')
-    thick.addColorStop(0.6, 'rgba(255,255,255,0)')
-    thick.addColorStop(0.96, 'rgba(26,0,43,.133)')
-    ctx.fillStyle = thick
-    ctx.fillRect(-1.8, -1.8, 3.6, 3.6)
-    ctx.translate(0.019, 0.029)
-    ctx.lineWidth = 0.026
-    ctx.strokeStyle = 'rgba(255,255,255,.75)'
-    ctx.stroke(drop)
-    ctx.translate(-0.05, -0.061)
-    ctx.strokeStyle = 'rgba(18,0,35,.19)'
-    ctx.stroke(drop)
-    ctx.restore()
-    ctx.fillStyle = 'rgba(255,255,255,.52)'
-    for (let i = 0; i < 6; i++) {
-      const a = random() * TAU,
-        d = 0.4 + random() * 0.29
-      disc(ctx, Math.cos(a) * d, Math.sin(a) * d, 0.006 + random() * 0.015)
+    // Stained mineral fibres radiate from the impact. Keep the grout and
+    // engraving legible instead of painting an opaque decal over the scene.
+    const wash = ctx.createRadialGradient(0, 0, 0.15, 0, 0, 1.16)
+    wash.addColorStop(0, color + 'ed')
+    wash.addColorStop(0.48, color + 'c9')
+    wash.addColorStop(0.83, color + '6e')
+    wash.addColorStop(1, color + '00')
+    ctx.fillStyle = wash
+    ctx.fillRect(-1.2, -1.2, 2.4, 2.4)
+    for (let i = 0; i < 44; i++) {
+      ctx.rotate(random() * TAU)
+      const length = 0.71 + random() ** 2 * 0.77
+      const w = 0.012 + random() ** 3 * 0.08
+      poly(ctx, [0.3, -w, 0.7, 0.04, length, 0, 0.62, w + 0.047], color + (i % 3 ? '75' : 'af'))
     }
     ctx.restore()
     this.dirty = true
   }
+}
+
+// Tileable layers of drifting cloud far below the stonework. Generate once
+// when entering a match so the sky costs one texture lookup per fragment.
+export function mist() {
+  const raster = surface(512, true),
+    ctx = raster.ctx
+  const rand = noise(0.7444)
+  ctx.fillStyle = '#18181c'
+  ctx.fillRect(0, 0, 512, 512)
+  for (const cells of [4, 8, 16, 32, 64]) {
+    const layer = surface(cells + 2)
+    const grid = Array.from({ length: cells * cells }, () => Math.floor(rand() * 200))
+    for (let j = 0; j < cells + 2; j++)
+      for (let i = 0; i < cells + 2; i++) {
+        const lum = grid[((i + cells - 1) % cells) + cells * ((j + cells - 1) % cells)]
+        layer.ctx.fillStyle = 'rgb(' + lum + ',' + lum + ',' + Math.floor(lum * 1.07) + ')'
+        layer.ctx.fillRect(i, j, 1, 1)
+      }
+    ctx.globalAlpha = 1.62 / Math.sqrt(cells)
+    ctx.drawImage(layer.ctx.canvas, 1, 1, cells, cells, 0, 0, 512, 512)
+    layer.map.dispose()
+  }
+  return raster.map
 }

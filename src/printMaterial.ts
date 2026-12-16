@@ -1,5 +1,6 @@
 import { MeshPhongMaterial, type Texture } from 'three'
 import { FIELD, type Pigment } from './pigment.ts'
+import { CRATER } from './collision.ts'
 
 // Static screen print and wet paint share the same world projection. Chips,
 // heaved paving and fragments keep their registration when a slab breaks.
@@ -14,6 +15,7 @@ export function printMaterial(
   mat.onBeforeCompile = (shader) => {
     Object.assign(shader.uniforms, {
       seconds: time,
+      level: { value: paint.depth },
       art: { value: court },
       seal: { value: seal },
       cracks: { value: cracks },
@@ -35,6 +37,7 @@ export function printMaterial(
       attribute vec4 wear;
       attribute float kind;
       uniform float seconds;
+      uniform sampler2D level;
     ` +
       shader.vertexShader.replace(
         '#include <begin_vertex>',
@@ -45,25 +48,29 @@ export function printMaterial(
       orientation = abs(normal.x);
       state = wear;
       surfaceData = vec3(finish.xy, kind);
-      if (finish.y == 7. || finish.y==9. || finish.y==10.) {
-        float phase = dot(instanceMatrix[3].xz, vec2(.59,.32)) + finish.z;
-        float rhythm=sin(seconds*5. + phase);
-        float energy=wear.r<0. ? .05:.092;
-        transformed.y += energy * (1. + rhythm);
-        transformed.x += .029*sin(seconds*3.6+phase);
-        if(finish.y==9.) transformed.y+=.11*rhythm;
-      } else if(finish.y==8.) {
-        float wind=uv.x*8.4-seconds*6.5+finish.z;
-        transformed.y+=sin(wind)*.13*uv.x;
-        transformed.z+=cos(wind)*.16*uv.x;
+      float phase = dot(instanceMatrix[3].xz, vec2(.59,.32));
+      if(finish.y==7.){
+        float a=seconds*.33+phase;
+        transformed.xy=mat2(cos(a),sin(a),-sin(a),cos(a))*transformed.xy;
+      } else if(finish.y==8. || finish.y==9.) {
+        transformed.y+=.18*sin(seconds*1.27+phase);
+      } else if(finish.y==10.){
+        float a=seconds*.115*sign(instanceMatrix[3].x)+phase;
+        transformed.xz=mat2(cos(a),sin(a),-sin(a),cos(a))*transformed.xz;
       }
       worldP = (modelMatrix*instanceMatrix*vec4(transformed,1.)).xyz;
+      if(kind<.5 || kind==3.){
+        float drop=texture2D(level,worldP.xz/float(${FIELD})+.5).r*float(${CRATER});
+        transformed.y-=drop;
+        worldP.y-=drop;
+      }
     `,
       )
     shader.fragmentShader =
       shared +
       /* glsl */ `
       uniform sampler2D art, seal, cracks, wet, contact;
+      uniform float seconds;
 
       float dots(vec2 p,float amount) {
         vec2 grid = mat2(.92,.39,-.39,.92)*p*16.;
@@ -102,15 +109,26 @@ export function printMaterial(
       vec3 albedo=vec3(shade);
       vec2 crackUV=faceUV;
       if (surfaceData.z < .5) {
-        if (length(worldP.xz) > 16.3) discard;
         vec3 printColor = texture2D(art,field).rgb;
         float ao = texture2D(contact,field).r;
         float tile = fract(dot(floor(worldP.xz*.5+.5),vec2(3.43,4.67)));
-        float relief = .76 + .13*printColor.r;
+        float relief = .42 + .65*printColor.r;
         if (style == 1.) albedo*=printColor;
-        tint.a=smoothstep(.18,.7,tint.a);
-        albedo=mix(albedo,tint.rgb*relief*mix(.34,1.,shade),tint.a);
-        albedo*=mix(.958,1.03,tile)*ao;
+        tint.a=.86*smoothstep(.04,.91,tint.a);
+        if(dyed) {
+          albedo=mix(albedo,albedo * (dye*1.7+.23),.25);
+          if (style==1.) {
+            float edge = abs(localP.x)+abs(localP.z);
+            float seam = abs(edge-.97);
+            float lines = 1.-smoothstep(.01,.032+fwidth(edge)*.57,seam);
+            float pin = 1.-smoothstep(.115,.18,edge);
+            albedo=mix(albedo,dye*.81,.43*(lines+pin));
+          }
+        }
+        albedo*=1.-.37*smoothstep(.03,1.2,-worldP.y);
+        albedo=mix(albedo,tint.rgb*relief*mix(.56,1.13,shade),tint.a);
+        albedo*=mix(.941,1.05,tile)*ao;
+        albedo*=1.-.62*smoothstep(1.35,4.4,-worldP.y);
         soaked=tint.a*ao;
         float angle=6.28*tile;
         mat2 rotate=mat2(cos(angle),sin(angle),-sin(angle),cos(angle));
@@ -140,36 +158,40 @@ export function printMaterial(
           hard=dyed && style!=4. ? .71 : .28;
         }
       } else {
-        if(style==11.) {
-          vec2 p=localP.xz;
-          float seam=smoothstep(1.52,1.565,abs(p.x)+p.y*-.095);
-          float stripe=smoothstep(.275,.298,abs(p.y));
-          float band=smoothstep(.38,.39,abs(p.y));
-          float grain=dots(p,.42*clamp(abs(p.x)*1.54-1.2,0.,1.));
-          albedo=mix(vec3(.052),dyed?dye:vec3(.67),band);
-          albedo=mix(albedo,vec3(.45),1.-stripe);
-          albedo*=1.-.68*max(seam,grain);
-        } else if(style==8.) {
-          float stripe=step(.09,fract((faceUV.x+faceUV.y*.16)*4.));
-          float mask=stripe*step(.12,faceUV.y)*step(faceUV.y,.88);
-          albedo=mix(vec3(.014),dyed?dye:vec3(.82),mask);
-        } else if(style==10.) {
-          float line = abs(faceUV.y-.41-.092*cos(faceUV.x*16.));
-          float teeth=(1.-smoothstep(.058,.128,line))*step(.11,faceUV.x)*step(faceUV.x,.89);
-          albedo=mix(vec3(.008),dyed?dye:vec3(.92),teeth);
+        if (style==11.) {
+          float grain=dots(localP.xz,.41*clamp(abs(localP.x)*.94-1.2,0.,1.));
+          albedo=mix(vec3(.039),dyed?dye:vec3(.79),step(.22,abs(localP.z)));
+          albedo*=1.-.68*grain;
         } else if(style==6.) {
           float emblem=texture2D(seal,faceUV).r;
-          albedo=mix(vec3(.025),dyed?dye:vec3(.82),emblem);
-        } else if (dyed && (style==5. || style==7. || style==9.)) {
+          albedo=mix(vec3(.016),dyed?dye:vec3(.89),emblem);
+        } else if (dyed && style==5.) {
           albedo=mix(albedo,dye*1.65*shade,.93);
+          hard=.41;
         }
-        if(localP.y<3.5 && localP.y>0. && style!=6. && style!=11.) {
-          vec2 shift = vec2(.004,.009)*localP.y;
-          vec4 hit=texture2D(wet,field+shift);
-          float bounded=1.-step(.499,max(abs(field.x-.5),abs(field.y-.5)));
-          albedo=mix(albedo,hit.rgb*max(shade*1.34,.18),hit.a*.76*bounded);
+        if(surfaceData.z<3.5 && style!=6.) {
+          albedo=mix(albedo,tint.rgb*max(shade*1.34,.18),tint.a*.56);
+          albedo*=.74+.26*smoothstep(.0,1.2,localP.y);
         }
-        albedo*=.62+.38*smoothstep(.0,1.2,localP.y);
+        if(surfaceData.z>=3.5) {
+          float fog = smoothstep(.0,19.,-worldP.y);
+          albedo=mix(albedo*.49,vec3(.065,.065,.078),.04+.59*fog);
+          if(style==10.) {
+            albedo*=.72;
+            if(dyed) {
+              float r=length(localP.xz);
+              float track=1.-smoothstep(.06,.14,abs(r-5.75));
+              float collar=1.-step(2.26,r);
+              float charge=.56+.26*sin(seconds*2.5+localP.x*.57+localP.z*.44);
+              albedo+=dye*(.032+.37*track*charge+.17*collar);
+              hard=.23;
+            }
+          }
+          if(style==8.) {
+            hard=.73;
+            if(dyed) albedo+=dye*shade*1.54;
+          }
+        }
         crackUV=vec2(localP.x*.27+.5,localP.y*.285);
       }
       if(state.a>.025 && min(crackUV.x,crackUV.y)>0. && max(crackUV.x,crackUV.y)<1.) {
@@ -178,8 +200,27 @@ export function printMaterial(
         float strength=(1.-smoothstep(extent-.13,extent,dist))*.89;
         albedo*=mix(1.,texture2D(cracks,crackUV).r,strength);
       }
+      // A slow sweep of skylight gives the fractured facets depth and
+      // leaves a pool of contrast around the central fighting area.
+      float q=worldP.x*.16 + worldP.z*.116 - seconds*.13 + worldP.y*.06;
+      float ray=pow(.5+.5*cos(q+.12*sin(q*4.)),6.);
+      float fringe=.5+.5*cos(5.3*q);
+      if(surfaceData.z < 3.5) {
+        float across=length(worldP.xz);
+        albedo*=.93+.20*ray*fringe-.15*smoothstep(7.,16.,across);
+        albedo+=.019*ray;
+      } else {
+        albedo+=ray*(.03+.04*fringe);
+      }
       diffuseColor.rgb = albedo;
       totalEmissiveRadiance += albedo * (.22*soaked+.28*hard);
+    `,
+        )
+        .replace(
+          '#include <normal_fragment_begin>',
+          /* glsl */ `
+      #include <normal_fragment_begin>
+      if(surfaceData.z==0. && surfaceData.y==1.) normal=normalize(cross(dFdx(vViewPosition),dFdy(vViewPosition)));
     `,
         )
         .replace(

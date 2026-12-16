@@ -1,7 +1,9 @@
 import { idle, type Input, type Element as Hue } from './model'
-import { Touch } from './touch'
+import { Touch, touchActive } from './touch'
 
-export type Nav = 'up' | 'down' | 'left' | 'right' | 'ok' | 'back' | 'pause' | 'prev' | 'next'
+export type Nav =
+  'up' | 'down' | 'left' | 'right' | 'ok' | 'back' | 'pause' | 'prev' | 'next' | 'join' | 'look'
+export type Device = 'keys' | 'arrows' | `pad${number}`
 const keys: Record<string, Hue> = {
   Digit1: 'x',
   Digit2: 'b',
@@ -12,6 +14,7 @@ const keys: Record<string, Hue> = {
   KeyR: 'y',
   KeyF: 'a',
 }
+const guest: Record<string, Hue> = { KeyU: 'x', KeyI: 'b', KeyO: 'y', KeyP: 'a' }
 const menuKeys: Record<string, Nav> = {
   ArrowDown: 'down',
   ArrowUp: 'up',
@@ -22,148 +25,192 @@ const menuKeys: Record<string, Nav> = {
   Escape: 'back',
   KeyQ: 'prev',
   KeyE: 'next',
+  KeyK: 'join',
 }
 const buttons: Hue[] = ['a', 'b', 'x', 'y']
-const dead = (value: number) => (Math.abs(value) > 0.19 ? value : 0)
+function stick(x = 0, z = 0) {
+  const length = Math.hypot(x, z)
+  const scale = length <= 0.15 ? 0 : Math.min(1, (length - 0.15) / 0.81) / length
+  return [x * scale, z * scale]
+}
+type Controller = { input: Input; held: boolean[]; pad?: Gamepad; locked: boolean }
+const blank = (): Controller => ({ input: idle(), held: [], locked: false })
 
 export class Controls {
-  pad = false
+  device: Device = 'keys'
+  get pad() {
+    return this.device.startsWith('pad')
+  }
   mouse?: [number, number]
-  private state = idle()
   private keys = new Set<string>()
-  private last: boolean[] = []
-  private locked = false
-  private click = false
-  private right = false
-  private tapLight = false
-  private tapHeavy = false
-  private gamepad?: Gamepad
+  private players = new Map<Device, Controller>()
   private touch: Touch
-  private onNav: (k: Nav) => void
+  private onNav: (k: Nav, d: Device) => void
   private playing: () => boolean
   private mix: (key: Hue) => void
-  constructor(playing: () => boolean, nav: (k: Nav) => void, mix: (k: Hue) => void, enable: () => void) {
+  private enable: () => void
+  private disconnect: (d: Device) => void
+  private couch: () => boolean
+  private assigned: (d: Device) => boolean
+  private generation = 0
+  private active(d: Device) {
+    if (!this.players.has(d)) this.players.set(d, blank())
+    return this.players.get(d)!
+  }
+  constructor(
+    playing: () => boolean,
+    nav: (k: Nav, d: Device) => void,
+    mix: (k: Hue) => void,
+    enable: () => void,
+    couch: () => boolean,
+    assigned: (d: Device) => boolean,
+    disconnect: (d: Device) => void,
+  ) {
     this.onNav = nav
     this.playing = playing
     this.mix = mix
+    this.enable = enable
+    this.disconnect = disconnect
+    this.couch = couch
+    this.assigned = assigned
+    const primary = this.active('keys'),
+      secondary = this.active('arrows')
     this.touch = new Touch(
-      playing,
+      () => playing() && !couch(),
       () => {
-        this.pad = false
+        this.device = 'keys'
         this.mouse = undefined
         enable()
       },
       (k) => {
-        if (k === 'dash' || k === 'clear') this.state[k] = true
-        else this.press(k)
+        if (k === 'dash' || k === 'clear') primary.input[k] = true
+        else this.press(primary, k)
       },
     )
     addEventListener('keydown', (e) => {
-      this.pad = false
+      if (e.repeat || e.ctrlKey || e.altKey || e.metaKey) return
+      this.device = 'keys'
       enable()
       if (e.target instanceof HTMLInputElement) {
         if (e.key === 'Enter' || e.key === 'Escape') e.target.blur()
         return
       }
-      if (e.repeat || e.ctrlKey || e.altKey || e.metaKey) return
+      const k = e.code
       if (playing()) {
         this.touch.disable()
-        if (e.code === 'Escape') {
-          nav('pause')
+        if (k === 'Escape') {
+          nav('pause', 'keys')
           return
         }
-        if (keys[e.code]) this.press(keys[e.code])
-        if (e.code === 'Space') this.state.dash = true
-        if (e.code === 'ShiftLeft' || e.code === 'ShiftRight') this.state.clear = true
-        this.keys.add(e.code)
-      } else if (menuKeys[e.code]) {
+        if (assigned('keys') && keys[k]) this.press(primary, keys[k])
+        if (k === 'Space') primary.input.dash = true
+        if (k === 'ShiftLeft' || k === 'ShiftRight') primary.input.clear = true
+        if (couch() && assigned('arrows')) {
+          if (guest[k]) this.press(secondary, guest[k])
+          if (k === 'KeyJ') secondary.input.light = true
+          if (k === 'KeyK') secondary.input.heavy = true
+          if (k === 'KeyL') secondary.input.dash = true
+          if (k === 'Semicolon') secondary.input.clear = true
+        }
+        this.keys.add(k)
+        e.preventDefault()
+      } else if (menuKeys[k]) {
         e.preventDefault()
         if (
-          (e.code === 'Enter' || e.code === 'Space') &&
+          (k === 'Enter' || k === 'Space') &&
           e.target instanceof HTMLButtonElement &&
           e.target.matches(':focus-visible')
         )
           e.target.click()
-        else nav(menuKeys[e.code])
+        else nav(menuKeys[k], k === 'KeyK' ? 'arrows' : 'keys')
       }
     })
     addEventListener('keyup', (e) => this.keys.delete(e.code))
     addEventListener('contextmenu', (e) => e.preventDefault())
     addEventListener('pointermove', (e) => {
-      if (playing() && e.pointerType === 'mouse') {
+      if (playing() && e.pointerType === 'mouse' && (couch() || !this.pad || e.movementX || e.movementY)) {
         this.touch.disable()
         this.mouse = [e.clientX, e.clientY]
-        this.pad = false
+        this.device = 'keys'
       }
     })
     addEventListener('mousedown', (e) => {
       enable()
-      this.pad = false
+      this.device = 'keys'
       if (!playing() || !(e.target instanceof HTMLCanvasElement)) return
       this.touch.disable()
       this.mouse = [e.clientX, e.clientY]
-      if (e.button === 0) this.tapLight = this.click = true
-      if (e.button === 2) this.tapHeavy = this.right = true
+      if (e.button === 0) primary.input.light = true
+      if (e.button === 2) primary.input.heavy = true
+      this.keys.add('Mouse' + e.button)
     })
-    addEventListener('mouseup', (e) => {
-      if (e.button === 0) this.click = false
-      if (e.button === 2) this.right = false
-    })
+    addEventListener('mouseup', (e) => this.keys.delete('Mouse' + e.button))
     addEventListener('blur', () => this.reset())
-    addEventListener('gamepaddisconnected', () => {
-      this.reset()
-      this.pad = false
-    })
   }
   reset() {
+    this.generation++
     this.touch.reset()
     this.mouse = undefined
     this.keys.clear()
-    this.state = idle()
-    this.click = this.right = this.tapLight = this.tapHeavy = false
-    this.locked = true
+    for (const p of this.players.values()) {
+      p.input = idle()
+      p.locked = p.held.slice(0, 10).some(Boolean)
+    }
   }
-  private press(k: Hue) {
-    this.state.press.push(k)
+  private press(p: Controller, k: Hue) {
+    p.input.press.push(k)
     this.mix(k)
   }
+  connected(d: Device) {
+    return !d.startsWith('pad') || !!this.players.get(d)?.pad
+  }
   poll() {
-    const p = Array.from(navigator.getGamepads?.() ?? []).find((p) => p?.connected)
-    if (!p) {
-      this.last = []
-      this.gamepad = undefined
-      return
-    }
-    this.gamepad = p
-    const held = Array.from(
-      { length: 16 },
-      (_, i) => !!p.buttons[i] && (p.buttons[i].pressed || p.buttons[i].value > 0.28),
-    )
-    held[12] ||= p.axes[1] < -0.55
-    held[13] ||= p.axes[1] > 0.55
-    held[14] ||= p.axes[0] < -0.55
-    held[15] ||= p.axes[0] > 0.55
-    const edge = (i: number) => held[i] && !this.last[i]
-    if (held.some(Boolean) || p.axes.some((v) => dead(v))) {
-      this.touch.disable()
-      this.pad = true
-      this.mouse = undefined
-    }
-    if (!held.slice(0, 10).some(Boolean)) this.locked = false
-    if (!this.locked) {
+    const screen = this.generation
+    const list = navigator.getGamepads?.() ?? []
+    const found = new Set<Device>()
+    for (let j = 0; j < list.length; j++) {
+      const pad = list[j]
+      if (!pad?.connected) continue
+      const d: Device = `pad${pad.index ?? j}`
+      found.add(d)
+      const p = this.active(d)
+      p.pad = pad
+      const held = Array.from(
+        { length: 16 },
+        (_, i) => !!pad.buttons[i] && (pad.buttons[i].pressed || pad.buttons[i].value > 0.28),
+      )
+      held[12] ||= pad.axes[1] < -0.55
+      held[13] ||= pad.axes[1] > 0.55
+      held[14] ||= pad.axes[0] < -0.55
+      held[15] ||= pad.axes[0] > 0.55
+      const last = p.held
+      const edge = (i: number) => held[i] && !last[i]
+      p.held = held
+      // A simultaneous press on the next pad belongs to the screen that
+      // started this poll. It must never click through a new pause menu.
+      if (screen !== this.generation || !this.assigned(d)) {
+        p.locked = held.slice(0, 10).some(Boolean)
+        continue
+      }
+      if (held.some(Boolean) || pad.axes.some((v) => Math.abs(v) > 0.19)) {
+        this.touch.disable()
+        this.device = d
+        if (!this.couch()) this.mouse = undefined
+      }
+      if (!held.slice(0, 10).some(Boolean)) p.locked = false
+      if (p.locked) continue
       if (this.playing()) {
-        if (edge(9)) this.onNav('pause')
+        if (edge(9)) this.onNav('pause', d)
         else {
-          for (let i = 0; i < 4; i++) if (edge(i)) this.press(buttons[i])
-          if (edge(4)) this.state.clear = true
-          if (edge(5)) this.state.dash = true
-          if (edge(6)) this.tapLight = true
-          if (edge(7)) this.tapHeavy = true
+          for (let i = 0; i < 4; i++) if (edge(i)) this.press(p, buttons[i])
+          if (edge(4)) p.input.clear = true
+          if (edge(5)) p.input.dash = true
         }
       } else {
-        for (const [b, key] of [
+        for (const [b, k] of [
           [0, 'ok'],
           [1, 'back'],
+          [2, 'look'],
           [9, 'pause'],
           [4, 'prev'],
           [5, 'next'],
@@ -171,41 +218,64 @@ export class Controls {
           [13, 'down'],
           [14, 'left'],
           [15, 'right'],
-        ] as const)
+        ] as const) {
           if (edge(b)) {
-            this.onNav(key)
+            this.enable()
+            this.onNav(k, d)
             break
           }
+        }
       }
     }
-    this.last = held
+    for (const [d, p] of this.players)
+      if (p.pad && !found.has(d)) {
+        this.players.delete(d)
+        if (this.device === d) this.device = 'keys'
+        this.disconnect(d)
+      }
   }
-  sample(aim: { x: number; z: number } | undefined): Input {
-    const p = this.pad ? this.gamepad : undefined
-    const key = (name: string) => Number(this.keys.has('Key' + name))
-    const input = {
-      ...this.state,
-      mx: p ? dead(p.axes[0]) : key('D') - key('A'),
-      mz: p ? dead(p.axes[1]) : key('S') - key('W'),
-      ax: p ? dead(p.axes[2]) : (aim?.x ?? 0),
-      az: p ? dead(p.axes[3]) : (aim?.z ?? 0),
-      light: this.tapLight || this.click || !!(p && !this.locked && this.last[6]),
-      heavy: this.tapHeavy || this.right || !!(p && !this.locked && this.last[7]),
+  sample(d: Device, aim?: { x: number; z: number }) {
+    const p = this.active(d)
+    const input = p.input
+    p.input = idle()
+    const key = (name: string) => Number(this.keys.has(name))
+    if (p.pad) {
+      ;[input.mx, input.mz] = stick(p.pad.axes[0], p.pad.axes[1])
+      ;[input.ax, input.az] = stick(p.pad.axes[2], p.pad.axes[3])
+      input.light = !p.locked && p.held[6]
+      input.heavy = !p.locked && p.held[7]
+    } else if (d === 'keys') {
+      input.mx = key('KeyD') - key('KeyA')
+      input.mz = key('KeyS') - key('KeyW')
+      input.ax = aim?.x ?? 0
+      input.az = aim?.z ?? 0
+      if (aim && !touchActive()) input.aimDistance = Math.hypot(aim.x, aim.z)
+      input.light ||= this.keys.has('Mouse0')
+      input.heavy ||= this.keys.has('Mouse2')
+      if (!this.couch()) this.touch.sample(input)
+    } else if (d === 'arrows') {
+      input.mx = key('ArrowRight') - key('ArrowLeft')
+      input.mz = key('ArrowDown') - key('ArrowUp')
+      input.light ||= this.keys.has('KeyJ')
+      input.heavy ||= this.keys.has('KeyK')
     }
-    this.touch.sample(input)
     const length = Math.hypot(input.ax, input.az)
     if (length > 0.001) {
       input.ax /= length
       input.az /= length
     }
-    this.state = idle()
-    this.tapLight = this.tapHeavy = false
     return input
   }
-  rumble(strong: boolean) {
-    if (!this.pad) return
-    this.gamepad?.vibrationActuator
-      ?.playEffect('dual-rumble', {
+  // Edges belong to one frame only, including on unassigned controllers.
+  endFrame() {
+    for (const p of this.players.values())
+      if (p.input.press.length || p.input.dash || p.input.clear || p.input.light || p.input.heavy)
+        p.input = idle()
+  }
+  rumble(strong: boolean, d: Device = this.device) {
+    this.players
+      .get(d)
+      ?.pad?.vibrationActuator?.playEffect('dual-rumble', {
         duration: strong ? 150 : 62,
         weakMagnitude: 0.27,
         strongMagnitude: strong ? 0.56 : 0.14,

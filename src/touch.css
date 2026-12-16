@@ -85,9 +85,7 @@
   height: 1.07em;
   fill: currentColor;
 }
-#hud.touch #mix {
-  bottom: calc(100% + 17px);
-}
+
 #hud.touch #charge {
   bottom: calc(100% + 45px);
   width: 62%;

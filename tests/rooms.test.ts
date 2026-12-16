@@ -4,7 +4,8 @@ import { createServer } from 'node:http'
 import test, { type TestContext } from 'node:test'
 import { WebSocket } from 'ws'
 import { serveRooms } from '../server/rooms.ts'
-import { idle } from '../src/model.ts'
+import { idle, type Element, type Player } from '../src/model.ts'
+import { tileAt } from '../src/terrain.ts'
 import type { ClientMessage, RoomMode, ServerMessage } from '../src/protocol.ts'
 
 type Packet<T> = Extract<ServerMessage, { type: T }>
@@ -21,13 +22,13 @@ async function roomServer(t: TestContext) {
     for (const socket of rooms.clients) socket.terminate()
     await new Promise<void>((resolve) => server.close(() => resolve()))
   })
-  return async (mode: RoomMode, name: string, code?: string) => {
+  return async (mode: RoomMode, name: string, code?: string, outfit: Partial<Player> = {}) => {
     const ws = new WebSocket(url)
     const inbox: ServerMessage[] = []
     ws.on('message', (bytes) => inbox.push(JSON.parse(bytes.toString())))
     const send = (packet: ClientMessage) => ws.send(JSON.stringify(packet))
     await once(ws, 'open')
-    send({ type: 'join', mode, code, player: { name, id: 'local', role: 'warrior', skin: 2 } })
+    send({ type: 'join', mode, code, player: { name, id: 'local', role: 'warrior', skin: 2, ...outfit } })
     return {
       ws,
       send,
@@ -106,6 +107,62 @@ test('private PvP requires a rival and the host, replicates a quick tap, declare
   assert.deepEqual(replay.data.damage, {})
 })
 
+test('four clients see the same outfits, queued runes, Supernova and terrain deltas', async (t) => {
+  const join = await roomServer(t)
+  const looks = Array.from({ length: 4 }, (_, i) => ({
+    avatar: i % 3,
+    gear: (i + 1) % 3,
+    accessory: i,
+    face: 3 - i,
+  }))
+  const host = await join('pvp', 'Nova', undefined, { ...looks[0], role: 'mage' })
+  const {
+    self,
+    data: { code },
+  } = await host.next('lobby')
+  const clients = [host]
+  for (let i = 1; i < 4; i++) clients.push(await join('pvp', 'Rival ' + i, code, looks[i]))
+  const outfit = ({ avatar, gear, accessory, face }: Player) => ({ avatar, gear, accessory, face })
+  for (const client of clients) {
+    const lobby = await client.next('lobby', (m) => m.data.players.length === 4)
+    assert.deepEqual(lobby.data.players.map(outfit), looks)
+  }
+  async function shared(check?: (data: Packet<'state'>['data']) => boolean) {
+    const [first, ...others] = await Promise.all(
+      clients.map((client) => client.next('state', (m) => !check || check(m.data))),
+    )
+    for (const packet of others) assert.deepEqual(packet, first)
+    return first.data
+  }
+  host.send({ type: 'start' })
+  const first = await shared()
+  assert.ok(first.layout > 0)
+  assert.deepEqual(first.actors.map(outfit), looks)
+  const press: Element[] = ['y', 'b', 'x', 'a']
+  host.send({ type: 'input', data: { ...idle(), az: -1, heavy: true, press } })
+  const queued = await shared((g) => g.actors[0].attack === 'heavy')
+  assert.deepEqual(queued.actors[0].queue, press)
+  assert.equal(queued.paint.length, 0)
+  host.send({ type: 'input', data: { ...idle(), az: -1 } })
+  const cast = await shared((g) => g.hazards.length > 0)
+  const [mark] = cast.hazards
+  assert.equal(mark.kind, 'nova')
+  assert.equal(mark.owner, self)
+  assert.equal(mark.spell, 'xbya')
+  assert.deepEqual(cast.actors[0].queue, [])
+  const tile = tileAt(first, mark)
+  assert.ok(tile)
+  const hit = await shared((g) => g.events.some((e) => e.hazard === 'nova'))
+  assert.equal(hit.layout, first.layout)
+  assert.ok(hit.damage[tile.id] > 0)
+  assert.ok(hit.actors.some((a) => a.hp < a.maxHp))
+  assert.ok(hit.paint.some((p) => p.spell === 'xbya'))
+  const delta = await shared()
+  assert.deepEqual(delta.damage, {})
+  assert.deepEqual(delta.paint, [])
+  assert.equal(delta.layout, first.layout)
+})
+
 test('horde caps a private lobby at four, migrates host, and continues co-op combat after a departure', async (t) => {
   const join = await roomServer(t)
   const host = await join('horde', 'Host')
@@ -131,7 +188,8 @@ test('horde caps a private lobby at four, migrates host, and continues co-op com
   const remaining = await b.next('state', (m) => !m.data.actors.some((p) => p.id === id))
   assert.equal(remaining.data.phase, 'playing')
   assert.equal(remaining.data.actors.filter((p) => p.kind === 'player').length, 2)
-  b.send({ type: 'input', data: { ...idle(), light: true, press: ['y', 'x'] } })
+  // The slam strikes the floor even before the first enemies close to melee.
+  b.send({ type: 'input', data: { ...idle(), heavy: true, press: ['y', 'x'] } })
   b.send({ type: 'input', data: idle() })
   const packet = await b.next('state', (m) => m.data.paint.length > 0)
   assert.deepEqual(await c.next('state', (m) => m.data.paint.length > 0), packet)

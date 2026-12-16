@@ -1,30 +1,73 @@
 import assert from 'node:assert/strict'
 import test from 'node:test'
 import {
-  broken,
+  ELEMENTS,
   idle,
-  MAP,
+  MAX_MIX,
   PVP_KILLS,
   recipe,
   RECIPES,
+  type Element,
   type Game,
   type Input,
   type Player,
   type Role,
 } from '../src/model.ts'
 import { createGame, step } from '../src/sim.ts'
+import { distance, ground } from '../src/collision.ts'
+import { tileAt } from '../src/terrain.ts'
 
 const player = (role: Role = 'mage', id = 'p', bot = false): Player => ({ id, name: id, role, skin: 0, bot })
 const act = (g: Game, seconds: number, action: Partial<Input> = {}) =>
   step(g, { p: { ...idle(), ...action } }, seconds)
 
-test('mixing is commutative, drops the oldest pigment and clears a held cast without leaking a shot', () => {
+test('every sequence resolves to a reachable recipe and every summon lands on a playable slab', () => {
+  const seen = new Set<string>()
+  function visit(queue: Element[]) {
+    const key = recipe(queue)
+    const mix = RECIPES[key]
+    assert.ok(mix, queue.join(''))
+    assert.equal(key, recipe(queue.toReversed()))
+    if (queue.length >= 3 && !seen.has(key)) {
+      assert.ok(mix.summon)
+      const g = createGame('training', [player()])
+      act(g, 1.1, { heavy: true, press: queue })
+      act(g, 0.02)
+      assert.ok(g.hazards.length > 0)
+      const marks = g.hazards.slice()
+      assert.ok(marks.every((h) => h.spell === key && h.kind === mix.summon?.kind && tileAt(g, h)))
+      act(g, 2)
+      assert.equal(g.hazards.length, 0)
+      const hits = g.events.filter((e) => e.hazard)
+      assert.equal(hits.length, marks.length)
+      assert.ok(marks.every((h) => hits.some((e) => e.hazard === h.kind && e.r === h.r && !distance(h, e))))
+    }
+    seen.add(key)
+    if (queue.length < MAX_MIX) for (const button of ELEMENTS) visit([...queue, button])
+  }
+  visit([])
+  assert.deepEqual(seen, new Set(Object.keys(RECIPES)))
+})
+
+test('an aimed Meteor lands on the chosen ground in front of a distant rival', () => {
+  const g = createGame('training', [player()])
+  const mage = g.actors[0]
+  const mark = { az: -1, aimDistance: 2 }
+  act(g, 0.6, { ...mark, heavy: true, press: ['b', 'b', 'y'] })
+  assert.equal(mage.lock, undefined)
+  act(g, 0.02, mark)
+  assert.equal(g.hazards.length, 1)
+  assert.ok(Math.abs(g.hazards[0].z - (mage.z - 2)) < 0.001)
+  assert.equal(g.hazards[0].kind, 'meteor')
+})
+
+test('mixing keeps four inputs in order and clears a held cast without leaking a shot', () => {
   const g = createGame('training', [player()])
   const me = g.actors[0]
   act(g, 0.03, { press: ['a'] })
-  act(g, 0.12, { press: ['b', 'x'], light: true })
-  assert.equal(recipe(me.queue), 'xb')
-  assert.equal(recipe(me.queue), recipe(['x', 'b']))
+  act(g, 0.12, { press: ['b', 'x', 'a', 'y'], light: true })
+  assert.deepEqual(me.queue, ['b', 'x', 'a', 'y'])
+  assert.equal(recipe(me.queue), recipe(['x', 'b', 'y', 'a']))
   assert.equal(me.attack, 'light')
   act(g, 0.03, { light: true, clear: true })
   act(g, 0.4, { light: true })
@@ -66,6 +109,98 @@ test('successive single pigments react on a wet foe, while Storm chains to nearb
   assert.ok(g.actors.some((a) => a.stun > 0))
 })
 
+test('Meteor leaves the arena untouched until impact, then launches foes and tears a crater', () => {
+  const g = createGame('training', [player()])
+  const [, target, dodger] = g.actors
+  target.hp = target.maxHp = 350
+  act(g, 1.1, { press: ['b', 'y', 'b'], heavy: true })
+  act(g, 0.2)
+  const [zone] = g.hazards
+  assert.equal(zone.kind, 'meteor')
+  assert.ok(zone.life > 0 && zone.life < zone.duration)
+  assert.ok(distance(target, zone) < 0.01)
+  assert.ok(distance(dodger, zone) < zone.r)
+  assert.equal(g.paint.length, 0)
+  assert.ok(ground(g, zone) === 0)
+  dodger.x = -7
+  act(g, zone.life + 0.03)
+  assert.ok(g.events.some((e) => e.kind === 'impact' && e.hazard === 'meteor'))
+  assert.ok(g.paint.some((p) => p.color === RECIPES.bby.color))
+  assert.ok(ground(g, zone) < -0.9)
+  assert.equal(dodger.hp, dodger.maxHp)
+  assert.ok(target.hp < target.maxHp - 95 && target.y > 0 && target.vy > 0 && target.launch)
+})
+
+test('charge widens a meteor shower and class determines delivery and reach', () => {
+  const volley = (role: Role, duration: number) => {
+    const g = createGame('training', [player(role)])
+    g.actors[1].z = -7
+    g.actors.length = 2
+    act(g, duration, { press: ['b', 'b', 'y', 'b'], heavy: true })
+    act(g, 0.02)
+    return g
+  }
+  const mage = volley('mage', 1.1)
+  const tap = volley('mage', 0.05)
+  assert.ok(mage.hazards.length > tap.hazards.length)
+  assert.ok(new Set(mage.hazards.map((h) => h.life)).size > 3)
+  assert.ok(mage.hazards.some((h) => distance(h, mage.actors[1]) < 0.01))
+  assert.equal(mage.projectiles.length, 0)
+  const ranger = volley('ranger', 1.1)
+  assert.equal(ranger.projectiles.length, 5)
+  assert.ok(ranger.hazards.length > 1)
+  const warrior = volley('warrior', 1.1)
+  assert.ok(warrior.hazards.every((h) => distance(h, warrior.actors[0]) < 4))
+  act(warrior, 2)
+  assert.equal(warrior.actors[1].hp, warrior.actors[1].maxHp)
+})
+
+test('Supernova draws targets inward before the blast and ice freezes them in place', () => {
+  const g = createGame('training', [player()])
+  const [, , target] = g.actors
+  target.hp = target.maxHp = 500
+  act(g, 1.1, { press: ['b', 'a', 'x', 'y'], heavy: true })
+  act(g, 0.02)
+  const [zone] = g.hazards
+  const before = distance(target, zone)
+  act(g, 0.52)
+  assert.ok(distance(target, zone) < before / 2)
+  assert.equal(target.hp, target.maxHp)
+  act(g, 0.35)
+  assert.ok(target.hp < target.maxHp && target.vy > 0)
+  const ice = createGame('training', [player()])
+  ice.actors[1].hp = 200
+  act(ice, 0.3, { press: ['x', 'x', 'a'], heavy: true })
+  act(ice, 0.6)
+  assert.ok(ice.actors[1].stun > 0 && ice.actors[1].slow > 0)
+})
+
+test('movement faces travel until a cast, stays locked as rivals cross and keeps airborne momentum', () => {
+  const g = createGame('training', [player()])
+  const [me, first, second] = g.actors
+  act(g, 0.16, { mx: 1 })
+  assert.ok(me.vx > 5 && me.dx > 0.99)
+  act(g, 0.1, { light: true })
+  assert.equal(me.lock, first.id)
+  second.x = me.x + 1.2
+  second.z = first.z + 0.55
+  assert.ok(distance(me, second) < distance(me, first))
+  act(g, 0.1, { light: true })
+  assert.equal(me.lock, first.id)
+  Object.assign(me, {
+    y: 1,
+    vy: 4,
+    vx: 15,
+    vz: 0,
+    launch: { until: g.time + 0.5, owner: first.id, spell: 'bby' },
+  })
+  const copy = structuredClone(g)
+  act(g, 0.2, { mx: -1, dash: true, clear: true })
+  act(copy, 0.2, { clear: true })
+  assert.equal(me.vx, copy.actors[0].vx)
+  assert.ok(me.x > 3 && me.dashCd === 0)
+})
+
 test('Ranger pierces aligned targets and changes to a fan on charged heavy', () => {
   const g = createGame('training', [player('ranger')])
   const [me, front, back] = g.actors
@@ -91,6 +226,7 @@ test('Warrior has limited reach, can turn an incoming projectile back on its cas
   act(g, 0.4)
   assert.equal(foe.hp, foe.maxHp)
   assert.equal(g.projectiles.length, 0)
+  assert.equal(g.paint.length, 0, 'missing with a swipe leaves no stain')
   step(g, { foe: { ...idle(), light: true, press: ['x'] } }, 0.16)
   act(g, 0.17, { light: true, press: ['b'] })
   assert.equal(g.projectiles[0].owner, 'foe')
@@ -105,49 +241,6 @@ test('Warrior has limited reach, can turn an incoming projectile back on its cas
   act(g, 0.04, { az: 1 })
   assert.ok(foe.hp < hp, 'back of the heavy swing connects')
   assert.ok(foe.y > 0)
-})
-
-test('shots are stopped by cover until it breaks, then breach the outer wall', () => {
-  const g = createGame('training', [player()])
-  g.actors.length = 1
-  g.actors[0].z = 0
-  const post = MAP.find((b) => b.kind === 'cover' && b.z < -10)!
-  const wall = MAP.find((b) => b.kind === 'wall' && b.z < -16.4)!
-  for (let i = 0; i < 4; i++) {
-    act(g, 0.7, { light: true, press: ['x', 'x'], az: -1 })
-    act(g, 1, { az: -1 })
-    if (i < 2) assert.equal(g.damage[wall.id], undefined)
-    if (i === 0) assert.ok(g.damage[post.id] > 0 && !broken(g, post))
-  }
-  assert.ok(broken(g, post) && broken(g, wall))
-  assert.ok(g.events.some((e) => e.kind === 'break' && e.block === wall.id))
-  assert.ok(g.paint.some((p) => p.z < -15))
-  act(g, 3, { mz: -1 })
-  assert.ok(
-    g.actors[0].z < -14 && g.actors[0].z > -16,
-    'walking can pass broken cover and stops at an open lip',
-  )
-})
-
-test('a heavy impact collapses floor slabs. A breach allows a knockout even through high health', () => {
-  const g = createGame('training', [player()])
-  g.actors.length = 2
-  const [me, foe] = g.actors
-  const angle = Math.PI / 8
-  Object.assign(me, { x: 8.5 * Math.sin(angle), z: 8.5 * Math.cos(angle) })
-  Object.assign(foe, { x: 13.8 * Math.sin(angle), z: 13.8 * Math.cos(angle), hp: 200, maxHp: 200 })
-  act(g, 1.1, { heavy: true, press: ['x', 'x'] })
-  act(g, 1)
-  assert.equal(foe.hp, 0)
-  assert.ok(Math.hypot(foe.x, foe.z) > 16)
-  assert.equal(me.kills, 1)
-  assert.ok(MAP.some((b) => b.kind === 'wall' && broken(g, b)))
-  for (let i = 0; i < 3; i++) {
-    act(g, 1.1, { heavy: true, press: ['b', 'b'], az: -1 })
-    act(g, 1, { az: -1 })
-  }
-  assert.ok(MAP.some((b) => b.kind === 'floor' && broken(g, b)))
-  assert.ok(foe.hp > 0, 'the practice target returned')
 })
 
 test('fresh Bloom heals allies, then dries without removing the visible stain', () => {

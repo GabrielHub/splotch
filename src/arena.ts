@@ -4,30 +4,30 @@ import {
   Camera,
   Color,
   DynamicDrawUsage,
-  Frustum,
   Group,
   IcosahedronGeometry,
   InstancedBufferAttribute,
   InstancedMesh,
-  Matrix4,
   MeshBasicMaterial,
+  Mesh,
+  PlaneGeometry,
+  RepeatWrapping,
   MeshLambertMaterial,
   Object3D,
-  Sphere,
+  Vector3,
 } from 'three'
 import { broken, type Block, type Game } from './model.ts'
-import { clamp, contact, covers, floors, ground, wallAt, walls } from './collision.ts'
-import { court, fractures, insignia, Pigment } from './pigment.ts'
+import { clamp, contact, ground, subsidence } from './collision.ts'
+import { court, fractures, insignia, Pigment, noise, mist } from './pigment.ts'
 import { printMaterial } from './printMaterial.ts'
-import { audience, breach, bumper, slab, stands } from './stands.ts'
+import { gate, bumper, slab, parapet, tower, flywheel, skerry, orrery } from './stands.ts'
 
-const props = [...covers, ...walls]
+import { active, CARDINAL, key, layout, tileAt, type Layout } from './terrain.ts'
 const shardLimit = 240
 const scratch = new Object3D()
 const shardColor = new Color()
-const sectionBounds = new Sphere(undefined, 4.46)
-const frustum = new Frustum()
-const projection = new Matrix4()
+const actorTop = new Vector3(),
+  prop = new Vector3()
 
 type Shard = {
   x: number
@@ -43,47 +43,73 @@ type Shard = {
   color: Color
 }
 
-function batch(geo: BufferGeometry, kind: number, list: Block[], material: ReturnType<typeof printMaterial>) {
-  const mesh = new InstancedMesh(geo, material, list.length)
-  const wear = new InstancedBufferAttribute(new Float32Array(list.length * 4), 4)
+function batch(geo: BufferGeometry, kind: number, limit: number, material: ReturnType<typeof printMaterial>) {
+  const mesh = new InstancedMesh(geo, material, limit)
+  const wear = new InstancedBufferAttribute(new Float32Array(limit * 4), 4)
   geo.setAttribute('wear', wear)
-  geo.setAttribute('kind', new InstancedBufferAttribute(new Float32Array(list.length).fill(kind), 1))
-  mesh.castShadow = kind > 0
-  mesh.receiveShadow = true
+  geo.setAttribute('kind', new InstancedBufferAttribute(new Float32Array(limit).fill(kind), 1))
+  mesh.castShadow = kind > 0 && kind < 3
+  mesh.receiveShadow = kind < 4
   mesh.frustumCulled = false
   mesh.instanceMatrix.setUsage(DynamicDrawUsage)
   wear.setUsage(DynamicDrawUsage)
-  return { mesh, wear, list }
+  mesh.count = 0
+  return {
+    mesh,
+    put(dye?: Color, damage = 0) {
+      scratch.updateMatrix()
+      mesh.setMatrixAt(mesh.count, scratch.matrix)
+      wear.setXYZW(mesh.count++, dye?.r ?? -1, dye?.g ?? -1, dye?.b ?? -1, damage)
+    },
+    illuminate(i: number, dye: Color) {
+      wear.setXYZW(i, dye.r, dye.g, dye.b, 0)
+      wear.needsUpdate = true
+    },
+    flush() {
+      mesh.instanceMatrix.needsUpdate = wear.needsUpdate = true
+    },
+  }
 }
 
 export class Arena {
   readonly root = new Group()
   private readonly pigment = new Pigment()
+  get elevation() {
+    return this.pigment.depth
+  }
   private readonly time = { value: 0 }
   private readonly print = court()
   private readonly seal = insignia()
   private readonly cracks = fractures()
   private readonly material = printMaterial(this.pigment, this.print, this.seal, this.cracks, this.time)
-  private readonly paving = batch(slab(false), 0, floors, this.material)
-  private readonly rubble = batch(slab(true), 0, floors, this.material)
-  private readonly gaps = batch(breach(), 2, walls, this.material)
-  private readonly props = [
-    batch(bumper(), 1, covers, this.material),
-    ...[0, 1, 2, 3].map((i) =>
-      batch(
-        stands(i),
-        2,
-        walls.filter((_, j) => j % 4 === i),
-        this.material,
-      ),
-    ),
+  private readonly paving = batch(slab(false), 0, 512, this.material)
+  private readonly rubble = batch(slab(true), 0, 512, this.material)
+  private readonly props = batch(bumper(), 1, 8, this.material)
+  private readonly locks = batch(gate(), 2, 4, this.material)
+  private readonly edges = batch(parapet(), 3, 512, this.material)
+  private readonly spires = batch(tower(), 4, 16, this.material)
+  private readonly wheels = batch(flywheel(), 4, 16, this.material)
+  private readonly gears = batch(orrery(), 4, 8, this.material)
+  private readonly clouds = new Mesh(
+    new PlaneGeometry(180, 180),
+    new MeshBasicMaterial({ map: mist(), fog: false, color: 0x918fa0 }),
+  )
+  private readonly rocks = batch(skerry(), 4, 128, this.material)
+  private readonly batches = [
+    this.paving,
+    this.rubble,
+    this.props,
+    this.locks,
+    this.edges,
+    this.spires,
+    this.wheels,
+    this.rocks,
+    this.gears,
   ]
-  private readonly fans = this.props.slice(1).map(({ list }, i) => batch(audience(i), 2, list, this.material))
-  private readonly batches = [this.paving, this.rubble, this.gaps, ...this.props, ...this.fans]
   private readonly outline = new InstancedMesh(
     bumper(true),
     new MeshBasicMaterial({ color: 0x09070d, side: BackSide }),
-    covers.length,
+    8,
   )
   private readonly chips = new InstancedMesh(
     new IcosahedronGeometry(1),
@@ -94,7 +120,10 @@ export class Arena {
   private readonly dyes = new Map<Block, Color>()
   private readonly gone = new Set<Block>()
   private readonly collapsing = new Map<Block, number>()
-  private damage = new Float32Array(floors.length + props.length)
+  private readonly cutaway = new Map<Block, number>()
+  private readonly splashes: { x: number; z: number; r: number; dye: Color }[] = []
+  private damage = new Float32Array(512)
+  private map?: Layout
   private started = false
 
   constructor() {
@@ -103,142 +132,198 @@ export class Arena {
     this.chips.frustumCulled = false
     this.chips.instanceMatrix.setUsage(DynamicDrawUsage)
     this.outline.frustumCulled = false
-    this.outline.instanceMatrix = this.props[0].mesh.instanceMatrix
-    this.root.add(...this.batches.map((b) => b.mesh), this.outline, this.chips)
+    this.outline.instanceMatrix = this.props.mesh.instanceMatrix
+    this.clouds.rotation.x = -Math.PI / 2
+    this.clouds.position.y = -31
+    const cloud = this.clouds.material.map!
+    cloud.wrapS = cloud.wrapT = RepeatWrapping
+    cloud.repeat.set(3.5, 3.5)
+    this.root.add(this.clouds, ...this.batches.map((b) => b.mesh), this.outline, this.chips)
     this.reset()
   }
 
   reset() {
     this.gone.clear()
     this.collapsing.clear()
+    this.cutaway.clear()
     this.dyes.clear()
+    this.splashes.length = 0
     this.damage.fill(0)
     this.pigment.reset()
-    this.shards.length = this.chips.count = 0
+    this.shards.length = this.chips.count = this.outline.count = 0
     this.time.value = 0
+    this.map = undefined
     this.started = false
-    this.pave()
-    this.scenery()
+    for (const batch of this.batches) batch.mesh.count = 0
   }
 
   paint(x: number, z: number, r: number, color: string | number) {
-    const pigment = new Color(color)
-    this.pigment.stamp(x, z, r, '#' + pigment.getHexString())
-    for (const b of props) {
-      if (contact({ x, z }, r, b)) this.dyes.set(b, pigment)
-    }
+    const dye = new Color(color)
+    this.pigment.stamp(x, z, r, '#' + dye.getHexString())
+    this.splashes.push({ x, z, r, dye })
   }
 
   update(dt: number, game: Game, camera: Camera) {
-    this.time.value += dt
-    let repave = false,
-      contacts = false
-    for (const b of floors) {
-      const hpLost = game.damage[b.id] ?? 0
-      if (hpLost === this.damage[b.id]) continue
-      repave = true
-      this.damage[b.id] = hpLost
-      if (!broken(game, b)) this.gone.delete(b)
-      else if (!this.gone.has(b)) this.breakBlock(b, game)
+    const map = layout(game)
+    if (this.map && map !== this.map) this.reset()
+    if (!this.map) {
+      this.map = map
+      this.skyline(game)
     }
-    for (const b of props) {
-      this.damage[b.id] = game.damage[b.id] ?? 0
+    for (const hit of this.splashes)
+      for (const b of map.structures) {
+        if (!this.gone.has(b) && active(game, b) && contact(hit, hit.r, b)) this.dyes.set(b, hit.dye)
+      }
+    this.splashes.length = 0
+    this.time.value += dt
+    this.clouds.material.map!.offset.set(this.time.value * 0.006, this.time.value * 0.002)
+    let repave = !this.started || this.collapsing.size > 0,
+      contacts = !this.started
+    for (const b of map.blocks) {
+      const lost = game.damage[b.id] ?? 0
+      if (lost === this.damage[b.id]) continue
+      this.damage[b.id] = lost
+      if (b.kind === 'floor') {
+        repave = true
+        this.pigment.height(b, subsidence(game, b))
+      }
       if (broken(game, b) === this.gone.has(b)) continue
-      contacts = true
+      if (b.kind !== 'floor') contacts = true
+      if (b.kind === 'wall') repave = true
       if (broken(game, b)) this.breakBlock(b, game)
       else {
         this.gone.delete(b)
         this.collapsing.delete(b)
       }
     }
-    if (repave) this.pave()
-    if (contacts) this.pigment.contacts(this.gone)
+    if (repave) this.pave(map)
+    if (contacts) this.pigment.contacts(map.structures, this.gone)
     this.pigment.flush(dt)
-    this.scenery(camera)
+    this.scenery(game, camera, dt)
     this.debris(Math.min(0.05, dt), game)
     this.started = true
   }
 
-  private pave() {
-    for (const batch of [this.paving, this.rubble]) {
-      const { mesh, wear } = batch
-      let n = 0
-      const cracked = batch === this.rubble
-      for (const b of floors) {
-        if (this.gone.has(b) !== cracked) continue
-        scratch.rotation.set(0, ((((b.id * 13) ^ (b.id >> 2)) % 4) * Math.PI) / 2, 0)
-        scratch.scale.setScalar(1)
-        scratch.position.set(b.x, cracked ? -b.h : 0, b.z)
-        scratch.updateMatrix()
-        mesh.setMatrixAt(n, scratch.matrix)
-        wear.setXYZW(n, -1, -1, -1, cracked ? 0 : this.damage[b.id] / b.hp)
-        n++
-      }
-      mesh.count = n
-      mesh.instanceMatrix.needsUpdate = wear.needsUpdate = true
-    }
+  private height(b: Block) {
+    if (b.gate === undefined) return 0
+    const lock = this.map!.blocks[b.gate]
+    const other = b.link === undefined ? undefined : this.map!.blocks[b.link]
+    if (!this.gone.has(lock) || (other && !this.gone.has(other))) return other ? -32 : -4.8
+    const start = Math.max(this.collapsing.get(lock) ?? -1, other ? (this.collapsing.get(other) ?? -1) : -1)
+    if (start < 0) return 0
+    const t = clamp((this.time.value - start) * 2.3, 0, 1)
+    return -(other ? 17 : 4.8) * (1 - t) ** 3 + 0.21 * Math.sin(t * Math.PI)
   }
 
-  private scenery(camera?: Camera) {
-    if (camera)
-      frustum.setFromProjectionMatrix(
-        projection.multiplyMatrices(camera.projectionMatrix, camera.matrixWorldInverse),
-      )
-    let gaps = 0
-    for (const [index, { mesh, wear, list }] of this.props.entries()) {
-      const crowd = this.fans[index - 1]
-      let n = 0,
-        visible = 0
-      for (const b of list) {
-        const dye = this.dyes.get(b)
-        const wall = b.kind === 'wall'
-        if (wall && this.gone.has(b)) {
-          scratch.rotation.set(0, b.yaw, 0)
-          scratch.position.set(b.x, 0, b.z)
-          scratch.scale.setScalar(1)
-          scratch.updateMatrix()
-          this.gaps.mesh.setMatrixAt(gaps, scratch.matrix)
-          this.gaps.wear.setXYZW(gaps++, dye?.r ?? -1, dye?.g ?? -1, dye?.b ?? -1, 0)
-        }
-        const start = this.collapsing.get(b)
-        const falling = start === undefined ? 0 : (this.time.value - start) * 1.44
-        if (falling >= 1) {
-          this.collapsing.delete(b)
-          continue
-        }
-        if (this.gone.has(b) && start === undefined) continue
-        const c = camera?.position
-        // Cut down only the foreground ring when looking in from outside.
-        const dot = c && c.y > 7 ? (b.x * c.x + b.z * c.z) / 16.5 : 0
-        const cut = wall ? clamp((dot - 10.8) / 6, 0, 1) : 0
-        const sink = falling * falling
-        scratch.position.set(b.x, -sink * 13 - cut * 2.55, b.z)
-        scratch.rotation.set(sink * 0.72, b.yaw, Math.sin(b.yaw * 6) * sink * 0.13, 'YXZ')
-        scratch.scale.set(1, 1 - cut * 0.22, 1)
-        scratch.updateMatrix()
-        mesh.setMatrixAt(n, scratch.matrix)
-        wear.setXYZW(n, dye?.r ?? -1, dye?.g ?? -1, dye?.b ?? -1, this.damage[b.id] / b.hp)
-        // Limit animated spectators to the tiers in view. The tall stone
-        // backdrop remains in the shadow pass even from across the court.
-        if (crowd) {
-          sectionBounds.center.set(0, 5.22, 3.12).applyMatrix4(scratch.matrix)
-          if (!camera || frustum.intersectsSphere(sectionBounds)) {
-            crowd.mesh.setMatrixAt(visible, scratch.matrix)
-            crowd.wear.setXYZW(visible++, dye?.r ?? -1, dye?.g ?? -1, dye?.b ?? -1, 0)
-          }
-        }
-        n++
-      }
-      mesh.count = n
-      mesh.instanceMatrix.needsUpdate = wear.needsUpdate = true
-      if (crowd) {
-        crowd.mesh.count = visible
-        if (visible) crowd.mesh.instanceMatrix.needsUpdate = crowd.wear.needsUpdate = true
+  private pave(map: Layout) {
+    this.paving.mesh.count = this.rubble.mesh.count = this.edges.mesh.count = 0
+    for (const b of map.floors) {
+      const y = this.height(b)
+      if (y < -24) continue
+      const cracked = this.gone.has(b)
+      scratch.position.set(b.x, y, b.z)
+      scratch.rotation.set(0, ((((b.id * 13) ^ (b.id >> 2)) % 4) * Math.PI) / 2, 0)
+      scratch.scale.setScalar(1)
+      const dye = b.gate === undefined ? undefined : this.dyes.get(map.blocks[b.link ?? b.gate])
+      const batch = cracked ? this.rubble : this.paving
+      batch.put(dye, cracked ? 0.42 : this.damage[b.id] / b.hp)
+      for (const [nx, nz] of CARDINAL) {
+        const other = map.tiles.get(key(b.x + 2 * nx, b.z + 2 * nz))
+        if (other && this.height(other) >= y - 0.1) continue
+        scratch.position.set(b.x + nx, y, b.z + nz)
+        scratch.rotation.set(0, Math.atan2(nx, nz), 0)
+        this.edges.put(dye)
       }
     }
-    this.outline.count = this.props[0].mesh.count
-    this.gaps.mesh.count = gaps
-    if (gaps) this.gaps.mesh.instanceMatrix.needsUpdate = this.gaps.wear.needsUpdate = true
+    for (const batch of [this.paving, this.rubble, this.edges]) batch.flush()
+  }
+
+  private scenery(game: Game, camera: Camera, dt: number) {
+    this.props.mesh.count = this.locks.mesh.count = 0
+    for (const b of this.map!.structures) {
+      const wall = b.kind === 'wall'
+      const start = this.collapsing.get(b)
+      const t = start === undefined ? 0 : (this.time.value - start) * 2.1
+      if (t >= 1) {
+        this.collapsing.delete(b)
+        continue
+      }
+      if (this.gone.has(b) && start === undefined) continue
+      // Cut only props occluding live actors, leaving their footing visible.
+      const base = this.height(b)
+      const r = Math.hypot(b.w, b.d) / 2
+      prop.set(b.x, base + b.h / 2, b.z).applyMatrix4(camera.matrixWorldInverse)
+      let occludes = false
+      for (const a of game.actors) {
+        if (a.hp <= 0 || Math.abs(b.x - a.x) > r + 2 || Math.abs(b.z - a.z) > r + 4) continue
+        actorTop.set(a.x, a.y + a.scale, a.z).applyMatrix4(camera.matrixWorldInverse)
+        if (
+          prop.z < actorTop.z ||
+          Math.abs(actorTop.x - prop.x) > Math.abs(Math.cos(b.yaw)) * b.w * 0.5 + b.d * 0.5 + 0.65
+        )
+          continue
+        if (Math.abs(actorTop.y - prop.y) < b.h * 0.65 + 0.64) {
+          occludes = true
+          break
+        }
+      }
+      const cut = this.cutaway.get(b) ?? 0
+      const fade = cut + ((occludes ? 0.87 : 0) - cut) * (1 - Math.exp(-dt * 21))
+      this.cutaway.set(b, fade)
+      scratch.position.set(b.x, base - t * t * 8, b.z)
+      scratch.rotation.set(t * 0.56, b.yaw, t * 0.08, 'YXZ')
+      scratch.scale.set(
+        b.w / (wall ? 6 : 3.5),
+        ((1 - fade) * b.h) / (wall ? 3.5 : 2.45),
+        b.d / (wall ? 1 : 1.5),
+      )
+      const batch = wall ? this.locks : this.props
+      batch.put(this.dyes.get(b), this.damage[b.id] / b.hp)
+    }
+    this.props.flush()
+    this.locks.flush()
+    this.outline.count = this.props.mesh.count
+  }
+
+  private skyline(game: Game) {
+    const random = noise(game.layout * 0.618)
+    for (let i = 0; i < 14; i++) {
+      const a = (i + 0.12 + random() * 0.24) * Math.PI * 0.2,
+        far = i >= 4
+      const x = far ? Math.sin(a) * (35 + random() * 9) : (i % 2 ? 1 : -1) * (21 + random() * 3)
+      const z = far ? Math.cos(a) * (35 + random() * 9) : (i < 2 ? -1 : 1) * (22 + random() * 3)
+      const h = (z > 0 ? -7 : far ? 1 : -1) + random() * 7
+      const s = far ? 1.1 + random() * 1.2 : 1.12
+      const yaw = Math.atan2(x, z)
+      scratch.position.set(x, h, z)
+      scratch.scale.setScalar(s)
+      scratch.rotation.set(0, yaw, 0)
+      this.spires.put()
+      scratch.position.set(x - Math.sin(yaw) * 2.4 * s, h - 0.5 * s, z - Math.cos(yaw) * 2.4 * s)
+      this.wheels.put()
+    }
+    for (let i = 0; i < 8; i++) {
+      const a = i * Math.PI * 0.25 + 0.18
+      const r = i % 2 ? 24 : 28
+      const size = i % 2 ? 1.46 : 0.94
+      scratch.position.set(r * Math.sin(a), -8 - random() * 7, r * Math.cos(a))
+      scratch.rotation.set(0.15 * random(), 0, 0.17 * random())
+      scratch.scale.setScalar(size)
+      this.gears.put()
+    }
+    this.gears.flush()
+    for (let i = 0; i < 96; i++) {
+      const a = i * 2.4,
+        radius = 14 + random() * 28,
+        s = 0.15 + random() ** 2 * 2
+      scratch.position.set(Math.sin(a) * radius, -7 - random() * 13, Math.cos(a) * radius)
+      scratch.rotation.set(0.35 * random(), random() * 6, 0.45 * random())
+      scratch.scale.set(s, s * (2 + random() * 3), s)
+      this.rocks.put()
+    }
+    this.spires.flush()
+    this.wheels.flush()
+    this.rocks.flush()
   }
 
   private breakBlock(b: Block, game: Game) {
@@ -247,8 +332,21 @@ export class Arena {
     if (b.kind === 'wall') this.collapsing.set(b, this.time.value)
     const hit = game.events.find((e) => e.kind === 'break' && e.block === b.id)
     const color = new Color(hit?.color ?? this.dyes.get(b) ?? 0x686868)
+    if (b.kind === 'wall') {
+      this.dyes.set(b, color)
+      const walls = this.map!.walls
+      const side = walls.indexOf(b)
+      this.gears.illuminate(side * 2, color)
+      for (const corner of [side, (side + 3) % 4]) {
+        // Power the spindle between these districts once both are open.
+        if (this.gone.has(walls[corner]) && this.gone.has(walls[(corner + 1) % 4])) {
+          this.gears.illuminate(2 * corner + 1, color)
+          this.spires.illuminate([3, 1, 0, 2][corner], color)
+        }
+      }
+    }
     const count = b.kind === 'wall' ? 46 : b.kind === 'cover' ? 28 : 11
-    const scale = b.kind === 'wall' ? 0.49 : b.kind === 'cover' ? 0.34 : 0.19
+    const scale = b.kind === 'wall' ? 0.39 : b.kind === 'cover' ? 0.32 : 0.19
     const c = Math.cos(b.yaw),
       s = Math.sin(b.yaw)
     for (let i = 0; i < count; i++) {
@@ -286,7 +384,7 @@ export class Arena {
       s.z += s.vz * dt
       const size = s.size * Math.min(1, (3 - s.age) * 1.6)
       const floor = ground(game, s) + size * 0.51
-      if (s.y < floor && s.vy < 0 && s.x * s.x + s.z * s.z < 16.3 ** 2) {
+      if (s.y < floor && s.vy < 0 && tileAt(game, s)) {
         s.y = floor
         s.vy *= -0.34
         s.vx *= 0.68
@@ -294,14 +392,10 @@ export class Arena {
         s.spin *= 0.75
       }
       if (Math.abs(s.vx) + Math.abs(s.vz) > 0.09) {
-        for (const b of covers) {
-          if (s.y > b.h || this.gone.has(b)) continue
+        for (const b of this.map!.structures) {
+          if (s.y > b.h || this.gone.has(b) || !active(game, b)) continue
           const n = contact(s, size * 0.69, b)
           if (n) this.rebound(s, n.x, n.z, n.depth)
-        }
-        const d = Math.hypot(s.x, s.z)
-        if (d > 16 - size && d < 17 && s.y < 3.6 && !this.gone.has(wallAt(s))) {
-          this.rebound(s, -s.x / d, -s.z / d, d - 16 + size)
         }
       }
       const angle = (s.angle += s.spin * dt)
@@ -346,6 +440,10 @@ export class Arena {
     this.cracks.dispose()
     this.pigment.field.map.dispose()
     this.pigment.occlusion.map.dispose()
+    this.pigment.depth.dispose()
+    this.clouds.geometry.dispose()
+    this.clouds.material.map!.dispose()
+    this.clouds.material.dispose()
     this.root.clear()
   }
 }

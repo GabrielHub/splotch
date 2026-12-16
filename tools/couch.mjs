@@ -1,0 +1,141 @@
+import assert from 'node:assert/strict'
+
+// Drive the browser Gamepad API, leaving the menu, input sampling, shared
+// camera, HUD and actual match simulation on their live paths.
+export async function couch(p, url, choose, snap) {
+  await p.addInitScript(() => {
+    const pads = Array.from({ length: 4 }, (_, index) => ({
+      index,
+      mapping: 'standard',
+      connected: true,
+      axes: [0, 0, 0, 0],
+      buttons: Array.from({ length: 17 }, () => ({ pressed: false, value: 0 })),
+    }))
+    Object.defineProperty(navigator, 'getGamepads', { value: () => pads })
+  })
+  await p.goto(url)
+  await p.locator('.home nav').waitFor()
+  const frame = () =>
+    p.evaluate(() => new Promise((done) => requestAnimationFrame(() => requestAnimationFrame(() => done()))))
+  const hold = async (buttons) => {
+    await p.evaluate(
+      (buttons) =>
+        navigator.getGamepads().forEach((pad, i) => {
+          pad.buttons.forEach((b, k) => {
+            b.pressed = buttons[i] === k
+            b.value = Number(b.pressed)
+          })
+        }),
+      buttons,
+    )
+    await frame()
+  }
+  const tap = async (...buttons) => {
+    await hold(buttons)
+    await hold([])
+  }
+  const axes = async (rows) => {
+    await p.evaluate(
+      (rows) =>
+        navigator.getGamepads().forEach((pad, i) => {
+          pad.axes = rows[i] ?? [0, 0, 0, 0]
+        }),
+      rows,
+    )
+    await frame()
+  }
+  await tap(0)
+  await tap(13)
+  await tap(13)
+  await tap(0)
+  await p.locator('.couch nav').waitFor()
+  await tap(null, 0, 0, 0)
+  const seats = p.locator('.seats button')
+  assert.equal(await seats.count(), 4)
+  assert.match(await seats.nth(3).textContent(), /Pad 4/)
+  await tap(null, 5, 2)
+  assert.match(await seats.nth(1).textContent(), /warrior/)
+  await tap(15)
+  await tap(9)
+  await p.locator('#party .seat').last().waitFor()
+  assert.equal(await p.locator('#party .seat').count(), 4)
+  assert.match(await p.locator('#phase').textContent(), /First to/)
+  await tap(1, 2, 3, 0)
+  await tap(1, 1, 3, 0)
+  await tap(3, 3, 3, 0)
+  await tap(1, 0)
+  const loads = () => p.locator('.seat .slots').allTextContents()
+  assert.deepEqual(await loads(), ['BBYB', 'XBYA', 'YYY', 'AAA'])
+  await hold([7, 6, 7, 6])
+  await p.waitForFunction(() =>
+    [0, 1, 2, 3].every((i) => document.querySelector('#force' + i)?.style.transform === 'scaleX(1)'),
+  )
+  await snap(p, 'four-pads')
+  await hold([7, 6])
+  assert.deepEqual(await loads(), ['BBYB', 'XBYA', '', ''])
+  await hold([])
+  assert.deepEqual(await loads(), ['', '', '', ''])
+  await p.waitForTimeout(550)
+  await snap(p, 'crossfire')
+  await axes([
+    [0, 1, 0, 0],
+    [1, 0, 0, 0],
+    [0, -1, 0, 0],
+    [-1, 0, 0, 0],
+  ])
+  await p.waitForTimeout(1700)
+  await axes([])
+  const visible = await p.locator('.tag.local').evaluateAll((nodes) =>
+    nodes.every((node) => {
+      const r = node.getBoundingClientRect()
+      return (
+        !node.classList.contains('off') &&
+        r.left > 0 &&
+        r.right < innerWidth &&
+        r.top > 0 &&
+        r.bottom < innerHeight * 0.865
+      )
+    }),
+  )
+  assert.ok(visible)
+  await p.evaluate(() => (navigator.getGamepads()[1].connected = false))
+  await p.locator('.pause nav').waitFor()
+  await choose(p, 'resume')
+  assert.equal(await p.locator('.pause nav').count(), 1)
+  await p.evaluate(() => (navigator.getGamepads()[1].connected = true))
+  await frame()
+  await choose(p, 'resume')
+  await tap(9, 0, null, 9)
+  assert.equal(await p.locator('.pause nav').count(), 1)
+  await choose(p, 'lineup')
+  await choose(p, 'mode')
+  await choose(p, 'localStart')
+  await p.locator('#phase').filter({ hasText: 'Wave 01' }).waitFor()
+  assert.equal(await p.locator('.seat').count(), 4)
+  await tap(0, 1, 2, 3)
+  assert.deepEqual(await loads(), ['A', 'B', 'X', 'Y'])
+  await hold([6, 6, 6, 6])
+  await hold([])
+  await snap(p, 'couch-horde')
+  await p.keyboard.press('Escape')
+  await choose(p, 'quit')
+  await choose(p, 'play')
+  await choose(p, 'couch')
+  await choose(p, 'addGuest')
+  await choose(p, 'localStart')
+  await p.locator('.seat').last().waitFor()
+  await tap(null, null, 9)
+  assert.equal(await p.locator('.pause nav').count(), 0)
+  for (const k of ['1', 'i', '2', 'u', 'u']) await p.keyboard.press(k)
+  await frame()
+  assert.deepEqual(await loads(), ['12', 'IUU'])
+  await p.keyboard.down('k')
+  await p.mouse.down()
+  await frame()
+  await p.keyboard.up('k')
+  await frame()
+  assert.deepEqual(await loads(), ['12', ''])
+  await p.mouse.up()
+  await frame()
+  assert.deepEqual(await loads(), ['', ''])
+}

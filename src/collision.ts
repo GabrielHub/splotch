@@ -1,21 +1,107 @@
-import { ARENA_RADIUS, MAP, broken, type Actor, type Block, type Game, type Point } from './model.ts'
-
-export const covers = MAP.filter((b) => b.kind === 'cover')
-export const walls = MAP.filter((b) => b.kind === 'wall')
-export const floors = MAP.filter((b) => b.kind === 'floor')
+import { broken, type Actor, type Block, type Game, type Point } from './model.ts'
+import { CARDINAL, active, clampTarget, key, layout, tileAt } from './terrain.ts'
 export const radius = (actor: Actor) => 0.53 * actor.scale
 export const distance = (a: Point, b: Point) => Math.hypot(a.x - b.x, a.z - b.z)
 export const clamp = (n: number, min: number, max: number) => Math.max(min, Math.min(max, n))
 
-const floorLookup = new Map(floors.map((tile) => [100 * tile.x + tile.z, tile]))
-export function ground(game: Game, p: Point) {
-  const tile = floorLookup.get(200 * Math.round(p.x / 2) + 2 * Math.round(p.z / 2))
-  return tile && broken(game, tile) ? -tile.h : 0
+export const CRATER = 1.2
+export function subsidence(game: Game, b: Block) {
+  return ((game.damage[b.id] ?? 0) / b.hp) ** 2
 }
 
-export function wallAt(p: Point) {
-  const index = Math.round((Math.atan2(p.x, p.z) * walls.length) / (2 * Math.PI))
-  return walls[(index + walls.length) % walls.length]
+// The shader samples the same bilinear height field as movement and shots.
+export function ground(game: Game, p: Point) {
+  const x = Math.floor(p.x / 2) * 2,
+    z = Math.floor(p.z / 2) * 2
+  const u = (p.x - x) / 2,
+    v = (p.z - z) / 2
+  const tiles = layout(game).tiles
+  function depth(x: number, z: number) {
+    const tile = tiles.get(key(x, z))
+    return tile ? subsidence(game, tile) : 0
+  }
+  return (
+    -CRATER *
+    ((1 - v) * ((1 - u) * depth(x, z) + u * depth(x + 2, z)) +
+      v * ((1 - u) * depth(x, z + 2) + u * depth(x + 2, z + 2)))
+  )
+}
+
+// A continuous lip slides fighters along each exposed edge, including inside
+// corners at bridge mouths. A raised lift removes its old lip immediately.
+export function confine(game: Game, a: Actor) {
+  if (!tileAt(game, a)) Object.assign(a, clampTarget(game, a))
+  const r = radius(a)
+  const x = Math.round(a.x / 2) * 2,
+    z = Math.round(a.z / 2) * 2
+  for (let i = -2; i <= 2; i += 2)
+    for (let j = -2; j <= 2; j += 2) {
+      if (!i && !j) continue
+      const u = a.x - clamp(a.x, x + i - 1, x + i + 1),
+        v = a.z - clamp(a.z, z + j - 1, z + j + 1)
+      if (u * u + v * v >= r * r) continue
+      const b = layout(game).tiles.get(key(x + i, z + j))
+      if (b && active(game, b)) continue
+      const d = Math.hypot(u, v)
+      const nx = d ? u / d : -i / 2,
+        nz = d ? v / d : -j / 2
+      a.x += nx * (r - d)
+      a.z += nz * (r - d)
+      const impulse = Math.min(0, nx * a.vx + nz * a.vz)
+      a.vx -= nx * impulse
+      a.vz -= nz * impulse
+    }
+}
+
+// Pursuers can see through air between the arms. Route them inside the
+// footprint when the straight path would run into the lip. One reverse flood
+// serves the whole horde until its target crosses a tile or a lift moves.
+const paths = new WeakMap<Game, Map<number, Map<Block, Block>>>()
+export function route(game: Game, a: Actor, target: Actor): Point {
+  if (Math.max(Math.abs(a.x), Math.abs(a.z), Math.abs(target.x), Math.abs(target.z)) < 8) return target
+  const start = tileAt(game, a),
+    goal = tileAt(game, target)
+  if (!start || !goal || start === goal) return target
+  const steps = Math.ceil(distance(a, target))
+  const r = radius(a) * 0.9,
+    dx = (target.x - a.x) / steps,
+    dz = (target.z - a.z) / steps
+  let straight = true
+  for (let i = 1; i < steps; i++) {
+    const x = a.x + i * dx,
+      z = a.z + i * dz
+    if (
+      !tileAt(game, { x: x - r, z: z - r }) ||
+      !tileAt(game, { x: x + r, z: z + r }) ||
+      !tileAt(game, { x: x + r, z: z - r }) ||
+      !tileAt(game, { x: x - r, z: z + r })
+    ) {
+      straight = false
+      break
+    }
+  }
+  if (straight) return target
+  const { tiles, walls } = layout(game)
+  const id = goal.id * 16 + walls.reduce((bits, b) => bits * 2 + Number(broken(game, b)), 0)
+  let cache = paths.get(game)
+  if (!cache) paths.set(game, (cache = new Map()))
+  let next = cache.get(id)
+  if (!next) {
+    if (cache.size >= 12) cache.clear()
+    next = new Map([[goal, goal]])
+    cache.set(id, next)
+    const queue = [goal]
+    for (const current of queue) {
+      for (const [x, z] of CARDINAL) {
+        const b = tiles.get(key(current.x + 2 * x, current.z + 2 * z))
+        if (b && active(game, b) && !next.has(b)) {
+          next.set(b, current)
+          queue.push(b)
+        }
+      }
+    }
+  }
+  return next.get(start) ?? target
 }
 
 // Circle versus an oriented box. The separating normal also determines the
@@ -43,8 +129,8 @@ export function contact(p: Point, r: number, b: Block) {
 
 // Segment-box intersection for aim assist and bot sight lines.
 export function obstacle(game: Game, from: Point, to: Point) {
-  for (const b of covers) {
-    if (broken(game, b)) continue
+  for (const b of layout(game).structures) {
+    if (!active(game, b) || broken(game, b)) continue
     const c = Math.cos(b.yaw),
       s = Math.sin(b.yaw)
     const x = (from.x - b.x) * c - (from.z - b.z) * s
@@ -70,9 +156,7 @@ export function obstacle(game: Game, from: Point, to: Point) {
 }
 
 export function projectileBlock(game: Game, p: Point, y: number, r: number) {
-  if (Math.hypot(p.x, p.z) + r >= ARENA_RADIUS) {
-    const wall = wallAt(p)
-    if (y - r < wall.h && !broken(game, wall)) return wall
-  }
-  return covers.find((b) => y - r < b.h && !broken(game, b) && contact(p, r, b))
+  return layout(game).structures.find(
+    (b) => y - r < b.h && active(game, b) && !broken(game, b) && contact(p, r, b),
+  )
 }

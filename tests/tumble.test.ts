@@ -2,12 +2,13 @@ import { strict as assert } from 'node:assert'
 import { readFile } from 'node:fs/promises'
 import test from 'node:test'
 import { SkinnedMesh, Vector3 } from 'three'
-import { Hero, loadHero } from '../src/hero.ts'
+import { ACCESSORIES, AVATARS, GEAR, Hero, loadHero } from '../src/hero.ts'
 
-test('a rotated, scaled fighter tumbles along the world impulse then revives in the rig', async () => {
-  const glb = await readFile(new URL('../public/fighter.glb', import.meta.url))
-  await loadHero(glb.buffer.slice(glb.byteOffset, glb.byteOffset + glb.byteLength))
-  const hero = new Hero({ role: 'warrior', skin: 0 })
+const glb = await readFile(new URL('../public/fighter.glb', import.meta.url))
+await loadHero(glb.buffer.slice(glb.byteOffset, glb.byteOffset + glb.byteLength))
+
+test('an equipped fighter splits along the world impulse, lands inside a crater and reassembles', () => {
+  const hero = new Hero({ role: 'warrior', skin: 0, avatar: 1, gear: 1, accessory: 3 })
   hero.root.rotation.y = Math.PI * 0.5
   hero.root.scale.setScalar(1.8)
   hero.root.position.set(-5, 0.74, 3)
@@ -16,30 +17,106 @@ test('a rotated, scaled fighter tumbles along the world impulse then revives in 
   const chest = body.skeleton.getBoneByName('chest')!
   const head = body.skeleton.getBoneByName('head')!
   const wrist = body.skeleton.getBoneByName('handR')!
+  const shoulder = body.skeleton.getBoneByName('armR')!
+  const boot = body.skeleton.getBoneByName('footL')!
   hero.attack(true)
   hero.animate(0.08, { speed: 4 })
   const start = chest.getWorldPosition(new Vector3())
   const before = wrist.getWorldPosition(new Vector3())
   const neckLength = head.getWorldPosition(new Vector3()).distanceTo(start)
-  hero.fall(4, 0)
+  const armLength = shoulder.getWorldPosition(new Vector3()).distanceTo(before)
+  const ground = (x: number, z: number) => (x > -4 && z > 0 ? -0.9 : 0)
+  hero.fall(4, 0, 4.8, ground)
   hero.animate(0)
   assert.ok(
     wrist.getWorldPosition(new Vector3()).distanceTo(before) < 1e-5,
     'handoff must preserve the current attack pose',
   )
-  for (let i = 0; i < 120; i++) {
+  for (let i = 0; i < 150; i++) {
     hero.animate(1 / 60)
     const hip = chest.getWorldPosition(new Vector3())
     const neck = head.getWorldPosition(new Vector3())
-    assert.ok(hip.y >= 0 && neck.y >= 0)
-    assert.ok(Math.abs(hip.distanceTo(neck) - neckLength) < 1e-5)
+    assert.ok(hip.y >= ground(hip.x, hip.z) && neck.y >= ground(neck.x, neck.z))
+    const length = shoulder.getWorldPosition(new Vector3()).distanceTo(wrist.getWorldPosition(new Vector3()))
+    assert.ok(Math.abs(length - armLength) < 1e-5, 'each arm must still articulate at its own joint')
   }
   const landed = chest.getWorldPosition(new Vector3())
-  assert.ok(landed.x > start.x + 1 && landed.y < 1)
+  assert.ok(landed.x > start.x + 1 && landed.y < 0)
+  assert.ok(head.getWorldPosition(new Vector3()).distanceTo(landed) > neckLength + 1)
+  assert.ok(boot.getWorldPosition(new Vector3()).distanceTo(landed) > 1.5)
+  assert.ok(wrist.getWorldPosition(new Vector3()).distanceTo(landed) > 1.5)
   hero.root.position.set(0, 0, 0)
   hero.reset()
   assert.ok(chest.getWorldPosition(new Vector3()).length() > 1)
   assert.ok(Math.abs(chest.position.x) + Math.abs(chest.position.z) < 1e-6)
   assert.ok(head.getWorldPosition(new Vector3()).y > 2)
+  assert.ok(
+    Math.abs(
+      head.getWorldPosition(new Vector3()).distanceTo(chest.getWorldPosition(new Vector3())) - neckLength,
+    ) < 1e-5,
+  )
+  assert.ok(boot.getWorldPosition(new Vector3()).length() < 1, 'the detached leg rejoins at spawn')
+  hero.dispose()
+})
+
+test('all three equipment selectors change actual triangles while sharing the uploaded vertex data', () => {
+  const looks = [
+    ...AVATARS.map((_, avatar) => ({ avatar })),
+    ...GEAR.slice(1).map((_, i) => ({ gear: i + 1 })),
+    ...ACCESSORIES.slice(1).map((_, i) => ({ accessory: i + 1 })),
+  ].map((options) => new Hero({ role: 'mage', skin: 0, ...options }))
+  const bodies = looks.map((hero) => hero.root.children[0] as SkinnedMesh)
+  const base = bodies[0].geometry
+  const sets = new Set()
+  for (const body of bodies) {
+    assert.equal(body.geometry.attributes.position, base.attributes.position)
+    const index = body.geometry.index!
+    assert.ok(index.count > 0)
+    sets.add(index.array.join(','))
+  }
+  assert.equal(sets.size, looks.length)
+  for (const hero of looks) hero.dispose()
+})
+
+test('opposite movement flips the stride without changing aim, and the planted sole stays level', () => {
+  const heroes = [1, -1].map(() => new Hero({ role: 'mage', skin: 0 }))
+  for (const hero of heroes) hero.root.rotation.y = Math.PI / 2
+  const feet = heroes.map((hero) => (hero.root.children[0] as SkinnedMesh).skeleton.getBoneByName('footL')!)
+  let longStride = false
+  for (let frame = 0; frame < 90; frame++) {
+    heroes[0].animate(1 / 60, { vx: 6, vz: 0 })
+    heroes[1].animate(1 / 60, { vx: -6, vz: 0 })
+    const [forward, back] = feet.map((f) => f.getWorldPosition(new Vector3()))
+    if (Math.abs(forward.x) > 0.22) {
+      longStride = true
+      assert.ok(Math.abs(forward.x + back.x) < 1e-5)
+    }
+    const soles = heroes.map((hero) => {
+      const skeleton = (hero.root.children[0] as SkinnedMesh).skeleton
+      return ['footL', 'footR'].map(
+        (name) => skeleton.getBoneByName(name)!.localToWorld(new Vector3(0, -121 / 375, 0)).y,
+      )
+    })
+    for (const pair of soles) assert.ok(Math.abs(Math.min(...pair)) < 0.001)
+  }
+  assert.ok(longStride)
+  for (const hero of heroes) hero.dispose()
+})
+
+test('both soles conform to the crater gradient, including rotated and scaled enemies', () => {
+  const hero = new Hero({ role: 'mage', kind: 'brute', skin: 0 })
+  const ground = (x: number, z: number) => 0.26 * x - 0.11 * z
+  hero.root.position.set(1, ground(1, 4), 4)
+  hero.root.rotation.y = 0.62
+  hero.root.scale.setScalar(1.7)
+  for (let i = 0; i < 36; i++) hero.animate(1 / 60, { ground })
+  const skeleton = (hero.root.children[0] as SkinnedMesh).skeleton
+  for (const name of ['footL', 'footR']) {
+    const foot = skeleton.getBoneByName(name)!
+    for (const z of [-0.12, 0.23]) {
+      const p = foot.localToWorld(new Vector3(0, -121 / 375, z))
+      assert.ok(Math.abs(p.y - ground(p.x, p.z)) < 0.002)
+    }
+  }
   hero.dispose()
 })

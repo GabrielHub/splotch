@@ -1,0 +1,56 @@
+import type { Device } from './controls'
+import { player, roles, costs, faceCosts, data } from './profile'
+import type { Player } from './model'
+
+export const tags = ['#ffe000', '#29dbff', '#ff669f', '#91f760']
+export const deviceName = (d: Device) =>
+  d === 'keys' ? 'WASD + mouse' : d === 'arrows' ? 'Arrow keys' : 'Pad ' + (Number(d.slice(3)) + 1)
+type Seat = { device: Device; fighter: Player }
+export type Field = 'role' | 'avatar' | 'gear' | 'accessory' | 'skin' | 'face'
+export function cycle(f: Pick<Player, Field>, field: Field, direction = 1) {
+  if (field === 'role') f.role = roles[(roles.indexOf(f.role) + direction + roles.length) % roles.length]
+  else {
+    const size = {
+      avatar: 3,
+      gear: 3,
+      accessory: 4,
+      skin: costs.filter((c) => c <= data.xp).length,
+      face: faceCosts.filter((c) => c <= data.xp).length,
+    }[field]
+    f[field] = ((f[field] ?? 0) + size + direction) % size
+  }
+}
+export class Couch {
+  seats: Seat[] = []
+  mode: 'horde' | 'pvp' = 'horde'
+  selected = 0
+  get active() {
+    return this.seats[this.selected]
+  }
+  find(device: Device) {
+    return this.seats.findIndex((s) => s.device === device)
+  }
+  join(device: Device) {
+    if (this.find(device) !== -1 || this.seats.length === 4) return false
+    const n = this.seats.length
+    const fighter = player()
+    if (n) {
+      fighter.role = roles[(roles.indexOf(data.role) + n) % roles.length]
+      fighter.avatar = (data.avatar + n) % 3
+      fighter.skin = (data.skin + n) % costs.filter((v) => v <= data.xp).length
+      fighter.gear = (data.gear + n) % 3
+      fighter.accessory = n
+    }
+    this.seats.push({ device, fighter })
+    this.selected = n
+    return true
+  }
+  remove(index: number) {
+    if (index < 0 || this.seats.length <= 1) return
+    this.seats.splice(index, 1)
+    this.selected = 0
+  }
+  roster() {
+    return this.seats.map(({ fighter }, i) => ({ ...fighter, id: 'p' + (i + 1), name: 'P' + (i + 1) }))
+  }
+}

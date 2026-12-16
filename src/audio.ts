@@ -9,6 +9,7 @@ export class Sound {
   private beat = 0
   private next = 0
   private lastHit = 0
+  private lastBreak = 0
   enable() {
     if (!window.AudioContext) return
     if (!this.ctx) {
@@ -74,12 +75,36 @@ export class Sound {
     if (e.kind === 'hit' && e.target === id) {
       this.play(150, 32, 0.26, 0.25, 'triangle')
       this.play(4900, 150, 0.22, 0.3, 'noise')
+    } else if (e.kind === 'impact' && e.hazard) {
+      const t = performance.now()
+      if (t - this.lastHit < 45) return
+      this.lastHit = t
+      const thunder = e.hazard === 'bolt',
+        sky = e.hazard === 'nova' || e.hazard === 'meteor'
+      this.play(sky ? 147 : 102, 27, 0.66, 0.45)
+      this.play(3800, 78, 0.67, 0.37, 'noise')
+      this.play(760, 63, 0.89, 0.38, 'noise', 0.095)
+      if (thunder) {
+        for (let i = 0; i < 5; i++) this.play(5000, 210, 0.095, 0.14, 'noise', i * 0.062)
+        this.play(960, 76, 0.22, 0.09, 'sawtooth')
+      } else if (sky) {
+        this.play(59, 26, 1.14, 0.33, 'triangle', 0.096)
+        this.play(1640, 125, 0.44, 0.16, 'noise', 0.17)
+      }
     } else if (e.kind === 'death' || e.kind === 'break') {
+      if (e.kind === 'break') {
+        if (performance.now() - this.lastBreak < 54) return
+        this.lastBreak = performance.now()
+      }
       this.play(2250, 116, 0.37, 0.36, 'noise')
       this.play(104, 24, 0.44, 0.29)
       if (mine && e.kind === 'death') this.play(360, 690, 0.25, 0.07, 'triangle', 0.05)
     } else if (e.kind === 'cast') {
       const power = mine ? 0.17 : 0.046
+      if (e.spell !== 'ink' && e.spell.length >= 3) {
+        this.play(137, 1200, 0.39, power * 0.68, 'triangle')
+        this.play(5400, 140, 0.54, power * 1.55, 'noise', 0.19)
+      }
       this.play(e.heavy ? 165 : 255, 68, 0.25, power, 'triangle')
       this.play(270, 4200, 0.22, power, 'noise')
     } else if (e.kind === 'impact' && performance.now() - this.lastHit > 56) {

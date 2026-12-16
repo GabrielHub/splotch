@@ -1,4 +1,5 @@
 import * as T from 'three'
+import { ground } from './collision'
 import { Hero } from './hero'
 import { Arena } from './arena'
 import { recipe, RECIPES, type Actor, type Game, type GameEvent, type Player } from './model'
@@ -36,7 +37,7 @@ export class World {
     alpha: true,
     powerPreference: 'high-performance',
   })
-  private camera = new T.PerspectiveCamera(42, 1, 0.1, 108)
+  private camera = new T.PerspectiveCamera(42, 1, 0.1, 235)
   private scene = new T.Scene()
   private effects = new Effects()
   private arena?: Arena
@@ -47,6 +48,11 @@ export class World {
   private blob = shadow.clone()
   private plane = new T.Mesh(new T.PlaneGeometry(42, 42), new T.ShadowMaterial({ opacity: 0.23 }))
   private focus = new T.Vector3()
+  private distance = 22
+  private packet = -1
+  private drift = 0
+  private sky = new T.HemisphereLight(0xffffff, 0xe8dbe6, 1.4)
+  private intensity = 1
   private intro = 0
   private inkId = -1
   spin = 0
@@ -68,15 +74,7 @@ export class World {
     this.plane.rotation.x = -Math.PI / 2
     this.blob.position.y = 0.013
     this.blob.scale.set(2.8, 1, 1.42)
-    this.scene.add(
-      this.plane,
-      this.blob,
-      this.sun,
-      this.sun.target,
-      rim,
-      new T.HemisphereLight(0xffffff, 0xe8dbe6, 1.4),
-      this.effects.root,
-    )
+    this.scene.add(this.plane, this.blob, this.sun, this.sun.target, rim, this.sky, this.effects.root)
     window.addEventListener('resize', () => this.resize())
     this.resize()
   }
@@ -107,9 +105,13 @@ export class World {
     cam.updateProjectionMatrix()
   }
   private lighting(play: boolean) {
-    const size = play ? 23 : 3.4
+    const size = play ? 34 : 3.4
+    this.sun.position.set(-10, 20, 8).multiplyScalar(play ? 1.9 : 1)
+    this.intensity = play ? 0.72 : 1
+    this.sun.intensity = this.intensity * 2.1
+    this.sky.intensity = this.intensity * 1.4
     const c = this.sun.shadow.camera
-    Object.assign(c, { left: -size, right: size, top: size, bottom: -size, near: 0.1, far: 61 })
+    Object.assign(c, { left: -size, right: size, top: size, bottom: -size, near: 0.1, far: 99 })
     c.updateProjectionMatrix()
     this.sun.shadow.normalBias = play ? 0.025 : 0.002
     this.sun.shadow.radius = play ? 2.6 : 5
@@ -132,7 +134,9 @@ export class World {
       this.cast.clear()
       this.effects.reset()
     }
-    const key = player.role + player.skin + '-' + player.face
+    const key = [player.role, player.skin, player.face, player.avatar, player.gear, player.accessory].join(
+      '-',
+    )
     if (key !== this.look) {
       this.portrait?.dispose()
       this.portrait = new Hero(player)
@@ -159,15 +163,22 @@ export class World {
     } else this.arena.reset()
     this.arena.root.visible = true
     this.lighting(true)
-    this.scene.background = new T.Color(0xece8e3)
-    this.scene.fog = new T.Fog(0xede9e6, 30, 56)
+    this.scene.background = new T.Color(0x393842)
+    this.scene.fog = new T.Fog(0x56545e, 30, 64)
     this.inkId = -1
     this.focus.set(0, 0.4, 0)
     this.intro = 0
   }
-  aim(x: number, y: number) {
+  aim(game: Game, x: number, y: number) {
     ray.setFromCamera(new T.Vector2((2 * x) / innerWidth - 1, 1 - (2 * y) / innerHeight), this.camera)
-    ray.ray.intersectPlane(floor, vector)
+    floor.constant = 0
+    // Refine the ground intersection as the pointer passes over depressions.
+    for (let i = 0; i < 4; i++) {
+      if (!ray.ray.intersectPlane(floor, vector)) return null
+      const depth = -ground(game, vector)
+      if (Math.abs(depth - floor.constant) < 0.01) break
+      floor.constant = depth
+    }
     return vector
   }
   tag(a: Actor) {
@@ -187,7 +198,13 @@ export class World {
       if (e.kind === 'hit') puppet.hit = 1
       if (e.kind === 'death' && puppet.dead === 0) {
         puppet.dead = 0.001
-        puppet.hero.fall(e.dx * 5, e.dz * 5)
+        const victim = game.actors.find((a) => a.id === e.target)
+        puppet.hero.fall(
+          e.dx * 5 + (victim?.vx ?? 0) * 0.27,
+          e.dz * 5 + (victim?.vz ?? 0) * 0.27,
+          5.4 + Math.max(0, victim?.vy ?? 0) * 0.32,
+          (x, z) => ground(game, { x, z }),
+        )
       }
     }
   }
@@ -195,28 +212,86 @@ export class World {
     p.hero.dispose()
     p.blob.removeFromParent()
   }
-  draw(dt: number, game: Game, self: string, online: boolean) {
-    const character = game.actors.find((a) => a.id === self)
-    const subject = character?.hp
-      ? character
-      : (game.actors.find((a) => a.kind === 'player' && a.hp > 0) ?? character)
+  draw(dt: number, game: Game, self: string, online: boolean, couch = false) {
     const camera = this.camera
-    if (subject) {
-      this.focus.lerp(
-        vector.set(subject.x * 0.81, 0.44, subject.z * 0.85 - 1.15),
-        this.intro > 0 ? 1 - Math.exp(-dt * 6) : 1,
-      )
+    this.drift = online && this.packet === game.time ? Math.min(0.05, this.drift + dt) : 0
+    this.packet = game.time
+    const players = game.actors.filter((a) => a.kind === 'player' && !a.bot)
+    const live = players.filter((a) => a.hp > 0)
+    const group = couch && players.length > 1
+    const me = players.find((a) => a.id === self)
+    // Keep a knocked-out player's position in frame during short Versus
+    // respawns. Otherwise each KO zooms straight to the survivor and back.
+    const subjects = group
+      ? game.mode === 'pvp' || !live.length
+        ? players
+        : live
+      : [me?.hp ? me : (live[0] ?? me!)]
+    let left = Infinity,
+      right = -Infinity,
+      back = Infinity,
+      front = -Infinity
+    for (const a of subjects) {
+      const x = a.x + this.drift * a.vx,
+        z = a.z + this.drift * a.vz
+      left = Math.min(left, x)
+      right = Math.max(right, x)
+      back = Math.min(back, z)
+      front = Math.max(front, z)
     }
+    // Frame the living team with extra room on the near side for the HUD.
+    const midX = (left + right) * 0.5,
+      midZ = (front + back) * 0.5
+    const depth = group ? 0.85 + (front - back) * 0.068 : -0.48
+    const focus = vector.set(midX * (group ? 1 : 0.91), 0.46, midZ * (group ? 1 : 0.92) + depth)
+    this.focus.lerp(focus, this.intro > 0 ? 1 - Math.exp(-dt * (group ? 5.6 : 8.5)) : 1)
+    const slope = Math.tan((camera.fov * Math.PI) / 360)
+    const angle = group ? 1.04 : 0.99,
+      c = Math.cos(angle),
+      s = Math.sin(angle)
+    let target = Math.max(20.2, 5.95 / (slope * camera.aspect))
+    if (group)
+      for (const a of subjects) {
+        // Project head and feet independently. The near plane consumes more room.
+        const z = a.z - this.focus.z,
+          x = Math.abs(a.x - this.focus.x)
+        for (const h of [a.y - 0.6, a.y + 3.15]) {
+          const offset = c * z + s * (h - this.focus.y)
+          const v = s * z - c * (h - this.focus.y)
+          target = Math.max(
+            target,
+            offset +
+              Math.max(
+                (x + 1.8) / (0.92 * slope * camera.aspect),
+                (Math.abs(v) + 1.25) / ((v > 0 ? 0.64 : 0.75) * slope),
+              ),
+          )
+        }
+      }
+    const k = target > this.distance ? 8.4 : 2.15
+    this.distance =
+      this.intro > 0
+        ? Math.max(this.distance + (target - this.distance) * (1 - Math.exp(-dt * k)), target * 0.94)
+        : target
     this.intro += dt
-    const s = this.shake ? this.effects.flash * 0.82 : 0
-    const zoom = 1 + Math.exp(-this.intro * 3) * 0.29
-    camera.position.set(
-      this.focus.x + s * (Math.random() - 0.5),
-      18 * zoom + this.focus.y,
-      this.focus.z + 12 * zoom + s * (Math.random() - 0.5),
-    )
+    const dist = this.distance + Math.exp(-this.intro * 3) * 4
+    const kick = (this.shake ? this.effects.flash ** 1.45 : 0) * (group ? 0.62 : 1)
+    camera.position.set(this.focus.x, this.focus.y + dist * s, this.focus.z + dist * c)
     camera.lookAt(this.focus)
+    camera.position.x += kick * Math.sin(this.intro * 59)
+    camera.position.z += kick * Math.sin(this.intro * 81)
     camera.updateMatrixWorld()
+    const fog = this.scene.fog as T.Fog
+    fog.near = dist + 8 + (front - back) * 0.35
+    fog.far = fog.near + 32
+    const dim = game.hazards.length
+      ? 0.42
+      : game.actors.some((a) => a.kind === 'player' && a.charge > 0.48)
+        ? 0.57
+        : 0.72
+    this.intensity += (dim - this.intensity) * (1 - Math.exp(-dt * 6))
+    this.sun.intensity = this.intensity * 2.1
+    this.sky.intensity = this.intensity * 1.4
     for (const p of game.paint) {
       if (p.id <= this.inkId) continue
       this.arena!.paint(p.x, p.z, p.r, p.color)
@@ -228,7 +303,7 @@ export class World {
       if (!p) {
         p = { hero: new Hero(a), blob: shadow.clone(), dead: 0, hit: 0 }
         this.cast.set(a.id, p)
-        if (a.id === self) p.hero.trackThroughCover()
+        if (a.id === self || (couch && a.kind === 'player')) p.hero.trackThroughCover()
         p.hero.root.scale.setScalar(a.scale)
         p.hero.root.position.set(a.x, a.y, a.z)
         p.hero.root.rotation.y = Math.atan2(a.dx, a.dz)
@@ -240,15 +315,23 @@ export class World {
         p.dead = 0
       }
       if (a.hp <= 0 && p.dead === 0) {
-        p.hero.fall(a.vx, a.vz)
+        p.hero.fall(a.vx, a.vz, 5.8, (x, z) => ground(game, { x, z }))
         p.dead = 0.001
       }
       const model = p.hero.root
       if (p.dead === 0) {
-        model.position.lerp(vector.set(a.x, a.y, a.z), online ? 1 - Math.exp(-dt * 27) : 1)
+        model.position.lerp(
+          vector.set(a.x + a.vx * this.drift, a.y + a.vy * this.drift, a.z + a.vz * this.drift),
+          online ? 1 - Math.exp(-dt * 39) : 1,
+        )
         const delta = Math.atan2(a.dx, a.dz) - model.rotation.y
-        model.rotation.y += Math.atan2(Math.sin(delta), Math.cos(delta)) * (1 - Math.exp(-dt * 24))
-        p.blob.position.set(model.position.x, 0.03 + Math.min(a.y, 0), model.position.z)
+        model.rotation.y +=
+          Math.atan2(Math.sin(delta), Math.cos(delta)) * (1 - Math.exp(-dt * (a.attack ? 22 : 14)))
+        p.blob.position.set(
+          model.position.x,
+          0.046 + ground(game, { x: model.position.x, z: model.position.z }),
+          model.position.z,
+        )
         p.blob.scale.set(2.15 * a.scale, 1, 1.63 * a.scale)
       }
     }
@@ -261,13 +344,13 @@ export class World {
       }
       if (p.dead) {
         p.dead += dt
-        if (p.dead > 1.65 && !a) {
+        if (p.dead > 2.45 && !a) {
           this.remove(p)
           this.cast.delete(id)
           continue
         }
       }
-      p.hero.root.visible = p.dead < 1.65
+      p.hero.root.visible = p.dead < 2.45
       p.blob.visible = !p.dead
       p.hit = Math.max(0, p.hit - dt * 6)
       p.hero.animate(
@@ -275,6 +358,9 @@ export class World {
         a
           ? {
               speed: Math.hypot(a.vx, a.vz),
+              vx: a.vx,
+              vz: a.vz,
+              ground: (x, z) => ground(game, { x, z }),
               hit: p.hit,
               charge: a.charge,
               tint: hex.set(RECIPES[recipe(a.queue)].color).getHex(),
@@ -283,7 +369,7 @@ export class World {
           : {},
       )
     }
-    this.effects.update(dt, game, camera, self, online)
+    this.effects.update(dt, game, camera, self, online, couch, this.arena!.elevation)
     this.renderer.render(this.scene, camera)
   }
 }

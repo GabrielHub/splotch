@@ -1,10 +1,11 @@
 import { touchActive, touchBall } from './touch'
-import { SKINS, FACES } from './hero'
+import { deviceName, tags, type Couch } from './couch'
+import { SKINS, FACES, AVATARS, GEAR, ACCESSORIES } from './hero'
 import { data, costs, faceCosts, abilities, roles, save } from './profile'
 import { icon, type Icon } from './icons'
 import { ROOM_KEYS, cleanName, type Lobby } from './protocol'
 import type { Nav } from './controls'
-import { RECIPES, ELEMENTS, type Element as Hue, type Game, type Spell } from './model'
+import { RECIPES, ELEMENTS, type Element as Hue, type Game, type Spell, type Player } from './model'
 const ui = document.querySelector<HTMLElement>('#ui')!
 const notice = document.querySelector<HTMLElement>('#notice')!
 let timeout = 0
@@ -21,6 +22,7 @@ export type Page =
   | 'recipes'
   | 'options'
   | 'style'
+  | 'couch'
   | 'rooms'
   | 'keypad'
   | 'lobby'
@@ -42,7 +44,7 @@ const iconBar = () =>
   `<aside>${square('sound', data.sound ? 'sound' : 'mute', data.sound ? 'Mute' : 'Unmute')}${square('screen', 'screen', 'Full screen')}</aside>`
 const rolePicker = () =>
   `<div class="role">${square('prev', 'left', 'Previous class')}<button data-act="next" title="Change class">${data.role}</button>${square('next', 'right', 'Next class')}</div>`
-function guide(pad: boolean, match: boolean) {
+function guide(pad: boolean, match: boolean, couch?: Couch) {
   const touch = !pad && touchActive()
   const keys = touch
     ? ['Stick', 'Drag', 'Light', 'Heavy', 'Dash', 'Clear']
@@ -51,12 +53,42 @@ function guide(pad: boolean, match: boolean) {
       : ['WASD', 'Mouse', 'LMB', 'RMB', 'Space', 'Shift']
   return `<div class="controls">${keys.map((k, i) => '<span><kbd>' + k + '</kbd>' + (touch ? ['Move', 'Aim', 'Quick', 'Strong', 'Evade', 'Reset'] : ['Move', 'Aim', 'Light', 'Heavy', 'Dash', 'Clear'])[i] + '</span>').join('')}</div>
    <div class="colors">${ELEMENTS.map((k) => '<span>' + ball(k, pad) + '<b>' + RECIPES[k].name + '</b><small>' + { x: 'Push', b: 'Burn', y: 'Chain', a: 'Drain' }[k] + '</small></span>').join('')}</div>
-   <p>Mix two colors in either order. Hold to charge, then release. ${pad ? 'Release the right stick for auto-aim.' : touch ? 'Drag Light or Heavy to aim. Tap for auto-aim.' : 'Q E R F also load colors.'}</p>
+   <p>Load up to four elements in any order. Hold to charge, then release. Hit gates to open new routes. Dash across craters. ${pad ? 'Release the right stick for auto-aim.' : touch ? 'Drag Light or Heavy to aim. Tap for auto-aim.' : 'Q E R F also load colors.'}</p>
+   ${couch && couch.find('arrows') >= 0 ? '<p>Arrow keys move · U I O P mix · J / K cast · L dash · Semicolon clears</p>' : ''}
    ${match ? btn('resume', 'Resume', 'play') : btn('training', 'Start tutorial', 'target')}${btn('recipes', 'Mix book', 'book')}`
 }
-function recipes(pad: boolean) {
-  const combos = (Object.keys(RECIPES) as Spell[]).filter((k) => k.length === 2)
-  return `<div class="recipes">${combos.map((k) => `<div>${Array.from(k, (c) => ball(c as Hue, pad)).join('')}<b>${RECIPES[k].name}</b><small>${RECIPES[k].effect}</small></div>`).join('')}</div>`
+const all = (Object.keys(RECIPES) as Spell[]).filter((k) => k !== 'ink')
+const pages = [1, 2, 3, 4].flatMap((tier) => {
+  const spells = all.filter((k) => k.length === tier)
+  return Array.from({ length: Math.ceil(spells.length / 10) }, (_, i) => spells.slice(i * 10, i * 10 + 10))
+})
+function recipes(pad: boolean, n: number) {
+  const combos = pages[n]
+  const tier = combos[0].length
+  const group = pages.filter((p) => p[0].length === tier)
+  return `<div class="tiers">${[1, 2, 3, 4].map((i) => `<button class="${i === tier ? 'chosen' : ''}" data-act="book${pages.findIndex((p) => p[0].length === i)}">${i} slot${i === 1 ? '' : 's'}</button>`).join('')}</div>
+  <div class="spells">${combos.map((k) => `<div>${Array.from(k, (c) => ball(c as Hue, pad)).join('')}<span><b>${RECIPES[k].name}</b><small>${RECIPES[k].effect}</small></span></div>`).join('')}</div>
+  <div class="pager">${square('book' + ((n + pages.length - 1) % pages.length), 'left', 'Previous page')}<b>${tier} input${tier === 1 ? '' : 's'} · ${group.indexOf(combos) + 1} / ${group.length}</b>${square('book' + ((n + 1) % pages.length), 'right', 'Next page')}</div>`
+}
+const pick = (field: string, label: string, value: string) =>
+  `<button data-act="pick${field}"><small>${label}</small>${value} ${icon('right')}</button>`
+function outfit(f: Player) {
+  return (
+    pick('avatar', 'Avatar', AVATARS[f.avatar ?? 0]) +
+    pick('gear', 'Outfit', GEAR[f.gear ?? 0]) +
+    pick('accessory', 'Headwear', ACCESSORIES[f.accessory ?? 0])
+  )
+}
+function local(c: Couch) {
+  const f = c.active.fighter
+  return (
+    btn('localStart', 'Start match', 'play', c.seats.length + ' / 4') +
+    `<div class="seats">${c.seats.map(({ device, fighter }, i) => `<button class="${c.selected === i ? 'chosen' : ''}" data-act="seat${i}" style="--tag:${tags[i]}"><b>P${i + 1}</b><span>${deviceName(device)}</span>${fighter.role}</button>`).join('')}</div>
+ <div class="closet">${pick('role', 'Class', f.role) + outfit(f) + pick('skin', 'Color', SKINS[f.skin].name) + pick('face', 'Visor', FACES[f.face ?? 0])}</div>
+ <div class="joins">${c.seats.length < 4 ? (c.find('keys') < 0 ? '<button data-act="addKeys">+ WASD</button>' : '') + (c.find('arrows') < 0 ? '<button data-act="addGuest">+ Arrow keys</button>' : '') : ''}${c.seats.length > 1 ? '<button data-act="drop">Remove P' + (c.selected + 1) + '</button>' : ''}</div>
+ <p class="bindings">${c.seats.length < 4 ? 'Press A on a controller to join. ' : ''}LB / RB change class. X switches avatar.${c.find('arrows') < 0 ? '' : '<br>Arrows move · U I O P mix · J / K cast · L dash · Semicolon clears'}</p>` +
+    btn('mode', 'Mode', 'friends', c.mode === 'pvp' ? 'Versus' : 'Horde')
+  )
 }
 type Info = {
   pad: boolean
@@ -65,6 +97,8 @@ type Info = {
   lobby?: Lobby
   game?: Game
   online: boolean
+  book: number
+  couch?: Couch
   xp: number
   unlocks: number[]
   skin: number
@@ -88,7 +122,8 @@ function content(page: Page, info: Info): [string, string] {
         'Play',
         btn('horde', 'Horde', 'horde', 'Survival') +
           btn('pvp', 'Versus', 'pvp', 'vs. bots') +
-          btn('rooms', 'Multiplayer', 'friends') +
+          btn('couch', 'Couch play', 'friends', '1–4 local') +
+          btn('rooms', 'Multiplayer', 'friends', 'Online') +
           btn('training', 'Training', 'target') +
           `<p class="tip"><strong>${data.role}</strong> ${ability[2]}</p>`,
       ]
@@ -98,16 +133,18 @@ function content(page: Page, info: Info): [string, string] {
         'Fighter',
         `<div class="field">Name<input maxlength="14" spellcheck="false" id="nickname" aria-label="Fighter name" value="${data.name}"></div>
        <div class="equipment"><strong>${data.role}</strong> ${ability[0]} / ${ability[1]}</div>
-       <div class="swatches">${SKINS.map((s, i) => `<button data-act="skin${i}" class="${i === skin ? 'chosen' : ''}" title="${s.name}" aria-label="${s.name}" style="--p:${hex(s.primary)};--s:${hex(s.secondary)}">${data.xp < costs[i] ? icon('lock') : i === data.skin ? icon('check') : ''}</button>`).join('')}</div>
+       <div class="closet">${outfit({ ...data, id: 'preview' })}</div><div class="swatches">${SKINS.map((s, i) => `<button data-act="skin${i}" class="${i === skin ? 'chosen' : ''}" title="${s.name}" aria-label="${s.name}" style="--p:${hex(s.primary)};--s:${hex(s.secondary)}">${data.xp < costs[i] ? icon('lock') : i === data.skin ? icon('check') : ''}</button>`).join('')}</div>
        <div class="item"><strong>${SKINS[skin].name}</strong>${locked ? data.xp + ' / ' + costs[skin] + ' XP' : 'Equipped'}</div>
        <div class="faces">${FACES.map((name, i) => `<button data-act="face${i}" class="${i === face ? 'chosen' : ''}">${faceCosts[i] > data.xp ? icon('lock') : ''}${name}</button>`).join('')}</div>
        <div class="face-label">${faceCosts[face] > data.xp ? data.xp + ' / ' + faceCosts[face] + ' XP' : 'Visor · ' + FACES[face]}</div>${btn('back', 'Done', 'check')}`,
       ]
     }
+    case 'couch':
+      return ['Couch play', local(info.couch!)]
     case 'guide':
-      return ['How to play', guide(pad, !!g)]
+      return ['How to play', guide(pad, !!g, info.couch)]
     case 'recipes':
-      return ['Mix book', recipes(pad)]
+      return ['Mix book', recipes(pad, info.book)]
     case 'options':
       return [
         'Settings',
@@ -148,27 +185,36 @@ function content(page: Page, info: Info): [string, string] {
         info.online ? 'Live match' : 'Paused',
         btn('resume', 'Resume', 'play') +
           (g!.mode === 'training' ? btn('again', 'Restart', 'target') : '') +
+          (info.couch ? btn('lineup', 'Change players', 'friends') : '') +
           btn('pauseGuide', 'Controls', 'book') +
           btn('sound', 'Sound', undefined, data.sound ? 'On' : 'Off') +
           btn('quit', 'Exit match', 'back'),
       ]
     case 'results': {
       const me = g!.actors.find((a) => a.id === id)!
+      const unlocked = [...info.unlocks.map((i) => SKINS[i].name), ...info.faces.map((i) => FACES[i])]
       const title =
         g!.mode === 'horde'
           ? 'Wave ' + g!.wave
-          : g!.winner === id
+          : !info.couch && g!.winner === id
             ? 'Victory'
             : g!.winner
               ? g!.actors.find((a) => a.id === g!.winner)?.name + ' wins'
               : 'Draw'
       return [
         title,
-        `<div class="stats"><span>${me.kills} KOs</span><span>${Math.round(me.damage)} DMG</span><span>+${info.xp} XP</span></div>` +
-          [...info.unlocks.map((i) => SKINS[i].name), ...info.faces.map((i) => FACES[i])]
-            .map((n) => '<p>Unlocked ' + n + '</p>')
-            .join('') +
+        (info.couch
+          ? `<div class="scoreboard">${g!.actors
+              .filter((a) => a.kind === 'player')
+              .map(
+                (a) =>
+                  `<div><b>${a.name} · ${a.role}</b><span>${a.kills} KOs</span><span>${Math.round(a.damage)} DMG</span></div>`,
+              )
+              .join('')}<strong>+${info.xp} XP</strong></div>`
+          : `<div class="stats"><span>${me.kills} KOs</span><span>${Math.round(me.damage)} DMG</span><span>+${info.xp} XP</span></div>`) +
+          (unlocked.length ? '<p>Unlocked ' + unlocked.join(' · ') + '</p>' : '') +
           (info.online ? btn('return', 'Return to room', 'friends') : btn('again', 'Play again', 'play')) +
+          (info.couch ? btn('lineup', 'Change players', 'friends') : '') +
           btn('quit', 'Main menu', 'back'),
       ]
     }
@@ -216,14 +262,15 @@ export class Menu {
     ui.innerHTML = `${!match ? iconBar() : ''}
       <section>${page === 'home' ? '<img class="logo" src="/splotch.svg" alt="Splotch">' : '<h1>' + title + '</h1>'}
       <nav>${body}</nav></section>
-      ${match || page === 'keypad' || page === 'lobby' || page === 'joining' ? '' : rolePicker()}
+      ${match || page === 'couch' || page === 'recipes' || page === 'keypad' || page === 'lobby' || page === 'joining' ? '' : rolePicker()}
       <footer>${
         page === 'home'
           ? `<span class="points">${icon('bolt')}${data.xp} XP</span><span class="personal">Best wave <b>${String(data.best).padStart(2, '0')}</b></span>`
           : '<button data-act="back">' + icon('back') + (page === 'pause' ? 'Resume' : 'Back') + '</button>'
       }</footer>`
     this.buttons = [...ui.querySelectorAll<HTMLButtonElement>('nav button')]
-    const fallback = page === 'style' ? info.skin : page === 'lobby' && info.lobby?.host === info.id ? 1 : 0
+    const fallback =
+      page === 'style' ? 3 + info.skin : page === 'lobby' && info.lobby?.host === info.id ? 1 : 0
     this.highlight(
       page === 'keypad' && info.code.length === 5
         ? ROOM_KEYS.length + 1
@@ -247,6 +294,10 @@ export class Menu {
       this.buttons[this.selected]?.click()
       return
     }
+    if (this.page === 'recipes' && (k === 'left' || k === 'right' || k === 'next' || k === 'prev')) {
+      this.buttons[k === 'left' || k === 'prev' ? 4 : 5]?.click()
+      return
+    }
     if (this.page === 'keypad') {
       const step = k === 'up' ? -8 : k === 'down' ? 8 : k === 'left' ? -1 : 1
       const index = this.selected + step
@@ -262,7 +313,7 @@ export class Menu {
     if (n) {
       const step = k === 'down' || k === 'right' ? 1 : -1
       this.highlight((this.selected + step + n) % n)
-      if (this.page === 'style' && this.selected < SKINS.length + FACES.length)
+      if (this.page === 'style' && this.selected >= 3 && this.selected < 3 + SKINS.length + FACES.length)
         this.buttons[this.selected].click()
     }
   }
