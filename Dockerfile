@@ -1,9 +1,9 @@
 FROM node:24-bookworm-slim AS build
 WORKDIR /game
-COPY package*.json ./
-RUN npm ci
+COPY package.json pnpm-lock.yaml ./
+RUN corepack enable && pnpm install --frozen-lockfile
 COPY . .
-RUN npm test && npm run build && npm prune --omit=dev
+RUN pnpm test && pnpm run build && CI=true pnpm prune --prod
 
 FROM node:24-bookworm-slim
 WORKDIR /game

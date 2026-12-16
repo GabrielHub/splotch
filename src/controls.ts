@@ -3,7 +3,17 @@ import { idle, type Input, type Element as Hue } from './model'
 import { Touch, touchActive } from './touch'
 
 export type Nav =
-  'up' | 'down' | 'left' | 'right' | 'ok' | 'back' | 'pause' | 'prev' | 'next' | 'join' | 'look'
+  | 'up'
+  | 'down'
+  | 'left'
+  | 'right'
+  | 'ok'
+  | 'back'
+  | 'pause'
+  | 'prev'
+  | 'next'
+  | 'join'
+  | 'look'
 export type Device = 'keys' | 'arrows' | `pad${number}`
 const keys: Record<string, Hue> = {
   Digit1: 'x',

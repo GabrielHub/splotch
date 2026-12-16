@@ -1,7 +1,7 @@
 import assert from 'node:assert/strict'
 import { once } from 'node:events'
 import { createServer } from 'node:http'
-import test, { type TestContext } from 'node:test'
+import { test, type TestContext } from 'vite-plus/test'
 import { WebSocket } from 'ws'
 import { serveRooms } from '../server/rooms.ts'
 import { idle, type Element, type Player, type Difficulty } from '../src/model.ts'
@@ -18,7 +18,7 @@ async function roomServer(t: TestContext) {
   const addr = server.address()
   assert.ok(addr && typeof addr === 'object')
   const url = 'ws://127.0.0.1:' + addr.port + '/play'
-  t.after(async () => {
+  t.onTestFinished(async () => {
     for (const socket of rooms.clients) socket.terminate()
     await new Promise<void>((resolve) => server.close(() => resolve()))
   })

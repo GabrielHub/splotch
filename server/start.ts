@@ -10,7 +10,7 @@ serveXbox(server)
 const app = dev
   ? (
       await (
-        await import('vite')
+        await import('vite-plus')
       ).createServer({
         server: { middlewareMode: true, hmr: { server, path: '/hmr' } },
         appType: 'spa',

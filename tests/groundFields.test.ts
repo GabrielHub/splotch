@@ -1,4 +1,4 @@
-import test from 'node:test'
+import { test } from 'vite-plus/test'
 import assert from 'node:assert/strict'
 import { GroundFields } from '../src/groundFields.ts'
 import type { Field } from '../src/model.ts'
@@ -56,9 +56,9 @@ test('growth and healing keep separate coverage when they overlap and expire', (
   const { width, data } = ground.garden.image
   assert.ok(data)
   const mid = 2 * (width + 1) * width
-  assert.deepEqual([...data.slice(mid, mid + 4)], [255, 255, 255, 255])
+  assert.deepEqual(Array.from(data.slice(mid, mid + 4)), [255, 255, 255, 255])
   ground.update([growth], 0, () => {})
-  assert.deepEqual([...data.slice(mid, mid + 4)], [255, 255, 0, 0])
+  assert.deepEqual(Array.from(data.slice(mid, mid + 4)), [255, 255, 0, 0])
   ground.update([], 0, () => assert.fail('unexpected tile'))
   assert.ok(data.every((v) => v === 0))
 })

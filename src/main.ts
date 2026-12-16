@@ -392,8 +392,10 @@ async function start() {
     else if (cmd === 'return') {
       waitingForLobby = true
       send(socket!, { type: 'lobby' })
-    } else if (cmd === 'again') couch ? local() : solo(game!.tutorial ? 'tutorial' : game!.mode)
-    else if (cmd === 'pauseGuide') show('guide')
+    } else if (cmd === 'again') {
+      if (couch) local()
+      else solo(game!.tutorial ? 'tutorial' : game!.mode)
+    } else if (cmd === 'pauseGuide') show('guide')
     else if (cmd === 'resume') {
       const missing = couch?.seats.find((s) => !ctrl.connected(s.device))
       if (missing) notify('Reconnect ' + deviceName(missing.device) + ' or change players')

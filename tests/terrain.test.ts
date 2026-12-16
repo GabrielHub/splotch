@@ -1,5 +1,5 @@
 import assert from 'node:assert/strict'
-import test from 'node:test'
+import { test } from 'vite-plus/test'
 import { contact, distance, ground, radius } from '../src/collision.ts'
 import { fracture } from '../src/combat.ts'
 import { broken, idle, type Game, type Player, type Block } from '../src/model.ts'
