@@ -1,5 +1,7 @@
 # Splotch
 
+[![CI](https://github.com/GabrielHub/splotch/actions/workflows/ci.yml/badge.svg)](https://github.com/GabrielHub/splotch/actions/workflows/ci.yml)
+
 An original 3D arena brawler for the browser. Cast elemental magic across a monochrome citadel. Hits stain the stone. A knockout drenches nearby stonework in color. Knock a rival through a lock, sprint onto a rising district and turn a crater into cover.
 
 ## Run locally
@@ -17,20 +19,20 @@ Open [localhost on port 5173](http://localhost:5173). For a local production bui
 
 Choose your class below the fighter. Drag the model to inspect it. **How to play → Start tutorial** opens a practice pit with respawning targets. Try Water + Fire for Steam. Use Fire + Fire + Spark to summon a Meteor. Hold a trigger to charge, then release. **How to play → Mix book** lists 63 working recipes and six unstable mixes grouped by slot count. Use the arrows to page through a tier. Pause during training to restart or leave.
 
-| Action | Xbox | Keyboard and mouse |
-| --- | --- | --- |
-| Move | Left stick | WASD |
-| Aim | Right stick | Mouse |
-| Water · push and slow | X | 1 or Q |
-| Fire · burn | B | 2 or E |
-| Spark · chain | Y | 3 or R |
-| Growth · drain life | A | 4 or F |
-| Light / heavy | LT / RT | Left / right mouse |
-| Clear the mix or cancel a charge | LB | Shift |
-| Dash | RB | Space |
-| Pause or resume | Menu | Escape |
-| Menu navigation | D-pad, A, B | Arrows, Enter, Escape |
-| Cycle classes in menus | LB / RB | Q / E |
+| Action                           | Xbox        | Keyboard and mouse    |
+| -------------------------------- | ----------- | --------------------- |
+| Move                             | Left stick  | WASD                  |
+| Aim                              | Right stick | Mouse                 |
+| Water · push and slow            | X           | 1 or Q                |
+| Fire · burn                      | B           | 2 or E                |
+| Spark · chain                    | Y           | 3 or R                |
+| Growth · drain life              | A           | 4 or F                |
+| Light / heavy                    | LT / RT     | Left / right mouse    |
+| Clear the mix or cancel a charge | LB          | Shift                 |
+| Dash                             | RB          | Space                 |
+| Pause or resume                  | Menu        | Escape                |
+| Menu navigation                  | D-pad, A, B | Arrows, Enter, Escape |
+| Cycle classes in menus           | LB / RB     | Q / E                 |
 
 Use a browser with WebGL 2. For controllers, open the game on localhost or HTTPS, focus the game and press A. Release the right stick for automatic targeting. Tilt partway to pick a landing distance. At full tilt, aim toward a target for assistance. If browser audio is suspended, click once or press a keyboard key. Touch controls support simultaneous movement, mixing and casting. Tap Light or Heavy for automatic aim or drag the button to aim.
 
@@ -46,20 +48,20 @@ Your bar holds the last four inputs in the order you entered them. The spell dep
 
 Spells can also combine in flight, on a fighter, or on fresh ground. Soak an enemy with Water, then hit them with Fire to erupt in Steam. Spark striking water creates a Storm that can travel through four touching pools. Solid cover stops conduction. Water and Growth produce Bloom, Fire and Growth produce Wildfire, Spark and Fire produce Flare, and Spark and Growth produce Magnet. After a field expires, the stain stays visible. A knockout leaves a larger splash without adding a hazard.
 
-| Try | Xbox | Keys | Result |
-| --- | --- | --- | --- |
-| Tsunami | X X X | 1 1 1 | Launch targets along a rolling wave |
-| Meteor | B B Y | 2 2 3 | Drop one burning rock |
-| Meteor shower | B B B Y | 2 2 2 3 | Call down a staggered barrage |
-| Glacier | X X Y | 1 1 3 | Freeze foes in a line |
-| Supernova | X B Y A | 1 2 3 4 | Pull fighters together before detonation |
+| Try           | Xbox    | Keys    | Result                                   |
+| ------------- | ------- | ------- | ---------------------------------------- |
+| Tsunami       | X X X   | 1 1 1   | Launch targets along a rolling wave      |
+| Meteor        | B B Y   | 2 2 3   | Drop one burning rock                    |
+| Meteor shower | B B B Y | 2 2 2 3 | Call down a staggered barrage            |
+| Glacier       | X X Y   | 1 1 3   | Freeze foes in a line                    |
+| Supernova     | X B Y A | 1 2 3 4 | Pull fighters together before detonation |
 
 Three or four inputs in a working mix add a delayed effect. The marks on the ground show where it will hit. A Mage can place a heavy summon directly. A Ranger adds a smaller summon to a volley. A Warrior empowers a close swing, with a forward strike on light and a centered blast on heavy. With a mouse, point at the ground to position a summon or mortar. With a controller, aim toward your target or release the right stick for assistance.
 
-| Class | Light | Heavy |
-| --- | --- | --- |
-| Mage | Arc bolt | Arcing mortar with a splash preview |
-| Ranger | Fast dart | Fan of three, growing to five when charged |
+| Class   | Light             | Heavy                                               |
+| ------- | ----------------- | --------------------------------------------------- |
+| Mage    | Arc bolt          | Arcing mortar with a splash preview                 |
+| Ranger  | Fast dart         | Fan of three, growing to five when charged          |
 | Warrior | Directional sweep | Lunging spin. Both swings can return incoming shots |
 
 The mix changes delivery for Mage and Ranger. Spark, Lightning and Storm fire instant beams. Double Fire and double Growth arc over cover. Projectiles burst on the first fighter or obstacle, including teammates. Dash to dodge. Bloom fires a direct healing shot on light and a lob on heavy. Use the mouse or partial stick tilt to set its landing point, or release the stick to assist an injured ally. Without an injured ally it blooms under you.
@@ -74,12 +76,12 @@ Choose **Play → Couch play** with the first player's device. Additional player
 
 Select a player to customize their class, avatar, outfit, headwear, color and visor. Each pad can use LB / RB for its class and X for its avatar. Switch **Mode** between Horde and Versus with left / right. Select **Start match** or press Menu. One camera follows the team. Each player's tag color matches their HUD and spells have independent queues. A disconnected pad pauses the match. Reconnect it to resume, or choose **Change players** to set up a new match.
 
-| Second keyboard layout | Keys |
-| --- | --- |
-| Move | Arrow keys, with automatic aim |
-| Water / Fire / Spark / Growth | U / I / O / P |
-| Light / heavy | J / K |
-| Dash / clear | L / semicolon key |
+| Second keyboard layout        | Keys                           |
+| ----------------------------- | ------------------------------ |
+| Move                          | Arrow keys, with automatic aim |
+| Water / Fire / Spark / Growth | U / I / O / P                  |
+| Light / heavy                 | J / K                          |
+| Dash / clear                  | L / semicolon key              |
 
 Shared keyboard combinations depend on hardware key rollover. Couch and online rooms are separate. Local players earn XP toward the same browser profile.
 
@@ -108,6 +110,10 @@ docker run --rm -p 5173:5173 splotch
 ```
 
 The Node process simulates at 60 Hz and sends 20 updates per second with paint and damage deltas. It holds private rooms in memory. A server restart ends active matches. Keep a single replica unless room routing or external state is added. A standalone static upload will not host rooms.
+
+## Contributing
+
+See [CONTRIBUTING.md](CONTRIBUTING.md) for setup, the branch and pull request workflow and the checks CI runs. Report vulnerabilities privately as described in [SECURITY.md](SECURITY.md).
 
 ## Art and implementation
 

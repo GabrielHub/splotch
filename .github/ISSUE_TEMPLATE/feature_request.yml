@@ -1,0 +1,21 @@
+name: Feature or balance idea
+description: Suggest a mechanic, spell, mode, tuning change or improvement
+labels: [enhancement]
+body:
+  - type: textarea
+    id: problem
+    attributes:
+      label: What would this improve
+      description: The situation in play, or in the code, that this makes better.
+    validations:
+      required: true
+  - type: textarea
+    id: proposal
+    attributes:
+      label: Proposal
+    validations:
+      required: true
+  - type: textarea
+    id: alternatives
+    attributes:
+      label: Alternatives considered
