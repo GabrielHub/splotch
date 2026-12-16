@@ -186,3 +186,41 @@
     font-size: 2.7vw;
   }
 }
+
+#ui.bindings nav {
+  gap: calc(0.75 * var(--unit));
+  pointer-events: auto;
+  max-height: 70vh;
+  overflow-y: auto;
+}
+.bindings nav p {
+  margin: 0 0 0.4em;
+}
+.bindings nav strong {
+  text-transform: uppercase;
+  letter-spacing: 0.07em;
+}
+.keyGrid {
+  display: grid;
+  grid-template-columns: 1fr 1fr;
+  gap: calc(0.45 * var(--unit));
+  margin-bottom: 0.5em;
+}
+#ui.bindings .row {
+  width: 100%;
+  min-height: calc(3.8 * var(--unit));
+  font-size: calc(2.35 * var(--unit));
+  background: #17141c12;
+}
+#ui.bindings.overlay .row {
+  background: #ffffff1f;
+}
+#ui.bindings .row.active {
+  background: var(--yellow);
+  color: var(--black);
+}
+.keyGrid .icon,
+.keyGrid .row:before,
+.keyGrid .row:after {
+  display: none;
+}

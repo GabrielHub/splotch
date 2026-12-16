@@ -6,6 +6,8 @@ import {
   PVP_TIME,
   broken,
   form,
+  mortarTime,
+  shotSpeed,
   idle,
   recipe,
   type Actor,
@@ -82,6 +84,8 @@ export function actor(player: Player, p: Point, kind: Kind = 'player', hp = HP[p
     charge: 0,
     cooldown: 0,
     queue: [],
+    dashRequest: undefined,
+    tap: undefined,
     cancelled: false,
     windup: 0,
     fieldHeat: undefined,
@@ -254,7 +258,7 @@ export function createGame(mode: Mode, roster: Player[], seed = 1, difficulty: D
   return game
 }
 
-function targetFor(game: Game, a: Actor, ax = 0, az = 0) {
+function targetFor(game: Game, a: Actor, ax = 0, az = 0, mouse = false) {
   let best = Infinity,
     target: Actor | undefined
   const aim = Math.hypot(ax, az)
@@ -264,7 +268,7 @@ function targetFor(game: Game, a: Actor, ax = 0, az = 0) {
     if (d < 0.001) continue
     const dot = aim > 0 ? (ax * (other.x - a.x) + az * (other.z - a.z)) / (d * aim) : 1
     const locked = a.lock === other.id
-    if (dot < (a.role === 'warrior' ? 0.91 : 0.989) - (locked ? 0.006 : 0)) continue
+    if (dot < (mouse ? 0.9994 : (a.role === 'warrior' ? 0.91 : 0.989) - (locked ? 0.006 : 0))) continue
     const coverPenalty = obstacle(game, a, other) ? 9 : 0
     // Opponents crossing paths shouldn't pull aim back and forth every frame.
     const score = d + coverPenalty + (1 - dot) * 200 - (locked ? 1.4 : 0)
@@ -329,7 +333,60 @@ function walk(a: Actor, mx: number, mz: number, speed: number, dt: number) {
   a.vz += (mz * factor - a.vz) * gain
 }
 
+// Iterate flight time against the moving endpoint. Brief impulses and
+// dashes are poor estimates of sustained travel.
+function intercept(a: Actor, target: Actor, delivery: ReturnType<typeof form>, bloom: boolean) {
+  let x = target.x - a.x,
+    z = target.z - a.z
+  if (target.dash || target.launch || Math.hypot(target.vx, target.vz) > 10) return { x, z }
+  if (delivery === 'projectile' || delivery === 'fan' || delivery === 'mortar') {
+    for (let i = 0; i < 4; i++) {
+      const d = Math.hypot(x, z)
+      const t =
+        delivery === 'mortar' ? mortarTime(Math.min(18, d)) : d / (bloom ? 23 : shotSpeed(a.role, delivery))
+      x = target.x - a.x + target.vx * t
+      z = target.z - a.z + target.vz * t
+    }
+  }
+  return { x, z }
+}
+
+function movePlayer(time: number, a: Actor, input: Input, dt: number, first: boolean, attacking: boolean) {
+  const { mx, mz } = input
+  if (first && input.dash) a.dashRequest = { until: time + 0.15, mx, mz }
+  if (a.dashRequest && time > a.dashRequest.until) a.dashRequest = undefined
+  if (a.dashRequest && !a.dashCd && !a.stun && !a.root && !launched(a)) {
+    const { mx, mz } = a.dashRequest
+    a.dashRequest = undefined
+    const d = Math.hypot(mx, mz)
+    const dx = d > 0.1 ? mx / d : a.dx,
+      dz = d > 0.1 ? mz / d : a.dz
+    a.dash = 0.145
+    a.launch = undefined
+    a.dashCd = 1.4
+    a.invuln = Math.max(0.2, a.invuln)
+    const speed = a.role === 'warrior' ? 22 : 20
+    a.vx = dx * speed
+    a.vz = dz * speed
+    return { dx, dz }
+  }
+  const mobility = a.role === 'warrior' ? 0.92 : 0.82
+  walk(a, mx, mz, SPEED[a.role] * (attacking ? mobility : 1), dt)
+}
+
 function control(game: Game, a: Actor, input: Input, dt: number, first: boolean) {
+  if (input.clear || (a.tap && game.time > a.tap.until)) a.tap = undefined
+  if (a.stun > 0 && !a.attack && !input.clear && !a.cancelled && (input.light || input.heavy)) {
+    const { ax, az, mouse, aimDistance } = input
+    a.tap = { until: game.time + 0.15, attack: input.heavy ? 'heavy' : 'light', ax, az, mouse, aimDistance }
+  }
+  if (!a.stun && a.tap) {
+    if (!input.light && !input.heavy) {
+      a.attack = a.tap.attack
+      input = { ...input, ...a.tap }
+    }
+    a.tap = undefined
+  }
   const { mx, mz, ax, az } = input
   // Include a final element sampled on the trigger release in the aim
   // decision, especially when it changes a shot into a heal or mortar.
@@ -355,15 +412,19 @@ function control(game: Game, a: Actor, input: Input, dt: number, first: boolean)
       input.aimDistance !== undefined &&
       a.role !== 'warrior' &&
       (bloom || a.queue.length >= 3 || form(spell, a.role, attack) === 'mortar')
-    const assist = bloom ? aidTarget : targetFor
-    let target = bloom && point ? undefined : assist(game, a, aim ? ax : 0, aim ? az : 0)
+    let target = bloom
+      ? point
+        ? undefined
+        : aidTarget(game, a, aim ? ax : 0, aim ? az : 0)
+      : targetFor(game, a, aim ? ax : 0, aim ? az : 0, input.mouse)
     if (point && target && Math.abs(distance(a, target) - input.aimDistance!) > 1.7) target = undefined
     a.lock = target?.id
-    if (target) a.range = Math.min(18, distance(a, target))
+    const lead = target && intercept(a, target, form(spell, a.role, attack), bloom)
+    if (lead) a.range = Math.min(18, Math.hypot(lead.x, lead.z))
     else if (point) a.range = Math.max(bloom ? 0 : 0.6, Math.min(18, input.aimDistance!))
     else if (bloom) a.range = aim ? 7 + 4 * a.charge : 0
     else a.range = undefined
-    if (target) look(a, target.x - a.x, target.z - a.z)
+    if (lead) look(a, lead.x, lead.z)
     else if (aim) look(a, ax, az)
     else look(a, mx, mz)
   } else if (!attacking && a.aimHold <= 0) {
@@ -378,22 +439,9 @@ function control(game: Game, a: Actor, input: Input, dt: number, first: boolean)
       a.attack = null
       a.cancelled = input.light || input.heavy
     }
-    if (input.dash && a.dashCd <= 0 && a.stun <= 0 && a.root <= 0 && !launched(a)) {
-      const d = Math.hypot(mx, mz)
-      const dx = d > 0.1 ? mx / d : a.dx
-      const dz = d > 0.1 ? mz / d : a.dz
-      a.dash = 0.145
-      a.launch = undefined
-      a.dashCd = 1.4
-      a.invuln = Math.max(0.2, a.invuln)
-      const speed = a.role === 'warrior' ? 22 : 20
-      a.vx = dx * speed
-      a.vz = dz * speed
-      emit(game, 'dash', a.id, a, recipe(a.queue), { dx, dz, r: 1.2 })
-    }
   }
-  const mobility = a.role === 'warrior' ? 0.92 : 0.82
-  walk(a, mx, mz, SPEED[a.role] * (attacking ? mobility : 1), dt)
+  const dash = movePlayer(game.time, a, input, dt, first, !!attacking)
+  if (dash) emit(game, 'dash', a.id, a, recipe(a.queue), { ...dash, r: 1.2 })
   if (!input.light && !input.heavy) a.cancelled = false
   if (a.stun > 0 || a.cancelled) return
   if (!a.attack) a.attack = input.heavy ? 'heavy' : input.light ? 'light' : null
@@ -657,6 +705,29 @@ const countdowns = [
   'burn',
   'aimHold',
 ] as const
+function timers(a: Actor, dt: number) {
+  const dashing = a.dash > 0
+  for (const k of countdowns) a[k] = Math.max(0, a[k] - dt)
+  if (dashing && a.dash === 0) {
+    a.vx *= 0.28
+    a.vz *= 0.28
+  }
+}
+
+// The client advances a private actor copy only. Launches can fracture
+// scenery and deal damage on impact, so leave those to the room.
+export function predictMotion(game: Game, a: Actor, input: Input, seconds: number, time: number) {
+  if (a.hp <= 0 || a.launch || game.phase === 'over') return
+  const n = Math.ceil(seconds * 60)
+  for (let i = 0; i < n; i++) {
+    const dt = seconds / n
+    timers(a, dt)
+    time += dt
+    movePlayer(time, a, input, dt, i === 0, !!(a.attack || input.light || input.heavy))
+    physics(game, a, dt)
+  }
+}
+
 function tick(game: Game, inputs: Record<string, Input>, dt: number, first: boolean) {
   game.time += dt
   if (game.mode === 'horde') {
@@ -679,12 +750,7 @@ function tick(game: Game, inputs: Record<string, Input>, dt: number, first: bool
     }
     tickPaint(game, a, dt)
     if (a.hp <= 0) continue
-    const dashing = a.dash > 0
-    for (const k of countdowns) a[k] = Math.max(0, a[k] - dt)
-    if (dashing && a.dash === 0) {
-      a.vx *= 0.28
-      a.vz *= 0.28
-    }
+    timers(a, dt)
     if (a.kind !== 'player') monster(game, a, dt)
     else if (a.bot) bot(game, a, dt)
     else control(game, a, inputs[a.id] ?? idle(), dt, first)

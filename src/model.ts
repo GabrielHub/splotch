@@ -25,6 +25,7 @@ export type Input = {
   mz: number
   ax: number
   az: number
+  mouse?: boolean
   aimDistance?: number
   press: Element[]
   light: boolean
@@ -56,6 +57,8 @@ export type Actor = Player &
     invuln: number
     dash: number
     dashCd: number
+    dashRequest?: { until: number; mx: number; mz: number }
+    tap?: { until: number; attack: Attack; ax: number; az: number; mouse?: boolean; aimDistance?: number }
     cancelled?: boolean
     attack: Attack | null
     charge: number
@@ -197,6 +200,10 @@ export function form(spell: Spell, role: Role, attack: Attack | null) {
   if (spell === 'bb' || spell === 'aa' || (spell === 'xa' && heavy)) return 'mortar'
   if (heavy && role === 'mage') return RECIPES[spell].summon ? 'summon' : 'mortar'
   return role === 'ranger' && heavy ? 'fan' : 'projectile'
+}
+
+export function shotSpeed(role: Role, delivery: ReturnType<typeof form>) {
+  return delivery === 'fan' ? 32 : role === 'ranger' ? 38 : 20
 }
 
 export function splashRadius(spell: Spell, base: number) {

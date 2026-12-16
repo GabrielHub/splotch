@@ -5,6 +5,7 @@ import {
   attackRange,
   form,
   mortarTime,
+  shotSpeed,
   splashRadius,
   summonRadius,
   broken,
@@ -578,9 +579,10 @@ function playerShot(game: Game, a: Actor, strike: Strike, range: number, angle =
     const splash = heavy ? 2.65 + 1.25 * c : 1.9 + 0.8 * c
     return shot(game, a, strike, 0, range / duration, splash, duration, 0.36 + 0.13 * c, true)
   }
-  if (delivery === 'fan') return shot(game, a, strike, angle, 32, 0.5, 1, 0.17)
-  if (a.role === 'ranger') return shot(game, a, strike, 0, 38, 0.35, 0.93, 0.15)
-  return shot(game, a, strike, 0, 20, 1.05 + 0.45 * c, 1.25, 0.23 + 0.09 * c)
+  const speed = shotSpeed(a.role, delivery)
+  if (delivery === 'fan') return shot(game, a, strike, angle, speed, 0.5, 1, 0.17)
+  if (a.role === 'ranger') return shot(game, a, strike, 0, speed, 0.35, 0.93, 0.15)
+  return shot(game, a, strike, 0, speed, 1.05 + 0.45 * c, 1.25, 0.23 + 0.09 * c)
 }
 
 // Base damage and the extra damage earned by fully charging.

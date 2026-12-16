@@ -1,3 +1,4 @@
+import { movement, label } from './bindings'
 import { distance } from './collision'
 import { ball } from './menu'
 import { RECIPES, recipe, type Element, type Game } from './model'
@@ -17,11 +18,11 @@ export function lessonMarkup(g: Game, pad: boolean, touch: boolean) {
   const { stage, feedback, pending, count } = t
   const [me, foe] = g.actors
   const warrior = me.role === 'warrior'
-  const move = touch ? 'Drag the left stick' : pad ? 'Move with the left stick' : 'Move with WASD'
+  const move = touch ? 'Drag the left stick' : pad ? 'Move with the left stick' : 'Move with ' + movement()
   const light = touch ? 'Light' : pad ? 'LT' : 'left click'
   const heavy = touch ? 'Heavy' : pad ? 'RT' : 'right click'
-  const clear = touch ? 'Clear' : pad ? 'LB' : 'Shift'
-  const dash = touch ? 'Dash' : pad ? 'RB' : 'Space'
+  const clear = touch ? 'Clear' : pad ? 'LB' : label('clear')
+  const dash = touch ? 'Dash' : pad ? 'RB' : label('dash')
   const aim = touch ? 'Tap for auto-aim' : pad ? 'Release RS for auto-aim' : 'Point at its feet'
   const mix = recipe(me.queue)
   const chapter = chapterOf(stage)

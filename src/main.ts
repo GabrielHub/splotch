@@ -1,3 +1,4 @@
+import { bindings, bind, defaults, keys, type Binding } from './bindings'
 import '@fontsource/barlow-condensed/latin-800-italic.css'
 import '@fontsource/barlow/latin-600.css'
 import '@fontsource/barlow/latin-800.css'
@@ -5,6 +6,7 @@ import './style.css'
 import './party.css'
 import './combat.css'
 import { loadHero } from './hero'
+import { Prediction } from './prediction'
 import { createGame, step } from './sim'
 import { createTutorial, stepTutorial, retryChapter } from './tutorial'
 import { radioPortraits } from './radio'
@@ -35,6 +37,8 @@ async function start() {
   let socket: WebSocket | undefined,
     lobby: Lobby | undefined,
     waitingForLobby = false
+  let prediction = new Prediction()
+  let token = ''
   let sentAt = 0,
     lastInput = '',
     lastTrigger = ''
@@ -103,7 +107,27 @@ async function start() {
   }
   const codeFromLink = new URL(location.href).searchParams.get('room')
   if (codeFromLink && /^[0-9A-Z]{5}$/.test(codeFromLink)) code = codeFromLink
+  let capturing: Binding | undefined
+  addEventListener(
+    'keydown',
+    (e) => {
+      if (!capturing) return
+      e.preventDefault()
+      if (e.repeat) return
+      if (e.code !== 'Escape') {
+        if (e.ctrlKey || e.metaKey || e.altKey || !bind(capturing, e.code)) {
+          notify('Choose a single letter, number, arrow or punctuation key')
+          return
+        }
+        save()
+        hud.refreshKeys()
+      }
+      show('bindings')
+    },
+    true,
+  )
   function show(page: Page) {
+    capturing = undefined
     if (menu.page !== page) ctrl.reset()
     world.shake = data.shake
     world.numbers = data.numbers
@@ -142,7 +166,7 @@ async function start() {
     finished = -1
     waitingForLobby = false
     pending.length = 0
-    pending.push(...g.events)
+    if (!socket || !document.hidden) pending.push(...g.events)
     if (g.tutorial) radioPortraits(world.renderer)
     world.begin()
     hud.begin()
@@ -188,30 +212,58 @@ async function start() {
     begin(createGame(mode, [player(), ...rivals], seed, data.difficulty))
   }
   function leave(page: Page) {
+    if (game?.mode === 'horde' && finished < 0) reward(game, self, !!couch)
     if (page !== 'couch') couch = undefined
     const old = socket
     socket = lobby = game = undefined
-    old?.close()
+    token = ''
+    old?.close(1000)
     pending.length = 0
     self = 'p1'
     show(page)
   }
-  function connect(mode: RoomMode, invite?: string) {
+  function connect(mode: RoomMode, invite?: string, deadline = 0) {
+    if (deadline) {
+      game = undefined
+      lobby = undefined
+    }
     show('joining')
+    if (deadline) notify('Reconnecting…')
     const ws = (socket = new WebSocket(
       (location.protocol === 'https:' ? 'wss:' : 'ws:') + '//' + location.host + '/play',
     ))
     const timeout = window.setTimeout(() => {
       if (socket === ws && !lobby) {
-        leave('rooms')
-        notify('Connection timed out')
+        if (deadline) ws.close()
+        else {
+          leave('rooms')
+          notify('Connection timed out')
+        }
       }
     }, 9000)
     ws.onopen = () =>
-      send(ws, { type: 'join', mode, difficulty: data.difficulty, player: player(), code: invite })
+      send(ws, {
+        type: 'join',
+        mode,
+        difficulty: data.difficulty,
+        player: player(),
+        code: invite,
+        token: token || undefined,
+      })
     ws.onclose = () => {
       clearTimeout(timeout)
       if (socket !== ws) return
+      if (game && game.phase !== 'over' && lobby) {
+        deadline = Date.now() + 14000
+        invite = lobby.code
+        mode = lobby.mode
+      }
+      if (Date.now() < deadline && token) {
+        window.setTimeout(() => {
+          if (socket === ws) connect(mode, invite, deadline)
+        }, 450)
+        return
+      }
       leave('rooms')
       notify('Connection lost')
     }
@@ -225,6 +277,7 @@ async function start() {
         }
         notify(msg.reason)
       } else if (msg.type === 'lobby') {
+        token = msg.token
         self = msg.self
         lobby = msg.data
         if (game?.phase === 'over' && !waitingForLobby) return
@@ -233,6 +286,8 @@ async function start() {
       } else if (msg.type === 'state') {
         if (msg.first) {
           lastInput = lastTrigger = ''
+          prediction = new Prediction()
+          prediction.reconcile(msg.data, self, msg.ack[self])
           begin(msg.data)
           return
         }
@@ -240,8 +295,9 @@ async function start() {
         Object.assign(game.damage, msg.data.damage)
         game.paint.push(...msg.data.paint)
         if (game.paint.length > 600) game.paint.splice(0, game.paint.length - 600)
-        pending.push(...msg.data.events)
+        if (!document.hidden) pending.push(...msg.data.events)
         game = { ...msg.data, paint: game.paint, damage: game.damage }
+        prediction.reconcile(game, self, msg.ack[self])
         if (game.phase === 'over') finish()
       }
     }
@@ -298,6 +354,21 @@ async function start() {
         return
       }
     }
+    if (cmd.startsWith('bind-')) {
+      const key = bindings.find((k) => cmd === 'bind-' + k)
+      if (!key) return
+      show('bindings')
+      capturing = key
+      document.querySelector('[data-act="' + cmd + '"] em')!.textContent = 'Press key…'
+      return
+    }
+    if (cmd === 'resetKeys') {
+      Object.assign(keys, defaults)
+      save()
+      hud.refreshKeys()
+      show('bindings')
+      return
+    }
     if (cmd === 'pads') {
       padReturn = page
       show('pads')
@@ -314,8 +385,8 @@ async function start() {
       return
     }
     if (cmd === 'back') {
-      if (page === 'audio') {
-        show(game ? 'pause' : 'options')
+      if (page === 'bindings' || page === 'audio') {
+        show(capturing ? 'bindings' : 'options')
         return
       }
       if (page === 'pads') {
@@ -326,7 +397,7 @@ async function start() {
         if (page === 'radio') show('pause')
         else if (page === 'pause') action('resume')
         else if (page === 'recipes') show('guide')
-        else if (page === 'guide') show('pause')
+        else if (page === 'guide' || page === 'options') show('pause')
         else if (page === 'results') leave('home')
       } else if (socket) leave('rooms')
       else if (page === 'keypad') show('rooms')
@@ -443,9 +514,14 @@ async function start() {
   canvas.onlostpointercapture = () => {
     drag = undefined
   }
-  addEventListener('visibilitychange', () => {
+  function pauseLocal() {
+    if (fight() && !socket) show('pause')
+  }
+  addEventListener('blur', pauseLocal)
+  document.addEventListener('visibilitychange', () => {
     audio.configure()
-    if (document.hidden && fight() && !socket) show('pause')
+    if (socket) pending.length = 0
+    if (document.hidden) pauseLocal()
   })
   let last = performance.now()
   function frame(now: number) {
@@ -464,6 +540,7 @@ async function start() {
       }
       if (socket) {
         const input = read(ctrl.device, self)
+        const seq = prediction.sample(game, self, input, dt)
         const serialized = JSON.stringify(input)
         const trigger = Number(input.light) + '/' + Number(input.heavy)
         const instant = input.dash || input.clear || input.press.length || lastTrigger !== trigger
@@ -472,7 +549,7 @@ async function start() {
           (instant || now - sentAt > 150 || (lastInput !== serialized && now - sentAt > 16)) &&
           game.phase !== 'over'
         ) {
-          send(socket, { type: 'input', data: input })
+          send(socket, { type: 'input', data: input, seq })
           sentAt = now
           lastTrigger = trigger
           lastInput = input.press.length || input.dash || input.clear ? '' : serialized
