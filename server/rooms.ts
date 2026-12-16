@@ -63,7 +63,8 @@ function filterInput(data: Input): Input {
   }
 }
 function send(peer: Peer, message: ServerMessage) {
-  if (!peer.expires) peer.socket.send(JSON.stringify(message))
+  // Lobby messages include a private reconnect token alongside player names.
+  if (!peer.expires) peer.socket.send(JSON.stringify(message), { compress: message.type === 'state' })
 }
 function lobby(room: Room, recipients = room.peers) {
   const data = {

@@ -16,7 +16,7 @@ server.listen(0, '127.0.0.1')
 await once(server, 'listening')
 const url = 'http://127.0.0.1:' + server.address().port
 // Keep the same CSS layout and controls on software-rendered CI workers.
-const deviceScaleFactor = process.env.CI ? 0.5 : 1
+const deviceScaleFactor = process.env.CI ? 0.375 : 1
 const errors = []
 let browser
 const choose = (p, id) =>
@@ -24,7 +24,10 @@ const choose = (p, id) =>
     .locator('[data-act="' + id + '"]')
     .first()
     .click()
-const snap = (p, name) => p.screenshot({ path: 'output/playwright/' + name + '.png' })
+const snap = (p, name) => {
+  console.log('Capturing', name)
+  return p.screenshot({ path: 'output/playwright/' + name + '.png' })
+}
 const key = (p, name) => p.keyboard.press(name)
 async function open() {
   const p = await browser.newPage({ deviceScaleFactor, viewport: { width: 1280, height: 800 } })
@@ -56,6 +59,7 @@ try {
   await a.locator('#phase').filter({ hasText: 'Wave 01' }).waitFor()
   await a.evaluate(() => window.dispatchEvent(new Event('blur')))
   await choose(a, 'options')
+  if (process.env.CI) await choose(a, 'quality')
   await a.screenshot({ animations: 'disabled', path: 'output/playwright/pause-settings.png' })
   await choose(a, 'numbers')
   assert.equal(await a.locator('[data-act=numbers] em').textContent(), 'Off')

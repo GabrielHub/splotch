@@ -80,9 +80,19 @@ export async function whiteout(p, choose, snap) {
   const defend = async (s) => {
     await stage(s)
     await snap(p, s)
-    const start = Date.now()
-    while (await p.locator('[data-stage="' + s + '"]').isVisible()) {
-      if (Date.now() - start > 200000) throw Error('Timed out defending ' + s)
+    // Software WebGL can take several real seconds per game second. Detect
+    // a stalled countdown or a stuck final enemy using the visible HUD.
+    const defense = p.locator('[data-stage="' + s + '"]')
+    let lastProgress = Date.now()
+    let previous
+    while (await defense.isVisible()) {
+      const progress = await defense.evaluateAll(([el]) =>
+        el ? el.querySelector('strong').textContent + ' / ' + el.dataset.count : null,
+      )
+      if (!progress) break
+      if (progress !== previous) lastProgress = Date.now()
+      if (Date.now() - lastProgress > 60000) throw Error('Stalled defending ' + s + ' at ' + progress)
+      previous = progress
       await cast(s === 'crossing' ? [1, 2] : [2, 3])
       await p.waitForTimeout(330)
     }
