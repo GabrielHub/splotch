@@ -1,65 +1,256 @@
-import { createGame, step, actor } from './sim.ts'
+import { FIELD_SECONDS } from './alchemy.ts'
+import { actor, createGame, step } from './sim.ts'
 import { emit } from './combat.ts'
 import { distance, ground } from './collision.ts'
-import { ELEMENTS, RECIPES, recipe, type Game, type Input, type Player } from './model.ts'
+import { ELEMENTS, RECIPES, recipe, type Game, type Input, type Player, type Spell } from './model.ts'
 
-export const lessons = ['move', 'dash', 'water', 'steam', 'storm', 'meteor', 'backfire', 'duel'] as const
-type Lesson = (typeof lessons)[number]
-export const drills = { water: 'x', steam: 'xb', storm: 'xy', meteor: 'bby' } as const
-type Drill = keyof typeof drills
+export const chapters = [
+  { title: 'First Whiteout', stages: ['move', 'dash', 'water'], colors: 1 },
+  { title: 'The broken pump', stages: ['steam', 'boil'], colors: 2 },
+  { title: 'Hold the crossing', stages: ['crossing'], colors: 2 },
+  { title: 'Live wires', stages: ['storm', 'conduct'], colors: 3 },
+  { title: 'Roots in the stone', stages: ['bloom', 'wildfire'], colors: 4 },
+  { title: 'The rescue', stages: ['rescue'], colors: 4 },
+  { title: 'After the leap', stages: ['meteor', 'dodge', 'counter'], colors: 4 },
+  { title: 'The forbidden palette', stages: ['backfire', 'nova'], colors: 4 },
+  { title: 'The last gate', stages: ['duel'], colors: 4 },
+] as const
+
+type Lesson = (typeof chapters)[number]['stages'][number]
+export const lessons: Lesson[] = chapters.flatMap((c) => [...c.stages])
+export const chapterOf = (stage: Lesson) => chapters.findIndex((c) => c.stages.some((s) => s === stage))
+export const defenses = { crossing: 30, rescue: 35, duel: 50 } as const
+export const drills = {
+  water: 'x',
+  steam: 'xb',
+  storm: 'xy',
+  meteor: 'bby',
+  nova: 'xbya',
+  bloom: 'xa',
+} as const
+export const chains = {
+  boil: ['x', 'b', 'xb'],
+  conduct: ['x', 'y', 'xy'],
+  wildfire: ['aa', 'b', 'ba'],
+} as const
+type Chain = keyof typeof chains
+export const isChain = (stage: Lesson): stage is Chain => stage in chains
+export const isDefense = (stage: Lesson): stage is keyof typeof defenses => stage in defenses
 export type Tutorial = {
   stage: Lesson
-  hits: Partial<Record<Drill, number>>
-  feedback?: 'miss' | 'short' | 'wrong' | 'dud'
+  briefing: boolean
+  route: 'crowd' | 'brutes'
+  hits: Partial<Record<'water' | 'steam' | 'storm' | 'meteor', number>>
+  feedback?: 'miss' | 'short' | 'wrong' | 'dud' | 'dry' | 'again' | 'late'
   pending?: boolean
-  walked: number
+  count: number
+  completeFor?: number
+  primedUntil: number
+  dodging: boolean
+  elapsed: number
+  spawnAt: number
+  spawned: number
+}
+export function available(stage: Lesson) {
+  if (stage === 'move' || stage === 'dash' || stage === 'dodge') return 0
+  return chapters[chapterOf(stage)].colors
 }
 
-export function available(stage: Lesson) {
-  if (stage === 'move' || stage === 'dash') return 0
-  if (stage === 'water') return 1
-  if (stage === 'steam') return 2
-  if (stage === 'storm' || stage === 'meteor') return 3
-  return 4
+export function requestedSpell(t: Tutorial): Spell | undefined {
+  const s = t.stage
+  if (isChain(s)) return chains[s][t.primedUntil ? 1 : 0]
+  if (s in drills) return drills[s as keyof typeof drills]
 }
 
 export function createTutorial(player: Player, seed = 1) {
   const g = createGame('training', [player], seed, 'easy')
-  g.tutorial = { stage: 'move', hits: {}, walked: 0 }
-  // Borrow the central target's respawn point. One clear silhouette keeps
-  // assisted aim and damage comparisons consistent across all three classes.
-  g.actors = [
-    g.actors[0],
-    actor({ id: 'dummy-0', name: 'Sentinel', role: 'warrior', skin: 0 }, g.actors[1], 'brute', 320),
-  ]
+  g.wave = 1
+  g.tutorial = {
+    stage: 'move',
+    briefing: true,
+    route: 'crowd',
+    hits: {},
+    count: 0,
+    primedUntil: 0,
+    dodging: false,
+    elapsed: 0,
+    spawnAt: 0,
+    spawned: 0,
+  }
+  prepare(g, 'move')
   return g
 }
 
-function startDuel(g: Game) {
-  // Leave the stains from the lesson, but no lingering attacks that can
-  // finish the encounter before the player is in control.
-  g.projectiles = []
-  g.hazards = []
-  g.fields = []
-  const me = g.actors[0]
-  const point = { x: 0, z: me.z >= 0 ? -3 : 3 }
-  const foe = actor({ id: 'mob-trial', name: 'Pouncer', role: 'warrior', skin: 0 }, point, 'pouncer', 72)
-  foe.y = ground(g, foe)
-  foe.cooldown = 2.5
-  g.wave = 1
-  g.actors = [me, foe]
+const enemies = {
+  grunt: ['Smudge', 32],
+  brute: ['Blot', 90],
+  gunner: ['Spit', 38],
+  pouncer: ['Pouncer', 60],
+} as const
+type Enemy = keyof typeof enemies
+
+function spawn(g: Game, kind: Enemy, trial = false) {
+  const t = g.tutorial!
+  const [name, hp] = enemies[kind]
+  const lane = t.spawned++ % 4
+  // Stay in the open axial lanes. Avoid dropping reinforcements on the player.
+  const p = trial
+    ? { x: 0, z: -2 }
+    : [
+        { x: 0, z: -6 },
+        { x: -6, z: 0 },
+        { x: 6, z: 0 },
+        { x: 0, z: 6 },
+      ][lane]
+  if (!trial && distance(g.actors[0], p) < 3) {
+    p.x *= -1
+    p.z *= -1
+  }
+  const foe = actor(
+    { id: 'mob-' + ++g.seq, name, role: kind === 'gunner' ? 'ranger' : 'warrior', skin: 0, bot: true },
+    p,
+    kind,
+    trial ? 130 : hp,
+  )
+  foe.y = ground(g, p)
+  foe.cooldown = trial ? 1.6 : 0.9
+  g.actors.push(foe)
   emit(g, 'spawn', foe.id, foe, 'ink', { target: foe.id, r: foe.scale })
 }
 
-// Only the current lesson advances per sample, even when several events
-// arrive together on a slow frame.
+function targets(g: Game) {
+  const stage = g.tutorial!.stage
+  const spots = [{ x: 0, z: -1.6 }]
+  if (stage === 'storm' || stage === 'nova') spots.push({ x: -2.6, z: -2.4 }, { x: 2.6, z: -2.4 })
+  g.actors.length = 1
+  for (const [i, p] of spots.entries()) {
+    const foe = actor(
+      { id: 'dummy-' + i, name: i ? 'Echo' : 'Sentinel', role: 'warrior', skin: 0 },
+      p,
+      'brute',
+      320,
+    )
+    foe.y = ground(g, p)
+    g.actors.push(foe)
+  }
+}
+
+function prepare(g: Game, stage: Lesson) {
+  const t = g.tutorial!
+  const briefing = stage === chapters[chapterOf(stage)].stages[0]
+  Object.assign(t, {
+    stage,
+    briefing,
+    completeFor: undefined,
+    feedback: undefined,
+    pending: false,
+    count: 0,
+    primedUntil: 0,
+    dodging: false,
+    elapsed: 0,
+    spawnAt: 0,
+    spawned: 0,
+  })
+  // Keep the same arena and stains. Clear committed spells between exercises
+  // so an old volley cannot complete a fresh objective.
+  g.projectiles = []
+  g.hazards = []
+  g.fields = stage === 'wildfire' ? g.fields.filter((f) => f.kind === 'heal') : []
+  const me = g.actors[0]
+  me.queue = []
+  me.attack = null
+  me.charge = 0
+  if (stage === 'counter' || stage === 'dash' || stage === 'water') return
+  g.actors.length = 1
+  if (briefing || stage === 'dodge') {
+    const { id, name, role, skin, avatar, gear, accessory, face, kills, damage, casts } = me
+    Object.assign(
+      me,
+      actor(
+        { id, name, role, skin, avatar, gear, accessory, face },
+        { x: 0, z: role === 'warrior' ? 0.5 : 3.1 },
+      ),
+      { kills, damage, casts, launch: undefined, range: undefined, lock: undefined },
+    )
+    me.y = ground(g, me)
+  }
+  // Wait for the radio choice before spawning the first wave.
+  if (isDefense(stage)) return
+  if (stage === 'dodge') spawn(g, 'pouncer', true)
+  else if (stage === 'bloom') me.hp = Math.floor(me.maxHp * 0.55)
+  else if (stage !== 'backfire') targets(g)
+}
+
+export function retryChapter(g: Game) {
+  const t = g.tutorial!
+  const first = chapters[chapterOf(t.stage)].stages[0]
+  if (first === 'move') delete t.hits.water
+  if (first === 'steam' || first === 'storm' || first === 'meteor') delete t.hits[first]
+  prepare(g, first)
+}
+
+function next(g: Game) {
+  const after = lessons[lessons.indexOf(g.tutorial!.stage) + 1]
+  // Give the player time to see the decisive hit and its damage before
+  // the next conversation covers the court.
+  if (after && chapterOf(after) !== chapterOf(g.tutorial!.stage) && g.tutorial!.completeFor === undefined) {
+    g.tutorial!.completeFor = 1.5
+    return
+  }
+  if (after) prepare(g, after)
+  else {
+    g.phase = 'over'
+    g.winner = g.actors[0].id
+  }
+}
+
+function defend(g: Game, stage: keyof typeof defenses) {
+  const t = g.tutorial!
+  g.actors = g.actors.filter((a) => a.hp > 0)
+  const left = g.actors.length - 1
+  t.count += g.events.filter((e) => e.kind === 'death').length
+  if (t.elapsed >= defenses[stage]) {
+    if (!left) next(g)
+    return
+  }
+  if (left >= 3 || (left && t.elapsed < t.spawnAt)) return
+  const pack: Enemy[] =
+    stage === 'crossing'
+      ? ['grunt', 'grunt', 'brute']
+      : stage === 'rescue'
+        ? ['grunt', 'gunner', 'grunt', 'pouncer']
+        : t.route === 'crowd'
+          ? ['grunt', 'grunt', 'pouncer', 'gunner']
+          : ['brute', 'pouncer', 'brute', 'grunt']
+  spawn(g, pack[t.spawned % pack.length])
+  t.spawnAt = t.elapsed + (t.spawned === 1 ? 2 : stage === 'crossing' ? 4 : stage === 'rescue' ? 3.5 : 2.7)
+}
+
+// The first link gets extra thinking time. Keep real hit detection, field
+// lifetime and cooldowns in the same simulation clock, then repeat at 1×.
+export function tutorialSpeed(t: Tutorial) {
+  return t.primedUntil && !t.count ? 0.4 : 1
+}
+
 export function stepTutorial(g: Game, input: Input, dt: number) {
   const t = g.tutorial!
+  if (t.briefing || g.phase === 'over') {
+    g.events = []
+    return
+  }
+  if (t.completeFor !== undefined) {
+    g.events = []
+    t.completeFor -= dt
+    if (t.completeFor <= 0) next(g)
+    return
+  }
   const { stage } = t
   const [me, foe] = g.actors
   const wasDud = RECIPES[recipe(me.queue)].dud
   const colors = available(stage)
   const start = { x: me.x, z: me.z }
+  const seconds = dt * tutorialSpeed(t)
+  t.elapsed += seconds
   step(
     g,
     {
@@ -71,53 +262,91 @@ export function stepTutorial(g: Game, input: Input, dt: number) {
         dash: stage !== 'move' && input.dash,
       },
     },
-    dt,
+    seconds,
   )
+  if (isDefense(stage)) return defend(g, stage)
   const events = g.events.filter((e) => e.owner === me.id)
-  if (stage === 'duel') {
-    if (foe.hp <= 0) {
-      g.phase = 'over'
-      g.winner = me.id
-    }
-    return
-  }
   if (stage === 'move') {
-    if (input.mx || input.mz) t.walked += distance(start, me)
-    if (t.walked >= 1.1) t.stage = 'dash'
+    if (input.mx || input.mz) t.count += distance(start, me)
+    if (t.count >= 12) next(g)
     return
   }
   if (stage === 'dash') {
-    if (events.some((e) => e.kind === 'dash')) t.stage = 'water'
+    if (events.some((e) => e.kind === 'dash') && ++t.count >= 2) next(g)
+    return
+  }
+  if (stage === 'dodge') {
+    const landing = g.events.some((e) => e.kind === 'cast' && e.owner === foe.id)
+    if (events.some((e) => e.kind === 'dash') && (foe.windup > 0 || landing)) t.dodging = true
+    if (landing) {
+      const safe = !g.events.some((e) => e.kind === 'hit' && e.target === me.id)
+      t.feedback = t.dodging && safe ? 'again' : 'late'
+      t.dodging = false
+      if (t.feedback === 'again' && ++t.count >= 2) next(g)
+    }
+    return
+  }
+  if (stage === 'counter') {
+    if (foe.hp <= 0) next(g)
     return
   }
   if (input.clear || input.press.length) t.feedback = undefined
   if (events.some((e) => e.kind === 'dud')) t.feedback = 'dud'
   if (stage === 'backfire') {
-    if (wasDud && input.clear) {
-      t.stage = 'duel'
-      startDuel(g)
-    }
+    if (wasDud && input.clear) next(g)
     return
   }
-  const spell = drills[stage]
-  const meteor = stage === 'meteor'
+  const heavy = stage === 'meteor'
+  const expected = requestedSpell(t)!
   for (const e of events) {
     if (e.kind === 'cast') {
-      if (e.spell !== spell || !!e.heavy !== meteor) t.feedback = 'wrong'
-      else if (meteor && e.charge !== 1) t.feedback = 'short'
+      if (e.spell !== expected || !!e.heavy !== heavy) t.feedback = 'wrong'
+      else if (heavy && e.charge !== 1) t.feedback = 'short'
       else t.pending = true
     }
-    // A primer, wall slam or reaction from a different recipe never counts.
-    if (e.kind !== 'hit' || e.target !== foe.id || e.castSpell !== spell || !!e.heavy !== meteor) continue
-    if (meteor && (e.hazard !== 'meteor' || e.charge !== 1)) continue
-    t.hits[stage] = Math.round(e.value!)
+    if (stage === 'bloom') {
+      if (e.kind === 'heal' && e.castSpell === 'xa') return next(g)
+      continue
+    }
+    if (e.kind !== 'hit' || e.castSpell !== expected || !!e.heavy !== heavy) continue
+    if (heavy && (e.hazard !== 'meteor' || e.charge !== 1)) continue
+    if (stage === 'nova' && e.hazard !== 'nova') continue
+    if (isChain(stage)) {
+      if (!t.primedUntil) {
+        if (e.spell !== expected) continue
+        t.primedUntil = g.time + FIELD_SECONDS
+        t.pending = false
+        t.feedback = undefined
+        return
+      }
+      // A direct mixed spell, dry follow-up or unrelated lingering hit
+      // cannot substitute for the second single-element cast.
+      if (e.spell !== chains[stage][2]) continue
+    }
+    if (stage === 'water' || stage === 'steam' || stage === 'storm' || stage === 'meteor')
+      t.hits[stage] ??= Math.round(e.value!)
     t.pending = false
-    t.feedback = undefined
-    t.stage = lessons[lessons.indexOf(stage) + 1]
+    t.primedUntil = 0
+    if (++t.count >= 2 || stage === 'nova') return next(g)
+    t.feedback = 'again'
+    if (isChain(stage) || heavy) {
+      g.fields = []
+      targets(g)
+    }
     return
   }
+  if (stage === 'bloom' && me.hp === me.maxHp) me.hp -= 1
   if (t.pending && !g.projectiles.length && !g.hazards.length) {
     t.pending = false
     t.feedback = 'miss'
+  }
+  if (
+    isChain(stage) &&
+    (foe.hp <= 0 || (t.primedUntil && g.time >= t.primedUntil) || t.feedback === 'miss')
+  ) {
+    t.primedUntil = 0
+    t.feedback = 'dry'
+    g.fields = []
+    targets(g)
   }
 }

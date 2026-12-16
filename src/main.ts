@@ -6,7 +6,8 @@ import './party.css'
 import './combat.css'
 import { loadHero } from './hero'
 import { createGame, step } from './sim'
-import { createTutorial, stepTutorial } from './tutorial'
+import { createTutorial, stepTutorial, retryChapter } from './tutorial'
+import { radioPortraits } from './radio'
 import { idle, type Mode, type Game, type Player, type GameEvent } from './model'
 import { send, type Lobby, type ServerMessage, type RoomMode } from './protocol'
 import { poster } from './poster'
@@ -139,6 +140,7 @@ async function start() {
     waitingForLobby = false
     pending.length = 0
     pending.push(...g.events)
+    if (g.tutorial) radioPortraits(world.renderer)
     world.begin()
     hud.begin()
     show('fight')
@@ -252,6 +254,23 @@ async function start() {
     if (input) code = input.value
     audio.enable()
     audio.select(cmd === 'back')
+    if (game?.tutorial) {
+      if (cmd === 'continue' || cmd === 'crowd' || cmd === 'brutes') {
+        if (cmd !== 'continue') game.tutorial.route = cmd
+        game.tutorial.briefing = false
+        show('fight')
+        return
+      }
+      if (cmd === 'retry') {
+        retryChapter(game)
+        show('fight')
+        return
+      }
+      if (cmd === 'review' || (cmd === 'resume' && game.tutorial.briefing)) {
+        show('radio')
+        return
+      }
+    }
     if (cmd === 'pads') {
       padReturn = page
       show('pads')
@@ -273,7 +292,8 @@ async function start() {
         return
       }
       if (game) {
-        if (page === 'pause') action('resume')
+        if (page === 'radio') show('pause')
+        else if (page === 'pause') action('resume')
         else if (page === 'recipes') show('guide')
         else if (page === 'guide') show('pause')
         else if (page === 'results') leave('home')
@@ -455,6 +475,7 @@ async function start() {
       }
       if (fight() || socket || game.phase === 'over') {
         world.draw(dt, game, self, !!socket, !!couch)
+        if (game.tutorial?.briefing && fight()) show('radio')
         if (!root.hidden) hud.update(game, self, ctrl.pad, world, dt, couch)
       }
       if (game.phase === 'over') {

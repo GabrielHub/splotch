@@ -1,3 +1,4 @@
+import { FIELD_SECONDS } from './alchemy'
 import { tags, type Couch } from './couch'
 import {
   MAX_MIX,
@@ -133,6 +134,8 @@ export class Hud {
         this.goal = markup
         get('training').innerHTML = markup
       }
+      if (g.tutorial.primedUntil)
+        bar('linkBar', Math.max(0, (g.tutorial.primedUntil - g.time) / FIELD_SECONDS))
       const unlocked = available(g.tutorial.stage)
       for (const [i, button] of Array.from(get('palette').children).entries())
         button.classList.toggle('locked', i >= unlocked)

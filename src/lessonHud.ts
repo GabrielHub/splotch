@@ -1,11 +1,20 @@
-import { PAIR_BOOST, SUMMON_DAMAGE } from './combat'
 import { distance } from './collision'
 import { ball } from './menu'
 import { RECIPES, recipe, type Element, type Game } from './model'
-import { drills, lessons } from './tutorial'
+import {
+  chapterOf,
+  chapters,
+  chains,
+  defenses,
+  isChain,
+  isDefense,
+  requestedSpell,
+  tutorialSpeed,
+} from './tutorial'
 
 export function lessonMarkup(g: Game, pad: boolean, touch: boolean) {
-  const { stage, hits, feedback, pending } = g.tutorial!
+  const t = g.tutorial!
+  const { stage, feedback, pending, count } = t
   const [me, foe] = g.actors
   const warrior = me.role === 'warrior'
   const move = touch ? 'Drag the left stick' : pad ? 'Move with the left stick' : 'Move with WASD'
@@ -15,105 +24,172 @@ export function lessonMarkup(g: Game, pad: boolean, touch: boolean) {
   const dash = touch ? 'Dash' : pad ? 'RB' : 'Space'
   const aim = touch ? 'Tap for auto-aim' : pad ? 'Release RS for auto-aim' : 'Point at its feet'
   const mix = recipe(me.queue)
-  const dud = RECIPES[mix].dud
-  const [base, bonus] = SUMMON_DAMAGE[me.role].heavy
-  const pair = Math.round((PAIR_BOOST - 1) * 100)
+  const chapter = chapterOf(stage)
+  const keys = (code: string) => Array.from(code, (k) => ball(k as Element, pad)).join('')
   function strip(title: string, task: string, hint: string, code = '', warning = false) {
-    const keys = Array.from(code, (k) => ball(k as Element, pad)).join('')
-    return `<div class="brief${warning ? ' warning' : ''}" data-stage="${stage}"><div class="objective">
-      <b class="index">${lessons.indexOf(stage) + 1} / ${lessons.length}</b>
-      <strong>${title}</strong>${keys ? `<span class="keys">${keys}</span>` : ''}
-      <span class="task">${task}</span></div><div class="hint">${hint}</div></div>`
+    return `<div class="brief${warning ? ' warning' : ''}" data-stage="${stage}" data-count="${Math.floor(count)}" data-link="${t.primedUntil ? 2 : 1}"><div class="objective">
+      <b class="index">${chapter + 1} / ${chapters.length}</b>
+      <strong>${title}</strong>${code ? `<span class="keys">${keys(code)}</span>` : ''}
+      <span class="task">${task}</span></div><div class="hint">${hint}</div>${t.primedUntil ? '<div class="link-time"><i id="linkBar"></i></div>' : ''}</div>`
+  }
+  if (t.completeFor !== undefined) {
+    const recap = isChain(stage)
+      ? RECIPES[chains[stage][2]].name + ' chain landed'
+      : isDefense(stage)
+        ? count + ' KOs · All clear'
+        : stage === 'water'
+          ? 'Water · ' + t.hits.water + ' damage'
+          : stage === 'counter'
+            ? 'Pouncer down'
+            : 'Supernova landed'
+    return strip(chapters[chapter].title, 'Complete', recap)
   }
   if (stage === 'move')
     return strip(
-      'First Whiteout',
-      move,
-      '<b>Rook</b> “The Waterworks went white. Get to the gate. Stay behind me.”',
+      'Footwork',
+      move + ` · ${Math.floor(count)} / 12 m`,
+      'Circle the Sentinel. Change direction before you reach the edge.',
     )
   if (stage === 'dash')
     return strip(
       'Dash',
-      `Move sideways + ${dash}`,
-      'Dodge through danger. The blue bar refills in 1.4 seconds.',
+      me.dashCd > 0 ? 'Wait for the blue bar' : `Move sideways + ${dash} · ${count} / 2`,
+      count
+        ? 'Change direction and dash again. Save this escape for a landing circle.'
+        : 'A dash dodges hits briefly. It takes 1.4 seconds to refill.',
     )
-  if (dud)
+  if (RECIPES[mix].dud)
     return strip(
       'Backfire',
       `${clear} to clear before casting`,
-      'Two pairs? Clear! Any order backfires. In battle, expect 5–8 HP loss, recoil and a stun.',
+      'Two pairs? Clear! Any order backfires. In battle you lose 5–8 HP, recoil and get stunned.',
       mix,
       true,
     )
-  if (stage === 'duel') {
-    const danger = me.dashCd > 0 ? 'Run out of the circle' : `Dash sideways · ${dash}`
-    const warning = foe.windup > 0
+  const leap = g.actors.some((a) => a.kind === 'pouncer' && a.windup > 0)
+  const dodge = me.dashCd > 0 ? 'Run out of the circle' : `Dash sideways · ${dash}`
+  if (stage === 'dodge')
     return strip(
-      'Pouncer',
-      warning ? danger : 'Defeat it with any mix',
-      warning
-        ? 'Leave the landing circle. Charge Meteor once it lands.'
-        : foe.casts === 0
-          ? '<b>Rook</b> “You take the lead. I’ll get the others out.”'
-          : `Tap Storm ${ball('x', pad)}${ball('y', pad)} for speed. Charge Meteor ${ball('b', pad)}${ball('b', pad)}${ball('y', pad)} for power.`,
+      `Evade · ${count} / 2`,
+      leap ? (t.dodging ? 'Keep running!' : dodge) : 'Wait for the landing circle',
+      feedback === 'late'
+        ? 'Still in reach. Hold a direction through the dash and keep running until it lands.'
+        : t.dodging
+          ? 'Keep moving away from the mark until it lands.'
+          : 'Casting is off. Dash when the circle appears and keep steering until the Pouncer lands.',
       '',
-      warning,
+      leap,
     )
+  if (stage === 'counter')
+    return strip(
+      'Counter',
+      leap ? dodge : 'Defeat the Pouncer',
+      warrior
+        ? `Close in after it lands. Spin with heavy Meteor ${keys('bby')} or tap Storm ${keys('xy')}.`
+        : `Load Meteor ${keys('bby')} before the leap. Charge after it lands, or tap Storm ${keys('xy')}.`,
+      '',
+      leap,
+    )
+  if (isDefense(stage)) {
+    const left = Math.ceil(defenses[stage] - t.elapsed)
+    const title = left > 0 ? `Hold · ${left}s` : 'Clear the gate'
+    const task = leap
+      ? dodge
+      : left > 0
+        ? `Fight off the wave · ${count} KOs`
+        : `Defeat the last ${g.actors.length - 1}`
+    const hint =
+      stage === 'crossing'
+        ? `Push with Water ${keys('x')}, then cast Fire ${keys('b')}. Mix both for wide Steam.`
+        : me.hp < me.maxHp * 0.45
+          ? `Make space, then use Bloom ${keys('xa')} at your feet. Your last HP is safe here.`
+          : stage === 'rescue'
+            ? `Stun a pack with Storm ${keys('xy')}. Root a Pouncer with Bramble ${keys('aa')}.`
+            : t.route === 'crowd'
+              ? `Tap Storm ${keys('xy')} on the move. Pull a crowd together with Supernova ${keys('xbya')}.`
+              : `Load Meteor ${keys('bby')} early. Dodge a heavy swing, then charge while the Blot recovers.`
+    return strip(title, task, hint, '', leap)
   }
   const trap = stage === 'backfire'
-  const code = trap ? 'xxbb' : drills[stage]
+  const code = trap ? 'xxbb' : requestedSpell(t)!
   const remaining = code.split('')
   const wrong = me.queue.some((k) => {
-    const index = remaining.indexOf(k)
-    if (index < 0) return true
-    remaining.splice(index, 1)
+    const i = remaining.indexOf(k)
+    if (i < 0) return true
+    remaining.splice(i, 1)
     return false
   })
-  const title = trap ? 'Spot the trap' : RECIPES[code].name
-  const power = stage === 'meteor'
+  const heavyCast = stage === 'meteor'
+  const chain = isChain(stage)
+  const repeat = stage !== 'nova' && stage !== 'bloom' && !trap
+  const title =
+    (trap ? 'Spot the trap' : chain ? RECIPES[chains[stage][2]].name + ' chain' : RECIPES[code].name) +
+    (repeat ? ` · ${count}/2` : '')
+  const far =
+    stage !== 'bloom' &&
+    !trap &&
+    !g.actors.slice(1).some((a) => a.hp > 0 && distance(me, a) < (warrior ? 3 : 11))
   let task = trap
     ? 'Load two pairs. Don’t cast!'
-    : {
-        water: 'Load Water',
-        steam: 'Mix Water + Fire',
-        storm: 'Mix Water + Spark',
-        meteor: 'Mix Fire + Fire + Spark',
-      }[stage]
-  let hint = {
-    water: '<b>Pulse</b> “My Water still works. Let me try the Sentinel.”',
-    steam: `Water hit for ${hits.water}. Two inputs give Steam +${pair}% base damage and a wider hit. Any order.`,
-    storm: `<b>Rook</b> “Steam? Nobody can hold two colors!” · ${hits.steam} damage`,
-    meteor: `Storm hit for ${hits.storm}. Three inputs add a delayed hit. Charge heavy for power · ${base} → ${base + bonus} base.`,
-    backfire: `<b>Jinx</b> “${hits.meteor} on the drop! Two pairs on the old lab wall. Well, half a wall.”`,
-  }[stage]
+    : `Load ${Array.from(code, (c) => RECIPES[c as Element].name).join(' + ')}`
   if (wrong) task = `${clear} to clear · try again`
-  else if (trap) {
-    if (me.attack) task = `${clear} to cancel the charge`
-    else if (me.queue.length) hint = 'Two pairs? Clear! After a double, stop at three or add a third color.'
-  } else if (!remaining.length) {
-    const far = distance(me, foe) > (warrior ? (power ? 3.2 : 2.9) : 11)
-    if (me.attack && me.attack !== (power ? 'heavy' : 'light'))
-      task = `${clear} to cancel · use ${power ? heavy : light}`
+  else if (trap && me.attack) task = `${clear} to cancel the charge`
+  else if (!remaining.length) {
+    if (me.attack && me.attack !== (heavyCast ? 'heavy' : 'light'))
+      task = `${clear} to cancel · use ${heavyCast ? heavy : light}`
     else if (far) task = 'Move closer to the Sentinel'
-    else if (power) task = me.charge === 1 ? `Release ${heavy} now` : `Hold ${heavy} until full`
-    else task = me.attack ? `Release ${light}` : `Hit the Sentinel · tap ${light}`
+    else if (heavyCast) task = me.charge === 1 ? `Release ${heavy} now` : `Hold ${heavy} until full`
+    else
+      task = me.attack
+        ? `Release ${light}`
+        : stage === 'bloom'
+          ? `Tap ${light} to heal`
+          : `Hit the target · tap ${light}`
+  }
+  let hint: string
+  if (chain) {
+    const [first, second, result] = chains[stage]
+    const speed = count ? 'Battle speed' : 'Slow practice'
+    const effect = stage === 'wildfire' ? 'green patch' : 'wet target'
+    hint = t.primedUntil
+      ? `${tutorialSpeed(t) < 1 ? 'Slow motion' : 'Act now'} · Cast ${RECIPES[second].name} on the ${effect} for ${RECIPES[result].name}.`
+      : `${speed} · Tap ${light} twice, once with ${RECIPES[first].name} ${keys(first)}, then with ${RECIPES[second].name} ${keys(second)}. Aim at the same target.`
+  } else {
     hint = {
-      water: `${aim}. Water pushes and slows.`,
-      steam: `${aim}. Compare this hit with Water’s ${hits.water}. Charge and distance affect damage.`,
-      storm: `Keep moving. A quick ${warrior ? 'sweep' : 'beam'} stuns. Tap instead of holding to stay mobile.`,
+      water: count
+        ? `Water hit for ${t.hits.water}. Load Water again after every cast. Try it from a new angle.`
+        : `${aim}. Water pushes and slows. ${warrior ? 'Get close for a sweep.' : 'Keep a clear line.'}`,
+      steam: count
+        ? `Steam hit for ${t.hits.steam}, Water for ${t.hits.water}. Charge and distance affect the numbers. Reverse the order if you like.`
+        : `${aim}. Press both colors before casting. Steam pushes a wider area.`,
+      storm: `Keep moving. A light ${warrior ? 'sweep' : 'beam'} stuns and jumps to nearby enemies. A long charge slows you down.`,
+      bloom: warrior
+        ? 'Cast beside yourself to heal. Stay in the green patch to recover more.'
+        : touch || pad
+          ? 'Use auto-aim to heal yourself. Stay on the green patch.'
+          : 'Point at your own feet. Stay in the green patch for more healing.',
       meteor: warrior
-        ? 'Spin beside it. The rock lands where you release.'
-        : `${aim}. ${me.role === 'ranger' ? 'The volley hits first, then the rock.' : 'Aim for the center. The edges deal less.'}`,
+        ? 'Spin beside the Sentinel. The rock falls where you release.'
+        : `${aim}. ${me.role === 'ranger' ? 'The volley hits first. The rock must land too.' : 'Hit the center of the circle for maximum damage.'}`,
+      backfire: 'Two pairs? Clear! After a double, stop at three or add a third color.',
+      nova: `Hit the cluster with a light summon. Watch it pull them in before the blast. ${warrior ? 'Stand close.' : aim + '.'}`,
     }[stage]
   }
   if (feedback === 'dud') hint = 'That kick is Backfire. Two pairs? Clear!'
   if (feedback === 'short') hint = 'Too early. Hold until the charge bar fills, then release.'
-  if (feedback === 'wrong') hint = `Try ${title} with ${power ? heavy : light}. Casting empties your mix.`
+  if (feedback === 'wrong')
+    hint = `Cast ${RECIPES[code].name} with ${heavyCast ? heavy : light}. Each cast empties your mix.`
+  if (feedback === 'dry')
+    hint = 'The link broke. Start with the first cast again and follow up while the patch is fresh.'
   if (feedback === 'miss')
-    hint = warrior
-      ? 'Missed. Get right beside the Sentinel before releasing.'
-      : `Missed. ${aim}. Keep a clear line to the Sentinel.`
-  if (!trap && pending && !me.queue.length) task = power ? 'Watch the landing circle' : 'Watch the hit'
-  if (!trap && foe.hp <= 0) task = 'Sentinel reforming…'
+    hint =
+      stage === 'bloom'
+        ? 'Cast the green patch under your own feet.'
+        : warrior
+          ? 'Missed. Get beside the Sentinel before releasing.'
+          : `Missed. ${aim}. Keep a clear line to the Sentinel.`
+  if (pending && !me.queue.length)
+    task = heavyCast || stage === 'nova' ? 'Watch the landing circle' : 'Watch the hit'
+  if (foe && foe.hp <= 0 && g.actors.length === 2) task = 'Sentinel reforming…'
   return strip(title, task, hint, code)
 }

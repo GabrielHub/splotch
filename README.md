@@ -19,7 +19,17 @@ Open [localhost on port 5173](http://localhost:5173). For a local production bui
 
 ## First match
 
-Choose your class below the fighter. Drag the model to inspect it. **Play → Tutorial** or **How to play → Start tutorial** starts _First Whiteout_. Follow Pulse, Rook and Jinx through eight short steps at the Waterworks. Move and dash, land Water and Steam, try two combat routines, clear a Backfire and beat a Pouncer. The Pouncer can hurt you but leaves your last HP intact. The recap shows the hits you landed in each drill, including Meteor’s delayed strike separately from any initial volley or spin.
+Choose a class below the fighter. Drag the model to inspect it. **Play → Tutorial** or **How to play → Start tutorial** starts _First Whiteout_, a guided battle designed for about five minutes. Follow Pulse, Rook and Jinx through nine chapters at the Waterworks. Combat pauses during radio conversations. Select **Ready** to continue, or use **Pause → Radio log** to reread a chapter. **Retry chapter** lets you repeat it without starting over.
+
+Learn to move, dash and aim, then practice these two-cast sequences. Land each cast with Light before loading the next spell. Time slows for the first follow-up in each drill. Repeat at battle speed while the patch is fresh.
+
+| Situation      | First cast      | Follow-up | Result                                           |
+| -------------- | --------------- | --------- | ------------------------------------------------ |
+| Make space     | Water           | Fire      | Steam pushes back a group                        |
+| Stop a pack    | Water           | Spark     | Storm stuns and jumps between nearby targets     |
+| Catch a runner | Growth + Growth | Fire      | Bramble roots the target, then Wildfire burns it |
+
+Practice healing with Bloom, charge Meteor, dodge two Pouncer leaps, clear a misfire and try Supernova. Three live fights last 30, 35 and 50 seconds plus time to clear the remaining enemies. For the final defense, choose the bridge for crowds or the pump for heavy Blots. Enemies leave your last HP intact. The recap shows the hits from the four damage drills. Meteor’s number is the rock’s impact alone.
 
 - **For speed**, circle the target and tap light Storm (Water + Spark). The instant beam or close Warrior sweep can stun. Keep your dash for the enemy’s landing circle.
 - **For power**, load Meteor (Fire + Fire + Spark) before the leap. Dash sideways, then charge heavy while the Pouncer recovers. Aim at the center of the landing area or stay close as a Warrior. In regular matches, ranged splash can hurt you too.
@@ -134,7 +144,7 @@ See [CONTRIBUTING.md](CONTRIBUTING.md) for setup, the branch and pull request wo
 
 ## Verification
 
-`npm test` exercises combat, room lifecycle and the GLB-driven ragdoll. `npm run playtest` builds the production client, runs a temporary server and uses Playwright to exercise the tutorial, saved fighter, two-player room, four simulated gamepads, blocked browser input with a simulated Windows reader, saved combat settings, pause and reconnect, and both couch modes. The room tests also drive four actual WebSocket clients. These automated checks do not exercise physical gamepad drivers or vibration. Browser screenshots go to `output/playwright`. Use `npx playwright install chromium` if neither Playwright Chromium nor Chrome is installed. `BROWSER_CHANNEL=chrome` explicitly selects the system browser.
+`npm test` exercises combat, room lifecycle and the GLB-driven ragdoll. `npm run playtest` builds the production client, runs a temporary server and uses Playwright to exercise all nine chapters at game speed, the saved fighter, two-player room, four simulated gamepads, blocked browser input with a simulated Windows reader, saved combat settings, pause and reconnect, and both couch modes. The room tests also drive four actual WebSocket clients. These automated checks do not exercise physical gamepad drivers or vibration. Browser screenshots go to `output/playwright`. Use `npx playwright install chromium` if neither Playwright Chromium nor Chrome is installed. `BROWSER_CHANNEL=chrome` explicitly selects the system browser.
 
 ## License
 

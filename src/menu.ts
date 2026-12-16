@@ -4,7 +4,7 @@ import { deviceName, tags, type Couch } from './couch'
 import { SKINS, FACES, AVATARS, GEAR, ACCESSORIES } from './hero'
 import { data, costs, faceCosts, abilities, roles, save } from './profile'
 import { icon, type Icon } from './icons'
-import { FOUR_BOOST } from './combat'
+import { radio } from './radio'
 import { ROOM_KEYS, cleanName, type Lobby } from './protocol'
 import type { Nav } from './controls'
 import { RECIPES, ELEMENTS, type Element as Hue, type Game, type Spell, type Player } from './model'
@@ -31,6 +31,7 @@ export type Page =
   | 'lobby'
   | 'joining'
   | 'fight'
+  | 'radio'
   | 'pause'
   | 'results'
 export const keyOf = (k: Hue, pad: boolean) => (pad ? k.toUpperCase() : String(ELEMENTS.indexOf(k) + 1))
@@ -131,7 +132,7 @@ function content(page: Page, info: Info): [string, string] {
           btn('pvp', 'Versus', 'pvp', 'vs. bots') +
           btn('couch', 'Couch play', 'friends', '1–4 local') +
           btn('rooms', 'Multiplayer', 'friends', 'Online') +
-          btn('tutorial', 'Tutorial', 'target', 'First Whiteout') +
+          btn('tutorial', 'Tutorial', 'target', '≈ 5 min') +
           btn('training', 'Free practice', 'target') +
           difficulty() +
           `<p class="tip"><strong>${data.role}</strong> ${ability[2]}</p>`,
@@ -199,6 +200,15 @@ function content(page: Page, info: Info): [string, string] {
           (id === lobby!.host ? btn('launch', 'Start match', 'play') : '<p>Waiting for the host…</p>') +
           btn('leave', 'Leave room', 'back'),
       ]
+    case 'radio':
+      return [
+        '',
+        radio(g!) +
+          (g!.tutorial!.stage === 'duel' && g!.tutorial!.briefing
+            ? btn('crowd', 'Take the bridge', 'friends', 'Crowds') +
+              btn('brutes', 'Guard the pump', 'target', 'Blots')
+            : btn('continue', g!.tutorial!.briefing ? 'Ready' : 'Resume', 'play')),
+      ]
     case 'pause':
       return [
         info.online ? 'Live match' : 'Paused',
@@ -206,7 +216,11 @@ function content(page: Page, info: Info): [string, string] {
           (g!.mode === 'training'
             ? btn('again', g!.tutorial ? 'Restart tutorial' : 'Restart', 'target')
             : '') +
-          (g!.tutorial ? btn('training', 'Free practice', 'play') : '') +
+          (g!.tutorial
+            ? btn('review', 'Radio log', 'book') +
+              btn('retry', 'Retry chapter', 'target') +
+              btn('training', 'Free practice', 'play')
+            : '') +
           (info.couch ? btn('lineup', 'Change players', 'friends') : '') +
           btn('pauseGuide', 'Controls', 'book') +
           numbers() +
@@ -229,7 +243,7 @@ function content(page: Page, info: Info): [string, string] {
             .join('')}</div>
           <p><strong>Speed</strong> Circle and tap light Storm <span>${ball('x', pad)}${ball('y', pad)}</span>. Save dash for the landing circle.</p>
           <p><strong>Power</strong> Load Meteor <span>${ball('b', pad)}${ball('b', pad)}${ball('y', pad)}</span> early. Dodge, then charge heavy as it recovers.</p>
-          <p>Next, mix all four colors for Supernova. A fourth slot adds ${Math.round((FOUR_BOOST - 1) * 100)}% base summon power but takes longer to recover.</p>
+          <p><strong>Chain</strong> Cast Water, then Spark into the pool. Against a runner, cast Bramble, then Fire for Wildfire.</p>
           <h2>Two pairs? Clear! · All six backfires</h2>
           <div class="duds">${duds.map((k) => `<span aria-label="${Array.from(k, (c) => RECIPES[c as Hue].name).join(', ')}">${Array.from(k, (c) => ball(c as Hue, pad)).join('')}</span>`).join('')}</div>
         </div>` +
@@ -314,7 +328,10 @@ export class Menu {
       <footer>${
         page === 'home'
           ? `<span class="points">${icon('bolt')}${data.xp} XP</span><span class="personal">Best wave <b>${String(data.best).padStart(2, '0')}</b></span>`
-          : '<button data-act="back">' + icon('back') + (page === 'pause' ? 'Resume' : 'Back') + '</button>'
+          : '<button data-act="back">' +
+            icon('back') +
+            (page === 'pause' ? 'Resume' : page === 'radio' ? 'Pause' : 'Back') +
+            '</button>'
       }</footer>`
     this.buttons = [...ui.querySelectorAll<HTMLButtonElement>('nav button')]
     const fallback =

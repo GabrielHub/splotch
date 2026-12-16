@@ -57,6 +57,8 @@ export function statusMix(spell: Spell, target: Actor) {
   )
 }
 
+export const FIELD_SECONDS = 3.2
+
 // Paint is a permanent, append-only record shared with remote players.
 // Active surfaces can be consumed without invalidating a paint delta.
 function fieldKind(spell: Spell): Field['kind'] | undefined {
@@ -77,7 +79,7 @@ export function placeField(game: Game, stain: Paint) {
       (f) => (f.kind !== 'water' && f.kind !== 'fire') || distance(f, stain) > stain.r,
     )
   const duration =
-    kind === 'steam' ? 0.95 : kind === 'storm' ? 1.4 : kind === 'fire' && !pool(spell) ? 1.8 : 3.2
+    kind === 'steam' ? 0.95 : kind === 'storm' ? 1.4 : kind === 'fire' && !pool(spell) ? 1.8 : FIELD_SECONDS
   game.fields.push({ ...stain, kind, life: duration, duration })
   if (game.fields.length > 48) game.fields.shift()
 }

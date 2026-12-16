@@ -113,8 +113,8 @@ export function hurt(
 ) {
   if (target.hp <= 0 || target.invuln > 0 || power <= 0) return
   if (game.mode === 'training' && target.kind === 'player') {
-    // The last lesson lets a real Pouncer connect, but never ends a run.
-    if (game.tutorial?.stage !== 'duel' || owner === target.id) return
+    // Tutorial encounters can hurt, but the player can always finish the lesson.
+    if (!game.tutorial || owner === target.id) return
     power = Math.min(power, target.hp - 1)
     if (power <= 0) return
   }
@@ -152,7 +152,7 @@ export function hurt(
     })
   if (target.hp > 0) return
   target.deaths++
-  target.respawn = game.mode === 'training' ? 2 : game.mode === 'pvp' ? 3 : 0
+  target.respawn = game.mode === 'training' && !target.bot ? 2 : game.mode === 'pvp' ? 3 : 0
   target.attack = null
   target.charge = 0
   target.windup = 0
@@ -168,11 +168,17 @@ export function hurt(
   if (tileAt(game, target)) paint(game, owner, target, spell, target.scale * 3.2, true)
 }
 
-function restore(game: Game, source: Actor, amount: number, silent = false) {
+function restore(game: Game, source: Actor, amount: number, silent = false, castSpell?: Spell) {
   if (source.hp <= 0 || source.hp >= source.maxHp) return
   const value = Math.min(source.maxHp - source.hp, amount)
   source.hp += value
-  if (!silent) emit(game, 'heal', source.id, source, 'a', { target: source.id, value, y: source.y + 1 })
+  if (!silent)
+    emit(game, 'heal', source.id, source, 'a', {
+      target: source.id,
+      value,
+      y: source.y + 1,
+      castSpell: game.tutorial ? castSpell : undefined,
+    })
 }
 
 // Fresh pools have a short gameplay lifetime. The stain remains after drying.
@@ -257,7 +263,8 @@ function strikeActor(game: Game, target: Actor, strike: Strike, dx: number, dz: 
   if (!opposed(game, owner, target)) {
     if (spell === 'xb' || reagent(spell) === 'water') target.burn = 0
     if (pool(spell) === 'heal') {
-      if (spell === 'xa') restore(game, target, (9 + 8 * charge + (heavy ? 3 : 0)) * strength)
+      if (spell === 'xa')
+        restore(game, target, (9 + 8 * charge + (heavy ? 3 : 0)) * strength, false, strike.castSpell ?? spell)
       return
     }
     if (target.kind !== 'player' || (owner === target.id && target.role === 'warrior')) return
@@ -367,7 +374,13 @@ function resolve(
           r = Math.max(r, field.r)
         }
       }
-      strike = { ...strike, castSpell: strike.spell, spell: reaction, reaction, power: strike.power * 1.18 }
+      strike = {
+        ...strike,
+        castSpell: strike.spell,
+        spell: reaction,
+        reaction,
+        power: strike.power * REACTION_BOOST,
+      }
       if (!strike.hazard) r = Math.max(r, reaction === 'xb' ? 1.8 : 2.2)
     }
   }
@@ -551,6 +564,7 @@ function playerShot(game: Game, a: Actor, strike: Strike, range: number, angle =
 }
 
 // Base damage and the extra damage earned by fully charging.
+export const REACTION_BOOST = 1.18
 export const PAIR_BOOST = 1.21
 export const FOUR_BOOST = 1.22
 export const SUMMON_DAMAGE = {
