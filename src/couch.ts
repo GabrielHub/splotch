@@ -2,6 +2,7 @@ import { movement } from './bindings'
 import type { Device } from './controls'
 import { player, roles, costs, faceCosts, data } from './profile'
 import type { Player } from './model'
+import { ACCESSORIES, AVATARS, GEAR } from './wardrobe.ts'
 
 export const tags = ['#ffe000', '#29dbff', '#ff669f', '#91f760']
 export const deviceName = (d: Device) =>
@@ -11,14 +12,14 @@ export type Field = 'role' | 'avatar' | 'gear' | 'accessory' | 'skin' | 'face'
 export function cycle(f: Pick<Player, Field>, field: Field, direction = 1) {
   if (field === 'role') f.role = roles[(roles.indexOf(f.role) + direction + roles.length) % roles.length]
   else {
-    const size = {
-      avatar: 3,
-      gear: 3,
-      accessory: 4,
-      skin: costs.filter((c) => c <= data.xp).length,
-      face: faceCosts.filter((c) => c <= data.xp).length,
-    }[field]
-    f[field] = ((f[field] ?? 0) + size + direction) % size
+    const size = { avatar: AVATARS, gear: GEAR, accessory: ACCESSORIES, skin: costs, face: faceCosts }[field]
+      .length
+    const prices = field === 'face' ? faceCosts : field === 'skin' ? costs : undefined
+    let next = f[field] ?? 0
+    do {
+      next = (next + size + direction) % size
+    } while (prices && prices[next] > data.xp)
+    f[field] = next
   }
 }
 export class Couch {
@@ -37,9 +38,9 @@ export class Couch {
     const fighter = player()
     if (n) {
       fighter.role = roles[(roles.indexOf(data.role) + n) % roles.length]
-      fighter.avatar = (data.avatar + n) % 3
+      fighter.avatar = (data.avatar + n) % AVATARS.length
       fighter.skin = (data.skin + n) % costs.filter((v) => v <= data.xp).length
-      fighter.gear = (data.gear + n) % 3
+      fighter.gear = (data.gear + n) % GEAR.length
       fighter.accessory = n
     }
     this.seats.push({ device, fighter })

@@ -127,7 +127,7 @@ async function start() {
     },
     true,
   )
-  function show(page: Page) {
+  function show(page: Page, rear = false) {
     capturing = undefined
     if (menu.page !== page) ctrl.reset()
     world.shake = data.shake
@@ -141,7 +141,7 @@ async function start() {
       skin = data.skin
       face = data.face
     }
-    if (!game) world.preview(couch?.active.fighter ?? { ...player(), skin, face }, page !== 'home')
+    if (!game) world.preview(couch?.active.fighter ?? { ...player(), skin, face }, page !== 'home', rear)
     if (page === 'fight') document.getElementById('notice')!.classList.remove('show')
     root.hidden = page !== 'fight'
     document.body.classList.toggle('match', !!game)
@@ -429,7 +429,7 @@ async function start() {
       const field = cmd.slice(4) as Field
       cycle(couch?.active.fighter ?? data, field)
       if (!couch) save()
-      show(page)
+      show(page, field === 'accessory')
     } else if (cmd === 'recipes' || cmd.startsWith('book')) {
       book = cmd === 'recipes' ? 0 : Math.max(0, Number(cmd.slice(4)))
       show('recipes')

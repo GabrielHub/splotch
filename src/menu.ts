@@ -2,7 +2,7 @@ import { label, movement, bindings, guestMix, altMix, type Binding } from './bin
 import { padPanel, windowsHost } from './gamepads'
 import { touchActive, touchBall } from './touch'
 import { deviceName, tags, type Couch } from './couch'
-import { SKINS, FACES, AVATARS, GEAR, ACCESSORIES } from './hero'
+import { SKINS, FACES, AVATARS, GEAR, ACCESSORIES, eyeGlyphs } from './hero'
 import { data, costs, faceCosts, abilities, save } from './profile'
 import { icon, type Icon } from './icons'
 import { tracks, songs, type Track } from './music'
@@ -136,9 +136,9 @@ const pick = (field: string, label: string, value: string) =>
   `<button data-act="pick${field}"><small>${label}</small>${value} ${icon('right')}</button>`
 function outfit(f: Player) {
   return (
-    pick('avatar', 'Avatar', AVATARS[f.avatar ?? 0]) +
+    pick('avatar', 'Head', AVATARS[f.avatar ?? 0]) +
     pick('gear', 'Outfit', GEAR[f.gear ?? 0]) +
-    pick('accessory', 'Headwear', ACCESSORIES[f.accessory ?? 0])
+    pick('accessory', 'Back', ACCESSORIES[f.accessory ?? 0])
   )
 }
 function local(c: Couch) {
@@ -146,9 +146,9 @@ function local(c: Couch) {
   return (
     btn('localStart', 'Start match', 'play', c.seats.length + ' / 4') +
     `<div class="seats">${c.seats.map(({ device, fighter }, i) => `<button class="${c.selected === i ? 'chosen' : ''}" data-act="seat${i}" style="--tag:${tags[i]}"><b>P${i + 1}</b><span>${deviceName(device)}</span>${fighter.role}</button>`).join('')}</div>
- <div class="closet">${pick('role', 'Class', f.role) + outfit(f) + pick('skin', 'Color', SKINS[f.skin].name) + pick('face', 'Visor', FACES[f.face ?? 0])}</div>
+ <div class="closet">${pick('role', 'Class', f.role) + outfit(f) + pick('skin', 'Color', SKINS[f.skin].name) + pick('face', 'Eyes', FACES[f.face ?? 0])}</div>
  <div class="joins">${c.seats.length < 4 ? (c.find('keys') < 0 ? '<button data-act="addKeys">+ Keyboard 1</button>' : '') + (c.find('arrows') < 0 ? '<button data-act="addGuest">+ Keyboard 2</button>' : '') : ''}${c.seats.length > 1 ? '<button data-act="drop">Remove P' + (c.selected + 1) + '</button>' : ''}</div>
- <div class="bindings">${c.seats.length < 4 ? 'Press A on a controller to join. ' : ''}LB / RB change class. X switches avatar.${c.find('arrows') < 0 ? '' : guestHelp()}</div>` +
+ <div class="bindings">${c.seats.length < 4 ? 'Press A on a controller to join. ' : ''}LB / RB change class. X switches head.${c.find('arrows') < 0 ? '' : guestHelp()}</div>` +
     btn('mode', 'Mode', 'friends', c.mode === 'pvp' ? 'Versus' : 'Horde') +
     (c.mode === 'horde' ? difficulty() : '')
   )
@@ -201,8 +201,13 @@ function content(page: Page, info: Info): [string, string] {
        <div class="equipment"><strong>${data.role}</strong> ${ability[0]} / ${ability[1]}</div>
        <div class="closet">${outfit({ ...data, id: 'preview' })}</div><div class="swatches">${SKINS.map((s, i) => `<button data-act="skin${i}" class="${i === skin ? 'chosen' : ''}" title="${s.name}" aria-label="${s.name}" style="--p:${hex(s.primary)};--s:${hex(s.secondary)}">${data.xp < costs[i] ? icon('lock') : i === data.skin ? icon('check') : ''}</button>`).join('')}</div>
        <div class="item"><strong>${SKINS[skin].name}</strong>${locked ? data.xp + ' / ' + costs[skin] + ' XP' : 'Equipped'}</div>
-       <div class="faces">${FACES.map((name, i) => `<button data-act="face${i}" class="${i === face ? 'chosen' : ''}">${faceCosts[i] > data.xp ? icon('lock') : ''}${name}</button>`).join('')}</div>
-       <div class="face-label">${faceCosts[face] > data.xp ? data.xp + ' / ' + faceCosts[face] + ' XP' : 'Visor · ' + FACES[face]}</div>${btn('back', 'Done', 'check')}`,
+       <div class="faces" role="group" aria-label="Eyes">${FACES.map((name, i) => {
+         const price = faceCosts[i] > data.xp ? faceCosts[i] : 0
+         const label = price ? name + ' · ' + price + ' XP' : name
+         return `<button data-act="face${i}" aria-label="${label}" title="${label}" aria-pressed="${i === data.face}" class="${i === face ? 'chosen' : ''}">
+           <svg aria-hidden="true" viewBox="-106 -53 212 106"><path fill="currentColor" d="${eyeGlyphs.get(name)}"/></svg>${price ? icon('lock') : ''}</button>`
+       }).join('')}</div>
+       <div class="face-label">Eyes · ${FACES[face]}<span>${faceCosts[face] > data.xp ? data.xp + ' / ' + faceCosts[face] + ' XP' : 'Equipped'}</span></div>${btn('back', 'Done', 'check')}`,
       ]
     }
     case 'couch':

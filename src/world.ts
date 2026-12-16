@@ -74,6 +74,8 @@ export class World {
   private intro = 0
   private inkId = -1
   spin = 0
+  private rear = false
+  private turn = 0
   private detail = false
   playing = false
   readonly resolution = new Resolution()
@@ -119,12 +121,13 @@ export class World {
     cam.aspect = w / h
     if (!this.playing) {
       const small = w / h < 0.88
-      cam.fov = small ? (this.detail ? 66 : 53) : w / h < 1.3 ? 34 : 30
+      // Leave the controller bar clear of the tallest ears in a full turn.
+      cam.fov = small ? (this.detail ? 69 : 56) : w / h < 1.3 ? 34 : 32
       cam.setViewOffset(
         w,
         h,
         small ? 0 : -w * 0.218,
-        small ? h * (this.detail ? 0.302 : 0.244) : h * 0.054,
+        small ? h * (this.detail ? 0.285 : 0.23) : h * 0.034,
         w,
         h,
       )
@@ -149,7 +152,9 @@ export class World {
     this.playing = play
     this.resize()
   }
-  preview(player: Player, detail = false) {
+  preview(player: Player, detail = false, rear = false) {
+    if (this.rear !== rear) this.spin = 0
+    this.rear = rear
     if (this.detail !== detail) {
       this.detail = detail
       this.resize()
@@ -181,8 +186,9 @@ export class World {
   menu(dt: number) {
     if (!this.portrait) return
     this.intro += dt
+    this.turn += ((this.rear ? Math.PI : 0) - this.turn) * (1 - Math.exp(-11 * dt))
     this.portrait.root.rotation.y =
-      -0.23 + this.spin + Math.sin(this.intro * 0.78) * 0.075 + Math.exp(-12 * this.intro) * 0.58
+      -0.23 + this.turn + this.spin + Math.sin(this.intro * 0.78) * 0.075 + Math.exp(-12 * this.intro) * 0.58
     this.portrait.animate(dt, { menu: true })
     this.renderer.render(this.scene, this.camera)
   }
