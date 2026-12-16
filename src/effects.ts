@@ -17,6 +17,7 @@ import {
 } from './model'
 import { preview, plannedSummon, opposed } from './combat'
 import { reagent } from './alchemy'
+import { sprig } from './sprig'
 import { Magic } from './magic'
 import { tags } from './couch'
 import { ground, radius as bodyRadius } from './collision'
@@ -163,6 +164,9 @@ export class Effects {
     }),
     540,
   )
+  private foliage = new T.MeshBasicMaterial({ vertexColors: true, side: T.DoubleSide })
+  private grasses = new Batch(sprig(false), this.foliage, 520)
+  private flowers = new Batch(sprig(true), this.foliage, 180)
   private crystal = new Batch(
     new T.OctahedronGeometry(1),
     new T.MeshPhongMaterial({ shininess: 65, flatShading: true }),
@@ -178,6 +182,8 @@ export class Effects {
     this.chip,
     this.ice,
     this.crystal,
+    this.grasses,
+    this.flowers,
     this.warning,
   ]
   private lights = Array.from({ length: 3 }, () => new T.PointLight(0xffffff, 0, 10, 1.62))
@@ -234,7 +240,7 @@ export class Effects {
     if (ko || cast || impact) this.light(x, Math.max(1.6, y), z, color, hazard ? 99 : big ? 47 : 13)
     // Each reaction is followed by its impact. Only that impact contributes
     // sparks and point lights, leaving the mixing cue clear of duplicate flashes.
-    const count = impact ? (hazard ? 115 : big ? 64 : 27) : (sparkCounts[kind] ?? 0)
+    const count = impact ? (hazard ? 72 : big ? 52 : 24) : (sparkCounts[kind] ?? 0)
     for (let i = 0; i < count && this.sparks.length < 1900; i++) {
       const a = rand() * tau
       const speed = (2 + rand() * (impact ? Math.max(6, e.r * 4) : 7)) * (cast ? 0.55 : 1)
@@ -637,7 +643,7 @@ export class Effects {
           c,
           f,
           heat,
-          fade * (steam ? 0.97 : 0.87),
+          fade * (steam ? 0.71 : 0.58),
           id,
         )
       if (big && this.high)
@@ -654,7 +660,7 @@ export class Effects {
             c,
             f,
             heat + 0.06,
-            fade * 0.74,
+            fade * 0.43,
             id + i * 21,
           )
         }
@@ -662,7 +668,7 @@ export class Effects {
         m.stamp('seams', x, floor, z, r * front * 1.17, '#ff9800', fade, f, id)
         // Delayed jets of molten debris fan out through the cooling gas.
         if (big && t < 0.62)
-          for (let i = 0; i < 11; i++) {
+          for (let i = 0; i < 8; i++) {
             const a = i * 2.4 + id
             const dist = r * (0.84 + 0.55 * hash(id + 7 * i))
             const lift = r * (0.35 + 0.47 * hash(id - 2 * i))
@@ -716,7 +722,7 @@ export class Effects {
         )
     }
     if (boom || steam || big) {
-      const n = big ? (r > 3.45 ? 10 : 6) : 4
+      const n = big ? (r > 3.45 ? 7 : 5) : 3
       for (let j = 0; j < n; j++) {
         const a = j * 2.4 + id,
           d = front * r * (0.18 + 0.62 * hash(j + id))
@@ -731,7 +737,7 @@ export class Effects {
           pz,
           size * (0.8 + f),
           water || steam ? '#deedf5' : boom ? '#39323d' : '#aea6bc',
-          fade * (boom || steam ? 0.48 : water ? 0.25 : 0.55),
+          fade * (boom || steam ? 0.28 : water ? 0.19 : 0.38),
           f,
           a,
         )
@@ -743,7 +749,7 @@ export class Effects {
             pz,
             size * 1.21,
             c,
-            0.79 * saturate(1.15 - t * 2.24),
+            0.58 * saturate(1.15 - t * 2.24),
             t * 1.38,
             a,
           )
@@ -758,6 +764,27 @@ export class Effects {
       for (let i = 0; i < 5; i++) {
         const a = (i * tau) / 5 + id
         this.bolt(x, y, z, Math.sin(a) * r, 0.13, Math.cos(a) * r, c, i + id, amount * 0.82)
+      }
+    }
+    if (family === 'frost') {
+      // Snow drifts after the ice spikes have started to recede.
+      for (let i = 0; i < (this.high ? 12 : 6); i++) {
+        const a = id + i * 2.4,
+          d = r * (0.38 + 0.6 * hash(id + i * 3)) * front
+        const u = saturate((f - 0.14 * hash(id - i)) * 1.23)
+        const h = (1 - u) * (0.74 + 1.42 * hash(id + i))
+        m.stamp(
+          'snow',
+          x + Math.sin(a) * d + 0.36 * Math.sin(a + u * 4),
+          floor + 0.16 + h,
+          z + Math.cos(a) * d,
+          0.095 + 0.113 * hash(id + i * 5),
+          pale,
+          Math.sin(u * Math.PI) * 0.88,
+          f,
+          id + i,
+          a + u * 2.7,
+        )
       }
     }
     if (family === 'frost' || family === 'vine' || water) {
@@ -792,26 +819,24 @@ export class Effects {
               angle = a + v * 3 + f * 1.24
             segment[j].set(
               px + Math.sin(angle) * h * v * 0.45,
-              bottom + h * 1.51 * v,
+              bottom + h * 1.12 * v,
               pz + Math.cos(angle) * h * v * 0.45,
             )
           }
           m.strip(segment, size * 0.117, c, fade, true, 'leaf')
-          const tip = segment[7]
-          const q = rot.setFromUnitVectors(up, axis.set(sn * 0.87, 0.56, cs * 0.87).normalize())
-          this.crystal.put(
+          const tip = segment[8]
+          const crown = Math.min(0.95, h * 0.66)
+          const plant = i % 3 === 0 ? this.flowers : this.grasses
+          plant.put(
             tip.x,
             tip.y,
             tip.z,
-            h * 0.114,
-            h * 0.31,
-            h * 0.067,
-            i % 3 ? c : burning ? '#ffab35' : '#abff88',
-            q,
+            crown,
+            crown * 0.66,
+            crown,
+            burning ? '#ff994e' : '#ffffff',
+            rot.setFromAxisAngle(up, a + f),
           )
-          const bud = segment[5]
-          rot.setFromUnitVectors(up, axis.set(-sn, 0.33, -cs).normalize())
-          this.crystal.put(bud.x, bud.y, bud.z, h * 0.082, h * 0.22, h * 0.055, c, rot)
         } else {
           const q = rot.setFromUnitVectors(up, axis.set(sn * 0.45, 1, cs * 0.45).normalize())
           this.ice.put(px, bottom + h * 0.54, pz, h * 0.26, h * 1.08, h * 0.22, i % 4 ? c : '#acdeff', q)
@@ -1276,6 +1301,17 @@ export class Effects {
       }
     }
   }
+  // Ease down nearby detail without changing the footprint of an active spell.
+  private clearance(g: Game, x: number, z: number) {
+    let value = 1
+    for (const actor of g.actors) {
+      if (actor.hp <= 0) continue
+      const dist2 = (x - actor.x) ** 2 + (z - actor.z) ** 2
+      value = Math.min(value, 0.14 + 0.86 * saturate((dist2 - 0.24) / 1.15))
+    }
+    return value
+  }
+
   // Only live simulation fields animate. Death pigment and retired
   // splashes must never look like a hazard or a usable healing pool.
   private field(g: Game, p: Field) {
@@ -1285,6 +1321,25 @@ export class Effects {
       fade = saturate((p.life - this.age) * 3.1),
       age = saturate(elapsed / p.duration)
     const floor = ground(g, p)
+    if (element(p.spell) === 'frost') {
+      for (let i = 0; i < (this.high ? 6 : 3); i++) {
+        const u = (elapsed * 0.73 + i * 0.381) % 1,
+          a = id + i * 2.4
+        const d = r * (0.35 + 0.54 * hash(id + i))
+        m.stamp(
+          'snow',
+          x + Math.cos(a) * d + 0.22 * Math.sin(a + u * 5),
+          floor + 0.21 + (1 - u) * 1.12,
+          z + Math.sin(a) * d,
+          0.11 + 0.085 * hash(id - i),
+          pale,
+          fade * 0.84 * Math.sin(Math.PI * u),
+          u,
+          id + i,
+          a + u * 2,
+        )
+      }
+    }
     if (kind === 'water' || kind === 'storm') {
       if (kind === 'storm') {
         const now = Math.floor(elapsed * 6)
@@ -1324,9 +1379,37 @@ export class Effects {
       return
     }
     const fire = kind === 'fire'
-    for (let i = 0; i < 10; i++) {
+    if (kind === 'growth' || (kind === 'heal' && element(p.spell) === 'vine')) {
+      const count = Math.min(this.high ? 33 : 16, Math.ceil(r * r * 2.1))
+      for (let i = 0; i < count; i++) {
+        const a = i * 2.4 + id,
+          d = r * Math.sqrt((i + 0.45) / count) * 0.93
+        const px = x + d * Math.sin(a),
+          pz = z + d * Math.cos(a)
+        const bud = hash(id * 3 + i)
+        const sprout = saturate((elapsed - (0.18 * d) / r - 0.1 * bud) * 5) * fade
+        const clearance = this.clearance(g, px, pz)
+        const size = (0.41 + 0.52 * bud) * sprout * (0.7 + 0.3 * clearance)
+        if (size < 0.01) continue
+        const flower = i % 5 === 0 || (p.spell === 'aaaa' && i % 3 === 0)
+        const sway = Math.sin(this.clock * 2.9 + px + pz) * 0.14
+        const plant = flower ? this.flowers : this.grasses
+        plant.put(
+          px,
+          ground(g, { x: px, z: pz }) + 0.11,
+          pz,
+          size,
+          size * (0.8 + 0.48 * sprout + sway) * clearance,
+          size,
+          kind === 'heal' ? '#beffff' : '#ffffff',
+          rot.setFromAxisAngle(up, a + sway),
+        )
+      }
+    }
+    const count = fire ? 7 : kind === 'growth' ? 4 : 10
+    for (let i = 0; i < count; i++) {
       const a = i * 2.4 + id,
-        d = r * Math.sqrt((i + 0.5) / 10)
+        d = r * Math.sqrt((i + 0.5) / count)
       const f = (elapsed * (fire ? 1.08 : 0.73) + i * 0.31) % 1
       const s = Math.sin(Math.PI * f) * fade * Math.min(0.068, r * 0.034)
       const px = x + Math.sin(a) * d,
@@ -1348,9 +1431,10 @@ export class Effects {
       }
       if (fire) {
         const h =
-          Math.min(0.99, r * 0.38) * (0.58 + 0.51 * hash(id + i * 7)) * (1 + 0.09 * Math.sin(elapsed * 7 + i))
+          Math.min(0.81, r * 0.33) * (0.58 + 0.51 * hash(id + i * 7)) * (1 + 0.09 * Math.sin(elapsed * 7 + i))
         const base = y - f * 0.77
-        m.stamp('ember', px, base + h * 0.34, pz, h, c, fade * 0.93, f, id + i * 0.13)
+        const clearance = this.clearance(g, px, pz)
+        m.stamp('ember', px, base + h * 0.34, pz, h, c, fade * 0.81 * clearance, f, id + i * 0.13)
         // Reserve the shared sprite budget for gameplay cues in crowded fights.
         const detail = this.high && g.fields.length <= 16
         if (detail) {
@@ -1374,7 +1458,7 @@ export class Effects {
             pz,
             h * (0.45 + f * 0.58),
             '#554452',
-            fade * 0.36 * Math.sin(f * Math.PI),
+            fade * clearance * 0.21 * Math.sin(f * Math.PI),
             0.5 + 0.5 * f,
             id + i,
           )

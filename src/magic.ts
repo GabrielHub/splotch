@@ -131,7 +131,7 @@ void main(){
   st=uv;
   vec4 p=instanceMatrix*vec4(position,1.);
   height=1.;
-  if(data.x==2. || (data.x>=5. && data.x<=8.) || data.x>9.5){
+  if(data.x==2. || (data.x>=5. && data.x<=8.) || (data.x>9.5 && data.x<15.5)){
     p.y=.105-texture2D(elevation,p.xz/float(${FIELD})+.5).r*float(${CRATER});
   }else{
     // Feather the intersection of a camera-facing plume with the ground.
@@ -160,7 +160,18 @@ void main(){
   float time=clock*.65+seed;
   vec3 c=dye;
   float alpha=1.,light=0.;
-  if(mode<.5){
+  if(mode>15.5){
+    // Fold into one of six arms, then add paired side branches.
+    float angle=mod(atan(p.y,p.x)+.523599,1.047198)-.523599;
+    vec2 arm=r*vec2(cos(angle),abs(sin(angle)));
+    float fork=abs(arm.y-.87*(arm.x-.43));
+    float twig=abs(arm.y-.87*(arm.x-.66));
+    float line=min(arm.y,min(fork+max(0.,arm.y-.21),twig+max(0.,arm.y-.14)));
+    float aa=max(.024,fwidth(r)*.56);
+    alpha=(1.-smoothstep(.024,.04+aa,line))*(1.-smoothstep(.78,1.,r));
+    c=vec3(.82,.97,1.);
+    light=alpha*.15+.11*exp(-r*r*4.);
+  }else if(mode<.5){
     // Light diffraction and a short white core.
     float f=exp(-5.*r*r);
     light=f*.53+1.44*exp(-25.*r*r);
@@ -347,6 +358,7 @@ const modes = [
   'seams',
   'rime',
   'roots',
+  'snow',
 ] as const
 type Mode = (typeof modes)[number]
 const capacity = 960
@@ -446,7 +458,7 @@ export class Magic {
     rotation = 0,
   ) {
     const layer = modes.indexOf(mode)
-    const ground = layer === 2 || (layer >= 5 && layer <= 8) || layer > 9
+    const ground = layer === 2 || (layer >= 5 && layer <= 8) || (layer > 9 && mode !== 'snow')
     const batch = ground ? this.decals : this.mesh,
       attr = ground ? this.terrainData : this.attrs
     const i = batch.count

@@ -119,8 +119,8 @@ vec4 pool(vec2 p, vec2 mask){
   vec3 water=mix(vec3(.03,.66,.76),vec3(.015,.23,.42),smoothstep(.0,.88,shore));
   water+=vec3(.06,.21,.21)*(a.r+focus);
   water=mix(water,vec3(.76,.91,1.),clamp(fresnel+foam,0.,1.));
-  water+=vec3(.88,.98,1.)*(sun*.73+lip*(.13+.64*b.r));
-  float opacity=mask.y*smoothstep(-.075,.013,shore)*min(.92,.54+sun+foam+.18*mask.x);
+  water+=vec3(.88,.98,1.)*(sun*.54+lip*(.13+.64*b.r));
+  float opacity=mask.y*smoothstep(-.075,.013,shore)*min(.82,.47+sun+foam+.16*mask.x);
   return vec4(water,1.)*opacity;
 }
 
@@ -132,12 +132,12 @@ vec4 coals(vec2 p,vec2 mask){
   float shore=mask.x-.18+(base.r+grain.r-1.)*.19;
   float heat=base.r*.62+grain.r*.38+.34*(draft-.5);
   float fissure=pow(grain.g,2.)*smoothstep(.35,.63,heat)*grit.r;
-  float ember=smoothstep(.41,.79,heat+.32*fissure+.42*(grit.r-.5));
+  float ember=smoothstep(.47,.82,heat+.32*fissure+.42*(grit.r-.5));
   vec3 ash=vec3(.066,.037,.052)+vec3(.16,.116,.097)*grain.r;
   vec3 lava=mix(ash,vec3(.86,.115,.013),ember);
-  lava+=vec3(.87,.43,.058)*(ember*ember+fissure+.45*ember*grit.g);
+  lava+=vec3(.68,.33,.045)*(ember*ember+fissure+.45*ember*grit.g);
   lava+=vec3(.88,.24,.035)*exp(-abs(shore-.01)*19.)*(.39+draft);
-  float opacity=mask.y*smoothstep(-.09,.09,shore)*(.63+.26*ember);
+  float opacity=mask.y*smoothstep(-.09,.09,shore)*(.47+.17*ember+.14*exp(-abs(shore)*13.));
   return vec4(lava,1.)*opacity;
 }
 
@@ -149,11 +149,11 @@ vec4 grove(vec2 p,vec2 mask,float healing){
   float vein=pow(soil.g,3.)*smoothstep(.28,.66,moss.r);
   float leaves=smoothstep(.22,.72,moss.r+.25*(soil.r-.5));
   vec3 shade=mix(vec3(.024,.16,.086),vec3(.012,.32,.29),healing);
-  vec3 lit=mix(vec3(.47,.84,.13),vec3(.34,1.,.79),healing);
+  vec3 lit=mix(vec3(.28,.65,.14),vec3(.34,1.,.79),healing);
   vec3 color=mix(shade,lit,leaves*(.57+.35*pulse));
-  color+=lit*(.44*vein+.8*exp(-abs(edge)*23.));
+  color+=lit*(.19*vein+.79*exp(-abs(edge)*23.));
   color+=vec3(.62,.88,.52)*pow(moss.g,4.)*pulse*leaves*.43;
-  float opacity=mask.y*smoothstep(-.08,.04,edge)*(.54+.25*leaves);
+  float opacity=mask.y*smoothstep(-.08,.04,edge)*(.43+.21*leaves);
   return vec4(color,1.)*opacity;
 }
 
