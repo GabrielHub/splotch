@@ -1,0 +1,21 @@
+# Designing a fight
+
+The central decision is what to do with the next few seconds. Cast now, hold a charge, change the mix, or dash to a better angle? A new mechanic earns its place when it makes one of those choices more interesting.
+
+## Give both sides something to do
+
+Water on the ground gives the attacker a reason to reach for Spark. A defender can leave the pool or put solid cover between connected patches. Both can read the same situation. For a new reaction, consider what each player can see before it happens and what each can do in response.
+
+Quick casts let players test an idea. A bigger commitment buys spectacle and gives opponents a chance to move. A class can change the angle, reach or risk of a familiar mix while keeping the elemental relationship recognizable.
+
+## Let the arena participate
+
+A crater rim can stop a low shot. A rising district can create an escape route. Changes like these reward looking up from the spell queue. Lasting paint helps players remember the exchange. The active outline tells them whether the ground can still react.
+
+## Teach through play
+
+Give a newcomer an early success they can repeat, then a situation where they can discover a second use for it. An enemy’s windup can teach the timing of a dash. A teammate’s mistake can set up a rescue. Keep failure quick to understand and recovery worth attempting.
+
+On a shared camera, try following the least experienced player through a crowded exchange. Can they find their fighter, understand the hit and choose a response? That’s a useful balance check alongside damage and win rates.
+
+[Playing Splotch](PLAYING.md) covers controls and tactics. [Architecture](ARCHITECTURE.md) points to the rules.

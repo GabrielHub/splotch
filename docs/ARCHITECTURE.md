@@ -1,0 +1,12 @@
+# Following a cast through Splotch
+
+Start at the decision you want to change. A spell can be queued correctly, resolve correctly and still look wrong.
+
+1. **Input.** [Controls](../src/controls.ts), [gamepads](../src/gamepads.ts) and [touch](../src/touch.ts) interpret player actions. [Main](../src/main.ts) connects those actions to the running match.
+2. **Rules.** [Recipes](../src/recipes.ts) define mixes. [Simulation](../src/sim.ts) advances the game. [Combat](../src/combat.ts) resolves casts and impacts, and [alchemy](../src/alchemy.ts) handles reactions. [Terrain](../src/terrain.ts) and [collision](../src/collision.ts) determine what the shot can reach.
+3. **Authority.** Local play runs the simulation in the browser. Online, the [room server](../server/rooms.ts) runs it and communicates over the [shared protocol](../src/protocol.ts). Keep shared rules independent of the DOM and Three.js. The [Dockerfile](../Dockerfile) explicitly copies server dependencies into the runtime image.
+4. **Presentation.** [World](../src/world.ts) brings together the arena, fighters and effects. [Pigment](../src/pigment.ts) and [spell surfaces](../src/spellSurfaces.ts) give the ground its visual history. [Audio](../src/audio.ts) gives events a voice.
+
+For example, whether a patch can conduct belongs in the shared rules. How its water reflects a fighter belongs in the renderer. If smoke ever conceals players in combat, its effective area and duration should survive a change of graphics settings.
+
+See [Contributing](../CONTRIBUTING.md) for running, testing and shipping the game.
