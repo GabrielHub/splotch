@@ -2,6 +2,8 @@
 
 [![CI](https://github.com/GabrielHub/splotch/actions/workflows/ci.yml/badge.svg)](https://github.com/GabrielHub/splotch/actions/workflows/ci.yml)
 
+**[Play Splotch at splotch-production.up.railway.app](https://splotch-production.up.railway.app)**
+
 An original 3D arena brawler for the browser. Cast elemental magic across a monochrome citadel. Hits stain the stone. A knockout drenches nearby stonework in color. Knock a rival through a lock, sprint onto a rising district and turn a crater into cover.
 
 ## Run locally
@@ -101,6 +103,8 @@ Horde introduces three creatures over the opening waves. Dash out of the Pouncer
 - **Fighter** saves your name, class, avatar (Pulse, Rook or Jinx), outfit, headwear, colorway and visor. Finish matches to earn XP from damage, KOs, cleared waves and victories. Training is for practice. Progress lives in local storage for the current browser and origin. It is suitable for friends and casual play. There is no account sync or ranked economy.
 
 ## Deployment
+
+Production runs on Railway at [splotch-production.up.railway.app](https://splotch-production.up.railway.app). Deploys are manual to conserve usage: merging to `main` does not update production. To release, open the service in Railway, press Ctrl+K (Cmd+K on macOS) and run **Deploy latest commit**.
 
 The repository includes a Dockerfile and Railway configuration. Deploy the repository root as a single persistent web service. Expose the assigned port through HTTPS and allow WebSocket upgrades to `/play`. The same process serves the built game, the rooms and `GET /health`. No separate frontend hosting or environment secrets are needed.
 

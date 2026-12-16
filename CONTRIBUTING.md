@@ -13,7 +13,7 @@ The game runs on [localhost port 5173](http://localhost:5173). No accounts, keys
 
 ## Workflow
 
-`main` is protected and deploys to production on every merge. Deploys restart the server and end any matches in progress.
+`main` is protected. Merging does not deploy: production is released manually from Railway, as described in the README's Deployment section. A deploy restarts the server and ends any matches in progress.
 
 1. Branch from `main`. Use a short descriptive name such as `fix/storm-chain-range` or `feat/spectator-camera`.
 2. Make the change and add or update tests under `tests/` when it touches the simulation, the rooms or the protocol.
