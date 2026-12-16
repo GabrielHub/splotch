@@ -3,6 +3,7 @@ import type { Server as HTTPServer } from 'node:http'
 import { randomInt, randomUUID } from 'node:crypto'
 import { WebSocketServer, WebSocket } from 'ws'
 import { createGame, step } from '../src/sim.ts'
+import { ACCESSORIES, AVATARS, FACES, GEAR, SKINS } from '../src/wardrobe.ts'
 import {
   idle,
   ELEMENTS,
@@ -252,12 +253,12 @@ export function serveRooms(server: HTTPServer) {
         p.player = {
           id: p.player.id,
           name: cleanName(name),
-          avatar: option(avatar, 3),
-          gear: option(gear, 3),
-          accessory: option(accessory, 4),
+          avatar: option(avatar, AVATARS.length),
+          gear: option(gear, GEAR.length),
+          accessory: option(accessory, ACCESSORIES.length),
           role: role === 'warrior' || role === 'ranger' ? role : 'mage',
-          face: typeof face === 'number' && Number.isInteger(face) && face >= 0 && face < 4 ? face : 0,
-          skin: Number.isInteger(skin) && skin >= 0 && skin < 6 ? skin : 0,
+          face: option(face, FACES.length),
+          skin: option(skin, SKINS.length),
         }
         p.room = room
         room.peers.push(p)

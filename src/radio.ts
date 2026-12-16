@@ -12,7 +12,7 @@ import { chapterOf, chapters, defenses } from './tutorial'
 import type { Game } from './model'
 
 const crew = {
-  Rook: { role: 'warrior', skin: 1, avatar: 1, face: 1, gear: 1, accessory: 0 },
+  Rook: { role: 'warrior', skin: 1, avatar: 1, face: 1, gear: 1, accessory: 1 },
   Pulse: { role: 'mage', skin: 0, avatar: 0, face: 0, gear: 0, accessory: 0 },
   Jinx: { role: 'ranger', skin: 2, avatar: 2, face: 0, gear: 2, accessory: 1 },
 }
