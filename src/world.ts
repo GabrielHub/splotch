@@ -1,3 +1,4 @@
+import { SwarmArt } from './swarmArt'
 import * as T from 'three'
 import { ground } from './collision'
 import { reagent } from './alchemy'
@@ -48,6 +49,7 @@ export class World {
   private camera = new T.PerspectiveCamera(42, 1, 0.1, 235)
   private scene = new T.Scene()
   private effects = new Effects()
+  private swarm = new SwarmArt()
   private arena?: Arena
   private air?: Atmosphere
   private damage = new Impacts()
@@ -99,6 +101,7 @@ export class World {
       rim,
       this.sky,
       this.effects.root,
+      this.swarm.root,
       this.impact.root,
       this.damage.root,
     )
@@ -141,7 +144,7 @@ export class World {
     c.updateProjectionMatrix()
     this.sun.shadow.normalBias = play ? 0.025 : 0.002
     this.sun.shadow.radius = play ? 2.6 : 5
-    this.effects.root.visible = play
+    this.effects.root.visible = this.swarm.root.visible = play
     this.plane.visible = this.blob.visible = !play
     this.playing = play
     this.resize()
@@ -225,6 +228,7 @@ export class World {
     this.impact.events(events)
     for (const e of events) {
       this.effects.event(e, game.actors, self)
+      if (e.small) continue
       if (this.numbers) this.damage.event(e, self)
       const puppet = this.cast.get(e.target ?? e.owner)
       if (!puppet) continue
@@ -258,17 +262,22 @@ export class World {
     this.packet = game.time
     const players = game.actors.filter((a) => a.kind === 'player' && !a.bot)
     const live = players.filter((a) => a.hp > 0)
-    const group = !!game.tutorial || (couch && players.length > 1)
+    const boss = game.actors.find((a) => a.brood && a.hp > 0)
+    const shared = couch && players.length > 1
+    const group = !!game.tutorial || shared || !!boss
     const me = players.find((a) => a.id === self)
     // Keep a knocked-out player's position in frame during short Versus
     // respawns. Otherwise each KO zooms straight to the survivor and back.
-    const subjects = game.tutorial
+    const party = game.tutorial
       ? game.actors
-      : group
+      : shared
         ? game.mode === 'pvp' || !live.length
           ? players
           : live
         : [me?.hp ? me : (live[0] ?? me!)]
+    // Give the lock-on warning a visible origin even when the boss
+    // starts at the far edge of a Horde map.
+    const subjects = boss ? [...party, boss] : party
     let left = Infinity,
       right = -Infinity,
       back = Infinity,
@@ -298,7 +307,7 @@ export class World {
         // Project head and feet independently. The near plane consumes more room.
         const z = a.z - this.focus.z,
           x = Math.abs(a.x - this.focus.x)
-        for (const h of [a.y - 0.6, a.y + 3.15]) {
+        for (const h of [a.y - 0.6, a.y + (a === boss ? 4.25 : 3.15)]) {
           const offset = c * z + s * (h - this.focus.y)
           const v = s * z - c * (h - this.focus.y)
           target = Math.max(
@@ -342,6 +351,7 @@ export class World {
     }
     if (game.mode === 'horde' && game.phase === 'break') this.arena!.ebb(dt)
     this.arena!.update(dt, game, camera)
+    this.swarm.update(game, this.drift)
     for (const a of game.actors) {
       let p = this.cast.get(a.id)
       if (!p) {

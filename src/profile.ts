@@ -92,14 +92,17 @@ export function player(): Player {
 }
 export function reward(g: Game, id: string, couch = false) {
   const me = g.actors.find((a) => a.id === id)
-  if (!me || g.mode === 'training') return { xp: 0, unlocks: [], faces: [] }
+  if (!me || g.mode === 'training' || g.practiceBoss) return { xp: 0, unlocks: [], faces: [] }
   const before = data.xp
   const waves = g.mode === 'horde' ? Math.max(0, g.wave - 1) : 0
   const xp =
     waves * 12 +
     (couch ? g.actors.filter((a) => a.kind === 'player' && !a.bot) : [me]).reduce(
       (sum, a) =>
-        sum + a.kills * 9 + Math.floor(a.damage / 25) + (g.winner === a.id && a.damage > 0 ? 45 : 0),
+        sum +
+        (a.kills - (a.swarmKills ?? 0)) * 9 +
+        Math.floor(a.damage / 25) +
+        (g.winner === a.id && a.damage > 0 ? 45 : 0),
       0,
     )
   data.xp += xp

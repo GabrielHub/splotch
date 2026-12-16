@@ -118,6 +118,10 @@ Break a lock to raise a district. Neighboring districts can open shortcut bridge
 
 Horde introduces three creatures over the opening waves. Dash out of the Pouncer's landing zone or root it before it lands. Slip between the Arcwing's three sparks. Close in on the Sower as it backs away to lob rooting spores.
 
+When Monolith draws a red fan, dash sideways or drop a blast across its path. Waves of tiny ink roaches rush out and circle back toward the nearest living player. Survivors stack up between volleys and keep biting after the boss falls. Try a Warrior heavy spin, a Mage heavy mortar or the Ranger's double Fire. Mix Water and Fire for a wide Steam blast.
+
+Choose **Play → Swarm practice** to face Monolith alone on the selected difficulty. Clear the boss and every last roach to win. Practice awards no XP or Horde records.
+
 - **Horde** is endless solo or cooperative survival. Clear waves to revive fallen teammates and face bosses. A team wipe ends the run.
 - **Versus** is a free-for-all against bots, on the couch or in a private room. Race to the knockout target before time runs out.
 - **Multiplayer** lets one person host a room. Use the room code or the copy button to invite friends on the same server. Choose a class and cosmetics before joining. The host starts the match. Each person uses a separate browser client. The world keeps running when someone opens their menu online.

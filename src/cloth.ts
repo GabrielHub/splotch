@@ -62,7 +62,12 @@ export function readPanel(outfit: string, geometry: BufferGeometry) {
   }
 }
 
-type Exposure = { heat?: number; slow?: number; fields?: Field[]; ground?: (x: number, z: number) => number }
+type Exposure = {
+  heat?: number
+  slow?: number
+  fields?: readonly Field[]
+  ground?: (x: number, z: number) => number
+}
 const h = 1 / 90
 const delta = new Vector3(),
   local = new Vector3(),

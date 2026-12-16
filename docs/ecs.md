@@ -1,0 +1,48 @@
+# Combat ECS
+
+## Plan and acceptance criteria
+
+1. Move every live combat object into one world per match. Share the rules across the browser and room server. Preserve seeded play, input edges, snapshot cloning, tutorial resets, paint deltas and previews.
+2. Split the tick into ordered systems. Select by capability. A damageable body should participate in collisions, reactions, status, knockback and scoring without a loadout, player stats or spellcasting.
+3. Prove the design with a wave-three boss attack. Telegraph the direction, emit successive ranks of individual roaches, then let survivors seek the team and stack. Give the player room to dodge, bait and clear with area magic. Include a practice shortcut.
+4. Bound the cost of a sustained fight. Use neighborhood queries for separation, a shared path to each target, instanced visuals, small network records and bounded feedback. Measure a full swarm and check recovery after a clear.
+5. Verify with seeded fights, existing gameplay and room tests, production build and real browser play.
+
+## Ownership and queries
+
+`ecs(game)` returns the match's `CombatWorld`. Each entity has a stable ID and a flat row of data. The registry stores a component mask alongside each row and maintains live, insertion-ordered joins. A query's TypeScript type is the intersection of the requested components. A tag changes membership without adding data. The same object flows through all matching queries, so a health change in combat is visible to AI and scoring immediately.
+
+| Composition                                                        | Participation                                                        |
+| ------------------------------------------------------------------ | -------------------------------------------------------------------- |
+| Position, elevation, velocity, facing, body, health and conditions | Targeting, impacts, ground effects and movement                      |
+| Solid                                                              | Physical separation. A cloud can cross a player without pushing them |
+| Fighter, casting, score and a control tag                          | Human, rival, monster or dummy behavior                              |
+| Brood                                                              | Independent windup and rank emission on a fighter                    |
+| Biter with rush, then seeking                                      | Initial wave travel, pursuit and contact damage                      |
+| Lifetime with shot, mark or field                                  | Projectile flight, delayed strikes, reactive surfaces and expiry     |
+
+Use the spawn methods for the initial composition. Attach capabilities with `add`. Change a component at a phase boundary, or iterate backward if detaching the current row. During a removal pass call `destroy` and then `flush` to compact all the joins once. Use `remove` outside iteration. Never splice or replace query arrays. Match clocks, terrain damage, the seeded generator, paint history and outgoing events are match resources.
+
+Queries preserve spawn order when components change. For example, the first insect to start pursuing a player can be younger than the one still rushing beside it. Restoring a full match snapshot merges reinforcements and insects by their shared spawn sequence. This preserves aim ties, cover damage and event attribution.
+
+The room server uses `encodeState` for both updates and reconnects. `decodeMessage` reconstructs a presentation snapshot with compact, lower precision swarm data. The client uses it for rendering, aim previews and reconciliation. `predictMotion` reuses movement and timers on a private copy of the local fighter. The server owns hits, terrain damage, spawns and scoring.
+
+## Order of execution
+
+Each input sample is split into steps of at most 1/60 s. The first step consumes discrete controls. All steps contribute to the same outgoing event list.
+
+1. Retire fallen enemies, advance wave scheduling and handle respawns.
+2. Apply ground effects, burn and countdowns. Resolve player and rival inputs.
+3. Advance brood warnings and releases, ordinary enemy decisions and swarm steering. Each newly emitted insect moves on the release step. Damage stops subsequent ranks as soon as their source dies.
+4. Separate solids in a spatial grid, integrate bodies, constrain movement to the arena and resolve contact with cover. Tiny bodies share terrain and navigation with fighters.
+5. Advance shots, detonate committed hazards, expire temporary entities and remove dead insects. Resolve team wipes, victory, wave breaks and revivals.
+
+## Adding a behavior
+
+Monolith gets its attack from `equipBrood` in the wave spawner. To give a different enemy that attack, equip it after spawning the fighter. The brood system queries the component, and its ordinary AI yields while a volley is active. The windup fixes the direction. Each insect switches from rush to seeking independently. Removing the emitter leaves already spawned entities alive.
+
+For a new component, define its fields in `model.ts`, add its schema and query in `ecs/world.ts`, and schedule a system in `sim.ts`. Include any persistent membership in the reconstruction path. Rendering consumes live query views locally. Room replicas use a full list of compact render records for bugs, with positions, velocity, HP and effect flags. Only the authoritative world advances timers or awards damage. Painting and debris use groups of up to 48 kills per effect, and contact damage combines the bugs in reach per victim five times a second.
+
+## Verification
+
+Run `pnpm test`, `pnpm exec vp check` and `pnpm run playtest`. For a repeatable stress run use `node tools/swarm.mjs`. It keeps a stationary Warrior invulnerable while actual volleys fill the court, samples 300 simulation ticks including a room packet every third tick, then releases Steam. Compare timings on the same machine with the browser test stopped. The script measures simulation and serialization only.

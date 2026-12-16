@@ -224,3 +224,36 @@
 .keyGrid .row:after {
   display: none;
 }
+
+#swarm {
+  color: var(--yellow);
+  font: var(--head);
+  letter-spacing: 0.035em;
+  text-transform: uppercase;
+}
+#swarm.incoming {
+  color: white;
+  background: #cf1541;
+  margin: 0.28em -0.67em -0.24em;
+  padding: 0.15em;
+}
+#hud #bossHp[hidden] {
+  display: none;
+}
+@media (max-aspect-ratio: 1/1), (max-width: 640px) {
+  #hud:not(.touch):has(#boss:not([hidden])) #status {
+    max-width: 75vw;
+    font-size: min(1em, 3.4vw);
+  }
+  #hud:not(.touch) #boss {
+    top: calc(3% + 2.65em);
+    width: min(74vw, 18em);
+    font-size: min(0.92em, 3.7vw);
+  }
+}
+@media (max-aspect-ratio: 0.88/1) {
+  #ui.play .row {
+    min-height: calc(5.95 * var(--unit));
+    font-size: calc(3.35 * var(--unit));
+  }
+}

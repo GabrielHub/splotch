@@ -122,6 +122,7 @@ export class Sound {
   }
 
   event(e: GameEvent, game: Game, focusX: number) {
+    if (e.small) return
     const mine = this.locals.has(e.owner)
     const incoming = !!e.target && this.locals.has(e.target)
     if ((mine && e.kind === 'cast') || (e.kind === 'hit' && (incoming || mine)))

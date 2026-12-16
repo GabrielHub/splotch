@@ -30,7 +30,7 @@ type Pose = {
   hit?: number
   heat?: number
   slow?: number
-  fields?: Field[]
+  fields?: readonly Field[]
   dash?: number
   menu?: boolean
 }
