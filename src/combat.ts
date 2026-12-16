@@ -1,0 +1,325 @@
+import {
+  ARENA_RADIUS, RECIPES, aimRange, attackRange, splashRadius, broken, recipe,
+  type Actor, type Attack, type Block, type EventKind, type Game, type GameEvent,
+  type Point, type Projectile, type Spell
+} from './model.ts'
+import { covers, walls, floors, ground, radius, distance, contact, projectileBlock, obstacle } from './collision.ts'
+const structures=[...covers,...walls]
+
+export function emit(game:Game, kind:EventKind, owner:string, p:Point, spell:Spell='ink', extra:Partial<GameEvent>={}) {
+  game.events.push({
+    id:++game.seq, kind, owner, x:p.x,z:p.z, spell, color:RECIPES[spell].color,
+    dx:0,dz:0,r:1,y:0, ...extra
+  })
+}
+
+export function opposed(game:Game, from:string, to:Actor) {
+  if (from===to.id || to.hp<=0) return false
+  if (game.mode==='pvp') return true
+  // A projectile may outlive its owner. Preserve allegiance on disconnect
+  // and when a slain monster leaves the actor list.
+  const source = game.actors.find(a => a.id===from)
+  const allied = source ? source.kind==='player' : !from.startsWith('mob-')
+  return allied !== (to.kind==='player')
+}
+
+function paint(game:Game, source:string, p:Point, spell:Spell, r:number) {
+  game.paint.push({
+    x:p.x, z:p.z, r, id:++game.seq, owner:source, spell,
+    color:RECIPES[spell].color, time:game.time
+  })
+  if (game.paint.length>600) game.paint.shift()
+}
+
+export function fracture(game:Game, b:Block, owner:string, spell:Spell, amount:number, dx:number, dz:number) {
+  if (broken(game,b)) return
+  game.damage[b.id] = Math.min((game.damage[b.id]??0)+Math.ceil(amount), b.hp)
+  if (!broken(game,b)) return
+  emit(game,'break',owner,b,spell,{block:b.id,dx,dz,r:b.w*.5, y:b.kind==='floor'?0:b.h/2})
+  paint(game,owner,b,spell,Math.max(1,b.w*.48))
+}
+
+export function hurt(game:Game, owner:string, target:Actor, power:number, spell:Spell, dx:number,dz:number, silent=false) {
+  if (target.hp<=0 || target.invuln>0 || power<=0) return
+  if (game.mode==='training' && target.kind==='player') return
+  const source = game.actors.find(a=>a.id===owner)
+  const value = Math.min(target.hp, power)
+  target.hp-=value
+  target.lastHit=owner
+  target.lastHitAt=game.time
+  if (source && source!==target) source.damage+=value
+  if (!silent) emit(game,'hit',owner,target,spell,{target:target.id,dx,dz,y:target.y+target.scale,value})
+  if (target.hp>0) return
+  target.deaths++
+  target.respawn = game.mode==='training'?2:game.mode==='pvp'?3:0
+  target.attack=null
+  target.charge=0
+  target.windup=0
+  if (source && source!==target) source.kills++
+  emit(game,'death',owner,target,spell,{target:target.id,dx,dz,y:target.y,r:target.scale*2})
+  if (Math.hypot(target.x,target.z)<ARENA_RADIUS+1) paint(game,owner,target,spell,target.scale*1.8)
+}
+
+function restore(game:Game, source:Actor, amount:number, silent=false) {
+  if (source.hp<=0 || source.hp>=source.maxHp) return
+  const value=Math.min(source.maxHp-source.hp,amount)
+  source.hp+=value
+  if (!silent) emit(game,'heal',source.id,source,'a',{target:source.id,value,y:source.y+1})
+}
+
+// Fresh pools have a short gameplay lifetime. The stain remains after drying.
+// Only the strongest pool of a given kind applies, independent of frame rate.
+export function tickPaint(game:Game, a:Actor, dt:number) {
+  let heal=false, fire=''
+  for (let i=game.paint.length-1;i>=0;i--) {
+    const p=game.paint[i]
+    if (game.time-p.time>3.2) break
+    if (p.spell!=='bb' && p.spell!=='xa') continue
+    if (distance(a,p)>p.r || a.y>.6) continue
+    if (p.spell==='xa'&&!opposed(game,p.owner,a)) heal=true
+    if (p.spell==='bb'&&opposed(game,p.owner,a)) fire=p.owner
+  }
+  if (heal) restore(game,a,6*dt,true)
+  if (fire) hurt(game,fire,a,8*dt,'bb',0,0,true)
+  if (a.burn>0) hurt(game,a.burnBy,a,6*Math.min(a.burn,dt),'b',0,0,true)
+}
+
+type Strike = {
+  owner:string, spell:Spell, power:number, heavy:boolean, charge:number,
+  dx:number, dz:number
+}
+function chain(game:Game, first:Actor, strike:Strike, wet:boolean) {
+  const {owner,spell,power}=strike
+  const visited=new Set<Actor>([first])
+  let last=first
+  const count = (spell==='yy'?4:spell==='xy'?2:1)+(wet?2:0)
+  for (let i=0;i<count;i++) {
+    let next:Actor|undefined, range = wet ? 7 : 5
+    for (const enemy of game.actors) {
+      if (visited.has(enemy)||!opposed(game,owner,enemy)) continue
+      const d=distance(enemy,last)
+      if (d<range) { range=d; next=enemy }
+    }
+    if (!next) break
+    const dx=(next.x-last.x)/Math.max(.01,range)
+    const dz=(next.z-last.z)/Math.max(.01,range)
+    emit(game,'chain',owner,last,spell,{target:next.id,dx,dz,r:range,y:last.y+last.scale})
+    if (spell==='xy' && next.invuln<=0) next.stun=Math.max(next.stun,next.kind==='boss'?.1:.45)
+    hurt(game,owner,next,power*.56*Math.pow(.86,i),spell,dx,dz)
+    visited.add(next)
+    last=next
+  }
+}
+
+function strikeActor(game:Game, target:Actor, strike:Strike, dx:number,dz:number,strength:number, canChain:boolean) {
+  if (target.invuln>0 || target.hp<=0) return
+  const {owner,spell,power,heavy,charge}=strike
+  const source=game.actors.find(a=>a.id===owner)
+  const wet=target.slow>0
+  const resist = target.kind==='boss' ? .2 : target.kind==='brute' ? .65 : 1
+  let force=(heavy?11+10*charge:5+6*charge)*strength*resist
+  let damage=power*strength
+  if (spell==='x'||spell==='xx'||spell==='xb') {
+    force*=spell==='xx'?2:1.4
+    target.slow=Math.max(target.slow,1.7)
+    if (target.burn>0) {
+      target.burn=0
+      damage+=10
+      emit(game,'impact',owner,target,'xb',{r:2})
+    }
+  }
+  if (spell==='b'||spell==='bb'||spell==='by'||spell==='ba') {
+    target.burnBy=owner
+    target.burn=Math.max(target.burn,spell==='bb'?2.4:1.6)
+    if (wet) {
+      target.slow=0
+      damage+=10
+      emit(game,'impact',owner,target,'xb',{r:2})
+    }
+  }
+  if (spell==='a'||spell==='aa') {
+    if (source) restore(game,source,Math.min(target.hp,damage)*.19)
+  }
+  if (spell==='aa'||spell==='ba') target.root=Math.max(target.root,1.2*resist)
+  if (spell==='xy'||(spell==='y'&&wet)) target.stun=Math.max(target.stun,.5*resist)
+  if (spell==='ya') force=-Math.abs(force)*1.35
+  if (Math.abs(force)>7.6) target.launch={owner,spell,until:game.time+.45}
+  target.vx+=dx*force
+  target.vz+=dz*force
+  if (heavy||spell==='xx') {
+    target.vy=Math.max(target.vy,(2.5+4*charge)*resist)
+    target.stun=Math.max(target.stun,(.13+.16*charge)*resist)
+  }
+  hurt(game,owner,target,damage,spell,dx,dz)
+  if (canChain && (spell==='y'||spell==='yy'||spell==='xy')) chain(game,target,strike,wet)
+}
+
+// A single point of resolution for projectile, melee and slam damage. The
+// primary target is pushed along the shot direction even on a grazing hit.
+function impact(game:Game, p:Point, strike:Strike, r:number, primary?:Actor, block?:Block, sweep=false, y=0) {
+  const {owner,spell,power,heavy,charge,dx,dz}=strike
+  const splash=splashRadius(spell,r)
+  const paintRadius=Math.max(splash,spell==='xa'||spell==='bb'?2:heavy?1.75:.95)
+  const center=sweep?{x:p.x+dx*splash*.57,z:p.z+dz*splash*.57}:p
+  emit(game,'impact',owner,center,spell,{r:splash, dx,dz,y,heavy,charge})
+  paint(game,owner,center,spell,sweep?paintRadius*.67:paintRadius)
+  let chained=false
+  if (primary) {
+    strikeActor(game,primary,strike,dx,dz,1,true)
+    chained=true
+  }
+  for (const target of game.actors) {
+    if (target===primary||!opposed(game,owner,target)) continue
+    const d=Math.max(.01,distance(p,target))
+    if (d>splash+radius(target)) continue
+    const nx=(target.x-p.x)/d, nz=(target.z-p.z)/d
+    if (sweep && (nx*dx+nz*dz < .23)) continue
+    if (splash<2 && obstacle(game,p,target)) continue
+    const intensity=1-.38*Math.min(1,d/splash)
+    strikeActor(game,target,strike,nx,nz,intensity,!chained)
+    chained=true
+  }
+  if (block) fracture(game,block,owner,spell,power*1.22,dx,dz)
+  for (const b of structures) {
+    if (b===block||broken(game,b)||!contact(p,splash,b)) continue
+    if (sweep && (b.x-p.x)*dx+(b.z-p.z)*dz<0) continue
+    fracture(game,b,owner,spell,power,dx,dz)
+  }
+  for (const b of floors) {
+    const d=distance(center,b)
+    if (d>paintRadius+.7||broken(game,b)) continue
+    const factor=1-.7*d/(paintRadius+.7)
+    fracture(game,b,owner,spell,power*factor*(heavy?1.1:.65),dx,dz)
+  }
+}
+
+function launch(game:Game, a:Actor, strike:Strike, angle:number, speed:number, splash:number, life:number, r:number, pierce=0, lob=false) {
+  const c=Math.cos(angle),s=Math.sin(angle)
+  const dx=strike.dx*c-strike.dz*s,dz=strike.dz*c+strike.dx*s
+  const y=a.y+1.1*a.scale
+  game.projectiles.push({
+    id:++game.seq, x:a.x, z:a.z, y, vx:dx*speed, vz:dz*speed,
+    vy:lob ? 14*life-y/life : 0,
+    owner:a.id,spell:strike.spell,color:RECIPES[strike.spell].color,
+    heavy:strike.heavy, charge:strike.charge,power:strike.power,
+    r,splash,life,pierce,hits:[],lob
+  })
+}
+
+export function cast(game:Game, a:Actor, attack:Attack) {
+  const spell=recipe(a.queue)
+  const heavy=attack==='heavy', c=a.charge
+  const {dx,dz}=a
+  const strike:Strike={owner:a.id,spell,power:0,heavy,charge:c,dx,dz}
+  const boost=a.queue.length===2?1.21:a.queue.length===1?1:.8
+  const range=attackRange(a)
+  const area=a.role==='warrior'?aimRange(a):1
+  if (game.mode==='pvp'&&a.dash<=0) a.invuln=0
+  a.queue=[]
+  a.attack=null
+  a.charge=0
+  a.casts++
+  emit(game,'cast',a.id,a,spell,{heavy,charge:c,dx,dz,y:a.y+1,r:area})
+  if (a.role==='warrior') {
+    a.cooldown=heavy?.79:.37
+    strike.power=(heavy?49+43*c:32+26*c)*boost
+    if (heavy) { a.vx+=dx*(6+6*c); a.vz+=dz*(6+6*c) }
+    impact(game,a,strike,range,undefined,undefined,!heavy)
+    // Catch incoming orbs inside the swing and send them back.
+    for (const orb of game.projectiles) {
+      if (!opposed(game,orb.owner,a)||distance(orb,a)>area) continue
+      if (!heavy && dx*(orb.x-a.x)+dz*(orb.z-a.z)<0) continue
+      orb.owner=a.id
+      orb.vx=dx*20
+      orb.vz=dz*20
+      orb.vy=0
+      orb.lob=false
+      orb.color=RECIPES[spell].color
+      orb.spell=spell
+      orb.life=1.25
+      orb.hits=[]
+    }
+  } else if (a.role==='ranger') {
+    a.cooldown=heavy?.64:.2
+    strike.power=(heavy?15+8*c:16+15*c)*boost
+    if (heavy) {
+      const spread=c>=.9?2:1
+      for (let i=-spread;i<=spread;i++) launch(game,a,strike,i*.145,27,.47,1,.15)
+    } else launch(game,a,strike,0,32,.3,.93,.135,c>=.8?3:1)
+  } else {
+    a.cooldown=heavy?.78:.31
+    strike.power=(heavy?35+33*c:20+18*c)*boost
+    if (heavy) {
+      const duration=.36+range/32
+      launch(game,a,strike,0,range/duration,2.65+1.25*c,duration,.36+.13*c,0,true)
+    } else launch(game,a,strike,0,20,1.05+.45*c,1.25,.23+.09*c)
+  }
+}
+
+export function monsterCast(game:Game, a:Actor) {
+  const spell=recipe(a.queue)
+  const {dx,dz}=a
+  const boss=a.kind==='boss'
+  const heavy=a.attack==='heavy'
+  const ranger=a.kind==='gunner'
+  const power=(boss?(heavy?30:11):ranger?10:heavy?22:10)*(1+.035*(game.wave-1))
+  const strike:Strike={owner:a.id,spell,heavy,charge:a.charge,power,dx,dz}
+  const area=attackRange(a)
+  emit(game,'cast',a.id,a,spell,{heavy,charge:a.charge,dx,dz,y:a.y+1,r:aimRange(a)})
+  if (ranger) {
+    launch(game,a,strike,0,10,.53,2.3,.19)
+  } else if (boss && !heavy) {
+    const double=game.wave%6===0
+    const count=(a.hp<a.maxHp/2?16:12)-(double?4:0)
+    for (let i=0;i<count;i++) {
+      const angle=i*2*Math.PI/count
+      launch(game,a,strike,angle,double?12:9,1.1,2.4,.27)
+      // The Overprint's offset second ring crosses gaps in the first.
+      if (double) launch(game,a,strike,angle+Math.PI/count,6.5,1,3,.23)
+    }
+  } else {
+    impact(game,a,strike,area,undefined,undefined,!heavy)
+  }
+  a.casts++
+  a.attack=null
+  a.charge=0
+  a.queue=[]
+  a.cooldown=boss?1.15:ranger?1.7:heavy?1.5:1.04
+}
+
+function flight(game:Game,p:Projectile,dt:number) {
+  const h=Math.min(dt,p.life)
+  p.x+=p.vx*h
+  p.z+=p.vz*h
+  if (p.lob) {
+    p.y+=p.vy*h-14*h*h
+    p.vy-=28*h
+  }
+  p.life-=h
+  const wall=projectileBlock(game,p,p.y,p.r)
+  const speed=Math.max(.01,Math.hypot(p.vx,p.vz))
+  const strike:Strike={owner:p.owner,spell:p.spell,charge:p.charge,power:p.power,heavy:p.heavy,dx:p.vx/speed,dz:p.vz/speed}
+  if (wall) {
+    impact(game,p,strike,p.splash,undefined,wall,false,p.y)
+    return false
+  }
+  if (Math.hypot(p.x,p.z)>ARENA_RADIUS+1) return false
+  for (const actor of game.actors) {
+    if (!opposed(game,p.owner,actor)||actor.invuln>0||p.hits.includes(actor.id)) continue
+    if (p.y-p.r>actor.y+1.95*actor.scale||p.y+p.r<actor.y) continue
+    if (distance(p,actor)>radius(actor)+p.r) continue
+    impact(game,p,strike,p.splash,actor,undefined,false,p.y)
+    if (p.pierce<=0) return false
+    p.pierce--
+    p.power*=.86
+    p.hits.push(actor.id)
+  }
+  if (p.life<=0 || p.y<ground(game,p)) {
+    impact(game,p,strike,p.splash)
+    return false
+  }
+  return true
+}
+export function projectiles(game:Game,dt:number) {
+  game.projectiles=game.projectiles.filter(p=>flight(game,p,dt))
+}
