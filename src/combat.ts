@@ -1,8 +1,8 @@
+import { bossVolley, enemies, horde } from './enemies.ts'
 import {
   RECIPES,
   aimRange,
   attackRange,
-  enemyDamage,
   form,
   mortarTime,
   splashRadius,
@@ -269,7 +269,7 @@ function chain(game: Game, first: Actor, strike: Strike, visited: Set<Actor>) {
     const dz = (next.z - last.z) / Math.max(0.01, range)
     emit(game, 'chain', owner, last, spell, { target: next.id, dx, dz, r: range, y: last.y + last.scale })
     if ((spell.includes('x') || wet) && next.invuln <= 0)
-      next.stun = Math.max(next.stun, next.kind === 'boss' ? 0.1 : 0.45)
+      next.stun = Math.max(next.stun, next.kind === 'boss' ? enemies.boss.chainStun : 0.45)
     hurt(game, owner, next, power * 0.56 * Math.pow(0.86, i), spell, dx, dz, { shock: true })
     visited.add(next)
     last = next
@@ -302,7 +302,7 @@ function strikeActor(game: Game, target: Actor, strike: Strike, dx: number, dz: 
   if (target.invuln > 0) return
   const wet = target.slow > 0
   const armored = target.kind === 'player' && target.role === 'warrior'
-  const resist = target.kind === 'boss' ? 0.2 : target.kind === 'brute' ? 0.65 : armored ? 0.85 : 1
+  const resist = target.kind === 'player' ? (armored ? 0.85 : 1) : enemies[target.kind].knockback
   let force = (heavy ? 11 + 10 * charge : 5 + 6 * charge) * strength * resist
   const damage = power * strength
   // An advanced shot marks the hit. Save the big impulse and reactions
@@ -607,9 +607,14 @@ function summon(game: Game, a: Actor, strike: Strike, range: number) {
   const center = clampTarget(game, { x: a.x + dx * reach, z: a.z + dz * reach })
   const radius = summonRadius(spell, boss ? 'mage' : a.role, heavy, charge)
   const spacing = radius * (melee ? 0.87 : 1.32)
-  const delay = (kind === 'meteor' || kind === 'nova' ? 0.57 : 0.32) + (boss ? 0.58 : heavy ? 0.22 : 0)
+  const delay =
+    (kind === 'meteor' || kind === 'nova' ? 0.57 : 0.32) +
+    (boss ? enemies.boss.summon.delay : heavy ? 0.22 : 0)
   const [base, bonus] = SUMMON_DAMAGE[a.role][heavy ? 'heavy' : 'light']
-  const damage = boss ? (19 + game.wave * 0.8) * enemyDamage(game, a) : base + bonus * charge
+  const damage = boss
+    ? (enemies.boss.summon.damage + game.wave * enemies.boss.summon.damagePerWave) *
+      horde[game.difficulty].damage
+    : base + bonus * charge
   const power = damage * (spell.length === 4 ? FOUR_BOOST : 1)
   const first = game.hazards.length
   function mark(forward: number, side: number, offset: number, scale = 1) {
@@ -720,7 +725,7 @@ function detonate(game: Game, h: Hazard, dt: number) {
       if (!opposed(game, h.owner, a) || a.invuln > 0) continue
       const d = distance(h, a)
       if (d > h.r + radius(a)) continue
-      const pull = (dt * (a.kind === 'boss' ? 22 : 105)) / Math.max(1, d)
+      const pull = (dt * (a.kind === 'boss' ? enemies.boss.pull : 105)) / Math.max(1, d)
       a.vx += (h.x - a.x) * pull
       a.vz += (h.z - a.z) * pull
     }
@@ -829,41 +834,44 @@ export function monsterCast(game: Game, a: Actor) {
   const { dx, dz } = a
   const boss = a.kind === 'boss'
   const heavy = a.attack === 'heavy'
-  const { damage, recovery } = {
-    grunt: { damage: 10, recovery: 1.04 },
-    brute: { damage: 22, recovery: 1.5 },
-    gunner: { damage: 10, recovery: 1.7 },
-    boss: { damage: heavy ? 30 : 11, recovery: 1.15 },
-    arcwing: { damage: 7, recovery: 1.95 },
-    sower: { damage: 10, recovery: 2.6 },
-    pouncer: { damage: 15, recovery: 1.5 },
-  }[a.kind]
-  const power = damage * (1 + 0.035 * (game.wave - 1)) * enemyDamage(game, a)
+  const species = enemies[a.kind]
+  const damage = boss && heavy ? enemies.boss.heavy.damage : species.damage
+  const tier = horde[game.difficulty]
+  const power = damage * (1 + 0.035 * (game.wave - 1)) * tier.damage
   // Let beginners recover sooner from a swoop or an ambush. Keep the
   // telegraph's normalized progress separate from the actual impulse.
   const wild = a.kind === 'pouncer' || a.kind === 'arcwing' || a.kind === 'sower'
-  const charge = wild ? { easy: 0.15, normal: 0.48, hard: 0.83 }[game.difficulty] : a.charge
+  const charge = wild ? tier.charge : a.charge
   const strike: Strike = { owner: a.id, spell, heavy, charge, power, dx, dz }
   const area = attackRange(a)
   emit(game, 'cast', a.id, a, spell, { heavy, charge: a.charge, dx, dz, y: a.y + 1, r: aimRange(a) })
   if (RECIPES[spell].summon) {
     summon(game, a, strike, a.range ?? area)
-  } else if (a.kind === 'arcwing') {
-    for (const offset of [-0.27, 0, 0.27]) launch(game, a, strike, offset, 11, 0.55, 1, 0.16)
-  } else if (a.kind === 'sower') {
-    const range = a.range ?? 8
-    const duration = 0.6 + range / 22
-    launch(game, a, strike, 0, range / duration, area, duration, 0.28, true)
-  } else if (a.kind === 'gunner') {
-    launch(game, a, strike, 0, 10, 0.53, 2.3, 0.19)
+  } else if ('shot' in species) {
+    const { offsets, speed, splash, life, radius } = species.shot
+    for (const offset of offsets) launch(game, a, strike, offset, speed, splash, life, radius)
+  } else if ('seed' in species) {
+    const range = a.range ?? species.seed.range
+    const duration = species.seed.flight(range)
+    launch(game, a, strike, 0, range / duration, area, duration, species.seed.radius, true)
   } else if (boss && !heavy) {
-    const double = game.wave % 6 === 0
-    const count = (a.hp < a.maxHp / 2 ? 16 : 12) - (double ? 4 : 0)
+    const { ring } = enemies.boss
+    const { count, speed, second } = bossVolley(game.wave, a)
     for (let i = 0; i < count; i++) {
       const angle = (i * 2 * Math.PI) / count
-      launch(game, a, strike, angle, double ? 12 : 9, 1.1, 2.4, 0.27)
+      launch(game, a, strike, angle, speed, ring.splash, ring.life, ring.radius)
       // The Overprint's offset second ring crosses gaps in the first.
-      if (double) launch(game, a, strike, angle + Math.PI / count, 6.5, 1, 3, 0.23)
+      if (second)
+        launch(
+          game,
+          a,
+          strike,
+          angle + Math.PI / count,
+          second.speed,
+          second.splash,
+          second.life,
+          second.radius,
+        )
     }
   } else {
     impact(game, a, strike, area, undefined, undefined, !heavy)
@@ -872,7 +880,7 @@ export function monsterCast(game: Game, a: Actor) {
   a.attack = null
   a.charge = 0
   a.queue = []
-  a.cooldown = recovery
+  a.cooldown = species.recovery
 }
 
 type Contact = { wall?: Block; actor?: Actor; other?: Projectile; reaction?: Reaction; field?: Field }

@@ -1,3 +1,4 @@
+import { enemies, enemyHp, horde, isOverprint } from './enemies.ts'
 import {
   ELEMENTS,
   MAX_MIX,
@@ -10,7 +11,6 @@ import {
   type Actor,
   type Block,
   type Difficulty,
-  type Element,
   type Game,
   type Input,
   type Kind,
@@ -24,21 +24,6 @@ import { active, layout } from './terrain.ts'
 
 const HP = { mage: 112, ranger: 128, warrior: 180 }
 const SPEED = { mage: 6.8, ranger: 7.7, warrior: 7.4 }
-const SCALE = {
-  player: 1,
-  grunt: 0.85,
-  gunner: 0.9,
-  brute: 1.28,
-  boss: 1.8,
-  pouncer: 1,
-  arcwing: 0.89,
-  sower: 1.06,
-}
-const horde = {
-  easy: { pack: 0.74, hp: 0.82, speed: 0.79, windup: 1.43, spawn: 1.24, recovery: 0.39 },
-  normal: { pack: 0.91, hp: 0.96, speed: 0.94, windup: 1.12, spawn: 1.08, recovery: 0.16 },
-  hard: { pack: 1.11, hp: 1.1, speed: 1.1, windup: 0.9, spawn: 0.9, recovery: 0 },
-}
 const rivals = {
   easy: {
     pace: 0.74,
@@ -81,7 +66,7 @@ export function actor(player: Player, p: Point, kind: Kind = 'player', hp = HP[p
     vz: 0,
     vy: 0,
     kind,
-    scale: SCALE[kind],
+    scale: kind === 'player' ? 1 : enemies[kind].scale,
     hp,
     maxHp: hp,
     kills: 0,
@@ -188,29 +173,15 @@ function spawn(game: Game, openingSlot?: number) {
   else if (wave >= 2 && n < 0.43 && can('gunner', cap)) kind = 'gunner'
   else if (wave >= 2 && n < 0.58 && can('brute', cap)) kind = 'brute'
   else if (n > 0.8 && can('pouncer', cap)) kind = 'pouncer'
-  const names = {
-    grunt: 'Smudge',
-    gunner: 'Spit',
-    brute: 'Blot',
-    pouncer: 'Pouncer',
-    arcwing: 'Arcwing',
-    sower: 'Sower',
-    boss: wave % 6 === 0 ? 'Overprint' : 'Monolith',
-  }
-  const hp =
-    kind === 'boss'
-      ? Math.round((300 + wave * 30) * (1 + 0.7 * (count - 1)))
-      : Math.round(
-          { grunt: 34, brute: 85, gunner: 31, pouncer: 41, arcwing: 26, sower: 49 }[kind] *
-            (1 + 0.055 * (wave - 1)),
-        )
+  const species = enemies[kind]
+  const hp = enemyHp(kind, wave, count)
   const p = safest(game, 13.8)
   const foe = actor(
     {
       id: 'mob-' + ++game.seq,
-      role: kind === 'gunner' || kind === 'arcwing' ? 'ranger' : kind === 'sower' ? 'mage' : 'warrior',
+      role: species.role,
       bot: true,
-      name: names[kind],
+      name: kind === 'boss' && isOverprint(wave) ? enemies.boss.overprint.name : species.name,
       skin: 0,
     },
     p,
@@ -497,16 +468,6 @@ function bot(game: Game, a: Actor, dt: number) {
   if (a.casts !== casts) a.cooldown += skill.recovery
 }
 
-const movement = {
-  grunt: { speed: 3.05, range: 1.65, windup: 0.46 },
-  brute: { speed: 2.4, range: 2.65, windup: 0.79 },
-  gunner: { speed: 3.2, range: 12, windup: 0.6 },
-  boss: { speed: 3.75, range: 4, windup: 1.0 },
-  pouncer: { speed: 4.35, range: 6.2, windup: 1.07 },
-  arcwing: { speed: 4.6, range: 10, windup: 0.72 },
-  sower: { speed: 2.65, range: 10, windup: 0.92 },
-}
-
 // Commit to the last free spot before cover or a body. The landing
 // marker must stay on the same side of a wall as the pouncer.
 function pounceRange(game: Game, a: Actor, limit: number) {
@@ -544,7 +505,7 @@ function monster(game: Game, a: Actor, dt: number) {
       a.attack = null
       a.leaping = false
       a.queue = []
-      a.cooldown = 0.65
+      a.cooldown = enemies.pouncer.interruptedRecovery
     }
     return walk(a, 0, 0, 0, dt)
   }
@@ -553,15 +514,14 @@ function monster(game: Game, a: Actor, dt: number) {
   const d = distance(a, target)
   const boss = a.kind === 'boss',
     gun = a.kind === 'gunner',
-    brute = a.kind === 'brute',
     pouncer = a.kind === 'pouncer',
     moth = a.kind === 'arcwing',
     sower = a.kind === 'sower'
   const tier = horde[game.difficulty]
-  const species = movement[a.kind]
+  const species = enemies[a.kind]
   const duration = species.windup * tier.windup
   if (a.windup > 0) {
-    if (pouncer && a.windup <= 0.52) {
+    if (pouncer && a.windup <= enemies.pouncer.flight) {
       // Fixed takeoff vector. Windup includes the flight so the on-screen
       // landing marker counts down to impact, even while the beast travels.
       if (!a.leaping) {
@@ -592,29 +552,36 @@ function monster(game: Game, a: Actor, dt: number) {
   a.lock = target.id
   const next = route(game, a, target)
   const block = obstacle(game, a, next)
-  const range = species.range
+  const range = species.engage
   const blocked = block && contact(a, range, block)
   const ready = (d <= range && next === target) || blocked || (boss && a.casts % 2 === 0)
   if (ready && a.cooldown <= 0 && !(moth && crowdedShot(game, a, d))) {
     if (blocked && next !== target && !boss) look(a, next.x - a.x, next.z - a.z)
     a.windup = duration
-    a.attack = brute || pouncer || sower || (boss && a.casts % 2 === 1) ? 'heavy' : 'light'
-    const palette: Element[] = game.wave % 6 === 0 ? ['y', 'x', 'a', 'b'] : ['b', 'a', 'x', 'y']
+    a.attack = boss && a.casts % 2 === 1 ? 'heavy' : species.attack
+    a.queue = [...species.queue]
     if (pouncer || moth || sower) {
-      a.queue = pouncer ? ['x'] : moth ? ['y'] : ['a', 'a']
-      a.range = moth ? 11 : Math.min(range, distance(a, next))
+      a.range = moth ? species.reach : Math.min(range, distance(a, next))
       if (pouncer) a.range = pounceRange(game, a, a.range)
       // Lock the telegraphed firing point before takeoff or release.
       a.vx = a.vz = 0
-    } else if (boss && a.casts % 4 === 0) {
-      a.range = d
-      a.queue = game.wave % 6 === 0 ? ['x', 'b', 'y', 'a'] : ['b', 'b', 'b', 'y']
-    } else if (boss && game.wave % 6 === 0 && a.attack === 'heavy') a.queue = ['y', 'a']
-    else a.queue = boss ? [palette[a.casts % 4]] : gun ? ['b'] : []
+    } else if (boss) {
+      const double = isOverprint(game.wave)
+      const pattern = double ? enemies.boss.overprint : enemies.boss
+      if (a.casts % 4 === 0) {
+        a.range = d
+        a.queue = [...pattern.queue]
+      } else if (double && a.attack === 'heavy') a.queue = [...enemies.boss.overprint.heavyQueue]
+      else a.queue = [pattern.palette[a.casts % 4]]
+    }
     return
   }
-  const forward = sower && d < 7 ? -0.85 : (gun || moth) && d < 6 ? -0.55 : d > range * 0.68 ? 1 : 0
-  const side = moth ? (a.casts % 2 === 0 ? 0.84 : -0.84) : gun ? Math.sin(game.time * 1.8) * 0.48 : 0
+  const forward = 'retreat' in species && d < species.retreat ? -species.backpedal : d > range * 0.68 ? 1 : 0
+  const side = moth
+    ? (a.casts % 2 === 0 ? 1 : -1) * enemies.arcwing.strafe
+    : gun
+      ? Math.sin(game.time * enemies.gunner.frequency) * enemies.gunner.strafe
+      : 0
   const speed = species.speed * tier.speed * Math.min(1.5, 1 + 0.024 * (game.wave - 1))
   if (next !== target) {
     look(a, next.x - a.x, next.z - a.z)
