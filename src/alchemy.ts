@@ -1,40 +1,21 @@
-import {
-  RECIPES,
-  pool,
-  type Actor,
-  type Field,
-  type Game,
-  type Paint,
-  type Point,
-  type Spell,
-} from './model.ts'
+import { ecs } from './ecs/world.ts'
+import { pool, type Combatant, type Field, type Game, type Paint, type Point, type Spell } from './model.ts'
 import { distance, obstacle } from './collision.ts'
+import { covers, family, reach, type Family } from './footprint.ts'
 
 type Element = 'water' | 'fire' | 'spark' | 'growth'
 export type Reaction = 'xb' | 'xy' | 'xa' | 'ba' | 'by' | 'ya'
 
 // Use the element delivered on impact. A mixed healing spell is safe to
 // shoot through a fire, and already-boiled water cannot be boiled again.
-export function reagent(spell: Spell): Element | undefined {
-  if (pool(spell) === 'heal') return
-  if (pool(spell) === 'burn') return 'fire'
-  // Scorching vortexes and bolts retain their fire on contact.
-  if (RECIPES[spell].summon && spell.includes('b') && !spell.includes('x')) return 'fire'
-  switch (RECIPES[spell].school) {
-    case 'flame':
-    case 'meteor':
-      return 'fire'
-    case 'vine':
-      return 'growth'
-    case 'frost':
-    case 'tide':
-      return 'water'
-    case 'bolt':
-      return 'spark'
-  }
-  if (spell === 'xxx') return 'water'
-  if (spell === 'xyy') return 'spark'
+const reagents: Partial<Record<Family, Element>> = {
+  water: 'water',
+  frost: 'water',
+  fire: 'fire',
+  spark: 'spark',
+  growth: 'growth',
 }
+export const reagent = (spell: Spell) => reagents[family(spell)]
 
 export function mix(a?: Element, b?: Element): Reaction | undefined {
   if (!a || !b || a === b) return
@@ -47,7 +28,7 @@ export function mix(a?: Element, b?: Element): Reaction | undefined {
   return 'ba'
 }
 
-export function statusMix(spell: Spell, target: Actor) {
+export function statusMix(spell: Spell, target: Combatant) {
   const element = reagent(spell)
   return (
     (target.slow > 0 && mix(element, 'water')) ||
@@ -97,13 +78,15 @@ export function placeField(game: Game, stain: Paint) {
   if (!kind) return
   // A fan can leave multiple fires on the same spot. Boiling there douses
   // every flame inside the burst, so the mist is safe to run through.
-  if (kind === 'steam')
-    game.fields = game.fields.filter(
-      (f) => (f.kind !== 'water' && f.kind !== 'fire') || distance(f, stain) > stain.r,
-    )
+  const world = ecs(game)
+  if (kind === 'steam') {
+    for (const f of world.fields)
+      if ((f.kind === 'water' || f.kind === 'fire') && covers(stain, f)) world.destroy(f)
+    world.flush()
+  }
   const duration = lifetime(kind, spell)
-  game.fields.push({ ...stain, kind, life: duration, duration })
-  if (game.fields.length > 48) game.fields.shift()
+  if (world.fields.length >= 48) world.remove([world.fields[0]])
+  world.spawnField({ ...stain, kind, life: duration, duration })
 }
 
 export function surfaceMix(game: Game, point: Point, spell: Spell) {
@@ -112,7 +95,7 @@ export function surfaceMix(game: Game, point: Point, spell: Spell) {
   for (let i = game.fields.length - 1; i >= 0; i--) {
     const field = game.fields[i]
     if (game.time - field.time >= field.duration) continue
-    if ((field.x - point.x) ** 2 + (field.z - point.z) ** 2 > field.r ** 2) continue
+    if (!covers(field, point)) continue
     const reaction = mix(element, reagent(field.spell))
     if (reaction) return { reaction, field }
   }
@@ -126,7 +109,7 @@ export function connectedWater(game: Game, first: Field) {
   for (const from of reached) {
     for (const to of game.fields) {
       if (to.kind !== 'water' || reached.includes(to) || game.time - to.time >= to.duration) continue
-      if (distance(from, to) > from.r + to.r || obstacle(game, from, to)) continue
+      if (distance(from, to) > reach(from, to) + reach(to, from) || obstacle(game, from, to)) continue
       reached.push(to)
       links.push({ from, to })
       if (reached.length === 4) return links

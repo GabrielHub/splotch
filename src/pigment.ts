@@ -1,6 +1,7 @@
 import { CanvasTexture, DataTexture, RedFormat, LinearFilter, SRGBColorSpace } from 'three'
 import { RECIPES, type Block, type Paint } from './model.ts'
 import { reagent } from './alchemy.ts'
+import { outline } from './footprint.ts'
 
 const TAU = Math.PI * 2
 export const FIELD = 50
@@ -313,6 +314,7 @@ export class Pigment {
   private readonly samples = new Uint8Array(25 * 25)
   readonly depth = new DataTexture(this.samples, 25, 25, RedFormat)
   private dirty = false
+  private drained = 0
 
   height(b: Block, value: number) {
     this.samples[b.x / 2 + 12 + 25 * (b.z / 2 + 12)] = Math.round(value * 255)
@@ -324,11 +326,27 @@ export class Pigment {
     const { ctx } = this.field
     ctx.clearRect(0, 0, ctx.canvas.width, ctx.canvas.height)
     this.dirty = true
-    this.nextUpload = 0
+    this.nextUpload = this.drained = 0
     this.samples.fill(0)
     this.depth.minFilter = this.depth.magFilter = LinearFilter
     this.depth.needsUpdate = true
     this.flush(0)
+  }
+
+  // Let the arena drink up old paint between waves. A faint ghost of the
+  // last fight stays behind. Wash in a few coats, since each one is rounded
+  // to the precision of the canvas.
+  ebb(dt: number) {
+    this.drained += dt
+    if (this.drained < 0.2) return
+    this.drained = 0
+    const { ctx } = this.field
+    ctx.save()
+    ctx.globalCompositeOperation = 'destination-out'
+    ctx.fillStyle = 'rgba(0,0,0,.08)'
+    ctx.fillRect(0, 0, ctx.canvas.width, ctx.canvas.height)
+    ctx.restore()
+    this.dirty = true
   }
 
   // One canvas upload even when a blast breaks several pieces and paints many hits.
@@ -375,7 +393,8 @@ export class Pigment {
     ctx.save()
     ctx.translate(ctx.canvas.width * 0.5 + x * unit, ctx.canvas.height * 0.5 + z * unit)
     ctx.scale(pixels, pixels)
-    ctx.rotate(random() * TAU)
+    const start = random() * TAU
+    ctx.rotate(start)
     // Pool the pigment at the lip of the splash. The small detached beads
     // and combs of dry brush are part of the same persistent impression.
     const wash = ctx.createRadialGradient(-0.17, -0.23, 0.02, 0, 0, 1.08)
@@ -385,9 +404,21 @@ export class Pigment {
     wash.addColorStop(1, color + 'c8')
     ctx.fillStyle = wash
     const lobes = death ? 24 : 15
-    disc(ctx, 0, 0, death ? 0.68 : 0.53)
+    const body: number[] = []
+    for (let i = 0; i < 72; i++) {
+      const a = (i * TAU) / 72
+      const d = (death ? 0.7 : 0.6) * outline(p, TAU / 4 - start - a)
+      body.push(Math.cos(a) * d, Math.sin(a) * d)
+    }
+    ctx.beginPath()
+    for (let i = 0; i < body.length; i += 2) ctx.lineTo(body[i], body[i + 1])
+    ctx.fill()
     for (let i = 0; i < lobes; i++) {
       ctx.rotate(TAU / lobes)
+      // Every lobe reaches for the same outline as the live field above it.
+      const stretch = outline(p, TAU / 4 - start - ((i + 1) * TAU) / lobes)
+      ctx.save()
+      ctx.scale(stretch, stretch)
       const l = (death ? 0.86 : 0.66) + random() ** 2 * (death ? 0.78 : 0.62)
       const w = (0.043 + random() * 0.15) * (death ? 0.83 : 1)
       const bend = (random() - 0.5) * 0.24
@@ -417,6 +448,7 @@ export class Pigment {
           disc(ctx, u - 0.32 * s, v - 0.35 * s, s * 0.22)
         }
       }
+      ctx.restore()
     }
     // Uneven pigment and a few white skips inside the wash.
     for (let i = 0; i < (death ? 19 : 9); i++) {

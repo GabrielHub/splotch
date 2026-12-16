@@ -1,5 +1,6 @@
 import * as T from 'three'
 import type { Field } from './model'
+import { outline, REACH } from './footprint.ts'
 import { FIELD } from './pigment.ts'
 
 // Rasterize live footprints independently of the permanent pigment. A maximum
@@ -16,7 +17,46 @@ function opacity(p: Field, age: number) {
   return Math.round(255 * Math.min(1, (p.life - age) / fade))
 }
 
+// A splash runs out to its edge as it lands and draws back as it dries.
+function shore(p: Field, age: number, fade: number) {
+  const landed = Math.min(1, Math.max(0, (p.duration - p.life + age) / 0.26))
+  return Math.round(100 * ((1 - landed) ** 3 + 0.14 * (1 - fade / 255))) / 100
+}
+
+// Distance in from the drawn edge at every texel under a field. The outline
+// is traced once and then reused while the field spreads, burns and dries.
+function trace(p: Field) {
+  const cx = size / 2 + p.x * unit - 0.5,
+    cz = size / 2 + p.z * unit - 0.5
+  const radius = p.r * unit,
+    extent = radius * REACH.max + 3
+  const left = Math.max(0, Math.floor(cx - extent)),
+    right = Math.min(size - 1, Math.ceil(cx + extent)),
+    top = Math.max(0, Math.floor(cz - extent)),
+    bottom = Math.min(size - 1, Math.ceil(cz + extent))
+  const steps = 256,
+    turn = (2 * Math.PI) / steps
+  const edge = Float32Array.from({ length: steps }, (_, i) => radius * outline(p, i * turn))
+  const width = Math.max(0, right - left + 1)
+  const depth = new Float32Array(width * Math.max(0, bottom - top + 1))
+  let i = 0
+  for (let y = top; y <= bottom; y++)
+    for (let x = left; x <= right; x++) {
+      const dx = x - cx,
+        dz = y - cz
+      const angle = (Math.atan2(dx, dz) / turn + steps) % steps
+      const from = edge[Math.floor(angle) % steps],
+        to = edge[(Math.floor(angle) + 1) % steps]
+      const reach = from + (to - from) * (angle % 1)
+      const d = Math.sqrt(dx * dx + dz * dz)
+      // Keep the keyline the same weight along the sides of a tongue.
+      depth[i++] = (reach - d) / Math.hypot(1, (to - from) / turn / Math.max(d, radius * 0.5))
+    }
+  return { left, right, top, bottom, depth }
+}
+
 export class GroundFields {
+  private traces = new Map<string, ReturnType<typeof trace>>()
   private bytes = new Uint8Array(size * size * 4)
   readonly texture = new T.DataTexture(this.bytes, size, size)
   private foliage = new Uint8Array(size * size * 4)
@@ -31,13 +71,14 @@ export class GroundFields {
     }
   }
 
-  update(fields: Field[], age: number, draw: (x: number, z: number, radius: number) => void) {
+  update(fields: readonly Field[], age: number, draw: (x: number, z: number, radius: number) => void) {
     // Most frames only the shader clock changes. Quantize the final fade to
     // the texture's precision, including between network snapshots.
     let key = ''
     for (const p of fields) {
       const fade = opacity(p, age)
-      if (fade > 0) key += `${p.kind},${p.x},${p.z},${p.r},${fade};`
+      if (fade > 0)
+        key += `${p.kind},${p.x},${p.z},${p.r},${p.spell},${p.turn},${fade},${shore(p, age, fade)};`
     }
     if (key !== this.previous) {
       this.previous = key
@@ -46,8 +87,9 @@ export class GroundFields {
       this.foliage.fill(0)
       for (const p of fields) {
         const fade = opacity(p, age)
-        if (fade > 0) this.paint(p, fade)
+        if (fade > 0) this.paint(p, fade, shore(p, age, fade))
       }
+      if (this.traces.size > 2 * fields.length + 24) this.traces.clear()
       this.texture.needsUpdate = this.garden.needsUpdate = true
     }
     for (let i = 0; i < this.occupied.length; i++) {
@@ -60,20 +102,18 @@ export class GroundFields {
     }
   }
 
-  private paint(p: Field, fade: number) {
-    const cx = size / 2 + p.x * unit - 0.5,
-      cz = size / 2 + p.z * unit - 0.5
-    const radius = p.r * unit,
-      extent = radius + 3
+  private paint(p: Field, fade: number, recede: number) {
+    const key = `${p.x},${p.z},${p.r},${p.spell},${p.turn}`
+    let area = this.traces.get(key)
+    if (!area) this.traces.set(key, (area = trace(p)))
+    const { left, right, top, bottom } = area
+    const retreat = recede * p.r * unit
     const data = p.kind === 'heal' || p.kind === 'growth' ? this.foliage : this.bytes
     const channel = p.kind === 'fire' || p.kind === 'heal' ? 2 : 0
-    const left = Math.max(0, Math.floor(cx - extent)),
-      right = Math.min(size - 1, Math.ceil(cx + extent))
-    const top = Math.max(0, Math.floor(cz - extent)),
-      bottom = Math.min(size - 1, Math.ceil(cz + extent))
+    let texel = 0
     for (let y = top; y <= bottom; y++) {
       for (let x = left; x <= right; x++) {
-        const depth = radius - Math.sqrt((x - cx) ** 2 + (y - cz) ** 2)
+        const depth = area.depth[texel++] - retreat
         if (depth <= -2) continue
         const i = (y * size + x) * 4 + channel
         // Each pair stores distance into the patch and remaining opacity.
@@ -167,6 +207,7 @@ vec4 pool(vec2 p, vec2 mask){
   return printEdge(water,vec3(.84,1.,1.),mask,opacity,b.r);
 }
 
+// Cooling crust with flat, stepped melt showing through the cracks.
 vec4 coals(vec2 p,vec2 mask){
   vec4 base=texture2D(flow,p*.126);
   vec4 grain=texture2D(flow,p*.33+base.ba*.068);
@@ -175,13 +216,11 @@ vec4 coals(vec2 p,vec2 mask){
   float shore=mask.x-.18+(base.r+grain.r-1.)*.19;
   float heat=base.r*.62+grain.r*.38+.34*(draft-.5);
   float fissure=pow(grain.g,2.)*smoothstep(.18,.61,heat)*grit.r;
-  float ember=smoothstep(.41,.86,heat+.52*fissure+.46*(grit.r-.5));
-  vec3 ash=mix(vec3(.055,.032,.05),vec3(.55,.058,.016),smoothstep(.27,.53,heat));
-  ash*=1.-.48*screenInk(p,1.-ember);
-  vec3 lava=mix(ash,vec3(1.,.19,.045),.42*ember+.58*smoothstep(.33,.46,ember));
-  lava+=vec3(.49,.41,.055)*(.7*smoothstep(.69,.83,ember)+fissure+.35*ember*grit.g);
-  lava+=vec3(.88,.24,.035)*exp(-abs(shore-.01)*19.)*(.39+draft);
-  float opacity=mask.y*smoothstep(-.09,.09,shore)*(.81+.17*ember+.12*exp(-abs(shore)*13.));
+  float melt=smoothstep(.3,.86,heat+.42*fissure+.2*(grit.r-.5));
+  melt+=.3*exp(-abs(shore-.05)*9.)*(.39+draft);
+  vec3 lava=plates(melt,halftone(p*6.4));
+  lava=mix(lava,KEY,.5*screenInk(p,.9-melt*1.7));
+  float opacity=mask.y*smoothstep(-.09,.09,shore)*.96;
   return printEdge(lava,vec3(1.,.74,.12),mask,opacity,base.r);
 }
 

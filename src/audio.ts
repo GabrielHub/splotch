@@ -1,10 +1,46 @@
 import type { Element, Game, GameEvent } from './model'
 import type { Profile } from './profile'
-import { intensity, score, songs, tracks, type Energy, type Song } from './music'
+import { intensity, score, songs, arrangements, type Energy, type Song } from './music'
 import { chime, effect, mix } from './sfx'
 import { Synth } from './synth'
 
 type Settings = Pick<Profile, 'sound' | 'musicVolume' | 'effectsVolume' | 'track'>
+
+// Keep the beat on the audio clock, even when the renderer misses a frame.
+export class ScoreClock {
+  private next = 0
+  private lastFrame = 0
+  private lookahead = 0
+  private step = 0
+
+  start(now: number, restart: boolean) {
+    this.next = now + 0.012
+    this.step = restart ? 0 : this.step - (this.step % 4)
+    this.lastFrame = now
+    this.lookahead = 0.75
+  }
+
+  schedule(song: Song, now: number, emit: (step: number, time: number) => void) {
+    const { bpm, swing } = songs[song]
+    const tick = 15 / bpm
+    // Keep roughly a beat queued for a sudden stall on the first cast.
+    // Cover two frames during sustained slowdown, then ease back down.
+    const elapsed = now - this.lastFrame
+    this.lastFrame = now
+    this.lookahead = Math.min(1, Math.max(0.55, elapsed * 2, this.lookahead - elapsed * 0.2))
+    // Skip elapsed ticks after a stall instead of firing a backlog.
+    if (this.next < now) {
+      const skipped = Math.ceil((now - this.next) / tick)
+      this.next += skipped * tick
+      this.step += skipped
+    }
+    while (this.next < now + this.lookahead) {
+      emit(this.step, this.next + tick * swing[this.step % 4])
+      this.step++
+      this.next += tick
+    }
+  }
+}
 
 export class Sound {
   private synth?: Synth
@@ -15,11 +51,10 @@ export class Sound {
   private activeUntil = 0
   private lastTick = -1
   private seed = 0
-  private shuffled = tracks[0]
+  private shuffled = arrangements[0]
   private playing?: Song
-  private transport?: GainNode
-  private next = 0
-  private step = 0
+  private transport?: ReturnType<Synth['stage']>
+  private clock = new ScoreClock()
   private energy: Energy = 1
   private phase?: Game['phase']
   private lesson?: string
@@ -48,6 +83,7 @@ export class Sound {
     s.music.gain.setTargetAtTime(musicVolume / 100, now, 0.012)
     s.effects.gain.setTargetAtTime(effectsVolume / 100, now, 0.012)
     if (!audible || !musicVolume) this.stop()
+    else if (this.settings.track !== 'classic') s.loadBand()
   }
 
   begin(game: Game, self: string, couch: boolean) {
@@ -60,7 +96,7 @@ export class Sound {
     this.phase = game.phase
     this.lesson = game.tutorial?.stage
     this.seed = game.layout
-    this.shuffled = tracks[this.seed % tracks.length]
+    this.shuffled = arrangements[this.seed % arrangements.length]
     this.playing = undefined
     this.stop()
   }
@@ -131,6 +167,7 @@ export class Sound {
   }
 
   event(e: GameEvent, game: Game, focusX: number) {
+    if (e.small) return
     const mine = this.locals.has(e.owner)
     const incoming = !!e.target && this.locals.has(e.target)
     if ((mine && e.kind === 'cast') || (e.kind === 'hit' && (incoming || mine)))
@@ -180,7 +217,8 @@ export class Sound {
     if (!this.transport) return
     // Retire this bus so already scheduled notes can't leak into the
     // next song or resume after a mute. All sources have finite lifetimes.
-    this.transport.gain.setTargetAtTime(0, this.transport.context.currentTime, 0.024)
+    const { output } = this.transport
+    output.gain.setTargetAtTime(0, output.context.currentTime, 0.024)
     this.transport = undefined
   }
 
@@ -198,31 +236,17 @@ export class Sound {
       return this.stop()
     const song = this.settings.track === 'shuffle' ? this.shuffled : this.settings.track
     const now = s.ctx.currentTime
-    const tick = 15 / songs[song].bpm
-    if (this.playing !== song) {
-      this.stop()
-      this.playing = song
-      this.step = 0
-    }
+    const changed = this.playing !== song
+    if (changed) this.stop()
     if (!this.transport) {
-      this.transport = s.bus(s.music)
-      this.next = now + 0.012
-      this.step -= this.step % 4
+      this.playing = song
+      this.transport = s.stage(song === 'classic')
+      this.clock.start(now, changed)
     }
-    // Schedule on the audio clock. Skip elapsed ticks after a long
-    // frame instead of firing a backlog of notes all at once.
-    if (this.next < now) {
-      const skipped = Math.ceil((now - this.next) / tick)
-      this.next += skipped * tick
-      this.step += skipped
-    }
-    while (this.next < now + 0.24) {
-      if (this.step % 4 === 0)
-        this.energy = game ? intensity(game, this.locals, game.time < this.activeUntil) : 2
-      const time = this.next + (this.step % 2) * tick * songs[song].swing
-      score(s.voice(this.transport, time), song, this.step, this.energy, this.seed)
-      this.step++
-      this.next += tick
-    }
+    const { input } = this.transport
+    this.clock.schedule(song, now, (step, time) => {
+      if (step % 4 === 0) this.energy = game ? intensity(game, this.locals, game.time < this.activeUntil) : 2
+      score(s.voice(input, time), song, step, this.energy, this.seed)
+    })
   }
 }

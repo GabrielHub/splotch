@@ -1,6 +1,6 @@
-import { broken, type Actor, type Block, type Game, type Point } from './model.ts'
-import { CARDINAL, active, clampTarget, key, layout, tileAt } from './terrain.ts'
-export const radius = (actor: Actor) => 0.53 * actor.scale
+import { broken, type Combatant, type Block, type Game, type Point } from './model.ts'
+import { CARDINAL, active, cell, clampTarget, key, layout, tileAt, type Layout } from './terrain.ts'
+export const radius = (actor: Pick<Combatant, 'scale'>) => 0.53 * actor.scale
 export const distance = (a: Point, b: Point) => Math.hypot(a.x - b.x, a.z - b.z)
 export const clamp = (n: number, min: number, max: number) => Math.max(min, Math.min(max, n))
 
@@ -29,7 +29,10 @@ export function ground(game: Game, p: Point) {
 
 // A continuous lip slides fighters along each exposed edge, including inside
 // corners at bridge mouths. A raised lift removes its old lip immediately.
-export function confine(game: Game, a: Actor) {
+export function confine(game: Game, a: Combatant) {
+  // The central seven metres in every direction are surrounded by
+  // walkable slabs for every seed, even with the widest body.
+  if (Math.abs(a.x) < 7 && Math.abs(a.z) < 7) return
   if (!tileAt(game, a)) Object.assign(a, clampTarget(game, a))
   const r = radius(a)
   const x = Math.round(a.x / 2) * 2,
@@ -57,7 +60,7 @@ export function confine(game: Game, a: Actor) {
 // footprint when the straight path would run into the lip. One reverse flood
 // serves the whole horde until its target crosses a tile or a lift moves.
 const paths = new WeakMap<Game, Map<number, Map<Block, Block>>>()
-export function route(game: Game, a: Actor, target: Actor): Point {
+export function route(game: Game, a: Combatant, target: Combatant): Point {
   if (Math.max(Math.abs(a.x), Math.abs(a.z), Math.abs(target.x), Math.abs(target.z)) < 8) return target
   const start = tileAt(game, a),
     goal = tileAt(game, target)
@@ -125,6 +128,24 @@ export function contact(p: Point, r: number, b: Block) {
   }
   const sign = z < 0 ? -1 : 1
   return { x: s * sign, z: c * sign, depth: r + zGap }
+}
+
+// Cache broad-phase candidates per two-metre tile. A point in the tile
+// can be sqrt(2) from its center and the largest body has radius < 1.
+// Active/broken tests stay live when a gate moves or cover falls.
+const candidates = new WeakMap<Layout, Map<number, Block[]>>()
+export function nearby(game: Game, p: Point) {
+  const map = layout(game)
+  let cells = candidates.get(map)
+  if (!cells) candidates.set(map, (cells = new Map()))
+  const id = cell(p)
+  let blocks = cells.get(id)
+  if (!blocks) {
+    const center = { x: 2 * Math.round(p.x / 2), z: 2 * Math.round(p.z / 2) }
+    blocks = map.structures.filter((b) => contact(center, Math.SQRT2 + 1, b))
+    cells.set(id, blocks)
+  }
+  return blocks
 }
 
 // Segment-box intersection for aim assist and bot sight lines.

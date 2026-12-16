@@ -8,11 +8,15 @@ import {
   Vector3,
   MeshBasicMaterial,
   GreaterDepth,
+  type Material,
+  type Mesh,
 } from 'three'
 import { bind, creatures, joints, seams, fighterArt, outfitName, type Joint } from './fighterArt.ts'
 import { Tumble } from './tumble.ts'
 import { shockPrint } from './shockPrint.ts'
 import { Cloth } from './cloth.ts'
+import { outline, outlineKey } from './outline.ts'
+import { penWeight } from './resolution.ts'
 import type { Field } from './model.ts'
 
 export { ACCESSORIES, AVATARS, GEAR, FACES, SKINS, loadHero } from './fighterArt.ts'
@@ -26,7 +30,7 @@ type Pose = {
   hit?: number
   heat?: number
   slow?: number
-  fields?: Field[]
+  fields?: readonly Field[]
   dash?: number
   menu?: boolean
   mood?: Mood
@@ -35,13 +39,16 @@ export type Mood = 'win' | 'lose'
 // A dim, striped print is visible only for the local fighter behind tall scenery.
 const throughCover = new MeshBasicMaterial({ color: 0xffe300, depthFunc: GreaterDepth, depthWrite: false })
 throughCover.onBeforeCompile = (shader) => {
-  shader.fragmentShader = shader.fragmentShader.replace(
-    '#include <opaque_fragment>',
-    `
-    if(mod(gl_FragCoord.x+gl_FragCoord.y,5.)>2.)discard;
+  shader.uniforms.pen = penWeight
+  shader.fragmentShader =
+    'uniform float pen;\n' +
+    shader.fragmentShader.replace(
+      '#include <opaque_fragment>',
+      `
+    if(mod((gl_FragCoord.x+gl_FragCoord.y)/pen,5.)>2.)discard;
     #include <opaque_fragment>
   `,
-  )
+    )
 }
 const parents: Partial<Record<Joint, Joint>> = {
   ...seams,
@@ -118,6 +125,7 @@ export class Hero {
   private tumble?: Tumble
   private bones?: ReturnType<typeof shockPrint>
   private shockLeft = 0
+  private contours: Mesh[] = []
 
   constructor({
     role,
@@ -460,6 +468,13 @@ export class Hero {
     silhouette.frustumCulled = false
     this.root.add(silhouette)
   }
+  // Cut an opponent out from the scenery. A knockout drops back into it.
+  standOut() {
+    const key = outlineKey()
+    const through = this.kind !== 'player'
+    this.contours.push(outline(this.body, key, through))
+    if (this.cloth) this.contours.push(outline(this.cloth.mesh, key, through))
+  }
   attack(heavy: boolean) {
     this.heavy = heavy
     this.elapsed = 0
@@ -476,6 +491,7 @@ export class Hero {
   }
   fall(vx: number, vz: number, vy = 4.8, ground?: (x: number, z: number) => number) {
     this.fallGround = ground
+    for (const c of this.contours) c.visible = false
     this.tumble ??= new Tumble(
       this.root,
       this.rig,
@@ -491,6 +507,7 @@ export class Hero {
   reset() {
     this.tumble = undefined
     this.fallGround = undefined
+    for (const c of this.contours) c.visible = true
     this.cloth?.reset()
     this.shockLeft = this.effects.scorch.value = 0
     this.elapsed = 1
@@ -510,6 +527,7 @@ export class Hero {
   dispose() {
     this.root.removeFromParent()
     this.bones?.material.dispose()
+    for (const c of this.contours) (c.material as Material).dispose()
     this.cloth?.dispose()
     this.body.skeleton.dispose()
     const mat = this.body.material

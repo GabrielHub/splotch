@@ -7,7 +7,7 @@
 .brief {
   --accent: var(--yellow);
   text-align: center;
-  font-size: clamp(14px, 2.1vh, 22px);
+  font-size: clamp(14px, 2.1vh, max(22px, 1.15vw));
 }
 .brief.warning {
   --accent: #ff7195;
@@ -95,7 +95,7 @@
   font-size: calc(3.3 * var(--unit));
 }
 .debrief {
-  font-size: clamp(14px, 2vh, 23px);
+  font-size: clamp(14px, 2vh, max(23px, 1.15vw));
   container-type: inline-size;
 }
 .debrief h2 {
@@ -227,7 +227,7 @@
   grid-template-columns: minmax(0, 1fr);
 }
 .transmission {
-  font-size: clamp(15px, 2.27vh, 24px);
+  font-size: clamp(15px, 2.27vh, max(24px, 1.25vw));
   background: var(--black);
   padding: 1em 1.3em 1.1em;
   border-top: 0.24em solid var(--yellow);

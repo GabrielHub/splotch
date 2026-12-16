@@ -1,4 +1,5 @@
 import * as T from 'three'
+import { REACH } from './footprint.ts'
 import type { Field } from './model'
 
 // Only solid foreground objects and their lights. Excluding the paving,
@@ -21,7 +22,7 @@ export class WaterMirror {
     renderer: T.WebGLRenderer,
     scene: T.Scene,
     camera: T.PerspectiveCamera,
-    fields: Field[],
+    fields: readonly Field[],
     paving: T.Texture,
     high: boolean,
   ) {
@@ -36,7 +37,7 @@ export class WaterMirror {
     const visible = fields.some((p) => {
       if (p.life <= 0 || (p.kind !== 'water' && p.kind !== 'storm')) return false
       this.pool.center.set(p.x, 0, p.z)
-      this.pool.radius = p.r + 0.35
+      this.pool.radius = p.r * REACH.max
       return this.frustum.intersectsSphere(this.pool)
     })
     if (!visible) return

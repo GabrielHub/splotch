@@ -1,3 +1,4 @@
+import { ecs } from '../src/ecs/world.ts'
 import assert from 'node:assert/strict'
 import { test } from 'vite-plus/test'
 import { cast, hurt, plannedSummon, preview } from '../src/combat.ts'
@@ -22,7 +23,7 @@ function arena(mode: 'horde' | 'pvp' = 'pvp', role: Role = 'mage') {
     mode,
     ['p', 'q', 'r'].map((id) => ({ id, name: id, role, skin: 0 })),
   )
-  game.actors.length = 3
+  ecs(game).remove(game.actors.slice(3))
   game.nextSpawn = 100
   const [a, b, c] = game.actors
   Object.assign(a, { x: 0, z: 4, dx: 0, dz: -1, invuln: 0 })
@@ -116,6 +117,7 @@ test('a delayed Spark catches lingering water and cooling fires, but never a dri
 
 test('overlapping flames cool without stacking and a late Water cast puts them out', () => {
   const { game, a, b } = arena()
+  b.z = -9
   for (let i = 0; i < 2; i++) release(game, a, 'b', 'heavy', 4)
   step(game, {}, 0.9)
   assert.equal(game.fields.length, 2)
@@ -219,7 +221,7 @@ test('direct Bloom respects cursor depth and the first body while a lob clears t
     ['heavy', 9, false],
   ] as const) {
     const { game, a, b } = arena('horde')
-    b.z = 0
+    b.z = -0.3
     b.hp = 35
     const point = { ...idle(), az: -1, aimDistance: range }
     step(game, { p: { ...point, [attack]: true, press: ['x', 'a'] } }, 0.25)

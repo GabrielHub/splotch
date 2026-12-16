@@ -100,6 +100,16 @@ try {
   await choose(a, 'resetKeys')
   await choose(a, 'back')
   await choose(a, 'numbers')
+  const height = () => a.locator('#scene').evaluate((canvas) => canvas.height)
+  for (const [label, pixels] of [
+    ['Ultra', 800],
+    ['Low', 770],
+    ['Auto', 800],
+  ]) {
+    await choose(a, 'quality')
+    assert.equal(await a.locator('[data-act=quality] em').textContent(), label)
+    assert.equal(await height(), pixels)
+  }
   await choose(a, 'back')
   await choose(a, 'play')
   assert.equal(await a.locator('[data-act=difficulty] em').textContent(), 'normal')
@@ -195,9 +205,30 @@ try {
   await controller(test, url, choose, snap)
   await test.close()
   await couch(a, url, choose, snap)
+  const practice = await open()
+  await choose(practice, 'prev')
+  await choose(practice, 'play')
+  await choose(practice, 'brood')
+  await practice.locator('#swarm.incoming').waitFor()
+  await practice.locator('#swarm').filter({ hasText: '512 roaches' }).waitFor()
+  await snap(practice, 'swarm-wave')
+  await key(practice, '1')
+  await key(practice, '2')
+  await practice.mouse.down({ button: 'right' })
+  await practice.waitForFunction(
+    () =>
+      parseInt(document.querySelector('#hp').textContent) < 178 &&
+      document.querySelector('#delivery').textContent === 'spin',
+  )
+  await snap(practice, 'swarm-close')
+  await practice.mouse.up({ button: 'right' })
+  await practice.waitForFunction(() => parseInt(document.querySelector('#count').textContent) < 128)
+  assert.equal(await practice.locator('#bossName').textContent(), 'Monolith')
+  await snap(practice, 'swarm-clear')
+  await practice.close()
   assert.deepEqual(errors, [])
   console.log(
-    'Passed browser combat, cosmetics, private match, lobby, Windows fallback with a blocked browser API, four local pads, shared keyboard and both couch modes.',
+    'Passed browser combat, cosmetics, private match, lobby, Windows fallback with a blocked browser API, four local pads, shared keyboard, both couch modes and swarm practice.',
   )
 } finally {
   if (errors.length) console.error(errors)

@@ -2,9 +2,9 @@
 // advancing it, so local and online matches share the same account.
 import { PVP_KILLS, type Actor, type Game, type GameEvent, type Player, type Spell } from './model.ts'
 
-export type Ending = 'ko' | 'time' | 'forfeit' | 'wipe'
+export type Ending = 'ko' | 'time' | 'forfeit' | 'wipe' | 'clear'
 export function ending(game: Game): Ending {
-  if (game.mode !== 'pvp') return 'wipe'
+  if (game.mode !== 'pvp') return game.winner ? 'clear' : 'wipe'
   if (game.actors.some((a) => a.kind === 'player' && a.kills >= PVP_KILLS)) return 'ko'
   return game.timer <= 0 ? 'time' : 'forfeit'
 }
@@ -62,6 +62,7 @@ export class Recap {
   }
   record(events: GameEvent[], winner: string | null = null) {
     for (const e of events) {
+      if (e.small) continue
       if (!e.target || e.friendly || e.owner === e.target) {
         if (e.kind === 'death' && this.fighter(e.target)) this.lastFall = this.blow(e)
         continue
@@ -80,7 +81,8 @@ export class Recap {
   }
   finisher(game: Game) {
     const how = ending(game)
-    if (how === 'ko') return this.lastKnockout?.owner === game.winner ? this.lastKnockout : undefined
+    if (how === 'ko' || how === 'clear')
+      return this.lastKnockout?.owner === game.winner ? this.lastKnockout : undefined
     return how === 'wipe' ? this.lastFall : undefined
   }
 }

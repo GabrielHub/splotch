@@ -8,11 +8,11 @@ import './combat.css'
 import './finale.css'
 import { loadHero } from './hero'
 import { Prediction } from './prediction'
-import { createGame, step } from './sim'
+import { createGame, createBossPractice, step } from './sim'
 import { createTutorial, stepTutorial, retryChapter } from './tutorial'
 import { radioPortraits } from './radio'
 import { idle, type Mode, type Game, type Player, type GameEvent } from './model'
-import { send, type Lobby, type ServerMessage, type RoomMode } from './protocol'
+import { send, type Lobby, decodeMessage, type RoomMode } from './protocol'
 import { poster } from './poster'
 import { World } from './world'
 import { Menu, notify, type Page } from './menu'
@@ -25,6 +25,7 @@ import { finishCall, staging, type Finale } from './finale'
 import { announce, clearBanner, stamp, sweep, updateBanner } from './banner'
 import { Couch, cycle, deviceName, type Field } from './couch'
 import { roles, data, costs, faceCosts, player, reward, save } from './profile'
+import { nextQuality } from './resolution'
 
 async function start() {
   poster()
@@ -138,8 +139,8 @@ async function start() {
     if (menu.page !== page) ctrl.reset()
     world.shake = data.shake
     world.numbers = data.numbers
-    if (world.quality !== data.quality) {
-      world.quality = data.quality
+    if (world.resolution.quality !== data.quality) {
+      world.resolution.quality = data.quality
       world.resize()
     }
     audio.configure()
@@ -211,9 +212,10 @@ async function start() {
     self = 'p1'
     begin(createGame(couch.mode, couch.roster(), Math.floor(Math.random() * 0xffffffff), data.difficulty))
   }
-  function solo(mode: Mode | 'tutorial') {
+  function solo(mode: Mode | 'tutorial' | 'brood') {
     self = 'p1'
     const seed = Math.floor(Math.random() * 0xffffffff)
+    if (mode === 'brood') return begin(createBossPractice(player(), seed, data.difficulty))
     if (mode === 'tutorial') return begin(createTutorial(player(), seed))
     const rivals: Player[] =
       mode === 'pvp'
@@ -292,7 +294,7 @@ async function start() {
     }
     ws.onmessage = (event) => {
       if (ws !== socket) return
-      const msg: ServerMessage = JSON.parse(event.data)
+      const msg = decodeMessage(event.data)
       if (msg.type === 'error') {
         if (!lobby) {
           code = ''
@@ -489,11 +491,21 @@ async function start() {
         ? document.exitFullscreen()
         : document.documentElement.requestFullscreen?.()
       promise?.catch(() => notify('Full screen unavailable'))
-    } else if (cmd === 'sound' || cmd === 'quality' || cmd === 'shake' || cmd === 'numbers') {
+    } else if (cmd === 'quality') {
+      data.quality = nextQuality(data.quality)
+      save()
+      show(page)
+    } else if (cmd === 'sound' || cmd === 'shake' || cmd === 'numbers') {
       data[cmd] = !data[cmd]
       save()
       show(page)
-    } else if (cmd === 'horde' || cmd === 'pvp' || cmd === 'training' || cmd === 'tutorial') {
+    } else if (
+      cmd === 'horde' ||
+      cmd === 'brood' ||
+      cmd === 'pvp' ||
+      cmd === 'training' ||
+      cmd === 'tutorial'
+    ) {
       if (socket) leave('home')
       solo(cmd)
     } else if (cmd === 'hostHorde' || cmd === 'hostPvp') connect(cmd === 'hostHorde' ? 'horde' : 'pvp')
@@ -523,7 +535,7 @@ async function start() {
       send(socket!, { type: 'lobby' })
     } else if (cmd === 'again') {
       if (couch) local()
-      else solo(game!.tutorial ? 'tutorial' : game!.mode)
+      else solo(game!.tutorial ? 'tutorial' : game!.practiceBoss ? 'brood' : game!.mode)
     } else if (cmd === 'pauseGuide') show('guide')
     else if (cmd === 'resume') {
       const missing = couch?.seats.find((s) => !ctrl.connected(s.device))
@@ -605,7 +617,11 @@ async function start() {
         world.events(pending, game, self)
         if (pending.some((e) => e.kind === 'wave')) {
           const boss = game.actors.find((a) => a.kind === 'boss' && a.hp > 0)
-          announce({ title: 'Wave ' + game.wave, note: boss && 'Boss · ' + boss.name, seconds: 1.5 })
+          announce(
+            boss && game.practiceBoss
+              ? { title: boss.name, note: 'Practice', seconds: 1.5 }
+              : { title: 'Wave ' + game.wave, note: boss && 'Boss · ' + boss.name, seconds: 1.5 },
+          )
         }
         hud.events(pending, self)
         for (const e of pending) {

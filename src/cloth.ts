@@ -11,6 +11,7 @@ import {
 import type { fighterArt, Joint } from './fighterArt.ts'
 import { clothMaterial } from './clothMaterial.ts'
 import { fireHeat } from './alchemy.ts'
+import { covers } from './footprint.ts'
 import type { Field } from './model.ts'
 
 type Link = { a: number; b: number; rest: number; stiffness: number }
@@ -61,7 +62,12 @@ export function readPanel(outfit: string, geometry: BufferGeometry) {
   }
 }
 
-type Exposure = { heat?: number; slow?: number; fields?: Field[]; ground?: (x: number, z: number) => number }
+type Exposure = {
+  heat?: number
+  slow?: number
+  fields?: readonly Field[]
+  ground?: (x: number, z: number) => number
+}
 const h = 1 / 90
 const delta = new Vector3(),
   local = new Vector3(),
@@ -236,7 +242,7 @@ export class Cloth {
         let height: number | undefined
         for (const f of fields) {
           if (f.kind !== 'water' && f.kind !== 'storm' && f.kind !== 'fire') continue
-          if (f.life <= 0 || (p.x - f.x) ** 2 + (p.z - f.z) ** 2 > f.r * f.r) continue
+          if (f.life <= 0 || !covers(f, p)) continue
           height ??= (p.y - (ground?.(p.x, p.z) ?? 0)) / s
           if (f.kind === 'fire') fire = Math.max(fire, fireHeat(f.life) * (0.85 - height) * 1.5)
           if (f.kind === 'water' || f.kind === 'storm')

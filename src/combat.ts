@@ -1,3 +1,4 @@
+import { ecs } from './ecs/world.ts'
 import {
   RECIPES,
   aimRange,
@@ -12,6 +13,7 @@ import {
   pool,
   recipe,
   type Actor,
+  type Combatant,
   type Attack,
   type Block,
   type EventKind,
@@ -35,6 +37,7 @@ import {
   type Reaction,
 } from './alchemy.ts'
 import { ground, radius, distance, contact, projectileBlock, obstacle } from './collision.ts'
+import { covers } from './footprint.ts'
 import { active, clampTarget, layout, MAX_EDGE, tileAt } from './terrain.ts'
 
 export function emit(
@@ -45,7 +48,7 @@ export function emit(
   spell: Spell = 'ink',
   extra: Partial<GameEvent> = {},
 ) {
-  game.events.push({
+  const event: GameEvent = {
     id: ++game.seq,
     kind,
     owner,
@@ -58,24 +61,35 @@ export function emit(
     r: 1,
     y: 0,
     ...extra,
-  })
+  }
+  game.events.push(event)
+  return event
 }
 
-export function opposed(game: Game, from: string, to: Actor) {
+export function opposed(game: Game, from: string, to: Combatant) {
   if (from === to.id || to.hp <= 0) return false
   if (game.mode === 'pvp') return true
   // A projectile may outlive its owner. Preserve allegiance on disconnect
   // and when a slain monster leaves the actor list.
-  const source = game.actors.find((a) => a.id === from)
+  const source = ecs(game).get(from, 'body')
   const allied = source ? source.kind === 'player' : !from.startsWith('mob-')
   return allied !== (to.kind === 'player')
 }
 
-function paint(game: Game, source: string, p: Point, spell: Spell, r: number, death?: boolean) {
+function paint(
+  game: Game,
+  source: string,
+  p: Point,
+  spell: Spell,
+  r: number,
+  turn?: number,
+  death?: boolean,
+) {
   const stain = {
     x: p.x,
     z: p.z,
     r,
+    turn,
     id: ++game.seq,
     owner: source,
     spell,
@@ -107,13 +121,13 @@ export function fracture(
     r: b.w * 0.5,
     y: b.kind === 'floor' ? 0 : b.h / 2,
   })
-  if (b.kind !== 'floor') paint(game, owner, b, spell, Math.max(1, b.w * 0.36))
+  if (b.kind !== 'floor') paint(game, owner, b, spell, Math.max(1, b.w * 0.36), Math.atan2(dx, dz))
 }
 
 export function hurt(
   game: Game,
   owner: string,
-  target: Actor,
+  target: Combatant,
   power: number,
   spell: Spell,
   dx: number,
@@ -127,21 +141,56 @@ export function hurt(
     power = Math.min(power, target.hp - 1)
     if (power <= 0) return
   }
-  const source = game.actors.find((a) => a.id === owner)
+  const world = ecs(game)
+  const source = world.fighter(owner)
+  const fighter = target.kind === 'roach' ? undefined : world.fighter(target.id)
   const friendly = !opposed(game, owner, target)
   if (friendly) {
-    if (target.kind !== 'player' || game.phase !== 'playing' || (target.backlashUntil ?? 0) > game.time)
+    if (
+      !fighter ||
+      target.kind !== 'player' ||
+      game.phase !== 'playing' ||
+      (fighter.backlashUntil ?? 0) > game.time
+    )
       return
     // Share one accident window across a fan, ricochets and delayed pulses.
     power = target.id === owner ? Math.min(12, power * 0.18) : Math.min(16, power * 0.28)
-    target.backlashUntil = game.time + 0.72
+    fighter.backlashUntil = game.time + 0.72
   }
   const value = Math.min(target.hp, power)
   target.hp -= value
   if (!friendly) {
-    target.lastHit = owner
-    target.lastHitAt = game.time
+    if (fighter) {
+      fighter.lastHit = owner
+      fighter.lastHitAt = game.time
+    }
     if (source) source.damage += value
+  }
+  if (target.kind === 'roach') {
+    if (target.hp > 0) return
+    if (source) {
+      source.kills++
+      source.swarmKills = (source.swarmKills ?? 0) + 1
+    }
+    // Keep every KO and point of damage, but sample debris and paint.
+    // A single spin can otherwise evict the entire arena history.
+    const groups = world.splats
+    const previous = groups.get(owner)
+    if (previous?.spell === spell && previous.value && previous.value < 48) {
+      previous.value++
+      return
+    }
+    const event = emit(game, 'death', owner, target, spell, {
+      small: true,
+      value: 1,
+      dx,
+      dz,
+      y: target.y,
+      r: 0.35,
+    })
+    groups.set(owner, event)
+    if (tileAt(game, target)) paint(game, owner, target, spell, 0.45, Math.atan2(dx, dz), true)
+    return
   }
   if (!silent)
     emit(game, 'hit', owner, target, spell, {
@@ -161,11 +210,13 @@ export function hurt(
         }),
     })
   if (target.hp > 0) return
-  target.deaths++
-  target.respawn = game.mode === 'training' && !target.bot ? 2 : game.mode === 'pvp' ? 3 : 0
-  target.attack = null
-  target.charge = 0
-  target.windup = 0
+  if (fighter) {
+    fighter.deaths++
+    fighter.respawn = game.mode === 'training' && !fighter.bot ? 2 : game.mode === 'pvp' ? 3 : 0
+    fighter.attack = null
+    fighter.charge = 0
+    fighter.windup = 0
+  }
   if (source && !friendly) source.kills++
   emit(game, 'death', owner, target, spell, {
     target: target.id,
@@ -175,10 +226,10 @@ export function hurt(
     r: target.scale * 2,
     friendly,
   })
-  if (tileAt(game, target)) paint(game, owner, target, spell, target.scale * 3.2, true)
+  if (tileAt(game, target)) paint(game, owner, target, spell, target.scale * 3.2, Math.atan2(dx, dz), true)
 }
 
-function restore(game: Game, source: Actor, amount: number, silent = false, castSpell?: Spell) {
+function restore(game: Game, source: Combatant, amount: number, silent = false, castSpell?: Spell) {
   if (source.hp <= 0 || source.hp >= source.maxHp) return
   const value = Math.min(source.maxHp - source.hp, amount)
   source.hp += value
@@ -193,16 +244,17 @@ function restore(game: Game, source: Actor, amount: number, silent = false, cast
 
 // Fresh pools have a short gameplay lifetime. The stain remains after drying.
 // Only the strongest pool of a given kind applies, independent of frame rate.
-export function tickPaint(game: Game, a: Actor, dt: number) {
+export function tickPaint(game: Game, a: Combatant, dt: number) {
   let heal = false,
     harm: Field | undefined,
     intensity = 0
-  if (a.y - ground(game, a) <= 0.6) {
+  if (game.fields.length && (a.kind === 'roach' || a.y - ground(game, a) <= 0.6)) {
     for (let i = game.fields.length - 1; i >= 0; i--) {
       const p = game.fields[i]
       const remaining = p.duration - (game.time - p.time)
-      if (remaining <= 0 || distance(a, p) > p.r) continue
+      if (remaining <= 0 || !covers(p, a)) continue
       if (p.kind === 'steam') a.burn = 0
+      if (p.kind === 'growth' || p.kind === 'steam') continue
       if (!opposed(game, p.owner, a)) {
         if (p.kind === 'heal') heal = true
       } else {
@@ -249,15 +301,15 @@ function playerStrike(a: Actor, attack = a.attack): Strike {
     dz: a.dz,
   }
 }
-function chain(game: Game, first: Actor, strike: Strike, visited: Set<Actor>) {
+function chain(game: Game, first: Combatant, strike: Strike, visited: Set<Combatant>) {
   const { owner, spell, power } = strike
   const wet = strike.reaction === 'xy' || first.slow > 0
   let last = first
   const count = (spell.includes('yy') ? 4 : spell.includes('x') ? 2 : 1) + (wet ? 2 : 0)
   for (let i = 0; i < count; i++) {
-    let next: Actor | undefined,
+    let next: Combatant | undefined,
       range = wet ? 7 : 5
-    for (const enemy of game.actors) {
+    for (const enemy of ecs(game).bodies) {
       if (visited.has(enemy) || enemy.invuln > 0 || !opposed(game, owner, enemy)) continue
       const d = distance(enemy, last)
       if (d < range) {
@@ -277,10 +329,17 @@ function chain(game: Game, first: Actor, strike: Strike, visited: Set<Actor>) {
   }
 }
 
-function strikeActor(game: Game, target: Actor, strike: Strike, dx: number, dz: number, strength: number) {
+function strikeActor(
+  game: Game,
+  target: Combatant,
+  strike: Strike,
+  dx: number,
+  dz: number,
+  strength: number,
+) {
   if (target.hp <= 0) return
   const { owner, spell, power, heavy, charge, hazard } = strike
-  const source = game.actors.find((a) => a.id === owner)
+  const source = ecs(game).fighter(owner)
   if (!opposed(game, owner, target)) {
     if (spell === 'xb' || reagent(spell) === 'water') target.burn = 0
     if (pool(spell) === 'heal') {
@@ -288,7 +347,7 @@ function strikeActor(game: Game, target: Actor, strike: Strike, dx: number, dz: 
         restore(game, target, (9 + 8 * charge + (heavy ? 3 : 0)) * strength, false, strike.castSpell ?? spell)
       return
     }
-    if (target.kind !== 'player' || (owner === target.id && target.role === 'warrior')) return
+    if (target.kind !== 'player' || (owner === target.id && source?.role === 'warrior')) return
     const before = target.hp
     hurt(game, owner, target, power * strength, spell, dx, dz)
     if (target.hp === before) return
@@ -302,7 +361,7 @@ function strikeActor(game: Game, target: Actor, strike: Strike, dx: number, dz: 
   }
   if (target.invuln > 0) return
   const wet = target.slow > 0
-  const armored = target.kind === 'player' && target.role === 'warrior'
+  const armored = target.kind === 'player' && ecs(game).fighter(target.id)?.role === 'warrior'
   const resist = target.kind === 'boss' ? 0.2 : target.kind === 'brute' ? 0.65 : armored ? 0.85 : 1
   let force = (heavy ? 11 + 10 * charge : 5 + 6 * charge) * strength * resist
   const damage = power * strength
@@ -329,7 +388,10 @@ function strikeActor(game: Game, target: Actor, strike: Strike, dx: number, dz: 
     target.slow = 0
   }
   if (spell === 'a' || spell === 'aa' || hazard === 'bloom') {
-    if (source) restore(game, source, Math.min(target.hp, damage) * 0.19)
+    if (source) {
+      const small = target.kind === 'roach'
+      restore(game, source, Math.min(target.hp, damage) * (small ? 0.012 : 0.19), small)
+    }
   }
   if (spell === 'aa' || spell === 'ba' || hazard === 'bloom')
     target.root = Math.max(target.root, 1.2 * resist)
@@ -362,7 +424,7 @@ function resolve(
   p: Point,
   strike: Strike,
   r: number,
-  primary?: Actor,
+  primary?: Combatant,
   block?: Block,
   sweep = false,
 ) {
@@ -376,7 +438,7 @@ function resolve(
     if (!surface && !primary && !block && !strike.reaction && reagent(strike.spell)) {
       // Sweeps and ground bursts can catch a soaked fighter even after
       // they have stepped out of the water.
-      for (const actor of game.actors) {
+      for (const actor of ecs(game).bodies) {
         if (actor.invuln > 0 || !opposed(game, strike.owner, actor)) continue
         const d = distance(actor, p)
         if (d > r + radius(actor)) continue
@@ -417,7 +479,7 @@ function impact(
   originPoint: Point,
   incoming: Strike,
   r: number,
-  primary?: Actor,
+  primary?: Combatant,
   block?: Block,
   sweep = false,
   y = ground(game, originPoint),
@@ -431,24 +493,28 @@ function impact(
     block,
     sweep,
   )
-  if (field) game.fields.splice(game.fields.indexOf(field), 1)
+  if (field) ecs(game).remove([field])
   const { owner, spell, power, heavy, charge, dx, dz, hazard } = strike
   const structural = power * (hazard === 'meteor' || hazard === 'quake' || hazard === 'nova' ? 2.2 : 1)
   const paintRadius = Math.max(splash, pool(spell) ? 2 : heavy ? 1.75 : reagent(spell) ? 1.45 : 0.95)
   const center = sweep ? { x: p.x + dx * splash * 0.57, z: p.z + dz * splash * 0.57 } : p
-  const touched = new Set<Actor>()
-  let origin: Actor | undefined
+  const turn = Math.atan2(dx, dz)
+  const mark = { x: p.x, z: p.z, r: splash, spell, turn }
+  const touched = new Set<Combatant>()
+  let origin: Combatant | undefined
   if (strike.reaction) emit(game, 'reaction', owner, center, spell, { r: splash, dx, dz, y, heavy, charge })
   if (primary) {
     if (strikeActor(game, primary, strike, dx, dz, 1)) origin = primary
     touched.add(primary)
   }
-  for (const target of game.actors) {
+  for (const target of ecs(game).bodies) {
     if (target === primary || target.hp <= 0 || target.dash > 0) continue
-    if (target.id === owner && target.role === 'warrior' && spell !== 'xa') continue
+    if (target.id === owner && ecs(game).fighter(owner)?.role === 'warrior' && spell !== 'xa') continue
     if (target.kind !== 'player' && !opposed(game, owner, target)) continue
+    // A blade sweeps a true arc. Everything else lands in the outline drawn
+    // by its warning and by the ground it leaves behind.
     const d = distance(p, target)
-    if (d > splash + radius(target)) continue
+    if (sweep ? d > splash + radius(target) : !covers(mark, target, radius(target))) continue
     const nx = d > 0.01 ? (target.x - p.x) / d : dx,
       nz = d > 0.01 ? (target.z - p.z) / d : dz
     if (sweep && nx * dx + nz * dz < 0.23) continue
@@ -460,7 +526,7 @@ function impact(
   // A fighter straddling two pools only takes the first shock. Linked
   // pools get a smaller pulse without a second structural explosion.
   for (const { from, to } of links) {
-    game.fields.splice(game.fields.indexOf(to), 1)
+    ecs(game).remove([to])
     const d = distance(from, to)
     if (d > 0.01)
       emit(game, 'chain', owner, from, spell, {
@@ -469,11 +535,12 @@ function impact(
         r: d,
         y: ground(game, from) + 0.36,
       })
-    placeField(game, paint(game, owner, to, spell, to.r))
-    for (const target of game.actors) {
+    const surge = paint(game, owner, to, spell, to.r, to.turn)
+    placeField(game, surge)
+    for (const target of ecs(game).bodies) {
       if (touched.has(target) || target.hp <= 0 || target.dash > 0) continue
+      if (!covers(surge, target, radius(target))) continue
       const gap = distance(to, target)
-      if (gap > to.r + radius(target)) continue
       const nx = gap > 0.01 ? (target.x - to.x) / gap : dx,
         nz = gap > 0.01 ? (target.z - to.z) / gap : dz
       if (strikeActor(game, target, strike, nx, nz, 0.55)) origin ??= target
@@ -494,7 +561,7 @@ function impact(
   // terrain even when everyone has dodged.
   if (sweep && !hit) return
   emit(game, 'impact', owner, center, spell, { r: splash, dx, dz, y, heavy, charge, hazard })
-  const stain = paint(game, owner, center, spell, sweep ? paintRadius * 0.67 : paintRadius)
+  const stain = paint(game, owner, center, spell, sweep ? paintRadius * 0.67 : paintRadius, turn)
   if (!primer) placeField(game, stain)
   for (const b of floors) {
     const d = distance(center, b)
@@ -548,7 +615,7 @@ function shot(
 
 function enqueue(game: Game, orb: Projectile) {
   orb.id = ++game.seq
-  game.projectiles.push(orb)
+  ecs(game).spawnShot(orb)
 }
 
 function launch(...args: Parameters<typeof shot>) {
@@ -597,7 +664,7 @@ export const SUMMON_DAMAGE = {
 
 // Commit the entire pattern on release so every player sees the same safe
 // gaps. Secondary strikes are smaller, and never track a dodging target.
-function summon(game: Game, a: Actor, strike: Strike, range: number) {
+function summon(game: Game, a: Actor, strike: Strike, range: number, preview?: Hazard[]) {
   const { owner, spell, heavy, charge, dx, dz } = strike
   const magic = RECIPES[spell].summon
   if (!magic) return
@@ -613,7 +680,8 @@ function summon(game: Game, a: Actor, strike: Strike, range: number) {
   const [base, bonus] = SUMMON_DAMAGE[a.role][heavy ? 'heavy' : 'light']
   const damage = boss ? (19 + game.wave * 0.8) * enemyDamage(game, a) : base + bonus * charge
   const power = damage * (spell.length === 4 ? FOUR_BOOST : 1)
-  const first = game.hazards.length
+  const marks = preview ?? game.hazards
+  const first = marks.length
   function mark(forward: number, side: number, offset: number, scale = 1) {
     const point = clampTarget(game, {
       x: center.x + dx * forward - dz * side,
@@ -623,13 +691,12 @@ function summon(game: Game, a: Actor, strike: Strike, range: number) {
     // single strike there unless the recipe explicitly calls for pulses.
     if ((forward || side) && pattern !== 'hunt') {
       if (distance(point, center) < radius * 0.45) return
-      for (let i = first; i < game.hazards.length; i++)
-        if (distance(point, game.hazards[i]) < radius * 0.45) return
+      for (let i = first; i < marks.length; i++) if (distance(point, marks[i]) < radius * 0.45) return
     }
     const duration = delay + offset
-    game.hazards.push({
+    const mark: Hazard = {
       ...point,
-      id: ++game.seq,
+      id: preview ? game.seq + 2 + preview.length : ++game.seq,
       owner,
       spell,
       kind,
@@ -642,7 +709,9 @@ function summon(game: Game, a: Actor, strike: Strike, range: number) {
       life: duration,
       r: pattern === 'echo' && !offset ? radius : radius * (0.6 + 0.4 * scale),
       power: power * scale,
-    })
+    }
+    if (preview) preview.push(mark)
+    else ecs(game).spawnMark(mark)
   }
   switch (pattern) {
     case 'burst':
@@ -663,8 +732,8 @@ function summon(game: Game, a: Actor, strike: Strike, range: number) {
     }
     case 'hunt': {
       mark(0, 0, 0)
-      const targets = game.actors
-        .filter(
+      const targets = ecs(game)
+        .bodies.filter(
           (b) =>
             opposed(game, owner, b) &&
             distance(center, b) > 1 &&
@@ -707,7 +776,7 @@ export function plannedSummon(game: Game, a: Actor): Hazard[] {
   const strike = playerStrike(a)
   if (!RECIPES[strike.spell].summon || a.kind !== 'player') return []
   const hazards: Hazard[] = []
-  summon({ ...game, seq: game.seq + 1, hazards }, a, strike, attackRange(a))
+  summon(game, a, strike, attackRange(a), hazards)
   return hazards
 }
 
@@ -715,19 +784,18 @@ function detonate(game: Game, h: Hazard, dt: number) {
   h.life = Math.max(0, h.life - dt)
   if (h.life === 0) {
     impact(game, h, { ...h, hazard: h.kind }, h.r)
-    return false
+    return
   }
   if (h.kind === 'vortex' || h.kind === 'nova') {
-    for (const a of game.actors) {
+    for (const a of ecs(game).bodies) {
       if (!opposed(game, h.owner, a) || a.invuln > 0) continue
       const d = distance(h, a)
-      if (d > h.r + radius(a)) continue
+      if (!covers({ ...h, turn: Math.atan2(h.dx, h.dz) }, a, radius(a))) continue
       const pull = (dt * (a.kind === 'boss' ? 22 : 105)) / Math.max(1, d)
       a.vx += (h.x - a.x) * pull
       a.vz += (h.z - a.z) * pull
     }
   }
-  return true
 }
 
 export function cast(game: Game, a: Actor, attack: Attack) {
@@ -877,16 +945,19 @@ export function monsterCast(game: Game, a: Actor) {
   a.cooldown = recovery
 }
 
-type Contact = { wall?: Block; actor?: Actor; other?: Projectile; reaction?: Reaction; field?: Field }
-function contactShot(game: Game, p: Projectile): Contact | undefined {
+type Contact = { wall?: Block; actor?: Combatant; other?: Projectile; reaction?: Reaction; field?: Field }
+function contactShot(game: Game, p: Projectile, candidates: readonly Combatant[]): Contact | undefined {
   const wall = projectileBlock(game, p, p.y, p.r)
   if (wall) return { wall }
 
   // A player can intercept a shot intended for a teammate. A deliberate
   // dodge lets it pass. Spawn protection still blocks it without injury.
-  for (const actor of game.actors) {
+  for (const actor of candidates) {
     if (actor.id === p.owner || actor.hp <= 0 || actor.dash > 0) continue
-    if (p.y - p.r > actor.y + 1.95 * actor.scale || p.y + p.r < actor.y) continue
+    // Fixed-height bolts and beams must be able to target a low runner.
+    // Mortars still clear the actual shell on their way to the cursor.
+    const height = actor.kind === 'roach' && !p.lob ? 1.25 : 1.95 * actor.scale
+    if (p.y - p.r > actor.y + height || p.y + p.r < actor.y) continue
     if (distance(p, actor) <= radius(actor) + p.r) return { actor }
   }
 
@@ -913,6 +984,22 @@ function advance(game: Game, p: Projectile, dt: number): Contact | undefined {
   const travel = Math.min(dt, p.life)
   const steps = Math.max(1, Math.ceil((travel * Math.hypot(p.vx, p.vz, p.vy)) / 0.12))
   const h = travel / steps
+  // Cull against the swept segment once, including for full-length aim
+  // previews. Enemy shots pass above their own tiny ground units.
+  const world = ecs(game)
+  let candidates: readonly Combatant[] = world.solid
+  if (world.swarm.length && !p.owner.startsWith('mob-')) {
+    const endX = p.x + p.vx * travel,
+      endZ = p.z + p.vz * travel
+    const x0 = Math.min(p.x, endX),
+      x1 = Math.max(p.x, endX)
+    const z0 = Math.min(p.z, endZ),
+      z1 = Math.max(p.z, endZ)
+    candidates = world.bodies.filter((a) => {
+      const r = radius(a) + p.r
+      return a.x >= x0 - r && a.x <= x1 + r && a.z >= z0 - r && a.z <= z1 + r
+    })
+  }
   for (let i = 0; i < steps; i++) {
     p.x += p.vx * h
     p.z += p.vz * h
@@ -920,7 +1007,7 @@ function advance(game: Game, p: Projectile, dt: number): Contact | undefined {
       p.y += p.vy * h - 14 * h * h
       p.vy -= 28 * h
     }
-    const hit = contactShot(game, p)
+    const hit = contactShot(game, p, candidates)
     if (hit || Math.max(Math.abs(p.x), Math.abs(p.z)) > MAX_EDGE) {
       p.life = 0
       return hit
@@ -965,9 +1052,17 @@ export function preview(game: Game, a: Actor, angle = 0) {
   const result = hit
     ? resolve(game, p, strike, Math.max(p.splash, hit.other?.splash ?? 0), hit.actor, hit.wall)
     : { p, strike, splash: splashRadius(spell, p.splash), links: [] }
+  const { dx, dz } = result.strike
+  const mark = {
+    x: result.p.x,
+    z: result.p.z,
+    r: result.splash,
+    spell: result.strike.spell,
+    turn: Math.atan2(dx, dz),
+  }
   const friendly =
     !!hit &&
-    pool(result.strike.spell) !== 'heal' &&
+    pool(mark.spell) !== 'heal' &&
     game.mode !== 'training' &&
     game.actors.some(
       (ally) =>
@@ -975,25 +1070,23 @@ export function preview(game: Game, a: Actor, angle = 0) {
         ally.dash <= 0 &&
         !opposed(game, a.id, ally) &&
         (hit.actor === ally ||
-          distance(ally, result.p) <= result.splash + radius(ally) ||
-          result.links.some(({ to }) => distance(to, ally) <= to.r + radius(ally))),
+          covers(mark, ally, radius(ally)) ||
+          result.links.some(({ to }) => covers({ ...to, spell: mark.spell }, ally, radius(ally)))),
     )
   return {
     x: p.x,
     y: p.y,
     z: p.z,
     friendly,
-    spell: result.strike.spell,
-    r: result.splash,
-    cx: result.p.x,
-    cz: result.p.z,
+    mark,
   }
 }
 
 export function projectiles(game: Game, dt: number) {
-  for (const field of game.fields) field.life = field.duration - (game.time - field.time)
-  game.fields = game.fields.filter((f) => f.life > 0)
-  for (const p of game.projectiles) if (p.life > 0) flight(game, p, dt)
-  game.projectiles = game.projectiles.filter((p) => p.life > 0)
-  game.hazards = game.hazards.filter((h) => detonate(game, h, dt))
+  const world = ecs(game)
+  for (const field of world.fields) field.life = field.duration - (game.time - field.time)
+  for (const p of world.shots) if (p.life > 0) flight(game, p, dt)
+  for (const h of world.marks) detonate(game, h, dt)
+  for (const e of world.timed) if (e.life <= 0) world.destroy(e)
+  world.flush()
 }

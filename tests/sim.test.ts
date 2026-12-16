@@ -1,3 +1,4 @@
+import { ecs } from '../src/ecs/world.ts'
 import assert from 'node:assert/strict'
 import { test } from 'vite-plus/test'
 import {
@@ -144,7 +145,7 @@ test('charge widens a meteor shower and class determines delivery and reach', ()
   const volley = (role: Role, duration: number) => {
     const g = createGame('training', [player(role)])
     g.actors[1].z = -7
-    g.actors.length = 2
+    ecs(g).remove(g.actors.slice(2))
     act(g, duration, { press: ['b', 'b', 'y', 'b'], heavy: true })
     act(g, 0.02)
     return g

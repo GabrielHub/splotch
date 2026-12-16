@@ -189,6 +189,7 @@ function content(page: Page, info: Info): [string, string] {
           btn('rooms', 'Multiplayer', 'friends', 'Online') +
           btn('tutorial', 'Tutorial', 'target', '≈ 5 min') +
           btn('training', 'Free practice', 'target') +
+          btn('brood', 'Swarm practice', 'horde', 'Monolith') +
           difficulty() +
           `<p class="tip"><strong>${data.role}</strong> ${ability[2]}</p>`,
       ]
@@ -242,7 +243,12 @@ function content(page: Page, info: Info): [string, string] {
         audio() +
           btn('bindings', 'Keyboard controls') +
           btn('shake', 'Shake & impact frames', undefined, data.shake ? 'On' : 'Off') +
-          btn('quality', 'Resolution', undefined, data.quality ? 'High' : 'Low') +
+          btn(
+            'quality',
+            'Resolution',
+            undefined,
+            { auto: 'Auto', ultra: 'Ultra', low: 'Low' }[data.quality],
+          ) +
           numbers() +
           btn('pads', 'Controller test', 'friends') +
           btn('screen', 'Full screen', 'screen'),
@@ -287,7 +293,7 @@ function content(page: Page, info: Info): [string, string] {
       return [
         info.online ? 'Live match' : 'Paused',
         btn('resume', 'Resume', 'play') +
-          (g!.mode === 'training'
+          (g!.mode === 'training' || g!.practiceBoss
             ? btn('again', g!.tutorial ? 'Restart tutorial' : 'Restart', 'target')
             : '') +
           (g!.tutorial
@@ -313,7 +319,7 @@ function content(page: Page, info: Info): [string, string] {
           <div class="hits">${Object.entries(hits)
             .map(([spell, n]) => `<span>${spell} <b>${n}</b></span>`)
             .join('')}</div>
-          <p><strong>Speed</strong> Circle and tap light Storm <span>${ball('x', pad)}${ball('y', pad)}</span>. Save dash for the landing circle.</p>
+          <p><strong>Speed</strong> Circle and tap light Storm <span>${ball('x', pad)}${ball('y', pad)}</span>. Save dash for the landing mark.</p>
           <p><strong>Power</strong> Load Meteor <span>${ball('b', pad)}${ball('b', pad)}${ball('y', pad)}</span> early. Dodge, then charge heavy as it recovers.</p>
           <p><strong>Chain</strong> Cast Water, then Spark into the pool. Against a runner, cast Bramble, then Fire for Wildfire.</p>
           <h2>Two pairs? Clear! · All six backfires</h2>
@@ -331,7 +337,11 @@ function content(page: Page, info: Info): [string, string] {
           info.finale!,
           (info.online
             ? btn('return', 'Back to room', 'friends')
-            : btn('again', g!.mode === 'pvp' ? 'Next round' : 'Try again', 'play')) +
+            : btn(
+                'again',
+                g!.mode === 'pvp' ? 'Next round' : g!.winner ? 'Play again' : 'Try again',
+                'play',
+              )) +
             (info.couch ? btn('lineup', 'Change players', 'friends') : '') +
             btn('quit', 'Main menu', 'back'),
         ),

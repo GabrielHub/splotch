@@ -2,6 +2,7 @@ import { keys, restoreKeys } from './bindings'
 import type { Player, Role, Game, Difficulty } from './model'
 import { cleanName } from './protocol'
 import { tracks, type Track } from './music'
+import { QUALITIES, type Quality } from './resolution'
 
 export const roles: Role[] = ['mage', 'ranger', 'warrior']
 export const abilities = {
@@ -25,7 +26,7 @@ export type Profile = Omit<Player, 'id' | 'bot'> & {
   musicVolume: number
   effectsVolume: number
   shake: boolean
-  quality: boolean
+  quality: Quality
 }
 export const data: Profile = {
   name: 'Rookie',
@@ -44,7 +45,7 @@ export const data: Profile = {
   musicVolume: 70,
   effectsVolume: 90,
   shake: true,
-  quality: true,
+  quality: 'auto',
 }
 try {
   const saved = JSON.parse(localStorage.getItem('splotch.v1') ?? 'null')
@@ -61,12 +62,15 @@ try {
     if (faceCosts[saved.face] <= data.xp && Number.isInteger(saved.face)) data.face = saved.face
     if (costs[saved.skin] <= data.xp && Number.isInteger(saved.skin)) data.skin = saved.skin
     if (['easy', 'normal', 'hard'].includes(saved.difficulty)) data.difficulty = saved.difficulty
-    for (const k of ['numbers', 'sound', 'shake', 'quality'] as const) data[k] = saved[k] !== false
+    for (const k of ['numbers', 'sound', 'shake'] as const) data[k] = saved[k] !== false
     if (tracks.includes(saved.track)) data.track = saved.track
     if (saved.music === false) data.musicVolume = 0
     for (const key of ['musicVolume', 'effectsVolume'] as const) {
       if (Number.isInteger(saved[key]) && saved[key] >= 0 && saved[key] <= 100) data[key] = saved[key]
     }
+    // Earlier versions stored a switch between Low and High.
+    if (saved.quality === false) data.quality = 'low'
+    else if (QUALITIES.includes(saved.quality)) data.quality = saved.quality
   }
 } catch {}
 export function save() {
@@ -88,14 +92,17 @@ export function player(): Player {
 }
 export function reward(g: Game, id: string, couch = false) {
   const me = g.actors.find((a) => a.id === id)
-  if (!me || g.mode === 'training') return { xp: 0, unlocks: [], faces: [], record: false }
+  if (!me || g.mode === 'training' || g.practiceBoss) return { xp: 0, unlocks: [], faces: [], record: false }
   const before = data.xp
   const waves = g.mode === 'horde' ? Math.max(0, g.wave - 1) : 0
   const xp =
     waves * 12 +
     (couch ? g.actors.filter((a) => a.kind === 'player' && !a.bot) : [me]).reduce(
       (sum, a) =>
-        sum + a.kills * 9 + Math.floor(a.damage / 25) + (g.winner === a.id && a.damage > 0 ? 45 : 0),
+        sum +
+        (a.kills - (a.swarmKills ?? 0)) * 9 +
+        Math.floor(a.damage / 25) +
+        (g.winner === a.id && a.damage > 0 ? 45 : 0),
       0,
     )
   const record = g.wave > data.best

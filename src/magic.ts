@@ -1,6 +1,8 @@
 import { GroundFields, fieldShader } from './groundFields'
 import * as T from 'three'
 import { CRATER } from './collision'
+import { family, REACH, type Footprint } from './footprint'
+import { contourShader, FAMILIES, fireShader } from './inkShaders'
 import { SpellSurfaces } from './spellSurfaces'
 import { FIELD } from './pigment'
 import { SURFACE_HEIGHT, WaterMirror } from './waterMirror'
@@ -120,8 +122,11 @@ const noise = flowTexture(),
   sigil = glyphs()
 const vertex = `
 attribute vec4 data;
+attribute vec4 cut;
 uniform sampler2D elevation;
 flat varying vec4 parameters;
+flat varying vec4 edge;
+varying vec2 offset;
 varying vec3 dye;
 varying vec2 st;
 varying float height;
@@ -139,6 +144,8 @@ void main(){
     height=p.y+texture2D(elevation,p.xz/float(${FIELD})+.5).r*float(${CRATER});
   }
   world=p.xyz;
+  edge=cut;
+  offset=p.xz-instanceMatrix[3].xz;
   gl_Position=projectionMatrix*modelViewMatrix*p;
 }`
 const fragment = `
@@ -146,15 +153,25 @@ uniform sampler2D flow;
 uniform sampler2D seal;
 uniform float clock;
 flat varying vec4 parameters;
+flat varying vec4 edge;
+varying vec2 offset;
 varying vec3 dye;
 varying vec2 st;
 varying float height;
+${contourShader}
+${fireShader}
 ${fieldShader}
 void main(){
   if(parameters.x==10.){ gl_FragColor=surface();return; }
   vec2 p=st*2.-1.;
-  float r=length(p);
   float mode=parameters.x;
+  if(mode==2. || (mode>4.5 && mode<8.5) || (mode>10.5 && mode<15.5)){
+    // Fold every ground mark into the outline of its spell. The seal turns
+    // with the caster, so it keeps one outline wherever it is drawn.
+    p*=${REACH.max.toFixed(2)};
+    p/=mode==2. ? contour(edge,atan(p.x,p.y)) : contour(edge,atan(offset.x,offset.y));
+  }
+  float r=length(p);
   float age=parameters.y;
   float fade=parameters.z;
   float seed=parameters.w;
@@ -192,7 +209,7 @@ void main(){
     float a=atan(p.y,p.x);
     float rotation=clock*1.65;
     mat2 t=mat2(cos(rotation),sin(rotation),-sin(rotation),cos(rotation));
-    float lines=texture2D(seal,mix(st,.5+t*p*.5,step(.74,r))).a;
+    float lines=texture2D(seal,clamp(.5+.5*mix(p,t*p,step(.74,r)),0.,1.)).a;
     float rim=exp(-abs(r-.924)*22.);
     float pulse=.5+.5*sin(a*6.+clock*5.);
     c+=vec3(lines*.28);
@@ -209,15 +226,14 @@ void main(){
     float f=n*.66+detail*.34;
     float radius=r+(f-.5)*.64;
     if(mode<3.5){
-      // A flame front cools from white through amber to carbon.
+      // A flame front cools plate by plate, then breaks into a key line.
       float wisps=texture2D(flow,p*vec2(2.,1.1)+drift*1.8+bend*.48).r;
       float turbulence=(f-.5)*1.98+(wisps-.5)*.57;
       float heat=clamp((.91-r)*1.31+turbulence-age*1.39,0.,1.);
-      c=mix(vec3(.12,.043,.15),vec3(.96,.055,.21),smoothstep(.08,.18,heat));
-      c=mix(c,vec3(1.,.69,.13),smoothstep(.36,.47,heat));
-      c=mix(c,vec3(1.,.98,.78),smoothstep(.68,.79,heat));
-      alpha=(1.-smoothstep(.59,.975,r-turbulence*.48))*smoothstep(.0,.31,heat+.08);
-      light=alpha*heat*.76;
+      heat=heat*(1.-smoothstep(.72,.98,r))-.5*(1.-fade);
+      c=plates(heat,halftone(p*5.+seed));
+      alpha=plateEdge(heat);
+      fade=smoothstep(0.,.3,fade);
     }else if(mode<4.5){
       // Billowing, backlit dust.
       float upstream=texture2D(flow,q+vec2(-.052,.071)).r;
@@ -264,16 +280,31 @@ void main(){
         c=mix(dye*.83,vec3(.80,1.,.85),rim*.85+branches*.65);
         alpha=inside*(.14+.18*branches+.22*charge)+rim*.97;
         light=alpha*(.23+.85*rim);
+        float key=exp(-abs(r-.895)*70.);
+        c=mix(c,KEY,key);
+        alpha=max(alpha,key*.8);
+        light*=1.-key;
       }else if(mode<12.5){
-        // Directional teeth on danger telegraphs. The inner front sweeps
-        // toward their edge, reaching it precisely on detonation.
-        float tick=abs(fract(theta*3.8197186)-.5);
-        float teeth=(1.-smoothstep(.0,.04,tick*.23-(r-.755)))*smoothstep(.71,.84,r)*inside;
-        float sweep=exp(-abs(r-age*.845)*54.);
-        float dark=exp(-ring*25.);
-        c=mix(dye,vec3(1.),sweep*.65+rim*.3);
-        alpha=dark*.72+teeth*.55+inside*.046;
-        light=.64*rim+.5*teeth+.87*sweep;
+        // A brush loaded with the spell's color inside a key line. A screen
+        // of dots fills in behind a front that sweeps out to the edge and
+        // reaches it precisely on detonation.
+        float aa=clamp(fwidth(r)*.8,.002,.05);
+        // Weigh the brush in meters, whatever the size of the spell.
+        float nib=clamp(r/max(.01,length(offset)),.05,1.);
+        vec2 turning=offset/max(.01,length(offset));
+        float load=texture2D(flow,turning*.21+seed*.37).r;
+        float width=nib*(.028+.14*smoothstep(.3,.72,load));
+        float stroke=smoothstep(-aa,aa,width-abs(r-.855+width));
+        float dry=smoothstep(.36,.47,texture2D(flow,vec2(load*1.7,(r-.855)/nib*.9)).r+width/nib*.9);
+        float key=smoothstep(-aa,aa,width+nib*.045-abs(r-.855+width));
+        float front=age*.845;
+        float swept=smoothstep(-aa,aa,front-r);
+        float sweep=smoothstep(-aa,aa,nib*(.02+.035*age)-abs(r-front));
+        float dots=screenInk(world.xz*.62,swept*(.35+.65*r));
+        float paint=stroke*(.45+.55*dry);
+        c=mix(KEY,mix(dye,vec3(1.),.75*sweep),max(max(paint,sweep),dots*inside));
+        alpha=max(max(key,sweep),max(dots*.62,.07)*inside);
+        light=.34*paint+.42*sweep;
       }else if(mode>14.5){
         // Veins bifurcate along a curved radial stem as the roots spread.
         float branch=theta*7.+r*2.2+1.1*bend.x+seed;
@@ -317,11 +348,10 @@ void main(){
       float wisps=texture2D(flow,p*vec2(2.1,1.02)+wind*1.82+gas.ba*.11).r;
       float heat=.93-width*1.07-u*.89+(tongue-.5)*1.19+(gas.r-.5)*.61+(wisps-.5)*.73;
       float base=smoothstep(.02,.17,u)*(1.-smoothstep(.59,.99,u));
-      alpha=base*smoothstep(-.085,.23,heat);
-      c=mix(vec3(.57,.035,.015),vec3(1.,.31,.021),smoothstep(-.08,.36,heat));
-      c=mix(c,vec3(1.22,.93,.43),smoothstep(.2,.68,heat));
-      c+=vec3(.12,.24,.52)*smoothstep(.62,.89,heat);
-      light=alpha*.23+base*.43*exp(-3.5*width-u*2.);
+      heat=(heat+.12)*base*(1.-smoothstep(.78,.98,abs(p.x)))-.4*(1.-fade);
+      c=plates(heat*1.22,halftone(p*vec2(3.1,5.)+seed));
+      alpha=plateEdge(heat);
+      fade=smoothstep(0.,.3,fade);
     }else{
       // An inward spiral with a dark eye.
       float theta=atan(p.y,p.x)+radius*5.+time*4.;
@@ -334,7 +364,7 @@ void main(){
       alpha=1.-smoothstep(.42,.98,radius);
       light=alpha*(spiral*.42+stream+.72*eye);
     }
-    float border=1.-smoothstep(.9,1.,r);
+    float border=mode==3. || mode==9. ? 1. : 1.-smoothstep(.9,1.,r);
     light*=border;
     alpha*=border;
   }
@@ -371,6 +401,17 @@ const modes = [
   'snow',
 ] as const
 type Mode = (typeof modes)[number]
+type Mark =
+  | 'glyph'
+  | 'foam'
+  | 'wave'
+  | 'crack'
+  | 'spiral'
+  | 'sanctuary'
+  | 'danger'
+  | 'seams'
+  | 'rime'
+  | 'roots'
 const capacity = 960
 export class Magic {
   private attrs = new T.InstancedBufferAttribute(new Float32Array(capacity * 4), 4)
@@ -399,6 +440,7 @@ export class Magic {
   )
   private decals = new T.InstancedMesh(new T.PlaneGeometry(2, 2, 20, 20), this.mesh.material, 244)
   private terrainData = new T.InstancedBufferAttribute(new Float32Array(244 * 4), 4)
+  private cuts = new T.InstancedBufferAttribute(new Float32Array(244 * 4), 4)
   private camera = new T.Quaternion()
   private ribbons = new Ribbons(this.uniforms)
   readonly surfaces: SpellSurfaces
@@ -414,14 +456,14 @@ export class Magic {
       }`,
       fragmentShader: `uniform sampler2D flow;
       varying vec3 local;
+      ${fireShader}
       void main(){
         vec3 d=pow(abs(normalize(local)),vec3(5.));
         vec3 f=(d.x*texture2D(flow,local.yz*.23).rgb+d.y*texture2D(flow,local.xz*.23).rgb+d.z*texture2D(flow,local.xy*.23).rgb)/(d.x+d.y+d.z);
-        vec3 c=mix(vec3(.14,.048,.04),vec3(1.,.27,.025),smoothstep(.36,.78,f.g));
-        c+=vec3(.32,.69,.11)*smoothstep(.79,.99,f.g);
-        float crust=smoothstep(.34,.76,f.r+.22*f.b);
-        float rim=1.-abs(dot(normalize(local),normalize(vec3(.31,.76,.57))));
-        gl_FragColor=vec4(c*(.47+.63*crust)+f.r*.09+vec3(.64,.12,.026)*rim*rim,1.);
+        // Plates of crust split by molten seams, lit hotter underneath.
+        float under=.5-.5*dot(normalize(local),normalize(vec3(.31,.76,.57)));
+        float melt=smoothstep(.3,.95,f.g)*.75+.5*(f.r-.5)+.34*under;
+        gl_FragColor=vec4(plates(melt,halftone(local.xy*4.+local.z*2.)),1.);
       }`,
     }),
     32,
@@ -429,8 +471,11 @@ export class Magic {
   constructor(root: T.Group) {
     this.surfaces = new SpellSurfaces(root, noise)
     this.mesh.geometry.setAttribute('data', this.attrs)
+    // Billboards share the decal material but never read an outline.
+    this.mesh.geometry.setAttribute('cut', this.attrs)
     this.mesh.setColorAt(0, color)
     this.decals.geometry.setAttribute('data', this.terrainData)
+    this.decals.geometry.setAttribute('cut', this.cuts)
     this.decals.setColorAt(0, color)
     this.decals.renderOrder = 7
     this.decals.frustumCulled = false
@@ -456,6 +501,26 @@ export class Magic {
     q.setFromAxisAngle(up, t * 2).multiply(twist.setFromAxisAngle(east, t * 3))
     m.compose(position.set(x, y, z), q, scale.setScalar(size))
     this.stone.setMatrixAt(this.stone.count++, m)
+  }
+  // Draw on the ground inside the outline of a spell. The rim of a warning
+  // lies exactly on the footprint and other marks fade out around it.
+  mark(
+    mode: Mark,
+    shape: Footprint,
+    size: number,
+    tint: string,
+    opacity = 1,
+    age = 0,
+    seed = 0,
+    rotation = 0,
+  ) {
+    const i = this.decals.count
+    const rim = mode === 'danger' || mode === 'sanctuary' ? 0.855 : 1
+    const { x, z, r, spell, turn = 0 } = shape
+    this.stamp(mode, x, 0, z, (r * size * REACH.max) / rim, tint, opacity, age, seed, rotation)
+    if (this.decals.count === i) return
+    const still = mode === 'glyph'
+    this.cuts.setXYZW(i, still ? 0 : x, still ? 0 : z, FAMILIES.indexOf(family(spell)), still ? 0 : turn)
   }
   stamp(
     mode: Mode,
@@ -498,7 +563,8 @@ export class Magic {
       this.mesh.instanceMatrix.needsUpdate =
       this.mesh.instanceColor!.needsUpdate =
         true
-    this.terrainData.needsUpdate =
+    this.cuts.needsUpdate =
+      this.terrainData.needsUpdate =
       this.decals.instanceMatrix.needsUpdate =
       this.decals.instanceColor!.needsUpdate =
         true
@@ -546,6 +612,7 @@ class Ribbons {
       uniform sampler2D flow;
       uniform float clock;
       varying vec4 col;varying vec2 coord;varying float style;
+      ${fireShader}
       void main(){
         float d=coord.y;
         float edge=abs(d);
@@ -578,11 +645,12 @@ class Ribbons {
           if(style<1.5){
             float lick=.29*(texture2D(flow,st*vec2(.88,4.)+turb).g-.46);
             float heat=clamp(.74-ridge+1.15*turb+.29*core+lick,0.,1.);
-            c=mix(vec3(.64,.075,.024),col.rgb,heat);
-            c=mix(c,vec3(1.18,.59,.078),smoothstep(.48,.72,heat));
-            c=mix(c,vec3(1.4,1.15,.7),smoothstep(.7,1.,heat));
-            alpha=mask*smoothstep(.04,.61,heat);
-            c*=alpha*(.88+.35*heat);
+            // Burn away at the edges instead of turning transparent.
+            heat=heat*mask-.45*(1.-col.a);
+            float cover=plateEdge(heat);
+            vec3 flame=plates(heat,halftone(vec2(coord.x*9.,d*2.)));
+            gl_FragColor=vec4(flame,1.)*cover*smoothstep(0.,.3,col.a);
+            return;
           }else if(style<2.5){
             float foam=pow(a.g,3.)*.75+pow(b.g,2.)*.42;
             float lip=exp(-abs(ridge-.43)*19.);

@@ -36,51 +36,84 @@ export function idle(): Input {
   return { mx: 0, mz: 0, ax: 0, az: 0, press: [], light: false, heavy: false, dash: false, clear: false }
 }
 
-export type Actor = Player &
-  Point & {
-    kind: Kind
-    scale: number
-    y: number
-    dx: number
-    dz: number
-    vx: number
-    vy: number
-    vz: number
-    hp: number
-    maxHp: number
-    kills: number
-    deaths: number
-    damage: number
-    casts: number
-    respawn: number
-    invuln: number
-    dash: number
-    dashCd: number
-    dashRequest?: { until: number; mx: number; mz: number }
-    tap?: { until: number; attack: Attack; ax: number; az: number; mouse?: boolean; aimDistance?: number }
-    cancelled?: boolean
-    attack: Attack | null
-    charge: number
-    cooldown: number
-    queue: Element[]
-    range?: number
-    lock?: string
-    aimHold: number
-    backlashUntil?: number
-    // Glow from damaging ground. This has no burn timer or status reaction.
-    fieldHeat?: number
-    // Remaining times. Windup telegraphs AI attacks and locks their aim.
-    windup: number
-    leaping?: boolean
-    burn: number
-    slow: number
-    root: number
-    stun: number
-    burnBy: string
-    lastHit: string
-    lastHitAt: number
-    launch?: { owner: string; spell: Spell; until: number }
-  }
+// Components are disjoint groups of fields. The wire format and renderer
+// can read a whole row without joining/copying components every frame.
+export type Velocity = { vx: number; vy: number; vz: number }
+export type Facing = { dx: number; dz: number }
+export type Health = {
+  hp: number
+  maxHp: number
+  invuln: number
+}
+export type Conditions = {
+  burn: number
+  burnBy: string
+  slow: number
+  stun: number
+  root: number
+  fieldHeat?: number
+  launch?: { owner: string; spell: Spell; until: number }
+}
+export function vitality(hp: number): Health & Conditions {
+  return { hp, maxHp: hp, invuln: 0, burn: 0, burnBy: '', slow: 0, stun: 0, root: 0, fieldHeat: undefined }
+}
+export type Body = {
+  id: string
+  kind: Kind | 'roach'
+  scale: number
+  dash: number
+}
+export type Combatant = Point & { y: number } & Velocity & Facing & Body & Health & Conditions
+export type Score = {
+  kills: number
+  deaths: number
+  damage: number
+  lastHit: string
+  lastHitAt: number
+  swarmKills?: number
+}
+export type Casting = {
+  casts: number
+  attack: Attack | null
+  charge: number
+  cooldown: number
+  queue: Element[]
+  range?: number
+  lock?: string
+  aimHold: number
+  windup: number
+  leaping?: boolean
+  cancelled?: boolean
+}
+export type Fighter = Player & {
+  kind: Kind
+  respawn: number
+  dashCd: number
+  dashRequest?: { until: number; mx: number; mz: number }
+  tap?: { until: number; attack: Attack; ax: number; az: number; mouse?: boolean; aimDistance?: number }
+  backlashUntil?: number
+}
+// A spawner can be equipped independently of the host's normal attacks.
+export type Brood = {
+  brood: { next: number; ranks: number; width: number; sent: number; interval: number }
+}
+export type Actor = Combatant & Fighter & Casting & Score & Partial<Brood>
+export type Biter = {
+  kind: 'roach'
+  side: number
+}
+export type Roach = Combatant & Biter & { rush?: number }
+export const ROACH_SCALE = 0.084
+export const SWARM_LIMIT = 3072
+export const SWARM_ARC = 0.68
+export const RUSH_SPEED = 10.6
+export const RUSH_TIME = 0.94
+
+// Deterministic variation for the flight path, pursuit and instanced model.
+export function roachSide(id: number) {
+  return 2 * ((id * 0.61803398875) % 1) - 1
+}
+
 export type Projectile = Point & {
   id: number
   owner: string
@@ -118,6 +151,8 @@ export type Hazard = Point & {
 }
 export type Paint = Point & {
   id: number
+  // Heading of the splash, as Math.atan2(dx, dz). See footprint.ts.
+  turn?: number
   r: number
   color: string
   owner: string
@@ -162,6 +197,7 @@ export type GameEvent = Point & {
   hazard?: HazardKind
   friendly?: boolean
   shock?: boolean
+  small?: boolean
   // Original input before surface or status reactions change the impact.
   castSpell?: Spell
 }
@@ -174,13 +210,15 @@ export type Game = {
   timer: number
   wave: number
   winner: string | null
-  actors: Actor[]
-  projectiles: Projectile[]
-  hazards: Hazard[]
+  practiceBoss?: boolean
+  readonly actors: readonly Actor[]
+  readonly swarm: readonly Roach[]
+  readonly projectiles: readonly Projectile[]
+  readonly hazards: readonly Hazard[]
   events: GameEvent[]
   damage: Record<number, number>
   paint: Paint[]
-  fields: Field[]
+  readonly fields: readonly Field[]
   layout: number
   seed: number
   seq: number
@@ -191,7 +229,7 @@ export const PVP_KILLS = 5
 export const PVP_TIME = 180
 
 // Summons and direct hits use the same incoming-damage curve in Horde.
-export function enemyDamage(game: Game, a: Actor) {
+export function enemyDamage(game: Game, a: Combatant) {
   if (a.kind === 'player') return 1
   return game.difficulty === 'easy' ? 0.62 : game.difficulty === 'hard' ? 1.12 : 0.84
 }

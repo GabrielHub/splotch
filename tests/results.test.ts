@@ -1,5 +1,5 @@
 import { describe, expect, it } from 'vite-plus/test'
-import { createGame } from '../src/sim.ts'
+import { createBossPractice, createGame } from '../src/sim.ts'
 import type { GameEvent, Mode, Player } from '../src/model.ts'
 import { ending, progress, Recap, Series, standings } from '../src/results.ts'
 
@@ -31,6 +31,12 @@ describe('match endings', () => {
     game.actors[0].kills = 5
     expect(ending(game)).toBe('ko')
     expect(ending(match('horde', 1, 'a'))).toBe('wipe')
+  })
+  it('recognizes a cleared boss practice', () => {
+    const game = createBossPractice(roster('a')[0])
+    expect(ending(game)).toBe('wipe')
+    game.winner = 'a'
+    expect(ending(game)).toBe('clear')
   })
   it('lists the winner first, including a winner by forfeit', () => {
     const game = match('pvp', 1, 'a', 'b', 'c')
