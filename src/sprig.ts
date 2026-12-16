@@ -34,7 +34,7 @@ export function sprig(flower: boolean) {
         tint
           .copy(dark)
           .lerp(bright, u * u)
-          .multiplyScalar(side === 0 ? 1.26 : side < 0 ? 0.68 : 1)
+          .multiplyScalar(side === 0 ? 1.26 : side < 0 ? 0.42 : 1)
         colors.push(tint.r, tint.g, tint.b)
         if (j && side > -1) {
           const i = points.length / 3 - 1
@@ -54,15 +54,15 @@ export function sprig(flower: boolean) {
       grass ? 0.49 : 0.12 + i * 0.047,
       grass ? 0.34 : 1.12,
       grass ? 0.045 : 0.145,
-      '#103f25',
-      i % 2 ? '#c6f461' : '#64d965',
+      '#132539',
+      i % 2 ? '#e2ff47' : '#69ed30',
     )
   }
   if (flower) {
     for (let i = 0; i < 5; i++) {
       const a = (i * Math.PI * 2) / 5
       blade(a, 0, 0.04, 0.67, 0, 0.04, '#347635', '#91d656')
-      blade(a, 0.65, 0.31, 0.075, 0.24, 0.133, '#ff9989', '#fff6e0')
+      blade(a, 0.65, 0.31, 0.075, 0.24, 0.133, '#ff3471', '#fff6e0')
       blade(a, 0.68, 0.095, 0.16, 0.14, 0.07, '#ed8313', '#ffec50')
     }
   }

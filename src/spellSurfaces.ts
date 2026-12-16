@@ -113,6 +113,17 @@ void main(){
     }
     p+=ray*stride;
   }
+  // Retain the volume's soft silhouette and snap the hottest pockets to
+  // a warm highlight. Keep the tint premultiplied even in thin mist.
+  float density=result.a;
+  vec3 shade=result.rgb/max(.001,density);
+  float luma=dot(shade,vec3(.26,.62,.12));
+  vec3 band=mix(vec3(.13,.052,.16),vec3(.97,.075,.19),smoothstep(.23,.31,luma));
+  band=mix(band,vec3(1.2,.53,.06),smoothstep(.54,.64,luma));
+  band=mix(band,vec3(1.28,1.14,.77),smoothstep(.87,.99,luma));
+  result.rgb=mix(result.rgb,band*density,.39*(1.-mist)*smoothstep(.0,.23,heat));
+  float contour=smoothstep(.14,.21,density)*(1.-smoothstep(.22,.32,density));
+  result.rgb=mix(result.rgb,vec3(.08,.04,.15)*density,contour*.63);
   gl_FragColor=result*phase.z;
 }`
 
@@ -172,7 +183,10 @@ void main(){
   float alpha;
   if(phase.y>.5){
     float white=clamp(.08+foam*(.37+v)+.72*crest+.46*rim,0.,1.);
-    c=mix(dye*.53,vec3(.87,1.,1.),white);
+    float band=.5*white+.5*smoothstep(.42,.54,white);
+    c=mix(dye*vec3(.3,.48,.76),vec3(.87,1.,1.),band);
+    float outline=smoothstep(.89,.94,v)*(1.-smoothstep(.95,.99,v));
+    c=mix(c,vec3(.054,.072,.2),outline*.84);
     float sun=pow(max(0.,dot(n,normalize(vec3(-.62,.73,.21)))),12.);
     c+=vec3(.33,.41,.49)*(sun+foam*crest);
     alpha=smoothstep(.0,.14,v)*mix(.22,.95,white)*mix(.74,1.,holes);
