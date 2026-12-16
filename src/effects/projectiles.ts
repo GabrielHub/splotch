@@ -1,7 +1,7 @@
-import { splashRadius, RECIPES, type Projectile } from '../model'
-import { type EffectDraw, saturate, brush, pale, path } from './draw'
+import { splashRadius, RECIPES, type Game, type Projectile } from '../model'
+import { type EffectDraw, saturate, brush, pale, path, alert } from './draw'
 
-export function drawProjectile(fx: EffectDraw, p: Projectile, elapsed: number) {
+export function drawProjectile(fx: EffectDraw, g: Game, p: Projectile, elapsed: number) {
   const { clock: t, magic: m } = fx
   const style = brush(p.spell)
   const c = p.color,
@@ -49,14 +49,13 @@ export function drawProjectile(fx: EffectDraw, p: Projectile, elapsed: number) {
   if (p.lob) {
     const hit = { x: p.x + p.vx * p.life, z: p.z + p.vz * p.life }
     const heal = p.placed || RECIPES[p.spell].field === 'heal'
-    m.stamp(
+    const enemy = fx.hostile(g, p.owner)
+    m.mark(
       heal ? 'sanctuary' : 'danger',
-      hit.x,
-      0,
-      hit.z,
-      splashRadius(p.spell, p.splash) / 0.855,
-      c,
-      0.77,
+      { ...hit, r: splashRadius(p.spell, p.splash), spell: p.spell, turn: Math.atan2(p.vx, p.vz) },
+      1,
+      enemy ? alert : c,
+      enemy ? 0.95 : 0.9 * fx.quiet(g, p.owner),
       elapsed / (elapsed + p.life),
       p.id,
     )

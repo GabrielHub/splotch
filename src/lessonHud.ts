@@ -56,7 +56,7 @@ export function lessonMarkup(g: Game, pad: boolean, touch: boolean) {
       'Dash',
       me.dashCd > 0 ? 'Wait for the blue bar' : `Move sideways + ${dash} · ${count} / 2`,
       count
-        ? 'Change direction and dash again. Save this escape for a landing circle.'
+        ? 'Change direction and dash again. Save this escape for a landing mark.'
         : 'A dash dodges hits briefly. It takes 1.4 seconds to refill.',
     )
   if (RECIPES[mix].dud)
@@ -68,16 +68,16 @@ export function lessonMarkup(g: Game, pad: boolean, touch: boolean) {
       true,
     )
   const leap = g.actors.some((a) => a.kind === 'pouncer' && a.windup > 0)
-  const dodge = me.dashCd > 0 ? 'Run out of the circle' : `Dash sideways · ${dash}`
+  const dodge = me.dashCd > 0 ? 'Run out of the mark' : `Dash sideways · ${dash}`
   if (stage === 'dodge')
     return strip(
       `Evade · ${count} / 2`,
-      leap ? (t.dodging ? 'Keep running!' : dodge) : 'Wait for the landing circle',
+      leap ? (t.dodging ? 'Keep running!' : dodge) : 'Wait for the landing mark',
       feedback === 'late'
         ? 'Still in reach. Hold a direction through the dash and keep running until it lands.'
         : t.dodging
           ? 'Keep moving away from the mark until it lands.'
-          : 'Casting is off. Dash when the circle appears and keep steering until the Pouncer lands.',
+          : 'Casting is off. Dash when the mark appears and keep steering until the Pouncer lands.',
       '',
       leap,
     )
@@ -171,7 +171,7 @@ export function lessonMarkup(g: Game, pad: boolean, touch: boolean) {
           : 'Point at your own feet. Stay in the green patch for more healing.',
       meteor: warrior
         ? 'Spin beside the Sentinel. The rock falls where you release.'
-        : `${aim}. ${me.role === 'ranger' ? 'The volley hits first. The rock must land too.' : 'Hit the center of the circle for maximum damage.'}`,
+        : `${aim}. ${me.role === 'ranger' ? 'The volley hits first. The rock must land too.' : 'Hit the center of the mark for maximum damage.'}`,
       backfire: 'Two pairs? Clear! After a double, stop at three or add a third color.',
       nova: `Hit the cluster with a light summon. Watch it pull them in before the blast. ${warrior ? 'Stand close.' : aim + '.'}`,
     }[stage]
@@ -190,7 +190,7 @@ export function lessonMarkup(g: Game, pad: boolean, touch: boolean) {
           ? 'Missed. Get beside the Sentinel before releasing.'
           : `Missed. ${aim}. Keep a clear line to the Sentinel.`
   if (pending && !me.queue.length)
-    task = heavyCast || stage === 'nova' ? 'Watch the landing circle' : 'Watch the hit'
+    task = heavyCast || stage === 'nova' ? 'Watch the landing mark' : 'Watch the hit'
   if (foe && foe.hp <= 0 && g.actors.length === 2) task = 'Sentinel reforming…'
   return strip(title, task, hint, code)
 }

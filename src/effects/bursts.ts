@@ -1,5 +1,6 @@
 import { type Game, type GameEvent, type Spell } from '../model'
 import { ground } from '../collision'
+import { type Footprint } from '../footprint'
 import { type EffectDraw, hash, saturate, tau, ink, brush, pale, path } from './draw'
 
 import { drawImpact } from './impacts'
@@ -100,13 +101,14 @@ function burstFrame(b: Burst, g: Game) {
     y = Math.max(e.y, floor) + 0.14
   const r = Math.max(0.86, e.r)
 
-  return { e, t, x, z, kind, spell, dx, dz, id, heavy, c, f, fade, floor, y, r }
+  const shape: Footprint = { x, z, r, spell, turn: Math.atan2(dx, dz) }
+  return { shape, e, t, x, z, kind, spell, dx, dz, id, heavy, c, f, fade, floor, y, r }
 }
 export type BurstFrame = ReturnType<typeof burstFrame>
 
 export function drawBurst(fx: EffectDraw, b: Burst, g: Game) {
   const frame = burstFrame(b, g)
-  const { kind, x, y, z, floor, f, fade, r, dx, dz, id, c } = frame
+  const { kind, x, y, z, shape, f, fade, r, dx, dz, id, c } = frame
   const m = fx.magic
   if (kind === 'reaction') return reaction(fx, frame)
   if (kind === 'beam') return lance(fx, b, g)
@@ -117,7 +119,7 @@ export function drawBurst(fx: EffectDraw, b: Burst, g: Game) {
   }
   if (kind === 'spawn' || kind === 'heal') {
     if (kind === 'heal') m.stamp('glow', x, y + f * 0.57, z, 0.68 * fade, '#afffb2', fade * 0.63)
-    m.stamp('wave', x, floor + 0.13, z, r * (0.5 + f), c, fade)
+    m.mark('wave', shape, 0.5 + f, c, fade)
     return
   }
   if (kind === 'dash') {
@@ -136,9 +138,9 @@ export function drawBurst(fx: EffectDraw, b: Burst, g: Game) {
   // Knockouts already carry an impact, persistent pigment and a ragdoll.
   // Keep the ink crown low to preserve the silhouette of the falling body.
   if (kind === 'death') {
-    const d = r * (1 - 0.89 * fade ** 4)
-    m.stamp('wave', x, floor, z, d * 1.33, c, fade ** 2, f, id)
-    m.surfaces.sheet(x, z, d, 0.74 * Math.sin(Math.PI * Math.sqrt(f)), c, f, true, fade * 0.76, id)
+    const d = 1 - 0.89 * fade ** 4
+    m.mark('wave', shape, d * 1.33, c, fade ** 2, f, id)
+    m.surfaces.sheet(shape, d, 0.74 * Math.sin(Math.PI * Math.sqrt(f)), c, f, true, fade * 0.76, id)
     m.stamp('flash', x, y + 0.64, z, r * 1.53, c, fade ** 8, f, id, hash(id) - 0.5)
     return
   }
@@ -147,15 +149,14 @@ export function drawBurst(fx: EffectDraw, b: Burst, g: Game) {
 }
 
 function reaction(fx: EffectDraw, frame: BurstFrame) {
-  const { spell, f, x, y, z, r, floor, fade, id, c } = frame
+  const { spell, f, x, y, z, r, shape, fade, id, c } = frame
   const m = fx.magic
   const front = 1 - (1 - saturate(f * 1.8)) ** 3
   if (spell === 'xy' || spell === 'xa') {
-    m.stamp('foam', x, floor, z, r * front * 1.16, '#08c6ff', fade * 0.76, f, id)
+    m.mark('foam', shape, front * 1.16, '#08c6ff', fade * 0.76, f, id)
     m.surfaces.sheet(
-      x,
-      z,
-      r * front,
+      shape,
+      front,
       Math.min(1.53, r) * Math.sin(Math.sqrt(f) * Math.PI),
       c,
       f,

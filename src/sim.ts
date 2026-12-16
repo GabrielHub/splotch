@@ -22,6 +22,7 @@ import {
 } from './model.ts'
 import { cast, emit, fracture, hurt, monsterCast, opposed, projectiles, tickPaint } from './combat.ts'
 import { confine, contact, distance, ground, obstacle, radius, route } from './collision.ts'
+import { covers } from './footprint.ts'
 import { active, layout } from './terrain.ts'
 
 const HP = { mage: 112, ranger: 128, warrior: 180 }
@@ -503,7 +504,7 @@ function bot(game: Game, a: Actor, dt: number) {
     if (melee && d > 4 && d < 7.5) t.dash = true
     if (a.role === 'mage' && d < 2.8 && a.attack) t.dash = true
     const threat = game.hazards.find(
-      (h) => h.life < 0.24 && opposed(game, h.owner, a) && distance(h, a) < h.r,
+      (h) => h.life < 0.24 && opposed(game, h.owner, a) && covers({ ...h, turn: Math.atan2(h.dx, h.dz) }, a),
     )
     if (threat && difficulty === 'hard') {
       t.dash = true

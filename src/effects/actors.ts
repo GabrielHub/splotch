@@ -1,16 +1,15 @@
 import { recipe, RECIPES, type Actor, type Game } from '../model'
-import { ground } from '../collision'
 import { type EffectDraw, axis, up, rot, hash, saturate, tau, ink, element, brush, pale, path } from './draw'
 
 import { drawAim, drawWindup } from './warnings'
 export function drawActor(fx: EffectDraw, g: Game, a: Actor, tag?: string) {
   if (tag) drawAim(fx, g, a, tag)
   if (a.windup > 0) drawWindup(fx, g, a)
-  const floor = ground(g, a)
-  if (a.burn > 0 || a.slow > 0 || a.root > 0 || a.stun > 0) drawStatus(fx, a, floor)
-  if (a.kind === 'player' || a.kind === 'boss') drawCharge(fx, a, floor)
+
+  if (a.burn > 0 || a.slow > 0 || a.root > 0 || a.stun > 0) drawStatus(fx, a)
+  if (a.kind === 'player' || a.kind === 'boss') drawCharge(fx, g, a)
 }
-function drawStatus(fx: EffectDraw, a: Actor, floor: number) {
+function drawStatus(fx: EffectDraw, a: Actor) {
   const { x, y, z } = a
   const { magic: m, clock: t } = fx
   // Keep the stun stars clear above the head.
@@ -52,12 +51,10 @@ function drawStatus(fx: EffectDraw, a: Actor, floor: number) {
     }
   }
   if (a.root > 0 || a.slow > 0) {
-    m.stamp(
+    m.mark(
       a.root > 0 ? 'roots' : 'rime',
-      x,
-      floor,
-      z,
-      1.12,
+      { x, z, r: 1.12, spell: a.root > 0 ? 'a' : 'xxy' },
+      1,
       a.root > 0 ? '#86ff59' : '#72dcff',
       0.87 * saturate(Math.max(a.slow, a.root) * 5),
       0,
@@ -91,12 +88,14 @@ function drawStatus(fx: EffectDraw, a: Actor, floor: number) {
   }
 }
 
-function drawCharge(fx: EffectDraw, a: Actor, floor: number) {
+function drawCharge(fx: EffectDraw, g: Game, a: Actor) {
   const { x, y, z, dx, dz, charge } = a
   const spell = recipe(a.queue),
     c = ink(spell),
     m = fx.magic,
     t = fx.clock
+  const turn = Math.atan2(dx, dz)
+  const quiet = fx.quiet(g, a.id)
   const error = RECIPES[spell].dud
   if (error) fx.misfire(x, y + 0.22, z, 1.1 + 0.1 * Math.sin(t * 24), 0.84)
   if (!a.attack) {
@@ -114,8 +113,9 @@ function drawCharge(fx: EffectDraw, a: Actor, floor: number) {
     r = (heavy ? 2.4 : 1.77) * (0.63 + charge * 0.37),
     family = element(spell),
     count = Math.max(2, a.queue.length)
-  m.stamp('glyph', x, floor, z, r, c, (0.38 + charge * 0.59) * (error ? 0.48 : 1), charge, 0, -t)
-  if (heavy) m.stamp('wave', x, floor, z, r * (1.31 - (t % 1) * 0.88), c, charge * 0.52 * (1 - (t % 1)))
+  const seal = { x, z, r, spell, turn }
+  m.mark('glyph', seal, 1, c, (0.45 + charge * 0.55) * (error ? 0.48 : quiet), charge, 0, -t)
+  if (heavy) m.mark('wave', seal, 1.31 - (t % 1) * 0.88, c, charge * 0.52 * quiet * (1 - (t % 1)))
   m.stamp('glow', px, py, pz, s * 3.82, c, 0.7)
   m.stamp('flash', px, py, pz, s * 6, c, charge * 0.82, charge, 0, 0.13)
   fx.core.put(px, py, pz, s * 0.64, s * 0.64, s * 0.64, pale)

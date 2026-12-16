@@ -1,6 +1,7 @@
 import { type Game, type Field } from '../model'
 import { fireHeat } from '../alchemy'
 import { ground } from '../collision'
+import { outline } from '../footprint'
 import { type EffectDraw, axis, up, rot, hash, saturate, tau, element, pale } from './draw'
 
 // Ease down nearby detail without changing the footprint of an active spell.
@@ -27,12 +28,12 @@ export function drawField(fx: EffectDraw, g: Game, p: Field) {
     for (let i = 0; i < (fx.high ? 6 : 3); i++) {
       const u = (elapsed * 0.73 + i * 0.381) % 1,
         a = id + i * 2.4
-      const d = r * (0.35 + 0.54 * hash(id + i))
+      const d = r * outline(p, a) * (0.35 + 0.54 * hash(id + i))
       m.stamp(
         'snow',
-        x + Math.cos(a) * d + 0.22 * Math.sin(a + u * 5),
+        x + Math.sin(a) * d + 0.22 * Math.sin(a + u * 5),
         floor + 0.21 + (1 - u) * 1.12,
-        z + Math.sin(a) * d,
+        z + Math.cos(a) * d,
         0.11 + 0.085 * hash(id - i),
         pale,
         fade * 0.84 * Math.sin(Math.PI * u),
@@ -46,8 +47,19 @@ export function drawField(fx: EffectDraw, g: Game, p: Field) {
     if (kind === 'storm') {
       const now = Math.floor(elapsed * 6)
       const theta = hash(id + now) * tau
-      m.stamp('seams', x, floor, z, r * 1.17, c, 0.6 * fade, age, id)
-      fx.bolt(x, floor + 0.19, z, r * Math.cos(theta), 0.22, r * Math.sin(theta), '#af83ff', id, 0.58 * fade)
+      const reach = r * outline(p, theta)
+      m.mark('seams', p, 1.17, c, 0.6 * fade, age, id)
+      fx.bolt(
+        x,
+        floor + 0.19,
+        z,
+        reach * Math.sin(theta),
+        0.22,
+        reach * Math.cos(theta),
+        '#af83ff',
+        id,
+        0.58 * fade,
+      )
     }
     return
   }
@@ -55,12 +67,12 @@ export function drawField(fx: EffectDraw, g: Game, p: Field) {
     for (let i = 0; i < 6; i++) {
       const t = (elapsed * 0.76 + i / 6) % 1,
         a = i * 2.4 + id,
-        d = r * Math.sqrt(hash(id - i)) * 0.69
+        d = r * outline(p, a) * Math.sqrt(hash(id - i)) * 0.69
       m.stamp(
         'smoke',
-        x + Math.cos(a) * d,
+        x + Math.sin(a) * d,
         floor + 0.23 + t * r * 0.57,
-        z + Math.sin(a) * d,
+        z + Math.cos(a) * d,
         r * (0.34 + 0.22 * t),
         '#dee5ff',
         fade * Math.sin(t * Math.PI) * 0.61,
@@ -76,7 +88,7 @@ export function drawField(fx: EffectDraw, g: Game, p: Field) {
     const count = Math.min(fx.high ? 33 : 16, Math.ceil(r * r * 2.1))
     for (let i = 0; i < count; i++) {
       const a = i * 2.4 + id,
-        d = r * Math.sqrt((i + 0.45) / count) * 0.93
+        d = r * outline(p, a) * Math.sqrt((i + 0.45) / count) * 0.93
       const px = x + d * Math.sin(a),
         pz = z + d * Math.cos(a)
       const bud = hash(id * 3 + i)
@@ -102,7 +114,7 @@ export function drawField(fx: EffectDraw, g: Game, p: Field) {
   const count = fire ? 7 : kind === 'growth' ? 4 : 10
   for (let i = 0; i < count; i++) {
     const a = i * 2.4 + id,
-      d = r * Math.sqrt((i + 0.5) / count)
+      d = r * outline(p, a) * Math.sqrt((i + 0.5) / count)
     const f = (elapsed * (fire ? 1.08 : 0.73) + i * 0.31) % 1
     const s = Math.sin(Math.PI * f) * fade * Math.min(0.068, r * 0.034) * heat
     const px = x + Math.sin(a) * d,

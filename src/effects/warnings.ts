@@ -14,6 +14,7 @@ import { preview, plannedSummon, opposed } from '../combat'
 import { ground, radius as bodyRadius } from '../collision'
 import { clampTarget } from '../terrain'
 import { enemies, bossVolley } from '../enemies'
+import { type Footprint, covers } from '../footprint'
 import {
   type EffectDraw,
   axis,
@@ -27,17 +28,11 @@ import {
   path,
   segment,
   fanAngle,
+  alert,
 } from './draw'
 
 // Follow moving allies both while aiming and after the marks have landed.
-function dangerToTeam(
-  g: Game,
-  owner: string,
-  spell: Spell,
-  at: { x: number; z: number },
-  r: number,
-  sweep?: Actor,
-) {
+function dangerToTeam(g: Game, owner: string, spell: Spell, at: Footprint, sweep?: Actor) {
   if (g.mode === 'training' || RECIPES[spell].field === 'heal') return false
   return g.actors.some((ally) => {
     if (ally.kind !== 'player' || ally.hp <= 0 || ally.dash > 0 || opposed(g, owner, ally)) return false
@@ -45,7 +40,8 @@ function dangerToTeam(
     const dx = ally.x - at.x,
       dz = ally.z - at.z
     const d = Math.hypot(dx, dz)
-    return d <= r + bodyRadius(ally) && (!sweep || dx * sweep.dx + dz * sweep.dz >= 0.23 * d)
+    if (!sweep) return covers(at, ally, bodyRadius(ally))
+    return d <= at.r + bodyRadius(ally) && dx * sweep.dx + dz * sweep.dz >= 0.23 * d
   })
 }
 export function drawHazard(fx: EffectDraw, g: Game, h: Hazard) {
@@ -57,23 +53,23 @@ export function drawHazard(fx: EffectDraw, g: Game, h: Hazard) {
   const t = fx.clock
   const bright = 0.41 + 0.49 * f
   // Show exactly the affected ground even when a crater cuts the ring.
-  const enemy = g.actors.some((a) => a.id === h.owner && a.kind !== 'player')
-  const risk = !enemy && dangerToTeam(g, h.owner, h.spell, h, r)
+  const enemy = fx.hostile(g, h.owner)
+  const shape: Footprint = { x, z, r, spell: h.spell, turn: Math.atan2(h.dx, h.dz) }
+  const risk = !enemy && dangerToTeam(g, h.owner, h.spell, shape)
   const danger = enemy || risk ? '#ff1450' : c
-  m.stamp(
+  const quiet = fx.quiet(g, h.owner)
+  m.mark(
     !enemy && RECIPES[h.spell].field === 'heal' ? 'sanctuary' : 'danger',
-    x,
-    y,
-    z,
-    r / 0.855,
+    shape,
+    1,
     danger,
-    0.79 + 0.21 * f,
+    (0.79 + 0.21 * f) * (risk ? 1 : quiet),
     f,
     id,
   )
   if (risk) fx.misfire(x, y + 0.085, z, Math.min(0.95, r * 0.44), 0.8)
   if (g.hazards.length <= 4 || kind === 'meteor')
-    m.stamp('glyph', x, y, z, r * 0.87, c, bright * 0.72, f, id, t * 0.78)
+    m.mark('glyph', shape, 0.87, c, bright * 0.72 * quiet, f, id, t * 0.78)
   if (kind === 'meteor' && life < 0.65) {
     const p = life / 0.65,
       height = 13 * p * (1.4 - 0.4 * p)
@@ -125,7 +121,7 @@ export function drawHazard(fx: EffectDraw, g: Game, h: Hazard) {
     }
     m.stamp('flash', x, y, z, r, c, bright)
   } else if (kind === 'vortex' || kind === 'nova') {
-    m.stamp('spiral', x, y, z, r * 1.07, c, 0.9, f, id, t)
+    m.mark('spiral', shape, 1.07, c, 0.9 * quiet, f, id, t)
     for (let j = 0; j < 3; j++)
       fx.spiral(x, y + 0.18, z, r * (1 - f * 0.76), r * 0.48, t * 7 + (j * tau) / 3, c, bright)
     if (kind === 'nova') {
@@ -148,7 +144,7 @@ export function drawHazard(fx: EffectDraw, g: Game, h: Hazard) {
       )
     }
 }
-function indicator(fx: EffectDraw, a: Actor, radius: number, color: string) {
+function indicator(fx: EffectDraw, a: Actor, radius: number, color: string, opacity: number, age: number) {
   const { x, z, dx, dz } = a
   const y = a.y + 0.09
   if (a.attack === 'light') {
@@ -158,7 +154,10 @@ function indicator(fx: EffectDraw, a: Actor, radius: number, color: string) {
       const rad = angle + i * fanAngle
       fx.line(x, y, z, Math.sin(rad) * radius, 0, Math.cos(rad) * radius, 0.023, color)
     }
-  } else fx.warning.put(x, y, z, radius, 1, radius, color)
+  } else {
+    const shape = { x, z, r: radius, spell: recipe(a.queue), turn: Math.atan2(dx, dz) }
+    fx.magic.mark('danger', shape, 1, color, opacity, age, 0)
+  }
 }
 
 export function drawAim(fx: EffectDraw, g: Game, a: Actor, tag: string) {
@@ -168,6 +167,8 @@ export function drawAim(fx: EffectDraw, g: Game, a: Actor, tag: string) {
     c = ink(spell),
     m = fx.magic,
     t = fx.clock
+  const turn = Math.atan2(dx, dz)
+  const quiet = fx.quiet(g, a.id)
   fx.ring.put(x, floor + 0.052, z, 0.86, 1, 0.86, '#16131b')
   fx.ring.put(x, floor + 0.064, z, 0.806, 1, 0.806, tag)
   for (const i of [-1, 1])
@@ -189,24 +190,24 @@ export function drawAim(fx: EffectDraw, g: Game, a: Actor, tag: string) {
       const marks = plannedSummon(g, a)
       for (const [i, p] of marks.entries()) {
         if (i && marks[0].x === p.x && marks[0].z === p.z) continue
-        const risk = dangerToTeam(g, a.id, spell, p, p.r)
+        const shape = { x: p.x, z: p.z, r: p.r, spell, turn }
+        const risk = dangerToTeam(g, a.id, spell, shape)
         const heal = RECIPES[spell].field === 'heal'
-        m.stamp(
+        m.mark(
           heal ? 'sanctuary' : 'danger',
-          p.x,
-          0,
-          p.z,
-          p.r / 0.855,
+          shape,
+          1,
           risk ? '#ff1447' : c,
-          risk ? 0.9 : i ? 0.39 : 0.79,
+          risk ? 0.9 : quiet * (i ? 0.6 : 1),
           0.06,
         )
         if (risk) fx.misfire(p.x, ground(g, p) + 0.18, p.z, Math.min(1, p.r * 0.46), 0.78)
       }
     }
     if (delivery === 'spin' || delivery === 'sweep') {
-      const risk = dangerToTeam(g, a.id, spell, a, dist, heavy ? undefined : a)
-      indicator(fx, a, dist, risk ? '#ff1447' : c)
+      const shape = { x, z, r: dist, spell, turn }
+      const risk = dangerToTeam(g, a.id, spell, shape, heavy ? undefined : a)
+      indicator(fx, a, dist, risk ? '#ff1447' : c, risk ? 0.9 : quiet, 0.06)
       if (risk) fx.misfire(x + dx * dist * 0.6, floor + 0.18, z + dz * dist * 0.6, 0.56, 0.86)
     } else if (delivery !== 'dud' && delivery !== 'summon') {
       const stop = preview(g, a)
@@ -218,25 +219,18 @@ export function drawAim(fx: EffectDraw, g: Game, a: Actor, tag: string) {
       const u = Math.min(1, length / Math.max(0.01, Math.hypot(center.x - x, center.z - z)))
       const time = mortar ? mortarTime(dist) * u : 0
       if (stop) {
-        const heal = RECIPES[stop.spell].field === 'heal'
-        const warn = stop.friendly ? '#ff1447' : ink(stop.spell)
-        m.stamp(heal ? 'sanctuary' : 'danger', stop.cx, 0, stop.cz, stop.r / 0.855, warn, 0.86, 0.06)
-        if (stop.friendly)
-          fx.misfire(
-            stop.cx,
-            ground(g, { x: stop.cx, z: stop.cz }) + 0.18,
-            stop.cz,
-            Math.min(1.2, stop.r * 0.52),
-            0.73,
-          )
+        const { mark, friendly } = stop
+        const heal = RECIPES[mark.spell].field === 'heal'
+        const warn = friendly ? '#ff1447' : ink(mark.spell)
+        m.mark(heal ? 'sanctuary' : 'danger', mark, 1, warn, friendly ? 0.9 : quiet, 0.06)
+        if (friendly) fx.misfire(mark.x, ground(g, mark) + 0.18, mark.z, Math.min(1.2, mark.r * 0.52), 0.73)
         m.stamp('glow', p.x, p.y, p.z, 0.47, warn, 0.75)
       }
       for (let j = -fan; j <= fan; j++) {
         const angle = Math.atan2(dx, dz) - 0.135 * j
         const side = j ? preview(g, a, j * 0.135) : undefined
         const reach = j ? (side ? Math.hypot(side.x - x, side.z - z) : dist) : length
-        if (side?.friendly)
-          fx.misfire(side.cx, ground(g, { x: side.cx, z: side.cz }) + 0.18, side.cz, 0.39, 0.82)
+        if (side?.friendly) fx.misfire(side.mark.x, ground(g, side.mark) + 0.18, side.mark.z, 0.39, 0.82)
         for (let i = 1.34; i < reach; i += 0.58) {
           const q = i / reach
           const px = j ? x + Math.sin(angle) * i : x + q * (p.x - x),
@@ -252,14 +246,14 @@ export function drawAim(fx: EffectDraw, g: Game, a: Actor, tag: string) {
 export function drawWindup(fx: EffectDraw, g: Game, a: Actor) {
   const { x, y, z, dx, dz } = a
   const { magic: m, clock: t } = fx
-  const spell = recipe(a.queue)
-  const radius = aimRange(a),
-    alert = '#ff124e'
+  const spell = recipe(a.queue),
+    turn = Math.atan2(dx, dz)
+  const radius = aimRange(a)
   if (a.kind === 'pouncer' || a.kind === 'sower') {
     const distance = a.range ?? 0
     const p = clampTarget(g, { x: x + dx * distance, z: z + dz * distance })
     const bottom = ground(g, p)
-    m.stamp('danger', p.x, bottom, p.z, radius / 0.855, alert, 0.96, 1 - saturate(a.windup))
+    m.mark('danger', { ...p, r: radius, spell, turn }, 1, alert, 0.96, 1 - saturate(a.windup))
     if (a.kind === 'sower') {
       const time = enemies.sower.seed.flight(distance),
         h = y + 1.1 * a.scale
@@ -291,8 +285,9 @@ export function drawWindup(fx: EffectDraw, g: Game, a: Actor) {
     const distance = a.range ?? radius
     const p = clampTarget(g, { x: x + dx * distance, z: z + dz * distance })
     const w = summonRadius(spell, 'mage', false, 1)
-    m.stamp('danger', p.x, 0, p.z, w / 0.855, alert, 0.94, 1 - saturate(a.windup))
-    m.stamp('glyph', p.x, 0.12, p.z, w * 0.91, alert, 0.71, 0, 0, t)
+    const shape = { ...p, r: w, spell, turn }
+    m.mark('danger', shape, 1, alert, 0.94, 1 - saturate(a.windup))
+    m.mark('glyph', shape, 0.91, alert, 0.71, 0, 0, t)
   } else if (a.kind === 'boss' && a.attack === 'light') {
     const { count, second } = bossVolley(g.wave, a)
     for (let j = 0; j < count * (second ? 2 : 1); j++) {
@@ -301,7 +296,7 @@ export function drawWindup(fx: EffectDraw, g: Game, a: Actor) {
       fx.line(x, y + 0.12, z, Math.sin(angle) * len, 0, Math.cos(angle) * len, 0.03, alert)
     }
   } else {
-    indicator(fx, a, radius, alert)
-    indicator(fx, a, radius / (1 + a.windup * 1.7), pale)
+    indicator(fx, a, radius, alert, 0.96, 1 - saturate(a.windup))
+    if (a.attack === 'light') indicator(fx, a, radius / (1 + a.windup * 1.7), pale, 1, 0)
   }
 }

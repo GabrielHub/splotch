@@ -35,6 +35,7 @@ import {
   type Reaction,
 } from './alchemy.ts'
 import { ground, radius, distance, contact, projectileBlock, obstacle } from './collision.ts'
+import { covers } from './footprint.ts'
 import { active, clampTarget, layout, MAX_EDGE, tileAt } from './terrain.ts'
 
 export function emit(
@@ -71,11 +72,20 @@ export function opposed(game: Game, from: string, to: Actor) {
   return allied !== (to.kind === 'player')
 }
 
-function paint(game: Game, source: string, p: Point, spell: Spell, r: number, death?: boolean) {
+function paint(
+  game: Game,
+  source: string,
+  p: Point,
+  spell: Spell,
+  r: number,
+  turn?: number,
+  death?: boolean,
+) {
   const stain = {
     x: p.x,
     z: p.z,
     r,
+    turn,
     id: ++game.seq,
     owner: source,
     spell,
@@ -107,7 +117,7 @@ export function fracture(
     r: b.w * 0.5,
     y: b.kind === 'floor' ? 0 : b.h / 2,
   })
-  if (b.kind !== 'floor') paint(game, owner, b, spell, Math.max(1, b.w * 0.36))
+  if (b.kind !== 'floor') paint(game, owner, b, spell, Math.max(1, b.w * 0.36), Math.atan2(dx, dz))
 }
 
 export function hurt(
@@ -175,7 +185,7 @@ export function hurt(
     r: target.scale * 2,
     friendly,
   })
-  if (tileAt(game, target)) paint(game, owner, target, spell, target.scale * 3.2, true)
+  if (tileAt(game, target)) paint(game, owner, target, spell, target.scale * 3.2, Math.atan2(dx, dz), true)
 }
 
 function restore(game: Game, source: Actor, amount: number, silent = false, castSpell?: Spell) {
@@ -201,7 +211,7 @@ export function tickPaint(game: Game, a: Actor, dt: number) {
     for (let i = game.fields.length - 1; i >= 0; i--) {
       const p = game.fields[i]
       const remaining = p.duration - (game.time - p.time)
-      if (remaining <= 0 || distance(a, p) > p.r) continue
+      if (remaining <= 0 || !covers(p, a)) continue
       if (p.kind === 'steam') a.burn = 0
       if (!opposed(game, p.owner, a)) {
         if (p.kind === 'heal') heal = true
@@ -436,6 +446,8 @@ function impact(
   const structural = power * (hazard === 'meteor' || hazard === 'quake' || hazard === 'nova' ? 2.2 : 1)
   const paintRadius = Math.max(splash, pool(spell) ? 2 : heavy ? 1.75 : reagent(spell) ? 1.45 : 0.95)
   const center = sweep ? { x: p.x + dx * splash * 0.57, z: p.z + dz * splash * 0.57 } : p
+  const turn = Math.atan2(dx, dz)
+  const mark = { x: p.x, z: p.z, r: splash, spell, turn }
   const touched = new Set<Actor>()
   let origin: Actor | undefined
   if (strike.reaction) emit(game, 'reaction', owner, center, spell, { r: splash, dx, dz, y, heavy, charge })
@@ -447,8 +459,10 @@ function impact(
     if (target === primary || target.hp <= 0 || target.dash > 0) continue
     if (target.id === owner && target.role === 'warrior' && spell !== 'xa') continue
     if (target.kind !== 'player' && !opposed(game, owner, target)) continue
+    // A blade sweeps a true arc. Everything else lands in the outline drawn
+    // by its warning and by the ground it leaves behind.
     const d = distance(p, target)
-    if (d > splash + radius(target)) continue
+    if (sweep ? d > splash + radius(target) : !covers(mark, target, radius(target))) continue
     const nx = d > 0.01 ? (target.x - p.x) / d : dx,
       nz = d > 0.01 ? (target.z - p.z) / d : dz
     if (sweep && nx * dx + nz * dz < 0.23) continue
@@ -469,11 +483,12 @@ function impact(
         r: d,
         y: ground(game, from) + 0.36,
       })
-    placeField(game, paint(game, owner, to, spell, to.r))
+    const surge = paint(game, owner, to, spell, to.r, to.turn)
+    placeField(game, surge)
     for (const target of game.actors) {
       if (touched.has(target) || target.hp <= 0 || target.dash > 0) continue
+      if (!covers(surge, target, radius(target))) continue
       const gap = distance(to, target)
-      if (gap > to.r + radius(target)) continue
       const nx = gap > 0.01 ? (target.x - to.x) / gap : dx,
         nz = gap > 0.01 ? (target.z - to.z) / gap : dz
       if (strikeActor(game, target, strike, nx, nz, 0.55)) origin ??= target
@@ -494,7 +509,7 @@ function impact(
   // terrain even when everyone has dodged.
   if (sweep && !hit) return
   emit(game, 'impact', owner, center, spell, { r: splash, dx, dz, y, heavy, charge, hazard })
-  const stain = paint(game, owner, center, spell, sweep ? paintRadius * 0.67 : paintRadius)
+  const stain = paint(game, owner, center, spell, sweep ? paintRadius * 0.67 : paintRadius, turn)
   if (!primer) placeField(game, stain)
   for (const b of floors) {
     const d = distance(center, b)
@@ -726,7 +741,7 @@ function detonate(game: Game, h: Hazard, dt: number) {
     for (const a of game.actors) {
       if (!opposed(game, h.owner, a) || a.invuln > 0) continue
       const d = distance(h, a)
-      if (d > h.r + radius(a)) continue
+      if (!covers({ ...h, turn: Math.atan2(h.dx, h.dz) }, a, radius(a))) continue
       const pull = (dt * (a.kind === 'boss' ? enemies.boss.pull : 105)) / Math.max(1, d)
       a.vx += (h.x - a.x) * pull
       a.vz += (h.z - a.z) * pull
@@ -973,9 +988,17 @@ export function preview(game: Game, a: Actor, angle = 0) {
   const result = hit
     ? resolve(game, p, strike, Math.max(p.splash, hit.other?.splash ?? 0), hit.actor, hit.wall)
     : { p, strike, splash: splashRadius(spell, p.splash), links: [] }
+  const { dx, dz } = result.strike
+  const mark = {
+    x: result.p.x,
+    z: result.p.z,
+    r: result.splash,
+    spell: result.strike.spell,
+    turn: Math.atan2(dx, dz),
+  }
   const friendly =
     !!hit &&
-    pool(result.strike.spell) !== 'heal' &&
+    pool(mark.spell) !== 'heal' &&
     game.mode !== 'training' &&
     game.actors.some(
       (ally) =>
@@ -983,18 +1006,15 @@ export function preview(game: Game, a: Actor, angle = 0) {
         ally.dash <= 0 &&
         !opposed(game, a.id, ally) &&
         (hit.actor === ally ||
-          distance(ally, result.p) <= result.splash + radius(ally) ||
-          result.links.some(({ to }) => distance(to, ally) <= to.r + radius(ally))),
+          covers(mark, ally, radius(ally)) ||
+          result.links.some(({ to }) => covers({ ...to, spell: mark.spell }, ally, radius(ally)))),
     )
   return {
     x: p.x,
     y: p.y,
     z: p.z,
     friendly,
-    spell: result.strike.spell,
-    r: result.splash,
-    cx: result.p.x,
-    cz: result.p.z,
+    mark,
   }
 }
 

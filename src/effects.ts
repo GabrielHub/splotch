@@ -107,6 +107,8 @@ export class Effects {
     high = true,
   ) {
     this.draw.high = high
+    this.draw.self = self
+    this.draw.couch = couch
     this.draw.age = online && g.time === this.lastTime ? Math.min(0.05, this.draw.age + dt) : 0
     this.lastTime = g.time
     this.draw.clock += dt
@@ -138,7 +140,7 @@ export class Effects {
       if (!this.launches.has(p.id)) this.launches.set(p.id, t - dt)
       const elapsed = t - this.launches.get(p.id)!
 
-      drawProjectile(this.draw, p, elapsed)
+      drawProjectile(this.draw, g, p, elapsed)
     }
     for (const field of g.fields) drawField(this.draw, g, field)
     for (const b of this.draw.all) b.flush()

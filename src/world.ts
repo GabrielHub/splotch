@@ -9,6 +9,8 @@ import { Arena } from './arena'
 import { recipe, RECIPES, type Actor, type Game, type GameEvent, type Player } from './model'
 import { Effects } from './effects'
 import { REFLECTED } from './waterMirror'
+import { Resolution } from './resolution'
+import { frameOutlines } from './outline'
 
 function makeShadow() {
   const canvas = document.createElement('canvas')
@@ -40,6 +42,7 @@ export class World {
     canvas: document.querySelector('#scene')!,
     antialias: true,
     alpha: true,
+    stencil: true,
     powerPreference: 'high-performance',
   })
   private camera = new T.PerspectiveCamera(42, 1, 0.1, 235)
@@ -71,7 +74,7 @@ export class World {
   spin = 0
   private detail = false
   playing = false
-  quality = true
+  readonly resolution = new Resolution()
   shake = true
   constructor() {
     this.renderer.shadowMap.enabled = true
@@ -105,9 +108,8 @@ export class World {
   resize() {
     const w = innerWidth,
       h = innerHeight
-    this.renderer.setPixelRatio(
-      Math.min(devicePixelRatio, Math.sqrt((this.quality ? 2450000 : 950000) / (w * h))),
-    )
+    this.renderer.setPixelRatio(this.resolution.fit(w, h, devicePixelRatio))
+    frameOutlines(w / h)
     this.renderer.setSize(w, h, false)
     const cam = this.camera
     cam.clearViewOffset()
@@ -190,6 +192,7 @@ export class World {
       this.scene.add(this.arena.root)
     } else this.arena.reset()
     this.damage.clear()
+    this.resolution.begin()
     this.arena.root.visible = true
     this.lighting(true)
     this.scene.background = new T.Color(0x383838)
@@ -249,6 +252,8 @@ export class World {
   }
   draw(dt: number, game: Game, self: string, online: boolean, couch = false) {
     const camera = this.camera
+    const high = this.resolution.quality !== 'low'
+    if (this.resolution.measure(dt)) this.resize()
     this.drift = online && this.packet === game.time ? Math.min(0.05, this.drift + dt) : 0
     this.packet = game.time
     const players = game.actors.filter((a) => a.kind === 'player' && !a.bot)
@@ -335,6 +340,7 @@ export class World {
       this.arena!.paint(p)
       this.inkId = p.id
     }
+    if (game.mode === 'horde' && game.phase === 'break') this.arena!.ebb(dt)
     this.arena!.update(dt, game, camera)
     for (const a of game.actors) {
       let p = this.cast.get(a.id)
@@ -343,6 +349,8 @@ export class World {
         p.hero.root.traverse((part) => part.layers.enable(REFLECTED))
         this.cast.set(a.id, p)
         if (a.id === self || (couch && a.kind === 'player')) p.hero.trackThroughCover()
+        // Everyone on a shared couch is somebody's friend.
+        else if (a.kind !== 'player' || (game.mode === 'pvp' && !couch)) p.hero.standOut()
         p.hero.root.scale.setScalar(a.scale)
         p.hero.root.position.set(a.x, a.y, a.z)
         p.hero.root.rotation.y = Math.atan2(a.dx, a.dz)
@@ -412,19 +420,12 @@ export class World {
           : {},
       )
     }
-    this.effects.update(dt, game, camera, self, online, couch, this.arena!.elevation, this.quality)
-    this.air!.update(dt, game, this.effects.emitters, this.arena!.contactMap, this.quality)
+    this.effects.update(dt, game, camera, self, online, couch, this.arena!.elevation, high)
+    this.air!.update(dt, game, this.effects.emitters, this.arena!.contactMap, high)
     if (this.numbers) this.damage.update(dt, camera, dist)
     else this.damage.clear()
     this.impact.update(dt, camera, this.shake && !this.reducedMotion.matches)
-    this.effects.mirror.render(
-      this.renderer,
-      this.scene,
-      camera,
-      game.fields,
-      this.arena!.print,
-      this.quality,
-    )
+    this.effects.mirror.render(this.renderer, this.scene, camera, game.fields, this.arena!.print, high)
     this.renderer.render(this.scene, camera)
   }
 }

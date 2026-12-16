@@ -8,7 +8,7 @@ Splotch is a physics-driven elemental arena brawler. We want the immediate fun o
 
 - **Improvise with what’s there.** A puddle left by a rival can become your next attack. Knowing a recipe is useful. Seeing the opportunity first is mastery.
 - **Feel the force.** The fighter, the scenery and the sound should agree about how hard a hit landed. A crater can change the next exchange.
-- **Bring the drawing to life.** Saturated magic and photorealistic light and matter spill across inked surfaces. Color records the fight. Players can still tell what’s dangerous now.
+- **Bring the drawing to life.** Saturated magic and photorealistic light and water spill across inked surfaces, and fire burns through them in flat plates of color. Color records the fight. Players can still tell what’s dangerous now.
 - **Share the chaos.** Friends should be able to follow each other’s triumphs and mistakes from the couch. The surprise is what someone thought to do with the spell.
 
 When spectacle competes with a player’s chance to react, protect that chance. A wonderful moment is one the player can explain afterward and try to pull off again.

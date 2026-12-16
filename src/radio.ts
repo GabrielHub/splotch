@@ -129,7 +129,7 @@ function exchange(g: Game): Exchange {
           ['Pulse', 'I can’t get three buttons in while that thing’s in the air.'],
           [
             'Rook',
-            'Then load them before it jumps. Watch the circle, dash out, and charge while it catches its breath.',
+            'Then load them before it jumps. Watch the mark, dash out, and charge while it catches its breath.',
           ],
         ],
         tip: `For power, load Fire + Fire + Spark for Meteor. A full heavy charge raises your rock’s base damage from ${base} to ${base + bonus}. Edges hit softer.${g.actors[0].role === 'warrior' ? '' : ' In regular battles, stay clear of your own blast.'} Practice twice, dodge two leaps, then fight back.`,

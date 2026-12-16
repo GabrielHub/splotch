@@ -1,6 +1,9 @@
 import * as T from 'three'
 import { CRATER } from './collision'
+import { family, type Footprint } from './footprint'
+import { contourShader, FAMILIES, fireShader } from './inkShaders'
 import { FIELD } from './pigment'
+import { penWeight } from './resolution'
 
 // A small, tileable volume shared by all plumes. Packing octaves here keeps
 // the cost of sampling smoke independent of the number of noise layers.
@@ -67,7 +70,9 @@ void main(){
 }`
 const volumeFragment = /* glsl */ `
 precision highp sampler3D;
+${fireShader}
 uniform sampler3D volume;
+uniform float pen;
 varying vec3 eye,vertex,dye;
 varying vec4 phase;
 
@@ -87,10 +92,12 @@ void main(){
   float span=sqrt(h);
   float stride=2.*span/15.;
   // A stable sub-step offset breaks up banding along grazing rays.
-  float jitter=.28+.44*fract(52.982*fract(dot(gl_FragCoord.xy,vec2(.06711,.0058388))));
+  // Printed plates need clean edges, so only steam is dithered.
+  float jitter=mix(.5,.28+.44*fract(52.982*fract(dot(gl_FragCoord.xy,vec2(.06711,.0058388)))),mist);
   vec3 p=mid-ray*(span-jitter*stride);
   vec3 advection=vec3(seed*.171,seed*.057-age*(fire?.82:.52),seed*.093);
   vec4 result=vec4(0.);
+  float burning=0.,relief=0.;
   for(int i=0;i<15;i++){
     float dist=length(p);
     vec3 q=p*(fire?vec3(.62,.38,.62):vec3(.615+age*.14))+advection;
@@ -105,7 +112,6 @@ void main(){
       vec4 upstream=texture(volume,q*1.34+warp.rgb*.147+vec3(0.,-age*.14,age*.08)+sun*.14);
       float cover=dot(upstream-gas,vec4(.38,.30,.205,.115));
       float lit=exp(-max(0.,.39+cover*2.3-dot(p,sun)*.71)*2.5);
-      vec3 cold=mix(vec3(.044,.039,.057),vec3(.54,.525,.52),lit);
       vec3 vapour=mix(vec3(.41,.48,.61),vec3(1.08,1.08,1.08),lit);
       float k=heat+1.17*n+.41*(gas.a-.5)-.57*dist-.27*p.y;
       if(fire){
@@ -116,18 +122,38 @@ void main(){
         k=1.51-1.63*rise-1.08*length(axis)+1.46*n+.53*(gas.b-.5);
         density*=mix(.24,1.,smoothstep(-.08,.19,k));
       }
-      vec3 c=mix(cold,vapour,mist);
-      c+=dye*(.05+.18*lit)*mist;
-      // Radiating gas lights the cooler soot from below.
-      c+=vec3(.32,.073,.012)*exp(-abs(k)*5.)*(1.-p.y);
-      c+=vec3(1.6,.24,.018)*smoothstep(-.03,.32,k);
-      c+=vec3(.45,1.07,.13)*smoothstep(.18,.68,k);
-      c+=vec3(.32,.42,1.12)*smoothstep(.52,.95,k);
+      vec3 c=vapour+dye*(.05+.18*lit);
       float opacity=1.-exp(-stride*density*mix(4.1,1.78,mist));
-      result+=vec4(c,1.)*opacity*(1.-result.a);
+      opacity*=1.-result.a;
+      result+=vec4(c,1.)*opacity;
+      burning+=k*opacity;
+      relief+=lit*opacity;
       if(result.a>.976)break;
     }
     p+=ray*stride;
+  }
+  if(mist<.5){
+    // Flatten the fireball into ink. Soot takes two tones of shadow, and the
+    // key line falls where the gas thins out or burns through the soot.
+    float heat=burning/max(.001,result.a);
+    relief/=max(.001,result.a);
+    // Tear holes in the smoke as it thins so it never hides a fight for long.
+    float thin=1.-smoothstep(fire ? .04 : .14,fire ? .5 : .62,phase.z);
+    vec4 gap=texture(volume,mid*.62+advection);
+    float cover=result.a-.36-thin*(.62+2.3*(dot(gap,vec4(.34,.33,.2,.13))-.36));
+    if(cover<-.1)discard;
+    float dots=halftone(gl_FragCoord.xy/(7.*pen));
+    float w=clamp(fwidth(relief),.01,.1);
+    vec3 soot=mix(KEY,vec3(.2,.16,.235),smoothstep(-w,w,relief-.3+.06*dots));
+    soot=mix(soot,vec3(.47,.42,.46),smoothstep(-w,w,relief-.62+.06*dots));
+    float flame=(fire ? .24 : .34)+heat*.95;
+    float edge=clamp(fwidth(flame),.01,.1);
+    vec3 c=mix(soot,plates(flame,dots),smoothstep(-edge,edge,flame-.03));
+    float rim=clamp(fwidth(cover)*.7,.01,.12);
+    c=mix(KEY,c,smoothstep(-rim,rim,cover-.13));
+    result=vec4(c,1.)*smoothstep(-rim,rim,cover);
+    gl_FragColor=result*smoothstep(.0,.25,phase.z);
+    return;
   }
   gl_FragColor=result*phase.z;
 }`
@@ -135,7 +161,9 @@ void main(){
 // One annular grid, bent in the vertex shader into a breaking wave or a
 // fast-moving pressure front. Heights follow the same map as the floor.
 const sheetVertex = /* glsl */ `
+${contourShader}
 attribute vec4 state;
+attribute vec4 cut;
 uniform sampler2D elevation;
 varying vec3 world, dye;
 varying vec4 phase;
@@ -159,6 +187,7 @@ void main(){
     radius=.64+.39*v+.06*peaks;
     height=sin(v*3.14159)*(.7+peaks);
   }
+  radius*=contour(cut,angle);
   vec3 local=vec3(sin(angle)*radius,height,cos(angle)*radius);
   world=(instanceMatrix*vec4(local,1.)).xyz;
   world.y-=texture2D(elevation,world.xz/float(${FIELD})+.5).r*float(${CRATER});
@@ -229,7 +258,9 @@ function batch(
     size,
   )
   const data = new T.InstancedBufferAttribute(new Float32Array(4 * size), 4).setUsage(T.DynamicDrawUsage)
+  const cuts = new T.InstancedBufferAttribute(new Float32Array(4 * size), 4).setUsage(T.DynamicDrawUsage)
   geometry.setAttribute('state', data)
+  if (sheet) geometry.setAttribute('cut', cuts)
   mesh.instanceMatrix.setUsage(T.DynamicDrawUsage)
   mesh.frustumCulled = false
   mesh.renderOrder = sheet ? 8 : 9
@@ -250,17 +281,23 @@ function batch(
       heat: number,
       fade: number,
       seed: number,
+      shape?: Footprint,
     ) {
       if (fade < 0.008 || r < 0.03 || h < 0.01 || mesh.count === size) return
       const i = mesh.count++
       mesh.setMatrixAt(i, transform.makeScale(r, h, r).setPosition(x, y, z))
       mesh.setColorAt(i, color.set(dye))
       data.setXYZW(i, age, heat, Math.min(1, fade), seed % 431)
+      if (shape) cuts.setXYZW(i, shape.x, shape.z, FAMILIES.indexOf(family(shape.spell)), shape.turn ?? 0)
     },
     flush() {
       mesh.visible = mesh.count > 0
       if (mesh.visible)
-        mesh.instanceMatrix.needsUpdate = mesh.instanceColor!.needsUpdate = data.needsUpdate = true
+        mesh.instanceMatrix.needsUpdate =
+          mesh.instanceColor!.needsUpdate =
+          data.needsUpdate =
+          cuts.needsUpdate =
+            true
     },
   }
 }
@@ -271,7 +308,7 @@ export class SpellSurfaces {
     new T.BoxGeometry(2, 2, 2),
     volumeVertex,
     volumeFragment,
-    { volume: { value: densityMap() } },
+    { volume: { value: densityMap() }, pen: penWeight },
     24,
   )
   constructor(root: T.Group, flow: T.Texture) {
@@ -304,9 +341,8 @@ export class SpellSurfaces {
     this.clouds.emit(x, y, z, r, h, c, age, heat, fade, seed)
   }
   sheet(
-    x: number,
-    z: number,
-    r: number,
+    shape: Footprint,
+    scale: number,
     h: number,
     c: string,
     age: number,
@@ -314,7 +350,8 @@ export class SpellSurfaces {
     fade: number,
     seed: number,
   ) {
-    this.fronts.emit(x, 0.095, z, r, h, c, age, water ? 1 : 0, fade, seed)
+    const { x, z, r } = shape
+    this.fronts.emit(x, 0.095, z, r * scale, h, c, age, water ? 1 : 0, fade, seed, shape)
   }
   end() {
     this.fronts.flush()

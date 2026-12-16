@@ -1,5 +1,6 @@
 import * as T from 'three'
 
+import type { Game } from '../model'
 import { school, RECIPES, type Spell } from '../model'
 
 import { sprig } from '../sprig'
@@ -30,6 +31,7 @@ export const brush = (s: Spell) => {
   return 'beam'
 }
 export const pale = '#fffde4'
+export const alert = '#ff124e'
 export const path = Array.from({ length: 25 }, () => new T.Vector3())
 // Branches and the main arc are assembled in the same call. They must not
 // point at the same vectors or a late fork drags the start of the trunk.
@@ -65,13 +67,14 @@ export class EffectDraw {
 
   clock = 0
   high = true
+  self = ''
+  couch = false
   magic = new Magic(this.root)
 
   age = 0
 
   fan = new Batch(wedge, flat)
   ring = new Batch(band(0.05), flat)
-  warning = new Batch(band(0.014), flat)
   core = new Batch(new T.IcosahedronGeometry(1, 1), new T.MeshBasicMaterial(), 680)
   star = new Batch(new T.OctahedronGeometry(1), flat, 2400)
   chip = new Batch(new T.DodecahedronGeometry(1), new T.MeshStandardMaterial({ flatShading: true }), 380)
@@ -127,7 +130,6 @@ export class EffectDraw {
     this.crystal,
     this.grasses,
     this.flowers,
-    this.warning,
   ]
   lights = Array.from({ length: 3 }, () => new T.PointLight(0xffffff, 0, 10, 1.62))
 
@@ -259,5 +261,17 @@ export class EffectDraw {
         color,
         rot.setFromUnitVectors(up, axis.normalize()),
       )
+  }
+
+  // Friendly marks step back so that enemies and their warnings stand out.
+  // On a shared couch in Versus, everybody's marks are a warning to someone.
+  quiet(g: Game, owner: string) {
+    if (g.mode === 'pvp') return !this.couch && owner === this.self ? 0.5 : 1
+    return this.hostile(g, owner) ? 1 : 0.5
+  }
+  // A spell outlives the monster that cast it and is still aimed at players.
+  hostile(g: Game, owner: string) {
+    const source = g.actors.find((a) => a.id === owner)
+    return source ? source.kind !== 'player' : owner.startsWith('mob-')
   }
 }

@@ -62,20 +62,21 @@ type ImpactFrame = ReturnType<typeof impactFrame>
 
 export function drawImpact(fx: EffectDraw, burst: BurstFrame, g: Game) {
   const frame = impactFrame(burst)
-  const { family, big, water, steam, boom, x, z, center, r, flash, c, fade, f, id, floor, front } = frame
+  const { family, big, water, steam, boom, x, z, center, r, flash, c, fade, f, id, floor, front, shape } =
+    frame
   const m = fx.magic
   if (family === 'frost' || family === 'vine') {
-    m.stamp(family === 'frost' ? 'rime' : 'roots', x, floor, z, r * front * 1.19, c, fade, f, id)
+    m.mark(family === 'frost' ? 'rime' : 'roots', shape, front * 1.19, c, fade, f, id)
   } else if (family === 'vortex' || family === 'prism') {
-    m.stamp('spiral', x, floor, z, r * front * 1.15, c, fade * 0.89, f, id)
+    m.mark('spiral', shape, front * 1.15, c, fade * 0.89, f, id)
   } else if (big && !water && !steam && family !== 'bolt') {
-    m.stamp('crack', x, floor, z, r * 1.14, c, fade, f, id)
+    m.mark('crack', shape, 1.14, c, fade, f, id)
   }
 
   secondaryReactions(fx, frame)
   shockwave(fx, frame)
   if (steam || boom) plume(fx, frame)
-  if (family === 'bolt') m.stamp('seams', x, floor, z, r * front * 1.36, c, fade, f, id)
+  if (family === 'bolt') m.mark('seams', shape, front * 1.36, c, fade, f, id)
   if (family === 'vortex' || family === 'prism') {
     for (let i = 0; i < 3; i++)
       fx.spiral(
@@ -160,14 +161,13 @@ function secondaryReactions(fx: EffectDraw, frame: ImpactFrame) {
 }
 
 function shockwave(fx: EffectDraw, frame: ImpactFrame) {
-  const { water, x, floor, z, r, front, c, fade, f, id, thrust, big, duration } = frame
+  const { water, shape, r, front, c, fade, f, id, thrust, big, duration } = frame
   const m = fx.magic
   if (water) {
-    m.stamp('foam', x, floor, z, r * front * 1.23, c, fade * 0.85, f, id)
+    m.mark('foam', shape, front * 1.23, c, fade * 0.85, f, id)
     m.surfaces.sheet(
-      x,
-      z,
-      r * front * 1.08,
+      shape,
+      front * 1.08,
       Math.min(4.2, r) * thrust * (big ? 0.94 : 0.72),
       c,
       f,
@@ -176,13 +176,13 @@ function shockwave(fx: EffectDraw, frame: ImpactFrame) {
       id,
     )
   } else if (big) {
-    m.surfaces.sheet(x, z, r * front * 1.22, Math.min(r, 4) * duration * 0.52, c, f, false, duration, id)
+    m.surfaces.sheet(shape, front * 1.22, Math.min(r, 4) * duration * 0.52, c, f, false, duration, id)
   }
-  m.stamp('wave', x, floor, z, r * front * 1.32, c, duration * 0.76, f, id)
+  m.mark('wave', shape, front * 1.32, c, duration * 0.76, f, id)
 }
 
 function plume(fx: EffectDraw, frame: ImpactFrame) {
-  const { r, front, f, steam, family, x, y, z, c, fade, id, big, fire, floor, t, spell, thrust } = frame
+  const { r, front, f, steam, family, x, y, z, c, fade, id, big, fire, shape, t, spell, thrust } = frame
   const m = fx.magic
   const h = Math.min(4.3, r) * (0.16 + 0.67 * front + 0.3 * f)
   const vapor = steam || family === 'prism'
@@ -220,7 +220,7 @@ function plume(fx: EffectDraw, frame: ImpactFrame) {
       )
     }
   if (fire) {
-    m.stamp('seams', x, floor, z, r * front * 1.17, '#ff9800', fade, f, id)
+    m.mark('seams', shape, front * 1.17, '#ff9800', fade, f, id)
     // Delayed jets of molten debris fan out through the cooling gas.
     if (big && t < 0.62)
       for (let i = 0; i < 8; i++) {

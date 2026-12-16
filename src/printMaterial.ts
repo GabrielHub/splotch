@@ -1,6 +1,7 @@
 import { MeshPhongMaterial, type Texture } from 'three'
 import { FIELD, type Pigment } from './pigment.ts'
 import { CRATER } from './collision.ts'
+import { penWeight } from './resolution.ts'
 
 // Static screen print and wet paint share the same world projection. Chips,
 // heaved paving and fragments keep their registration when a slab breaks.
@@ -15,6 +16,7 @@ export function printMaterial(
   mat.onBeforeCompile = (shader) => {
     Object.assign(shader.uniforms, {
       seconds: time,
+      pen: penWeight,
       level: { value: paint.depth },
       art: { value: court },
       seal: { value: seal },
@@ -70,7 +72,7 @@ export function printMaterial(
       shared +
       /* glsl */ `
       uniform sampler2D art, seal, cracks, wet, contact;
-      uniform float seconds;
+      uniform float seconds, pen;
 
       float hatch(float s) {
         float w=max(.01,.58*fwidth(s));
@@ -133,7 +135,10 @@ export function printMaterial(
         }
         albedo*=1.-.37*smoothstep(.03,1.2,-worldP.y);
         float lip=1.-smoothstep(.05,.34,abs(tint.a-.42));
-        float bead=max(0.,tint.a-texture2D(wet,field-vec2(.00084,.0012)).a);
+        float slope=tint.a-texture2D(wet,field-vec2(.00084,.0012)).a;
+        float bead=max(0.,slope);
+        // Pigment only gathers at an edge, not across a stain that has faded.
+        lip*=smoothstep(.05,.22,abs(slope)+abs(tint.a-texture2D(wet,field+vec2(.0012,-.00084)).a));
         vec3 paint=tint.rgb*relief*mix(.35,1.05,shade);
         paint+=vec3(.68)*smoothstep(.22,.79,bead);
         albedo=mix(albedo,paint,pool*.99);
@@ -225,7 +230,7 @@ export function printMaterial(
       }
       // A pixel-weight nib around the cut faces. Don't trace the internal
       // triangles of the stone tops, the seal, or the bevels of the paving.
-      vec2 pixel=max(fwidth(faceUV),vec2(.0001));
+      vec2 pixel=max(fwidth(faceUV)*pen,vec2(.0001));
       vec2 border=min(faceUV,1.-faceUV)/pixel;
       float edge=min(border.x,border.y);
       float pressure=.86+.27*sin(13.*localP.y+21.*localP.x+3.*localP.z);
