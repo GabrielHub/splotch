@@ -1,7 +1,8 @@
 import assert from 'node:assert/strict'
 import { test } from 'vite-plus/test'
+import { ScoreClock } from '../src/audio.ts'
 import { PVP_KILLS, RECIPES, type GameEvent, type Spell } from '../src/model.ts'
-import { intensity, score, tracks, type Energy, type Song } from '../src/music.ts'
+import { arrangements, intensity, score, tracks, type Energy, type Song } from '../src/music.ts'
 import { effect } from '../src/sfx.ts'
 import { createGame } from '../src/sim.ts'
 import type { Play } from '../src/synth.ts'
@@ -34,6 +35,63 @@ test('Versus builds to a finish on time or match point', () => {
   g.actors[1].kills = 0
   g.timer = 1
   assert.ok(intensity(g, locals, true) > normal)
+})
+
+test('slow frames keep the beat, a long stall skips the backlog, and a new song starts on one', () => {
+  const clock = new ScoreClock()
+  clock.start(0, true)
+  const steps: number[] = []
+  let last = -1
+  // Smooth play, first-cast stall, then a stretch of very slow frames.
+  const frames = Array.from({ length: 181 }, (_, i) => i / 60)
+  frames.push(3.5, 3.81, 4.11, 4.41, 4.77, 5.34, 5.66, 6.05)
+  for (const now of frames) {
+    clock.schedule('print', now, (step, time) => {
+      assert.ok(time >= now && time > last)
+      last = time
+      steps.push(step)
+    })
+  }
+  assert.ok(last > frames.at(-1)!)
+  assert.deepEqual(
+    steps,
+    steps.map((_, i) => i),
+  )
+  const resumed: number[] = []
+  clock.schedule('print', 10, (step, time) => {
+    assert.ok(time >= 10)
+    resumed.push(step)
+  })
+  assert.ok(resumed[0] > steps.length)
+  clock.start(11, true)
+  const intro: number[] = []
+  clock.schedule('tide', 11, (step) => intro.push(step))
+  assert.equal(intro[0], 0)
+})
+
+test('the opening call survives a change of arrangement, match seed or combat intensity', () => {
+  function hook(song: Song, seed: number, energy: Energy) {
+    const notes: number[][] = []
+    for (let step = 0; step < 16; step++) {
+      score(
+        (voice, _, pitch) => {
+          // The piano may also be comping below the lead.
+          if ((voice === 'grand' || voice === 'sax') && pitch >= 440) notes.push([step, pitch])
+        },
+        song,
+        step,
+        energy,
+        seed,
+      )
+    }
+    return notes
+  }
+  const theme = hook('rush', 1, 1)
+  assert.ok(new Set(theme.map(([, pitch]) => pitch)).size > 1)
+  for (const song of arrangements) {
+    assert.deepEqual(hook(song, 18, 2), theme)
+    assert.deepEqual(hook(song, 37, 3), theme)
+  }
 })
 
 function voices(render: (play: Play) => void) {

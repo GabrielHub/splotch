@@ -47,7 +47,9 @@ Big hits briefly freeze the image in black, white and the spell’s color. Comba
 
 ### Audio
 
-Open **Settings → Audio** from the main menu or Pause to preview a soundtrack. **Shuffle** picks one per match. Choose **Ink Rush** for syncopated breaks, **High Tide** for swung keys, **Overprint** for heavy half-time bass or **Classic** for the original drum and bass groove. The score builds as you trade hits, face a boss, run low on health or approach the end of a Versus match. It drops back between waves.
+Open **Settings → Audio** from the main menu or Pause to hear the Splotch theme. **Shuffle** picks one of three arrangements per match. In **Ink Rush**, the sax rides a funk bass line. **High Tide** slows things down for a conversation between piano and tenor sax. **Overprint** brings in swinging brass and walking bass. Pick **Classic** for the original drum and bass groove.
+
+The band builds as you trade hits, face a boss, run low on health or approach the end of a Versus match. Between waves, the piano carries the tune alone.
 
 Drag the Music and SFX sliders or select a slider and press left or right. Set either to 0% to silence it. Master sound mutes both without changing your levels. The browser saves your choices.
 
