@@ -16,6 +16,7 @@ import {
   type Field,
 } from './model'
 import { preview, plannedSummon, opposed } from './combat'
+import { reagent } from './alchemy'
 import { Magic } from './magic'
 import { tags } from './couch'
 import { ground, radius as bodyRadius } from './collision'
@@ -132,13 +133,53 @@ export class Effects {
     new T.MeshStandardMaterial({ flatShading: true }),
     380,
   )
+  // Frost facets use view-dependent highlights without blowing out under
+  // the point lights that accompany a simultaneous group of impacts.
+  private ice = new Batch(
+    new T.OctahedronGeometry(1),
+    new T.ShaderMaterial({
+      vertexShader: /* glsl */ `
+      varying vec3 viewPoint,shade,local;
+      void main(){
+        shade=sqrt(instanceColor);
+        local=position;
+        vec4 p=modelViewMatrix*instanceMatrix*vec4(position,1.);
+        viewPoint=p.xyz;
+        gl_Position=projectionMatrix*p;
+      }`,
+      fragmentShader: /* glsl */ `
+      varying vec3 viewPoint,shade,local;
+      void main(){
+        vec3 normal=normalize(cross(dFdx(viewPoint),dFdy(viewPoint)));
+        vec3 eye=normalize(-viewPoint);
+        float rim=pow(1.-clamp(dot(normal,eye),0.,1.),3.);
+        float sky=reflect(-eye,normal).y*.5+.5;
+        float bevel=1.-smoothstep(.0,.055,min(abs(local.x),abs(local.z)));
+        float striae=pow(.5+.5*sin(local.y*33.+local.x*13.-local.z*7.),8.);
+        vec3 glass=mix(shade*vec3(.16,.4,.63),shade,.22+.71*sky);
+        glass+=vec3(.6,.86,1.)*(.46*bevel+.45*rim+.11*striae+.37*max(local.y,0.));
+        gl_FragColor=vec4(glass,1.);
+      }`,
+    }),
+    540,
+  )
   private crystal = new Batch(
     new T.OctahedronGeometry(1),
     new T.MeshPhongMaterial({ shininess: 65, flatShading: true }),
     540,
   )
   private beam = new Batch(new T.CylinderGeometry(1, 1, 1, 4), flat, 320)
-  private all = [this.fan, this.ring, this.core, this.star, this.beam, this.chip, this.crystal, this.warning]
+  private all = [
+    this.fan,
+    this.ring,
+    this.core,
+    this.star,
+    this.beam,
+    this.chip,
+    this.ice,
+    this.crystal,
+    this.warning,
+  ]
   private lights = Array.from({ length: 3 }, () => new T.PointLight(0xffffff, 0, 10, 1.62))
   get emitters() {
     return this.lights
@@ -399,6 +440,20 @@ export class Effects {
     }
     if (kind === 'beam') return this.lance(b, g)
     if (kind === 'dud') {
+      // Show both rejected ingredients collapsing into the same warning.
+      for (let j = 0; j < 4; j++) {
+        const a = (j * tau) / 4 + t * 6
+        const d = 1.57 * fade * fade
+        m.stamp(
+          'glow',
+          x + Math.cos(a) * d,
+          y + 0.54,
+          z + Math.sin(a) * d,
+          0.39,
+          ink(spell[j] as Spell),
+          fade,
+        )
+      }
       const k = 1 - saturate(f * 1.55)
       this.misfire(x, y + 0.69, z, 0.18 + k * 1.31, fade)
       for (let i = 0; i < 4; i++)
@@ -422,6 +477,7 @@ export class Effects {
       return
     }
     if (kind === 'spawn' || kind === 'heal') {
+      if (kind === 'heal') m.stamp('glow', x, y + f * 0.57, z, 0.68 * fade, '#afffb2', fade * 0.63)
       m.stamp('wave', x, floor + 0.13, z, r * (0.5 + f), c, fade)
       return
     }
@@ -431,7 +487,7 @@ export class Effects {
           const q = 3.2 * f - i * 0.125
           path[i].set(x + q * dx + 0.43 * dz * j, y + 0.52, z + q * dz - 0.43 * dx * j)
         }
-        m.strip(path, 0.47, c, fade)
+        m.strip(path, 0.47, c, fade, true, 'beam')
       }
       return
     }
@@ -481,13 +537,74 @@ export class Effects {
     const water = family === 'tide',
       fire = family === 'meteor' || family === 'flame'
     const boom = family === 'prism' || fire
-    const steam = spell === 'xb' || spell === 'xxb' || spell === 'xba'
+    const steam = spell === 'xb' || spell === 'xxb' || spell === 'xba' || spell === 'xxxb'
+    const burning = reagent(spell) === 'fire'
+    const charged = spell === 'xyy' || spell === 'yaa' || spell === 'yaaa' || spell === 'ya'
     const front = 1 - (1 - saturate(t / 0.47)) ** 3
     const flash = saturate(1 - t / (big ? 0.24 : 0.15))
     const center = y + 0.31
     const duration = saturate(1 - t / (big ? 0.63 : 0.33))
     const thrust = Math.sin(Math.sqrt(f) * Math.PI)
-    if (big && !water && !steam) m.stamp('crack', x, floor, z, r * 1.14, c, fade, f, id)
+    if (family === 'frost' || family === 'vine') {
+      m.stamp(family === 'frost' ? 'rime' : 'roots', x, floor, z, r * front * 1.19, c, fade, f, id)
+    } else if (family === 'vortex' || family === 'prism') {
+      m.stamp('spiral', x, floor, z, r * front * 1.15, c, fade * 0.89, f, id)
+    } else if (big && !water && !steam && family !== 'bolt') {
+      m.stamp('crack', x, floor, z, r * 1.14, c, fade, f, id)
+    }
+    // Secondary reactions stay subordinate to the main shape and timing.
+    if (charged && t < 0.39) {
+      const power = 1 - t / 0.39
+      for (let j = 0; j < 3; j++) {
+        const a = id + (j * tau) / 3 + t * 2
+        this.bolt(
+          x,
+          center,
+          z,
+          Math.cos(a) * r * front,
+          0.36,
+          Math.sin(a) * r * front,
+          spell === 'xyy' ? '#c3edff' : '#ffed66',
+          id + j,
+          0.56 * power,
+        )
+      }
+    }
+    if (burning && !fire) {
+      for (let j = 0; j < 5; j++) {
+        const a = id + j * 2.4 + f * 2
+        const d = r * front * (0.36 + 0.46 * hash(id + j))
+        m.stamp(
+          'ember',
+          x + Math.cos(a) * d,
+          center + f * 0.78,
+          z + Math.sin(a) * d,
+          Math.min(1.2, r * 0.38) * thrust,
+          '#ff7217',
+          fade * 0.89,
+          f,
+          id + j,
+        )
+      }
+    }
+    if (RECIPES[spell].field === 'heal') {
+      for (let j = 0; j < 5; j++) {
+        const a = id + (j * tau) / 5 + f
+        const d = r * (0.35 + 0.46 * hash(id - j)) * front
+        m.stamp(
+          'flash',
+          x + d * Math.cos(a),
+          center + f * 1.8,
+          z + d * Math.sin(a),
+          0.46 * thrust,
+          '#bdffcb',
+          fade,
+          f,
+          id + j,
+          a,
+        )
+      }
+    }
     if (water) {
       m.stamp('foam', x, floor, z, r * front * 1.23, c, fade * 0.85, f, id)
       m.surfaces.sheet(
@@ -679,14 +796,38 @@ export class Effects {
               pz + Math.cos(angle) * h * v * 0.45,
             )
           }
-          m.strip(segment, size * 0.092, c, fade, true, 'leaf')
+          m.strip(segment, size * 0.117, c, fade, true, 'leaf')
           const tip = segment[7]
           const q = rot.setFromUnitVectors(up, axis.set(sn * 0.87, 0.56, cs * 0.87).normalize())
-          this.crystal.put(tip.x, tip.y, tip.z, h * 0.094, h * 0.29, h * 0.074, i % 3 ? c : '#abff88', q)
+          this.crystal.put(
+            tip.x,
+            tip.y,
+            tip.z,
+            h * 0.114,
+            h * 0.31,
+            h * 0.067,
+            i % 3 ? c : burning ? '#ffab35' : '#abff88',
+            q,
+          )
+          const bud = segment[5]
+          rot.setFromUnitVectors(up, axis.set(-sn, 0.33, -cs).normalize())
+          this.crystal.put(bud.x, bud.y, bud.z, h * 0.082, h * 0.22, h * 0.055, c, rot)
         } else {
           const q = rot.setFromUnitVectors(up, axis.set(sn * 0.45, 1, cs * 0.45).normalize())
-          this.crystal.put(px, bottom + h * 0.48, pz, h * 0.21, h * 0.86, h * 0.18, i % 4 ? c : pale, q)
-          m.stamp('glow', px, bottom + h * 0.91, pz, h * 0.65, c, fade)
+          this.ice.put(px, bottom + h * 0.54, pz, h * 0.26, h * 1.08, h * 0.22, i % 4 ? c : '#acdeff', q)
+          if (i % 3 === 0)
+            m.stamp(
+              'flash',
+              px + sn * h * 0.36,
+              bottom + h * 1.44,
+              pz + cs * h * 0.36,
+              h * 0.48,
+              pale,
+              fade,
+              f,
+              id + i,
+              a,
+            )
         }
       }
     }
@@ -995,6 +1136,36 @@ export class Effects {
       }
     }
     if (a.burn > 0 || a.slow > 0 || a.root > 0 || a.stun > 0) {
+      // Keep secondary states at ankle height so a stun stays visible.
+      if (a.burn > 0) {
+        for (let i = 0; i < 3; i++) {
+          const angle = (i * tau) / 3 + t * 1.4
+          m.stamp(
+            'ember',
+            x + 0.46 * Math.cos(angle),
+            y + 0.43,
+            z + 0.46 * Math.sin(angle),
+            0.53,
+            '#ff7421',
+            saturate(a.burn * 5) * 0.8,
+            0,
+            i,
+          )
+        }
+      }
+      if (a.root > 0 || a.slow > 0) {
+        m.stamp(
+          a.root > 0 ? 'roots' : 'rime',
+          x,
+          floor,
+          z,
+          1.12,
+          a.root > 0 ? '#86ff59' : '#72dcff',
+          0.87 * saturate(Math.max(a.slow, a.root) * 5),
+          0,
+          0,
+        )
+      }
       const color = a.stun > 0 ? '#ffef24' : a.root > 0 ? '#76fa3f' : a.burn > 0 ? '#ff365f' : '#00cfff'
       for (let i = 0; i < 6; i++) {
         const angle = (i * tau) / 6 + t * 4
@@ -1029,7 +1200,7 @@ export class Effects {
       count = Math.max(2, a.queue.length)
     m.stamp('glyph', x, floor, z, r, c, (0.38 + charge * 0.59) * (error ? 0.48 : 1), charge, 0, -t)
     if (heavy) m.stamp('wave', x, floor, z, r * (1.31 - (t % 1) * 0.88), c, charge * 0.52 * (1 - (t % 1)))
-    m.stamp('glow', px, py, pz, s * 4, c, 0.85)
+    m.stamp('glow', px, py, pz, s * 3.82, c, 0.7)
     m.stamp('flash', px, py, pz, s * 6, c, charge * 0.82, charge, 0, 0.13)
     this.core.put(px, py, pz, s * 0.64, s * 0.64, s * 0.64, pale)
     this.light(px, py, pz, c, charge * 25 + 4)
@@ -1037,7 +1208,8 @@ export class Effects {
     // fighter and feeds into a single point at the front of the cast.
     for (let i = 0; i < count; i++) {
       const theta = t * (error ? -11 : 5.2) + (i * tau) / count
-      const dye = error ? c : a.queue.length ? ink(a.queue[i % a.queue.length]) : c
+      const ingredient = a.queue.length ? a.queue[i % a.queue.length] : spell
+      const dye = error ? c : ink(ingredient)
       for (let j = 0; j < path.length; j++) {
         const q = j / 24,
           w = q * q * (3 - 2 * q),
@@ -1046,14 +1218,44 @@ export class Effects {
           h = (1 - w) * 1.31 + Math.sin(Math.PI * q) * (0.21 + Math.cos(a) * 0.62)
         path[j].set(x + dx * (1 - w) + arc * Math.cos(a), y + 0.07 + h, z + dz * (1 - w) + arc * Math.sin(a))
       }
-      m.strip(path, s * 0.76, dye, 0.87, true, brush(spell))
-      m.strip(path, s * 0.21, pale, 0.7)
+      m.strip(path, s * 0.72, dye, 0.82, true, brush(error ? spell : ingredient))
+      m.strip(path, s * 0.16, pale, 0.54)
       const p = path[Math.floor(23 * (1 - ((t * 1.57 + i * 0.36) % 1)))]
       m.stamp('glow', p.x, p.y, p.z, s * 1.47, dye, 0.79)
     }
-    if (family === 'bolt') {
+    if (family === 'frost') {
+      for (let i = 0; i < 5; i++) {
+        const a = t * 3.4 + (i * tau) / 5
+        const q = rot.setFromUnitVectors(up, axis.set(Math.cos(a), 0.66, Math.sin(a)).normalize())
+        this.ice.put(
+          px + s * 1.31 * Math.cos(a),
+          py + s * Math.sin(a * 2),
+          pz + s * 1.31 * Math.sin(a),
+          s * 0.19,
+          s * 0.54,
+          s * 0.16,
+          c,
+          q,
+        )
+      }
+    } else if (family === 'bolt') {
       const a = t * 11
       this.bolt(px, py, pz, Math.cos(a) * r, -1.14, Math.sin(a) * r, '#9a7fff', 7, charge * 0.65)
+    } else if (family === 'tide') {
+      for (let i = 0; i < 9; i++) {
+        const phase = i * 2.4 + t * 3.2
+        const d = s * (1.32 + 0.6 * Math.sin(phase * 1.7))
+        const drop = s * (0.07 + 0.08 * hash(i))
+        this.core.put(
+          px + d * Math.cos(phase),
+          py + s * Math.sin(phase * 2),
+          pz + d * Math.sin(phase),
+          drop,
+          drop * 1.42,
+          drop,
+          '#b6f6ff',
+        )
+      }
     } else if (brush(spell) === 'fire') {
       m.stamp('flame', px, py, pz, s * 1.59, c, 0.82, 0.18, 1)
       for (let i = 0; i < 10; i++) {
@@ -1084,7 +1286,6 @@ export class Effects {
       age = saturate(elapsed / p.duration)
     const floor = ground(g, p)
     if (kind === 'water' || kind === 'storm') {
-      m.stamp('water', x, floor, z, r / 0.855, c, fade, age, id)
       if (kind === 'storm') {
         const now = Math.floor(elapsed * 6)
         const theta = hash(id + now) * tau
@@ -1123,7 +1324,6 @@ export class Effects {
       return
     }
     const fire = kind === 'fire'
-    m.stamp(fire ? 'scorch' : 'sanctuary', x, floor, z, r / 0.855, c, fade, age, id)
     for (let i = 0; i < 10; i++) {
       const a = i * 2.4 + id,
         d = r * Math.sqrt((i + 0.5) / 10)
@@ -1136,9 +1336,54 @@ export class Effects {
         this.line(px - 0.14, y, pz, 0.28, 0, 0, s * 0.64, pale)
         this.line(px, y, pz - 0.11, 0, 0.1, 0.22, s * 0.64, pale)
       } else {
-        this.star.put(px, y, pz, s * 0.62, s * (fire ? 2.4 : 1.62), s * 0.62, fire ? '#ffc445' : '#bbff92')
+        this.star.put(
+          px,
+          y,
+          pz,
+          s * (fire ? 0.33 : 0.62),
+          s * (fire ? 1.42 : 1.62),
+          s * (fire ? 0.33 : 0.62),
+          fire ? '#ffc445' : '#bbff92',
+        )
       }
-      m.stamp(fire ? 'ember' : 'glow', px, y - f * 0.42, pz, s * (fire ? 15 : 7), c, 0.83, f, id + i * 0.13)
+      if (fire) {
+        const h =
+          Math.min(0.99, r * 0.38) * (0.58 + 0.51 * hash(id + i * 7)) * (1 + 0.09 * Math.sin(elapsed * 7 + i))
+        const base = y - f * 0.77
+        m.stamp('ember', px, base + h * 0.34, pz, h, c, fade * 0.93, f, id + i * 0.13)
+        // Reserve the shared sprite budget for gameplay cues in crowded fights.
+        const detail = this.high && g.fields.length <= 16
+        if (detail) {
+          const drift = f * f * 0.34
+          const spark = fade * Math.sin(f * Math.PI)
+          m.stamp(
+            'glow',
+            px + drift,
+            base + 0.26 + f * 1.28,
+            pz + drift * Math.sin(a),
+            0.095 * h,
+            '#ff8827',
+            spark,
+          )
+        }
+        if (detail && i % 3 === 0)
+          m.stamp(
+            'smoke',
+            px + f * 0.36,
+            base + 0.4 + f * 1.24,
+            pz,
+            h * (0.45 + f * 0.58),
+            '#554452',
+            fade * 0.36 * Math.sin(f * Math.PI),
+            0.5 + 0.5 * f,
+            id + i,
+          )
+      } else if (kind === 'heal') {
+        m.stamp('glow', px, y, pz, s * 5, '#aaffde', 0.48, f, id + i * 0.13)
+      } else {
+        rot.setFromUnitVectors(up, axis.set(Math.sin(a + f * 5), 0.56, Math.cos(a + f * 5)).normalize())
+        this.crystal.put(px, y, pz, s * 1.16, s * 2.87, s * 0.46, c, rot)
+      }
     }
     if (fire) this.light(x, floor + 1, z, '#ff6522', 7 * fade)
   }
@@ -1159,6 +1404,7 @@ export class Effects {
     const t = this.clock,
       m = this.magic
     m.begin(t, cam, elevation)
+    m.fields.update(g.fields, this.age, (x, z, size) => m.stamp('surface', x, 0, z, size, pale))
     this.flash = Math.max(0, this.flash - dt * 1.52)
     for (const l of this.lights) l.intensity *= Math.exp(-dt * 9.8)
     for (const b of this.all) b.count = 0

@@ -1,3 +1,4 @@
+import { GroundFields, fieldShader } from './groundFields'
 import * as T from 'three'
 import { CRATER } from './collision'
 import { SpellSurfaces } from './spellSurfaces'
@@ -50,9 +51,15 @@ function flowTexture() {
       }
     texels[i * 4] = grey * 255
     texels[i * 4 + 1] = Math.max(0, 1 - (Math.sqrt(d2) - Math.sqrt(d1)) * 3) * 255
-    texels[i * 4 + 2] = rand(u, v, 5) * 255
-    texels[i * 4 + 3] = 255
   }
+  // Pack seamless slopes into BA for moving water and broken reflections.
+  const at = (x: number, y: number) => texels[4 * (((y + n) % n) * n + ((x + n) % n))]
+  for (let y = 0; y < n; y++)
+    for (let x = 0; x < n; x++) {
+      const i = 4 * (y * n + x)
+      texels[i + 2] = T.MathUtils.clamp(128 + 3 * (at(x + 2, y) - at(x - 2, y)), 0, 255)
+      texels[i + 3] = T.MathUtils.clamp(128 + 3 * (at(x, y + 2) - at(x, y - 2)), 0, 255)
+    }
   const map = new T.DataTexture(texels, n, n)
   map.wrapS = map.wrapT = T.RepeatWrapping
   map.magFilter = T.LinearFilter
@@ -113,10 +120,11 @@ const noise = flowTexture(),
 const vertex = `
 attribute vec4 data;
 uniform sampler2D elevation;
-varying vec4 parameters;
+flat varying vec4 parameters;
 varying vec3 dye;
 varying vec2 st;
 varying float height;
+varying vec3 world;
 void main(){
   parameters=data;
   dye=sqrt(instanceColor);
@@ -129,17 +137,20 @@ void main(){
     // Feather the intersection of a camera-facing plume with the ground.
     height=p.y+texture2D(elevation,p.xz/float(${FIELD})+.5).r*float(${CRATER});
   }
+  world=p.xyz;
   gl_Position=projectionMatrix*modelViewMatrix*p;
 }`
 const fragment = `
 uniform sampler2D flow;
 uniform sampler2D seal;
 uniform float clock;
-varying vec4 parameters;
+flat varying vec4 parameters;
 varying vec3 dye;
 varying vec2 st;
 varying float height;
+${fieldShader}
 void main(){
+  if(parameters.x==10.){ gl_FragColor=surface();return; }
   vec2 p=st*2.-1.;
   float r=length(p);
   float mode=parameters.x;
@@ -192,19 +203,20 @@ void main(){
       light=alpha*heat*.76;
     }else if(mode<4.5){
       // Billowing, backlit dust.
-      c=dye*(.45+f)+vec3(1.,.53,.24)*max(0.,1.-age*3.)*(1.-r);
+      float scatter=smoothstep(.24,.76,f+.15*p.y-.09*p.x);
+      c=dye*(.35+.77*scatter)+vec3(1.,.53,.24)*max(0.,1.-age*3.)*(1.-r);
       alpha=(1.-smoothstep(.3,.94,radius))*smoothstep(.07,.69,f)*.88;
     }else if(mode<5.5){
       float edge=radius-.78;
       float foam=texture2D(flow,p*.87+bend*.23+seed).g;
-      float veins=pow(foam,3.)*.88+smoothstep(.48,.75,detail)*.44;
+      float veins=pow(foam,3.)*.45+smoothstep(.48,.75,detail)*.44;
       float swell=exp(-abs(edge)*19.);
       c=mix(dye*.44,vec3(.83,1.,1.),clamp(veins+swell,0.,1.));
       alpha=(1.-smoothstep(.77,.945,radius))*clamp(veins+swell+.28,0.,1.);
       light=alpha*(.16+veins*.51+swell*.64);
     }else if(mode<6.5){
       float edge=abs(r+(f-.5)*.23-.83);
-      float wave=exp(-edge*32.);
+      float wave=exp(-edge*39.)+.33*exp(-abs(edge-.056)*57.)*smoothstep(.3,.64,n);
       c+=vec3(wave*.45);
       alpha=wave*.93;
       light=wave+.29*exp(-edge*11.);
@@ -224,26 +236,15 @@ void main(){
       float inside=1.-smoothstep(.81,.865,r);
       float veins=texture2D(flow,p*.44+bend*.24+time*.032).g;
       float caustic=pow(veins,3.);
-      if(mode<10.5){
-        // Water and Storm share the same projected ripples.
-        float ripples=sin(r*43.+bend.x*4.-time*6.);
-        float current=pow(1.-abs(ripples),5.);
-        c=mix(dye*.43,vec3(.8,1.,1.),caustic+.24*current);
-        alpha=inside*(.19+.48*caustic+.14*current)+rim*.72;
-        light=alpha*(.15+.63*caustic);
-      }else if(mode<11.5){
-        float branches=pow(1.-abs(sin(theta*8.+bend.x*2.5+time)),5.);
+      if(mode<11.5){
+        float stem=theta*6.+r*3.6+bend.x*.82-time*.42;
+        float branches=pow(1.-abs(sin(stem)),4.)*smoothstep(.08,.6,r);
+        branches+=.53*pow(veins,4.)*smoothstep(.27,.63,n);
         float charge=pow(max(.0,sin(r*13.-clock*3.6+f*1.1)),4.);
         c=mix(dye*.83,vec3(.80,1.,.85),rim*.85+branches*.65);
         alpha=inside*(.14+.18*branches+.22*charge)+rim*.97;
         light=alpha*(.23+.85*rim);
       }else if(mode<12.5){
-        float fault=texture2D(flow,p*.51+bend*.043+seed*.124).g;
-        float line=pow(fault,4.);
-        c=mix(vec3(.18,.026,.014),vec3(1.,.36,.025),line);
-        alpha=inside*(.12+line*.54)+.64*rim;
-        light=.54*inside*line*(.34+.66*f);
-      }else if(mode<13.5){
         // Directional teeth on danger telegraphs. The inner front sweeps
         // toward their edge, reaching it precisely on detonation.
         float tick=abs(fract(theta*3.8197186)-.5);
@@ -253,31 +254,64 @@ void main(){
         c=mix(dye,vec3(1.),sweep*.65+rim*.3);
         alpha=dark*.72+teeth*.55+inside*.046;
         light=.64*rim+.5*teeth+.87*sweep;
+      }else if(mode>14.5){
+        // Veins bifurcate along a curved radial stem as the roots spread.
+        float branch=theta*7.+r*2.2+1.1*bend.x+seed;
+        float stem=abs(sin(branch));
+        float fork=abs(sin(branch+abs(sin(r*13.))*.67));
+        float sap=exp(-stem*11.)+.55*exp(-fork*17.);
+        float leaf=pow(max(0.,1.-abs(fork-.14)),12.)*smoothstep(.44,.67,f);
+        float reach=smoothstep(.03,.3,r)*(1.-smoothstep(.45,.96,radius));
+        c=mix(vec3(.035,.094,.033),dye,clamp(sap+leaf+.19,0.,1.));
+        alpha=reach*(.34+sap*.53+.3*leaf);
+        light=reach*(.41*sap+.4*leaf);
+      }else if(mode>13.5){
+        // Six primary ice fractures with fine, angled side growth.
+        float spine=abs(sin(theta*3.+seed+(detail-.5)*.14))*r;
+        float shards=abs(sin((r-spine*.55)*39.+n*2.));
+        float ice=exp(-spine*34.)+.71*exp(-shards*9.-spine*6.);
+        float facets=texture2D(flow,p*.49+seed).g;
+        float edge=1.-smoothstep(.55,.97,r+(f-.5)*.31);
+        c=mix(dye*.47,vec3(.88,.98,1.),clamp(.24+ice+.56*facets,0.,1.));
+        alpha=edge*(.37+.31*facets+.34*ice);
+        light=edge*(.51*ice+.22*pow(facets,5.));
       }else{
         // Conductive blast, fracturing outward along narrow radial seams.
         float a=theta+(n-.5)*.42+(detail-.5)*.19;
         float vein=abs(fract(a*2.864789+.5)-.5);
-        float k=exp(-vein*53.)+.42*exp(-vein*15.);
+        float fork=abs(fract(a*2.864789+.5+.38*sin(r*11.+seed))-.5);
+        float k=exp(-vein*45.)+.39*exp(-vein*11.)+.48*exp(-fork*61.)*smoothstep(.25,.51,r);
         float shock=1.-smoothstep(.56,.99,r+(detail-.5)*.63);
         c=mix(dye,vec3(1.),min(1.,k*.74));
         alpha=shock*min(1.,k+.48*caustic);
         light=shock*k*(1.-age*.95);
       }
     }else if(mode>8.5){
+      // A broad foot feeds thinner tongues, curling as buoyancy takes over.
       float u=st.y;
-      float plume=abs(p.x+bend.x*u*2.25)+u*.68;
-      float heat=(n*.94+detail*.65)+.22-plume;
-      alpha=smoothstep(.22,.58,heat)*smoothstep(.0,.22,u)*(1.-smoothstep(.63,1.,u));
-      c=mix(vec3(.94,.12,.01),vec3(1.,.89,.32),smoothstep(.46,.97,heat));
-      light=alpha*.62;
+      vec2 wind=vec2(seed,-clock*.91);
+      vec4 gas=texture2D(flow,p*vec2(.71,.39)+wind);
+      float curl=(gas.r-.5)*(.32+u)+.12*sin(clock*4.+seed+u*5.)*u;
+      float tongue=texture2D(flow,vec2(p.x+curl,u)*vec2(1.26,.75)+wind*1.38).r;
+      float width=abs(p.x+curl);
+      float wisps=texture2D(flow,p*vec2(2.1,1.02)+wind*1.82+gas.ba*.11).r;
+      float heat=.93-width*1.07-u*.89+(tongue-.5)*1.19+(gas.r-.5)*.61+(wisps-.5)*.73;
+      float base=smoothstep(.02,.17,u)*(1.-smoothstep(.59,.99,u));
+      alpha=base*smoothstep(.01,.27,heat);
+      c=mix(vec3(.79,.065,.008),vec3(1.,.39,.032),smoothstep(.07,.38,heat));
+      c=mix(c,vec3(1.,.92,.56),smoothstep(.36,.76,heat));
+      light=alpha*.48+base*.32*exp(-3.5*width-u*2.);
     }else{
       // An inward spiral with a dark eye.
       float theta=atan(p.y,p.x)+radius*5.+time*4.;
       float whirl=texture2D(flow,vec2(cos(theta),sin(theta))*r+seed).r;
-      float spiral=smoothstep(.43,.69,whirl)*smoothstep(.08,.43,r);
-      c=mix(vec3(.02,.006,.08),dye,spiral);
-      alpha=1.-smoothstep(.38,.97,radius);
-      light=alpha*spiral*1.05;
+      float spiral=smoothstep(.28,.7,whirl)*smoothstep(.08,.43,r);
+      float stream=pow(.5+.5*sin(theta*3.+whirl*4.),4.)*spiral;
+      float eye=exp(-abs(r-.205+.047*bend.x)*44.);
+      c=mix(vec3(.018,.008,.045),dye,spiral);
+      c+=vec3(.55,.44,.71)*(stream+eye);
+      alpha=1.-smoothstep(.42,.98,radius);
+      light=alpha*(spiral*.42+stream+.72*eye);
     }
     float border=1.-smoothstep(.9,1.,r);
     light*=border;
@@ -307,17 +341,21 @@ const modes = [
   'crack',
   'spiral',
   'ember',
-  'water',
+  'surface',
   'sanctuary',
-  'scorch',
   'danger',
   'seams',
+  'rime',
+  'roots',
 ] as const
 type Mode = (typeof modes)[number]
 const capacity = 960
 export class Magic {
   private attrs = new T.InstancedBufferAttribute(new Float32Array(capacity * 4), 4)
+  readonly fields = new GroundFields()
   private uniforms = {
+    footprints: { value: this.fields.texture },
+    garden: { value: this.fields.garden },
     elevation: { value: null as T.Texture | null },
     flow: { value: noise },
     seal: { value: sigil },
@@ -335,8 +373,8 @@ export class Magic {
     }),
     capacity,
   )
-  private decals = new T.InstancedMesh(new T.PlaneGeometry(2, 2, 20, 20), this.mesh.material, 180)
-  private terrainData = new T.InstancedBufferAttribute(new Float32Array(180 * 4), 4)
+  private decals = new T.InstancedMesh(new T.PlaneGeometry(2, 2, 20, 20), this.mesh.material, 244)
+  private terrainData = new T.InstancedBufferAttribute(new Float32Array(244 * 4), 4)
   private camera = new T.Quaternion()
   private ribbons = new Ribbons(this.uniforms)
   readonly surfaces: SpellSurfaces
@@ -357,7 +395,9 @@ export class Magic {
         vec3 f=(d.x*texture2D(flow,local.yz*.23).rgb+d.y*texture2D(flow,local.xz*.23).rgb+d.z*texture2D(flow,local.xy*.23).rgb)/(d.x+d.y+d.z);
         vec3 c=mix(vec3(.14,.048,.04),vec3(1.,.27,.025),smoothstep(.36,.78,f.g));
         c+=vec3(.32,.69,.11)*smoothstep(.79,.99,f.g);
-        gl_FragColor=vec4(c+f.r*.12+f.b*.085,1.);
+        float crust=smoothstep(.34,.76,f.r+.22*f.b);
+        float rim=1.-abs(dot(normalize(local),normalize(vec3(.31,.76,.57))));
+        gl_FragColor=vec4(c*(.47+.63*crust)+f.r*.09+vec3(.64,.12,.026)*rim*rim,1.);
       }`,
     }),
     32,
@@ -487,7 +527,8 @@ class Ribbons {
         float edge=abs(d);
         float glow=pow(max(0.,1.-edge),3.);
         float core=exp(-edge*22.);
-        vec3 c=col.rgb*(glow+.46*core)+vec3(core);
+        float halo=exp(-edge*4.5);
+        vec3 c=col.rgb*(glow+.46*core+.38*halo)+vec3(core*1.26);
         float alpha=glow;
         if(style>.5){
           vec2 st=coord*vec2(2.6,.33)-vec2(clock*1.32,.26*clock);
@@ -508,18 +549,22 @@ class Ribbons {
           }else if(style<2.5){
             float foam=pow(a.g,3.)*.75+pow(b.g,2.)*.42;
             float lip=exp(-abs(ridge-.43)*19.);
-            c=mix(col.rgb*.76,vec3(.78,.99,1.06),min(1.,lip+.25+foam));
+            float highlight=pow(max(0.,1.-abs(d+.36+turb)),16.);
+            c=mix(col.rgb*(.39+.48*a.r),vec3(.78,.99,1.06),min(1.,lip+.11+foam*.67+highlight));
             alpha=mask*clamp(foam+glow+lip*.89+.15,0.,1.);
             c*=alpha;
           }else if(style<3.5){
-            float plasma=glow*(.55+a.r*.72)+filament*.47;
+            float filament2=exp(-abs(d-turb*1.4)*17.);
+            float plasma=glow*(.46+a.r*.7)+filament*.39+filament2*.44;
             float ray=exp(-edge*9.)*(.73+.35*a.g);
             c=col.rgb*plasma+vec3(.94,.79,1.12)*(ray+core+.08*plasma);
             alpha=clamp(plasma,0.,1.);
           }else{
             float blade=max(0.,1.-ridge);
             c=mix(vec3(.028,.18,.08),col.rgb,blade);
-            c+=vec3(.57,.8,.32)*exp(-ridge*23.);
+            float veins=abs(sin(coord.x*39.-ridge*6.));
+            c+=vec3(.57,.8,.32)*(exp(-ridge*23.)+.31*exp(-veins*8.)*blade);
+            c+=col.rgb*.39*exp(-abs(ridge-.52)*14.);
             alpha=smoothstep(.12,.28,blade)*mask;
             c*=alpha;
           }

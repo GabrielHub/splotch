@@ -1,0 +1,64 @@
+import test from 'node:test'
+import assert from 'node:assert/strict'
+import { GroundFields } from '../src/groundFields.ts'
+import type { Field } from '../src/model.ts'
+
+const water: Field = {
+  x: 0,
+  z: 0,
+  r: 2,
+  kind: 'water',
+  life: 1,
+  duration: 2,
+  id: 1,
+  color: '#00c9ff',
+  spell: 'x',
+  owner: 'p1',
+  time: 0,
+}
+
+test('overlapping casts share coverage without adding brightness or redrawing stable masks', () => {
+  const ground = new GroundFields()
+  const tiles: number[][] = []
+  ground.update([water], 0, (...tile) => tiles.push(tile))
+  assert.equal(tiles.length, 4)
+  const data = ground.texture.image.data
+  assert.ok(data)
+  const one = data.slice()
+  ground.update([water, { ...water, id: 2, kind: 'storm' }], 0, () => {})
+  assert.deepEqual(data, one)
+  const version = ground.texture.version
+  ground.update([water, { ...water, id: 2, kind: 'storm', life: 0.9 }], 0.04, () => {})
+  assert.equal(ground.texture.version, version)
+})
+
+test('fire and water fade independently and empty fields leave no live tiles', () => {
+  const ground = new GroundFields()
+  const fire: Field = { ...water, kind: 'fire', life: 0.2 }
+  ground.update([water, fire], 0.04, () => {})
+  const { width, data } = ground.texture.image
+  assert.ok(data)
+  const mid = (4 * (width + 1) * width) / 2
+  assert.equal(data[mid + 1], 255)
+  assert.equal(data[mid + 3], 126)
+  ground.update([water, fire], 0.21, () => {})
+  assert.equal(data[mid + 1], 255)
+  assert.equal(data[mid + 3], 0)
+  ground.update([{ ...water, kind: 'steam' }], 0, () => assert.fail('unexpected tile'))
+  assert.ok(data.every((v) => v === 0))
+})
+
+test('growth and healing keep separate coverage when they overlap and expire', () => {
+  const ground = new GroundFields()
+  const growth: Field = { ...water, kind: 'growth' }
+  const heal: Field = { ...water, kind: 'heal' }
+  ground.update([growth, heal], 0, () => {})
+  const { width, data } = ground.garden.image
+  assert.ok(data)
+  const mid = 2 * (width + 1) * width
+  assert.deepEqual([...data.slice(mid, mid + 4)], [255, 255, 255, 255])
+  ground.update([growth], 0, () => {})
+  assert.deepEqual([...data.slice(mid, mid + 4)], [255, 255, 0, 0])
+  ground.update([], 0, () => assert.fail('unexpected tile'))
+  assert.ok(data.every((v) => v === 0))
+})
