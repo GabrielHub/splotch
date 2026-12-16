@@ -264,7 +264,10 @@ export class Controls {
       input.mz = key('KeyS') - key('KeyW')
       input.ax = aim?.x ?? 0
       input.az = aim?.z ?? 0
-      if (aim && !touchActive()) input.aimDistance = Math.hypot(aim.x, aim.z)
+      if (aim && !touchActive()) {
+        input.mouse = true
+        input.aimDistance = Math.hypot(aim.x, aim.z)
+      }
       input.light ||= this.keys.has('Mouse0')
       input.heavy ||= this.keys.has('Mouse2')
       if (!this.couch()) this.touch.sample(input)
