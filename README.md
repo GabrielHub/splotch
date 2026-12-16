@@ -104,7 +104,7 @@ Horde introduces three creatures over the opening waves. Dash out of the Pouncer
 
 ## Deployment
 
-Production runs on Railway at [splotch-production.up.railway.app](https://splotch-production.up.railway.app) and redeploys on every push to `main`.
+Production runs on Railway at [splotch-production.up.railway.app](https://splotch-production.up.railway.app). Deploys are manual to conserve usage: merging to `main` does not update production. To release, open the service in Railway, press Ctrl+K (Cmd+K on macOS) and run **Deploy latest commit**.
 
 The repository includes a Dockerfile and Railway configuration. Deploy the repository root as a single persistent web service. Expose the assigned port through HTTPS and allow WebSocket upgrades to `/play`. The same process serves the built game, the rooms and `GET /health`. No separate frontend hosting or environment secrets are needed.
 
