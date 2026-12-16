@@ -1,18 +1,29 @@
-import {createServer} from 'node:http'
+import { createServer } from 'node:http'
 import sirv from 'sirv'
-import {serveRooms} from './rooms.ts'
+import { serveRooms } from './rooms.ts'
 
-const dev=process.argv.includes('--dev')
-const server=createServer()
+const dev = process.argv.includes('--dev')
+const server = createServer()
 serveRooms(server)
-const app=dev ? (await (await import('vite')).createServer({
-  server:{middlewareMode:true, hmr:{server,path:'/hmr'}},appType:'spa'
-})).middlewares : sirv('dist',{etag:true,gzip:true})
-server.on('request',(req,res)=>{
-  if(req.url==='/health'){res.end('ok');return}
-  app(req,res)
+const app = dev
+  ? (
+      await (
+        await import('vite')
+      ).createServer({
+        server: { middlewareMode: true, hmr: { server, path: '/hmr' } },
+        appType: 'spa',
+      })
+    ).middlewares
+  : sirv('dist', { etag: true, brotli: true })
+server.on('request', (req, res) => {
+  if (req.url === '/health') {
+    res.end('ok')
+    return
+  }
+  app(req, res)
 })
-server.listen(Number(process.env.PORT??5173),process.env.HOST??(dev?'127.0.0.1':'0.0.0.0'),()=>{
-  const address=server.address()
-  if(address&&typeof address!=='string')console.log('Splotch running at http://localhost:'+address.port)
+server.listen(Number(process.env.PORT ?? 5173), process.env.HOST ?? (dev ? '127.0.0.1' : '0.0.0.0'), () => {
+  const address = server.address()
+  if (address && typeof address !== 'string')
+    console.log('Splotch running at http://localhost:' + address.port)
 })

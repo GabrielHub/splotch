@@ -3,14 +3,24 @@ import { FIELD, type Pigment } from './pigment.ts'
 
 // Static screen print and wet paint share the same world projection. Chips,
 // heaved paving and fragments keep their registration when a slab breaks.
-export function printMaterial(paint:Pigment, court:Texture, seal:Texture, cracks:Texture, time:{value:number}) {
-  const mat = new MeshPhongMaterial({specular:0x414141, shininess:32})
-  mat.onBeforeCompile = shader => {
-    Object.assign(shader.uniforms,{
-      seconds:time, art:{value:court}, seal:{value:seal}, cracks:{value:cracks},
-      wet:{value:paint.field.map}, contact:{value:paint.occlusion.map}
+export function printMaterial(
+  paint: Pigment,
+  court: Texture,
+  seal: Texture,
+  cracks: Texture,
+  time: { value: number },
+) {
+  const mat = new MeshPhongMaterial({ specular: 0x414141, shininess: 32 })
+  mat.onBeforeCompile = (shader) => {
+    Object.assign(shader.uniforms, {
+      seconds: time,
+      art: { value: court },
+      seal: { value: seal },
+      cracks: { value: cracks },
+      wet: { value: paint.field.map },
+      contact: { value: paint.occlusion.map },
     })
-    const shared = /* glsl */`
+    const shared = /* glsl */ `
       varying vec3 worldP;
       varying vec3 localP;
       varying vec2 faceUV;
@@ -18,12 +28,17 @@ export function printMaterial(paint:Pigment, court:Texture, seal:Texture, cracks
       flat varying vec3 surfaceData;
       flat varying vec4 state;
     `
-    shader.vertexShader = shared + /* glsl */`
+    shader.vertexShader =
+      shared +
+      /* glsl */ `
       attribute vec3 finish;
       attribute vec4 wear;
       attribute float kind;
       uniform float seconds;
-    ` + shader.vertexShader.replace('#include <begin_vertex>',/* glsl */`
+    ` +
+      shader.vertexShader.replace(
+        '#include <begin_vertex>',
+        /* glsl */ `
       #include <begin_vertex>
       localP = position;
       faceUV = uv;
@@ -43,8 +58,11 @@ export function printMaterial(paint:Pigment, court:Texture, seal:Texture, cracks
         transformed.z+=cos(wind)*.16*uv.x;
       }
       worldP = (modelMatrix*instanceMatrix*vec4(transformed,1.)).xyz;
-    `)
-    shader.fragmentShader = shared + /* glsl */`
+    `,
+      )
+    shader.fragmentShader =
+      shared +
+      /* glsl */ `
       uniform sampler2D art, seal, cracks, wet, contact;
 
       float dots(vec2 p,float amount) {
@@ -68,7 +86,11 @@ export function printMaterial(paint:Pigment, court:Texture, seal:Texture, cracks
         float w=max(.001,fwidth(x)*.64);
         return smoothstep(-w,w,sdf);
       }
-    ` + shader.fragmentShader.replace('#include <color_fragment>', /* glsl */`
+    ` +
+      shader.fragmentShader
+        .replace(
+          '#include <color_fragment>',
+          /* glsl */ `
       #include <color_fragment>
       vec2 field=worldP.xz/float(${FIELD})+.5;
       vec4 tint=texture2D(wet,field);
@@ -158,10 +180,15 @@ export function printMaterial(paint:Pigment, court:Texture, seal:Texture, cracks
       }
       diffuseColor.rgb = albedo;
       totalEmissiveRadiance += albedo * (.22*soaked+.28*hard);
-    `).replace('#include <specularmap_fragment>', /* glsl */`
+    `,
+        )
+        .replace(
+          '#include <specularmap_fragment>',
+          /* glsl */ `
       #include <specularmap_fragment>
       specularStrength*=.065+soaked*.74+hard;
-    `)
+    `,
+        )
   }
   return mat
 }

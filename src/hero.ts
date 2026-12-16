@@ -1,4 +1,14 @@
-import { Bone, Euler, Group, Quaternion, Skeleton, SkinnedMesh, Vector3 } from 'three'
+import {
+  Bone,
+  Euler,
+  Group,
+  Quaternion,
+  Skeleton,
+  SkinnedMesh,
+  Vector3,
+  MeshBasicMaterial,
+  GreaterDepth,
+} from 'three'
 import { bind, joints, fighterArt, type Joint } from './fighterArt.ts'
 import { Tumble } from './tumble.ts'
 
@@ -10,6 +20,17 @@ type Pose = {
   hit?: number
   dash?: number
   menu?: boolean
+}
+// A dim, striped print is visible only for the local fighter behind tall scenery.
+const throughCover = new MeshBasicMaterial({ color: 0xffe300, depthFunc: GreaterDepth, depthWrite: false })
+throughCover.onBeforeCompile = (shader) => {
+  shader.fragmentShader = shader.fragmentShader.replace(
+    '#include <opaque_fragment>',
+    `
+    if(mod(gl_FragCoord.x+gl_FragCoord.y,5.)>2.)discard;
+    #include <opaque_fragment>
+  `,
+  )
 }
 const parents: Partial<Record<Joint, Joint>> = {
   head: 'chest',
@@ -53,6 +74,7 @@ export class Hero {
     this.effects = effects
     this.body = new SkinnedMesh(geometry, material)
     this.body.frustumCulled = false
+    this.body.renderOrder = 2
     this.body.castShadow = this.body.receiveShadow = true
     this.root.add(this.body)
     for (const name of joints) {
@@ -182,6 +204,13 @@ export class Hero {
     }
   }
 
+  trackThroughCover() {
+    const silhouette = new SkinnedMesh(this.body.geometry, throughCover)
+    silhouette.bind(this.body.skeleton, this.body.bindMatrix)
+    silhouette.renderOrder = 1
+    silhouette.frustumCulled = false
+    this.root.add(silhouette)
+  }
   attack(heavy: boolean) {
     this.heavy = heavy
     this.elapsed = 0

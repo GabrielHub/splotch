@@ -1,0 +1,28 @@
+const paths = {
+  play: 'M5 2 22 12 5 22Z',
+  shirt: 'M8 3 2 6 4 12 7 11 7 21 17 21 17 11 20 12 22 6 16 3Q12 10 8 3Z',
+  book: 'M2 4Q8 3 12 6 16 3 22 4L22 19Q16 18 12 21 8 18 2 19ZM12 6V21',
+  settings:
+    'M10 2H14L15 5 18 6 21 6 23 10 20 12 21 15 22 17 19 21 16 19 14 20 13 23H10L9 20 6 19 4 21 1 17 3 14 3 11 1 9 3 5 6 6 9 5ZM16 12A4 4 0 1 0 8 12 4 4 0 1 0 16 12Z',
+  sound: 'M3 9H7L12 4V20L7 15H3ZM16 8Q20 12 16 16M19 4Q26 12 19 20',
+  mute: 'M3 9H7L12 4V20L7 15H3ZM16 9L22 15M16 15L22 9',
+  screen: 'M3 9V3H9M15 3H21V9M21 15V21H15M9 21H3V15',
+  right: 'M8 4 16 12 8 20',
+  left: 'M16 4 8 12 16 20',
+  back: 'M10 5 3 12 10 19M4 12H21',
+  arrow: 'M3 12H21M14 5 21 12 14 19',
+  bolt: 'M13 2 3 14H11L10 22 21 9H13Z',
+  horde: 'M3 6 7 9 12 4 17 9 21 6 19 17 12 21 5 17ZM7 12L10 14M17 12L14 14',
+  pvp: 'M3 2L8 4 20 17 17 20 4 8ZM14 20L20 14M19 19L22 22M3 22L6 19M4 14L10 20M5 17L9 13M7 19L11 15M14 8L17 4 22 2 20 7 16 11',
+  friends:
+    'M11 8A4 4 0 1 0 3 8 4 4 0 1 0 11 8M1 20C1 11 14 11 14 20ZM15 4A4 4 0 0 1 15 12M16 14Q22 14 22 20H18',
+  target:
+    'M21 12A9 9 0 1 0 3 12 9 9 0 0 0 21 12ZM15 12A3 3 0 1 0 9 12 3 3 0 0 0 15 12ZM12 1V6M12 18V23M1 12H6M18 12H23',
+  lock: 'M5 11H19V21H5ZM8 11V7A4 4 0 0 1 16 7V11M12 15V17',
+  pause: 'M7 4V20M17 4V20',
+  copy: 'M9 9H21V21H9ZM15 6V3H3V15H6',
+  check: 'M3 12 9 18 21 5',
+}
+export type Icon = keyof typeof paths
+export const icon = (name: Icon) =>
+  `<svg class="icon" aria-hidden="true" viewBox="0 0 24 24" stroke="currentColor" stroke-width="2.5" stroke-linejoin="round" stroke-linecap="round" fill="${['play', 'bolt'].includes(name) ? 'currentColor' : 'none'}"><path d="${paths[name]}"/></svg>`

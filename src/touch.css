@@ -1,0 +1,183 @@
+/* Confine the touch layer to play and retain a clear view of the center. */
+#hud.touch {
+  --edge: max(16px, 3vw);
+  --inset: max(16px, env(safe-area-inset-bottom));
+  --top: max(12px, env(safe-area-inset-top));
+  --thumb: clamp(100px, 27vmin, 132px);
+  --bottom: var(--inset);
+  font-size: clamp(13px, 2vmin, 16px);
+}
+#hud.touch button {
+  touch-action: none;
+  -webkit-touch-callout: none;
+  -webkit-tap-highlight-color: transparent;
+  user-select: none;
+}
+#hud.touch #stop {
+  top: var(--top);
+  right: max(var(--edge), env(safe-area-inset-right));
+  width: 44px;
+  height: 42px;
+  display: grid;
+  place-items: center;
+  font-size: 17px;
+}
+#hud.touch #help {
+  display: none;
+}
+#hud.touch #vitals {
+  left: max(var(--edge), env(safe-area-inset-left));
+  top: var(--top);
+  bottom: auto;
+  width: min(19vw, 196px);
+}
+#hud.touch #hp {
+  font-size: 1.15em;
+  white-space: nowrap;
+}
+#hud.touch .life {
+  height: 1em;
+}
+#hud.touch .dash {
+  height: 0.68em;
+}
+#hud.touch :is(#training, #status) {
+  top: var(--top);
+  left: 50%;
+  transform: translateX(-50%);
+  max-width: 48vw;
+  width: max-content;
+  text-align: center;
+  justify-content: center;
+}
+#hud.touch #training {
+  font-size: 1em;
+}
+#hud.touch #boss {
+  top: calc(var(--top) + 35px);
+  width: min(55vw, 240px);
+}
+#hud.touch #load {
+  left: 50%;
+  bottom: var(--inset);
+}
+#hud.touch #palette {
+  gap: 0.2em;
+}
+#hud.touch #palette button {
+  display: grid;
+  justify-items: center;
+  gap: 6px;
+  min-width: clamp(47px, 13vmin, 66px);
+  text-transform: uppercase;
+}
+#hud.touch #palette .ball {
+  width: 2em;
+  height: 2em;
+  justify-content: center;
+  font-size: clamp(20px, 5.3vmin, 26px);
+}
+#hud.touch #palette small {
+  font-size: 0.73em;
+}
+#hud.touch .ball svg {
+  width: 1.07em;
+  height: 1.07em;
+  fill: currentColor;
+}
+#hud.touch #mix {
+  bottom: calc(100% + 17px);
+}
+#hud.touch #charge {
+  bottom: calc(100% + 45px);
+  width: 62%;
+  left: 19%;
+}
+#thumbs [data-touch='move'] {
+  position: absolute;
+  display: grid;
+  place-items: center;
+  bottom: var(--bottom);
+  left: max(var(--edge), env(safe-area-inset-left));
+  width: var(--thumb);
+  aspect-ratio: 1;
+  border: 3px solid var(--black);
+  border-radius: 50%;
+  background: #15131955;
+  box-shadow: inset 0 0 0 2px #ffffff9e;
+}
+#thumbs [data-touch='move'] span {
+  width: 43%;
+  aspect-ratio: 1;
+  background: #fff9eb;
+  border: 3px solid var(--black);
+  border-radius: 50%;
+  box-shadow: 0 3px var(--black);
+  transform: translate(var(--dx, 0), var(--dz, 0));
+}
+#thumbs [data-touch='move'].held span {
+  background: var(--yellow);
+}
+#attacks {
+  position: absolute;
+  right: max(var(--edge), env(safe-area-inset-right));
+  bottom: var(--bottom);
+  display: grid;
+  gap: 8px 6px;
+  grid-template-columns: repeat(2, calc(var(--thumb) * 0.63));
+  grid-template-rows: 44px calc(var(--thumb) * 0.54);
+  transform: skew(-8deg);
+}
+#attacks button {
+  font: var(--head);
+  font-size: 1.18em;
+  text-transform: uppercase;
+  background: var(--black);
+  border: 3px solid var(--black);
+  box-shadow: 2px 2px var(--black);
+}
+#attacks [data-touch='light'],
+#attacks [data-touch='heavy'] {
+  color: var(--black);
+  background: #fff9eb;
+  font-size: 1.4em;
+}
+#attacks [data-touch='heavy'] {
+  background: var(--yellow);
+}
+#attacks [data-touch='dash']::after {
+  content: '';
+  display: block;
+  height: 3px;
+  width: 67%;
+  margin: 0.25em auto -0.4em;
+  background: #51eaff;
+  transform: scaleX(var(--dash-ready, 1));
+  transform-origin: left;
+}
+#thumbs #attacks .held,
+#thumbs #attacks button:active {
+  translate: 2px 2px;
+  background: var(--pink);
+  color: white;
+  box-shadow: none;
+}
+@media (max-width: 605px) {
+  #hud.touch {
+    --bottom: calc(var(--inset) + 122px);
+    --thumb: clamp(96px, 28vw, 120px);
+  }
+  #hud.touch #vitals {
+    width: 30vw;
+  }
+  #hud.touch :is(#training, #status) {
+    top: calc(var(--top) + 57px);
+    max-width: 88vw;
+  }
+  #hud.touch #boss {
+    top: calc(var(--top) + 93px);
+  }
+  #hud.touch #charge {
+    bottom: calc(100% + 43px);
+  }
+}

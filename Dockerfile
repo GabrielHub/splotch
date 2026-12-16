@@ -1,0 +1,18 @@
+FROM node:24-bookworm-slim AS build
+WORKDIR /game
+COPY package*.json ./
+RUN npm ci
+COPY . .
+RUN npm test && npm run build && npm prune --omit=dev
+
+FROM node:24-bookworm-slim
+WORKDIR /game
+ENV NODE_ENV=production
+COPY --from=build /game/package.json ./
+COPY --from=build /game/node_modules/ ./node_modules/
+COPY --from=build /game/server/ ./server/
+COPY --from=build /game/src/model.ts /game/src/protocol.ts /game/src/collision.ts /game/src/combat.ts /game/src/sim.ts ./src/
+COPY --from=build /game/dist/ ./dist/
+USER node
+EXPOSE 5173
+CMD ["node", "server/start.ts"]

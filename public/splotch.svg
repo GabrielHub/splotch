@@ -1,0 +1,23 @@
+<svg xmlns="http://www.w3.org/2000/svg" viewBox="0 0 690 245">
+<defs>
+<path id="name" fill-rule="evenodd" d="
+M23 36L47 12 111 6 101 44 58 47 53 60 90 66 97 75 80 130 60 146 0 154 10 114 48 111 52 98 16 91 8 79Z
+M116 14L183 7 202 27 184 91 164 105 129 107 121 144 81 148Z
+M145 48L138 74 152 73 159 46Z
+M208 17L248 12 226 104 263 99 253 141 176 147Z
+M279 24L303 6 362 1 375 21 349 126 331 141 271 147 256 129Z
+M311 44L297 109 312 105 329 40Z
+M374 11L467 4 459 44 431 46 408 146 367 149 391 48 369 50 380 30Z
+M459 33L482 11 544 5 534 49 499 50 485 106 522 103 512 139 454 148 440 130Z
+M548 19L587 11 575 63 594 61 606 10 648 0 615 146 573 153 584 99 566 101 555 142 517 147Z"/>
+<pattern id="tone" width="5" height="5" patternUnits="userSpaceOnUse" patternTransform="rotate(30)"><circle cx="2" cy="2" r="1.4" fill="#18171e"/></pattern>
+<linearGradient id="gloss" x2=".1" y2="1"><stop offset=".68" stop-color="#fff"/><stop offset=".69" stop-color="#f0ede8"/></linearGradient>
+</defs>
+<g transform="translate(22 60) rotate(-4)">
+<path fill="#121115" d="M-8 164 13 71 -11 32 24 48 2 21 106 18 115 -6 126 13 298 8 323 -19 317 13 395 9 538 -5 519 10 633 1 667 -8 652 26 670 17 639 52 620 145 646 159 563 159 525 180 536 160 380 167 351 188 359 163 230 159 44 176 55 163 -14 177Z"/>
+<use href="#name" x="3" y="11" fill="#ff166e" stroke="#121115" stroke-width="17" stroke-linejoin="round"/>
+<use href="#name" x="3" y="11" fill="#ff166e" stroke="#ff166e" stroke-width="3"/>
+<use href="#name" fill="url(#gloss)" stroke="#121115" stroke-width="8" stroke-linejoin="round"/>
+<path fill="url(#tone)" d="M4 150 55 130 51 143ZM187 142 248 117 247 137ZM279 141 344 120 330 137ZM449 140 505 116 501 136ZM578 148 617 118 611 142Z"/>
+<g fill="#121115"><circle cx="15" cy="2" r="6"/><circle cx="34" cy="3" r="3"/><circle cx="64" cy="-8" r="3.5"/><circle cx="225" cy="175" r="4"/><circle cx="647" cy="130" r="6"/><circle cx="654" cy="113" r="3"/></g>
+</g></svg>

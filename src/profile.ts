@@ -1,0 +1,68 @@
+import type { Player, Role, Game } from './model'
+import { cleanName } from './protocol'
+
+export const roles: Role[] = ['mage', 'ranger', 'warrior']
+export const abilities = {
+  mage: ['Ink orb', 'Mortar', 'Lob a charged splash over cover.'],
+  ranger: ['Piercing dart', 'Fan shot', 'Charge the spread for five darts.'],
+  warrior: ['Slash', 'Spin', 'Sweep close foes and deflect shots.'],
+}
+export const faceCosts = [0, 0, 50, 375]
+export const costs = [0, 0, 100, 275, 550, 1000]
+export type Profile = Omit<Player, 'id' | 'bot'> & {
+  face: number
+  xp: number
+  best: number
+  sound: boolean
+  music: boolean
+  shake: boolean
+  quality: boolean
+}
+export const data: Profile = {
+  name: 'Rookie',
+  role: 'mage',
+  skin: 0,
+  face: 0,
+  xp: 0,
+  best: 0,
+  sound: true,
+  music: true,
+  shake: true,
+  quality: true,
+}
+try {
+  const saved = JSON.parse(localStorage.getItem('splotch.v1') ?? 'null')
+  if (saved) {
+    data.name = cleanName(String(saved.name))
+    if (roles.includes(saved.role)) data.role = saved.role
+    data.xp = Math.max(0, Number(saved.xp) || 0)
+    data.best = Math.max(0, Number(saved.best) || 0)
+    if (faceCosts[saved.face] <= data.xp && Number.isInteger(saved.face)) data.face = saved.face
+    if (costs[saved.skin] <= data.xp && Number.isInteger(saved.skin)) data.skin = saved.skin
+    for (const k of ['sound', 'music', 'shake', 'quality'] as const) data[k] = saved[k] !== false
+  }
+} catch {}
+export function save() {
+  try {
+    localStorage.setItem('splotch.v1', JSON.stringify(data))
+  } catch {}
+}
+export function player(): Player {
+  return { id: 'p1', name: data.name, role: data.role, skin: data.skin, face: data.face }
+}
+export function reward(g: Game, id: string) {
+  const me = g.actors.find((a) => a.id === id)
+  if (!me || g.mode === 'training') return { xp: 0, unlocks: [], faces: [] }
+  const before = data.xp
+  const waves = g.mode === 'horde' ? Math.max(0, g.wave - 1) : 0
+  const xp =
+    me.kills * 9 + Math.floor(me.damage / 25) + waves * 12 + (g.winner === id && me.damage > 0 ? 45 : 0)
+  data.xp += xp
+  data.best = Math.max(g.wave, data.best)
+  save()
+  return {
+    xp,
+    faces: faceCosts.flatMap((n, i) => (n > before && n <= data.xp ? [i] : [])),
+    unlocks: costs.flatMap((n, i) => (n > before && n <= data.xp ? [i] : [])),
+  }
+}

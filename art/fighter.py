@@ -282,3 +282,34 @@ for joint,rows in parts.items():
     obj=bpy.data.objects.new(joint,mesh)
     bpy.context.collection.objects.link(obj)
 bpy.ops.export_scene.gltf(filepath=str(root/'public'/'fighter.glb'),export_format='GLB',export_animations=False)
+
+# Present the editable source as a clean default outfit. Swap collections in
+# the Outliner. The browser loads all options from the export above.
+scene = bpy.context.scene
+variants = {}
+for obj in list(scene.objects):
+    part = obj.name.partition('__')[2]
+    name = part or 'Body'
+    if name not in variants:
+        collection = bpy.data.collections.new(name)
+        scene.collection.children.link(collection)
+        collection.hide_viewport = collection.hide_render = name not in ('Body', 'Grin')
+        variants[name] = collection
+    variants[name].objects.link(obj)
+    scene.collection.objects.unlink(obj)
+for screen in bpy.data.screens:
+    for area in screen.areas:
+        if area.type != 'VIEW_3D':
+            continue
+        space = area.spaces.active
+        space.shading.type = 'SOLID'
+        space.shading.color_type = 'MATERIAL'
+        space.shading.show_backface_culling = True
+        space.shading.show_cavity = True
+        space.overlay.show_overlays = False
+        view = space.region_3d
+        view.view_perspective = 'ORTHO'
+        view.view_location = (0, 0, 1.14)
+        view.view_rotation = V((.17, -1., .09)).to_track_quat('Z', 'Y')
+        view.view_distance = 3.95
+bpy.ops.wm.save_as_mainfile(filepath=str(root/'art'/'Splotch.blend'), compress=True)
