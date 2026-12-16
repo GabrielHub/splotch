@@ -1,0 +1,65 @@
+import assert from 'node:assert/strict'
+
+// Exercise the real input reader and in-game menus with an embedded webview
+// that denies the standard Gamepad API. Only the Windows endpoint is mocked.
+export async function controller(p, url, choose, snap) {
+  await p.addInitScript(() => {
+    Object.defineProperty(navigator, 'getGamepads', {
+      value: () => {
+        throw new DOMException('blocked', 'SecurityError')
+      },
+    })
+    Object.defineProperty(navigator, 'userAgent', { value: 'Mozilla/5.0 (Windows NT 10.0; Win64; x64)' })
+  })
+  let port
+  await p.routeWebSocket('**/local-xinput', (socket) => {
+    port = socket
+    socket.send('[]')
+  })
+  await p.goto(url)
+  await choose(p, 'pads')
+  await p.locator('#padHint').filter({ hasText: 'blocked' }).waitFor()
+  await choose(p, 'native')
+  await p.locator('#padStatus').filter({ hasText: 'No pad' }).waitFor()
+  const send = (buttons = 0, lt = 0, rt = 0, x = 0, y = 0, rx = 0, ry = 0) =>
+    port.send(JSON.stringify([[2, buttons, lt, rt, x, y, rx, ry]]))
+  send(4096 | 8192 | 16384 | 32768, 128, 255, -32768, 0, 0, 32767)
+  await p.locator('#padHint').filter({ hasText: 'Pad 3' }).waitFor()
+  assert.deepEqual(await p.locator('.pushed').allTextContents(), ['A', 'B', 'X', 'Y', 'LT', 'RT'])
+  const sticks = await p.locator('.test-stick i').evaluateAll((nodes) => nodes.map((n) => n.style.transform))
+  assert.deepEqual(sticks, ['translate(-132%, 0%)', 'translate(0%, -132%)'])
+  await snap(p, 'controller')
+  port.send('[]')
+  await p.locator('#padStatus').filter({ hasText: 'No pad' }).waitFor()
+  send()
+  await p.locator('#padStatus').filter({ hasText: '1 pad connected' }).waitFor()
+  await choose(p, 'back')
+  await choose(p, 'play')
+  await choose(p, 'training')
+  await p.locator('#hp').waitFor()
+  send(16384)
+  send()
+  send(8192)
+  send()
+  await p.locator('#mix').filter({ hasText: 'Steam' }).waitFor()
+  send(0, 185)
+  await p
+    .locator('#delivery')
+    .filter({ hasText: /^projectile$/i })
+    .waitFor()
+  send()
+  await p.locator('#mix').filter({ hasText: 'Pulse' }).waitFor()
+  send(4096)
+  send()
+  send(16384)
+  send(0, 0, 255)
+  await p.locator('#mix').filter({ hasText: 'Bloom' }).waitFor()
+  await p
+    .locator('#delivery')
+    .filter({ hasText: /^mortar$/i })
+    .waitFor()
+  send()
+  await p.locator('#mix').filter({ hasText: 'Pulse' }).waitFor()
+  port.send('[]')
+  await p.locator('.pause nav').waitFor()
+}

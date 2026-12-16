@@ -1,5 +1,7 @@
 import * as T from 'three'
 import { ground } from './collision'
+import { Impacts } from './impacts'
+import { Atmosphere } from './atmosphere'
 import { Hero } from './hero'
 import { Arena } from './arena'
 import { recipe, RECIPES, type Actor, type Game, type GameEvent, type Player } from './model'
@@ -41,6 +43,9 @@ export class World {
   private scene = new T.Scene()
   private effects = new Effects()
   private arena?: Arena
+  private air?: Atmosphere
+  private damage = new Impacts()
+  numbers = true
   private sun = new T.DirectionalLight(0xfff7ef, 2.1)
   private cast = new Map<string, Puppet>()
   private portrait?: Hero
@@ -74,7 +79,16 @@ export class World {
     this.plane.rotation.x = -Math.PI / 2
     this.blob.position.y = 0.013
     this.blob.scale.set(2.8, 1, 1.42)
-    this.scene.add(this.plane, this.blob, this.sun, this.sun.target, rim, this.sky, this.effects.root)
+    this.scene.add(
+      this.plane,
+      this.blob,
+      this.sun,
+      this.sun.target,
+      rim,
+      this.sky,
+      this.effects.root,
+      this.damage.root,
+    )
     window.addEventListener('resize', () => this.resize())
     this.resize()
   }
@@ -133,6 +147,7 @@ export class World {
       for (const pair of this.cast.values()) this.remove(pair)
       this.cast.clear()
       this.effects.reset()
+      this.damage.clear()
     }
     const key = [player.role, player.skin, player.face, player.avatar, player.gear, player.accessory].join(
       '-',
@@ -159,8 +174,11 @@ export class World {
     this.portrait!.root.visible = false
     if (!this.arena) {
       this.arena = new Arena()
+      this.air = new Atmosphere()
+      this.arena.root.add(this.air.root)
       this.scene.add(this.arena.root)
     } else this.arena.reset()
+    this.damage.clear()
     this.arena.root.visible = true
     this.lighting(true)
     this.scene.background = new T.Color(0x393842)
@@ -192,6 +210,7 @@ export class World {
   events(events: GameEvent[], game: Game, self: string) {
     for (const e of events) {
       this.effects.event(e, game.actors, self)
+      if (this.numbers) this.damage.event(e, self)
       const puppet = this.cast.get(e.target ?? e.owner)
       if (!puppet) continue
       if (e.kind === 'cast') puppet.hero.attack(!!e.heavy)
@@ -294,7 +313,7 @@ export class World {
     this.sky.intensity = this.intensity * 1.4
     for (const p of game.paint) {
       if (p.id <= this.inkId) continue
-      this.arena!.paint(p.x, p.z, p.r, p.color)
+      this.arena!.paint(p.x, p.z, p.r, p.color, p.death)
       this.inkId = p.id
     }
     this.arena!.update(dt, game, camera)
@@ -369,7 +388,10 @@ export class World {
           : {},
       )
     }
-    this.effects.update(dt, game, camera, self, online, couch, this.arena!.elevation)
+    this.effects.update(dt, game, camera, self, online, couch, this.arena!.elevation, this.quality)
+    this.air!.update(dt, game, this.effects.emitters, this.arena!.contactMap, this.quality)
+    if (this.numbers) this.damage.update(dt, camera, dist)
+    else this.damage.clear()
     this.renderer.render(this.scene, camera)
   }
 }

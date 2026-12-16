@@ -447,6 +447,115 @@ shaft('head__gunner',(149,808,-94),(151,821,-95),19,19,'Neon')
 block('head__boss',[(0,664,0,144,124),(0,691,0,151,130),(0,726,0,169,144)],'Core',cap='Rubber')
 fin('head__boss',[0,695,115,65,35,0],[0,744,117,44,34,0],[0,858,120,1,1,0])
 
+# The three wild challengers have their own proportions and pivot maps.
+# Pouncer. Saw fins and a rudder on a low, running four-legged silhouette.
+j='chest__pouncer'
+block(j,[(0,124,-38,78,182),(0,204,-32,113,221),(0,289,-15,92,191),(0,342,20,54,142)],
+    lambda r,i: 'Sole' if r==0 else ('Core',1,.8 if i in (2,6) else 0))
+for y,z in [(316,51),(300,-39),(281,-124)]:
+    fin(j,[0,y,z,34,47,0],[0,y+64,z-28,23,35,0],[0,y+132,z-95,2,3,0],'Cloth')
+shaft('tail__pouncer',(0,237,-193),(0,303,-324),37,26,'Rubber')
+fin('tail__pouncer',[0,258,-299,21,24,0],[0,338,-352,38,79,0],[0,441,-441,2,3,0],'Cloth')
+j='head__pouncer'
+block(j,[(0,168,225,77,62),(0,224,208,131,106),(0,324,200,146,128),(0,374,180,118,105),(0,404,136,54,62)],
+    lambda r,i: ('Sole',.92,.25) if r==0 else ('Core',.88+r*.1,lambda v:.7-(v.y-241)/80),line=4)
+def snout(x,y):
+    return 317+.14*(y-224)
+plaque(j,[(-110,338),(0,315),(110,338),(95,248),(0,224),(-95,248)],snout,'Visor',6,3)
+for s,side in [(-1,'R'),(1,'L')]:
+    plaque(j,mirror([(15,275),(98,316),(81,262),(46,250)],s),lambda x,y:snout(x,y)+9,'Neon',5)
+    plaque(j,mirror([(59,255),(70,263),(64,293)],s),lambda x,y:snout(x,y)+15,'Ink',2)
+    fin(j,[116*s,299,202,48,68,-10*s],[166*s,371,143,34,44,-10*s],[235*s,458,49,1,1,0],'Cloth')
+    fin(j,[118*s,268,171,44,74,0],[157*s,289,120,46,53,0],[222*s,319,36,2,3,0],'Core')
+    shaft(j,(68*s,227,310),(60*s,146,343),21,2,'Sole',5)
+    shaft(j,(33*s,209,307),(30*s,178,332),13,2,'Sole',5,line=1.6)
+    # Hip, hock and ankle fold independently from the big overhanging paws.
+    shaft('thigh'+side+'__pouncer',(s*88,231,-154),(s*118,136,-204),70,41,'Cloth')
+    shaft('shin'+side+'__pouncer',(s*118,150,-204),(s*126,60,-154),33,27,'Rubber')
+    shaft('arm'+side+'__pouncer',(s*95,219,96),(s*149,95,106),55,29,'Rubber')
+    for joint,x,z in [('hand',157,137),('foot',126,-153)]:
+        leg=joint+side+'__pouncer'
+        block(leg,[(s*x,9,z+20,57,74),(s*x,48,z+28,66,76),(s*x,127,z-19,51,51)],
+            lambda r,i:'Rubber' if r==0 else ('Core',1.1,lambda v:1-(v.y-40)/61))
+        for i in (-1,0,1):
+            shaft(leg,(s*x+32*i,39,z+76),(s*x+34*i,12,z+125-9*abs(i)),18,3,'Sole',5,line=1.6)
+block(j,[(0,196,305,46,35),(0,244,315,54,41),(0,264,303,31,31)],'Sole')
+block(j,[(0,223,350,14,14),(0,254,348,33,20)],'Rubber',line=1.8)
+fin(j,[0,343,239,47,61,0],[0,405,157,38,68,0],[0,486,43,2,3,0],'Cloth')
+
+# Arcwing. A pair of veined, folding forewings and swept swallowtails.
+j='chest__arcwing'
+block(j,[(0,255,-99,29,41),(0,326,-65,70,69),(0,444,8,83,80),(0,492,28,47,51)],
+    lambda r,i:'Cloth' if r==1 else 'Rubber')
+for y,z,r in [(313,-96,54),(367,-60,69),(399,-34,78)]:
+    shaft(j,(0,y,z),(0,y+21,z+13),r,r+3,'Core')
+shaft('tail__arcwing',(0,278,-101),(0,177,-210),36,1,'Neon',6)
+j='head__arcwing'
+block(j,[(0,377,89,36,62),(0,450,78,113,97),(0,531,64,107,87),(0,568,37,43,52)],'Rubber')
+fin(j,[0,451,161,24,22,0],[0,529,127,45,43,0],[0,613,15,4,7,0])
+for s,side in [(-1,'R'),(1,'L')]:
+    egg=mirror([(16,450),(53,515),(114,531),(117,452),(85,402),(40,413)],s)
+    plaque(j,egg,lambda x,y:165-.35*abs(x),'Neon',39,3)
+    plaque(j,mirror([(65,449),(88,499),(105,476),(85,445)],s),lambda x,y:208-.35*abs(x),'Flash')
+    shaft(j,(s*62,522,51),(s*115,621,59),13,9,'Ink',6)
+    shaft(j,(s*111,604,57),(s*141,654,57),23,4,'Core',6)
+    for x in (67,111):
+        shaft('chest__arcwing',(s*49,403,56),(s*x,314,x),21,7,'Rubber',6)
+    upper='arm'+side+'__arcwing'
+    lower='hand'+side+'__arcwing'
+    def plane(x,y): return -39-.31*(abs(x)-55)-.3*(y-406)
+    wing=mirror([(46,428),(183,584),(428,667),(344,474),(199,400),(65,385)],s)
+    plaque(upper,wing,plane,('Core',1.12,lambda v:.99-(v.y-392)/108),19,5)
+    # Angular veins trace a lightning bolt. Wrap them onto both faces.
+    marks=mirror([(75,418),(289,592),(245,507),(373,609),(305,500),(183,444),(208,488)],s)
+    for depth in [-4,20]:
+        plaque(upper,marks,lambda x,y:plane(x,y)+depth,'Ink',3)
+        plaque(upper,mirror([(187,567),(388,640),(260,580)],s),lambda x,y:plane(x,y)+depth,'Flash',3)
+    wing=mirror([(59,411),(237,449),(340,318),(210,331),(179,195),(112,251)],s)
+    def rear(x,y): return -56-.31*(abs(x)-55)+.78*(y-406)
+    plaque(lower,wing,rear,'Cloth',12,4)
+    for r,paint,dh in [(65,'Ink',14),(49,'Neon',18),(26,'Visor',22)]:
+        spots=[(s*(184+r*cos(i*pi/4)),362+r*sin(i*pi/4)) for i in range(8)]
+        plaque(lower,spots,lambda x,y:rear(x,y)+dh,paint,3)
+        plaque(lower,spots,lambda x,y:rear(x,y)+9-dh,paint,3)
+
+# Sower. A broad, scalloped fungus with hanging gills and seed-pod fists.
+j='chest__sower'
+loft(j,[ring((0,y,z),r,10) for y,r,z in [(121,81,0),(192,144,0),(249,141,0),(326,89,17),(392,97,32)]],
+     lambda r,i:('Cloth',.75+r*.16,lambda v:.95-(v.y-144)/66),line=4)
+shaft(j,(0,284,23),(0,320,21),104,101,'Sole',10)
+j='head__sower'
+block(j,[(0,292,33,81,88),(0,401,32,120,110),(0,477,21,106,121)],'Visor')
+for s,side in [(-1,'R'),(1,'L')]:
+    plaque(j,mirror([(23,370),(37,397),(73,391),(67,343),(49,335),(29,346)],s),127,'Neon',20,2)
+    shaft('thigh'+side+'__sower',(s*68,184,0),(s*92,113,12),53,35,'Rubber')
+    shaft('shin'+side+'__sower',(s*92,129,13),(s*96,57,0),31,34,'Cloth')
+    leg='foot'+side+'__sower'
+    block(leg,[(s*96,9,17,63,86),(s*96,53,18,66,88),(s*96,95,-11,37,58)],'Rubber')
+    for i in (-1,0,1):
+        shaft(leg,(s*96+31*i,47,55),(s*96+50*i,14,113-abs(i)*13),23,12,'Cloth',6,line=1.8)
+    shaft('arm'+side+'__sower',(s*94,290,1),(s*186,248,38),29,38,'Rubber')
+    hand='hand'+side+'__sower'
+    loft(hand,[ring((s*x,y,z),r) for x,y,z,r in [(211,122,86,38),(224,173,96,68),(212,245,72,55),(180,270,43,33)]],
+        lambda r,i:'Neon' if r!=2 else 'Cloth')
+    for k in (-1,0,1):
+        fin(hand,[213*s+33*k,125,111,24,24,0],[219*s+55*k,171,138,25,28,0],
+            [216*s+67*k,236-14*abs(k),165,2,3,0],'Core')
+    fin('chest__sower',[s*86,234,-89,43,34,0],[s*149,297,-137,39,29,0],[s*187,356,-192,3,5,0])
+def canopy(y,r):
+    return [(x,y+.12*z+8*(i%2),z) for i,(x,_,z) in enumerate(ring((0,0,0),r,14))]
+loft(j,[canopy(y,r) for y,r in [(411,104),(422,200),(445,242),(478,247),(591,166),(638,76)]],
+     lambda r,i: ('Sole',.75+.19*(i%2),.15) if r<2 else 'Ink' if r==2 else
+        ('Core',.82+.16*(i%2)+.2*(r-3),lambda v:.86-(v.y-.12*v.z-478)/99),cap='Core',line=5)
+for k in range(7):
+    theta=(k+.25)*pi*2/7
+    r=198
+    x,z=r*cos(theta),r*sin(theta)
+    a=V((x,542+.12*z,z))
+    normal=V((x,144,z))
+    shaft(j,a-normal*.088,a+normal*.045,39 if k%2 else 48,26 if k%2 else 35,'Sole',7,line=1.9)
+shaft(j,(0,621,0),(0,662,0),68,44,'Neon')
+
 for joint,rows in parts.items():
     mesh=bpy.data.meshes.new(joint)
     coords,polys=[],[]

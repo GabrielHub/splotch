@@ -1,6 +1,7 @@
 import { tags, type Couch } from './couch'
 import {
   MAX_MIX,
+  form,
   type Element as Hue,
   RECIPES,
   ELEMENTS,
@@ -61,13 +62,21 @@ export class Hud {
     <div id="status"><div id="phase"></div><div id="count"></div></div><div id="boss" hidden><b id="bossName"></b><i id="bossHp"></i></div>
     <div id="vitals"><strong id="hp"></strong><div class="life"><i id="hpbar"></i></div><div class="dash"><i id="dashbar"></i></div></div>
     <div id="party"></div>
-    <div id="load"><div id="palette"></div><div id="formula"><div class="slots" id="slots"></div><div id="mix"></div></div><div id="charge"><i id="power"></i></div></div>
+    <div id="load"><div id="palette"></div><div id="formula"><div class="slots" id="slots"></div><div class="delivery"><div id="mix"></div><small id="delivery"></small></div></div><div id="charge"><i id="power"></i></div></div>
     <div id="help"></div><div id="training"></div>
     <button id="stop" aria-label="Pause">${icon('pause')}</button>${touchMarkup}`
   }
   events(events: GameEvent[], self: string) {
     for (const e of events) {
-      if (e.target === self && e.kind === 'hit') this.hit = 0.47
+      if (e.kind === 'hit') {
+        if (e.target === self) this.hit = 0.47
+        if (view.classList.contains('shared') && e.target?.startsWith('p')) {
+          const seat = get('hp' + (Number(e.target.slice(1)) - 1))?.closest('.seat')
+          seat?.animate([{ background: e.friendly ? '#d5164f' : '#904248' }, { background: '#17141c' }], {
+            duration: 350,
+          })
+        }
+      }
       if (e.owner !== self) continue
       if (e.kind === 'cast') {
         if (e.spell === 'bby') this.actions.add('meteor')
@@ -84,7 +93,7 @@ export class Hud {
       el.innerHTML = couch.seats
         .map(
           (_, i) =>
-            `<div style="--tag:${tags[i]}" class="seat"><header><b>P${i + 1}</b><span id="hp${i}"></span><em id="spell${i}"></em></header><div class="stamina"><i id="life${i}"></i></div><div class="reload"><i id="dash${i}"></i></div><div class="slots" id="queue${i}"></div><div class="force"><i id="force${i}"></i></div></div>`,
+            `<div style="--tag:${tags[i]}" class="seat"><header><b>P${i + 1}</b><span id="hp${i}"></span><em id="spell${i}"></em></header><div class="stamina"><i id="life${i}"></i></div><div class="reload"><i id="dash${i}"></i></div><div class="hand"><div class="slots" id="queue${i}"></div><small id="method${i}"></small></div><div class="force"><i id="force${i}"></i></div></div>`,
         )
         .join('')
     }
@@ -95,7 +104,10 @@ export class Hud {
         'hp' + i,
         a.hp <= 0 ? (g.mode === 'pvp' ? Math.ceil(a.respawn) + 's' : 'Down') : Math.ceil(a.hp) + ' HP',
       )
-      write('spell' + i, mix.name)
+      const method = form(recipe(a.queue), a.role, a.attack)
+      write('spell' + i, mix.dud ? 'Backfire · clear' : mix.name)
+      write('method' + i, a.attack && !mix.dud ? method : '')
+      el.children[i].classList.toggle('miscast', !!mix.dud)
       bar('life' + i, Math.max(0, a.hp / a.maxHp))
       bar('dash' + i, 1 - a.dashCd / 1.4)
       bar('force' + i, a.charge)
@@ -159,7 +171,7 @@ export class Hud {
     const me = g.actors.find((a) => a.id === id)
     if (!me) return
     this.hit = Math.max(0, this.hit - dt)
-    view.style.setProperty('--hurt', String(this.hit))
+    view.style.setProperty('--hurt', String(couch ? 0 : this.hit))
     const touch = !couch && !pad && touchActive()
     if (couch) this.party(couch, g)
     view.classList.toggle('shared', !!couch)
@@ -220,9 +232,23 @@ export class Hud {
         btn.classList.toggle('double', key === k + k)
       }
       write('mix', spell.name)
+      get('formula').classList.toggle('miscast', !!spell.dud)
       slots('slots', me.queue, pad)
       get('load').style.setProperty('--pigment', spell.color)
     }
+    const selected = recipe(me.queue)
+    const light = form(selected, me.role, 'light')
+    const heavy = form(selected, me.role, 'heavy')
+    write(
+      'delivery',
+      spell.dud
+        ? (pad ? 'LB' : touch ? 'Tap' : 'Shift') + ' · Clear'
+        : me.attack
+          ? form(selected, me.role, me.attack)
+          : light === heavy
+            ? light
+            : light + ' / ' + heavy,
+    )
     get('charge').style.opacity = me.attack ? '1' : '0'
     bar('power', me.charge)
     for (const node of this.marks.values()) node.hidden = true

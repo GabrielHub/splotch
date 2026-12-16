@@ -74,6 +74,9 @@ function batch(geo: BufferGeometry, kind: number, limit: number, material: Retur
 export class Arena {
   readonly root = new Group()
   private readonly pigment = new Pigment()
+  get contactMap() {
+    return this.pigment.occlusion.map
+  }
   get elevation() {
     return this.pigment.depth
   }
@@ -157,10 +160,10 @@ export class Arena {
     for (const batch of this.batches) batch.mesh.count = 0
   }
 
-  paint(x: number, z: number, r: number, color: string | number) {
+  paint(x: number, z: number, r: number, color: string | number, death = false) {
     const dye = new Color(color)
-    this.pigment.stamp(x, z, r, '#' + dye.getHexString())
-    this.splashes.push({ x, z, r, dye })
+    this.pigment.stamp(x, z, r, '#' + dye.getHexString(), death)
+    this.splashes.push({ x, z, r: death ? r * 1.25 : r, dye })
   }
 
   update(dt: number, game: Game, camera: Camera) {

@@ -21,6 +21,7 @@ export class Tumble {
   private floor: number[] = []
   private radii: number[] = []
   private transform: Matrix4
+  private chestAlignment = new Quaternion()
   private scale: number
   private ground?: (x: number, z: number) => number
   private links: [number, number, number, number][] = []
@@ -40,8 +41,15 @@ export class Tumble {
     role: string,
     ground?: (x: number, z: number) => number,
     scarf = false,
+    kind = 'player',
   ) {
     this.rig = rig
+    // The spine of a running beast tilts toward the snout. Cancel its
+    // bind-space pitch so a KO starts in the exact animated orientation.
+    this.chestAlignment.setFromAxisAngle(
+      axisX.set(1, 0, 0),
+      -Math.atan2(rig.head.position.z, rig.head.position.y),
+    )
     root.updateWorldMatrix(true, true)
     const scale = (this.scale = root.getWorldScale(delta).x)
     this.ground = ground
@@ -69,13 +77,21 @@ export class Tumble {
     anchor('armR', 0.12)
     anchor('thighL', 0.14)
     anchor('thighR', 0.14)
-    anchor('head', 0.34, 0, 113)
+    if (kind === 'pouncer') anchor('head', 0.37, 0, 41, 99)
+    else if (kind === 'sower') anchor('head', 0.47, 0, 153, -26)
+    else if (kind === 'arcwing') anchor('head', 0.26, 0, 50, 40)
+    else anchor('head', 0.34, 0, 113)
     anchor('handL', 0.093)
     anchor('handR', 0.093)
     anchor('shinL', 0.101)
     anchor('shinR', 0.101)
-    anchor('handL', 0.146, 45, -70, 11)
-    anchor('handR', 0.146, -45, -70, 11)
+    if (kind === 'arcwing') {
+      anchor('handL', 0.18, 68, -182, -172)
+      anchor('handR', 0.18, -68, -182, -172)
+    } else {
+      anchor('handL', 0.146, 45, -70, 11)
+      anchor('handR', 0.146, -45, -70, 11)
+    }
     anchor('footL', 0.15)
     anchor('footR', 0.15)
     anchor('footL', 0.14, 33, -75, 51)
@@ -207,7 +223,9 @@ export class Tumble {
     axisY.subVectors(p[1], p[0]).normalize()
     axisZ.crossVectors(axisX, axisY).normalize()
     axisX.crossVectors(axisY, axisZ)
-    rig.chest.quaternion.setFromRotationMatrix(basis.makeBasis(axisX, axisY, axisZ))
+    rig.chest.quaternion
+      .setFromRotationMatrix(basis.makeBasis(axisX, axisY, axisZ))
+      .multiply(this.chestAlignment)
     for (const [name, a, b, axis, rest, ancestor, loose] of this.limbs) {
       dir.subVectors(p[b], p[a]).normalize()
       const joint = rig[name]

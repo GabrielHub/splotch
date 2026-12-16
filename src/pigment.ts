@@ -224,7 +224,7 @@ export class Pigment {
     map.needsUpdate = true
   }
 
-  stamp(x: number, z: number, r: number, color: string) {
+  stamp(x: number, z: number, r: number, color: string, death = false) {
     if (r <= 0) return
     const ctx = this.field.ctx
     const random = noise(x * 0.91241 + z * 0.67831 + r)
@@ -248,6 +248,37 @@ export class Pigment {
       const length = 0.71 + random() ** 2 * 0.77
       const w = 0.012 + random() ** 3 * 0.08
       poly(ctx, [0.3, -w, 0.7, 0.04, length, 0, 0.62, w + 0.047], color + (i % 3 ? '75' : 'af'))
+    }
+    if (death) {
+      // A KO leaves a scalloped pool with spatters and long, tapering fingers.
+      ctx.fillStyle = color + 'f8'
+      disc(ctx, 0, 0, 0.55)
+      for (let i = 0; i < 24; i++) {
+        ctx.rotate(TAU / 24 + random() * 0.087)
+        const l = 0.6 + 0.8 * random() ** 2,
+          w = 0.05 + 0.145 * random()
+        ctx.beginPath()
+        ctx.moveTo(0.22, -w * 1.55)
+        ctx.bezierCurveTo(0.74, -w, l - 0.13, -w * 0.06, l, 0.02)
+        ctx.bezierCurveTo(l + 0.067, w * 0.7, l - 0.07, w * 0.83, l - 0.125, w * 0.45)
+        ctx.quadraticCurveTo(0.65, w * 0.5, 0.3, w * 1.72)
+        ctx.fill()
+        disc(ctx, 0.48, 0.08, 0.12 + random() * 0.24)
+        for (let j = 0; j < 4; j++) {
+          const s = 0.013 + 0.07 * random() ** 3
+          ctx.beginPath()
+          ctx.ellipse(
+            l + 0.1 + random() * 0.55,
+            random() * 0.28 - 0.14,
+            s * (1 + random()),
+            s,
+            random() * 0.4 - 0.2,
+            0,
+            TAU,
+          )
+          ctx.fill()
+        }
+      }
     }
     ctx.restore()
     this.dirty = true

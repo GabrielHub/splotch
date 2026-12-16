@@ -28,6 +28,13 @@ test('every sequence resolves to a reachable recipe and every summon lands on a 
     const mix = RECIPES[key]
     assert.ok(mix, queue.join(''))
     assert.equal(key, recipe(queue.toReversed()))
+    if (mix.dud) {
+      assert.equal(queue.length, 4)
+      assert.equal(new Set(queue).size, 2)
+      assert.equal(queue.filter((button) => button === queue[0]).length, 2)
+      seen.add(key)
+      return
+    }
     if (queue.length >= 3 && !seen.has(key)) {
       assert.ok(mix.summon)
       const g = createGame('training', [player()])
@@ -99,8 +106,9 @@ test('successive single pigments react on a wet foe, while Storm chains to nearb
   act(g, 0.1, { light: true, press: ['b'], az: -1 })
   act(g, 0.4, { az: -1 })
   assert.equal(target.slow, 0)
-  assert.ok(target.burn > 0)
-  assert.ok(g.events.some((e) => e.kind === 'impact' && e.spell === 'xb'))
+  assert.equal(target.burn, 0)
+  assert.ok(g.events.some((e) => e.kind === 'reaction' && e.spell === 'xb'))
+  assert.ok(g.fields.some((f) => f.kind === 'steam'))
   act(g, 0.12, { light: true, press: ['x', 'y'] })
   act(g, 0.41)
   const chains = g.events.filter((e) => e.kind === 'chain')
@@ -201,14 +209,16 @@ test('movement faces travel until a cast, stays locked as rivals cross and keeps
   assert.ok(me.x > 3 && me.dashCd === 0)
 })
 
-test('Ranger pierces aligned targets and changes to a fan on charged heavy', () => {
+test('Ranger stops at the first aligned target and changes to a fan on charged heavy', () => {
   const g = createGame('training', [player('ranger')])
   const [me, front, back] = g.actors
   back.x = 0
   back.z = -6
   act(g, 0.75, { light: true, press: ['a'], az: -1 })
   act(g, 0.42, { az: -1 })
-  assert.ok(front.hp < front.maxHp && back.hp < back.maxHp)
+  assert.ok(front.hp < front.maxHp)
+  assert.equal(back.hp, back.maxHp)
+  assert.equal(g.projectiles.length, 0)
   assert.equal(me.kills, 0)
   act(g, 1.2, { heavy: true, press: ['b', 'y'] })
   act(g, 0.02)
@@ -285,7 +295,8 @@ test('a seeded PvP match resolves to a winner and paints identically at two inpu
   }
   assert.equal(a.phase, 'over')
   assert.equal(a.winner, b.winner)
-  assert.equal(a.actors.find((p) => p.id === a.winner)?.kills, PVP_KILLS)
+  // A single final blast can simultaneously score more than one knockout.
+  assert.ok(a.actors.find((p) => p.id === a.winner)!.kills >= PVP_KILLS)
   assert.deepEqual(a.actors, b.actors)
   assert.deepEqual(a.paint, b.paint)
   assert.deepEqual(a.damage, b.damage)

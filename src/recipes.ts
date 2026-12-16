@@ -13,7 +13,12 @@ type Recipe = {
   effect: string
   school: School
   field?: Field
+  dud?: boolean
   summon?: { kind: HazardKind; pattern: Pattern }
+}
+
+function backfire(): Recipe {
+  return { name: 'Backfire', color: '#FF6D96', effect: 'Two pairs clash. Clear!', school: 'force', dud: true }
 }
 
 function mix(name: string, color: string, effect: string, school: School, field?: Field): Recipe {
@@ -33,9 +38,9 @@ function summon(
 
 export const RECIPES = {
   ink: mix('Pulse', '#978AC6', 'Quick strike', 'force'),
-  x: mix('Water', '#00C9FF', 'Push and slow', 'tide'),
-  b: mix('Fire', '#FF2368', 'Burn over time', 'flame'),
-  y: mix('Spark', '#FFDA00', 'Chain to a nearby foe', 'bolt'),
+  x: mix('Water', '#00C9FF', 'Soak and slow', 'tide'),
+  b: mix('Fire', '#FF2368', 'Burn or boil water', 'flame'),
+  y: mix('Spark', '#FFDA00', 'Electrify water', 'bolt'),
   a: mix('Growth', '#69E52C', 'Drain health', 'vine'),
 
   xx: mix('Tidal wave', '#009DFF', 'Launch foes into walls', 'tide'),
@@ -44,7 +49,7 @@ export const RECIPES = {
   aa: mix('Bramble', '#26D662', 'Root foes and drain health', 'vine'),
   xb: mix('Steam', '#C08AFF', 'Blast a wide area', 'force'),
   xy: mix('Storm', '#60F4ED', 'Chain and stun', 'bolt'),
-  xa: mix('Bloom', '#00E9AA', 'Grow a healing pool', 'vine', 'heal'),
+  xa: mix('Bloom', '#00E9AA', 'Heal on hit and over time', 'vine', 'heal'),
   by: mix('Flare', '#FF8122', 'Explode and burn', 'flame'),
   ba: mix('Wildfire', '#FF487D', 'Root and burn', 'flame'),
   ya: mix('Magnet', '#CEFF35', 'Pull foes together', 'vortex'),
@@ -74,12 +79,12 @@ export const RECIPES = {
   xxxb: summon('Maelstrom', '#7559FF', 'Spiral of steam wells', 'vortex', 'spiral'),
   xxxy: summon('Blizzard', '#62CFFF', 'Track foes with ice blasts', 'frost', 'hunt'),
   xxxa: summon('Permafrost', '#44FFFF', 'Pulses of healing ice', 'frost', 'echo', 'heal'),
-  xxbb: summon('Caldera', '#FF4B62', 'Burning steam shockwaves', 'quake', 'ring', 'burn'),
+  xxbb: backfire(),
   xxby: summon('Hailstorm', '#9CC4FF', 'Rain of frozen comets', 'frost', 'rain'),
   xxba: summon('Twin springs', '#38E9C3', 'Healing gravity wells', 'vortex', 'fan', 'heal'),
-  xxyy: summon('Thunderfront', '#29EFFF', 'Chain along a storm front', 'bolt', 'fan'),
+  xxyy: backfire(),
   xxya: summon('Polar star', '#80FFD9', 'Healing cross of ice', 'frost', 'cross', 'heal'),
-  xxaa: summon('Rainforest', '#04EFB6', 'Healing ring of roots', 'bloom', 'ring', 'heal'),
+  xxaa: backfire(),
   xbbb: summon('Magma', '#FF462B', 'Trail of molten boulders', 'meteor', 'line', 'burn'),
   xbby: summon('Cataclysm', '#FFA05D', 'Cross of explosive rocks', 'meteor', 'cross', 'burn'),
   xbba: summon('Fertile ash', '#FF8D90', 'Healing spiral of thorns', 'bloom', 'spiral', 'heal'),
@@ -93,16 +98,16 @@ export const RECIPES = {
   bbbb: summon('Eruption', '#FF2812', 'Volcanic meteor ring', 'meteor', 'ring', 'burn'),
   bbby: summon('Meteor shower', '#FF8735', 'Rain of blazing meteors', 'meteor', 'rain', 'burn'),
   bbba: summon('Dragonfire', '#FF6B38', 'Burning meteor fan', 'meteor', 'fan', 'burn'),
-  bbyy: summon('Starfall', '#FFA626', 'Drop meteors on foes', 'meteor', 'hunt', 'burn'),
+  bbyy: backfire(),
   bbya: summon('Solar flare', '#FFBB41', 'Burning stellar ring', 'nova', 'ring', 'burn'),
-  bbaa: summon('Hellbriar', '#FF3F61', 'Rain of burning roots', 'bloom', 'rain', 'burn'),
+  bbaa: backfire(),
   byyy: summon('Sunburst', '#FFCE28', 'Cross of searing bolts', 'bolt', 'cross'),
   byya: summon('Fire whirl', '#FF9551', 'Pull foes into flame', 'vortex', 'hunt'),
   byaa: summon('Firebreak', '#FF765A', 'Burning fault cross', 'quake', 'cross'),
   baaa: summon('Ashwood', '#FF527F', 'Repeated burning snares', 'bloom', 'echo'),
   yyyy: summon('Thunderclap', '#FFFF46', 'Massive chain lightning', 'bolt', 'burst'),
   yyya: summon('Gravity storm', '#B188FF', 'Ring of crushing wells', 'vortex', 'ring'),
-  yyaa: summon('Lodestone', '#E2FF53', 'Magnetic cross', 'vortex', 'cross'),
+  yyaa: backfire(),
   yaaa: summon('Verdant arc', '#97F42E', 'Fork of electric roots', 'bloom', 'fan'),
   aaaa: summon('World tree', '#4DFF27', 'Mass root and drain', 'bloom', 'burst'),
 }

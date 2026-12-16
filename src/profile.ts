@@ -1,10 +1,10 @@
-import type { Player, Role, Game } from './model'
+import type { Player, Role, Game, Difficulty } from './model'
 import { cleanName } from './protocol'
 
 export const roles: Role[] = ['mage', 'ranger', 'warrior']
 export const abilities = {
   mage: ['Arc bolt', 'Mortar', 'Arc a charged blast over cover.'],
-  ranger: ['Piercing dart', 'Fan shot', 'Charge the spread for five darts.'],
+  ranger: ['Arc dart', 'Fan shot', 'Charge the spread for five darts.'],
   warrior: ['Slash', 'Spin', 'Sweep close foes and deflect shots.'],
 }
 export const faceCosts = [0, 0, 50, 375]
@@ -16,6 +16,8 @@ export type Profile = Omit<Player, 'id' | 'bot'> & {
   accessory: number
   xp: number
   best: number
+  numbers: boolean
+  difficulty: Difficulty
   sound: boolean
   music: boolean
   shake: boolean
@@ -31,6 +33,8 @@ export const data: Profile = {
   accessory: 0,
   xp: 0,
   best: 0,
+  numbers: true,
+  difficulty: 'easy',
   sound: true,
   music: true,
   shake: true,
@@ -49,7 +53,8 @@ try {
     data.best = Math.max(0, Number(saved.best) || 0)
     if (faceCosts[saved.face] <= data.xp && Number.isInteger(saved.face)) data.face = saved.face
     if (costs[saved.skin] <= data.xp && Number.isInteger(saved.skin)) data.skin = saved.skin
-    for (const k of ['sound', 'music', 'shake', 'quality'] as const) data[k] = saved[k] !== false
+    if (['easy', 'normal', 'hard'].includes(saved.difficulty)) data.difficulty = saved.difficulty
+    for (const k of ['numbers', 'sound', 'music', 'shake', 'quality'] as const) data[k] = saved[k] !== false
   }
 } catch {}
 export function save() {

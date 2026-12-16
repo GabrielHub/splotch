@@ -1,5 +1,6 @@
 import * as T from 'three'
 import { CRATER } from './collision'
+import { SpellSurfaces } from './spellSurfaces'
 import { FIELD } from './pigment'
 
 // Seamless turbulence in R, cell edges in G. The same coordinates advect
@@ -115,13 +116,18 @@ uniform sampler2D elevation;
 varying vec4 parameters;
 varying vec3 dye;
 varying vec2 st;
+varying float height;
 void main(){
   parameters=data;
   dye=sqrt(instanceColor);
   st=uv;
   vec4 p=instanceMatrix*vec4(position,1.);
-  if(data.x==2. || (data.x>=5. && data.x<=8.)){
+  height=1.;
+  if(data.x==2. || (data.x>=5. && data.x<=8.) || data.x>9.5){
     p.y=.105-texture2D(elevation,p.xz/float(${FIELD})+.5).r*float(${CRATER});
+  }else{
+    // Feather the intersection of a camera-facing plume with the ground.
+    height=p.y+texture2D(elevation,p.xz/float(${FIELD})+.5).r*float(${CRATER});
   }
   gl_Position=projectionMatrix*modelViewMatrix*p;
 }`
@@ -132,6 +138,7 @@ uniform float clock;
 varying vec4 parameters;
 varying vec3 dye;
 varying vec2 st;
+varying float height;
 void main(){
   vec2 p=st*2.-1.;
   float r=length(p);
@@ -145,20 +152,26 @@ void main(){
   if(mode<.5){
     // Light diffraction and a short white core.
     float f=exp(-5.*r*r);
-    light=f*.64+2.*exp(-22.*r*r);
+    light=f*.53+1.44*exp(-25.*r*r);
     c+=vec3(exp(-18.*r*r));
     alpha=f*.42;
   }else if(mode<1.5){
-    float f=exp(-p.x*p.x*4.-abs(p.y)*9.);
-    c+=vec3(f);
-    light=2.9*f;
-    alpha=.33*f;
+    vec2 axis=abs(p);
+    float f=exp(-p.x*p.x*3.5-axis.y*18.);
+    float spike=exp(-axis.x*135.-axis.y*4.);
+    c+=vec3(f+.4*spike);
+    light=(2.65*f+spike)*(1.-smoothstep(.78,1.,r));
+    alpha=.35*f;
   }else if(mode<2.5){
-    float lines=texture2D(seal,st).a;
+    float a=atan(p.y,p.x);
+    float rotation=clock*1.65;
+    mat2 t=mat2(cos(rotation),sin(rotation),-sin(rotation),cos(rotation));
+    float lines=texture2D(seal,mix(st,.5+t*p*.5,step(.74,r))).a;
     float rim=exp(-abs(r-.924)*22.);
-    c+=vec3(lines*.27);
-    alpha=lines+rim*.4;
-    light=lines*.66+rim*.48;
+    float pulse=.5+.5*sin(a*6.+clock*5.);
+    c+=vec3(lines*.28);
+    alpha=lines+rim*.33;
+    light=lines*(.32+.5*pulse)+rim*.42;
   }else{
     vec2 drift=vec2(seed,-time*.55);
     vec2 bend=vec2(texture2D(flow,p*.73+drift).r,texture2D(flow,p*.7-drift.yx).r)-.5;
@@ -202,6 +215,54 @@ void main(){
       c=mix(vec3(.095,.054,.085),dye*1.22,m);
       light=alpha*m*(1.1-age);
       alpha*=.5+.5*m;
+    }else if(mode>9.5){
+      // Transient fields remain legible above the pigment beneath them.
+      // The edge marks the gameplay radius, including over deformed tiles.
+      float ring=abs(r-.855);
+      float rim=exp(-ring*83.);
+      float theta=atan(p.y,p.x);
+      float inside=1.-smoothstep(.81,.865,r);
+      float veins=texture2D(flow,p*.44+bend*.24+time*.032).g;
+      float caustic=pow(veins,3.);
+      if(mode<10.5){
+        // Water and Storm share the same projected ripples.
+        float ripples=sin(r*43.+bend.x*4.-time*6.);
+        float current=pow(1.-abs(ripples),5.);
+        c=mix(dye*.43,vec3(.8,1.,1.),caustic+.24*current);
+        alpha=inside*(.19+.48*caustic+.14*current)+rim*.72;
+        light=alpha*(.15+.63*caustic);
+      }else if(mode<11.5){
+        float branches=pow(1.-abs(sin(theta*8.+bend.x*2.5+time)),5.);
+        float charge=pow(max(.0,sin(r*13.-clock*3.6+f*1.1)),4.);
+        c=mix(dye*.83,vec3(.80,1.,.85),rim*.85+branches*.65);
+        alpha=inside*(.14+.18*branches+.22*charge)+rim*.97;
+        light=alpha*(.23+.85*rim);
+      }else if(mode<12.5){
+        float fault=texture2D(flow,p*.51+bend*.043+seed*.124).g;
+        float line=pow(fault,4.);
+        c=mix(vec3(.18,.026,.014),vec3(1.,.36,.025),line);
+        alpha=inside*(.12+line*.54)+.64*rim;
+        light=.54*inside*line*(.34+.66*f);
+      }else if(mode<13.5){
+        // Directional teeth on danger telegraphs. The inner front sweeps
+        // toward their edge, reaching it precisely on detonation.
+        float tick=abs(fract(theta*3.8197186)-.5);
+        float teeth=(1.-smoothstep(.0,.04,tick*.23-(r-.755)))*smoothstep(.71,.84,r)*inside;
+        float sweep=exp(-abs(r-age*.845)*54.);
+        float dark=exp(-ring*25.);
+        c=mix(dye,vec3(1.),sweep*.65+rim*.3);
+        alpha=dark*.72+teeth*.55+inside*.046;
+        light=.64*rim+.5*teeth+.87*sweep;
+      }else{
+        // Conductive blast, fracturing outward along narrow radial seams.
+        float a=theta+(n-.5)*.42+(detail-.5)*.19;
+        float vein=abs(fract(a*2.864789+.5)-.5);
+        float k=exp(-vein*53.)+.42*exp(-vein*15.);
+        float shock=1.-smoothstep(.56,.99,r+(detail-.5)*.63);
+        c=mix(dye,vec3(1.),min(1.,k*.74));
+        alpha=shock*min(1.,k+.48*caustic);
+        light=shock*k*(1.-age*.95);
+      }
     }else if(mode>8.5){
       float u=st.y;
       float plume=abs(p.x+bend.x*u*2.25)+u*.68;
@@ -218,11 +279,11 @@ void main(){
       alpha=1.-smoothstep(.38,.97,radius);
       light=alpha*spiral*1.05;
     }
-    float border=1.-smoothstep(.86,1.,r);
+    float border=1.-smoothstep(.9,1.,r);
     light*=border;
     alpha*=border;
   }
-  gl_FragColor=vec4(c*(alpha+light),min(1.,alpha))*fade;
+  gl_FragColor=vec4(c*(alpha+light),min(1.,alpha))*fade*smoothstep(-.02,mode<1.5?.20:.36,height);
 }`
 const plane = new T.PlaneGeometry(2, 2)
 const m = new T.Matrix4(),
@@ -233,7 +294,8 @@ const m = new T.Matrix4(),
 const up = new T.Vector3(0, 1, 0),
   east = new T.Vector3(1, 0, 0),
   flat = new T.Quaternion().setFromAxisAngle(east, -Math.PI * 0.5)
-const twist = new T.Quaternion()
+const twist = new T.Quaternion(),
+  forward = new T.Vector3(0, 0, 1)
 const modes = [
   'glow',
   'flash',
@@ -245,6 +307,11 @@ const modes = [
   'crack',
   'spiral',
   'ember',
+  'water',
+  'sanctuary',
+  'scorch',
+  'danger',
+  'seams',
 ] as const
 type Mode = (typeof modes)[number]
 const capacity = 960
@@ -271,7 +338,8 @@ export class Magic {
   private decals = new T.InstancedMesh(new T.PlaneGeometry(2, 2, 20, 20), this.mesh.material, 180)
   private terrainData = new T.InstancedBufferAttribute(new Float32Array(180 * 4), 4)
   private camera = new T.Quaternion()
-  private ribbons = new Ribbons()
+  private ribbons = new Ribbons(this.uniforms)
+  readonly surfaces: SpellSurfaces
   private stone = new T.InstancedMesh(
     new T.IcosahedronGeometry(1, 3),
     new T.ShaderMaterial({
@@ -295,13 +363,14 @@ export class Magic {
     32,
   )
   constructor(root: T.Group) {
+    this.surfaces = new SpellSurfaces(root, noise)
     this.mesh.geometry.setAttribute('data', this.attrs)
     this.mesh.setColorAt(0, color)
     this.decals.geometry.setAttribute('data', this.terrainData)
     this.decals.setColorAt(0, color)
     this.decals.renderOrder = 7
     this.decals.frustumCulled = false
-    this.mesh.renderOrder = 8
+    this.mesh.renderOrder = 10
     this.mesh.frustumCulled = this.stone.frustumCulled = false
     root.add(this.mesh, this.decals, this.ribbons.mesh, this.stone)
     this.reset()
@@ -312,6 +381,7 @@ export class Magic {
   }
   begin(t: number, camera: T.Camera, elevation: T.Texture) {
     this.uniforms.elevation.value = elevation
+    this.surfaces.begin(elevation)
     this.reset()
     this.uniforms.clock.value = t
     this.camera.copy(camera.quaternion)
@@ -335,14 +405,17 @@ export class Magic {
     seed = 0,
     rotation = 0,
   ) {
-    const ground =
-      mode === 'glyph' || mode === 'foam' || mode === 'crack' || mode === 'wave' || mode === 'spiral'
+    const layer = modes.indexOf(mode)
+    const ground = layer === 2 || (layer >= 5 && layer <= 8) || layer > 9
     const batch = ground ? this.decals : this.mesh,
       attr = ground ? this.terrainData : this.attrs
     const i = batch.count
     if (i >= attr.count || opacity <= 0 || size < 0.01) return
     if (ground) q.setFromAxisAngle(up, rotation).multiply(flat)
-    else q.copy(this.camera)
+    else {
+      q.copy(this.camera)
+      if (rotation) q.multiply(twist.setFromAxisAngle(forward, rotation))
+    }
     m.compose(
       position.set(x, y, z),
       q,
@@ -350,11 +423,11 @@ export class Magic {
     )
     batch.setMatrixAt(i, m)
     batch.setColorAt(i, color.set(tint))
-    attr.setXYZW(i, modes.indexOf(mode), age, opacity, seed)
+    attr.setXYZW(i, layer, age, opacity, seed % 431)
     batch.count++
   }
-  strip(path: T.Vector3[], width: number, c: string, amount = 1, taper = true) {
-    this.ribbons.strip(path, width, c, amount, taper)
+  strip(path: T.Vector3[], width: number, c: string, amount = 1, taper = true, style: Brush = 'arc') {
+    this.ribbons.strip(path, width, c, amount, taper, style)
   }
   end() {
     this.attrs.needsUpdate =
@@ -367,67 +440,123 @@ export class Magic {
         true
     this.stone.instanceMatrix.needsUpdate = true
     this.ribbons.end()
+    this.surfaces.end()
   }
 }
 
 const tangent = new T.Vector3(),
   side = new T.Vector3()
+
+type Brush = 'arc' | 'fire' | 'wave' | 'beam' | 'leaf'
+const brushes = { arc: 0, fire: 1, wave: 2, beam: 3, leaf: 4 }
+// A strip shares its two vertices at every joint. Preserve the pen width
+// around bends even when a strand travels almost directly into the camera.
 class Ribbons {
   eye = new T.Vector3()
   private geometry = new T.BufferGeometry()
   private count = 0
-  private data = new T.InterleavedBuffer(new Float32Array(30000 * 9), 9).setUsage(T.DynamicDrawUsage)
-  mesh = new T.Mesh(
-    this.geometry,
-    new T.ShaderMaterial({
-      transparent: true,
-      premultipliedAlpha: true,
-      depthWrite: false,
-      side: T.DoubleSide,
-      forceSinglePass: true,
-      vertexShader: `attribute vec4 shade; varying vec4 col;varying vec2 coord;
-      void main(){col=shade;coord=uv;gl_Position=projectionMatrix*viewMatrix*vec4(position,1.);}`,
-      fragmentShader: `varying vec4 col;varying vec2 coord;
+  private indexCount = 0
+  private data = new T.InterleavedBuffer(new Float32Array(24576 * 10), 10).setUsage(T.DynamicDrawUsage)
+  private indices = new T.BufferAttribute(new Uint16Array(24576 * 3), 1).setUsage(T.DynamicDrawUsage)
+  mesh: T.Mesh
+  constructor(uniforms: Record<string, T.IUniform>) {
+    this.mesh = new T.Mesh(
+      this.geometry,
+      new T.ShaderMaterial({
+        transparent: true,
+        premultipliedAlpha: true,
+        depthWrite: false,
+        side: T.DoubleSide,
+        forceSinglePass: true,
+        uniforms,
+        vertexShader: /* glsl */ `
+      attribute vec4 shade; attribute float brush;
+      varying vec4 col; varying vec2 coord; varying float style;
       void main(){
-        float edge=abs(coord.y);
-        float f=pow(max(0.,1.-edge),3.);
-        float hot=exp(-edge*20.);
-        vec3 c=col.rgb*(f+hot*.45)+vec3(hot);
-        gl_FragColor=vec4(c*1.6,f)*col.a;
+        col=shade;
+        coord=uv;
+        style=brush;
+        gl_Position=projectionMatrix*viewMatrix*vec4(position,1.);
       }`,
-    }),
-  )
-  constructor() {
+        fragmentShader: /* glsl */ `
+      uniform sampler2D flow;
+      uniform float clock;
+      varying vec4 col;varying vec2 coord;varying float style;
+      void main(){
+        float d=coord.y;
+        float edge=abs(d);
+        float glow=pow(max(0.,1.-edge),3.);
+        float core=exp(-edge*22.);
+        vec3 c=col.rgb*(glow+.46*core)+vec3(core);
+        float alpha=glow;
+        if(style>.5){
+          vec2 st=coord*vec2(2.6,.33)-vec2(clock*1.32,.26*clock);
+          vec4 a=texture2D(flow,st);
+          vec4 b=texture2D(flow,st*vec2(1.6,2.2)+a.r*.45);
+          float turb=.78*(a.r-.5)+.43*(b.r-.5);
+          float ridge=abs(d+turb*.75);
+          float filament=exp(-ridge*6.);
+          float mask=1.-smoothstep(.64,.97,edge);
+          if(style<1.5){
+            float lick=.29*(texture2D(flow,st*vec2(.88,4.)+turb).g-.46);
+            float heat=clamp(.74-ridge+1.15*turb+.29*core+lick,0.,1.);
+            c=mix(vec3(.64,.075,.024),col.rgb,heat);
+            c=mix(c,vec3(1.18,.59,.078),smoothstep(.48,.72,heat));
+            c=mix(c,vec3(1.4,1.15,.7),smoothstep(.7,1.,heat));
+            alpha=mask*smoothstep(.04,.61,heat);
+            c*=alpha*(.88+.35*heat);
+          }else if(style<2.5){
+            float foam=pow(a.g,3.)*.75+pow(b.g,2.)*.42;
+            float lip=exp(-abs(ridge-.43)*19.);
+            c=mix(col.rgb*.76,vec3(.78,.99,1.06),min(1.,lip+.25+foam));
+            alpha=mask*clamp(foam+glow+lip*.89+.15,0.,1.);
+            c*=alpha;
+          }else if(style<3.5){
+            float plasma=glow*(.55+a.r*.72)+filament*.47;
+            float ray=exp(-edge*9.)*(.73+.35*a.g);
+            c=col.rgb*plasma+vec3(.94,.79,1.12)*(ray+core+.08*plasma);
+            alpha=clamp(plasma,0.,1.);
+          }else{
+            float blade=max(0.,1.-ridge);
+            c=mix(vec3(.028,.18,.08),col.rgb,blade);
+            c+=vec3(.57,.8,.32)*exp(-ridge*23.);
+            alpha=smoothstep(.12,.28,blade)*mask;
+            c*=alpha;
+          }
+        }
+        gl_FragColor=vec4(c,alpha)*col.a;
+      }`,
+      }),
+    )
+    this.geometry.setIndex(this.indices)
     this.geometry.setAttribute('position', new T.InterleavedBufferAttribute(this.data, 3, 0))
     this.geometry.setAttribute('uv', new T.InterleavedBufferAttribute(this.data, 2, 3))
     this.geometry.setAttribute('shade', new T.InterleavedBufferAttribute(this.data, 4, 5))
+    this.geometry.setAttribute('brush', new T.InterleavedBufferAttribute(this.data, 1, 9))
     this.mesh.frustumCulled = false
-    this.mesh.renderOrder = 9
+    this.mesh.renderOrder = 11
   }
   reset() {
-    this.count = 0
+    this.count = this.indexCount = 0
   }
-  strip(path: T.Vector3[], width: number, c: string, amount: number, taper: boolean) {
+  strip(path: T.Vector3[], width: number, c: string, amount: number, taper: boolean, style: Brush) {
     const n = path.length
-    if (this.count + 6 * n >= this.data.count || amount < 0.01) return
+    if (this.count + 2 * n > this.data.count || amount < 0.01 || width <= 0.001) return
     color.set(c).convertLinearToSRGB()
-    const v = this.data.array
+    const v = this.data.array,
+      tri = this.indices.array
     for (let i = 0; i < n; i++) {
       const p = path[i],
         u = i / (n - 1)
-      const step = this.count * 9
-      if (i > 1) {
-        v.copyWithin(step, step - 18, step)
-        this.count += 2
-      }
       tangent.subVectors(path[Math.min(n - 1, i + 1)], path[Math.max(0, i - 1)])
       side
         .subVectors(this.eye, p)
         .cross(tangent)
         .normalize()
         .multiplyScalar(width * (taper ? 1 - u * 0.89 : 1))
+      const t = this.count
       for (let b = -1; b <= 1; b += 2) {
-        const k = this.count++ * 9
+        const k = this.count++ * 10
         v[k] = p.x + side.x * b
         v[k + 1] = p.y + side.y * b
         v[k + 2] = p.z + side.z * b
@@ -437,20 +566,25 @@ class Ribbons {
         v[k + 6] = color.g
         v[k + 7] = color.b
         v[k + 8] = amount * (taper ? 1 - u * u : 1)
+        v[k + 9] = brushes[style]
       }
-      if (i > 0) {
-        // A B C | B C D, leaving C D at the end for the next segment.
-        const at = (this.count - 1) * 9
-        v.copyWithin(at + 18, at, at + 9)
-        v.copyWithin(at, at - 18, at)
-        this.count += 2
+      if (i) {
+        tri[this.indexCount++] = t - 2
+        tri[this.indexCount++] = t - 1
+        tri[this.indexCount++] = t
+        tri[this.indexCount++] = t - 1
+        tri[this.indexCount++] = t
+        tri[this.indexCount++] = t + 1
       }
     }
   }
   end() {
-    this.geometry.setDrawRange(0, this.count)
+    this.geometry.setDrawRange(0, this.indexCount)
+    if (!this.count) return
     this.data.clearUpdateRanges()
-    this.data.addUpdateRange(0, this.count * 9)
-    this.data.needsUpdate = this.count > 0
+    this.data.addUpdateRange(0, this.count * 10)
+    this.indices.clearUpdateRanges()
+    this.indices.addUpdateRange(0, this.indexCount)
+    this.indices.needsUpdate = this.data.needsUpdate = true
   }
 }

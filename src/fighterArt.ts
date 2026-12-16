@@ -22,11 +22,14 @@ export const FACES = ['Grin', 'Rush', 'Lovestruck', 'Knockout']
 export const AVATARS = ['Pulse', 'Rook', 'Jinx']
 export const GEAR = ['Jacket', 'Scarf', 'Flight suit']
 export const ACCESSORIES = ['None', 'Phones', 'Crown', 'Halo']
-const rivals: Record<string, [number, number]> = {
+const rivals: Record<string, [number, number, number?]> = {
   grunt: [0xf6f0ec, 0x464253],
   gunner: [0x4f4566, 0xf8f0e6],
   brute: [0x464258, 0x716777],
   boss: [0xff331a, 0x2c202e],
+  pouncer: [0x36415e, 0x26b9ec, 0x69fdff],
+  arcwing: [0xffde2c, 0x6541a0, 0xffff69],
+  sower: [0x17935f, 0xdbc4a4, 0xb4ff42],
 }
 
 // Bind pivots in art/fighter.py coordinates.
@@ -48,6 +51,51 @@ export const bind = {
 }
 export type Joint = keyof typeof bind
 export const joints = Object.keys(bind) as Joint[]
+// Match the creature anatomy in art/fighter.py. Keep the shared set of
+// joint indices so the skinning, hit effects and KO solver remain common.
+export const creatures: Record<string, typeof bind> = {
+  pouncer: {
+    ...bind,
+    chest: [0, 217, -20],
+    head: [0, 260, 126],
+    tail: [0, 237, -193],
+    armR: [-95, 219, 96],
+    handR: [-149, 95, 106],
+    armL: [95, 219, 96],
+    handL: [149, 95, 106],
+    thighR: [-88, 231, -154],
+    shinR: [-118, 136, -204],
+    footR: [-126, 60, -154],
+    thighL: [88, 231, -154],
+    shinL: [118, 136, -204],
+    footL: [126, 60, -154],
+  },
+  arcwing: {
+    ...bind,
+    chest: [0, 403, 2],
+    head: [0, 438, 64],
+    tail: [0, 278, -101],
+    armR: [-60, 416, -38],
+    handR: [-112, 394, -75],
+    armL: [60, 416, -38],
+    handL: [112, 394, -75],
+  },
+  sower: {
+    ...bind,
+    chest: [0, 217, 0],
+    head: [0, 359, 30],
+    armR: [-94, 290, 1],
+    handR: [-186, 248, 38],
+    armL: [94, 290, 1],
+    handL: [186, 248, 38],
+    thighR: [-68, 184, 0],
+    shinR: [-92, 113, 12],
+    footR: [-96, 57, 0],
+    thighL: [68, 184, 0],
+    shinL: [92, 113, 12],
+    footL: [96, 57, 0],
+  },
+}
 const slots = ['Ink', 'Core', 'Cloth', 'Sole', 'Rubber', 'Visor', 'Glass', 'Flash', 'Neon', 'Steel']
 const source = new BufferGeometry()
 const triangles = new Map<string, number[]>()
@@ -94,12 +142,8 @@ function assemble(scene: Group) {
 
 // Outfits share the same uploaded attributes. Only triangle indices vary.
 function outfit(kind: string, face: number, avatar: number, gear: number, accessory: number) {
-  const parts = ['base', kind]
-  if (kind in rivals) {
-    parts.push('enemy', 'Jacket')
-    if (kind === 'boss') parts.push('brute')
-    if (kind === 'gunner') parts.push('ranger')
-  } else {
+  const parts = kind in creatures ? [kind] : ['base', kind]
+  if (!(kind in rivals)) {
     parts.push(
       'player',
       FACES[face] ?? 'Grin',
@@ -107,6 +151,10 @@ function outfit(kind: string, face: number, avatar: number, gear: number, access
       (GEAR[gear] ?? 'Jacket').replace(' ', ''),
       ACCESSORIES[accessory] ?? 'None',
     )
+  } else if (!(kind in creatures)) {
+    parts.push('enemy', 'Jacket')
+    if (kind === 'boss') parts.push('brute')
+    if (kind === 'gunner') parts.push('ranger')
   }
   const key = parts.join('+')
   let geometry = variants.get(key)
@@ -142,7 +190,7 @@ export function fighterArt(
   const variant = kind in rivals ? kind : role
   const geometry = outfit(variant, face, avatar, gear, accessory)
   const { primary, secondary } = SKINS[skin] ?? SKINS[0]
-  const [core, cloth] = rivals[variant] ?? [primary, secondary]
+  const [core, cloth, glow] = rivals[variant] ?? [primary, secondary]
   const colors = [
     0x0c080b,
     core,
@@ -152,7 +200,7 @@ export function fighterArt(
     0x1b1419,
     0x655b61,
     0xfffcf5,
-    variant in rivals ? 0xff1540 : secondary,
+    glow ?? (variant in rivals ? 0xff1540 : secondary),
     0x988d9b,
   ].map((value) => new Color(value))
   const material = new MeshLambertMaterial({ toneMapped: false })

@@ -1,3 +1,4 @@
+import { padPanel, windowsHost } from './gamepads'
 import { touchActive, touchBall } from './touch'
 import { deviceName, tags, type Couch } from './couch'
 import { SKINS, FACES, AVATARS, GEAR, ACCESSORIES } from './hero'
@@ -20,6 +21,7 @@ export type Page =
   | 'play'
   | 'guide'
   | 'recipes'
+  | 'pads'
   | 'options'
   | 'style'
   | 'couch'
@@ -40,8 +42,10 @@ const btn = (action: string, word: string, symbol?: Icon, suffix = '') =>
 const square = (action: string, symbol: Icon, label: string) =>
   `<button class="square" data-act="${action}" aria-label="${label}" title="${label}">${icon(symbol)}</button>`
 const hex = (color: number) => '#' + color.toString(16).padStart(6, '0')
+const difficulty = () => btn('difficulty', 'Difficulty', undefined, data.difficulty)
+const numbers = () => btn('numbers', 'Damage numbers', undefined, data.numbers ? 'On' : 'Off')
 const iconBar = () =>
-  `<aside>${square('sound', data.sound ? 'sound' : 'mute', data.sound ? 'Mute' : 'Unmute')}${square('screen', 'screen', 'Full screen')}</aside>`
+  `<aside><button data-act="pads" id="padMini">Connect pad</button>${square('sound', data.sound ? 'sound' : 'mute', data.sound ? 'Mute' : 'Unmute')}${square('screen', 'screen', 'Full screen')}</aside>`
 const rolePicker = () =>
   `<div class="role">${square('prev', 'left', 'Previous class')}<button data-act="next" title="Change class">${data.role}</button>${square('next', 'right', 'Next class')}</div>`
 function guide(pad: boolean, match: boolean, couch?: Couch) {
@@ -53,7 +57,8 @@ function guide(pad: boolean, match: boolean, couch?: Couch) {
       : ['WASD', 'Mouse', 'LMB', 'RMB', 'Space', 'Shift']
   return `<div class="controls">${keys.map((k, i) => '<span><kbd>' + k + '</kbd>' + (touch ? ['Move', 'Aim', 'Quick', 'Strong', 'Evade', 'Reset'] : ['Move', 'Aim', 'Light', 'Heavy', 'Dash', 'Clear'])[i] + '</span>').join('')}</div>
    <div class="colors">${ELEMENTS.map((k) => '<span>' + ball(k, pad) + '<b>' + RECIPES[k].name + '</b><small>' + { x: 'Push', b: 'Burn', y: 'Chain', a: 'Drain' }[k] + '</small></span>').join('')}</div>
-   <p>Load up to four elements in any order. Hold to charge, then release. Hit gates to open new routes. Dash across craters. ${pad ? 'Release the right stick for auto-aim.' : touch ? 'Drag Light or Heavy to aim. Tap for auto-aim.' : 'Q E R F also load colors.'}</p>
+   <p>Load up to four elements in any order. Hold to charge, then release. Hit gates to open new routes. Dash across craters. ${pad ? 'Tilt RS partway to place a cast. Let go for auto-aim.' : touch ? 'Drag Light or Heavy to aim. Tap for auto-aim.' : 'Q E R F also load colors.'}</p>
+   <p class="guide-note">Spark fires a beam. Double Fire arcs over cover. Water + Growth heals on contact. Hit wet ground with Fire for steam or Spark for a shock. A red cross warns of friendly fire. Two pairs backfire.</p>
    ${couch && couch.find('arrows') >= 0 ? '<p>Arrow keys move · U I O P mix · J / K cast · L dash · Semicolon clears</p>' : ''}
    ${match ? btn('resume', 'Resume', 'play') : btn('training', 'Start tutorial', 'target')}${btn('recipes', 'Mix book', 'book')}`
 }
@@ -67,7 +72,7 @@ function recipes(pad: boolean, n: number) {
   const tier = combos[0].length
   const group = pages.filter((p) => p[0].length === tier)
   return `<div class="tiers">${[1, 2, 3, 4].map((i) => `<button class="${i === tier ? 'chosen' : ''}" data-act="book${pages.findIndex((p) => p[0].length === i)}">${i} slot${i === 1 ? '' : 's'}</button>`).join('')}</div>
-  <div class="spells">${combos.map((k) => `<div>${Array.from(k, (c) => ball(c as Hue, pad)).join('')}<span><b>${RECIPES[k].name}</b><small>${RECIPES[k].effect}</small></span></div>`).join('')}</div>
+  <div class="spells">${combos.map((k) => `<div class="${RECIPES[k].dud ? 'conflict' : ''}">${Array.from(k, (c) => ball(c as Hue, pad)).join('')}<span><b>${RECIPES[k].name}</b><small>${RECIPES[k].effect}</small></span></div>`).join('')}</div>
   <div class="pager">${square('book' + ((n + pages.length - 1) % pages.length), 'left', 'Previous page')}<b>${tier} input${tier === 1 ? '' : 's'} · ${group.indexOf(combos) + 1} / ${group.length}</b>${square('book' + ((n + 1) % pages.length), 'right', 'Next page')}</div>`
 }
 const pick = (field: string, label: string, value: string) =>
@@ -87,7 +92,8 @@ function local(c: Couch) {
  <div class="closet">${pick('role', 'Class', f.role) + outfit(f) + pick('skin', 'Color', SKINS[f.skin].name) + pick('face', 'Visor', FACES[f.face ?? 0])}</div>
  <div class="joins">${c.seats.length < 4 ? (c.find('keys') < 0 ? '<button data-act="addKeys">+ WASD</button>' : '') + (c.find('arrows') < 0 ? '<button data-act="addGuest">+ Arrow keys</button>' : '') : ''}${c.seats.length > 1 ? '<button data-act="drop">Remove P' + (c.selected + 1) + '</button>' : ''}</div>
  <p class="bindings">${c.seats.length < 4 ? 'Press A on a controller to join. ' : ''}LB / RB change class. X switches avatar.${c.find('arrows') < 0 ? '' : '<br>Arrows move · U I O P mix · J / K cast · L dash · Semicolon clears'}</p>` +
-    btn('mode', 'Mode', 'friends', c.mode === 'pvp' ? 'Versus' : 'Horde')
+    btn('mode', 'Mode', 'friends', c.mode === 'pvp' ? 'Versus' : 'Horde') +
+    (c.mode === 'horde' ? difficulty() : '')
   )
 }
 type Info = {
@@ -125,6 +131,7 @@ function content(page: Page, info: Info): [string, string] {
           btn('couch', 'Couch play', 'friends', '1–4 local') +
           btn('rooms', 'Multiplayer', 'friends', 'Online') +
           btn('training', 'Training', 'target') +
+          difficulty() +
           `<p class="tip"><strong>${data.role}</strong> ${ability[2]}</p>`,
       ]
     case 'style': {
@@ -145,6 +152,13 @@ function content(page: Page, info: Info): [string, string] {
       return ['How to play', guide(pad, !!g, info.couch)]
     case 'recipes':
       return ['Mix book', recipes(pad, info.book)]
+    case 'pads':
+      return [
+        'Controller',
+        padPanel() +
+          (windowsHost ? btn('native', '<span id="sourceName">Use Windows Xbox input</span>') : '') +
+          btn('back', 'Done', 'check'),
+      ]
     case 'options':
       return [
         'Settings',
@@ -152,6 +166,8 @@ function content(page: Page, info: Info): [string, string] {
           btn('music', 'Music', undefined, data.music ? 'On' : 'Off') +
           btn('shake', 'Impact shake', undefined, data.shake ? 'On' : 'Off') +
           btn('quality', 'Resolution', undefined, data.quality ? 'High' : 'Low') +
+          numbers() +
+          btn('pads', 'Controller test', 'friends') +
           btn('screen', 'Full screen', 'screen'),
       ]
     case 'rooms':
@@ -161,7 +177,8 @@ function content(page: Page, info: Info): [string, string] {
           btn('join', 'Join room', 'friends') +
           '<div class="divider">Host a room</div>' +
           btn('hostHorde', 'Horde', 'horde', '1–4 players') +
-          btn('hostPvp', 'Versus', 'pvp', '2–4 players'),
+          btn('hostPvp', 'Versus', 'pvp', '2–4 players') +
+          difficulty(),
       ]
     case 'keypad':
       return [
@@ -174,7 +191,7 @@ function content(page: Page, info: Info): [string, string] {
       return ['Connecting…', btn('leave', 'Cancel', 'back')]
     case 'lobby':
       return [
-        lobby!.mode === 'pvp' ? 'Versus' : 'Horde',
+        lobby!.mode === 'pvp' ? 'Versus' : 'Horde · ' + lobby!.difficulty,
         `<button class="copy" data-act="copy"><small>Room</small>${lobby!.code} ${icon('copy')}</button>
       <div class="roster">${lobby!.players.map((p) => `<div><b>${p.name}${p.id === id ? ' · You' : ''}</b>${p.role}</div>`).join('')}</div>` +
           (id === lobby!.host ? btn('launch', 'Start match', 'play') : '<p>Waiting for the host…</p>') +
@@ -187,6 +204,8 @@ function content(page: Page, info: Info): [string, string] {
           (g!.mode === 'training' ? btn('again', 'Restart', 'target') : '') +
           (info.couch ? btn('lineup', 'Change players', 'friends') : '') +
           btn('pauseGuide', 'Controls', 'book') +
+          numbers() +
+          btn('pads', 'Controller test', 'friends') +
           btn('sound', 'Sound', undefined, data.sound ? 'On' : 'Off') +
           btn('quit', 'Exit match', 'back'),
       ]
@@ -259,10 +278,10 @@ export class Menu {
       ui.innerHTML = ''
       return
     }
-    ui.innerHTML = `${!match ? iconBar() : ''}
+    ui.innerHTML = `${!match && page !== 'pads' && !info.online ? iconBar() : ''}
       <section>${page === 'home' ? '<img class="logo" src="/splotch.svg" alt="Splotch">' : '<h1>' + title + '</h1>'}
       <nav>${body}</nav></section>
-      ${match || page === 'couch' || page === 'recipes' || page === 'keypad' || page === 'lobby' || page === 'joining' ? '' : rolePicker()}
+      ${match || page === 'pads' || page === 'couch' || page === 'recipes' || page === 'keypad' || page === 'lobby' || page === 'joining' ? '' : rolePicker()}
       <footer>${
         page === 'home'
           ? `<span class="points">${icon('bolt')}${data.xp} XP</span><span class="personal">Best wave <b>${String(data.best).padStart(2, '0')}</b></span>`

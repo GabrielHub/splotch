@@ -4,7 +4,7 @@ import { createServer } from 'node:http'
 import test, { type TestContext } from 'node:test'
 import { WebSocket } from 'ws'
 import { serveRooms } from '../server/rooms.ts'
-import { idle, type Element, type Player } from '../src/model.ts'
+import { idle, type Element, type Player, type Difficulty } from '../src/model.ts'
 import { tileAt } from '../src/terrain.ts'
 import type { ClientMessage, RoomMode, ServerMessage } from '../src/protocol.ts'
 
@@ -22,13 +22,25 @@ async function roomServer(t: TestContext) {
     for (const socket of rooms.clients) socket.terminate()
     await new Promise<void>((resolve) => server.close(() => resolve()))
   })
-  return async (mode: RoomMode, name: string, code?: string, outfit: Partial<Player> = {}) => {
+  return async (
+    mode: RoomMode,
+    name: string,
+    code?: string,
+    outfit: Partial<Player> = {},
+    difficulty?: Difficulty,
+  ) => {
     const ws = new WebSocket(url)
     const inbox: ServerMessage[] = []
     ws.on('message', (bytes) => inbox.push(JSON.parse(bytes.toString())))
     const send = (packet: ClientMessage) => ws.send(JSON.stringify(packet))
     await once(ws, 'open')
-    send({ type: 'join', mode, code, player: { name, id: 'local', role: 'warrior', skin: 2, ...outfit } })
+    send({
+      type: 'join',
+      mode,
+      code,
+      difficulty,
+      player: { name, id: 'local', role: 'warrior', skin: 2, ...outfit },
+    })
     return {
       ws,
       send,
@@ -85,10 +97,12 @@ test('private PvP requires a rival and the host, replicates a quick tap, declare
     impact.data.events.some((e) => e.kind === 'cast' && e.owner === room.self && e.spell === 'xb' && e.heavy),
   )
   assert.ok(impact.data.paint.some((p) => p.spell === 'xb'))
+  assert.ok(impact.data.fields.some((f) => f.kind === 'steam'))
   assert.ok(Object.keys(impact.data.damage).length > 0)
   const delta = await guest.next('state')
   assert.deepEqual(delta.data.paint, [])
   assert.deepEqual(delta.data.damage, {})
+  assert.ok(delta.data.fields.some((f) => f.kind === 'steam' && f.life < impact.data.fields[0].life))
 
   host.ws.close()
   const result = await guest.next('state', (m) => m.data.phase === 'over')
@@ -165,9 +179,9 @@ test('four clients see the same outfits, queued runes, Supernova and terrain del
 
 test('horde caps a private lobby at four, migrates host, and continues co-op combat after a departure', async (t) => {
   const join = await roomServer(t)
-  const host = await join('horde', 'Host')
+  const host = await join('horde', 'Host', undefined, {}, 'easy')
   const { code } = (await host.next('lobby')).data
-  const a = await join('horde', 'A', code)
+  const a = await join('horde', 'A', code, {}, 'hard')
   const id = (await a.next('lobby')).self
   const b = await join('horde', 'B', code)
   const c = await join('horde', 'C', code)
@@ -179,9 +193,11 @@ test('horde caps a private lobby at four, migrates host, and continues co-op com
   host.ws.close()
   const migrated = await a.next('lobby', (m) => m.data.host === id)
   assert.equal(migrated.data.players.length, 3)
+  assert.equal(migrated.data.difficulty, 'easy')
   a.send({ type: 'start' })
   const first = await b.next('state')
   assert.equal(first.data.mode, 'horde')
+  assert.equal(first.data.difficulty, 'easy')
   assert.ok(first.data.actors.some((p) => p.kind === 'grunt'))
   assert.deepEqual(await c.next('state'), first)
   a.ws.close()
@@ -194,5 +210,9 @@ test('horde caps a private lobby at four, migrates host, and continues co-op com
   const packet = await b.next('state', (m) => m.data.paint.length > 0)
   assert.deepEqual(await c.next('state', (m) => m.data.paint.length > 0), packet)
   assert.ok(packet.data.paint.some((p) => p.spell === 'xy'))
-  assert.ok(packet.data.actors.filter((a) => a.kind === 'player').every((a) => a.hp === a.maxHp))
+  const team = packet.data.actors.filter((a) => a.kind === 'player')
+  const friendly = packet.data.events.find((e) => e.kind === 'hit' && e.friendly)
+  assert.ok(friendly && friendly.owner !== friendly.target)
+  assert.ok(team.some((a) => a.id === friendly.target && a.hp < a.maxHp && a.hp >= a.maxHp - 16))
+  assert.ok(team.some((a) => a.id === friendly.owner && a.hp === a.maxHp))
 })

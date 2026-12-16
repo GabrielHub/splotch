@@ -3,9 +3,10 @@ import { RECIPES, recipe, type Element, type HazardKind, type Spell } from './re
 export * from './recipes.ts'
 
 export type Mode = 'horde' | 'pvp' | 'training'
+export type Difficulty = 'easy' | 'normal' | 'hard'
 export type Role = 'mage' | 'ranger' | 'warrior'
 export type Attack = 'light' | 'heavy'
-export type Kind = 'player' | 'grunt' | 'gunner' | 'brute' | 'boss'
+export type Kind = 'player' | 'grunt' | 'gunner' | 'brute' | 'boss' | 'pouncer' | 'arcwing' | 'sower'
 export type Point = { x: number; z: number }
 export type Player = {
   id: string
@@ -62,8 +63,10 @@ export type Actor = Player &
     range?: number
     lock?: string
     aimHold: number
+    backlashUntil?: number
     // Remaining times. Windup telegraphs AI attacks and locks their aim.
     windup: number
+    leaping?: boolean
     burn: number
     slow: number
     root: number
@@ -88,9 +91,8 @@ export type Projectile = Point & {
   life: number
   power: number
   splash: number
-  pierce: number
-  hits: string[]
   lob?: boolean
+  placed?: boolean
 }
 // Telegraph and impact are one authoritative record. A committed strike
 // resolves at its marked point even if the target moves or its caster dies.
@@ -116,9 +118,27 @@ export type Paint = Point & {
   owner: string
   spell: Spell
   time: number
+  death?: boolean
+}
+export type Field = Paint & {
+  kind: 'water' | 'fire' | 'heal' | 'growth' | 'storm' | 'steam'
+  life: number
+  duration: number
 }
 export type EventKind =
-  'cast' | 'impact' | 'hit' | 'death' | 'break' | 'dash' | 'chain' | 'spawn' | 'heal' | 'wave'
+  | 'cast'
+  | 'impact'
+  | 'hit'
+  | 'death'
+  | 'break'
+  | 'dash'
+  | 'chain'
+  | 'spawn'
+  | 'heal'
+  | 'wave'
+  | 'beam'
+  | 'reaction'
+  | 'dud'
 export type GameEvent = Point & {
   id: number
   kind: EventKind
@@ -135,9 +155,11 @@ export type GameEvent = Point & {
   charge?: number
   value?: number
   hazard?: HazardKind
+  friendly?: boolean
 }
 export type Game = {
   mode: Mode
+  difficulty: Difficulty
   phase: 'playing' | 'break' | 'over'
   time: number
   timer: number
@@ -149,6 +171,7 @@ export type Game = {
   events: GameEvent[]
   damage: Record<number, number>
   paint: Paint[]
+  fields: Field[]
   layout: number
   seed: number
   seq: number
@@ -158,10 +181,28 @@ export type Game = {
 export const PVP_KILLS = 5
 export const PVP_TIME = 180
 
+// Summons and direct hits use the same incoming-damage curve in Horde.
+export function enemyDamage(game: Game, a: Actor) {
+  if (a.kind === 'player') return 1
+  return game.difficulty === 'easy' ? 0.62 : game.difficulty === 'hard' ? 1.12 : 0.84
+}
+
 // Distances for aiming and telegraphing are shared by the rules and renderer.
+export function form(spell: Spell, role: Role, attack: Attack | null) {
+  const heavy = attack === 'heavy'
+  if (RECIPES[spell].dud) return 'dud'
+  if (role === 'warrior') return heavy ? 'spin' : 'sweep'
+  if (spell === 'y' || spell === 'yy' || spell === 'xy') return 'beam'
+  if (spell === 'bb' || spell === 'aa' || (spell === 'xa' && heavy)) return 'mortar'
+  if (heavy && role === 'mage') return RECIPES[spell].summon ? 'summon' : 'mortar'
+  return role === 'ranger' && heavy ? 'fan' : 'projectile'
+}
+
 export function splashRadius(spell: Spell, base: number) {
   return Math.max(0.18, base) * (spell === 'xb' ? 1.55 : spell === 'by' ? 1.28 : spell === 'ya' ? 1.42 : 1)
 }
+// Enough airtime to clear a standing fighter halfway down an aimed lob.
+export const mortarTime = (range: number) => 0.58 + range / 40
 export function summonRadius(spell: Spell, role: Role, heavy: boolean, charge: number) {
   const summon = RECIPES[spell].summon
   if (!summon) return 0
@@ -171,13 +212,20 @@ export function summonRadius(spell: Spell, role: Role, heavy: boolean, charge: n
   return (radius + (summon.kind === 'nova' ? 1 : 0)) * scale * size
 }
 export function attackRange(a: Actor) {
+  if (a.kind === 'pouncer') return 2.2
+  if (a.kind === 'arcwing') return 11
+  if (a.kind === 'sower') return 2.35
   if (a.kind === 'boss') return a.attack === 'heavy' ? 4.8 : 9
   if (a.kind === 'brute') return 3.3
   if (a.kind === 'gunner') return 12
   if (a.kind === 'grunt') return 1.85
   if (a.role === 'warrior') return a.attack === 'heavy' ? 3.55 + 1.1 * a.charge : 3.15 + 0.75 * a.charge
-  if (a.queue.length >= 3) return a.range ?? 7 + 4 * a.charge
-  if (a.role === 'mage' && a.attack === 'heavy') return a.range ?? 7 + 4 * a.charge
+  const spell = recipe(a.queue)
+  const delivery = form(spell, a.role, a.attack)
+  if (delivery === 'dud') return 0
+  if (delivery === 'beam') return 12 + 6 * a.charge
+  if (spell === 'xa') return a.range ?? 0
+  if (a.queue.length >= 3 || delivery === 'mortar') return a.range ?? 7 + 4 * a.charge
   return 9
 }
 export function aimRange(a: Actor) {

@@ -75,6 +75,26 @@ export class Sound {
     if (e.kind === 'hit' && e.target === id) {
       this.play(150, 32, 0.26, 0.25, 'triangle')
       this.play(4900, 150, 0.22, 0.3, 'noise')
+    } else if (e.kind === 'dud') {
+      this.play(281, 87, 0.18, 0.12, 'triangle')
+      this.play(146, 38, 0.36, 0.13, 'triangle', 0.12)
+      this.play(3100, 90, 0.29, 0.18, 'noise', 0.07)
+    } else if (e.kind === 'beam') {
+      const power = mine ? 0.12 : 0.046
+      this.play(984, 88, 0.27, power, 'sawtooth')
+      this.play(6700, 650, 0.41, power * 2, 'noise')
+      this.play(390, 45, 0.35, power, 'triangle', 0.041)
+    } else if (e.kind === 'reaction') {
+      if (e.spell === 'xb') {
+        this.play(1100, 8200, 0.48, 0.3, 'noise')
+        this.play(7800, 520, 0.86, 0.24, 'noise', 0.09)
+      } else if (e.spell === 'xy') {
+        for (let i = 0; i < 4; i++) this.play(4100, 930, 0.12, 0.18, 'noise', i * 0.06)
+        this.play(740, 90, 0.31, 0.072, 'sawtooth')
+      } else if (e.spell === 'xa') {
+        this.play(326, 660, 0.33, 0.077, 'sine')
+        this.play(494, 784, 0.38, 0.057, 'sine', 0.108)
+      } else this.play(2900, 90, 0.78, 0.39, 'noise')
     } else if (e.kind === 'impact' && e.hazard) {
       const t = performance.now()
       if (t - this.lastHit < 45) return

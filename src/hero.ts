@@ -9,7 +9,7 @@ import {
   MeshBasicMaterial,
   GreaterDepth,
 } from 'three'
-import { bind, joints, fighterArt, type Joint } from './fighterArt.ts'
+import { bind, creatures, joints, fighterArt, type Joint } from './fighterArt.ts'
 import { Tumble } from './tumble.ts'
 
 export { ACCESSORIES, AVATARS, GEAR, FACES, SKINS, loadHero } from './fighterArt.ts'
@@ -91,6 +91,7 @@ export class Hero {
   private readonly body: SkinnedMesh
   private readonly effects: ReturnType<typeof fighterArt>['effects']
   private readonly role: string
+  private readonly kind: string
   private readonly scarf: boolean
   private clock = 0
   private stride = 0
@@ -123,6 +124,7 @@ export class Hero {
     gear?: number
     accessory?: number
   }) {
+    this.kind = kind
     this.role = kind === 'player' ? role : kind === 'gunner' ? 'ranger' : 'fighter'
     this.scarf = kind === 'player' && gear === 1
     const { geometry, material, effects } = fighterArt(role, skin, kind, face, avatar, gear, accessory)
@@ -132,13 +134,14 @@ export class Hero {
     this.body.renderOrder = 2
     this.body.castShadow = this.body.receiveShadow = true
     this.root.add(this.body)
+    const pivots = creatures[kind] ?? bind
     for (const name of joints) {
       const joint = new Bone()
       joint.name = name
-      joint.position.fromArray(bind[name]).multiplyScalar(1 / 375)
+      joint.position.fromArray(pivots[name]).multiplyScalar(1 / 375)
       const parent = parents[name]
       if (parent) {
-        const [x, y, z] = bind[parent]
+        const [x, y, z] = pivots[parent]
         joint.position.x -= x / 375
         joint.position.y -= y / 375
         joint.position.z -= z / 375
@@ -192,6 +195,25 @@ export class Hero {
     const dash = this.lunge
     this.moving += (pace - this.moving) * blend
     this.stride += dt * (Math.min(speed, 8) * 1.87 + 4.9 * this.moving)
+    // Fit a tangent plane under feet and paws. Ease back to the ordinary
+    // gait during knock-up instead of reaching for the ground.
+    let air = 0
+    if (ground && this.kind !== 'arcwing') {
+      const { x, y, z } = this.root.position
+      const span = this.root.scale.x * (this.kind === 'pouncer' ? 0.47 : 0.33)
+      air = Math.min(1, Math.abs(y - ground(x, z)) / span)
+      const grade = (dx: number, dz: number) => {
+        const rise = ground(x + dx * span, z + dz * span) - ground(x - dx * span, z - dz * span)
+        return Math.min(0.48, Math.max(-0.48, (0.5 * rise) / span)) * (1 - air)
+      }
+      this.gradeX += (grade(cs, -sn) - this.gradeX) * blend
+      this.gradeZ += (grade(sn, cs) - this.gradeZ) * blend
+    } else this.gradeX = this.gradeZ = 0
+    slope.setFromUnitVectors(offset.set(0, 1, 0), pole.set(-this.gradeX, 1, -this.gradeZ).normalize())
+    // Cross the main arc quickly, linger through follow-through and recover.
+    const t = Math.min(1, this.elapsed / (this.heavy ? 0.54 : 0.32))
+    const extension = Math.sin(t * (2 - t) * Math.PI)
+    if (this.kind in creatures) return this.animateCreature(extension, air)
     const running = this.moving
     const breath = Math.sin(this.clock * 2.5) * (1 - running)
     const swing = Math.sin(this.stride) * this.forward
@@ -201,9 +223,6 @@ export class Hero {
     const idle = menu ? 1 : 0
     const ranger = this.role === 'ranger'
     const blade = this.role === 'warrior'
-    // Cross the main arc quickly, linger through follow-through and recover.
-    const t = Math.min(1, this.elapsed / (this.heavy ? 0.54 : 0.32))
-    const extension = Math.sin(t * (2 - t) * Math.PI)
     const strike = extension * (this.heavy ? 1.3 : 1)
     const windup = this.coil * (1 - extension)
     const lift = 0.011 * breath - 0.089 * running + kick * kick * 0.076 - 0.1 * dash - 0.041 * windup
@@ -276,21 +295,7 @@ export class Hero {
         0.11 * idle,
       )
     }
-    // Fit a tangent plane to the damaged field under the fighter. Ease back
-    // to the ordinary gait during knock-up instead of reaching for the ground.
-    if (ground) {
-      const { x, y, z } = this.root.position
-      const span = this.root.scale.x * 0.33
-      const contact = Math.max(0, 1 - Math.abs(y - ground(x, z)) / span)
-      const grade = (dx: number, dz: number) => {
-        const rise = ground(x + dx * span, z + dz * span) - ground(x - dx * span, z - dz * span)
-        return Math.min(0.48, Math.max(-0.48, (0.5 * rise) / span)) * contact
-      }
-      this.gradeX += (grade(cs, -sn) - this.gradeX) * blend
-      this.gradeZ += (grade(sn, cs) - this.gradeZ) * blend
-    } else this.gradeX = this.gradeZ = 0
     const sole = Math.hypot(1, this.gradeX, this.gradeZ)
-    slope.setFromUnitVectors(offset.set(0, 1, 0), pole.set(-this.gradeX, 1, -this.gradeZ).normalize())
     for (const side of [-1, 1]) {
       const thigh = side === 1 ? thighL : thighR
       const shin = side === 1 ? shinL : shinR
@@ -309,6 +314,86 @@ export class Hero {
     }
   }
 
+  private animateCreature(strike: number, air: number) {
+    const { chest, head, tail, armL, armR, handL, handR, thighL, thighR, shinL, shinR, footL, footR } =
+      this.rig
+    const charge = this.coil * (1 - strike)
+    const breath = Math.sin(this.clock * 3.6)
+    const hit = this.flinch
+    if (this.kind === 'arcwing') {
+      // The forewings lead the thinner trailing pair through each stroke.
+      const beat = this.clock * 21
+      const flutter = Math.sin(beat) * (0.48 - 0.32 * charge)
+      const fold = Math.cos(beat) * 0.26
+      chest.position.y =
+        403 / 375 + 0.074 * Math.sin(this.clock * 4.7) + 0.016 * Math.cos(beat) + 0.12 * charge
+      chest.rotation.set(0.38 * this.forward - 0.27 * hit + 0.32 * strike, 0.09 * breath, -0.3 * this.beside)
+      head.rotation.set(-0.29 * this.forward - 0.23 * charge, -0.12 * breath, 0.1 * hit)
+      tail.rotation.set(0.44 * this.forward + 0.16 * breath, 0, 0.14 * this.beside)
+      const sweep = 0.17 + flutter + 0.4 * charge - 0.9 * strike
+      armL.rotation.set(0.04, sweep, flutter * 0.48 + 0.23 * charge)
+      armR.rotation.set(0.04, -sweep, -flutter * 0.48 - 0.23 * charge)
+      handL.rotation.set(fold * 0.35, fold, -0.16 * charge)
+      handR.rotation.set(fold * 0.35, -fold, 0.16 * charge)
+      return
+    }
+    const beast = this.kind === 'pouncer'
+    const step = this.stride * (beast ? 1.54 : 1.17)
+    const stride = Math.sin(step) * this.moving
+    const lift = Math.abs(Math.cos(step)) * this.moving
+    const leap = beast ? air : 0
+    const brace = beast ? charge * (1 - leap) : 0
+    const bounce = 0.012 * breath + lift * 0.043 - 0.09 * brace - 0.078 * strike
+    const rest = creatures[this.kind]
+    chest.position.fromArray(rest.chest).multiplyScalar(1 / 375)
+    chest.position.y += bounce
+    chest.position.applyQuaternion(slope)
+    chest.rotation.set(
+      0.08 * this.forward - 0.21 * hit + 0.14 * strike - 0.19 * leap,
+      0.1 * stride,
+      beast ? 0.03 * stride : 0.19 * stride,
+    )
+    chest.quaternion.premultiply(slope)
+    head.rotation.set(
+      -0.09 * this.forward + 0.05 * breath + 0.18 * hit - 0.19 * charge + 0.19 * strike,
+      -0.12 * stride,
+      0.09 * stride,
+    )
+    tail.rotation.set(
+      0.17 * breath - 0.1 * stride - 0.48 * leap,
+      0.39 * Math.sin(this.clock * 4.2) + 0.22 * stride,
+      0,
+    )
+    for (const sign of [-1, 1]) {
+      const arm = sign === 1 ? armL : armR,
+        hand = sign === 1 ? handL : handR
+      const thigh = sign === 1 ? thighL : thighR,
+        shin = sign === 1 ? shinL : shinR,
+        foot = sign === 1 ? footL : footR
+      const swing = stride * sign
+      const bend = Math.max(0, sign * Math.cos(step)) * this.moving
+      const liftLeg = (beast ? -0.73 : 0.54) * swing
+      thigh.position.fromArray(sign === 1 ? rest.thighL : rest.thighR).multiplyScalar(1 / 375)
+      thigh.position.y += bounce * 0.36 + 0.037 * bend
+      thigh.position.applyQuaternion(slope)
+      thigh.rotation.set(liftLeg + 0.74 * leap - 0.38 * brace, 0, 0.07 * sign * brace)
+      shin.rotation.x = 0.42 * bend + 0.32 * brace + 0.25 * leap
+      foot.rotation.x = -thigh.rotation.x - shin.rotation.x + 0.29 * bend + 0.72 * leap
+      thigh.quaternion.premultiply(slope)
+      if (beast) {
+        arm.rotation.set(0.79 * swing - 1.16 * leap + 0.5 * brace, 0, 0.18 * sign * brace)
+        hand.rotation.x = -0.65 * swing - 0.48 * brace + 0.44 * leap
+      } else {
+        arm.rotation.set(
+          -0.65 * swing - 1.42 * charge - 1.05 * strike,
+          0.22 * sign * strike,
+          sign * (0.16 + 0.33 * charge),
+        )
+        hand.rotation.x = 0.14 * breath - 0.42 * charge + 0.56 * strike
+      }
+    }
+  }
+
   trackThroughCover() {
     const silhouette = new SkinnedMesh(this.body.geometry, throughCover)
     silhouette.bind(this.body.skeleton, this.body.bindMatrix)
@@ -321,7 +406,7 @@ export class Hero {
     this.elapsed = 0
   }
   fall(vx: number, vz: number, vy = 4.8, ground?: (x: number, z: number) => number) {
-    this.tumble ??= new Tumble(this.root, this.rig, vx, vy, vz, this.role, ground, this.scarf)
+    this.tumble ??= new Tumble(this.root, this.rig, vx, vy, vz, this.role, ground, this.scarf, this.kind)
   }
   reset() {
     this.tumble = undefined

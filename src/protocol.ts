@@ -1,10 +1,10 @@
-import type { Game, Input, Mode, Player } from './model.ts'
+import type { Game, Input, Mode, Player, Difficulty } from './model.ts'
 
 export const ROOM_KEYS = 'ABCDEFGHJKLMNPQRSTUVWXYZ23456789'
 export type RoomMode = Exclude<Mode, 'training'>
-export type Lobby = { code: string; mode: RoomMode; host: string; players: Player[] }
+export type Lobby = { code: string; mode: RoomMode; difficulty: Difficulty; host: string; players: Player[] }
 export type ClientMessage =
-  | { type: 'join'; mode: RoomMode; player: Player; code?: string }
+  | { type: 'join'; mode: RoomMode; difficulty?: Difficulty; player: Player; code?: string }
   | { type: 'input'; data: Input }
   | { type: 'start' | 'lobby' }
 export type ServerMessage =

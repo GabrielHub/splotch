@@ -1,3 +1,4 @@
+import { Gamepads, type Pad } from './gamepads'
 import { idle, type Input, type Element as Hue } from './model'
 import { Touch, touchActive } from './touch'
 
@@ -33,10 +34,11 @@ function stick(x = 0, z = 0) {
   const scale = length <= 0.15 ? 0 : Math.min(1, (length - 0.15) / 0.81) / length
   return [x * scale, z * scale]
 }
-type Controller = { input: Input; held: boolean[]; pad?: Gamepad; locked: boolean }
+type Controller = { input: Input; held: boolean[]; pad?: Pad; locked: boolean }
 const blank = (): Controller => ({ input: idle(), held: [], locked: false })
 
 export class Controls {
+  readonly gamepads = new Gamepads()
   device: Device = 'keys'
   get pad() {
     return this.device.startsWith('pad')
@@ -166,7 +168,7 @@ export class Controls {
   }
   poll() {
     const screen = this.generation
-    const list = navigator.getGamepads?.() ?? []
+    const list = this.gamepads.read()
     const found = new Set<Device>()
     for (let j = 0; j < list.length; j++) {
       const pad = list[j]
@@ -230,8 +232,8 @@ export class Controls {
     for (const [d, p] of this.players)
       if (p.pad && !found.has(d)) {
         this.players.delete(d)
-        if (this.device === d) this.device = 'keys'
         this.disconnect(d)
+        if (this.device === d) this.device = 'keys'
       }
   }
   sample(d: Device, aim?: { x: number; z: number }) {
@@ -242,6 +244,9 @@ export class Controls {
     if (p.pad) {
       ;[input.mx, input.mz] = stick(p.pad.axes[0], p.pad.axes[1])
       ;[input.ax, input.az] = stick(p.pad.axes[2], p.pad.axes[3])
+      const reach = Math.hypot(input.ax, input.az)
+      // Partial tilt places a ground cast nearby. Full tilt retains lock-on.
+      if (reach > 0.14 && reach < 0.964) input.aimDistance = 1.2 + reach * 14
       input.light = !p.locked && p.held[6]
       input.heavy = !p.locked && p.held[7]
     } else if (d === 'keys') {
@@ -260,7 +265,8 @@ export class Controls {
       input.heavy ||= this.keys.has('KeyK')
     }
     const length = Math.hypot(input.ax, input.az)
-    if (length > 0.001) {
+    if (p.pad && length < 0.12) input.ax = input.az = 0
+    else if (length > 0.001) {
       input.ax /= length
       input.az /= length
     }
@@ -275,7 +281,7 @@ export class Controls {
   rumble(strong: boolean, d: Device = this.device) {
     this.players
       .get(d)
-      ?.pad?.vibrationActuator?.playEffect('dual-rumble', {
+      ?.pad?.vibrationActuator?.playEffect?.('dual-rumble', {
         duration: strong ? 150 : 62,
         weakMagnitude: 0.27,
         strongMagnitude: strong ? 0.56 : 0.14,

@@ -1,10 +1,12 @@
 import { createServer } from 'node:http'
 import sirv from 'sirv'
+import { serveXbox } from './xinput.ts'
 import { serveRooms } from './rooms.ts'
 
 const dev = process.argv.includes('--dev')
 const server = createServer()
 serveRooms(server)
+serveXbox(server)
 const app = dev
   ? (
       await (

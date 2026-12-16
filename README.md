@@ -1,6 +1,6 @@
 # Splotch
 
-An original 3D arena brawler for the browser. Cast elemental magic across a monochrome citadel. Hits stain the stone. Knock a rival through a lock, sprint onto a rising district and turn a crater into cover.
+An original 3D arena brawler for the browser. Cast elemental magic across a monochrome citadel. Hits stain the stone. A knockout drenches nearby stonework in color. Knock a rival through a lock, sprint onto a rising district and turn a crater into cover.
 
 ## Run locally
 
@@ -15,7 +15,7 @@ Open [localhost on port 5173](http://localhost:5173). For a local production bui
 
 ## First match
 
-Choose your class below the fighter. Drag the model to inspect it. **How to play → Start tutorial** opens a practice pit with respawning targets. Try Water + Fire for Steam. Use Fire + Fire + Spark to summon a Meteor. Hold a trigger to charge, then release. **How to play → Mix book** has 69 recipes grouped by slot count. Use the arrows to page through a tier. Pause during training to restart or leave.
+Choose your class below the fighter. Drag the model to inspect it. **How to play → Start tutorial** opens a practice pit with respawning targets. Try Water + Fire for Steam. Use Fire + Fire + Spark to summon a Meteor. Hold a trigger to charge, then release. **How to play → Mix book** lists 63 working recipes and six unstable mixes grouped by slot count. Use the arrows to page through a tier. Pause during training to restart or leave.
 
 | Action | Xbox | Keyboard and mouse |
 | --- | --- | --- |
@@ -32,9 +32,19 @@ Choose your class below the fighter. Drag the model to inspect it. **How to play
 | Menu navigation | D-pad, A, B | Arrows, Enter, Escape |
 | Cycle classes in menus | LB / RB | Q / E |
 
-Use a browser with WebGL 2. For controllers, open the game on localhost or HTTPS and press a button to connect. Release the right stick for automatic targeting. If browser audio is suspended, click once or press a keyboard key. Touch controls support simultaneous movement, mixing and casting. Tap Light or Heavy for automatic aim or drag the button to aim.
+Use a browser with WebGL 2. For controllers, open the game on localhost or HTTPS, focus the game and press A. Release the right stick for automatic targeting. Tilt partway to pick a landing distance. At full tilt, aim toward a target for assistance. If browser audio is suspended, click once or press a keyboard key. Touch controls support simultaneous movement, mixing and casting. Tap Light or Heavy for automatic aim or drag the button to aim.
 
-Your bar holds the last four inputs in the order you entered them. The spell depends on which elements you chose and how many times each appears. Change it even while charging. An empty bar casts Pulse. Soaking a foe makes Spark chain farther and Fire erupt as Steam. Bloom heals allies and Inferno burns enemies for 3.2 seconds. The color remains after the magic fades.
+### Xbox on Windows
+
+**Connect pad** on the main menu and **Controller test** in Settings or Pause show live sticks, triggers and button presses. Press Menu or click Done to return. If the browser or embedded preview never shows the controller, select **Use Windows Xbox input** in that panel.
+
+Run Splotch directly on Windows via HTTP on localhost or 127.0.0.1 for that option. It reads up to four controllers via the Windows XInput library. Its PowerShell helper runs while connected and stops when you switch back or close the game. Raw pad input stays on this computer. Reloading restores browser input. Rumble is available only through compatible browser drivers.
+
+### Casting
+
+Your bar holds the last four inputs in the order you entered them. The spell depends on which elements you chose and how many times each appears. Change it even while charging. An empty bar casts Pulse. Two pairs of different elements, such as X X B B, cause Backfire. Clear the warning with LB or Shift, or replace one slot. Releasing a dud costs 5–8 HP, kicks you backward and briefly stuns you. It cannot take your last HP. Training lets you practice without the health cost.
+
+Spells can also combine in flight, on a fighter, or on fresh ground. Soak an enemy with Water, then hit them with Fire to erupt in Steam. Spark striking water creates a Storm that can travel through four touching pools. Solid cover stops conduction. Water and Growth produce Bloom, Fire and Growth produce Wildfire, Spark and Fire produce Flare, and Spark and Growth produce Magnet. After a field expires, the stain stays visible. A knockout leaves a larger splash without adding a hazard.
 
 | Try | Xbox | Keys | Result |
 | --- | --- | --- | --- |
@@ -44,13 +54,19 @@ Your bar holds the last four inputs in the order you entered them. The spell dep
 | Glacier | X X Y | 1 1 3 | Freeze foes in a line |
 | Supernova | X B Y A | 1 2 3 4 | Pull fighters together before detonation |
 
-Three or four inputs add a delayed effect. The marks on the ground show where it will hit. A Mage can place a heavy summon directly. A Ranger adds a smaller summon to a volley. A Warrior empowers a close swing, with a forward strike on light and a centered blast on heavy. With a mouse, point at the ground to position a summon or mortar. With a controller, aim toward your target or release the right stick for assistance.
+Three or four inputs in a working mix add a delayed effect. The marks on the ground show where it will hit. A Mage can place a heavy summon directly. A Ranger adds a smaller summon to a volley. A Warrior empowers a close swing, with a forward strike on light and a centered blast on heavy. With a mouse, point at the ground to position a summon or mortar. With a controller, aim toward your target or release the right stick for assistance.
 
 | Class | Light | Heavy |
 | --- | --- | --- |
 | Mage | Arc bolt | Arcing mortar with a splash preview |
-| Ranger | Piercing dart | Fan of three, growing to five when charged |
+| Ranger | Fast dart | Fan of three, growing to five when charged |
 | Warrior | Directional sweep | Lunging spin. Both swings can return incoming shots |
+
+The mix changes delivery for Mage and Ranger. Spark, Lightning and Storm fire instant beams. Double Fire and double Growth arc over cover. Projectiles burst on the first fighter or obstacle, including teammates. Dash to dodge. Bloom fires a direct healing shot on light and a lob on heavy. Use the mouse or partial stick tilt to set its landing point, or release the stick to assist an injured ally. Without an injured ally it blooms under you.
+
+**Friendly fire is on.** A crossed red target warns when you or a teammate risk getting hit. An accidental hit deals 28% damage to an ally, capped at 16 HP. Ranged splash can hurt the caster for 18%, capped at 12 HP. A shared 0.72 second grace period limits overlapping blasts. Friendly hits can knock you back and finish you off, but cannot inflict persistent burn, root or stun, and give no damage or KO credit. Healing fields are safe for allies.
+
+**Damage numbers** can be toggled in Settings or Pause. White and gold show ordinary and heavy damage, orange shows incoming damage, green shows healing and a pink exclamation marks friendly fire or recoil. The digits are extruded meshes in the arena. Continuous field effects change the health bars without flooding the scene with digits.
 
 ## Couch play
 
@@ -73,6 +89,10 @@ Each seed changes the central court, cover, locks, outer districts and bridge ro
 
 ## Play modes
 
+**Play → Difficulty** cycles through Easy, Normal and Hard for Versus bots and Horde. Easy is the starting setting with more time to dodge and recover. In a private Horde room the host selects the difficulty before creating the room. It stays with the room even when the host leaves.
+
+Horde introduces three creatures over the opening waves. Dash out of the Pouncer's landing zone or root it before it lands. Slip between the Arcwing's three sparks. Close in on the Sower as it backs away to lob rooting spores.
+
 - **Horde** is endless solo or 1–4 player cooperative survival. Every third wave brings a boss, alternating Monolith and Overprint. A cleared wave revives fallen teammates and restores some health. A team wipe ends the run.
 - **Versus** is a four-way free-for-all against bots, or a 2–4 player match on the couch or in a private room. First to five KOs wins. At three minutes the game ranks KOs, fewer deaths, then damage.
 - **Multiplayer** lets one person host a room. Use the room code or the copy button to invite friends on the same server. Choose a class and cosmetics before joining. The host starts the match. Each person uses a separate browser client. The world keeps running when someone opens their menu online.
@@ -92,10 +112,10 @@ The Node process simulates at 60 Hz and sends 20 updates per second with paint a
 ## Art and implementation
 
 - `art/fighter.py` builds the authored geometry, equipment, expressions and enemy variants with Blender. Open `art/Splotch.blend` to edit the model. Enable alternate equipment and visor collections in the Outliner. Regenerate the Blender file and the shipped GLB with `blender --background --factory-startup --python art/fighter.py`. Blender 5.2 was used for the included asset.
-- Three.js drives the skinned fighter, directional movement, foot placement, layered spell shaders, contact and directional shadows, mechanical scenery and debris. The renderer and simulation share the seed and height field. The client uses instanced decals, turbulent flames, foam and smoke, dynamic lights and camera-facing ribbons. Paint appears on impact.
+- Three.js drives the skinned fighter, directional movement, foot placement, layered spell shaders, contact and directional shadows, mechanical scenery and debris. The renderer and simulation share the seed and height field. The client uses instanced decals, turbulent flames, foam and smoke, dynamic lights and camera-facing ribbons. Animated 3D noise drives volumetric fog, concentrated around the edges, down in the depths and at steam reactions. Low resolution reduces the fog slice count and disables the most expensive blast shader.
 - The shared simulation resolves hits, charges, knockback, movement, cover, waves, paint interactions and scores. On knockout the client separates the articulated figure into bouncing, non-graphic parts. It reassembles on respawn. Cosmetic debris and fallen bodies do not affect live collisions.
 - Sound effects and percussion are synthesized with Web Audio. Barlow and Barlow Condensed are bundled via Fontsource.
 
 ## Verification
 
-`npm test` exercises combat, room lifecycle and the GLB-driven ragdoll. `npm run playtest` builds the production client, runs a temporary server and uses Playwright to exercise the tutorial, saved fighter, two-player room, four simulated gamepads, pause and reconnect, and both couch modes. The room tests also drive four actual WebSocket clients. These automated checks do not exercise physical gamepad drivers or vibration. Browser screenshots go to `output/playwright`. Use `npx playwright install chromium` if neither Playwright Chromium nor Chrome is installed. `BROWSER_CHANNEL=chrome` explicitly selects the system browser.
+`npm test` exercises combat, room lifecycle and the GLB-driven ragdoll. `npm run playtest` builds the production client, runs a temporary server and uses Playwright to exercise the tutorial, saved fighter, two-player room, four simulated gamepads, blocked browser input with a simulated Windows reader, saved combat settings, pause and reconnect, and both couch modes. The room tests also drive four actual WebSocket clients. These automated checks do not exercise physical gamepad drivers or vibration. Browser screenshots go to `output/playwright`. Use `npx playwright install chromium` if neither Playwright Chromium nor Chrome is installed. `BROWSER_CHANNEL=chrome` explicitly selects the system browser.

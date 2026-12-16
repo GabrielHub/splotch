@@ -5,6 +5,7 @@ import assert from 'node:assert/strict'
 import { existsSync } from 'node:fs'
 import sirv from 'sirv'
 import { chromium } from 'playwright'
+import { controller } from './controller.mjs'
 import { couch } from './couch.mjs'
 import { serveRooms } from '../server/rooms.ts'
 
@@ -68,12 +69,27 @@ try {
   await key(a, 'Space')
   await snap(a, 'tutorial')
   await key(a, 'Escape')
+  await choose(a, 'numbers')
+  assert.equal(await a.locator('[data-act=numbers] em').textContent(), 'Off')
   await choose(a, 'quit')
   await choose(a, 'style')
   await choose(a, 'skin1')
   await choose(a, 'face1')
   await choose(a, 'back')
+  await choose(a, 'play')
+  assert.equal(await a.locator('[data-act=difficulty] em').textContent(), 'easy')
+  await choose(a, 'difficulty')
   await a.reload()
+  await choose(a, 'options')
+  assert.equal(await a.locator('[data-act=numbers] em').textContent(), 'Off')
+  await choose(a, 'numbers')
+  await choose(a, 'back')
+  await choose(a, 'play')
+  assert.equal(await a.locator('[data-act=difficulty] em').textContent(), 'normal')
+  await choose(a, 'difficulty')
+  assert.equal(await a.locator('[data-act=difficulty] em').textContent(), 'hard')
+  await choose(a, 'difficulty')
+  await choose(a, 'back')
   await choose(a, 'style')
   assert.equal(await a.locator('.item strong').textContent(), 'Afterglow')
   assert.match(await a.locator('.face-label').textContent(), /Rush/)
@@ -99,10 +115,13 @@ try {
   await choose(a, 'return')
   await a.locator('.lobby').waitFor()
   await b.close()
+  const test = await open()
+  await controller(test, url, choose, snap)
+  await test.close()
   await couch(a, url, choose, snap)
   assert.deepEqual(errors, [])
   console.log(
-    'Passed browser combat, cosmetics, private match, lobby, four local pads, shared keyboard and both couch modes.',
+    'Passed browser combat, cosmetics, private match, lobby, Windows fallback with a blocked browser API, four local pads, shared keyboard and both couch modes.',
   )
 } finally {
   if (errors.length) console.error(errors)

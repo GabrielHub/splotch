@@ -2,7 +2,15 @@ import type { Server as HTTPServer } from 'node:http'
 import { randomInt, randomUUID } from 'node:crypto'
 import { WebSocketServer, WebSocket } from 'ws'
 import { createGame, step } from '../src/sim.ts'
-import { idle, ELEMENTS, type Input, type Game, type GameEvent, type Player } from '../src/model.ts'
+import {
+  idle,
+  ELEMENTS,
+  type Input,
+  type Game,
+  type GameEvent,
+  type Player,
+  type Difficulty,
+} from '../src/model.ts'
 import {
   ROOM_KEYS,
   cleanName,
@@ -24,6 +32,7 @@ type Peer = {
 type Room = {
   code: string
   mode: RoomMode
+  difficulty: Difficulty
   peers: Peer[]
   game?: Game
   events: GameEvent[]
@@ -56,6 +65,7 @@ function lobby(room: Room) {
   const data = {
     code: room.code,
     mode: room.mode,
+    difficulty: room.difficulty,
     host: room.peers[0].player.id,
     players: room.peers.map((p) => p.player),
   }
@@ -172,6 +182,7 @@ export function serveRooms(server: HTTPServer) {
           room = {
             code,
             mode: msg.mode === 'pvp' ? 'pvp' : 'horde',
+            difficulty: msg.difficulty === 'hard' || msg.difficulty === 'easy' ? msg.difficulty : 'normal',
             peers: [],
             events: [],
             lastPaint: -1,
@@ -216,6 +227,7 @@ export function serveRooms(server: HTTPServer) {
           r.mode,
           r.peers.map((q) => q.player),
           randomInt(1, 0x7fffffff),
+          r.difficulty,
         )
         r.events.push(...r.game.events)
         snapshot(r, true)

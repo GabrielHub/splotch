@@ -3,6 +3,7 @@ import '@fontsource/barlow/latin-600.css'
 import '@fontsource/barlow/latin-800.css'
 import './style.css'
 import './party.css'
+import './combat.css'
 import { loadHero } from './hero'
 import { createGame, step } from './sim'
 import { idle, type Mode, type Game, type Player, type GameEvent } from './model'
@@ -37,6 +38,7 @@ async function start() {
     lastTrigger = ''
   let couch: Couch | undefined
   let book = 0
+  let padReturn: Page = 'home'
   const menu = new Menu(action)
   const hud = new Hud()
   const pending: GameEvent[] = []
@@ -44,6 +46,10 @@ async function start() {
   const ctrl = new Controls(
     fight,
     (k, d) => {
+      if (menu.page === 'pads' && d.startsWith('pad')) {
+        if (k === 'pause') action('back')
+        return
+      }
       if (couch && menu.page === 'couch') {
         const n = couch.find(d)
         if (n < 0 && (k === 'ok' || k === 'join')) {
@@ -81,7 +87,7 @@ async function start() {
     () => !!couch,
     (d) => !game || !couch || couch.find(d) >= 0,
     (d) => {
-      if (!couch || couch.find(d) < 0) return
+      if (couch ? couch.find(d) < 0 : ctrl.device !== d || !fight()) return
       if (fight()) show('pause')
       notify(deviceName(d) + ' disconnected')
     },
@@ -95,6 +101,7 @@ async function start() {
   function show(page: Page) {
     if (menu.page !== page) ctrl.reset()
     world.shake = data.shake
+    world.numbers = data.numbers
     if (world.quality !== data.quality) {
       world.quality = data.quality
       world.resize()
@@ -152,7 +159,7 @@ async function start() {
       return
     }
     self = 'p1'
-    begin(createGame(couch.mode, couch.roster(), Math.floor(Math.random() * 0xffffffff)))
+    begin(createGame(couch.mode, couch.roster(), Math.floor(Math.random() * 0xffffffff), data.difficulty))
   }
   function solo(mode: Mode) {
     self = 'p1'
@@ -162,11 +169,15 @@ async function start() {
             name: ['Drip', 'Blitz', 'Slash'][i],
             id: 'cpu' + i,
             bot: true,
+            avatar: i,
+            face: (i + 1) % 4,
+            gear: [1, 2, 0][i],
+            accessory: [3, 1, 2][i],
             skin: (data.skin + i + 1) % 6,
             role,
           }))
         : []
-    begin(createGame(mode, [player(), ...rivals], Math.floor(Math.random() * 0xffffffff)))
+    begin(createGame(mode, [player(), ...rivals], Math.floor(Math.random() * 0xffffffff), data.difficulty))
   }
   function leave(page: Page) {
     if (page !== 'couch') couch = undefined
@@ -188,7 +199,8 @@ async function start() {
         notify('Connection timed out')
       }
     }, 9000)
-    ws.onopen = () => send(ws, { type: 'join', mode, player: player(), code: invite })
+    ws.onopen = () =>
+      send(ws, { type: 'join', mode, difficulty: data.difficulty, player: player(), code: invite })
     ws.onclose = () => {
       clearTimeout(timeout)
       if (socket !== ws) return
@@ -237,7 +249,26 @@ async function start() {
     if (input) code = input.value
     audio.enable()
     audio.select(cmd === 'back')
+    if (cmd === 'pads') {
+      padReturn = page
+      show('pads')
+      return
+    }
+    if (cmd === 'native') {
+      ctrl.gamepads.toggle()
+      return
+    }
+    if (cmd === 'difficulty') {
+      data.difficulty = data.difficulty === 'easy' ? 'normal' : data.difficulty === 'normal' ? 'hard' : 'easy'
+      save()
+      show(page)
+      return
+    }
     if (cmd === 'back') {
+      if (page === 'pads') {
+        show(padReturn)
+        return
+      }
       if (game) {
         if (page === 'pause') action('resume')
         else if (page === 'recipes') show('guide')
@@ -300,7 +331,13 @@ async function start() {
         ? document.exitFullscreen()
         : document.documentElement.requestFullscreen?.()
       promise?.catch(() => notify('Full screen unavailable'))
-    } else if (cmd === 'sound' || cmd === 'music' || cmd === 'quality' || cmd === 'shake') {
+    } else if (
+      cmd === 'sound' ||
+      cmd === 'music' ||
+      cmd === 'quality' ||
+      cmd === 'shake' ||
+      cmd === 'numbers'
+    ) {
       data[cmd] = !data[cmd]
       save()
       show(page)
