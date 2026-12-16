@@ -137,6 +137,7 @@ export function shockPrint(body: T.SkinnedMesh, kind: string) {
   })
   const print = new T.SkinnedMesh(drawing(creatures[kind] ?? bind), material)
   print.bind(body.skeleton, body.bindMatrix)
+  print.boundingSphere = body.boundingSphere
   print.frustumCulled = false
   print.renderOrder = 12
   return print

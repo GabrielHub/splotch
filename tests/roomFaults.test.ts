@@ -33,6 +33,7 @@ test('a room whose match fails returns to its lobby while other rooms keep playi
   await once(server, 'listening')
   const addr = server.address()
   assert.ok(addr && typeof addr === 'object')
+  const url = 'ws://127.0.0.1:' + addr.port + '/play'
   const logged = vi.spyOn(console, 'error').mockImplementation(() => {})
   t.onTestFinished(async () => {
     logged.mockRestore()
@@ -40,7 +41,7 @@ test('a room whose match fails returns to its lobby while other rooms keep playi
     await new Promise<void>((resolve) => server.close(() => resolve()))
   })
   async function client() {
-    const ws = new WebSocket('ws://127.0.0.1:' + addr!.port + '/play')
+    const ws = new WebSocket(url)
     const inbox: ServerMessage[] = []
     ws.on('message', (bytes) => inbox.push(decodeMessage(bytes.toString())))
     const send = (packet: ClientMessage) => ws.send(JSON.stringify(packet))

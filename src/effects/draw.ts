@@ -134,7 +134,7 @@ export class EffectDraw {
   lights = Array.from({ length: 3 }, () => new T.PointLight(0xffffff, 0, 10, 1.62))
 
   constructor() {
-    this.root.add(...this.all, ...this.lights)
+    this.root.add(...this.all)
     for (const b of this.all) b.renderOrder = 4
   }
 

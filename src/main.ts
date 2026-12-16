@@ -30,7 +30,12 @@ import { nextQuality } from './resolution'
 async function start() {
   poster()
   const world = new World()
-  await loadHero()
+  const model = loadHero()
+  world.prepare()
+  await model
+  await world
+    .warm(roles.map((role, i) => ({ ...player(), id: 'p' + (i + 1), role, bot: i > 0, gear: i, avatar: i })))
+    .catch((e) => console.warn('Shader warm-up skipped', e))
   const audio = new Sound(data)
   let game: Game | undefined
   let self = 'p1',

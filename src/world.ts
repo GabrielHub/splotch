@@ -7,7 +7,9 @@ import { ImpactFrames } from './impactFrames'
 import { Atmosphere } from './atmosphere'
 import { Hero, type Mood } from './hero'
 import { Arena } from './arena'
-import { recipe, RECIPES, type Actor, type Game, type GameEvent, type Player } from './model'
+import { recipe, RECIPES, type Actor, type Field, type Game, type GameEvent, type Player } from './model'
+import { createGame } from './sim'
+import { ecs } from './ecs/world'
 import { Effects } from './effects'
 import { REFLECTED } from './waterMirror'
 import { Resolution } from './resolution'
@@ -73,6 +75,7 @@ export class World {
   numbers = true
   private sun = new T.DirectionalLight(0xfff7ef, 2.1)
   private cast = new Map<string, Puppet>()
+  private keep: Hero[] = []
   private portrait?: Hero
   private lineup: { hero: Hero; mood?: Mood; yaw: number }[] = []
   private spotlight?: Pick<Actor, 'id' | 'x' | 'y' | 'z' | 'vx' | 'vz'>
@@ -109,6 +112,10 @@ export class World {
     const rim = new T.DirectionalLight(0xfffaff, 0.6)
     rim.position.set(8, 10, -18)
     for (const light of [this.sun, rim, this.sky, ...this.effects.emitters]) light.layers.enable(REFLECTED)
+    // Keep the effect lights in the scene, dark, while the effects are hidden.
+    // Three keys programs by light count, so a stable count lets the menu and
+    // every match share them.
+    this.scene.add(...this.effects.emitters)
     this.plane.receiveShadow = true
     this.plane.rotation.x = -Math.PI / 2
     this.blob.position.y = 0.013
@@ -249,7 +256,7 @@ export class World {
   begin() {
     this.studio(false)
     this.spotlight = undefined
-    this.portrait!.root.visible = false
+    if (this.portrait) this.portrait.root.visible = false
     if (!this.arena) {
       this.arena = new Arena()
       this.air = new Atmosphere()
@@ -316,7 +323,7 @@ export class World {
     p.hero.dispose()
     p.blob.removeFromParent()
   }
-  draw(dt: number, game: Game, self: string, online: boolean, couch = false) {
+  draw(dt: number, game: Game, self: string, online: boolean, couch = false, stageOnly = false) {
     const camera = this.camera
     const high = this.resolution.quality !== 'low'
     if (this.resolution.measure(dt)) this.resize()
@@ -501,7 +508,114 @@ export class World {
     if (this.numbers) this.damage.update(dt, camera, dist)
     else this.damage.clear()
     this.impact.update(dt, camera, this.shake && !this.reducedMotion.matches)
+    if (stageOnly) return
     this.effects.mirror.render(this.renderer, this.scene, camera, game.fields, this.arena!.print, high)
     this.renderer.render(this.scene, camera)
   }
+  // A software rasteriser compiles one program at a time and draws slowly.
+  // There the warm-up would hold the loading screen for several seconds.
+  private get software() {
+    const gl = this.renderer.getContext()
+    const info = gl.getExtension('WEBGL_debug_renderer_info')
+    return /swiftshader|llvmpipe|software/i.test(
+      String(gl.getParameter(info ? info.UNMASKED_RENDERER_WEBGL : gl.RENDERER)),
+    )
+  }
+  // Build the arena and start compiling its programs while the fighter model
+  // downloads.
+  prepare() {
+    if (this.software) return
+    this.renderer.domElement.style.visibility = 'hidden'
+    this.begin()
+    this.renderer.compile(this.scene, this.camera)
+  }
+  // Compile the programs a match uses while the loading screen is up. Without
+  // this, entering a fight and the first pool of water, shard or effect of each
+  // kind compile shaders between frames. The rehearsal is never shown.
+  async warm(players: Player[]) {
+    const canvas = this.renderer.domElement
+    if (this.software) return
+    canvas.style.visibility = 'hidden'
+    try {
+      const game = rehearsal(players)
+      const self = game.actors[0].id
+      this.begin()
+      this.draw(0, game, self, false, false, true)
+      // Monsters keep a see-through outline, a variant no Versus fighter has.
+      const monster = new Hero({ role: 'fighter', skin: 0, kind: 'grunt' })
+      monster.standOut()
+      monster.root.traverse((part) => part.layers.enable(REFLECTED))
+      monster.root.position.set(0, 0, -2)
+      this.scene.add(monster.root)
+      // A shocking hit adds the skeleton print and damage numbers. The water
+      // pool brings in the mirror pass.
+      this.events(game.events, game, self)
+      this.draw(1 / 60, game, self, false, false, true)
+      // Start every program compiling in parallel, then draw once. The draw
+      // waits for them, adds the shadow pass programs and uploads textures.
+      const compiled = Promise.all([
+        this.renderer.compileAsync(this.scene, this.camera),
+        this.effects.mirror.compile(this.renderer, this.scene, this.camera),
+      ])
+      this.scene.traverse((o) => {
+        for (const material of [(o as T.Mesh).material ?? []].flat())
+          for (const value of [...Object.values(material), ...Object.values(uniformsOf(material))])
+            if (value instanceof T.Texture) this.renderer.initTexture(value)
+      })
+      this.draw(1 / 60, game, self, false, false)
+      await compiled
+      // Keep the rehearsal fighters. Three releases a program once no material
+      // uses it, so disposing them would undo the warm-up, and every fighter
+      // who leaves a match would take its programs along.
+      for (const p of this.cast.values()) {
+        p.blob.removeFromParent()
+        this.keep.push(p.hero)
+      }
+      this.keep.push(monster)
+      for (const hero of this.keep) hero.root.removeFromParent()
+      this.cast.clear()
+    } finally {
+      this.renderer.clear()
+      canvas.style.visibility = ''
+    }
+  }
+}
+function uniformsOf(material: T.Material) {
+  const uniforms = (material as T.ShaderMaterial).uniforms ?? {}
+  return Object.fromEntries(Object.entries(uniforms).map(([k, u]) => [k, u?.value]))
+}
+// A still frame with each class, a struck fighter and every kind of ground field.
+// Programs depend on materials and passes, not on the spell, so this covers
+// every mix.
+function rehearsal(players: Player[]) {
+  const game = createGame('pvp', players, 1)
+  const [a, b] = game.actors
+  for (const actor of game.actors) {
+    actor.x *= 0.4
+    actor.z *= 0.4
+  }
+  const kinds: Field['kind'][] = ['water', 'storm', 'fire', 'heal', 'growth', 'steam']
+  kinds.forEach((kind, i) =>
+    ecs(game).spawnField({
+      id: i,
+      kind,
+      x: -5 + 2 * i,
+      z: 1.5,
+      r: 1.6,
+      life: 3,
+      duration: 4,
+      color: RECIPES.x.color,
+      owner: a.id,
+      spell: 'x',
+      time: 0,
+    }),
+  )
+  const base = { owner: b.id, y: 1, dx: 0, dz: 1, r: 1.2, color: RECIPES.xy.color, spell: 'xy' as const }
+  game.events = [
+    { ...base, id: 1, kind: 'cast', x: b.x, z: b.z, heavy: true },
+    { ...base, id: 2, kind: 'impact', x: a.x, z: a.z, heavy: true },
+    { ...base, id: 3, kind: 'hit', x: a.x, z: a.z, target: a.id, value: 12, shock: true },
+    { ...base, id: 4, kind: 'break', x: 0, z: 0 },
+  ]
+  return game
 }
