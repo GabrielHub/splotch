@@ -203,7 +203,13 @@ export function serveRooms(server: HTTPServer) {
           actor.charge = 0
           actor.tap = actor.dashRequest = undefined
         }
-      } else removePeer(r, p)
+      } else {
+        try {
+          removePeer(r, p)
+        } catch (e) {
+          abandon(r, e)
+        }
+      }
     })
     const error = (reason: string) => send(p, { type: 'error', reason })
     socket.on('message', (bytes) => {
@@ -218,10 +224,19 @@ export function serveRooms(server: HTTPServer) {
         return
       }
       if (!msg || typeof msg !== 'object') return
+      // A message that slips past validation costs its sender the connection,
+      // never the process and everyone else's match.
+      try {
+        receive(msg)
+      } catch (e) {
+        console.error('Dropped a client after a failed message', e)
+        socket.terminate()
+      }
+    })
+    function receive(msg: ClientMessage) {
       if (msg.type === 'join' && !p.room && typeof msg.player?.name === 'string') {
-        let code = String(msg.code ?? '')
-          .trim()
-          .toUpperCase()
+        // Client fields are untrusted JSON. Only a string can name a room.
+        let code = typeof msg.code === 'string' ? msg.code.trim().slice(0, 16).toUpperCase() : ''
         let room = rooms.get(code)
         if (msg.token !== undefined) {
           const old = room?.peers.find((q) => q.token === msg.token)
@@ -318,8 +333,23 @@ export function serveRooms(server: HTTPServer) {
         if (p.pending.length < 8)
           p.pending.push({ input: next, seq: Number.isSafeInteger(msg.seq) ? msg.seq! : 0 })
       }
-    })
+    }
   })
+  // A room that fails mid-match returns its players to the lobby. Its game
+  // state is discarded, and the other rooms keep playing.
+  function abandon(r: Room, e: unknown) {
+    console.error('Ended match in room ' + r.code + ' after a server error', e)
+    r.game = undefined
+    r.events.length = 0
+    try {
+      r.peers = r.peers.filter((q) => !q.expires)
+      for (const q of r.peers) send(q, { type: 'error', reason: 'Match ended by a server error' })
+      if (r.peers.length) lobby(r)
+      else rooms.delete(r.code)
+    } catch {
+      for (const q of r.peers) q.socket.terminate()
+    }
+  }
   let last = performance.now()
   const loop = setInterval(() => {
     const now = performance.now()
@@ -327,8 +357,12 @@ export function serveRooms(server: HTTPServer) {
     while (now - last >= 1000 / 60) {
       last += 1000 / 60
       for (const r of rooms.values()) {
-        for (const p of r.peers) if (p.expires && Date.now() >= p.expires) removePeer(r, p)
-        tick(r)
+        try {
+          for (const p of r.peers) if (p.expires && Date.now() >= p.expires) removePeer(r, p)
+          tick(r)
+        } catch (e) {
+          abandon(r, e)
+        }
       }
     }
   }, 8)
