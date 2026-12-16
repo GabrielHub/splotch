@@ -103,7 +103,7 @@ export class Controls {
       if (e.repeat || e.ctrlKey || e.altKey || e.metaKey) return
       this.device = 'keys'
       enable()
-      if (e.target instanceof HTMLInputElement) {
+      if (e.target instanceof HTMLInputElement && e.target.type !== 'range') {
         if (e.key === 'Enter' || e.key === 'Escape') e.target.blur()
         return
       }

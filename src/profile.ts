@@ -1,5 +1,6 @@
 import type { Player, Role, Game, Difficulty } from './model'
 import { cleanName } from './protocol'
+import { tracks, type Track } from './music'
 
 export const roles: Role[] = ['mage', 'ranger', 'warrior']
 export const abilities = {
@@ -19,7 +20,9 @@ export type Profile = Omit<Player, 'id' | 'bot'> & {
   numbers: boolean
   difficulty: Difficulty
   sound: boolean
-  music: boolean
+  track: Track
+  musicVolume: number
+  effectsVolume: number
   shake: boolean
   quality: boolean
 }
@@ -36,7 +39,9 @@ export const data: Profile = {
   numbers: true,
   difficulty: 'easy',
   sound: true,
-  music: true,
+  track: 'shuffle',
+  musicVolume: 70,
+  effectsVolume: 90,
   shake: true,
   quality: true,
 }
@@ -54,7 +59,12 @@ try {
     if (faceCosts[saved.face] <= data.xp && Number.isInteger(saved.face)) data.face = saved.face
     if (costs[saved.skin] <= data.xp && Number.isInteger(saved.skin)) data.skin = saved.skin
     if (['easy', 'normal', 'hard'].includes(saved.difficulty)) data.difficulty = saved.difficulty
-    for (const k of ['numbers', 'sound', 'music', 'shake', 'quality'] as const) data[k] = saved[k] !== false
+    for (const k of ['numbers', 'sound', 'shake', 'quality'] as const) data[k] = saved[k] !== false
+    if (tracks.includes(saved.track)) data.track = saved.track
+    if (saved.music === false) data.musicVolume = 0
+    for (const key of ['musicVolume', 'effectsVolume'] as const) {
+      if (Number.isInteger(saved[key]) && saved[key] >= 0 && saved[key] <= 100) data[key] = saved[key]
+    }
   }
 } catch {}
 export function save() {

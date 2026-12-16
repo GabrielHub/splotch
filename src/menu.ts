@@ -4,6 +4,7 @@ import { deviceName, tags, type Couch } from './couch'
 import { SKINS, FACES, AVATARS, GEAR, ACCESSORIES } from './hero'
 import { data, costs, faceCosts, abilities, save } from './profile'
 import { icon, type Icon } from './icons'
+import { tracks, songs, type Track } from './music'
 import { radio } from './radio'
 import { ROOM_KEYS, cleanName, type Lobby } from './protocol'
 import type { Nav } from './controls'
@@ -24,6 +25,7 @@ export type Page =
   | 'recipes'
   | 'pads'
   | 'options'
+  | 'audio'
   | 'style'
   | 'couch'
   | 'rooms'
@@ -46,6 +48,17 @@ const square = (action: string, symbol: Icon, label: string) =>
 const hex = (color: number) => '#' + color.toString(16).padStart(6, '0')
 const difficulty = () => btn('difficulty', 'Difficulty', undefined, data.difficulty)
 const numbers = () => btn('numbers', 'Damage numbers', undefined, data.numbers ? 'On' : 'Off')
+const audio = () => btn('audio', 'Audio', data.sound ? 'sound' : 'mute', data.sound ? 'Music & SFX' : 'Muted')
+function volume(key: 'musicVolume' | 'effectsVolume', label: string) {
+  return `<label class="row"><span>${label}</span><input type="range" aria-label="${label}" id="${key}" min="0" max="100" step="5" value="${data[key]}"><em>${data[key]}%</em></label>`
+}
+function track(key: Track) {
+  const song = key === 'shuffle' ? undefined : songs[key]
+  const checked = data.track === key
+  return `<button class="row" data-act="track:${key}" aria-pressed="${checked}">
+    <span><b>${checked ? icon('check') : ''}</b>${song?.name ?? 'Shuffle'}</span>
+    <em>${song ? song.bpm + ' BPM' : 'Per match'}</em></button>`
+}
 const iconBar = () =>
   `<aside><button data-act="pads" id="padMini">Connect pad</button>${square('sound', data.sound ? 'sound' : 'mute', data.sound ? 'Mute' : 'Unmute')}${square('screen', 'screen', 'Full screen')}</aside>`
 const rolePicker = () =>
@@ -162,11 +175,20 @@ function content(page: Page, info: Info): [string, string] {
           (windowsHost ? btn('native', '<span id="sourceName">Use Windows Xbox input</span>') : '') +
           btn('back', 'Done', 'check'),
       ]
+    case 'audio':
+      return [
+        'Audio',
+        btn('sound', 'Master sound', data.sound ? 'sound' : 'mute', data.sound ? 'On' : 'Off') +
+          volume('musicVolume', 'Music') +
+          volume('effectsVolume', 'SFX') +
+          '<div class="divider">Soundtrack</div>' +
+          track('shuffle') +
+          tracks.map(track).join(''),
+      ]
     case 'options':
       return [
         'Settings',
-        btn('sound', 'Sound', undefined, data.sound ? 'On' : 'Off') +
-          btn('music', 'Music', undefined, data.music ? 'On' : 'Off') +
+        audio() +
           btn('shake', 'Shake & impact frames', undefined, data.shake ? 'On' : 'Off') +
           btn('quality', 'Resolution', undefined, data.quality ? 'High' : 'Low') +
           numbers() +
@@ -225,7 +247,7 @@ function content(page: Page, info: Info): [string, string] {
           btn('pauseGuide', 'Controls', 'book') +
           numbers() +
           btn('pads', 'Controller test', 'friends') +
-          btn('sound', 'Sound', undefined, data.sound ? 'On' : 'Off') +
+          audio() +
           btn('quit', 'Exit match', 'back'),
       ]
     case 'results': {
@@ -287,7 +309,7 @@ function content(page: Page, info: Info): [string, string] {
 export class Menu {
   page: Page = 'home'
   private selected = 0
-  private buttons: HTMLButtonElement[] = []
+  private buttons: HTMLElement[] = []
   private act: (action: string) => void
   constructor(act: (action: string) => void) {
     this.act = act
@@ -295,10 +317,18 @@ export class Menu {
       const btn = (e.target as HTMLElement).closest<HTMLButtonElement>('[data-act]')
       if (btn) this.act(btn.dataset.act!)
     })
-    ui.addEventListener('pointerover', (e) => {
-      const i = this.buttons.indexOf((e.target as HTMLElement).closest('button')!)
-      if (i >= 0) this.highlight(i)
+    ui.addEventListener('input', (e) => {
+      const input = e.target
+      if (!(input instanceof HTMLInputElement) || input.type !== 'range') return
+      input.nextElementSibling!.textContent = input.value + '%'
+      this.act('volume:' + input.id + ':' + input.value)
     })
+    const highlight = (e: Event) => {
+      const i = this.buttons.indexOf((e.target as HTMLElement).closest<HTMLElement>('button,label')!)
+      if (i >= 0) this.highlight(i)
+    }
+    ui.addEventListener('pointerover', highlight)
+    ui.addEventListener('focusin', highlight)
     ui.addEventListener('focusout', (e) => {
       if (e.target instanceof HTMLInputElement && e.target.id === 'nickname') {
         data.name = cleanName(e.target.value)
@@ -321,10 +351,10 @@ export class Menu {
       ui.innerHTML = ''
       return
     }
-    ui.innerHTML = `${!match && page !== 'pads' && !info.online ? iconBar() : ''}
+    ui.innerHTML = `${!match && page !== 'pads' && page !== 'audio' && !info.online ? iconBar() : ''}
       <section>${page === 'home' ? '<img class="logo" src="/splotch.svg" alt="Splotch">' : '<h1>' + title + '</h1>'}
       <nav>${body}</nav></section>
-      ${match || page === 'pads' || page === 'couch' || page === 'recipes' || page === 'keypad' || page === 'lobby' || page === 'joining' ? '' : rolePicker()}
+      ${match || page === 'pads' || page === 'audio' || page === 'couch' || page === 'recipes' || page === 'keypad' || page === 'lobby' || page === 'joining' ? '' : rolePicker()}
       <footer>${
         page === 'home'
           ? `<span class="points">${icon('bolt')}${data.xp} XP</span><span class="personal">Best wave <b>${String(data.best).padStart(2, '0')}</b></span>`
@@ -333,7 +363,7 @@ export class Menu {
             (page === 'pause' ? 'Resume' : page === 'radio' ? 'Pause' : 'Back') +
             '</button>'
       }</footer>`
-    this.buttons = [...ui.querySelectorAll<HTMLButtonElement>('nav button')]
+    this.buttons = [...ui.querySelectorAll<HTMLElement>('nav button, nav label')]
     const fallback =
       page === 'style' ? 3 + info.skin : page === 'lobby' && info.lobby?.host === info.id ? 1 : 0
     this.highlight(
@@ -353,6 +383,15 @@ export class Menu {
     const n = this.buttons.length
     if (k === 'back' || k === 'pause') {
       this.act('back')
+      return
+    }
+    if (this.page === 'audio' && (k === 'left' || k === 'right' || k === 'next' || k === 'prev')) {
+      const range = this.buttons[this.selected].querySelector('input')
+      if (range) {
+        if (k === 'left' || k === 'prev') range.stepDown()
+        else range.stepUp()
+        range.dispatchEvent(new Event('input', { bubbles: true }))
+      }
       return
     }
     if (k === 'ok') {

@@ -58,6 +58,9 @@ export class World {
   private blob = shadow.clone()
   private plane = new T.Mesh(new T.PlaneGeometry(42, 42), new T.ShadowMaterial({ opacity: 0.23 }))
   private focus = new T.Vector3()
+  get focusX() {
+    return this.focus.x
+  }
   private distance = 22
   private packet = -1
   private drift = 0
