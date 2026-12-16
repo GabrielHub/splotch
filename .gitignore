@@ -1,0 +1,9 @@
+node_modules/
+dist/
+artifacts/
+output/
+*.dev.html
+*.blend[0-9]*
+.env*
+.playwright-cli/
+*.log
