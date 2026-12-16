@@ -87,7 +87,8 @@ export async function whiteout(p, choose, snap) {
     await snap(p, s)
     // Software WebGL can take several real seconds per game second. Detect
     // a stalled countdown or a stuck final enemy using the visible HUD.
-    const defense = p.locator('[data-stage="' + s + '"]')
+    // Stop at the completion banner. B casts fire in combat but backs out of the next radio call.
+    const defense = p.locator('[data-stage="' + s + '"]').filter({ hasNotText: 'Complete' })
     let lastProgress = Date.now()
     let previous
     while (await defense.isVisible()) {
