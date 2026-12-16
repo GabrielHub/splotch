@@ -3,6 +3,8 @@ import type { Player, Role, Game, Difficulty } from './model'
 import { cleanName } from './protocol'
 import { tracks, type Track } from './music'
 import { QUALITIES, type Quality } from './resolution'
+import { ACCESSORIES, AVATARS, GEAR, faceCosts } from './wardrobe.ts'
+export { faceCosts }
 
 export const roles: Role[] = ['mage', 'ranger', 'warrior']
 export const abilities = {
@@ -10,7 +12,6 @@ export const abilities = {
   ranger: ['Arc dart', 'Fan shot', 'Charge the spread for five darts.'],
   warrior: ['Slash', 'Spin', 'Sweep close foes and deflect shots.'],
 }
-export const faceCosts = [0, 0, 50, 375]
 export const costs = [0, 0, 100, 275, 550, 1000]
 export type Profile = Omit<Player, 'id' | 'bot'> & {
   face: number
@@ -52,10 +53,11 @@ try {
   if (saved) {
     restoreKeys(saved.keys)
     data.name = cleanName(String(saved.name))
-    for (const k of ['avatar', 'gear', 'accessory'] as const) {
-      if (Number.isInteger(saved[k]) && saved[k] >= 0 && saved[k] < (k === 'accessory' ? 4 : 3))
-        data[k] = saved[k]
-    }
+    // Legacy accessories were hats. Preserve the old wrap's sewn-in scarf.
+    if (!saved.wardrobe) saved.accessory = saved.gear === 1 ? 1 : 0
+    const options = { avatar: AVATARS, gear: GEAR, accessory: ACCESSORIES }
+    for (const k of ['avatar', 'gear', 'accessory'] as const)
+      if (Number.isInteger(saved[k]) && options[k][saved[k]]) data[k] = saved[k]
     if (roles.includes(saved.role)) data.role = saved.role
     data.xp = Math.max(0, Number(saved.xp) || 0)
     data.best = Math.max(0, Number(saved.best) || 0)
@@ -75,7 +77,7 @@ try {
 } catch {}
 export function save() {
   try {
-    localStorage.setItem('splotch.v1', JSON.stringify({ ...data, keys }))
+    localStorage.setItem('splotch.v1', JSON.stringify({ ...data, wardrobe: 2, keys }))
   } catch {}
 }
 export function player(): Player {

@@ -11,6 +11,7 @@ ENV NODE_ENV=production
 COPY --from=build /game/package.json ./
 COPY --from=build /game/node_modules/ ./node_modules/
 COPY --from=build /game/server/ ./server/
+COPY --from=build /game/src/wardrobe.ts ./src/
 COPY --from=build /game/src/model.ts /game/src/terrain.ts /game/src/recipes.ts /game/src/protocol.ts /game/src/collision.ts /game/src/footprint.ts /game/src/combat.ts /game/src/alchemy.ts /game/src/sim.ts ./src/
 COPY --from=build /game/src/ecs/ ./src/ecs/
 COPY --from=build /game/src/systems/ ./src/systems/

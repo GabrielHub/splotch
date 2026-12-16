@@ -89,8 +89,8 @@ function experience({ xp, unlocks, faces }: Finale['result']) {
   const rewards = [...costs, ...faceCosts]
   const { next, fill } = progress(data.xp, rewards)
   const before = progress(data.xp - xp, rewards)
-  const goal = next && (SKINS[costs.indexOf(next)]?.name ?? FACES[faceCosts.indexOf(next)] + ' visor')
-  const unlocked = [...unlocks.map((i) => SKINS[i].name), ...faces.map((i) => FACES[i] + ' visor')]
+  const goal = next && (SKINS[costs.indexOf(next)]?.name ?? FACES[faceCosts.indexOf(next)] + ' eyes')
+  const unlocked = [...unlocks.map((i) => SKINS[i].name), ...faces.map((i) => FACES[i] + ' eyes')]
   return `<div class="xp"><b>+${xp} XP</b><div class="track"><i style="--from:${before.next === next ? before.fill : 0};--to:${fill}"></i></div><small>${goal ? `${data.xp} / ${next} · ${goal}` : data.xp + ' XP · All unlocked'}</small></div>${
     unlocked.length ? `<p class="unlock"><b>Unlocked</b> ${unlocked.join(' · ')}</p>` : ''
   }`

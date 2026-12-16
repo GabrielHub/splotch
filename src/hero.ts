@@ -11,7 +11,7 @@ import {
   type Material,
   type Mesh,
 } from 'three'
-import { bind, creatures, joints, seams, fighterArt, outfitName, type Joint } from './fighterArt.ts'
+import { bind, creatures, joints, seams, fighterArt, clothName, type Joint } from './fighterArt.ts'
 import { Tumble } from './tumble.ts'
 import { shockPrint } from './shockPrint.ts'
 import { Cloth } from './cloth.ts'
@@ -19,7 +19,8 @@ import { outline, outlineKey } from './outline.ts'
 import { penWeight } from './resolution.ts'
 import type { Field } from './model.ts'
 
-export { ACCESSORIES, AVATARS, GEAR, FACES, SKINS, loadHero } from './fighterArt.ts'
+export { ACCESSORIES, AVATARS, GEAR, FACES, SKINS } from './wardrobe.ts'
+export { eyeGlyphs, loadHero } from './fighterArt.ts'
 type Pose = {
   speed?: number
   vx?: number
@@ -62,7 +63,6 @@ const parents: Partial<Record<Joint, Joint>> = {
   footL: 'shinL',
   footR: 'shinR',
   tail: 'chest',
-  orbit: 'head',
 }
 const wrist = new Quaternion(),
   pivot = new Quaternion(),
@@ -170,7 +170,7 @@ export class Hero {
     }
     this.body.bind(new Skeleton(joints.map((name) => this.rig[name])))
     if (!(kind in creatures)) {
-      this.cloth = new Cloth(kind === 'player' ? outfitName(gear) : 'Jacket', effects)
+      this.cloth = new Cloth(kind === 'player' ? clothName(gear, accessory) : 'Jacket', effects)
       this.rig[this.cloth.anchor].add(this.cloth.mesh)
     }
     this.animate(0, {})
@@ -276,7 +276,7 @@ export class Hero {
       (mood === 'lose' ? 0.06 : 0)
     const twist =
       0.16 * swing + 0.18 * this.beside + (blade ? 0.55 : 0.34) * strike - 0.28 * windup - 0.13 * idle
-    const { chest, head, armL, armR, handL, handR, thighL, thighR, shinL, shinR, orbit } = this.rig
+    const { chest, head, armL, armR, handL, handR, thighL, thighR, shinL, shinR } = this.rig
     chest.position.x = 0.034 * kick
     chest.position.y = 330 / 375 + lift
     chest.rotation.set(
@@ -289,8 +289,6 @@ export class Hero {
       -twist * 0.77 + 0.048 * sway + 0.07 * idle,
       0.12 * this.beside + 0.042 * idle - 0.022 * breath + 0.135 * this.flinch,
     )
-    orbit.position.y = (800 - 509) / 375 + 0.027 * Math.sin(this.clock * 3.4)
-    orbit.rotation.set(0.04 * breath, 0.38 * this.clock, 0.07 * sway)
 
     const guard = this.heavy ? strike : strike * 0.18
     const arms = 0.018 + 0.032 * breath + 0.28 * dash + 0.19 * windup + 0.13 * Math.abs(this.beside)

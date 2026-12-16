@@ -2,13 +2,13 @@ import { strict as assert } from 'node:assert'
 import { readFile } from 'node:fs/promises'
 import { test } from 'vite-plus/test'
 import { SkinnedMesh, Vector3 } from 'three'
-import { ACCESSORIES, AVATARS, GEAR, Hero, loadHero } from '../src/hero.ts'
+import { ACCESSORIES, AVATARS, FACES, GEAR, Hero, eyeGlyphs, loadHero } from '../src/hero.ts'
 
 const glb = await readFile(new URL('../public/fighter.glb', import.meta.url))
 await loadHero(glb.buffer.slice(glb.byteOffset, glb.byteOffset + glb.byteLength))
 
 test('an equipped fighter splits along the world impulse, lands inside a crater and reassembles', () => {
-  const hero = new Hero({ role: 'warrior', skin: 0, avatar: 1, gear: 1, accessory: 3 })
+  const hero = new Hero({ role: 'warrior', skin: 0, avatar: 1, gear: 1, accessory: 1 })
   hero.root.rotation.y = Math.PI * 0.5
   hero.root.scale.setScalar(1.8)
   hero.root.position.set(-5, 0.74, 3)
@@ -59,9 +59,11 @@ test('an equipped fighter splits along the world impulse, lands inside a crater 
   hero.dispose()
 })
 
-test('all three equipment selectors change actual triangles while sharing the uploaded vertex data', () => {
+test('the wardrobe changes actual triangles while sharing the uploaded vertex data', () => {
+  for (const name of FACES) assert.ok(eyeGlyphs.get(name), 'missing visor swatch for ' + name)
   const looks = [
     ...AVATARS.map((_, avatar) => ({ avatar })),
+    ...FACES.slice(1).map((_, i) => ({ face: i + 1 })),
     ...GEAR.slice(1).map((_, i) => ({ gear: i + 1 })),
     ...ACCESSORIES.slice(1).map((_, i) => ({ accessory: i + 1 })),
   ].map((options) => new Hero({ role: 'mage', skin: 0, ...options }))
