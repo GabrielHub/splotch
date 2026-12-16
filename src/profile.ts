@@ -1,3 +1,4 @@
+import { keys, restoreKeys } from './bindings'
 import type { Player, Role, Game, Difficulty } from './model'
 import { cleanName } from './protocol'
 import { tracks, type Track } from './music'
@@ -48,6 +49,7 @@ export const data: Profile = {
 try {
   const saved = JSON.parse(localStorage.getItem('splotch.v1') ?? 'null')
   if (saved) {
+    restoreKeys(saved.keys)
     data.name = cleanName(String(saved.name))
     for (const k of ['avatar', 'gear', 'accessory'] as const) {
       if (Number.isInteger(saved[k]) && saved[k] >= 0 && saved[k] < (k === 'accessory' ? 4 : 3))
@@ -69,7 +71,7 @@ try {
 } catch {}
 export function save() {
   try {
-    localStorage.setItem('splotch.v1', JSON.stringify(data))
+    localStorage.setItem('splotch.v1', JSON.stringify({ ...data, keys }))
   } catch {}
 }
 export function player(): Player {

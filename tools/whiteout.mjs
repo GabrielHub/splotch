@@ -137,7 +137,7 @@ export async function whiteout(p, choose, snap) {
   for (const k of '1212') await p.keyboard.press(k)
   await p.locator('#mix').filter({ hasText: 'Backfire' }).waitFor()
   await snap(p, 'misfire')
-  await p.keyboard.press('Shift')
+  await p.keyboard.press('c')
   await stage('nova')
   await cast([0, 1, 2, 3])
   await radio('gate')

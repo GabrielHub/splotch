@@ -33,7 +33,7 @@ Switch to **Free practice** to experiment on respawning targets. Open **How to p
 | Spark · chain                    | Y           | 3 or R                |
 | Growth · drain life              | A           | 4 or F                |
 | Light / heavy                    | LT / RT     | Left / right mouse    |
-| Clear the mix or cancel a charge | LB          | Shift                 |
+| Clear the mix or cancel a charge | LB          | C                     |
 | Dash                             | RB          | Space                 |
 | Pause or resume                  | Menu        | Escape                |
 | Menu navigation                  | D-pad, A, B | Arrows, Enter, Escape |
@@ -41,11 +41,13 @@ Switch to **Free practice** to experiment on respawning targets. Open **How to p
 
 Use a browser with WebGL 2. For controllers, open the game on localhost or HTTPS, focus the game and press A. Release the right stick for automatic targeting. Tilt partway to pick a landing distance. At full tilt, aim toward a target for assistance. If browser audio is suspended, click once or press a keyboard key. Touch controls support simultaneous movement, mixing and casting. Tap Light or Heavy for automatic aim or drag the button to aim.
 
+Open **Settings** from the main menu or Pause to adjust effects and music volume or rebind either keyboard layout. Select an action and press a key. Assigned keys swap places. Escape cancels.
+
 Big hits briefly freeze the image in black, white and the spell’s color. Combat keeps moving. Turn off **Settings → Shake & impact frames** to disable both effects. The system’s reduced motion preference also disables impact frames.
 
 ### Audio
 
-Open **Settings → Audio** or **Pause → Audio** to preview a soundtrack. **Shuffle** picks one per match. Choose **Ink Rush** for syncopated breaks, **High Tide** for swung keys, **Overprint** for heavy half-time bass or **Classic** for the original drum and bass groove. The score builds as you trade hits, face a boss, run low on health or approach the end of a Versus match. It drops back between waves.
+Open **Settings → Audio** from the main menu or Pause to preview a soundtrack. **Shuffle** picks one per match. Choose **Ink Rush** for syncopated breaks, **High Tide** for swung keys, **Overprint** for heavy half-time bass or **Classic** for the original drum and bass groove. The score builds as you trade hits, face a boss, run low on health or approach the end of a Versus match. It drops back between waves.
 
 Drag the Music and SFX sliders or select a slider and press left or right. Set either to 0% to silence it. Master sound mutes both without changing your levels. The browser saves your choices.
 
@@ -53,7 +55,7 @@ Listen for each color’s note as you mix. A high chime marks full charge. On re
 
 ### Xbox on Windows
 
-**Connect pad** on the main menu and **Controller test** in Settings or Pause show live sticks, triggers and button presses. Press Menu or click Done to return. If the browser or embedded preview never shows the controller, select **Use Windows Xbox input** in that panel.
+**Connect pad** on the main menu and **Controller test** in Settings show live sticks, triggers and button presses. Press Menu or click Done to return. If the browser or embedded preview never shows the controller, select **Use Windows Xbox input** in that panel.
 
 Run Splotch directly on Windows via HTTP on localhost or 127.0.0.1 for that option. It reads up to four controllers via the Windows XInput library. Its PowerShell helper runs while connected and stops when you switch back or close the game. Raw pad input stays on this computer. Reloading restores browser input. Rumble is available only through compatible browser drivers.
 
@@ -87,11 +89,11 @@ The mix changes delivery for Mage and Ranger. Spark, Lightning and Storm fire in
 
 **Friendly fire is on.** Watch for a crossed red target. A stray shot can knock out a teammate and ranged splash can catch the caster. Allies can safely stand in healing fields.
 
-**Damage numbers** can be toggled in Settings or Pause. White and gold show ordinary and heavy damage, orange shows incoming damage, green shows healing and a pink exclamation marks friendly fire or recoil. The digits are extruded meshes in the arena. Continuous field effects change the health bars without flooding the scene with digits.
+**Damage numbers** can be toggled in Settings. White and gold show ordinary and heavy damage, orange shows incoming damage, green shows healing and a pink exclamation marks friendly fire or recoil. The digits are extruded meshes in the arena. Continuous field effects change the health bars without flooding the scene with digits.
 
 ## Couch play
 
-Choose **Play → Couch play** with the first player's device. Additional players press **A** on their own controller. A keyboard player can join with Enter or the WASD button. Use **+ Arrow keys** or **K** to assign a second keyboard layout. Combine keyboard layouts and controllers for up to four players. A controller or keyboard is needed for each local seat. Touch controls are available in the other modes.
+Choose **Play → Couch play** with the first player's device. Additional players press **A** on their own controller. A keyboard player can join with Enter or the first keyboard button. Use **+ Keyboard 2** or **K** to assign a second keyboard layout. Combine keyboard layouts and controllers for up to four players. A controller or keyboard is needed for each local seat. Touch controls are available in the other modes.
 
 Select a player to customize their class, avatar, outfit, headwear, color and visor. Each pad can use LB / RB for its class and X for its avatar. Switch **Mode** between Horde and Versus with left / right. Select **Start match** or press Menu. One camera follows the team. Each player's tag color matches their HUD and spells have independent queues. A disconnected pad pauses the match. Reconnect it to resume, or choose **Change players** to set up a new match.
 
@@ -117,4 +119,4 @@ Horde introduces three creatures over the opening waves. Dash out of the Pouncer
 - **Horde** is endless solo or cooperative survival. Clear waves to revive fallen teammates and face bosses. A team wipe ends the run.
 - **Versus** is a free-for-all against bots, on the couch or in a private room. Race to the knockout target before time runs out.
 - **Multiplayer** lets one person host a room. Use the room code or the copy button to invite friends on the same server. Choose a class and cosmetics before joining. The host starts the match. Each person uses a separate browser client. The world keeps running when someone opens their menu online.
-- **Fighter** saves your name, class, avatar (Pulse, Rook or Jinx), outfit, headwear, colorway and visor. Finish matches to earn XP from damage, KOs, cleared waves and victories. Training is for practice. Progress lives in local storage for the current browser and origin. It is suitable for friends and casual play. There is no account sync or ranked economy.
+- **Fighter** saves your name, class, avatar (Pulse, Rook or Jinx), outfit, headwear, colorway and visor. Finish matches to earn XP from damage, KOs, cleared waves and victories. Training is for practice. Leaving Horde early keeps earned XP and your best wave. Local matches pause when the window loses focus. Online matches keep running. Progress lives in local storage for the current browser and origin. It is suitable for friends and casual play. There is no account sync or ranked economy.
