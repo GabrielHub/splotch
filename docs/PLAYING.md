@@ -43,6 +43,14 @@ Use a browser with WebGL 2. For controllers, open the game on localhost or HTTPS
 
 Big hits briefly freeze the image in black, white and the spell’s color. Combat keeps moving. Turn off **Settings → Shake & impact frames** to disable both effects. The system’s reduced motion preference also disables impact frames.
 
+### Audio
+
+Open **Settings → Audio** or **Pause → Audio** to preview a soundtrack. **Shuffle** picks one per match. Choose **Ink Rush** for syncopated breaks, **High Tide** for swung keys, **Overprint** for heavy half-time bass or **Classic** for the original drum and bass groove. The score builds as you trade hits, face a boss, run low on health or approach the end of a Versus match. It drops back between waves.
+
+Drag the Music and SFX sliders or select a slider and press left or right. Set either to 0% to silence it. Master sound mutes both without changing your levels. The browser saves your choices.
+
+Listen for each color’s note as you mix. A high chime marks full charge. On release, the spell plays its ingredients in a quick sequence.
+
 ### Xbox on Windows
 
 **Connect pad** on the main menu and **Controller test** in Settings or Pause show live sticks, triggers and button presses. Press Menu or click Done to return. If the browser or embedded preview never shows the controller, select **Use Windows Xbox input** in that panel.
