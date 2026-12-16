@@ -12,10 +12,18 @@ export async function controller(p, url, choose, snap) {
     })
     Object.defineProperty(navigator, 'userAgent', { value: 'Mozilla/5.0 (Windows NT 10.0; Win64; x64)' })
   })
-  let port
+  let publish
+  let sample = '[]'
   await p.routeWebSocket('**/local-xinput', (socket) => {
-    port = socket
-    socket.send('[]')
+    // The Windows bridge repeats held input every 250 ms. Without this
+    // heartbeat, a long dash cooldown on software WebGL looks like a lost pad.
+    publish = (next) => {
+      sample = next
+      socket.send(sample)
+    }
+    publish('[]')
+    const timer = setInterval(() => socket.send(sample), 250)
+    p.once('close', () => clearInterval(timer))
   })
   await p.goto(url)
   await choose(p, 'pads')
@@ -23,14 +31,14 @@ export async function controller(p, url, choose, snap) {
   await choose(p, 'native')
   await p.locator('#padStatus').filter({ hasText: 'No pad' }).waitFor()
   const send = (buttons = 0, lt = 0, rt = 0, x = 0, y = 0, rx = 0, ry = 0) =>
-    port.send(JSON.stringify([[2, buttons, lt, rt, x, y, rx, ry]]))
+    publish(JSON.stringify([[2, buttons, lt, rt, x, y, rx, ry]]))
   send(4096 | 8192 | 16384 | 32768, 128, 255, -32768, 0, 0, 32767)
   await p.locator('#padHint').filter({ hasText: 'Pad 3' }).waitFor()
   assert.deepEqual(await p.locator('.pushed').allTextContents(), ['A', 'B', 'X', 'Y', 'LT', 'RT'])
   const sticks = await p.locator('.test-stick i').evaluateAll((nodes) => nodes.map((n) => n.style.transform))
   assert.deepEqual(sticks, ['translate(-132%, 0%)', 'translate(0%, -132%)'])
   await snap(p, 'controller')
-  port.send('[]')
+  publish('[]')
   await p.locator('#padStatus').filter({ hasText: 'No pad' }).waitFor()
   send()
   await p.locator('#padStatus').filter({ hasText: '1 pad connected' }).waitFor()
@@ -83,6 +91,6 @@ export async function controller(p, url, choose, snap) {
     .waitFor()
   send()
   await p.locator('#mix').filter({ hasText: 'Pulse' }).waitFor()
-  port.send('[]')
+  publish('[]')
   await p.locator('.pause nav').waitFor()
 }
