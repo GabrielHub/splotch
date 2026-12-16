@@ -125,7 +125,7 @@ try {
   assert.match(await a.locator('.face-label').textContent(), /Levels/)
   assert.match(await a.locator('[data-act=pickavatar]').textContent(), /Beat/)
   assert.match(await a.locator('[data-act=pickaccessory]').textContent(), /Bolt cape/)
-  await snap(a, 'fighter')
+  await a.screenshot({ animations: 'disabled', path: 'output/playwright/fighter.png' })
   await choose(a, 'back')
   await choose(a, 'guide')
   await choose(a, 'tutorial')

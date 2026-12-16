@@ -138,7 +138,7 @@ function outfit(f: Player) {
   return (
     pick('avatar', 'Head', AVATARS[f.avatar ?? 0]) +
     pick('gear', 'Outfit', GEAR[f.gear ?? 0]) +
-    pick('accessory', 'Back', ACCESSORIES[f.accessory ?? 0])
+    pick('accessory', 'Back cloth', ACCESSORIES[f.accessory ?? 0])
   )
 }
 function local(c: Couch) {
