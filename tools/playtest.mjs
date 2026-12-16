@@ -15,6 +15,8 @@ const sockets = serveRooms(server)
 server.listen(0, '127.0.0.1')
 await once(server, 'listening')
 const url = 'http://127.0.0.1:' + server.address().port
+// Keep the same CSS layout and controls on software-rendered CI workers.
+const deviceScaleFactor = process.env.CI ? 0.5 : 1
 const errors = []
 let browser
 const choose = (p, id) =>
@@ -25,8 +27,8 @@ const choose = (p, id) =>
 const snap = (p, name) => p.screenshot({ path: 'output/playwright/' + name + '.png' })
 const key = (p, name) => p.keyboard.press(name)
 async function open() {
-  const p = await browser.newPage({ viewport: { width: 1280, height: 800 } })
-  p.setDefaultTimeout(12000)
+  const p = await browser.newPage({ deviceScaleFactor, viewport: { width: 1280, height: 800 } })
+  p.setDefaultTimeout(45000)
   p.on('pageerror', (e) => errors.push(e.message))
   p.on('console', (m) => {
     if (m.type() === 'error') errors.push(m.text())
@@ -113,7 +115,12 @@ try {
   await choose(a, 'return')
   await a.locator('.lobby').waitFor()
   await b.close()
-  const phone = await browser.newPage({ hasTouch: true, viewport: { width: 390, height: 844 } })
+  const phone = await browser.newPage({
+    deviceScaleFactor,
+    hasTouch: true,
+    viewport: { width: 390, height: 844 },
+  })
+  phone.setDefaultTimeout(45000)
   phone.on('pageerror', (e) => errors.push(e.message))
   await phone.goto(url)
   await phone.locator('[data-act=play]').tap()
@@ -157,6 +164,14 @@ try {
   console.log(
     'Passed browser combat, cosmetics, private match, lobby, Windows fallback with a blocked browser API, four local pads, shared keyboard and both couch modes.',
   )
+} catch (error) {
+  for (const [i, page] of browser
+    ?.contexts()
+    .flatMap((c) => c.pages())
+    .entries() ?? []) {
+    await snap(page, 'failure-' + i).catch(() => {})
+  }
+  throw error
 } finally {
   if (errors.length) console.error(errors)
   await browser?.close()

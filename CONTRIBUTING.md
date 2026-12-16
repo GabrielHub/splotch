@@ -30,7 +30,7 @@ The game runs on [localhost port 5173](http://localhost:5173). No accounts, keys
 | `vp run build`    | Type check and production bundle                               |
 | `vp run playtest` | Builds, then drives the real game in a browser with Playwright |
 
-CI runs formatting and lint checks, the tests and the build, then builds the production Docker image and checks `/health`. It does not run `vp run playtest`, so run that locally for gameplay, input, menu or room changes. It needs Chromium (`vp exec playwright install chromium`) or an installed Chrome.
+CI runs formatting and lint checks, the tests, the build and the Chromium playtest. It also builds the production Docker image and checks `/health`. Run `vp run playtest` locally for gameplay, input, menu or room changes. It needs Chromium (`vp exec playwright install chromium`) or an installed Chrome. Failed CI runs retain available playtest screenshots for seven days.
 
 See [Architecture](docs/ARCHITECTURE.md) for the path from player input to a rendered spell and [AGENTS.md](AGENTS.md) for a short project orientation.
 
