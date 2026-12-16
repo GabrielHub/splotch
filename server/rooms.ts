@@ -108,8 +108,9 @@ export function serveRooms(server:HTTPServer) {
         if(!room)return error('Room not found')
         if(room.game)return error('Match already in progress')
         if(room.peers.length>=4)return error('Room full')
-        const {role,skin,name}=msg.player
+        const {role,skin,face,name}=msg.player
         p.player={id:p.player.id,name:cleanName(name),role:role==='warrior'||role==='ranger'?role:'mage',
+          face:typeof face==='number'&&Number.isInteger(face)&&face>=0&&face<4?face:0,
           skin:Number.isInteger(skin)&&skin>=0&&skin<6 ? skin : 0}
         p.room=room
         room.peers.push(p)

@@ -111,7 +111,17 @@ loft('head',[
     ],helmetpaint,cap='Visor',line=4.4,base=('Core',lambda v:.68+(v.y-539)*.004,lambda v:max(0,1.-(v.y-543)/94-(117-abs(v.x))*.011)))
 def lensz(x,y): return facez(x,y)-12
 # The display sits behind the front rim, with screen glare near the brow.
-plaque('head',[(-94,607),(-54,578),(-34,598),(-7,573),(22,603),(42,585),(95,638),(50,555),(23,575),(-6,546),(-37,573),(-54,554)],lensz,'Neon')
+plaque('head__Grin',[(-94,607),(-54,578),(-34,598),(-7,573),(22,603),(42,585),(95,638),(50,555),(23,575),(-6,546),(-37,573),(-54,554)],lensz,'Neon')
+# Alternate visor graphics. The two eyes share a slight rake with the brow.
+for side in (-1,1):
+    def eye(face,points):
+        plaque('head__'+face, [(x*side,y+x*side*.045) for x,y in points],lensz,'Neon')
+    eye('Rush',[(9,594),(93,625),(75,603),(83,604),(52,578),(20,575)])
+    eye('Rush',[(38,565),(64,575),(57,565),(40,560)])
+    eye('Lovestruck',[(12,603),(25,621),(39,621),(49,608),(60,621),(74,621),
+                       (85,608),(84,594),(46,557),(12,589)])
+    eye('Knockout',[(16,612),(28,624),(48,605),(67,626),(80,615),(61,593),
+                    (78,575),(64,562),(47,581),(28,563),(15,574),(35,593)])
 plaque('head',[(-95,646),(-73,660),(-4,669),(-68,628)],lensz,'Glass')
 plaque('head',[(-102,632),(-96,639),(-100,615)],lensz,'Glass')
 plaque('head',[(-68,683),(82,690),(-48,687)],facez,'Flash')

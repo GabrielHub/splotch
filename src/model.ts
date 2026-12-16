@@ -5,7 +5,7 @@ export type Element = 'x' | 'b' | 'y' | 'a'
 export type Attack = 'light' | 'heavy'
 export type Kind = 'player' | 'grunt' | 'gunner' | 'brute' | 'boss'
 export type Point = { x: number, z: number }
-export type Player = { id: string, name: string, role: Role, skin: number, bot?: boolean }
+export type Player = { id: string, name: string, role: Role, skin: number, face?:number, bot?: boolean }
 export type Input = {
   mx: number, mz: number, ax: number, az: number,
   press: Element[], light: boolean, heavy: boolean, dash: boolean, clear: boolean

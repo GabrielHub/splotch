@@ -2,7 +2,7 @@ import { Bone, Euler, Group, Quaternion, Skeleton, SkinnedMesh, Vector3 } from '
 import { bind, joints, fighterArt, type Joint } from './fighterArt.ts'
 import { Tumble } from './tumble.ts'
 
-export { SKINS, loadHero } from './fighterArt.ts'
+export { FACES, SKINS, loadHero } from './fighterArt.ts'
 type Pose = {
   speed?: number
   charge?: number
@@ -37,9 +37,19 @@ export class Hero {
   private heavy = false
   private tumble?: Tumble
 
-  constructor({ role, skin, kind = 'player' }: { role: string; skin: number; kind?: string }) {
+  constructor({
+    role,
+    skin,
+    kind = 'player',
+    face = 0,
+  }: {
+    role: string
+    skin: number
+    kind?: string
+    face?: number
+  }) {
     this.role = kind === 'player' ? role : kind === 'gunner' ? 'ranger' : 'fighter'
-    const { geometry, material, effects } = fighterArt(role, skin, kind)
+    const { geometry, material, effects } = fighterArt(role, skin, kind, face)
     this.effects = effects
     this.body = new SkinnedMesh(geometry, material)
     this.body.frustumCulled = false

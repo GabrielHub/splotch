@@ -18,6 +18,7 @@ export const SKINS = [
   { name: 'Daydream', primary: 0xba77ff, secondary: 0x23febb },
   { name: 'Eclipse', primary: 0x34303f, secondary: 0xffc300 },
 ]
+export const FACES = ['Grin', 'Rush', 'Lovestruck', 'Knockout']
 const rivals: Record<string, [number, number]> = {
   grunt: [0xf6f0ec, 0x464253],
   gunner: [0x4f4566, 0xf8f0e6],
@@ -41,7 +42,7 @@ export const bind = {
 export type Joint = keyof typeof bind
 export const joints = Object.keys(bind) as Joint[]
 const slots = ['Ink', 'Core', 'Cloth', 'Sole', 'Rubber', 'Visor', 'Glass', 'Flash', 'Neon', 'Steel']
-const variants = new Map<string, BufferGeometry>()
+const variants = new Map<string, BufferGeometry[]>()
 
 // Combine all of a fighter's rigid parts into one shared skinned mesh. Palette
 // lookup replaces the Blender materials so each fighter takes one draw call.
@@ -53,13 +54,16 @@ function assemble(scene: Group, variant: string) {
     bones: number[] = [],
     weights: number[] = []
   const enemy = variant in rivals
+  const displays = FACES.map(() => [] as number[])
   const parts = new Set<string>([variant])
   if (enemy) parts.add('enemy')
   if (variant === 'boss') parts.add('brute')
   if (variant === 'gunner') parts.add('ranger')
   for (const piece of scene.children) {
     const [name, filter] = piece.name.split('__')
-    if (filter ? !parts.has(filter) : name === 'head' && enemy) continue
+    const face = FACES.indexOf(filter)
+    if (face >= 0 ? enemy : filter ? !parts.has(filter) : name === 'head' && enemy) continue
+    const triangles = face < 0 ? indices : displays[face]
     const id = joints.indexOf(name as Joint)
     if (id < 0) throw new Error('Unknown joint ' + name)
     piece.traverse((mesh) => {
@@ -76,17 +80,28 @@ function assemble(scene: Group, variant: string) {
         weights.push(1, 0, 0, 0)
       }
       for (let i = 0; i < (index?.count ?? position.count); i++)
-        indices.push(offset + (index ? index.getX(i) : i))
+        triangles.push(offset + (index ? index.getX(i) : i))
     })
   }
   const g = new BufferGeometry()
-  g.setIndex(indices)
   g.setAttribute('position', new Float32BufferAttribute(positions, 3))
   g.setAttribute('normal', new Float32BufferAttribute(normals, 3))
   g.setAttribute('art', new Float32BufferAttribute(artwork, 3))
   g.setAttribute('skinIndex', new Uint16BufferAttribute(bones, 4))
   g.setAttribute('skinWeight', new Float32BufferAttribute(weights, 4))
-  variants.set(variant, g)
+  // Visors share all vertex attributes. Only the triangle index changes,
+  // so unlocking extra expressions doesn't duplicate the whole character.
+  const faces = enemy ? [[]] : displays
+  variants.set(
+    variant,
+    faces.map((visor, i) => {
+      const mesh = i === 0 ? g : new BufferGeometry()
+      if (mesh !== g) {
+        for (const [name, attr] of Object.entries(g.attributes)) mesh.setAttribute(name, attr)
+      }
+      return mesh.setIndex(indices.concat(visor))
+    }),
+  )
 }
 
 let loading: Promise<void> | undefined
@@ -100,9 +115,10 @@ export function loadHero(source?: ArrayBuffer) {
   return loading
 }
 
-export function fighterArt(role: string, skin: number, kind: string) {
+export function fighterArt(role: string, skin: number, kind: string, face: number) {
   const variant = kind in rivals ? kind : role
-  const geometry = variants.get(variant) ?? variants.get('mage')
+  const faces = variants.get(variant) ?? variants.get('mage')
+  const geometry = faces?.[face] ?? faces?.[0]
   if (!geometry) throw new Error('Call loadHero() before creating a fighter.')
   const { primary, secondary } = SKINS[skin] ?? SKINS[0]
   const [core, cloth] = rivals[variant] ?? [primary, secondary]
