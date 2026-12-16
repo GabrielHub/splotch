@@ -6,6 +6,7 @@ import './style.css'
 import './party.css'
 import './combat.css'
 import { loadHero } from './hero'
+import { Prediction } from './prediction'
 import { createGame, step } from './sim'
 import { createTutorial, stepTutorial, retryChapter } from './tutorial'
 import { radioPortraits } from './radio'
@@ -36,6 +37,8 @@ async function start() {
   let socket: WebSocket | undefined,
     lobby: Lobby | undefined,
     waitingForLobby = false
+  let prediction = new Prediction()
+  let token = ''
   let sentAt = 0,
     lastInput = '',
     lastTrigger = ''
@@ -213,27 +216,54 @@ async function start() {
     if (page !== 'couch') couch = undefined
     const old = socket
     socket = lobby = game = undefined
-    old?.close()
+    token = ''
+    old?.close(1000)
     pending.length = 0
     self = 'p1'
     show(page)
   }
-  function connect(mode: RoomMode, invite?: string) {
+  function connect(mode: RoomMode, invite?: string, deadline = 0) {
+    if (deadline) {
+      game = undefined
+      lobby = undefined
+    }
     show('joining')
+    if (deadline) notify('Reconnecting…')
     const ws = (socket = new WebSocket(
       (location.protocol === 'https:' ? 'wss:' : 'ws:') + '//' + location.host + '/play',
     ))
     const timeout = window.setTimeout(() => {
       if (socket === ws && !lobby) {
-        leave('rooms')
-        notify('Connection timed out')
+        if (deadline) ws.close()
+        else {
+          leave('rooms')
+          notify('Connection timed out')
+        }
       }
     }, 9000)
     ws.onopen = () =>
-      send(ws, { type: 'join', mode, difficulty: data.difficulty, player: player(), code: invite })
+      send(ws, {
+        type: 'join',
+        mode,
+        difficulty: data.difficulty,
+        player: player(),
+        code: invite,
+        token: token || undefined,
+      })
     ws.onclose = () => {
       clearTimeout(timeout)
       if (socket !== ws) return
+      if (game && game.phase !== 'over' && lobby) {
+        deadline = Date.now() + 14000
+        invite = lobby.code
+        mode = lobby.mode
+      }
+      if (Date.now() < deadline && token) {
+        window.setTimeout(() => {
+          if (socket === ws) connect(mode, invite, deadline)
+        }, 450)
+        return
+      }
       leave('rooms')
       notify('Connection lost')
     }
@@ -247,6 +277,7 @@ async function start() {
         }
         notify(msg.reason)
       } else if (msg.type === 'lobby') {
+        token = msg.token
         self = msg.self
         lobby = msg.data
         if (game?.phase === 'over' && !waitingForLobby) return
@@ -255,6 +286,8 @@ async function start() {
       } else if (msg.type === 'state') {
         if (msg.first) {
           lastInput = lastTrigger = ''
+          prediction = new Prediction()
+          prediction.reconcile(msg.data, self, msg.ack[self])
           begin(msg.data)
           return
         }
@@ -264,6 +297,7 @@ async function start() {
         if (game.paint.length > 600) game.paint.splice(0, game.paint.length - 600)
         if (!document.hidden) pending.push(...msg.data.events)
         game = { ...msg.data, paint: game.paint, damage: game.damage }
+        prediction.reconcile(game, self, msg.ack[self])
         if (game.phase === 'over') finish()
       }
     }
@@ -506,6 +540,7 @@ async function start() {
       }
       if (socket) {
         const input = read(ctrl.device, self)
+        const seq = prediction.sample(game, self, input, dt)
         const serialized = JSON.stringify(input)
         const trigger = Number(input.light) + '/' + Number(input.heavy)
         const instant = input.dash || input.clear || input.press.length || lastTrigger !== trigger
@@ -514,7 +549,7 @@ async function start() {
           (instant || now - sentAt > 150 || (lastInput !== serialized && now - sentAt > 16)) &&
           game.phase !== 'over'
         ) {
-          send(socket, { type: 'input', data: input })
+          send(socket, { type: 'input', data: input, seq })
           sentAt = now
           lastTrigger = trigger
           lastInput = input.press.length || input.dash || input.clear ? '' : serialized

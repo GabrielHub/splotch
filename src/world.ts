@@ -269,8 +269,9 @@ export class World {
       back = Infinity,
       front = -Infinity
     for (const a of subjects) {
-      const x = a.x + this.drift * a.vx,
-        z = a.z + this.drift * a.vz
+      const drift = a.id === self ? 0 : this.drift
+      const x = a.x + drift * a.vx,
+        z = a.z + drift * a.vz
       left = Math.min(left, x)
       right = Math.max(right, x)
       back = Math.min(back, z)
@@ -358,8 +359,9 @@ export class World {
       }
       const model = p.hero.root
       if (p.dead === 0) {
+        const drift = a.id === self ? 0 : this.drift
         model.position.lerp(
-          vector.set(a.x + a.vx * this.drift, a.y + a.vy * this.drift, a.z + a.vz * this.drift),
+          vector.set(a.x + a.vx * drift, a.y + a.vy * drift, a.z + a.vz * drift),
           online ? 1 - Math.exp(-dt * 39) : 1,
         )
         const delta = Math.atan2(a.dx, a.dz) - model.rotation.y
