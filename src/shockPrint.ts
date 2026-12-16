@@ -1,5 +1,5 @@
 import * as T from 'three'
-import { bind, creatures, joints, type Joint } from './fighterArt'
+import { bind, creatures, joints, type Joint } from './fighterArt.ts'
 
 // Three brush stamps share a strip. Dark traps between the bones keep the
 // drawings legible over both the white discharge and the violet silhouette.

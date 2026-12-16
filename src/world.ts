@@ -173,9 +173,9 @@ export class World {
   menu(dt: number) {
     if (!this.portrait) return
     this.intro += dt
-    this.portrait.animate(dt, { menu: true })
     this.portrait.root.rotation.y =
       -0.23 + this.spin + Math.sin(this.intro * 0.78) * 0.075 + Math.exp(-12 * this.intro) * 0.58
+    this.portrait.animate(dt, { menu: true })
     this.renderer.render(this.scene, this.camera)
   }
   begin() {
@@ -399,6 +399,7 @@ export class World {
               hit: p.hit,
               heat: p.dead ? 0 : Math.max(Math.min(1, a.burn * 3), (a.fieldHeat ?? 0) * 0.68),
               slow: p.dead ? 0 : a.slow,
+              fields: game.fields,
               charge: a.charge,
               tint: hex.set(RECIPES[recipe(a.queue)].color).getHex(),
               dash: Math.min(1, a.dash * 7),
