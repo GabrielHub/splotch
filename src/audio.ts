@@ -1,159 +1,219 @@
-import type { Element, GameEvent } from './model'
+import type { Element, Game, GameEvent } from './model'
+import type { Profile } from './profile'
+import { intensity, score, songs, tracks, type Energy, type Song } from './music'
+import { chime, effect, mix } from './sfx'
+import { Synth } from './synth'
+
+type Settings = Pick<Profile, 'sound' | 'musicVolume' | 'effectsVolume' | 'track'>
 
 export class Sound {
-  private ctx?: AudioContext
-  private output?: GainNode
-  private noise?: AudioBuffer
-  active = true
-  music = true
-  private beat = 0
+  private synth?: Synth
+  private settings: Settings
+  private locals = new Set<string>()
+  private charge = new Map<string, number>()
+  private cooldown = new Map<string, number>()
+  private activeUntil = 0
+  private lastTick = -1
+  private seed = 0
+  private shuffled = tracks[0]
+  private playing?: Song
+  private transport?: GainNode
   private next = 0
-  private lastHit = 0
-  private lastBreak = 0
+  private step = 0
+  private energy: Energy = 1
+  private phase?: Game['phase']
+  private lesson?: string
+
+  constructor(settings: Settings) {
+    this.settings = settings
+  }
+
   enable() {
     if (!window.AudioContext) return
-    if (!this.ctx) {
-      const c = (this.ctx = new AudioContext())
-      const compressor = c.createDynamicsCompressor()
-      compressor.connect(c.destination)
-      this.output = c.createGain()
-      this.output.connect(compressor)
-      this.noise = c.createBuffer(1, c.sampleRate, c.sampleRate)
-      const samples = this.noise.getChannelData(0)
-      for (let i = 0; i < samples.length; i++) samples[i] = Math.random() * 2 - 1
+    if (!this.synth) {
+      this.synth = new Synth(new AudioContext())
+      this.configure()
     }
-    if (this.ctx.state === 'suspended') void this.ctx.resume()
+    const ctx = this.synth.ctx
+    if (ctx.state === 'suspended') void ctx.resume()
   }
-  private play(
-    hz: number,
-    to: number,
-    length: number,
-    gain: number,
-    type: OscillatorType | 'noise' = 'sine',
-    delay = 0,
-  ) {
-    if (this.ctx?.state !== 'running' || !this.active) return
-    const c = this.ctx,
-      t = c.currentTime + delay
-    const vol = c.createGain()
-    vol.connect(this.output!)
-    vol.gain.setValueAtTime(0, t)
-    vol.gain.linearRampToValueAtTime(gain, t + 0.007)
-    vol.gain.exponentialRampToValueAtTime(0.0001, t + length)
-    if (type === 'noise') {
-      const n = c.createBufferSource(),
-        filter = c.createBiquadFilter()
-      n.buffer = this.noise!
-      filter.type = 'lowpass'
-      filter.frequency.setValueAtTime(hz, t)
-      filter.frequency.exponentialRampToValueAtTime(to, t + length)
-      n.connect(filter)
-      filter.connect(vol)
-      n.start(t)
-      n.stop(t + length)
-    } else {
-      const osc = c.createOscillator()
-      osc.type = type
-      osc.frequency.setValueAtTime(hz, t)
-      osc.frequency.exponentialRampToValueAtTime(to, t + length)
-      osc.connect(vol)
-      osc.start(t)
-      osc.stop(t + length)
+
+  configure() {
+    const s = this.synth
+    if (!s) return
+    const { sound, musicVolume, effectsVolume } = this.settings
+    const now = s.ctx.currentTime
+    const audible = sound && !document.hidden
+    s.master.gain.setTargetAtTime(audible ? 0.68 : 0, now, 0.009)
+    s.music.gain.setTargetAtTime(musicVolume / 100, now, 0.012)
+    s.effects.gain.setTargetAtTime(effectsVolume / 100, now, 0.012)
+    if (!audible || !musicVolume) this.stop()
+  }
+
+  begin(game: Game, self: string, couch: boolean) {
+    this.locals = new Set(
+      couch ? game.actors.filter((a) => a.kind === 'player' && !a.bot).map((a) => a.id) : [self],
+    )
+    this.cooldown.clear()
+    this.charge.clear()
+    this.activeUntil = 0
+    this.phase = game.phase
+    this.lesson = game.tutorial?.stage
+    this.seed = game.layout
+    this.shuffled = tracks[this.seed % tracks.length]
+    this.playing = undefined
+    this.stop()
+  }
+
+  private cue(pan = 0, scale = 1) {
+    const s = this.synth
+    if (s?.ctx.state !== 'running' || !this.settings.sound || !this.settings.effectsVolume || document.hidden)
+      return
+    return s.voice(pan ? s.bus(s.effects, pan) : s.effects, s.ctx.currentTime, scale)
+  }
+
+  tick() {
+    const now = this.synth?.ctx.currentTime
+    if (now === undefined || now - this.lastTick < 0.055) return
+    this.lastTick = now
+    this.cue()?.('keys', 720, 410, 0.07, 0.086)
+  }
+
+  select(action: 'back' | 'equip' | 'locked' | 'start' | 'confirm') {
+    const play = this.cue()
+    if (!play) return
+    if (action === 'locked') {
+      play('buzz', 154, 115, 0.09, 0.11)
+      play('buzz', 154, 115, 0.09, 0.11, 0.095)
+      return
+    }
+    if (action === 'equip') {
+      play('noise', 6600, 280, 0.1, 0.15)
+      play('keys', 440, 660, 0.2, 0.105, 0.035)
+      return
+    }
+    if (action === 'start') {
+      play('noise', 420, 5300, 0.36, 0.21, 0, 0.12)
+      play('triangle', 92, 360, 0.29, 0.14)
+      return
+    }
+    const back = action === 'back'
+    play('triangle', back ? 490 : 240, back ? 170 : 690, 0.105, 0.115)
+    play('noise', 3800, 1100, 0.06, 0.08)
+  }
+
+  mix(key: Element) {
+    const play = this.cue()
+    if (play) mix(play, key)
+  }
+
+  clear() {
+    this.cue()?.('keys', 740, 115, 0.22, 0.13)
+  }
+
+  finish(game: Game, unlocked: boolean) {
+    this.stop()
+    const play = this.cue()
+    if (!play) return
+    const win = game.winner && this.locals.has(game.winner)
+    const draw = game.mode === 'pvp' && !game.winner
+    chime(play, win ? [330, 415, 495, 660, 990] : draw ? [392, 440, 392] : [330, 294, 247, 165], 0.22, 0.135)
+    if (unlocked) chime(play, [660, 830, 990, 1320], 1.15, 0.067)
+  }
+
+  event(e: GameEvent, game: Game, focusX: number) {
+    const mine = this.locals.has(e.owner)
+    const incoming = !!e.target && this.locals.has(e.target)
+    if ((mine && e.kind === 'cast') || (e.kind === 'hit' && (incoming || mine)))
+      this.activeUntil = game.time + 3
+    const s = this.synth
+    if (!s || (!mine && !incoming && e.kind === 'hit')) return
+    const owner = game.actors.find((a) => a.id === e.owner)
+    const boss = owner?.kind === 'boss'
+    const local = incoming || mine || e.kind === 'wave' || boss
+    // Coalesce simultaneous fan shots, rubble, crowd hits and network
+    // batches. Keep separate slots for local releases and incoming damage.
+    const key = [e.kind, incoming, mine, boss, !!e.hazard].join('/')
+    const now = s.ctx.currentTime
+    if (now < (this.cooldown.get(key) ?? 0)) return
+    const gap = e.kind === 'spawn' ? 0.16 : e.kind === 'impact' ? 0.055 : 0.045
+    if (!(mine && (e.kind === 'cast' || e.kind === 'dash'))) this.cooldown.set(key, now + gap)
+    const pan = e.kind === 'wave' ? 0 : Math.max(-0.78, Math.min(0.78, (e.x - focusX) / 16))
+    const scale = (local ? 0.93 : 0.43) * (1 + (e.charge ?? 0) * 0.16)
+    const play = this.cue(pan, scale)
+    if (play) effect(play, e, owner, mine, incoming)
+  }
+
+  private progress(game: Game) {
+    const stage = game.tutorial?.stage
+    if ((game.phase === 'break' && this.phase !== 'break') || (stage && stage !== this.lesson)) {
+      const play = this.cue()
+      if (play) chime(play, [392, 494, 587, 784])
+    }
+    this.phase = game.phase
+    this.lesson = stage
+    for (const a of game.actors) {
+      if (!this.locals.has(a.id)) continue
+      const level = a.attack ? Math.floor(a.charge * 4) : 0
+      if (level > (this.charge.get(a.id) ?? 0)) {
+        const play = this.cue()
+        if (play) {
+          const f = [0, 220, 330, 440, 660][level]
+          play('triangle', f * 0.84, f, 0.17, 0.096)
+          if (level === 4) play('keys', 990, 990, 0.38, 0.068, 0.045)
+        }
+      }
+      this.charge.set(a.id, level)
     }
   }
-  select(back = false) {
-    this.play(back ? 490 : 240, back ? 170 : 690, 0.105, 0.115, 'triangle')
-    this.play(3800, 1100, 0.06, 0.08, 'noise')
+
+  private stop() {
+    if (!this.transport) return
+    // Retire this bus so already scheduled notes can't leak into the
+    // next song or resume after a mute. All sources have finite lifetimes.
+    this.transport.gain.setTargetAtTime(0, this.transport.context.currentTime, 0.024)
+    this.transport = undefined
   }
-  mix(k: Element) {
-    const freq = { x: 330, b: 415, y: 622, a: 495 }[k]
-    this.play(freq * 0.6, freq, 0.17, 0.15)
-    this.play(freq * 1.9, freq * 2, 0.23, 0.04, 'triangle', 0.036)
-  }
-  event(e: GameEvent, id: string) {
-    const mine = e.owner === id
-    if (e.kind === 'hit' && e.target === id) {
-      this.play(150, 32, 0.26, 0.25, 'triangle')
-      this.play(4900, 150, 0.22, 0.3, 'noise')
-    } else if (e.kind === 'dud') {
-      this.play(281, 87, 0.18, 0.12, 'triangle')
-      this.play(146, 38, 0.36, 0.13, 'triangle', 0.12)
-      this.play(3100, 90, 0.29, 0.18, 'noise', 0.07)
-    } else if (e.kind === 'beam') {
-      const power = mine ? 0.12 : 0.046
-      this.play(984, 88, 0.27, power, 'sawtooth')
-      this.play(6700, 650, 0.41, power * 2, 'noise')
-      this.play(390, 45, 0.35, power, 'triangle', 0.041)
-    } else if (e.kind === 'reaction') {
-      if (e.spell === 'xb') {
-        this.play(1100, 8200, 0.48, 0.3, 'noise')
-        this.play(7800, 520, 0.86, 0.24, 'noise', 0.09)
-      } else if (e.spell === 'xy') {
-        for (let i = 0; i < 4; i++) this.play(4100, 930, 0.12, 0.18, 'noise', i * 0.06)
-        this.play(740, 90, 0.31, 0.072, 'sawtooth')
-      } else if (e.spell === 'xa') {
-        this.play(326, 660, 0.33, 0.077, 'sine')
-        this.play(494, 784, 0.38, 0.057, 'sine', 0.108)
-      } else this.play(2900, 90, 0.78, 0.39, 'noise')
-    } else if (e.kind === 'impact' && e.hazard) {
-      const t = performance.now()
-      if (t - this.lastHit < 45) return
-      this.lastHit = t
-      const thunder = e.hazard === 'bolt',
-        sky = e.hazard === 'nova' || e.hazard === 'meteor'
-      this.play(sky ? 147 : 102, 27, 0.66, 0.45)
-      this.play(3800, 78, 0.67, 0.37, 'noise')
-      this.play(760, 63, 0.89, 0.38, 'noise', 0.095)
-      if (thunder) {
-        for (let i = 0; i < 5; i++) this.play(5000, 210, 0.095, 0.14, 'noise', i * 0.062)
-        this.play(960, 76, 0.22, 0.09, 'sawtooth')
-      } else if (sky) {
-        this.play(59, 26, 1.14, 0.33, 'triangle', 0.096)
-        this.play(1640, 125, 0.44, 0.16, 'noise', 0.17)
-      }
-    } else if (e.kind === 'death' || e.kind === 'break') {
-      if (e.kind === 'break') {
-        if (performance.now() - this.lastBreak < 54) return
-        this.lastBreak = performance.now()
-      }
-      this.play(2250, 116, 0.37, 0.36, 'noise')
-      this.play(104, 24, 0.44, 0.29)
-      if (mine && e.kind === 'death') this.play(360, 690, 0.25, 0.07, 'triangle', 0.05)
-    } else if (e.kind === 'cast') {
-      const power = mine ? 0.17 : 0.046
-      if (e.spell !== 'ink' && e.spell.length >= 3) {
-        this.play(137, 1200, 0.39, power * 0.68, 'triangle')
-        this.play(5400, 140, 0.54, power * 1.55, 'noise', 0.19)
-      }
-      this.play(e.heavy ? 165 : 255, 68, 0.25, power, 'triangle')
-      this.play(270, 4200, 0.22, power, 'noise')
-    } else if (e.kind === 'impact' && performance.now() - this.lastHit > 56) {
-      this.lastHit = performance.now()
-      this.play(4600, 380, 0.2, 0.22, 'noise')
-      for (let i = 0; i < 4; i++) this.play(160 + Math.random() * 300, 86, 0.085, 0.11, 'sine', i * 0.024)
-    } else if (e.kind === 'chain') this.play(1330, 130, 0.17, 0.045, 'sawtooth')
-    else if (e.kind === 'dash') this.play(5500, 150, 0.28, 0.13, 'noise')
-    else if (e.kind === 'wave' || (e.kind === 'heal' && mine)) this.play(290, 580, 0.32, 0.135, 'triangle')
-  }
-  track(playing: boolean) {
-    if (this.ctx?.state !== 'running' || !this.music || !playing || !this.active) return
-    const t = this.ctx.currentTime
-    if (this.next < t) this.next = t
-    while (this.next < t + 0.1) {
-      const i = this.beat++,
-        d = this.next - t
-      if (i % 8 === 0 || i % 8 === 5 || i % 16 === 10) this.play(140, 38, 0.28, 0.19, 'sine', d)
-      if (i % 8 === 4) {
-        this.play(6700, 1000, 0.18, 0.085, 'noise', d)
-        this.play(225, 116, 0.12, 0.09, 'triangle', d)
-      }
-      if (i % 2 === 0 || i % 16 === 15) this.play(9800, 5200, 0.041, 0.037, 'noise', d)
-      if ([0, 3, 6, 8, 10, 13].includes(i % 16)) {
-        const n = [55, 55, 65.41, 49][Math.floor(i / 16) % 4] * (i % 8 === 6 ? 2 : 1)
-        this.play(n, n * 0.98, 0.38, 0.08, 'triangle', d)
-        this.play(n * 2, n * 2, 0.19, 0.017, 'sawtooth', d)
-      }
-      this.next += 60 / 118 / 4
+
+  track(game: Game | undefined, preview: boolean) {
+    if (game) this.progress(game)
+    const s = this.synth
+    if (
+      !s ||
+      s.ctx.state !== 'running' ||
+      !this.settings.sound ||
+      !this.settings.musicVolume ||
+      document.hidden ||
+      (!game && !preview)
+    )
+      return this.stop()
+    const song = this.settings.track === 'shuffle' ? this.shuffled : this.settings.track
+    const now = s.ctx.currentTime
+    const tick = 15 / songs[song].bpm
+    if (this.playing !== song) {
+      this.stop()
+      this.playing = song
+      this.step = 0
+    }
+    if (!this.transport) {
+      this.transport = s.bus(s.music)
+      this.next = now + 0.012
+      this.step -= this.step % 4
+    }
+    // Schedule on the audio clock. Skip elapsed ticks after a long
+    // frame instead of firing a backlog of notes all at once.
+    if (this.next < now) {
+      const skipped = Math.ceil((now - this.next) / tick)
+      this.next += skipped * tick
+      this.step += skipped
+    }
+    while (this.next < now + 0.24) {
+      if (this.step % 4 === 0)
+        this.energy = game ? intensity(game, this.locals, game.time < this.activeUntil) : 2
+      const time = this.next + (this.step % 2) * tick * songs[song].swing
+      score(s.voice(this.transport, time), song, this.step, this.energy, this.seed)
+      this.step++
+      this.next += tick
     }
   }
 }

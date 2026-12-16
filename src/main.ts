@@ -24,7 +24,7 @@ async function start() {
   poster()
   const world = new World()
   await loadHero()
-  const audio = new Sound()
+  const audio = new Sound(data)
   let game: Game | undefined
   let self = 'p1',
     code = '',
@@ -82,7 +82,10 @@ async function start() {
       if (k === 'join' || k === 'look') return
       if (fight()) {
         if (k === 'pause') show('pause')
-      } else menu.nav(k)
+      } else {
+        if (k === 'up' || k === 'down') audio.tick()
+        menu.nav(k)
+      }
     },
     (key) => audio.mix(key),
     () => audio.enable(),
@@ -108,8 +111,7 @@ async function start() {
       world.quality = data.quality
       world.resize()
     }
-    audio.active = data.sound
-    audio.music = data.music
+    audio.configure()
     if (page !== 'style') {
       skin = data.skin
       face = data.face
@@ -136,6 +138,7 @@ async function start() {
   function begin(g: Game) {
     if (game) world.preview(player())
     game = g
+    audio.begin(g, self, !!couch)
     finished = -1
     waitingForLobby = false
     pending.length = 0
@@ -247,13 +250,37 @@ async function start() {
     if (!game || finished >= 0) return
     finished = performance.now()
     result = reward(game, self, !!couch)
+    audio.finish(game, !!(result.unlocks.length || result.faces.length))
   }
   function action(cmd: string) {
     const page = menu.page
     const input = document.querySelector<HTMLInputElement>('#code')
     if (input) code = input.value
     audio.enable()
-    audio.select(cmd === 'back')
+    if (cmd.startsWith('volume:')) {
+      const [, key, value] = cmd.split(':')
+      if (key === 'musicVolume' || key === 'effectsVolume') {
+        data[key] = Number(value)
+        audio.configure()
+        if (key === 'effectsVolume') audio.tick()
+        save()
+      }
+      return
+    }
+    if (cmd.startsWith('skin') || cmd.startsWith('face')) {
+      const price = (cmd.startsWith('skin') ? costs : faceCosts)[Number(cmd.slice(4))]
+      audio.select(price <= data.xp ? 'equip' : 'locked')
+    } else if (cmd.startsWith('pick') || cmd === 'prev' || cmd === 'next') audio.select('equip')
+    else if (['launch', 'horde', 'training', 'pvp', 'tutorial', 'localStart', 'again'].includes(cmd))
+      audio.select('start')
+    else if (['back', 'quit', 'leave'].includes(cmd)) audio.select('back')
+    else audio.select('confirm')
+    if (cmd.startsWith('track:')) {
+      data.track = cmd.slice(6) as typeof data.track
+      save()
+      show('audio')
+      return
+    }
     if (game?.tutorial) {
       if (cmd === 'continue' || cmd === 'crowd' || cmd === 'brutes') {
         if (cmd !== 'continue') game.tutorial.route = cmd
@@ -287,6 +314,10 @@ async function start() {
       return
     }
     if (cmd === 'back') {
+      if (page === 'audio') {
+        show(game ? 'pause' : 'options')
+        return
+      }
       if (page === 'pads') {
         show(padReturn)
         return
@@ -354,13 +385,7 @@ async function start() {
         ? document.exitFullscreen()
         : document.documentElement.requestFullscreen?.()
       promise?.catch(() => notify('Full screen unavailable'))
-    } else if (
-      cmd === 'sound' ||
-      cmd === 'music' ||
-      cmd === 'quality' ||
-      cmd === 'shake' ||
-      cmd === 'numbers'
-    ) {
+    } else if (cmd === 'sound' || cmd === 'quality' || cmd === 'shake' || cmd === 'numbers') {
       data[cmd] = !data[cmd]
       save()
       show(page)
@@ -419,6 +444,7 @@ async function start() {
     drag = undefined
   }
   addEventListener('visibilitychange', () => {
+    audio.configure()
     if (document.hidden && fight() && !socket) show('pause')
   })
   let last = performance.now()
@@ -426,14 +452,15 @@ async function start() {
     const dt = Math.max(0.001, Math.min(0.09, (now - last) * 0.001))
     last = now
     ctrl.poll()
-    audio.track(fight())
     if (!game) world.menu(dt)
     else {
       const target = ctrl.mouse ? world.aim(game, ...ctrl.mouse) : null
       function read(device: Device, id: string) {
         if (!fight()) return idle()
         const a = game!.actors.find((a) => a.id === id)!
-        return ctrl.sample(device, target ? { x: target.x - a.x, z: target.z - a.z } : undefined)
+        const input = ctrl.sample(device, target ? { x: target.x - a.x, z: target.z - a.z } : undefined)
+        if (input.clear && (a.queue.length || a.attack)) audio.clear()
+        return input
       }
       if (socket) {
         const input = read(ctrl.device, self)
@@ -469,7 +496,7 @@ async function start() {
         for (const e of pending) {
           const id = e.kind === 'hit' ? e.target : e.owner
           const seat = couch?.seats[Number(id?.slice(1)) - 1]
-          audio.event(e, seat ? id! : self)
+          if (menu.page === 'fight') audio.event(e, game, world.focusX)
           if ((seat || id === self) && (e.kind === 'hit' || (e.kind === 'cast' && e.heavy)))
             ctrl.rumble(e.kind === 'hit', seat?.device)
         }
@@ -485,6 +512,7 @@ async function start() {
         if (now - finished > 1150 && menu.page !== 'results') show('results')
       }
     }
+    audio.track(fight() ? game : undefined, menu.page === 'audio')
     ctrl.endFrame()
     requestAnimationFrame(frame)
   }

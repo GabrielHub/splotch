@@ -176,6 +176,49 @@ section nav {
 .row:has(em).active > .icon {
   opacity: 0;
 }
+.audio .row {
+  min-height: calc(6.1 * var(--unit));
+  font-size: calc(3.85 * var(--unit));
+}
+.audio.overlay .row:hover:not(.active) {
+  color: inherit;
+}
+.audio label.active {
+  transform: none;
+}
+.audio .row b {
+  display: grid;
+  place-items: center;
+  height: 0.75em;
+  width: 0.75em;
+  border: 2px solid currentColor;
+  transform: skew(-9deg);
+}
+.audio [aria-pressed='true'] b {
+  background: var(--pink);
+  color: white;
+  border-color: var(--black);
+}
+.audio .divider {
+  margin-top: 0.65em;
+  width: 92%;
+  border-top: 2px solid;
+  letter-spacing: 0.1em;
+}
+.audio label {
+  pointer-events: auto;
+}
+.audio label span {
+  width: 26%;
+}
+.audio input {
+  margin: 0;
+  width: 53%;
+  height: 100%;
+  cursor: pointer;
+  accent-color: var(--pink);
+  outline-offset: -0.3em;
+}
 .home .row {
   width: 79%;
   font-size: calc(5.15 * var(--unit));
@@ -989,10 +1032,10 @@ kbd {
   .faces button {
     font-size: 0.98em;
   }
-  body:has(.recipes, .guide, .options) #ui:not(.overlay) {
+  body:has(.recipes, .guide, .options, .audio) #ui:not(.overlay) {
     background: #f6f2ebfa;
   }
-  body:has(.recipes, .guide, .options) section,
+  body:has(.recipes, .guide, .options, .audio) section,
   .overlay section {
     top: 47%;
   }
