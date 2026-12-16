@@ -19,7 +19,23 @@ Open [localhost on port 5173](http://localhost:5173). For a local production bui
 
 ## First match
 
-Choose your class below the fighter. Drag the model to inspect it. **How to play → Start tutorial** opens a practice pit with respawning targets. Try Water + Fire for Steam. Use Fire + Fire + Spark to summon a Meteor. Hold a trigger to charge, then release. **How to play → Mix book** lists 63 working recipes and six unstable mixes grouped by slot count. Use the arrows to page through a tier. Pause during training to restart or leave.
+Choose a class below the fighter. Drag the model to inspect it. **Play → Tutorial** or **How to play → Start tutorial** starts _First Whiteout_, a guided battle designed for about five minutes. Follow Pulse, Rook and Jinx through nine chapters at the Waterworks. Combat pauses during radio conversations. Select **Ready** to continue, or use **Pause → Radio log** to reread a chapter. **Retry chapter** lets you repeat it without starting over.
+
+Learn to move, dash and aim, then practice these two-cast sequences. Land each cast with Light before loading the next spell. Time slows for the first follow-up in each drill. Repeat at battle speed while the patch is fresh.
+
+| Situation      | First cast      | Follow-up | Result                                           |
+| -------------- | --------------- | --------- | ------------------------------------------------ |
+| Make space     | Water           | Fire      | Steam pushes back a group                        |
+| Stop a pack    | Water           | Spark     | Storm stuns and jumps between nearby targets     |
+| Catch a runner | Growth + Growth | Fire      | Bramble roots the target, then Wildfire burns it |
+
+Practice healing with Bloom, charge Meteor, dodge two Pouncer leaps, clear a misfire and try Supernova. Three live fights last 30, 35 and 50 seconds plus time to clear the remaining enemies. For the final defense, choose the bridge for crowds or the pump for heavy Blots. Enemies leave your last HP intact. The recap shows the hits from the four damage drills. Meteor’s number is the rock’s impact alone.
+
+- **For speed**, circle the target and tap light Storm (Water + Spark). The instant beam or close Warrior sweep can stun. Keep your dash for the enemy’s landing circle.
+- **For power**, load Meteor (Fire + Fire + Spark) before the leap. Dash sideways, then charge heavy while the Pouncer recovers. Aim at the center of the landing area or stay close as a Warrior. In regular matches, ranged splash can hurt you too.
+- **Two pairs? Clear!** After a double, stop at three inputs or choose a third color. The recap shows all six Backfires. Even alternating the colors makes two pairs.
+
+Pause to restart or switch to **Free practice** with three respawning targets and all elements available. **How to play → Mix book** lists 63 working recipes and six unstable mixes grouped by slot count. Use the arrows to page through a tier.
 
 | Action                           | Xbox        | Keyboard and mouse    |
 | -------------------------------- | ----------- | --------------------- |
@@ -58,7 +74,7 @@ Spells can also combine in flight, on a fighter, or on fresh ground. Soak an ene
 | Glacier       | X X Y   | 1 1 3   | Freeze foes in a line                    |
 | Supernova     | X B Y A | 1 2 3 4 | Pull fighters together before detonation |
 
-Three or four inputs in a working mix add a delayed effect. The marks on the ground show where it will hit. A Mage can place a heavy summon directly. A Ranger adds a smaller summon to a volley. A Warrior empowers a close swing, with a forward strike on light and a centered blast on heavy. With a mouse, point at the ground to position a summon or mortar. With a controller, aim toward your target or release the right stick for assistance.
+Two inputs give standard damaging attacks a 21% base boost over a single input with the same delivery and charge. A beam, a dart and a sweep have different starting values. Three or four inputs in a working mix add a delayed effect. The initial strike, if any, uses 72% of base power. A fourth input increases the summon’s base power by 22% over three and adds 0.21 seconds of recovery. Patterns split damage differently and grazing the edge of a blast deals less. The marks on the ground show where it will hit. A Mage can place a heavy summon directly. A Ranger adds a smaller summon to a volley. A Warrior empowers a close swing, with a forward strike on light and a centered blast on heavy. With a mouse, point at the ground to position a summon or mortar. With a controller, aim toward your target or release the right stick for assistance.
 
 | Class   | Light             | Heavy                                               |
 | ------- | ----------------- | --------------------------------------------------- |
@@ -128,7 +144,7 @@ See [CONTRIBUTING.md](CONTRIBUTING.md) for setup, the branch and pull request wo
 
 ## Verification
 
-`npm test` exercises combat, room lifecycle and the GLB-driven ragdoll. `npm run playtest` builds the production client, runs a temporary server and uses Playwright to exercise the tutorial, saved fighter, two-player room, four simulated gamepads, blocked browser input with a simulated Windows reader, saved combat settings, pause and reconnect, and both couch modes. The room tests also drive four actual WebSocket clients. These automated checks do not exercise physical gamepad drivers or vibration. Browser screenshots go to `output/playwright`. Use `npx playwright install chromium` if neither Playwright Chromium nor Chrome is installed. `BROWSER_CHANNEL=chrome` explicitly selects the system browser.
+`npm test` exercises combat, room lifecycle and the GLB-driven ragdoll. `npm run playtest` builds the production client, runs a temporary server and uses Playwright to exercise all nine chapters at game speed, the saved fighter, two-player room, four simulated gamepads, blocked browser input with a simulated Windows reader, saved combat settings, pause and reconnect, and both couch modes. The room tests also drive four actual WebSocket clients. These automated checks do not exercise physical gamepad drivers or vibration. Browser screenshots go to `output/playwright`. Use `npx playwright install chromium` if neither Playwright Chromium nor Chrome is installed. `BROWSER_CHANNEL=chrome` explicitly selects the system browser.
 
 ## License
 

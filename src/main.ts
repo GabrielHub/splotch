@@ -6,6 +6,8 @@ import './party.css'
 import './combat.css'
 import { loadHero } from './hero'
 import { createGame, step } from './sim'
+import { createTutorial, stepTutorial, retryChapter } from './tutorial'
+import { radioPortraits } from './radio'
 import { idle, type Mode, type Game, type Player, type GameEvent } from './model'
 import { send, type Lobby, type ServerMessage, type RoomMode } from './protocol'
 import { poster } from './poster'
@@ -138,6 +140,7 @@ async function start() {
     waitingForLobby = false
     pending.length = 0
     pending.push(...g.events)
+    if (g.tutorial) radioPortraits(world.renderer)
     world.begin()
     hud.begin()
     show('fight')
@@ -161,8 +164,10 @@ async function start() {
     self = 'p1'
     begin(createGame(couch.mode, couch.roster(), Math.floor(Math.random() * 0xffffffff), data.difficulty))
   }
-  function solo(mode: Mode) {
+  function solo(mode: Mode | 'tutorial') {
     self = 'p1'
+    const seed = Math.floor(Math.random() * 0xffffffff)
+    if (mode === 'tutorial') return begin(createTutorial(player(), seed))
     const rivals: Player[] =
       mode === 'pvp'
         ? roles.map((role, i) => ({
@@ -177,7 +182,7 @@ async function start() {
             role,
           }))
         : []
-    begin(createGame(mode, [player(), ...rivals], Math.floor(Math.random() * 0xffffffff), data.difficulty))
+    begin(createGame(mode, [player(), ...rivals], seed, data.difficulty))
   }
   function leave(page: Page) {
     if (page !== 'couch') couch = undefined
@@ -249,6 +254,23 @@ async function start() {
     if (input) code = input.value
     audio.enable()
     audio.select(cmd === 'back')
+    if (game?.tutorial) {
+      if (cmd === 'continue' || cmd === 'crowd' || cmd === 'brutes') {
+        if (cmd !== 'continue') game.tutorial.route = cmd
+        game.tutorial.briefing = false
+        show('fight')
+        return
+      }
+      if (cmd === 'retry') {
+        retryChapter(game)
+        show('fight')
+        return
+      }
+      if (cmd === 'review' || (cmd === 'resume' && game.tutorial.briefing)) {
+        show('radio')
+        return
+      }
+    }
     if (cmd === 'pads') {
       padReturn = page
       show('pads')
@@ -270,7 +292,8 @@ async function start() {
         return
       }
       if (game) {
-        if (page === 'pause') action('resume')
+        if (page === 'radio') show('pause')
+        else if (page === 'pause') action('resume')
         else if (page === 'recipes') show('guide')
         else if (page === 'guide') show('pause')
         else if (page === 'results') leave('home')
@@ -341,7 +364,7 @@ async function start() {
       data[cmd] = !data[cmd]
       save()
       show(page)
-    } else if (cmd === 'horde' || cmd === 'pvp' || cmd === 'training') {
+    } else if (cmd === 'horde' || cmd === 'pvp' || cmd === 'training' || cmd === 'tutorial') {
       if (socket) leave('home')
       solo(cmd)
     } else if (cmd === 'hostHorde' || cmd === 'hostPvp') connect(cmd === 'hostHorde' ? 'horde' : 'pvp')
@@ -369,7 +392,7 @@ async function start() {
     else if (cmd === 'return') {
       waitingForLobby = true
       send(socket!, { type: 'lobby' })
-    } else if (cmd === 'again') couch ? local() : solo(game!.mode)
+    } else if (cmd === 'again') couch ? local() : solo(game!.tutorial ? 'tutorial' : game!.mode)
     else if (cmd === 'pauseGuide') show('guide')
     else if (cmd === 'resume') {
       const missing = couch?.seats.find((s) => !ctrl.connected(s.device))
@@ -434,7 +457,8 @@ async function start() {
               }),
             )
           : { [self]: read(ctrl.device, self) }
-        step(game, inputs, dt)
+        if (game.tutorial) stepTutorial(game, inputs[self], dt)
+        else step(game, inputs, dt)
         pending.push(...game.events)
       }
       if (pending.length) {
@@ -451,6 +475,7 @@ async function start() {
       }
       if (fight() || socket || game.phase === 'over') {
         world.draw(dt, game, self, !!socket, !!couch)
+        if (game.tutorial?.briefing && fight()) show('radio')
         if (!root.hidden) hud.update(game, self, ctrl.pad, world, dt, couch)
       }
       if (game.phase === 'over') {

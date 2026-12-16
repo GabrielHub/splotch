@@ -4,6 +4,7 @@ import { deviceName, tags, type Couch } from './couch'
 import { SKINS, FACES, AVATARS, GEAR, ACCESSORIES } from './hero'
 import { data, costs, faceCosts, abilities, roles, save } from './profile'
 import { icon, type Icon } from './icons'
+import { radio } from './radio'
 import { ROOM_KEYS, cleanName, type Lobby } from './protocol'
 import type { Nav } from './controls'
 import { RECIPES, ELEMENTS, type Element as Hue, type Game, type Spell, type Player } from './model'
@@ -30,6 +31,7 @@ export type Page =
   | 'lobby'
   | 'joining'
   | 'fight'
+  | 'radio'
   | 'pause'
   | 'results'
 export const keyOf = (k: Hue, pad: boolean) => (pad ? k.toUpperCase() : String(ELEMENTS.indexOf(k) + 1))
@@ -60,7 +62,7 @@ function guide(pad: boolean, match: boolean, couch?: Couch) {
    <p>Load up to four elements in any order. Hold to charge, then release. Hit gates to open new routes. Dash across craters. ${pad ? 'Tilt RS partway to place a cast. Let go for auto-aim.' : touch ? 'Drag Light or Heavy to aim. Tap for auto-aim.' : 'Q E R F also load colors.'}</p>
    <p class="guide-note">Spark fires a beam. Double Fire arcs over cover. Water + Growth heals on contact. Hit wet ground with Fire for steam or Spark for a shock. A red cross warns of friendly fire. Two pairs backfire.</p>
    ${couch && couch.find('arrows') >= 0 ? '<p>Arrow keys move · U I O P mix · J / K cast · L dash · Semicolon clears</p>' : ''}
-   ${match ? btn('resume', 'Resume', 'play') : btn('training', 'Start tutorial', 'target')}${btn('recipes', 'Mix book', 'book')}`
+   ${match ? btn('resume', 'Resume', 'play') : btn('tutorial', 'Start tutorial', 'target')}${btn('recipes', 'Mix book', 'book')}`
 }
 const all = (Object.keys(RECIPES) as Spell[]).filter((k) => k !== 'ink')
 const pages = [1, 2, 3, 4].flatMap((tier) => {
@@ -130,7 +132,8 @@ function content(page: Page, info: Info): [string, string] {
           btn('pvp', 'Versus', 'pvp', 'vs. bots') +
           btn('couch', 'Couch play', 'friends', '1–4 local') +
           btn('rooms', 'Multiplayer', 'friends', 'Online') +
-          btn('training', 'Training', 'target') +
+          btn('tutorial', 'Tutorial', 'target', '≈ 5 min') +
+          btn('training', 'Free practice', 'target') +
           difficulty() +
           `<p class="tip"><strong>${data.role}</strong> ${ability[2]}</p>`,
       ]
@@ -197,11 +200,27 @@ function content(page: Page, info: Info): [string, string] {
           (id === lobby!.host ? btn('launch', 'Start match', 'play') : '<p>Waiting for the host…</p>') +
           btn('leave', 'Leave room', 'back'),
       ]
+    case 'radio':
+      return [
+        '',
+        radio(g!) +
+          (g!.tutorial!.stage === 'duel' && g!.tutorial!.briefing
+            ? btn('crowd', 'Take the bridge', 'friends', 'Crowds') +
+              btn('brutes', 'Guard the pump', 'target', 'Blots')
+            : btn('continue', g!.tutorial!.briefing ? 'Ready' : 'Resume', 'play')),
+      ]
     case 'pause':
       return [
         info.online ? 'Live match' : 'Paused',
         btn('resume', 'Resume', 'play') +
-          (g!.mode === 'training' ? btn('again', 'Restart', 'target') : '') +
+          (g!.mode === 'training'
+            ? btn('again', g!.tutorial ? 'Restart tutorial' : 'Restart', 'target')
+            : '') +
+          (g!.tutorial
+            ? btn('review', 'Radio log', 'book') +
+              btn('retry', 'Retry chapter', 'target') +
+              btn('training', 'Free practice', 'play')
+            : '') +
           (info.couch ? btn('lineup', 'Change players', 'friends') : '') +
           btn('pauseGuide', 'Controls', 'book') +
           numbers() +
@@ -210,6 +229,30 @@ function content(page: Page, info: Info): [string, string] {
           btn('quit', 'Exit match', 'back'),
       ]
     case 'results': {
+      if (g!.tutorial) {
+        const hits = g!.tutorial.hits
+        const duds = all.filter((k) => RECIPES[k].dud)
+        return [
+          'District clear',
+          `<div class="debrief">
+          <p><strong>Rook</strong> “Last time I shut that gate too soon. Today we got everyone through.”</p>
+          <p><strong>Jinx</strong> “Pulse, your name’s on the Whiteout report. It’s dated yesterday.”</p>
+          <h2>Your hits · ${data.role} · DMG</h2>
+          <div class="hits">${Object.entries(hits)
+            .map(([spell, n]) => `<span>${spell} <b>${n}</b></span>`)
+            .join('')}</div>
+          <p><strong>Speed</strong> Circle and tap light Storm <span>${ball('x', pad)}${ball('y', pad)}</span>. Save dash for the landing circle.</p>
+          <p><strong>Power</strong> Load Meteor <span>${ball('b', pad)}${ball('b', pad)}${ball('y', pad)}</span> early. Dodge, then charge heavy as it recovers.</p>
+          <p><strong>Chain</strong> Cast Water, then Spark into the pool. Against a runner, cast Bramble, then Fire for Wildfire.</p>
+          <h2>Two pairs? Clear! · All six backfires</h2>
+          <div class="duds">${duds.map((k) => `<span aria-label="${Array.from(k, (c) => RECIPES[c as Hue].name).join(', ')}">${Array.from(k, (c) => ball(c as Hue, pad)).join('')}</span>`).join('')}</div>
+        </div>` +
+            btn('training', 'Free practice', 'target') +
+            btn('horde', 'Play Horde', 'horde', data.difficulty) +
+            btn('again', 'Replay tutorial', 'play') +
+            btn('quit', 'Main menu', 'back'),
+        ]
+      }
       const me = g!.actors.find((a) => a.id === id)!
       const unlocked = [...info.unlocks.map((i) => SKINS[i].name), ...info.faces.map((i) => FACES[i])]
       const title =
@@ -285,7 +328,10 @@ export class Menu {
       <footer>${
         page === 'home'
           ? `<span class="points">${icon('bolt')}${data.xp} XP</span><span class="personal">Best wave <b>${String(data.best).padStart(2, '0')}</b></span>`
-          : '<button data-act="back">' + icon('back') + (page === 'pause' ? 'Resume' : 'Back') + '</button>'
+          : '<button data-act="back">' +
+            icon('back') +
+            (page === 'pause' ? 'Resume' : page === 'radio' ? 'Pause' : 'Back') +
+            '</button>'
       }</footer>`
     this.buttons = [...ui.querySelectorAll<HTMLButtonElement>('nav button')]
     const fallback =
@@ -332,6 +378,7 @@ export class Menu {
     if (n) {
       const step = k === 'down' || k === 'right' ? 1 : -1
       this.highlight((this.selected + step + n) % n)
+      if (this.page === 'results') this.buttons[this.selected].scrollIntoView({ block: 'nearest' })
       if (this.page === 'style' && this.selected >= 3 && this.selected < 3 + SKINS.length + FACES.length)
         this.buttons[this.selected].click()
     }

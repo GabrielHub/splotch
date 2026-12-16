@@ -156,8 +156,11 @@ export type GameEvent = Point & {
   value?: number
   hazard?: HazardKind
   friendly?: boolean
+  // Original input before surface or status reactions change the impact.
+  castSpell?: Spell
 }
 export type Game = {
+  tutorial?: import('./tutorial.ts').Tutorial
   mode: Mode
   difficulty: Difficulty
   phase: 'playing' | 'break' | 'over'

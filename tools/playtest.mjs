@@ -6,6 +6,7 @@ import { existsSync } from 'node:fs'
 import sirv from 'sirv'
 import { chromium } from 'playwright'
 import { controller } from './controller.mjs'
+import { whiteout } from './whiteout.mjs'
 import { couch } from './couch.mjs'
 import { serveRooms } from '../server/rooms.ts'
 
@@ -49,25 +50,8 @@ try {
   })
   await snap(a, 'menu')
   await choose(a, 'guide')
-  await choose(a, 'training')
-  await a.locator('#hp').waitFor()
-  await a.keyboard.down('w')
-  await a.locator('#training').filter({ hasText: 'Mix Water' }).waitFor()
-  await a.keyboard.up('w')
-  await key(a, '1')
-  await key(a, '2')
-  await a.locator('#mix').filter({ hasText: 'Steam' }).waitFor()
-  await a.mouse.click(640, 230)
-  await a.locator('#training').filter({ hasText: 'heavy attack' }).waitFor()
-  await key(a, '3')
-  await key(a, '2')
-  await a.mouse.down({ button: 'right' })
-  await a.waitForFunction(() => document.querySelector('#power')?.style.transform === 'scaleX(1)')
-  await snap(a, 'charged')
-  await a.mouse.up({ button: 'right' })
-  await a.locator('#training').filter({ hasText: 'Dash with' }).waitFor()
-  await key(a, 'Space')
-  await snap(a, 'tutorial')
+  await choose(a, 'tutorial')
+  await whiteout(a, choose, snap)
   await key(a, 'Escape')
   await choose(a, 'numbers')
   assert.equal(await a.locator('[data-act=numbers] em').textContent(), 'Off')
@@ -115,6 +99,42 @@ try {
   await choose(a, 'return')
   await a.locator('.lobby').waitFor()
   await b.close()
+  const phone = await browser.newPage({ hasTouch: true, viewport: { width: 390, height: 844 } })
+  phone.on('pageerror', (e) => errors.push(e.message))
+  await phone.goto(url)
+  await phone.locator('[data-act=play]').tap()
+  await phone.locator('[data-act=tutorial]').tap()
+  await phone.locator('.voice').first().waitFor()
+  await phone.evaluate(() => Promise.all(document.getAnimations().map((a) => a.finished)))
+  await snap(phone, 'touch-radio')
+  await phone.locator('[data-act=continue]').tap()
+  await phone.locator('[data-stage=move]').filter({ hasText: 'Drag' }).waitFor()
+  await snap(phone, 'touch')
+  const stick = phone.locator('[data-touch=move]')
+  const box = await stick.boundingBox()
+  const touch = await phone.context().newCDPSession(phone)
+  await touch.send('Input.dispatchTouchEvent', {
+    type: 'touchStart',
+    touchPoints: [{ x: box.x + box.width / 2, y: box.y + 10 }],
+  })
+  await phone.locator('[data-count="5"], [data-count="6"]').first().waitFor()
+  await touch.send('Input.dispatchTouchEvent', {
+    type: 'touchMove',
+    touchPoints: [{ x: box.x + box.width / 2, y: box.y + box.height - 10 }],
+  })
+  await phone.locator('[data-stage=dash]').waitFor()
+  await touch.send('Input.dispatchTouchEvent', { type: 'touchEnd', touchPoints: [] })
+  await phone.locator('[data-touch=dash]').tap()
+  await phone.locator('[data-stage=dash][data-count="1"]').filter({ hasText: 'sideways' }).waitFor()
+  await phone.locator('[data-touch=dash]').tap()
+  await phone.locator('[data-stage=water]').waitFor()
+  await phone.locator('[data-k=x]').tap()
+  await phone.locator('[data-touch=light]').tap()
+  await phone.locator('[data-stage=water][data-count="1"]').waitFor()
+  await snap(phone, 'touch-steam')
+  await phone.setViewportSize({ width: 844, height: 390 })
+  await snap(phone, 'touch-wide')
+  await phone.close()
   const test = await open()
   await controller(test, url, choose, snap)
   await test.close()
