@@ -167,7 +167,7 @@ function content(page: Page, info: Info): [string, string] {
         'Settings',
         btn('sound', 'Sound', undefined, data.sound ? 'On' : 'Off') +
           btn('music', 'Music', undefined, data.music ? 'On' : 'Off') +
-          btn('shake', 'Impact shake', undefined, data.shake ? 'On' : 'Off') +
+          btn('shake', 'Shake & impact frames', undefined, data.shake ? 'On' : 'Off') +
           btn('quality', 'Resolution', undefined, data.quality ? 'High' : 'Low') +
           numbers() +
           btn('pads', 'Controller test', 'friends') +

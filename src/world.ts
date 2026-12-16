@@ -1,11 +1,14 @@
 import * as T from 'three'
 import { ground } from './collision'
+import { reagent } from './alchemy'
 import { Impacts } from './impacts'
+import { ImpactFrames } from './impactFrames'
 import { Atmosphere } from './atmosphere'
 import { Hero } from './hero'
 import { Arena } from './arena'
 import { recipe, RECIPES, type Actor, type Game, type GameEvent, type Player } from './model'
 import { Effects } from './effects'
+import { REFLECTED } from './waterMirror'
 
 function makeShadow() {
   const canvas = document.createElement('canvas')
@@ -45,6 +48,8 @@ export class World {
   private arena?: Arena
   private air?: Atmosphere
   private damage = new Impacts()
+  private impact = new ImpactFrames()
+  private reducedMotion = window.matchMedia('(prefers-reduced-motion: reduce)')
   numbers = true
   private sun = new T.DirectionalLight(0xfff7ef, 2.1)
   private cast = new Map<string, Puppet>()
@@ -75,6 +80,7 @@ export class World {
     this.sun.shadow.normalBias = 0.025
     const rim = new T.DirectionalLight(0xfffaff, 0.6)
     rim.position.set(8, 10, -18)
+    for (const light of [this.sun, rim, this.sky, ...this.effects.emitters]) light.layers.enable(REFLECTED)
     this.plane.receiveShadow = true
     this.plane.rotation.x = -Math.PI / 2
     this.blob.position.y = 0.013
@@ -87,6 +93,7 @@ export class World {
       rim,
       this.sky,
       this.effects.root,
+      this.impact.root,
       this.damage.root,
     )
     window.addEventListener('resize', () => this.resize())
@@ -147,6 +154,7 @@ export class World {
       for (const pair of this.cast.values()) this.remove(pair)
       this.cast.clear()
       this.effects.reset()
+      this.impact.clear()
       this.damage.clear()
     }
     const key = [player.role, player.skin, player.face, player.avatar, player.gear, player.accessory].join(
@@ -181,8 +189,8 @@ export class World {
     this.damage.clear()
     this.arena.root.visible = true
     this.lighting(true)
-    this.scene.background = new T.Color(0x393842)
-    this.scene.fog = new T.Fog(0x56545e, 30, 64)
+    this.scene.background = new T.Color(0x383838)
+    this.scene.fog = new T.Fog(0x727272, 30, 64)
     this.inkId = -1
     this.focus.set(0, 0.4, 0)
     this.intro = 0
@@ -208,15 +216,20 @@ export class World {
     return { x: innerWidth * (0.5 + 0.5 * vector.x), y: innerHeight * (0.5 - 0.5 * vector.y) }
   }
   events(events: GameEvent[], game: Game, self: string) {
+    this.impact.events(events)
     for (const e of events) {
       this.effects.event(e, game.actors, self)
       if (this.numbers) this.damage.event(e, self)
       const puppet = this.cast.get(e.target ?? e.owner)
       if (!puppet) continue
       if (e.kind === 'cast') puppet.hero.attack(!!e.heavy)
-      if (e.kind === 'hit') puppet.hit = 1
+      if (e.kind === 'hit') {
+        puppet.hit = 1
+        if (e.shock) puppet.hero.shock()
+      }
       if (e.kind === 'death' && puppet.dead === 0) {
         puppet.dead = 0.001
+        if (reagent(e.spell) === 'fire') puppet.hero.scorch()
         const victim = game.actors.find((a) => a.id === e.target)
         puppet.hero.fall(
           e.dx * 5 + (victim?.vx ?? 0) * 0.27,
@@ -315,7 +328,7 @@ export class World {
     this.sky.intensity = this.intensity * 1.4
     for (const p of game.paint) {
       if (p.id <= this.inkId) continue
-      this.arena!.paint(p.x, p.z, p.r, p.color, p.death)
+      this.arena!.paint(p)
       this.inkId = p.id
     }
     this.arena!.update(dt, game, camera)
@@ -323,6 +336,7 @@ export class World {
       let p = this.cast.get(a.id)
       if (!p) {
         p = { hero: new Hero(a), blob: shadow.clone(), dead: 0, hit: 0 }
+        p.hero.root.traverse((part) => part.layers.enable(REFLECTED))
         this.cast.set(a.id, p)
         if (a.id === self || (couch && a.kind === 'player')) p.hero.trackThroughCover()
         p.hero.root.scale.setScalar(a.scale)
@@ -383,6 +397,8 @@ export class World {
               vz: a.vz,
               ground: (x, z) => ground(game, { x, z }),
               hit: p.hit,
+              heat: p.dead ? 0 : Math.max(Math.min(1, a.burn * 3), (a.fieldHeat ?? 0) * 0.68),
+              slow: p.dead ? 0 : a.slow,
               charge: a.charge,
               tint: hex.set(RECIPES[recipe(a.queue)].color).getHex(),
               dash: Math.min(1, a.dash * 7),
@@ -394,6 +410,15 @@ export class World {
     this.air!.update(dt, game, this.effects.emitters, this.arena!.contactMap, this.quality)
     if (this.numbers) this.damage.update(dt, camera, dist)
     else this.damage.clear()
+    this.impact.update(dt, camera, this.shake && !this.reducedMotion.matches)
+    this.effects.mirror.render(
+      this.renderer,
+      this.scene,
+      camera,
+      game.fields,
+      this.arena!.print,
+      this.quality,
+    )
     this.renderer.render(this.scene, camera)
   }
 }

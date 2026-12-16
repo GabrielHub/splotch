@@ -1,7 +1,7 @@
 import assert from 'node:assert/strict'
 import { test } from 'vite-plus/test'
 import { cast, hurt, plannedSummon, preview } from '../src/combat.ts'
-import { distance } from '../src/collision.ts'
+import { distance, ground } from '../src/collision.ts'
 import {
   idle,
   RECIPES,
@@ -79,10 +79,69 @@ test('a beam conducts across fresh water, hits each enemy once and leaves the or
   assert.ok(game.events.some((e) => e.kind === 'reaction' && e.spell === 'xy'))
   assert.ok(game.events.some((e) => e.kind === 'chain' && e.target === c.id))
   assert.ok(b.stun > 0 && c.stun > 0)
+  assert.deepEqual(
+    game.events.filter((e) => e.kind === 'hit' && e.shock).map((e) => e.target),
+    [b.id, c.id],
+  )
   assert.equal(game.events.filter((e) => e.kind === 'hit' && e.target === c.id).length, 1)
   assert.ok(game.fields.some((f) => f.kind === 'storm'))
   assert.ok(!game.fields.includes(pool))
   assert.deepEqual(game.paint.slice(0, before.length), before)
+})
+
+test('a delayed Spark catches lingering water and cooling fires, but never a dried stain', () => {
+  for (const [spell, wait, result] of [
+    ['x', 5, 'xy'],
+    ['b', 3.5, 'by'],
+    ['bb', 4.75, 'by'],
+  ] as const) {
+    for (const dry of [false, true]) {
+      const { game, a } = arena()
+      release(game, a, spell, 'heavy', 4)
+      step(game, {}, 0.9)
+      const [patch] = game.fields
+      assert.equal(patch.spell, spell)
+      step(game, {}, patch.time + wait + (dry ? 1 : 0) - game.time)
+      assert.equal(game.fields.includes(patch), !dry)
+      assert.ok(game.paint.some((s) => s.id === patch.id))
+      release(game, a, 'y')
+      assert.deepEqual(
+        game.events.filter((e) => e.kind === 'reaction').map((e) => e.spell),
+        dry ? [] : [result],
+      )
+      assert.ok(!game.fields.includes(patch))
+    }
+  }
+})
+
+test('overlapping flames cool without stacking and a late Water cast puts them out', () => {
+  const { game, a, b } = arena()
+  for (let i = 0; i < 2; i++) release(game, a, 'b', 'heavy', 4)
+  step(game, {}, 0.9)
+  assert.equal(game.fields.length, 2)
+  const [patch] = game.fields
+  b.x = patch.x
+  b.z = patch.z
+  b.y = ground(game, b)
+  const start = b.hp
+  step(game, {}, 0.5)
+  const initial = start - b.hp
+  assert.ok(Math.abs(initial - 4) < 0.01)
+  const glow = b.fieldHeat
+  assert.ok(glow && !b.burn, 'contact should glow without applying a second burn')
+  step(game, {}, 1.8)
+  const hot = b.hp
+  step(game, {}, 0.5)
+  assert.ok(b.hp < hot && hot - b.hp < initial)
+  assert.ok(b.fieldHeat && b.fieldHeat < glow)
+  release(game, a, 'x')
+  step(game, {}, 0.4)
+  assert.deepEqual(
+    game.fields.map((f) => f.kind),
+    ['steam'],
+  )
+  assert.equal(b.burn, 0)
+  assert.equal(b.fieldHeat, undefined)
 })
 
 test('a beam counter intercepts a flying water shot, but cannot pass through intact cover', () => {

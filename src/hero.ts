@@ -11,6 +11,7 @@ import {
 } from 'three'
 import { bind, creatures, joints, fighterArt, type Joint } from './fighterArt.ts'
 import { Tumble } from './tumble.ts'
+import { shockPrint } from './shockPrint.ts'
 
 export { ACCESSORIES, AVATARS, GEAR, FACES, SKINS, loadHero } from './fighterArt.ts'
 type Pose = {
@@ -21,6 +22,8 @@ type Pose = {
   charge?: number
   tint?: number
   hit?: number
+  heat?: number
+  slow?: number
   dash?: number
   menu?: boolean
 }
@@ -106,6 +109,8 @@ export class Hero {
   private elapsed = 1
   private heavy = false
   private tumble?: Tumble
+  private bones?: ReturnType<typeof shockPrint>
+  private shockLeft = 0
 
   constructor({
     role,
@@ -163,6 +168,8 @@ export class Hero {
       charge = 0,
       tint = 0xffffff,
       hit = 0,
+      heat = 0,
+      slow = 0,
       dash: dodge = 0,
       menu = false,
     }: Pose = {},
@@ -170,6 +177,17 @@ export class Hero {
     dt = Math.min(0.1, dt)
     const fx = this.effects
     fx.hitFlash.value = hit
+    this.shockLeft = Math.max(0, this.shockLeft - dt)
+    fx.shock.value = Math.min(1, this.shockLeft * 9)
+    if (this.bones) {
+      this.bones.visible = this.shockLeft > 0
+      this.bones.material.uniforms.strength.value = fx.shock.value
+    }
+    fx.scorch.value = Math.max(heat, fx.scorch.value - dt * 1.15)
+    fx.heat.value = this.tumble
+      ? Math.max(0, fx.heat.value - dt * 2)
+      : heat * (0.84 + 0.16 * Math.sin(this.clock * 16))
+    fx.wet.value = Math.min(1, slow * 3)
     fx.pigment.value.setHex(tint)
     fx.power.value = Math.max(charge, dodge)
     if (this.tumble) {
@@ -405,11 +423,22 @@ export class Hero {
     this.heavy = heavy
     this.elapsed = 0
   }
+  shock() {
+    if (!this.bones) {
+      this.bones = shockPrint(this.body, this.kind)
+      this.root.add(this.bones)
+    }
+    this.shockLeft = 0.38
+  }
+  scorch() {
+    this.effects.scorch.value = this.effects.heat.value = 1
+  }
   fall(vx: number, vz: number, vy = 4.8, ground?: (x: number, z: number) => number) {
     this.tumble ??= new Tumble(this.root, this.rig, vx, vy, vz, this.role, ground, this.scarf, this.kind)
   }
   reset() {
     this.tumble = undefined
+    this.shockLeft = this.effects.scorch.value = 0
     this.elapsed = 1
     this.flinch = 0
     this.moving =
@@ -426,6 +455,7 @@ export class Hero {
   }
   dispose() {
     this.root.removeFromParent()
+    this.bones?.material.dispose()
     this.body.skeleton.dispose()
     const mat = this.body.material
     if (!Array.isArray(mat)) mat.dispose()

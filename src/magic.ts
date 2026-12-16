@@ -3,6 +3,7 @@ import * as T from 'three'
 import { CRATER } from './collision'
 import { SpellSurfaces } from './spellSurfaces'
 import { FIELD } from './pigment'
+import { SURFACE_HEIGHT, WaterMirror } from './waterMirror'
 
 // Seamless turbulence in R, cell edges in G. The same coordinates advect
 // flames, mist and the web of foam on a wave. Generated only once.
@@ -132,7 +133,7 @@ void main(){
   vec4 p=instanceMatrix*vec4(position,1.);
   height=1.;
   if(data.x==2. || (data.x>=5. && data.x<=8.) || (data.x>9.5 && data.x<15.5)){
-    p.y=.105-texture2D(elevation,p.xz/float(${FIELD})+.5).r*float(${CRATER});
+    p.y=${SURFACE_HEIGHT}-texture2D(elevation,p.xz/float(${FIELD})+.5).r*float(${CRATER});
   }else{
     // Feather the intersection of a camera-facing plume with the ground.
     height=p.y+texture2D(elevation,p.xz/float(${FIELD})+.5).r*float(${CRATER});
@@ -219,9 +220,10 @@ void main(){
       light=alpha*heat*.76;
     }else if(mode<4.5){
       // Billowing, backlit dust.
-      float scatter=smoothstep(.24,.76,f+.15*p.y-.09*p.x);
-      c=dye*(.35+.77*scatter)+vec3(1.,.53,.24)*max(0.,1.-age*3.)*(1.-r);
-      alpha=(1.-smoothstep(.3,.94,radius))*smoothstep(.07,.69,f)*.88;
+      float upstream=texture2D(flow,q+vec2(-.052,.071)).r;
+      float scatter=smoothstep(.1,.82,.4+n-upstream+.25*p.y-.16*p.x);
+      c=dye*(.31+1.13*scatter)+vec3(1.,.53,.24)*max(0.,1.-age*3.)*(1.-r);
+      alpha=(1.-exp(-3.1*max(.0,.77-radius)))*smoothstep(.18,.65,f);
     }else if(mode<5.5){
       float edge=radius-.78;
       float foam=texture2D(flow,p*.87+bend*.23+seed).g;
@@ -315,11 +317,11 @@ void main(){
       float wisps=texture2D(flow,p*vec2(2.1,1.02)+wind*1.82+gas.ba*.11).r;
       float heat=.93-width*1.07-u*.89+(tongue-.5)*1.19+(gas.r-.5)*.61+(wisps-.5)*.73;
       float base=smoothstep(.02,.17,u)*(1.-smoothstep(.59,.99,u));
-      alpha=base*smoothstep(.005,.115,heat);
-      c=mix(vec3(.83,.025,.17),vec3(1.,.34,.025),smoothstep(.19,.27,heat));
-      c=mix(c,vec3(1.,.92,.56),smoothstep(.43,.56,heat));
-      c=mix(vec3(.18,.025,.15),c,smoothstep(.057,.13,heat));
-      light=alpha*.32+base*.25*exp(-3.5*width-u*2.);
+      alpha=base*smoothstep(-.085,.23,heat);
+      c=mix(vec3(.57,.035,.015),vec3(1.,.31,.021),smoothstep(-.08,.36,heat));
+      c=mix(c,vec3(1.22,.93,.43),smoothstep(.2,.68,heat));
+      c+=vec3(.12,.24,.52)*smoothstep(.62,.89,heat);
+      light=alpha*.23+base*.43*exp(-3.5*width-u*2.);
     }else{
       // An inward spiral with a dark eye.
       float theta=atan(p.y,p.x)+radius*5.+time*4.;
@@ -373,7 +375,9 @@ const capacity = 960
 export class Magic {
   private attrs = new T.InstancedBufferAttribute(new Float32Array(capacity * 4), 4)
   readonly fields = new GroundFields()
+  readonly mirror = new WaterMirror()
   private uniforms = {
+    ...this.mirror.uniforms,
     footprints: { value: this.fields.texture },
     garden: { value: this.fields.garden },
     elevation: { value: null as T.Texture | null },
@@ -507,8 +511,8 @@ export class Magic {
 const tangent = new T.Vector3(),
   side = new T.Vector3()
 
-type Brush = 'arc' | 'fire' | 'wave' | 'beam' | 'leaf'
-const brushes = { arc: 0, fire: 1, wave: 2, beam: 3, leaf: 4 }
+const brushes = { arc: 0, fire: 1, wave: 2, beam: 3, leaf: 4, discharge: 5 }
+type Brush = keyof typeof brushes
 // A strip shares its two vertices at every joint. Preserve the pen width
 // around bends even when a strand travels almost directly into the camera.
 class Ribbons {
@@ -545,6 +549,19 @@ class Ribbons {
       void main(){
         float d=coord.y;
         float edge=abs(d);
+        if(style>4.5){
+          // A white-hot channel, ionized violet sheath and soft scatter.
+          // Keep a subpixel filament visible as the camera pulls away.
+          float pixel=clamp(fwidth(d)*.52,.014,.46);
+          float wire=1.-smoothstep(.03,.048+pixel,edge);
+          float sheath=exp(-edge*12.);
+          float scatter=exp(-edge*4.)*(1.-smoothstep(.72,1.,edge));
+          vec3 arc=mix(vec3(.14,.064,.42),col.rgb,.24)*scatter;
+          arc+=mix(col.rgb,vec3(.54,.46,1.),.38)*sheath*1.1+vec3(1.48,1.52,1.67)*wire;
+          float coverage=min(1.,scatter*1.35+sheath);
+          gl_FragColor=vec4(arc,coverage)*col.a;
+          return;
+        }
         float glow=pow(max(0.,1.-edge),3.);
         float core=exp(-edge*22.);
         float halo=exp(-edge*4.5);

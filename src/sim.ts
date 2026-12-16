@@ -99,6 +99,7 @@ export function actor(player: Player, p: Point, kind: Kind = 'player', hp = HP[p
     queue: [],
     cancelled: false,
     windup: 0,
+    fieldHeat: undefined,
     burn: 0,
     slow: 0,
     root: 0,
@@ -750,6 +751,7 @@ function tick(game: Game, inputs: Record<string, Input>, dt: number, first: bool
         if (a.hp <= 0) respawn(game, a)
         else a.hp = Math.min(a.maxHp, a.hp + 0.27 * a.maxHp)
         a.burn = 0
+        a.fieldHeat = undefined
       }
     }
   }

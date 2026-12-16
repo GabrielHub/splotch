@@ -23,7 +23,16 @@ import {
   type Projectile,
   type Spell,
 } from './model.ts'
-import { connectedWater, mix, placeField, reagent, statusMix, surfaceMix, type Reaction } from './alchemy.ts'
+import {
+  connectedWater,
+  fireHeat,
+  mix,
+  placeField,
+  reagent,
+  statusMix,
+  surfaceMix,
+  type Reaction,
+} from './alchemy.ts'
 import { ground, radius, distance, contact, projectileBlock, obstacle } from './collision.ts'
 import { active, clampTarget, layout, MAX_EDGE, tileAt } from './terrain.ts'
 
@@ -108,8 +117,7 @@ export function hurt(
   spell: Spell,
   dx: number,
   dz: number,
-  silent = false,
-  strike?: Strike,
+  { silent, strike, shock }: { silent?: boolean; strike?: Strike; shock?: boolean } = {},
 ) {
   if (target.hp <= 0 || target.invuln > 0 || power <= 0) return
   if (game.mode === 'training' && target.kind === 'player') {
@@ -142,6 +150,7 @@ export function hurt(
       y: target.y + target.scale,
       value,
       friendly,
+      ...(shock && { shock }),
       ...(game.tutorial &&
         strike && {
           castSpell: strike.castSpell ?? spell,
@@ -185,23 +194,34 @@ function restore(game: Game, source: Actor, amount: number, silent = false, cast
 // Only the strongest pool of a given kind applies, independent of frame rate.
 export function tickPaint(game: Game, a: Actor, dt: number) {
   let heal = false,
-    harm: Field | undefined
+    harm: Field | undefined,
+    intensity = 0
   if (a.y - ground(game, a) <= 0.6) {
     for (let i = game.fields.length - 1; i >= 0; i--) {
       const p = game.fields[i]
-      if (game.time - p.time >= p.duration || distance(a, p) > p.r) continue
+      const remaining = p.duration - (game.time - p.time)
+      if (remaining <= 0 || distance(a, p) > p.r) continue
       if (p.kind === 'steam') a.burn = 0
       if (!opposed(game, p.owner, a)) {
         if (p.kind === 'heal') heal = true
       } else {
         if (p.kind === 'water' && a.invuln <= 0) a.slow = Math.max(a.slow, 0.55)
-        if (!harm && (p.kind === 'fire' || p.kind === 'storm')) harm = p
+        const strength = p.kind === 'fire' ? fireHeat(remaining) : p.kind === 'storm' ? 1 : 0
+        if (strength > intensity) {
+          harm = p
+          intensity = strength
+        }
       }
     }
   }
   if (heal) restore(game, a, 4 * dt, true)
-  if (harm) hurt(game, harm.owner, a, 8 * dt, harm.spell, 0, 0, true)
-  if (a.burn > 0) hurt(game, a.burnBy, a, 6 * Math.min(a.burn, dt), 'b', 0, 0, true)
+  a.fieldHeat = undefined
+  if (harm) {
+    const before = a.hp
+    hurt(game, harm.owner, a, 8 * intensity * dt, harm.spell, 0, 0, { silent: true })
+    if (harm.kind === 'fire' && a.hp < before) a.fieldHeat = intensity
+  }
+  if (a.burn > 0) hurt(game, a.burnBy, a, 6 * Math.min(a.burn, dt), 'b', 0, 0, { silent: true })
 }
 
 type Strike = {
@@ -250,7 +270,7 @@ function chain(game: Game, first: Actor, strike: Strike, visited: Set<Actor>) {
     emit(game, 'chain', owner, last, spell, { target: next.id, dx, dz, r: range, y: last.y + last.scale })
     if ((spell.includes('x') || wet) && next.invuln <= 0)
       next.stun = Math.max(next.stun, next.kind === 'boss' ? 0.1 : 0.45)
-    hurt(game, owner, next, power * 0.56 * Math.pow(0.86, i), spell, dx, dz)
+    hurt(game, owner, next, power * 0.56 * Math.pow(0.86, i), spell, dx, dz, { shock: true })
     visited.add(next)
     last = next
   }
@@ -330,7 +350,7 @@ function strikeActor(game: Game, target: Actor, strike: Strike, dx: number, dz: 
     target.vy = Math.max(target.vy, ((eruption ? 6.2 : 2.5) + 4 * charge) * resist)
     target.stun = Math.max(target.stun, (0.13 + 0.16 * charge) * resist)
   }
-  hurt(game, owner, target, damage, spell, dx, dz, false, strike)
+  hurt(game, owner, target, damage, spell, dx, dz, { strike, shock: electric })
   return electric
 }
 

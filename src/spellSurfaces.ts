@@ -80,50 +80,55 @@ void main(){
   float age=phase.x;
   float heat=phase.y;
   float seed=phase.w;
-  float mist=step(heat,-.5);
+  // Cooling explosions cross zero. Steam and sustained fires are separate
+  // modes outside the temperature range of a cooling blast.
+  float mist=step(heat,-1.5);
+  bool fire=heat>1.5;
   float span=sqrt(h);
   float stride=2.*span/15.;
   // A stable sub-step offset breaks up banding along grazing rays.
-  float jitter=fract(52.982*fract(dot(gl_FragCoord.xy,vec2(.06711,.0058388))));
+  float jitter=.28+.44*fract(52.982*fract(dot(gl_FragCoord.xy,vec2(.06711,.0058388))));
   vec3 p=mid-ray*(span-jitter*stride);
-  vec3 advection=vec3(seed*.171,seed*.057-age*.52,seed*.093);
+  vec3 advection=vec3(seed*.171,seed*.057-age*(fire?.82:.52),seed*.093);
   vec4 result=vec4(0.);
   for(int i=0;i<15;i++){
     float dist=length(p);
-    vec3 q=p*(.615+age*.14)+advection;
+    vec3 q=p*(fire?vec3(.62,.38,.62):vec3(.615+age*.14))+advection;
     vec4 warp=texture(volume,q);
     vec4 gas=texture(volume,q*1.34+warp.rgb*.147+vec3(0.,-age*.14,age*.08));
     float n=dot(gas,vec4(.38,.30,.205,.115))-.5;
-    float edge=.72-dist+.66*n+.24*(warp.r-.5);
-    float density=smoothstep(-.085,.135,edge);
+    float edge=.77-dist+.86*n+.29*(warp.r-.5);
+    float density=smoothstep(-.11,.14,edge);
     if(density>.001){
-      // Thick pockets quench first, leaving a lacy, hot outer front.
-      float k=clamp(heat+.84*n+.47*(gas.a-.5)-.67*dist-.22*p.y,0.,1.);
-      float lit=clamp(.44+.26*p.y-.14*p.x+.58*(warp.b-.5)-.72*n,.0,1.);
-      vec3 cold=mix(vec3(.055,.04,.063),vec3(.36,.32,.35),lit);
-      vec3 vapour=mix(vec3(.39,.38,.55),vec3(1.02,1.02,1.02),lit);
+      // Estimate self-shadow from a second extinction sample toward the sun.
+      vec3 sun=vec3(-.42,.84,.34);
+      vec4 upstream=texture(volume,q*1.34+warp.rgb*.147+vec3(0.,-age*.14,age*.08)+sun*.14);
+      float cover=dot(upstream-gas,vec4(.38,.30,.205,.115));
+      float lit=exp(-max(0.,.39+cover*2.3-dot(p,sun)*.71)*2.5);
+      vec3 cold=mix(vec3(.044,.039,.057),vec3(.54,.525,.52),lit);
+      vec3 vapour=mix(vec3(.41,.48,.61),vec3(1.08,1.08,1.08),lit);
+      float k=heat+1.17*n+.41*(gas.a-.5)-.57*dist-.27*p.y;
+      if(fire){
+        // Rising fuel thins into curling filaments, then soot. Warp the
+        // column in 3D before taking the distance to the flame axis.
+        float rise=p.y*.5+.5;
+        vec2 axis=p.xz+(warp.rg-.5)*(.48+rise*.73);
+        k=1.51-1.63*rise-1.08*length(axis)+1.46*n+.53*(gas.b-.5);
+        density*=mix(.24,1.,smoothstep(-.08,.19,k));
+      }
       vec3 c=mix(cold,vapour,mist);
       c+=dye*(.05+.18*lit)*mist;
-      c=mix(c,vec3(1.,.21,.044),smoothstep(.03,.48,k));
-      c=mix(c,vec3(1.37,.78,.24),smoothstep(.43,.77,k));
-      c=mix(c,vec3(1.67,1.45,1.1),smoothstep(.76,1.,k));
+      // Radiating gas lights the cooler soot from below.
+      c+=vec3(.32,.073,.012)*exp(-abs(k)*5.)*(1.-p.y);
+      c+=vec3(1.6,.24,.018)*smoothstep(-.03,.32,k);
+      c+=vec3(.45,1.07,.13)*smoothstep(.18,.68,k);
+      c+=vec3(.32,.42,1.12)*smoothstep(.52,.95,k);
       float opacity=1.-exp(-stride*density*mix(4.1,1.78,mist));
       result+=vec4(c,1.)*opacity*(1.-result.a);
       if(result.a>.976)break;
     }
     p+=ray*stride;
   }
-  // Retain the volume's soft silhouette and snap the hottest pockets to
-  // a warm highlight. Keep the tint premultiplied even in thin mist.
-  float density=result.a;
-  vec3 shade=result.rgb/max(.001,density);
-  float luma=dot(shade,vec3(.26,.62,.12));
-  vec3 band=mix(vec3(.13,.052,.16),vec3(.97,.075,.19),smoothstep(.23,.31,luma));
-  band=mix(band,vec3(1.2,.53,.06),smoothstep(.54,.64,luma));
-  band=mix(band,vec3(1.28,1.14,.77),smoothstep(.87,.99,luma));
-  result.rgb=mix(result.rgb,band*density,.39*(1.-mist)*smoothstep(.0,.23,heat));
-  float contour=smoothstep(.14,.21,density)*(1.-smoothstep(.22,.32,density));
-  result.rgb=mix(result.rgb,vec3(.08,.04,.15)*density,contour*.63);
   gl_FragColor=result*phase.z;
 }`
 
@@ -182,14 +187,16 @@ void main(){
   vec3 c;
   float alpha;
   if(phase.y>.5){
-    float white=clamp(.08+foam*(.37+v)+.72*crest+.46*rim,0.,1.);
-    float band=.5*white+.5*smoothstep(.42,.54,white);
-    c=mix(dye*vec3(.3,.48,.76),vec3(.87,1.,1.),band);
+    vec2 slope=(sampleA.ba-.5)*.82+(sampleB.ba-.5)*.41;
+    vec3 sky=reflect(-view,normalize(n+vec3(slope.x,slope.y,-slope.x*.51)));
+    float sun=max(0.,dot(sky,normalize(vec3(-.36,.73,-.58))));
+    float white=clamp(foam*(.32+v)+.78*crest+.32*rim,0.,1.);
+    vec3 glass=mix(dye*vec3(.19,.38,.64),dye*.92,smoothstep(-.34,.75,sky.y));
+    c=mix(glass,vec3(.87,1.,1.),white);
+    c+=vec3(.82,.97,1.)*(1.9*pow(sun,137.)+.43*pow(sun,11.)+foam*crest);
     float outline=smoothstep(.89,.94,v)*(1.-smoothstep(.95,.99,v));
     c=mix(c,vec3(.054,.072,.2),outline*.84);
-    float sun=pow(max(0.,dot(n,normalize(vec3(-.62,.73,.21)))),12.);
-    c+=vec3(.33,.41,.49)*(sun+foam*crest);
-    alpha=smoothstep(.0,.14,v)*mix(.22,.95,white)*mix(.74,1.,holes);
+    alpha=smoothstep(.0,.14,v)*mix(.36,.97,white)*mix(.74,1.,holes);
     alpha*=1.-smoothstep(.57,.99,v)*(1.-holes);
   }else{
     float lip=pow(max(0.,1.-abs(v-.8)),18.);

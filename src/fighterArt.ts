@@ -207,6 +207,10 @@ export function fighterArt(
   const effects = {
     palette: { value: colors },
     hitFlash: { value: 0 },
+    shock: { value: 0 },
+    scorch: { value: 0 },
+    heat: { value: 0 },
+    wet: { value: 0 },
     power: { value: 0 },
     pigment: { value: new Color() },
   }
@@ -215,6 +219,7 @@ export function fighterArt(
     shader.vertexShader =
       `
       attribute vec3 art;
+      varying vec3 rest;
       uniform vec3 palette[10];
       varying vec3 paint;
       varying vec3 printData;
@@ -224,6 +229,7 @@ export function fighterArt(
         '#include <begin_vertex>',
         `
       #include <begin_vertex>
+      rest = position;
       int slot = int(art.x+0.5);
       paint = palette[slot];
       printData = art;
@@ -241,6 +247,8 @@ export function fighterArt(
       varying vec3 printData;
       varying vec2 printCoord;
       uniform float hitFlash;
+      varying vec3 rest;
+      uniform float shock, scorch, heat, wet;
       uniform float power;
       uniform vec3 pigment;
     ` +
@@ -279,7 +287,26 @@ export function fighterArt(
       float edge = max(.025,footprint*.5);
       float dots = 1. - smoothstep(radius-edge,radius+edge,length(fract(printCoord)-.5));
       base *= 1.-.988*dots*(1.-smoothstep(.25,.87,footprint))*smoothstep(.0,.15,radius);
-      outgoingLight = mix(base,vec3(1.,.94,.91),hitFlash*(slot==0?.18:.88));
+      if (wet>0. && slot!=0) {
+        vec3 reflected=reflect(-eye,normal);
+        float stripe=smoothstep(.64,.69,reflected.y+.16*reflected.x);
+        float glint=pow(max(0.,dot(reflected,normalize(vec3(-.42,.54,.74)))),46.);
+        base=mix(base,base*vec3(.34,.69,.84)+vec3(.05,.56,1.)*(.12+rim+.24*stripe)+1.7*glint,wet);
+      }
+      if (scorch>0. && slot!=0) {
+        // Burn through the original print in bind space. Hot contours
+        // quench with the status, leaving just the cooling charcoal.
+        vec3 p=rest*17.;
+        float ash=dot(sin(p+cos(p.zxy*1.63)),vec3(.34,.29,.37));
+        float coverage=smoothstep(-.52,-.2,ash+.11)*scorch;
+        float seam=1.-smoothstep(.018,.12,abs(ash+.25));
+        vec3 coal=vec3(.014,.009,.018)*(.81+facet)+base*.055;
+        base=mix(base,coal,coverage);
+        base+=vec3(1.,.15,.012)*heat*(seam*1.45+rim*.61+.045);
+        if (slot==8) base+=heat*vec3(1.,.53,.08);
+      }
+      base = mix(base,vec3(1.,.94,.91),hitFlash*(slot==0?.18:.88));
+      outgoingLight=mix(base,vec3(.009,.003,.028)+vec3(.36,.23,1.)*rim,shock);
       #include <opaque_fragment>
     `,
       )

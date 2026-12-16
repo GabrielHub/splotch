@@ -16,7 +16,7 @@ import {
   type Field,
 } from './model'
 import { preview, plannedSummon, opposed } from './combat'
-import { reagent } from './alchemy'
+import { fireHeat, reagent } from './alchemy'
 import { sprig } from './sprig'
 import { Magic } from './magic'
 import { tags } from './couch'
@@ -53,6 +53,7 @@ const path = Array.from({ length: 25 }, () => new T.Vector3())
 // Branches and the main arc are assembled in the same call. They must not
 // point at the same vectors or a late fork drags the start of the trunk.
 const segment = Array.from({ length: 10 }, () => new T.Vector3())
+const channel = Array.from({ length: 49 }, () => new T.Vector3())
 type Spark = {
   x: number
   y: number
@@ -119,6 +120,7 @@ export class Effects {
   private clock = 0
   private high = true
   private magic = new Magic(this.root)
+  readonly mirror = this.magic.mirror
   private lastTime = -1
   private age = 0
   private sparks: Spark[] = []
@@ -232,6 +234,7 @@ export class Effects {
     const actor = cast ? actors.find((a) => a.id === e.owner) : undefined
     const slash = actor?.role === 'warrior' && !(actor.kind === 'boss' && !heavy)
     let life = lifespan[kind]
+    if (e.shock) life = 0.38
     if (impact && big) life *= 2
     if (slash) life = 0.33
     if (kind === 'beam') life += 0.15 * (e.charge ?? 0)
@@ -263,7 +266,8 @@ export class Effects {
       })
     }
   }
-  // Animated, forked discharge. Hold the path for ~50ms to avoid white noise.
+  // A leader holds its course through several restrikes. Large bends evolve
+  // slowly while the fine branches keep finding new paths to ground.
   private bolt(
     x: number,
     y: number,
@@ -275,32 +279,54 @@ export class Effects {
     seed: number,
     power: number,
   ) {
-    const k = seed + Math.floor(this.clock * 19)
-    const spread = Math.min(1.6, Math.hypot(dx, dy, dz) * 0.13)
-    for (let i = 0; i < path.length; i++) {
-      const f = i / 24,
-        r = spread * Math.sin(f * Math.PI)
-      path[i].set(
-        x + dx * f + r * (hash(k + 3 * i) - 0.5),
-        y + dy * f + r * (hash(k - 5 * i) - 0.5),
-        z + dz * f + r * (hash(k - 7 * i) - 0.5),
+    if (power < 0.045) return
+    const length = Math.hypot(dx, dy, dz)
+    const spread = Math.min(1.9, length * 0.19)
+    const pulse = this.clock * 17 + hash(seed)
+    const k = seed * 7.31 + Math.floor(pulse)
+    const trunk = seed + Math.floor(pulse / 3)
+    const long = length > 3 && this.high
+    const line = long ? channel : path
+    const last = line.length - 1
+    const intensity = Math.min(1, power * (0.94 + 0.28 * Math.exp(-4 * (pulse % 1))))
+    // Subdivide between fixed endpoints. Each split adds a smaller kink.
+    for (let i = 0; i <= 3; i++) {
+      const f = i / 3,
+        deviation = i === 0 || i === 3 ? 0 : spread
+      line[(i * last) / 3].set(
+        x + dx * f + deviation * (hash(trunk + i) - 0.5),
+        y + dy * f + deviation * (hash(trunk - i) - 0.5) * 0.6,
+        z + dz * f + deviation * (hash(trunk - 3 * i) - 0.5),
       )
-      if (i % 6 === 2) {
-        const a = k + i * 8.23
-        for (let j = 0; j < segment.length; j++) {
-          const t = j / 9
-          segment[j].copy(path[i])
-          if (j) {
-            segment[j].x += t * (dx * 0.2 + Math.sin(a) * spread * 1.68) + (hash(k + j) - 0.5) * spread * 0.29
-            segment[j].y += dy * t * 0.16 + (hash(k + j * 4) - 0.5) * spread * 0.18
-            segment[j].z += t * (dz * 0.2 + Math.cos(a) * spread * 1.68) + (hash(k - j) - 0.5) * spread * 0.29
-          }
-        }
-        this.magic.strip(segment, 0.16 * power, c, power)
+    }
+    for (let half = last / 6; half >= 1; half /= 2) {
+      const kink = spread * (half / last) ** 0.78 * 2.38
+      for (let i = half; i < last; i += half * 2) {
+        const s = (half > last / 12 ? trunk : k) + i * 13.31
+        const p = line[i].lerpVectors(line[i - half], line[i + half], 0.45 + 0.1 * hash(s))
+        p.x += kink * (hash(s + 1) - 0.5)
+        p.y += kink * (hash(s + 2) - 0.5)
+        p.z += kink * (hash(s + 3) - 0.5)
       }
     }
-    this.magic.strip(path, 0.53 * power, c, power, false)
-    this.magic.stamp('glow', x, y, z, 0.94 * power, c, 0.46 * power)
+    const width = (0.14 + 0.32 * power) * Math.min(1, 0.58 + 0.06 * length)
+    this.magic.strip(line, width, c, intensity, false, 'discharge')
+    for (let i = 0; i < (long ? 6 : 3); i++) {
+      const a = k + i * 8.23
+      const origin = line[Math.floor(last * (0.1 + 0.72 * hash(a)))]
+      const reach = spread * (0.42 + 1.26 * hash(a + 7))
+      const sx = dx * 0.14 + Math.sin(a) * reach,
+        sz = dz * 0.14 + Math.cos(a) * reach
+      segment[0].copy(origin)
+      for (let j = 1; j < segment.length; j++) {
+        const p = segment[j].copy(segment[j - 1])
+        p.x += sx / 9 + (hash(a + j) - 0.5) * reach * 0.23
+        p.y += dy * 0.018 + (hash(a - j * 3) - 0.5) * reach * 0.17
+        p.z += sz / 9 + (hash(a + j * 7) - 0.5) * reach * 0.23
+      }
+      this.magic.strip(segment, width * 0.46, c, intensity * 0.85, true, 'discharge')
+    }
+    this.magic.stamp('glow', x, y, z, 0.94 * power, c, 0.34 * power)
   }
   private spiral(
     x: number,
@@ -341,8 +367,8 @@ export class Effects {
       const d = (end * i) / 24
       path[i].set(x + dx * d, y, z + dz * d)
     }
-    m.strip(path, width * 2.1, c, live * 0.51, false, 'beam')
-    m.strip(path, width, c, live, false, 'beam')
+    m.strip(path, width * 1.9, c, live * 0.27, false, 'beam')
+    m.strip(path, width * 0.8, c, live * 0.77, false, 'beam')
     if (live > 0.4) this.light(x + dx * end * 0.5, y, z + dz * end * 0.5, c, width * 34 * live)
     for (let j = 0; j < 2; j++) {
       for (let i = 0; i < path.length; i++) {
@@ -387,7 +413,7 @@ export class Effects {
         id + i,
       )
     }
-    if (t < 0.19) this.bolt(x, y, z, dx * end, 0, dz * end, secondary, id, live * 0.73)
+    if (t < 0.23) this.bolt(x, y, z, dx * end, 0, dz * end, secondary, id, live)
     m.stamp('glow', x, y, z, width * 4, c, live * 0.87)
     m.stamp('flash', tx, y, tz, width * 6.1, c, ring * 0.85)
     m.stamp('glow', tx, y, tz, width * 4.15, c, live)
@@ -515,7 +541,29 @@ export class Effects {
       return
     }
     if (kind === 'hit' || kind === 'cast') {
+      if (e.shock) {
+        const target = g.actors.find((a) => a.id === e.target)
+        if (target && target.hp > 0) {
+          const s = target.scale
+          for (const side of [-1, 1]) {
+            const angle = t * 13 + id + side * 1.8
+            this.bolt(
+              target.x + side * s * 0.42,
+              target.y + s * (1.48 + 0.26 * Math.sin(angle)),
+              target.z,
+              side * s * (0.33 + 0.27 * Math.cos(angle)),
+              -1.14 * s,
+              Math.sin(angle) * 0.39 * s,
+              '#9275ff',
+              id + side,
+              0.72 * saturate(fade * 2),
+            )
+          }
+        }
+        if (t >= lifespan.hit) return
+      }
       const tint = e.friendly ? '#ff174a' : c
+      const flash = e.shock ? t / lifespan.hit : f
       m.stamp(
         'flash',
         x,
@@ -523,12 +571,12 @@ export class Effects {
         z,
         kind === 'hit' ? 2.42 : 1.6,
         tint,
-        fade,
-        f,
+        1 - flash,
+        flash,
         id,
         e.friendly ? 0.83 : hash(id) * 0.8 - 0.4,
       )
-      m.stamp('glow', x, y, z, 1.04, tint, fade)
+      m.stamp('glow', x, y, z, 1.04, tint, 1 - flash)
       if (e.friendly) m.stamp('flash', x, y, z, 2.42, tint, fade, f, id, -0.83)
       return
     }
@@ -633,7 +681,7 @@ export class Effects {
     if (steam || boom) {
       const h = Math.min(4.3, r) * (0.16 + 0.67 * front + 0.3 * f)
       const vapor = steam || family === 'prism'
-      const heat = vapor ? -1 : 1.18 - f * 2.32
+      const heat = vapor ? -2 : 1.18 - f * 2.32
       const reach = r * (0.18 + 0.61 * front + 0.24 * f)
       if (this.high)
         m.surfaces.plume(
@@ -645,7 +693,7 @@ export class Effects {
           c,
           f,
           heat,
-          fade * (steam ? 0.71 : 0.58),
+          fade * (steam ? 0.71 : 0.67),
           id,
         )
       if (big && this.high)
@@ -662,7 +710,7 @@ export class Effects {
             c,
             f,
             heat + 0.06,
-            fade * 0.43,
+            fade * 0.5,
             id + i * 21,
           )
         }
@@ -751,7 +799,7 @@ export class Effects {
             pz,
             size * 1.21,
             c,
-            0.58 * saturate(1.15 - t * 2.24),
+            (this.high ? 0.27 : 0.58) * saturate(1.15 - t * 2.24),
             t * 1.38,
             a,
           )
@@ -1163,21 +1211,52 @@ export class Effects {
       }
     }
     if (a.burn > 0 || a.slow > 0 || a.root > 0 || a.stun > 0) {
-      // Keep secondary states at ankle height so a stun stays visible.
+      // Keep the stun stars clear above the head.
       if (a.burn > 0) {
+        const heat = saturate(a.burn * 5)
         for (let i = 0; i < 3; i++) {
           const angle = (i * tau) / 3 + t * 1.4
+          const f = (t * 1.53 + i / 3) % 1
+          const s = a.scale
+          const px = x + s * (Math.sin(angle) * 0.34 + f * f * 0.36) - a.vx * f * 0.054
+          const py = y + s * (1.46 + 1.44 * f)
+          const pz = z + s * 0.33 * Math.cos(angle) - a.vz * f * 0.054
+          const fade = heat * Math.sin(f * Math.PI)
+          m.stamp(
+            'smoke',
+            px,
+            py,
+            pz,
+            s * (0.42 + 0.72 * f),
+            '#413748',
+            0.78 * fade,
+            0.35 + 0.65 * f,
+            i + 0.45,
+          )
+          m.stamp('glow', px, py - 0.11, pz, 0.14 * s, '#ff921d', fade)
           m.stamp(
             'ember',
-            x + 0.46 * Math.cos(angle),
-            y + 0.43,
-            z + 0.46 * Math.sin(angle),
-            0.53,
+            x + s * 0.46 * Math.cos(angle),
+            y + s * 0.43,
+            z + s * 0.46 * Math.sin(angle),
+            s * 0.53,
             '#ff7421',
-            saturate(a.burn * 5) * 0.8,
+            heat * 0.8,
             0,
             i,
           )
+        }
+      }
+      if (a.slow > 0) {
+        for (let i = 0; i < 5; i++) {
+          const f = (t * 1.87 + i * 0.2) % 1
+          const angle = i * 2.4 + Math.floor(t * 1.87 + i * 0.2)
+          const dx = 0.48 * Math.cos(angle) * a.scale
+          const dz = 0.48 * Math.sin(angle) * a.scale
+          const s = 0.043 * saturate(a.slow * 4) * Math.sin(f * Math.PI) * a.scale
+          const py = y + a.scale * (1.61 - 1.56 * f * f)
+          this.core.put(x + dx, py, z + dz, s, s * (1 + 2 * f), s, '#37ceff')
+          this.core.put(x + dx, py + s, z + dz + s * 0.48, s * 0.67, s, s * 0.67, pale)
         }
       }
       if (a.root > 0 || a.slow > 0) {
@@ -1192,6 +1271,18 @@ export class Effects {
           0,
           0,
         )
+      }
+      if (a.root > 0) {
+        const growth = saturate(a.root * 5)
+        for (let j = 0; j < 2; j++) {
+          for (let i = 0; i < path.length; i++) {
+            const f = i / (path.length - 1)
+            const angle = j * Math.PI + f * 6.8 + Math.sin(t * 3) * 0.11
+            const r = (0.58 - 0.19 * f) * a.scale
+            path[i].set(x + r * Math.cos(angle), y + 0.09 + f * a.scale * growth, z + r * Math.sin(angle))
+          }
+          m.strip(path, 0.135 * a.scale, '#75ed37', growth, true, 'leaf')
+        }
       }
       const color = a.stun > 0 ? '#ffef24' : a.root > 0 ? '#76fa3f' : a.burn > 0 ? '#ff365f' : '#00cfff'
       for (let i = 0; i < 6; i++) {
@@ -1381,6 +1472,7 @@ export class Effects {
       return
     }
     const fire = kind === 'fire'
+    const heat = fire ? fireHeat(p.life - this.age) : 1
     if (kind === 'growth' || (kind === 'heal' && element(p.spell) === 'vine')) {
       const count = Math.min(this.high ? 33 : 16, Math.ceil(r * r * 2.1))
       for (let i = 0; i < count; i++) {
@@ -1413,7 +1505,7 @@ export class Effects {
       const a = i * 2.4 + id,
         d = r * Math.sqrt((i + 0.5) / count)
       const f = (elapsed * (fire ? 1.08 : 0.73) + i * 0.31) % 1
-      const s = Math.sin(Math.PI * f) * fade * Math.min(0.068, r * 0.034)
+      const s = Math.sin(Math.PI * f) * fade * Math.min(0.068, r * 0.034) * heat
       const px = x + Math.sin(a) * d,
         pz = z + Math.cos(a) * d
       const y = ground(g, { x: px, z: pz }) + 0.09 + f * 0.77
@@ -1433,13 +1525,18 @@ export class Effects {
       }
       if (fire) {
         const h =
-          Math.min(0.81, r * 0.33) * (0.58 + 0.51 * hash(id + i * 7)) * (1 + 0.09 * Math.sin(elapsed * 7 + i))
+          Math.min(0.81, r * 0.33) *
+          (0.58 + 0.51 * hash(id + i * 7)) *
+          (1 + 0.09 * Math.sin(elapsed * 7 + i)) *
+          Math.sqrt(heat)
         const base = y - f * 0.77
         const clearance = this.clearance(g, px, pz)
-        m.stamp('ember', px, base + h * 0.34, pz, h, c, fade * 0.81 * clearance, f, id + i * 0.13)
+        const flame = fade * clearance
+        m.stamp('ember', px, base + h * 0.44, pz, h * 1.29, c, flame * 0.82, f, id + i * 0.13)
         // Reserve the shared sprite budget for gameplay cues in crowded fights.
         const detail = this.high && g.fields.length <= 16
         if (detail) {
+          m.surfaces.plume(px, base + h * 0.83, pz, h * 1.12, h * 1.75, c, elapsed, 2, flame * 0.92, id + i)
           const drift = f * f * 0.34
           const spark = fade * Math.sin(f * Math.PI)
           m.stamp(
@@ -1458,9 +1555,9 @@ export class Effects {
             px + f * 0.36,
             base + 0.4 + f * 1.24,
             pz,
-            h * (0.45 + f * 0.58),
+            h * (0.57 + f * 0.85),
             '#554452',
-            fade * clearance * 0.21 * Math.sin(f * Math.PI),
+            flame * 0.42 * Math.sin(f * Math.PI),
             0.5 + 0.5 * f,
             id + i,
           )
@@ -1471,7 +1568,7 @@ export class Effects {
         this.crystal.put(px, y, pz, s * 1.16, s * 2.87, s * 0.46, c, rot)
       }
     }
-    if (fire) this.light(x, floor + 1, z, '#ff6522', 7 * fade)
+    if (fire) this.light(x, floor + 1.28, z, '#ff7727', (15 + 3 * Math.sin(elapsed * 17 + id)) * fade * heat)
   }
   update(
     dt: number,

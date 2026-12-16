@@ -11,7 +11,9 @@ const tileWidth = FIELD / tiles
 
 function opacity(p: Field, age: number) {
   if (p.kind === 'steam') return 0
-  return Math.round(255 * Math.min(1, (p.life - age) * 3.1))
+  // Let the stain show through during the last beat of a long-lived pool.
+  const fade = p.kind === 'water' || p.kind === 'fire' ? 0.75 : 0.32
+  return Math.round(255 * Math.min(1, (p.life - age) / fade))
 }
 
 export class GroundFields {
@@ -87,6 +89,8 @@ export class GroundFields {
 
 export const fieldShader = /* glsl */ `
 uniform sampler2D footprints, garden;
+uniform sampler2D reflection, paving;
+uniform mat4 reflectedView;
 varying vec3 world;
 
 // Anchor the print to the paving like the arena material. Fade dots before
@@ -108,7 +112,7 @@ vec4 printEdge(vec3 surfaceColor,vec3 accent,vec2 mask,float opacity,float grain
   float lip=(1.-smoothstep(.023-aa,.023+aa,abs(edge-.053)))*smoothstep(.29,.58,grain);
   vec3 color=mix(surfaceColor,accent,.88*lip);
   color=mix(color,vec3(.055,.034,.105),stroke);
-  float coverage=max(opacity,mask.y*max(stroke*.93,lip*.84));
+  float coverage=max(opacity,sqrt(mask.y)*max(stroke*.93,lip*.84));
   return vec4(color,1.)*coverage;
 }
 
@@ -118,7 +122,7 @@ vec4 pool(vec2 p, vec2 mask){
   vec2 t=clock*vec2(.032,-.021);
   vec4 a=texture2D(flow,p*.091+t);
   vec4 b=texture2D(flow,p*.167-t.yx+a.ba*.025);
-  vec2 slope=(a.ba-.5)*.82+(b.ba-.5)*.53;
+  vec2 slope=(a.ba-.5)*.57+(b.ba-.5)*.31;
   // Small secondary impacts send a pair of rings through the reflected light.
   vec2 cell=p*.61;
   vec2 jitter=texture2D(flow,(floor(cell)+.5)/32.).ba-.5;
@@ -126,7 +130,7 @@ vec4 pool(vec2 p, vec2 mask){
   float age=fract(clock*.78+jitter.x*3.7);
   float radius=length(drop);
   float wave=radius-.34*age;
-  slope+=drop/max(radius,.001)*sin(104.*wave)*exp(-abs(wave)*33.)*.37*sin(age*3.14159);
+  slope+=drop/max(radius,.001)*sin(89.*wave)*exp(-abs(wave)*24.)*.23*sin(age*3.14159);
   float shore=mask.x-.18+(a.r+b.r-1.)*.17;
   float swell=sin(shore*24.-clock*4.+a.r*4.);
   slope.y+=.105*swell*exp(-abs(shore)*4.);
@@ -134,19 +138,32 @@ vec4 pool(vec2 p, vec2 mask){
   vec3 eye=normalize(cameraPosition-world);
   vec3 sky=reflect(-eye,n);
   float glint=max(0.,dot(sky,normalize(vec3(-.36,.73,-.58))));
-  float sun=pow(glint,100.)+.24*pow(glint,13.);
-  float fresnel=pow(1.-clamp(dot(eye,n),0.,1.),3.);
-  float focus=pow(min(a.g,b.g),2.)+.32*pow(a.g,3.);
-  float foam=exp(-abs(shore-.042)*18.)*(.35+b.g*.56+.29*swell);
+  float sun=1.35*pow(glint,380.)+.27*pow(glint,39.);
+  float fresnel=.02+.98*pow(1.-clamp(dot(eye,n),0.,1.),5.);
+  float focus=pow(a.g*b.g,1.2)+.46*pow(b.g,4.);
+  float foam=exp(-abs(shore-.042)*15.)*(.16+b.g*.71+.16*swell);
   float lip=exp(-abs(shore)*49.);
-  float facet=.52*shore+.35*a.r-.44*slope.y;
-  float deep=.43*smoothstep(.1,.85,facet)+.57*smoothstep(.45,.57,facet);
-  vec3 water=mix(vec3(.015,.69,.91),vec3(.045,.27,.66),deep);
-  water*=1.-.32*screenInk(p,deep);
-  water+=vec3(.06,.21,.21)*(a.r+focus);
-  water=mix(water,vec3(.76,.91,1.),clamp(fresnel+foam,0.,1.));
-  water+=vec3(.88,.98,1.)*(sun*.34+.31*smoothstep(.53,.62,sun)+lip*(.13+.64*b.r));
-  float opacity=mask.y*smoothstep(-.075,.013,shore)*min(.82,.47+sun+foam+.16*mask.x);
+  // The rippled normal bends both the view into the court and the reflected
+  // silhouette above it. Light is absorbed more strongly at the deep center.
+  float depth=smoothstep(-.08,.85,shore);
+  vec2 bed=p+refract(-eye,n,.751).xz*(.18+.65*depth)+slope*.16;
+  float paper=texture2D(paving,bed/float(${FIELD})+.5).r;
+  vec3 transmission=exp(-vec3(4.6,1.32,.74)*(.25+depth));
+  vec3 water=vec3(.014,.22,.39)+transmission*(.24+.57*paper+.45*focus);
+  water+=vec3(.05,.41,.48)*focus*(.45+depth);
+  vec4 clip=reflectedView*vec4(world,1.);
+  vec2 uv=clip.xy/max(.001,clip.w)*.5+.5;
+  vec2 reflectedUV=uv+slope*vec2(.064,-.082);
+  vec4 mirror=texture2D(reflection,reflectedUV);
+  vec2 edges=min(reflectedUV,1.-reflectedUV);
+  mirror.a*=smoothstep(0.,.014,min(edges.x,edges.y));
+  float horizon=smoothstep(.25,.88,sky.y-.22*sky.x);
+  vec3 skylight=mix(vec3(.035,.105,.21),vec3(.75,.95,1.),horizon);
+  vec3 reflected=mix(skylight,sqrt(mirror.rgb),mirror.a);
+  water=mix(water,reflected,clamp(.14+fresnel+.52*mirror.a+.22*(1.-horizon),0.,1.));
+  water+=vec3(.92,.99,1.)*(sun+lip*(.13+.64*b.r));
+  water=mix(water,vec3(.89,.99,1.),clamp(foam,0.,1.));
+  float opacity=mask.y*smoothstep(-.075,.013,shore)*min(.99,.86+sun+foam+.08*depth);
   return printEdge(water,vec3(.84,1.,1.),mask,opacity,b.r);
 }
 
@@ -157,14 +174,14 @@ vec4 coals(vec2 p,vec2 mask){
   float draft=texture2D(flow,p*.15+clock*vec2(.067,.036)).r;
   float shore=mask.x-.18+(base.r+grain.r-1.)*.19;
   float heat=base.r*.62+grain.r*.38+.34*(draft-.5);
-  float fissure=pow(grain.g,2.)*smoothstep(.35,.63,heat)*grit.r;
-  float ember=smoothstep(.47,.82,heat+.32*fissure+.42*(grit.r-.5));
-  vec3 ash=mix(vec3(.16,.055,.18),vec3(.62,.038,.19),smoothstep(.39,.47,heat));
+  float fissure=pow(grain.g,2.)*smoothstep(.18,.61,heat)*grit.r;
+  float ember=smoothstep(.41,.86,heat+.52*fissure+.46*(grit.r-.5));
+  vec3 ash=mix(vec3(.055,.032,.05),vec3(.55,.058,.016),smoothstep(.27,.53,heat));
   ash*=1.-.48*screenInk(p,1.-ember);
   vec3 lava=mix(ash,vec3(1.,.19,.045),.42*ember+.58*smoothstep(.33,.46,ember));
   lava+=vec3(.49,.41,.055)*(.7*smoothstep(.69,.83,ember)+fissure+.35*ember*grit.g);
   lava+=vec3(.88,.24,.035)*exp(-abs(shore-.01)*19.)*(.39+draft);
-  float opacity=mask.y*smoothstep(-.09,.09,shore)*(.47+.17*ember+.14*exp(-abs(shore)*13.));
+  float opacity=mask.y*smoothstep(-.09,.09,shore)*(.81+.17*ember+.12*exp(-abs(shore)*13.));
   return printEdge(lava,vec3(1.,.74,.12),mask,opacity,base.r);
 }
 

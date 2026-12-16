@@ -54,6 +54,8 @@ Pause to restart or switch to **Free practice** with three respawning targets an
 
 Use a browser with WebGL 2. For controllers, open the game on localhost or HTTPS, focus the game and press A. Release the right stick for automatic targeting. Tilt partway to pick a landing distance. At full tilt, aim toward a target for assistance. If browser audio is suspended, click once or press a keyboard key. Touch controls support simultaneous movement, mixing and casting. Tap Light or Heavy for automatic aim or drag the button to aim.
 
+Big hits briefly freeze the image in black, white and the spell’s color. Combat keeps moving. Turn off **Settings → Shake & impact frames** to disable both effects. The system’s reduced motion preference also disables impact frames.
+
 ### Xbox on Windows
 
 **Connect pad** on the main menu and **Controller test** in Settings or Pause show live sticks, triggers and button presses. Press Menu or click Done to return. If the browser or embedded preview never shows the controller, select **Use Windows Xbox input** in that panel.
@@ -64,7 +66,11 @@ Run Splotch directly on Windows via HTTP on localhost or 127.0.0.1 for that opti
 
 Your bar holds the last four inputs in the order you entered them. The spell depends on which elements you chose and how many times each appears. Change it even while charging. An empty bar casts Pulse. Two pairs of different elements, such as X X B B, cause Backfire. Clear the warning with LB or Shift, or replace one slot. Releasing a dud costs 5–8 HP, kicks you backward and briefly stuns you. It cannot take your last HP. Training lets you practice without the health cost.
 
-Spells can also combine in flight, on a fighter, or on fresh ground. Soak an enemy with Water, then hit them with Fire to erupt in Steam. Spark striking water creates a Storm that can travel through four touching pools. Solid cover stops conduction. Water and Growth produce Bloom, Fire and Growth produce Wildfire, Spark and Fire produce Flare, and Spark and Growth produce Magnet. After a field expires, the stain stays visible. A knockout leaves a larger splash without adding a hazard.
+Spells can also combine in flight, on a fighter, or on fresh ground. Soak an enemy with Water, then hit them with Fire to erupt in Steam. Spark striking water creates a Storm that can travel through four touching pools. Solid cover stops conduction. Water and Growth produce Bloom, Fire and Growth produce Wildfire, Spark and Fire produce Flare, and Spark and Growth produce Magnet.
+
+**Watch the outline.** Water and Growth stay reactive for 5.5 seconds, Fire for 4 seconds and Inferno and other burning-ground spells for 5.25 seconds. Over the last 2.25 seconds, fire damage falls from 8 to 2 HP per second. The coals can still react across the full patch. Overlapping hazards only deal the strongest ground damage. Steam puts out nearby fires.
+
+When the outline disappears, the paint, tide lines, char, lightning scars and leaf prints are harmless. A knockout leaves a larger splash without adding a hazard. Shock briefly reveals a skeleton, soaked fighters drip, vines wrap rooted fighters and scorched armor cools to soot.
 
 | Try           | Xbox    | Keys    | Result                                   |
 | ------------- | ------- | ------- | ---------------------------------------- |
@@ -138,7 +144,8 @@ See [CONTRIBUTING.md](CONTRIBUTING.md) for setup, the branch and pull request wo
 ## Art and implementation
 
 - `art/fighter.py` builds the authored geometry, equipment, expressions and enemy variants with Blender. Open `art/Splotch.blend` to edit the model. Enable alternate equipment and visor collections in the Outliner. Regenerate the Blender file and the shipped GLB with `blender --background --factory-startup --python art/fighter.py`. Blender 5.2 was used for the included asset.
-- Three.js drives the skinned fighter, directional movement, foot placement, layered spell shaders, contact and directional shadows, mechanical scenery and debris. The renderer and simulation share the seed and height field. The client uses instanced decals, turbulent flames, foam and smoke, dynamic lights and camera-facing ribbons. Animated 3D noise drives volumetric fog, concentrated around the edges, down in the depths and at steam reactions. Low resolution reduces the fog slice count and disables the most expensive blast shader.
+- Three.js drives the skinned fighter, foot placement, mechanical scenery and debris. The renderer and simulation share the seed and height field. The court combines pen strokes, halftones and hatched shadows with a persistent layer of paint. Active spells add colored light, refracted paving, ripples, branching electricity and rising smoke.
+- On High, visible water and storm pools share a reflection of fighters, cover and debris. Flames and explosions sample a 3D turbulence field. Low skips the reflection and volumetric plumes, keeps the lighter sprite effects and reduces the fog slice count.
 - The shared simulation resolves hits, charges, knockback, movement, cover, waves, paint interactions and scores. On knockout the client separates the articulated figure into bouncing, non-graphic parts. It reassembles on respawn. Cosmetic debris and fallen bodies do not affect live collisions.
 - Sound effects and percussion are synthesized with Web Audio. Barlow and Barlow Condensed are bundled via Fontsource.
 
