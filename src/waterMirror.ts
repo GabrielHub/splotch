@@ -1,4 +1,5 @@
 import * as T from 'three'
+import { CRATER } from './collision.ts'
 import { REACH } from './footprint.ts'
 import type { Field } from './model'
 
@@ -17,6 +18,8 @@ export class WaterMirror {
   private camera = new T.PerspectiveCamera()
   private frustum = new T.Frustum()
   private pool = new T.Sphere()
+  private corner = new T.Vector4()
+  private savedScissor = new T.Vector4()
 
   render(
     renderer: T.WebGLRenderer,
@@ -34,25 +37,90 @@ export class WaterMirror {
     this.frustum.setFromProjectionMatrix(
       matrix.multiplyMatrices(camera.projectionMatrix, camera.matrixWorldInverse),
     )
-    const visible = fields.some((p) => {
-      if (p.life <= 0 || (p.kind !== 'water' && p.kind !== 'storm')) return false
+    let visible = false
+    for (const p of fields) {
+      if (p.life <= 0 || (p.kind !== 'water' && p.kind !== 'storm')) continue
       this.pool.center.set(p.x, 0, p.z)
       this.pool.radius = p.r * REACH.max
-      return this.frustum.intersectsSphere(this.pool)
-    })
+      if (this.frustum.intersectsSphere(this.pool)) {
+        visible = true
+        break
+      }
+    }
     if (!visible) return
     const mirror = this.aim(renderer, camera)
+    // Project visible pools through the mirror view so clear + render only
+    // cover pixels that water shaders can actually sample (with ripple pad).
+    let minU = 1,
+      maxU = 0,
+      minV = 1,
+      maxV = 0,
+      full = false
+    const y0 = SURFACE_HEIGHT - CRATER,
+      y1 = SURFACE_HEIGHT + 0.05
+    outer: for (const p of fields) {
+      if (p.life <= 0 || (p.kind !== 'water' && p.kind !== 'storm')) continue
+      const r = p.r * REACH.max
+      this.pool.center.set(p.x, 0, p.z)
+      this.pool.radius = r
+      if (!this.frustum.intersectsSphere(this.pool)) continue
+      for (let ix = -1; ix <= 1; ix += 2) {
+        const cx = p.x + ix * r
+        for (let iz = -1; iz <= 1; iz += 2) {
+          const cz = p.z + iz * r
+          for (let iy = 0; iy < 2; iy++) {
+            this.corner.set(cx, iy ? y1 : y0, cz, 1).applyMatrix4(matrix)
+            if (this.corner.w <= 0.001) {
+              full = true
+              break outer
+            }
+            const invW = 0.5 / this.corner.w
+            const uCoord = this.corner.x * invW + 0.5
+            const vCoord = this.corner.y * invW + 0.5
+            if (uCoord < minU) minU = uCoord
+            if (uCoord > maxU) maxU = uCoord
+            if (vCoord < minV) minV = vCoord
+            if (vCoord > maxV) maxV = vCoord
+          }
+        }
+      }
+    }
+    let sx = 0,
+      sy = 0,
+      sw = this.target.width,
+      sh = this.target.height
+    if (!full) {
+      const w = this.target.width,
+        h = this.target.height
+      sx = Math.max(0, Math.floor((minU - 0.07) * w) - 2)
+      sy = Math.max(0, Math.floor((minV - 0.09) * h) - 2)
+      const ex = Math.min(w, Math.ceil((maxU + 0.07) * w) + 2)
+      const ey = Math.min(h, Math.ceil((maxV + 0.09) * h) + 2)
+      sw = ex - sx
+      sh = ey - sy
+      if (sw <= 0 || sh <= 0) return
+    }
     const background = scene.background
     const shadows = renderer.shadowMap.autoUpdate
     const previous = renderer.getRenderTarget()
+    const prevScissorTest = renderer.getScissorTest()
+    if (!full) renderer.getScissor(this.savedScissor)
     try {
       scene.background = null
       renderer.shadowMap.autoUpdate = false
       renderer.setRenderTarget(this.target)
+      if (!full) {
+        renderer.setScissor(sx, sy, sw, sh)
+        renderer.setScissorTest(true)
+      }
       renderer.render(scene, mirror)
       u.reflection.value = this.target.texture
     } finally {
       renderer.setRenderTarget(previous)
+      if (!full) {
+        renderer.setScissor(this.savedScissor)
+        renderer.setScissorTest(prevScissorTest)
+      }
       renderer.shadowMap.autoUpdate = shadows
       scene.background = background
     }
@@ -70,7 +138,7 @@ export class WaterMirror {
     mirror.updateMatrixWorld()
     this.uniforms.reflectedView.value.multiplyMatrices(mirror.projectionMatrix, mirror.matrixWorldInverse)
     const { width, height } = renderer.domElement
-    this.target.setSize(Math.ceil(width / 3), Math.ceil(height / 3))
+    this.target.setSize(Math.ceil(width / 4), Math.ceil(height / 4))
     return mirror
   }
 

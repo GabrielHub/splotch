@@ -1,6 +1,5 @@
 import * as T from 'three'
 import { SWARM_LIMIT, type Game } from './model'
-import { REFLECTED } from './waterMirror'
 
 // One inset pair of wing cases, six splayed legs and two feelers. At
 // gameplay distance the paper glint and ink silhouette read as a fleck.
@@ -60,7 +59,8 @@ export class SwarmArt {
         float angle=pose.w+stride*.16;
         vec3 p=position;
         if (abs(p.x)>.07) p.z+=stride*sign(p.x)*.022;
-        p.xz=mat2(cos(angle),-sin(angle),sin(angle),cos(angle))*p.xz;
+        float c=cos(angle),s=sin(angle);
+        p.xz=mat2(c,-s,s,c)*p.xz;
         p.y+=.014+abs(stride)*.026;
         p*=1.+state.x*.22;
         vec3 shell=state.y>3.5?vec3(.52,1.,.08):
@@ -82,10 +82,10 @@ export class SwarmArt {
   )
   constructor() {
     this.root.frustumCulled = false
-    this.root.layers.enable(REFLECTED)
     this.root.geometry.setAttribute('pose', this.pose)
     this.root.geometry.setAttribute('state', this.state)
     this.root.geometry.instanceCount = 0
+    this.root.visible = false
   }
   update(g: Game, drift: number) {
     let n = 0
@@ -102,6 +102,10 @@ export class SwarmArt {
     this.root.geometry.instanceCount = n
     this.root.visible = n > 0
     if (n) {
+      this.pose.clearUpdateRanges()
+      this.pose.addUpdateRange(0, n * 4)
+      this.state.clearUpdateRanges()
+      this.state.addUpdateRange(0, n * 2)
       this.pose.needsUpdate = true
       this.state.needsUpdate = true
     }

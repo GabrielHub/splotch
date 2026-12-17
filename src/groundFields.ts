@@ -10,11 +10,33 @@ const tiles = 8
 const unit = size / FIELD
 const tileWidth = FIELD / tiles
 
+type Rect = { left: number; right: number; top: number; bottom: number }
+
+function emptyRect(): Rect {
+  return { left: size, right: -1, top: size, bottom: -1 }
+}
+
+function clearRect(data: Uint8Array, rect: Rect) {
+  if (rect.left > rect.right || rect.top > rect.bottom) return
+  const start = rect.left * 4
+  const end = (rect.right + 1) * 4
+  for (let y = rect.top; y <= rect.bottom; y++) {
+    const row = y * size * 4
+    data.fill(0, row + start, row + end)
+  }
+}
+
+function traceKey(p: Field) {
+  return `${p.x},${p.z},${p.r},${p.spell},${p.turn}`
+}
+
 function opacity(p: Field, age: number) {
   if (p.kind === 'steam') return 0
   // Let the stain show through during the last beat of a long-lived pool.
   const fade = p.kind === 'water' || p.kind === 'fire' ? 0.75 : 0.32
-  return Math.round(255 * Math.min(1, (p.life - age) / fade))
+  const raw = 255 * Math.min(1, Math.max(0, (p.life - age) / fade))
+  if (raw <= 0) return 0
+  return Math.min(255, Math.round(raw / 4) << 2)
 }
 
 // A splash runs out to its edge as it lands and draws back as it dries.
@@ -35,23 +57,31 @@ function trace(p: Field) {
     top = Math.max(0, Math.floor(cz - extent)),
     bottom = Math.min(size - 1, Math.ceil(cz + extent))
   const steps = 256,
-    turn = (2 * Math.PI) / steps
+    mask = steps - 1,
+    turn = (2 * Math.PI) / steps,
+    invTurn = 1 / turn,
+    minD = radius * 0.5
   const edge = Float32Array.from({ length: steps }, (_, i) => radius * outline(p, i * turn))
   const width = Math.max(0, right - left + 1)
   const depth = new Float32Array(width * Math.max(0, bottom - top + 1))
   let i = 0
-  for (let y = top; y <= bottom; y++)
+  for (let y = top; y <= bottom; y++) {
+    const dz = y - cz,
+      dz2 = dz * dz
     for (let x = left; x <= right; x++) {
-      const dx = x - cx,
-        dz = y - cz
-      const angle = (Math.atan2(dx, dz) / turn + steps) % steps
-      const from = edge[Math.floor(angle) % steps],
-        to = edge[(Math.floor(angle) + 1) % steps]
-      const reach = from + (to - from) * (angle % 1)
-      const d = Math.sqrt(dx * dx + dz * dz)
+      const dx = x - cx
+      let angle = Math.atan2(dx, dz) * invTurn
+      if (angle < 0) angle += steps
+      const idx = angle | 0
+      const from = edge[idx & mask],
+        to = edge[(idx + 1) & mask]
+      const reach = from + (to - from) * (angle - idx)
+      const d = Math.sqrt(dx * dx + dz2)
       // Keep the keyline the same weight along the sides of a tongue.
-      depth[i++] = (reach - d) / Math.hypot(1, (to - from) / turn / Math.max(d, radius * 0.5))
+      const slope = ((to - from) * invTurn) / (d > minD ? d : minD)
+      depth[i++] = (reach - d) / Math.sqrt(1 + slope * slope)
     }
+  }
   return { left, right, top, bottom, depth }
 }
 
@@ -61,8 +91,12 @@ export class GroundFields {
   readonly texture = new T.DataTexture(this.bytes, size, size)
   private foliage = new Uint8Array(size * size * 4)
   readonly garden = new T.DataTexture(this.foliage, size, size)
-  private occupied = new Uint8Array(tiles * tiles)
-  private previous = ''
+  private occupiedMain = new Uint8Array(tiles * tiles)
+  private occupiedGarden = new Uint8Array(tiles * tiles)
+  private dirtyMain = emptyRect()
+  private dirtyGarden = emptyRect()
+  private previousMain = ''
+  private previousGarden = ''
 
   constructor() {
     for (const map of [this.texture, this.garden]) {
@@ -74,26 +108,49 @@ export class GroundFields {
   update(fields: readonly Field[], age: number, draw: (x: number, z: number, radius: number) => void) {
     // Most frames only the shader clock changes. Quantize the final fade to
     // the texture's precision, including between network snapshots.
-    let key = ''
+    let mainKey = '',
+      gardenKey = ''
     for (const p of fields) {
       const fade = opacity(p, age)
-      if (fade > 0)
-        key += `${p.kind},${p.x},${p.z},${p.r},${p.spell},${p.turn},${fade},${shore(p, age, fade)};`
+      if (fade <= 0) continue
+      const entry = `${p.kind},${p.x},${p.z},${p.r},${p.spell},${p.turn},${fade},${shore(p, age, fade)};`
+      if (p.kind === 'heal' || p.kind === 'growth') gardenKey += entry
+      else mainKey += entry
     }
-    if (key !== this.previous) {
-      this.previous = key
-      this.occupied.fill(0)
-      this.bytes.fill(0)
-      this.foliage.fill(0)
+    const mainDirty = mainKey !== this.previousMain
+    const gardenDirty = gardenKey !== this.previousGarden
+    if (mainDirty) {
+      this.previousMain = mainKey
+      clearRect(this.bytes, this.dirtyMain)
+      this.dirtyMain = emptyRect()
+      this.occupiedMain.fill(0)
       for (const p of fields) {
+        if (p.kind === 'heal' || p.kind === 'growth') continue
         const fade = opacity(p, age)
-        if (fade > 0) this.paint(p, fade, shore(p, age, fade))
+        if (fade > 0) this.paint(p, fade, shore(p, age, fade), this.bytes, this.occupiedMain, this.dirtyMain)
       }
-      if (this.traces.size > 2 * fields.length + 24) this.traces.clear()
-      this.texture.needsUpdate = this.garden.needsUpdate = true
+      this.texture.needsUpdate = true
     }
-    for (let i = 0; i < this.occupied.length; i++) {
-      if (this.occupied[i])
+    if (gardenDirty) {
+      this.previousGarden = gardenKey
+      clearRect(this.foliage, this.dirtyGarden)
+      this.dirtyGarden = emptyRect()
+      this.occupiedGarden.fill(0)
+      for (const p of fields) {
+        if (p.kind !== 'heal' && p.kind !== 'growth') continue
+        const fade = opacity(p, age)
+        if (fade > 0)
+          this.paint(p, fade, shore(p, age, fade), this.foliage, this.occupiedGarden, this.dirtyGarden)
+      }
+      this.garden.needsUpdate = true
+    }
+    if ((mainDirty || gardenDirty) && this.traces.size > 2 * fields.length + 24) {
+      const live = new Set<string>()
+      for (const p of fields) if (p.kind !== 'steam') live.add(traceKey(p))
+      for (const k of this.traces.keys()) if (!live.has(k)) this.traces.delete(k)
+    }
+    for (let i = 0; i < this.occupiedMain.length; i++) {
+      if (this.occupiedMain[i] | this.occupiedGarden[i])
         draw(
           ((i % tiles) + 0.5) * tileWidth - FIELD / 2,
           (Math.floor(i / tiles) + 0.5) * tileWidth - FIELD / 2,
@@ -102,13 +159,17 @@ export class GroundFields {
     }
   }
 
-  private paint(p: Field, fade: number, recede: number) {
-    const key = `${p.x},${p.z},${p.r},${p.spell},${p.turn}`
+  private paint(p: Field, fade: number, recede: number, data: Uint8Array, occupied: Uint8Array, dirty: Rect) {
+    const key = traceKey(p)
     let area = this.traces.get(key)
     if (!area) this.traces.set(key, (area = trace(p)))
     const { left, right, top, bottom } = area
+    if (left > right || top > bottom) return
+    if (left < dirty.left) dirty.left = left
+    if (right > dirty.right) dirty.right = right
+    if (top < dirty.top) dirty.top = top
+    if (bottom > dirty.bottom) dirty.bottom = bottom
     const retreat = recede * p.r * unit
-    const data = p.kind === 'heal' || p.kind === 'growth' ? this.foliage : this.bytes
     const channel = p.kind === 'fire' || p.kind === 'heal' ? 2 : 0
     let texel = 0
     for (let y = top; y <= bottom; y++) {
@@ -123,18 +184,13 @@ export class GroundFields {
     }
     for (let y = Math.floor((top * tiles) / size); y <= Math.floor((bottom * tiles) / size); y++)
       for (let x = Math.floor((left * tiles) / size); x <= Math.floor((right * tiles) / size); x++)
-        this.occupied[y * tiles + x] = 1
+        occupied[y * tiles + x] = 1
   }
 }
 
-export const fieldShader = /* glsl */ `
-uniform sampler2D footprints, garden;
-uniform sampler2D reflection, paving;
-uniform mat4 reflectedView;
-varying vec3 world;
-
 // Anchor the print to the paving like the arena material. Fade dots before
 // they become smaller than a pixel as the multiplayer camera pulls back.
+export const screenInkShader = /* glsl */ `
 float screenInk(vec2 p,float shade){
   vec2 grid=mat2(.92,.39,-.39,.92)*p*6.4;
   float width=max(.025,.5*max(fwidth(grid.x),fwidth(grid.y)));
@@ -142,6 +198,14 @@ float screenInk(vec2 p,float shade){
   float dotMask=1.-smoothstep(radius-width,radius+width,length(fract(grid)-.5));
   return dotMask*(1.-smoothstep(.12,.34,width))*smoothstep(.0,.12,radius);
 }
+`
+
+export const fieldShader = /* glsl */ `
+uniform sampler2D footprints, garden;
+uniform sampler2D reflection, paving;
+uniform mat4 reflectedView;
+varying vec3 world;
+${screenInkShader}
 
 // A broken inner highlight and a single dark keyline surround the union.
 // Both follow the same fade as the field, including during its final frames.
