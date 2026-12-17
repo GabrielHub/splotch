@@ -1,5 +1,8 @@
 import { splashRadius, RECIPES, type Game, type Projectile } from '../model'
+import { type Footprint } from '../footprint'
 import { type EffectDraw, saturate, brush, pale, path, alert } from './draw'
+
+const lobShape: Footprint = { x: 0, z: 0, r: 1, spell: 'x', turn: 0 }
 
 export function drawProjectile(fx: EffectDraw, g: Game, p: Projectile, elapsed: number) {
   const { clock: t, magic: m } = fx
@@ -47,12 +50,16 @@ export function drawProjectile(fx: EffectDraw, g: Game, p: Projectile, elapsed: 
     }
   }
   if (p.lob) {
-    const hit = { x: p.x + p.vx * p.life, z: p.z + p.vz * p.life }
+    lobShape.x = p.x + p.vx * p.life
+    lobShape.z = p.z + p.vz * p.life
+    lobShape.r = splashRadius(p.spell, p.splash)
+    lobShape.spell = p.spell
+    lobShape.turn = Math.atan2(p.vx, p.vz)
     const heal = p.placed || RECIPES[p.spell].field === 'heal'
     const enemy = fx.hostile(g, p.owner)
     m.mark(
       heal ? 'sanctuary' : 'danger',
-      { ...hit, r: splashRadius(p.spell, p.splash), spell: p.spell, turn: Math.atan2(p.vx, p.vz) },
+      lobShape,
       1,
       enemy ? alert : c,
       enemy ? 0.95 : 0.9 * fx.quiet(g, p.owner),

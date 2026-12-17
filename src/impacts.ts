@@ -17,7 +17,10 @@ const forms: Record<string, string> = {
   '!': '20 40 42 22/14 54 6a 0a',
   '*': '00 53 48',
 }
-function geometry(key: string, outline: boolean) {
+const glyphKeys = Object.keys(forms)
+const glyphGeometries = new Map<string, [T.BufferGeometry, T.BufferGeometry]>()
+
+function buildGeometry(key: string, outline: boolean) {
   const contours = forms[key]
     .split('/')
     .map((part) => part.split(' ').map((p) => new T.Vector2(parseInt(p[0], 16) - 3, parseInt(p[1], 16) - 5)))
@@ -32,6 +35,16 @@ function geometry(key: string, outline: boolean) {
   g.applyMatrix4(new T.Matrix4().makeShear(0, 0, 0.17, 0, 0, 0))
   return g.translate(0, outline ? -0.48 : 0, outline ? -1.28 : 0)
 }
+
+function getGeometries(key: string): [T.BufferGeometry, T.BufferGeometry] {
+  let pair = glyphGeometries.get(key)
+  if (!pair) {
+    pair = [buildGeometry(key, true), buildGeometry(key, false)]
+    glyphGeometries.set(key, pair)
+  }
+  return pair
+}
+
 type Pop = {
   x: number
   y: number
@@ -48,10 +61,44 @@ const dummy = new T.Object3D()
 const tint = new T.Color()
 const outline = new T.MeshBasicMaterial({ transparent: true, color: 0x170c22, depthWrite: false, fog: false })
 const front = new T.MeshBasicMaterial({ transparent: true, depthWrite: false, fog: false })
+const capacity = 160
+
 export class Impacts {
   readonly root = new T.Group()
-  private glyphs = new Map<string, T.InstancedMesh[]>()
+  private glyphs = new Map<string, [T.InstancedMesh, T.InstancedMesh]>()
+  private pairs: [T.InstancedMesh, T.InstancedMesh][] = []
   private live: Pop[] = []
+  private active = false
+
+  warm() {
+    if (this.pairs.length === glyphKeys.length) return
+    for (let k = 0; k < glyphKeys.length; k++) {
+      const key = glyphKeys[k]
+      if (this.glyphs.has(key)) continue
+      const [outlineGeo, frontGeo] = getGeometries(key)
+      const backMesh = new T.InstancedMesh(outlineGeo, outline, capacity)
+      backMesh.instanceMatrix.setUsage(T.DynamicDrawUsage)
+      backMesh.frustumCulled = false
+      backMesh.renderOrder = 18
+      backMesh.count = 0
+      backMesh.visible = false
+
+      const frontMesh = new T.InstancedMesh(frontGeo, front, capacity)
+      frontMesh.instanceMatrix.setUsage(T.DynamicDrawUsage)
+      frontMesh.frustumCulled = false
+      frontMesh.renderOrder = 19
+      frontMesh.count = 0
+      frontMesh.setColorAt(0, tint)
+      frontMesh.instanceColor!.setUsage(T.DynamicDrawUsage)
+      frontMesh.visible = false
+
+      this.root.add(backMesh, frontMesh)
+      const pair: [T.InstancedMesh, T.InstancedMesh] = [backMesh, frontMesh]
+      this.glyphs.set(key, pair)
+      this.pairs.push(pair)
+    }
+  }
+
   event(e: GameEvent, self: string) {
     if ((e.kind !== 'hit' && e.kind !== 'heal') || !e.value || e.value < 0.5) return
     const heal = e.kind === 'heal',
@@ -66,7 +113,14 @@ export class Impacts {
           : heavy
             ? 0xffec40
             : 0xfffbec
-    const previous = this.live.findLast((p) => p.age < 0.33 && Math.hypot(e.x - p.x, e.z - p.z) < 1.3)
+    let previous: Pop | undefined
+    for (let i = this.live.length - 1; i >= 0; i--) {
+      const p = this.live[i]
+      if (p.age < 0.33 && Math.hypot(e.x - p.x, e.z - p.z) < 1.3) {
+        previous = p
+        break
+      }
+    }
     // Throw the number against the impulse so the fighter and its tag
     // travel away from the digits. Alternate sides on successive hits.
     const side = previous ? -previous.side : e.dx > 0 ? -1 : 1
@@ -84,36 +138,39 @@ export class Impacts {
   }
   clear() {
     this.live.length = 0
-    for (const pair of this.glyphs.values()) for (const mesh of pair) mesh.count = 0
+    this.active = false
+    for (let i = 0; i < this.pairs.length; i++) {
+      const [backMesh, frontMesh] = this.pairs[i]
+      backMesh.count = frontMesh.count = 0
+      backMesh.visible = frontMesh.visible = false
+    }
   }
   private put(key: string, color: number) {
-    let pair = this.glyphs.get(key)
-    if (!pair) {
-      pair = [outline, front].map((mat, i) => {
-        const m = new T.InstancedMesh(geometry(key, !i), mat, 160)
-        m.instanceMatrix.setUsage(T.DynamicDrawUsage)
-        m.frustumCulled = false
-        m.renderOrder = 18 + i
-        m.count = 0
-        this.root.add(m)
-        return m
-      })
-      this.glyphs.set(key, pair)
-    }
+    if (this.pairs.length === 0) this.warm()
+    const pair = this.glyphs.get(key)
+    if (!pair) return
+    const [backMesh, frontMesh] = pair
+    const index = backMesh.count
+    if (index >= capacity) return
     dummy.updateMatrix()
-    pair[1].setColorAt(pair[1].count, tint.setHex(color))
-    for (const m of pair) m.setMatrixAt(m.count++, dummy.matrix)
+    frontMesh.setColorAt(index, tint.setHex(color))
+    backMesh.setMatrixAt(index, dummy.matrix)
+    frontMesh.setMatrixAt(index, dummy.matrix)
+    backMesh.count = frontMesh.count = index + 1
   }
   update(dt: number, camera: T.Camera, distance: number) {
-    for (const pair of this.glyphs.values()) for (const m of pair) m.count = 0
-    for (let i = this.live.length - 1; i >= 0; i--) {
+    if (this.live.length === 0 && !this.active) return
+    for (let i = 0; i < this.pairs.length; i++) {
+      const [backMesh, frontMesh] = this.pairs[i]
+      backMesh.count = frontMesh.count = 0
+    }
+    let alive = 0
+    for (let i = 0; i < this.live.length; i++) {
       const p = this.live[i]
       p.age += dt
       const t = p.age / 0.83
-      if (t >= 1) {
-        this.live.splice(i, 1)
-        continue
-      }
+      if (t >= 1) continue
+      this.live[alive++] = p
       const burst = Math.min(1, t * 10)
       const scale = (0.46 + 0.54 * burst + 0.54 * Math.sin(Math.PI * burst)) * Math.min(1, (1 - t) * 4) ** 2
       const zoom = Math.max(1, distance / 22)
@@ -139,6 +196,7 @@ export class Impacts {
         this.put(p.label[j], p.color)
       }
       if (t < 0.38) {
+        const sw = w * (1 - t / 0.38)
         for (let j = 0; j < 4; j++) {
           const dx = j % 2 ? -1 : 1
           const rise = j < 2 ? 1 : -1
@@ -149,16 +207,32 @@ export class Impacts {
           )
           dummy.quaternion.copy(camera.quaternion)
           dummy.rotateZ((dx < 0 ? Math.PI : 0) + rise * dx * 0.56 - 0.86)
-          dummy.scale.setScalar(w * (1 - t / 0.38))
+          dummy.scale.setScalar(sw)
           this.put('*', p.color)
         }
       }
     }
-    for (const pair of this.glyphs.values())
-      for (const m of pair)
-        if (m.count) {
-          m.instanceMatrix.needsUpdate = true
-          if (m.instanceColor) m.instanceColor.needsUpdate = true
-        }
+    this.live.length = alive
+    let anyVisible = false
+    for (let i = 0; i < this.pairs.length; i++) {
+      const [backMesh, frontMesh] = this.pairs[i]
+      const count = backMesh.count
+      const show = count > 0
+      backMesh.visible = frontMesh.visible = show
+      if (!show) continue
+      anyVisible = true
+      const matLen = count * 16
+      backMesh.instanceMatrix.clearUpdateRanges()
+      backMesh.instanceMatrix.addUpdateRange(0, matLen)
+      backMesh.instanceMatrix.needsUpdate = true
+      frontMesh.instanceMatrix.clearUpdateRanges()
+      frontMesh.instanceMatrix.addUpdateRange(0, matLen)
+      frontMesh.instanceMatrix.needsUpdate = true
+      const ic = frontMesh.instanceColor!
+      ic.clearUpdateRanges()
+      ic.addUpdateRange(0, count * 3)
+      ic.needsUpdate = true
+    }
+    this.active = anyVisible
   }
 }

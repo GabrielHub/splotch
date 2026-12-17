@@ -5,6 +5,8 @@ import { outline } from './footprint.ts'
 
 const TAU = Math.PI * 2
 export const FIELD = 50
+const MAX_STAMPS_PER_FRAME = 3
+const UPLOAD_INTERVAL = 1 / 20
 
 function surface(size: number, mips = false) {
   const canvas = document.createElement('canvas')
@@ -32,6 +34,85 @@ function poly(ctx: CanvasRenderingContext2D, points: number[], fill: string) {
   for (let i = 0; i < points.length; i += 2) ctx.lineTo(points[i], points[i + 1])
   ctx.closePath()
   ctx.fill()
+}
+
+// Reusable scratch buffers for batched Canvas2D path submission in stamp() / residue().
+const bufA: number[] = []
+const bufB: number[] = []
+const bufC: number[] = []
+const bufD: number[] = []
+const bufE: number[] = []
+
+function fillPolys(ctx: CanvasRenderingContext2D, verts: number[], stride: number, fill: string) {
+  if (!verts.length) return
+  ctx.fillStyle = fill
+  ctx.beginPath()
+  for (let i = 0; i < verts.length; i += stride) {
+    ctx.moveTo(verts[i], verts[i + 1])
+    for (let j = 2; j < stride; j += 2) ctx.lineTo(verts[i + j], verts[i + j + 1])
+    ctx.closePath()
+  }
+  ctx.fill()
+}
+
+function fillDiscs(ctx: CanvasRenderingContext2D, circles: number[], fill: string) {
+  if (!circles.length) return
+  ctx.fillStyle = fill
+  ctx.beginPath()
+  for (let i = 0; i < circles.length; i += 3) {
+    const x = circles[i],
+      y = circles[i + 1],
+      r = circles[i + 2]
+    ctx.moveTo(x + r, y)
+    ctx.arc(x, y, r, 0, TAU)
+  }
+  ctx.fill()
+}
+
+function pushRotPoly3(
+  out: number[],
+  cs: number,
+  sn: number,
+  x0: number,
+  y0: number,
+  x1: number,
+  y1: number,
+  x2: number,
+  y2: number,
+) {
+  out.push(
+    x0 * cs - y0 * sn,
+    x0 * sn + y0 * cs,
+    x1 * cs - y1 * sn,
+    x1 * sn + y1 * cs,
+    x2 * cs - y2 * sn,
+    x2 * sn + y2 * cs,
+  )
+}
+
+function pushRotPoly4(
+  out: number[],
+  cs: number,
+  sn: number,
+  x0: number,
+  y0: number,
+  x1: number,
+  y1: number,
+  x2: number,
+  y2: number,
+  x3: number,
+  y3: number,
+) {
+  out.push(
+    x0 * cs - y0 * sn,
+    x0 * sn + y0 * cs,
+    x1 * cs - y1 * sn,
+    x1 * sn + y1 * cs,
+    x2 * cs - y2 * sn,
+    x2 * sn + y2 * cs,
+    x3 * cs - y3 * sn,
+    x3 * sn + y3 * cs,
+  )
 }
 
 // Identical impacts leave identical marks for both players, including on a replay.
@@ -126,72 +207,180 @@ export function court() {
   ctx.translate(0, 0.1)
   crest(ctx, '#989898', '#ffffff')
   ctx.restore()
-  // Broken pen strokes at the joints. Cluster hatching at a few corners
-  // and leave open paper between them for fighters and spell indicators.
+  // Broken pen strokes at the joints. Batch per column by color so Skia keeps tight bounding boxes.
   ctx.setLineDash([])
-  for (let x = -25; x < 25; x += 2)
+  for (let x = -25; x < 25; x += 2) {
+    const seams = new Path2D()
+    const pressFill = new Path2D()
+    const pressLine = new Path2D()
+    const hatchLight = new Path2D()
+    const hatchDark = new Path2D()
+    const crackLine = new Path2D()
+    const crackChip = new Path2D()
     for (let y = -25; y < 25; y += 2) {
-      ctx.save()
-      ctx.translate(x, y)
       for (let side = 0; side < 2; side++) {
-        ctx.save()
-        if (side) ctx.transform(0, 1, 1, 0, 0, 0)
         const pressure = random() ** 2
-        poly(
-          ctx,
-          [
-            -0.055,
-            0.02,
-            0.42,
-            -0.021,
-            1.16,
-            0,
-            2.16,
-            -0.014,
-            1.73,
-            0.017,
-            0.72,
-            0.029 * pressure,
-            0.06,
-            0.025 + 0.046 * pressure,
-          ],
-          '#454545',
-        )
-        if (pressure > 0.45) {
-          const a = random()
-          poly(ctx, [a, 0.015, a + 0.12, 0.066, a + 0.24, 0.044, a + 0.62, 0], '#4c4c4c')
-          line([a + 0.09, 0.08, a + 0.24, 0.11, a + 0.86, 0.048], 0.018, '#646464')
+        const p5 = 0.029 * pressure
+        const p6 = 0.025 + 0.046 * pressure
+        if (!side) {
+          seams.moveTo(x - 0.055, y + 0.02)
+          seams.lineTo(x + 0.42, y - 0.021)
+          seams.lineTo(x + 1.16, y)
+          seams.lineTo(x + 2.16, y - 0.014)
+          seams.lineTo(x + 1.73, y + 0.017)
+          seams.lineTo(x + 0.72, y + p5)
+          seams.lineTo(x + 0.06, y + p6)
+          seams.closePath()
+          if (pressure > 0.45) {
+            const a = random()
+            pressFill.moveTo(x + a, y + 0.015)
+            pressFill.lineTo(x + a + 0.12, y + 0.066)
+            pressFill.lineTo(x + a + 0.24, y + 0.044)
+            pressFill.lineTo(x + a + 0.62, y)
+            pressFill.closePath()
+            pressLine.moveTo(x + a + 0.09, y + 0.08)
+            pressLine.lineTo(x + a + 0.24, y + 0.11)
+            pressLine.lineTo(x + a + 0.86, y + 0.048)
+          }
+        } else {
+          seams.moveTo(x + 0.02, y - 0.055)
+          seams.lineTo(x - 0.021, y + 0.42)
+          seams.lineTo(x, y + 1.16)
+          seams.lineTo(x - 0.014, y + 2.16)
+          seams.lineTo(x + 0.017, y + 1.73)
+          seams.lineTo(x + p5, y + 0.72)
+          seams.lineTo(x + p6, y + 0.06)
+          seams.closePath()
+          if (pressure > 0.45) {
+            const a = random()
+            pressFill.moveTo(x + 0.015, y + a)
+            pressFill.lineTo(x + 0.066, y + a + 0.12)
+            pressFill.lineTo(x + 0.044, y + a + 0.24)
+            pressFill.lineTo(x, y + a + 0.62)
+            pressFill.closePath()
+            pressLine.moveTo(x + 0.08, y + a + 0.09)
+            pressLine.lineTo(x + 0.11, y + a + 0.24)
+            pressLine.lineTo(x + 0.048, y + a + 0.86)
+          }
         }
-        ctx.restore()
       }
       if (random() < 0.54) {
         const count = 4 + Math.floor(random() * 9)
         for (let j = 0; j < count; j++) {
           const a = 0.065 + j * 0.073
           const length = (0.11 + random() * 0.23) * (1 - j / count)
-          poly(ctx, [a, 0, a - length * 0.73, length, a + 0.023, 0], j % 3 ? '#797979' : '#373737')
+          const p = j % 3 ? hatchLight : hatchDark
+          p.moveTo(x + a, y)
+          p.lineTo(x + a - length * 0.73, y + length)
+          p.lineTo(x + a + 0.023, y)
+          p.closePath()
         }
       }
       if (random() < 0.27) {
         const a = 0.14 + random() * 0.44
-        line([0, 0, a, 0.16, a - 0.04, 0.22, a + 0.27, 0.32], 0.027, '#515151')
-        poly(ctx, [a - 0.04, 0.22, a, 0.16, a + 0.04, 0.17, a + 0.19, 0.15], '#565656')
+        crackLine.moveTo(x, y)
+        crackLine.lineTo(x + a, y + 0.16)
+        crackLine.lineTo(x + a - 0.04, y + 0.22)
+        crackLine.lineTo(x + a + 0.27, y + 0.32)
+        crackChip.moveTo(x + a - 0.04, y + 0.22)
+        crackChip.lineTo(x + a, y + 0.16)
+        crackChip.lineTo(x + a + 0.04, y + 0.17)
+        crackChip.lineTo(x + a + 0.19, y + 0.15)
+        crackChip.closePath()
       }
-      ctx.restore()
     }
-  ctx.fillStyle = 'rgba(36,36,36,.38)'
-  for (let i = -160; i <= 160; i++)
-    for (let j = -160; j <= 160; j++) {
-      const x = (i + 0.5 * (j % 2)) * 0.154,
-        y = j * 0.154
-      const strength = Math.sin(0.87 * x + 0.48 * y + Math.sin(0.63 * y)) * Math.cos(0.21 * x - 0.79 * y)
-      if (strength > 0.42) disc(ctx, x, y, (Math.hypot(x, y) < 4 ? 0.037 : 0.057) * strength)
-    }
-  for (let i = 0; i < 35000; i++) {
-    ctx.fillStyle = random() < 0.5 ? 'rgba(0,0,0,.22)' : 'rgba(255,255,255,.48)'
-    const s = 0.02 + random() ** 3 * 0.08
-    ctx.fillRect(random() * 50 - 25, random() * 50 - 25, s, s * 0.57)
+    ctx.fillStyle = '#454545'
+    ctx.fill(seams)
+    ctx.fillStyle = '#4c4c4c'
+    ctx.fill(pressFill)
+    ctx.strokeStyle = '#646464'
+    ctx.lineWidth = 0.018
+    ctx.stroke(pressLine)
+    ctx.fillStyle = '#797979'
+    ctx.fill(hatchLight)
+    ctx.fillStyle = '#373737'
+    ctx.fill(hatchDark)
+    ctx.strokeStyle = '#515151'
+    ctx.lineWidth = 0.027
+    ctx.stroke(crackLine)
+    ctx.fillStyle = '#565656'
+    ctx.fill(crackChip)
   }
+
+  // Batch halftone stipple dots into shared paths instead of 25k individual fills.
+  ctx.fillStyle = 'rgba(36,36,36,.38)'
+  ctx.beginPath()
+  let dots = 0
+  for (let j = -160; j <= 160; j++) {
+    const y = j * 0.154
+    const sy = 0.48 * y + Math.sin(0.63 * y)
+    const cy = -0.79 * y
+    const ox = 0.5 * (j % 2)
+    const y2 = y * y
+    for (let i = -160; i <= 160; i++) {
+      const x = (i + ox) * 0.154
+      const strength = Math.sin(0.87 * x + sy) * Math.cos(0.21 * x + cy)
+      if (strength > 0.42) {
+        const r = (x * x + y2 < 16 ? 0.037 : 0.057) * strength
+        ctx.moveTo(x + r, y)
+        ctx.arc(x, y, r, 0, TAU)
+        if (++dots === 256) {
+          ctx.fill()
+          ctx.beginPath()
+          dots = 0
+        }
+      }
+    }
+  }
+  if (dots) ctx.fill()
+
+  // Partition 35k grain flecks by color while preserving exact random() sequence, then draw in 2 passes.
+  const grain = new Float32Array(35000 * 4)
+  let darkEnd = 0
+  let lightStart = grain.length
+  for (let i = 0; i < 35000; i++) {
+    const dark = random() < 0.5
+    const s = 0.02 + random() ** 3 * 0.08
+    const gx = random() * 50 - 25
+    const gy = random() * 50 - 25
+    if (dark) {
+      grain[darkEnd++] = gx
+      grain[darkEnd++] = gy
+      grain[darkEnd++] = s
+      grain[darkEnd++] = s * 0.57
+    } else {
+      lightStart -= 4
+      grain[lightStart] = gx
+      grain[lightStart + 1] = gy
+      grain[lightStart + 2] = s
+      grain[lightStart + 3] = s * 0.57
+    }
+  }
+  ctx.fillStyle = 'rgba(0,0,0,.22)'
+  ctx.beginPath()
+  let count = 0
+  for (let i = 0; i < darkEnd; i += 4) {
+    ctx.rect(grain[i], grain[i + 1], grain[i + 2], grain[i + 3])
+    if (++count === 256) {
+      ctx.fill()
+      ctx.beginPath()
+      count = 0
+    }
+  }
+  if (count) ctx.fill()
+  ctx.fillStyle = 'rgba(255,255,255,.48)'
+  ctx.beginPath()
+  count = 0
+  for (let i = lightStart; i < grain.length; i += 4) {
+    ctx.rect(grain[i], grain[i + 1], grain[i + 2], grain[i + 3])
+    if (++count === 256) {
+      ctx.fill()
+      ctx.beginPath()
+      count = 0
+    }
+  }
+  if (count) ctx.fill()
+
   map.anisotropy = 4
   return map
 }
@@ -235,76 +424,132 @@ function residue(ctx: CanvasRenderingContext2D, { spell, death }: Paint, random:
     soot.addColorStop(1, '#7a271300')
     ctx.fillStyle = soot
     disc(ctx, 0, 0, 0.76)
-    // Bursts of carbon radiate out past the colored edge. The short
-    // streaks inside the crater break up the ash like a dry brush.
+    // Bursts of carbon radiate out past the colored edge. Batch all 56 rays into 5 color passes.
+    bufA.length = bufB.length = bufC.length = bufD.length = bufE.length = 0
+    let ang = 0
     for (let i = 0; i < 56; i++) {
-      ctx.rotate(2.4)
+      ang += 2.4
+      const cs = Math.cos(ang),
+        sn = Math.sin(ang)
       const d = 0.28 + random() ** 3 * 0.79
       const w = 0.013 + random() * 0.086
       const v = (random() - 0.5) * 0.17
-      poly(ctx, [0.04, 0, 0.24, -w, d, v, 0.4 * d, w * 0.37], i % 4 ? '#171320c4' : '#743a2aa0')
+      pushRotPoly4(i % 4 ? bufA : bufB, cs, sn, 0.04, 0, 0.24, -w, d, v, 0.4 * d, w * 0.37)
       const f = 0.38 + random() ** 2 * 0.73
-      ctx.fillStyle = '#231c23bc'
-      disc(ctx, f, v, 0.01 + 0.036 * random() ** 2)
+      const dr = 0.01 + 0.036 * random() ** 2
+      bufC.push(f * cs - v * sn, f * sn + v * cs, dr)
       const a = 0.04 + random() * 0.36
-      poly(ctx, [a, -w, a + 0.05, -w + 0.022, a + 0.14, -w - 0.036], i % 5 ? '#c8a89c44' : '#ede4d986')
+      pushRotPoly3(i % 5 ? bufD : bufE, cs, sn, a, -w, a + 0.05, -w + 0.022, a + 0.14, -w - 0.036)
     }
+    fillPolys(ctx, bufA, 8, '#171320c4')
+    fillPolys(ctx, bufB, 8, '#743a2aa0')
+    fillDiscs(ctx, bufC, '#231c23bc')
+    fillPolys(ctx, bufD, 6, '#c8a89c44')
+    fillPolys(ctx, bufE, 6, '#ede4d986')
   } else if (element === 'spark' || school === 'bolt' || school === 'frost') {
     // Forked channels burned into the stone, with a hairline of exposed
     // paper where the discharge split the ink.
     ctx.lineJoin = 'round'
     const frost = school === 'frost'
+    const widePath = new Path2D()
+    const thinPath = new Path2D()
+    let ang = 0
     for (let i = 0; i < 7; i++) {
-      ctx.rotate(0.64 + 0.5 * random())
-      const path = new Path2D()
+      ang += 0.64 + 0.5 * random()
+      const cs = Math.cos(ang),
+        sn = Math.sin(ang)
+      const path = i % 2 ? thinPath : widePath
       path.moveTo(0, 0)
       let x = 0,
         y = 0
       for (let j = 0; j < 6; j++) {
         x += 0.063 + 0.16 * random()
         y += (random() - 0.5) * (frost ? 0.11 : 0.32)
-        path.lineTo(x, y)
+        const wx = x * cs - y * sn,
+          wy = x * sn + y * cs
+        path.lineTo(wx, wy)
         if (j === 2 || j === 4) {
           const side = random() < 0.5 ? -1 : 1
           const tip = y + side * (0.11 + random() * 0.18)
-          path.lineTo(x + 0.06, tip)
-          path.lineTo(x + 0.2, tip + side * 0.06)
-          path.moveTo(x, y)
+          const bx = x + 0.06
+          const ex = x + 0.2,
+            ey = tip + side * 0.06
+          path.lineTo(bx * cs - tip * sn, bx * sn + tip * cs)
+          path.lineTo(ex * cs - ey * sn, ex * sn + ey * cs)
+          path.moveTo(wx, wy)
         }
       }
-      ctx.strokeStyle = frost ? '#1769a699' : '#291634ef'
-      ctx.lineWidth = i % 2 ? 0.038 : 0.059
-      ctx.stroke(path)
-      ctx.strokeStyle = frost ? '#f1ffff' : '#fff4cbc9'
-      ctx.lineWidth = frost ? 0.025 : 0.012
-      ctx.stroke(path)
     }
+    ctx.strokeStyle = frost ? '#1769a699' : '#291634ef'
+    ctx.lineWidth = 0.059
+    ctx.stroke(widePath)
+    ctx.lineWidth = 0.038
+    ctx.stroke(thinPath)
+    widePath.addPath(thinPath)
+    ctx.strokeStyle = frost ? '#f1ffff' : '#fff4cbc9'
+    ctx.lineWidth = frost ? 0.025 : 0.012
+    ctx.stroke(widePath)
   } else if (element === 'water') {
     // Scalloped mineral deposits where the water withdrew.
+    bufA.length = 0
+    let ang = 0
     for (let i = 0; i < 9; i++) {
-      ctx.rotate(2.4)
+      ang += 2.4
       const d = 0.16 + (i % 3) * 0.226 + random() * 0.05
       const arc = 0.45 + random() * 1.55
-      for (let j = 0; j < 2; j++) {
-        ctx.strokeStyle = j ? '#edffffbd' : '#003b868a'
-        ctx.lineWidth = j ? 0.022 : 0.046
-        ctx.beginPath()
-        ctx.ellipse(0.04, 0, d - j * 0.018, d * 0.91 - j * 0.018, 0, 0, arc)
-        ctx.stroke()
+      bufA.push(ang, d, arc)
+    }
+    for (let j = 0; j < 2; j++) {
+      ctx.strokeStyle = j ? '#edffffbd' : '#003b868a'
+      ctx.lineWidth = j ? 0.022 : 0.046
+      ctx.beginPath()
+      const inset = j * 0.018
+      for (let i = 0; i < bufA.length; i += 3) {
+        const a = bufA[i],
+          d = bufA[i + 1],
+          arc = bufA[i + 2]
+        const cs = Math.cos(a),
+          sn = Math.sin(a)
+        const cx = 0.04 * cs,
+          cy = 0.04 * sn
+        const rx = d - inset,
+          ry = d * 0.91 - inset
+        ctx.moveTo(cx + rx * cs, cy + rx * sn)
+        ctx.ellipse(cx, cy, rx, ry, a, 0, arc)
       }
+      ctx.stroke()
     }
   } else if (school === 'vine') {
+    bufA.length = bufB.length = bufC.length = 0
+    let ang = 0
     for (let i = 0; i < 5; i++) {
-      ctx.rotate(0.88 + random() * 0.73)
+      ang += 0.88 + random() * 0.73
+      const cs = Math.cos(ang),
+        sn = Math.sin(ang)
       const d = 0.34 + random() * 0.48
-      poly(ctx, [0, 0, d, 0.08, d + 0.19, 0.19, d, 0.04], '#105138b5')
+      pushRotPoly4(bufA, cs, sn, 0, 0, d, 0.08, d + 0.19, 0.19, d, 0.04)
       for (let j = 0; j < 4; j++) {
         const a = d * (0.3 + j * 0.18)
         const v = (j % 2 ? 1 : -1) * (0.14 + 0.11 * random())
-        poly(ctx, [a, 0.055, a + 0.065, 0.03 + v * 0.71, a + 0.24, v, a + 0.16, 0.04 + v * 0.42], '#134629a3')
-        poly(ctx, [a, 0.055, a + 0.21, v, a + 0.09, 0.07 + v * 0.34], '#dfff81af')
+        pushRotPoly4(
+          bufB,
+          cs,
+          sn,
+          a,
+          0.055,
+          a + 0.065,
+          0.03 + v * 0.71,
+          a + 0.24,
+          v,
+          a + 0.16,
+          0.04 + v * 0.42,
+        )
+        pushRotPoly3(bufC, cs, sn, a, 0.055, a + 0.21, v, a + 0.09, 0.07 + v * 0.34)
       }
     }
+    fillPolys(ctx, bufA, 8, '#105138b5')
+    fillPolys(ctx, bufB, 8, '#134629a3')
+    fillPolys(ctx, bufC, 6, '#dfff81af')
   }
 }
 
@@ -315,16 +560,20 @@ export class Pigment {
   readonly depth = new DataTexture(this.samples, 25, 25, RedFormat)
   private dirty = false
   private drained = 0
+  private nextUpload = 0
+  private pending: Paint[] = []
+  private pendingHead = 0
 
   height(b: Block, value: number) {
     this.samples[b.x / 2 + 12 + 25 * (b.z / 2 + 12)] = Math.round(value * 255)
     this.depth.needsUpdate = true
   }
-  private nextUpload = 0
 
   reset() {
     const { ctx } = this.field
     ctx.clearRect(0, 0, ctx.canvas.width, ctx.canvas.height)
+    this.pending.length = 0
+    this.pendingHead = 0
     this.dirty = true
     this.nextUpload = this.drained = 0
     this.samples.fill(0)
@@ -349,12 +598,24 @@ export class Pigment {
     this.dirty = true
   }
 
-  // One canvas upload even when a blast breaks several pieces and paints many hits.
+  // Budget stamps across frames so multi-kill clears never hitch, and throttle 4 MB uploads to 20 Hz.
   flush(dt: number) {
+    let drawn = 0
+    while (this.pendingHead < this.pending.length && drawn < MAX_STAMPS_PER_FRAME) {
+      this.drawStamp(this.pending[this.pendingHead++])
+      drawn++
+    }
+    if (this.pendingHead >= this.pending.length) {
+      this.pending.length = 0
+      this.pendingHead = 0
+    } else if (this.pendingHead > 64) {
+      this.pending.splice(0, this.pendingHead)
+      this.pendingHead = 0
+    }
     this.nextUpload -= dt
     if (this.dirty && this.nextUpload <= 0) {
       this.field.map.needsUpdate = true
-      this.nextUpload = 1 / 40
+      this.nextUpload = UPLOAD_INTERVAL
       this.dirty = false
     }
   }
@@ -384,8 +645,12 @@ export class Pigment {
   }
 
   stamp(p: Paint) {
+    if (p.r <= 0) return
+    this.pending.push(p)
+  }
+
+  private drawStamp(p: Paint) {
     const { x, z, r, color, death } = p
-    if (r <= 0) return
     const ctx = this.field.ctx
     const random = noise(x * 0.91241 + z * 0.67831 + r)
     const unit = ctx.canvas.width / FIELD
@@ -395,71 +660,122 @@ export class Pigment {
     ctx.scale(pixels, pixels)
     const start = random() * TAU
     ctx.rotate(start)
-    // Pool the pigment at the lip of the splash. The small detached beads
-    // and combs of dry brush are part of the same persistent impression.
+    // Pool the pigment at the lip of the splash. Batch body, lobes and discs into one wash fill.
     const wash = ctx.createRadialGradient(-0.17, -0.23, 0.02, 0, 0, 1.08)
     wash.addColorStop(0, color + 'ce')
     wash.addColorStop(0.53, color + 'fd')
     wash.addColorStop(0.91, color + 'ed')
     wash.addColorStop(1, color + 'c8')
     ctx.fillStyle = wash
-    const lobes = death ? 24 : 15
-    const body: number[] = []
+    ctx.beginPath()
+    const bodyScale = death ? 0.7 : 0.6
     for (let i = 0; i < 72; i++) {
       const a = (i * TAU) / 72
-      const d = (death ? 0.7 : 0.6) * outline(p, TAU / 4 - start - a)
-      body.push(Math.cos(a) * d, Math.sin(a) * d)
+      const d = bodyScale * outline(p, TAU / 4 - start - a)
+      const bx = Math.cos(a) * d,
+        by = Math.sin(a) * d
+      if (i === 0) ctx.moveTo(bx, by)
+      else ctx.lineTo(bx, by)
     }
-    ctx.beginPath()
-    for (let i = 0; i < body.length; i += 2) ctx.lineTo(body[i], body[i + 1])
-    ctx.fill()
+    ctx.closePath()
+    const lobes = death ? 24 : 15
+    const beadCount = death ? 4 : 2
+    const discX = death ? 0.63 : 0.5
+    bufA.length = bufB.length = bufC.length = bufD.length = 0
     for (let i = 0; i < lobes; i++) {
-      ctx.rotate(TAU / lobes)
+      const ang = ((i + 1) * TAU) / lobes
       // Every lobe reaches for the same outline as the live field above it.
-      const stretch = outline(p, TAU / 4 - start - ((i + 1) * TAU) / lobes)
-      ctx.save()
-      ctx.scale(stretch, stretch)
+      const stretch = outline(p, TAU / 4 - start - ang)
+      const sc = stretch * Math.cos(ang),
+        ss = stretch * Math.sin(ang)
       const l = (death ? 0.86 : 0.66) + random() ** 2 * (death ? 0.78 : 0.62)
       const w = (0.043 + random() * 0.15) * (death ? 0.83 : 1)
       const bend = (random() - 0.5) * 0.24
-      ctx.fillStyle = wash
-      ctx.beginPath()
-      ctx.moveTo(0.23, -w * 1.9)
-      ctx.quadraticCurveTo(l * 0.65, -w * 0.23, l - 0.06, bend - w * 0.31)
-      ctx.bezierCurveTo(l + 0.14, bend - w * 0.58, l + 0.057, bend + w * 0.8, l - 0.1, bend + w * 0.36)
-      ctx.quadraticCurveTo(l * 0.56, w * 0.37, 0.25, w * 1.94)
-      ctx.fill()
-      disc(ctx, death ? 0.63 : 0.5, 0, 0.12 + random() * 0.17)
+      const x0 = 0.23,
+        y0 = -w * 1.9
+      const q1x = l * 0.65,
+        q1y = -w * 0.23
+      const e1x = l - 0.06,
+        e1y = bend - w * 0.31
+      const c1x = l + 0.14,
+        c1y = bend - w * 0.58
+      const c2x = l + 0.057,
+        c2y = bend + w * 0.8
+      const e2x = l - 0.1,
+        e2y = bend + w * 0.36
+      const q2x = l * 0.56,
+        q2y = w * 0.37
+      const x3 = 0.25,
+        y3 = w * 1.94
+      ctx.moveTo(x0 * sc - y0 * ss, x0 * ss + y0 * sc)
+      ctx.quadraticCurveTo(q1x * sc - q1y * ss, q1x * ss + q1y * sc, e1x * sc - e1y * ss, e1x * ss + e1y * sc)
+      ctx.bezierCurveTo(
+        c1x * sc - c1y * ss,
+        c1x * ss + c1y * sc,
+        c2x * sc - c2y * ss,
+        c2x * ss + c2y * sc,
+        e2x * sc - e2y * ss,
+        e2x * ss + e2y * sc,
+      )
+      ctx.quadraticCurveTo(q2x * sc - q2y * ss, q2x * ss + q2y * sc, x3 * sc - y3 * ss, x3 * ss + y3 * sc)
+      ctx.closePath()
+      const dr = (0.12 + random() * 0.17) * stretch
+      const dcx = discX * sc,
+        dcy = discX * ss
+      ctx.moveTo(dcx + dr, dcy)
+      ctx.arc(dcx, dcy, dr, 0, TAU)
       if (i % 3 === 0) {
         const tail = l + 0.23 + random() * 0.34
-        poly(ctx, [0.3, -w, 0.73, bend - w * 0.47, tail, bend - 0.13, 0.64, bend + w * 0.72], color + 'eb')
-        poly(ctx, [0.68, bend - 0.1, tail - 0.14, bend - 0.17, 0.81, bend - 0.1], color + 'd4')
+        pushRotPoly4(bufA, sc, ss, 0.3, -w, 0.73, bend - w * 0.47, tail, bend - 0.13, 0.64, bend + w * 0.72)
+        pushRotPoly3(bufB, sc, ss, 0.68, bend - 0.1, tail - 0.14, bend - 0.17, 0.81, bend - 0.1)
       }
-      for (let j = 0; j < (death ? 4 : 2); j++) {
+      for (let j = 0; j < beadCount; j++) {
         const s = 0.012 + 0.056 * random() ** 2
         const u = l + 0.13 + random() * (death ? 0.57 : 0.39)
         const v = bend + (random() - 0.5) * 0.36
-        ctx.fillStyle = color + 'fb'
-        ctx.beginPath()
-        ctx.ellipse(u, v, s * (1 + random() * 1.6), s, 0.07, 0, TAU)
-        ctx.fill()
+        const rx = s * (1 + random() * 1.6) * stretch
+        const ry = s * stretch
+        const rot = ang + 0.07
+        bufC.push(u * sc - v * ss, u * ss + v * sc, rx, ry, rot)
         if (s > 0.048) {
-          ctx.fillStyle = '#ffffffa6'
-          disc(ctx, u - 0.32 * s, v - 0.35 * s, s * 0.22)
+          const hx = u - 0.32 * s,
+            hy = v - 0.35 * s
+          bufD.push(hx * sc - hy * ss, hx * ss + hy * sc, s * 0.22 * stretch)
         }
       }
-      ctx.restore()
     }
+    ctx.fill()
+    fillPolys(ctx, bufA, 8, color + 'eb')
+    fillPolys(ctx, bufB, 6, color + 'd4')
+    if (bufC.length) {
+      ctx.fillStyle = color + 'fb'
+      ctx.beginPath()
+      for (let i = 0; i < bufC.length; i += 5) {
+        const cx = bufC[i],
+          cy = bufC[i + 1],
+          rx = bufC[i + 2],
+          ry = bufC[i + 3],
+          rot = bufC[i + 4]
+        ctx.moveTo(cx + rx * Math.cos(rot), cy + rx * Math.sin(rot))
+        ctx.ellipse(cx, cy, rx, ry, rot, 0, TAU)
+      }
+      ctx.fill()
+    }
+    fillDiscs(ctx, bufD, '#ffffffa6')
     // Uneven pigment and a few white skips inside the wash.
-    for (let i = 0; i < (death ? 19 : 9); i++) {
-      ctx.rotate(2.4)
+    bufA.length = bufB.length = 0
+    let skipAng = 0
+    const skipCount = death ? 19 : 9
+    for (let i = 0; i < skipCount; i++) {
+      skipAng += 2.4
+      const cs = Math.cos(skipAng),
+        sn = Math.sin(skipAng)
       const d = random() * 0.57
-      poly(
-        ctx,
-        [d, 0, d + 0.1, 0.012, d + 0.23 + random() * 0.22, -0.04, d + 0.12, -0.026],
-        i % 4 ? '#14112428' : '#ffffff88',
-      )
+      const tip = d + 0.23 + random() * 0.22
+      pushRotPoly4(i % 4 ? bufA : bufB, cs, sn, d, 0, d + 0.1, 0.012, tip, -0.04, d + 0.12, -0.026)
     }
+    fillPolys(ctx, bufA, 8, '#14112428')
+    fillPolys(ctx, bufB, 8, '#ffffff88')
     residue(ctx, p, random)
     ctx.restore()
     this.dirty = true

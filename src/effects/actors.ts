@@ -1,7 +1,10 @@
 import { recipe, RECIPES, type Actor, type Game } from '../model'
 import { type EffectDraw, axis, up, rot, hash, saturate, tau, ink, element, brush, pale, path } from './draw'
 
+import { type Footprint } from '../footprint'
 import { drawAim, drawWindup } from './warnings'
+
+const actorShape: Footprint = { x: 0, z: 0, r: 1, spell: 'x', turn: 0 }
 export function drawActor(fx: EffectDraw, g: Game, a: Actor, tag?: string) {
   if (tag) drawAim(fx, g, a, tag)
   if (a.windup > 0) drawWindup(fx, g, a)
@@ -51,9 +54,14 @@ function drawStatus(fx: EffectDraw, a: Actor) {
     }
   }
   if (a.root > 0 || a.slow > 0) {
+    actorShape.x = x
+    actorShape.z = z
+    actorShape.r = 1.12
+    actorShape.spell = a.root > 0 ? 'a' : 'xxy'
+    actorShape.turn = 0
     m.mark(
       a.root > 0 ? 'roots' : 'rime',
-      { x, z, r: 1.12, spell: a.root > 0 ? 'a' : 'xxy' },
+      actorShape,
       1,
       a.root > 0 ? '#86ff59' : '#72dcff',
       0.87 * saturate(Math.max(a.slow, a.root) * 5),
@@ -113,9 +121,13 @@ function drawCharge(fx: EffectDraw, g: Game, a: Actor) {
     r = (heavy ? 2.4 : 1.77) * (0.63 + charge * 0.37),
     family = element(spell),
     count = Math.max(2, a.queue.length)
-  const seal = { x, z, r, spell, turn }
-  m.mark('glyph', seal, 1, c, (0.45 + charge * 0.55) * (error ? 0.48 : quiet), charge, 0, -t)
-  if (heavy) m.mark('wave', seal, 1.31 - (t % 1) * 0.88, c, charge * 0.52 * quiet * (1 - (t % 1)))
+  actorShape.x = x
+  actorShape.z = z
+  actorShape.r = r
+  actorShape.spell = spell
+  actorShape.turn = turn
+  m.mark('glyph', actorShape, 1, c, (0.45 + charge * 0.55) * (error ? 0.48 : quiet), charge, 0, -t)
+  if (heavy) m.mark('wave', actorShape, 1.31 - (t % 1) * 0.88, c, charge * 0.52 * quiet * (1 - (t % 1)))
   m.stamp('glow', px, py, pz, s * 3.82, c, 0.7)
   m.stamp('flash', px, py, pz, s * 6, c, charge * 0.82, charge, 0, 0.13)
   fx.core.put(px, py, pz, s * 0.64, s * 0.64, s * 0.64, pale)

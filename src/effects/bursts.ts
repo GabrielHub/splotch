@@ -5,6 +5,25 @@ import { type EffectDraw, hash, saturate, tau, ink, brush, pale, path } from './
 
 import { drawImpact } from './impacts'
 export type Burst = { e: GameEvent; t: number; life: number; slash: boolean }
+export type BurstFrame = {
+  shape: Footprint
+  e: GameEvent
+  t: number
+  x: number
+  z: number
+  kind: GameEvent['kind']
+  spell: Spell
+  dx: number
+  dz: number
+  id: number
+  heavy: boolean | undefined
+  c: string
+  f: number
+  fade: number
+  floor: number
+  y: number
+  r: number
+}
 // Durations in seconds, before charge and impact-size adjustments.
 export const lifespan: Record<GameEvent['kind'], number> = {
   spawn: 0.42,
@@ -21,6 +40,29 @@ export const lifespan: Record<GameEvent['kind'], number> = {
   break: 0,
   wave: 0,
 }
+
+const pt = { x: 0, z: 0 }
+const scratchShape: Footprint = { x: 0, z: 0, r: 1, spell: 'x', turn: 0 }
+const scratchFrame: BurstFrame = {
+  shape: scratchShape,
+  e: undefined as unknown as GameEvent,
+  t: 0,
+  x: 0,
+  z: 0,
+  kind: 'hit',
+  spell: 'x',
+  dx: 0,
+  dz: 0,
+  id: 0,
+  heavy: undefined,
+  c: '',
+  f: 0,
+  fade: 0,
+  floor: 0,
+  y: 0,
+  r: 1,
+}
+
 // Beams use the resolved end point. The inner lance snaps on, a pair of
 // streams wind around it, then only collars and ground discharge remain.
 function lance(fx: EffectDraw, b: Burst, g: Game) {
@@ -70,7 +112,9 @@ function lance(fx: EffectDraw, b: Burst, g: Game) {
     m.strip(path, 0.185, c, ring * 0.73)
     const gx = x + (dx * end * (i + 0.53)) / count,
       gz = z + (dz * end * (i + 0.53)) / count
-    const floor = ground(g, { x: gx, z: gz })
+    pt.x = gx
+    pt.z = gz
+    const floor = ground(g, pt)
     m.stamp('seams', gx, floor, gz, 1.26, c, ring * 0.78, f, id + i)
     if (f < 0.72) fx.bolt(gx, y, gz, dx * 0.53, floor + 0.09 - y, dz * 0.53, secondary, id + i, ring * 0.5)
     m.stamp(
@@ -91,27 +135,46 @@ function lance(fx: EffectDraw, b: Burst, g: Game) {
   m.stamp('glow', tx, y, tz, width * 4.15, c, live)
   fx.light(tx, y, tz, c, live * 24)
 }
-function burstFrame(b: Burst, g: Game) {
+function burstFrame(b: Burst, g: Game): BurstFrame {
   const { e, t, life } = b
   const { x, z, kind, spell, dx, dz, id, heavy } = e
-  const c = e.color,
-    f = t / life,
+  const f = t / life,
     fade = 1 - f,
     floor = ground(g, e),
-    y = Math.max(e.y, floor) + 0.14
-  const r = Math.max(0.86, e.r)
+    y = Math.max(e.y, floor) + 0.14,
+    r = Math.max(0.86, e.r)
 
-  const shape: Footprint = { x, z, r, spell, turn: Math.atan2(dx, dz) }
-  return { shape, e, t, x, z, kind, spell, dx, dz, id, heavy, c, f, fade, floor, y, r }
+  scratchShape.x = x
+  scratchShape.z = z
+  scratchShape.r = r
+  scratchShape.spell = spell
+  scratchShape.turn = Math.atan2(dx, dz)
+
+  scratchFrame.e = e
+  scratchFrame.t = t
+  scratchFrame.x = x
+  scratchFrame.z = z
+  scratchFrame.kind = kind
+  scratchFrame.spell = spell
+  scratchFrame.dx = dx
+  scratchFrame.dz = dz
+  scratchFrame.id = id
+  scratchFrame.heavy = heavy
+  scratchFrame.c = e.color
+  scratchFrame.f = f
+  scratchFrame.fade = fade
+  scratchFrame.floor = floor
+  scratchFrame.y = y
+  scratchFrame.r = r
+  return scratchFrame
 }
-export type BurstFrame = ReturnType<typeof burstFrame>
 
 export function drawBurst(fx: EffectDraw, b: Burst, g: Game) {
+  if (b.e.kind === 'beam') return lance(fx, b, g)
   const frame = burstFrame(b, g)
   const { kind, x, y, z, shape, f, fade, r, dx, dz, id, c } = frame
   const m = fx.magic
   if (kind === 'reaction') return reaction(fx, frame)
-  if (kind === 'beam') return lance(fx, b, g)
   if (kind === 'dud') return dud(fx, frame)
   if (kind === 'chain') {
     fx.bolt(x, y, z, dx * r, 0, dz * r, c, id, fade)
@@ -134,7 +197,7 @@ export function drawBurst(fx: EffectDraw, b: Burst, g: Game) {
   }
 
   if (b.slash) return slash(fx, frame)
-  if (kind === 'hit' || kind === 'cast') return hit(fx, frame, g)
+  if (kind === 'hit' || kind === 'cast') return hit(fx, frame)
   // Knockouts already carry an impact, persistent pigment and a ragdoll.
   // Keep the ink crown low to preserve the silhouette of the falling body.
   if (kind === 'death') {
@@ -215,14 +278,14 @@ function slash(fx: EffectDraw, frame: BurstFrame) {
   }
 }
 
-function hit(fx: EffectDraw, frame: BurstFrame, g: Game) {
+function hit(fx: EffectDraw, frame: BurstFrame) {
   const { e, x, y, z, kind, c, t, id, f, fade } = frame
   const m = fx.magic
   if (e.shock) {
-    const target = g.actors.find((a) => a.id === e.target)
+    const target = e.target ? fx.actorById.get(e.target) : undefined
     if (target && target.hp > 0) {
       const s = target.scale
-      for (const side of [-1, 1]) {
+      for (let side = -1; side <= 1; side += 2) {
         const angle = t * 13 + id + side * 1.8
         fx.bolt(
           target.x + side * s * 0.42,

@@ -18,7 +18,44 @@ import {
 
 import type { BurstFrame } from './bursts'
 
-function impactFrame(frame: BurstFrame) {
+const PRISM_SPELLS = ['x', 'b', 'y'] as const
+const pt = { x: 0, z: 0 }
+
+type ImpactFrame = {
+  burst: BurstFrame
+  family: ReturnType<typeof element>
+  big: boolean
+  water: boolean
+  fire: boolean
+  boom: boolean
+  steam: boolean
+  burning: boolean
+  charged: boolean
+  front: number
+  flash: number
+  center: number
+  duration: number
+  thrust: number
+}
+
+const scratchImpact: ImpactFrame = {
+  burst: undefined as unknown as BurstFrame,
+  family: 'force',
+  big: false,
+  water: false,
+  fire: false,
+  boom: false,
+  steam: false,
+  burning: false,
+  charged: false,
+  front: 0,
+  flash: 0,
+  center: 0,
+  duration: 0,
+  thrust: 0,
+}
+
+function impactFrame(frame: BurstFrame): ImpactFrame {
   const {
     e: { hazard },
     heavy,
@@ -28,42 +65,30 @@ function impactFrame(frame: BurstFrame) {
     f,
   } = frame
   const family = element(spell)
-  const big = !!hazard || heavy
+  const big = !!hazard || !!heavy
   const water = family === 'tide',
     fire = family === 'meteor' || family === 'flame'
-  const boom = family === 'prism' || fire
-  const steam = spell === 'xb' || spell === 'xxb' || spell === 'xba' || spell === 'xxxb'
-  const burning = reagent(spell) === 'fire'
-  const charged = spell === 'xyy' || spell === 'yaa' || spell === 'yaaa' || spell === 'ya'
-  const front = 1 - (1 - saturate(t / 0.47)) ** 3
-  const flash = saturate(1 - t / (big ? 0.24 : 0.15))
-  const center = y + 0.31
-  const duration = saturate(1 - t / (big ? 0.63 : 0.33))
-  const thrust = Math.sin(Math.sqrt(f) * Math.PI)
-
-  return {
-    ...frame,
-    family,
-    big,
-    water,
-    fire,
-    boom,
-    steam,
-    burning,
-    charged,
-    front,
-    flash,
-    center,
-    duration,
-    thrust,
-  }
+  scratchImpact.burst = frame
+  scratchImpact.family = family
+  scratchImpact.big = big
+  scratchImpact.water = water
+  scratchImpact.fire = fire
+  scratchImpact.boom = family === 'prism' || fire
+  scratchImpact.steam = spell === 'xb' || spell === 'xxb' || spell === 'xba' || spell === 'xxxb'
+  scratchImpact.burning = reagent(spell) === 'fire'
+  scratchImpact.charged = spell === 'xyy' || spell === 'yaa' || spell === 'yaaa' || spell === 'ya'
+  scratchImpact.front = 1 - (1 - saturate(t / 0.47)) ** 3
+  scratchImpact.flash = saturate(1 - t / (big ? 0.24 : 0.15))
+  scratchImpact.center = y + 0.31
+  scratchImpact.duration = saturate(1 - t / (big ? 0.63 : 0.33))
+  scratchImpact.thrust = Math.sin(Math.sqrt(f) * Math.PI)
+  return scratchImpact
 }
-type ImpactFrame = ReturnType<typeof impactFrame>
 
 export function drawImpact(fx: EffectDraw, burst: BurstFrame, g: Game) {
   const frame = impactFrame(burst)
-  const { family, big, water, steam, boom, x, z, center, r, flash, c, fade, f, id, floor, front, shape } =
-    frame
+  const { family, big, water, steam, boom, center, flash, front } = frame
+  const { x, z, r, c, fade, f, id, floor, shape } = burst
   const m = fx.magic
   if (family === 'frost' || family === 'vine') {
     m.mark(family === 'frost' ? 'rime' : 'roots', shape, front * 1.19, c, fade, f, id)
@@ -86,7 +111,7 @@ export function drawImpact(fx: EffectDraw, burst: BurstFrame, g: Game) {
         (0.36 + 0.64 * front) * r,
         1.4,
         fx.clock * -9 + (tau * i) / 3,
-        family === 'prism' ? ink((['x', 'b', 'y'] as const)[i]) : c,
+        family === 'prism' ? ink(PRISM_SPELLS[i]) : c,
         fade,
         3.45,
       )
@@ -103,7 +128,8 @@ export function drawImpact(fx: EffectDraw, burst: BurstFrame, g: Game) {
 }
 
 function secondaryReactions(fx: EffectDraw, frame: ImpactFrame) {
-  const { charged, t, id, x, center, z, r, front, spell, burning, fire, f, thrust, fade } = frame
+  const { charged, center, front, burning, fire, thrust } = frame
+  const { t, id, x, z, r, spell, f, fade } = frame.burst
   const m = fx.magic
   // Secondary reactions stay subordinate to the main shape and timing.
   if (charged && t < 0.39) {
@@ -161,7 +187,8 @@ function secondaryReactions(fx: EffectDraw, frame: ImpactFrame) {
 }
 
 function shockwave(fx: EffectDraw, frame: ImpactFrame) {
-  const { water, shape, r, front, c, fade, f, id, thrust, big, duration } = frame
+  const { water, front, thrust, big, duration } = frame
+  const { shape, r, c, fade, f, id } = frame.burst
   const m = fx.magic
   if (water) {
     m.mark('foam', shape, front * 1.23, c, fade * 0.85, f, id)
@@ -182,7 +209,8 @@ function shockwave(fx: EffectDraw, frame: ImpactFrame) {
 }
 
 function plume(fx: EffectDraw, frame: ImpactFrame) {
-  const { r, front, f, steam, family, x, y, z, c, fade, id, big, fire, shape, t, spell, thrust } = frame
+  const { front, steam, family, big, fire, thrust } = frame
+  const { r, f, x, y, z, c, fade, id, shape, t, spell } = frame.burst
   const m = fx.magic
   const h = Math.min(4.3, r) * (0.16 + 0.67 * front + 0.3 * f)
   const vapor = steam || family === 'prism'
@@ -263,7 +291,8 @@ function plume(fx: EffectDraw, frame: ImpactFrame) {
 }
 
 function smoke(fx: EffectDraw, frame: ImpactFrame) {
-  const { big, r, id, front, x, y, z, t, boom, f, water, steam, fade, c } = frame
+  const { big, front, boom, water, steam } = frame
+  const { r, id, x, y, z, t, f, fade, c } = frame.burst
   const m = fx.magic
   const n = big ? (r > 3.45 ? 7 : 5) : 3
   for (let j = 0; j < n; j++) {
@@ -300,7 +329,8 @@ function smoke(fx: EffectDraw, frame: ImpactFrame) {
 }
 
 function lightning(fx: EffectDraw, frame: ImpactFrame) {
-  const { family, t, big, x, y, z, id, c, r } = frame
+  const { family, big } = frame
+  const { t, x, y, z, id, c, r } = frame.burst
 
   if (family === 'bolt' && t < 0.29) {
     const amount = 1 - t / 0.29
@@ -316,7 +346,8 @@ function lightning(fx: EffectDraw, frame: ImpactFrame) {
 }
 
 function snow(fx: EffectDraw, frame: ImpactFrame) {
-  const { id, r, front, f, x, floor, z } = frame
+  const { front } = frame
+  const { id, r, f, x, floor, z } = frame.burst
   const m = fx.magic
   // Snow drifts after the ice spikes have started to recede.
   for (let i = 0; i < (fx.high ? 12 : 6); i++) {
@@ -340,7 +371,8 @@ function snow(fx: EffectDraw, frame: ImpactFrame) {
 }
 
 function growth(fx: EffectDraw, frame: ImpactFrame, g: Game) {
-  const { water, f, r, id, front, x, z, c, fade, family, burning } = frame
+  const { water, front, family, burning } = frame
+  const { f, r, id, x, z, c, fade } = frame.burst
   const m = fx.magic
   const count = water ? 16 : 14
   const size = Math.sin(Math.PI * Math.sqrt(f)) * Math.min(r, 3.2)
@@ -352,7 +384,9 @@ function growth(fx: EffectDraw, frame: ImpactFrame, g: Game) {
     const px = x + sn * d,
       pz = z + cs * d,
       h = size * (0.18 + hash(i + id) * 0.57)
-    const bottom = ground(g, { x: px, z: pz })
+    pt.x = px
+    pt.z = pz
+    const bottom = ground(g, pt)
     if (water) {
       for (let j = 0; j < segment.length; j++) {
         const v = j / 9
