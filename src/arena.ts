@@ -184,6 +184,18 @@ export class Arena {
   ebb(dt: number) {
     this.pigment.ebb(dt)
   }
+  prepareRehearsal() {
+    scratch.position.set(0, 0.2, 0)
+    scratch.rotation.set(0, 0, 0)
+    scratch.scale.setScalar(0.1)
+    scratch.updateMatrix()
+    this.chips.setMatrixAt(0, scratch.matrix)
+    this.chips.setColorAt(0, shardColor.setHex(0xffffff))
+    this.chips.instanceMatrix.needsUpdate = true
+    this.chips.instanceColor!.needsUpdate = true
+    this.chips.count = 1
+    this.chips.visible = true
+  }
   paint(p: Paint) {
     this.pigment.stamp(p)
     this.splashes.push({ x: p.x, z: p.z, r: p.death ? p.r * 1.25 : p.r, dye: new Color(p.color) })

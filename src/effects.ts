@@ -2,7 +2,7 @@ import * as T from 'three'
 import type { Game, GameEvent, Actor } from './model'
 import { ground } from './collision'
 import { tags } from './couch'
-import { EffectDraw, axis, rot, up, element, pale, saturate, tau } from './effects/draw'
+import { EffectDraw, axis, path, rot, up, element, pale, saturate, tau } from './effects/draw'
 import { drawActor } from './effects/actors'
 import { drawHazard } from './effects/warnings'
 import { drawBurst, lifespan, type Burst } from './effects/bursts'
@@ -33,16 +33,41 @@ const sparkCounts: Partial<Record<GameEvent['kind'], number>> = {
 }
 
 export class Effects {
-  private draw = new EffectDraw()
-  readonly root = this.draw.root
-  readonly mirror = this.draw.magic.mirror
-  readonly emitters = this.draw.lights
+  private draw: EffectDraw
+  readonly root: T.Group
+  readonly mirror: EffectDraw['magic']['mirror']
+  readonly emitters: T.PointLight[]
   flash = 0
   private lastTime = -1
   private sparks: Spark[] = []
   private bursts: Burst[] = []
   private launches = new Map<number, number>()
   private liveProjectiles = new Set<number>()
+  constructor(lights?: T.PointLight[]) {
+    this.draw = new EffectDraw(lights)
+    this.root = this.draw.root
+    this.mirror = this.draw.magic.mirror
+    this.emitters = this.draw.lights
+  }
+  prepareRehearsal() {
+    for (const b of this.draw.all) {
+      if (b.count === 0) {
+        b.put(0, 0.2, 0, 0.05, 0.05, 0.05, '#ffffff')
+        b.flush()
+      }
+    }
+    const m = this.draw.magic
+    m.rock(0, 0.2, 0, 0.1, 0)
+    m.stamp('surface', 0, 0, 0, 1, pale)
+    m.stamp('glow', 0, 0.2, 0, 0.2, pale)
+    m.mark('glyph', { x: 0, z: 0, r: 1, spell: 'x' }, 1, pale)
+    path[0].set(-0.3, 0.2, 0)
+    path[1].set(0.3, 0.2, 0)
+    m.strip(path.slice(0, 2), 0.1, pale)
+    m.surfaces.plume(0, 0.5, 0, 0.4, 0.4, pale, 0.2, 1, 0.5, 1)
+    m.surfaces.sheet({ x: 0, z: 0, r: 1, spell: 'x' }, 1, 0.5, pale, 0.2, true, 0.5, 1)
+    m.end()
+  }
   reset() {
     this.sparks.length = 0
     this.bursts.length = 0

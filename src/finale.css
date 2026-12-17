@@ -1,13 +1,3 @@
-.splash {
-  fill: var(--splash, #ffe000);
-}
-.accent {
-  fill: var(--accent, #f71967);
-}
-.line {
-  fill: #16151a;
-}
-
 /* Announcements over the arena */
 #banner,
 #curtain {

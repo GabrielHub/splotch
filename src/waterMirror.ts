@@ -3,9 +3,8 @@ import { CRATER } from './collision.ts'
 import { REACH } from './footprint.ts'
 import type { Field } from './model'
 
-// Only solid foreground objects and their lights. Excluding the paving,
-// particles and HUD also keeps the mirror from sampling its own target.
-export const REFLECTED = 1
+import { REFLECTED } from './layers'
+export { REFLECTED }
 export const SURFACE_HEIGHT = 0.105
 
 export class WaterMirror {
@@ -157,5 +156,49 @@ export class WaterMirror {
     } finally {
       renderer.setRenderTarget(previous)
     }
+  }
+
+  async compileSliced(
+    renderer: T.WebGLRenderer,
+    scene: T.Scene,
+    camera: T.PerspectiveCamera,
+    yieldFrame: () => Promise<void>,
+    batchSize = 3,
+  ) {
+    const mirror = this.aim(renderer, camera)
+    const reflected: T.Object3D[] = []
+    const seen = new Set<string>()
+    scene.traverse((o) => {
+      const m = o as T.Mesh
+      if (!m.isMesh || !o.layers.test(mirror.layers)) return
+      const key =
+        [m.material]
+          .flat()
+          .map((mat) => mat.id)
+          .join(',') +
+        '|' +
+        Number(!!(o as T.InstancedMesh).isInstancedMesh) +
+        '|' +
+        Number(!!(o as T.SkinnedMesh).isSkinnedMesh) +
+        '|' +
+        Number(!!(o as T.InstancedMesh).instanceColor)
+      if (seen.has(key)) return
+      seen.add(key)
+      reflected.push(o)
+    })
+    const pending: Promise<unknown>[] = []
+    for (let i = 0; i < reflected.length; i += batchSize) {
+      const previous = renderer.getRenderTarget()
+      renderer.setRenderTarget(this.target)
+      try {
+        for (let j = i; j < Math.min(i + batchSize, reflected.length); j++) {
+          pending.push(renderer.compileAsync(reflected[j], mirror, scene))
+        }
+      } finally {
+        renderer.setRenderTarget(previous)
+      }
+      if (i + batchSize < reflected.length) await yieldFrame()
+    }
+    await Promise.all(pending)
   }
 }

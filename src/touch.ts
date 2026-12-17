@@ -1,8 +1,14 @@
-import { ELEMENTS, RECIPES, type Element as Hue, type Input } from './model'
-import './touch.css'
+import { ELEMENTS, RECIPES, type Element as Hue } from './recipes'
+import type { Input } from './model'
 
 let active = navigator.maxTouchPoints > 0 && matchMedia('(pointer: coarse)').matches
 export const touchActive = () => active
+
+let touchCss: Promise<unknown> | undefined
+export function ensureTouchCss() {
+  return (touchCss ??= import('./touch.css'))
+}
+if (active) void ensureTouchCss()
 
 const glyphs = {
   x: 'M12 1C11 6 4 10 4 15a8 8 0 0 0 16 0C20 10 13 6 12 1ZM8 14q0 4 4 5a4 4 0 0 1-4-5Z',
@@ -47,6 +53,7 @@ export class Touch {
     addEventListener('pointerdown', (e) => {
       if (e.pointerType !== 'touch') return
       active = true
+      void ensureTouchCss()
       wake()
       if (!playing() || !(e.target instanceof Element)) return
       const button = e.target.closest<HTMLElement>('#thumbs button, #palette [data-k]')
