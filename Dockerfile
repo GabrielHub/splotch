@@ -1,11 +1,11 @@
-FROM node:24-bookworm-slim AS build
+FROM node:26-bookworm-slim AS build
 WORKDIR /game
 COPY package.json pnpm-lock.yaml ./
 RUN corepack enable && pnpm install --frozen-lockfile
 COPY . .
 RUN pnpm test && pnpm run build && CI=true pnpm prune --prod
 
-FROM node:24-bookworm-slim
+FROM node:26-bookworm-slim
 WORKDIR /game
 ENV NODE_ENV=production
 COPY --from=build /game/package.json ./
