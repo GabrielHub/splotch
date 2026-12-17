@@ -15,29 +15,45 @@ export class Registry<S> {
   private bits = new Map<keyof S, number>()
   private entries = new Map<Entity['id'], Entry>()
   private queries = new Map<number, Query>()
+  private queryList: Query[] = []
   private retired = new Set<Entity>()
+  private singleRetired: Entity | undefined
+  private retiredMask = 0
   private nextOrder = 0
+
+  private bit(key: keyof S) {
+    let bit = this.bits.get(key)
+    if (!bit) {
+      if (this.bits.size === 32) throw Error('Component mask exhausted')
+      bit = 1 << this.bits.size
+      this.bits.set(key, bit)
+    }
+    return bit
+  }
 
   private mask(keys: readonly (keyof S)[]) {
     let result = 0
-    for (const key of keys) {
-      let bit = this.bits.get(key)
-      if (!bit) {
-        if (this.bits.size === 32) throw Error('Component mask exhausted')
-        bit = 1 << this.bits.size
-        this.bits.set(key, bit)
-      }
-      result |= bit
-    }
+    for (let i = 0; i < keys.length; i++) result |= this.bit(keys[i])
     return result
   }
 
-  spawn<K extends keyof S>(data: Row<S, K>, ...keys: K[]) {
+  maskOf(...keys: (keyof S)[]) {
+    return this.mask(keys)
+  }
+
+  spawnByMask<T extends Entity>(data: T, mask: number): T {
     if (this.entries.has(data.id)) throw Error('Duplicate entity ' + data.id)
-    const mask = this.mask(keys)
     this.entries.set(data.id, { data, mask, order: this.nextOrder++ })
-    for (const q of this.queries.values()) if ((q.mask & mask) === q.mask) q.rows.push(data)
+    const list = this.queryList
+    for (let i = 0; i < list.length; i++) {
+      const q = list[i]
+      if ((q.mask & mask) === q.mask) q.rows.push(data)
+    }
     return data
+  }
+
+  spawn<K extends keyof S>(data: Row<S, K>, ...keys: K[]) {
+    return this.spawnByMask(data, this.mask(keys))
   }
 
   // A query is a live, stable-order view. Reuse it between frames.
@@ -48,8 +64,14 @@ export class Registry<S> {
       q = { mask, rows: [] }
       for (const e of this.entries.values()) if ((e.mask & mask) === mask) q.rows.push(e.data)
       this.queries.set(mask, q)
+      this.queryList.push(q)
     }
     return q.rows as Row<S, K>[]
+  }
+
+  getByMask<T extends Entity>(id: Entity['id'], mask: number): T | undefined {
+    const entry = this.entries.get(id)
+    if (entry && (entry.mask & mask) === mask) return entry.data as T
   }
 
   get<K extends keyof S>(id: Entity['id'], ...keys: K[]): Row<S, K> | undefined {
@@ -75,22 +97,39 @@ export class Registry<S> {
   add<K extends keyof S>(entity: Entity, key: K, component: S[K]) {
     const entry = this.entries.get(entity.id)
     if (!entry || entry.data !== entity) throw Error('Missing entity')
-    const bit = this.mask([key])
+    const bit = this.bit(key)
     Object.assign(entity, component)
     if (entry.mask & bit) return
     entry.mask |= bit
-    for (const q of this.queries.values())
-      if (q.mask & bit && (q.mask & entry.mask) === q.mask)
-        q.rows.splice(this.index(q.rows, entry), 0, entity)
+    const mask = entry.mask
+    const list = this.queryList
+    for (let i = 0; i < list.length; i++) {
+      const q = list[i]
+      if (q.mask & bit && (q.mask & mask) === q.mask) {
+        const rows = q.rows
+        const len = rows.length
+        if (!len || this.entries.get(rows[len - 1].id)!.order < entry.order) rows.push(entity)
+        else rows.splice(this.index(rows, entry), 0, entity)
+      }
+    }
   }
 
   detach<K extends keyof S>(entity: Entity, key: K, ...fields: (keyof S[K])[]) {
     const entry = this.entries.get(entity.id)
-    const bit = this.mask([key])
+    const bit = this.bit(key)
     if (!entry || entry.data !== entity || !(entry.mask & bit)) return
-    for (const field of fields) Reflect.deleteProperty(entity, field)
-    for (const q of this.queries.values()) {
-      if (q.mask & bit && (q.mask & entry.mask) === q.mask) q.rows.splice(this.index(q.rows, entry), 1)
+    const record = entity as Record<PropertyKey, unknown>
+    for (let i = 0; i < fields.length; i++) record[fields[i]] = undefined
+    const mask = entry.mask
+    const list = this.queryList
+    for (let i = 0; i < list.length; i++) {
+      const q = list[i]
+      if (q.mask & bit && (q.mask & mask) === q.mask) {
+        const rows = q.rows
+        const last = rows.length - 1
+        if (last >= 0 && rows[last] === entity) rows.pop()
+        else rows.splice(this.index(rows, entry), 1)
+      }
     }
     entry.mask &= ~bit
   }
@@ -98,18 +137,58 @@ export class Registry<S> {
   // Mark during iteration. Compact each affected list just once even if
   // one explosion removes the entire crowd. Never reuse an entity object.
   destroy(entity: Entity) {
-    if (this.entries.get(entity.id)?.data === entity) this.retired.add(entity)
+    const entry = this.entries.get(entity.id)
+    if (entry?.data === entity) {
+      if (!this.retired.size) this.singleRetired = entity
+      this.retired.add(entity)
+      this.retiredMask |= entry.mask
+    }
   }
 
   flush() {
-    if (!this.retired.size) return
-    for (const row of this.retired) this.entries.delete(row.id)
-    for (const { rows } of this.queries.values()) {
-      let keep = 0
-      for (const row of rows) if (!this.retired.has(row)) rows[keep++] = row
-      rows.length = keep
+    const count = this.retired.size
+    if (!count) return
+    const list = this.queryList
+    if (count === 1) {
+      const target = this.singleRetired!
+      const entry = this.entries.get(target.id)
+      if (entry) {
+        const mask = entry.mask
+        for (let i = 0; i < list.length; i++) {
+          const q = list[i]
+          if ((q.mask & mask) !== q.mask) continue
+          const rows = q.rows
+          const last = rows.length - 1
+          if (last >= 0 && rows[last] === target) rows.pop()
+          else {
+            const idx = this.index(rows, entry)
+            if (rows[idx] === target) rows.splice(idx, 1)
+          }
+        }
+        this.entries.delete(target.id)
+      }
+    } else {
+      let mask = this.retiredMask
+      for (const row of this.retired) {
+        const entry = this.entries.get(row.id)
+        if (entry) mask |= entry.mask
+        this.entries.delete(row.id)
+      }
+      for (let i = 0; i < list.length; i++) {
+        const q = list[i]
+        if ((q.mask & mask) !== q.mask) continue
+        const rows = q.rows
+        let keep = 0
+        for (let j = 0; j < rows.length; j++) {
+          const row = rows[j]
+          if (!this.retired.has(row)) rows[keep++] = row
+        }
+        rows.length = keep
+      }
     }
     this.retired.clear()
+    this.singleRetired = undefined
+    this.retiredMask = 0
   }
 
   remove(rows: readonly Entity[]) {

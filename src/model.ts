@@ -56,7 +56,18 @@ export type Conditions = {
   launch?: { owner: string; spell: Spell; until: number }
 }
 export function vitality(hp: number): Health & Conditions {
-  return { hp, maxHp: hp, invuln: 0, burn: 0, burnBy: '', slow: 0, stun: 0, root: 0, fieldHeat: undefined }
+  return {
+    hp,
+    maxHp: hp,
+    invuln: 0,
+    burn: 0,
+    burnBy: '',
+    slow: 0,
+    stun: 0,
+    root: 0,
+    fieldHeat: undefined,
+    launch: undefined,
+  }
 }
 export type Body = {
   id: string

@@ -1,5 +1,14 @@
 import { ecs } from './ecs/world.ts'
-import { pool, type Combatant, type Field, type Game, type Paint, type Point, type Spell } from './model.ts'
+import {
+  RECIPES,
+  pool,
+  type Combatant,
+  type Field,
+  type Game,
+  type Paint,
+  type Point,
+  type Spell,
+} from './model.ts'
 import { distance, obstacle } from './collision.ts'
 import { covers, family, reach, type Family } from './footprint.ts'
 
@@ -15,7 +24,9 @@ const reagents: Partial<Record<Family, Element>> = {
   spark: 'spark',
   growth: 'growth',
 }
-export const reagent = (spell: Spell) => reagents[family(spell)]
+const REAGENTS = {} as Record<Spell, Element | undefined>
+for (const spell of Object.keys(RECIPES) as Spell[]) REAGENTS[spell] = reagents[family(spell)]
+export const reagent = (spell: Spell) => REAGENTS[spell]
 
 export function mix(a?: Element, b?: Element): Reaction | undefined {
   if (!a || !b || a === b) return
@@ -90,14 +101,14 @@ export function placeField(game: Game, stain: Paint) {
 }
 
 export function surfaceMix(game: Game, point: Point, spell: Spell) {
-  const element = reagent(spell)
+  const element = REAGENTS[spell]
   if (!element) return
-  for (let i = game.fields.length - 1; i >= 0; i--) {
-    const field = game.fields[i]
+  const fields = game.fields
+  for (let i = fields.length - 1; i >= 0; i--) {
+    const field = fields[i]
     if (game.time - field.time >= field.duration) continue
-    if (!covers(field, point)) continue
-    const reaction = mix(element, reagent(field.spell))
-    if (reaction) return { reaction, field }
+    const reaction = mix(element, REAGENTS[field.spell])
+    if (reaction && covers(field, point)) return { reaction, field }
   }
 }
 

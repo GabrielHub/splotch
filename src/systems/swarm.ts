@@ -9,8 +9,17 @@ import {
   type Roach,
 } from '../model.ts'
 import { emit, fracture, hurt } from '../combat.ts'
-import { clamp, contact, ground, obstacle, radius, route, nearby } from '../collision.ts'
-import { clampTarget } from '../terrain.ts'
+import {
+  clamp,
+  hasContactMeta,
+  groundFromGrid,
+  nearbyIn,
+  obstacle,
+  radius,
+  route,
+  syncSubsidence,
+} from '../collision.ts'
+import { clampTarget, layout, tileAtXY, type Layout } from '../terrain.ts'
 import { look, walk, launched } from './motion.ts'
 import { horde, brood, roach } from '../enemies.ts'
 
@@ -33,9 +42,14 @@ export function equipBrood(game: Game, a: Actor) {
 function nearest(players: readonly Actor[], body: Combatant) {
   let closest: Actor | undefined
   let best = Infinity
-  for (const player of players) {
+  const bx = body.x,
+    bz = body.z
+  for (let i = 0; i < players.length; i++) {
+    const player = players[i]
     if (player.hp <= 0) continue
-    const d = (player.x - body.x) ** 2 + (player.z - body.z) ** 2
+    const dx = player.x - bx,
+      dz = player.z - bz
+    const d = dx * dx + dz * dz
     if (d < best) {
       best = d
       closest = player
@@ -46,6 +60,8 @@ function nearest(players: readonly Actor[], body: Combatant) {
 
 function launchRank(game: Game, a: Actor, width: number, rank: number) {
   const world = ecs(game)
+  const map = layout(game)
+  const sub = syncSubsidence(game, map)
   const reach = radius(a) + 0.16
   const bearing = Math.atan2(a.dx, a.dz)
   const count = Math.min(width, SWARM_LIMIT - world.swarm.length)
@@ -59,14 +75,21 @@ function launchRank(game: Game, a: Actor, width: number, rank: number) {
     const dx = Math.sin(angle),
       dz = Math.cos(angle)
     const r = reach + 0.13 * side
-    const p = clampTarget(game, { x: a.x + dx * r, z: a.z + dz * r })
+    let px = a.x + dx * r,
+      pz = a.z + dz * r
+    if (!tileAtXY(game, map, px, pz)) {
+      const clamped = clampTarget(game, { x: px, z: pz })
+      px = clamped.x
+      pz = clamped.z
+    }
     const speed = roach.rushSpeed * (1 + 0.044 * side + 0.04 * Math.sin(12 * lane + rank * 0.24))
     world.spawnBiter({
       id: 'mob-' + id,
       kind: 'roach',
       scale: roach.scale,
-      ...p,
-      y: ground(game, p),
+      x: px,
+      z: pz,
+      y: groundFromGrid(sub, px, pz),
       dx,
       dz,
       vx: dx * speed,
@@ -114,10 +137,26 @@ export function broods(game: Game, dt: number) {
   }
 }
 
+function chewCover(game: Game, map: Layout, a: Roach, next: { x: number; z: number }) {
+  if (!nearbyIn(map, a.x, a.z).length) return
+  const block = obstacle(game, a, next, map)
+  if (block && hasContactMeta(a, radius(a) + 0.14, map.metaById[block.id]!))
+    fracture(game, block, a.id, 'ink', 1, a.dx, a.dz)
+}
+
 // Each insect seeks independently. Different turning radii and periodic
 // inward runs keep dense clouds circulating even against a stationary player.
-function pursue(game: Game, a: Roach, target: Actor, dt: number, contactTick: boolean) {
-  const next = route(game, a, target)
+function pursue(
+  game: Game,
+  map: Layout,
+  a: Roach,
+  target: Actor,
+  dt: number,
+  contactTick: boolean,
+  speedMul: number,
+  targetInCore: boolean,
+) {
+  const next = targetInCore && Math.abs(a.x) < 8 && Math.abs(a.z) < 8 ? target : route(game, a, target, map)
   let x = next.x - a.x,
     z = next.z - a.z
   const d = Math.sqrt(x * x + z * z)
@@ -137,26 +176,61 @@ function pursue(game: Game, a: Roach, target: Actor, dt: number, contactTick: bo
     across = (side < 0 ? -1 : 1) * Math.min(0.79, (3.5 - d) * 0.48)
   } else if (next === target) across = side * 0.22
   look(a, x * forward - z * across, z * forward + x * across)
-  walk(a, a.dx, a.dz, (roach.speed + roach.speedVariation * side) * horde[game.difficulty].speed, dt)
-  if (contactTick && d > 1 && a.stun <= 0 && nearby(game, a).length) {
-    const block = obstacle(game, a, next)
-    if (block && contact(a, radius(a) + 0.14, block)) fracture(game, block, a.id, 'ink', 1, a.dx, a.dz)
-  }
+  walk(a, a.dx, a.dz, (roach.speed + roach.speedVariation * side) * speedMul, dt)
+  if (contactTick && d > 1 && a.stun <= 0) chewCover(game, map, a, next)
 }
 
 export function swarmActions(game: Game, dt: number, previousTime: number) {
   const world = ecs(game)
-  if (!world.swarm.length) return
+  const swarm = world.swarm
+  if (!swarm.length) return
+  const map = layout(game)
+  const team = world.team
+  const teamLen = team.length
+  const speedMul = horde[game.difficulty].speed
   const contactTick =
     Math.floor(game.time * roach.hitsPerSecond) !== Math.floor(previousTime * roach.hitsPerSecond)
-  for (const a of world.hunters) {
-    if (a.hp <= 0) continue
-    const target = nearest(world.team, a)
-    if (target) pursue(game, a, target, dt, contactTick)
+  const hunters = world.hunters
+  if (hunters.length) {
+    let aliveCount = 0
+    let solo: Actor | undefined
+    for (let i = 0; i < teamLen; i++) {
+      const p = team[i]
+      if (p.hp > 0) {
+        solo = p
+        aliveCount++
+      }
+    }
+    if (aliveCount === 1) {
+      const target = solo!
+      const targetInCore = Math.abs(target.x) < 8 && Math.abs(target.z) < 8
+      for (let i = 0; i < hunters.length; i++) {
+        const a = hunters[i]
+        if (a.hp > 0) pursue(game, map, a, target, dt, contactTick, speedMul, targetInCore)
+      }
+    } else if (aliveCount > 1) {
+      for (let i = 0; i < hunters.length; i++) {
+        const a = hunters[i]
+        if (a.hp <= 0) continue
+        const target = nearest(team, a)
+        if (target)
+          pursue(
+            game,
+            map,
+            a,
+            target,
+            dt,
+            contactTick,
+            speedMul,
+            Math.abs(target.x) < 8 && Math.abs(target.z) < 8,
+          )
+      }
+    }
   }
   // No second steering update on the transition tick.
-  for (let i = world.rushing.length - 1; i >= 0; i--) {
-    const a = world.rushing[i]
+  const rushing = world.rushing
+  for (let i = rushing.length - 1; i >= 0; i--) {
+    const a = rushing[i]
     if (a.hp <= 0) continue
     if (a.slow || a.stun || a.root || a.launch) walk(a, a.dx, a.dz, roach.rushSpeed, dt)
     if ((a.rush -= dt) <= 0 || a.root > 0 || a.stun > 0 || launched(a)) {
@@ -167,31 +241,28 @@ export function swarmActions(game: Game, dt: number, previousTime: number) {
   if (!contactTick) return
   // Sample contact pressure five times a second. Each living bug in
   // reach contributes, with one damage event per victim per sample.
-  for (const target of world.team) {
+  const reach2 = roach.reach * roach.reach
+  const dmgUnit = roach.damage * horde[game.difficulty].damage
+  const multiTeam = teamLen > 1
+  for (let ti = 0; ti < teamLen; ti++) {
+    const target = team[ti]
     if (target.hp <= 0 || target.invuln > 0 || target.dash > 0) continue
+    const tx = target.x,
+      tz = target.z,
+      ty = target.y
     let count = 0,
       attacker: Roach | undefined
-    for (const a of world.swarm) {
-      if (a.hp <= 0 || a.stun > 0 || Math.abs(a.y - target.y) > 0.58) continue
-      const d2 = (a.x - target.x) ** 2 + (a.z - target.z) ** 2
-      if (
-        d2 > roach.reach ** 2 ||
-        (world.team.length > 1 && nearest(world.team, a) !== target) ||
-        (nearby(game, a).length && obstacle(game, a, target))
-      )
-        continue
+    for (let i = 0; i < swarm.length; i++) {
+      const a = swarm[i]
+      if (a.hp <= 0 || a.stun > 0 || Math.abs(a.y - ty) > 0.58) continue
+      const dx = a.x - tx,
+        dz = a.z - tz
+      if (dx * dx + dz * dz > reach2) continue
+      if (multiTeam && nearest(team, a) !== target) continue
+      if (nearbyIn(map, a.x, a.z).length && obstacle(game, a, target, map)) continue
       attacker = a
       count++
     }
-    if (attacker)
-      hurt(
-        game,
-        attacker.id,
-        target,
-        count * roach.damage * horde[game.difficulty].damage,
-        'ink',
-        attacker.dx,
-        attacker.dz,
-      )
+    if (attacker) hurt(game, attacker.id, target, count * dmgUnit, 'ink', attacker.dx, attacker.dz)
   }
 }

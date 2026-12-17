@@ -2,38 +2,81 @@ import { enemies, horde, isOverprint } from '../enemies.ts'
 import {
   ELEMENTS,
   MAX_MIX,
-  broken,
   form,
   mortarTime,
   shotSpeed,
-  idle,
   recipe,
   type Actor,
   type Combatant,
+  type Element,
   type Game,
   type Input,
 } from '../model.ts'
 import { cast, emit, monsterCast, opposed } from '../combat.ts'
-import { contact, distance, ground, obstacle, radius, route } from '../collision.ts'
-import { active, layout } from '../terrain.ts'
-import { ecs } from '../ecs/world.ts'
+import { hasContactMeta, distance, ground, obstacle, radius, route } from '../collision.ts'
+import { activeIn, layout, type Layout } from '../terrain.ts'
+import { ecs, type CombatWorld } from '../ecs/world.ts'
 import { rivals, rand } from './rules.ts'
-import { covers } from '../footprint.ts'
+import { covers, REACH } from '../footprint.ts'
 import { walk, look, movePlayer } from './motion.ts'
-function targetFor(game: Game, a: Actor, ax = 0, az = 0, mouse = false) {
+
+const IDLE: Input = Object.freeze({
+  mx: 0,
+  mz: 0,
+  ax: 0,
+  az: 0,
+  press: Object.freeze([]) as unknown as Element[],
+  light: false,
+  heavy: false,
+  dash: false,
+  clear: false,
+})
+
+const botInput: Input = {
+  mx: 0,
+  mz: 0,
+  ax: 0,
+  az: 0,
+  press: [],
+  light: false,
+  heavy: false,
+  dash: false,
+  clear: false,
+}
+
+function targetFor(game: Game, world: CombatWorld, map: Layout, a: Actor, ax = 0, az = 0, mouse = false) {
   let best = Infinity,
     target: Combatant | undefined
-  const aim = Math.hypot(ax, az)
-  for (const other of a.kind === 'player' ? ecs(game).bodies : ecs(game).team) {
-    if (!opposed(game, a.id, other)) continue
-    const d = distance(a, other)
-    if (d < 0.001) continue
-    const dot = aim > 0 ? (ax * (other.x - a.x) + az * (other.z - a.z)) / (d * aim) : 1
-    const locked = a.lock === other.id
-    if (dot < (mouse ? 0.9994 : (a.role === 'warrior' ? 0.91 : 0.989) - (locked ? 0.006 : 0))) continue
+  const aim = Math.sqrt(ax * ax + az * az)
+  const invAim = aim > 0 ? 1 / aim : 0
+  const isPlayer = a.kind === 'player'
+  const pvp = game.mode === 'pvp'
+  const list = isPlayer ? world.bodies : world.team
+  const ax0 = a.x,
+    az0 = a.z,
+    aid = a.id,
+    lock = a.lock
+  const baseCone = mouse ? 0.9994 : a.role === 'warrior' ? 0.91 : 0.989
+  const lockedCone = mouse ? 0.9994 : baseCone - 0.006
+  for (let i = 0; i < list.length; i++) {
+    const other = list[i]
+    if (other.hp <= 0 || other.id === aid) continue
+    if (!pvp && isPlayer === (other.kind === 'player')) continue
+    const dx = other.x - ax0,
+      dz = other.z - az0
+    const d2 = dx * dx + dz * dz
+    if (d2 < 1e-6) continue
+    const locked = lock === other.id
+    if (aim === 0) {
+      const bound = best + (locked ? 1.4 : 0)
+      if (d2 >= bound * bound) continue
+    }
+    const d = Math.sqrt(d2)
+    const dot = aim > 0 ? ((ax * dx + az * dz) * invAim) / d : 1
+    if (dot < (locked ? lockedCone : baseCone)) continue
     const cost = d + (1 - dot) * 200 - (locked ? 1.4 : 0)
     if (cost >= best) continue
-    const coverPenalty = obstacle(game, a, other) ? 9 : 0
+    const coverPenalty = obstacle(game, a, other, map) ? 9 : 0
     // Opponents crossing paths shouldn't pull aim back and forth every frame.
     const score = cost + coverPenalty
     if (score < best) {
@@ -46,17 +89,23 @@ function targetFor(game: Game, a: Actor, ax = 0, az = 0, mouse = false) {
 
 // A thumbstick has no cursor depth. Prefer an injured ally along the
 // indicated line, or the most hurt nearby ally if the stick is neutral.
-function aidTarget(game: Game, a: Actor, ax: number, az: number) {
+function aidTarget(game: Game, world: CombatWorld, map: Layout, a: Actor, ax: number, az: number) {
   if (game.mode !== 'horde') return
-  const aim = Math.hypot(ax, az)
+  const aim = Math.sqrt(ax * ax + az * az)
+  const invAim = aim > 0 ? 1 / aim : 0
+  const team = world.team
   let best = Infinity,
     target: Actor | undefined
-  for (const other of ecs(game).team) {
+  for (let i = 0; i < team.length; i++) {
+    const other = team[i]
     if (other === a || other.hp <= 0 || other.hp >= other.maxHp || other.kind !== 'player') continue
-    const d = distance(a, other)
-    if (d < 0.01 || d > 18) continue
-    const dot = aim ? (ax * (other.x - a.x) + az * (other.z - a.z)) / (d * aim) : 1
-    if (dot < 0.94 || obstacle(game, a, other)) continue
+    const dx = other.x - a.x,
+      dz = other.z - a.z
+    const d2 = dx * dx + dz * dz
+    if (d2 < 1e-4 || d2 > 324) continue
+    const d = Math.sqrt(d2)
+    const dot = aim ? ((ax * dx + az * dz) * invAim) / d : 1
+    if (dot < 0.94 || obstacle(game, a, other, map)) continue
     const score = other.hp / other.maxHp + d * 0.015 + 10 * (1 - dot)
     if (score < best) {
       best = score
@@ -66,25 +115,42 @@ function aidTarget(game: Game, a: Actor, ax: number, az: number) {
   return target
 }
 
+const leadOut = { x: 0, z: 0 }
+
 // Iterate flight time against the moving endpoint. Brief impulses and
 // dashes are poor estimates of sustained travel.
 function intercept(a: Actor, target: Combatant, delivery: ReturnType<typeof form>, bloom: boolean) {
   let x = target.x - a.x,
     z = target.z - a.z
-  if (target.dash || target.launch || Math.hypot(target.vx, target.vz) > 10) return { x, z }
+  if (target.dash || target.launch || target.vx * target.vx + target.vz * target.vz > 100) {
+    leadOut.x = x
+    leadOut.z = z
+    return leadOut
+  }
   if (delivery === 'projectile' || delivery === 'fan' || delivery === 'mortar') {
     for (let i = 0; i < 4; i++) {
-      const d = Math.hypot(x, z)
+      const d = Math.sqrt(x * x + z * z)
       const t =
         delivery === 'mortar' ? mortarTime(Math.min(18, d)) : d / (bloom ? 23 : shotSpeed(a.role, delivery))
       x = target.x - a.x + target.vx * t
       z = target.z - a.z + target.vz * t
     }
   }
-  return { x, z }
+  leadOut.x = x
+  leadOut.z = z
+  return leadOut
 }
 
-function control(game: Game, a: Actor, input: Input, dt: number, first: boolean) {
+function control(
+  game: Game,
+  world: CombatWorld,
+  map: Layout,
+  a: Actor,
+  input: Input,
+  dt: number,
+  first: boolean,
+  preTarget?: Combatant,
+) {
   if (input.clear || (a.tap && game.time > a.tap.until)) a.tap = undefined
   if (a.stun > 0 && !a.attack && !input.clear && !a.cancelled && (input.light || input.heavy)) {
     const { ax, az, mouse, aimDistance } = input
@@ -100,14 +166,15 @@ function control(game: Game, a: Actor, input: Input, dt: number, first: boolean)
   const { mx, mz, ax, az } = input
   // Include a final element sampled on the trigger release in the aim
   // decision, especially when it changes a shot into a heal or mortar.
-  if (first && !input.clear) {
-    for (const button of input.press) {
+  if (first && !input.clear && input.press.length) {
+    for (let i = 0; i < input.press.length; i++) {
+      const button = input.press[i]
       if (!ELEMENTS.includes(button)) continue
       if (a.queue.length === MAX_MIX) a.queue.shift()
       a.queue.push(button)
     }
   }
-  const aim = Math.hypot(ax, az) > 0.12
+  const aim = ax * ax + az * az > 0.0144
   const attacking = !input.clear && !a.cancelled && (a.attack || input.heavy || input.light)
   // In Versus lower tiers commit to a line early. A sidestep can beat them.
   const committed = a.bot && game.mode === 'pvp' && a.attack && a.charge >= rivals[game.difficulty].aimTime
@@ -125,12 +192,14 @@ function control(game: Game, a: Actor, input: Input, dt: number, first: boolean)
     let target = bloom
       ? point
         ? undefined
-        : aidTarget(game, a, aim ? ax : 0, aim ? az : 0)
-      : targetFor(game, a, aim ? ax : 0, aim ? az : 0, input.mouse)
+        : aidTarget(game, world, map, a, aim ? ax : 0, aim ? az : 0)
+      : !aim && !input.mouse && preTarget !== undefined
+        ? preTarget
+        : targetFor(game, world, map, a, aim ? ax : 0, aim ? az : 0, input.mouse)
     if (point && target && Math.abs(distance(a, target) - input.aimDistance!) > 1.7) target = undefined
     a.lock = target?.id
     const lead = target && intercept(a, target, form(spell, a.role, attack), bloom)
-    if (lead) a.range = Math.min(18, Math.hypot(lead.x, lead.z))
+    if (lead) a.range = Math.min(18, Math.sqrt(lead.x * lead.x + lead.z * lead.z))
     else if (point) a.range = Math.max(bloom ? 0 : 0.6, Math.min(18, input.aimDistance!))
     else if (bloom) a.range = aim ? 7 + 4 * a.charge : 0
     else a.range = undefined
@@ -139,7 +208,7 @@ function control(game: Game, a: Actor, input: Input, dt: number, first: boolean)
     else look(a, mx, mz)
   } else if (!attacking && a.aimHold <= 0) {
     a.lock = a.range = undefined
-    if (Math.hypot(mx, mz) > 0.08) look(a, mx, mz)
+    if (mx * mx + mz * mz > 0.0064) look(a, mx, mz)
     else if (aim) look(a, ax, az)
   }
   if (first) {
@@ -160,8 +229,8 @@ function control(game: Game, a: Actor, input: Input, dt: number, first: boolean)
   else if (a.cooldown <= 0) cast(game, a, a.attack)
 }
 
-function bot(game: Game, a: Actor, dt: number) {
-  const target = targetFor(game, a)
+function bot(game: Game, world: CombatWorld, map: Layout, a: Actor, dt: number) {
+  const target = targetFor(game, world, map, a)
   if (!target) return walk(a, 0, 0, 0, dt)
   const difficulty = game.mode === 'pvp' ? game.difficulty : 'hard'
   const skill = rivals[difficulty]
@@ -169,14 +238,21 @@ function bot(game: Game, a: Actor, dt: number) {
   const melee = a.role === 'warrior'
   const forward = melee ? (d > 2 ? 1 : 0) : d > 10 ? 0.8 : d < 6 ? -0.52 : 0
   const side = melee ? 0 : Math.sin(game.time * 1.45 + a.deaths + 2 * a.skin) * 0.8 * skill.strafe
-  const t = idle()
-  const next = route(game, a, target)
+  const t = botInput
+  t.ax = 0
+  t.az = 0
+  t.press.length = 0
+  t.light = false
+  t.heavy = false
+  t.dash = false
+  t.clear = false
+  const next = route(game, a, target, map)
   const travel = Math.max(0.01, distance(a, next))
   const nx = (next.x - a.x) / travel,
     nz = (next.z - a.z) / travel
   t.mx = (next === target ? nx * forward - nz * side * 0.8 : nx) * skill.pace
   t.mz = (next === target ? nz * forward + nx * side * 0.8 : nz) * skill.pace
-  const detour = next !== target && obstacle(game, a, next)
+  const detour = next !== target && obstacle(game, a, next, map)
   if (detour) {
     t.ax = nx
     t.az = nz
@@ -185,78 +261,113 @@ function bot(game: Game, a: Actor, dt: number) {
     !a.attack &&
     a.stun <= 0 &&
     a.cooldown <= 0 &&
-    (detour || (melee ? d < 3.7 || !!obstacle(game, a, target) : d < 15))
+    (detour || (melee ? d < 3.7 || !!obstacle(game, a, target, map) : d < 15))
   ) {
     const roll = rand(game)
-    const count = 1 + skill.mixes.filter((threshold) => roll >= threshold).length
+    let count = 1
+    const mixes = skill.mixes
+    for (let i = 0; i < mixes.length; i++) if (roll >= mixes[i]) count++
     for (let i = 0; i < count; i++) t.press.push(ELEMENTS[Math.floor(rand(game) * 4)])
     if (difficulty !== 'easy' && count <= 2 && (target.slow || target.burn))
       t.press[0] = target.slow ? 'y' : 'x'
     if (difficulty === 'hard' && form(recipe(t.press), a.role, 'light') === 'dud') t.press.pop()
-    if (difficulty !== 'easy' && a.hp < 0.35 * a.maxHp && count === 2) t.press = ['x', 'a']
-    else if (recipe(t.press) === 'xa') t.press = ['x', 'y']
+    if (difficulty !== 'easy' && a.hp < 0.35 * a.maxHp && count === 2) {
+      t.press[0] = 'x'
+      t.press[1] = 'a'
+    } else if (recipe(t.press) === 'xa') {
+      t.press[0] = 'x'
+      t.press[1] = 'y'
+    }
     t.heavy = rand(game) < (difficulty === 'easy' ? 0.28 : 0.5)
     t.light = !t.heavy
   } else if (a.attack) {
     const full = a.queue.length === 4 || (difficulty === 'hard' && a.role === 'ranger' && d > 6)
-    const parry =
-      difficulty === 'hard' &&
-      melee &&
-      a.attack === 'light' &&
-      a.charge >= 0.2 &&
-      game.projectiles.some(
-        (p) => opposed(game, p.owner, a) && distance(p, a) < 2 && (p.x - a.x) * p.vx + (p.z - a.z) * p.vz < 0,
-      )
+    let parry = false
+    if (difficulty === 'hard' && melee && a.attack === 'light' && a.charge >= 0.2) {
+      const projs = game.projectiles
+      for (let i = 0; i < projs.length; i++) {
+        const p = projs[i]
+        const pdx = p.x - a.x,
+          pdz = p.z - a.z
+        if (pdx * pdx + pdz * pdz < 4 && pdx * p.vx + pdz * p.vz < 0 && opposed(game, p.owner, a)) {
+          parry = true
+          break
+        }
+      }
+    }
     t[a.attack] = !parry && a.charge < (a.attack === 'heavy' ? (full ? 0.9 : 0.54) : 0.32)
   }
   if (a.dashCd <= 0 && difficulty !== 'easy') {
     if (melee && d > 4 && d < 7.5) t.dash = true
     if (a.role === 'mage' && d < 2.8 && a.attack) t.dash = true
-    const threat = game.hazards.find(
-      (h) => h.life < 0.24 && opposed(game, h.owner, a) && covers({ ...h, turn: Math.atan2(h.dx, h.dz) }, a),
-    )
-    if (threat && difficulty === 'hard') {
-      t.dash = true
-      t.mx = a.x - threat.x
-      t.mz = a.z - threat.z
+    if (difficulty === 'hard' && game.hazards.length) {
+      const hazards = game.hazards
+      for (let i = 0; i < hazards.length; i++) {
+        const h = hazards[i]
+        if (h.life >= 0.24 || !opposed(game, h.owner, a)) continue
+        const dx = a.x - h.x,
+          dz = a.z - h.z
+        const maxR = h.r * REACH.max
+        if (dx * dx + dz * dz > maxR * maxR) continue
+        if (covers({ x: h.x, z: h.z, r: h.r, spell: h.spell, turn: Math.atan2(h.dx, h.dz) }, a)) {
+          t.dash = true
+          t.mx = dx
+          t.mz = dz
+          break
+        }
+      }
     }
   }
   const casts = a.casts
-  control(game, a, t, dt, true)
+  control(game, world, map, a, t, dt, true, detour ? undefined : target)
   if (a.casts !== casts) a.cooldown += skill.recovery
 }
 
 // Commit to the last free spot before cover or a body. The landing
 // marker must stay on the same side of a wall as the pouncer.
-function pounceRange(game: Game, a: Actor, limit: number) {
+function pounceRange(game: Game, world: CombatWorld, map: Layout, a: Actor, limit: number) {
   const point = { x: a.x, z: a.z }
   const r = radius(a)
+  const meta = map.structMeta
+  const blocks = map.blocks
+  const damage = game.damage
+  const solid = world.solid
   for (let d = 0.1; d < limit; d += 0.1) {
     point.x = a.x + a.dx * d
     point.z = a.z + a.dz * d
-    if (layout(game).structures.some((b) => active(game, b) && !broken(game, b) && contact(point, r, b)))
-      return d - 0.1
-    if (
-      ecs(game).solid.some(
-        (other) => other !== a && other.hp > 0 && distance(other, point) < r + radius(other),
-      )
-    )
-      return d - 0.1
+    for (let i = 0; i < meta.length; i++) {
+      const m = meta[i]
+      const b = m.block
+      if ((damage[b.id] ?? 0) >= b.hp) continue
+      if (b.gate !== undefined && !activeIn(game, blocks, b)) continue
+      if (hasContactMeta(point, r, m)) return d - 0.1
+    }
+    for (let i = 0; i < solid.length; i++) {
+      const other = solid[i]
+      if (other === a || other.hp <= 0) continue
+      const dx = other.x - point.x,
+        dz = other.z - point.z
+      const lim = r + radius(other)
+      if (dx * dx + dz * dz < lim * lim) return d - 0.1
+    }
   }
   return limit
 }
 
-function crowdedShot(game: Game, a: Actor, range: number) {
-  return ecs(game).solid.some((other) => {
-    if (other === a || other.kind === 'player' || other.hp <= 0) return false
+function crowdedShot(world: CombatWorld, a: Actor, range: number) {
+  const solid = world.solid
+  for (let i = 0; i < solid.length; i++) {
+    const other = solid[i]
+    if (other === a || other.kind === 'player' || other.hp <= 0) continue
     const dx = other.x - a.x,
       dz = other.z - a.z
     const along = a.dx * dx + a.dz * dz
-    return along > 0 && along < range && Math.abs(a.dx * dz - a.dz * dx) < radius(other) + 0.18
-  })
+    if (along > 0 && along < range && Math.abs(a.dx * dz - a.dz * dx) < radius(other) + 0.18) return true
+  }
+  return false
 }
 
-function monster(game: Game, a: Actor, dt: number) {
+function monster(game: Game, world: CombatWorld, map: Layout, a: Actor, dt: number) {
   if (a.kind === 'player') return
   if (a.stun > 0 || (a.kind === 'pouncer' && a.root > 0)) {
     // Catch a pouncer with Bramble, or stun it in the air to break the slam.
@@ -269,7 +380,7 @@ function monster(game: Game, a: Actor, dt: number) {
     }
     return walk(a, 0, 0, 0, dt)
   }
-  const target = targetFor(game, a)
+  const target = targetFor(game, world, map, a)
   if (!target) return
   const d = distance(a, target)
   const boss = a.kind === 'boss',
@@ -293,7 +404,7 @@ function monster(game: Game, a: Actor, dt: number) {
         a.vy = 13 * (flight + dt) + (ground(game, landing) - a.y) / flight
         a.leaping = true
       }
-      a.range = Math.max(0, (a.range ?? 0) - dt * Math.hypot(a.vx, a.vz))
+      a.range = Math.max(0, (a.range ?? 0) - dt * Math.sqrt(a.vx * a.vx + a.vz * a.vz))
     } else walk(a, 0, 0, 0, dt)
     a.windup = Math.max(0, a.windup - dt)
     a.charge = 1 - a.windup / duration
@@ -310,19 +421,19 @@ function monster(game: Game, a: Actor, dt: number) {
   }
   look(a, target.x - a.x, target.z - a.z)
   a.lock = target.id
-  const next = route(game, a, target)
-  const block = obstacle(game, a, next)
+  const next = route(game, a, target, map)
+  const block = obstacle(game, a, next, map)
   const range = species.engage
-  const blocked = block && contact(a, range, block)
+  const blocked = block && hasContactMeta(a, range, map.metaById[block.id]!)
   const ready = (d <= range && next === target) || blocked || (boss && a.casts % 2 === 0)
-  if (ready && a.cooldown <= 0 && !(moth && crowdedShot(game, a, d))) {
+  if (ready && a.cooldown <= 0 && !(moth && crowdedShot(world, a, d))) {
     if (blocked && next !== target && !boss) look(a, next.x - a.x, next.z - a.z)
     a.windup = duration
     a.attack = boss && a.casts % 2 === 1 ? 'heavy' : species.attack
     a.queue = [...species.queue]
     if (pouncer || moth || sower) {
       a.range = moth ? species.reach : Math.min(range, distance(a, next))
-      if (pouncer) a.range = pounceRange(game, a, a.range)
+      if (pouncer) a.range = pounceRange(game, world, map, a, a.range)
       // Lock the telegraphed firing point before takeoff or release.
       a.vx = a.vz = 0
     } else if (boss) {
@@ -352,12 +463,30 @@ function monster(game: Game, a: Actor, dt: number) {
 
 export function playerActions(game: Game, inputs: Record<string, Input>, dt: number, first: boolean) {
   const world = ecs(game)
-  for (const a of world.humans) if (a.hp > 0) control(game, a, inputs[a.id] ?? idle(), dt, first)
-  for (const a of world.rivals) if (a.hp > 0) bot(game, a, dt)
+  const map = layout(game)
+  const humans = world.humans
+  for (let i = 0; i < humans.length; i++) {
+    const a = humans[i]
+    if (a.hp > 0) control(game, world, map, a, inputs[a.id] ?? IDLE, dt, first)
+  }
+  const bots = world.rivals
+  for (let i = 0; i < bots.length; i++) {
+    const a = bots[i]
+    if (a.hp > 0) bot(game, world, map, a, dt)
+  }
 }
 export function enemyActions(game: Game, dt: number) {
   const world = ecs(game)
-  for (const a of world.dummies) if (a.hp > 0) walk(a, 0, 0, 0, dt)
-  for (const a of world.monsters)
-    if (a.hp > 0 && (world.get(a.id, 'brood')?.brood.sent ?? -1) < 0) monster(game, a, dt)
+  const dummies = world.dummies
+  for (let i = 0; i < dummies.length; i++) {
+    const a = dummies[i]
+    if (a.hp > 0) walk(a, 0, 0, 0, dt)
+  }
+  const monsters = world.monsters
+  if (!monsters.length) return
+  const map = layout(game)
+  for (let i = 0; i < monsters.length; i++) {
+    const a = monsters[i]
+    if (a.hp > 0 && (world.brood(a.id)?.brood.sent ?? -1) < 0) monster(game, world, map, a, dt)
+  }
 }

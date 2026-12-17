@@ -54,7 +54,7 @@ export const REACH = { min: 0.62, max: 1.42 }
 // Centers a folded cosine so a cut edge keeps the area of the plain circle.
 export const FOLD = 4 / Math.PI
 
-export function family(spell: Spell): Family {
+function computeFamily(spell: Spell): Family {
   const { field, school, summon } = RECIPES[spell]
   if (field === 'heal') return 'heal'
   // Scorching vortexes and bolts retain their fire on contact.
@@ -75,20 +75,43 @@ export function family(spell: Spell): Family {
   return spell === 'xxx' ? 'water' : spell === 'xyy' ? 'spark' : 'force'
 }
 
+const FAMILIES = {} as Record<Spell, Family>
+const SPELL_SHAPES = {} as Record<Spell, readonly Wave[]>
+for (const spell of Object.keys(RECIPES) as Spell[]) {
+  const fam = computeFamily(spell)
+  FAMILIES[spell] = fam
+  SPELL_SHAPES[spell] = SHAPES[fam]
+}
+
+export function family(spell: Spell): Family {
+  return FAMILIES[spell]
+}
+
 // Angles match Math.atan2(x, z), like an actor's heading.
-export function outline({ x, z, spell, turn = 0 }: Footprint, angle: number) {
-  const a = angle - turn
+export function outline(f: Footprint, angle: number) {
+  const x = f.x,
+    z = f.z
+  const a = angle - (f.turn ?? 0)
   let r = 1 + THROW[0] * Math.cos(a) + THROW[1] * Math.cos(2 * a)
-  for (const [count, height, cut, east, south] of SHAPES[family(spell)]) {
-    const t = count * angle + east * x + south * z
-    r += height * (cut ? cut * (2 * Math.abs(Math.cos(t / 2)) - FOLD) : Math.cos(t))
+  const waves = SPELL_SHAPES[f.spell]
+  for (let i = 0; i < waves.length; i++) {
+    const w = waves[i]
+    const t = w[0] * angle + w[3] * x + w[4] * z
+    const cut = w[2]
+    r += w[1] * (cut ? cut * (2 * Math.abs(Math.cos(t * 0.5)) - FOLD) : Math.cos(t))
   }
-  return Math.min(REACH.max, Math.max(REACH.min, r))
+  return r > REACH.max ? REACH.max : r < REACH.min ? REACH.min : r
 }
 
 export const reach = (f: Footprint, p: Point) => f.r * outline(f, Math.atan2(p.x - f.x, p.z - f.z))
 
 export function covers(f: Footprint, p: Point, margin = 0) {
-  const d = Math.hypot(p.x - f.x, p.z - f.z) - margin
-  return d <= f.r * REACH.min || (d <= f.r * REACH.max && d <= reach(f, p))
+  const dx = p.x - f.x,
+    dz = p.z - f.z
+  const d2 = dx * dx + dz * dz
+  const maxR = f.r * REACH.max + margin
+  if (maxR < 0 || d2 > maxR * maxR) return false
+  const minR = f.r * REACH.min + margin
+  if (minR >= 0 && d2 <= minR * minR) return true
+  return Math.sqrt(d2) - margin <= f.r * outline(f, Math.atan2(dx, dz))
 }

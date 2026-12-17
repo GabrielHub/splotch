@@ -1,34 +1,64 @@
 import { ecs } from '../ecs/world.ts'
-import { tickPaint } from '../combat.ts'
+import { prepareFields, tickPaintPrepared } from '../combat.ts'
+import { syncSubsidence } from '../collision.ts'
+import { layout } from '../terrain.ts'
 import type { Game, Actor, Combatant, Health, Conditions } from '../model.ts'
 
 export function tickDash(a: Combatant, dt: number) {
-  if (a.dash > 0 && a.dash <= dt) {
+  if (a.dash <= 0) return
+  if (a.dash <= dt) {
     a.vx *= 0.28
     a.vz *= 0.28
-  }
-  a.dash = Math.max(0, a.dash - dt)
+    a.dash = 0
+  } else a.dash -= dt
 }
 
 export function tickConditions(a: Health & Conditions, dt: number) {
-  if (a.invuln > 0) a.invuln = Math.max(0, a.invuln - dt)
-  if (a.root > 0) a.root = Math.max(0, a.root - dt)
-  if (a.stun > 0) a.stun = Math.max(0, a.stun - dt)
-  if (a.slow > 0) a.slow = Math.max(0, a.slow - dt)
-  if (a.burn > 0) a.burn = Math.max(0, a.burn - dt)
+  if (a.invuln > 0) a.invuln = a.invuln > dt ? a.invuln - dt : 0
+  if (a.root > 0) a.root = a.root > dt ? a.root - dt : 0
+  if (a.stun > 0) a.stun = a.stun > dt ? a.stun - dt : 0
+  if (a.slow > 0) a.slow = a.slow > dt ? a.slow - dt : 0
+  if (a.burn > 0) a.burn = a.burn > dt ? a.burn - dt : 0
 }
 
 export function tickCooldowns(a: Actor, dt: number) {
-  for (const k of ['cooldown', 'dashCd', 'aimHold'] as const) a[k] = Math.max(0, a[k] - dt)
+  if (a.cooldown > 0) a.cooldown = a.cooldown > dt ? a.cooldown - dt : 0
+  if (a.dashCd > 0) a.dashCd = a.dashCd > dt ? a.dashCd - dt : 0
+  if (a.aimHold > 0) a.aimHold = a.aimHold > dt ? a.aimHold - dt : 0
 }
 
 export function statuses(game: Game, dt: number) {
   const world = ecs(game)
-  for (const a of world.bodies) {
-    if (a.hp <= 0) continue
-    if (game.fields.length || a.burn > 0 || a.fieldHeat) tickPaint(game, a, dt)
-    tickDash(a, dt)
+  const bodies = world.bodies
+  const affected = world.affected
+  const actors = world.actors
+  const prepared = game.fields.length ? prepareFields(game, world) : undefined
+  const map = prepared ? layout(game) : undefined
+  const sub = map ? syncSubsidence(game, map) : undefined
+  const playerHasFields = prepared ? prepared.playerCount > 0 : false
+  const mobHasFields = prepared ? prepared.mobCount > 0 : false
+
+  if (bodies.length === affected.length) {
+    for (let i = 0; i < bodies.length; i++) {
+      const a = bodies[i]
+      if (a.hp > 0) {
+        const hasFields = a.kind === 'player' ? playerHasFields : mobHasFields
+        if (hasFields || a.burn > 0 || a.fieldHeat !== undefined)
+          tickPaintPrepared(game, world, a, dt, prepared, map, sub)
+        if (a.dash > 0) tickDash(a, dt)
+      }
+      tickConditions(a, dt)
+    }
+  } else {
+    for (let i = 0; i < bodies.length; i++) {
+      const a = bodies[i]
+      if (a.hp <= 0) continue
+      const hasFields = a.kind === 'player' ? playerHasFields : mobHasFields
+      if (hasFields || a.burn > 0 || a.fieldHeat !== undefined)
+        tickPaintPrepared(game, world, a, dt, prepared, map, sub)
+      if (a.dash > 0) tickDash(a, dt)
+    }
+    for (let i = 0; i < affected.length; i++) tickConditions(affected[i], dt)
   }
-  for (const a of world.affected) tickConditions(a, dt)
-  for (const a of world.actors) tickCooldowns(a, dt)
+  for (let i = 0; i < actors.length; i++) tickCooldowns(actors[i], dt)
 }

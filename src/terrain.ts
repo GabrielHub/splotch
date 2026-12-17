@@ -1,9 +1,24 @@
-import { broken, type Game, type Block, type Point } from './model.ts'
+import type { Game, Block, Point } from './model.ts'
 
 // Two-metre stones. A single seed plus sparse damage is enough to reconstruct
 // the entire citadel, including which of its counterweight lifts are raised.
 export const key = (x: number, z: number) => x * 100 + z
 export const MAX_EDGE = 23
+export const GRID_HALF = 14
+export const GRID_SIZE = 28
+export const GRID_CELLS = GRID_SIZE * GRID_SIZE
+
+export type StructMeta = {
+  block: Block
+  cos: number
+  sin: number
+  hw: number
+  hd: number
+  minX: number
+  maxX: number
+  minZ: number
+  maxZ: number
+}
 export const cell = (p: Point) => key(2 * Math.round(p.x / 2), 2 * Math.round(p.z / 2))
 export const CARDINAL = [
   [0, 1],
@@ -24,6 +39,8 @@ function generate(seed: number) {
     walls: Block[] = [],
     covers: Block[] = []
   const tiles = new Map<number, Block>()
+  const tileGrid = Array.from<Block | undefined>({ length: GRID_CELLS })
+  const nearGrid = Array.from<Block[] | undefined>({ length: GRID_CELLS })
   function add(
     kind: Block['kind'],
     x: number,
@@ -40,6 +57,9 @@ function generate(seed: number) {
     if (kind === 'floor') {
       floors.push(block)
       tiles.set(key(x, z), block)
+      const gx = (x >> 1) + GRID_HALF
+      const gz = (z >> 1) + GRID_HALF
+      if (gx >= 0 && gx < GRID_SIZE && gz >= 0 && gz < GRID_SIZE) tileGrid[gx * GRID_SIZE + gz] = block
     } else if (kind === 'wall') walls.push(block)
     else covers.push(block)
     return block
@@ -141,7 +161,32 @@ function generate(seed: number) {
       const yaw = ((pick(3) - 1) * Math.PI) / 4
       add('cover', x, z, 3.5, 1.5, 2.35, yaw, 62)
     }
-  return { blocks, tiles, floors, walls, covers, structures: [...walls, ...covers] }
+  const structures = [...walls, ...covers]
+  const structMeta: StructMeta[] = []
+  const metaById = Array.from<StructMeta | undefined>({ length: blocks.length })
+  for (let i = 0; i < structures.length; i++) {
+    const b = structures[i]
+    const cos = Math.cos(b.yaw)
+    const sin = Math.sin(b.yaw)
+    const hw = b.w * 0.5
+    const hd = b.d * 0.5
+    const ex = Math.abs(cos) * hw + Math.abs(sin) * hd + 1e-5
+    const ez = Math.abs(sin) * hw + Math.abs(cos) * hd + 1e-5
+    const meta: StructMeta = {
+      block: b,
+      cos,
+      sin,
+      hw,
+      hd,
+      minX: b.x - ex,
+      maxX: b.x + ex,
+      minZ: b.z - ez,
+      maxZ: b.z + ez,
+    }
+    structMeta.push(meta)
+    metaById[b.id] = meta
+  }
+  return { blocks, tiles, tileGrid, nearGrid, floors, walls, covers, structures, structMeta, metaById }
 }
 export type Layout = ReturnType<typeof generate>
 const cache = new Map<number, Layout>()
@@ -160,24 +205,42 @@ export function layout(game: Game) {
   pinned.set(game, map)
   return map
 }
+export function activeIn(game: Game, blocks: readonly Block[], b: Block) {
+  if (b.gate === undefined) return true
+  const damage = game.damage
+  const g = blocks[b.gate]
+  if ((damage[g.id] ?? 0) < g.hp) return false
+  if (b.link === undefined) return true
+  const l = blocks[b.link]
+  return (damage[l.id] ?? 0) >= l.hp
+}
 export function active(game: Game, b: Block) {
   if (b.gate === undefined) return true
-  const { blocks } = layout(game)
-  return broken(game, blocks[b.gate]) && (b.link === undefined || broken(game, blocks[b.link]))
+  return activeIn(game, layout(game).blocks, b)
+}
+export function tileAtXY(game: Game, map: Layout, x: number, z: number) {
+  const gx = Math.round(x * 0.5) + GRID_HALF
+  const gz = Math.round(z * 0.5) + GRID_HALF
+  if (gx < 0 || gx >= GRID_SIZE || gz < 0 || gz >= GRID_SIZE) return undefined
+  const b = map.tileGrid[gx * GRID_SIZE + gz]
+  return b && (b.gate === undefined || activeIn(game, map.blocks, b)) ? b : undefined
 }
 export function tileAt(game: Game, p: Point) {
-  const b = layout(game).tiles.get(cell(p))
-  return b && active(game, b) ? b : undefined
+  return tileAtXY(game, layout(game), p.x, p.z)
 }
 // Find the nearest point on a raised slab. Also used by delayed area spells
 // aimed beyond a parapet, where snapping to the hub would be surprising.
 export function clampTarget(game: Game, p: Point): Point {
-  if (tileAt(game, p)) return { x: p.x, z: p.z }
+  const map = layout(game)
+  if (tileAtXY(game, map, p.x, p.z)) return { x: p.x, z: p.z }
   let best = Infinity,
     x = 0,
     z = 0
-  for (const b of layout(game).floors) {
-    if (!active(game, b)) continue
+  const floors = map.floors
+  const blocks = map.blocks
+  for (let i = 0; i < floors.length; i++) {
+    const b = floors[i]
+    if (b.gate !== undefined && !activeIn(game, blocks, b)) continue
     const u = Math.max(b.x - 0.999, Math.min(b.x + 0.999, p.x))
     const v = Math.max(b.z - 0.999, Math.min(b.z + 0.999, p.z))
     const d = (u - p.x) ** 2 + (v - p.z) ** 2

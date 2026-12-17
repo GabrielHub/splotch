@@ -25,7 +25,11 @@ function tick(game: Game, inputs: Record<string, Input>, dt: number, first: bool
   swarmActions(game, dt, previousTime)
   movement(game, dt)
   projectiles(game, dt)
-  for (const a of world.swarm) if (a.hp <= 0) world.destroy(a)
+  const swarm = world.swarm
+  for (let i = 0; i < swarm.length; i++) {
+    const a = swarm[i]
+    if (a.hp <= 0) world.destroy(a)
+  }
   world.flush()
   objectives(game, dt)
 }

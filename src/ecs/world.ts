@@ -5,6 +5,7 @@ import type {
   Body,
   Brood,
   Casting,
+  Combatant,
   Conditions,
   Facing,
   Field,
@@ -73,31 +74,60 @@ export class CombatWorld extends Registry<Schema> {
   readonly fields = this.query('position', 'lifetime', 'field')
   readonly timed = this.query('lifetime')
 
+  private readonly bodyMask = this.maskOf('body')
+  private readonly fighterMask = this.maskOf(...fighter)
+  private readonly broodMask = this.maskOf('brood')
+  private readonly fieldMask = this.maskOf('field')
+  private readonly humanMask = this.maskOf(...fighter, 'team', 'human')
+  private readonly rivalMask = this.maskOf(...fighter, 'team', 'rival')
+  private readonly monsterMask = this.maskOf(...fighter, 'monster')
+  private readonly dummyMask = this.maskOf(...fighter, 'dummy')
+  private readonly rushingMask = this.maskOf(...biter, 'rush')
+  private readonly seekingMask = this.maskOf(...biter, 'seeking')
+  private readonly shotMask = this.maskOf('position', 'elevation', 'velocity', 'lifetime', 'shot')
+  private readonly markMask = this.maskOf('position', 'facing', 'lifetime', 'mark')
+  private readonly fieldSpawnMask = this.maskOf('position', 'lifetime', 'field')
+
   spawnFighter(a: Actor) {
-    if (a.kind === 'player') this.spawn(a, ...fighter, 'team', a.bot ? 'rival' : 'human')
-    else this.spawn(a, ...fighter, a.bot ? 'monster' : 'dummy')
+    const mask =
+      a.kind === 'player'
+        ? a.bot
+          ? this.rivalMask
+          : this.humanMask
+        : a.bot
+          ? this.monsterMask
+          : this.dummyMask
+    this.spawnByMask(a, mask)
     if (a.brood) this.add(a, 'brood', { brood: a.brood })
     return a
   }
   spawnBiter(a: Roach) {
-    if (a.rush !== undefined) this.spawn(a as Roach & { rush: number }, ...biter, 'rush')
-    else this.spawn(a, ...biter, 'seeking')
+    this.spawnByMask(a, a.rush !== undefined ? this.rushingMask : this.seekingMask)
     return a
   }
   spawnShot(p: Projectile) {
-    this.spawn(p, 'position', 'elevation', 'velocity', 'lifetime', 'shot')
+    this.spawnByMask(p, this.shotMask)
   }
   spawnMark(h: Hazard) {
-    this.spawn(h, 'position', 'facing', 'lifetime', 'mark')
+    this.spawnByMask(h, this.markMask)
   }
   spawnField(f: Field) {
-    this.spawn(f, 'position', 'lifetime', 'field')
+    this.spawnByMask(f, this.fieldSpawnMask)
   }
   fighter(id: string) {
-    return this.get(id, ...fighter)
+    return this.getByMask<Actor>(id, this.fighterMask)
+  }
+  body(id: string) {
+    return this.getByMask<Combatant>(id, this.bodyMask)
+  }
+  brood(id: string) {
+    return this.getByMask<Actor & Brood>(id, this.broodMask)
+  }
+  field(id: string | number) {
+    return this.getByMask<Field>(id, this.fieldMask)
   }
   clearSpells(keepHealing = false) {
-    for (const e of this.timed) if (!keepHealing || this.get(e.id, 'field')?.kind !== 'heal') this.destroy(e)
+    for (const e of this.timed) if (!keepHealing || this.field(e.id)?.kind !== 'heal') this.destroy(e)
     this.flush()
   }
 }
