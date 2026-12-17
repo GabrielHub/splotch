@@ -6,7 +6,13 @@ import { WebSocket } from 'ws'
 import { serveRooms } from '../server/rooms.ts'
 import { idle, type Element, type Player, type Difficulty } from '../src/model.ts'
 import { tileAt } from '../src/terrain.ts'
-import { decodeMessage, type ClientMessage, type RoomMode, type ServerMessage } from '../src/protocol.ts'
+import {
+  createStateDecoder,
+  send as sendMessage,
+  type ClientMessage,
+  type RoomMode,
+  type ServerMessage,
+} from '../src/protocol.ts'
 
 type Packet<T> = Extract<ServerMessage, { type: T }>
 
@@ -32,8 +38,9 @@ async function roomServer(t: TestContext) {
   ) => {
     const ws = new WebSocket(url, { perMessageDeflate })
     const inbox: ServerMessage[] = []
-    ws.on('message', (bytes) => inbox.push(decodeMessage(bytes.toString())))
-    const send = (packet: ClientMessage) => ws.send(JSON.stringify(packet))
+    const decoder = createStateDecoder()
+    ws.on('message', (bytes) => inbox.push(decoder.decode(bytes as Buffer)))
+    const send = (packet: ClientMessage) => sendMessage(ws, packet)
     await once(ws, 'open')
     send({
       type: 'join',
@@ -248,7 +255,11 @@ test('a dropped fighter reclaims the same seat and full terrain with its private
   assert.ok(state.data.paint.length && Object.keys(state.data.damage).length)
   assert.equal(state.data.actors[0].casts, 1)
   back.send({ type: 'input', seq: 1, data: { ...idle(), dash: true, mx: 1 } })
-  await guest.next('state', (m) => m.ack[self].seq === 1 && m.data.actors[0].dashCd > 0)
+  const guestDelta = await guest.next('state', (m) => m.ack[self].seq === 1 && m.data.actors[0].dashCd > 0)
+  const backDelta = await back.next('state', (m) => m.ack[self].seq === 1 && m.data.actors[0].dashCd > 0)
+  assert.deepEqual(backDelta, guestDelta)
+  // Subsequent delta frames stay in lockstep for both peers.
+  assert.deepEqual(await back.next('state'), await guest.next('state'))
 })
 
 test('malformed client messages cannot disturb a match in progress', async (t) => {
@@ -289,6 +300,27 @@ test('malformed client messages cannot disturb a match in progress', async (t) =
     { type: { toString: 1 } },
     [],
     'join',
+  )
+
+  async function rawBinary(...frames: Uint8Array[]) {
+    const ws = new WebSocket(url)
+    await once(ws, 'open')
+    for (const frame of frames) ws.send(frame)
+    ws.ping()
+    await Promise.race([once(ws, 'pong'), once(ws, 'close')])
+    ws.terminate()
+  }
+  await rawBinary(
+    new Uint8Array(0),
+    new Uint8Array([0x10]),
+    new Uint8Array([0x10, 0x00]),
+    new Uint8Array([0x10, 0xff, 0xff, 0xff, 0xff]),
+    new Uint8Array([0x10, 0x80, 0x0e, 0x00]), // pressLen = 7 (invalid)
+    new Uint8Array([0x10, 0x00, 0x01, 0x99]), // trailing garbage
+    new Uint8Array([0x10, 0x80, 0x01, 0x01, 0xff, 0xff]), // aimDistance > 18000
+    new Uint8Array([0x10, 0x00, 0xff, 0xff, 0xff, 0xff, 0xff, 0xff, 0xff, 0xff, 0xff]), // varint overflow
+    new Uint8Array([0x01, 0x02, 0x03, 0x04]), // wrong magic
+    new Uint8Array(1500).fill(0x10), // oversized binary frame
   )
 
   host.send({ type: 'input', data: { ...idle(), heavy: true, press: ['b', 'x'] } })

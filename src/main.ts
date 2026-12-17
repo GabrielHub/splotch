@@ -11,8 +11,8 @@ import { Prediction } from './prediction'
 import { createGame, createBossPractice, step } from './sim'
 import { createTutorial, stepTutorial, retryChapter } from './tutorial'
 import { radioPortraits } from './radio'
-import { idle, type Mode, type Game, type Player, type GameEvent } from './model'
-import { send, type Lobby, decodeMessage, type RoomMode } from './protocol'
+import { idle, type Mode, type Game, type Input, type Player, type GameEvent } from './model'
+import { send, type Lobby, createStateDecoder, type RoomMode } from './protocol'
 import { poster } from './poster'
 import { World } from './world'
 import { Menu, notify, type Page } from './menu'
@@ -53,8 +53,21 @@ async function start() {
   let prediction = new Prediction()
   let token = ''
   let sentAt = 0,
-    lastInput = '',
-    lastTrigger = ''
+    lastInput: Input | undefined,
+    lastTrigger = -1
+  const sameInput = (a: Input, b: Input) =>
+    a.mx === b.mx &&
+    a.mz === b.mz &&
+    a.ax === b.ax &&
+    a.az === b.az &&
+    a.mouse === b.mouse &&
+    a.aimDistance === b.aimDistance &&
+    a.light === b.light &&
+    a.heavy === b.heavy &&
+    a.dash === b.dash &&
+    a.clear === b.clear &&
+    !a.press.length &&
+    !b.press.length
   let couch: Couch | undefined
   let book = 0
   let padReturn: Page = 'home'
@@ -262,6 +275,8 @@ async function start() {
     const ws = (socket = new WebSocket(
       (location.protocol === 'https:' ? 'wss:' : 'ws:') + '//' + location.host + '/play',
     ))
+    ws.binaryType = 'arraybuffer'
+    const decoder = createStateDecoder()
     const timeout = window.setTimeout(() => {
       if (socket === ws && !lobby) {
         if (deadline) ws.close()
@@ -299,7 +314,7 @@ async function start() {
     }
     ws.onmessage = (event) => {
       if (ws !== socket) return
-      const msg = decodeMessage(event.data)
+      const msg = decoder.decode(event.data)
       if (msg.type === 'error') {
         if (!lobby) {
           code = ''
@@ -315,7 +330,8 @@ async function start() {
         show('lobby')
       } else if (msg.type === 'state') {
         if (msg.first) {
-          lastInput = lastTrigger = ''
+          lastInput = undefined
+          lastTrigger = -1
           prediction = new Prediction()
           prediction.reconcile(msg.data, self, msg.ack[self])
           begin(msg.data)
@@ -591,18 +607,20 @@ async function start() {
       if (socket) {
         const input = read(ctrl.device, self)
         const seq = prediction.sample(game, self, input, dt)
-        const serialized = JSON.stringify(input)
-        const trigger = Number(input.light) + '/' + Number(input.heavy)
-        const instant = input.dash || input.clear || input.press.length || lastTrigger !== trigger
+        const trigger = (input.light ? 1 : 0) | (input.heavy ? 2 : 0)
+        const discrete = !!(input.dash || input.clear || input.press.length)
+        const instant = discrete || lastTrigger !== trigger
         if (
           socket.readyState === 1 &&
-          (instant || now - sentAt > 150 || (lastInput !== serialized && now - sentAt > 16)) &&
+          (instant ||
+            now - sentAt > 150 ||
+            ((!lastInput || !sameInput(lastInput, input)) && now - sentAt > 16)) &&
           game.phase !== 'over'
         ) {
           send(socket, { type: 'input', data: input, seq })
           sentAt = now
           lastTrigger = trigger
-          lastInput = input.press.length || input.dash || input.clear ? '' : serialized
+          lastInput = discrete ? undefined : input
         }
       } else if (fight()) {
         const inputs = couch

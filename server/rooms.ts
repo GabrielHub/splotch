@@ -1,7 +1,7 @@
 import { ecs } from '../src/ecs/world.ts'
 import type { Server as HTTPServer } from 'node:http'
 import { randomInt, randomUUID } from 'node:crypto'
-import { WebSocketServer, WebSocket } from 'ws'
+import { WebSocketServer, WebSocket, type RawData } from 'ws'
 import { createGame, step } from '../src/sim.ts'
 import { ACCESSORIES, AVATARS, FACES, GEAR, SKINS } from '../src/wardrobe.ts'
 import {
@@ -15,11 +15,14 @@ import {
 } from '../src/model.ts'
 import {
   ROOM_KEYS,
+  createStateEncoder,
+  decodeClientInput,
   encodeState,
   cleanName,
   type ClientMessage,
   type ServerMessage,
   type RoomMode,
+  type StateEncoder,
 } from '../src/protocol.ts'
 
 type Peer = {
@@ -45,6 +48,13 @@ type Room = {
   lastPaint: number
   damage: Game['damage']
   frame: number
+  encoder: StateEncoder
+}
+function toUint8Array(data: RawData): Uint8Array | null {
+  if (data instanceof Uint8Array) return data
+  if (data instanceof ArrayBuffer) return new Uint8Array(data)
+  if (Array.isArray(data)) return Buffer.concat(data)
+  return null
 }
 const axis = (n: number) => (Number.isFinite(n) ? Math.min(1, Math.max(-1, n)) : 0)
 function filterInput(data: Input): Input {
@@ -99,7 +109,8 @@ function snapshot(room: Room, first = false) {
     ack: acknowledgements(room),
     data: { ...g, paint, damage, events: room.events },
   }
-  const payload = encodeState(message)
+  if (first || g.phase === 'over') room.encoder.reset()
+  const payload = room.encoder.encode(message)
   for (const p of room.peers) {
     if (p.expires) continue
     if (p.socket.bufferedAmount > 1024 * 512) p.socket.terminate()
@@ -212,16 +223,21 @@ export function serveRooms(server: HTTPServer) {
       }
     })
     const error = (reason: string) => send(p, { type: 'error', reason })
-    socket.on('message', (bytes) => {
+    socket.on('message', (bytes, isBinary) => {
       if (--p.budget < 0) {
         socket.close(1008)
         return
       }
-      let msg: ClientMessage
-      try {
-        msg = JSON.parse(bytes.toString())
-      } catch {
-        return
+      let msg: ClientMessage | null
+      if (isBinary) {
+        const raw = toUint8Array(bytes)
+        msg = raw ? decodeClientInput(raw) : null
+      } else {
+        try {
+          msg = JSON.parse(bytes.toString())
+        } catch {
+          return
+        }
       }
       if (!msg || typeof msg !== 'object') return
       // A message that slips past validation costs its sender the connection,
@@ -254,6 +270,9 @@ export function serveRooms(server: HTTPServer) {
             ack: acknowledgements(room),
             data: { ...room.game, events: [] },
           })
+          // Emit a shared keyframe on the next tick so the reconnected peer
+          // and existing peers stay on the exact same delta baseline.
+          room.encoder.reset()
           return
         }
         if (!code) {
@@ -269,6 +288,7 @@ export function serveRooms(server: HTTPServer) {
             lastPaint: -1,
             damage: {},
             frame: 0,
+            encoder: createStateEncoder(),
           }
           rooms.set(code, room)
         }
@@ -316,6 +336,7 @@ export function serveRooms(server: HTTPServer) {
       } else if (msg.type === 'lobby' && (!r.game || r.game.phase === 'over')) {
         r.peers = r.peers.filter((q) => !q.expires)
         r.game = undefined
+        r.encoder.reset()
         lobby(r)
       } else if (msg.type === 'input' && msg.data && r.game && r.game.phase !== 'over') {
         p.last = Date.now()
@@ -341,6 +362,7 @@ export function serveRooms(server: HTTPServer) {
     console.error('Ended match in room ' + r.code + ' after a server error', e)
     r.game = undefined
     r.events.length = 0
+    r.encoder.reset()
     try {
       r.peers = r.peers.filter((q) => !q.expires)
       for (const q of r.peers) send(q, { type: 'error', reason: 'Match ended by a server error' })

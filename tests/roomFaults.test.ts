@@ -4,7 +4,12 @@ import { createServer } from 'node:http'
 import { test, vi } from 'vite-plus/test'
 import { WebSocket } from 'ws'
 import { serveRooms } from '../server/rooms.ts'
-import { decodeMessage, type ClientMessage, type ServerMessage } from '../src/protocol.ts'
+import {
+  createStateDecoder,
+  send as sendMessage,
+  type ClientMessage,
+  type ServerMessage,
+} from '../src/protocol.ts'
 
 // The next game created after `fault.armed` is set throws on every step. It
 // stands in for any bug in the rules that surfaces during a server tick.
@@ -43,8 +48,9 @@ test('a room whose match fails returns to its lobby while other rooms keep playi
   async function client() {
     const ws = new WebSocket(url)
     const inbox: ServerMessage[] = []
-    ws.on('message', (bytes) => inbox.push(decodeMessage(bytes.toString())))
-    const send = (packet: ClientMessage) => ws.send(JSON.stringify(packet))
+    const decoder = createStateDecoder()
+    ws.on('message', (bytes) => inbox.push(decoder.decode(bytes as Buffer)))
+    const send = (packet: ClientMessage) => sendMessage(ws, packet)
     await once(ws, 'open')
     send({ type: 'join', mode: 'horde', player: { id: '', name: 'P', role: 'mage', skin: 0 } })
     return {

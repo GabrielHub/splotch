@@ -25,7 +25,7 @@ Use the spawn methods for the initial composition. Attach capabilities with `add
 
 Queries preserve spawn order when components change. For example, the first insect to start pursuing a player can be younger than the one still rushing beside it. Restoring a full match snapshot merges reinforcements and insects by their shared spawn sequence. This preserves aim ties, cover damage and event attribution.
 
-The room server uses `encodeState` for both updates and reconnects. `decodeMessage` reconstructs a presentation snapshot with compact, lower precision swarm data. The client uses it for rendering, aim previews and reconciliation. `predictMotion` reuses movement and timers on a private copy of the local fighter. The server owns hits, terrain damage, spawns and scoring.
+The room server streams match updates and reconnects through a compact binary codec in `src/protocol.ts`. `encodeState` produces self-contained full frames (used on match start, reconnects and stateless snapshots), while `StateEncoder` and `StateDecoder` send stateful delta frames with predictive coding for actors, timed effects and swarms on steady room ticks. After a peer reconnects, the room resets its encoder so all connected clients resynchronize on the next tick. `decodeMessage` and `StateDecoder.decode` accept both binary state frames and JSON control messages. The client uses decoded snapshots for rendering, aim previews and reconciliation. `predictMotion` reuses movement and timers on a private copy of the local fighter. The server owns hits, terrain damage, spawns and scoring.
 
 ## Order of execution
 
