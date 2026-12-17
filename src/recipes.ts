@@ -112,13 +112,39 @@ export const RECIPES = {
   aaaa: summon('World tree', '#4DFF27', 'Mass root and drain', 'bloom', 'burst'),
 }
 export type Spell = keyof typeof RECIPES
+const RECIPE_TABLE: Spell[] = []
+for (const key of Object.keys(RECIPES) as Spell[]) {
+  if (key === 'ink') continue
+  let x = 0,
+    b = 0,
+    y = 0,
+    a = 0
+  for (let i = 0; i < key.length; i++) {
+    const ch = key[i]
+    if (ch === 'x') x++
+    else if (ch === 'b') b++
+    else if (ch === 'y') y++
+    else a++
+  }
+  RECIPE_TABLE[((x * 5 + b) * 5 + y) * 5 + a] = key
+}
 export function recipe(queue: readonly Element[]): Spell {
-  if (!queue.length) return 'ink'
-  if (queue.length === 1) return queue[0]
-  return queue
-    .slice(-MAX_MIX)
-    .sort((a, b) => ELEMENTS.indexOf(a) - ELEMENTS.indexOf(b))
-    .join('') as Spell
+  const len = queue.length
+  if (!len) return 'ink'
+  if (len === 1) return queue[0]
+  let x = 0,
+    b = 0,
+    y = 0,
+    a = 0
+  const start = len > MAX_MIX ? len - MAX_MIX : 0
+  for (let i = start; i < len; i++) {
+    const el = queue[i]
+    if (el === 'x') x++
+    else if (el === 'b') b++
+    else if (el === 'y') y++
+    else if (el === 'a') a++
+  }
+  return RECIPE_TABLE[((x * 5 + b) * 5 + y) * 5 + a] ?? 'ink'
 }
 export const school = (spell: Spell) => RECIPES[spell].school
 export const pool = (spell: Spell) => RECIPES[spell].field

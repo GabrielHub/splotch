@@ -1,5 +1,5 @@
 import { bossVolley, enemies, horde, roach } from './enemies.ts'
-import { ecs } from './ecs/world.ts'
+import { ecs, type CombatWorld } from './ecs/world.ts'
 import {
   RECIPES,
   aimRange,
@@ -36,9 +36,29 @@ import {
   surfaceMix,
   type Reaction,
 } from './alchemy.ts'
-import { ground, radius, distance, contact, projectileBlock, obstacle } from './collision.ts'
-import { covers } from './footprint.ts'
-import { active, clampTarget, layout, MAX_EDGE, tileAt } from './terrain.ts'
+import {
+  ground,
+  groundFromGrid,
+  radius,
+  distance,
+  hasContactMeta,
+  obstacle,
+  noteSubsidence,
+  syncSubsidence,
+  type SubsidenceCache,
+} from './collision.ts'
+import { covers, outline, REACH } from './footprint.ts'
+import {
+  active,
+  activeIn,
+  clampTarget,
+  layout,
+  MAX_EDGE,
+  tileAt,
+  tileAtXY,
+  type Layout,
+  type StructMeta,
+} from './terrain.ts'
 
 export function emit(
   game: Game,
@@ -71,7 +91,7 @@ export function opposed(game: Game, from: string, to: Combatant) {
   if (game.mode === 'pvp') return true
   // A projectile may outlive its owner. Preserve allegiance on disconnect
   // and when a slain monster leaves the actor list.
-  const source = ecs(game).get(from, 'body')
+  const source = ecs(game).body(from)
   const allied = source ? source.kind === 'player' : !from.startsWith('mob-')
   return allied !== (to.kind === 'player')
 }
@@ -113,6 +133,7 @@ export function fracture(
 ) {
   if (!active(game, b) || broken(game, b)) return
   game.damage[b.id] = Math.min((game.damage[b.id] ?? 0) + Math.ceil(amount), b.hp)
+  noteSubsidence(game, b)
   if (!broken(game, b)) return
   emit(game, 'break', owner, b, spell, {
     block: b.id,
@@ -124,15 +145,22 @@ export function fracture(
   if (b.kind !== 'floor') paint(game, owner, b, spell, Math.max(1, b.w * 0.36), Math.atan2(dx, dz))
 }
 
-export function hurt(
+function hurtFast(
   game: Game,
+  world: CombatWorld,
+  map: Layout | undefined,
+  source: Actor | undefined,
+  ownerAllied: boolean,
+  pvp: boolean,
   owner: string,
   target: Combatant,
   power: number,
   spell: Spell,
   dx: number,
   dz: number,
-  { silent, strike, shock }: { silent?: boolean; strike?: Strike; shock?: boolean } = {},
+  silent?: boolean,
+  strike?: Strike,
+  shock?: boolean,
 ) {
   if (target.hp <= 0 || target.invuln > 0 || power <= 0) return
   if (game.mode === 'training' && target.kind === 'player') {
@@ -141,10 +169,8 @@ export function hurt(
     power = Math.min(power, target.hp - 1)
     if (power <= 0) return
   }
-  const world = ecs(game)
-  const source = world.fighter(owner)
   const fighter = target.kind === 'roach' ? undefined : world.fighter(target.id)
-  const friendly = !opposed(game, owner, target)
+  const friendly = owner === target.id || (!pvp && ownerAllied === (target.kind === 'player'))
   if (friendly) {
     if (
       !fighter ||
@@ -189,7 +215,8 @@ export function hurt(
       r: 0.35,
     })
     groups.set(owner, event)
-    if (tileAt(game, target)) paint(game, owner, target, spell, 0.45, Math.atan2(dx, dz), true)
+    if (map ? tileAtXY(game, map, target.x, target.z) : tileAt(game, target))
+      paint(game, owner, target, spell, 0.45, Math.atan2(dx, dz), true)
     return
   }
   if (!silent)
@@ -226,7 +253,43 @@ export function hurt(
     r: target.scale * 2,
     friendly,
   })
-  if (tileAt(game, target)) paint(game, owner, target, spell, target.scale * 3.2, Math.atan2(dx, dz), true)
+  if (map ? tileAtXY(game, map, target.x, target.z) : tileAt(game, target))
+    paint(game, owner, target, spell, target.scale * 3.2, Math.atan2(dx, dz), true)
+}
+
+export function hurt(
+  game: Game,
+  owner: string,
+  target: Combatant,
+  power: number,
+  spell: Spell,
+  dx: number,
+  dz: number,
+  opts?: { silent?: boolean; strike?: Strike; shock?: boolean },
+) {
+  if (target.hp <= 0 || target.invuln > 0 || power <= 0) return
+  const world = ecs(game)
+  const source = world.fighter(owner)
+  const pvp = game.mode === 'pvp'
+  const sourceBody = source ?? world.body(owner)
+  const ownerAllied = sourceBody ? sourceBody.kind === 'player' : !owner.startsWith('mob-')
+  hurtFast(
+    game,
+    world,
+    undefined,
+    source,
+    ownerAllied,
+    pvp,
+    owner,
+    target,
+    power,
+    spell,
+    dx,
+    dz,
+    opts?.silent,
+    opts?.strike,
+    opts?.shock,
+  )
 }
 
 function restore(game: Game, source: Combatant, amount: number, silent = false, castSpell?: Spell) {
@@ -240,6 +303,249 @@ function restore(game: Game, source: Combatant, amount: number, silent = false, 
       y: source.y + 1,
       castSpell: game.tutorial ? castSpell : undefined,
     })
+}
+
+type PreparedField = {
+  field: Field
+  source: Actor | undefined
+  ownerAllied: boolean
+  strength: number
+  minR2: number
+  maxR2: number
+  isSteam: boolean
+  isHeal: boolean
+  isWater: boolean
+}
+
+export type PreparedFields = {
+  pvp: boolean
+  playerFields: PreparedField[]
+  playerCount: number
+  playerMinX: number
+  playerMaxX: number
+  playerMinZ: number
+  playerMaxZ: number
+  mobFields: PreparedField[]
+  mobCount: number
+  mobMinX: number
+  mobMaxX: number
+  mobMinZ: number
+  mobMaxZ: number
+}
+
+const preparedPool: PreparedField[] = []
+const preparedPlayer: PreparedField[] = []
+const preparedMob: PreparedField[] = []
+const preparedState: PreparedFields = {
+  pvp: false,
+  playerFields: preparedPlayer,
+  playerCount: 0,
+  playerMinX: 0,
+  playerMaxX: 0,
+  playerMinZ: 0,
+  playerMaxZ: 0,
+  mobFields: preparedMob,
+  mobCount: 0,
+  mobMinX: 0,
+  mobMaxX: 0,
+  mobMinZ: 0,
+  mobMaxZ: 0,
+}
+
+export function prepareFields(game: Game, world = ecs(game)): PreparedFields {
+  const fields = game.fields
+  const pvp = game.mode === 'pvp'
+  preparedState.pvp = pvp
+  let pc = 0,
+    pMinX = Infinity,
+    pMaxX = -Infinity,
+    pMinZ = Infinity,
+    pMaxZ = -Infinity
+  let mc = 0,
+    mMinX = Infinity,
+    mMaxX = -Infinity,
+    mMinZ = Infinity,
+    mMaxZ = -Infinity
+  let poolIdx = 0
+  const time = game.time
+  for (let i = fields.length - 1; i >= 0; i--) {
+    const p = fields[i]
+    const kind = p.kind
+    if (kind === 'growth') continue
+    const remaining = p.duration - (time - p.time)
+    if (remaining <= 0) continue
+    const isSteam = kind === 'steam'
+    const isHeal = kind === 'heal'
+    const isWater = kind === 'water'
+    const strength = kind === 'fire' ? fireHeat(remaining) : kind === 'storm' ? 1 : 0
+    const source = strength > 0 ? world.fighter(p.owner) : undefined
+    let ownerAllied = false
+    if (!pvp) {
+      const sourceBody = source ?? world.body(p.owner)
+      ownerAllied = sourceBody ? sourceBody.kind === 'player' : !p.owner.startsWith('mob-')
+    }
+    const forPlayer = pvp || isSteam || (ownerAllied ? isHeal : !isHeal)
+    const forMob = pvp || isSteam || (ownerAllied ? !isHeal : isHeal)
+    if (!forPlayer && !forMob) continue
+    let entry = preparedPool[poolIdx]
+    if (!entry) {
+      entry = {
+        field: p,
+        source,
+        ownerAllied,
+        strength,
+        minR2: 0,
+        maxR2: 0,
+        isSteam,
+        isHeal,
+        isWater,
+      }
+      preparedPool[poolIdx] = entry
+    } else {
+      entry.field = p
+      entry.source = source
+      entry.ownerAllied = ownerAllied
+      entry.strength = strength
+      entry.isSteam = isSteam
+      entry.isHeal = isHeal
+      entry.isWater = isWater
+    }
+    poolIdx++
+    const maxR = p.r * REACH.max
+    const minR = p.r * REACH.min
+    entry.maxR2 = maxR * maxR
+    entry.minR2 = minR * minR
+    const fx0 = p.x - maxR,
+      fx1 = p.x + maxR,
+      fz0 = p.z - maxR,
+      fz1 = p.z + maxR
+    if (forPlayer) {
+      preparedPlayer[pc++] = entry
+      if (fx0 < pMinX) pMinX = fx0
+      if (fx1 > pMaxX) pMaxX = fx1
+      if (fz0 < pMinZ) pMinZ = fz0
+      if (fz1 > pMaxZ) pMaxZ = fz1
+    }
+    if (forMob) {
+      preparedMob[mc++] = entry
+      if (fx0 < mMinX) mMinX = fx0
+      if (fx1 > mMaxX) mMaxX = fx1
+      if (fz0 < mMinZ) mMinZ = fz0
+      if (fz1 > mMaxZ) mMaxZ = fz1
+    }
+  }
+  preparedState.playerCount = pc
+  preparedState.playerMinX = pMinX
+  preparedState.playerMaxX = pMaxX
+  preparedState.playerMinZ = pMinZ
+  preparedState.playerMaxZ = pMaxZ
+  preparedState.mobCount = mc
+  preparedState.mobMinX = mMinX
+  preparedState.mobMaxX = mMaxX
+  preparedState.mobMinZ = mMinZ
+  preparedState.mobMaxZ = mMaxZ
+  return preparedState
+}
+
+export function tickPaintPrepared(
+  game: Game,
+  world: CombatWorld,
+  a: Combatant,
+  dt: number,
+  prepared?: PreparedFields,
+  map?: Layout,
+  sub?: SubsidenceCache,
+) {
+  let heal = false,
+    harm: PreparedField | undefined,
+    intensity = 0
+  if (prepared) {
+    const isPlayer = a.kind === 'player'
+    const count = isPlayer ? prepared.playerCount : prepared.mobCount
+    if (count > 0) {
+      const ax = a.x,
+        az = a.z
+      const inBox = isPlayer
+        ? ax >= prepared.playerMinX &&
+          ax <= prepared.playerMaxX &&
+          az >= prepared.playerMinZ &&
+          az <= prepared.playerMaxZ
+        : ax >= prepared.mobMinX && ax <= prepared.mobMaxX && az >= prepared.mobMinZ && az <= prepared.mobMaxZ
+      if (
+        inBox &&
+        (a.kind === 'roach' || a.y - (sub ? groundFromGrid(sub, ax, az) : ground(game, a)) <= 0.6)
+      ) {
+        const list = isPlayer ? prepared.playerFields : prepared.mobFields
+        const pvp = prepared.pvp
+        for (let i = 0; i < count; i++) {
+          const entry = list[i]
+          const p = entry.field
+          const dx = ax - p.x,
+            dz = az - p.z
+          const d2 = dx * dx + dz * dz
+          if (d2 > entry.maxR2) continue
+          if (d2 > entry.minR2 && Math.sqrt(d2) > p.r * outline(p, Math.atan2(dx, dz))) continue
+          if (entry.isSteam) {
+            a.burn = 0
+            continue
+          }
+          const isOpposed = pvp ? p.owner !== a.id : entry.ownerAllied !== isPlayer
+          if (!isOpposed) {
+            if (entry.isHeal) heal = true
+          } else {
+            if (entry.isWater && a.invuln <= 0) a.slow = Math.max(a.slow, 0.55)
+            if (entry.strength > intensity) {
+              harm = entry
+              intensity = entry.strength
+            }
+          }
+        }
+      }
+    }
+  }
+  if (heal) restore(game, a, 4 * dt, true)
+  if (a.fieldHeat !== undefined) a.fieldHeat = undefined
+  if (harm) {
+    const p = harm.field
+    const before = a.hp
+    hurtFast(
+      game,
+      world,
+      map,
+      harm.source,
+      harm.ownerAllied,
+      prepared!.pvp,
+      p.owner,
+      a,
+      8 * intensity * dt,
+      p.spell,
+      0,
+      0,
+      true,
+    )
+    if (p.kind === 'fire' && a.hp < before) a.fieldHeat = intensity
+  }
+  if (a.burn > 0) {
+    const pvp = prepared ? prepared.pvp : game.mode === 'pvp'
+    const source = world.fighter(a.burnBy)
+    const sourceBody = source ?? world.body(a.burnBy)
+    const ownerAllied = sourceBody ? sourceBody.kind === 'player' : !a.burnBy.startsWith('mob-')
+    hurtFast(
+      game,
+      world,
+      map,
+      source,
+      ownerAllied,
+      pvp,
+      a.burnBy,
+      a,
+      6 * Math.min(a.burn, dt),
+      'b',
+      0,
+      0,
+      true,
+    )
+  }
 }
 
 // Fresh pools have a short gameplay lifetime. The stain remains after drying.
@@ -301,126 +607,204 @@ function playerStrike(a: Actor, attack = a.attack): Strike {
     dz: a.dz,
   }
 }
-function chain(game: Game, first: Combatant, strike: Strike, visited: Set<Combatant>) {
+function chain(
+  game: Game,
+  world: CombatWorld,
+  map: Layout,
+  source: Actor | undefined,
+  ownerAllied: boolean,
+  pvp: boolean,
+  first: Combatant,
+  strike: Strike,
+  visited: Set<Combatant>,
+) {
   const { owner, spell, power } = strike
   const wet = strike.reaction === 'xy' || first.slow > 0
   let last = first
-  const count = (spell.includes('yy') ? 4 : spell.includes('x') ? 2 : 1) + (wet ? 2 : 0)
+  const hasX = spell.includes('x')
+  const count = (spell.includes('yy') ? 4 : hasX ? 2 : 1) + (wet ? 2 : 0)
+  const bodies = world.bodies
+  const stunAll = hasX || wet
+  const baseRange = wet ? 7 : 5
   for (let i = 0; i < count; i++) {
     let next: Combatant | undefined,
-      range = wet ? 7 : 5
-    for (const enemy of ecs(game).bodies) {
-      if (visited.has(enemy) || enemy.invuln > 0 || !opposed(game, owner, enemy)) continue
-      const d = distance(enemy, last)
-      if (d < range) {
-        range = d
+      range = baseRange,
+      range2 = range * range
+    const lx = last.x,
+      lz = last.z
+    for (let j = 0; j < bodies.length; j++) {
+      const enemy = bodies[j]
+      if (enemy.hp <= 0 || enemy.invuln > 0 || enemy.id === owner) continue
+      if (!pvp && ownerAllied === (enemy.kind === 'player')) continue
+      if (visited.has(enemy)) continue
+      const dx = enemy.x - lx,
+        dz = enemy.z - lz
+      const d2 = dx * dx + dz * dz
+      if (d2 < range2) {
+        range2 = d2
+        range = Math.sqrt(d2)
         next = enemy
       }
     }
     if (!next) break
-    const dx = (next.x - last.x) / Math.max(0.01, range)
-    const dz = (next.z - last.z) / Math.max(0.01, range)
+    const denom = range > 0.01 ? range : 0.01
+    const dx = (next.x - lx) / denom
+    const dz = (next.z - lz) / denom
     emit(game, 'chain', owner, last, spell, { target: next.id, dx, dz, r: range, y: last.y + last.scale })
-    if ((spell.includes('x') || wet) && next.invuln <= 0)
+    if (stunAll && next.invuln <= 0)
       next.stun = Math.max(next.stun, next.kind === 'boss' ? enemies.boss.chainStun : 0.45)
-    hurt(game, owner, next, power * 0.56 * Math.pow(0.86, i), spell, dx, dz, { shock: true })
+    hurtFast(
+      game,
+      world,
+      map,
+      source,
+      ownerAllied,
+      pvp,
+      owner,
+      next,
+      power * 0.56 * Math.pow(0.86, i),
+      spell,
+      dx,
+      dz,
+      false,
+      undefined,
+      true,
+    )
     visited.add(next)
     last = next
   }
 }
 
+type ImpactCtx = {
+  world: CombatWorld
+  map: Layout
+  source: Actor | undefined
+  ownerAllied: boolean
+  ownerIsWarrior: boolean
+  pvp: boolean
+  strike: Strike
+  primer: boolean
+  electric: boolean
+  eruption: boolean
+  isHeal: boolean
+  isWater: boolean
+  isFire: boolean
+  isSteam: boolean
+  isTidal: boolean
+  isDrain: boolean
+  isRoot: boolean
+  isPull: boolean
+  isBurnPool: boolean
+  clearsSlow: boolean
+  isFrost: boolean
+  isSoftHazard: boolean
+  hasX: boolean
+  lifts: boolean
+  baseForce: number
+  baseLiftVy: number
+  baseLiftStun: number
+  frostStun: number
+  launchUntil: number
+}
+
 function strikeActor(
   game: Game,
+  ctx: ImpactCtx,
   target: Combatant,
-  strike: Strike,
   dx: number,
   dz: number,
   strength: number,
+  isOpposed: boolean,
 ) {
-  if (target.hp <= 0) return
-  const { owner, spell, power, heavy, charge, hazard } = strike
-  const source = ecs(game).fighter(owner)
-  if (!opposed(game, owner, target)) {
-    if (spell === 'xb' || reagent(spell) === 'water') target.burn = 0
-    if (pool(spell) === 'heal') {
+  if (target.hp <= 0) return false
+  const { world, map, source, ownerAllied, ownerIsWarrior, pvp, strike } = ctx
+  const { owner, spell, power, heavy, charge } = strike
+  if (!isOpposed) {
+    if (ctx.isSteam || reagent(spell) === 'water') target.burn = 0
+    if (ctx.isHeal) {
       if (spell === 'xa')
         restore(game, target, (9 + 8 * charge + (heavy ? 3 : 0)) * strength, false, strike.castSpell ?? spell)
-      return
+      return false
     }
-    if (target.kind !== 'player' || (owner === target.id && source?.role === 'warrior')) return
+    if (target.kind !== 'player' || (owner === target.id && ownerIsWarrior)) return false
     const before = target.hp
-    hurt(game, owner, target, power * strength, spell, dx, dz)
-    if (target.hp === before) return
+    hurtFast(game, world, map, source, ownerAllied, pvp, owner, target, power * strength, spell, dx, dz)
+    if (target.hp === before) return false
     // A glancing bounce makes a mistake legible without stun-locks, roots,
     // knockback collision damage, forced chains or lingering burns.
     const kick = Math.min(8, (before - target.hp) * 0.75)
     target.vx += dx * kick
     target.vz += dz * kick
     target.vy = Math.max(target.vy, kick * 0.5)
-    return
+    return false
   }
-  if (target.invuln > 0) return
+  if (target.invuln > 0) return false
   const wet = target.slow > 0
-  const armored = target.kind === 'player' && ecs(game).fighter(target.id)?.role === 'warrior'
+  const isRoach = target.kind === 'roach'
   const resist =
     target.kind === 'player'
-      ? armored
+      ? world.fighter(target.id)?.role === 'warrior'
         ? 0.85
         : 1
       : target.kind === 'roach'
         ? roach.knockback
         : enemies[target.kind].knockback
-  let force = (heavy ? 11 + 10 * charge : 5 + 6 * charge) * strength * resist
+  let force = ctx.baseForce * strength * resist
   const damage = power * strength
-  // An advanced shot marks the hit. Save the big impulse and reactions
-  // for its telegraphed follow-up so a direct hit does not spoil the combo.
-  const primer = RECIPES[spell].summon && !hazard
-  const element = primer ? undefined : reagent(spell)
-  const electric =
-    element === 'spark' ||
-    (!strike.reaction && (hazard === 'bolt' || (hazard === 'bloom' && spell.includes('y'))))
-  const eruption = hazard === 'quake' || hazard === 'meteor' || hazard === 'nova'
-  if (element === 'water') {
-    force *= spell === 'xx' ? 2 : 1.4
+  const electric = ctx.electric
+  if (ctx.isWater) {
+    force *= ctx.isTidal ? 2 : 1.4
     target.slow = Math.max(target.slow, 1.7)
     target.burn = 0
   }
-  if (spell === 'xb') {
+  if (ctx.isSteam) {
     target.burn = target.slow = 0
     force *= 1.4
   }
-  if (element === 'fire') {
+  if (ctx.isFire) {
     target.burnBy = owner
-    target.burn = Math.max(target.burn, pool(spell) === 'burn' ? 2.4 : 1.6)
+    target.burn = Math.max(target.burn, ctx.isBurnPool ? 2.4 : 1.6)
     target.slow = 0
   }
-  if (spell === 'a' || spell === 'aa' || hazard === 'bloom') {
-    if (source) {
-      const small = target.kind === 'roach'
-      restore(game, source, Math.min(target.hp, damage) * (small ? 0.012 : 0.19), small)
-    }
-  }
-  if (spell === 'aa' || spell === 'ba' || hazard === 'bloom')
-    target.root = Math.max(target.root, 1.2 * resist)
-  if (electric && (wet || spell.includes('x'))) target.stun = Math.max(target.stun, 0.5 * resist)
-  if (strike.reaction === 'xy' || strike.reaction === 'xa') target.slow = 0
-  if (primer) force *= 0.15
-  if (hazard === 'frost' && !strike.reaction) {
-    target.stun = Math.max(target.stun, (0.52 + charge * 0.36) * resist)
+  if (ctx.isDrain && source)
+    restore(game, source, Math.min(target.hp, damage) * (isRoach ? 0.012 : 0.19), isRoach)
+  if (ctx.isRoot) target.root = Math.max(target.root, 1.2 * resist)
+  if (electric && (wet || ctx.hasX)) target.stun = Math.max(target.stun, 0.5 * resist)
+  if (ctx.clearsSlow) target.slow = 0
+  if (ctx.primer) force *= 0.15
+  if (ctx.isFrost) {
+    target.stun = Math.max(target.stun, ctx.frostStun * resist)
     target.slow = Math.max(target.slow, 2.4)
     force *= 0.1
   }
-  if (hazard === 'bloom' || hazard === 'vortex') force *= 0.32
-  if (eruption) force = Math.min(36, force * 1.55 + 6 * resist)
-  if (spell === 'ya') force = -Math.abs(force) * 1.35
-  if (Math.abs(force) > 7.6) target.launch = { owner, spell, until: game.time + (eruption ? 0.9 : 0.58) }
+  if (ctx.isSoftHazard) force *= 0.32
+  if (ctx.eruption) force = Math.min(36, force * 1.55 + 6 * resist)
+  if (ctx.isPull) force = -Math.abs(force) * 1.35
+  if (Math.abs(force) > 7.6 && !(isRoach && damage >= target.hp))
+    target.launch = { owner, spell, until: ctx.launchUntil }
   target.vx += dx * force
   target.vz += dz * force
-  if (eruption || spell === 'xx' || (heavy && !primer && !hazard)) {
-    target.vy = Math.max(target.vy, ((eruption ? 6.2 : 2.5) + 4 * charge) * resist)
-    target.stun = Math.max(target.stun, (0.13 + 0.16 * charge) * resist)
+  if (ctx.lifts) {
+    target.vy = Math.max(target.vy, ctx.baseLiftVy * resist)
+    target.stun = Math.max(target.stun, ctx.baseLiftStun * resist)
   }
-  hurt(game, owner, target, damage, spell, dx, dz, { strike, shock: electric })
+  hurtFast(
+    game,
+    world,
+    map,
+    source,
+    ownerAllied,
+    pvp,
+    owner,
+    target,
+    damage,
+    spell,
+    dx,
+    dz,
+    false,
+    strike,
+    electric,
+  )
   return electric
 }
 
@@ -445,12 +829,29 @@ function resolve(
     if (!surface && !primary && !block && !strike.reaction && reagent(strike.spell)) {
       // Sweeps and ground bursts can catch a soaked fighter even after
       // they have stepped out of the water.
-      for (const actor of ecs(game).bodies) {
-        if (actor.invuln > 0 || !opposed(game, strike.owner, actor)) continue
-        const d = distance(actor, p)
-        if (d > r + radius(actor)) continue
-        if (sweep && (actor.x - p.x) * strike.dx + (actor.z - p.z) * strike.dz < 0.23 * d) continue
-        if (r < 2 && obstacle(game, p, actor)) continue
+      const world = ecs(game)
+      const map = layout(game)
+      const pvp = game.mode === 'pvp'
+      const sourceBody = world.body(strike.owner)
+      const ownerAllied = sourceBody ? sourceBody.kind === 'player' : !strike.owner.startsWith('mob-')
+      const bodies = world.bodies
+      const px = p.x,
+        pz = p.z
+      const checkObs = r < 2
+      for (let i = 0; i < bodies.length; i++) {
+        const actor = bodies[i]
+        if (actor.hp <= 0 || actor.invuln > 0 || actor.id === strike.owner) continue
+        if (!pvp && ownerAllied === (actor.kind === 'player')) continue
+        const dx = actor.x - px,
+          dz = actor.z - pz
+        const lim = r + radius(actor)
+        const d2 = dx * dx + dz * dz
+        if (d2 > lim * lim) continue
+        if (sweep) {
+          const d = Math.sqrt(d2)
+          if (dx * strike.dx + dz * strike.dz < 0.23 * d) continue
+        }
+        if (checkObs && obstacle(game, p, actor, map)) continue
         status = statusMix(strike.spell, actor)
         if (status) break
       }
@@ -500,40 +901,112 @@ function impact(
     block,
     sweep,
   )
-  if (field) ecs(game).remove([field])
+  const world = ecs(game)
+  if (field) world.remove([field])
+  const map = layout(game)
   const { owner, spell, power, heavy, charge, dx, dz, hazard } = strike
-  const structural = power * (hazard === 'meteor' || hazard === 'quake' || hazard === 'nova' ? 2.2 : 1)
+  const source = world.fighter(owner)
+  const pvp = game.mode === 'pvp'
+  const sourceBody = source ?? world.body(owner)
+  const ownerAllied = sourceBody ? sourceBody.kind === 'player' : !owner.startsWith('mob-')
+  const ownerIsWarrior = source?.role === 'warrior'
+  const isPrimer = !!primer
+  const element = isPrimer ? undefined : reagent(spell)
+  const electric =
+    element === 'spark' ||
+    (!strike.reaction && (hazard === 'bolt' || (hazard === 'bloom' && spell.includes('y'))))
+  const eruption = hazard === 'quake' || hazard === 'meteor' || hazard === 'nova'
+  const ctx: ImpactCtx = {
+    world,
+    map,
+    source,
+    ownerAllied,
+    ownerIsWarrior,
+    pvp,
+    strike,
+    primer: isPrimer,
+    electric,
+    eruption,
+    isHeal: pool(spell) === 'heal',
+    isWater: element === 'water',
+    isFire: element === 'fire',
+    isSteam: spell === 'xb',
+    isTidal: spell === 'xx',
+    isDrain: spell === 'a' || spell === 'aa' || hazard === 'bloom',
+    isRoot: spell === 'aa' || spell === 'ba' || hazard === 'bloom',
+    isPull: spell === 'ya',
+    isBurnPool: pool(spell) === 'burn',
+    clearsSlow: strike.reaction === 'xy' || strike.reaction === 'xa',
+    isFrost: hazard === 'frost' && !strike.reaction,
+    isSoftHazard: hazard === 'bloom' || hazard === 'vortex',
+    hasX: spell.includes('x'),
+    lifts: eruption || spell === 'xx' || (heavy && !isPrimer && !hazard),
+    baseForce: heavy ? 11 + 10 * charge : 5 + 6 * charge,
+    baseLiftVy: (eruption ? 6.2 : 2.5) + 4 * charge,
+    baseLiftStun: 0.13 + 0.16 * charge,
+    frostStun: 0.52 + charge * 0.36,
+    launchUntil: game.time + (eruption ? 0.9 : 0.58),
+  }
+  const structural = power * (eruption ? 2.2 : 1)
   const paintRadius = Math.max(splash, pool(spell) ? 2 : heavy ? 1.75 : reagent(spell) ? 1.45 : 0.95)
   const center = sweep ? { x: p.x + dx * splash * 0.57, z: p.z + dz * splash * 0.57 } : p
   const turn = Math.atan2(dx, dz)
   const mark = { x: p.x, z: p.z, r: splash, spell, turn }
-  const touched = new Set<Combatant>()
+  const touched = links.length > 0 || electric ? new Set<Combatant>() : undefined
+  let hit = !!block || !!strike.reaction
   let origin: Combatant | undefined
   if (strike.reaction) emit(game, 'reaction', owner, center, spell, { r: splash, dx, dz, y, heavy, charge })
   if (primary) {
-    if (strikeActor(game, primary, strike, dx, dz, 1)) origin = primary
-    touched.add(primary)
+    const primaryOpposed =
+      primary.hp > 0 && primary.id !== owner && (pvp || ownerAllied !== (primary.kind === 'player'))
+    if (strikeActor(game, ctx, primary, dx, dz, 1, primaryOpposed)) origin = primary
+    if (touched) touched.add(primary)
+    hit = true
   }
-  for (const target of ecs(game).bodies) {
+  const bodies = world.bodies
+  const px = p.x,
+    pz = p.z
+  const markMax = splash * REACH.max
+  const markMin = splash * REACH.min
+  const falloff = sweep ? 0.38 : 0.5
+  const invSplash = 1 / splash
+  const checkObs = splash < 2
+  const skipSelf = ownerIsWarrior && spell !== 'xa'
+  for (let i = 0; i < bodies.length; i++) {
+    const target = bodies[i]
     if (target === primary || target.hp <= 0 || target.dash > 0) continue
-    if (target.id === owner && ecs(game).fighter(owner)?.role === 'warrior' && spell !== 'xa') continue
-    if (target.kind !== 'player' && !opposed(game, owner, target)) continue
+    const isSelf = target.id === owner
+    if (isSelf && skipSelf) continue
+    const isPlayer = target.kind === 'player'
+    const isOpposed = !isSelf && (pvp || ownerAllied !== isPlayer)
+    if (!isPlayer && !isOpposed) continue
     // A blade sweeps a true arc. Everything else lands in the outline drawn
     // by its warning and by the ground it leaves behind.
-    const d = distance(p, target)
-    if (sweep ? d > splash + radius(target) : !covers(mark, target, radius(target))) continue
-    const nx = d > 0.01 ? (target.x - p.x) / d : dx,
-      nz = d > 0.01 ? (target.z - p.z) / d : dz
+    const tr = radius(target)
+    const tdx = target.x - px,
+      tdz = target.z - pz
+    const d2 = tdx * tdx + tdz * tdz
+    const maxR = (sweep ? splash : markMax) + tr
+    if (d2 > maxR * maxR) continue
+    const d = Math.sqrt(d2)
+    if (!sweep) {
+      const minR = markMin + tr
+      if (d > minR && d - tr > splash * outline(mark, Math.atan2(tdx, tdz))) continue
+    }
+    const nx = d > 0.01 ? tdx / d : dx,
+      nz = d > 0.01 ? tdz / d : dz
     if (sweep && nx * dx + nz * dz < 0.23) continue
-    if (splash < 2 && obstacle(game, p, target)) continue
-    const intensity = 1 - (sweep ? 0.38 : 0.5) * Math.min(1, d / splash)
-    if (strikeActor(game, target, strike, nx, nz, intensity)) origin ??= target
-    touched.add(target)
+    if (checkObs && obstacle(game, p, target, map)) continue
+    const intensity = 1 - falloff * (d < splash ? d * invSplash : 1)
+    if (strikeActor(game, ctx, target, nx, nz, intensity, isOpposed)) origin ??= target
+    if (touched) touched.add(target)
+    hit = true
   }
   // A fighter straddling two pools only takes the first shock. Linked
   // pools get a smaller pulse without a second structural explosion.
-  for (const { from, to } of links) {
-    ecs(game).remove([to])
+  for (let li = 0; li < links.length; li++) {
+    const { from, to } = links[li]
+    world.remove([to])
     const d = distance(from, to)
     if (d > 0.01)
       emit(game, 'chain', owner, from, spell, {
@@ -544,23 +1017,28 @@ function impact(
       })
     const surge = paint(game, owner, to, spell, to.r, to.turn)
     placeField(game, surge)
-    for (const target of ecs(game).bodies) {
-      if (touched.has(target) || target.hp <= 0 || target.dash > 0) continue
+    for (let i = 0; i < bodies.length; i++) {
+      const target = bodies[i]
+      if (target.hp <= 0 || target.dash > 0 || touched!.has(target)) continue
       if (!covers(surge, target, radius(target))) continue
       const gap = distance(to, target)
       const nx = gap > 0.01 ? (target.x - to.x) / gap : dx,
         nz = gap > 0.01 ? (target.z - to.z) / gap : dz
-      if (strikeActor(game, target, strike, nx, nz, 0.55)) origin ??= target
-      touched.add(target)
+      const isOpposed = target.id !== owner && (pvp || ownerAllied !== (target.kind === 'player'))
+      if (strikeActor(game, ctx, target, nx, nz, 0.55, isOpposed)) origin ??= target
+      touched!.add(target)
+      hit = true
     }
   }
-  if (origin) chain(game, origin, strike, touched)
+  if (origin) chain(game, world, map, source, ownerAllied, pvp, origin, strike, touched!)
   if (block) fracture(game, block, owner, spell, structural * 1.22, dx, dz)
-  let hit = touched.size > 0 || !!block || !!strike.reaction
-  const { structures, floors } = layout(game)
-  for (const b of structures) {
-    if (b === block || broken(game, b) || !contact(p, splash, b)) continue
-    if (sweep && (b.x - p.x) * dx + (b.z - p.z) * dz < 0) continue
+  const { structMeta, floors } = map
+  const damageMap = game.damage
+  for (let i = 0; i < structMeta.length; i++) {
+    const m = structMeta[i]
+    const b = m.block
+    if (b === block || (damageMap[b.id] ?? 0) >= b.hp || !hasContactMeta(p, splash, m)) continue
+    if (sweep && (b.x - px) * dx + (b.z - pz) * dz < 0) continue
     fracture(game, b, owner, spell, structural, dx, dz)
     hit = true
   }
@@ -570,11 +1048,22 @@ function impact(
   emit(game, 'impact', owner, center, spell, { r: splash, dx, dz, y, heavy, charge, hazard })
   const stain = paint(game, owner, center, spell, sweep ? paintRadius * 0.67 : paintRadius, turn)
   if (!primer) placeField(game, stain)
-  for (const b of floors) {
-    const d = distance(center, b)
-    if (d > paintRadius + 0.7 || broken(game, b)) continue
-    const factor = 1 - (0.7 * d) / (paintRadius + 0.7)
-    fracture(game, b, owner, spell, structural * factor * (heavy ? 1.1 : 0.65), dx, dz)
+  const floorLimit = paintRadius + 0.7
+  const floorLimit2 = floorLimit * floorLimit
+  const floorPower = structural * (heavy ? 1.1 : 0.65)
+  const cx = center.x,
+    cz = center.z
+  for (let i = 0; i < floors.length; i++) {
+    const b = floors[i]
+    const fdx = cx - b.x
+    if (fdx > floorLimit || fdx < -floorLimit) continue
+    const fdz = cz - b.z
+    if (fdz > floorLimit || fdz < -floorLimit) continue
+    const d2 = fdx * fdx + fdz * fdz
+    if (d2 > floorLimit2 || (damageMap[b.id] ?? 0) >= b.hp) continue
+    const d = Math.sqrt(d2)
+    const factor = 1 - (0.7 * d) / floorLimit
+    fracture(game, b, owner, spell, floorPower * factor, dx, dz)
   }
 }
 
@@ -799,13 +1288,32 @@ function detonate(game: Game, h: Hazard, dt: number) {
     return
   }
   if (h.kind === 'vortex' || h.kind === 'nova') {
-    for (const a of ecs(game).bodies) {
-      if (!opposed(game, h.owner, a) || a.invuln > 0) continue
-      const d = distance(h, a)
-      if (!covers({ ...h, turn: Math.atan2(h.dx, h.dz) }, a, radius(a))) continue
-      const pull = (dt * (a.kind === 'boss' ? enemies.boss.pull : 105)) / Math.max(1, d)
-      a.vx += (h.x - a.x) * pull
-      a.vz += (h.z - a.z) * pull
+    const world = ecs(game)
+    const bodies = world.bodies
+    const pvp = game.mode === 'pvp'
+    const source = pvp ? undefined : world.body(h.owner)
+    const ownerAllied = source ? source.kind === 'player' : !h.owner.startsWith('mob-')
+    const mark = { x: h.x, z: h.z, r: h.r, spell: h.spell, turn: Math.atan2(h.dx, h.dz) }
+    const hx = h.x,
+      hz = h.z
+    const maxR = h.r * REACH.max
+    const minR = h.r * REACH.min
+    for (let i = 0; i < bodies.length; i++) {
+      const a = bodies[i]
+      if (a.hp <= 0 || a.invuln > 0 || a.id === h.owner) continue
+      if (!pvp && ownerAllied === (a.kind === 'player')) continue
+      const ar = radius(a)
+      const adx = a.x - hx,
+        adz = a.z - hz
+      const d2 = adx * adx + adz * adz
+      const lim = maxR + ar
+      if (d2 > lim * lim) continue
+      const d = Math.sqrt(d2)
+      const minLim = minR + ar
+      if (d > minLim && d - ar > h.r * outline(mark, Math.atan2(adx, adz))) continue
+      const pull = (dt * (a.kind === 'boss' ? enemies.boss.pull : 105)) / (d > 1 ? d : 1)
+      a.vx += (hx - a.x) * pull
+      a.vz += (hz - a.z) * pull
     }
   }
 }
@@ -961,75 +1469,149 @@ export function monsterCast(game: Game, a: Actor) {
 }
 
 type Contact = { wall?: Block; actor?: Combatant; other?: Projectile; reaction?: Reaction; field?: Field }
-function contactShot(game: Game, p: Projectile, candidates: readonly Combatant[]): Contact | undefined {
-  const wall = projectileBlock(game, p, p.y, p.r)
-  if (wall) return { wall }
+const shotCandidates: Combatant[] = []
+const shotWalls: StructMeta[] = []
+const shotOthers: Projectile[] = []
+function contactShot(
+  game: Game,
+  p: Projectile,
+  candidates: readonly Combatant[],
+  walls: readonly StructMeta[],
+  others: readonly Projectile[],
+  map: Layout,
+  sub: SubsidenceCache,
+  element: ReturnType<typeof reagent> | false,
+  hasFields: boolean,
+): Contact | undefined {
+  const px = p.x,
+    pz = p.z,
+    py = p.y,
+    pr = p.r
+  const pyLow = py - pr,
+    pyHigh = py + pr
+  for (let i = 0; i < walls.length; i++) {
+    const m = walls[i]
+    if (pyLow < m.block.h && hasContactMeta(p, pr, m)) return { wall: m.block }
+  }
 
   // A player can intercept a shot intended for a teammate. A deliberate
   // dodge lets it pass. Spawn protection still blocks it without injury.
-  for (const actor of candidates) {
-    if (actor.id === p.owner || actor.hp <= 0 || actor.dash > 0) continue
+  for (let i = 0; i < candidates.length; i++) {
+    const actor = candidates[i]
     // Fixed-height bolts and beams must be able to target a low runner.
     // Mortars still clear the actual shell on their way to the cursor.
     const height = actor.kind === 'roach' && !p.lob ? 1.25 : 1.95 * actor.scale
-    if (p.y - p.r > actor.y + height || p.y + p.r < actor.y) continue
-    if (distance(p, actor) <= radius(actor) + p.r) return { actor }
+    if (pyLow > actor.y + height || pyHigh < actor.y) continue
+    const dx = px - actor.x,
+      dz = pz - actor.z
+    const lim = radius(actor) + pr
+    if (dx * dx + dz * dz <= lim * lim) return { actor }
   }
 
-  const element = !RECIPES[p.spell].summon && reagent(p.spell)
   if (element) {
-    for (const other of game.projectiles) {
-      if (other.life <= 0 || other.owner === p.owner || RECIPES[other.spell].summon) continue
-      const reach = p.r + other.r
-      if (Math.abs(other.y - p.y) > reach || distance(other, p) > reach) continue
+    for (let i = 0; i < others.length; i++) {
+      const other = others[i]
+      const reach = pr + other.r
+      if (Math.abs(other.y - py) > reach) continue
+      const dx = other.x - px,
+        dz = other.z - pz
+      if (dx * dx + dz * dz > reach * reach) continue
       const reaction = mix(element, reagent(other.spell))
       if (reaction) return { other, reaction }
     }
-    if (p.vy <= 0 && p.y - p.r <= ground(game, p) + 1.25) {
+    if (hasFields && p.vy <= 0 && pyLow <= 1.25 && pyLow <= groundFromGrid(sub, px, pz) + 1.25) {
       const surface = surfaceMix(game, p, p.spell)
       if (surface) return surface
     }
   }
-  if (tileAt(game, p) && p.y - (p.lob ? 0 : p.r) <= ground(game, p)) return {}
+  const bottom = p.lob ? py : pyLow
+  if (bottom <= 0 && tileAtXY(game, map, px, pz) && bottom <= groundFromGrid(sub, px, pz)) return {}
 }
 
 // Subdivide fast shots to less than half the smallest combined radii. This
 // also traces an entire beam in one tick. Only the local shot is mutated.
 function advance(game: Game, p: Projectile, dt: number): Contact | undefined {
   const travel = Math.min(dt, p.life)
-  const steps = Math.max(1, Math.ceil((travel * Math.hypot(p.vx, p.vz, p.vy)) / 0.12))
+  const steps = Math.max(1, Math.ceil((travel * Math.sqrt(p.vx * p.vx + p.vz * p.vz + p.vy * p.vy)) / 0.12))
   const h = travel / steps
   // Cull against the swept segment once, including for full-length aim
   // previews. Enemy shots pass above their own tiny ground units.
   const world = ecs(game)
-  let candidates: readonly Combatant[] = world.solid
-  if (world.swarm.length && !p.owner.startsWith('mob-')) {
-    const endX = p.x + p.vx * travel,
-      endZ = p.z + p.vz * travel
-    const x0 = Math.min(p.x, endX),
-      x1 = Math.max(p.x, endX)
-    const z0 = Math.min(p.z, endZ),
-      z1 = Math.max(p.z, endZ)
-    candidates = world.bodies.filter((a) => {
-      const r = radius(a) + p.r
-      return a.x >= x0 - r && a.x <= x1 + r && a.z >= z0 - r && a.z <= z1 + r
-    })
+  const map = layout(game)
+  const sub = syncSubsidence(game, map)
+  const element = !RECIPES[p.spell].summon && reagent(p.spell)
+  const hasFields = game.fields.length > 0
+  const endX = p.x + p.vx * travel,
+    endZ = p.z + p.vz * travel
+  const x0 = p.x < endX ? p.x : endX,
+    x1 = p.x > endX ? p.x : endX
+  const z0 = p.z < endZ ? p.z : endZ,
+    z1 = p.z > endZ ? p.z : endZ
+  const pr = p.r
+  const lob = !!p.lob
+  const pyLow = p.y - pr,
+    pyHigh = p.y + pr
+
+  shotWalls.length = 0
+  const meta = map.structMeta
+  const blocks = map.blocks
+  const damage = game.damage
+  for (let i = 0; i < meta.length; i++) {
+    const m = meta[i]
+    if (x1 < m.minX - pr || x0 > m.maxX + pr || z1 < m.minZ - pr || z0 > m.maxZ + pr) continue
+    const b = m.block
+    if ((!lob && pyLow >= b.h) || (damage[b.id] ?? 0) >= b.hp) continue
+    if (b.gate !== undefined && !activeIn(game, blocks, b)) continue
+    shotWalls.push(m)
   }
+
+  shotCandidates.length = 0
+  const poolList = world.swarm.length && !p.owner.startsWith('mob-') ? world.bodies : world.solid
+  for (let i = 0; i < poolList.length; i++) {
+    const a = poolList[i]
+    if (a.id === p.owner || a.hp <= 0 || a.dash > 0) continue
+    if (!lob) {
+      const height = a.kind === 'roach' ? 1.25 : 1.95 * a.scale
+      if (pyLow > a.y + height || pyHigh < a.y) continue
+    }
+    const r = radius(a) + pr
+    if (a.x >= x0 - r && a.x <= x1 + r && a.z >= z0 - r && a.z <= z1 + r) shotCandidates.push(a)
+  }
+
+  shotOthers.length = 0
+  if (element) {
+    const projs = game.projectiles
+    for (let i = 0; i < projs.length; i++) {
+      const other = projs[i]
+      if (other.life <= 0 || other.owner === p.owner || RECIPES[other.spell].summon) continue
+      const reach = pr + other.r
+      if (!lob && Math.abs(other.y - p.y) > reach) continue
+      if (other.x >= x0 - reach && other.x <= x1 + reach && other.z >= z0 - reach && other.z <= z1 + reach)
+        shotOthers.push(other)
+    }
+  }
+
   for (let i = 0; i < steps; i++) {
     p.x += p.vx * h
     p.z += p.vz * h
-    if (p.lob) {
+    if (lob) {
       p.y += p.vy * h - 14 * h * h
       p.vy -= 28 * h
     }
-    const hit = contactShot(game, p, candidates)
-    if (hit || Math.max(Math.abs(p.x), Math.abs(p.z)) > MAX_EDGE) {
+    const hit = contactShot(game, p, shotCandidates, shotWalls, shotOthers, map, sub, element, hasFields)
+    if (hit || Math.abs(p.x) > MAX_EDGE || Math.abs(p.z) > MAX_EDGE) {
       p.life = 0
+      shotWalls.length = 0
+      shotCandidates.length = 0
+      shotOthers.length = 0
       return hit
     }
   }
+  shotWalls.length = 0
+  shotCandidates.length = 0
+  shotOthers.length = 0
   p.life -= travel
-  if (p.life === 0 && (p.lob || p.placed) && tileAt(game, p)) return {}
+  if (p.life === 0 && (lob || p.placed) && tileAtXY(game, map, p.x, p.z)) return {}
 }
 
 function flight(game: Game, p: Projectile, dt: number) {
@@ -1099,9 +1681,23 @@ export function preview(game: Game, a: Actor, angle = 0) {
 
 export function projectiles(game: Game, dt: number) {
   const world = ecs(game)
-  for (const field of world.fields) field.life = field.duration - (game.time - field.time)
-  for (const p of world.shots) if (p.life > 0) flight(game, p, dt)
-  for (const h of world.marks) detonate(game, h, dt)
-  for (const e of world.timed) if (e.life <= 0) world.destroy(e)
+  const fields = world.fields
+  const time = game.time
+  for (let i = 0; i < fields.length; i++) {
+    const field = fields[i]
+    field.life = field.duration - (time - field.time)
+  }
+  const shots = world.shots
+  for (let i = 0; i < shots.length; i++) {
+    const p = shots[i]
+    if (p.life > 0) flight(game, p, dt)
+  }
+  const marks = world.marks
+  for (let i = 0; i < marks.length; i++) detonate(game, marks[i], dt)
+  const timed = world.timed
+  for (let i = 0; i < timed.length; i++) {
+    const e = timed[i]
+    if (e.life <= 0) world.destroy(e)
+  }
   world.flush()
 }

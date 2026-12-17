@@ -1,13 +1,22 @@
 import { broken, type Actor, type Input, type Combatant, type Block, type Game } from '../model.ts'
 import { fracture, hurt } from '../combat.ts'
-import { confine, contact, ground, radius, nearby } from '../collision.ts'
-import { active } from '../terrain.ts'
+import {
+  confine,
+  contactMeta,
+  groundFromGrid,
+  nearbyIn,
+  radius,
+  syncSubsidence,
+  type SubsidenceCache,
+} from '../collision.ts'
+import { GRID_CELLS, GRID_HALF, GRID_SIZE, activeIn, layout, type Layout } from '../terrain.ts'
 import { ecs } from '../ecs/world.ts'
 import { tickDash, tickConditions, tickCooldowns } from './status.ts'
 
 export function look(a: Combatant, dx: number, dz: number) {
-  const d = Math.hypot(dx, dz)
-  if (d > 0.001) {
+  const d2 = dx * dx + dz * dz
+  if (d2 > 1e-6) {
+    const d = Math.sqrt(d2)
     a.dx = dx / d
     a.dz = dz / d
   }
@@ -15,23 +24,40 @@ export function look(a: Combatant, dx: number, dz: number) {
 export function launched(a: Combatant) {
   return !!a.launch && (Math.abs(a.vy) > 0.01 || a.stun > 0)
 }
+
+let lastDt = -1
+let airExp = 0,
+  gain4 = 0,
+  gain7 = 0,
+  gain16 = 0,
+  gain22 = 0
+
+function syncWalkDt(dt: number) {
+  lastDt = dt
+  airExp = Math.exp(-1.65 * dt)
+  gain4 = 1 - Math.exp(-4 * dt)
+  gain7 = 1 - Math.exp(-7 * dt)
+  gain16 = 1 - Math.exp(-16 * dt)
+  gain22 = 1 - Math.exp(-22 * dt)
+}
+
 export function walk(a: Combatant, mx: number, mz: number, speed: number, dt: number) {
   if (a.dash > 0) return
+  if (dt !== lastDt) syncWalkDt(dt)
   // Airborne knockback is ballistic. Opposing the hit with the stick must
   // not let a fighter steer out of a wall slam before touching down.
   if (launched(a)) {
-    const air = Math.exp(-1.65 * dt)
-    a.vx *= air
-    a.vz *= air
+    a.vx *= airExp
+    a.vz *= airExp
     return
   }
   if (a.stun > 0 || a.root > 0) speed = 0
   if (a.slow > 0) speed *= 0.6
-  speed *= 1 + Math.min(0, a.y) * 0.25
-  const factor = speed / Math.max(1, Math.hypot(mx, mz))
+  if (a.y < 0) speed *= 1 + a.y * 0.25
+  const m2 = mx * mx + mz * mz
+  const factor = m2 > 1 ? speed / Math.sqrt(m2) : speed
   const braking = a.vx * mx + a.vz * mz <= 0
-  const drag = a.launch ? 7 : a.stun > 0 ? 4 : braking ? 22 : 16
-  const gain = 1 - Math.exp(-drag * dt)
+  const gain = a.launch ? gain7 : a.stun > 0 ? gain4 : braking ? gain22 : gain16
   a.vx += (mx * factor - a.vx) * gain
   a.vz += (mz * factor - a.vz) * gain
 }
@@ -51,7 +77,7 @@ export function movePlayer(
   if (a.dashRequest && !a.dashCd && !a.stun && !a.root && !launched(a)) {
     const { mx, mz } = a.dashRequest
     a.dashRequest = undefined
-    const d = Math.hypot(mx, mz)
+    const d = Math.sqrt(mx * mx + mz * mz)
     const dx = d > 0.1 ? mx / d : a.dx,
       dz = d > 0.1 ? mz / d : a.dz
     a.dash = 0.145
@@ -83,20 +109,33 @@ function collide(game: Game, a: Combatant, block: Block, nx: number, nz: number,
     a.vz += nz * impulse * rebound
   }
 }
-function physics(game: Game, a: Combatant, dt: number) {
-  const r = radius(a)
+function physics(game: Game, a: Combatant, dt: number, map: Layout, sub: SubsidenceCache) {
   if (a.launch && game.time >= a.launch.until) a.launch = undefined
-  a.x += a.vx * dt
-  a.z += a.vz * dt
+  const ax = (a.x += a.vx * dt)
+  const az = (a.z += a.vz * dt)
   a.vy -= 26 * dt
   a.y += a.vy * dt
-  for (const b of nearby(game, a)) {
-    if (!active(game, b) || broken(game, b) || a.y >= b.h) continue
-    const n = contact(a, r, b)
-    if (n) collide(game, a, b, n.x, n.z, n.depth)
+  const ix = Math.round(ax * 0.5) + GRID_HALF
+  const iz = Math.round(az * 0.5) + GRID_HALF
+  const blocks =
+    ix >= 0 && ix < GRID_SIZE && iz >= 0 && iz < GRID_SIZE
+      ? (map.nearGrid[ix * GRID_SIZE + iz] ?? nearbyIn(map, ax, az))
+      : nearbyIn(map, ax, az)
+  if (blocks.length) {
+    const r = radius(a)
+    const damage = game.damage
+    const allBlocks = map.blocks
+    const metaById = map.metaById
+    for (let i = 0; i < blocks.length; i++) {
+      const b = blocks[i]
+      if (a.y >= b.h || (damage[b.id] ?? 0) >= b.hp) continue
+      if (b.gate !== undefined && !activeIn(game, allBlocks, b)) continue
+      const n = contactMeta(a, r, metaById[b.id]!)
+      if (n) collide(game, a, b, n.x, n.z, n.depth)
+    }
   }
-  confine(game, a)
-  const floor = ground(game, a)
+  if (Math.abs(a.x) >= 7 || Math.abs(a.z) >= 7) confine(game, a, map)
+  const floor = sub.hasFloorDamage ? groundFromGrid(sub, a.x, a.z) : 0
   if (a.y < floor) {
     a.y = floor
     a.vy = 0
@@ -106,29 +145,64 @@ function physics(game: Game, a: Combatant, dt: number) {
 // The largest body (Monolith) is under a metre in radius. Two-metre
 // buckets ensure each possible contact is in this cell or one neighbor.
 // Insert as we go so each pair is resolved at most once.
-const grids = new WeakMap<Game, Map<number, Combatant[]>>()
-function separate(game: Game, bodies: readonly Combatant[]) {
-  let grid = grids.get(game)
-  if (!grid) grids.set(game, (grid = new Map()))
-  for (const cell of grid.values()) cell.length = 0
-  for (const b of bodies) {
+const sepBuckets: Combatant[][] = Array.from({ length: GRID_CELLS }, () => [])
+const sepUsed: number[] = []
+function separate(bodies: readonly Combatant[]) {
+  const len = bodies.length
+  if (len < 2) return
+  if (len <= 6) {
+    for (let i = 1; i < len; i++) {
+      const b = bodies[i]
+      if (b.hp <= 0 || b.dash > 0) continue
+      const rb = radius(b)
+      for (let j = 0; j < i; j++) {
+        const a = bodies[j]
+        if (a.hp <= 0 || a.dash > 0 || Math.abs(a.y - b.y) > 1.6) continue
+        const ex = a.x - b.x,
+          ez = a.z - b.z,
+          r = radius(a) + rb
+        const d2 = ex * ex + ez * ez
+        if (d2 >= r * r) continue
+        const d = Math.sqrt(d2)
+        const gap = r - d
+        const nx = d > 0 ? ex / d : 1,
+          nz = d > 0 ? ez / d : 0
+        const share = b.scale / (a.scale + b.scale)
+        a.x += nx * gap * share
+        a.z += nz * gap * share
+        b.x -= nx * gap * (1 - share)
+        b.z -= nz * gap * (1 - share)
+      }
+    }
+    return
+  }
+  for (let i = 0; i < len; i++) {
+    const b = bodies[i]
     if (b.hp <= 0 || b.dash > 0) continue
-    const key = Math.floor(b.x / 2) * 64 + Math.floor(b.z / 2)
-    for (let x = -64; x <= 64; x += 64)
-      for (let z = -1; z <= 1; z++) {
-        const group = grid.get(key + x + z)
-        if (!group) continue
-        for (const a of group) {
+    const rawX = Math.floor(b.x * 0.5) + GRID_HALF
+    const rawZ = Math.floor(b.z * 0.5) + GRID_HALF
+    const gx = rawX < 1 ? 1 : rawX > GRID_SIZE - 2 ? GRID_SIZE - 2 : rawX
+    const gz = rawZ < 1 ? 1 : rawZ > GRID_SIZE - 2 ? GRID_SIZE - 2 : rawZ
+    const rb = radius(b)
+    const base = gx * GRID_SIZE + gz
+    for (let dx = -GRID_SIZE; dx <= GRID_SIZE; dx += GRID_SIZE) {
+      const row = base + dx
+      for (let dz = -1; dz <= 1; dz++) {
+        const group = sepBuckets[row + dz]
+        const glen = group.length
+        if (!glen) continue
+        for (let j = 0; j < glen; j++) {
+          const a = group[j]
           if (Math.abs(a.y - b.y) > 1.6) continue
-          const dx = a.x - b.x,
-            dz = a.z - b.z,
-            r = radius(a) + radius(b)
-          const d2 = dx * dx + dz * dz
+          const ex = a.x - b.x,
+            ez = a.z - b.z,
+            r = radius(a) + rb
+          const d2 = ex * ex + ez * ez
           if (d2 >= r * r) continue
           const d = Math.sqrt(d2)
           const gap = r - d
-          const nx = d > 0 ? (a.x - b.x) / d : 1,
-            nz = d > 0 ? (a.z - b.z) / d : 0
+          const nx = d > 0 ? ex / d : 1,
+            nz = d > 0 ? ez / d : 0
           const share = b.scale / (a.scale + b.scale)
           a.x += nx * gap * share
           a.z += nz * gap * share
@@ -136,22 +210,33 @@ function separate(game: Game, bodies: readonly Combatant[]) {
           b.z -= nz * gap * (1 - share)
         }
       }
-    let cell = grid.get(key)
-    if (!cell) grid.set(key, (cell = []))
-    cell.push(b)
+    }
+    const bucket = sepBuckets[base]
+    if (!bucket.length) sepUsed.push(base)
+    bucket.push(b)
   }
+  for (let i = 0; i < sepUsed.length; i++) sepBuckets[sepUsed[i]].length = 0
+  sepUsed.length = 0
 }
 
 export function movement(game: Game, dt: number) {
-  const bodies = ecs(game).bodies
-  separate(game, ecs(game).solid)
-  for (const a of bodies) if (a.hp > 0) physics(game, a, dt)
+  const world = ecs(game)
+  const map = layout(game)
+  const sub = syncSubsidence(game, map)
+  separate(world.solid)
+  const bodies = world.bodies
+  for (let i = 0; i < bodies.length; i++) {
+    const a = bodies[i]
+    if (a.hp > 0) physics(game, a, dt, map, sub)
+  }
 }
 
 // The client advances a private actor copy only. Launches can fracture
 // scenery and deal damage on impact, so leave those to the room.
 export function predictMotion(game: Game, a: Actor, input: Input, seconds: number, time: number) {
   if (a.hp <= 0 || a.launch || game.phase === 'over') return
+  const map = layout(game)
+  const sub = syncSubsidence(game, map)
   const n = Math.ceil(seconds * 60)
   for (let i = 0; i < n; i++) {
     const dt = seconds / n
@@ -160,6 +245,6 @@ export function predictMotion(game: Game, a: Actor, input: Input, seconds: numbe
     tickCooldowns(a, dt)
     time += dt
     movePlayer(time, a, input, dt, i === 0, !!(a.attack || input.light || input.heavy))
-    physics(game, a, dt)
+    physics(game, a, dt, map, sub)
   }
 }

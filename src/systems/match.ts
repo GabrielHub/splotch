@@ -2,7 +2,6 @@ import { enemies, enemyHp, horde, isOverprint } from '../enemies.ts'
 import {
   PVP_TIME,
   PVP_KILLS,
-  broken,
   vitality,
   type Game,
   type Actor,
@@ -13,8 +12,8 @@ import {
   type Difficulty,
 } from '../model.ts'
 import { ecs } from '../ecs/world.ts'
-import { ground, contact, distance } from '../collision.ts'
-import { active, layout } from '../terrain.ts'
+import { ground, hasContactMeta, distance } from '../collision.ts'
+import { activeIn, layout } from '../terrain.ts'
 import { emit } from '../combat.ts'
 import { rivals, rand } from './rules.ts'
 import { equipBrood } from './swarm.ts'
@@ -62,24 +61,36 @@ export function actor(player: Player, p: Point, kind: Kind = 'player', hp = HP[p
 function safest(game: Game, r: number): Point {
   let p: Point = { x: 0, z: 0 },
     best = -Infinity
-  const { floors, structures } = layout(game)
+  const { floors, structMeta, blocks } = layout(game)
+  const damage = game.damage
+  const solid = ecs(game).solid
   const start = Math.floor(rand(game) * floors.length)
   for (let i = 0; i < floors.length; i++) {
     const candidate = floors[(start + i) % floors.length]
-    const radial = Math.hypot(candidate.x, candidate.z)
+    const radial = Math.sqrt(candidate.x * candidate.x + candidate.z * candidate.z)
     if (r > 10 ? radial < 10 : Math.abs(radial - r) > 1.25) continue
-    if (
-      !active(game, candidate) ||
-      structures.some((b) => active(game, b) && !broken(game, b) && contact(candidate, 1, b))
-    )
-      continue
+    if (candidate.gate !== undefined && !activeIn(game, blocks, candidate)) continue
+    let blocked = false
+    for (let j = 0; j < structMeta.length; j++) {
+      const m = structMeta[j]
+      const b = m.block
+      if ((damage[b.id] ?? 0) >= b.hp) continue
+      if (b.gate !== undefined && !activeIn(game, blocks, b)) continue
+      if (hasContactMeta(candidate, 1, m)) {
+        blocked = true
+        break
+      }
+    }
+    if (blocked) continue
     let gap = 30
-    for (const a of ecs(game).solid) {
+    for (let j = 0; j < solid.length; j++) {
+      const a = solid[j]
       if (a.hp <= 0) continue
       const d = distance(candidate, a)
-      gap = Math.min(gap, a.kind === 'player' ? d : 2 * d)
+      const weighted = a.kind === 'player' ? d : 2 * d
+      if (weighted < gap) gap = weighted
     }
-    const score = Math.min(gap, 14) + rand(game) * 3
+    const score = (gap < 14 ? gap : 14) + rand(game) * 3
     if (score > best) {
       best = score
       p = { x: candidate.x, z: candidate.z }
@@ -240,7 +251,11 @@ export function createBossPractice(player: Player, seed = 1, difficulty: Difficu
 export function reinforcements(game: Game, dt: number) {
   const world = ecs(game)
   if (game.mode === 'horde') {
-    for (const a of world.bodies) if (a.kind !== 'player' && a.hp <= 0) world.destroy(a)
+    const bodies = world.bodies
+    for (let i = 0; i < bodies.length; i++) {
+      const a = bodies[i]
+      if (a.hp <= 0 && a.kind !== 'player') world.destroy(a)
+    }
     world.flush()
     if (game.phase === 'break') {
       game.timer -= dt
@@ -254,7 +269,11 @@ export function reinforcements(game: Game, dt: number) {
     }
   }
 
-  for (const a of world.actors) if (a.hp <= 0 && a.respawn > 0 && (a.respawn -= dt) <= 0) respawn(game, a)
+  const actors = world.actors
+  for (let i = 0; i < actors.length; i++) {
+    const a = actors[i]
+    if (a.hp <= 0 && a.respawn > 0 && (a.respawn -= dt) <= 0) respawn(game, a)
+  }
 }
 
 export function objectives(game: Game, dt: number) {
@@ -262,7 +281,15 @@ export function objectives(game: Game, dt: number) {
   const team = world.team
   if (game.mode === 'pvp') {
     game.timer = Math.max(0, game.timer - dt)
-    if (game.timer <= 0 || team.some((a) => a.kills >= PVP_KILLS)) {
+    let won = game.timer <= 0
+    if (!won) {
+      for (let i = 0; i < team.length; i++)
+        if (team[i].kills >= PVP_KILLS) {
+          won = true
+          break
+        }
+    }
+    if (won) {
       game.phase = 'over'
       const rank = (a: Actor, b: Actor) => b.kills - a.kills || a.deaths - b.deaths || b.damage - a.damage
       const leaders = team.toSorted(rank)
@@ -270,25 +297,39 @@ export function objectives(game: Game, dt: number) {
     }
   }
   if (game.mode === 'horde') {
-    if (!team.some((a) => a.hp > 0)) game.phase = 'over'
-    else if (
-      game.phase === 'playing' &&
-      game.remaining === 0 &&
-      !world.bodies.some((a) => a.kind !== 'player' && a.hp > 0)
-    ) {
-      if (game.practiceBoss) {
-        game.phase = 'over'
-        game.winner = team[0].id
-        return
+    let anyAlive = false
+    for (let i = 0; i < team.length; i++)
+      if (team[i].hp > 0) {
+        anyAlive = true
+        break
       }
-      game.phase = 'break'
-      game.timer = 3.5
-      world.clearSpells()
-      for (const a of team) {
-        if (a.hp <= 0) respawn(game, a)
-        else a.hp = Math.min(a.maxHp, a.hp + 0.27 * a.maxHp)
-        a.burn = 0
-        a.fieldHeat = undefined
+    if (!anyAlive) game.phase = 'over'
+    else if (game.phase === 'playing' && game.remaining === 0) {
+      let foeAlive = false
+      const bodies = world.bodies
+      for (let i = 0; i < bodies.length; i++) {
+        const a = bodies[i]
+        if (a.kind !== 'player' && a.hp > 0) {
+          foeAlive = true
+          break
+        }
+      }
+      if (!foeAlive) {
+        if (game.practiceBoss) {
+          game.phase = 'over'
+          game.winner = team[0].id
+          return
+        }
+        game.phase = 'break'
+        game.timer = 3.5
+        world.clearSpells()
+        for (let i = 0; i < team.length; i++) {
+          const a = team[i]
+          if (a.hp <= 0) respawn(game, a)
+          else a.hp = Math.min(a.maxHp, a.hp + 0.27 * a.maxHp)
+          a.burn = 0
+          a.fieldHeat = undefined
+        }
       }
     }
   }
