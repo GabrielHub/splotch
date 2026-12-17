@@ -43,6 +43,20 @@ Monolith gets its attack from `equipBrood` in the wave spawner. To give a differ
 
 For a new component, define its fields in `model.ts`, add its schema and query in `ecs/world.ts`, and schedule a system in `sim.ts`. Include any persistent membership in the reconstruction path. Rendering consumes live query views locally. Room replicas use a full list of compact render records for bugs, with positions, velocity, HP and effect flags. Only the authoritative world advances timers or awards damage. Painting and debris use groups of up to 48 kills per effect, and contact damage combines the bugs in reach per victim five times a second.
 
+## Elements, marks and armor
+
+These rules apply in Horde to a target that is neither a player nor a roach. The counter wheel and its tuning live in `src/systems/rules.ts`. A kind's element and base armor are static entries in `src/enemies.ts`. Replicas derive the element from the kind, so it never travels. Armor scales with health when the wave spawner creates a monster.
+
+The live state adds fields to components every fighter already has, so there is no new membership to rebuild. Armor belongs to health. The elemental mark, the exposed window and their timers belong to conditions. That mark is a field on a monster. The `mark` component and `world.marks` are delayed strikes. `actor()` declares every field on every fighter. Roaches never carry them.
+
+The codec sends the mark, the armor and whether a monster is exposed in full and delta frames. The timers stay with the authority and read as zero on a replica. The fields travel on the fighter row, so a cloned match or a decoded packet rebuilds its world with them intact. A new field of this kind needs a default in `actor()` and a place in every actor path of the codec, including the delta comparison.
+
+Damage to a Horde monster passes through `ward`, which `hurtFast` calls. It applies affinity, then armor, then the exposed bonus. Strikes, chain links, field and burn ticks and wall slams all arrive there. Route new damage through `hurt` and pass along the reaction that caused it, since a reaction ignores resistance and strips armor. A launch remembers the reaction that threw the body for the same reason. Keep the roach branch free of lookups and allocation.
+
+`resolve` only detects a detonation, since previews call it every frame. It asks whether the plain strike would land on a marked monster, by contact, splash, sweep or hazard outline, and `impact` then always catches that monster in the blast. `strikeActor` sets a mark, `ward` spends it and the status system counts it down. Only team-owned strikes detonate a mark, and a chain link neither sets nor spends one. The Horde payoff is applied per monster in `strikeActor` and `chain`, so players and roaches in the same blast take the ordinary reaction bonus.
+
+A field left by a reaction in Horde is flagged `spent`. It still burns or shocks, but `surfaceMix` skips it, so one primer cannot feed a chain of blasts. The flag travels with the field so the aim preview agrees.
+
 ## Verification
 
 Run `vp run verify` and play the path you changed. For a repeatable stress run use `node tools/swarm.mjs`. It keeps a stationary Warrior invulnerable while actual volleys fill the court, samples 300 simulation ticks including a room packet every third tick, then releases Steam. Compare timings on the same machine with the browser test stopped. The script measures simulation and serialization only.

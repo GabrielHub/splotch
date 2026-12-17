@@ -43,6 +43,9 @@ export const brush = (s: Spell) => {
 }
 export const pale = '#fffde4'
 export const alert = '#ff124e'
+// Cracked plating, and the opening it leaves.
+export const exposed = '#ffe100'
+export const plating = '#c9cfe6'
 export const path = Array.from({ length: 25 }, () => new T.Vector3())
 // Branches and the main arc are assembled in the same call. They must not
 // point at the same vectors or a late fork drags the start of the trunk.

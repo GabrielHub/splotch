@@ -1,4 +1,4 @@
-import { enemies, horde, isOverprint } from '../enemies.ts'
+import { affinity, enemies, horde, isOverprint } from '../enemies.ts'
 import {
   ELEMENTS,
   MAX_MIX,
@@ -11,12 +11,14 @@ import {
   type Element,
   type Game,
   type Input,
+  type Reagent,
 } from '../model.ts'
+import { reagent } from '../alchemy.ts'
 import { cast, emit, monsterCast, opposed } from '../combat.ts'
 import { hasContactMeta, distance, ground, obstacle, radius, route } from '../collision.ts'
 import { activeIn, layout, type Layout } from '../terrain.ts'
 import { ecs, type CombatWorld } from '../ecs/world.ts'
-import { rivals, rand } from './rules.ts'
+import { BEATS, rivals, rand } from './rules.ts'
 import { covers, REACH } from '../footprint.ts'
 import { walk, look, movePlayer } from './motion.ts'
 
@@ -229,6 +231,29 @@ function control(
   else if (a.cooldown <= 0) cast(game, a, a.attack)
 }
 
+// The rune for each element, the rune that beats it, and the rune that
+// turns its mark into Storm or Wildfire.
+const RUNES = {} as Record<Reagent, Element>
+const COUNTER = {} as Record<Reagent, Element>
+for (const rune of ELEMENTS) {
+  const element = reagent(rune)!
+  RUNES[element] = rune
+  COUNTER[BEATS[element]] = rune
+}
+const FOLLOW: Record<Reagent, Element> = { water: 'y', fire: 'a', spark: 'x', growth: 'b' }
+
+// A Horde bot plays the wheel with single runes. It sets off a live mark
+// with another element, opens on the one an affine monster is weak to, and
+// primes plating with whatever it rolled. Anything else gets its usual mix.
+function tactic(target: Combatant, rolled: Element) {
+  const { kind, mark } = target
+  if (kind === 'player' || kind === 'roach') return
+  const own = affinity(kind)
+  const counter = own && COUNTER[own]
+  if (mark) return counter && counter !== RUNES[mark] ? counter : FOLLOW[mark]
+  return counter ?? (target.armor! > 0 ? rolled : undefined)
+}
+
 function bot(game: Game, world: CombatWorld, map: Layout, a: Actor, dt: number) {
   const target = targetFor(game, world, map, a)
   if (!target) return walk(a, 0, 0, 0, dt)
@@ -268,7 +293,11 @@ function bot(game: Game, world: CombatWorld, map: Layout, a: Actor, dt: number) 
     const mixes = skill.mixes
     for (let i = 0; i < mixes.length; i++) if (roll >= mixes[i]) count++
     for (let i = 0; i < count; i++) t.press.push(ELEMENTS[Math.floor(rand(game) * 4)])
-    if (difficulty !== 'easy' && count <= 2 && (target.slow || target.burn))
+    const rune = game.mode === 'horde' ? tactic(target, t.press[0]) : undefined
+    if (rune) {
+      t.press.length = 1
+      t.press[0] = rune
+    } else if (difficulty !== 'easy' && count <= 2 && (target.slow || target.burn))
       t.press[0] = target.slow ? 'y' : 'x'
     if (difficulty === 'hard' && form(recipe(t.press), a.role, 'light') === 'dud') t.press.pop()
     if (difficulty !== 'easy' && a.hp < 0.35 * a.maxHp && count === 2) {

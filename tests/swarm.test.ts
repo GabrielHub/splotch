@@ -89,7 +89,8 @@ test('a one-HP body can die alone, survivors converge and bite, and a spin clear
   assert.equal(first.hp, 0)
   assert.equal(second.hp, 1)
   assert.equal(me.kills, 1)
-  hurt(g, me.id, boss, boss.maxHp, 'ink', 0, 1)
+  // A plain strike glances off the Monolith's plating, so overkill.
+  hurt(g, me.id, boss, boss.maxHp * 3, 'ink', 0, 1)
   step(g, {}, 2.4)
   assert.equal(g.phase, 'playing')
   assert.equal(ecs(g).spawners.length, 0)

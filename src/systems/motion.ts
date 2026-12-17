@@ -96,9 +96,9 @@ export function movePlayer(
 function collide(game: Game, a: Combatant, block: Block, nx: number, nz: number, depth: number) {
   const impulse = -(a.vx * nx + a.vz * nz)
   if (a.launch && a.dash <= 0 && impulse > 7.6) {
-    const { owner, spell } = a.launch
+    const { owner, spell, reaction } = a.launch
     fracture(game, block, owner, spell, impulse * 3, -nx, -nz)
-    hurt(game, owner, a, (impulse - 7) * 1.3, spell, -nx, -nz)
+    hurt(game, owner, a, (impulse - 7) * 1.3, spell, -nx, -nz, reaction && { reaction })
     if (broken(game, block)) return
   }
   a.x += nx * depth

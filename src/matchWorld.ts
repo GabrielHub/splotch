@@ -109,7 +109,8 @@ export type MatchHost = {
   runPreMenu: (fn: (renderer: T.WebGLRenderer) => void) => Promise<void>
 }
 
-type Puppet = { hero: Hero; dead: number; hit: number }
+// `armor` is the plating last drawn, so a hit that left it whole reads as a glance.
+type Puppet = { hero: Hero; dead: number; hit: number; armor: number }
 
 export class MatchWorld {
   private host: MatchHost
@@ -540,10 +541,15 @@ export class MatchWorld {
     for (const e of events) {
       this.effects.event(e, game.actors, self)
       if (e.small) continue
-      if (showNumbers) this.damage.event(e, self)
       const puppet = this.cast.get(e.target ?? e.owner)
+      if (showNumbers) {
+        const plate = e.kind === 'hit' && puppet && puppet.armor > 0 ? puppet.armor : 0
+        const held = plate > 0 && (game.actors.find((a) => a.id === e.target)?.armor ?? 0) >= plate
+        this.damage.event(e, self, held)
+      }
       if (!puppet) continue
       if (e.kind === 'cast') puppet.hero.attack(!!e.heavy)
+      if (e.kind === 'crack') puppet.hit = 1
       if (e.kind === 'hit') {
         puppet.hit = 1
         if (e.shock) puppet.hero.shock()
@@ -677,7 +683,7 @@ export class MatchWorld {
     for (const a of game.actors) {
       let p = this.cast.get(a.id)
       if (!p) {
-        p = { hero: new Hero(a), dead: 0, hit: 0 }
+        p = { hero: new Hero(a), dead: 0, hit: 0, armor: 0 }
         p.hero.root.traverse((part) => part.layers.enable(REFLECTED))
         this.cast.set(a.id, p)
         if (a.id === self || (couch && a.kind === 'player')) p.hero.trackThroughCover()
@@ -697,6 +703,7 @@ export class MatchWorld {
         p.hero.fall(a.vx, a.vz, 5.8, (x, z) => ground(game, { x, z }))
         p.dead = 0.001
       }
+      p.armor = a.armor ?? 0
       const model = p.hero.root
       if (p.dead === 0) {
         const drift = a.id === self ? 0 : this.drift
@@ -726,6 +733,7 @@ export class MatchWorld {
       this.blobs.instanceMatrix.addUpdateRange(0, blobCount * 16)
       this.blobs.instanceMatrix.needsUpdate = true
     }
+    const calm = this.host.reducedMotion.matches
     for (const [id, p] of this.cast) {
       const a = game.actors.find((actor) => actor.id === id)
       if (!a && !p.dead) {
@@ -751,7 +759,11 @@ export class MatchWorld {
               vx: a.vx,
               vz: a.vz,
               ground: (x, z) => ground(game, { x, z }),
-              hit: p.hit,
+              // An opened foe shivers and flickers for as long as it stays open.
+              hit:
+                a.exposed && !p.dead && !calm
+                  ? Math.max(p.hit, 0.07 + 0.07 * Math.sin(this.intro * 15))
+                  : p.hit,
               heat: p.dead ? 0 : Math.max(Math.min(1, a.burn * 3), (a.fieldHeat ?? 0) * 0.68),
               slow: p.dead ? 0 : a.slow,
               fields: game.fields,

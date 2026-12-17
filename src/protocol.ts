@@ -19,6 +19,7 @@ import {
   type Paint,
   type Player,
   type Projectile,
+  type Reagent,
   type Roach,
   type Role,
   type Spell,
@@ -65,6 +66,7 @@ const RAD_SCALE = 512
 const HP_SCALE = 64
 const TIMER_SCALE = 64
 const VAL_SCALE = 16
+const ARMOR_SCALE = 16
 const ROACH_Y_SCALE = 64
 const ROACH_V_SCALE = 10
 const ANGLE_SCALE = 32767 / Math.PI
@@ -91,7 +93,9 @@ const EVENT_KINDS: readonly EventKind[] = [
   'beam',
   'reaction',
   'dud',
+  'crack',
 ]
+const REAGENTS: readonly Reagent[] = ['water', 'fire', 'spark', 'growth']
 const SPELLS = Object.keys(RECIPES) as Spell[]
 const SPELL_IDX = new Map<Spell, number>(SPELLS.map((s, i) => [s, i]))
 const KIND_IDX = new Map<Kind, number>(KINDS.map((k, i) => [k, i]))
@@ -575,6 +579,10 @@ type CachedActor = {
   hasLaunch: boolean
   hasBrood: boolean
   broodSent: number
+  mark: number // 0 = none, else 1 + index in REAGENTS
+  maxArmor: number // 0 = never plated
+  qArmor: number
+  exposed: boolean
   casts: number
   kills: number
   deaths: number
@@ -669,6 +677,10 @@ function quantizeActor(a: Actor): CachedActor {
     hasLaunch: !!a.launch,
     hasBrood: !!a.brood,
     broodSent: a.brood ? qI8(a.brood.sent) : 0,
+    mark: a.mark ? REAGENTS.indexOf(a.mark) + 1 : 0,
+    maxArmor: Math.max(0, Math.round(a.maxArmor ?? 0)),
+    qArmor: a.armor! > 0 ? Math.max(1, Math.round(a.armor! * ARMOR_SCALE)) : 0,
+    exposed: a.exposed! > 0,
     casts: Math.max(0, Math.round(a.casts)),
     kills: Math.max(0, Math.round(a.kills)),
     deaths: Math.max(0, Math.round(a.deaths)),
@@ -703,6 +715,12 @@ function materializeActor(c: CachedActor): Actor {
     stun: c.qStun / TIMER_SCALE,
     root: c.qRoot / TIMER_SCALE,
     fieldHeat: c.qFieldHeat ? c.qFieldHeat / 255 : undefined,
+    armor: c.qArmor / ARMOR_SCALE,
+    maxArmor: c.maxArmor,
+    mark: c.mark ? REAGENTS[c.mark - 1] : undefined,
+    markTime: 0,
+    exposed: c.exposed ? 1 : 0,
+    rearm: 0,
     dash: c.qDash / TIMER_SCALE,
     dashCd: c.qDashCd / TIMER_SCALE,
     respawn: c.qRespawn / TIMER_SCALE,
@@ -884,7 +902,7 @@ function writeFullActor(w: Writer, c: CachedActor, a: Actor, wave: number, ids: 
     (c.qStun !== 0 ? 2048 : 0) |
     (c.qRoot !== 0 ? 4096 : 0) |
     (c.qFieldHeat !== 0 ? 8192 : 0) |
-    (c.hasLaunch || c.hasBrood ? 16384 : 0) |
+    (c.hasLaunch || c.hasBrood || c.mark || c.maxArmor || c.exposed ? 16384 : 0) |
     (hasScore ? 32768 : 0)
 
   w.u8(
@@ -926,8 +944,18 @@ function writeFullActor(w: Writer, c: CachedActor, a: Actor, wave: number, ids: 
     if (extMask & 4096) w.varuint(c.qRoot)
     if (extMask & 8192) w.u8(c.qFieldHeat)
     if (extMask & 16384) {
-      w.u8((c.hasLaunch ? 1 : 0) | (c.hasBrood ? 2 : 0))
+      w.u8(
+        (c.hasLaunch ? 1 : 0) |
+          (c.hasBrood ? 2 : 0) |
+          (c.mark << 2) |
+          (c.maxArmor ? 32 : 0) |
+          (c.exposed ? 64 : 0),
+      )
       if (c.hasBrood) w.i8(c.broodSent)
+      if (c.maxArmor) {
+        w.varuint(c.maxArmor)
+        w.varuint(c.qArmor)
+      }
     }
     if (extMask & 32768) {
       const sm =
@@ -990,6 +1018,10 @@ function readFullActor(r: Reader, wave: number, ids: IdCodec): CachedActor {
   let hasLaunch = false
   let hasBrood = false
   let broodSent = 0
+  let mark = 0
+  let maxArmor = 0
+  let qArmor = 0
+  let exposed = false
   let casts = 0
   let kills = 0
   let deaths = 0
@@ -1015,7 +1047,13 @@ function readFullActor(r: Reader, wave: number, ids: IdCodec): CachedActor {
       const lb = r.u8()
       hasLaunch = !!(lb & 1)
       hasBrood = !!(lb & 2)
+      mark = (lb >> 2) & 7
+      exposed = !!(lb & 64)
       if (hasBrood) broodSent = r.i8()
+      if (lb & 32) {
+        maxArmor = r.varuint()
+        qArmor = r.varuint()
+      }
     }
     if (ext & 32768) {
       const sm = r.u8()
@@ -1055,6 +1093,10 @@ function readFullActor(r: Reader, wave: number, ids: IdCodec): CachedActor {
     hasLaunch,
     hasBrood,
     broodSent,
+    mark,
+    maxArmor,
+    qArmor,
+    exposed,
     casts,
     kills,
     deaths,
@@ -1107,7 +1149,13 @@ function writeActorDelta(w: Writer, prev: CachedActor, curr: CachedActor, raw: A
     (curr.qStun !== prev.qStun ? 2048 : 0) |
     (curr.qRoot !== prev.qRoot ? 4096 : 0) |
     (curr.qFieldHeat !== prev.qFieldHeat ? 8192 : 0) |
-    (curr.hasLaunch !== prev.hasLaunch || curr.hasBrood !== prev.hasBrood || curr.broodSent !== prev.broodSent
+    (curr.hasLaunch !== prev.hasLaunch ||
+    curr.hasBrood !== prev.hasBrood ||
+    curr.broodSent !== prev.broodSent ||
+    curr.mark !== prev.mark ||
+    curr.maxArmor !== prev.maxArmor ||
+    curr.qArmor !== prev.qArmor ||
+    curr.exposed !== prev.exposed
       ? 16384
       : 0) |
     (scoreMask !== 0 ? 32768 : 0)
@@ -1160,8 +1208,18 @@ function writeActorDelta(w: Writer, prev: CachedActor, curr: CachedActor, raw: A
     if (diff1 & 4096) w.varuint(curr.qRoot)
     if (diff1 & 8192) w.u8(curr.qFieldHeat)
     if (diff1 & 16384) {
-      w.u8((curr.hasLaunch ? 1 : 0) | (curr.hasBrood ? 2 : 0))
+      w.u8(
+        (curr.hasLaunch ? 1 : 0) |
+          (curr.hasBrood ? 2 : 0) |
+          (curr.mark << 2) |
+          (curr.maxArmor ? 32 : 0) |
+          (curr.exposed ? 64 : 0),
+      )
       if (curr.hasBrood) w.i8(curr.broodSent)
+      if (curr.maxArmor) {
+        w.varuint(curr.maxArmor)
+        w.varuint(curr.qArmor)
+      }
     }
     if (diff1 & 32768) {
       w.u8(scoreMask)
@@ -1234,7 +1292,11 @@ function readActorDelta(r: Reader, prev: CachedActor, wave: number): CachedActor
       const lb = r.u8()
       c.hasLaunch = !!(lb & 1)
       c.hasBrood = !!(lb & 2)
+      c.mark = (lb >> 2) & 7
+      c.exposed = !!(lb & 64)
       c.broodSent = c.hasBrood ? r.i8() : 0
+      c.maxArmor = lb & 32 ? r.varuint() : 0
+      c.qArmor = lb & 32 ? r.varuint() : 0
     }
     if (diff1 & 32768) {
       const sm = r.u8()
@@ -1469,7 +1531,7 @@ function writeField(w: Writer, f: Field, prevId: number, gameTime: number, ids: 
   const spellIdx = SPELL_IDX.get(f.spell) ?? 0
   const hasTurn = f.turn !== undefined
   const customColor = f.color !== RECIPES[f.spell].color
-  w.u8(kindIdx | (hasTurn ? 8 : 0) | (customColor ? 16 : 0))
+  w.u8(kindIdx | (hasTurn ? 8 : 0) | (customColor ? 16 : 0) | (f.spent ? 32 : 0))
   w.u8(spellIdx)
   if (customColor) w.str(f.color)
   const qx = qPos(f.x)
@@ -1500,6 +1562,7 @@ function writeField(w: Writer, f: Field, prevId: number, gameTime: number, ids: 
     life,
   }
   if (hasTurn) out.turn = qT / ANGLE_SCALE
+  if (f.spent) out.spent = true
   return out
 }
 
@@ -1530,6 +1593,7 @@ function readField(r: Reader, prevId: number, gameTime: number, ids: IdCodec): F
     life,
   }
   if (turn !== undefined) out.turn = turn
+  if (flags & 32) out.spent = true
   return out
 }
 
@@ -1697,7 +1761,9 @@ function writeEvents(w: Writer, events: readonly GameEvent[], ids: IdCodec) {
       (e.shock ? 256 : 0) |
       (e.small ? 512 : 0) |
       (e.castSpell !== undefined ? 1024 : 0) |
-      (customColor ? 2048 : 0)
+      (customColor ? 2048 : 0) |
+      (e.weak ? 4096 : 0) |
+      (e.resist ? 8192 : 0)
 
     w.u8(kindIdx | (hasPos ? 16 : 0) | (hasY ? 32 : 0) | (hasDir ? 64 : 0) | (extMask ? 128 : 0))
     ids.write(w, e.owner)
@@ -1764,6 +1830,8 @@ function readEvents(r: Reader, ids: IdCodec): GameEvent[] {
       if (ext & 512) ev.small = true
       if (ext & 1024) ev.castSpell = SPELLS[r.u8()] ?? 'ink'
       if (ext & 2048) ev.color = r.str()
+      if (ext & 4096) ev.weak = true
+      if (ext & 8192) ev.resist = true
     }
     out.push(ev)
   }

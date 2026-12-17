@@ -8,6 +8,16 @@ Water on the ground gives the attacker a reason to reach for Spark. A defender c
 
 Quick casts let players test an idea. A bigger commitment buys spectacle and gives opponents a chance to move. A class can change the angle, reach or risk of a familiar mix while keeping the elemental relationship recognizable.
 
+## Let the horde ask for a plan
+
+In Horde the other side is a pack, so the creatures carry the reading themselves. One that attacks with an element belongs to it. A badge beside it names the element that beats it, in the color of that button on the player’s bar, so the answer is there before the first cast. A mark shows what a teammate just landed and invites the next player to bring something different. Armor shows that plain hits are sliding off and a reaction is the way in. The crack that follows is a short opening the whole couch can see and spend.
+
+The pack answers with time. A mark fades, a blast uses up every mark it catches and a boss grows its armor back. Each payoff takes two decisions, so repeating one cast is never the best plan.
+
+Fodder still falls to anything. A newcomer holding one color can clear Smudges and roaches while learning the bar. The creatures that arrive later each ask one question, such as which element beats this or how to get through that armor. For a new creature, decide which question it asks and show the answer before the player commits.
+
+Versus and the tutorial keep the direct rule, where a wet, burning or rooted fighter reacts.
+
 ## Let the arena participate
 
 A crater rim can stop a low shot. A rising district can create an escape route. Changes like these reward looking up from the spell queue. Lasting paint helps players remember the exchange. The active outline tells them whether the ground can still react.

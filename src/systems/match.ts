@@ -1,4 +1,4 @@
-import { enemies, enemyHp, horde, isOverprint } from '../enemies.ts'
+import { enemies, enemyArmor, enemyHp, horde, isOverprint } from '../enemies.ts'
 import {
   PVP_TIME,
   PVP_KILLS,
@@ -38,6 +38,12 @@ export function actor(player: Player, p: Point, kind: Kind = 'player', hp = HP[p
     kind,
     scale: kind === 'player' ? 1 : enemies[kind].scale,
     ...vitality(hp),
+    armor: 0,
+    maxArmor: 0,
+    mark: undefined,
+    markTime: 0,
+    exposed: 0,
+    rearm: 0,
     kills: 0,
     deaths: 0,
     damage: 0,
@@ -163,6 +169,7 @@ function spawn(game: Game, openingSlot?: number) {
     Math.round(hp * horde[game.difficulty].hp),
   )
   foe.y = ground(game, p)
+  foe.armor = foe.maxArmor = Math.round(enemyArmor(kind, wave, count) * horde[game.difficulty].hp)
   foe.cooldown = kind === 'boss' ? 0 : 0.32 + 0.18 * pack.length
   ecs(game).spawnFighter(foe)
   if (kind === 'boss' && wave % 6 === 3) equipBrood(game, foe)

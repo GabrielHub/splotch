@@ -1,5 +1,20 @@
 import { recipe, RECIPES, type Actor, type Game } from '../model'
-import { type EffectDraw, axis, up, rot, hash, saturate, tau, ink, element, brush, pale, path } from './draw'
+import {
+  type EffectDraw,
+  axis,
+  up,
+  rot,
+  hash,
+  saturate,
+  tau,
+  ink,
+  element,
+  brush,
+  pale,
+  exposed,
+  plating,
+  path,
+} from './draw'
 
 import { type Footprint } from '../footprint'
 import { drawAim, drawWindup } from './warnings'
@@ -10,6 +25,7 @@ export function drawActor(fx: EffectDraw, g: Game, a: Actor, tag?: string) {
   if (a.windup > 0) drawWindup(fx, g, a)
 
   if (a.burn > 0 || a.slow > 0 || a.root > 0 || a.stun > 0) drawStatus(fx, a)
+  if (a.maxArmor) drawPlating(fx, a)
   if (a.kind === 'player' || a.kind === 'boss') drawCharge(fx, g, a)
 }
 function drawStatus(fx: EffectDraw, a: Actor) {
@@ -94,6 +110,37 @@ function drawStatus(fx: EffectDraw, a: Actor) {
       color,
     )
   }
+}
+
+// Slabs circle a plated body and thin out as the plating wears down. A
+// cracked one stands on a bright fault for as long as it is open.
+const SLABS = 6
+function drawPlating(fx: EffectDraw, a: Actor) {
+  const { x, y, z, scale: s } = a
+  const t = fx.clock
+  if (a.armor! > 0) {
+    const left = Math.ceil((SLABS * a.armor!) / a.maxArmor!)
+    for (let i = 0; i < left; i++) {
+      const angle = t * 0.8 + (i * tau) / SLABS
+      const px = x + Math.sin(angle) * s * 0.92,
+        py = y + s * (1.02 + 0.07 * Math.sin(t * 2.2 + i * 1.9)),
+        pz = z + Math.cos(angle) * s * 0.92
+      const facing = rot.setFromAxisAngle(up, angle)
+      // A wider, thinner slab behind each face stands in for its ink contour.
+      fx.chip.put(px, py, pz, s * 0.33, s * 0.42, s * 0.035, '#151319', facing)
+      fx.chip.put(px, py, pz, s * 0.25, s * 0.34, s * 0.075, plating, facing)
+    }
+    return
+  }
+  if (!(a.exposed! > 0)) return
+  const pulse = 0.5 + 0.5 * Math.sin(t * 11)
+  actorShape.x = x
+  actorShape.z = z
+  actorShape.r = 1.3 * s
+  actorShape.spell = 'x'
+  actorShape.turn = 0
+  fx.magic.mark('crack', actorShape, 1, exposed, 0.62 + 0.3 * pulse, 0.35, 3)
+  fx.magic.stamp('glow', x, y + s * 1.1, z, s * (1.5 + 0.2 * pulse), exposed, 0.2 + 0.14 * pulse)
 }
 
 function drawCharge(fx: EffectDraw, g: Game, a: Actor) {

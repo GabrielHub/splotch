@@ -1,4 +1,5 @@
 import { ecs } from './ecs/world.ts'
+import { affinity, type EnemyKind } from './enemies.ts'
 import {
   RECIPES,
   pool,
@@ -7,12 +8,13 @@ import {
   type Game,
   type Paint,
   type Point,
+  type Reagent as Element,
   type Spell,
 } from './model.ts'
 import { distance, obstacle } from './collision.ts'
 import { covers, family, reach, type Family } from './footprint.ts'
+import { matchup } from './systems/rules.ts'
 
-type Element = 'water' | 'fire' | 'spark' | 'growth'
 export type Reaction = 'xb' | 'xy' | 'xa' | 'ba' | 'by' | 'ya'
 
 // Use the element delivered on impact. A mixed healing spell is safe to
@@ -38,6 +40,27 @@ export function mix(a?: Element, b?: Element): Reaction | undefined {
   if (a === 'spark' || b === 'spark') return a === 'fire' || b === 'fire' ? 'by' : 'ya'
   return 'ba'
 }
+
+const INGREDIENTS: Record<Reaction, readonly [Element, Element]> = {
+  xb: ['water', 'fire'],
+  xy: ['water', 'spark'],
+  xa: ['water', 'growth'],
+  ba: ['fire', 'growth'],
+  by: ['fire', 'spark'],
+  ya: ['spark', 'growth'],
+}
+// How a Horde monster of this kind takes a spell, or the reaction it set off.
+export function versus(kind: EnemyKind, spell: Spell, reaction?: Reaction) {
+  const own = affinity(kind)
+  if (!own) return
+  if (!reaction) return matchup(own, REAGENTS[spell])
+  const pair = INGREDIENTS[reaction]
+  return matchup(own, pair[0], pair[1])
+}
+
+// A Horde monster reacts to a fresh mark of another element. Every other
+// target reacts to the status it still carries.
+export const markMix = (spell: Spell, target: Combatant) => mix(REAGENTS[spell], target.mark)
 
 export function statusMix(spell: Spell, target: Combatant) {
   const element = reagent(spell)
@@ -83,7 +106,7 @@ function fieldKind(spell: Spell): Field['kind'] | undefined {
   const element = reagent(spell)
   if (element !== 'spark') return element
 }
-export function placeField(game: Game, stain: Paint) {
+export function placeField(game: Game, stain: Paint, spent = false) {
   const { spell } = stain
   const kind = fieldKind(spell)
   if (!kind) return
@@ -97,7 +120,9 @@ export function placeField(game: Game, stain: Paint) {
   }
   const duration = lifetime(kind, spell)
   if (world.fields.length >= 48) world.remove([world.fields[0]])
-  world.spawnField({ ...stain, kind, life: duration, duration })
+  const field: Field = { ...stain, kind, life: duration, duration }
+  if (spent) field.spent = true
+  world.spawnField(field)
 }
 
 export function surfaceMix(game: Game, point: Point, spell: Spell) {
@@ -106,7 +131,7 @@ export function surfaceMix(game: Game, point: Point, spell: Spell) {
   const fields = game.fields
   for (let i = fields.length - 1; i >= 0; i--) {
     const field = fields[i]
-    if (game.time - field.time >= field.duration) continue
+    if (field.spent || game.time - field.time >= field.duration) continue
     const reaction = mix(element, REAGENTS[field.spell])
     if (reaction && covers(field, point)) return { reaction, field }
   }

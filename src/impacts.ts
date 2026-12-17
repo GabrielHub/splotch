@@ -16,6 +16,13 @@ const forms: Record<string, string> = {
   '+': '04 24 22 42 44 64 66 46 48 28 26 06',
   '!': '20 40 42 22/14 54 6a 0a',
   '*': '00 53 48',
+  // A weak hit points up and a resisted one points down.
+  '^': '02 36 62 65 39 05',
+  v: '08 34 68 65 31 05',
+  C: '02 10 60 63 43 42 22 28 48 47 67 6a 1a 08',
+  R: '00 20 24 34 40 60 54 65 69 5a 0a/26 28 48 46',
+  A: '00 20 22 42 40 60 4a 2a/24 37 44',
+  K: '00 20 24 40 60 35 6a 4a 26 2a 0a',
 }
 const glyphKeys = Object.keys(forms)
 const glyphGeometries = new Map<string, [T.BufferGeometry, T.BufferGeometry]>()
@@ -52,9 +59,12 @@ type Pop = {
   age: number
   side: number
   high?: boolean
+  // A callout rides this far above its target when the screen has the room.
+  lift?: number
   label: string
   color: number
   size: number
+  life: number
 }
 const projected = new T.Vector3()
 const dummy = new T.Object3D()
@@ -99,20 +109,45 @@ export class Impacts {
     }
   }
 
-  event(e: GameEvent, self: string) {
+  // `glance` is a hit that plating turned. The event alone can't tell.
+  event(e: GameEvent, self: string, glance = false) {
+    if (e.kind === 'crack') {
+      if (this.live.length >= 32) this.live.shift()
+      this.live.push({
+        x: e.x,
+        y: e.y,
+        z: e.z,
+        // Clear of the head and its tag.
+        lift: e.r * 1.6,
+        age: 0,
+        side: 0,
+        label: 'CRACK',
+        color: 0xffec40,
+        size: 1.5,
+        life: 1.1,
+      })
+      return
+    }
     if ((e.kind !== 'hit' && e.kind !== 'heal') || !e.value || e.value < 0.5) return
     const heal = e.kind === 'heal',
-      heavy = e.value >= 30
-    const label = (heal ? '+' : '') + Math.round(e.value) + (e.friendly ? '!' : '')
+      heavy = e.value >= 30,
+      dull = !e.weak && (e.resist || glance)
+    const label =
+      (heal ? '+' : e.weak ? '^' : e.resist ? 'v' : '') + Math.round(e.value) + (e.friendly ? '!' : '')
     const color = heal
       ? 0x7cffb4
       : e.friendly
         ? 0xff5878
         : e.target === self
           ? 0xff8962
-          : heavy
-            ? 0xffec40
-            : 0xfffbec
+          : dull
+            ? // Resisted is dim. Turned by plating is the plate's own steel.
+              e.resist
+              ? 0x9b93b4
+              : 0xb9c6ee
+            : heavy || e.weak
+              ? 0xffec40
+              : 0xfffbec
     let previous: Pop | undefined
     for (let i = this.live.length - 1; i >= 0; i--) {
       const p = this.live[i]
@@ -133,7 +168,20 @@ export class Impacts {
       side,
       label,
       color,
-      size: heavy ? 1.16 : e.value < 8 ? 0.77 : 0.97,
+      size: dull
+        ? e.resist
+          ? 0.84
+          : 0.7
+        : e.weak
+          ? heavy
+            ? 1.5
+            : 1.28
+          : heavy
+            ? 1.16
+            : e.value < 8
+              ? 0.77
+              : 0.97,
+      life: 0.83,
     })
   }
   clear() {
@@ -168,7 +216,7 @@ export class Impacts {
     for (let i = 0; i < this.live.length; i++) {
       const p = this.live[i]
       p.age += dt
-      const t = p.age / 0.83
+      const t = p.age / p.life
       if (t >= 1) continue
       this.live[alive++] = p
       const burst = Math.min(1, t * 10)
@@ -180,9 +228,13 @@ export class Impacts {
       // Choose the trajectory once. Near the edge let the pop fall
       // toward the camera so it stays in view without snapping to the HUD.
       if (p.high === undefined) {
-        projected.set(p.x, p.y, p.z).project(camera)
+        const lift = p.lift ?? 0
+        projected.set(p.x, p.y + lift, p.z).project(camera)
         if (Math.abs(projected.x) > 0.74) p.side = -Math.sign(projected.x)
-        p.high = projected.y > 0.66
+        p.high = projected.y > (lift ? 0.5 : 0.66)
+        // Under the top of the screen a callout goes beside its target instead.
+        if (!p.high) p.y += lift
+        else if (!p.side) p.side = projected.x > 0 ? -1 : 1
       }
       const x = p.x + p.side * zoom * (0.82 + length * 0.49 + t * 0.78)
       const y = p.y + 1.09 + 4 * t - 3.22 * t * t,

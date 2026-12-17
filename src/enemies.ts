@@ -1,9 +1,11 @@
-import type { Actor, Attack, Element, Role } from './model.ts'
+import type { Actor, Attack, Element, Reagent, Role } from './model.ts'
 
+// `glance` is the share of a plain hit that gets through plating.
 export const horde = {
   easy: {
     pack: 0.74,
     hp: 0.82,
+    glance: 0.7,
     speed: 0.79,
     windup: 1.43,
     spawn: 1.24,
@@ -14,6 +16,7 @@ export const horde = {
   normal: {
     pack: 0.91,
     hp: 0.96,
+    glance: 0.4,
     speed: 0.94,
     windup: 1.12,
     spawn: 1.08,
@@ -21,7 +24,17 @@ export const horde = {
     damage: 0.84,
     charge: 0.48,
   },
-  hard: { pack: 1.11, hp: 1.1, speed: 1.1, windup: 0.9, spawn: 0.9, recovery: 0, damage: 1.12, charge: 0.83 },
+  hard: {
+    pack: 1.11,
+    hp: 1.1,
+    glance: 0.4,
+    speed: 1.1,
+    windup: 0.9,
+    spawn: 0.9,
+    recovery: 0,
+    damage: 1.12,
+    charge: 0.83,
+  },
 }
 
 // Biters have a body and health, but no fighter role or spell loadout.
@@ -66,6 +79,10 @@ type EnemyStats = {
   knockback: number
   attack: Attack
   queue: readonly Element[]
+  // Horde only. An affine body resists its own element and is weak to the
+  // one that beats it. Armor turns plain hits until a reaction cracks it.
+  affinity?: Reagent
+  armor?: number
 }
 
 export const enemies = {
@@ -100,6 +117,7 @@ export const enemies = {
     recovery: 1.5,
     attack: 'heavy',
     queue: [],
+    armor: 24,
   },
   gunner: {
     name: 'Spit',
@@ -116,6 +134,7 @@ export const enemies = {
     recovery: 1.7,
     attack: 'light',
     queue: ['b'],
+    affinity: 'fire',
     retreat: 6,
     backpedal: 0.55,
     strafe: 0.48,
@@ -137,6 +156,7 @@ export const enemies = {
     recovery: 1.5,
     attack: 'heavy',
     queue: ['x'],
+    affinity: 'water',
     flight: 0.52,
     interruptedRecovery: 0.65,
   },
@@ -154,6 +174,7 @@ export const enemies = {
     recovery: 1.95,
     attack: 'light',
     queue: ['y'],
+    affinity: 'spark',
     retreat: 6,
     backpedal: 0.55,
     strafe: 0.84,
@@ -173,6 +194,7 @@ export const enemies = {
     recovery: 2.6,
     attack: 'heavy',
     queue: ['a', 'a'],
+    affinity: 'growth',
     retreat: 7,
     backpedal: 0.85,
     seed: { range: 8, radius: 0.28, flight: (range: number) => 0.6 + range / 22 },
@@ -194,6 +216,9 @@ export const enemies = {
     attack: 'light',
     queue: ['b', 'b', 'b', 'y'],
     palette: ['b', 'a', 'x', 'y'],
+    armor: 90,
+    crackStun: 0.9,
+    rearm: 9,
     heavy: { reach: 4.8, damage: 30 },
     summon: { delay: 0.58, damage: 19, damagePerWave: 0.8 },
     chainStun: 0.1,
@@ -212,6 +237,9 @@ export const enemies = {
 } as const satisfies Record<string, EnemyStats & Record<string, unknown>>
 
 export type EnemyKind = keyof typeof enemies
+const stats: Record<EnemyKind, EnemyStats> = enemies
+
+export const affinity = (kind: EnemyKind) => stats[kind].affinity
 
 export const isOverprint = (wave: number) => wave % 6 === 0
 
@@ -222,6 +250,12 @@ export function enemyHp(kind: EnemyKind, wave: number, players: number) {
       ? (boss.hp + wave * boss.hpPerWave) * (1 + boss.hpPerAlly * (players - 1))
       : enemies[kind].hp * (1 + 0.055 * (wave - 1)),
   )
+}
+
+// Plating keeps pace with the body it protects.
+export function enemyArmor(kind: EnemyKind, wave: number, players: number) {
+  const { armor, hp } = stats[kind]
+  return armor ? Math.round((armor * enemyHp(kind, wave, players)) / hp) : 0
 }
 
 // The warning and the cast must agree even if the boss crosses half health mid-windup.

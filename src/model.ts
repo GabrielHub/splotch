@@ -1,3 +1,4 @@
+import type { Reaction } from './alchemy.ts'
 import { enemies, type EnemyKind } from './enemies.ts'
 // The browser and the room server share this protocol. Times are in seconds.
 import { RECIPES, recipe, type Element, type HazardKind, type Spell } from './recipes.ts'
@@ -9,6 +10,8 @@ export type Role = 'mage' | 'ranger' | 'warrior'
 export type Attack = 'light' | 'heavy'
 export type Kind = 'player' | EnemyKind
 export type Point = { x: number; z: number }
+// What a spell delivers on impact, as opposed to the runes that were pressed.
+export type Reagent = 'water' | 'fire' | 'spark' | 'growth'
 export type Player = {
   id: string
   name: string
@@ -45,6 +48,9 @@ export type Health = {
   hp: number
   maxHp: number
   invuln: number
+  // Horde monsters only. A cracked plate stays at zero until `rearm` runs out.
+  armor?: number
+  maxArmor?: number
 }
 export type Conditions = {
   burn: number
@@ -53,7 +59,13 @@ export type Conditions = {
   stun: number
   root: number
   fieldHeat?: number
-  launch?: { owner: string; spell: Spell; until: number }
+  launch?: { owner: string; spell: Spell; until: number; reaction?: Reaction }
+  // Horde monsters only. Replicas see the mark and whether the target is
+  // exposed, but the three timers stay with the authoritative match.
+  mark?: Reagent
+  markTime?: number
+  exposed?: number
+  rearm?: number
 }
 export function vitality(hp: number): Health & Conditions {
   return {
@@ -172,6 +184,9 @@ export type Field = Paint & {
   kind: 'water' | 'fire' | 'heal' | 'growth' | 'storm' | 'steam'
   life: number
   duration: number
+  // Horde only. What a reaction leaves behind still burns or shocks, but it
+  // cannot set off another one.
+  spent?: boolean
 }
 export type EventKind =
   | 'cast'
@@ -187,6 +202,7 @@ export type EventKind =
   | 'beam'
   | 'reaction'
   | 'dud'
+  | 'crack'
 export type GameEvent = Point & {
   id: number
   kind: EventKind
@@ -206,6 +222,9 @@ export type GameEvent = Point & {
   friendly?: boolean
   shock?: boolean
   small?: boolean
+  // The hit met a Horde monster's affinity.
+  weak?: boolean
+  resist?: boolean
   // Original input before surface or status reactions change the impact.
   castSpell?: Spell
 }

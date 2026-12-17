@@ -1,3 +1,6 @@
+import { RECIPES, type Element } from './recipes'
+import type { Reagent } from './model'
+
 const paths = {
   play: 'M5 2 22 12 5 22Z',
   shirt: 'M8 3 2 6 4 12 7 11 7 21 17 21 17 11 20 12 22 6 16 3Q12 10 8 3Z',
@@ -26,3 +29,15 @@ const paths = {
 export type Icon = keyof typeof paths
 export const icon = (name: Icon) =>
   `<svg class="icon" aria-hidden="true" viewBox="0 0 24 24" stroke="currentColor" stroke-width="2.5" stroke-linejoin="round" stroke-linecap="round" fill="${['play', 'bolt'].includes(name) ? 'currentColor' : 'none'}"><path d="${paths[name]}"/></svg>`
+
+// The four element signs. Touch buttons, enemy affinity badges and the
+// counter wheel all draw the same ones.
+export const elementPaths: Record<Element, string> = {
+  x: 'M12 1C11 6 4 10 4 15a8 8 0 0 0 16 0C20 10 13 6 12 1ZM8 14q0 4 4 5a4 4 0 0 1-4-5Z',
+  b: 'M12 1c5 4 2 9 5 10 1-1 2-3 2-4 6 10-2 15-6 15 4-4 0-7-2-9 0 3-4 5-1 9C1 20 2 10 7 6q0 4 2 5C9 8 13 6 12 1Z',
+  y: 'M11 1H21L14 10H20L6 24L10 14H4Z',
+  a: 'M2 21Q5 17 5 14C4 2 16 6 22 1 21 15 17 21 8 18L6 22ZM7 17 18 6Q8 11 7 17Z',
+}
+export const rune: Record<Reagent, Element> = { water: 'x', fire: 'b', spark: 'y', growth: 'a' }
+export const sigil = (e: Reagent) =>
+  `<b class="ball sigil" style="--color:${RECIPES[rune[e]].color}"><svg viewBox="0 0 24 24" aria-hidden="true"><path d="${elementPaths[rune[e]]}"/></svg></b>`
