@@ -12,41 +12,63 @@ function densityMap() {
     cells = size ** 3
   const data = new Uint8Array(cells * 4)
   let seed = 4729
-  const rand = () => ((seed = Math.imul(seed, 1664525) + 1013904223) >>> 0) / 4294967296
-  const lerp = (a: number, b: number, t: number) => a + (b - a) * t
-  const ease = (x: number) => x * x * (3 - 2 * x)
+  const lArr = new Int32Array(size),
+    rArr = new Int32Array(size),
+    uArr = new Float32Array(size)
   for (let layer = 0; layer < 4; layer++) {
     const n = 4 << layer,
       mask = n - 1,
       stride = n / size
-    const points = Float32Array.from({ length: n ** 3 }, rand)
-    for (let z = 0; z < size; z++)
+    const points = new Float32Array(n * n * n)
+    for (let k = 0; k < points.length; k++) {
+      seed = (Math.imul(seed, 1664525) + 1013904223) >>> 0
+      points[k] = seed * (255 / 4294967296)
+    }
+    for (let x = 0; x < size; x++) {
+      const fx = x * stride,
+        left = fx | 0,
+        t = fx - left
+      lArr[x] = left
+      rArr[x] = (left + 1) & mask
+      uArr[x] = t * t * (3 - 2 * t)
+    }
+    for (let z = 0; z < size; z++) {
+      const fz = z * stride,
+        i = fz | 0,
+        tz = fz - i,
+        w = tz * tz * (3 - 2 * tz)
+      const z0 = i * n,
+        z1 = ((i + 1) & mask) * n,
+        zOut = z * size
       for (let y = 0; y < size; y++) {
-        const i = (z * stride) | 0,
-          j = (y * stride) | 0
-        const a = (i * n + j) * n,
-          b = (i * n + ((j + 1) & mask)) * n,
-          c = (((i + 1) & mask) * n + j) * n,
-          d = (((i + 1) & mask) * n + ((j + 1) & mask)) * n
-        const v = ease(y * stride - j),
-          w = ease(z * stride - i)
+        const fy = y * stride,
+          j = fy | 0,
+          ty = fy - j,
+          v = ty * ty * (3 - 2 * ty)
+        const a = (z0 + j) * n,
+          b = (z0 + ((j + 1) & mask)) * n,
+          c = (z1 + j) * n,
+          d = (z1 + ((j + 1) & mask)) * n
+        let out = (zOut + y) * size * 4 + layer
         for (let x = 0; x < size; x++) {
-          const left = (x * stride) | 0,
-            right = (left + 1) & mask,
-            u = ease(x * stride - left)
-          const ab = lerp(
-            lerp(points[a + left], points[a + right], u),
-            lerp(points[b + left], points[b + right], u),
-            v,
-          )
-          const cd = lerp(
-            lerp(points[c + left], points[c + right], u),
-            lerp(points[d + left], points[d + right], u),
-            v,
-          )
-          data[((z * size + y) * size + x) * 4 + layer] = Math.round(lerp(ab, cd, w) * 255)
+          const left = lArr[x],
+            right = rArr[x],
+            u = uArr[x]
+          const pa = points[a + left],
+            va = pa + (points[a + right] - pa) * u
+          const pb = points[b + left],
+            vb = pb + (points[b + right] - pb) * u
+          const pc = points[c + left],
+            vc = pc + (points[c + right] - pc) * u
+          const pd = points[d + left],
+            vd = pd + (points[d + right] - pd) * u
+          const ab = va + (vb - va) * v
+          const cd = vc + (vd - vc) * v
+          data[out] = (ab + (cd - ab) * w + 0.5) | 0
+          out += 4
         }
       }
+    }
   }
   const tex = new T.Data3DTexture(data, size, size, size)
   tex.wrapS = tex.wrapT = tex.wrapR = T.RepeatWrapping

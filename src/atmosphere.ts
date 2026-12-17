@@ -13,27 +13,58 @@ function volume() {
     return seed >>> 24
   }
   const smooth = (v: number) => v * v * (3 - 2 * v)
-  const lerp = (a: number, b: number, t: number) => a + (b - a) * t
+  const a0Arr = new Uint8Array(n),
+    a1Arr = new Uint8Array(n),
+    uArr = new Float64Array(n)
   function octave(grid: number, amount: number, channel: number) {
-    const field = Uint8Array.from({ length: grid ** 3 }, random)
-    const sample = (x: number, y: number, z: number) =>
-      field[(x % grid) + grid * ((y % grid) + grid * (z % grid))]
-    for (let z = 0; z < n; z++)
-      for (let y = 0; y < n; y++)
+    const mask = grid - 1,
+      stride = grid / n
+    const field = new Uint8Array(grid * grid * grid)
+    for (let i = 0; i < field.length; i++) field[i] = random()
+    for (let x = 0; x < n; x++) {
+      const fx = x * stride,
+        a = fx | 0
+      a0Arr[x] = a
+      a1Arr[x] = (a + 1) & mask
+      uArr[x] = smooth(fx - a)
+    }
+    for (let z = 0; z < n; z++) {
+      const fz = z * stride,
+        c = fz | 0,
+        c1 = (c + 1) & mask,
+        w = smooth(fz - c)
+      const z0 = c * grid,
+        z1 = c1 * grid,
+        zOut = z * n
+      for (let y = 0; y < n; y++) {
+        const fy = y * stride,
+          b = fy | 0,
+          b1 = (b + 1) & mask,
+          v = smooth(fy - b)
+        const r00 = (b + z0) * grid,
+          r10 = (b1 + z0) * grid,
+          r01 = (b + z1) * grid,
+          r11 = (b1 + z1) * grid
+        let out = 2 * (n * (y + zOut)) + channel
         for (let x = 0; x < n; x++) {
-          const i = (x * grid) / n,
-            j = (y * grid) / n,
-            k = (z * grid) / n
-          const a = i | 0,
-            b = j | 0,
-            c = k | 0
-          const u = smooth(i - a),
-            v = smooth(j - b),
-            w = smooth(k - c)
-          const row = (b: number, c: number) => lerp(sample(a, b, c), sample(a + 1, b, c), u)
-          const value = lerp(lerp(row(b, c), row(b + 1, c), v), lerp(row(b, c + 1), row(b + 1, c + 1), v), w)
-          voxels[2 * (x + n * (y + n * z)) + channel] += amount * value
+          const a0 = a0Arr[x],
+            a1 = a1Arr[x],
+            u = uArr[x]
+          const s00 = field[r00 + a0],
+            v00 = s00 + (field[r00 + a1] - s00) * u
+          const s10 = field[r10 + a0],
+            v10 = s10 + (field[r10 + a1] - s10) * u
+          const s01 = field[r01 + a0],
+            v01 = s01 + (field[r01 + a1] - s01) * u
+          const s11 = field[r11 + a0],
+            v11 = s11 + (field[r11 + a1] - s11) * u
+          const top = v00 + (v10 - v00) * v
+          const bot = v01 + (v11 - v01) * v
+          voxels[out] += amount * (top + (bot - top) * w)
+          out += 2
         }
+      }
+    }
   }
   for (let channel = 0; channel < 2; channel++) {
     octave(4, 0.51, channel)

@@ -87,6 +87,18 @@ export class SwarmArt {
     this.root.geometry.instanceCount = 0
     this.root.visible = false
   }
+  reset() {
+    this.root.geometry.instanceCount = 0
+    this.root.visible = false
+  }
+  prepareRehearsal() {
+    this.pose.setXYZW(0, 0, 0.1, 0, 0)
+    this.state.setXY(0, 0, 0)
+    this.root.geometry.instanceCount = 1
+    this.root.visible = true
+    this.pose.needsUpdate = true
+    this.state.needsUpdate = true
+  }
   update(g: Game, drift: number) {
     let n = 0
     this.clock.value = g.time + drift

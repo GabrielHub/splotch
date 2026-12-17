@@ -5,12 +5,13 @@ import { deviceName, tags, type Couch } from './couch'
 import { SKINS, FACES, AVATARS, GEAR, ACCESSORIES, eyeGlyphs } from './hero'
 import { data, costs, faceCosts, abilities, save } from './profile'
 import { icon, type Icon } from './icons'
-import { tracks, songs, type Track } from './music'
-import { radio } from './radio'
-import { report, type Finale } from './finale'
-import { ROOM_KEYS, cleanName, type Lobby } from './protocol'
+import { tracks, songs, type Track } from './trackMeta'
+import type { Finale } from './finale'
+import { ROOM_KEYS, cleanName } from './roomMeta'
+import type { Lobby } from './protocol'
 import type { Nav } from './controls'
-import { RECIPES, ELEMENTS, type Element as Hue, type Game, type Spell, type Player } from './model'
+import { RECIPES, ELEMENTS, type Element as Hue, type Spell } from './recipes'
+import type { Game, Player } from './model'
 const ui = document.querySelector<HTMLElement>('#ui')!
 const notice = document.querySelector<HTMLElement>('#notice')!
 let timeout = 0
@@ -167,6 +168,8 @@ type Info = {
   wins: (id: string) => number
   skin: number
   face: number
+  radio?: (g: Game) => string
+  report?: (f: Finale, actions: string) => string
 }
 function content(page: Page, info: Info): [string, string] {
   const { pad, id, lobby, game: g, skin, face } = info
@@ -288,7 +291,7 @@ function content(page: Page, info: Info): [string, string] {
     case 'radio':
       return [
         '',
-        radio(g!) +
+        (info.radio?.(g!) ?? '') +
           (g!.tutorial!.stage === 'duel' && g!.tutorial!.briefing
             ? btn('crowd', 'Take the bridge', 'friends', 'Crowds') +
               btn('brutes', 'Guard the pump', 'target', 'Blots')
@@ -338,7 +341,7 @@ function content(page: Page, info: Info): [string, string] {
       }
       return [
         '',
-        report(
+        info.report?.(
           info.finale!,
           (info.online
             ? btn('return', 'Back to room', 'friends')
@@ -349,7 +352,7 @@ function content(page: Page, info: Info): [string, string] {
               )) +
             (info.couch ? btn('lineup', 'Change players', 'friends') : '') +
             btn('quit', 'Main menu', 'back'),
-        ),
+        ) ?? '',
       ]
     }
     default:

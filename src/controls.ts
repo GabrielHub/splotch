@@ -1,7 +1,20 @@
 import { Gamepads, type Pad } from './gamepads'
 import { keys, guestMix, altMix } from './bindings'
-import { ELEMENTS, idle, type Input, type Element as Hue } from './model'
+import { ELEMENTS, type Element as Hue } from './recipes'
+import type { Input } from './model'
 import { Touch, touchActive } from './touch'
+
+const idle = (): Input => ({
+  mx: 0,
+  mz: 0,
+  ax: 0,
+  az: 0,
+  press: [],
+  light: false,
+  heavy: false,
+  dash: false,
+  clear: false,
+})
 
 export type Nav =
   | 'up'

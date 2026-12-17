@@ -1,7 +1,7 @@
 import { keys, restoreKeys } from './bindings'
 import type { Player, Role, Game, Difficulty } from './model'
-import { cleanName } from './protocol'
-import { tracks, type Track } from './music'
+import { cleanName } from './roomMeta'
+import { tracks, type Track } from './trackMeta'
 import { QUALITIES, type Quality } from './resolution'
 import { ACCESSORIES, AVATARS, GEAR, faceCosts } from './wardrobe.ts'
 export { faceCosts }

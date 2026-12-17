@@ -51,50 +51,74 @@ function flowTexture() {
       }
     }
   }
-  const vx = new Float32Array(144),
-    vz = new Float32Array(144)
-  for (let q = 0; q < 12; q++)
-    for (let p = 0; p < 12; p++) {
-      const cell = q * 12 + p
-      vx[cell] = rand(p, q, 8)
-      vz[cell] = rand(p, q, 9)
+  const pxGrid = new Float64Array(196),
+    pzGrid = new Float64Array(196)
+  for (let b = -1; b <= 12; b++) {
+    const q = b < 0 ? 11 : b >= 12 ? 0 : b
+    for (let a = -1; a <= 12; a++) {
+      const p = a < 0 ? 11 : a >= 12 ? 0 : a
+      const idx = (b + 1) * 14 + (a + 1)
+      pxGrid[idx] = a + rand(p, q, 8)
+      pzGrid[idx] = b + rand(p, q, 9)
     }
+  }
   const cellScale = 12 / n
   for (let y = 0; y < n; y++) {
     const z = y * cellScale,
       bz0 = z | 0
+    const r0 = bz0 * 14,
+      r1 = (bz0 + 1) * 14,
+      r2 = (bz0 + 2) * 14
+    const rowOut = y * n
     for (let x = 0; x < n; x++) {
       const fx = x * cellScale,
         ax0 = fx | 0
       let d1 = 10,
         d2 = 10
-      for (let a = ax0 - 1; a <= ax0 + 1; a++) {
-        const p = a < 0 ? a + 12 : a >= 12 ? a - 12 : a
-        for (let b = bz0 - 1; b <= bz0 + 1; b++) {
-          const q = b < 0 ? b + 12 : b >= 12 ? b - 12 : b
-          const cell = q * 12 + p
-          const dx = a + vx[cell] - fx,
-            dz = b + vz[cell] - z
-          const d = dx * dx + dz * dz
-          if (d < d1) {
-            d2 = d1
-            d1 = d
-          } else if (d < d2) d2 = d
-        }
+      for (let k = 0; k < 3; k++) {
+        const c = ax0 + k
+        let dx = pxGrid[r0 + c] - fx,
+          dz = pzGrid[r0 + c] - z,
+          d = dx * dx + dz * dz
+        if (d < d1) {
+          d2 = d1
+          d1 = d
+        } else if (d < d2) d2 = d
+        dx = pxGrid[r1 + c] - fx
+        dz = pzGrid[r1 + c] - z
+        d = dx * dx + dz * dz
+        if (d < d1) {
+          d2 = d1
+          d1 = d
+        } else if (d < d2) d2 = d
+        dx = pxGrid[r2 + c] - fx
+        dz = pzGrid[r2 + c] - z
+        d = dx * dx + dz * dz
+        if (d < d1) {
+          d2 = d1
+          d1 = d
+        } else if (d < d2) d2 = d
       }
-      const i = y * n + x
-      texels[i * 4] = grey[i] * 255
-      texels[i * 4 + 1] = Math.max(0, 1 - (Math.sqrt(d2) - Math.sqrt(d1)) * 3) * 255
+      const i = rowOut + x
+      const o = i * 4
+      texels[o] = grey[i] * 255
+      const edge = 1 - (Math.sqrt(d2) - Math.sqrt(d1)) * 3
+      texels[o + 1] = edge > 0 ? edge * 255 : 0
     }
   }
   // Pack seamless slopes into BA for moving water and broken reflections.
-  const at = (x: number, y: number) => texels[4 * (((y + n) & 255) * n + ((x + n) & 255))]
-  for (let y = 0; y < n; y++)
+  for (let y = 0; y < n; y++) {
+    const row = y * n,
+      upRow = ((y + 2) & 255) * n,
+      dnRow = ((y - 2) & 255) * n
     for (let x = 0; x < n; x++) {
-      const i = 4 * (y * n + x)
-      texels[i + 2] = T.MathUtils.clamp(128 + 3 * (at(x + 2, y) - at(x - 2, y)), 0, 255)
-      texels[i + 3] = T.MathUtils.clamp(128 + 3 * (at(x, y + 2) - at(x, y - 2)), 0, 255)
+      const i = 4 * (row + x)
+      const sx = 128 + 3 * (texels[4 * (row + ((x + 2) & 255))] - texels[4 * (row + ((x - 2) & 255))])
+      const sy = 128 + 3 * (texels[4 * (upRow + x)] - texels[4 * (dnRow + x)])
+      texels[i + 2] = sx < 0 ? 0 : sx > 255 ? 255 : sx
+      texels[i + 3] = sy < 0 ? 0 : sy > 255 ? 255 : sy
     }
+  }
   const map = new T.DataTexture(texels, n, n)
   map.wrapS = map.wrapT = T.RepeatWrapping
   map.magFilter = T.LinearFilter
@@ -152,6 +176,11 @@ function glyphs() {
 
 let noise: T.DataTexture | undefined
 let sigil: T.CanvasTexture | undefined
+
+export function warmMagicTextures() {
+  noise ??= flowTexture()
+  sigil ??= glyphs()
+}
 
 const surfaceVertex = `
 uniform sampler2D elevation;
