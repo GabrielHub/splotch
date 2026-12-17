@@ -59,4 +59,4 @@ A field left by a reaction in Horde is flagged `spent`. It still burns or shocks
 
 ## Verification
 
-Run `pnpm test`, `pnpm exec vp check` and `pnpm run playtest`. For a repeatable stress run use `node tools/swarm.mjs`. It keeps a stationary Warrior invulnerable while actual volleys fill the court, samples 300 simulation ticks including a room packet every third tick, then releases Steam. Compare timings on the same machine with the browser test stopped. The script measures simulation and serialization only.
+Run `vp run verify` and play the path you changed. For a repeatable stress run use `node tools/swarm.mjs`. It keeps a stationary Warrior invulnerable while actual volleys fill the court, samples 300 simulation ticks including a room packet every third tick, then releases Steam. Compare timings on the same machine with the browser test stopped. The script measures simulation and serialization only.

@@ -9,6 +9,7 @@
     "build": "tsc --noEmit && vp build && node tools/packFighter.mjs && node tools/compress.mjs",
     "start": "node server/start.ts",
     "test": "vp test run",
+    "verify": "vp check && vp test run && vp run build",
     "format": "vp fmt",
     "format:check": "vp fmt --check",
     "playtest": "vp run build && node tools/playtest.mjs"

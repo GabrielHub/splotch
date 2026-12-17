@@ -4,11 +4,8 @@
 
 ## How it was tested
 
-- [ ] `vp check`
-- [ ] `vp test run`
-- [ ] `vp run build`
-- [ ] `vp run playtest` (for gameplay, input, menu or room changes)
-- [ ] Played it in a browser
+- [ ] `vp run verify`
+- [ ] Played the changed path in a browser (for gameplay, input, menu or room changes)
 
 ## Notes for the reviewer
 
