@@ -3,7 +3,7 @@ import '@fontsource/barlow-condensed/latin-800-italic.css'
 import '@fontsource/barlow/latin-600.css'
 import '@fontsource/barlow/latin-800.css'
 import './style.css'
-import { loadHero } from './hero'
+import { hasHeroRoster, loadHero, loadHeroCore, loadHeroRoster, needsHeroRoster } from './hero'
 import type { Sound } from './audio'
 import type { Finale } from './finale'
 import type { Hud } from './hud'
@@ -28,10 +28,11 @@ async function start() {
   // creation so network fetches and decoding overlap with cold GPU startup.
   void document.fonts?.load('italic 800 16px "Barlow Condensed"')
   void document.fonts?.load('800 16px Barlow')
-  const model = loadHero()
   let code = ''
   const codeFromLink = new URL(location.href).searchParams.get('room')
   if (codeFromLink && /^[0-9A-Z]{5}$/.test(codeFromLink)) code = codeFromLink
+  const initial = player()
+  const model = code || needsHeroRoster(initial) ? loadHero() : loadHeroCore()
 
   let rt: MatchRuntime | undefined
   let hud: Hud | undefined
@@ -240,6 +241,7 @@ async function start() {
   function show(page: Page, rear = false) {
     capturing = undefined
     if (page !== 'home' && !rt) void loadMatchRuntime()
+    if ((page === 'style' || page === 'couch') && !hasHeroRoster()) void loadHeroRoster()
     if (page === 'audio') void loadAudio()
     if (menu.page !== page) ctrl.reset()
     world.shake = data.shake
@@ -253,7 +255,21 @@ async function start() {
       skin = data.skin
       face = data.face
     }
-    if (!game) world.preview(couch?.active.fighter ?? { ...player(), skin, face }, page !== 'home', rear)
+    if (!game) {
+      const previewed = couch?.active.fighter ?? { ...player(), skin, face }
+      if (needsHeroRoster(previewed) && !hasHeroRoster()) {
+        void loadHeroRoster().then(() => {
+          if (!game)
+            world.preview(
+              couch?.active.fighter ?? { ...player(), skin, face },
+              menu.page !== 'home',
+              rear,
+              true,
+            )
+        })
+      }
+      world.preview(previewed, page !== 'home', rear)
+    }
     if (page === 'fight') document.getElementById('notice')!.classList.remove('show')
     root.hidden = page !== 'fight'
     const stage = page === 'results' && finale && rt ? rt.staging(finale) : undefined
@@ -302,7 +318,7 @@ async function start() {
     show('fight')
   }
   function matchIsReady() {
-    return !!rt && world.matchReady && (!touchActive() || touchCssLoaded)
+    return !!rt && world.matchReady && hasHeroRoster() && (!touchActive() || touchCssLoaded)
   }
   function ensureMatch() {
     return Promise.all([loadMatchRuntime(), world.ensureMatchReady(rehearsalPlayers()), readyTouchCss()])
