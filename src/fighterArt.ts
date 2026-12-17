@@ -4,6 +4,7 @@ import {
   Float32BufferAttribute,
   Mesh,
   MeshLambertMaterial,
+  ShaderChunk,
   Uint16BufferAttribute,
   Vector3,
   type Group,
@@ -12,6 +13,44 @@ import {
 import { GLTFLoader } from 'three/addons/loaders/GLTFLoader.js'
 import { readPanel } from './cloth.ts'
 import { ACCESSORIES, AVATARS, FACES, GEAR, SKINS } from './wardrobe.ts'
+
+let patchedSkinning = false
+// Fighters bind at most two bones per vertex (skinWeight.zw are always 0).
+// Patch the shared skinning chunks so main, shadow, mirror, silhouette and
+// outline passes fetch only boneMatX and conditionally boneMatY.
+export function patchTwoBoneSkinning() {
+  if (patchedSkinning) return
+  patchedSkinning = true
+  ShaderChunk.skinbase_vertex = /* glsl */ `
+#ifdef USE_SKINNING
+	mat4 boneMatX = getBoneMatrix( skinIndex.x );
+	mat4 boneMatY = mat4( 0.0 );
+	if ( skinWeight.y > 0.0 ) {
+		boneMatY = getBoneMatrix( skinIndex.y );
+	}
+#endif`
+  ShaderChunk.skinnormal_vertex = /* glsl */ `
+#ifdef USE_SKINNING
+	vec4 skinNormal = bindMatrix * vec4( objectNormal, 0.0 );
+	vec4 skinnedNormal = boneMatX * skinNormal * skinWeight.x;
+	if ( skinWeight.y > 0.0 ) skinnedNormal += boneMatY * skinNormal * skinWeight.y;
+	objectNormal = ( bindMatrixInverse * skinnedNormal ).xyz;
+	#ifdef USE_TANGENT
+		vec4 skinTangent = bindMatrix * vec4( objectTangent, 0.0 );
+		vec4 skinnedTangent = boneMatX * skinTangent * skinWeight.x;
+		if ( skinWeight.y > 0.0 ) skinnedTangent += boneMatY * skinTangent * skinWeight.y;
+		objectTangent = ( bindMatrixInverse * skinnedTangent ).xyz;
+	#endif
+#endif`
+  ShaderChunk.skinning_vertex = /* glsl */ `
+#ifdef USE_SKINNING
+	vec4 skinVertex = bindMatrix * vec4( transformed, 1.0 );
+	vec4 skinned = boneMatX * skinVertex * skinWeight.x;
+	if ( skinWeight.y > 0.0 ) skinned += boneMatY * skinVertex * skinWeight.y;
+	transformed = ( bindMatrixInverse * skinned ).xyz;
+#endif`
+}
+patchTwoBoneSkinning()
 
 export const eyeGlyphs = new Map<string, string>()
 export const equipmentTips = new Map<string, Vector3>()

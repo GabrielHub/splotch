@@ -65,3 +65,31 @@ test('growth and healing keep separate coverage when they overlap and expire', (
   ground.update([], 0, () => assert.fail('unexpected tile'))
   assert.ok(data.every((v) => v === 0))
 })
+
+test('water/fire and growth/heal dirty-track and upload their textures independently', () => {
+  const ground = new GroundFields()
+  const growth: Field = { ...water, id: 10, kind: 'growth', x: 6, z: -6 }
+  ground.update([water, growth], 0, () => {})
+  const texV1 = ground.texture.version
+  const gardenV1 = ground.garden.version
+  // Changing only fire/water leaves garden untouched.
+  ground.update([{ ...water, life: 0.1 }, growth], 0, () => {})
+  assert.ok(ground.texture.version > texV1)
+  assert.equal(ground.garden.version, gardenV1)
+  const texV2 = ground.texture.version
+  // Changing only growth leaves the main water/fire texture untouched.
+  ground.update(
+    [
+      { ...water, life: 0.1 },
+      { ...growth, life: 0.08 },
+    ],
+    0,
+    () => {},
+  )
+  assert.equal(ground.texture.version, texV2)
+  assert.ok(ground.garden.version > gardenV1)
+  // Expiring both leaves both textures completely zeroed via dirty-rect clearing.
+  ground.update([], 0, () => assert.fail('unexpected tile'))
+  assert.ok(ground.texture.image.data!.every((v) => v === 0))
+  assert.ok(ground.garden.image.data!.every((v) => v === 0))
+})

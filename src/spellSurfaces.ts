@@ -89,29 +89,39 @@ void main(){
   // modes outside the temperature range of a cooling blast.
   float mist=step(heat,-1.5);
   bool fire=heat>1.5;
+  int steps=mist>.5 ? 11 : 9;
   float span=sqrt(h);
-  float stride=2.*span/15.;
+  float stride=2.*span/float(steps);
   // A stable sub-step offset breaks up banding along grazing rays.
   // Printed plates need clean edges, so only steam is dithered.
   float jitter=mix(.5,.28+.44*fract(52.982*fract(dot(gl_FragCoord.xy,vec2(.06711,.0058388)))),mist);
   vec3 p=mid-ray*(span-jitter*stride);
   vec3 advection=vec3(seed*.171,seed*.057-age*(fire?.82:.52),seed*.093);
+  vec3 scaleQ=fire?vec3(.62,.38,.62):vec3(.615+age*.14);
+  vec3 shift=vec3(0.,-age*.14,age*.08);
+  vec3 sun=vec3(-.42,.84,.34);
+  float ext=stride*mix(4.1,1.78,mist);
   vec4 result=vec4(0.);
-  float burning=0.,relief=0.;
-  for(int i=0;i<15;i++){
+  float burning=0.,relief=0.,lit=.65;
+  bool shadowStep=true;
+  for(int i=0;i<11;i++){
+    if(i>=steps)break;
     float dist=length(p);
-    vec3 q=p*(fire?vec3(.62,.38,.62):vec3(.615+age*.14))+advection;
+    vec3 q=p*scaleQ+advection;
     vec4 warp=texture(volume,q);
-    vec4 gas=texture(volume,q*1.34+warp.rgb*.147+vec3(0.,-age*.14,age*.08));
+    vec3 warped=q*1.34+warp.rgb*.147+shift;
+    vec4 gas=texture(volume,warped);
     float n=dot(gas,vec4(.38,.30,.205,.115))-.5;
     float edge=.77-dist+.86*n+.29*(warp.r-.5);
     float density=smoothstep(-.11,.14,edge);
     if(density>.001){
-      // Estimate self-shadow from a second extinction sample toward the sun.
-      vec3 sun=vec3(-.42,.84,.34);
-      vec4 upstream=texture(volume,q*1.34+warp.rgb*.147+vec3(0.,-age*.14,age*.08)+sun*.14);
-      float cover=dot(upstream-gas,vec4(.38,.30,.205,.115));
-      float lit=exp(-max(0.,.39+cover*2.3-dot(p,sun)*.71)*2.5);
+      // Estimate self-shadow toward the sun every other dense step.
+      if(shadowStep){
+        vec4 upstream=texture(volume,warped+sun*.14);
+        float cover=dot(upstream-gas,vec4(.38,.30,.205,.115));
+        lit=exp(-max(0.,.39+cover*2.3-dot(p,sun)*.71)*2.5);
+      }
+      shadowStep=!shadowStep;
       vec3 vapour=mix(vec3(.41,.48,.61),vec3(1.08,1.08,1.08),lit);
       float k=heat+1.17*n+.41*(gas.a-.5)-.57*dist-.27*p.y;
       if(fire){
@@ -123,7 +133,7 @@ void main(){
         density*=mix(.24,1.,smoothstep(-.08,.19,k));
       }
       vec3 c=vapour+dye*(.05+.18*lit);
-      float opacity=1.-exp(-stride*density*mix(4.1,1.78,mist));
+      float opacity=1.-exp(-ext*density);
       opacity*=1.-result.a;
       result+=vec4(c,1.)*opacity;
       burning+=k*opacity;
@@ -258,16 +268,20 @@ function batch(
     size,
   )
   const data = new T.InstancedBufferAttribute(new Float32Array(4 * size), 4).setUsage(T.DynamicDrawUsage)
-  const cuts = new T.InstancedBufferAttribute(new Float32Array(4 * size), 4).setUsage(T.DynamicDrawUsage)
+  const cuts = sheet
+    ? new T.InstancedBufferAttribute(new Float32Array(4 * size), 4).setUsage(T.DynamicDrawUsage)
+    : undefined
   geometry.setAttribute('state', data)
-  if (sheet) geometry.setAttribute('cut', cuts)
+  if (cuts) geometry.setAttribute('cut', cuts)
   mesh.instanceMatrix.setUsage(T.DynamicDrawUsage)
   mesh.frustumCulled = false
   mesh.renderOrder = sheet ? 8 : 9
   const transform = new T.Matrix4(),
-    color = new T.Color()
-  mesh.setColorAt(0, color)
+    colors = new Map<string, T.Color>()
+  mesh.setColorAt(0, new T.Color())
+  mesh.instanceColor!.setUsage(T.DynamicDrawUsage)
   mesh.count = 0
+  mesh.visible = false
   return {
     mesh,
     emit(
@@ -285,19 +299,31 @@ function batch(
     ) {
       if (fade < 0.008 || r < 0.03 || h < 0.01 || mesh.count === size) return
       const i = mesh.count++
+      let c = colors.get(dye)
+      if (!c) colors.set(dye, (c = new T.Color(dye)))
       mesh.setMatrixAt(i, transform.makeScale(r, h, r).setPosition(x, y, z))
-      mesh.setColorAt(i, color.set(dye))
+      mesh.setColorAt(i, c)
       data.setXYZW(i, age, heat, Math.min(1, fade), seed % 431)
-      if (shape) cuts.setXYZW(i, shape.x, shape.z, FAMILIES.indexOf(family(shape.spell)), shape.turn ?? 0)
+      if (shape && cuts)
+        cuts.setXYZW(i, shape.x, shape.z, FAMILIES.indexOf(family(shape.spell)), shape.turn ?? 0)
     },
     flush() {
-      mesh.visible = mesh.count > 0
-      if (mesh.visible)
-        mesh.instanceMatrix.needsUpdate =
-          mesh.instanceColor!.needsUpdate =
-          data.needsUpdate =
-          cuts.needsUpdate =
-            true
+      const n = mesh.count
+      mesh.visible = n > 0
+      if (n) {
+        mesh.instanceMatrix.clearUpdateRanges()
+        mesh.instanceMatrix.addUpdateRange(0, n * 16)
+        mesh.instanceColor!.clearUpdateRanges()
+        mesh.instanceColor!.addUpdateRange(0, n * 3)
+        data.clearUpdateRanges()
+        data.addUpdateRange(0, n * 4)
+        mesh.instanceMatrix.needsUpdate = mesh.instanceColor!.needsUpdate = data.needsUpdate = true
+        if (cuts) {
+          cuts.clearUpdateRanges()
+          cuts.addUpdateRange(0, n * 4)
+          cuts.needsUpdate = true
+        }
+      }
     },
   }
 }
@@ -305,7 +331,7 @@ export class SpellSurfaces {
   private elevation = { value: null as T.Texture | null }
   private fronts
   private clouds = batch(
-    new T.BoxGeometry(2, 2, 2),
+    new T.IcosahedronGeometry(1.072, 1),
     volumeVertex,
     volumeFragment,
     { volume: { value: densityMap() }, pen: penWeight },
@@ -313,7 +339,7 @@ export class SpellSurfaces {
   )
   constructor(root: T.Group, flow: T.Texture) {
     this.fronts = batch(
-      new T.PlaneGeometry(1, 1, 112, 12),
+      new T.PlaneGeometry(1, 1, 64, 8),
       sheetVertex,
       sheetFragment,
       { flow: { value: flow }, elevation: this.elevation },

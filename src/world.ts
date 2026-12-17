@@ -36,9 +36,18 @@ function makeShadow() {
 }
 const shadow = makeShadow()
 const vector = new T.Vector3()
+const pointer = new T.Vector2()
+const screenPoint = { x: 0, y: 0 }
+const blobMatrix = new T.Matrix4()
 const ray = new T.Raycaster(),
   floor = new T.Plane(new T.Vector3(0, 1, 0), 0)
 const hex = new T.Color()
+const hexCache = new Map<string, number>()
+function colorHex(css: string) {
+  let v = hexCache.get(css)
+  if (v === undefined) hexCache.set(css, (v = hex.set(css).getHex()))
+  return v
+}
 export type Standee = { player: Player; mood?: Mood }
 // The front fighter leads. Everyone else lines up over their shoulders.
 const marks = [
@@ -54,7 +63,7 @@ const ranks = [
   [0.15, -3.2, 0],
   [-1.75, -3.4, 0.3],
 ]
-type Puppet = { hero: Hero; blob: typeof shadow; dead: number; hit: number }
+type Puppet = { hero: Hero; dead: number; hit: number }
 export class World {
   renderer = new T.WebGLRenderer({
     canvas: document.querySelector('#scene')!,
@@ -82,6 +91,7 @@ export class World {
   private lingering = 0
   private look = ''
   private blob = shadow.clone()
+  private blobs = new T.InstancedMesh(shadow.geometry, shadow.material, 64)
   private plane = new T.Mesh(new T.PlaneGeometry(42, 42), new T.ShadowMaterial({ opacity: 0.23 }))
   private focus = new T.Vector3()
   get focusX() {
@@ -106,7 +116,7 @@ export class World {
     this.renderer.shadowMap.type = T.PCFShadowMap
     this.sun.position.set(-10, 20, 8)
     this.sun.castShadow = true
-    this.sun.shadow.mapSize.set(2048, 2048)
+    this.sun.shadow.mapSize.set(1536, 1536)
     this.sun.shadow.bias = -0.00016
     this.sun.shadow.normalBias = 0.025
     const rim = new T.DirectionalLight(0xfffaff, 0.6)
@@ -120,9 +130,14 @@ export class World {
     this.plane.rotation.x = -Math.PI / 2
     this.blob.position.y = 0.013
     this.blob.scale.set(2.8, 1, 1.42)
+    this.blobs.instanceMatrix.setUsage(T.DynamicDrawUsage)
+    this.blobs.frustumCulled = false
+    this.blobs.count = 0
+    this.blobs.visible = false
     this.scene.add(
       this.plane,
       this.blob,
+      this.blobs,
       this.sun,
       this.sun.target,
       rim,
@@ -162,7 +177,7 @@ export class World {
     cam.updateProjectionMatrix()
   }
   private lighting(play: boolean) {
-    const size = play ? 34 : 3.4
+    const size = play ? 25 : 3.4
     this.sun.position.set(-10, 20, 8).multiplyScalar(play ? 1.9 : 1)
     this.intensity = play ? 0.72 : 1
     this.sun.intensity = this.intensity * 2.1
@@ -174,6 +189,10 @@ export class World {
     this.sun.shadow.radius = play ? 2.6 : 5
     this.effects.root.visible = this.swarm.root.visible = play
     this.plane.visible = this.blob.visible = !play
+    if (!play) {
+      this.blobs.count = 0
+      this.blobs.visible = false
+    }
     this.playing = play
     this.resize()
   }
@@ -274,7 +293,7 @@ export class World {
     this.intro = 0
   }
   aim(game: Game, x: number, y: number) {
-    ray.setFromCamera(new T.Vector2((2 * x) / innerWidth - 1, 1 - (2 * y) / innerHeight), this.camera)
+    ray.setFromCamera(pointer.set((2 * x) / innerWidth - 1, 1 - (2 * y) / innerHeight), this.camera)
     floor.constant = 0
     // Refine the ground intersection as the pointer passes over depressions.
     for (let i = 0; i < 4; i++) {
@@ -291,7 +310,9 @@ export class World {
   }
   screen(x: number, y: number, z: number) {
     vector.set(x, y, z).project(this.camera)
-    return { x: innerWidth * (0.5 + 0.5 * vector.x), y: innerHeight * (0.5 - 0.5 * vector.y) }
+    screenPoint.x = innerWidth * (0.5 + 0.5 * vector.x)
+    screenPoint.y = innerHeight * (0.5 - 0.5 * vector.y)
+    return screenPoint
   }
   events(events: GameEvent[], game: Game, self: string) {
     this.impact.events(events)
@@ -321,7 +342,6 @@ export class World {
   }
   private remove(p: Puppet) {
     p.hero.dispose()
-    p.blob.removeFromParent()
   }
   draw(dt: number, game: Game, self: string, online: boolean, couch = false, stageOnly = false) {
     const camera = this.camera
@@ -425,10 +445,11 @@ export class World {
     if (game.mode === 'horde' && game.phase === 'break') this.arena!.ebb(dt)
     this.arena!.update(dt, game, camera)
     this.swarm.update(game, this.drift)
+    let blobCount = 0
     for (const a of game.actors) {
       let p = this.cast.get(a.id)
       if (!p) {
-        p = { hero: new Hero(a), blob: shadow.clone(), dead: 0, hit: 0 }
+        p = { hero: new Hero(a), dead: 0, hit: 0 }
         p.hero.root.traverse((part) => part.layers.enable(REFLECTED))
         this.cast.set(a.id, p)
         if (a.id === self || (couch && a.kind === 'player')) p.hero.trackThroughCover()
@@ -437,7 +458,7 @@ export class World {
         p.hero.root.scale.setScalar(a.scale)
         p.hero.root.position.set(a.x, a.y, a.z)
         p.hero.root.rotation.y = Math.atan2(a.dx, a.dz)
-        this.scene.add(p.hero.root, p.blob)
+        this.scene.add(p.hero.root)
       }
       if (a.hp > 0 && p.dead > 0) {
         p.hero.reset()
@@ -458,13 +479,24 @@ export class World {
         const delta = Math.atan2(a.dx, a.dz) - model.rotation.y
         model.rotation.y +=
           Math.atan2(Math.sin(delta), Math.cos(delta)) * (1 - Math.exp(-dt * (a.attack ? 22 : 14)))
-        p.blob.position.set(
-          model.position.x,
-          0.046 + ground(game, { x: model.position.x, z: model.position.z }),
-          model.position.z,
-        )
-        p.blob.scale.set(2.15 * a.scale, 1, 1.63 * a.scale)
+        if (blobCount < this.blobs.instanceMatrix.count) {
+          blobMatrix
+            .makeScale(2.15 * a.scale, 1, 1.63 * a.scale)
+            .setPosition(
+              model.position.x,
+              0.046 + ground(game, { x: model.position.x, z: model.position.z }),
+              model.position.z,
+            )
+          this.blobs.setMatrixAt(blobCount++, blobMatrix)
+        }
       }
+    }
+    this.blobs.count = blobCount
+    this.blobs.visible = blobCount > 0
+    if (blobCount) {
+      this.blobs.instanceMatrix.clearUpdateRanges()
+      this.blobs.instanceMatrix.addUpdateRange(0, blobCount * 16)
+      this.blobs.instanceMatrix.needsUpdate = true
     }
     for (const [id, p] of this.cast) {
       const a = game.actors.find((actor) => actor.id === id)
@@ -482,7 +514,6 @@ export class World {
         }
       }
       p.hero.root.visible = p.dead < 2.45
-      p.blob.visible = !p.dead
       p.hit = Math.max(0, p.hit - dt * 6)
       p.hero.animate(
         dt,
@@ -497,7 +528,7 @@ export class World {
               slow: p.dead ? 0 : a.slow,
               fields: game.fields,
               charge: a.charge,
-              tint: hex.set(RECIPES[recipe(a.queue)].color).getHex(),
+              tint: colorHex(RECIPES[recipe(a.queue)].color),
               dash: Math.min(1, a.dash * 7),
             }
           : {},
@@ -509,8 +540,15 @@ export class World {
     else this.damage.clear()
     this.impact.update(dt, camera, this.shake && !this.reducedMotion.matches)
     if (stageOnly) return
-    this.effects.mirror.render(this.renderer, this.scene, camera, game.fields, this.arena!.print, high)
-    this.renderer.render(this.scene, camera)
+    this.scene.updateMatrixWorld()
+    const autoUpdate = this.scene.matrixWorldAutoUpdate
+    this.scene.matrixWorldAutoUpdate = false
+    try {
+      this.effects.mirror.render(this.renderer, this.scene, camera, game.fields, this.arena!.print, high)
+      this.renderer.render(this.scene, camera)
+    } finally {
+      this.scene.matrixWorldAutoUpdate = autoUpdate
+    }
   }
   // A software rasteriser compiles one program at a time and draws slowly.
   // There the warm-up would hold the loading screen for several seconds.
@@ -562,18 +600,17 @@ export class World {
           for (const value of [...Object.values(material), ...Object.values(uniformsOf(material))])
             if (value instanceof T.Texture) this.renderer.initTexture(value)
       })
-      this.draw(1 / 60, game, self, false, false)
       await compiled
+      this.draw(1 / 60, game, self, false, false)
       // Keep the rehearsal fighters. Three releases a program once no material
       // uses it, so disposing them would undo the warm-up, and every fighter
       // who leaves a match would take its programs along.
-      for (const p of this.cast.values()) {
-        p.blob.removeFromParent()
-        this.keep.push(p.hero)
-      }
+      for (const p of this.cast.values()) this.keep.push(p.hero)
       this.keep.push(monster)
       for (const hero of this.keep) hero.root.removeFromParent()
       this.cast.clear()
+      this.blobs.count = 0
+      this.blobs.visible = false
     } finally {
       this.renderer.clear()
       canvas.style.visibility = ''

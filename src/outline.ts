@@ -10,11 +10,14 @@ import {
   type BufferGeometry,
   type Material,
 } from 'three'
+import { patchTwoBoneSkinning } from './fighterArt.ts'
+
+patchTwoBoneSkinning()
 
 // A bright contour around an opponent, cut cleanly against scorched ground
 // and against other dark bodies in a crowd. Each fighter marks its own pixels
-// in the stencil, then eight nudged copies fill in just outside of them.
-const COPIES = 8
+// in the stencil, then six nudged copies fill in just outside of them.
+const COPIES = 6
 // Width of the contour as a fraction of the picture's height.
 const WIDTH = 0.0026
 const nudge = { value: new Vector2() }
@@ -66,10 +69,10 @@ export function outline(source: Mesh, key: number, through: boolean) {
     shader.uniforms.nudge = nudge
     shader.vertexShader =
       'uniform vec2 nudge;\n' +
-      shader.vertexShader.replace(
+      shader.vertexShader.replace('#include <skinnormal_vertex>', '').replace(
         '#include <project_vertex>',
         `#include <project_vertex>
-        float spoke=float(gl_InstanceID)*${(Math.PI / 4).toFixed(6)};
+        float spoke=float(gl_InstanceID)*${((Math.PI * 2) / COPIES).toFixed(6)};
         // Lean toward the camera so the paving doesn't swallow the feet.
         vec4 near=projectionMatrix*vec4(mvPosition.xyz+vec3(0.,0.,.07),1.);
         gl_Position.z=near.z/near.w*gl_Position.w;

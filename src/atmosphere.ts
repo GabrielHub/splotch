@@ -56,11 +56,17 @@ const vertex = `
 uniform float layers;
 varying vec3 world;
 flat varying float thickness;
+float elevationAt(float k){
+ return k<.34 ? -24.+k*64. : (k-.34)*12.-2.24;
+}
 void main(){
- float k=(float(gl_InstanceID)+.5)/layers;
+ float k0=float(gl_InstanceID)/layers;
+ float k1=float(gl_InstanceID+1)/layers;
+ float h0=elevationAt(k0);
+ float h1=elevationAt(k1);
  // Dense sampling near the fight, wider intervals down in the abyss.
- float h=k<.34 ? -24.+k*64. : (k-.34)*12.-2.24;
- thickness=(k<.34?64.:12.)/layers;
+ float h=.5*(h0+h1);
+ thickness=h1-h0;
  world=vec3(position.x,h,position.y);
  gl_Position=projectionMatrix*viewMatrix*vec4(world,1.);
 }`
@@ -73,6 +79,7 @@ uniform vec3 radiance[3];
 uniform vec4 steam[6];
 uniform int plumes;
 uniform float elapsed;
+uniform float boost;
 varying vec3 world;
 flat varying float thickness;
 void main(){
@@ -89,8 +96,9 @@ void main(){
  float density=(.002+.025*floorLayer)*cloudiness+(.021+.073*cloudiness)*under;
  vec2 sunUV=(p.xz+vec2(.48,-.4)*max(p.y,0.))/float(${FIELD})+.5;
  float ao=texture2D(contact,sunUV).r;
- float beam=smoothstep(.53,.69,texture(mist,vec3(sunUV*1.14,elapsed*.013)).g);
+ float beam=smoothstep(.52,.66,a.g*.72+b.g*.28);
  density+=beam*.006;
+ density*=mix(1.,boost,smoothstep(-.3,1.,p.y));
  float vapor=0.;
  for(int i=0;i<6;i++){
    if(i>=plumes)break;
@@ -105,10 +113,13 @@ void main(){
  shade*=.59+.41*ao;
  vec3 light=vec3(0.);
  for(int i=0;i<3;i++){
+   if(sources[i].w<=.01)continue;
    vec3 ray=sources[i].xyz-p;
    float d=dot(ray,ray);
-   float gain=sources[i].w*max(0.,1.-d*.018)/(1.18+d);
-   light+=radiance[i]*gain*(.17+.2*max(0.,-dot(eye,normalize(ray))));
+   float falloff=1.-d*.018;
+   if(falloff<=0.)continue;
+   float gain=sources[i].w*falloff/(1.18+d);
+   light+=radiance[i]*gain*(.17+.2*max(0.,-dot(eye,ray*inversesqrt(max(d,1e-6)))));
  }
  float transmit=exp(-density*path);
  gl_FragColor=vec4(shade+min(light,vec3(3.)),1.-transmit);
@@ -118,7 +129,8 @@ export class Atmosphere {
     mist: { value: volume() },
     contact: { value: null as T.Texture | null },
     elapsed: { value: 0 },
-    layers: { value: 18 },
+    layers: { value: 10 },
+    boost: { value: 1 },
     sources: { value: Array.from({ length: 3 }, () => new T.Vector4()) },
     radiance: { value: Array.from({ length: 3 }, () => new T.Color()) },
     steam: { value: Array.from({ length: 6 }, () => new T.Vector4()) },
@@ -135,7 +147,7 @@ export class Atmosphere {
       side: T.DoubleSide,
       forceSinglePass: true,
     }),
-    18,
+    10,
   )
   constructor() {
     this.root.frustumCulled = false
@@ -143,18 +155,19 @@ export class Atmosphere {
   }
   update(dt: number, game: Game, lights: readonly T.PointLight[], contact: T.Texture, high: boolean) {
     const u = this.uniforms
-    this.root.count = u.layers.value = high ? 18 : 9
     u.elapsed.value += dt
     u.contact.value = contact
+    let activeLight = false
     for (let i = 0; i < 3; i++) {
       const light = lights[i]
-      if (!light) {
+      if (!light || light.intensity <= 0.01) {
         u.sources.value[i].w = 0
         continue
       }
       const { x, y, z } = light.position
       u.sources.value[i].set(x, y, z, light.intensity)
       u.radiance.value[i].copy(light.color).convertLinearToSRGB()
+      if (y > 0.5 || light.intensity > 0.5) activeLight = true
     }
     u.plumes.value = 0
     for (let i = game.fields.length - 1; i >= 0 && u.plumes.value < 6; i--) {
@@ -168,5 +181,10 @@ export class Atmosphere {
         Math.max(0.04, f.r * Math.min(1, 0.68 + progress, f.life * 2)),
       )
     }
+    const total = high ? 10 : 6
+    const clamped = u.plumes.value === 0 && !activeLight
+    u.layers.value = total
+    this.root.count = clamped ? (high ? 7 : 4) : total
+    u.boost.value = clamped ? (high ? 1.12 : 1.14) : 1
   }
 }

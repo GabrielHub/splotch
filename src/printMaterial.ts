@@ -107,7 +107,8 @@ export function printMaterial(
           /* glsl */ `
       #include <color_fragment>
       vec2 field=worldP.xz/float(${FIELD})+.5;
-      vec4 tint=texture2D(wet,field);
+      vec4 tint=vec4(0.);
+      if(surfaceData.z<3.5) tint=texture2D(wet,field);
       float shade=surfaceData.x, style=surfaceData.y;
       float soaked=0.;
       float contactShade=0.;
@@ -122,7 +123,6 @@ export function printMaterial(
         float tile = fract(dot(floor(worldP.xz*.5+.5),vec2(3.43,4.67)));
         float relief = .16 + .85*printColor.r;
         if (style == 1.) albedo*=printColor;
-        float pool=smoothstep(.06,.82,tint.a);
         if(dyed) {
           albedo=mix(albedo,albedo * (dye*1.7+.23),.25);
           if (style==1.) {
@@ -134,15 +134,19 @@ export function printMaterial(
           }
         }
         albedo*=1.-.37*smoothstep(.03,1.2,-worldP.y);
-        float lip=1.-smoothstep(.05,.34,abs(tint.a-.42));
-        float slope=tint.a-texture2D(wet,field-vec2(.00084,.0012)).a;
-        float bead=max(0.,slope);
-        // Pigment only gathers at an edge, not across a stain that has faded.
-        lip*=smoothstep(.05,.22,abs(slope)+abs(tint.a-texture2D(wet,field+vec2(.0012,-.00084)).a));
-        vec3 paint=tint.rgb*relief*mix(.35,1.05,shade);
-        paint+=vec3(.68)*smoothstep(.22,.79,bead);
-        albedo=mix(albedo,paint,pool*.99);
-        albedo*=1.-.68*lip;
+        float pool=0.;
+        if(tint.a>.02){
+          pool=smoothstep(.06,.82,tint.a);
+          float lip=1.-smoothstep(.05,.34,abs(tint.a-.42));
+          float slope=tint.a-texture2D(wet,field-vec2(.00084,.0012)).a;
+          float bead=max(0.,slope);
+          // Pigment only gathers at an edge, not across a stain that has faded.
+          lip*=smoothstep(.05,.22,abs(slope)+abs(tint.a-texture2D(wet,field+vec2(.0012,-.00084)).a));
+          vec3 paint=tint.rgb*relief*mix(.35,1.05,shade);
+          paint+=vec3(.68)*smoothstep(.22,.79,bead);
+          albedo=mix(albedo,paint,pool*.99);
+          albedo*=1.-.68*lip;
+        }
         albedo*=mix(.948,1.03,tile);
         contactShade=1.-ao;
         albedo*=1.-.62*smoothstep(1.35,4.4,-worldP.y);
@@ -230,12 +234,14 @@ export function printMaterial(
       }
       // A pixel-weight nib around the cut faces. Don't trace the internal
       // triangles of the stone tops, the seal, or the bevels of the paving.
-      vec2 pixel=max(fwidth(faceUV)*pen,vec2(.0001));
-      vec2 border=min(faceUV,1.-faceUV)/pixel;
-      float edge=min(border.x,border.y);
-      float pressure=.86+.27*sin(13.*localP.y+21.*localP.x+3.*localP.z);
-      float keyline=(1.-smoothstep(.1,1.23*pressure,edge))*faceInfo.y;
-      if(surfaceData.z>.5) albedo=mix(albedo,vec3(.003),keyline*.94);
+      if(surfaceData.z>.5 && faceInfo.y>.5){
+        vec2 pixel=max(fwidth(faceUV)*pen,vec2(.0001));
+        vec2 border=min(faceUV,1.-faceUV)/pixel;
+        float edge=min(border.x,border.y);
+        float pressure=.86+.27*sin(13.*localP.y+21.*localP.x+3.*localP.z);
+        float keyline=1.-smoothstep(.1,1.23*pressure,edge);
+        albedo=mix(albedo,vec3(.003),keyline*.94);
+      }
       diffuseColor.rgb = albedo;
       totalEmissiveRadiance += albedo * (.09*soaked+.14*hard);
     `,
@@ -269,30 +275,38 @@ export function printMaterial(
       float penumbra=smoothstep(.21,.76,visibility);
       float shadow=max(1.-penumbra, smoothstep(.25,.64,contactShade));
       float darkness=max(1.-shadeBand,shadow);
-      vec2 paper=faceInfo.z>.6 ? worldP.xz : vec2(faceInfo.x>.55 ? localP.z : localP.x,localP.y);
-      float nib=hatch(dot(paper,vec2(7.4,5.3))+.051*sin(14.*paper.x));
-      float strokes=hatch(dot(paper,vec2(-8.6,3.7)));
-      float screen=dots(paper*.37,.37*darkness);
       float exposure=clamp(directionalLights[0].color.r/1.512,.48,1.);
       float light=mix(.24,1.,shadeBand)*mix(1.,.4,shadow);
-      float brush=style==6. ? .08 : surfaceData.z>.5 ? .68 : 1.;
-      light*=1.-.84*darkness*nib*brush;
-      light*=1.-(.49*screen+.28*strokes*shadow)*brush;
+      if(darkness>.001){
+        vec2 paper=faceInfo.z>.6 ? worldP.xz : vec2(faceInfo.x>.55 ? localP.z : localP.x,localP.y);
+        float nib=hatch(dot(paper,vec2(7.4,5.3))+.051*sin(14.*paper.x));
+        float screen=dots(paper*.37,.37*darkness);
+        float strokes=shadow>.001 ? hatch(dot(paper,vec2(-8.6,3.7))) : 0.;
+        float brush=style==6. ? .08 : surfaceData.z>.5 ? .68 : 1.;
+        light*=1.-.84*darkness*nib*brush;
+        light*=1.-(.49*screen+.28*strokes*shadow)*brush;
+      }
       light*=1.-.73*contactShade;
       // A hairline at the terminator makes even a cast shadow read as ink.
       light*=1.-.69*(1.-smoothstep(.03,.245,abs(visibility-.47)));
       reflectedLight.indirectDiffuse=albedo*light*exposure;
       #if NUM_POINT_LIGHTS > 0
         IncidentLight lamp;
+        bool lit=false;
+        vec3 viewDir=vec3(0.);
         for(int i=0;i<NUM_POINT_LIGHTS;i++){
+          if(dot(pointLights[i].color,vec3(1.))<=.001) continue;
+          if(!lit){ viewDir=normalize(vViewPosition); lit=true; }
           getPointLightInfo(pointLights[i],-vViewPosition,lamp);
-          RE_Direct(lamp,-vViewPosition,normal,normalize(vViewPosition),vec3(0.),material,reflectedLight);
+          RE_Direct(lamp,-vViewPosition,normal,viewDir,vec3(0.),material,reflectedLight);
         }
-        vec3 bounce=reflectedLight.directDiffuse+reflectedLight.directSpecular;
-        float energy=max(bounce.r,max(bounce.g,bounce.b));
-        reflectedLight.indirectDiffuse*=1.-.69*energy/(.36+energy);
-        reflectedLight.directDiffuse=bounce/(1.+energy*.94);
-        reflectedLight.directSpecular=vec3(0.);
+        if(lit){
+          vec3 bounce=reflectedLight.directDiffuse+reflectedLight.directSpecular;
+          float energy=max(bounce.r,max(bounce.g,bounce.b));
+          reflectedLight.indirectDiffuse*=1.-.69*energy/(.36+energy);
+          reflectedLight.directDiffuse=bounce/(1.+energy*.94);
+          reflectedLight.directSpecular=vec3(0.);
+        }
       #endif
     `,
         )
