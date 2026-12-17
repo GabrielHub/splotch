@@ -21,7 +21,15 @@ import { penWeight } from './resolution.ts'
 import type { Field } from './model.ts'
 
 export { ACCESSORIES, AVATARS, GEAR, FACES, SKINS } from './wardrobe.ts'
-export { eyeGlyphs, loadHero } from './fighterArt.ts'
+export {
+  eyeGlyphs,
+  hasHeroRoster,
+  loadHero,
+  loadHeroCore,
+  loadHeroRoster,
+  needsHeroRoster,
+  type HeroLook,
+} from './fighterArt.ts'
 type Pose = {
   speed?: number
   vx?: number

@@ -2,16 +2,13 @@ import {
   BufferGeometry,
   Color,
   Float32BufferAttribute,
-  Mesh,
   MeshLambertMaterial,
   ShaderChunk,
   Uint16BufferAttribute,
   Vector3,
-  type Group,
-  type Material,
 } from 'three'
-import { GLTFLoader } from 'three/addons/loaders/GLTFLoader.js'
-import { readPanel } from './cloth.ts'
+import { clearPanels, readPanelGrid } from './cloth.ts'
+import { CORE_FILTERS, decodeGlb, decodeSplf, isSplf, type DecodedFighter } from './fighterCodec.ts'
 import { ACCESSORIES, AVATARS, FACES, GEAR, SKINS } from './wardrobe.ts'
 
 let patchedSkinning = false
@@ -150,65 +147,110 @@ export const creatures: Record<string, typeof bind> = {
     footL: [96, 57, 0],
   },
 }
-const slots = ['Ink', 'Core', 'Cloth', 'Sole', 'Rubber', 'Visor', 'Glass', 'Flash', 'Neon', 'Steel']
 const source = new BufferGeometry()
 const triangles = new Map<string, number[]>()
 const variants = new Map<string, BufferGeometry>()
 
+let coreData: DecodedFighter | undefined
+let corePromise: Promise<void> | undefined
+let rosterPromise: Promise<void> | undefined
+let rosterLoaded = false
+
+export type HeroLook = {
+  role?: string
+  kind?: string
+  face?: number
+  avatar?: number
+  gear?: number
+  accessory?: number
+}
+
+export function hasHeroRoster(): boolean {
+  return rosterLoaded
+}
+
+export function needsHeroRoster(look: HeroLook): boolean {
+  const kind = look.kind ?? 'player'
+  if (kind !== 'player') return true
+  if (look.role && look.role !== 'mage' && !CORE_FILTERS.has(look.role)) return true
+  if ((FACES[look.face ?? 0] ?? 'Grin') !== 'Grin') return true
+  if ((AVATARS[look.avatar ?? 0] ?? 'Pulse') !== 'Pulse') return true
+  if (outfitName(look.gear ?? 0) !== 'Jacket') return true
+  if (backName(look.accessory ?? 0) !== 'None') return true
+  return false
+}
+
 // Combine the fitted pieces into a shared skinned mesh. Loose fabric is
 // batched separately because its positions are unique to each fighter.
-function assemble(scene: Group) {
-  const positions: number[] = [],
-    normals: number[] = [],
-    artwork: number[] = []
-  const bones: number[] = [],
-    weights: number[] = []
-  for (const piece of scene.children) {
-    const [name, filter = 'base'] = piece.name.split('__')
-    if (piece.userData.glyph) eyeGlyphs.set(filter, piece.userData.glyph)
-    if (piece.userData.tip) equipmentTips.set(filter, new Vector3().fromArray(piece.userData.tip))
-    if (name.startsWith('panel')) {
-      if (!(piece instanceof Mesh)) throw Error('Expected a cloth panel mesh')
-      readPanel(filter, piece.geometry)
-      continue
-    }
-    if (!triangles.has(filter)) triangles.set(filter, [])
-    const indices = triangles.get(filter)!
-    const id = joints.indexOf(name as Joint)
-    if (id < 0) throw new Error('Unknown joint ' + name)
-    const anchor = name in seams ? joints.indexOf(seams[name as keyof typeof seams]) : -1
-    piece.traverse((mesh) => {
-      if (!(mesh instanceof Mesh)) return
-      const slot = slots.indexOf((mesh.material as Material).name)
-      const { position, normal, uv } = mesh.geometry.attributes
-      const index = mesh.geometry.index
-      const offset = positions.length / 3
-      for (let i = 0; i < position.count; i++) {
-        positions.push(position.getX(i), position.getY(i), position.getZ(i))
-        normals.push(normal.getX(i), normal.getY(i), normal.getZ(i))
-        artwork.push(slot, uv.getX(i), uv.getY(i))
+function commit(chunks: DecodedFighter[]) {
+  let totalVerts = 0
+  for (const chunk of chunks) totalVerts += chunk.vertCount
+  const positions = new Float32Array(totalVerts * 3)
+  const normals = new Float32Array(totalVerts * 3)
+  const artwork = new Float32Array(totalVerts * 3)
+  const bones = new Uint16Array(totalVerts * 4)
+  const weights = new Float32Array(totalVerts * 4)
+
+  triangles.clear()
+  clearPanels()
+  let chunkOffset = 0
+  for (const chunk of chunks) {
+    for (const [filter, glyph] of Object.entries(chunk.glyphs)) eyeGlyphs.set(filter, glyph)
+    for (const [filter, tip] of Object.entries(chunk.tips))
+      equipmentTips.set(filter, new Vector3(tip[0], tip[1], tip[2]))
+    for (const panel of chunk.panels) readPanelGrid(panel.filter, panel.stride, panel.rows, panel.positions)
+
+    positions.set(chunk.positions, chunkOffset * 3)
+    normals.set(chunk.normals, chunkOffset * 3)
+    for (const run of chunk.runs) {
+      let indices = triangles.get(run.filter)
+      if (!indices) {
+        indices = []
+        triangles.set(run.filter, indices)
+      }
+      const jointId = run.joint
+      const jointName = joints[jointId]
+      const anchor = jointName in seams ? joints.indexOf(seams[jointName as keyof typeof seams]) : -1
+      const baseVert = chunkOffset + run.vertOffset
+      for (let i = 0; i < run.vertCount; i++) {
+        const srcV = run.vertOffset + i
+        const dstV = baseVert + i
+        const v3 = dstV * 3
+        const v4 = dstV * 4
+        artwork[v3] = run.slot
+        artwork[v3 + 1] = chunk.uvs[srcV * 2]
+        artwork[v3 + 2] = chunk.uvs[srcV * 2 + 1]
         if (anchor < 0) {
-          bones.push(id, 0, 0, 0)
-          weights.push(1, 0, 0, 0)
+          bones[v4] = jointId
+          weights[v4] = 1
         } else {
           // Ease from the sewn neckline/shoulder to the moving hem/cuff.
-          const y = 375 * position.getY(i)
-          const along = (426 - y) * 0.8 + (375 * Math.abs(position.getX(i)) - 93) * 0.6
-          const free = Math.max(0, Math.min(1, name === 'coat' ? (450 - y) / 100 : along / 65))
-          bones.push(anchor, id, 0, 0)
-          weights.push(1 - free, free, 0, 0)
+          const y = 375 * positions[v3 + 1]
+          const along = (426 - y) * 0.8 + (375 * Math.abs(positions[v3]) - 93) * 0.6
+          const free = Math.max(0, Math.min(1, jointName === 'coat' ? (450 - y) / 100 : along / 65))
+          bones[v4] = anchor
+          bones[v4 + 1] = jointId
+          weights[v4] = 1 - free
+          weights[v4 + 1] = free
         }
       }
-      for (let i = 0; i < (index?.count ?? position.count); i++)
-        indices.push(offset + (index ? index.getX(i) : i))
-    })
+      for (let i = 0; i < run.indices.length; i++) indices.push(baseVert + run.indices[i])
+    }
+    chunkOffset += chunk.vertCount
   }
-  const g = source
-  g.setAttribute('position', new Float32BufferAttribute(positions, 3))
-  g.setAttribute('normal', new Float32BufferAttribute(normals, 3))
-  g.setAttribute('art', new Float32BufferAttribute(artwork, 3))
-  g.setAttribute('skinIndex', new Uint16BufferAttribute(bones, 4))
-  g.setAttribute('skinWeight', new Float32BufferAttribute(weights, 4))
+
+  source.setAttribute('position', new Float32BufferAttribute(positions, 3))
+  source.setAttribute('normal', new Float32BufferAttribute(normals, 3))
+  source.setAttribute('art', new Float32BufferAttribute(artwork, 3))
+  source.setAttribute('skinIndex', new Uint16BufferAttribute(bones, 4))
+  source.setAttribute('skinWeight', new Float32BufferAttribute(weights, 4))
+
+  // Keep any previously constructed variants sharing the same uploaded attributes.
+  for (const [key, geometry] of variants) {
+    for (const [name, attr] of Object.entries(source.attributes)) geometry.setAttribute(name, attr)
+    geometry.setIndex(key.split('+').flatMap((name) => triangles.get(name) ?? []))
+    geometry.boundingSphere = null
+  }
 }
 
 // Outfits share the same uploaded attributes. Only triangle indices vary.
@@ -234,15 +276,125 @@ function outfit(kind: string, face: number, avatar: number, gear: number, access
   return geometry
 }
 
-let loading: Promise<void> | undefined
-export function loadHero(source?: ArrayBuffer) {
-  if (loading) return loading
-  const loader = new GLTFLoader()
-  const model = source ? loader.parseAsync(source, '') : loader.loadAsync('/fighter.glb')
-  loading = model.then(({ scene }) => {
-    assemble(scene)
-  })
-  return loading
+async function fetchBinary(url: string): Promise<ArrayBuffer | null> {
+  const response = await fetch(url)
+  if (!response.ok) return null
+  return response.arrayBuffer()
+}
+
+async function fetchGlb(): Promise<ArrayBuffer> {
+  const response = await fetch('/fighter.glb')
+  if (!response.ok) throw new Error(`Failed to fetch /fighter.glb (${response.status})`)
+  return response.arrayBuffer()
+}
+
+export function resetHero() {
+  coreData = undefined
+  corePromise = undefined
+  rosterPromise = undefined
+  rosterLoaded = false
+  triangles.clear()
+  variants.clear()
+  eyeGlyphs.clear()
+  equipmentTips.clear()
+  clearPanels()
+}
+
+export function loadHeroCore(data?: ArrayBuffer): Promise<void> {
+  if (data) {
+    const decoded = isSplf(data) ? decodeSplf(data) : decodeGlb(data)
+    coreData = decoded
+    commit([decoded])
+    rosterLoaded = !isSplf(data)
+    corePromise = Promise.resolve()
+    rosterPromise = rosterLoaded ? corePromise : undefined
+    return corePromise
+  }
+  if (corePromise) return corePromise
+  corePromise = (async () => {
+    try {
+      const buf = await fetchBinary('/fighter-core.bin')
+      if (buf && isSplf(buf)) {
+        coreData = decodeSplf(buf)
+        if (!rosterLoaded) commit([coreData])
+      } else {
+        commit([decodeGlb(await fetchGlb())])
+        coreData = undefined
+        rosterLoaded = true
+        rosterPromise = corePromise
+      }
+    } catch (err) {
+      corePromise = undefined
+      throw err
+    }
+  })()
+  return corePromise
+}
+
+export function loadHeroRoster(data?: ArrayBuffer): Promise<void> {
+  if (data) {
+    const roster = isSplf(data) ? decodeSplf(data) : decodeGlb(data)
+    commit(isSplf(data) && coreData ? [coreData, roster] : [roster])
+    coreData = undefined
+    rosterLoaded = true
+    corePromise = rosterPromise = Promise.resolve()
+    return rosterPromise
+  }
+  if (rosterLoaded) return Promise.resolve()
+  if (rosterPromise) return rosterPromise
+  rosterPromise = (async () => {
+    try {
+      const coreTask = loadHeroCore()
+      const [, rosterBuf] = await Promise.all([coreTask, fetchBinary('/fighter-roster.bin')])
+      if (rosterLoaded) return
+      if (rosterBuf && isSplf(rosterBuf) && coreData) {
+        commit([coreData, decodeSplf(rosterBuf)])
+      } else {
+        commit([decodeGlb(await fetchGlb())])
+      }
+      coreData = undefined
+      rosterLoaded = true
+    } catch (err) {
+      rosterPromise = undefined
+      throw err
+    }
+  })()
+  return rosterPromise
+}
+
+export function loadHero(data?: ArrayBuffer): Promise<void> {
+  if (data) {
+    const decoded = isSplf(data) ? decodeSplf(data) : decodeGlb(data)
+    commit([decoded])
+    coreData = undefined
+    rosterLoaded = true
+    corePromise = rosterPromise = Promise.resolve()
+    return rosterPromise
+  }
+  if (rosterLoaded) return Promise.resolve()
+  if (rosterPromise) return rosterPromise
+  if (corePromise) return loadHeroRoster()
+  const task = (async () => {
+    try {
+      const [coreBuf, rosterBuf] = await Promise.all([
+        fetchBinary('/fighter-core.bin'),
+        fetchBinary('/fighter-roster.bin'),
+      ])
+      if (coreBuf && isSplf(coreBuf) && rosterBuf && isSplf(rosterBuf)) {
+        commit([decodeSplf(coreBuf), decodeSplf(rosterBuf)])
+      } else {
+        commit([decodeGlb(await fetchGlb())])
+      }
+      coreData = undefined
+      rosterLoaded = true
+    } catch (err) {
+      corePromise = undefined
+      rosterPromise = undefined
+      throw err
+    }
+  })()
+  corePromise = rosterPromise = task
+  return task
 }
 
 export function fighterArt(

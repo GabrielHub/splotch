@@ -90,30 +90,31 @@ function flatten(pattern: Pattern): FlatPattern {
   })
 }
 
-// Blender exports separate panels. Reconstruct the pattern by UV,
-// since glTF is free to reorder the vertices. Share the cut and rest lengths.
-export function readPanel(outfit: string, geometry: BufferGeometry) {
-  const { position, uv } = geometry.attributes
-  let stride = 0
-  for (let i = 0; i < uv.count; i++) if (uv.getY(i) === 0) stride++
-  const rows = uv.count / stride
-  if (stride < 2 || !Number.isInteger(rows) || rows < 2) throw Error('Invalid cloth grid for ' + outfit)
+export function clearPanels() {
+  patterns.clear()
+}
+
+export function readPanelGrid(outfit: string, stride: number, rows: number, positions: Float32Array) {
+  if (stride < 2 || rows < 2 || positions.length !== stride * rows * 3)
+    throw Error('Invalid cloth grid for ' + outfit)
   const pattern = patterns.get(outfit) ?? { particles: [], links: [], faces: [] }
   patterns.set(outfit, pattern)
   pattern.flat = undefined
   const { particles, links, faces } = pattern
   const start = particles.length
-  for (let i = 0; i < uv.count; i++) {
-    const u = uv.getX(i),
-      v = uv.getY(i)
-    const pin = start + Math.round(u * (stride - 1))
-    const index = pin + stride * Math.round(v * (rows - 1))
-    // Rest coordinates are chest-relative, in the same units as the rig.
-    const rest = new Vector3().fromBufferAttribute(position, i)
-    rest.y -= 330 / 375
-    particles[index] = { rest, pin, u, v, reach: 0 }
+  const count = stride * rows
+  for (let row = 0; row < rows; row++) {
+    const v = row / (rows - 1)
+    for (let col = 0; col < stride; col++) {
+      const i = row * stride + col
+      const u = col / (stride - 1)
+      const pin = start + col
+      // Rest coordinates are chest-relative, in the same units as the rig.
+      const rest = new Vector3(positions[i * 3], positions[i * 3 + 1] - 330 / 375, positions[i * 3 + 2])
+      particles[start + i] = { rest, pin, u, v, reach: 0 }
+    }
   }
-  for (let i = 0; i < uv.count; i++) {
+  for (let i = 0; i < count; i++) {
     const a = start + i
     const p = particles[a]
     p.reach = p.rest.distanceTo(particles[p.pin].rest) * 1.055
@@ -132,6 +133,26 @@ export function readPanel(outfit: string, geometry: BufferGeometry) {
     if (x > 1) link(a - 2, 0.17)
     if (i >= 2 * stride) link(a - 2 * stride, 0.24)
   }
+}
+
+// Blender exports separate panels. Reconstruct the pattern by UV,
+// since glTF is free to reorder the vertices. Share the cut and rest lengths.
+export function readPanel(outfit: string, geometry: BufferGeometry) {
+  const { position, uv } = geometry.attributes
+  let stride = 0
+  for (let i = 0; i < uv.count; i++) if (uv.getY(i) === 0) stride++
+  const rows = uv.count / stride
+  if (stride < 2 || !Number.isInteger(rows) || rows < 2) throw Error('Invalid cloth grid for ' + outfit)
+  const ordered = new Float32Array(uv.count * 3)
+  for (let i = 0; i < uv.count; i++) {
+    const col = Math.round(uv.getX(i) * (stride - 1))
+    const row = Math.round(uv.getY(i) * (rows - 1))
+    const dst = (row * stride + col) * 3
+    ordered[dst] = position.getX(i)
+    ordered[dst + 1] = position.getY(i)
+    ordered[dst + 2] = position.getZ(i)
+  }
+  readPanelGrid(outfit, stride, rows, ordered)
 }
 
 type Exposure = {

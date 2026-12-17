@@ -83,7 +83,6 @@ export class Sound {
     s.music.gain.setTargetAtTime(musicVolume / 100, now, 0.012)
     s.effects.gain.setTargetAtTime(effectsVolume / 100, now, 0.012)
     if (!audible || !musicVolume) this.stop()
-    else if (this.settings.track !== 'classic') s.loadBand()
   }
 
   begin(game: Game, self: string, couch: boolean) {
@@ -99,6 +98,8 @@ export class Sound {
     this.shuffled = arrangements[this.seed % arrangements.length]
     this.playing = undefined
     this.stop()
+    if (this.settings.sound && this.settings.musicVolume && this.settings.track !== 'classic')
+      void this.synth?.loadBand()
   }
 
   private cue(pan = 0, scale = 1) {
@@ -235,6 +236,7 @@ export class Sound {
     )
       return this.stop()
     const song = this.settings.track === 'shuffle' ? this.shuffled : this.settings.track
+    if (song !== 'classic') void s.loadBand()
     const now = s.ctx.currentTime
     const changed = this.playing !== song
     if (changed) this.stop()
