@@ -1,6 +1,16 @@
 // Indices are shared by saved profiles, couch seats and room packets.
 export const AVATARS = ['Pulse', 'Rook', 'Jinx', 'Reef', 'Skip', 'Stag', 'Pip', 'Beat']
-export const GEAR = ['Jacket', 'Wrap', 'Flight suit']
+export const GEAR = [
+  'Jacket',
+  'Wrap',
+  'Flight suit',
+  'Varsity',
+  'Overalls',
+  'Parka',
+  'Dojo',
+  'Racer',
+  'Knight',
+]
 export const ACCESSORIES = ['None', 'Scarf', 'Bolt cape', 'Split cape']
 const eyes = [
   { name: 'Grin', xp: 0 },
