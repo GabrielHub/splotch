@@ -13,4 +13,6 @@ For example, whether a patch can conduct belongs in the shared rules. How its wa
 
 The [wardrobe](../src/wardrobe.ts) assigns the same cosmetic indices to saved profiles, couch seats and room messages. The [Blender generator](../art/fighter.py) exports swappable parts, visor artwork and cloth patterns. [Fighter art](../src/fighterArt.ts) combines the chosen parts, and [cloth](../src/cloth.ts) simulates one set of loose panels per wearer. These choices affect presentation only.
 
+The [arm poses](../src/arms.ts) use the hand bone as the elbow pivot. Author gloves and held items together in the Blender generator, with +Z toward the knuckles and +Y toward the thumb. The generator bakes them into the hanging pose and exports equipment tips for [knockout floor contact](../src/tumble.ts). [Hero](../src/hero.ts) turns the puppet for a spin while the match keeps control of aim.
+
 See [Contributing](../CONTRIBUTING.md) for running, testing and shipping the game.

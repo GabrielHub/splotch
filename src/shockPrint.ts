@@ -1,5 +1,5 @@
 import * as T from 'three'
-import { bind, creatures, joints, type Joint } from './fighterArt.ts'
+import { bind, creatures, joints, palm, type Joint } from './fighterArt.ts'
 
 // Three brush stamps share a strip. Dark traps between the bones keep the
 // drawings legible over both the white discharge and the violet silhouette.
@@ -63,13 +63,13 @@ function drawing(rest: typeof bind) {
   const corners: number[] = [],
     indices: number[] = [],
     weights: number[] = []
-  function stamp(from: Joint, to: Joint, width: number, tile = 0, dy = 0, end = dy) {
+  function stamp(from: Joint, to: Joint, width: number, tile = 0, dy = 0, end = dy, dx = 0) {
     const n = base.length / 3
     const a = rest[from],
       b = rest[to]
     for (let i = 0; i < 4; i++) {
       base.push(a[0] / 375, a[1] / 375 + dy, a[2] / 375)
-      tip.push(b[0] / 375, b[1] / 375 + end, b[2] / 375)
+      tip.push(b[0] / 375 + dx, b[1] / 375 + end, b[2] / 375)
       rig.push(joints.indexOf(from), joints.indexOf(to), 0, 0)
       weights.push(1, 0, 0, 0)
       corners.push(i % 2, Math.floor(i / 2), width, tile)
@@ -78,7 +78,9 @@ function drawing(rest: typeof bind) {
   }
   for (const side of ['L', 'R'] as const) {
     stamp(`arm${side}`, `hand${side}`, 0.2)
-    stamp(`hand${side}`, `hand${side}`, 0.17, 0, 0, -0.2)
+    const hand = `hand${side}` as const
+    if (rest === bind) stamp(hand, hand, 0.17, 0, 0, palm[hand].y / 375, palm[hand].x / 375)
+    else stamp(hand, hand, 0.17, 0, 0, -0.2)
     if (rest === creatures.arcwing) continue
     stamp(`thigh${side}`, `shin${side}`, 0.16)
     stamp(`shin${side}`, `foot${side}`, 0.15, 0, 0, -0.11)

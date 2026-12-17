@@ -1,5 +1,5 @@
 import { Matrix4, Quaternion, Vector3, type Bone, type Group } from 'three'
-import type { Joint } from './fighterArt.ts'
+import { equipmentTips, palm, type Joint } from './fighterArt.ts'
 
 const h = 1 / 90
 const delta = new Vector3(),
@@ -59,8 +59,7 @@ export class Tumble {
       .applyQuaternion(root.getWorldQuaternion(anti).invert())
       .divideScalar(scale)
     const level = (this.level = -root.getWorldPosition(delta).y / scale)
-    if (role === 'warrior') this.tip = new Vector3(-348, 464, 57).divideScalar(375)
-    if (role === 'ranger') this.tip = new Vector3(-47, -9, 309).divideScalar(375)
+    this.tip = equipmentTips.get(role)
     const anchor = (name: Joint, radius: number, x = 0, y = 0, z = 0) => {
       const p = root.worldToLocal(rig[name].localToWorld(new Vector3(x, y, z).divideScalar(375)))
       const spin = p.y - 0.85
@@ -88,9 +87,12 @@ export class Tumble {
     if (kind === 'arcwing') {
       anchor('handL', 0.18, 68, -182, -172)
       anchor('handR', 0.18, -68, -182, -172)
-    } else {
+    } else if (kind === 'sower' || kind === 'pouncer') {
       anchor('handL', 0.146, 45, -70, 11)
       anchor('handR', 0.146, -45, -70, 11)
+    } else {
+      anchor('handL', 0.146, palm.handL.x, palm.handL.y)
+      anchor('handR', 0.146, palm.handR.x, palm.handR.y)
     }
     anchor('footL', 0.15)
     anchor('footR', 0.15)
