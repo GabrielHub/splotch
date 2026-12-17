@@ -1,7 +1,7 @@
 import { type Game, type GameEvent, type Spell } from '../model'
 import { ground } from '../collision'
 import { type Footprint } from '../footprint'
-import { type EffectDraw, hash, saturate, tau, ink, brush, pale, path } from './draw'
+import { type EffectDraw, hash, saturate, tau, ink, brush, pale, exposed, path } from './draw'
 
 import { drawImpact } from './impacts'
 export type Burst = { e: GameEvent; t: number; life: number; slash: boolean }
@@ -39,6 +39,7 @@ export const lifespan: Record<GameEvent['kind'], number> = {
   beam: 0.39,
   break: 0,
   wave: 0,
+  crack: 0.72,
 }
 
 const pt = { x: 0, z: 0 }
@@ -175,6 +176,7 @@ export function drawBurst(fx: EffectDraw, b: Burst, g: Game) {
   const { kind, x, y, z, shape, f, fade, r, dx, dz, id, c } = frame
   const m = fx.magic
   if (kind === 'reaction') return reaction(fx, frame)
+  if (kind === 'crack') return crack(fx, frame)
   if (kind === 'dud') return dud(fx, frame)
   if (kind === 'chain') {
     fx.bolt(x, y, z, dx * r, 0, dz * r, c, id, fade)
@@ -232,6 +234,22 @@ function reaction(fx: EffectDraw, frame: BurstFrame) {
     const dye = ink(spell[i % 2] as Spell)
     fx.spiral(x, y + 0.14, z, r * front * 0.92, 0.86 * fade, id + f * 6 + i * tau * 0.25, dye, fade, 2.32)
   }
+}
+
+// Plating gives way at chest height. The fault it leaves on the floor
+// outlasts the flash, in the yellow of the opening it warns of.
+function crack(fx: EffectDraw, frame: BurstFrame) {
+  const { x, y, z, r, shape, t, f, fade, id, floor } = frame
+  const m = fx.magic
+  const front = 1 - (1 - saturate(f * 2.6)) ** 3
+  shape.r = r * 1.5
+  m.mark('crack', shape, 0.9 + 0.4 * front, exposed, fade, f, id)
+  m.mark('wave', shape, 0.5 + front * 1.5, pale, fade * fade, f, id)
+  const snap = saturate(1 - t * 7)
+  m.stamp('flash', x, y, z, r * 4.4, pale, snap, f, id, 0.5)
+  m.stamp('flash', x, y, z, r * 4.4, exposed, snap, f, id, -0.62)
+  m.stamp('glow', x, y, z, r * (1.6 + front), exposed, fade * fade * 0.8)
+  if (t < 0.3) fx.light(x, Math.max(y, floor + 1), z, exposed, 46 * (1 - t / 0.3))
 }
 
 function dud(fx: EffectDraw, frame: BurstFrame) {

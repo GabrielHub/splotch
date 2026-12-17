@@ -1,4 +1,4 @@
-import { bossVolley, enemies, horde, roach } from './enemies.ts'
+import { bossVolley, enemies, horde, roach, type EnemyKind } from './enemies.ts'
 import { ecs, type CombatWorld } from './ecs/world.ts'
 import {
   RECIPES,
@@ -29,13 +29,25 @@ import {
 import {
   connectedWater,
   fireHeat,
+  markMix,
   mix,
   placeField,
   reagent,
   statusMix,
   surfaceMix,
+  versus,
   type Reaction,
 } from './alchemy.ts'
+import {
+  CRACK_STUN,
+  DETONATION_BOOST,
+  EXPOSED_BOOST,
+  EXPOSED_SECONDS,
+  MARK_SECONDS,
+  RESIST_SCALE,
+  WEAK_BOOST,
+  type Matchup,
+} from './systems/rules.ts'
 import {
   ground,
   groundFromGrid,
@@ -47,7 +59,7 @@ import {
   syncSubsidence,
   type SubsidenceCache,
 } from './collision.ts'
-import { covers, outline, REACH } from './footprint.ts'
+import { covers, outline, REACH, type Footprint } from './footprint.ts'
 import {
   active,
   activeIn,
@@ -145,6 +157,47 @@ export function fracture(
   if (b.kind !== 'floor') paint(game, owner, b, spell, Math.max(1, b.w * 0.36), Math.atan2(dx, dz))
 }
 
+// Every point of damage to a Horde monster passes through here: affinity
+// first, then plating, then the opening a crack leaves behind. The verdict
+// stays in a scratch slot so the crowd path allocates nothing.
+let met: Matchup
+function ward(
+  game: Game,
+  owner: string,
+  target: Combatant,
+  kind: EnemyKind,
+  power: number,
+  spell: Spell,
+  dx: number,
+  dz: number,
+  reaction?: Reaction,
+) {
+  met = versus(kind, spell, reaction)
+  if (met) power *= met === 'weak' ? WEAK_BOOST : RESIST_SCALE
+  // A blast spends every mark it touches. The next one needs a fresh primer.
+  if (reaction && target.mark) {
+    target.mark = undefined
+    target.markTime = 0
+  }
+  if (!(target.armor! > 0)) return target.exposed! > 0 ? power * EXPOSED_BOOST : power
+  if (!reaction) power *= horde[game.difficulty].glance
+  target.armor! -= reaction ? power : met === 'weak' ? power / 2 : 0
+  if (target.armor! > 0) return power
+  const foe = enemies[kind]
+  target.armor = 0
+  target.exposed = EXPOSED_SECONDS
+  target.stun = Math.max(target.stun, 'crackStun' in foe ? foe.crackStun : CRACK_STUN)
+  if ('rearm' in foe) target.rearm = foe.rearm
+  emit(game, 'crack', owner, target, spell, {
+    target: target.id,
+    dx,
+    dz,
+    y: target.y + target.scale,
+    r: target.scale,
+  })
+  return power
+}
+
 function hurtFast(
   game: Game,
   world: CombatWorld,
@@ -161,6 +214,7 @@ function hurtFast(
   silent?: boolean,
   strike?: Strike,
   shock?: boolean,
+  reaction?: Reaction,
 ) {
   if (target.hp <= 0 || target.invuln > 0 || power <= 0) return
   if (game.mode === 'training' && target.kind === 'player') {
@@ -169,8 +223,9 @@ function hurtFast(
     power = Math.min(power, target.hp - 1)
     if (power <= 0) return
   }
-  const fighter = target.kind === 'roach' ? undefined : world.fighter(target.id)
-  const friendly = owner === target.id || (!pvp && ownerAllied === (target.kind === 'player'))
+  const kind = target.kind
+  const fighter = kind === 'roach' ? undefined : world.fighter(target.id)
+  const friendly = owner === target.id || (!pvp && ownerAllied === (kind === 'player'))
   if (friendly) {
     if (
       !fighter ||
@@ -183,6 +238,8 @@ function hurtFast(
     power = target.id === owner ? Math.min(12, power * 0.18) : Math.min(16, power * 0.28)
     fighter.backlashUntil = game.time + 0.72
   }
+  const warded = kind !== 'roach' && kind !== 'player' && game.mode === 'horde'
+  if (warded) power = ward(game, owner, target, kind, power, spell, dx, dz, reaction)
   const value = Math.min(target.hp, power)
   target.hp -= value
   if (!friendly) {
@@ -228,6 +285,7 @@ function hurtFast(
       value,
       friendly,
       ...(shock && { shock }),
+      ...(warded && met && { [met]: true }),
       ...(game.tutorial &&
         strike && {
           castSpell: strike.castSpell ?? spell,
@@ -265,7 +323,7 @@ export function hurt(
   spell: Spell,
   dx: number,
   dz: number,
-  opts?: { silent?: boolean; strike?: Strike; shock?: boolean },
+  opts?: { silent?: boolean; strike?: Strike; shock?: boolean; reaction?: Reaction },
 ) {
   if (target.hp <= 0 || target.invuln > 0 || power <= 0) return
   const world = ecs(game)
@@ -289,6 +347,7 @@ export function hurt(
     opts?.silent,
     opts?.strike,
     opts?.shock,
+    opts?.reaction ?? opts?.strike?.reaction,
   )
 }
 
@@ -593,6 +652,8 @@ type Strike = {
   dz: number
   hazard?: HazardKind
   reaction?: Reaction
+  // Horde: the team set this reaction off on purpose. Monsters pay for it.
+  planned?: boolean
   castSpell?: Spell
   surface?: Field
 }
@@ -618,7 +679,7 @@ function chain(
   strike: Strike,
   visited: Set<Combatant>,
 ) {
-  const { owner, spell, power } = strike
+  const { owner, spell, power, planned } = strike
   const wet = strike.reaction === 'xy' || first.slow > 0
   let last = first
   const hasX = spell.includes('x')
@@ -662,13 +723,14 @@ function chain(
       pvp,
       owner,
       next,
-      power * 0.56 * Math.pow(0.86, i),
+      power * 0.56 * Math.pow(0.86, i) * (planned && foe(next) ? PAYOFF : 1),
       spell,
       dx,
       dz,
       false,
       undefined,
       true,
+      strike.reaction,
     )
     visited.add(next)
     last = next
@@ -682,8 +744,10 @@ type ImpactCtx = {
   ownerAllied: boolean
   ownerIsWarrior: boolean
   pvp: boolean
+  horde: boolean
   strike: Strike
   primer: boolean
+  element: ReturnType<typeof reagent>
   electric: boolean
   eruption: boolean
   isHeal: boolean
@@ -750,8 +814,14 @@ function strikeActor(
         ? roach.knockback
         : enemies[target.kind].knockback
   let force = ctx.baseForce * strength * resist
-  const damage = power * strength
+  const warded = ctx.horde && !isRoach && target.kind !== 'player'
+  const damage = power * strength * (warded && strike.planned ? PAYOFF : 1)
   const electric = ctx.electric
+  // Only a plain elemental hit primes a monster. See ward for the blast.
+  if (warded && ctx.element && !strike.reaction) {
+    target.mark = ctx.element
+    target.markTime = MARK_SECONDS
+  }
   if (ctx.isWater) {
     force *= ctx.isTidal ? 2 : 1.4
     target.slow = Math.max(target.slow, 1.7)
@@ -766,7 +836,9 @@ function strikeActor(
     target.burn = Math.max(target.burn, ctx.isBurnPool ? 2.4 : 1.6)
     target.slow = 0
   }
-  if (ctx.isDrain && source)
+  // Affinity and plating decide what a Horde monster gives back. See below.
+  const drains = ctx.isDrain && source
+  if (drains && !warded)
     restore(game, source, Math.min(target.hp, damage) * (isRoach ? 0.012 : 0.19), isRoach)
   if (ctx.isRoot) target.root = Math.max(target.root, 1.2 * resist)
   if (electric && (wet || ctx.hasX)) target.stun = Math.max(target.stun, 0.5 * resist)
@@ -780,14 +852,18 @@ function strikeActor(
   if (ctx.isSoftHazard) force *= 0.32
   if (ctx.eruption) force = Math.min(36, force * 1.55 + 6 * resist)
   if (ctx.isPull) force = -Math.abs(force) * 1.35
-  if (Math.abs(force) > 7.6 && !(isRoach && damage >= target.hp))
+  if (Math.abs(force) > 7.6 && !(isRoach && damage >= target.hp)) {
     target.launch = { owner, spell, until: ctx.launchUntil }
+    // A wall slam belongs to the blast that threw the body.
+    if (ctx.horde && strike.reaction) target.launch.reaction = strike.reaction
+  }
   target.vx += dx * force
   target.vz += dz * force
   if (ctx.lifts) {
     target.vy = Math.max(target.vy, ctx.baseLiftVy * resist)
     target.stun = Math.max(target.stun, ctx.baseLiftStun * resist)
   }
+  const before = target.hp
   hurtFast(
     game,
     world,
@@ -804,8 +880,41 @@ function strikeActor(
     false,
     strike,
     electric,
+    strike.reaction,
   )
+  if (drains && warded) restore(game, source, (before - target.hp) * 0.19)
   return electric
+}
+
+const foe = (target: Combatant) => target.kind !== 'player' && target.kind !== 'roach'
+// A Horde monster reacts to the team's fresh mark, not to a lingering status.
+function trigger(spell: Spell, target: Combatant, marks: boolean, ownerAllied: boolean) {
+  if (!marks || !foe(target)) return statusMix(spell, target)
+  if (ownerAllied) return markMix(spell, target)
+}
+// Horde: the first marked monster this hit would land on and set off. The
+// test is the one impact applies to the plain strike, splash and all.
+function fuse(game: Game, p: Point, strike: Strike, r: number, sweep: boolean, primary?: Combatant) {
+  const fighters = ecs(game).actors
+  const splash = strike.hazard ? r : splashRadius(strike.spell, r)
+  let drawn: Footprint | undefined
+  for (let i = 0; i < fighters.length; i++) {
+    const actor = fighters[i]
+    if (!actor.mark || actor === primary || actor.hp <= 0 || actor.invuln > 0 || actor.dash > 0) continue
+    if (!markMix(strike.spell, actor)) continue
+    const margin = radius(actor)
+    if (sweep) {
+      const dx = actor.x - p.x,
+        dz = actor.z - p.z
+      const d = Math.sqrt(dx * dx + dz * dz)
+      if (d > splash + margin || (d > 0.01 && dx * strike.dx + dz * strike.dz < 0.23 * d)) continue
+    } else {
+      drawn ??= { x: p.x, z: p.z, r: splash, spell: strike.spell, turn: Math.atan2(strike.dx, strike.dz) }
+      if (!covers(drawn, actor, margin)) continue
+    }
+    if (splash < 2 && obstacle(game, p, actor)) continue
+    return actor
+  }
 }
 
 // Preview may be called for every rendered frame. Keep reaction selection
@@ -823,17 +932,30 @@ function resolve(
   // it lands, retaining its advertised footprint and impact time.
   const primer = RECIPES[strike.spell].summon && !strike.hazard
   let field: Field | undefined
+  let lit: Combatant | undefined
   if (!primer) {
+    const world = ecs(game)
+    const marks = game.mode === 'horde'
+    const sourceBody = world.body(strike.owner)
+    const ownerAllied = sourceBody ? sourceBody.kind === 'player' : !strike.owner.startsWith('mob-')
     const surface = !strike.reaction && surfaceMix(game, p, strike.spell)
-    let status = primary && primary.invuln <= 0 && statusMix(strike.spell, primary)
-    if (!surface && !primary && !block && !strike.reaction && reagent(strike.spell)) {
+    let primed = primary && primary.invuln <= 0 ? primary : undefined
+    let status = primed && trigger(strike.spell, primed, marks, ownerAllied)
+    const loose = !surface && !strike.reaction && reagent(strike.spell)
+    if (loose && !status && marks && ownerAllied) {
+      // A splash, a sweep or a hazard that washes over a marked monster sets
+      // it off just as a direct hit would.
+      lit = fuse(game, p, strike, r, sweep, primary)
+      if (lit) {
+        primed = lit
+        status = markMix(strike.spell, lit)
+      }
+    }
+    if (loose && !status && !primary && !block) {
       // Sweeps and ground bursts can catch a soaked fighter even after
       // they have stepped out of the water.
-      const world = ecs(game)
       const map = layout(game)
       const pvp = game.mode === 'pvp'
-      const sourceBody = world.body(strike.owner)
-      const ownerAllied = sourceBody ? sourceBody.kind === 'player' : !strike.owner.startsWith('mob-')
       const bodies = world.bodies
       const px = p.x,
         pz = p.z
@@ -842,6 +964,8 @@ function resolve(
         const actor = bodies[i]
         if (actor.hp <= 0 || actor.invuln > 0 || actor.id === strike.owner) continue
         if (!pvp && ownerAllied === (actor.kind === 'player')) continue
+        // Horde monsters answer to their mark alone, which was settled above.
+        if (marks && foe(actor)) continue
         const dx = actor.x - px,
           dz = actor.z - pz
         const lim = r + radius(actor)
@@ -852,12 +976,16 @@ function resolve(
           if (dx * strike.dx + dz * strike.dz < 0.23 * d) continue
         }
         if (checkObs && obstacle(game, p, actor, map)) continue
+        primed = actor
         status = statusMix(strike.spell, actor)
         if (status) break
       }
     }
     const reaction = strike.reaction || (surface && surface.reaction) || status
     if (reaction) {
+      // Horde pays out for a plan: the team's own shot into a prepared pool
+      // or a marked monster. Chance collisions keep the modest bonus.
+      const planned = marks && ownerAllied && !strike.reaction && (!!surface || foe(primed!))
       if (surface) {
         field = surface.field
         if (field === strike.surface) {
@@ -872,12 +1000,13 @@ function resolve(
         reaction,
         power: strike.power * REACTION_BOOST,
       }
+      if (planned) strike.planned = true
       if (!strike.hazard) r = Math.max(r, reaction === 'xb' ? 1.8 : 2.2)
     }
   }
   const splash = strike.hazard ? r : splashRadius(strike.spell, r)
   const links = field?.kind === 'water' && strike.reaction === 'xy' ? connectedWater(game, field) : []
-  return { p, strike, primer, field, splash, links }
+  return { p, strike, primer, field, splash, links, lit }
 }
 
 // A single point of resolution for projectile, melee and slam damage. The
@@ -892,7 +1021,7 @@ function impact(
   sweep = false,
   y = ground(game, originPoint),
 ) {
-  const { p, strike, primer, field, splash, links } = resolve(
+  const { p, strike, primer, field, splash, links, lit } = resolve(
     game,
     originPoint,
     incoming,
@@ -923,8 +1052,10 @@ function impact(
     ownerAllied,
     ownerIsWarrior,
     pvp,
+    horde: game.mode === 'horde',
     strike,
     primer: isPrimer,
+    element,
     electric,
     eruption,
     isHeal: pool(spell) === 'heal',
@@ -972,9 +1103,20 @@ function impact(
   const invSplash = 1 / splash
   const checkObs = splash < 2
   const skipSelf = ownerIsWarrior && spell !== 'xa'
+  if (lit) {
+    // The blast always catches the monster whose mark set it off, even where
+    // the new outline falls short of the old one.
+    const tdx = lit.x - px,
+      tdz = lit.z - pz
+    const d = Math.sqrt(tdx * tdx + tdz * tdz)
+    const intensity = 1 - falloff * (d < splash ? d * invSplash : 1)
+    if (strikeActor(game, ctx, lit, d > 0.01 ? tdx / d : dx, d > 0.01 ? tdz / d : dz, intensity, true))
+      origin ??= lit
+    if (touched) touched.add(lit)
+  }
   for (let i = 0; i < bodies.length; i++) {
     const target = bodies[i]
-    if (target === primary || target.hp <= 0 || target.dash > 0) continue
+    if (target === primary || target === lit || target.hp <= 0 || target.dash > 0) continue
     const isSelf = target.id === owner
     if (isSelf && skipSelf) continue
     const isPlayer = target.kind === 'player'
@@ -1016,7 +1158,7 @@ function impact(
         y: ground(game, from) + 0.36,
       })
     const surge = paint(game, owner, to, spell, to.r, to.turn)
-    placeField(game, surge)
+    placeField(game, surge, ctx.horde)
     for (let i = 0; i < bodies.length; i++) {
       const target = bodies[i]
       if (target.hp <= 0 || target.dash > 0 || touched!.has(target)) continue
@@ -1047,7 +1189,7 @@ function impact(
   if (sweep && !hit) return
   emit(game, 'impact', owner, center, spell, { r: splash, dx, dz, y, heavy, charge, hazard })
   const stain = paint(game, owner, center, spell, sweep ? paintRadius * 0.67 : paintRadius, turn)
-  if (!primer) placeField(game, stain)
+  if (!primer) placeField(game, stain, ctx.horde && !!strike.reaction)
   const floorLimit = paintRadius + 0.7
   const floorLimit2 = floorLimit * floorLimit
   const floorPower = structural * (heavy ? 1.1 : 0.65)
@@ -1150,6 +1292,8 @@ function playerShot(game: Game, a: Actor, strike: Strike, range: number, angle =
 
 // Base damage and the extra damage earned by fully charging.
 export const REACTION_BOOST = 1.18
+// Horde's payoff sits on top of the bonus every reaction already carries.
+const PAYOFF = DETONATION_BOOST / REACTION_BOOST
 export const PAIR_BOOST = 1.21
 export const FOUR_BOOST = 1.22
 export const SUMMON_DAMAGE = {

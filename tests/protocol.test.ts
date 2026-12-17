@@ -3,10 +3,21 @@ import { deflateRawSync } from 'node:zlib'
 import { test } from 'vite-plus/test'
 import { ecs } from '../src/ecs/world.ts'
 import { distance } from '../src/collision.ts'
-import { createBossPractice, createGame, step } from '../src/sim.ts'
-import { hurt } from '../src/combat.ts'
-import { enemies } from '../src/enemies.ts'
-import { ELEMENTS, RECIPES, SWARM_LIMIT, idle, type Game, type Input, type Player } from '../src/model.ts'
+import { actor, createBossPractice, createGame, step } from '../src/sim.ts'
+import { cast, hurt } from '../src/combat.ts'
+import { enemies, enemyArmor } from '../src/enemies.ts'
+import {
+  ELEMENTS,
+  RECIPES,
+  SWARM_LIMIT,
+  idle,
+  type Actor,
+  type Element,
+  type Game,
+  type Input,
+  type Player,
+} from '../src/model.ts'
+import { EXPOSED_SECONDS, MARK_SECONDS } from '../src/systems/rules.ts'
 import {
   createStateDecoder,
   createStateEncoder,
@@ -501,4 +512,134 @@ test('binary protocol reduces wire bytes by >70% raw and post-deflate across PvP
   const inNew = encodeClientInput(inMsg).byteLength
   const inOld = Buffer.byteLength(JSON.stringify(inMsg))
   assert.ok(inNew / inOld < 0.15, `Input ratio ${inNew}/${inOld}`)
+})
+
+test('marks, plating, a crack, spent ground and affinity flags cross full frames and deltas, and clear again', () => {
+  const g = createBossPractice({ id: 'p1', name: 'Kit', role: 'warrior', skin: 0 }, 35)
+  const world = ecs(g)
+  const [me, boss] = g.actors
+  me.invuln = 60
+  const monster = (kind: 'gunner' | 'brute') => {
+    const { name, role } = enemies[kind]
+    const a = actor({ id: 'mob-' + ++g.seq, name, role, bot: true, skin: 0 }, { x: 0, z: 0 }, kind, 500)
+    a.armor = a.maxArmor = enemyArmor(kind, g.wave, 1)
+    a.stun = 60
+    return world.spawnFighter(a)
+  }
+  // One swing meets a plated body and one that resists Fire.
+  const spit = monster('gunner')
+  const enc = createStateEncoder()
+  const dec = createStateDecoder()
+  const events: Game['events'] = []
+  let seq = 0
+  const ward = (a: Actor) => [a.mark, a.armor, a.maxArmor, !!a.exposed]
+  const sync = (first = false) => {
+    const msg = {
+      type: 'state' as const,
+      first,
+      ack: { [me.id]: { seq: ++seq, held: 0 } },
+      data: { ...g, events: events.splice(0) },
+    }
+    const wire = enc.encode(msg)
+    assert.equal(wire[0], first ? 0x01 : 0x02)
+    const out = dec.decode(wire)
+    const keyframe = decodeMessage(encodeState(msg))
+    assert.ok(out.type === 'state' && keyframe.type === 'state')
+    assert.equal(out.data.actors.length, g.actors.length)
+    for (const [i, real] of g.actors.entries()) {
+      const seen: Actor = out.data.actors[i]
+      assert.deepEqual(ward(seen), ward(keyframe.data.actors[i]), 'the delta and a keyframe agree')
+      assert.equal(seen.mark, real.mark)
+      assert.equal(seen.maxArmor, real.maxArmor)
+      assert.ok(Math.abs(seen.armor! - real.armor!) <= 1 / 32)
+      assert.equal(seen.armor === 0, real.armor === 0)
+      assert.equal(!!seen.exposed, real.exposed! > 0)
+    }
+    const spent = g.fields.map((f) => [f.id, f.spent])
+    assert.deepEqual(
+      out.data.fields.map((f) => [f.id, f.spent]),
+      spent,
+    )
+    assert.deepEqual(
+      keyframe.data.fields.map((f) => [f.id, f.spent]),
+      spent,
+    )
+    return out.data
+  }
+  const swing = (spell: Element) => {
+    world.clearSpells()
+    Object.assign(spit, { x: boss.x + 1.7, z: boss.z, vx: 0, vz: 0 })
+    Object.assign(me, { x: boss.x + 0.8, z: boss.z + 2.4, dx: 0, dz: -1 })
+    g.events = []
+    me.queue = [spell]
+    me.attack = 'light'
+    cast(g, me, 'light')
+    events.push(...g.events)
+    step(g, {}, dt)
+    events.push(...g.events)
+  }
+  const run = (seconds: number) => {
+    let last = sync()
+    for (let i = 1; i <= Math.ceil(seconds * 60); i++) {
+      step(g, {}, dt)
+      events.push(...g.events)
+      if (i % 3 === 0) last = sync()
+    }
+    return last
+  }
+  const find = (data: Game, a: Actor) => data.actors.find((b) => b.id === a.id)!
+  const hit = (data: Game, a: Actor) => data.events.find((e) => e.kind === 'hit' && e.target === a.id)!
+
+  const init = sync(true)
+  assert.equal(find(init, boss).armor, boss.maxArmor)
+  assert.ok(boss.maxArmor! > 0)
+  assert.deepEqual(ward(find(init, spit)), [undefined, 0, 0, false])
+  assert.deepEqual(ward(find(init, me)), [undefined, 0, 0, false])
+
+  swing('b')
+  const primed = sync()
+  assert.deepEqual([find(primed, boss).mark, find(primed, spit).mark], ['fire', 'fire'])
+  assert.equal(find(primed, boss).armor, boss.maxArmor)
+  assert.deepEqual([hit(primed, spit).resist, hit(primed, spit).weak], [true, undefined])
+  assert.deepEqual([hit(primed, boss).resist, hit(primed, boss).weak], [undefined, undefined])
+
+  // Steam spends both marks, bites into the plate and is weak against Fire.
+  swing('x')
+  const blast = sync()
+  assert.ok(blast.events.some((e) => e.kind === 'reaction' && e.spell === 'xb'))
+  assert.deepEqual([find(blast, boss).mark, find(blast, spit).mark], [undefined, undefined])
+  assert.ok(boss.armor! > 0 && find(blast, boss).armor! < boss.maxArmor!)
+  assert.deepEqual([hit(blast, spit).weak, hit(blast, spit).resist], [true, undefined])
+  // The mist it leaves is spent ground, on its first frame and on later deltas.
+  assert.ok(primed.fields.length > 0 && primed.fields.every((f) => !f.spent))
+  assert.ok(blast.fields.length > 0 && blast.fields.every((f) => f.spent))
+  assert.ok(run(0.2).fields.some((f) => f.spent))
+
+  // A mark that nobody sets off fades on the replica too.
+  swing('y')
+  assert.equal(find(sync(), spit).mark, 'spark')
+  assert.equal(find(run(MARK_SECONDS + 0.1), spit).mark, undefined)
+
+  let cracked: Game | undefined
+  for (let i = 0; i < 16 && !cracked; i++) {
+    swing(i % 2 ? 'y' : 'b')
+    const data = sync()
+    if (data.events.some((e) => e.kind === 'crack')) cracked = data
+  }
+  assert.ok(cracked)
+  const crack = cracked.events.find((e) => e.kind === 'crack')!
+  assert.deepEqual([crack.target, crack.owner], [boss.id, me.id])
+  assert.ok(Math.abs(crack.x - boss.x) < 0.1 && crack.y > 0)
+  assert.deepEqual(ward(find(cracked, boss)), [undefined, 0, boss.maxArmor, true])
+
+  // A reinforcement arrives plated in the middle of the stream.
+  const blot = monster('brute')
+  Object.assign(blot, { x: 6, z: 6 })
+  assert.deepEqual(ward(find(sync(), blot)), [undefined, blot.maxArmor, blot.maxArmor, false])
+
+  const closed = run(EXPOSED_SECONDS + 0.1)
+  assert.deepEqual(ward(find(closed, boss)), [undefined, 0, boss.maxArmor, false])
+  const rearmed = run(enemies.boss.rearm - EXPOSED_SECONDS)
+  assert.deepEqual(ward(find(rearmed, boss)), [undefined, boss.maxArmor, boss.maxArmor, false])
+  assert.equal(boss.armor, boss.maxArmor)
 })

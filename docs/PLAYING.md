@@ -1,6 +1,6 @@
 # Playing Splotch
 
-[Play in your browser](https://splotch-production.up.railway.app) · [Controls](#controls) · [Casting](#casting) · [Couch play](#couch-play) · [Play modes](#play-modes)
+[Play in your browser](https://splotch-production.up.railway.app) · [Controls](#controls) · [Casting](#casting) · [Couch play](#couch-play) · [Horde](#horde) · [Play modes](#play-modes)
 
 ## First match
 
@@ -19,6 +19,8 @@ Try the bridge for crowds or the pump for heavy Blots in the final defense. The 
 - **For speed**, circle the target and tap light Storm (Water + Spark). The instant beam or close Warrior sweep can stun. Keep your dash for the enemy’s landing mark.
 - **For power**, load Meteor (Fire + Fire + Spark) before the leap. Dash sideways, then charge heavy while the Pouncer recovers. Aim at the center of the landing area or stay close as a Warrior. In regular matches, ranged splash can hurt you too.
 - **Two pairs? Clear!** After a double, stop at three inputs or choose a third color. Even alternating the colors makes two pairs.
+
+These sequences carry into Horde, where your first cast leaves a [mark](#mark-and-detonate) for the follow-up to set off. Some Horde creatures also have an element or armor of their own.
 
 Switch to **Free practice** to experiment on respawning targets. Open **How to play → Mix book** for recipes and unstable mixes.
 
@@ -67,6 +69,8 @@ Your bar keeps the last four inputs. The mix depends on how many of each element
 
 Spells can also combine in flight, on a fighter, or on fresh ground. Soak an enemy with Water, then hit them with Fire to erupt in Steam. Spark striking water creates a Storm that can travel through four touching pools. Solid cover stops conduction. Water and Growth produce Bloom, Fire and Growth produce Wildfire, Spark and Fire produce Flare, and Spark and Growth produce Magnet.
 
+Horde creatures react to a [mark](#mark-and-detonate) from the last hit, not to being wet, burning or rooted. Either element can come first. Monolith's roaches are the exception: a wet or burning roach still reacts the usual way.
+
 **Watch the outline.** Every element spreads in its own shape. A warning, the hit and the patch it leaves all reach exactly as far as the line around them. Fresh patches can react with spells. Fire weakens as it cools, but the coals can still react. Steam puts out nearby fires.
 
 When the outline disappears, the paint, tide lines, char, lightning scars and leaf prints are harmless. A knockout leaves a larger splash without adding a hazard. Shock briefly reveals a skeleton, soaked fighters drip, vines wrap rooted fighters and scorched armor cools to soot.
@@ -95,6 +99,8 @@ The mix changes delivery for Mage and Ranger. Spark, Lightning and Storm fire in
 
 **Damage numbers** can be toggled in Settings. White and gold show ordinary and heavy damage, orange shows incoming damage, green shows healing and a pink exclamation marks friendly fire or recoil. The digits are extruded meshes in the arena. Continuous field effects change the health bars without flooding the scene with digits.
 
+In Horde the numbers also read the [matchup](#read-the-element). A gold number behind an up arrow is a WEAK hit, whatever its size. A small dim number behind a down arrow was RESISTED. A small pale number glanced off armor. **CRACK** is spelled out when armor breaks.
+
 ## Couch play
 
 Choose **Play → Couch play** with the first player's device. Additional players press **A** on their own controller. A keyboard player can join with Enter or the first keyboard button. Use **+ Keyboard 2** or **K** to assign a second keyboard layout. Combine keyboard layouts and controllers for up to four players. A controller or keyboard is needed for each local seat. Touch controls are available in the other modes.
@@ -114,15 +120,50 @@ Shared keyboard combinations depend on hardware key rollover. Couch and online r
 
 Break a lock to raise a district. Neighboring districts can open shortcut bridges. Deep craters slow walking and their rims catch low shots. Dash through them or arc a mortar overhead.
 
-## Play modes
-
-**Play → Difficulty** cycles through Easy, Normal and Hard for Versus bots and Horde. Easy is the starting setting with more time to dodge and recover. In a private Horde room the host selects the difficulty before creating the room. It stays with the room even when the host leaves.
+## Horde
 
 Horde introduces three creatures over the opening waves. Dash out of the Pouncer's landing zone or root it before it lands. Slip between the Arcwing's three sparks. Close in on the Sower as it backs away to lob rooting spores.
 
+Smudges and roaches fall to anything. The creatures that arrive later reward a plan. Read the creature's element, mark it, detonate the mark and crack armor before you spend a big mix. These rules belong to Horde. Versus, the tutorial and Free practice keep the rules from [Casting](#casting).
+
+### Read the element
+
+A creature that attacks with an element belongs to it. Smudges, Blots and the boss have none. Each element beats the next around the wheel.
+
+You don't have to remember the wheel in a fight. The arrow-shaped badge beside a creature's health bar shows the element it is weak to, in the color of that button on your bar. How to play and the Mix book show the whole wheel.
+
+| Your cast | Beats  | Use it on                  |
+| --------- | ------ | -------------------------- |
+| Water     | Fire   | Spit, which shoots Fire    |
+| Fire      | Growth | Sower, which lobs Growth   |
+| Growth    | Spark  | Arcwing, which fans Spark  |
+| Spark     | Water  | Pouncer, which lands Water |
+
+The element that beats a creature lands a **WEAK** hit for extra damage: a gold number behind an up arrow, with a bright ping. A creature shrugs off most of its own element as a **RESIST**: a dim number behind a down arrow and a dull clank, while the badge jumps to point at the better choice. Everything else lands as usual. Burning follows the wheel too, so a Sower burns down fast and a Spit barely smolders.
+
+### Mark and detonate
+
+A hit that delivers an element marks a creature for a moment. A diamond pip over the creature shows which element and shrinks as the mark runs out. Land a different element before the pip fades and the two react, whichever came first. Spark then Water makes a Storm just as Water then Spark does. A splash or a sweep that reaches a marked creature sets it off as surely as a direct hit. Teammates can set off each other's marks. Enemy shots never spend them, and neither does a Spark arc jumping between creatures.
+
+The follow-up hits creatures much harder than it would alone. Teammates caught in it take no more than from any other reaction. A reaction is never resisted, and it's WEAK when either ingredient beats the creature. The blast uses up the mark on every creature it catches, so set a fresh mark before the next one. Repeating one element only renews the pip.
+
+A mixed spell marks with the element it lands as. Storm lands as Spark. Flare and Wildfire land as Fire. Steam, Bloom and Magnet carry no single element, so they neither mark nor set one off. Casting into a fresh patch of another element under a creature pays off like a detonated mark. The fire or storm a reaction leaves behind still hurts to stand in, but it is spent and won't react again.
+
+### Crack the armor
+
+Blots and the boss arrive in armor, shown as its own bar. Plain hits glance off for a fraction of their damage, a larger one on Easy. A mix loaded on your bar, such as Steam, is still a plain hit. A reaction lands in full and strips as much armor as it deals. When the bar empties the creature cracks. It staggers and takes extra damage from everything for a few seconds. Load your biggest mix before the crack and release it into the opening.
+
+A Blot stays cracked. The boss grows its armor back, so have the next mark ready.
+
+### Monolith
+
 When Monolith draws a red fan, dash sideways or drop a blast across its path. Waves of tiny ink roaches rush out and circle back toward the nearest living player. Survivors stack up between volleys and keep biting after the boss falls. Try a Warrior heavy spin, a Mage heavy mortar or the Ranger's double Fire. Mix Water and Fire for a wide Steam blast.
 
-Choose **Play → Swarm practice** to face Monolith alone on the selected difficulty. Clear the boss and every last roach to win. Practice awards no XP or Horde records.
+Choose **Play → Swarm practice** to face Monolith alone on the selected difficulty. It arrives in armor, so you can practice the crack between volleys. Clear the boss and every last roach to win. Practice awards no XP or Horde records.
+
+## Play modes
+
+**Play → Difficulty** cycles through Easy, Normal and Hard for Versus bots and Horde. Easy is the starting setting with more time to dodge and recover. In a private Horde room the host selects the difficulty before creating the room. It stays with the room even when the host leaves.
 
 - **Horde** is endless solo or cooperative survival. Clear waves to revive fallen teammates and face bosses. A team wipe ends the run.
 - **Versus** is a free-for-all against bots, on the couch or in a private room. Race to the knockout target before time runs out. Rematches between the same fighters count as rounds, and the result screen keeps the score. Changing the players or leaving starts a new count.

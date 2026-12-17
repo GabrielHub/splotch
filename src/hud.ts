@@ -1,6 +1,7 @@
 import { label, guestMix } from './bindings'
-import { FIELD_SECONDS } from './alchemy'
+import { FIELD_SECONDS, reagent } from './alchemy'
 import { tags, type Couch } from './couch'
+import { affinity } from './enemies'
 import {
   MAX_MIX,
   form,
@@ -11,9 +12,11 @@ import {
   recipe,
   type Game,
   type GameEvent,
+  type Reagent,
 } from './model'
 import { ball, keyOf } from './menu'
-import { icon } from './icons'
+import { icon, sigil } from './icons'
+import { COUNTERS, MARK_SECONDS } from './systems/rules'
 import { available } from './tutorial'
 import { lessonMarkup } from './lessonHud'
 import './tutorial.css'
@@ -23,6 +26,34 @@ import type { World } from './world'
 const view = document.querySelector<HTMLElement>('#hud')!
 const get = (id: string) => document.getElementById(id)!
 const qBar = (v: number) => Math.round(v * 1000) / 1000
+const calm = matchMedia('(prefers-reduced-motion: reduce)')
+// A mark's timer stays with the match. The pip runs its own from the hit
+// that set it, which is close enough to tell a player to hurry.
+const fuse = [
+  { transform: 'translateX(-50%) scale(1.7)', opacity: 0.4, offset: 0 },
+  { transform: 'translateX(-50%) scale(1)', opacity: 1, offset: 0.06 },
+  { transform: 'translateX(-50%) scale(0.76)', opacity: 0.9, offset: 1 },
+]
+const pop = [
+  { transform: 'translateX(-50%) scale(1)', opacity: 1 },
+  { transform: 'translateX(-50%) scale(2.6)', opacity: 0 },
+]
+const fizzle = [
+  { transform: 'translateX(-50%) scale(0.76)', opacity: 0.9 },
+  { transform: 'translateX(-50%) scale(0.2)', opacity: 0 },
+]
+// A resisted hit makes the badge jump: this is the element to bring instead.
+const nudge = [
+  { transform: 'translateY(-50%) scale(1)' },
+  { transform: 'translateY(-50%) scale(1.9)', offset: 0.25 },
+  { transform: 'translateY(-50%) scale(1.2)', offset: 0.5 },
+  { transform: 'translateY(-50%) scale(1.7)', offset: 0.72 },
+  { transform: 'translateY(-50%) scale(1)' },
+]
+// A summon's opening shot does not mark. The strike that lands later does,
+// and it arrives together with its own impact.
+const landed = (events: GameEvent[], hit: GameEvent) =>
+  events.some((e) => e.kind === 'impact' && e.hazard && e.owner === hit.owner && e.spell === hit.spell)
 
 function renderSlots(el: HTMLElement, queue: Hue[], pad: boolean, arrows = false) {
   let html = ''
@@ -48,6 +79,8 @@ type HudRefs = {
   boss: HTMLElement
   bossName: HTMLElement
   bossHp: HTMLElement
+  bossArmor: HTMLElement
+  bossWard: HTMLElement
   swarm: HTMLElement
   hp: HTMLElement
   hpbar: HTMLElement
@@ -97,7 +130,22 @@ type Mark = {
   hp: number
   off: boolean
   seen: number
+  // Horde monsters only: the mark it carries and the state of its plating.
+  foe: boolean
+  badge?: HTMLElement
+  turned: boolean
+  pip?: HTMLElement
+  fuse?: Animation
+  plate?: HTMLElement
+  element?: Reagent
+  struck: number
+  lit: boolean
+  armor: number
+  ward: number
 }
+
+// 1 plated, 2 cracked, 4 exposed. Zero for a body that never wore plating.
+const warded = (a: Actor) => (a.maxArmor ? (a.armor! > 0 ? 1 : 2) | (a.exposed! > 0 ? 4 : 0) : 0)
 
 export class Hud {
   private el!: HudRefs
@@ -129,6 +177,8 @@ export class Hud {
   private deliveryText = ''
   private slotsSig = ''
   private bossHpVal = -1
+  private bossArmorVal = -1
+  private bossWard = -1
   private hpVal = -1
   private dashVal = -1
   private powerVal = -1
@@ -170,10 +220,11 @@ export class Hud {
       this.deliveryText =
       this.slotsSig =
         ''
+    this.bossArmorVal = this.bossWard = -1
     this.bossHpVal = this.hpVal = this.dashVal = this.powerVal = this.touchDashVal = this.linkBarVal = -1
     this.lastUnlocked = -1
     view.innerHTML = `<div class="damage" hidden></div><div id="labels"></div>
-    <div id="status"><div id="phase"></div><div id="count"></div></div><div id="boss" hidden><b id="bossName"></b><i id="bossHp"></i><div id="swarm"></div></div>
+    <div id="status"><div id="phase"></div><div id="count"></div></div><div id="boss" hidden><b id="bossName"></b><em id="bossWard"></em><i id="bossArmor" hidden></i><i id="bossHp"></i><div id="swarm"></div></div>
     <div id="vitals"><strong id="hp"></strong><div class="life"><i id="hpbar"></i></div><div class="dash"><i id="dashbar"></i></div></div>
     <div id="party"></div>
     <div id="load"><div id="palette"></div><div id="formula"><div class="slots" id="slots"></div><div class="delivery"><div id="mix"></div><small id="delivery"></small></div></div><div id="charge"><i id="power"></i></div></div>
@@ -188,6 +239,8 @@ export class Hud {
       boss: get('boss'),
       bossName: get('bossName'),
       bossHp: get('bossHp'),
+      bossArmor: get('bossArmor'),
+      bossWard: get('bossWard'),
       swarm: get('swarm'),
       hp: get('hp'),
       hpbar: get('hpbar'),
@@ -209,9 +262,27 @@ export class Hud {
   }
 
   events(events: GameEvent[], self: string) {
+    let linked: string | undefined
     for (let i = 0; i < events.length; i++) {
       const e = events[i]
+      // An arc announces its target just before it lands there.
+      if (e.kind === 'chain') linked = e.target
       if (e.kind === 'hit') {
+        const mark = e.target && this.marks.get(e.target)
+        if (mark) {
+          mark.struck = this.frame + 1
+          // The same element again relights the fuse, as it renews the mark.
+          // An arc or a summon's opening shot does neither.
+          if (
+            mark.element &&
+            e.target !== linked &&
+            reagent(e.spell) === mark.element &&
+            (!RECIPES[e.spell].summon || landed(events, e))
+          )
+            mark.lit = true
+          if (e.resist) mark.turned = true
+        }
+        linked = undefined
         if (e.target === self) this.hit = 0.47
         if (this.shared && e.target?.startsWith('p')) {
           const seat = this.seats[Number(e.target.slice(1)) - 1]?.seat
@@ -453,6 +524,21 @@ export class Hud {
           el.bossHp.style.transform = 'scaleX(' + bossHpVal + ')'
         }
       }
+      const ward = boss ? warded(boss) : 0
+      if (this.bossWard !== ward) {
+        this.bossWard = ward
+        el.boss.classList.toggle('cracked', (ward & 2) > 0)
+        el.boss.classList.toggle('exposed', (ward & 4) > 0)
+        el.bossArmor.hidden = !ward
+        el.bossWard.textContent = ward & 2 ? 'Cracked' : ward ? 'Armored' : ''
+      }
+      if (ward & 1) {
+        const val = qBar(boss!.armor! / boss!.maxArmor!)
+        if (this.bossArmorVal !== val) {
+          this.bossArmorVal = val
+          el.bossArmor.style.transform = 'scaleX(' + val + ')'
+        }
+      } else this.bossArmorVal = -1
       const incoming = boss?.brood?.sent === 0
       const tip = me.role === 'warrior' ? 'Heavy spin' : me.role === 'ranger' ? 'Double Fire' : 'Heavy mortar'
       const swarmText = incoming
@@ -563,11 +649,26 @@ export class Hud {
           node.className = 'tag local'
           node.style.setProperty('--tag', tags[Number(actor.id.slice(1)) - 1])
         }
+        const foe = g.mode === 'horde' && actor.kind !== 'player'
+        const own = foe ? affinity(actor.kind as Exclude<Actor['kind'], 'player'>) : undefined
+        if (own) {
+          // The badge answers the player's question: what do I hit this with?
+          node.dataset.aff = own
+          node.dataset.weak = COUNTERS[own]
+          node.insertAdjacentHTML('beforeend', sigil(COUNTERS[own]))
+        }
         el.labels.append(node)
         mark = {
           node,
           span: node.firstElementChild as HTMLElement,
-          bar: node.lastElementChild as HTMLElement,
+          bar: node.children[1] as HTMLElement,
+          foe,
+          badge: own && (node.lastElementChild as HTMLElement),
+          turned: false,
+          struck: 0,
+          lit: false,
+          armor: -1,
+          ward: 0,
           text: '',
           x: NaN,
           y: NaN,
@@ -610,11 +711,71 @@ export class Hud {
           mark.bar.style.transform = 'scaleX(' + hp + ')'
         }
       }
+      if (mark.foe) this.ward(mark, actor, frame)
     }
     for (const [k, mark] of this.marks) {
       if (mark.seen !== frame) {
         mark.node.remove()
         this.marks.delete(k)
+      }
+    }
+  }
+
+  private ward(mark: Mark, actor: Actor, frame: number) {
+    const element = actor.mark
+    if (mark.element !== element) {
+      const pip = (mark.pip ??= mark.node.appendChild(document.createElement('em')))
+      if (element) {
+        pip.innerHTML = sigil(element)
+        pip.hidden = false
+        mark.node.dataset.mark = element
+      } else {
+        // A hit that lands as the mark goes set it off. Otherwise it ran out.
+        const blown = frame - mark.struck < 8
+        delete mark.node.dataset.mark
+        mark.fuse?.cancel()
+        if (calm.matches) pip.hidden = true
+        else {
+          const out = pip.animate(blown ? pop : fizzle, {
+            duration: blown ? 260 : 180,
+            easing: 'ease-out',
+            fill: 'forwards',
+          })
+          out.onfinish = () => {
+            pip.hidden = !mark.element
+            out.cancel()
+          }
+        }
+      }
+      mark.element = element
+      mark.lit = !!element
+    }
+    if (mark.lit) {
+      mark.lit = false
+      mark.fuse?.cancel()
+      if (element && !calm.matches)
+        mark.fuse = mark.pip!.animate(fuse, { duration: MARK_SECONDS * 1000, fill: 'forwards' })
+    }
+    if (mark.turned) {
+      mark.turned = false
+      if (!calm.matches) mark.badge?.animate(nudge, { duration: 460, easing: 'ease-out' })
+    }
+    const state = warded(actor)
+    if (mark.ward !== state) {
+      mark.ward = state
+      mark.plate ??= mark.node.appendChild(
+        Object.assign(document.createElement('u'), { innerHTML: '<i></i>' }),
+      ).firstElementChild as HTMLElement
+      const list = mark.node.classList
+      list.toggle('plated', state === 1)
+      list.toggle('cracked', (state & 2) > 0)
+      list.toggle('exposed', (state & 4) > 0)
+    }
+    if (state === 1) {
+      const armor = qBar(actor.armor! / actor.maxArmor!)
+      if (mark.armor !== armor) {
+        mark.armor = armor
+        mark.plate!.style.transform = 'scaleX(' + armor + ')'
       }
     }
   }

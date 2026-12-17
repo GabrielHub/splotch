@@ -2,7 +2,7 @@ import * as T from 'three'
 import type { Game, GameEvent, Actor } from './model'
 import { ground } from './collision'
 import { tags } from './couch'
-import { EffectDraw, axis, path, rot, up, element, pale, saturate, tau } from './effects/draw'
+import { EffectDraw, axis, path, rot, up, element, pale, plating, saturate, tau } from './effects/draw'
 import { drawActor } from './effects/actors'
 import { drawHazard } from './effects/warnings'
 import { drawBurst, lifespan, type Burst } from './effects/bursts'
@@ -30,6 +30,7 @@ const sparkCounts: Partial<Record<GameEvent['kind'], number>> = {
   dash: 14,
   dud: 14,
   break: 11,
+  crack: 38,
 }
 
 export class Effects {
@@ -131,7 +132,7 @@ export class Effects {
     if (kind === 'beam') life += 0.15 * (e.charge ?? 0)
     if (life) this.bursts.push({ e, t: 0, life, slash })
     if (this.bursts.length > 100) this.bursts.shift()
-    if (ko || (impact && big) || (kind === 'hit' && e.target === self))
+    if (ko || (impact && big) || kind === 'crack' || (kind === 'hit' && e.target === self))
       this.flash = Math.max(this.flash, hazard ? 0.43 : ko ? 0.29 : 0.21)
     if (ko || cast || impact) this.draw.light(x, Math.max(1.6, y), z, color, hazard ? 99 : big ? 47 : 13)
     // Each reaction is followed by its impact. Only that impact contributes
@@ -140,8 +141,10 @@ export class Effects {
     for (let i = 0; i < count && this.sparks.length < 1900; i++) {
       const a = rand() * tau
       const speed = (2 + rand() * (impact ? Math.max(6, e.r * 4) : 7)) * (cast ? 0.55 : 1)
-      const dust = (impact && big && i % 8 === 0) || (kind === 'break' && i % 3 === 0)
-      const c = dust ? (i % 3 ? '#68606c' : '#34303a') : fire ? sparkHot[i % 3] : i % 3 ? color : pale
+      const shard = kind === 'crack' && i % 2 === 0
+      const dust = shard || (impact && big && i % 8 === 0) || (kind === 'break' && i % 3 === 0)
+      const stone = shard ? plating : i % 3 ? '#68606c' : '#34303a'
+      const c = dust ? stone : fire ? sparkHot[i % 3] : i % 3 ? color : pale
       const thrust = cast ? 8 : kind === 'dash' ? -8 : kind === 'hit' ? 6 : 0
       this.sparks.push({
         x,

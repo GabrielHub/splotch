@@ -21,6 +21,19 @@ export function tickConditions(a: Health & Conditions, dt: number) {
   if (a.burn > 0) a.burn = a.burn > dt ? a.burn - dt : 0
 }
 
+// Marks fade, an opening closes and the boss grows its plating back.
+export function tickWard(a: Health & Conditions, dt: number) {
+  if (a.markTime! > 0 && (a.markTime! -= dt) <= 0) {
+    a.markTime = 0
+    a.mark = undefined
+  }
+  if (a.exposed! > 0) a.exposed = a.exposed! > dt ? a.exposed! - dt : 0
+  if (a.rearm! > 0 && (a.rearm! -= dt) <= 0) {
+    a.rearm = 0
+    a.armor = a.maxArmor
+  }
+}
+
 export function tickCooldowns(a: Actor, dt: number) {
   if (a.cooldown > 0) a.cooldown = a.cooldown > dt ? a.cooldown - dt : 0
   if (a.dashCd > 0) a.dashCd = a.dashCd > dt ? a.dashCd - dt : 0
@@ -61,4 +74,8 @@ export function statuses(game: Game, dt: number) {
     for (let i = 0; i < affected.length; i++) tickConditions(affected[i], dt)
   }
   for (let i = 0; i < actors.length; i++) tickCooldowns(actors[i], dt)
+  if (game.mode === 'horde') {
+    const monsters = world.monsters
+    for (let i = 0; i < monsters.length; i++) tickWard(monsters[i], dt)
+  }
 }

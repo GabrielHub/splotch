@@ -165,6 +165,21 @@ export function effect(play: Play, e: GameEvent, owner: Actor | undefined, mine:
         play('noise', 4900, 150, 0.22, 0.32)
       } else play('reed', e.shock ? 720 : 420, 94, 0.098, 0.125)
       if (e.friendly) chime(play, [370, 349], 0.05)
+      // A hit on a weakness rings a little above the ordinary thud.
+      if (e.weak) play('keys', 988, 1480, 0.16, 0.07, 0.02)
+      // A resisted hit lands with a dull clank instead.
+      if (e.resist) {
+        play('keys', 196, 147, 0.13, 0.13, 0.01)
+        play('noise', 1300, 380, 0.08, 0.12)
+      }
+      return
+    case 'crack':
+      // Plating snaps, the shards scatter and the body underneath rings.
+      play('noise', 7400, 260, 0.17, 0.34)
+      play('triangle', 208, 46, 0.46, 0.27)
+      for (const [i, f] of [1865, 1397, 1047].entries())
+        play('keys', f, f * 0.96, 0.34, 0.1, 0.05 + i * 0.055)
+      play('noise', 9800, 2600, 0.3, 0.13, 0.09)
       return
     case 'death':
       play('noise', 2250, 116, 0.37, 0.34)

@@ -72,7 +72,7 @@ export function clothName(gear: number, accessory: number) {
 }
 const rivals: Record<string, [number, number, number?]> = {
   grunt: [0xf6f0ec, 0x464253],
-  gunner: [0x4f4566, 0xf8f0e6],
+  gunner: [0x4f4566, 0xff3a4c, 0xffa02e],
   brute: [0x464258, 0x716777],
   boss: [0xff331a, 0x2c202e],
   pouncer: [0x36415e, 0x26b9ec, 0x69fdff],

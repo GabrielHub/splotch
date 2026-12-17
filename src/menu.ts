@@ -4,14 +4,15 @@ import { touchActive, touchBall } from './touch'
 import { deviceName, tags, type Couch } from './couch'
 import { SKINS, FACES, AVATARS, GEAR, ACCESSORIES, eyeGlyphs } from './hero'
 import { data, costs, faceCosts, abilities, save } from './profile'
-import { icon, type Icon } from './icons'
+import { icon, sigil, type Icon } from './icons'
+import { BEATS } from './systems/rules'
 import { tracks, songs, type Track } from './trackMeta'
 import type { Finale } from './finale'
 import { ROOM_KEYS, cleanName } from './roomMeta'
 import type { Lobby } from './protocol'
 import type { Nav } from './controls'
 import { RECIPES, ELEMENTS, type Element as Hue, type Spell } from './recipes'
-import type { Game, Player } from './model'
+import type { Game, Player, Reagent } from './model'
 const ui = document.querySelector<HTMLElement>('#ui')!
 const notice = document.querySelector<HTMLElement>('#notice')!
 let timeout = 0
@@ -107,6 +108,11 @@ const iconBar = () =>
   `<aside><button data-act="pads" id="padMini">Connect pad</button>${square('sound', data.sound ? 'sound' : 'mute', data.sound ? 'Mute' : 'Unmute')}${square('screen', 'screen', 'Full screen')}</aside>`
 const rolePicker = () =>
   `<div class="role">${square('prev', 'left', 'Previous class')}<button data-act="next" title="Change class">${data.role}</button>${square('next', 'right', 'Next class')}</div>`
+// Horde's counter wheel, walked from Water until it comes back around.
+const cycle: Reagent[] = ['water']
+while (cycle.length < 5) cycle.push(BEATS[cycle[cycle.length - 1]])
+const wheel = () =>
+  `<div class="wheel" aria-label="${cycle.join(' beats ')}"><b>Horde</b>${cycle.map(sigil).join(icon('right'))}<small>Each beats the next</small></div>`
 function guide(pad: boolean, match: boolean, couch?: Couch) {
   const touch = !pad && touchActive()
   const keys = touch
@@ -118,6 +124,8 @@ function guide(pad: boolean, match: boolean, couch?: Couch) {
    <div class="colors">${ELEMENTS.map((k) => '<span>' + ball(k, pad) + '<b>' + RECIPES[k].name + '</b><small>' + { x: 'Push', b: 'Burn', y: 'Chain', a: 'Drain' }[k] + '</small></span>').join('')}</div>
    <p>Load up to four elements in any order. Hold to charge, then release. Hit gates to open new routes. Dash across craters. ${pad ? 'Tilt RS partway to place a cast. Let go for auto-aim.' : touch ? 'Drag Light or Heavy to aim. Tap for auto-aim.' : ELEMENTS.map((k) => label(altMix[k])).join(' ') + ' also load colors.'}</p>
    <p class="guide-note">Spark fires a beam. Double Fire arcs over cover. Water + Growth heals on contact. Hit wet ground with Fire for steam or Spark for a shock. A red cross warns of friendly fire. Two pairs backfire.</p>
+   ${wheel()}
+   <p class="guide-note">A foe's arrow badge is its weakness: gold ↑ hits. Its own element is resisted: dim ↓ hits. Mark it, then detonate with another to crack armor. Pale hits glance off.</p>
    ${couch && couch.find('arrows') >= 0 ? guestHelp() : ''}
    ${match ? btn('resume', 'Resume', 'play') : btn('tutorial', 'Start tutorial', 'target')}${btn('recipes', 'Mix book', 'book')}`
 }
@@ -130,7 +138,7 @@ function recipes(pad: boolean, n: number) {
   const combos = pages[n]
   const tier = combos[0].length
   const group = pages.filter((p) => p[0].length === tier)
-  return `<div class="tiers">${[1, 2, 3, 4].map((i) => `<button class="${i === tier ? 'chosen' : ''}" data-act="book${pages.findIndex((p) => p[0].length === i)}">${i} slot${i === 1 ? '' : 's'}</button>`).join('')}</div>
+  return `${wheel()}<p class="guide-note">Hit a foe with the element on its badge. Mark it with one element, then detonate with another to crack armor.</p><div class="tiers">${[1, 2, 3, 4].map((i) => `<button class="${i === tier ? 'chosen' : ''}" data-act="book${pages.findIndex((p) => p[0].length === i)}">${i} slot${i === 1 ? '' : 's'}</button>`).join('')}</div>
   <div class="spells">${combos.map((k) => `<div class="${RECIPES[k].dud ? 'conflict' : ''}">${Array.from(k, (c) => ball(c as Hue, pad)).join('')}<span><b>${RECIPES[k].name}</b><small>${RECIPES[k].effect}</small></span></div>`).join('')}</div>
   <div class="pager">${square('book' + ((n + pages.length - 1) % pages.length), 'left', 'Previous page')}<b>${tier} input${tier === 1 ? '' : 's'} · ${group.indexOf(combos) + 1} / ${group.length}</b>${square('book' + ((n + 1) % pages.length), 'right', 'Next page')}</div>`
 }
