@@ -11,7 +11,7 @@ Combat runs in one [entity component system](ecs.md) per match. The [combat worl
 
 For example, whether a patch can conduct belongs in the shared rules. How its water reflects a fighter belongs in the renderer. If smoke ever conceals players in combat, its effective area and duration should survive a change of graphics settings.
 
-The [wardrobe](../src/wardrobe.ts) assigns the same cosmetic indices to saved profiles, couch seats and room messages. The [Blender generator](../art/fighter.py) exports swappable parts, visor artwork and cloth patterns. [Fighter art](../src/fighterArt.ts) combines the chosen parts, and [cloth](../src/cloth.ts) simulates one set of loose panels per wearer. These choices affect presentation only.
+The [wardrobe](../src/wardrobe.ts) assigns the same cosmetic indices to saved profiles, couch seats and room messages. The [Blender generator](../art/fighter.py) exports swappable parts, visor artwork and cloth patterns. [Fighter art](../src/fighterArt.ts) combines the chosen parts. [Cloth](../src/cloth.ts) moves the fitted seams and simulates at most one set of loose panels per wearer. These choices affect presentation only.
 
 The [arm poses](../src/arms.ts) use the hand bone as the elbow pivot. Author gloves and held items together in the Blender generator, with +Z toward the knuckles and +Y toward the thumb. The generator bakes them into the hanging pose and exports equipment tips for [knockout floor contact](../src/tumble.ts). [Hero](../src/hero.ts) turns the puppet for a spin while the match keeps control of aim.
 

@@ -22,11 +22,17 @@ export const palm = {
 }
 const outfitName = (gear: number) => (GEAR[gear] ?? 'Jacket').replace(' ', '')
 const backName = (accessory: number) => (ACCESSORIES[accessory] ?? 'None').replace(' cape', 'Cape')
+// Only the original three looks share the jacket body and a loose hem.
+const hems: Record<string, string | undefined> = {
+  Jacket: 'Jacket',
+  Wrap: 'Jacket',
+  Flightsuit: 'Flightsuit',
+}
 // Replace the free hem rather than stacking intersecting simulations.
 export function clothName(gear: number, accessory: number) {
   const back = backName(accessory)
   if (back !== 'None') return back
-  return outfitName(gear) === 'Flightsuit' ? 'Flightsuit' : 'Jacket'
+  return hems[outfitName(gear)]
 }
 const rivals: Record<string, [number, number, number?]> = {
   grunt: [0xf6f0ec, 0x464253],
@@ -170,15 +176,11 @@ function assemble(scene: Group) {
 function outfit(kind: string, face: number, avatar: number, gear: number, accessory: number) {
   const parts = kind in creatures ? [kind] : ['base', kind]
   if (!(kind in rivals)) {
-    parts.push(
-      'player',
-      FACES[face] ?? 'Grin',
-      AVATARS[avatar] ?? 'Pulse',
-      outfitName(gear),
-      backName(accessory),
-    )
+    const suit = outfitName(gear)
+    if (hems[suit]) parts.push('Classic')
+    parts.push('player', FACES[face] ?? 'Grin', AVATARS[avatar] ?? 'Pulse', suit, backName(accessory))
   } else if (!(kind in creatures)) {
-    parts.push('enemy', 'Jacket')
+    parts.push('enemy', 'Classic', 'Jacket')
     if (kind === 'boss') parts.push('brute')
     if (kind === 'gunner') parts.push('ranger')
   }

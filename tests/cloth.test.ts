@@ -2,7 +2,7 @@ import assert from 'node:assert/strict'
 import { readFile } from 'node:fs/promises'
 import { test } from 'vite-plus/test'
 import { Mesh, Vector3 } from 'three'
-import { Hero, loadHero } from '../src/hero.ts'
+import { ACCESSORIES, GEAR, Hero, loadHero } from '../src/hero.ts'
 import type { Field } from '../src/model.ts'
 
 const glb = await readFile(new URL('../public/fighter.glb', import.meta.url))
@@ -32,12 +32,50 @@ function outfit(gear: number, accessory = 0, role = 'mage') {
   return { hero, mesh, position, uv, fabric, hem }
 }
 
+test('a fitted outfit keeps sleeve motion without adding a loose jacket hem', () => {
+  const hero = new Hero({ role: 'ranger', skin: 0, gear: 3 })
+  hero.root.traverse((part) => {
+    if (part instanceof Mesh) assert.equal(part.geometry.attributes.fabric, undefined)
+  })
+  const cuff = hero.root.getObjectByName('sleeveL')!
+  const rest = cuff.position.clone()
+  hero.root.position.x += 0.15
+  hero.animate(1 / 60, { vx: 9 })
+  assert.ok(cuff.position.distanceTo(rest) > 0.01)
+  hero.reset()
+  assert.ok(cuff.position.distanceTo(rest) < 1e-5)
+  hero.dispose()
+})
+
+test('scarves and capes stay behind the shoulders when a dash reverses', () => {
+  // The widest sleeves occupy this volume in chest space. Test the free
+  // corners too, since they can swing across an arm even with the pins fixed.
+  for (let gear = 0; gear < GEAR.length; gear++) {
+    for (let accessory = 1; accessory < ACCESSORIES.length; accessory++) {
+      const { hero, position } = outfit(gear, accessory, 'warrior')
+      hero.attack(true)
+      for (let frame = 0; frame < 24; frame++) {
+        if (frame === 15) hero.root.rotation.y = Math.PI
+        const vz = frame < 15 ? 5 : -19
+        hero.root.position.z += vz / 60
+        hero.animate(1 / 60, { vx: 0, vz, dash: Number(frame >= 15) })
+        for (let i = 0; i < position.count; i++) {
+          if (position.getY(i) < 0 || Math.abs(position.getX(i)) > 0.61) continue
+          assert.ok(position.getZ(i) < -0.32, GEAR[gear] + ' / ' + ACCESSORIES[accessory])
+        }
+      }
+      hero.dispose()
+    }
+  }
+})
+
 test.each([
   [0, 0, 'Jacket'],
   [2, 0, 'Flightsuit'],
   [0, 1, 'Scarf'],
   [1, 2, 'BoltCape'],
   [2, 3, 'SplitCape'],
+  [8, 2, 'BoltCape'],
 ] as const)(
   'outfit %i with back %i trails a dash without losing its sewn edge (%s)',
   (gear, accessory, name) => {

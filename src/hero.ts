@@ -174,7 +174,7 @@ export class Hero {
     this.body.bind(new Skeleton(joints.map((name) => this.rig[name])))
     if (!(kind in creatures)) {
       this.cloth = new Cloth(kind === 'player' ? clothName(gear, accessory) : 'Jacket', effects)
-      this.rig[this.cloth.anchor].add(this.cloth.mesh)
+      if (this.cloth.mesh) this.rig[this.cloth.anchor].add(this.cloth.mesh)
     }
     this.animate(0, {})
   }
@@ -448,7 +448,7 @@ export class Hero {
     const key = outlineKey()
     const through = this.kind !== 'player'
     this.contours.push(outline(this.body, key, through))
-    if (this.cloth) this.contours.push(outline(this.cloth.mesh, key, through))
+    if (this.cloth?.mesh) this.contours.push(outline(this.cloth.mesh, key, through))
   }
   attack(heavy: boolean) {
     this.heavy = heavy
