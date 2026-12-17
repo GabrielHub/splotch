@@ -152,6 +152,10 @@ export class Hero {
     const { geometry, material, effects } = fighterArt(role, skin, kind, face, avatar, gear, accessory)
     this.effects = effects
     this.body = new SkinnedMesh(geometry, material)
+    // Sorting only needs a centre. Three would otherwise pose every vertex on
+    // a fighter's first frame to find a bound.
+    if (!geometry.boundingSphere) geometry.computeBoundingSphere()
+    this.body.boundingSphere = geometry.boundingSphere!.clone()
     this.body.frustumCulled = false
     this.body.renderOrder = 2
     this.body.castShadow = this.body.receiveShadow = true
@@ -438,6 +442,7 @@ export class Hero {
 
   trackThroughCover() {
     const silhouette = new SkinnedMesh(this.body.geometry, throughCover)
+    silhouette.boundingSphere = this.body.boundingSphere
     silhouette.bind(this.body.skeleton, this.body.bindMatrix)
     silhouette.renderOrder = 1
     silhouette.frustumCulled = false

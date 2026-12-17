@@ -250,3 +250,50 @@ test('a dropped fighter reclaims the same seat and full terrain with its private
   back.send({ type: 'input', seq: 1, data: { ...idle(), dash: true, mx: 1 } })
   await guest.next('state', (m) => m.ack[self].seq === 1 && m.data.actors[0].dashCd > 0)
 })
+
+test('malformed client messages cannot disturb a match in progress', async (t) => {
+  const join = await roomServer(t)
+  const host = await join('pvp', 'Host')
+  const { code } = (await host.next('lobby')).data
+  const guest = await join('pvp', 'Guest', code)
+  await host.next('lobby', (m) => m.data.players.length === 2)
+  host.send({ type: 'start' })
+  await host.next('state', (m) => m.first)
+
+  const url = host.ws.url
+  async function raw(...messages: unknown[]) {
+    const ws = new WebSocket(url)
+    await once(ws, 'open')
+    for (const message of messages) ws.send(JSON.stringify(message))
+    // Pong is ordered after the messages, so the server has handled them.
+    ws.ping()
+    await Promise.race([once(ws, 'pong'), once(ws, 'close')])
+    ws.terminate()
+  }
+  const player = { name: 'Probe' }
+  // Fields of the wrong type must not reach the room logic.
+  for (const value of [{ toString: 1 }, { valueOf: 1, toString: 1 }, ['A'], 12345, true, null, {}])
+    await raw({ type: 'join', mode: 'pvp', code: value, player })
+  for (const odd of [null, 'x', 7, { name: 4 }, { name: 'X', role: {}, skin: '2', face: [], gear: {} }])
+    await raw({ type: 'join', mode: { toString: 1 }, difficulty: [], code, player: odd })
+  for (const token of [{}, { toString: 1 }, 5, null])
+    await raw({ type: 'join', mode: 'pvp', code: { toString: 1 }, token, player })
+  await raw(
+    { type: 'join', mode: 'horde', player },
+    ...[null, 'x', 7, [], { press: 'abcd', mx: '1' }, { press: [{}, null], aimDistance: {} }].map((data) => ({
+      type: 'input',
+      data,
+    })),
+    { type: 'input', seq: { valueOf: 1 }, data: idle() },
+    { type: 'start', code: { toString: 1 } },
+    { type: { toString: 1 } },
+    [],
+    'join',
+  )
+
+  host.send({ type: 'input', data: { ...idle(), heavy: true, press: ['b', 'x'] } })
+  host.send({ type: 'input', data: idle() })
+  await guest.next('state', (m) => m.data.paint.length > 0)
+  assert.equal(host.ws.readyState, WebSocket.OPEN)
+  assert.equal(guest.ws.readyState, WebSocket.OPEN)
+})
