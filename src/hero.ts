@@ -177,7 +177,11 @@ export class Hero {
     }
     this.body.bind(new Skeleton(joints.map((name) => this.rig[name])))
     if (!(kind in creatures)) {
-      this.cloth = new Cloth(kind === 'player' ? clothName(gear, accessory) : 'Jacket', effects)
+      this.cloth = new Cloth(
+        kind === 'player' ? clothName(gear, accessory) : 'Jacket',
+        effects,
+        kind === 'player' ? 4 : 2,
+      )
       if (this.cloth.mesh) this.rig[this.cloth.anchor].add(this.cloth.mesh)
     }
     this.animate(0, {})
@@ -248,12 +252,18 @@ export class Hero {
       const { x, y, z } = this.root.position
       const span = this.root.scale.x * (this.kind === 'pouncer' ? 0.47 : 0.33)
       air = Math.min(1, Math.abs(y - ground(x, z)) / span)
-      const grade = (dx: number, dz: number) => {
-        const rise = ground(x + dx * span, z + dz * span) - ground(x - dx * span, z - dz * span)
-        return Math.min(0.48, Math.max(-0.48, (0.5 * rise) / span)) * (1 - air)
+      if (air < 1) {
+        const weight = 1 - air
+        const riseX = ground(x + cs * span, z - sn * span) - ground(x - cs * span, z + sn * span)
+        const riseZ = ground(x + sn * span, z + cs * span) - ground(x - sn * span, z - cs * span)
+        const gx = Math.min(0.48, Math.max(-0.48, (0.5 * riseX) / span)) * weight
+        const gz = Math.min(0.48, Math.max(-0.48, (0.5 * riseZ) / span)) * weight
+        this.gradeX += (gx - this.gradeX) * blend
+        this.gradeZ += (gz - this.gradeZ) * blend
+      } else {
+        this.gradeX -= this.gradeX * blend
+        this.gradeZ -= this.gradeZ * blend
       }
-      this.gradeX += (grade(cs, -sn) - this.gradeX) * blend
-      this.gradeZ += (grade(sn, cs) - this.gradeZ) * blend
     } else this.gradeX = this.gradeZ = 0
     slope.setFromUnitVectors(offset.set(0, 1, 0), pole.set(-this.gradeX, 1, -this.gradeZ).normalize())
     // Cross the main arc quickly, linger through follow-through and recover.
@@ -337,7 +347,7 @@ export class Hero {
       stepAround = s
     }
     const sole = Math.hypot(1, gradeX, gradeZ)
-    for (const side of [-1, 1]) {
+    for (let side = -1; side <= 1; side += 2) {
       const thigh = side === 1 ? thighL : thighR
       const shin = side === 1 ? shinL : shinR
       // Counter-rotate the ankle for a flat sole during stance. During swing
@@ -410,7 +420,7 @@ export class Hero {
       0.39 * Math.sin(this.clock * 4.2) + 0.22 * stride,
       0,
     )
-    for (const sign of [-1, 1]) {
+    for (let sign = -1; sign <= 1; sign += 2) {
       const arm = sign === 1 ? armL : armR,
         hand = sign === 1 ? handL : handR
       const thigh = sign === 1 ? thighL : thighR,

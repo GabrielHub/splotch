@@ -55,6 +55,7 @@ function batch(geo: BufferGeometry, kind: number, limit: number, material: Retur
   mesh.instanceMatrix.setUsage(DynamicDrawUsage)
   wear.setUsage(DynamicDrawUsage)
   mesh.count = 0
+  mesh.visible = false
   return {
     mesh,
     put(dye?: Color, damage = 0) {
@@ -67,7 +68,15 @@ function batch(geo: BufferGeometry, kind: number, limit: number, material: Retur
       wear.needsUpdate = true
     },
     flush() {
-      mesh.instanceMatrix.needsUpdate = wear.needsUpdate = true
+      const count = mesh.count
+      mesh.visible = count > 0
+      if (count === 0) return
+      mesh.instanceMatrix.clearUpdateRanges()
+      mesh.instanceMatrix.addUpdateRange(0, count * 16)
+      mesh.instanceMatrix.needsUpdate = true
+      wear.clearUpdateRanges()
+      wear.addUpdateRange(0, count * 4)
+      wear.needsUpdate = true
     },
   }
 }
@@ -129,6 +138,7 @@ export class Arena {
   private damage = new Float32Array(512)
   private map?: Layout
   private started = false
+  private sceneryDirty = true
 
   constructor() {
     for (const mesh of [this.chips, this.props.mesh, this.locks.mesh, this.outline])
@@ -139,6 +149,7 @@ export class Arena {
     this.chips.instanceMatrix.setUsage(DynamicDrawUsage)
     // Create the colour buffer now, so the first shard does not need a new program.
     this.chips.setColorAt(0, new Color())
+    this.chips.instanceColor!.setUsage(DynamicDrawUsage)
     this.outline.frustumCulled = false
     this.outline.instanceMatrix = this.props.mesh.instanceMatrix
     this.clouds.rotation.x = -Math.PI / 2
@@ -159,10 +170,15 @@ export class Arena {
     this.damage.fill(0)
     this.pigment.reset()
     this.shards.length = this.chips.count = this.outline.count = 0
+    this.chips.visible = this.outline.visible = false
     this.time.value = 0
     this.map = undefined
     this.started = false
-    for (const batch of this.batches) batch.mesh.count = 0
+    this.sceneryDirty = true
+    for (const batch of this.batches) {
+      batch.mesh.count = 0
+      batch.mesh.visible = false
+    }
   }
 
   ebb(dt: number) {
@@ -180,25 +196,37 @@ export class Arena {
       this.map = map
       this.skyline(game)
     }
-    for (const hit of this.splashes)
-      for (const b of map.structures) {
-        if (!this.gone.has(b) && active(game, b) && contact(hit, hit.r, b)) this.dyes.set(b, hit.dye)
+    for (let i = 0; i < this.splashes.length; i++) {
+      const hit = this.splashes[i]
+      for (let j = 0; j < map.structures.length; j++) {
+        const b = map.structures[j]
+        if (!this.gone.has(b) && active(game, b) && contact(hit, hit.r, b)) {
+          this.dyes.set(b, hit.dye)
+          this.sceneryDirty = true
+        }
       }
+    }
     this.splashes.length = 0
     this.time.value += dt
     this.clouds.material.map!.offset.set(this.time.value * 0.006, this.time.value * 0.002)
     let repave = !this.started || this.collapsing.size > 0,
       contacts = !this.started
-    for (const b of map.blocks) {
+    for (let i = 0; i < map.blocks.length; i++) {
+      const b = map.blocks[i]
       const lost = game.damage[b.id] ?? 0
       if (lost === this.damage[b.id]) continue
       this.damage[b.id] = lost
       if (b.kind === 'floor') {
         repave = true
         this.pigment.height(b, subsidence(game, b))
+      } else {
+        this.sceneryDirty = true
       }
       if (broken(game, b) === this.gone.has(b)) continue
-      if (b.kind !== 'floor') contacts = true
+      if (b.kind !== 'floor') {
+        contacts = true
+        this.sceneryDirty = true
+      }
       if (b.kind === 'wall') repave = true
       if (broken(game, b)) this.breakBlock(b, game)
       else {
@@ -245,41 +273,65 @@ export class Arena {
         this.edges.put(dye)
       }
     }
-    for (const batch of [this.paving, this.rubble, this.edges]) batch.flush()
+    this.paving.flush()
+    this.rubble.flush()
+    this.edges.flush()
   }
 
   private scenery(game: Game, camera: Camera, dt: number) {
-    this.props.mesh.count = this.locks.mesh.count = 0
-    for (const b of this.map!.structures) {
-      const wall = b.kind === 'wall'
+    const structures = this.map!.structures
+    let dirty = this.sceneryDirty || this.collapsing.size > 0
+    const blend = 1 - Math.exp(-dt * 21)
+    for (let i = 0; i < structures.length; i++) {
+      const b = structures[i]
       const start = this.collapsing.get(b)
-      const t = start === undefined ? 0 : (this.time.value - start) * 2.1
-      if (t >= 1) {
-        this.collapsing.delete(b)
-        continue
-      }
-      if (this.gone.has(b) && start === undefined) continue
-      // Cut only props occluding live actors, leaving their footing visible.
-      const base = this.height(b)
-      const r = Math.hypot(b.w, b.d) / 2
-      prop.set(b.x, base + b.h / 2, b.z).applyMatrix4(camera.matrixWorldInverse)
-      let occludes = false
-      for (const a of game.actors) {
-        if (a.hp <= 0 || Math.abs(b.x - a.x) > r + 2 || Math.abs(b.z - a.z) > r + 4) continue
-        actorTop.set(a.x, a.y + a.scale, a.z).applyMatrix4(camera.matrixWorldInverse)
-        if (
-          prop.z < actorTop.z ||
-          Math.abs(actorTop.x - prop.x) > Math.abs(Math.cos(b.yaw)) * b.w * 0.5 + b.d * 0.5 + 0.65
-        )
+      if (start !== undefined) {
+        dirty = true
+        if ((this.time.value - start) * 2.1 >= 1) {
+          this.collapsing.delete(b)
           continue
-        if (Math.abs(actorTop.y - prop.y) < b.h * 0.65 + 0.64) {
+        }
+      } else if (this.gone.has(b)) continue
+      // Cut only props occluding live actors, leaving their footing visible.
+      const r = Math.hypot(b.w, b.d) * 0.5
+      let occludes = false
+      let projected = false
+      const halfSpan = Math.abs(Math.cos(b.yaw)) * b.w * 0.5 + b.d * 0.5 + 0.65
+      const halfHeight = b.h * 0.65 + 0.64
+      for (let j = 0; j < game.actors.length; j++) {
+        const a = game.actors[j]
+        if (a.hp <= 0 || Math.abs(b.x - a.x) > r + 2 || Math.abs(b.z - a.z) > r + 4) continue
+        if (!projected) {
+          prop.set(b.x, this.height(b) + b.h * 0.5, b.z).applyMatrix4(camera.matrixWorldInverse)
+          projected = true
+        }
+        actorTop.set(a.x, a.y + a.scale, a.z).applyMatrix4(camera.matrixWorldInverse)
+        if (prop.z < actorTop.z || Math.abs(actorTop.x - prop.x) > halfSpan) continue
+        if (Math.abs(actorTop.y - prop.y) < halfHeight) {
           occludes = true
           break
         }
       }
       const cut = this.cutaway.get(b) ?? 0
-      const fade = cut + ((occludes ? 0.87 : 0) - cut) * (1 - Math.exp(-dt * 21))
-      this.cutaway.set(b, fade)
+      const target = occludes ? 0.87 : 0
+      let fade = cut + (target - cut) * blend
+      if (Math.abs(fade - target) < 1e-4) fade = target
+      if (fade !== cut) {
+        this.cutaway.set(b, fade)
+        dirty = true
+      }
+    }
+    if (!dirty) return
+    this.sceneryDirty = false
+    this.props.mesh.count = this.locks.mesh.count = 0
+    for (let i = 0; i < structures.length; i++) {
+      const b = structures[i]
+      const start = this.collapsing.get(b)
+      if (this.gone.has(b) && start === undefined) continue
+      const wall = b.kind === 'wall'
+      const t = start === undefined ? 0 : (this.time.value - start) * 2.1
+      const base = this.height(b)
+      const fade = this.cutaway.get(b) ?? 0
       scratch.position.set(b.x, base - t * t * 8, b.z)
       scratch.rotation.set(t * 0.56, b.yaw, t * 0.08, 'YXZ')
       scratch.scale.set(
@@ -287,12 +339,13 @@ export class Arena {
         ((1 - fade) * b.h) / (wall ? 3.5 : 2.45),
         b.d / (wall ? 1 : 1.5),
       )
-      const batch = wall ? this.locks : this.props
-      batch.put(this.dyes.get(b), this.damage[b.id] / b.hp)
+      const targetBatch = wall ? this.locks : this.props
+      targetBatch.put(this.dyes.get(b), this.damage[b.id] / b.hp)
     }
     this.props.flush()
     this.locks.flush()
     this.outline.count = this.props.mesh.count
+    this.outline.visible = this.outline.count > 0
   }
 
   private skyline(game: Game) {
@@ -384,8 +437,16 @@ export class Arena {
   }
 
   private debris(dt: number, game: Game) {
+    if (this.shards.length === 0) {
+      if (this.chips.visible) {
+        this.chips.count = 0
+        this.chips.visible = false
+      }
+      return
+    }
     let n = 0
-    for (const s of this.shards) {
+    for (let i = 0; i < this.shards.length; i++) {
+      const s = this.shards[i]
       s.age += dt
       if (s.age > 3 || s.y < -6) continue
       s.vy -= 19 * dt
@@ -402,10 +463,12 @@ export class Arena {
         s.spin *= 0.75
       }
       if (Math.abs(s.vx) + Math.abs(s.vz) > 0.09) {
-        for (const b of this.map!.structures) {
+        const structures = this.map!.structures
+        for (let j = 0; j < structures.length; j++) {
+          const b = structures[j]
           if (s.y > b.h || this.gone.has(b) || !active(game, b)) continue
-          const n = contact(s, size * 0.69, b)
-          if (n) this.rebound(s, n.x, n.z, n.depth)
+          const hit = contact(s, size * 0.69, b)
+          if (hit) this.rebound(s, hit.x, hit.z, hit.depth)
         }
       }
       const angle = (s.angle += s.spin * dt)
@@ -418,9 +481,15 @@ export class Arena {
       this.shards[n++] = s
     }
     this.shards.length = this.chips.count = n
+    this.chips.visible = n > 0
     if (n > 0) {
+      this.chips.instanceMatrix.clearUpdateRanges()
+      this.chips.instanceMatrix.addUpdateRange(0, n * 16)
       this.chips.instanceMatrix.needsUpdate = true
-      this.chips.instanceColor!.needsUpdate = true
+      const ic = this.chips.instanceColor!
+      ic.clearUpdateRanges()
+      ic.addUpdateRange(0, n * 3)
+      ic.needsUpdate = true
     }
   }
 

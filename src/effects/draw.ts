@@ -1,6 +1,6 @@
 import * as T from 'three'
 
-import type { Game } from '../model'
+import type { Actor, Game } from '../model'
 import { school, RECIPES, type Spell } from '../model'
 
 import { sprig } from '../sprig'
@@ -15,6 +15,17 @@ const matrix = new T.Matrix4(),
   tint = new T.Color()
 export const rot = new T.Quaternion()
 const normal = new T.Quaternion()
+const colorCache = new Map<string, T.Color>()
+
+export function colorOf(hex: string): T.Color {
+  let c = colorCache.get(hex)
+  if (!c) {
+    c = new T.Color(hex)
+    colorCache.set(hex, c)
+  }
+  return c
+}
+
 export const hash = (i: number) => {
   const n = Math.sin(417.7 * i + 3.82) * 41938.31
   return n - Math.floor(n)
@@ -45,16 +56,26 @@ class Batch extends T.InstancedMesh {
     this.instanceMatrix.setUsage(T.DynamicDrawUsage)
     this.count = 0
     this.setColorAt(0, tint)
+    this.instanceColor!.setUsage(T.DynamicDrawUsage)
+    this.visible = false
   }
   put(x: number, y: number, z: number, sx: number, sy: number, sz: number, color: string, orient = normal) {
     if (this.count >= this.instanceMatrix.count) return
     matrix.compose(pos.set(x, y, z), orient, scale.set(sx, sy, sz))
     this.setMatrixAt(this.count, matrix)
-    this.setColorAt(this.count++, tint.set(color))
+    this.setColorAt(this.count++, colorOf(color))
   }
   flush() {
-    this.instanceColor!.needsUpdate = this.instanceMatrix.needsUpdate = true
-    this.visible = this.count > 0
+    const count = this.count
+    this.visible = count > 0
+    if (count === 0) return
+    this.instanceMatrix.clearUpdateRanges()
+    this.instanceMatrix.addUpdateRange(0, count * 16)
+    this.instanceMatrix.needsUpdate = true
+    const ic = this.instanceColor!
+    ic.clearUpdateRanges()
+    ic.addUpdateRange(0, count * 3)
+    ic.needsUpdate = true
   }
 }
 const flat = new T.MeshBasicMaterial({ side: T.DoubleSide, depthWrite: false })
@@ -70,6 +91,7 @@ export class EffectDraw {
   self = ''
   couch = false
   magic = new Magic(this.root)
+  actorById = new Map<string, Actor>()
 
   age = 0
 
@@ -77,7 +99,7 @@ export class EffectDraw {
   ring = new Batch(band(0.05), flat)
   core = new Batch(new T.IcosahedronGeometry(1, 1), new T.MeshBasicMaterial(), 680)
   star = new Batch(new T.OctahedronGeometry(1), flat, 2400)
-  chip = new Batch(new T.DodecahedronGeometry(1), new T.MeshStandardMaterial({ flatShading: true }), 380)
+  chip = new Batch(new T.DodecahedronGeometry(1), new T.MeshLambertMaterial({ flatShading: true }), 380)
   // Frost facets use view-dependent highlights without blowing out under
   // the point lights that accompany a simultaneous group of impacts.
   ice = new Batch(
@@ -140,7 +162,8 @@ export class EffectDraw {
 
   light(x: number, y: number, z: number, color: string, intensity: number) {
     let l = this.lights[0]
-    for (const v of this.lights) {
+    for (let i = 0; i < this.lights.length; i++) {
+      const v = this.lights[i]
       if (v.position.distanceToSquared(pos.set(x, y, z)) < 1.75) {
         l = v
         break
@@ -149,7 +172,7 @@ export class EffectDraw {
     }
     if (l.intensity > intensity) return
     l.position.set(x, y, z)
-    l.color.set(color)
+    l.color.copy(colorOf(color))
     l.intensity = intensity
   }
 
@@ -238,7 +261,7 @@ export class EffectDraw {
 
   misfire(x: number, y: number, z: number, size: number, fade: number) {
     // A fractured cross sits on the caster before the release and snaps shut.
-    for (const i of [-1, 1]) {
+    for (let i = -1; i <= 1; i += 2) {
       for (let j = 0; j < segment.length; j++) {
         const q = j / 4.5 - 1
         segment[j].set(x + q * size, y + 0.1 * q, z + i * q * size)
@@ -270,8 +293,8 @@ export class EffectDraw {
     return this.hostile(g, owner) ? 1 : 0.5
   }
   // A spell outlives the monster that cast it and is still aimed at players.
-  hostile(g: Game, owner: string) {
-    const source = g.actors.find((a) => a.id === owner)
+  hostile(_g: Game, owner: string) {
+    const source = this.actorById.get(owner)
     return source ? source.kind !== 'player' : owner.startsWith('mob-')
   }
 }

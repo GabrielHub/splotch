@@ -6,7 +6,7 @@ import { EffectDraw, axis, rot, up, element, pale, saturate, tau } from './effec
 import { drawActor } from './effects/actors'
 import { drawHazard } from './effects/warnings'
 import { drawBurst, lifespan, type Burst } from './effects/bursts'
-import { drawField } from './effects/fields'
+import { clearFieldCache, drawField, pruneFieldCache } from './effects/fields'
 import { drawProjectile } from './effects/projectiles'
 
 const rand = Math.random
@@ -42,15 +42,22 @@ export class Effects {
   private sparks: Spark[] = []
   private bursts: Burst[] = []
   private launches = new Map<number, number>()
+  private liveProjectiles = new Set<number>()
   reset() {
-    this.sparks = []
-    this.bursts = []
+    this.sparks.length = 0
+    this.bursts.length = 0
     this.lastTime = -1
     this.draw.age = 0
     this.launches.clear()
+    this.liveProjectiles.clear()
+    this.draw.actorById.clear()
+    clearFieldCache()
     this.draw.magic.reset()
     this.flash = 0
-    for (const b of this.draw.all) b.count = 0
+    for (const b of this.draw.all) {
+      b.count = 0
+      b.visible = false
+    }
     for (const l of this.draw.lights) l.intensity = 0
   }
   event(e: GameEvent, actors: readonly Actor[], self: string) {
@@ -82,7 +89,15 @@ export class Effects {
     const big = !!hazard || !!heavy
     const family = element(spell)
     const fire = family === 'meteor' || family === 'flame'
-    const actor = cast ? actors.find((a) => a.id === e.owner) : undefined
+    let actor: Actor | undefined
+    if (cast) {
+      for (let i = 0; i < actors.length; i++) {
+        if (actors[i].id === e.owner) {
+          actor = actors[i]
+          break
+        }
+      }
+    }
     const slash = actor?.role === 'warrior' && !(actor.kind === 'boss' && !heavy)
     let life = lifespan[kind]
     if (e.shock) life = 0.38
@@ -133,56 +148,79 @@ export class Effects {
     this.draw.age = online && g.time === this.lastTime ? Math.min(0.05, this.draw.age + dt) : 0
     this.lastTime = g.time
     this.draw.clock += dt
+    const byId = this.draw.actorById
+    byId.clear()
+    for (let i = 0; i < g.actors.length; i++) {
+      const a = g.actors[i]
+      byId.set(a.id, a)
+    }
     const t = this.draw.clock,
       m = this.draw.magic
     m.begin(t, cam, elevation)
     m.fields.update(g.fields, this.draw.age, (x, z, size) => m.stamp('surface', x, 0, z, size, pale))
     this.flash = Math.max(0, this.flash - dt * 1.52)
-    for (const l of this.draw.lights) l.intensity *= Math.exp(-dt * 9.8)
-    for (const b of this.draw.all) b.count = 0
-    for (const a of g.actors)
+    const decay = Math.exp(-dt * 9.8)
+    for (let i = 0; i < this.draw.lights.length; i++) this.draw.lights[i].intensity *= decay
+    for (let i = 0; i < this.draw.all.length; i++) this.draw.all[i].count = 0
+    for (let i = 0; i < g.actors.length; i++) {
+      const a = g.actors[i]
       if (a.hp > 0) {
         const tag =
           couch && a.kind === 'player' ? tags[Number(a.id.slice(1)) - 1] : a.id === self ? tags[0] : undefined
         drawActor(this.draw, g, a, tag)
       }
-    for (const h of g.hazards) drawHazard(this.draw, g, h)
-    this.bursts = this.bursts.filter((b) => {
+    }
+    for (let i = 0; i < g.hazards.length; i++) drawHazard(this.draw, g, g.hazards[i])
+    let nb = 0
+    for (let i = 0; i < this.bursts.length; i++) {
+      const b = this.bursts[i]
       b.t += dt
-      if (b.t > b.life) return false
+      if (b.t > b.life) continue
       drawBurst(this.draw, b, g)
-      return true
-    })
+      this.bursts[nb++] = b
+    }
+    this.bursts.length = nb
 
     this.updateSparks(g, dt)
-    for (const id of this.launches.keys())
-      if (!g.projectiles.some((p) => p.id === id)) this.launches.delete(id)
-    for (const p of g.projectiles) {
-      if (!this.launches.has(p.id)) this.launches.set(p.id, t - dt)
-      const elapsed = t - this.launches.get(p.id)!
-
-      drawProjectile(this.draw, g, p, elapsed)
+    const live = this.liveProjectiles
+    live.clear()
+    for (let i = 0; i < g.projectiles.length; i++) live.add(g.projectiles[i].id)
+    for (const id of this.launches.keys()) if (!live.has(id)) this.launches.delete(id)
+    for (let i = 0; i < g.projectiles.length; i++) {
+      const p = g.projectiles[i]
+      let started = this.launches.get(p.id)
+      if (started === undefined) {
+        started = t - dt
+        this.launches.set(p.id, started)
+      }
+      drawProjectile(this.draw, g, p, t - started)
     }
-    for (const field of g.fields) drawField(this.draw, g, field)
-    for (const b of this.draw.all) b.flush()
+    for (let i = 0; i < g.fields.length; i++) drawField(this.draw, g, g.fields[i])
+    pruneFieldCache(g.fields)
+    for (let i = 0; i < this.draw.all.length; i++) this.draw.all[i].flush()
     m.end()
   }
 
   private updateSparks(g: Game, dt: number) {
     const m = this.draw.magic
-    this.sparks = this.sparks.filter((d) => {
+    let ns = 0
+    for (let i = 0; i < this.sparks.length; i++) {
+      const d = this.sparks[i]
       d.life -= dt
-      if (d.life <= 0) return false
+      if (d.life <= 0) continue
       d.x += d.u * dt
       d.z += d.w * dt
       d.y += d.v * dt
       d.v -= dt * 21
-      if (d.y < 0 && d.y < ground(g, d)) {
-        if (!d.dust || d.v > -2.8) return false
-        d.v *= -0.48
-        d.y = ground(g, d)
-        d.u *= 0.56
-        d.w *= 0.56
+      if (d.y < 0) {
+        const floor = ground(g, d)
+        if (d.y < floor) {
+          if (!d.dust || d.v > -2.8) continue
+          d.v *= -0.48
+          d.y = floor
+          d.u *= 0.56
+          d.w *= 0.56
+        }
       }
       const s = d.size * saturate(d.life * 5)
       const speed = axis.set(d.u, d.v, d.w).length()
@@ -192,7 +230,8 @@ export class Effects {
         this.draw.star.put(d.x, d.y, d.z, s, s * (1 + speed * 0.58), s, d.color, q)
         if (d.size > 0.034) m.stamp('glow', d.x, d.y, d.z, s * 7, d.color, 0.64)
       }
-      return true
-    })
+      this.sparks[ns++] = d
+    }
+    this.sparks.length = ns
   }
 }

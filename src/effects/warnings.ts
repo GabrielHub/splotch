@@ -31,6 +31,10 @@ import {
   alert,
 } from './draw'
 
+const warnPt = { x: 0, z: 0 }
+const aimEnd = { x: 0, y: 0, z: 0 }
+const warnShape: Footprint = { x: 0, z: 0, r: 1, spell: 'x', turn: 0 }
+
 // Follow moving allies both while aiming and after the marks have landed.
 function dangerToTeam(g: Game, owner: string, spell: Spell, at: Footprint, sweep?: Actor) {
   if (g.mode === 'training' || RECIPES[spell].field === 'heal') return false
@@ -54,13 +58,17 @@ export function drawHazard(fx: EffectDraw, g: Game, h: Hazard) {
   const bright = 0.41 + 0.49 * f
   // Show exactly the affected ground even when a crater cuts the ring.
   const enemy = fx.hostile(g, h.owner)
-  const shape: Footprint = { x, z, r, spell: h.spell, turn: Math.atan2(h.dx, h.dz) }
-  const risk = !enemy && dangerToTeam(g, h.owner, h.spell, shape)
+  warnShape.x = x
+  warnShape.z = z
+  warnShape.r = r
+  warnShape.spell = h.spell
+  warnShape.turn = Math.atan2(h.dx, h.dz)
+  const risk = !enemy && dangerToTeam(g, h.owner, h.spell, warnShape)
   const danger = enemy || risk ? '#ff1450' : c
   const quiet = fx.quiet(g, h.owner)
   m.mark(
     !enemy && RECIPES[h.spell].field === 'heal' ? 'sanctuary' : 'danger',
-    shape,
+    warnShape,
     1,
     danger,
     (0.79 + 0.21 * f) * (risk ? 1 : quiet),
@@ -69,7 +77,7 @@ export function drawHazard(fx: EffectDraw, g: Game, h: Hazard) {
   )
   if (risk) fx.misfire(x, y + 0.085, z, Math.min(0.95, r * 0.44), 0.8)
   if (g.hazards.length <= 4 || kind === 'meteor')
-    m.mark('glyph', shape, 0.87, c, bright * 0.72 * quiet, f, id, t * 0.78)
+    m.mark('glyph', warnShape, 0.87, c, bright * 0.72 * quiet, f, id, t * 0.78)
   if (kind === 'meteor' && life < 0.65) {
     const p = life / 0.65,
       height = 13 * p * (1.4 - 0.4 * p)
@@ -121,7 +129,7 @@ export function drawHazard(fx: EffectDraw, g: Game, h: Hazard) {
     }
     m.stamp('flash', x, y, z, r, c, bright)
   } else if (kind === 'vortex' || kind === 'nova') {
-    m.mark('spiral', shape, 1.07, c, 0.9 * quiet, f, id, t)
+    m.mark('spiral', warnShape, 1.07, c, 0.9 * quiet, f, id, t)
     for (let j = 0; j < 3; j++)
       fx.spiral(x, y + 0.18, z, r * (1 - f * 0.76), r * 0.48, t * 7 + (j * tau) / 3, c, bright)
     if (kind === 'nova') {
@@ -150,13 +158,17 @@ function indicator(fx: EffectDraw, a: Actor, radius: number, color: string, opac
   if (a.attack === 'light') {
     const angle = Math.atan2(dx, dz)
     fx.fan.put(x, y, z, radius, 1, radius, color, rot.setFromAxisAngle(up, angle))
-    for (const i of [-1, 1]) {
+    for (let i = -1; i <= 1; i += 2) {
       const rad = angle + i * fanAngle
       fx.line(x, y, z, Math.sin(rad) * radius, 0, Math.cos(rad) * radius, 0.023, color)
     }
   } else {
-    const shape = { x, z, r: radius, spell: recipe(a.queue), turn: Math.atan2(dx, dz) }
-    fx.magic.mark('danger', shape, 1, color, opacity, age, 0)
+    warnShape.x = x
+    warnShape.z = z
+    warnShape.r = radius
+    warnShape.spell = recipe(a.queue)
+    warnShape.turn = Math.atan2(dx, dz)
+    fx.magic.mark('danger', warnShape, 1, color, opacity, age, 0)
   }
 }
 
@@ -171,7 +183,7 @@ export function drawAim(fx: EffectDraw, g: Game, a: Actor, tag: string) {
   const quiet = fx.quiet(g, a.id)
   fx.ring.put(x, floor + 0.052, z, 0.86, 1, 0.86, '#16131b')
   fx.ring.put(x, floor + 0.064, z, 0.806, 1, 0.806, tag)
-  for (const i of [-1, 1])
+  for (let i = -1; i <= 1; i += 2)
     fx.line(
       x + dx * 1.53,
       floor + 0.1,
@@ -188,14 +200,19 @@ export function drawAim(fx: EffectDraw, g: Game, a: Actor, tag: string) {
       delivery = form(spell, a.role, a.attack)
     if (RECIPES[spell].summon) {
       const marks = plannedSummon(g, a)
-      for (const [i, p] of marks.entries()) {
+      for (let i = 0; i < marks.length; i++) {
+        const p = marks[i]
         if (i && marks[0].x === p.x && marks[0].z === p.z) continue
-        const shape = { x: p.x, z: p.z, r: p.r, spell, turn }
-        const risk = dangerToTeam(g, a.id, spell, shape)
+        warnShape.x = p.x
+        warnShape.z = p.z
+        warnShape.r = p.r
+        warnShape.spell = spell
+        warnShape.turn = turn
+        const risk = dangerToTeam(g, a.id, spell, warnShape)
         const heal = RECIPES[spell].field === 'heal'
         m.mark(
           heal ? 'sanctuary' : 'danger',
-          shape,
+          warnShape,
           1,
           risk ? '#ff1447' : c,
           risk ? 0.9 : quiet * (i ? 0.6 : 1),
@@ -205,17 +222,30 @@ export function drawAim(fx: EffectDraw, g: Game, a: Actor, tag: string) {
       }
     }
     if (delivery === 'spin' || delivery === 'sweep') {
-      const shape = { x, z, r: dist, spell, turn }
-      const risk = dangerToTeam(g, a.id, spell, shape, heavy ? undefined : a)
+      warnShape.x = x
+      warnShape.z = z
+      warnShape.r = dist
+      warnShape.spell = spell
+      warnShape.turn = turn
+      const risk = dangerToTeam(g, a.id, spell, warnShape, heavy ? undefined : a)
       indicator(fx, a, dist, risk ? '#ff1447' : c, risk ? 0.9 : quiet, 0.06)
       if (risk) fx.misfire(x + dx * dist * 0.6, floor + 0.18, z + dz * dist * 0.6, 0.56, 0.86)
     } else if (delivery !== 'dud' && delivery !== 'summon') {
       const stop = preview(g, a)
-      const p = stop ?? { x: x + dx * dist, z: z + dz * dist, y: y + 1.1 }
+      let p: { x: number; y: number; z: number }
+      if (stop) p = stop
+      else {
+        aimEnd.x = x + dx * dist
+        aimEnd.y = y + 1.1
+        aimEnd.z = z + dz * dist
+        p = aimEnd
+      }
       const length = Math.hypot(p.x - x, p.z - z)
       const mortar = delivery === 'mortar'
       const fan = delivery === 'fan' ? (charge >= 0.9 ? 2 : 1) : 0
-      const center = clampTarget(g, { x: x + dx * dist, z: z + dz * dist })
+      warnPt.x = x + dx * dist
+      warnPt.z = z + dz * dist
+      const center = clampTarget(g, warnPt)
       const u = Math.min(1, length / Math.max(0.01, Math.hypot(center.x - x, center.z - z)))
       const time = mortar ? mortarTime(dist) * u : 0
       if (stop) {
@@ -258,19 +288,28 @@ export function drawWindup(fx: EffectDraw, g: Game, a: Actor) {
         nz = Math.cos(angle)
       for (let i = 0; i < segment.length; i++) {
         const d = 1 + ((len - 1) * i) / (segment.length - 1)
-        const p = { x: x + nx * d, z: z + nz * d }
-        segment[i].set(p.x, ground(g, p) + 0.09, p.z)
+        warnPt.x = x + nx * d
+        warnPt.z = z + nz * d
+        segment[i].set(warnPt.x, ground(g, warnPt) + 0.09, warnPt.z)
       }
       m.strip(segment, Math.abs(j) === 2 ? 0.13 : 0.07, alert, 0.85, false)
       const d = 1 + (len - 1) * a.charge
-      const p = { x: x + nx * d, z: z + nz * d }
-      m.stamp('glow', p.x, ground(g, p) + 0.13, p.z, 0.32, alert, 0.95)
+      warnPt.x = x + nx * d
+      warnPt.z = z + nz * d
+      m.stamp('glow', warnPt.x, ground(g, warnPt) + 0.13, warnPt.z, 0.32, alert, 0.95)
     }
   } else if (a.kind === 'pouncer' || a.kind === 'sower') {
     const distance = a.range ?? 0
-    const p = clampTarget(g, { x: x + dx * distance, z: z + dz * distance })
+    warnPt.x = x + dx * distance
+    warnPt.z = z + dz * distance
+    const p = clampTarget(g, warnPt)
     const bottom = ground(g, p)
-    m.mark('danger', { ...p, r: radius, spell, turn }, 1, alert, 0.96, 1 - saturate(a.windup))
+    warnShape.x = p.x
+    warnShape.z = p.z
+    warnShape.r = radius
+    warnShape.spell = spell
+    warnShape.turn = turn
+    m.mark('danger', warnShape, 1, alert, 0.96, 1 - saturate(a.windup))
     if (a.kind === 'sower') {
       const time = enemies.sower.seed.flight(distance),
         h = y + 1.1 * a.scale
@@ -300,11 +339,17 @@ export function drawWindup(fx: EffectDraw, g: Game, a: Actor) {
     }
   } else if (a.kind === 'boss' && a.queue.length >= 3) {
     const distance = a.range ?? radius
-    const p = clampTarget(g, { x: x + dx * distance, z: z + dz * distance })
+    warnPt.x = x + dx * distance
+    warnPt.z = z + dz * distance
+    const p = clampTarget(g, warnPt)
     const w = summonRadius(spell, 'mage', false, 1)
-    const shape = { ...p, r: w, spell, turn }
-    m.mark('danger', shape, 1, alert, 0.94, 1 - saturate(a.windup))
-    m.mark('glyph', shape, 0.91, alert, 0.71, 0, 0, t)
+    warnShape.x = p.x
+    warnShape.z = p.z
+    warnShape.r = w
+    warnShape.spell = spell
+    warnShape.turn = turn
+    m.mark('danger', warnShape, 1, alert, 0.94, 1 - saturate(a.windup))
+    m.mark('glyph', warnShape, 0.91, alert, 0.71, 0, 0, t)
   } else if (a.kind === 'boss' && a.attack === 'light') {
     const { count, second } = bossVolley(g.wave, a)
     for (let j = 0; j < count * (second ? 2 : 1); j++) {

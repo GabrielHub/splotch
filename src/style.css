@@ -907,6 +907,8 @@ kbd {
   font-size: 0.9em;
   border: 0.1em solid var(--black);
   background: var(--black);
+  contain: layout style;
+  will-change: transform;
 }
 .tag span {
   position: absolute;
@@ -950,7 +952,7 @@ kbd {
 .damage {
   inset: 0;
   box-shadow: inset 0 0 14vh #ff1458;
-  opacity: var(--hurt);
+  opacity: 0;
 }
 @media (min-aspect-ratio: 2/1) {
   section {
