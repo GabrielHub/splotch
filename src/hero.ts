@@ -12,6 +12,7 @@ import {
   type Mesh,
 } from 'three'
 import { bind, creatures, joints, seams, fighterArt, clothName, type Joint } from './fighterArt.ts'
+import { poseArms } from './arms.ts'
 import { Tumble } from './tumble.ts'
 import { shockPrint } from './shockPrint.ts'
 import { Cloth } from './cloth.ts'
@@ -64,8 +65,10 @@ const parents: Partial<Record<Joint, Joint>> = {
   footR: 'shinR',
   tail: 'chest',
 }
+const axisY = new Vector3(0, 1, 0)
 const wrist = new Quaternion(),
   pivot = new Quaternion(),
+  turn = new Quaternion(),
   slope = new Quaternion(),
   yaw = new Euler(),
   offset = new Vector3(),
@@ -260,7 +263,6 @@ export class Hero {
     const kick = Math.cos(this.stride) * running
     const sway = Math.sin(this.clock * 1.25) * (1 - running)
     const idle = menu ? 1 : 0
-    const ranger = this.role === 'ranger'
     const blade = this.role === 'warrior'
     const strike = extension * (this.heavy ? 1.3 : 1)
     const windup = this.coil * (1 - extension)
@@ -276,7 +278,7 @@ export class Hero {
       (mood === 'lose' ? 0.06 : 0)
     const twist =
       0.16 * swing + 0.18 * this.beside + (blade ? 0.55 : 0.34) * strike - 0.28 * windup - 0.13 * idle
-    const { chest, head, armL, armR, handL, handR, thighL, thighR, shinL, shinR } = this.rig
+    const { chest, head, thighL, thighR, shinL, shinR } = this.rig
     chest.position.x = 0.034 * kick
     chest.position.y = 330 / 375 + lift
     chest.rotation.set(
@@ -290,91 +292,66 @@ export class Hero {
       0.12 * this.beside + 0.042 * idle - 0.022 * breath + 0.135 * this.flinch,
     )
 
-    const guard = this.heavy ? strike : strike * 0.18
-    const arms = 0.018 + 0.032 * breath + 0.28 * dash + 0.19 * windup + 0.13 * Math.abs(this.beside)
-    armL.rotation.set(
-      -0.7 * swing + 0.66 * dash - 0.65 * guard - 0.62 * windup - 0.09 * idle,
-      -0.3 * guard,
-      arms + 0.24 * guard + 0.065 * idle + 0.14 * sidestep,
-    )
-    handL.rotation.set(
-      -0.14 - 0.41 * running - 0.11 * sway - 0.67 * windup - 0.55 * guard - 0.18 * idle,
-      0,
-      -0.14 * idle,
-    )
-    if (blade) {
-      armR.rotation.set(
-        0.25 * swing + 0.67 * dash - 0.86 * strike - 0.42 * windup,
-        0.38 * strike,
-        -arms - 0.19 - 0.31 * windup,
-      )
-      handR.rotation.set(-0.31 - 0.36 * windup, 0, 0.28 + 0.19 * windup)
-      // Sweep the nib through the aim direction, independent of torso twist.
-      const target = yaw.set(1.51, Math.min(1.32, (t - 0.19) * 4.2), -0.47, 'YXZ')
-      wrist.setFromEuler(target)
-      pivot.copy(chest.quaternion).multiply(armR.quaternion).invert()
-      handR.quaternion.slerp(wrist.premultiply(pivot), Math.min(1, extension * 1.42))
-    } else if (ranger) {
-      armR.rotation.set(
-        0.16 * swing - 0.14 - 0.11 * idle - 0.94 * windup - 0.8 * strike + 0.43 * dash,
-        0.31 * windup,
-        -arms,
-      )
-      handR.rotation.set(0.02, 0.07, 0.02)
-      pivot.copy(chest.quaternion).multiply(armR.quaternion).invert()
-      wrist.setFromEuler(yaw.set(-0.12 * strike, 0.085, 0))
-      handR.quaternion.slerp(wrist.premultiply(pivot), Math.min(1, windup + extension * 1.5))
-    } else {
-      armR.rotation.set(
-        0.56 * swing - 0.36 * idle - 0.76 * windup - 0.97 * strike + 0.74 * dash,
-        0.25 * windup + 0.31 * strike,
-        -arms - 0.36 * windup - 0.08 * idle - 0.14 * sidestep,
-      )
-      handR.rotation.set(
-        -0.15 - 0.31 * running - 0.19 * idle - 0.53 * windup - 0.28 * strike,
-        -0.13 * idle,
-        0.11 * idle,
-      )
-    }
     if (mood === 'win') {
       chest.rotation.x -= 0.13 - 0.07 * cheer
       chest.rotation.z += 0.07
       head.rotation.x -= 0.1
-      if (blade || ranger) {
-        // Plant the nib or show off the barrel. Mages punch the air.
-        armR.rotation.set(-2.72, 0, -0.3)
-        handR.rotation.set(-0.28, 0, 0.1)
-      } else {
-        armR.rotation.set(-0.5, 0, -1.02 - 0.12 * cheer)
-        handR.rotation.set(-0.2, 0, -0.5 - 0.25 * cheer)
-      }
-      armL.rotation.set(0.28, 0.2, 0.62)
-      handL.rotation.set(-1.05, 0, -1.2)
     } else if (mood === 'lose') {
       chest.rotation.x += 0.36 + 0.03 * breath
       head.rotation.x += 0.42
       head.rotation.y += 0.1 * sway
-      armL.rotation.set(-0.42, 0, 0.1)
-      armR.rotation.set(-0.42, 0, -0.1)
-      handL.rotation.set(-0.16, 0, -0.06)
-      handR.rotation.set(-0.16, 0, 0.06)
     }
-    const sole = Math.hypot(1, this.gradeX, this.gradeZ)
+    poseArms(this.rig, this.role, {
+      mood,
+      cheer,
+      idle,
+      breath,
+      swing,
+      sidestep,
+      dash,
+      windup,
+      extension,
+      t,
+      heavy: this.heavy,
+    })
+    // Pivot the whole puppet for Spin. Keep root yaw (aim) untouched
+    // and sample the ground under the rotating stance in its own frame.
+    const spinning = blade && this.heavy && t < 1
+    let gradeX = this.gradeX,
+      gradeZ = this.gradeZ
+    let stepAround = 0
+    if (spinning) {
+      const phase = Math.min(1, Math.max(0, (t - 0.09) / 0.83))
+      const angle = 2 * Math.PI * phase * phase * (3 - 2 * phase)
+      const c = Math.cos(angle),
+        s = Math.sin(angle)
+      turn.setFromAxisAngle(axisY, angle)
+      chest.quaternion.premultiply(turn)
+      gradeX = c * this.gradeX - s * this.gradeZ
+      gradeZ = s * this.gradeX + c * this.gradeZ
+      slope.setFromUnitVectors(axisY, pole.set(-gradeX, 1, -gradeZ).normalize())
+      stepAround = s
+    }
+    const sole = Math.hypot(1, gradeX, gradeZ)
     for (const side of [-1, 1]) {
       const thigh = side === 1 ? thighL : thighR
       const shin = side === 1 ? shinL : shinR
       // Counter-rotate the ankle for a flat sole during stance. During swing
       // the knee lifts first and the trailing foot rolls up off its toe.
-      const step = Math.max(0, -kick * side)
-      const reach = side * (0.25 * swing + 0.13 * dash - 0.041 * idle)
+      const step = Math.max(0, -kick * side, side * stepAround)
+      const reach = side * (0.25 * swing + 0.13 * dash - 0.041 * idle) - 0.09 * stepAround
       const width = 0.235 + 0.018 * idle + 0.034 * windup + Math.max(-0.035, -0.185 * sidestep)
       const pitch = step * (0.35 + reach * 1.45) + 0.12 * dash
       const foot = side === 1 ? this.rig.footL : this.rig.footR
       const angle = side * 0.062 + 0.27 * this.beside
       thigh.position.set((side * 48) / 375 + 0.021 * kick, 325 / 375 + lift, 0)
-      const gradeHeight = side * width * this.gradeX - reach * this.gradeZ
+      const gradeHeight = side * width * gradeX - reach * gradeZ
       goal.set(side * width, (121 / 375) * sole + gradeHeight + step * 0.105 + 0.22 * Math.abs(pitch), -reach)
       plant(thigh, shin, foot, angle, pitch)
+      if (spinning) {
+        thigh.position.applyQuaternion(turn)
+        thigh.quaternion.premultiply(turn)
+      }
     }
     this.cloth?.update(dt, this.rig, { ground, heat, slow, fields })
   }

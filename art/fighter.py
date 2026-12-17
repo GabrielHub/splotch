@@ -7,7 +7,7 @@ hand-painted shade and dot coverage which the runtime shader reads directly.
 """
 from pathlib import Path
 from math import pi, sin, cos
-from mathutils import Vector as V
+from mathutils import Quaternion, Vector as V
 import bpy, bmesh
 
 bpy.ops.wm.read_factory_settings(use_empty=True)
@@ -402,22 +402,28 @@ for s,tag in [(-1,'R'),(1,'L')]:
     loft(upper+'__Flightsuit',[tilted(*row,s,.66) for row in [(96,444,0,50,66),(113,431,0,66,73),(139,405,0,67,67),(148,397,0,61,62)]],
         lambda r,i:'Core' if r==1 else 'Rubber',line=3.8)
     plaque(upper+'__Flightsuit',mirror([(105,427),(123,442),(158,416),(135,410)],s),73,'Rubber')
-    # Continuous gauntlet, dark cuff notch, solid mitten end.
-    mitt=[(155,351,10,40,37),(164,347,10,47,43),(177,333,11,53,48),
-          (181,328,12,50,48),(184,323,14,55,51),(211,288,25,65,61),
-          (219,254,24,49,47),(225,238,24,22,32)]
-    def glove(r,i):
-        if r==2 and i in (5,6,7):return 'Ink'
-        return ('Core',[1.26,1.08,.99,1.04,1.08,.84,.69][r]*[1.,1.15,1.07,.98,.99,.7,.66,.82][i],
-                lambda v:.95-(v.y-228)*.019)
-    loft(hand,[tilted(*row,s,.58,.4) for row in mitt],glove,base='Rubber',cap=('Core',.6,.77),line=4.)
-    plaque(hand,mirror([(136,315),(144,304),(179,346)],s),lambda x,y:60-(y-331)*.24,'Ink')
-    shaft(hand+'__Rook',(178*s,319,30),(190*s,310,89),62,56,'Rubber')
-    shaft(hand+'__Rook',(190*s,310,89),(192*s,308,101),45,40,'Core')
-    shaft(hand+'__Rook',(192*s,308,101),(193*s,307,110),29,26,'Rubber',4)
-    shaft(hand+'__Rook',(193*s,307,110),(194*s,306,115),21,17,'Neon',4,0)
+    # Glove space: +Z runs from the elbow to the knuckle pad, +Y exits
+    # at the thumb. Mirror the thumb onto the palm side of each mitt.
+    def pad(rows,paint,**kw):
+        loft(hand,[[(s*u,v,z) for u,_,v in rect(x,0,y,w,h,.42)]
+                   for z,x,y,w,h in rows],paint,**kw)
+    pad([(-9,0,0,37,39),(4,0,0,46,48),(30,0,0,48,50),(38,0,0,41,44)],
+        lambda r,i:'Rubber' if r==2 else ('Core',1.08,.18),base='Rubber')
+    pad([(34,0,0,41,44),(59,2,1,55,59),(103,1,0,56,63),(128,3,0,45,53),(137,6,0,28,37)],
+        lambda r,i:('Core',[1.06,1.03,.93,.84][r]*[1.2,1.1,1.,.81,.63,.73,.85,1.][i],
+                    lambda v:max(0,.42-v.y*.012)),cap=('Core',.95,.25),line=4)
+    pad([(49,-33,22,15,20),(71,-45,27,23,27),(103,-49,18,22,29),(123,-42,7,17,21)],
+        ('Core',1.07,.08),cap=('Core',.85,.31),line=3.1)
+    # Two tapered creases on the curled side of the knuckle pad.
+    for y in (-17,14):
+        plaque(hand,[(-42*s,y-4),(-42*s,y+4),(-22*s,y+2),(8*s,y-2),(-22*s,y-3)],
+               lambda x,y:137-max(0,abs(x)-22)*.45,'Ink',1.5)
+    shaft(hand+'__Rook',(s*32,0,52),(s*65,0,59),54,51,'Rubber')
+    shaft(hand+'__Rook',(s*65,0,59),(s*74,0,60),42,38,'Core')
+    shaft(hand+'__Rook',(s*74,0,60),(s*82,0,61),28,25,'Rubber',4)
+    shaft(hand+'__Rook',(s*82,0,61),(s*87,0,62),20,17,'Neon',4,0)
     for n in [-1,0,1]:
-        shaft(hand+'__Jinx',((219+n*23)*s,256+n*12,56),((244+n*23)*s,209+n*12+abs(n)*10,65),14,1,'Sole',5,2.2)
+        shaft(hand+'__Jinx',(s*31,n*27,119),(s*20,n*30,172-abs(n)*10),14,1,'Sole',5,2.2)
     # Wide shorts with a slanted hem, leggings.
     shaft(shin,(65*s,226,0),(87*s,104,-2),33,35,'Rubber')
     loft(thigh+'__Classic',[tilted(*row,s,.17,.18) for row in [(72,198,0,51,53),(70,206,0,54,55),(49,319,0,44,55),(46,342,0,42,53)]],
@@ -659,19 +665,32 @@ for s,tag in [(-1,'R'),(1,'L')]:
         plaque(j,guard,platez,'Core',9*d,3.3)
         plaque(j,mirror([(59,288),(99,305),(133,241),(79,232)],s),lambda x,y:platez(x,y)+10*d,'Sole',4*d,1.3)
 
-# The brushblade hilt and broad chipped nib ride the warrior's wrist.
+# Turn the original brushblade drawing into the glove's sagittal plane.
+# The grip passes through the curled fingers, ahead of the cuff.
 def blade(pts,z,paint,depth=30,outline=2.8):
     plaque('handR__warrior',pts,z,paint,depth,outline)
 shaft('handR__warrior',(-164,185,65),(-287,408,65),17,17,'Rubber')
 shaft('handR__warrior',(-162,184,65),(-170,201,65),28,25,'Core')
-blade([(-280,341),(-408,486),(-390,486),(-501,655),(-510,821),(-204,407)],31,'Rubber',61,4)
-for z,sgn in ((94,1),(29,-1)):
+blade([(-280,341),(-408,486),(-390,486),(-501,655),(-510,821),(-204,407)],51,'Rubber',24,4)
+for z,sgn in ((76,1),(50,-1)):
     blade([(-319,394),(-414,540),(-509,808),(-205,406),(-270,368)],z,'Steel',3*sgn,0)
     blade([(-271,352),(-393,479),(-372,472),(-480,645),(-504,782),(-398,592),(-416,597),(-245,373)],z+3*sgn,'Core',3*sgn,0)
     blade([(-419,669),(-502,796),(-213,401),(-227,384)],z+5*sgn,'Flash',3*sgn,0)
 blade([(-378,332),(-320,325),(-203,386),(-172,428),(-184,443),(-347,377)],15,'Cloth',95)
 blade([(-286,326),(-228,349),(-239,404),(-295,383)],111,'Core',8)
 blade([(-265,343),(-238,368),(-264,389),(-279,375)],120,'Rubber',4,0)
+
+# Pitch the nib forward, then turn the painted face slightly about the hilt.
+pitch=Quaternion((1,0,0),1.18)
+grip=Quaternion(pitch @ V((0,223,-123)),-.38) @ pitch
+def blade_point(x,y,z):
+    return V((0,0,100))+grip @ V((63-z,y-287,x+220))
+
+def remap(joint,transform):
+    for vertices,*_ in parts[joint]:
+        vertices[:]=[transform(*v) for v in vertices]
+
+remap('handR__warrior',blade_point)
 
 # Paint rail and slung tank for the ranger.
 j='handR__ranger'
@@ -692,6 +711,13 @@ for s in (-1,1):
     shaft('chest__ranger',(s*44,492,-97),(s*44,514,-97),39,39,'Core')
     shaft('chest__ranger',(s*44,312,-96),(s*44,474,-96),36,36,'Cloth')
 
+def rail_point(x,y,z):
+    return V(((x+209)*.8,y-222,144+z*.85))
+
+remap(j,rail_point)
+shaft(j,(0,-77,94),(0,82,94),19,20,'Rubber')
+shaft(j,(0,-83,94),(0,-68,94),26,25,'Core')
+
 # Rivals use the same limb rig with a different head, silhouettes and teeth.
 def maskz(x,y):return 108+(y-620)*.09
 mask=[(-139,658),(-112,711),(97,711),(139,671),(117,561),(55,512),(-53,512),(-120,563)]
@@ -700,7 +726,7 @@ loft('head__enemy',[contour(scale(mask,.81),-107),contour(mask,-68),contour(mask
 for s in (-1,1):
     plaque('head__enemy',[(x*s,y) for x,y in [(104,675),(63,604),(9,593),(16,631)]],
         lambda x,y:maskz(x,y)+14,'Neon',line=3)
-    shaft('hand%s__enemy'%('R' if s<0 else 'L'),(s*199,244,36),(s*230,164,66),29,1,'Core',5)
+    shaft('hand%s__enemy'%('R' if s<0 else 'L'),(s*12,0,122),(s*9,0,204),29,1,'Core',5)
     fin('head__grunt',[s*105,658,0,44,53,0],[s*159,701,-40,24,39,-16*s],[s*176,764,-84,1,2,0],'Rubber')
     for x in (139,211):
         shaft('chest__brute',(x*s,449,0),((x+66)*s,562,-50),38,2,'Steel',5)
@@ -724,6 +750,16 @@ shaft('head__gunner',(86,664,-45),(151,814,-95),17,4,'Rubber')
 shaft('head__gunner',(149,808,-94),(151,821,-95),19,19,'Neon')
 block('head__boss',[(0,664,0,144,124),(0,691,0,151,130),(0,726,0,169,144)],'Core',cap='Rubber')
 fin('head__boss',[0,695,115,65,35,0],[0,744,117,44,34,0],[0,858,120,1,1,0])
+
+# Bake the glove frame into the hanging bind pose for every fitted part.
+def forearm(s,x,y,z):
+    return V((.8*x+s*.6*z,s*.6*x-.8*z,y))
+
+tips={'handR__warrior':blade_point(-510,821,63),'handR__ranger':rail_point(-209,348,317)}
+for joint in parts:
+    if joint.startswith('hand'):
+        s=-1 if joint.startswith('handR') else 1
+        remap(joint,lambda x,y,z:V((162*s,357,8))+forearm(s,x,y,z))
 
 # The three wild challengers have their own proportions and pivot maps.
 # Pouncer. Saw fins and a rudder on a low, running four-legged silhouette.
@@ -907,6 +943,7 @@ for joint,rows in parts.items():
     mesh.update()
     obj=bpy.data.objects.new(joint,mesh)
     if joint in glyphs: obj['glyph']=glyphs[joint]
+    if joint in tips: obj['tip']=list(forearm(-1,*tips[joint])/375)
     bpy.context.collection.objects.link(obj)
 bpy.ops.export_scene.gltf(filepath=str(root/'public'/'fighter.glb'),export_format='GLB',
                           export_animations=False,export_extras=True)

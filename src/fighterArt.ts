@@ -5,6 +5,7 @@ import {
   Mesh,
   MeshLambertMaterial,
   Uint16BufferAttribute,
+  Vector3,
   type Group,
   type Material,
 } from 'three'
@@ -13,6 +14,12 @@ import { readPanel } from './cloth.ts'
 import { ACCESSORIES, AVATARS, FACES, GEAR, SKINS } from './wardrobe.ts'
 
 export const eyeGlyphs = new Map<string, string>()
+export const equipmentTips = new Map<string, Vector3>()
+// Elbow to palm in the hanging bind pose (forearm in art/fighter.py).
+export const palm = {
+  handL: new Vector3(54, -72, 0),
+  handR: new Vector3(-54, -72, 0),
+}
 const outfitName = (gear: number) => (GEAR[gear] ?? 'Jacket').replace(' ', '')
 const backName = (accessory: number) => (ACCESSORIES[accessory] ?? 'None').replace(' cape', 'Cape')
 // Only the original three looks share the jacket body and a loose hem.
@@ -120,6 +127,7 @@ function assemble(scene: Group) {
   for (const piece of scene.children) {
     const [name, filter = 'base'] = piece.name.split('__')
     if (piece.userData.glyph) eyeGlyphs.set(filter, piece.userData.glyph)
+    if (piece.userData.tip) equipmentTips.set(filter, new Vector3().fromArray(piece.userData.tip))
     if (name.startsWith('panel')) {
       if (!(piece instanceof Mesh)) throw Error('Expected a cloth panel mesh')
       readPanel(filter, piece.geometry)
