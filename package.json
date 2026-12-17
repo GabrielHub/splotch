@@ -6,7 +6,7 @@
   "type": "module",
   "scripts": {
     "dev": "node server/start.ts --dev",
-    "build": "tsc --noEmit && vp build && node tools/compress.mjs",
+    "build": "tsc --noEmit && vp build && node tools/packFighter.mjs && node tools/compress.mjs",
     "start": "node server/start.ts",
     "test": "vp test run",
     "format": "vp fmt",
