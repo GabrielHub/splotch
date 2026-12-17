@@ -57,6 +57,8 @@ The Node process simulates matches and sends updates with paint and damage delta
 
 Use the [head turnarounds](art/concepts/heads.png), [Beat turnaround](art/concepts/beat.png) and [cloth patterns](art/concepts/cloth.png) for modeling reference. Edit [the Blender generator](art/fighter.py) and regenerate both the scene and the shipped model with the command below. Open [Splotch.blend](art/Splotch.blend) to inspect equipment and visor collections. Regenerating replaces edits made directly in Blender.
 
+The [street](art/concepts/street.png) and [arena](art/concepts/arena.png) sheets show each outfit from the front and back. To preview one in Blender, hide `Classic` and `Jacket` and enable the outfit’s collection. Keep `Classic` visible when previewing `Jacket`, `Wrap` or `Flightsuit` because they share the same sleeves, coat and shorts.
+
 ```sh
 blender --background --factory-startup --python art/fighter.py
 ```

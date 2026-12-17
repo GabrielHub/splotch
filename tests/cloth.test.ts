@@ -32,12 +32,28 @@ function outfit(gear: number, accessory = 0, role = 'mage') {
   return { hero, mesh, position, uv, fabric, hem }
 }
 
+test('a fitted outfit keeps sleeve motion without adding a loose jacket hem', () => {
+  const hero = new Hero({ role: 'ranger', skin: 0, gear: 3 })
+  hero.root.traverse((part) => {
+    if (part instanceof Mesh) assert.equal(part.geometry.attributes.fabric, undefined)
+  })
+  const cuff = hero.root.getObjectByName('sleeveL')!
+  const rest = cuff.position.clone()
+  hero.root.position.x += 0.15
+  hero.animate(1 / 60, { vx: 9 })
+  assert.ok(cuff.position.distanceTo(rest) > 0.01)
+  hero.reset()
+  assert.ok(cuff.position.distanceTo(rest) < 1e-5)
+  hero.dispose()
+})
+
 test.each([
   [0, 0, 'Jacket'],
   [2, 0, 'Flightsuit'],
   [0, 1, 'Scarf'],
   [1, 2, 'BoltCape'],
   [2, 3, 'SplitCape'],
+  [8, 2, 'BoltCape'],
 ] as const)(
   'outfit %i with back %i trails a dash without losing its sewn edge (%s)',
   (gear, accessory, name) => {

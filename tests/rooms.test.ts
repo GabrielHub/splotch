@@ -127,7 +127,7 @@ test('four clients see the same outfits, queued runes, Supernova and terrain del
   const join = await roomServer(t)
   const looks = Array.from({ length: 4 }, (_, i) => ({
     avatar: 7 - i,
-    gear: (i + 1) % 3,
+    gear: [8, 5, 0, 7][i],
     accessory: i,
     face: 8 - i,
   }))

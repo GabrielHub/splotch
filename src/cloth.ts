@@ -143,18 +143,21 @@ export class Cloth {
   private readonly right = new Cuff(-0.11, -0.12)
   private readonly effects: ReturnType<typeof fighterArt>['effects']
 
-  constructor(outfit: string, effects: ReturnType<typeof fighterArt>['effects']) {
-    this.pattern = patterns.get(outfit)!
+  constructor(outfit: string | undefined, effects: ReturnType<typeof fighterArt>['effects']) {
+    this.pattern = outfit ? patterns.get(outfit)! : { particles: [], links: [], faces: [] }
     this.effects = effects
     this.anchor = outfit === 'Jacket' ? 'coat' : 'chest'
     const { particles, faces } = this.pattern
     this.scarf = outfit === 'Scarf'
-    this.shoulder = this.scarf || outfit.endsWith('Cape')
+    this.shoulder = this.scarf || !!outfit?.endsWith('Cape')
     const n = particles.length
     this.points = particles.map(() => new Vector3())
     this.last = particles.map(() => new Vector3())
+    // The first stitch stores moisture and scorch for the fitted pieces.
+    // Keep that sample and cuff motion on a short suit without a loose mesh.
+    this.fabric = new BufferAttribute(new Float32Array(Math.max(1, n) * 2), 2).setUsage(DynamicDrawUsage)
+    if (!outfit) return
     const g = new BufferGeometry()
-    this.fabric = new BufferAttribute(new Float32Array(n * 2), 2).setUsage(DynamicDrawUsage)
     g.setAttribute('fabric', this.fabric)
     g.setAttribute('uv', new BufferAttribute(new Float32Array(particles.flatMap((p) => [p.u, p.v])), 2))
     g.setAttribute('position', new BufferAttribute(new Float32Array(n * 3), 3).setUsage(DynamicDrawUsage))
@@ -191,6 +194,12 @@ export class Cloth {
     chest.updateWorldMatrix(true, false)
     chest.matrixWorld.decompose(center, rotation, size)
     this.scale = size.x
+    if (!this.mesh) {
+      this.previous.copy(center)
+      for (let k = 0; k < steps; k++) this.stain(0, 0, (exposure.slow ?? 0) > 0 ? 1 : 0, exposure.heat ?? 0)
+      this.updateSeam()
+      return
+    }
     if (restart) {
       this.previous.copy(center)
       this.angle.copy(rotation)
@@ -213,8 +222,7 @@ export class Cloth {
       this.previous.copy(center)
       this.angle.copy(rotation)
       this.fabric.needsUpdate = true
-      this.effects.dampCloth.value = this.fabric.getX(0) * 0.78
-      this.effects.burntCloth.value = this.fabric.getY(0) * 0.92
+      this.updateSeam()
     }
     // Render in chest space so sub-frame motion never opens a seam.
     if (!steps && !restart) return
@@ -226,6 +234,18 @@ export class Cloth {
     }
     g.attributes.position.needsUpdate = true
     g.computeVertexNormals()
+  }
+
+  private updateSeam() {
+    this.effects.dampCloth.value = this.fabric.getX(0) * 0.78
+    this.effects.burntCloth.value = this.fabric.getY(0) * 0.92
+  }
+
+  private stain(i: number, v: number, soak: number, fire: number) {
+    const water = Math.max(soak, this.fabric.getX(i) - h * (0.18 + fire * 1.25))
+    const burn = Math.min(1, this.fabric.getY(i) + h * fire * (1 - water) * (0.27 + 0.68 * v))
+    this.fabric.setXY(i, water, burn)
+    return water
   }
 
   private step({ heat = 0, slow = 0, fields, ground }: Exposure) {
@@ -251,9 +271,7 @@ export class Cloth {
             soak = Math.max(soak, Math.min(1, (0.68 - height) * 2.5))
         }
       }
-      const water = Math.max(soak, this.fabric.getX(i) - h * (0.18 + fire * 1.25))
-      const burn = Math.min(1, this.fabric.getY(i) + h * fire * (1 - water) * (0.27 + 0.68 * v))
-      this.fabric.setXY(i, water, burn)
+      const water = this.stain(i, v, soak, fire)
       if (!v) {
         p.copy(local)
         continue
@@ -266,7 +284,7 @@ export class Cloth {
       const breeze = Math.sin(6 * this.elapsed + rest.x * 7 - v * 4)
       delta.x += h * h * s * (1 - water) * breeze * (this.scarf ? 4 : 1.9)
       delta.y -= h * h * s * (9.8 - 3 * (1 - water) * Math.sin(this.elapsed * 8 + u + v * 5))
-      const memory = (this.scarf ? 38 : 82) * (1 - 0.65 * water) * (1 - 0.36 * burn)
+      const memory = (this.scarf ? 38 : 82) * (1 - 0.65 * water) * (1 - 0.36 * this.fabric.getY(i))
       p.add(delta).lerp(local, h * h * memory)
     }
     // Stretch, diagonal shear and two-hop bending springs. Pins have zero
@@ -306,7 +324,9 @@ export class Cloth {
         // Shoulder fabrics pass outside the flight harness and ranger
         // cells. Keep them behind the helmet even during a dash.
         const clearance = this.shoulder ? Math.min(0.39, Math.max(0.25, 0.52 + local.y * 0.56)) : 0.234
-        const waist = this.shoulder ? 0.38 : 0.19
+        // Keep the full sleeve span clear through a turn. Only start
+        // wrapping the sides below the elbows, tapering to the hip guards.
+        const waist = this.shoulder ? Math.max(0.45, Math.min(0.74, 0.74 + local.y)) : 0.19
         // Project along the contact normal around the corners. Pushing
         // straight back would stretch the outside stitch at the hip.
         const slope = Math.abs(local.x) > waist ? Math.sign(local.x) * 3 : 0
@@ -332,6 +352,7 @@ export class Cloth {
   }
 
   dispose() {
+    if (!this.mesh) return
     this.mesh.geometry.dispose()
     this.mesh.material.dispose()
     this.mesh.customDepthMaterial?.dispose()
