@@ -16,7 +16,7 @@ import {
   type BufferGeometry,
   type Material,
 } from 'three'
-import { Hero, type Mood } from './hero'
+import { Hero, loadHeroRoster, type Mood } from './hero'
 import { REFLECTED } from './layers'
 import type { MatchWorld } from './matchWorld'
 import type { Actor, Game, GameEvent, Player } from './model'
@@ -210,8 +210,8 @@ export class World {
 
   prepareMatch(players: Player[]) {
     if (this.preparing) return this.preparing
-    this.preparing = import('./matchWorld')
-      .then(async ({ MatchWorld }) => {
+    this.preparing = Promise.all([import('./matchWorld'), loadHeroRoster()])
+      .then(async ([{ MatchWorld }]) => {
         await this.yieldFrame()
         const match = new MatchWorld({
           renderer: this.renderer,
@@ -344,7 +344,7 @@ export class World {
     this.match?.linger(actor)
   }
 
-  preview(player: Player, detail = false, rear = false) {
+  preview(player: Player, detail = false, rear = false, force = false) {
     if (this.rear !== rear) this.spin = 0
     this.rear = rear
     this.studio(detail)
@@ -353,13 +353,15 @@ export class World {
     const key = [player.role, player.skin, player.face, player.avatar, player.gear, player.accessory].join(
       '-',
     )
-    if (key !== this.look) {
+    if (force || key !== this.look) {
       this.portrait?.dispose()
       this.portrait = new Hero(player)
       this.scene.add(this.portrait.root)
       this.look = key
-      this.intro = 0
-      this.spin = 0
+      if (!force) {
+        this.intro = 0
+        this.spin = 0
+      }
     }
     this.portrait!.root.visible = true
   }
