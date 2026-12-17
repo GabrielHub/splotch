@@ -2,6 +2,8 @@ import { defineConfig } from 'vite-plus'
 
 export default defineConfig({
   fmt: { semi: false, singleQuote: true, printWidth: 110, trailingComma: 'all' },
+  // Agent worktrees under .claude/ hold stale copies of the suite.
+  test: { dir: 'tests' },
   build: {
     rolldownOptions: {
       output: {

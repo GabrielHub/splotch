@@ -17,8 +17,8 @@ The game runs on [localhost port 5173](http://localhost:5173). No accounts, keys
 
 1. Branch from `main`. Use a short descriptive name such as `fix/storm-chain-range` or `feat/spectator-camera`.
 2. Make the change and add or update tests under `tests/` when it touches the simulation, the rooms or the protocol.
-3. Run the checks below.
-4. Open a pull request. CI must pass before it can merge.
+3. Run `vp run verify`.
+4. Open a pull request. Nothing runs on GitHub, so the checks you ran are the gate.
 
 ## Checks
 
@@ -28,9 +28,10 @@ The game runs on [localhost port 5173](http://localhost:5173). No accounts, keys
 | `vp check`        | Checks formatting and lint rules                               |
 | `vp test run`     | Combat, rooms, terrain and ragdoll unit tests                  |
 | `vp run build`    | Type check and production bundle                               |
+| `vp run verify`   | The three checks above, in order                               |
 | `vp run playtest` | Builds, then drives the real game in a browser with Playwright |
 
-CI runs formatting and lint checks, the tests, the build and the Chromium playtest. It also builds the production Docker image and checks `/health`. Run `vp run playtest` locally for gameplay, input, menu or room changes. It needs Chromium (`vp exec playwright install chromium`) or an installed Chrome. Failed CI runs retain available playtest screenshots for seven days.
+For gameplay, input, menu or room changes, also play the path you changed in a browser. The full playtest takes several minutes and is worth running before a release or after a broad change to menus, input or rooms. It needs Chromium (`vp exec playwright install chromium`) or an installed Chrome.
 
 See [Architecture](docs/ARCHITECTURE.md) for the path from player input to a rendered spell and [AGENTS.md](AGENTS.md) for a short project orientation.
 
