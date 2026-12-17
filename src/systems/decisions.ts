@@ -1,3 +1,4 @@
+import { enemies, horde, isOverprint } from '../enemies.ts'
 import {
   ELEMENTS,
   MAX_MIX,
@@ -10,14 +11,13 @@ import {
   type Actor,
   type Combatant,
   type Game,
-  type Element,
   type Input,
 } from '../model.ts'
 import { cast, emit, monsterCast, opposed } from '../combat.ts'
 import { contact, distance, ground, obstacle, radius, route } from '../collision.ts'
 import { active, layout } from '../terrain.ts'
 import { ecs } from '../ecs/world.ts'
-import { horde, rivals, rand } from './rules.ts'
+import { rivals, rand } from './rules.ts'
 import { covers } from '../footprint.ts'
 import { walk, look, movePlayer } from './motion.ts'
 function targetFor(game: Game, a: Actor, ax = 0, az = 0, mouse = false) {
@@ -226,16 +226,6 @@ function bot(game: Game, a: Actor, dt: number) {
   if (a.casts !== casts) a.cooldown += skill.recovery
 }
 
-const movement = {
-  grunt: { speed: 3.05, range: 1.65, windup: 0.46 },
-  brute: { speed: 2.4, range: 2.65, windup: 0.79 },
-  gunner: { speed: 3.2, range: 12, windup: 0.6 },
-  boss: { speed: 3.75, range: 4, windup: 1.0 },
-  pouncer: { speed: 4.35, range: 6.2, windup: 1.07 },
-  arcwing: { speed: 4.6, range: 10, windup: 0.72 },
-  sower: { speed: 2.65, range: 10, windup: 0.92 },
-}
-
 // Commit to the last free spot before cover or a body. The landing
 // marker must stay on the same side of a wall as the pouncer.
 function pounceRange(game: Game, a: Actor, limit: number) {
@@ -275,7 +265,7 @@ function monster(game: Game, a: Actor, dt: number) {
       a.attack = null
       a.leaping = false
       a.queue = []
-      a.cooldown = 0.65
+      a.cooldown = enemies.pouncer.interruptedRecovery
     }
     return walk(a, 0, 0, 0, dt)
   }
@@ -284,15 +274,14 @@ function monster(game: Game, a: Actor, dt: number) {
   const d = distance(a, target)
   const boss = a.kind === 'boss',
     gun = a.kind === 'gunner',
-    brute = a.kind === 'brute',
     pouncer = a.kind === 'pouncer',
     moth = a.kind === 'arcwing',
     sower = a.kind === 'sower'
   const tier = horde[game.difficulty]
-  const species = movement[a.kind]
+  const species = enemies[a.kind]
   const duration = species.windup * tier.windup
   if (a.windup > 0) {
-    if (pouncer && a.windup <= 0.52) {
+    if (pouncer && a.windup <= enemies.pouncer.flight) {
       // Fixed takeoff vector. Windup includes the flight so the on-screen
       // landing marker counts down to impact, even while the beast travels.
       if (!a.leaping) {
@@ -323,29 +312,36 @@ function monster(game: Game, a: Actor, dt: number) {
   a.lock = target.id
   const next = route(game, a, target)
   const block = obstacle(game, a, next)
-  const range = species.range
+  const range = species.engage
   const blocked = block && contact(a, range, block)
   const ready = (d <= range && next === target) || blocked || (boss && a.casts % 2 === 0)
   if (ready && a.cooldown <= 0 && !(moth && crowdedShot(game, a, d))) {
     if (blocked && next !== target && !boss) look(a, next.x - a.x, next.z - a.z)
     a.windup = duration
-    a.attack = brute || pouncer || sower || (boss && a.casts % 2 === 1) ? 'heavy' : 'light'
-    const palette: Element[] = game.wave % 6 === 0 ? ['y', 'x', 'a', 'b'] : ['b', 'a', 'x', 'y']
+    a.attack = boss && a.casts % 2 === 1 ? 'heavy' : species.attack
+    a.queue = [...species.queue]
     if (pouncer || moth || sower) {
-      a.queue = pouncer ? ['x'] : moth ? ['y'] : ['a', 'a']
-      a.range = moth ? 11 : Math.min(range, distance(a, next))
+      a.range = moth ? species.reach : Math.min(range, distance(a, next))
       if (pouncer) a.range = pounceRange(game, a, a.range)
       // Lock the telegraphed firing point before takeoff or release.
       a.vx = a.vz = 0
-    } else if (boss && a.casts % 4 === 0) {
-      a.range = d
-      a.queue = game.wave % 6 === 0 ? ['x', 'b', 'y', 'a'] : ['b', 'b', 'b', 'y']
-    } else if (boss && game.wave % 6 === 0 && a.attack === 'heavy') a.queue = ['y', 'a']
-    else a.queue = boss ? [palette[a.casts % 4]] : gun ? ['b'] : []
+    } else if (boss) {
+      const double = isOverprint(game.wave)
+      const pattern = double ? enemies.boss.overprint : enemies.boss
+      if (a.casts % 4 === 0) {
+        a.range = d
+        a.queue = [...pattern.queue]
+      } else if (double && a.attack === 'heavy') a.queue = [...enemies.boss.overprint.heavyQueue]
+      else a.queue = [pattern.palette[a.casts % 4]]
+    }
     return
   }
-  const forward = sower && d < 7 ? -0.85 : (gun || moth) && d < 6 ? -0.55 : d > range * 0.68 ? 1 : 0
-  const side = moth ? (a.casts % 2 === 0 ? 0.84 : -0.84) : gun ? Math.sin(game.time * 1.8) * 0.48 : 0
+  const forward = 'retreat' in species && d < species.retreat ? -species.backpedal : d > range * 0.68 ? 1 : 0
+  const side = moth
+    ? (a.casts % 2 === 0 ? 1 : -1) * enemies.arcwing.strafe
+    : gun
+      ? Math.sin(game.time * enemies.gunner.frequency) * enemies.gunner.strafe
+      : 0
   const speed = species.speed * tier.speed * Math.min(1.5, 1 + 0.024 * (game.wave - 1))
   if (next !== target) {
     look(a, next.x - a.x, next.z - a.z)

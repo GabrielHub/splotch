@@ -1,3 +1,4 @@
+import { enemies } from './enemies.ts'
 import { ecs } from './ecs/world.ts'
 import { FIELD_SECONDS } from './alchemy.ts'
 import { actor, createGame, step } from './sim.ts'
@@ -82,17 +83,11 @@ export function createTutorial(player: Player, seed = 1) {
   return g
 }
 
-const enemies = {
-  grunt: ['Smudge', 32],
-  brute: ['Blot', 90],
-  gunner: ['Spit', 38],
-  pouncer: ['Pouncer', 60],
-} as const
-type Enemy = keyof typeof enemies
+type Enemy = 'grunt' | 'brute' | 'gunner' | 'pouncer'
 
 function spawn(g: Game, kind: Enemy, trial = false) {
   const t = g.tutorial!
-  const [name, hp] = enemies[kind]
+  const { name, role, tutorialHp } = enemies[kind]
   const lane = t.spawned++ % 4
   // Stay in the open axial lanes. Avoid dropping reinforcements on the player.
   const p = trial
@@ -108,10 +103,10 @@ function spawn(g: Game, kind: Enemy, trial = false) {
     p.z *= -1
   }
   const foe = actor(
-    { id: 'mob-' + ++g.seq, name, role: kind === 'gunner' ? 'ranger' : 'warrior', skin: 0, bot: true },
+    { id: 'mob-' + ++g.seq, name, role, skin: 0, bot: true },
     p,
     kind,
-    trial ? 130 : hp,
+    trial ? 130 : tutorialHp,
   )
   foe.y = ground(g, p)
   foe.cooldown = trial ? 1.6 : 0.9

@@ -6,7 +6,7 @@ import { existsSync } from 'node:fs'
 import sirv from 'sirv'
 import { chromium } from 'playwright'
 import { controller } from './controller.mjs'
-import { whiteout } from './whiteout.mjs'
+import { whiteout, waitForStride } from './whiteout.mjs'
 import { couch } from './couch.mjs'
 import { serveRooms } from '../server/rooms.ts'
 
@@ -15,6 +15,8 @@ const sockets = serveRooms(server)
 server.listen(0, '127.0.0.1')
 await once(server, 'listening')
 const url = 'http://127.0.0.1:' + server.address().port
+// Keep the same CSS layout and controls on software-rendered CI workers.
+const deviceScaleFactor = process.env.CI ? 0.375 : 1
 const errors = []
 let browser
 const choose = (p, id) =>
@@ -22,11 +24,14 @@ const choose = (p, id) =>
     .locator('[data-act="' + id + '"]')
     .first()
     .click()
-const snap = (p, name) => p.screenshot({ path: 'output/playwright/' + name + '.png' })
+const snap = (p, name) => {
+  console.log('Capturing', name)
+  return p.screenshot({ path: 'output/playwright/' + name + '.png' })
+}
 const key = (p, name) => p.keyboard.press(name)
 async function open() {
-  const p = await browser.newPage({ viewport: { width: 1280, height: 800 } })
-  p.setDefaultTimeout(12000)
+  const p = await browser.newPage({ deviceScaleFactor, viewport: { width: 1280, height: 800 } })
+  p.setDefaultTimeout(45000)
   p.on('pageerror', (e) => errors.push(e.message))
   p.on('console', (m) => {
     if (m.type() === 'error') errors.push(m.text())
@@ -59,10 +64,12 @@ try {
   assert.equal(await a.locator('[data-act=numbers] em').textContent(), 'Off')
   await choose(a, 'audio')
   await choose(a, 'track:tide')
-  await a.locator('#musicVolume').focus()
-  const volume = Number(await a.locator('#musicVolume').inputValue())
-  await key(a, 'ArrowLeft')
-  assert.equal(Number(await a.locator('#musicVolume').inputValue()), volume - 5)
+  // Pointer and keyboard both select menu rows, including after a track redraw.
+  const slider = a.locator('#musicVolume')
+  await slider.hover()
+  const volume = Number(await slider.inputValue())
+  await slider.press('ArrowLeft')
+  assert.equal(Number(await slider.inputValue()), volume - 5)
   await snap(a, 'audio-pause')
   await key(a, 'Escape')
   await choose(a, 'bindings')
@@ -104,6 +111,15 @@ try {
   await choose(a, 'resetKeys')
   await choose(a, 'back')
   await choose(a, 'numbers')
+  // Exercise the actual 1280x800 resolution cap even on scaled-down workers.
+  const display = await a.context().newCDPSession(a)
+  const scale = (ratio) =>
+    display.send('Emulation.setDeviceMetricsOverride', {
+      ...a.viewportSize(),
+      deviceScaleFactor: ratio,
+      mobile: false,
+    })
+  await scale(1)
   const height = () => a.locator('#scene').evaluate((canvas) => canvas.height)
   for (const [label, pixels] of [
     ['Ultra', 800],
@@ -113,6 +129,11 @@ try {
     await choose(a, 'quality')
     assert.equal(await a.locator('[data-act=quality] em').textContent(), label)
     assert.equal(await height(), pixels)
+  }
+  await scale(deviceScaleFactor)
+  if (process.env.CI) {
+    await choose(a, 'quality')
+    await choose(a, 'quality')
   }
   await choose(a, 'back')
   await choose(a, 'play')
@@ -173,7 +194,13 @@ try {
   await a.locator('.lobby').waitFor()
   assert.match(await a.locator('.roster').textContent(), /1 won/)
   await b.close()
-  const phone = await browser.newPage({ hasTouch: true, viewport: { width: 390, height: 844 } })
+  await a.close()
+  const phone = await browser.newPage({
+    deviceScaleFactor,
+    hasTouch: true,
+    viewport: { width: 390, height: 844 },
+  })
+  phone.setDefaultTimeout(45000)
   phone.on('pageerror', (e) => errors.push(e.message))
   await phone.goto(url)
   await phone.locator('[data-act=play]').tap()
@@ -191,7 +218,7 @@ try {
     type: 'touchStart',
     touchPoints: [{ x: box.x + box.width / 2, y: box.y + 10 }],
   })
-  await phone.locator('[data-count="5"], [data-count="6"]').first().waitFor()
+  await waitForStride(phone)
   await touch.send('Input.dispatchTouchEvent', {
     type: 'touchMove',
     touchPoints: [{ x: box.x + box.width / 2, y: box.y + box.height - 10 }],
@@ -212,7 +239,9 @@ try {
   const test = await open()
   await controller(test, url, choose, snap)
   await test.close()
-  await couch(a, url, choose, snap)
+  const party = await open()
+  await couch(party, url, choose, snap)
+  await party.close()
   const practice = await open()
   await choose(practice, 'prev')
   await choose(practice, 'play')
@@ -238,6 +267,14 @@ try {
   console.log(
     'Passed browser combat, cosmetics, private match, lobby, Windows fallback with a blocked browser API, four local pads, shared keyboard, both couch modes and swarm practice.',
   )
+} catch (error) {
+  for (const [i, page] of browser
+    ?.contexts()
+    .flatMap((c) => c.pages())
+    .entries() ?? []) {
+    await snap(page, 'failure-' + i).catch(() => {})
+  }
+  throw error
 } finally {
   if (errors.length) console.error(errors)
   await browser?.close()

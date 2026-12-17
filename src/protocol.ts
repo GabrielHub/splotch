@@ -1,5 +1,5 @@
+import { roach } from './enemies.ts'
 import {
-  ROACH_SCALE,
   roachSide,
   type Roach,
   type Game,
@@ -50,7 +50,7 @@ function pack(swarm: readonly Roach[]) {
     view.setInt8(i + 8, byte(a.y * 64))
     view.setInt8(i + 9, byte(a.vx * 10))
     view.setInt8(i + 10, byte(a.vz * 10))
-    const hp = a.hp > 0 ? Math.max(1, Math.round(a.hp * 3)) : 0
+    const hp = a.hp > 0 ? Math.max(1, Math.round((a.hp / roach.hp) * 3)) : 0
     bytes[i + 11] =
       hp |
       (a.stun ? 4 : 0) |
@@ -77,7 +77,7 @@ function unpack(packed: string): Roach[] {
     const flags = bytes[i + 11]
     bugs.push({
       kind: 'roach',
-      scale: ROACH_SCALE,
+      scale: roach.scale,
       id: 'mob-' + id,
       x: view.getInt16(i + 4) / 1024,
       z: view.getInt16(i + 6) / 1024,
@@ -87,8 +87,8 @@ function unpack(packed: string): Roach[] {
       vz,
       dx: vx / speed,
       dz: vz / speed,
-      hp: (flags & 3) / 3,
-      maxHp: 1,
+      hp: ((flags & 3) / 3) * roach.hp,
+      maxHp: roach.hp,
       side: roachSide(id),
       stun: flags & 4 ? 1 : 0,
       fieldHeat: flags & 8 ? 1 : undefined,

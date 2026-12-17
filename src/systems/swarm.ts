@@ -1,11 +1,6 @@
 import { ecs } from '../ecs/world.ts'
 import {
-  ROACH_SCALE,
-  RUSH_SPEED,
-  RUSH_TIME,
-  SWARM_ARC,
   SWARM_LIMIT,
-  enemyDamage,
   roachSide,
   vitality,
   type Actor,
@@ -17,21 +12,21 @@ import { emit, fracture, hurt } from '../combat.ts'
 import { clamp, contact, ground, obstacle, radius, route, nearby } from '../collision.ts'
 import { clampTarget } from '../terrain.ts'
 import { look, walk, launched } from './motion.ts'
-import { horde } from './rules.ts'
-
-const broodSizes = {
-  easy: { width: 32, ranks: 16, delay: 6.8 },
-  normal: { width: 48, ranks: 16, delay: 5.6 },
-  hard: { width: 60, ranks: 16, delay: 4.9 },
-}
+import { horde, brood, roach } from '../enemies.ts'
 
 // A negative sent count means readying. Zero locks the fan during the
 // warning. Positive counts commit the remaining ranks to that same bearing.
 export function equipBrood(game: Game, a: Actor) {
   const w = ecs(game)
-  const { width, ranks, delay } = broodSizes[game.difficulty]
+  const { width, ranks, delay } = brood.sizes[game.difficulty]
   w.add(a, 'brood', {
-    brood: { width, ranks: ranks + (w.team.length >= 3 ? 4 : 0), sent: -1, next: game.time, interval: delay },
+    brood: {
+      width,
+      ranks: ranks + (w.team.length >= 3 ? brood.extraRanks : 0),
+      sent: -1,
+      next: game.time,
+      interval: delay,
+    },
   })
 }
 
@@ -60,16 +55,16 @@ function launchRank(game: Game, a: Actor, width: number, rank: number) {
     const id = ++game.seq
     const side = roachSide(id)
     const lane = (2 * (i + 0.5 + side * 0.47)) / count - 1
-    const angle = bearing + lane * SWARM_ARC
+    const angle = bearing + lane * roach.arc
     const dx = Math.sin(angle),
       dz = Math.cos(angle)
     const r = reach + 0.13 * side
     const p = clampTarget(game, { x: a.x + dx * r, z: a.z + dz * r })
-    const speed = RUSH_SPEED * (1 + 0.044 * side + 0.04 * Math.sin(12 * lane + rank * 0.24))
+    const speed = roach.rushSpeed * (1 + 0.044 * side + 0.04 * Math.sin(12 * lane + rank * 0.24))
     world.spawnBiter({
       id: 'mob-' + id,
       kind: 'roach',
-      scale: ROACH_SCALE,
+      scale: roach.scale,
       ...p,
       y: ground(game, p),
       dx,
@@ -77,10 +72,10 @@ function launchRank(game: Game, a: Actor, width: number, rank: number) {
       vx: dx * speed,
       vz: dz * speed,
       vy: 0,
-      ...vitality(1),
+      ...vitality(roach.hp),
       dash: 0,
       side,
-      rush: RUSH_TIME + side * 0.09,
+      rush: roach.rushTime + side * 0.09,
     })
   }
 }
@@ -96,7 +91,7 @@ export function broods(game: Game, dt: number) {
       if (!target) continue
       look(a, target.x - a.x, target.z - a.z)
       a.attack = 'light'
-      a.windup = 1.13 * horde[game.difficulty].windup
+      a.windup = brood.windup * horde[game.difficulty].windup
       a.charge = 0
       b.sent = 0
     }
@@ -104,7 +99,7 @@ export function broods(game: Game, dt: number) {
     if (a.stun > 0) continue
     if (!b.sent) {
       a.windup = Math.max(0, a.windup - dt)
-      a.charge = 1 - a.windup / (1.13 * horde[game.difficulty].windup)
+      a.charge = 1 - a.windup / (brood.windup * horde[game.difficulty].windup)
       if (a.windup > 0) continue
       emit(game, 'cast', a.id, a, 'ink', { dx: a.dx, dz: a.dz, y: a.y + 0.55, r: 1.6, charge: 1 })
       a.attack = null
@@ -114,8 +109,8 @@ export function broods(game: Game, dt: number) {
     if (b.sent >= b.ranks || world.swarm.length >= SWARM_LIMIT) {
       b.sent = -1
       b.next = game.time + b.interval
-      a.cooldown = 0.9
-    } else b.next = game.time + (b.sent % 4 === 0 ? 0.135 : 0.028)
+      a.cooldown = brood.recovery
+    } else b.next = game.time + (b.sent % 4 === 0 ? brood.groupInterval : brood.rankInterval)
   }
 }
 
@@ -142,7 +137,7 @@ function pursue(game: Game, a: Roach, target: Actor, dt: number, contactTick: bo
     across = (side < 0 ? -1 : 1) * Math.min(0.79, (3.5 - d) * 0.48)
   } else if (next === target) across = side * 0.22
   look(a, x * forward - z * across, z * forward + x * across)
-  walk(a, a.dx, a.dz, (4.6 + 0.8 * side) * horde[game.difficulty].speed, dt)
+  walk(a, a.dx, a.dz, (roach.speed + roach.speedVariation * side) * horde[game.difficulty].speed, dt)
   if (contactTick && d > 1 && a.stun <= 0 && nearby(game, a).length) {
     const block = obstacle(game, a, next)
     if (block && contact(a, radius(a) + 0.14, block)) fracture(game, block, a.id, 'ink', 1, a.dx, a.dz)
@@ -152,7 +147,8 @@ function pursue(game: Game, a: Roach, target: Actor, dt: number, contactTick: bo
 export function swarmActions(game: Game, dt: number, previousTime: number) {
   const world = ecs(game)
   if (!world.swarm.length) return
-  const contactTick = Math.floor(game.time * 5) !== Math.floor(previousTime * 5)
+  const contactTick =
+    Math.floor(game.time * roach.hitsPerSecond) !== Math.floor(previousTime * roach.hitsPerSecond)
   for (const a of world.hunters) {
     if (a.hp <= 0) continue
     const target = nearest(world.team, a)
@@ -162,7 +158,7 @@ export function swarmActions(game: Game, dt: number, previousTime: number) {
   for (let i = world.rushing.length - 1; i >= 0; i--) {
     const a = world.rushing[i]
     if (a.hp <= 0) continue
-    if (a.slow || a.stun || a.root || a.launch) walk(a, a.dx, a.dz, RUSH_SPEED, dt)
+    if (a.slow || a.stun || a.root || a.launch) walk(a, a.dx, a.dz, roach.rushSpeed, dt)
     if ((a.rush -= dt) <= 0 || a.root > 0 || a.stun > 0 || launched(a)) {
       world.detach(a, 'rush', 'rush')
       world.add(a, 'seeking', {})
@@ -179,7 +175,7 @@ export function swarmActions(game: Game, dt: number, previousTime: number) {
       if (a.hp <= 0 || a.stun > 0 || Math.abs(a.y - target.y) > 0.58) continue
       const d2 = (a.x - target.x) ** 2 + (a.z - target.z) ** 2
       if (
-        d2 > 0.95 ** 2 ||
+        d2 > roach.reach ** 2 ||
         (world.team.length > 1 && nearest(world.team, a) !== target) ||
         (nearby(game, a).length && obstacle(game, a, target))
       )
@@ -192,7 +188,7 @@ export function swarmActions(game: Game, dt: number, previousTime: number) {
         game,
         attacker.id,
         target,
-        count * 0.014 * enemyDamage(game, attacker),
+        count * roach.damage * horde[game.difficulty].damage,
         'ink',
         attacker.dx,
         attacker.dz,

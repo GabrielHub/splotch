@@ -28,9 +28,9 @@ async function roomServer(t: TestContext) {
     code?: string,
     outfit: Partial<Player> = {},
     difficulty?: Difficulty,
-    token?: string,
+    { token, perMessageDeflate = true }: { token?: string; perMessageDeflate?: boolean } = {},
   ) => {
-    const ws = new WebSocket(url)
+    const ws = new WebSocket(url, { perMessageDeflate })
     const inbox: ServerMessage[] = []
     ws.on('message', (bytes) => inbox.push(decodeMessage(bytes.toString())))
     const send = (packet: ClientMessage) => ws.send(JSON.stringify(packet))
@@ -185,8 +185,10 @@ test('horde caps a private lobby at four, migrates host, and continues co-op com
   const { code } = (await host.next('lobby')).data
   const a = await join('horde', 'A', code, {}, 'hard')
   const id = (await a.next('lobby')).self
-  const b = await join('horde', 'B', code)
+  const b = await join('horde', 'B', code, {}, undefined, { perMessageDeflate: false })
   const c = await join('horde', 'C', code)
+  assert.equal(b.ws.extensions, '')
+  assert.equal(c.ws.extensions, 'permessage-deflate')
   await c.next('lobby', (m) => m.data.players.length === 4)
   const extra = await join('horde', 'Overflow', code)
   assert.match((await extra.next('error')).reason, /full/i)
@@ -236,9 +238,9 @@ test('a dropped fighter reclaims the same seat and full terrain with its private
   const hit = await host.next('state', (m) => m.data.paint.length > 0)
   assert.equal(hit.ack[self].seq, 8)
   host.ws.terminate()
-  const invalid = await join('pvp', 'Host', code, {}, undefined, 'wrong')
+  const invalid = await join('pvp', 'Host', code, {}, undefined, { token: 'wrong' })
   assert.match((await invalid.next('error')).reason, /expired/i)
-  const back = await join('pvp', 'Different', code, {}, undefined, token)
+  const back = await join('pvp', 'Different', code, {}, undefined, { token })
   assert.equal((await back.next('lobby')).self, self)
   const state = await back.next('state')
   assert.ok(state.first)

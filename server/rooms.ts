@@ -66,8 +66,10 @@ function filterInput(data: Input): Input {
   }
 }
 function send(peer: Peer, message: ServerMessage) {
-  if (!peer.expires)
-    peer.socket.send(message.type === 'state' ? encodeState(message) : JSON.stringify(message))
+  if (peer.expires) return
+  // Keep private reconnect tokens in lobby messages out of compressed frames.
+  if (message.type === 'state') peer.socket.send(encodeState(message))
+  else peer.socket.send(JSON.stringify(message), { compress: false })
 }
 function lobby(room: Room, recipients = room.peers) {
   const data = {
@@ -146,7 +148,18 @@ export function serveRooms(server: HTTPServer) {
     }
   }
   const peers = new Set<Peer>()
-  const wss = new WebSocketServer({ noServer: true, maxPayload: 2048 })
+  const wss = new WebSocketServer({
+    noServer: true,
+    maxPayload: 2048,
+    perMessageDeflate: {
+      // Snapshots repeat many keys within one frame. Skip small messages
+      // and avoid keeping a compression dictionary for each peer between ticks.
+      threshold: 1024,
+      serverNoContextTakeover: true,
+      clientNoContextTakeover: true,
+      zlibDeflateOptions: { level: 1 },
+    },
+  })
   server.on('upgrade', (req, socket, head) => {
     if (req.url !== '/play') return
     const origin = req.headers.origin

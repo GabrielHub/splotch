@@ -1,3 +1,4 @@
+import { enemies, enemyHp, horde, isOverprint } from '../enemies.ts'
 import {
   PVP_TIME,
   PVP_KILLS,
@@ -15,20 +16,10 @@ import { ecs } from '../ecs/world.ts'
 import { ground, contact, distance } from '../collision.ts'
 import { active, layout } from '../terrain.ts'
 import { emit } from '../combat.ts'
-import { horde, rivals, rand } from './rules.ts'
+import { rivals, rand } from './rules.ts'
 import { equipBrood } from './swarm.ts'
 
 const HP = { mage: 112, ranger: 128, warrior: 180 }
-const SCALE = {
-  player: 1,
-  grunt: 0.85,
-  gunner: 0.9,
-  brute: 1.28,
-  boss: 1.8,
-  pouncer: 1,
-  arcwing: 0.89,
-  sower: 1.06,
-}
 const PI2 = Math.PI * 2
 function polar(angle: number, r: number): Point {
   return { x: r * Math.sin(angle), z: r * Math.cos(angle) }
@@ -46,7 +37,7 @@ export function actor(player: Player, p: Point, kind: Kind = 'player', hp = HP[p
     vz: 0,
     vy: 0,
     kind,
-    scale: SCALE[kind],
+    scale: kind === 'player' ? 1 : enemies[kind].scale,
     ...vitality(hp),
     kills: 0,
     deaths: 0,
@@ -145,29 +136,15 @@ function spawn(game: Game, openingSlot?: number) {
   else if (wave >= 2 && n < 0.43 && can('gunner', cap)) kind = 'gunner'
   else if (wave >= 2 && n < 0.58 && can('brute', cap)) kind = 'brute'
   else if (n > 0.8 && can('pouncer', cap)) kind = 'pouncer'
-  const names = {
-    grunt: 'Smudge',
-    gunner: 'Spit',
-    brute: 'Blot',
-    pouncer: 'Pouncer',
-    arcwing: 'Arcwing',
-    sower: 'Sower',
-    boss: wave % 6 === 0 ? 'Overprint' : 'Monolith',
-  }
-  const hp =
-    kind === 'boss'
-      ? Math.round((300 + wave * 30) * (1 + 0.7 * (count - 1)))
-      : Math.round(
-          { grunt: 34, brute: 85, gunner: 31, pouncer: 41, arcwing: 26, sower: 49 }[kind] *
-            (1 + 0.055 * (wave - 1)),
-        )
+  const species = enemies[kind]
+  const hp = enemyHp(kind, wave, count)
   const p = game.practiceBoss ? { x: 0, z: -6.5 } : safest(game, 13.8)
   const foe = actor(
     {
       id: 'mob-' + ++game.seq,
-      role: kind === 'gunner' || kind === 'arcwing' ? 'ranger' : kind === 'sower' ? 'mage' : 'warrior',
+      role: species.role,
       bot: true,
-      name: names[kind],
+      name: kind === 'boss' && isOverprint(wave) ? enemies.boss.overprint.name : species.name,
       skin: 0,
     },
     p,

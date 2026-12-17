@@ -1,9 +1,4 @@
 import type { Game } from '../model.ts'
-export const horde = {
-  easy: { pack: 0.74, hp: 0.82, speed: 0.79, windup: 1.43, spawn: 1.24, recovery: 0.39 },
-  normal: { pack: 0.91, hp: 0.96, speed: 0.94, windup: 1.12, spawn: 1.08, recovery: 0.16 },
-  hard: { pack: 1.11, hp: 1.1, speed: 1.1, windup: 0.9, spawn: 0.9, recovery: 0 },
-}
 export const rivals = {
   easy: {
     pace: 0.74,

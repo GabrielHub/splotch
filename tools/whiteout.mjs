@@ -1,5 +1,10 @@
 import assert from 'node:assert/strict'
 
+// A slow renderer can advance past the 5–6 m window between polls.
+export function waitForStride(p) {
+  return p.waitForFunction(() => Number(document.querySelector('[data-stage=move]')?.dataset.count) >= 5)
+}
+
 // Follow the same HUD as a player. The only emulation is a standard pad.
 // No simulation hooks, time skips or fixed seed.
 export async function whiteout(p, choose, snap) {
@@ -14,7 +19,7 @@ export async function whiteout(p, choose, snap) {
   await stage('move')
   await snap(p, 'whiteout')
   await p.keyboard.down('s')
-  await p.locator('[data-count="5"], [data-count="6"]').first().waitFor()
+  await waitForStride(p)
   await p.keyboard.up('s')
   await p.keyboard.down('w')
   await stage('dash')
@@ -80,9 +85,20 @@ export async function whiteout(p, choose, snap) {
   const defend = async (s) => {
     await stage(s)
     await snap(p, s)
-    const start = Date.now()
-    while (await p.locator('[data-stage="' + s + '"]').isVisible()) {
-      if (Date.now() - start > 200000) throw Error('Timed out defending ' + s)
+    // Software WebGL can take several real seconds per game second. Detect
+    // a stalled countdown or a stuck final enemy using the visible HUD.
+    // Stop at the completion banner. B casts fire in combat but backs out of the next radio call.
+    const defense = p.locator('[data-stage="' + s + '"]').filter({ hasNotText: 'Complete' })
+    let lastProgress = Date.now()
+    let previous
+    while (await defense.isVisible()) {
+      const progress = await defense.evaluateAll(([el]) =>
+        el ? el.querySelector('strong').textContent + ' / ' + el.dataset.count : null,
+      )
+      if (!progress) break
+      if (progress !== previous) lastProgress = Date.now()
+      if (Date.now() - lastProgress > 60000) throw Error('Stalled defending ' + s + ' at ' + progress)
+      previous = progress
       await cast(s === 'crossing' ? [1, 2] : [2, 3])
       await p.waitForTimeout(330)
     }

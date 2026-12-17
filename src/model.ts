@@ -1,3 +1,4 @@
+import { enemies, type EnemyKind } from './enemies.ts'
 // The browser and the room server share this protocol. Times are in seconds.
 import { RECIPES, recipe, type Element, type HazardKind, type Spell } from './recipes.ts'
 export * from './recipes.ts'
@@ -6,7 +7,7 @@ export type Mode = 'horde' | 'pvp' | 'training'
 export type Difficulty = 'easy' | 'normal' | 'hard'
 export type Role = 'mage' | 'ranger' | 'warrior'
 export type Attack = 'light' | 'heavy'
-export type Kind = 'player' | 'grunt' | 'gunner' | 'brute' | 'boss' | 'pouncer' | 'arcwing' | 'sower'
+export type Kind = 'player' | EnemyKind
 export type Point = { x: number; z: number }
 export type Player = {
   id: string
@@ -103,11 +104,7 @@ export type Biter = {
   side: number
 }
 export type Roach = Combatant & Biter & { rush?: number }
-export const ROACH_SCALE = 0.084
 export const SWARM_LIMIT = 3072
-export const SWARM_ARC = 0.68
-export const RUSH_SPEED = 10.6
-export const RUSH_TIME = 0.94
 
 // Deterministic variation for the flight path, pursuit and instanced model.
 export function roachSide(id: number) {
@@ -228,12 +225,6 @@ export type Game = {
 export const PVP_KILLS = 5
 export const PVP_TIME = 180
 
-// Summons and direct hits use the same incoming-damage curve in Horde.
-export function enemyDamage(game: Game, a: Combatant) {
-  if (a.kind === 'player') return 1
-  return game.difficulty === 'easy' ? 0.62 : game.difficulty === 'hard' ? 1.12 : 0.84
-}
-
 // Distances for aiming and telegraphing are shared by the rules and renderer.
 export function form(spell: Spell, role: Role, attack: Attack | null) {
   const heavy = attack === 'heavy'
@@ -263,13 +254,8 @@ export function summonRadius(spell: Spell, role: Role, heavy: boolean, charge: n
   return (radius + (summon.kind === 'nova' ? 1 : 0)) * scale * size
 }
 export function attackRange(a: Actor) {
-  if (a.kind === 'pouncer') return 2.2
-  if (a.kind === 'arcwing') return 11
-  if (a.kind === 'sower') return 2.35
-  if (a.kind === 'boss') return a.attack === 'heavy' ? 4.8 : 9
-  if (a.kind === 'brute') return 3.3
-  if (a.kind === 'gunner') return 12
-  if (a.kind === 'grunt') return 1.85
+  if (a.kind === 'boss' && a.attack === 'heavy') return enemies.boss.heavy.reach
+  if (a.kind !== 'player') return enemies[a.kind].reach
   if (a.role === 'warrior') return a.attack === 'heavy' ? 3.55 + 1.1 * a.charge : 3.15 + 0.75 * a.charge
   const spell = recipe(a.queue)
   const delivery = form(spell, a.role, a.attack)
