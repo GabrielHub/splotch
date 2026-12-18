@@ -72,7 +72,14 @@ export function clothName(gear: number, accessory: number) {
 }
 // Each rival's [core, cloth, glow?] inks and the parts layered on the shared
 // rig. A humanoid also picks its loose hem (none without one) and arm pose.
-type Rival = { inks: [number, number, number?]; parts: readonly string[]; hem?: string; pose?: string }
+// A still rival is a prop: it never walks, flinches in place and never tumbles.
+type Rival = {
+  inks: [number, number, number?]
+  parts: readonly string[]
+  hem?: string
+  pose?: string
+  still?: true
+}
 export const rivals: Record<string, Rival> = {
   grunt: {
     inks: [0xf6f0ec, 0x464253],
@@ -109,6 +116,14 @@ export const rivals: Record<string, Rival> = {
   pouncer: { inks: [0x36415e, 0x26b9ec, 0x69fdff], parts: ['pouncer'] },
   arcwing: { inks: [0xffde2c, 0x6541a0, 0xffff69], parts: ['arcwing'] },
   sower: { inks: [0x17935f, 0xdbc4a4, 0xb4ff42], parts: ['sower'] },
+  // A brick furnace and a bark stump walk on their own squat pivots. Dynamo
+  // keeps the fighter's limbs under a coil head and a capacitor pack.
+  kiln: { inks: [0x9c3f2c, 0x4a3c38, 0xff9a3d], parts: ['kiln'] },
+  dynamo: { inks: [0x2f3f63, 0xd0753a, 0xffe94a], parts: ['base', 'dynamo'] },
+  thicket: { inks: [0x6b4a30, 0x2f7a45, 0xff8fc8], parts: ['thicket'] },
+  // Boss props. Each glow ink matches its boss so the pair reads together.
+  pylon: { inks: [0xe6dfcc, 0xd0753a, 0xffe94a], parts: ['pylon'], still: true },
+  pod: { inks: [0x7fd14a, 0x2f6a45, 0xff8fc8], parts: ['pod'], still: true },
 }
 
 // Bind pivots in art/fighter.py coordinates.
@@ -177,6 +192,41 @@ export const creatures: Record<string, typeof bind> = {
     shinL: [92, 113, 12],
     footL: [96, 57, 0],
   },
+  kiln: {
+    ...bind,
+    chest: [0, 250, 0],
+    head: [0, 470, 0],
+    tail: [0, 300, -170],
+    armR: [-168, 404, 0],
+    handR: [-232, 272, 24],
+    armL: [168, 404, 0],
+    handL: [232, 272, 24],
+    thighR: [-88, 170, 0],
+    shinR: [-92, 134, 4],
+    footR: [-100, 52, 4],
+    thighL: [88, 170, 0],
+    shinL: [92, 134, 4],
+    footL: [100, 52, 4],
+  },
+  thicket: {
+    ...bind,
+    chest: [0, 250, 0],
+    head: [0, 470, 0],
+    tail: [0, 300, -150],
+    armR: [-140, 414, 0],
+    handR: [-248, 300, 46],
+    armL: [140, 414, 0],
+    handL: [248, 300, 46],
+    thighR: [-78, 170, 0],
+    shinR: [-82, 146, 6],
+    footR: [-92, 58, 6],
+    thighL: [78, 170, 0],
+    shinL: [82, 146, 6],
+    footL: [92, 58, 6],
+  },
+  // Props pivot at the floor. The pylon's cap and the pod's bulb ride the head.
+  pylon: { ...bind, chest: [0, 0, 0], head: [0, 572, 0] },
+  pod: { ...bind, chest: [0, 0, 0], head: [0, 167, 0] },
 }
 const source = new BufferGeometry()
 const triangles = new Map<string, number[]>()

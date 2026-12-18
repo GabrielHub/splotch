@@ -838,6 +838,55 @@ for s,tag in [(-1,'R'),(1,'L')]:
     loft('hand'+tag+'__shellac',[[(s*u,v,z) for u,_,v in rect(0,0,0,w,h,.36)] for z,w,h in [(52,64,70),(150,48,54)]],
          lambda r,i:('Core',[1.1,.92,.76,.6,.52,.6,.76,.92][i]*(1.15 if r else 1),0),cap=('Core',.9,.3),line=3.6)
 
+# A flat band swept around a loop, tilted about X then Z.
+def hoop(j,c,R,w,h,tilt,paint,n=14,line=3.):
+    q=Quaternion((0,0,1),tilt[1])@Quaternion((1,0,0),tilt[0])
+    secs=[]
+    for k in range(n+1):
+        out=V((cos(k*2*pi/n),0,sin(k*2*pi/n)))
+        secs.append([V(c)+q@(out*(R+dr)+V((0,dy,0))) for dr,dy in [(-w,-h),(w,-h),(w,h),(-w,h)]])
+    loft(j,secs,paint,line=line)
+def facets(paint,tones,dots=0):
+    return lambda r,i:(paint,tones[i%len(tones)],dots)
+turn8=[1.16,1.,.86,.72,.62,.72,.86,1.]
+
+# Overprint. Two misregistered rings circle the helm, the way its volleys
+# lay a second ring across the gaps of the first.
+hoop('chest__overprint',(0,612,-10),232,15,10,(.3,.05),lambda r,i:('Cloth',[.7,1.05,1.3,.8][i],0),10)
+hoop('chest__overprint',(18,642,-26),220,10,7,(.2,-.16),'Neon',10,0)
+
+# Dynamo. A Tesla coil for a head, ribbed insulators on the shoulders, a
+# capacitor pack on the back and plug prongs out of each fist.
+hex6=[1.2,1.,.78,.62,.78,1.]
+j='head__dynamo'
+block(j,[(0,514,4,88,78),(0,610,4,92,80),(0,622,4,72,64)],
+      lambda r,i:'Steel' if r else ('Core',turn8[i],.2 if i in (3,4,5) else 0),cap='Rubber',line=4.4)
+def dial(x,y): return 85-(y-514)*.012
+plaque(j,[(-64,542),(64,542),(70,596),(-70,596)],dial,'Visor',4,2)
+for s in (-1,1):
+    plaque(j,mirror([(12,562),(54,576),(52,588),(12,576)],s),lambda x,y:dial(x,y)+5,'Neon')
+shaft(j,(0,618,0),(0,756,0),33,29,facets('Rubber',hex6),6,2.4)
+for k in range(3):
+    y=634+k*36
+    shaft(j,(0,y,0),(0,y+20,0),64-6*k,62-6*k,facets('Cloth',[1.25,1.02,.8,.66,.8,1.02]),6,1.8)
+loft(j,[ring((0,y,0),r) for y,r in [(748,38),(770,82),(792,36)]],
+     lambda r,i:('Steel',turn8[i]*(1.3 if r else .85),0),cap=('Steel',1.3,0),line=3.4)
+loft(j,[ring((0,y,0),r,6) for y,r in [(790,12),(808,26),(834,4)]],'Neon',line=0)
+j='chest__dynamo'
+block(j,[(0,296,0,96,76),(0,404,0,112,84,.26),(0,470,0,118,86,.26),(0,494,0,90,70)],
+      lambda r,i:'Steel' if r==2 else ('Core',turn8[i]*(1.1 if r==1 else .95),.25 if r==0 and i in (3,4,5) else 0),
+      cap='Rubber',line=4.4)
+plaque(j,[(x*1.3,404+y*1.3) for x,y in bolt],lambda x,y:3+(76+(y-296)*.074 if y<404 else 84+(y-404)*.03),'Neon',4)
+for s in (-1,1):
+    shaft(j,(s*48,318,-116),(s*48,546,-116),34,34,facets('Steel',hex6),6,3)
+    shaft(j,(s*48,546,-116),(s*48,566,-116),18,13,'Neon',6,0)
+for s,tag in [(-1,'R'),(1,'L')]:
+    loft('arm'+tag+'__dynamo',[ring((s*126,y,0),r,6) for y,r in [(434,32),(446,62),(460,28),(474,50),(488,16)]],
+         lambda r,i:('Sole',hex6[i]*(.8 if r%2 else 1),.3 if r%2 else 0),cap='Neon',line=3)
+    shaft('thigh'+tag+'__dynamo',(s*50,334,0),(s*70,206,0),42,35,facets('Core',hex6),6,3.2)
+    for y in (-26,26):
+        shaft('hand'+tag+'__dynamo',(0,y,116),(0,y,220),11,8,'Steel',4,2.2)
+
 # Bake the glove frame into the hanging bind pose for every fitted part.
 def forearm(s,x,y,z):
     return V((.8*x+s*.6*z,s*.6*x-.8*z,y))
@@ -956,6 +1005,128 @@ for k in range(7):
     normal=V((x,144,z))
     shaft(j,a-normal*.088,a+normal*.045,39 if k%2 else 48,26 if k%2 else 35,'Sole',7,line=1.9)
 shaft(j,(0,621,0),(0,662,0),68,44,'Neon')
+
+# A pointed leaf with a raised midrib, arched between its root and tip.
+def leaf(j,root,tip,width,paint='Cloth',line=3.,arch=.12):
+    a,d=V(root),V(tip)-V(root)
+    side=d.cross(V((0,1,0)))
+    side=side.normalized() if side.length>1e-3 else V((1,0,0))
+    up=side.cross(d).normalized()
+    secs=[]
+    for t,w in [(0,.3),(.42,1),(1,.03)]:
+        c=a+d*t+up*d.length*arch*4*t*(1-t)
+        rib=up*width*.28*w
+        secs.append([c-side*width*w,c+rib,c+side*width*w,c-rib*.4])
+    loft(j,secs,lambda r,i:(paint,[1.22,.9,.55,.62][i],.3 if i>1 else 0),line=line)
+
+# Kiln. A squat brick furnace on cast-iron feet. The belly door and the
+# chimney mouth are lit, so heat can brighten them.
+j='chest__kiln'
+def course(r,i):
+    if r==0: return 'Rubber'
+    if r in (1,6): return ('Cloth',turn8[i],0)
+    return ('Core',turn8[i]*(1.1 if (r+i)%2 else .88),.24 if r%2 and i in (3,4,5) else 0)
+block(j,[(0,112,0,150,128),(0,124,0,172,148),(0,152,0,174,150),(0,232,0,186,160),
+         (0,322,0,190,163),(0,410,0,180,155),(0,436,0,170,147),(0,472,0,156,134)],course,cap='Cloth',line=4.6)
+def belly(x,y): return 150+min(1,(y-152)/80)*10+max(0,y-232)*.03
+door=[(-60,170),(60,170),(60,282),(50,307),(28,325),(0,332),(-28,325),(-50,307),(-60,282)]
+plaque(j,[(x*1.24,250+(y-250)*1.16) for x,y in door],belly,('Cloth',.8,0),6,2.6)
+plaque(j,door,lambda x,y:belly(x,y)+5,('Neon',lambda v:1.2-(v.y-170)/420,0),3)
+for x in (-30,0,30):
+    plaque(j,[(x-6,172),(x+6,172),(x+6,326-abs(x)*.25),(x-6,326-abs(x)*.25)],lambda x,y:belly(x,y)+9,'Rubber')
+plaque(j,[(-62,226),(62,226),(62,236),(-62,236)],lambda x,y:belly(x,y)+10,'Rubber')
+# A flat brick crown with lit slits and one tall stack at the back corner,
+# whose mouth glows toward the high camera.
+j='head__kiln'
+block(j,[(0,458,0,152,130),(0,476,0,146,126),(0,536,0,132,114)],
+      lambda r,i:('Cloth',turn8[i],0) if r==0 else ('Core',turn8[i]*(1.1 if i%2 else .9),.2 if i in (3,4,5) else 0),
+      cap=('Core',1.18,.16),line=4.4)
+def lid(x,y): return 128-(y-476)*.2
+for s in (-1,1):
+    plaque(j,mirror([(18,494),(76,508),(74,522),(20,510)],s),lid,'Visor',4)
+    plaque(j,mirror([(26,499),(68,509),(66,516),(28,508)],s),lambda x,y:lid(x,y)+4,'Neon')
+block(j,[(-74,530,-52,38,38,.18),(-80,772,-62,34,34,.18),(-80,780,-62,47,47,.18),(-80,814,-62,47,47,.18)],
+      lambda r,i:('Core',turn8[i]*(1.1 if i%2 else .88),.2 if i in (3,4,5) else 0) if r==0 else ('Cloth',turn8[i],0),
+      cap=('Neon',1.15,0),line=4.2)
+iron6=[1.15,.92,.72,.6,.72,.92]
+for s,tag in [(-1,'R'),(1,'L')]:
+    shaft('arm'+tag+'__kiln',(s*168,404,0),(s*230,272,22),46,40,facets('Cloth',iron6),6,3.6)
+    block('hand'+tag+'__kiln',[(s*238,270,30,44,42),(s*244,214,34,62,56),(s*240,150,38,50,46)],
+          lambda r,i:('Cloth',turn8[i]*(.9 if r else 1.1),.2 if r and i in (3,4,5) else 0),cap='Rubber',line=4)
+    shaft('shin'+tag+'__kiln',(s*92,134,4),(s*100,58,4),40,34,facets('Cloth',iron6),6,3)
+    block('foot'+tag+'__kiln',[(s*100,2,24,60,80),(s*100,58,6,42,48)],('Cloth',1.05,0),cap='Rubber',line=3.6)
+
+# Thicket. A bark stump under a leafy crown with one blossom, walking on
+# roots and reaching with twigs.
+def bark(y,r,n=8,seed=0.):
+    return [(r*(1+.07*sin(k*2.3+seed))*cos(k*2*pi/n),y,r*(1+.07*sin(k*2.3+seed))*sin(k*2*pi/n)) for k in range(n)]
+grain=[1.15,.68,1.,.6,1.1,.72,.95,.58]
+j='chest__thicket'
+loft(j,[bark(y,r) for y,r in [(112,150),(146,158),(232,132),(362,128),(446,142),(472,128)]],
+     lambda r,i:('Core',grain[i]*(.85 if r==0 else 1),.32 if grain[i]<.8 else 0),cap=('Cloth',.6,0),line=4.6)
+def trunk(x,y): return (max(0,128**2-x*x))**.5+2
+for s in (-1,1):
+    plaque(j,mirror([(22,368),(44,394),(76,392),(84,364),(62,348),(34,350)],s),trunk,'Visor',5)
+    plaque(j,mirror([(46,366),(58,376),(68,366),(58,358)],s),lambda x,y:trunk(x,y)+6,'Neon')
+plaque(j,[(-50,300),(-22,312),(0,300),(24,314),(54,298),(30,292),(0,288),(-26,292)],trunk,'Visor',4)
+# Six broad leaves at alternating heights give the crown a ragged star
+# outline from above, around one big blossom.
+j='head__thicket'
+loft(j,[bark(y,r,7,1.) for y,r in [(462,112),(524,162),(596,128),(632,24)]],
+     lambda r,i:('Cloth',[1.18,.9,1.05,.76,1.12,.84,.98][i]*(.8 if r==0 else 1),.3 if r<2 else 0),line=5)
+for k in range(6):
+    a=k*pi/3+.35
+    rise=k%2*92
+    leaf(j,(96*cos(a),552+rise*.4,96*sin(a)),(286*cos(a+.1),536+rise,286*sin(a+.1)),78,arch=.16)
+bloom=V((26,648,54))
+face=V((.14,1,.36)).normalized()
+star(j,bloom-face*4,face,116,52,5,'Ink',d=4)
+star(j,bloom,face,106,44,5,('Neon',1.08,0),d=8)
+star(j,bloom+face*6,face,30,20,5,'Sole',d=6)
+for s,tag in [(-1,'R'),(1,'L')]:
+    shaft('arm'+tag+'__thicket',(s*140,414,0),(s*246,300,46),40,28,facets('Core',grain),6,3.4)
+    hand='hand'+tag+'__thicket'
+    for dx,dz in [(-34,10),(8,36),(40,-6)]:
+        shaft(hand,(s*248,300,46),(s*(262+dx),196,46+dz),20,4,facets('Core',grain),3,2)
+    shaft('shin'+tag+'__thicket',(s*82,146,6),(s*92,54,4),44,38,facets('Core',grain),6,3)
+    foot='foot'+tag+'__thicket'
+    for dx,dz in [(-56,40),(10,74),(64,26)]:
+        shaft(foot,(s*92,58,6),(s*(92+dx),6,6+dz),30,6,facets('Core',grain),3,2.4)
+
+# Pylon. Dynamo's post: an insulator stack on a plinth under a copper coil
+# and a lit terminal, the bright thing worth breaking. Drawn at fighter size,
+# then raised so it stands over the bodies around it.
+def tall(p,u=1.35): return tuple(c*u for c in p)
+j='chest__pylon'
+block(j,[tall(s) for s in [(0,0,0,94,94),(0,18,0,100,100),(0,60,0,66,66)]],
+      lambda r,i:'Rubber' if r==0 else ('Steel',turn8[i],0),cap='Rubber',line=4)
+shaft(j,tall((0,58,0)),tall((0,432,0)),40,35,facets('Core',[1.1,.92,.76,.64,.76,.92]),6,3)
+for k in range(3):
+    y=132+k*96
+    shaft(j,tall((0,y,0)),tall((0,y+20,0)),(68-6*k)*1.35,40,facets('Core',[1.25,1.05,.85,.7,.85,1.05],.1),6,2.6)
+j='head__pylon'
+shaft(j,tall((0,424,0)),tall((0,528,0)),54,49,facets('Rubber',[1.1,.92,.76,.64,.76,.92]),6,2.6)
+for k in range(2):
+    y=440+k*40
+    shaft(j,tall((0,y,0)),tall((0,y+22,0)),73,70,facets('Cloth',[1.25,1.05,.88,.74,.66,.74,.88,1.05]),8,1.6)
+loft(j,[ring(tall((0,y,0)),r*1.35,7) for y,r in [(520,26),(548,60),(598,58),(634,8)]],
+     lambda r,i:('Neon',[1.15,1.,.9][r],0),line=4)
+
+# Pod. A bulb on a short stem among three ground leaves. The bulb swells
+# about its base and its tip lights as it ripens. Raised like the pylon.
+def pod(p): return tall(p,1.7)
+j='chest__pod'
+shaft(j,(0,0,0),pod((0,112,0)),34,26,facets('Cloth',[1.1,.9,.7,.6,.7,.9]),6,2.6)
+for k in range(3):
+    a=k*2*pi/3+.5
+    leaf(j,pod((20*cos(a),8,20*sin(a))),pod((168*cos(a),16,168*sin(a))),92,arch=.18)
+j='head__pod'
+loft(j,[ring(pod((0,y,0)),r*1.7,7) for y,r in [(98,22),(134,76),(190,94),(246,78),(284,34),(302,4)]],
+     lambda r,i:('Neon',1.05 if i%2 else .85,0) if r>=3 else ('Core',[1.15,.92][i%2]*[.8,1.,1.08][r],.25 if r==0 else 0),
+     line=3.6)
+for k in range(3):
+    a=k*2*pi/3+1.5
+    leaf(j,pod((30*cos(a),112,30*sin(a))),pod((150*cos(a),150,150*sin(a))),40,line=2)
 
 # The first row of each cloth panel is sewn to the chest. UVs encode the
 # cut pattern, independent of vertex reordering by the glTF exporter.

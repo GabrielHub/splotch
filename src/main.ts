@@ -376,6 +376,12 @@ async function start() {
               role,
             }))
           : []
+      // Development only: ?wave=N and ?boss=kind open Horde at that wave and guardian.
+      if (import.meta.env.DEV && mode === 'horde') {
+        const ask = new URLSearchParams(location.search)
+        const from = { wave: Number(ask.get('wave')) || undefined, boss: ask.get('boss') ?? undefined }
+        if (from.wave || from.boss) return begin(m.createGame(mode, [player()], seed, data.difficulty, from))
+      }
       begin(m.createGame(mode, [player(), ...rivals], seed, data.difficulty))
     }
     if (matchIsReady()) {

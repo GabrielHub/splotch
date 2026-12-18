@@ -213,5 +213,48 @@ export function effect(play: Play, e: GameEvent, owner: Actor | undefined, mine:
     case 'wave':
       play('triangle', 82, 55, 0.66, 0.21)
       return chime(play, [220, 330, 440], 0, 0.14)
+    // Boss moments, one voice each from the existing palette.
+    case 'quench':
+      // Water on white-hot glaze: a long hiss, a dull thunk and the glaze ringing as it crazes.
+      play('noise', 9400, 700, 1.3, 0.32, 0, 0.04)
+      play('triangle', 160, 40, 0.42, 0.26)
+      for (const [i, f] of [2349, 1760, 2637, 1397].entries())
+        play('keys', f, f * 0.94, 0.3, 0.07, 0.08 + i * 0.045)
+      play('sine', 880, 220, 0.6, 0.09, 0.05)
+      return
+    case 'firing':
+      if (!e.charge) {
+        // The firebox draws breath: a slow roar that builds under a low drone.
+        play('noise', 180, 3400, 1.6, 0.3, 0, 1.1)
+        play('buzz', 46, 92, 1.7, 0.16, 0, 1.2)
+        return
+      }
+      // The blast: a deep whump and a wash of flame across the floor.
+      play('triangle', 92, 26, 1.2, 0.34)
+      play('noise', 4800, 90, 1.3, 0.42)
+      play('noise', 1300, 70, 0.9, 0.3, 0.12)
+      play('buzz', 140, 38, 0.7, 0.14, 0.04)
+      return
+    // A pylon line discharges: a dry snap, a hard mains hum and a sizzle along the floor.
+    case 'zap':
+      play('noise', 11000, 2400, 0.06, 0.3)
+      play('buzz', 2400, 480, 0.12, 0.11)
+      play('buzz', 120, 118, 0.42, 0.1, 0.02)
+      play('noise', 8600, 3100, 0.38, 0.1, 0.05, 0.03)
+      return
+    // Dynamo shorts out: a falling whine, a breaker thump and the coil's last pops.
+    case 'overload':
+      play('buzz', 980, 42, 1.1, 0.16)
+      play('triangle', 110, 28, 0.6, 0.3, 0.04)
+      play('noise', 2600, 120, 0.5, 0.28, 0.04)
+      for (let i = 0; i < 4; i++) play('noise', 9800, 1500, 0.05, 0.16, 0.32 + i * 0.13)
+      return
+    // A pod bursts: a woody pop, a rush of leaves and reeds swelling open.
+    case 'bloom':
+      play('triangle', 120, 310, 0.24, 0.22)
+      play('noise', 4700, 940, 0.42, 0.2, 0.03)
+      for (const [i, f] of [294, 370, 440, 587].entries())
+        play('reed', f * 0.62, f, 0.5, 0.1, 0.05 + i * 0.06)
+      return
   }
 }

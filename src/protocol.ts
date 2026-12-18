@@ -1,10 +1,14 @@
 import { enemies, roach, type EnemyKind } from './enemies.ts'
 import {
   ELEMENTS,
+  GIMMICKS,
+  GIMMICK_FIELDS,
   RECIPES,
   SWARM_LIMIT,
+  blank,
   roachSide,
   type Actor,
+  type Wire,
   type Difficulty,
   type Element,
   type EventKind,
@@ -90,6 +94,11 @@ const KINDS = [
   'wick',
   'binder',
   'shellac',
+  'kiln',
+  'dynamo',
+  'thicket',
+  'pylon',
+  'pod',
 ] as const satisfies readonly Kind[]
 const HAZARDS: readonly HazardKind[] = ['meteor', 'bolt', 'quake', 'vortex', 'bloom', 'frost', 'nova']
 const FIELD_KINDS: readonly Field['kind'][] = ['water', 'fire', 'heal', 'growth', 'storm', 'steam']
@@ -108,6 +117,12 @@ const EVENT_KINDS: readonly EventKind[] = [
   'reaction',
   'dud',
   'crack',
+  // Index 15 and up spill into a second byte.
+  'quench',
+  'firing',
+  'zap',
+  'overload',
+  'bloom',
 ]
 const REAGENTS: readonly Reagent[] = ['water', 'fire', 'spark', 'growth']
 const SPELLS = Object.keys(RECIPES) as Spell[]
@@ -602,6 +617,66 @@ type CachedActor = {
   deaths: number
   qDamage: number
   swarmKills: number
+  // The boss record: -1 none, 0 a prop, else 1 + the gimmick's index in GIMMICKS.
+  gim: number
+  gv: number[]
+  gOwner: string
+}
+
+// A gimmick sends its non-local fields in declaration order. A prop sends its owner and fill.
+const GIMMICK_WIRE = GIMMICKS.map(
+  (kind) => Object.entries(GIMMICK_FIELDS[kind]).filter(([, wire]) => wire !== 'local') as [string, Wire][],
+)
+const PROP_WIRE: [string, Wire][] = [['fill', 'unit']]
+const qWire = (v: number, wire: Wire) =>
+  wire === 'timer' ? qTimer(v) : clamp(Math.round(wire === 'unit' ? v * 255 : v), 0, 255)
+const unWire = (q: number, wire: Wire) => (wire === 'timer' ? q / TIMER_SCALE : wire === 'unit' ? q / 255 : q)
+const wireOf = (gim: number) => (gim ? GIMMICK_WIRE[gim - 1] : PROP_WIRE)
+
+function quantizeGimmick(a: Actor, c: Pick<CachedActor, 'gim' | 'gv' | 'gOwner'>) {
+  c.gim = -1
+  c.gv = []
+  c.gOwner = ''
+  let state: Record<string, number> | undefined
+  if (a.prop) {
+    c.gim = 0
+    c.gOwner = a.prop.owner
+    state = { fill: a.prop.fill }
+  } else
+    for (let i = 0; i < GIMMICKS.length && !state; i++) {
+      state = a[GIMMICKS[i]]
+      if (state) c.gim = i + 1
+    }
+  if (state) for (const [field, wire] of wireOf(c.gim)) c.gv.push(qWire(state[field], wire))
+}
+function sameGimmick(a: Life, b: Life) {
+  if (a.gim !== b.gim || a.gOwner !== b.gOwner) return false
+  for (let i = 0; i < a.gv.length; i++) if (a.gv[i] !== b.gv[i]) return false
+  return true
+}
+function writeGimmick(w: Writer, c: Life, ids: IdCodec) {
+  w.u8(c.gim)
+  if (c.gim === 0) ids.write(w, c.gOwner)
+  const wire = wireOf(c.gim)
+  for (let i = 0; i < wire.length; i++) {
+    if (wire[i][1] === 'timer') w.varuint(c.gv[i])
+    else w.u8(c.gv[i])
+  }
+}
+function readGimmick(r: Reader, c: Pick<CachedActor, 'gim' | 'gv' | 'gOwner'>, ids: IdCodec) {
+  c.gim = r.u8()
+  c.gOwner = c.gim === 0 ? ids.read(r) : ''
+  const wire = wireOf(c.gim)
+  if (!wire) throw RangeError('Unknown gimmick ' + c.gim)
+  c.gv = wire.map(([, kind]) => (kind === 'timer' ? r.varuint() : r.u8()))
+}
+function materializeGimmick(c: CachedActor, out: Actor) {
+  if (c.gim < 0) return
+  const wire = wireOf(c.gim)
+  const state: Record<string, number> = c.gim ? blank(GIMMICKS[c.gim - 1]) : {}
+  for (let i = 0; i < wire.length; i++) state[wire[i][0]] = unWire(c.gv[i], wire[i][1])
+  if (c.gim) Object.assign(out, { [GIMMICKS[c.gim - 1]]: state })
+  else out.prop = { owner: c.gOwner, fill: state.fill }
 }
 
 function defaultMonsterMeta(kind: EnemyKind) {
@@ -657,7 +732,7 @@ function quantizeActor(a: Actor): CachedActor {
   const meta = extractMeta(a)
   const attack = a.attack === 'light' ? 1 : a.attack === 'heavy' ? 2 : 0
   const queue = a.queue.length ? a.queue.slice(-4) : []
-  return {
+  const c: CachedActor = {
     id: a.id,
     meta,
     qx: qPos(a.x),
@@ -696,7 +771,12 @@ function quantizeActor(a: Actor): CachedActor {
     deaths: Math.max(0, Math.round(a.deaths)),
     qDamage: Math.max(0, Math.round(a.damage * VAL_SCALE)),
     swarmKills: Math.max(0, Math.round(a.swarmKills ?? 0)),
+    gim: -1,
+    gv: [],
+    gOwner: '',
   }
+  quantizeGimmick(a, c)
+  return c
 }
 function materializeActor(c: CachedActor): Actor {
   const { meta } = c
@@ -763,6 +843,7 @@ function materializeActor(c: CachedActor): Actor {
   if (c.hasLaunch) out.launch = { owner: '', spell: 'ink', until: 0 }
   if (c.hasBrood) out.brood = { next: 0, ranks: 0, width: 0, sent: c.broodSent, interval: 0 }
   if (c.swarmKills > 0) out.swarmKills = c.swarmKills
+  materializeGimmick(c, out)
   return out
 }
 
@@ -888,6 +969,65 @@ function collectMessageIds(msg: StateMessage, codec: IdCodec, outAdded: string[]
 // ---------------------------------------------------------------------------
 // Actors encoding/decoding (full + delta)
 // ---------------------------------------------------------------------------
+// The sub-record behind ext bit 14: launch, brood, mark, plating, exposure
+// and, behind bit 7, the boss record. Full frames and deltas share it.
+function writeLife(w: Writer, c: Life, ids: IdCodec) {
+  w.u8(
+    (c.hasLaunch ? 1 : 0) |
+      (c.hasBrood ? 2 : 0) |
+      (c.mark << 2) |
+      (c.maxArmor ? 32 : 0) |
+      (c.exposed ? 64 : 0) |
+      (c.gim >= 0 ? 128 : 0),
+  )
+  if (c.hasBrood) w.i8(c.broodSent)
+  if (c.maxArmor) {
+    w.varuint(c.maxArmor)
+    w.varuint(c.qArmor)
+  }
+  if (c.gim >= 0) writeGimmick(w, c, ids)
+}
+type Life = Pick<
+  CachedActor,
+  | 'hasLaunch'
+  | 'hasBrood'
+  | 'broodSent'
+  | 'mark'
+  | 'maxArmor'
+  | 'qArmor'
+  | 'exposed'
+  | 'gim'
+  | 'gv'
+  | 'gOwner'
+>
+const noLife = (): Life => ({
+  hasLaunch: false,
+  hasBrood: false,
+  broodSent: 0,
+  mark: 0,
+  maxArmor: 0,
+  qArmor: 0,
+  exposed: false,
+  gim: -1,
+  gv: [],
+  gOwner: '',
+})
+function readLife(r: Reader, c: Life, ids: IdCodec) {
+  const lb = r.u8()
+  c.hasLaunch = !!(lb & 1)
+  c.hasBrood = !!(lb & 2)
+  c.mark = (lb >> 2) & 7
+  c.exposed = !!(lb & 64)
+  c.broodSent = c.hasBrood ? r.i8() : 0
+  c.maxArmor = lb & 32 ? r.varuint() : 0
+  c.qArmor = lb & 32 ? r.varuint() : 0
+  if (lb & 128) readGimmick(r, c, ids)
+  else {
+    c.gim = -1
+    c.gv = []
+    c.gOwner = ''
+  }
+}
 function writeFullActor(w: Writer, c: CachedActor, a: Actor, ids: IdCodec) {
   ids.write(w, c.id)
   const kindIdx = KIND_IDX.get(c.meta.kind) ?? 0
@@ -912,7 +1052,7 @@ function writeFullActor(w: Writer, c: CachedActor, a: Actor, ids: IdCodec) {
     (c.qStun !== 0 ? 2048 : 0) |
     (c.qRoot !== 0 ? 4096 : 0) |
     (c.qFieldHeat !== 0 ? 8192 : 0) |
-    (c.hasLaunch || c.hasBrood || c.mark || c.maxArmor || c.exposed ? 16384 : 0) |
+    (c.hasLaunch || c.hasBrood || c.mark || c.maxArmor || c.exposed || c.gim >= 0 ? 16384 : 0) |
     (hasScore ? 32768 : 0)
 
   // Bits 5-7 are free.
@@ -948,20 +1088,7 @@ function writeFullActor(w: Writer, c: CachedActor, a: Actor, ids: IdCodec) {
     if (extMask & 2048) w.varuint(c.qStun)
     if (extMask & 4096) w.varuint(c.qRoot)
     if (extMask & 8192) w.u8(c.qFieldHeat)
-    if (extMask & 16384) {
-      w.u8(
-        (c.hasLaunch ? 1 : 0) |
-          (c.hasBrood ? 2 : 0) |
-          (c.mark << 2) |
-          (c.maxArmor ? 32 : 0) |
-          (c.exposed ? 64 : 0),
-      )
-      if (c.hasBrood) w.i8(c.broodSent)
-      if (c.maxArmor) {
-        w.varuint(c.maxArmor)
-        w.varuint(c.qArmor)
-      }
-    }
+    if (extMask & 16384) writeLife(w, c, ids)
     if (extMask & 32768) {
       const sm =
         (c.casts ? 1 : 0) |
@@ -1020,18 +1147,12 @@ function readFullActor(r: Reader, ids: IdCodec): CachedActor {
   let qStun = 0
   let qRoot = 0
   let qFieldHeat = 0
-  let hasLaunch = false
-  let hasBrood = false
-  let broodSent = 0
-  let mark = 0
-  let maxArmor = 0
-  let qArmor = 0
-  let exposed = false
   let casts = 0
   let kills = 0
   let deaths = 0
   let qDamage = 0
   let swarmKills = 0
+  const life = noLife()
   if (hasExt) {
     const ext = r.u16()
     if (ext & 1) attack = r.u8()
@@ -1048,18 +1169,7 @@ function readFullActor(r: Reader, ids: IdCodec): CachedActor {
     if (ext & 2048) qStun = r.varuint()
     if (ext & 4096) qRoot = r.varuint()
     if (ext & 8192) qFieldHeat = r.u8()
-    if (ext & 16384) {
-      const lb = r.u8()
-      hasLaunch = !!(lb & 1)
-      hasBrood = !!(lb & 2)
-      mark = (lb >> 2) & 7
-      exposed = !!(lb & 64)
-      if (hasBrood) broodSent = r.i8()
-      if (lb & 32) {
-        maxArmor = r.varuint()
-        qArmor = r.varuint()
-      }
-    }
+    if (ext & 16384) readLife(r, life, ids)
     if (ext & 32768) {
       const sm = r.u8()
       if (sm & 1) casts = r.varuint()
@@ -1095,13 +1205,7 @@ function readFullActor(r: Reader, ids: IdCodec): CachedActor {
     qStun,
     qRoot,
     qFieldHeat,
-    hasLaunch,
-    hasBrood,
-    broodSent,
-    mark,
-    maxArmor,
-    qArmor,
-    exposed,
+    ...life,
     casts,
     kills,
     deaths,
@@ -1110,7 +1214,7 @@ function readFullActor(r: Reader, ids: IdCodec): CachedActor {
   }
 }
 
-function writeActorDelta(w: Writer, prev: CachedActor, curr: CachedActor, raw: Actor) {
+function writeActorDelta(w: Writer, prev: CachedActor, curr: CachedActor, raw: Actor, ids: IdCodec) {
   const dx = curr.qx - prev.qx
   const dz = curr.qz - prev.qz
   const posMode = dx === 0 && dz === 0 ? 0 : dx >= -128 && dx <= 127 && dz >= -128 && dz <= 127 ? 1 : 2
@@ -1160,7 +1264,8 @@ function writeActorDelta(w: Writer, prev: CachedActor, curr: CachedActor, raw: A
     curr.mark !== prev.mark ||
     curr.maxArmor !== prev.maxArmor ||
     curr.qArmor !== prev.qArmor ||
-    curr.exposed !== prev.exposed
+    curr.exposed !== prev.exposed ||
+    !sameGimmick(curr, prev)
       ? 16384
       : 0) |
     (scoreMask !== 0 ? 32768 : 0)
@@ -1212,20 +1317,7 @@ function writeActorDelta(w: Writer, prev: CachedActor, curr: CachedActor, raw: A
     if (diff1 & 2048) w.varuint(curr.qStun)
     if (diff1 & 4096) w.varuint(curr.qRoot)
     if (diff1 & 8192) w.u8(curr.qFieldHeat)
-    if (diff1 & 16384) {
-      w.u8(
-        (curr.hasLaunch ? 1 : 0) |
-          (curr.hasBrood ? 2 : 0) |
-          (curr.mark << 2) |
-          (curr.maxArmor ? 32 : 0) |
-          (curr.exposed ? 64 : 0),
-      )
-      if (curr.hasBrood) w.i8(curr.broodSent)
-      if (curr.maxArmor) {
-        w.varuint(curr.maxArmor)
-        w.varuint(curr.qArmor)
-      }
-    }
+    if (diff1 & 16384) writeLife(w, curr, ids)
     if (diff1 & 32768) {
       w.u8(scoreMask)
       if (scoreMask & 1) w.varuint(curr.casts)
@@ -1243,7 +1335,7 @@ function writeActorDelta(w: Writer, prev: CachedActor, curr: CachedActor, raw: A
   }
 }
 
-function readActorDelta(r: Reader, prev: CachedActor): CachedActor {
+function readActorDelta(r: Reader, prev: CachedActor, ids: IdCodec): CachedActor {
   const c: CachedActor = { ...prev }
   const diff0 = r.u8()
   const posMode = diff0 & 3
@@ -1293,16 +1385,7 @@ function readActorDelta(r: Reader, prev: CachedActor): CachedActor {
     if (diff1 & 2048) c.qStun = r.varuint()
     if (diff1 & 4096) c.qRoot = r.varuint()
     if (diff1 & 8192) c.qFieldHeat = r.u8()
-    if (diff1 & 16384) {
-      const lb = r.u8()
-      c.hasLaunch = !!(lb & 1)
-      c.hasBrood = !!(lb & 2)
-      c.mark = (lb >> 2) & 7
-      c.exposed = !!(lb & 64)
-      c.broodSent = c.hasBrood ? r.i8() : 0
-      c.maxArmor = lb & 32 ? r.varuint() : 0
-      c.qArmor = lb & 32 ? r.varuint() : 0
-    }
+    if (diff1 & 16384) readLife(r, c, ids)
     if (diff1 & 32768) {
       const sm = r.u8()
       if (sm & 1) c.casts = r.varuint()
@@ -1770,7 +1853,10 @@ function writeEvents(w: Writer, events: readonly GameEvent[], ids: IdCodec) {
       (e.weak ? 4096 : 0) |
       (e.resist ? 8192 : 0)
 
-    w.u8(kindIdx | (hasPos ? 16 : 0) | (hasY ? 32 : 0) | (hasDir ? 64 : 0) | (extMask ? 128 : 0))
+    w.u8(
+      Math.min(kindIdx, 15) | (hasPos ? 16 : 0) | (hasY ? 32 : 0) | (hasDir ? 64 : 0) | (extMask ? 128 : 0),
+    )
+    if (kindIdx >= 15) w.u8(kindIdx - 15)
     ids.write(w, e.owner)
     w.u8(spellIdx)
     if (hasPos) {
@@ -1801,7 +1887,7 @@ function readEvents(r: Reader, ids: IdCodec): GameEvent[] {
     const id = prevId + r.varint()
     prevId = id
     const hb = r.u8()
-    const kind = EVENT_KINDS[hb & 15] ?? 'cast'
+    const kind = EVENT_KINDS[(hb & 15) === 15 ? 15 + r.u8() : hb & 15] ?? 'cast'
     const owner = ids.read(r)
     const spell = SPELLS[r.u8()] ?? 'ink'
     let x = 0
@@ -2925,7 +3011,7 @@ export class StateEncoder {
       const nextActors: CachedActor[] = []
       for (const { prevIdx, actor } of pairs) {
         const curr = quantizeActor(actor)
-        writeActorDelta(w, this.actors[prevIdx], curr, actor)
+        writeActorDelta(w, this.actors[prevIdx], curr, actor, ids)
         nextActors.push(curr)
       }
       if (hasAdded) {
@@ -3426,13 +3512,13 @@ export class StateDecoder {
       if (hasSurv) {
         if (allSurvived) {
           for (let i = 0; i < this.actors.length; i++) {
-            nextCached.push(readActorDelta(r, this.actors[i]))
+            nextCached.push(readActorDelta(r, this.actors[i], ids))
           }
         } else {
           const bitset = readBitset(r, this.actors.length)
           for (let i = 0; i < this.actors.length; i++) {
             if (bitset[i >> 3] & (1 << (i & 7))) {
-              nextCached.push(readActorDelta(r, this.actors[i]))
+              nextCached.push(readActorDelta(r, this.actors[i], ids))
             }
           }
         }

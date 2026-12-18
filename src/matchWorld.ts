@@ -16,6 +16,7 @@ import type { Resolution } from './resolution'
 import { createGame } from './sim'
 import { compileShadowAsync } from './shadowWarm'
 import { SwarmArt } from './swarmArt'
+import { KILN } from './systems/bosses/kiln'
 
 const vector = new T.Vector3()
 const pointer = new T.Vector2()
@@ -559,12 +560,15 @@ export class MatchWorld {
         puppet.dead = 0.001
         if (reagent(e.spell) === 'fire') puppet.hero.scorch()
         const victim = game.actors.find((a) => a.id === e.target)
-        puppet.hero.fall(
-          e.dx * 5 + (victim?.vx ?? 0) * 0.27,
-          e.dz * 5 + (victim?.vz ?? 0) * 0.27,
-          5.4 + Math.max(0, victim?.vy ?? 0) * 0.32,
-          (x, z) => ground(game, { x, z }),
-        )
+        // A prop does not tumble. It goes with its ink burst.
+        if (victim?.prop) puppet.dead = 2.45
+        else
+          puppet.hero.fall(
+            e.dx * 5 + (victim?.vx ?? 0) * 0.27,
+            e.dz * 5 + (victim?.vz ?? 0) * 0.27,
+            5.4 + Math.max(0, victim?.vy ?? 0) * 0.32,
+            (x, z) => ground(game, { x, z }),
+          )
       }
     }
   }
@@ -701,8 +705,8 @@ export class MatchWorld {
         p.dead = 0
       }
       if (a.hp <= 0 && p.dead === 0) {
-        p.hero.fall(a.vx, a.vz, 5.8, (x, z) => ground(game, { x, z }))
-        p.dead = 0.001
+        if (!a.prop) p.hero.fall(a.vx, a.vz, 5.8, (x, z) => ground(game, { x, z }))
+        p.dead = a.prop ? 2.45 : 0.001
       }
       p.armor = a.armor ?? 0
       const model = p.hero.root
@@ -771,6 +775,8 @@ export class MatchWorld {
               charge: a.charge,
               tint: colorHex(RECIPES[recipe(a.queue)].color),
               dash: Math.min(1, a.dash * 7),
+              gauge: a.kiln?.heat ?? a.prop?.fill,
+              glare: !!a.kiln && a.kiln.heat >= KILN.white,
             }
           : {},
       )

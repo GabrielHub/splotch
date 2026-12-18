@@ -75,8 +75,9 @@ test('bosses guard waves 5, 10, 15, 20 and 25 only, chosen by the run seed, and 
   assert.equal(game.phase, 'over')
   assert.equal(game.winner, me.id)
   assert.equal(game.wave, RUN_WAVES)
-  assert.equal(bosses[0], 'monolith')
-  assert.ok(bosses.every((kind, i) => i === 0 || kind !== bosses[i - 1]))
+  // Five floors meet all five guardians, and the first is an opener.
+  assert.ok('opener' in enemies[bosses[0]])
+  assert.deepEqual(bosses.toSorted(), BOSSES.toSorted())
 
   // A clone taken mid-run keeps the same guardians even after its
   // generator has drawn differently.
@@ -97,8 +98,14 @@ test('the boss order is a pure function of the seed that exhausts the roster bef
       Array.from({ length: FLOORS }, (_, i) => bossFor(seed, i + 1)),
     )
     assert.ok('opener' in enemies[order[0]])
-    assert.ok(order.every((kind) => BOSSES.includes(kind)))
+    assert.deepEqual(order.toSorted(), BOSSES.toSorted())
   }
+  // Only Monolith and Overprint open a run. The three gimmick bosses wait for a later floor.
+  assert.deepEqual(
+    BOSSES.filter((kind) => 'opener' in enemies[kind]),
+    ['monolith', 'overprint'],
+  )
+  assert.deepEqual(BOSSES.slice(2), ['kiln', 'dynamo', 'thicket'])
   // A longer roster shows the shuffle itself: every lap is a permutation that
   // starts with an opener on the first lap and never doubles up at a seam.
   const roster = ['a', 'b', 'c', 'd', 'e']

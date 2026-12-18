@@ -17,7 +17,8 @@ import { activeIn, layout } from '../terrain.ts'
 import { emit } from '../combat.ts'
 import { rivals, rand } from './rules.ts'
 import { equipBrood } from './swarm.ts'
-import { RUN_WAVES, floorOf, isBossWave, waveInFloor } from './tower.ts'
+import { equipBoss } from './bosses/index.ts'
+import { FLOOR_WAVES, RUN_WAVES, floorOf, isBossWave, waveInFloor } from './tower.ts'
 
 const HP = { mage: 112, ranger: 128, warrior: 180 }
 const PI2 = Math.PI * 2
@@ -191,6 +192,7 @@ function spawn(game: Game, openingSlot?: number) {
   foe.cooldown = isBoss(kind) ? 0 : 0.32 + 0.18 * pack.length
   ecs(game).spawnFighter(foe)
   if ('brood' in species) equipBrood(game, foe)
+  equipBoss(game, foe)
   game.remaining--
   emit(game, 'spawn', foe.id, p, 'ink', { target: foe.id, r: foe.scale })
 }
@@ -224,14 +226,20 @@ function start(
   seed: number,
   difficulty: Difficulty,
   practiceBoss = false,
+  from?: Start,
 ): Game {
+  const boss = from?.boss && isBoss(from.boss) ? from.boss : undefined
+  // Only an opener guards the first floor. Another boss starts on the second.
+  const first = boss && !('opener' in enemies[boss]) ? 2 : 1
+  const asked = Math.floor(from?.wave ?? (boss ? first * FLOOR_WAVES : 1)) || 1
+  const wave = Math.min(RUN_WAVES, Math.max(boss ? (first - 1) * FLOOR_WAVES + 1 : 1, asked))
   const game: Game = {
     mode,
     difficulty,
     phase: 'playing',
     time: 0,
     timer: mode === 'pvp' ? PVP_TIME : 0,
-    wave: practiceBoss ? 2 : 0,
+    wave: practiceBoss ? 2 : wave - 1,
     practiceBoss,
     winner: null,
     actors: [],
@@ -249,6 +257,9 @@ function start(
     remaining: 0,
     nextSpawn: 0,
   }
+  // Find the nearest run seed whose guardian on that floor is the one asked for.
+  for (let n = 0; boss && n < 1e5 && bossFor(game.runSeed, floorOf(wave)) !== boss; n++)
+    game.runSeed = (game.runSeed + 1) >>> 0
   roster.forEach((player, i) => {
     const start = polar((i * PI2) / roster.length, mode === 'pvp' ? 8.5 : mode === 'training' ? 3.1 : 2)
     const p = actor(player, start)
@@ -272,8 +283,16 @@ function start(
   return game
 }
 
-export function createGame(mode: Mode, roster: Player[], seed = 1, difficulty: Difficulty = 'normal') {
-  return start(mode, roster, seed, difficulty)
+// A development start: Horde from a chosen wave, with a chosen guardian on its floor.
+export type Start = { wave?: number; boss?: string }
+export function createGame(
+  mode: Mode,
+  roster: Player[],
+  seed = 1,
+  difficulty: Difficulty = 'normal',
+  from?: Start,
+) {
+  return start(mode, roster, seed, difficulty, false, from)
 }
 
 export function createBossPractice(player: Player, seed = 1, difficulty: Difficulty = 'normal') {
@@ -341,15 +360,10 @@ export function objectives(game: Game, dt: number) {
       }
     if (!anyAlive) game.phase = 'over'
     else if (game.phase === 'playing' && game.remaining === 0) {
+      // Monsters and roaches hold the wave. A boss's props do not.
       let foeAlive = false
-      const bodies = world.bodies
-      for (let i = 0; i < bodies.length; i++) {
-        const a = bodies[i]
-        if (a.kind !== 'player' && a.hp > 0) {
-          foeAlive = true
-          break
-        }
-      }
+      for (const foes of [world.monsters, world.swarm])
+        for (let i = 0; i < foes.length && !foeAlive; i++) foeAlive = foes[i].hp > 0
       if (!foeAlive) {
         // Clearing the top floor, like finishing practice, reads as a win.
         if (game.practiceBoss || game.wave >= RUN_WAVES) {

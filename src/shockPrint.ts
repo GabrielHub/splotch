@@ -1,5 +1,5 @@
 import * as T from 'three'
-import { bind, creatures, joints, palm, type Joint } from './fighterArt.ts'
+import { bind, creatures, joints, palm, rivals, type Joint } from './fighterArt.ts'
 
 // Three brush stamps share a strip. Dark traps between the bones keep the
 // drawings legible over both the white discharge and the violet silhouette.
@@ -53,8 +53,9 @@ let atlas: T.CanvasTexture | undefined
 const shapes = new Map<typeof bind, T.BufferGeometry>()
 
 // Endpoints use the same rest positions and bone texture as the fighter.
-// Only bridge parts that stay joined when the figure tumbles apart.
-function drawing(rest: typeof bind) {
+// Only bridge parts that stay joined when the figure tumbles apart. A prop
+// has no limbs: its spine runs from the floor to the skull in its cap.
+function drawing(rest: typeof bind, still = false) {
   const cached = shapes.get(rest)
   if (cached) return cached
   const base: number[] = [],
@@ -76,7 +77,11 @@ function drawing(rest: typeof bind) {
     }
     indices.push(n, n + 1, n + 2, n + 2, n + 1, n + 3)
   }
-  for (const side of ['L', 'R'] as const) {
+  if (still) {
+    stamp('chest', 'head', 0.3, 1)
+    stamp('head', 'head', 0.5, 2, 0.24)
+  }
+  for (const side of still ? [] : (['L', 'R'] as const)) {
     stamp(`arm${side}`, `hand${side}`, 0.2)
     const hand = `hand${side}` as const
     if (rest === bind) stamp(hand, hand, 0.17, 0, 0, palm[hand].y / 375, palm[hand].x / 375)
@@ -85,8 +90,10 @@ function drawing(rest: typeof bind) {
     stamp(`thigh${side}`, `shin${side}`, 0.16)
     stamp(`shin${side}`, `foot${side}`, 0.15, 0, 0, -0.11)
   }
-  stamp('chest', 'chest', 0.55, 1, rest === bind ? 0.12 : 0)
-  stamp('head', 'head', rest === bind ? 0.76 : 0.62, 2, rest === bind ? 0.34 : 0.17)
+  if (!still) {
+    stamp('chest', 'chest', 0.55, 1, rest === bind ? 0.12 : 0)
+    stamp('head', 'head', rest === bind ? 0.76 : 0.62, 2, rest === bind ? 0.34 : 0.17)
+  }
   const g = new T.BufferGeometry()
   g.setAttribute('position', new T.Float32BufferAttribute(base, 3))
   g.setAttribute('tip', new T.Float32BufferAttribute(tip, 3))
@@ -135,7 +142,7 @@ export function shockPrint(body: T.SkinnedMesh, kind: string) {
         #include <colorspace_fragment>
       }`,
   })
-  const print = new T.SkinnedMesh(drawing(creatures[kind] ?? bind), material)
+  const print = new T.SkinnedMesh(drawing(creatures[kind] ?? bind, rivals[kind]?.still), material)
   print.bind(body.skeleton, body.bindMatrix)
   print.boundingSphere = body.boundingSphere
   print.frustumCulled = false

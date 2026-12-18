@@ -16,7 +16,9 @@ The pack answers with time. A mark fades, a blast uses up every mark it catches 
 
 Fodder still falls to anything. A newcomer holding one color can clear Smudges and roaches while learning the bar. The creatures that arrive later each ask one question, such as which element beats this, how to get through that armor, which target to drop first or what not to hit it with. For a new creature, pick a question no other creature asks and show the answer in its windup before the player commits. Give it a gentle wave of its own before it mixes into a pack.
 
-A run has a top. Horde is a climb of floors, each closing on a boss, so a team plays toward a clear rather than waiting to lose. The floor gives a run its rhythm: build up, face the boss, breathe. The break after a boss is where a run’s choices belong. Bosses are data, and the run’s seed decides which one guards each floor, so two runs can climb differently while a room and its replicas agree on every floor.
+A run has a top. Horde is a climb of floors, each closing on a boss, so a team plays toward a clear rather than waiting to lose. The floor gives a run its rhythm: build up, face the boss, breathe. The break after a boss is where a run’s choices belong. A boss is an entry in the enemy table, plus one module if it has a trick, and the run’s seed decides which one guards each floor, so two runs can climb differently while a room and its replicas agree on every floor.
+
+A boss is the floor’s exam, so give each one a single question the team answers with the elements. Show the state it hinges on, on the model and under its health bar, before it matters: a meter that fills, a shield tied to something breakable, a pod that visibly ripens. The answer should be a choice, such as when to spend the Water you held back or who breaks the pylons while the others dodge, and the payoff an opening the whole couch can see and spend. Make one repeated attack the slow or losing way through. A boss that only hits harder asks nothing new.
 
 Versus and the tutorial keep the direct rule, where a wet, burning or rooted fighter reacts.
 

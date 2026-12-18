@@ -16,6 +16,7 @@ import {
 } from './model'
 import { ball, keyOf } from './menu'
 import { icon, sigil } from './icons'
+import { KILN } from './systems/bosses/kiln'
 import { COUNTERS, MARK_SECONDS } from './systems/rules'
 import { FLOORS, FLOOR_WAVES, floorOf, isBossWave, waveInFloor } from './systems/tower'
 import { available } from './tutorial'
@@ -55,6 +56,45 @@ const nudge = [
 // and it arrives together with its own impact.
 const landed = (events: GameEvent[], hit: GameEvent) =>
   events.some((e) => e.kind === 'impact' && e.hazard && e.owner === hit.owner && e.spell === hit.spell)
+const plural = (n: number, one: string) => n + ' ' + one + (n === 1 ? '' : 's')
+
+// The boss bar's line for a gimmick, read from replicated state only. `fill`
+// is a meter from 0 to 1, or -1 for none. `clock` is a telegraph or window
+// in seconds that the caller drains against its own peak.
+const line = { text: '', mode: '', fill: -1, clock: 0 }
+function set(text: string, mode: string, fill = -1, clock = 0) {
+  line.text = text
+  line.mode = mode
+  line.fill = fill
+  line.clock = clock
+  return line
+}
+function gimmickLine(boss: Actor, actors: readonly Actor[]) {
+  if (boss.kiln) {
+    const { heat, firing } = boss.kiln
+    if (firing > 0) return set('Firing · stand in Water', 'danger', -1, firing)
+    if (heat >= KILN.white) return set('White-hot · quench with Water', 'hot', heat)
+    return set('Heat', '', heat)
+  }
+  if (boss.dynamo) {
+    const { pylons, overload } = boss.dynamo
+    if (overload > 0) return set('Overload · burst it', 'open', -1, overload)
+    return set(pylons > 0 ? plural(pylons, 'pylon') + ' · Shielded' : '', 'shield')
+  }
+  if (boss.thicket?.pods) {
+    let ripest = 0
+    for (let i = 0; i < actors.length; i++) {
+      const a = actors[i]
+      if (a.prop?.owner === boss.id && a.hp > 0 && a.prop.fill > ripest) ripest = a.prop.fill
+    }
+    return set(
+      plural(boss.thicket.pods, 'pod') + ' ripening · burn them',
+      ripest >= 0.75 ? 'danger' : 'grow',
+      ripest,
+    )
+  }
+  return set('', '')
+}
 
 function renderSlots(el: HTMLElement, queue: Hue[], pad: boolean, arrows = false) {
   let html = ''
@@ -84,6 +124,9 @@ type HudRefs = {
   bossArmor: HTMLElement
   bossWard: HTMLElement
   swarm: HTMLElement
+  gimmick: HTMLElement
+  gimmickText: HTMLElement
+  gimmickBar: HTMLElement
   hp: HTMLElement
   hpbar: HTMLElement
   dashbar: HTMLElement
@@ -182,6 +225,10 @@ export class Hud {
   private bossHpVal = -1
   private bossArmorVal = -1
   private bossWard = -1
+  private gimmickText = ''
+  private gimmickMode = ''
+  private gimmickVal = -2
+  private gimmickPeak = 0
   private hpVal = -1
   private dashVal = -1
   private powerVal = -1
@@ -224,10 +271,13 @@ export class Hud {
       this.slotsSig =
         ''
     this.bossArmorVal = this.bossWard = this.floorVal = -1
+    this.gimmickText = this.gimmickMode = ''
+    this.gimmickVal = -2
+    this.gimmickPeak = 0
     this.bossHpVal = this.hpVal = this.dashVal = this.powerVal = this.touchDashVal = this.linkBarVal = -1
     this.lastUnlocked = -1
     view.innerHTML = `<div class="damage" hidden></div><div id="labels"></div>
-    <div id="status"><div id="phase"></div><div id="floors" hidden>${'<i></i>'.repeat(FLOORS)}</div><div id="count"></div></div><div id="boss" hidden><b id="bossName"></b><em id="bossWard"></em><i id="bossArmor" hidden></i><i id="bossHp"></i><div id="swarm"></div></div>
+    <div id="status"><div id="phase"></div><div id="floors" hidden>${'<i></i>'.repeat(FLOORS)}</div><div id="count"></div></div><div id="boss" hidden><b id="bossName"></b><em id="bossWard"></em><i id="bossArmor" hidden></i><i id="bossHp"></i><div id="swarm"></div><div id="gimmick" hidden><span></span><s><i></i></s></div></div>
     <div id="vitals"><strong id="hp"></strong><div class="life"><i id="hpbar"></i></div><div class="dash"><i id="dashbar"></i></div></div>
     <div id="party"></div>
     <div id="load"><div id="palette"></div><div id="formula"><div class="slots" id="slots"></div><div class="delivery"><div id="mix"></div><small id="delivery"></small></div></div><div id="charge"><i id="power"></i></div></div>
@@ -246,6 +296,9 @@ export class Hud {
       bossArmor: get('bossArmor'),
       bossWard: get('bossWard'),
       swarm: get('swarm'),
+      gimmick: get('gimmick'),
+      gimmickText: get('gimmick').firstElementChild as HTMLElement,
+      gimmickBar: get('gimmick').querySelector('i')!,
       hp: get('hp'),
       hpbar: get('hpbar'),
       dashbar: get('dashbar'),
@@ -400,7 +453,8 @@ export class Hud {
     for (let i = 0; i < g.actors.length; i++) {
       const a = g.actors[i]
       if (a.id === id) me = a
-      if (a.kind !== 'player' && a.hp > 0) {
+      // A boss's props never count as foes left.
+      if (a.kind !== 'player' && a.hp > 0 && !a.prop) {
         aliveEnemies++
         if (isBoss(a.kind)) boss = a
       }
@@ -571,6 +625,25 @@ export class Hud {
       if (this.swarmIncoming !== incoming) {
         this.swarmIncoming = incoming
         el.swarm.classList.toggle('incoming', incoming)
+      }
+      const gim = boss ? gimmickLine(boss, g.actors) : set('', '')
+      if (this.gimmickText !== gim.text) {
+        this.gimmickText = gim.text
+        el.gimmickText.textContent = gim.text
+        el.gimmick.hidden = !gim.text
+      }
+      if (this.gimmickMode !== gim.mode) {
+        this.gimmickMode = gim.mode
+        el.gimmick.className = gim.mode
+      }
+      // A telegraph or window drains from the longest value seen since it opened.
+      this.gimmickPeak = gim.clock > 0 ? Math.max(this.gimmickPeak, gim.clock) : 0
+      const gimmickVal =
+        gim.clock > 0 ? qBar(gim.clock / this.gimmickPeak) : gim.fill < 0 ? -1 : qBar(gim.fill)
+      if (this.gimmickVal !== gimmickVal) {
+        this.gimmickVal = gimmickVal
+        el.gimmickBar.parentElement!.hidden = gimmickVal < 0
+        if (gimmickVal >= 0) el.gimmickBar.style.transform = 'scaleX(' + gimmickVal + ')'
       }
     }
     const hpText =

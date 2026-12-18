@@ -48,6 +48,7 @@ import {
   WEAK_BOOST,
   type Matchup,
 } from './systems/rules.ts'
+import { bossSealed, bossWard, type Hit } from './systems/bosses/index.ts'
 import {
   ground,
   groundFromGrid,
@@ -161,6 +162,7 @@ export function fracture(
 // first, then plating, then the opening a crack leaves behind. The verdict
 // stays in a scratch slot so the crowd path allocates nothing.
 let met: Matchup
+const hit: Hit = { owner: '', spell: 'ink', reaction: undefined, direct: false, power: 0, dx: 0, dz: 0 }
 function ward(
   game: Game,
   owner: string,
@@ -170,10 +172,26 @@ function ward(
   spell: Spell,
   dx: number,
   dz: number,
-  reaction?: Reaction,
+  reaction: Reaction | undefined,
+  direct: boolean,
 ) {
   met = versus(kind, spell, reaction)
   if (met) power *= met === 'weak' ? WEAK_BOOST : RESIST_SCALE
+  // A boss gimmick may reshape the hit, or seal the body against plating and marks.
+  hit.owner = owner
+  hit.spell = spell
+  hit.reaction = reaction
+  hit.direct = direct
+  hit.power = power
+  hit.dx = dx
+  hit.dz = dz
+  const sealed = bossWard(game, target, hit)
+  power = hit.power
+  // A sealed hit reads as resisted, whatever the element.
+  if (sealed) {
+    met = 'resist'
+    return power
+  }
   // A blast spends every mark it touches. The next one needs a fresh primer.
   if (reaction && target.mark) {
     target.mark = undefined
@@ -183,11 +201,17 @@ function ward(
   if (!reaction) power *= horde[game.difficulty].glance
   target.armor! -= reaction ? power : met === 'weak' ? power / 2 : 0
   if (target.armor! > 0) return power
-  const foe = enemies[kind]
+  crack(game, owner, target, spell, dx, dz)
+  return power
+}
+
+// Plating breaks: the body is stunned and exposed until it rearms.
+export function crack(game: Game, owner: string, target: Combatant, spell: Spell, dx: number, dz: number) {
+  const foe = target.kind === 'player' || target.kind === 'roach' ? undefined : enemies[target.kind]
   target.armor = 0
   target.exposed = EXPOSED_SECONDS
-  target.stun = Math.max(target.stun, 'crackStun' in foe ? foe.crackStun : CRACK_STUN)
-  if ('rearm' in foe) target.rearm = foe.rearm
+  target.stun = Math.max(target.stun, foe && 'crackStun' in foe ? foe.crackStun : CRACK_STUN)
+  if (foe && 'rearm' in foe) target.rearm = foe.rearm
   emit(game, 'crack', owner, target, spell, {
     target: target.id,
     dx,
@@ -195,7 +219,6 @@ function ward(
     y: target.y + target.scale,
     r: target.scale,
   })
-  return power
 }
 
 function hurtFast(
@@ -239,7 +262,7 @@ function hurtFast(
     fighter.backlashUntil = game.time + 0.72
   }
   const warded = kind !== 'roach' && kind !== 'player' && game.mode === 'horde'
-  if (warded) power = ward(game, owner, target, kind, power, spell, dx, dz, reaction)
+  if (warded) power = ward(game, owner, target, kind, power, spell, dx, dz, reaction, !silent)
   const value = Math.min(target.hp, power)
   target.hp -= value
   if (!friendly) {
@@ -302,7 +325,8 @@ function hurtFast(
     fighter.charge = 0
     fighter.windup = 0
   }
-  if (source && !friendly) source.kills++
+  // A prop has no fighter row, so felling one scores no kill.
+  if (source && !friendly && fighter) source.kills++
   emit(game, 'death', owner, target, spell, {
     target: target.id,
     dx,
@@ -377,7 +401,7 @@ export function hurt(
   blasts()
 }
 
-function restore(game: Game, source: Combatant, amount: number, silent = false, castSpell?: Spell) {
+export function restore(game: Game, source: Combatant, amount: number, silent = false, castSpell?: Spell) {
   if (source.hp <= 0 || source.hp >= source.maxHp) return
   const value = Math.min(source.maxHp - source.hp, amount)
   source.hp += value
@@ -846,7 +870,7 @@ function strikeActor(
   const damage = power * strength * (warded && strike.planned ? PAYOFF : 1)
   const electric = ctx.electric
   // Only a plain elemental hit primes a monster. See ward for the blast.
-  if (warded && ctx.element && !strike.reaction) {
+  if (warded && ctx.element && !strike.reaction && !bossSealed(game, target)) {
     target.mark = ctx.element
     target.markTime = MARK_SECONDS
   }
@@ -923,7 +947,8 @@ function trigger(spell: Spell, target: Combatant, marks: boolean, ownerAllied: b
 // Horde: the first marked monster this hit would land on and set off. The
 // test is the one impact applies to the plain strike, splash and all.
 function fuse(game: Game, p: Point, strike: Strike, r: number, sweep: boolean, primary?: Combatant) {
-  const fighters = ecs(game).actors
+  // Props carry marks too.
+  const fighters = ecs(game).roster
   const splash = strike.hazard ? r : splashRadius(strike.spell, r)
   let drawn: Footprint | undefined
   for (let i = 0; i < fighters.length; i++) {

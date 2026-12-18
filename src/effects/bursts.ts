@@ -4,6 +4,7 @@ import { type Footprint } from '../footprint'
 import { type EffectDraw, hash, saturate, tau, ink, brush, pale, exposed, path } from './draw'
 
 import { drawImpact } from './impacts'
+import { BOSS_LIFESPAN, drawBossBurst } from './bosses'
 export type Burst = { e: GameEvent; t: number; life: number; slash: boolean }
 export type BurstFrame = {
   shape: Footprint
@@ -40,6 +41,7 @@ export const lifespan: Record<GameEvent['kind'], number> = {
   break: 0,
   wave: 0,
   crack: 0.72,
+  ...BOSS_LIFESPAN,
 }
 
 const pt = { x: 0, z: 0 }
@@ -172,6 +174,7 @@ function burstFrame(b: Burst, g: Game): BurstFrame {
 
 export function drawBurst(fx: EffectDraw, b: Burst, g: Game) {
   if (b.e.kind === 'beam') return lance(fx, b, g)
+  if (drawBossBurst(fx, g, b.e, b.t / b.life)) return
   const frame = burstFrame(b, g)
   const { kind, x, y, z, shape, f, fade, r, dx, dz, id, c } = frame
   const m = fx.magic
