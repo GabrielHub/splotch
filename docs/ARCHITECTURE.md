@@ -15,4 +15,6 @@ The [wardrobe](../src/wardrobe.ts) assigns the same cosmetic indices to saved pr
 
 The [arm poses](../src/arms.ts) use the hand bone as the elbow pivot. Author gloves and held items together in the Blender generator, with +Z toward the knuckles and +Y toward the thumb. The generator bakes them into the hanging pose and exports equipment tips for [knockout floor contact](../src/tumble.ts). [Hero](../src/hero.ts) turns the puppet for a spin while the match keeps control of aim.
 
+The [dev lab](../src/lab/index.ts) is a development-only tool that main.ts loads on the dev server. It starts scenarios and acts on a local match between sim steps through the same wave start, spawner, damage path and end-of-run checks, and a production build leaves it out.
+
 See [Contributing](../CONTRIBUTING.md) for running, testing and shipping the game.

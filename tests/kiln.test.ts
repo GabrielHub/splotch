@@ -15,6 +15,7 @@ import {
   type Spell,
 } from '../src/model.ts'
 import { createGame, step } from '../src/sim.ts'
+import { bossRun } from './bossRun.ts'
 import { botPlan, type Boss } from '../src/systems/bosses/index.ts'
 import { KILN, kiln, shelter } from '../src/systems/bosses/kiln.ts'
 
@@ -24,7 +25,7 @@ const mate: Player = { id: 'q', name: 'Ash', skin: 1, role: 'warrior' }
 // Kiln with two players, its escort held still and no more on the way, and a
 // roach underfoot. The furnace starts no ordinary attack.
 function arena(difficulty: Difficulty = 'normal') {
-  const game = createGame('horde', [me, mate], 3, difficulty, { boss: 'kiln' })
+  const game = bossRun('kiln', [me, mate], 3, difficulty)
   const world = ecs(game)
   const boss = game.actors.find((a) => a.kind === 'kiln') as Boss<'kiln'>
   game.remaining = 0

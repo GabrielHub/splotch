@@ -7,6 +7,7 @@ import { hasHeroRoster, loadHero, loadHeroCore, loadHeroRoster, needsHeroRoster 
 import type { Sound } from './audio'
 import type { Finale } from './finale'
 import type { Hud } from './hud'
+import type { Lab } from './lab/index.ts'
 import type { Element, Mode, Game, Input, Player, GameEvent } from './model'
 import type { Prediction } from './prediction'
 import type { Lobby, RoomMode } from './protocol'
@@ -144,6 +145,8 @@ async function start() {
     lastInput: Input | undefined,
     lastTrigger = -1
   let launchSeq = 0
+  // Development only. The lab never loads in a production build.
+  let lab: Lab | undefined
   const sameInput = (a: Input, b: Input) =>
     a.mx === b.mx &&
     a.mz === b.mz &&
@@ -339,13 +342,15 @@ async function start() {
       notify('Reconnect ' + deviceName(missing.device))
       return
     }
-    const run = () => {
+    whenReady(() => {
       if (!couch) return
       self = 'p1'
       begin(
         rt!.createGame(couch.mode, couch.roster(), Math.floor(Math.random() * 0xffffffff), data.difficulty),
       )
-    }
+    })
+  }
+  function whenReady(run: () => void) {
     if (matchIsReady()) {
       run()
       return
@@ -355,8 +360,20 @@ async function start() {
       if (launchSeq === gen) run()
     })
   }
+  // A lab scenario: a solo local match built by the lab.
+  function launch(make: () => Game) {
+    if (socket) leave('home')
+    couch = undefined
+    return new Promise<void>((done) =>
+      whenReady(() => {
+        self = 'p1'
+        begin(make())
+        done()
+      }),
+    )
+  }
   function solo(mode: Mode | 'tutorial' | 'brood') {
-    const run = () => {
+    whenReady(() => {
       const m = rt!
       self = 'p1'
       const seed = Math.floor(Math.random() * 0xffffffff)
@@ -376,26 +393,17 @@ async function start() {
               role,
             }))
           : []
-      // Development only: ?wave=N and ?boss=kind open Horde at that wave and guardian.
-      if (import.meta.env.DEV && mode === 'horde') {
-        const ask = new URLSearchParams(location.search)
-        const from = { wave: Number(ask.get('wave')) || undefined, boss: ask.get('boss') ?? undefined }
-        if (from.wave || from.boss) return begin(m.createGame(mode, [player()], seed, data.difficulty, from))
-      }
       begin(m.createGame(mode, [player(), ...rivals], seed, data.difficulty))
-    }
-    if (matchIsReady()) {
-      run()
-      return
-    }
-    const gen = ++launchSeq
-    void ensureMatch().then(() => {
-      if (launchSeq === gen) run()
     })
+  }
+  // A match the dev lab started or acted on leaves the profile alone.
+  function earn(g: Game) {
+    if (import.meta.env.DEV && lab?.touched(g)) return { xp: 0, unlocks: [], faces: [], record: false }
+    return reward(g, self, !!couch)
   }
   function leave(page: Page) {
     launchSeq++
-    if (game?.mode === 'horde' && finished < 0) reward(game, self, !!couch)
+    if (game?.mode === 'horde' && finished < 0) earn(game)
     if (page !== 'couch') couch = undefined
     const old = socket
     socket = lobby = game = undefined
@@ -505,7 +513,7 @@ async function start() {
     if (!game || finished >= 0) return
     const m = rt!
     finished = performance.now()
-    const result = reward(game, self, !!couch)
+    const result = earn(game)
     if (game.tutorial || !recap) {
       audio.finish(game, false)
       return
@@ -522,6 +530,10 @@ async function start() {
     const input = document.querySelector<HTMLInputElement>('#code')
     if (input) code = input.value
     audio.enable()
+    if (import.meta.env.DEV && cmd === 'lab') {
+      lab?.panel.form()
+      return
+    }
     if (cmd.startsWith('volume:')) {
       const [, key, value] = cmd.split(':')
       if (key === 'musicVolume' || key === 'effectsVolume') {
@@ -787,6 +799,7 @@ async function start() {
             )
           : { [self]: read(ctrl.device, self) }
         if (game.tutorial) m.stepTutorial(game, inputs[self], dt)
+        else if (import.meta.env.DEV && lab) lab.advance(game, inputs, dt)
         else m.step(game, inputs, dt)
         pending.push(...game.events)
         recap?.record(game.events, game.winner)
@@ -841,6 +854,10 @@ async function start() {
   await world.primeMenu(player(), !!code)
   show(code ? 'rooms' : 'home')
   requestAnimationFrame(frame)
+  if (import.meta.env.DEV)
+    void import('./lab/index.ts').then(({ install }) => {
+      lab = install({ game: () => game, local: () => !!game && !socket && !game.tutorial, launch })
+    })
   setTimeout(() => {
     void world.prepareMatch(rehearsalPlayers())
     setTimeout(() => void loadMatchRuntime(), 60)

@@ -18,7 +18,7 @@ import { emit } from '../combat.ts'
 import { rivals, rand } from './rules.ts'
 import { equipBrood } from './swarm.ts'
 import { equipBoss } from './bosses/index.ts'
-import { FLOOR_WAVES, RUN_WAVES, floorOf, isBossWave, waveInFloor } from './tower.ts'
+import { RUN_WAVES, floorOf, isBossWave, waveInFloor } from './tower.ts'
 
 const HP = { mage: 112, ranger: 128, warrior: 180 }
 const PI2 = Math.PI * 2
@@ -112,7 +112,7 @@ const dummyPositions = [
   { x: -3.7, z: -1.1 },
   { x: 3.7, z: -1.1 },
 ]
-function respawn(game: Game, a: Actor) {
+export function respawn(game: Game, a: Actor) {
   const pos =
     game.mode === 'training'
       ? dummyPositions[Number(a.id.slice(-1))]
@@ -161,7 +161,6 @@ const roll: readonly { kind: EnemyKind; below: number; from: number; fewer?: num
 
 function spawn(game: Game, openingSlot?: number) {
   const wave = game.wave
-  const count = ecs(game).team.length
   const n = rand(game)
   // Caps keep a random run from filling the court with one pattern, root and stun casters most of all.
   const pack = ecs(game).monsters.filter((a) => a.hp > 0)
@@ -178,23 +177,32 @@ function spawn(game: Game, openingSlot?: number) {
         kind = r.kind
         break
       }
-  const species = enemies[kind]
-  const hp = enemyHp(kind, wave, count)
   const p = game.practiceBoss ? { x: 0, z: -6.5 } : safest(game, 13.8)
+  spawnFoe(game, kind, p, 0.32 + 0.18 * pack.length)
+  game.remaining--
+}
+
+// A kind arrives with the health and plating of this wave and team, and
+// with any capability its entry carries, such as Monolith's brood. The dev
+// lab spawns through here too. It draws nothing from the match generator.
+export function spawnFoe(game: Game, kind: EnemyKind, p: Point, cooldown: number) {
+  const species = enemies[kind]
+  const count = ecs(game).team.length
+  const scale = horde[game.difficulty].hp
   const foe = actor(
     { id: 'mob-' + ++game.seq, role: species.role, bot: true, name: species.name, skin: 0 },
     p,
     kind,
-    Math.round(hp * horde[game.difficulty].hp),
+    Math.round(enemyHp(kind, game.wave, count) * scale),
   )
   foe.y = ground(game, p)
-  foe.armor = foe.maxArmor = Math.round(enemyArmor(kind, wave, count) * horde[game.difficulty].hp)
-  foe.cooldown = isBoss(kind) ? 0 : 0.32 + 0.18 * pack.length
+  foe.armor = foe.maxArmor = Math.round(enemyArmor(kind, game.wave, count) * scale)
+  foe.cooldown = isBoss(kind) ? 0 : cooldown
   ecs(game).spawnFighter(foe)
   if ('brood' in species) equipBrood(game, foe)
   equipBoss(game, foe)
-  game.remaining--
   emit(game, 'spawn', foe.id, p, 'ink', { target: foe.id, r: foe.scale })
+  return foe
 }
 
 // Waves grow along a floor and from floor to floor. A boss brings an escort.
@@ -226,20 +234,14 @@ function start(
   seed: number,
   difficulty: Difficulty,
   practiceBoss = false,
-  from?: Start,
 ): Game {
-  const boss = from?.boss && isBoss(from.boss) ? from.boss : undefined
-  // Only an opener guards the first floor. Another boss starts on the second.
-  const first = boss && !('opener' in enemies[boss]) ? 2 : 1
-  const asked = Math.floor(from?.wave ?? (boss ? first * FLOOR_WAVES : 1)) || 1
-  const wave = Math.min(RUN_WAVES, Math.max(boss ? (first - 1) * FLOOR_WAVES + 1 : 1, asked))
   const game: Game = {
     mode,
     difficulty,
     phase: 'playing',
     time: 0,
     timer: mode === 'pvp' ? PVP_TIME : 0,
-    wave: practiceBoss ? 2 : wave - 1,
+    wave: practiceBoss ? 2 : 0,
     practiceBoss,
     winner: null,
     actors: [],
@@ -257,9 +259,6 @@ function start(
     remaining: 0,
     nextSpawn: 0,
   }
-  // Find the nearest run seed whose guardian on that floor is the one asked for.
-  for (let n = 0; boss && n < 1e5 && bossFor(game.runSeed, floorOf(wave)) !== boss; n++)
-    game.runSeed = (game.runSeed + 1) >>> 0
   roster.forEach((player, i) => {
     const start = polar((i * PI2) / roster.length, mode === 'pvp' ? 8.5 : mode === 'training' ? 3.1 : 2)
     const p = actor(player, start)
@@ -283,16 +282,8 @@ function start(
   return game
 }
 
-// A development start: Horde from a chosen wave, with a chosen guardian on its floor.
-export type Start = { wave?: number; boss?: string }
-export function createGame(
-  mode: Mode,
-  roster: Player[],
-  seed = 1,
-  difficulty: Difficulty = 'normal',
-  from?: Start,
-) {
-  return start(mode, roster, seed, difficulty, false, from)
+export function createGame(mode: Mode, roster: Player[], seed = 1, difficulty: Difficulty = 'normal') {
+  return start(mode, roster, seed, difficulty)
 }
 
 export function createBossPractice(player: Player, seed = 1, difficulty: Difficulty = 'normal') {

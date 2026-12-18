@@ -6,6 +6,7 @@ import { ecs } from '../src/ecs/world.ts'
 import { roach } from '../src/enemies.ts'
 import { RECIPES, roachSide, vitality, type Difficulty, type Game, type Player } from '../src/model.ts'
 import { createGame, step } from '../src/sim.ts'
+import { bossRun } from './bossRun.ts'
 import { botPlan } from '../src/systems/bosses/index.ts'
 import { THICKET, rootTime } from '../src/systems/bosses/thicket.ts'
 
@@ -16,7 +17,7 @@ const third: Player = { id: 'r', name: 'Tok', skin: 0, role: 'warrior', bot: tru
 
 // Thicket with its first planting in, players spared and escorts held still.
 function garden(roster = [me, ally], difficulty: Difficulty = 'normal', wave?: number) {
-  const game = createGame('horde', roster, 3, difficulty, { boss: 'thicket', wave })
+  const game = bossRun('thicket', roster, 3, difficulty, wave)
   const world = ecs(game)
   for (const a of world.team) a.invuln = 1e4
   for (const a of world.monsters) a.stun = 1e4
@@ -56,9 +57,7 @@ function bug(game: Game, x: number, z: number) {
 }
 
 test('Thicket arrives bare and plants pods', () => {
-  const game = createGame('horde', [{ id: 'p', name: 'Kit', skin: 0, role: 'mage' }], 3, 'normal', {
-    boss: 'thicket',
-  })
+  const game = bossRun('thicket', [me])
   game.actors[0].invuln = 1e4
   const thicket = game.actors.find((a) => a.kind === 'thicket')!
   assert.ok(thicket.thicket && ecs(game).gimmicks.thicket.some((b) => b === thicket))

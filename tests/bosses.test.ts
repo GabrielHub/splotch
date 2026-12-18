@@ -2,17 +2,19 @@ import assert from 'node:assert/strict'
 import { test } from 'vite-plus/test'
 import { ecs } from '../src/ecs/world.ts'
 import { emit, hurt } from '../src/combat.ts'
-import { BOSSES, enemies, isBoss } from '../src/enemies.ts'
+import { BOSSES, bossFor, enemies, isBoss } from '../src/enemies.ts'
 import { GIMMICK_FIELDS, GIMMICKS, type Actor, type EventKind, type Game, type Player } from '../src/model.ts'
 import { createStateDecoder, createStateEncoder, decodeMessage, encodeState } from '../src/protocol.ts'
 import { createGame, step } from '../src/sim.ts'
-import { FLOOR_WAVES, RUN_WAVES } from '../src/systems/tower.ts'
+import { spawn } from '../src/lab/sim.ts'
+import { bossRun } from './bossRun.ts'
+import { FLOOR_WAVES, RUN_WAVES, floorOf, isBossWave } from '../src/systems/tower.ts'
 
 const me: Player = { id: 'p', name: 'Kit', skin: 0, role: 'mage' }
 const ally: Player = { id: 'b', name: 'Bot', skin: 0, role: 'warrior', bot: true }
 
 function arena(kind: string, roster = [me]) {
-  const game = createGame('horde', roster, 3, 'normal', { boss: kind })
+  const game = bossRun(kind, roster)
   for (const a of game.actors) if (a.kind === 'player') a.invuln = 1e4
   const boss = game.actors.find((a) => a.kind === kind)!
   return { game, boss, world: ecs(game) }
@@ -21,16 +23,20 @@ const run = (game: Game, seconds: number) => {
   for (let t = 0; t < seconds; t += 1 / 30) step(game, {}, 1 / 30)
 }
 
-test('the development start opens on the first floor that may hold the asked guardian', () => {
+test('a guardian opens on a boss wave its run deals it, and arrives equipped however it spawns', () => {
   for (const kind of BOSSES) {
     const { game, boss } = arena(kind)
     assert.ok(boss && isBoss(boss.kind), kind)
-    assert.equal(game.wave, ('opener' in enemies[kind] ? 1 : 2) * FLOOR_WAVES, kind)
+    assert.ok(isBossWave(game.wave) && bossFor(game.runSeed, floorOf(game.wave)) === kind, kind)
+    // Only an opener guards the first floor.
+    assert.ok('opener' in enemies[kind] || game.wave > FLOOR_WAVES, kind)
   }
-  // A later wave is kept, an earlier one moves up to the floor the guardian can hold.
-  assert.equal(createGame('horde', [me], 3, 'normal', { wave: 17 }).wave, 17)
-  assert.equal(createGame('horde', [me], 3, 'normal', { wave: 3, boss: 'kiln' }).wave, FLOOR_WAVES + 1)
-  assert.equal(createGame('horde', [me], 3).wave, 1)
+  // The dev lab spawns through the spawner's own stats and equipment.
+  for (const kind of GIMMICKS) {
+    const game = createGame('horde', [me], 3)
+    const [boss] = spawn(game, kind, 1, 'center')
+    assert.ok(boss[kind] && ecs(game).gimmicks[kind].includes(boss as never), kind)
+  }
 })
 
 test('props are solid bodies that never act, count or earn a kill, and leave with their boss', () => {
@@ -64,7 +70,7 @@ test('props are solid bodies that never act, count or earn a kill, and leave wit
 })
 
 test('a guardian felled by the blow that clears the run takes its props with it', () => {
-  const game = createGame('horde', [me], 3, 'normal', { boss: 'dynamo', wave: RUN_WAVES })
+  const game = bossRun('dynamo', [me], 3, 'normal', RUN_WAVES)
   const world = ecs(game)
   const boss = world.gimmicks.dynamo[0]
   world.remove(world.monsters.filter((a) => a !== boss))

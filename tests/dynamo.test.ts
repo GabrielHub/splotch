@@ -14,6 +14,7 @@ import {
   type Player,
 } from '../src/model.ts'
 import { actor, createGame, step } from '../src/sim.ts'
+import { bossRun } from './bossRun.ts'
 import { busy, propsOf, type Boss } from '../src/systems/bosses/index.ts'
 import { beams, circuit, DYNAMO, dynamo, offLine } from '../src/systems/bosses/dynamo.ts'
 import { RESIST_SCALE, WEAK_BOOST } from '../src/systems/rules.ts'
@@ -29,7 +30,7 @@ const run = (game: Game, seconds: number) => {
 // Dynamo with its pylons and no escort. The spawner is parked, so every
 // monster and insect in a case is placed on purpose.
 function arena(roster: Player[] = [me, mate], difficulty: Difficulty = 'normal', escort = false) {
-  const game = createGame('horde', roster, 3, difficulty, { boss: 'dynamo' })
+  const game = bossRun('dynamo', roster, 3, difficulty)
   const world = ecs(game)
   const boss = game.actors.find((a) => a.kind === 'dynamo') as Boss<'dynamo'>
   if (!escort) {
@@ -94,7 +95,7 @@ function volley(game: Game, boss: Boss<'dynamo'>) {
 }
 
 test('Dynamo arrives with its pylons standing, one fewer for a lone player', () => {
-  const game = createGame('horde', [mate], 3, 'normal', { boss: 'dynamo' })
+  const game = bossRun('dynamo', [mate])
   const dynamo = game.actors.find((a) => a.kind === 'dynamo')!
   assert.ok(dynamo.dynamo && ecs(game).gimmicks.dynamo.some((b) => b === dynamo))
   const pylons = ecs(game).props.filter((p) => p.prop.owner === dynamo.id)
