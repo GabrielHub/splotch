@@ -70,7 +70,10 @@ export class Tumble {
       this.floor.push(level + radius)
       this.radii.push(radius)
     }
-    anchor('chest', 0.18)
+    // The furnace and the stump are mostly body. Keep them out of the floor
+    // without pushing the crown off at the first step.
+    const squat = kind === 'kiln' || kind === 'thicket'
+    anchor('chest', kind === 'kiln' ? 0.34 : kind === 'thicket' ? 0.33 : 0.18)
     anchor('head', 0.21)
     anchor('armL', 0.12)
     anchor('armR', 0.12)
@@ -79,6 +82,8 @@ export class Tumble {
     if (kind === 'pouncer') anchor('head', 0.37, 0, 41, 99)
     else if (kind === 'sower') anchor('head', 0.47, 0, 153, -26)
     else if (kind === 'arcwing') anchor('head', 0.26, 0, 50, 40)
+    else if (kind === 'kiln') anchor('head', 0.28, 0, 50)
+    else if (kind === 'thicket') anchor('head', 0.37, 0, 90)
     else anchor('head', 0.34, 0, 113)
     anchor('handL', 0.093)
     anchor('handR', 0.093)
@@ -87,7 +92,7 @@ export class Tumble {
     if (kind === 'arcwing') {
       anchor('handL', 0.18, 68, -182, -172)
       anchor('handR', 0.18, -68, -182, -172)
-    } else if (kind === 'sower' || kind === 'pouncer') {
+    } else if (squat || kind === 'sower' || kind === 'pouncer') {
       anchor('handL', 0.146, 45, -70, 11)
       anchor('handR', 0.146, -45, -70, 11)
     } else {

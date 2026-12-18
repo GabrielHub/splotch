@@ -1,4 +1,4 @@
-import { broken, type Actor, type Input, type Combatant, type Block, type Game } from '../model.ts'
+import { broken, type Actor, type Input, type Combatant, type Block, type Game, type Prop } from '../model.ts'
 import { fracture, hurt } from '../combat.ts'
 import {
   confine,
@@ -146,6 +146,12 @@ function physics(game: Game, a: Combatant, dt: number, map: Layout, sub: Subside
 // buckets ensure each possible contact is in this cell or one neighbor.
 // Insert as we go so each pair is resolved at most once.
 const sepBuckets: Combatant[][] = Array.from({ length: GRID_CELLS }, () => [])
+// How much of an overlap `a` takes. A boss's prop stands its ground.
+function yields(a: Combatant & Partial<Prop>, b: Combatant & Partial<Prop>) {
+  const pa = a.prop !== undefined,
+    pb = b.prop !== undefined
+  return pa === pb ? b.scale / (a.scale + b.scale) : pb ? 1 : 0
+}
 const sepUsed: number[] = []
 function separate(bodies: readonly Combatant[]) {
   const len = bodies.length
@@ -167,7 +173,7 @@ function separate(bodies: readonly Combatant[]) {
         const gap = r - d
         const nx = d > 0 ? ex / d : 1,
           nz = d > 0 ? ez / d : 0
-        const share = b.scale / (a.scale + b.scale)
+        const share = yields(a, b)
         a.x += nx * gap * share
         a.z += nz * gap * share
         b.x -= nx * gap * (1 - share)
@@ -203,7 +209,7 @@ function separate(bodies: readonly Combatant[]) {
           const gap = r - d
           const nx = d > 0 ? ex / d : 1,
             nz = d > 0 ? ez / d : 0
-          const share = b.scale / (a.scale + b.scale)
+          const share = yields(a, b)
           a.x += nx * gap * share
           a.z += nz * gap * share
           b.x -= nx * gap * (1 - share)
@@ -224,6 +230,9 @@ export function movement(game: Game, dt: number) {
   const map = layout(game)
   const sub = syncSubsidence(game, map)
   separate(world.solid)
+  // Props are rooted. Pulls and shoves never carry them off.
+  const props = world.props
+  for (let i = 0; i < props.length; i++) props[i].vx = props[i].vz = 0
   const bodies = world.bodies
   for (let i = 0; i < bodies.length; i++) {
     const a = bodies[i]

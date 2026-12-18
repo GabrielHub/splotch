@@ -1,5 +1,6 @@
 import {
   Bone,
+  Color,
   Euler,
   Group,
   Quaternion,
@@ -44,8 +45,20 @@ type Pose = {
   dash?: number
   menu?: boolean
   mood?: Mood
+  // A replicated 0..1 meter the model shows: Kiln's heat, a pod's ripeness.
+  gauge?: number
+  // The meter is past its threshold: Kiln is white-hot.
+  glare?: boolean
 }
 export type Mood = 'win' | 'lose'
+// Glow-slot colours a meter runs between. Kiln's door and chimney mouth go
+// from embers to white-hot. A pod's tip pales as it ripens.
+const meters: Record<string, readonly [number, number]> = {
+  kiln: [0xff6a1c, 0xffcf7a],
+  pod: [0xff8fc8, 0xfff0f8],
+}
+const WHITE_HOT = 0xfffbf0
+const lamp = new Color()
 // A dim, striped print is visible only for the local fighter behind tall scenery.
 const throughCover = new MeshBasicMaterial({ color: 0xffe300, depthFunc: GreaterDepth, depthWrite: false })
 throughCover.onBeforeCompile = (shader) => {
@@ -132,6 +145,7 @@ export class Hero {
   private gradeX = 0
   private gradeZ = 0
   private elapsed = 1
+  private ripe = 0
   private heavy = false
   private tumble?: Tumble
   private bones?: ReturnType<typeof shockPrint>
@@ -211,11 +225,18 @@ export class Hero {
       dash: dodge = 0,
       menu = false,
       mood,
+      gauge = 0,
+      glare = false,
     }: Pose = {},
   ) {
     dt = Math.min(0.1, dt)
     const fx = this.effects
-    fx.hitFlash.value = hit
+    const meter = meters[this.kind]
+    const hot = !!meter && glare && !this.tumble
+    // White-hot throbs slowly enough to read from the shared camera, and
+    // pales the whole body between beats.
+    const beat = hot ? 0.5 + 0.5 * Math.sin(this.clock * 7) : 0
+    fx.hitFlash.value = hot ? Math.max(hit, 0.1 + 0.22 * beat) : hit
     this.shockLeft = Math.max(0, this.shockLeft - dt)
     fx.shock.value = Math.min(1, this.shockLeft * 9)
     if (this.bones) {
@@ -227,8 +248,15 @@ export class Hero {
       ? Math.max(0, fx.heat.value - dt * 2)
       : heat * (0.84 + 0.16 * Math.sin(this.clock * 16))
     fx.wet.value = Math.min(1, slow * 3)
-    fx.pigment.value.setHex(tint)
-    fx.power.value = Math.max(charge, dodge)
+    // A meter lights the glow slot and rims the body like a charge does. It
+    // goes out as the body falls. White-hot holds the glow at full.
+    this.ripe += ((this.tumble ? 0 : gauge) - this.ripe) * (1 - Math.exp(-6 * dt))
+    const glow = !meter ? 0 : hot ? 0.8 + 0.2 * beat : this.ripe * (0.66 + 0.08 * Math.sin(this.clock * 13))
+    const own = Math.max(charge, dodge)
+    if (meter && glow > own)
+      fx.pigment.value.setHex(hot ? WHITE_HOT : meter[0]).lerp(lamp.setHex(meter[1]), hot ? 0 : this.ripe)
+    else fx.pigment.value.setHex(tint)
+    fx.power.value = Math.max(own, glow)
     if (this.tumble) {
       this.tumble.update(dt)
       this.cloth?.update(dt, this.rig, { ground: this.fallGround, heat: fx.heat.value })
@@ -378,7 +406,22 @@ export class Hero {
     this.cloth?.update(dt, this.rig, { ground, heat, slow, fields })
   }
 
+  // A prop holds its place and only shudders when struck. A pod swells about
+  // the base of its bulb as it ripens.
+  private standStill() {
+    const { chest, head } = this.rig
+    const hit = this.flinch
+    chest.position.fromArray(creatures[this.kind].chest).multiplyScalar(1 / 375)
+    chest.rotation.set(-0.12 * hit, 0, 0.07 * hit * Math.sin(this.clock * 47))
+    head.rotation.set(0.06 * hit, 0, 0)
+    if (this.kind === 'pod') {
+      head.rotation.z = 0.045 * Math.sin(this.clock * 1.7)
+      head.scale.setScalar(0.55 + 0.6 * this.ripe + 0.03 * this.ripe ** 2 * Math.sin(this.clock * 7))
+    }
+  }
+
   private animateCreature(strike: number, air: number) {
+    if (rivals[this.kind]?.still) return this.standStill()
     const { chest, head, tail, armL, armR, handL, handR, thighL, thighR, shinL, shinR, footL, footR } =
       this.rig
     const charge = this.coil * (1 - strike)
@@ -509,7 +552,7 @@ export class Hero {
     this.cloth?.reset()
     this.shockLeft = this.effects.scorch.value = 0
     this.elapsed = 1
-    this.flinch = 0
+    this.flinch = this.ripe = 0
     this.moving =
       this.stride =
       this.forward =

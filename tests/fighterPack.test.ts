@@ -299,13 +299,18 @@ test('core-only load constructs default roles and upgrades in place when roster 
     'wick',
     'binder',
     'shellac',
+    'kiln',
+    'dynamo',
+    'thicket',
+    'pylon',
+    'pod',
   ]
   const rivals = kinds.map((kind) => {
     const hero = new Hero({ role: 'mage', skin: 0, kind })
     hero.animate(1 / 60, { speed: 2 })
     return hero
   })
-  // Every rival has its own silhouette, the two bosses included.
+  // Every rival has its own silhouette, the bosses and their props included.
   const shapes = rivals.map((hero) => (hero.root.children[0] as SkinnedMesh).geometry.index!.array.join(','))
   assert.equal(new Set(shapes).size, kinds.length)
 

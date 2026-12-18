@@ -4,7 +4,12 @@ import { ecs } from '../src/ecs/world.ts'
 import { bossFor, isBoss } from '../src/enemies.ts'
 import type { Game, Player } from '../src/model.ts'
 import { createGame, step } from '../src/sim.ts'
-import { bossWave, clear, cull, jump, spawn, wipe } from '../src/lab/sim.ts'
+import { bossWave, clear, cull, jump, spawn, wipe, KINDS } from '../src/lab/sim.ts'
+import '../src/lab/bosses.ts'
+import type { LabApi } from '../src/lab/index.ts'
+import { labEntriesFor } from '../src/lab/registry.ts'
+import { KILN } from '../src/systems/bosses/kiln.ts'
+import { bossRun } from './bossRun.ts'
 
 const player: Player = { id: 'p1', name: 'Kit', skin: 0, role: 'warrior' }
 const foes = (game: Game) => game.actors.filter((a) => a.kind !== 'player')
@@ -102,4 +107,60 @@ test('a forced clear and a forced wipe end the run through the objectives', () =
   assert.equal(lost.phase, 'over')
   assert.equal(lost.winner, null)
   assert.equal(lost.actors[0].deaths, 1)
+})
+
+test('boss entries show while their boss lives and act through its own rules', () => {
+  const tick = (game: Game) => step(game, {}, 1 / 60)
+  const kinds = (game: Game) => game.events.map((e) => e.kind)
+  const shown = (game: Game) => labEntriesFor(game).filter((e) => e.group === 'Bosses')
+  const run = (game: Game, id: string) =>
+    shown(game)
+      .find((e) => e.id === id)!
+      .run({ act: <T>(fn: (g: Game) => T) => fn(game) } as LabApi, [])
+  assert.ok(!KINDS.some((k) => k === 'pylon' || k === 'pod'), 'props are not spawned alone')
+
+  const kiln = bossRun('kiln', [player])
+  kiln.actors[0].invuln = 1e4
+  assert.deepEqual(
+    shown(kiln).map((e) => e.id),
+    ['kiln.whitehot', 'kiln.fire'],
+  )
+  const furnace = ecs(kiln).gimmicks.kiln[0]
+  run(kiln, 'kiln.whitehot')
+  assert.ok(furnace.kiln!.heat >= KILN.white && furnace.kiln!.firing === 0)
+  run(kiln, 'kiln.fire')
+  tick(kiln)
+  assert.ok(furnace.kiln!.firing > 0 && kinds(kiln).includes('firing'))
+  cull(kiln, 'all')
+  tick(kiln)
+  assert.equal(shown(kiln).length, 0)
+
+  const dynamo = bossRun('dynamo', [player])
+  dynamo.actors[0].invuln = 1e4
+  const boss = ecs(dynamo).gimmicks.dynamo[0]
+  const first = [...ecs(dynamo).props]
+  assert.equal(run(dynamo, 'dynamo.break'), first.length)
+  tick(dynamo)
+  assert.ok(boss.dynamo!.overload > 0 && kinds(dynamo).includes('overload') && !ecs(dynamo).props.length)
+  run(dynamo, 'dynamo.raise')
+  tick(dynamo)
+  assert.ok(boss.dynamo!.overload === 0 && boss.dynamo!.pylons > 0 && boss.stun === 0)
+  assert.ok(ecs(dynamo).props.every((p) => !first.includes(p)))
+  // A kill leaves the props to their boss: the minions go, the pylons stay.
+  cull(dynamo, 'minions')
+  tick(dynamo)
+  assert.equal(ecs(dynamo).props.length, boss.dynamo!.pylons)
+
+  const thicket = bossRun('thicket', [player])
+  thicket.actors[0].invuln = 1e4
+  const garden = ecs(thicket).gimmicks.thicket[0]
+  garden.thicket!.next = thicket.time + 1e3
+  run(thicket, 'thicket.plant')
+  tick(thicket)
+  const pods = ecs(thicket).props.length
+  assert.ok(pods > 0 && garden.thicket!.pods === pods)
+  assert.equal(run(thicket, 'thicket.ripen'), pods)
+  tick(thicket)
+  assert.equal(kinds(thicket).filter((k) => k === 'bloom').length, pods)
+  assert.equal(ecs(thicket).props.length, 0)
 })

@@ -18,6 +18,8 @@
 | Solid                                                              | Physical separation. A cloud can cross a player without pushing them |
 | Fighter, casting, score and a control tag                          | Human, rival, monster or dummy behavior                              |
 | Brood                                                              | Independent windup and rank emission on a fighter                    |
+| A boss gimmick named after its kind                                | That boss's module in `src/systems/bosses/`                          |
+| Body, solid, fighter identity and prop, without casting or control | A boss's stationary target: damaged, never acting or counted         |
 | Biter with rush, then seeking                                      | Initial wave travel, pursuit and contact damage                      |
 | Lifetime with shot, mark or field                                  | Projectile flight, delayed strikes, reactive surfaces and expiry     |
 
@@ -33,7 +35,7 @@ Each input sample is split into steps of at most 1/60 s. The first step consumes
 
 1. Retire fallen enemies, advance wave scheduling and handle respawns.
 2. Apply ground effects, burn and countdowns. Resolve player and rival inputs.
-3. Advance brood warnings and releases, ordinary enemy decisions and swarm steering. Each newly emitted insect moves on the release step. Damage stops subsequent ranks as soon as their source dies.
+3. Advance brood warnings and releases, boss gimmicks, ordinary enemy decisions and swarm steering. Each newly emitted insect moves on the release step. Damage stops subsequent ranks as soon as their source dies.
 4. Separate solids in a spatial grid, integrate bodies, constrain movement to the arena and resolve contact with cover. Tiny bodies share terrain and navigation with fighters.
 5. Advance shots, detonate committed hazards, expire temporary entities and remove dead insects. Resolve team wipes, victory, wave breaks and revivals.
 
@@ -42,6 +44,12 @@ Each input sample is split into steps of at most 1/60 s. The first step consumes
 The wave spawner calls `equipBrood` for any kind whose entry in `src/enemies.ts` has `brood`, which today is Monolith. To give a different enemy that attack, flag its entry or equip it after spawning the fighter. The brood system queries the component, and its ordinary AI yields while a volley is active. The windup fixes the direction. Each insect switches from rush to seeking independently. Removing the emitter leaves already spawned entities alive.
 
 A boss is an entry in `src/enemies.ts` flagged `boss`. Ask `isBoss(kind)` rather than naming a kind, and read its volley, heavy queue and pull from its entry, so another boss is another entry. The wire sends an actor's kind as its index in that table, so append new kinds at the end. `bossFor` beside the table picks each floor's boss from `game.runSeed`, not from `rand(game)`. The choice spends nothing from the match generator, and a restored snapshot meets the same boss. The floor helpers in `src/systems/tower.ts` derive everything from `game.wave`, so the floor never travels. `runSeed` stays with the authority and reads as zero on a replica.
+
+A boss with a gimmick adds a field list to `GIMMICK_FIELDS` in `model.ts` and a module in `src/systems/bosses/` under its kind. The module's type in `kit.ts` names the hooks: equip at spawn, a tick each step, an optional turn hold for its ordinary AI, a ward over its damage, a seal against marks and plating wear, and a plan for Horde team bots. The world composes the component and a query from the field list, and the codec sends every field not marked local in full frames, deltas and keyframes. The module never edits the protocol, the world or another module. Its moments use the reserved boss event kinds. Its drawing lives in `src/effects/bosses/` and reads only replicated state.
+
+So a new boss with a trick is an entry appended to `src/enemies.ts`, a row in `GIMMICK_FIELDS`, a module registered in `src/systems/bosses/index.ts`, a look registered in `src/effects/bosses/index.ts`, its sounds in `sfx.ts` and a state line on the HUD's boss bar. Only fields the client must draw travel. Keep counters and schedules local. A tick drives gameplay only on the authority, and the HUD and looks read the replicated fields, so a replica never runs the rules.
+
+A prop is the least that can be hit: a body, a solid and a fighter's identity, so health tags, puppets and the actor wire work, but no casting, score or control tag. Selecting by capability keeps it out of AI, cooldowns, respawns, the wave tally, kill credit and ordinary bot targets, while impacts, ground effects and marks still reach it. Its owner is a boss ID. The end of the tick removes it when the owner falls, so it never outlives the blow that ends a run. A prop never moves in separation. `game.actors` is the roster of fighters and props in spawn order, so code that walks it to count or pick foes checks `prop`.
 
 For a new component, define its fields in `model.ts`, add its schema and query in `ecs/world.ts`, and schedule a system in `sim.ts`. Include any persistent membership in the reconstruction path. Rendering consumes live query views locally. Room replicas use a full list of compact render records for bugs, with positions, velocity, HP and effect flags. Only the authoritative world advances timers or awards damage. Painting and debris use groups of up to 48 kills per effect, and contact damage combines the bugs in reach per victim five times a second.
 

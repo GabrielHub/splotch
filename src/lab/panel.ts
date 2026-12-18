@@ -100,7 +100,7 @@ export class Panel {
     if (!this.lab.host.local()) return this.close()
     const game = this.lab.host.game()
     const entries = labEntriesFor(game)
-    const key = game?.mode + ':' + entries.length
+    const key = game?.mode + ':' + entries.map((e) => e.id).join()
     if (key !== this.drawn) {
       this.drawn = key
       this.root.innerHTML =
@@ -171,11 +171,18 @@ function summary(s: ReturnType<Lab['state']>) {
       : '',
     `seed ${s.seed} · run ${s.runSeed}`,
     kinds,
-    `roaches ${s.roaches} · fields ${s.fields} · shots ${s.shots}`,
+    `roaches ${s.roaches} · props ${s.props} · fields ${s.fields} · shots ${s.shots}`,
+    ...(s.bosses ?? []).map(gimmick),
     `speed ${s.speed}×${s.paused ? ' · paused' : ''}${s.god ? ' · god' : ''}${s.lab ? ' · no profile' : ''}`,
   ]
     .filter(Boolean)
     .join('\n')
+}
+
+// One live boss's gimmick, as `kiln heat 0.8 white-hot · firing 2.1s`.
+function gimmick({ kind, id, whiteHot, ...state }: Record<string, string | number | boolean>) {
+  const parts = Object.entries(state).map(([k, v]) => k + ' ' + v)
+  return `${kind} ${id}${whiteHot ? ' · WHITE-HOT' : ''} · ${parts.join(' · ')}`
 }
 
 // Typing in a field, or pressing Enter or Space on a button, stays in the

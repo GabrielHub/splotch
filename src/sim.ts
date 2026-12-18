@@ -5,12 +5,14 @@ import { reinforcements, objectives } from './systems/match.ts'
 import { statuses } from './systems/status.ts'
 import { playerActions, enemyActions } from './systems/decisions.ts'
 import { broods, swarmActions } from './systems/swarm.ts'
+import { bosses, orphans } from './systems/bosses/index.ts'
 import { movement } from './systems/motion.ts'
 export { predictMotion } from './systems/motion.ts'
 export { actor, createGame, createBossPractice } from './systems/match.ts'
 
 // Phase order is shared by local play, the tutorial, and every room.
 // Damage resolves immediately. A slain caster cannot start another rank.
+// Boss gimmicks run beside the brood, before ordinary decisions.
 // New bodies join movement this tick, expired spells leave before scoring.
 function tick(game: Game, inputs: Record<string, Input>, dt: number, first: boolean) {
   const world = ecs(game)
@@ -21,6 +23,7 @@ function tick(game: Game, inputs: Record<string, Input>, dt: number, first: bool
   statuses(game, dt)
   playerActions(game, inputs, dt, first)
   broods(game, dt)
+  bosses(game, dt)
   enemyActions(game, dt)
   swarmActions(game, dt, previousTime)
   movement(game, dt)
@@ -30,6 +33,7 @@ function tick(game: Game, inputs: Record<string, Input>, dt: number, first: bool
     const a = swarm[i]
     if (a.hp <= 0) world.destroy(a)
   }
+  orphans(game)
   world.flush()
   objectives(game, dt)
 }

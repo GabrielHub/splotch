@@ -6,12 +6,16 @@ import { BOSSES, bossFor, enemies, isBoss, type BossKind, type EnemyKind } from 
 import { ecs } from '../ecs/world.ts'
 import { emit, hurt } from '../combat.ts'
 import { clampTarget } from '../terrain.ts'
-import type { Actor, Combatant, Game, Point, Spell } from '../model.ts'
+import { GIMMICKS, type Actor, type Combatant, type Game, type Point, type Spell } from '../model.ts'
 import { respawn, spawnFoe } from '../systems/match.ts'
+import { KILN } from '../systems/bosses/kiln.ts'
 import { FLOORS, FLOOR_WAVES, RUN_WAVES, floorOf, waveInFloor } from '../systems/tower.ts'
 
-export const KINDS = Object.keys(enemies) as EnemyKind[]
-export const isKind = (kind: string): kind is EnemyKind => Object.hasOwn(enemies, kind)
+// Fighters only. A boss's props stand beside a live owner, and its own
+// module raises them.
+export const isProp = (kind: string) => Object.hasOwn(enemies, kind) && 'prop' in enemies[kind as EnemyKind]
+export const KINDS = (Object.keys(enemies) as EnemyKind[]).filter((k) => !isProp(k))
+export const isKind = (kind: string): kind is EnemyKind => Object.hasOwn(enemies, kind) && !isProp(kind)
 
 function horde(game: Game) {
   if (game.mode !== 'horde' || game.practiceBoss) throw new Error('Only in a Horde run')
@@ -95,6 +99,7 @@ export function fell(game: Game, owner: string, target: Combatant, spell: Spell 
 
 export type Cull = 'all' | 'minions' | 'roaches'
 // Credited to player 1. `minions` spares bosses, `roaches` only the swarm.
+// Props are left to their boss: they go when it falls and stay while it lives.
 export function cull(game: Game, which: Cull = 'all', owner = 'p1', spell: Spell = 'b') {
   const w = ecs(game)
   const targets: Combatant[] = []
@@ -183,7 +188,38 @@ export function readout(game: Game) {
     winner: game.winner,
     kinds,
     roaches: w.swarm.length,
+    props: w.props.length,
     fields: w.fields.length,
     shots: w.shots.length,
+    bosses: gimmicks(game),
   }
+}
+
+// Each live boss's gimmick state, timers in seconds left.
+const round = (n: number) => Math.round(n * 100) / 100
+function gimmicks(game: Game) {
+  const w = ecs(game)
+  const out: Record<string, string | number | boolean>[] = []
+  for (const kind of GIMMICKS)
+    for (const a of w.gimmicks[kind]) {
+      if (a.hp <= 0) continue
+      const s: Record<string, string | number | boolean> = { kind, id: a.id }
+      if (a.kiln)
+        Object.assign(s, {
+          heat: round(a.kiln.heat),
+          whiteHot: a.kiln.heat >= KILN.white,
+          firing: round(a.kiln.firing),
+          shock: round(a.kiln.shock),
+        })
+      if (a.dynamo)
+        Object.assign(s, {
+          pylons: a.dynamo.pylons,
+          overload: round(a.dynamo.overload),
+          beam: round(a.dynamo.beam),
+        })
+      if (a.thicket)
+        Object.assign(s, { pods: a.thicket.pods, plant: round(Math.max(0, a.thicket.next - game.time)) })
+      out.push(s)
+    }
+  return out
 }

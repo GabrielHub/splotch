@@ -245,6 +245,7 @@ export const enemies = {
     // An offset second ring crosses the gaps in the first.
     ring: { count: 8, enragedCount: 12, speed: 12, splash: 1.1, life: 2.4, radius: 0.27 },
     secondRing: { speed: 6.5, splash: 1, life: 3, radius: 0.23 },
+    opener: true,
   },
   wick: {
     name: 'Wick',
@@ -306,6 +307,74 @@ export const enemies = {
     // Every other action may coat the nearest unplated packmates instead.
     lacquer: { range: 6, count: 2, armor: 14 },
   },
+  // Three guardians, each with a gimmick in src/systems/bosses/<kind>.ts.
+  kiln: {
+    ...guardian,
+    name: 'Kiln',
+    speed: 3.2,
+    affinity: 'fire',
+    queue: ['b', 'b', 'b', 'a'],
+    palette: ['b', 'b', 'b', 'b'],
+    heavyQueue: ['b', 'b'],
+    ring: { count: 9, enragedCount: 12, speed: 7.5, splash: 1.3, life: 2.6, radius: 0.3 },
+  },
+  dynamo: {
+    ...guardian,
+    name: 'Dynamo',
+    affinity: 'spark',
+    queue: ['y', 'y', 'y', 'y'],
+    palette: ['y', 'x', 'y', 'y'],
+    heavyQueue: ['x', 'y'],
+    ring: { count: 14, enragedCount: 18, speed: 13, splash: 0.9, life: 1.9, radius: 0.22 },
+  },
+  thicket: {
+    ...guardian,
+    name: 'Thicket',
+    speed: 2.7,
+    affinity: 'growth',
+    queue: ['a', 'a', 'a', 'a'],
+    palette: ['a', 'a', 'x', 'a'],
+    // A vine lash that roots, so it lands lighter than a plain heavy.
+    heavyQueue: ['a', 'a'],
+    heavy: { reach: 4.8, damage: 22 },
+    ring: { count: 10, enragedCount: 14, speed: 8.5, splash: 1, life: 2.4, radius: 0.27 },
+  },
+  // Boss props: stationary bodies with no attack of their own. They share
+  // their boss's affinity and never count toward a wave.
+  pylon: {
+    name: 'Pylon',
+    role: 'warrior',
+    hp: 100,
+    scale: 1.15,
+    knockback: 0,
+    speed: 0,
+    engage: 0,
+    reach: 0,
+    windup: 0,
+    damage: 0,
+    recovery: 0,
+    attack: 'light',
+    queue: [],
+    affinity: 'spark',
+    prop: true,
+  },
+  pod: {
+    name: 'Pod',
+    role: 'warrior',
+    hp: 36,
+    scale: 0.8,
+    knockback: 0,
+    speed: 0,
+    engage: 0,
+    reach: 0,
+    windup: 0,
+    damage: 0,
+    recovery: 0,
+    attack: 'light',
+    queue: [],
+    affinity: 'growth',
+    prop: true,
+  },
 } as const satisfies Record<string, EnemyStats & Record<string, unknown>>
 
 export type EnemyKind = keyof typeof enemies
@@ -316,7 +385,7 @@ export const affinity = (kind: EnemyKind) => stats[kind].affinity
 
 export const isBoss = (kind: string): kind is BossKind =>
   (enemies as Record<string, { boss?: boolean }>)[kind]?.boss === true
-// Table order. A third boss is one more entry with `boss: true`.
+// Table order. Another boss is one more entry with `boss: true`.
 export const BOSSES = (Object.keys(enemies) as EnemyKind[]).filter(isBoss)
 
 // Which boss guards a floor depends only on the run's seed.
@@ -347,7 +416,14 @@ export function lacquerTargets(actors: readonly Actor[], a: Actor) {
   picks.length = gaps.length = 0
   for (let i = 0; i < actors.length; i++) {
     const other = actors[i]
-    if (other === a || other.kind === 'player' || other.hp <= 0 || other.armor! > 0 || other.exposed! > 0)
+    if (
+      other === a ||
+      other.kind === 'player' ||
+      other.prop ||
+      other.hp <= 0 ||
+      other.armor! > 0 ||
+      other.exposed! > 0
+    )
       continue
     if ('armor' in enemies[other.kind]) continue
     const d = Math.hypot(other.x - a.x, other.z - a.z)

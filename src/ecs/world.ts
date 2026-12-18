@@ -1,23 +1,27 @@
-import type {
-  GameEvent,
-  Actor,
-  Biter,
-  Body,
-  Brood,
-  Casting,
-  Combatant,
-  Conditions,
-  Facing,
-  Field,
-  Fighter,
-  Game,
-  Hazard,
-  Health,
-  Point,
-  Projectile,
-  Roach,
-  Score,
-  Velocity,
+import {
+  GIMMICKS,
+  type GameEvent,
+  type Actor,
+  type Biter,
+  type Body,
+  type Brood,
+  type Casting,
+  type Combatant,
+  type Conditions,
+  type Facing,
+  type Field,
+  type Fighter,
+  type Game,
+  type Gimmick,
+  type Gimmicks,
+  type Hazard,
+  type Health,
+  type Point,
+  type Projectile,
+  type Prop,
+  type Roach,
+  type Score,
+  type Velocity,
 } from '../model.ts'
 import { Registry } from './registry.ts'
 
@@ -33,6 +37,7 @@ type Components = {
   score: Score
   casting: Casting
   brood: Brood
+  prop: Prop
   solid: true
   biter: Biter
   rush: { rush: number }
@@ -46,19 +51,25 @@ type Components = {
   shot: Omit<Projectile, keyof Point | keyof Velocity | 'life' | 'y'>
   mark: Omit<Hazard, keyof Point | keyof Facing | 'life'>
   field: Omit<Field, keyof Point | 'life'>
-}
+} & { [K in Gimmick]: Pick<Gimmicks, K> }
 
 const body = ['position', 'elevation', 'velocity', 'facing', 'health', 'body', 'conditions'] as const
 const fighter = [...body, 'solid', 'fighter', 'casting', 'score'] as const
 const biter = [...body, 'biter'] as const
+// A prop carries a fighter's identity so it travels and renders like one,
+// but no loadout, score or control tag, so no fighter system selects it.
+const prop = [...body, 'solid', 'fighter', 'prop'] as const
 
 // Tags carry no data. Give their intersections the identity type.
 type Schema = { [K in keyof Components]: Components[K] extends true ? object : Components[K] }
+export type PropRow = Actor & Prop
 export class CombatWorld extends Registry<Schema> {
   readonly splats = new Map<string, GameEvent>()
   readonly affected = this.query('health', 'conditions')
   readonly bodies = this.query(...body)
   readonly solid = this.query(...body, 'solid')
+  // Everything on the actor wire in spawn order: fighters and props.
+  readonly roster = this.query(...body, 'fighter')
   readonly actors = this.query(...fighter)
   readonly team = this.query(...fighter, 'team')
   readonly humans = this.query(...fighter, 'human')
@@ -66,6 +77,11 @@ export class CombatWorld extends Registry<Schema> {
   readonly monsters = this.query(...fighter, 'monster')
   readonly dummies = this.query(...fighter, 'dummy')
   readonly spawners = this.query(...fighter, 'brood')
+  readonly props = this.query(...prop) as readonly PropRow[]
+  // The fighters carrying each boss gimmick.
+  readonly gimmicks = Object.fromEntries(GIMMICKS.map((k) => [k, this.query(...fighter, k)])) as {
+    readonly [K in Gimmick]: readonly (Actor & Pick<Gimmicks, K>)[]
+  }
   readonly swarm = this.query(...biter)
   readonly rushing = this.query(...biter, 'rush')
   readonly hunters = this.query(...biter, 'seeking')
@@ -77,6 +93,7 @@ export class CombatWorld extends Registry<Schema> {
   private readonly bodyMask = this.maskOf('body')
   private readonly fighterMask = this.maskOf(...fighter)
   private readonly broodMask = this.maskOf('brood')
+  private readonly propMask = this.maskOf(...prop)
   private readonly fieldMask = this.maskOf('field')
   private readonly humanMask = this.maskOf(...fighter, 'team', 'human')
   private readonly rivalMask = this.maskOf(...fighter, 'team', 'rival')
@@ -99,6 +116,12 @@ export class CombatWorld extends Registry<Schema> {
           : this.dummyMask
     this.spawnByMask(a, mask)
     if (a.brood) this.add(a, 'brood', { brood: a.brood })
+    for (const k of GIMMICKS) if (a[k]) this.add(a, k, { [k]: a[k] } as Pick<Gimmicks, typeof k>)
+    return a
+  }
+  // Spawn a boss's prop through spawnProp in src/systems/bosses/index.ts.
+  spawnProp(a: PropRow) {
+    this.spawnByMask(a, this.propMask)
     return a
   }
   spawnBiter(a: Roach) {
@@ -122,6 +145,9 @@ export class CombatWorld extends Registry<Schema> {
   }
   brood(id: string) {
     return this.getByMask<Actor & Brood>(id, this.broodMask)
+  }
+  prop(id: string) {
+    return this.getByMask<PropRow>(id, this.propMask)
   }
   field(id: string | number) {
     return this.getByMask<Field>(id, this.fieldMask)
@@ -150,14 +176,15 @@ export function ecs(game: Game) {
       while (next < game.swarm.length && Number(game.swarm[next].id.slice(4)) < sequence)
         w.spawnBiter(game.swarm[next++])
     }
-    w.spawnFighter(a)
+    if (a.prop) w.spawnProp(a as PropRow)
+    else w.spawnFighter(a)
   }
   while (next < game.swarm.length) w.spawnBiter(game.swarm[next++])
   for (const p of game.projectiles) w.spawnShot(p)
   for (const h of game.hazards) w.spawnMark(h)
   for (const f of game.fields) w.spawnField(f)
   Object.assign(game, {
-    actors: w.actors,
+    actors: w.roster,
     swarm: w.swarm,
     projectiles: w.shots,
     hazards: w.marks,

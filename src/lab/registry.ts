@@ -16,6 +16,8 @@ export type LabEntry = {
   label: string
   // Where the entry applies. Every local mode when left out.
   modes?: readonly Mode[]
+  // Shown only while this holds for the live match, such as a boss being alive.
+  when?: (game: Game) => boolean
   args?: readonly LabArg[]
   // Draws the button as switched on.
   pressed?: (lab: LabApi) => boolean
@@ -36,4 +38,6 @@ export function registerLab(...list: LabEntry[]) {
 export const labEntries = (): readonly LabEntry[] => entries
 
 export const labEntriesFor = (game: Game | undefined) =>
-  entries.filter((e) => !e.modes || (game && e.modes.includes(game.mode)))
+  entries.filter(
+    (e) => (!e.modes || (game && e.modes.includes(game.mode))) && (!e.when || (game && e.when(game))),
+  )

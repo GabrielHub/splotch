@@ -79,5 +79,7 @@ export function statuses(game: Game, dt: number) {
   if (game.mode === 'horde') {
     const monsters = world.monsters
     for (let i = 0; i < monsters.length; i++) tickWard(monsters[i], dt)
+    const props = world.props
+    for (let i = 0; i < props.length; i++) tickWard(props[i], dt)
   }
 }

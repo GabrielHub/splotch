@@ -121,7 +121,36 @@ export type Fighter = Player & {
 export type Brood = {
   brood: { next: number; ranks: number; width: number; sent: number; interval: number }
 }
-export type Actor = Combatant & Fighter & Casting & Score & Partial<Brood>
+// How a field of a boss gimmick travels. 'unit' is 0..1 in a byte, 'timer'
+// is seconds at 1/64 s, 'count' a whole number up to 255. A 'local' field
+// stays with the authority and reads 0 on a replica.
+export type Wire = 'unit' | 'timer' | 'count' | 'local'
+// Each boss with a gimmick carries one component named after its kind. Its
+// rules live in src/systems/bosses/<kind>.ts. The protocol sends the fields
+// in this order, so add a field here and it travels.
+export const GIMMICK_FIELDS = {
+  // heat: 0 cold to 1 full. firing: seconds left in the firing telegraph.
+  // shock: seconds left of the open window a quench leaves.
+  kiln: { heat: 'unit', firing: 'timer', shock: 'timer' },
+  // pylons: standing pylons. overload: seconds left exposed. beam: seconds left in the beam telegraph.
+  // next: when the next telegraph starts. used: the arena sectors the last set stood in.
+  dynamo: { pylons: 'count', overload: 'timer', beam: 'timer', next: 'local', used: 'local' },
+  // pods: live pods.
+  thicket: { pods: 'count', next: 'local' },
+} as const satisfies Record<string, Record<string, Wire>>
+export type Gimmick = keyof typeof GIMMICK_FIELDS
+export const GIMMICKS = Object.keys(GIMMICK_FIELDS) as Gimmick[]
+export type GimmickState<K extends Gimmick> = { -readonly [F in keyof (typeof GIMMICK_FIELDS)[K]]: number }
+export type Gimmicks = { [K in Gimmick]: GimmickState<K> }
+export function blank<K extends Gimmick>(kind: K) {
+  const state: Record<string, number> = {}
+  for (const field in GIMMICK_FIELDS[kind]) state[field] = 0
+  return state as GimmickState<K>
+}
+// A boss's stationary body. It takes damage like any body but never acts.
+// owner: the boss it leaves with. fill: 0..1, a pod's ripeness. Both travel.
+export type Prop = { prop: { owner: string; fill: number } }
+export type Actor = Combatant & Fighter & Casting & Score & Partial<Brood> & Partial<Gimmicks> & Partial<Prop>
 export type Biter = {
   kind: 'roach'
   side: number
@@ -203,6 +232,12 @@ export type EventKind =
   | 'reaction'
   | 'dud'
   | 'crack'
+  // Reserved for the boss modules. Each is owned by its boss. See src/systems/bosses/index.ts.
+  | 'quench'
+  | 'firing'
+  | 'zap'
+  | 'overload'
+  | 'bloom'
 export type GameEvent = Point & {
   id: number
   kind: EventKind

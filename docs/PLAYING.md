@@ -130,16 +130,16 @@ Smudges and roaches fall to anything. The creatures that arrive later reward a p
 
 ### Read the element
 
-A creature that attacks with an element belongs to it. Smudges, Blots, Shellacs and the bosses have none. Each element beats the next around the wheel.
+A creature that attacks with an element belongs to it. Smudges, Blots, Shellacs, Monolith and Overprint have none. Each element beats the next around the wheel.
 
 You don't have to remember the wheel in a fight. The arrow-shaped badge beside a creature's health bar shows the element it is weak to, in the color of that button on your bar. How to play and the Mix book show the whole wheel.
 
-| Your cast | Beats  | Use it on                  |
-| --------- | ------ | -------------------------- |
-| Water     | Fire   | Spit and Wick              |
-| Fire      | Growth | Sower and Binder           |
-| Growth    | Spark  | Arcwing, which fans Spark  |
-| Spark     | Water  | Pouncer, which lands Water |
+| Your cast | Beats  | Use it on                           |
+| --------- | ------ | ----------------------------------- |
+| Water     | Fire   | Spit, Wick and Kiln                 |
+| Fire      | Growth | Sower, Binder, Thicket and its pods |
+| Growth    | Spark  | Arcwing, Dynamo and its pylons      |
+| Spark     | Water  | Pouncer, which lands Water          |
 
 The element that beats a creature lands a **WEAK** hit for extra damage: a gold number behind an up arrow, with a bright ping. A creature shrugs off most of its own element as a **RESIST**: a dim number behind a down arrow and a dull clank, while the badge jumps to point at the better choice. Everything else lands as usual. Burning follows the wheel too, so a Sower burns down fast and a Spit barely smolders.
 
@@ -167,11 +167,19 @@ Each of these creatures asks a different question, and each shows its move befor
 
 ### Bosses
 
-A boss guards the last wave of every floor. The run's seed decides which boss guards which floor, and a run doesn't repeat a boss until it has met the others. The wave banner names the floor and its boss before the fight starts.
+A boss guards the last wave of every floor, and a run meets all five, one per floor. The run's seed decides the order, and Monolith or Overprint always guards the first floor. The wave banner names the floor and its boss before the fight starts. Under the boss's health, a short line shows the state its trick depends on, so you can see the moment coming.
 
 **Monolith** sends out ink roaches. When it draws a red fan, dash sideways or drop a blast across its path. Waves of tiny roaches rush out and circle back toward the nearest living player. Survivors stack up between volleys and keep biting after the boss falls. Try a Warrior heavy spin, a Mage heavy mortar or the Ranger's double Fire. Mix Water and Fire for a wide Steam blast.
 
 **Overprint** brings no roaches. Its rings come in two speeds, with a slower ring offset to cover the gaps in the fast one, so pick your gap after the first ring passes. Its heavy casts carry Magnet and drag you in, so dash outward as it winds up.
+
+Kiln, Dynamo and Thicket each ask one question, and hammering one attack is the slow way to answer it. Each belongs to an element on the [wheel](#read-the-element). Dynamo's pylons and Thicket's pods share their boss's element, never count toward the foes left, and fall with their boss.
+
+**Kiln** is a walking furnace that lobs embers and leaves the floor burning. Its heat meter climbs on its own and faster with every Fire hit, while Water cools it a little. When it glows white-hot, hit it with Water to quench it. The glaze cracks and Kiln stands stunned and open long enough for the whole team to unload. Let the meter fill and Kiln fires the whole arena after a long warning. Only a Water pool keeps you safe, and the blast boils those pools away. A quench during the warning stops it.
+
+**Dynamo** raises pylons around the arena and hides behind them. While any pylon stands, an arc ties it to Dynamo, which shrugs off nearly all damage and can't be marked or cracked. Pairs of neighboring pylons fire a beam between them after drawing the line, so step off it. Growth breaks pylons fastest. Bring down the last one and Dynamo overloads, stunned and unshielded, until it raises a new set elsewhere. Split up for the pylons, then turn on the boss together.
+
+**Thicket** is a slow stump whose vines root you. Every so often it plants pods that fill as they ripen. A ripe pod blooms, healing Thicket and rooting anyone close by. Break a pod before it blooms and it heals nothing. Fire kills pods fastest, and a burn left where they grow keeps the garden down. Chase the boss alone and you'll watch it heal.
 
 Choose **Play → Swarm practice** to face Monolith alone on the selected difficulty. It arrives in armor, so you can practice the crack between volleys. Clear the boss and every last roach to win. Practice awards no XP or Horde records.
 

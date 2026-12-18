@@ -415,6 +415,56 @@
 #hud #bossArmor[hidden] {
   display: none;
 }
+/* A gimmick boss's state: a short line with an optional meter. */
+#gimmick {
+  display: flex;
+  align-items: center;
+  gap: 0.5em;
+  margin-top: 0.15em;
+  font: var(--head);
+  letter-spacing: 0.035em;
+  white-space: nowrap;
+  color: #ffb070;
+}
+#gimmick[hidden],
+#gimmick s[hidden] {
+  display: none;
+}
+#gimmick span {
+  flex: none;
+}
+#gimmick s {
+  flex: 1;
+  min-width: 2.5em;
+  height: 0.42em;
+  background: #ffffff2b;
+}
+#hud #gimmick i {
+  background: currentColor;
+}
+#gimmick.hot {
+  color: white;
+  text-shadow: 0 0 0.35em #ffd28a;
+}
+#gimmick.hot s {
+  box-shadow: 0 0 0.4em #ffd28a;
+}
+#gimmick.danger {
+  color: white;
+  background: #cf1541;
+  margin: 0.28em -0.67em -0.24em;
+  padding: 0.15em 0.67em;
+}
+#gimmick.shield {
+  color: #8fe7ff;
+  justify-content: center;
+}
+#gimmick.open {
+  color: var(--yellow);
+}
+#gimmick.grow {
+  color: #9be86a;
+}
 #boss.exposed {
   outline: 0.14em solid var(--yellow);
   animation: exposed 0.28s steps(2, jump-none) infinite alternate;

@@ -11,6 +11,7 @@ import {
   type Element,
   type Game,
   type Input,
+  type Prop,
   type Reagent,
 } from '../model.ts'
 import { reagent } from '../alchemy.ts'
@@ -21,6 +22,7 @@ import { ecs, type CombatWorld } from '../ecs/world.ts'
 import { BEATS, rivals, rand } from './rules.ts'
 import { covers, REACH } from '../footprint.ts'
 import { walk, look, movePlayer } from './motion.ts'
+import { botPlan, busy } from './bosses/index.ts'
 
 const IDLE: Input = Object.freeze({
   mx: 0,
@@ -60,10 +62,13 @@ function targetFor(game: Game, world: CombatWorld, map: Layout, a: Actor, ax = 0
     lock = a.lock
   const baseCone = mouse ? 0.9994 : a.role === 'warrior' ? 0.91 : 0.989
   const lockedCone = mouse ? 0.9994 : baseCone - 0.006
+  // A team bot leaves a boss's props to the boss's bot plan.
+  const props = !!a.bot
   for (let i = 0; i < list.length; i++) {
-    const other = list[i]
+    const other = list[i] as Combatant & Partial<Prop>
     if (other.hp <= 0 || other.id === aid) continue
     if (!pvp && isPlayer === (other.kind === 'player')) continue
+    if (props && other.prop) continue
     const dx = other.x - ax0,
       dz = other.z - az0
     const d2 = dx * dx + dz * dz
@@ -255,7 +260,10 @@ function tactic(target: Combatant, rolled: Element) {
 }
 
 function bot(game: Game, world: CombatWorld, map: Layout, a: Actor, dt: number) {
-  const target = targetFor(game, world, map, a)
+  const own = targetFor(game, world, map, a)
+  // A live boss gimmick may redirect a Horde bot's aim, rune, footing or patience.
+  const plan = game.mode === 'horde' ? botPlan(game, a, own) : undefined
+  const target = plan?.target ?? own
   if (!target) return walk(a, 0, 0, 0, dt)
   const difficulty = game.mode === 'pvp' ? game.difficulty : 'hard'
   const skill = rivals[difficulty]
@@ -282,7 +290,14 @@ function bot(game: Game, world: CombatWorld, map: Layout, a: Actor, dt: number) 
     t.ax = nx
     t.az = nz
   }
+  if (plan?.move) {
+    const goal = route(game, a, plan.move as Combatant, map)
+    const far = distance(a, goal)
+    t.mx = far > 0.3 ? ((goal.x - a.x) / far) * skill.pace : 0
+    t.mz = far > 0.3 ? ((goal.z - a.z) / far) * skill.pace : 0
+  }
   if (
+    !plan?.hold &&
     !a.attack &&
     a.stun <= 0 &&
     a.cooldown <= 0 &&
@@ -306,6 +321,10 @@ function bot(game: Game, world: CombatWorld, map: Layout, a: Actor, dt: number) 
     } else if (recipe(t.press) === 'xa') {
       t.press[0] = 'x'
       t.press[1] = 'y'
+    }
+    if (plan?.rune) {
+      t.press.length = 1
+      t.press[0] = plan.rune
     }
     t.heavy = rand(game) < (difficulty === 'easy' ? 0.28 : 0.5)
     t.light = !t.heavy
@@ -564,6 +583,6 @@ export function enemyActions(game: Game, dt: number) {
   const map = layout(game)
   for (let i = 0; i < monsters.length; i++) {
     const a = monsters[i]
-    if (a.hp > 0 && (world.brood(a.id)?.brood.sent ?? -1) < 0) monster(game, world, map, a, dt)
+    if (a.hp > 0 && (world.brood(a.id)?.brood.sent ?? -1) < 0 && !busy(a)) monster(game, world, map, a, dt)
   }
 }

@@ -17,6 +17,7 @@ import { activeIn, layout } from '../terrain.ts'
 import { emit } from '../combat.ts'
 import { rivals, rand } from './rules.ts'
 import { equipBrood } from './swarm.ts'
+import { equipBoss } from './bosses/index.ts'
 import { RUN_WAVES, floorOf, isBossWave, waveInFloor } from './tower.ts'
 
 const HP = { mage: 112, ranger: 128, warrior: 180 }
@@ -199,6 +200,7 @@ export function spawnFoe(game: Game, kind: EnemyKind, p: Point, cooldown: number
   foe.cooldown = isBoss(kind) ? 0 : cooldown
   ecs(game).spawnFighter(foe)
   if ('brood' in species) equipBrood(game, foe)
+  equipBoss(game, foe)
   emit(game, 'spawn', foe.id, p, 'ink', { target: foe.id, r: foe.scale })
   return foe
 }
@@ -349,15 +351,10 @@ export function objectives(game: Game, dt: number) {
       }
     if (!anyAlive) game.phase = 'over'
     else if (game.phase === 'playing' && game.remaining === 0) {
+      // Monsters and roaches hold the wave. A boss's props do not.
       let foeAlive = false
-      const bodies = world.bodies
-      for (let i = 0; i < bodies.length; i++) {
-        const a = bodies[i]
-        if (a.kind !== 'player' && a.hp > 0) {
-          foeAlive = true
-          break
-        }
-      }
+      for (const foes of [world.monsters, world.swarm])
+        for (let i = 0; i < foes.length && !foeAlive; i++) foeAlive = foes[i].hp > 0
       if (!foeAlive) {
         // Clearing the top floor, like finishing practice, reads as a win.
         if (game.practiceBoss || game.wave >= RUN_WAVES) {

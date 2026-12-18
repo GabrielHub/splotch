@@ -7,6 +7,7 @@ import { EffectDraw, axis, path, rot, up, element, pale, plating, saturate, tau 
 import { drawActor } from './effects/actors'
 import { drawHazard } from './effects/warnings'
 import { drawBurst, lifespan, type Burst } from './effects/bursts'
+import { drawBosses } from './effects/bosses'
 import { clearFieldCache, drawField, pruneFieldCache } from './effects/fields'
 import { drawProjectile } from './effects/projectiles'
 
@@ -199,6 +200,7 @@ export class Effects {
         drawActor(this.draw, g, a, tag)
       }
     }
+    drawBosses(this.draw, g)
     for (let i = 0; i < g.hazards.length; i++) drawHazard(this.draw, g, g.hazards[i])
     let nb = 0
     for (let i = 0; i < this.bursts.length; i++) {
