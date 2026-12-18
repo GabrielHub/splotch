@@ -1,6 +1,7 @@
 // What a finished match has to say for itself. This reads the game without
 // advancing it, so local and online matches share the same account.
 import { PVP_KILLS, type Actor, type Game, type GameEvent, type Player, type Spell } from './model.ts'
+import { FLOOR_WAVES, floorOf, waveInFloor } from './systems/tower.ts'
 
 export type Ending = 'ko' | 'time' | 'forfeit' | 'wipe' | 'clear'
 export function ending(game: Game): Ending {
@@ -8,6 +9,10 @@ export function ending(game: Game): Ending {
   if (game.actors.some((a) => a.kind === 'player' && a.kills >= PVP_KILLS)) return 'ko'
   return game.timer <= 0 ? 'time' : 'forfeit'
 }
+
+// How far up the tower a Horde run got.
+export const reached = (wave: number) =>
+  'Floor ' + floorOf(wave) + ' · Wave ' + waveInFloor(wave) + '/' + FLOOR_WAVES
 
 export function standings(game: Game) {
   const rank = (a: Actor, b: Actor) => b.kills - a.kills || a.deaths - b.deaths || b.damage - a.damage
@@ -71,8 +76,10 @@ export class Recap {
         this.best = this.blow(e)
       if (e.kind === 'death') {
         if (this.fighter(e.target)) this.lastFall = this.blow(e)
-        // Two fighters can fall on the last tick. Credit the one who won.
-        if (this.fighter(e.owner) && (!winner || e.owner === winner)) this.lastKnockout = this.blow(e)
+        // Two fighters can fall on the last tick. Credit the one who won. A
+        // monster's fall belongs to whichever teammate landed it.
+        if (this.fighter(e.owner) && (!winner || e.owner === winner || !this.fighter(e.target)))
+          this.lastKnockout = this.blow(e)
       }
     }
   }
@@ -81,8 +88,8 @@ export class Recap {
   }
   finisher(game: Game) {
     const how = ending(game)
-    if (how === 'ko' || how === 'clear')
-      return this.lastKnockout?.owner === game.winner ? this.lastKnockout : undefined
+    if (how === 'ko') return this.lastKnockout?.owner === game.winner ? this.lastKnockout : undefined
+    if (how === 'clear') return this.lastKnockout
     return how === 'wipe' ? this.lastFall : undefined
   }
 }

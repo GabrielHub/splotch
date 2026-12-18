@@ -172,12 +172,6 @@ body:has(.finale) #scene {
   display: inline-block;
   margin-left: 0.18em;
 }
-#ui.finale h1.single :is(span, em) {
-  display: inline-block;
-}
-#ui.finale h1.single em {
-  margin-left: 0;
-}
 .board {
   width: 100%;
   border-spacing: 0 calc(0.7 * var(--unit));

@@ -1,4 +1,5 @@
 import { recipe, RECIPES, type Actor, type Game } from '../model'
+import { isBoss } from '../enemies'
 import {
   type EffectDraw,
   axis,
@@ -26,7 +27,7 @@ export function drawActor(fx: EffectDraw, g: Game, a: Actor, tag?: string) {
 
   if (a.burn > 0 || a.slow > 0 || a.root > 0 || a.stun > 0) drawStatus(fx, a)
   if (a.maxArmor) drawPlating(fx, a)
-  if (a.kind === 'player' || a.kind === 'boss') drawCharge(fx, g, a)
+  if (a.kind === 'player' || isBoss(a.kind)) drawCharge(fx, g, a)
 }
 function drawStatus(fx: EffectDraw, a: Actor) {
   const { x, y, z } = a

@@ -122,20 +122,22 @@ Break a lock to raise a district. Neighboring districts can open shortcut bridge
 
 ## Horde
 
-Horde introduces three creatures over the opening waves. Dash out of the Pouncer's landing zone or root it before it lands. Slip between the Arcwing's three sparks. Close in on the Sower as it backs away to lob rooting spores.
+Horde is a climb. The tower has five floors, and each floor is four waves followed by a boss wave. Beat the boss on the top floor to clear the tower. Between waves the team catches its breath and fallen teammates revive. The break after a boss lasts longer and heals more.
+
+New creatures arrive one at a time, each on a gentle wave of its own, then mix into the packs on later floors. Dash out of the Pouncer's landing zone or root it before it lands. Slip between the Arcwing's three sparks. Close in on the Sower as it backs away to lob rooting spores.
 
 Smudges and roaches fall to anything. The creatures that arrive later reward a plan. Read the creature's element, mark it, detonate the mark and crack armor before you spend a big mix. These rules belong to Horde. Versus, the tutorial and Free practice keep the rules from [Casting](#casting).
 
 ### Read the element
 
-A creature that attacks with an element belongs to it. Smudges, Blots and the boss have none. Each element beats the next around the wheel.
+A creature that attacks with an element belongs to it. Smudges, Blots, Shellacs and the bosses have none. Each element beats the next around the wheel.
 
 You don't have to remember the wheel in a fight. The arrow-shaped badge beside a creature's health bar shows the element it is weak to, in the color of that button on your bar. How to play and the Mix book show the whole wheel.
 
 | Your cast | Beats  | Use it on                  |
 | --------- | ------ | -------------------------- |
-| Water     | Fire   | Spit, which shoots Fire    |
-| Fire      | Growth | Sower, which lobs Growth   |
+| Water     | Fire   | Spit and Wick              |
+| Fire      | Growth | Sower and Binder           |
 | Growth    | Spark  | Arcwing, which fans Spark  |
 | Spark     | Water  | Pouncer, which lands Water |
 
@@ -151,13 +153,25 @@ A mixed spell marks with the element it lands as. Storm lands as Spark. Flare an
 
 ### Crack the armor
 
-Blots and the boss arrive in armor, shown as its own bar. Plain hits glance off for a fraction of their damage, a larger one on Easy. A mix loaded on your bar, such as Steam, is still a plain hit. A reaction lands in full and strips as much armor as it deals. When the bar empties the creature cracks. It staggers and takes extra damage from everything for a few seconds. Load your biggest mix before the crack and release it into the opening.
+Blots, Shellacs and the bosses arrive in armor, shown as its own bar. Plain hits glance off for a fraction of their damage, a larger one on Easy. A mix loaded on your bar, such as Steam, is still a plain hit. A reaction lands in full and strips as much armor as it deals. When the bar empties the creature cracks. It staggers and takes extra damage from everything for a few seconds. Load your biggest mix before the crack and release it into the opening.
 
-A Blot stays cracked. The boss grows its armor back, so have the next mark ready.
+A Blot or a Shellac stays cracked. A boss grows its armor back, so have the next mark ready.
 
-### Monolith
+### Wick, Binder and Shellac
 
-When Monolith draws a red fan, dash sideways or drop a blast across its path. Waves of tiny ink roaches rush out and circle back toward the nearest living player. Survivors stack up between volleys and keep biting after the boss falls. Try a Warrior heavy spin, a Mage heavy mortar or the Ranger's double Fire. Mix Water and Fire for a wide Steam blast.
+Each of these creatures asks a different question, and each shows its move before it makes it.
+
+- **Wick** runs straight at you and lights its fuse up close. A circle on the ground shows the blast. Dash out of it, or stun or root Wick to snuff the fuse. Water puts it out quietly. A Fire hit or any reaction sets it off at once, and that blast hurts the creatures around it instead, so a Wick in a crowd is a bomb you can use.
+- **Binder** hangs back and mends its packmates. A tether to a wounded creature shows the heal coming. Stun or root it to cut the tether, or focus it down first. With nobody to mend it lobs weak Growth shots.
+- **Shellac** is slow, heavily armored and hits hard up close. Every so often it lacquers the nearest unarmored packmates instead of attacking, giving them a thin coat of armor. It can't coat a creature while its crack is still open. Watch for the windup, keep your marks ready and crack it like any armored creature.
+
+### Bosses
+
+A boss guards the last wave of every floor. The run's seed decides which boss guards which floor, and a run doesn't repeat a boss until it has met the others. The wave banner names the floor and its boss before the fight starts.
+
+**Monolith** sends out ink roaches. When it draws a red fan, dash sideways or drop a blast across its path. Waves of tiny roaches rush out and circle back toward the nearest living player. Survivors stack up between volleys and keep biting after the boss falls. Try a Warrior heavy spin, a Mage heavy mortar or the Ranger's double Fire. Mix Water and Fire for a wide Steam blast.
+
+**Overprint** brings no roaches. Its rings come in two speeds, with a slower ring offset to cover the gaps in the fast one, so pick your gap after the first ring passes. Its heavy casts carry Magnet and drag you in, so dash outward as it winds up.
 
 Choose **Play → Swarm practice** to face Monolith alone on the selected difficulty. It arrives in armor, so you can practice the crack between volleys. Clear the boss and every last roach to win. Practice awards no XP or Horde records.
 
@@ -165,7 +179,7 @@ Choose **Play → Swarm practice** to face Monolith alone on the selected diffic
 
 **Play → Difficulty** cycles through Easy, Normal and Hard for Versus bots and Horde. Easy is the starting setting with more time to dodge and recover. In a private Horde room the host selects the difficulty before creating the room. It stays with the room even when the host leaves.
 
-- **Horde** is endless solo or cooperative survival. Clear waves to revive fallen teammates and face bosses. A team wipe ends the run.
+- **Horde** is a solo or cooperative climb through a five-floor tower, with a boss at the end of every floor. Clear waves to revive fallen teammates. Beat the top boss to clear the run. A team wipe ends it.
 - **Versus** is a free-for-all against bots, on the couch or in a private room. Race to the knockout target before time runs out. Rematches between the same fighters count as rounds, and the result screen keeps the score. Changing the players or leaving starts a new count.
 - **Multiplayer** lets one person host a room. Use the room code or the copy button to invite friends on the same server. Choose a class and cosmetics before joining. The host starts the match. Each person uses a separate browser client. The world keeps running when someone opens their menu online.
-- **Fighter** saves your name, class, head, outfit, back cloth, colorway and eyes. Choose **Back cloth** to try on a scarf or cape. Drag the fighter to turn it. Any eye design fits any head. Finish matches to earn XP from damage, KOs, cleared waves and victories. Training is for practice. Leaving Horde early keeps earned XP and your best wave. Local matches pause when the window loses focus. Online matches keep running. Progress lives in local storage for the current browser and origin. It is suitable for friends and casual play. There is no account sync or ranked economy.
+- **Fighter** saves your name, class, head, outfit, back cloth, colorway and eyes. Choose **Back cloth** to try on a scarf or cape. Drag the fighter to turn it. Any eye design fits any head. Finish matches to earn XP from damage, KOs, cleared waves and victories. Training is for practice. Leaving Horde early keeps earned XP and the highest floor and wave you reached. Local matches pause when the window loses focus. Online matches keep running. Progress lives in local storage for the current browser and origin. It is suitable for friends and casual play. There is no account sync or ranked economy.

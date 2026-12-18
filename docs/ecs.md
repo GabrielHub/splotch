@@ -4,7 +4,7 @@
 
 1. Move every live combat object into one world per match. Share the rules across the browser and room server. Preserve seeded play, input edges, snapshot cloning, tutorial resets, paint deltas and previews.
 2. Split the tick into ordered systems. Select by capability. A damageable body should participate in collisions, reactions, status, knockback and scoring without a loadout, player stats or spellcasting.
-3. Prove the design with a wave-three boss attack. Telegraph the direction, emit successive ranks of individual roaches, then let survivors seek the team and stack. Give the player room to dodge, bait and clear with area magic. Include a practice shortcut.
+3. Prove the design with a boss attack. Telegraph the direction, emit successive ranks of individual roaches, then let survivors seek the team and stack. Give the player room to dodge, bait and clear with area magic. Include a practice shortcut.
 4. Bound the cost of a sustained fight. Use neighborhood queries for separation, a shared path to each target, instanced visuals, small network records and bounded feedback. Measure a full swarm and check recovery after a clear.
 5. Verify with seeded fights, existing gameplay and room tests, production build and real browser play.
 
@@ -39,7 +39,9 @@ Each input sample is split into steps of at most 1/60 s. The first step consumes
 
 ## Adding a behavior
 
-Monolith gets its attack from `equipBrood` in the wave spawner. To give a different enemy that attack, equip it after spawning the fighter. The brood system queries the component, and its ordinary AI yields while a volley is active. The windup fixes the direction. Each insect switches from rush to seeking independently. Removing the emitter leaves already spawned entities alive.
+The wave spawner calls `equipBrood` for any kind whose entry in `src/enemies.ts` has `brood`, which today is Monolith. To give a different enemy that attack, flag its entry or equip it after spawning the fighter. The brood system queries the component, and its ordinary AI yields while a volley is active. The windup fixes the direction. Each insect switches from rush to seeking independently. Removing the emitter leaves already spawned entities alive.
+
+A boss is an entry in `src/enemies.ts` flagged `boss`. Ask `isBoss(kind)` rather than naming a kind, and read its volley, heavy queue and pull from its entry, so another boss is another entry. The wire sends an actor's kind as its index in that table, so append new kinds at the end. `bossFor` beside the table picks each floor's boss from `game.runSeed`, not from `rand(game)`. The choice spends nothing from the match generator, and a restored snapshot meets the same boss. The floor helpers in `src/systems/tower.ts` derive everything from `game.wave`, so the floor never travels. `runSeed` stays with the authority and reads as zero on a replica.
 
 For a new component, define its fields in `model.ts`, add its schema and query in `ecs/world.ts`, and schedule a system in `sim.ts`. Include any persistent membership in the reconstruction path. Rendering consumes live query views locally. Room replicas use a full list of compact render records for bugs, with positions, velocity, HP and effect flags. Only the authoritative world advances timers or awards damage. Painting and debris use groups of up to 48 kills per effect, and contact damage combines the bugs in reach per victim five times a second.
 
@@ -52,6 +54,8 @@ The live state adds fields to components every fighter already has, so there is 
 The codec sends the mark, the armor and whether a monster is exposed in full and delta frames. The timers stay with the authority and read as zero on a replica. The fields travel on the fighter row, so a cloned match or a decoded packet rebuilds its world with them intact. A new field of this kind needs a default in `actor()` and a place in every actor path of the codec, including the delta comparison.
 
 Damage to a Horde monster passes through `ward`, which `hurtFast` calls. It applies affinity, then armor, then the exposed bonus. Strikes, chain links, field and burn ticks and wall slams all arrive there. Route new damage through `hurt` and pass along the reaction that caused it, since a reaction ignores resistance and strips armor. A launch remembers the reaction that threw the body for the same reason. Keep the roach branch free of lookups and allocation.
+
+A monster whose kind carries a `burst`, felled by fire or a reaction, goes off for its killer. The blast waits in a queue until the strike that felled it has finished. `impact`, `hurt` and the status pass drain it, so a packed line of them resolves in one loop and each goes off once.
 
 `resolve` only detects a detonation, since previews call it every frame. It asks whether the plain strike would land on a marked monster, by contact, splash, sweep or hazard outline, and `impact` then always catches that monster in the blast. `strikeActor` sets a mark, `ward` spends it and the status system counts it down. Only team-owned strikes detonate a mark, and a chain link neither sets nor spends one. The Horde payoff is applied per monster in `strikeActor` and `chain`, so players and roaches in the same blast take the ordinary reaction bonus.
 

@@ -1,7 +1,5 @@
 # Splotch
 
-[![CI](https://github.com/GabrielHub/splotch/actions/workflows/ci.yml/badge.svg)](https://github.com/GabrielHub/splotch/actions/workflows/ci.yml)
-
 **[Play Splotch in your browser](https://splotch-production.up.railway.app)** · [Controls and tactics](docs/PLAYING.md) · [Couch setup](docs/PLAYING.md#couch-play)
 
 Splotch is a 3D elemental arena brawler set in a living ink illustration. Start with a monochrome citadel. Soak the stone, send lightning through the puddles and knock a rival through a lock to raise a new district. By the end of the fight, you can read the match in the paint.
@@ -12,7 +10,7 @@ Splotch is a 3D elemental arena brawler set in a living ink illustration. Start 
 
 Choose **Play → Tutorial** to learn the elements in _First Whiteout_. Try hitting a wet target with Fire for a burst of Steam, then try Spark on the next one.
 
-Survive **Horde** together or fight for knockouts in **Versus**. Play solo, share a couch with up to four players, or invite friends to a private online room. Use a WebGL 2 browser with a keyboard and mouse, controller or touch screen.
+Climb the **Horde** tower together or fight for knockouts in **Versus**. Play solo, share a couch with up to four players, or invite friends to a private online room. Use a WebGL 2 browser with a keyboard and mouse, controller or touch screen.
 
 ## Run locally
 

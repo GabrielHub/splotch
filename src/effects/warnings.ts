@@ -13,7 +13,7 @@ import {
 import { preview, plannedSummon, opposed } from '../combat'
 import { ground, radius as bodyRadius } from '../collision'
 import { clampTarget } from '../terrain'
-import { enemies, bossVolley, roach } from '../enemies'
+import { enemies, bossVolley, isBoss, lacquerTargets, roach } from '../enemies'
 import { type Footprint, covers } from '../footprint'
 import {
   type EffectDraw,
@@ -34,6 +34,7 @@ import {
 const warnPt = { x: 0, z: 0 }
 const aimEnd = { x: 0, y: 0, z: 0 }
 const warnShape: Footprint = { x: 0, z: 0, r: 1, spell: 'x', turn: 0 }
+const lacquer = '#ffb53d'
 
 // Follow moving allies both while aiming and after the marks have landed.
 function dangerToTeam(g: Game, owner: string, spell: Spell, at: Footprint, sweep?: Actor) {
@@ -279,6 +280,7 @@ export function drawWindup(fx: EffectDraw, g: Game, a: Actor) {
   const spell = recipe(a.queue),
     turn = Math.atan2(dx, dz)
   const radius = aimRange(a)
+  const species = a.kind === 'player' ? undefined : enemies[a.kind]
   if (a.brood?.sent === 0) {
     const bearing = Math.atan2(dx, dz)
     const len = roach.rushSpeed * roach.rushTime + bodyRadius(a) + 0.32
@@ -298,7 +300,37 @@ export function drawWindup(fx: EffectDraw, g: Game, a: Actor) {
       warnPt.z = z + nz * d
       m.stamp('glow', warnPt.x, ground(g, warnPt) + 0.13, warnPt.z, 0.32, alert, 0.95)
     }
-  } else if (a.kind === 'pouncer' || a.kind === 'sower') {
+  } else if (species && 'mend' in species && a.attack === 'light') {
+    // The tether ends on the packmate the server keeps it pointed at.
+    const distance = a.range ?? 0,
+      h = y + 1.1 * a.scale,
+      c = ink(spell)
+    for (let i = 0; i < segment.length; i++) {
+      const q = i / 9
+      segment[i].set(x + dx * distance * q, h + Math.sin(q * Math.PI) * 0.6, z + dz * distance * q)
+    }
+    m.strip(segment, 0.12, c, 0.9, false, 'leaf')
+    const p = segment[Math.min(9, Math.floor(a.charge * 10))]
+    m.stamp('glow', p.x, p.y, p.z, 0.34, c, 0.9)
+    warnShape.x = x + dx * distance
+    warnShape.z = z + dz * distance
+    warnShape.r = 1.1
+    warnShape.spell = spell
+    warnShape.turn = turn
+    m.mark('sanctuary', warnShape, 1, c, 0.9, 1 - saturate(a.windup))
+  } else if (species && 'lacquer' in species && a.attack === 'light') {
+    // The same picks the cast will coat, recomputed as the pack moves.
+    m.stamp('glow', x, y + 1.1 * a.scale, z, 0.6 + 0.8 * a.charge, lacquer, 0.8)
+    for (const mate of lacquerTargets(g.actors, a)) {
+      fx.line(x, y + 1, z, mate.x - x, mate.y - y, mate.z - z, 0.05, lacquer)
+      warnShape.x = mate.x
+      warnShape.z = mate.z
+      warnShape.r = bodyRadius(mate) + 0.45
+      warnShape.spell = 'ink'
+      warnShape.turn = 0
+      m.mark('sanctuary', warnShape, 1, lacquer, 0.95, 1 - saturate(a.windup))
+    }
+  } else if (a.kind === 'pouncer' || (species && 'seed' in species)) {
     const distance = a.range ?? 0
     warnPt.x = x + dx * distance
     warnPt.z = z + dz * distance
@@ -310,8 +342,8 @@ export function drawWindup(fx: EffectDraw, g: Game, a: Actor) {
     warnShape.spell = spell
     warnShape.turn = turn
     m.mark('danger', warnShape, 1, alert, 0.96, 1 - saturate(a.windup))
-    if (a.kind === 'sower') {
-      const time = enemies.sower.seed.flight(distance),
+    if (species && 'seed' in species) {
+      const time = species.seed.flight(distance),
         h = y + 1.1 * a.scale
       for (let i = 0; i < segment.length; i++) {
         const q = i / 9
@@ -337,7 +369,7 @@ export function drawWindup(fx: EffectDraw, g: Game, a: Actor) {
       const p = segment[Math.floor(((t * 2) % 1) * 10)]
       m.stamp('glow', p.x, p.y, p.z, 0.28, alert, 0.8)
     }
-  } else if (a.kind === 'boss' && a.queue.length >= 3) {
+  } else if (isBoss(a.kind) && a.queue.length >= 3) {
     const distance = a.range ?? radius
     warnPt.x = x + dx * distance
     warnPt.z = z + dz * distance
@@ -350,8 +382,8 @@ export function drawWindup(fx: EffectDraw, g: Game, a: Actor) {
     warnShape.turn = turn
     m.mark('danger', warnShape, 1, alert, 0.94, 1 - saturate(a.windup))
     m.mark('glyph', warnShape, 0.91, alert, 0.71, 0, 0, t)
-  } else if (a.kind === 'boss' && a.attack === 'light') {
-    const { count, second } = bossVolley(g.wave, a)
+  } else if (isBoss(a.kind) && a.attack === 'light') {
+    const { count, second } = bossVolley(a.kind, a)
     for (let j = 0; j < count * (second ? 2 : 1); j++) {
       const angle = Math.atan2(dx, dz) - (tau * (j + (j >= count ? 0.5 : 0))) / count,
         len = j >= count ? 4 : 7
@@ -360,5 +392,12 @@ export function drawWindup(fx: EffectDraw, g: Game, a: Actor) {
   } else {
     indicator(fx, a, radius, alert, 0.96, 1 - saturate(a.windup))
     if (a.attack === 'light') indicator(fx, a, radius / (1 + a.windup * 1.7), pale, 1, 0)
+    if (species && 'burst' in species) {
+      // The fuse sputters faster as it burns down.
+      const h = y + 1.5 * a.scale,
+        flicker = 0.55 + 0.45 * Math.sin(t * (9 + 40 * a.charge))
+      m.stamp('flame', x, h, z, 0.3 + 0.35 * a.charge, ink(spell), flicker, a.charge)
+      m.stamp('glow', x, h, z, 0.5 + 0.9 * a.charge, alert, 0.6 * flicker)
+    }
   }
 }

@@ -787,14 +787,7 @@ async function start() {
       }
       if (pending.length) {
         world.events(pending, game, self)
-        if (pending.some((e) => e.kind === 'wave')) {
-          const boss = game.actors.find((a) => a.kind === 'boss' && a.hp > 0)
-          m.announce(
-            boss && game.practiceBoss
-              ? { title: boss.name, note: 'Practice', seconds: 1.5 }
-              : { title: 'Wave ' + game.wave, note: boss && 'Boss · ' + boss.name, seconds: 1.5 },
-          )
-        }
+        if (pending.some((e) => e.kind === 'wave')) m.announce(m.waveCall(game))
         hud!.events(pending, self)
         for (const e of pending) {
           const id = e.kind === 'hit' ? e.target : e.owner
@@ -812,7 +805,7 @@ async function start() {
       }
       if (game.mode === 'horde' && resting !== (game.phase === 'break')) {
         resting = !resting
-        if (resting) m.announce({ title: 'Wave ' + game.wave + ' clear', seconds: 2 })
+        if (resting) m.announce(m.restCall(game))
       }
       if (game.phase === 'over') {
         finish()

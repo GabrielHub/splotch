@@ -2,7 +2,9 @@ import { tags } from './couch'
 import { FACES, SKINS } from './hero'
 import { costs, data, faceCosts, type reward } from './profile'
 import { PVP_KILLS, RECIPES, type Actor, type Element, type Game, type Player, type Spell } from './model'
-import { ending, progress, standings, type Recap, type Series } from './results'
+import { ending, progress, reached, standings, type Recap, type Series } from './results'
+import { isBoss } from './enemies'
+import { FLOORS, FLOOR_WAVES, RUN_WAVES, floorOf, isBossWave, waveInFloor } from './systems/tower'
 import type { Standee } from './world'
 
 const css = (color: number) => '#' + color.toString(16).padStart(6, '0')
@@ -12,6 +14,25 @@ export const hue = (p: Pick<Player, 'skin'>) => {
   return p.skin === 5 ? [css(secondary), '#8d35ff'] : [css(primary), css(secondary)]
 }
 const names = { ko: 'K.O.', time: 'Time!', forfeit: 'Forfeit', wipe: 'Wiped out', clear: 'Cleared!' }
+const tower = (g: Game) => g.mode === 'horde' && !g.practiceBoss
+
+// The calls that open and close each wave of a climb.
+export function waveCall(g: Game) {
+  const boss = g.actors.find((a) => isBoss(a.kind) && a.hp > 0)
+  const floor = 'Floor ' + floorOf(g.wave)
+  const step = 'Wave ' + waveInFloor(g.wave) + '/' + FLOOR_WAVES
+  if (g.practiceBoss) return { title: boss?.name ?? 'Practice', note: 'Practice', seconds: 1.5 }
+  if (isBossWave(g.wave)) return { title: boss?.name ?? 'Boss', note: floor + ' · Boss', seconds: 1.5 }
+  return waveInFloor(g.wave) === 1
+    ? { title: floor, note: step, seconds: 1.5 }
+    : { title: step, note: floor, seconds: 1.5 }
+}
+export const restCall = (g: Game) => ({
+  title: isBossWave(g.wave)
+    ? 'Floor ' + floorOf(g.wave) + ' clear'
+    : 'Wave ' + waveInFloor(g.wave) + '/' + FLOOR_WAVES + ' clear',
+  seconds: 2,
+})
 
 // The call that lands over the arena on the last blow.
 export function finishCall(g: Game, recap: Recap) {
@@ -22,11 +43,13 @@ export function finishCall(g: Game, recap: Recap) {
   return {
     title: names[how],
     note:
-      blow && how !== 'wipe'
-        ? RECIPES[blow.spell].name
-        : how === 'wipe' && !g.practiceBoss
-          ? 'Wave ' + g.wave
-          : '',
+      how === 'clear' && tower(g)
+        ? 'All ' + FLOORS + ' floors'
+        : blow && how !== 'wipe'
+          ? RECIPES[blow.spell].name
+          : how === 'wipe' && tower(g)
+            ? reached(g.wave)
+            : '',
     color: hue(winner ?? faller ?? { skin: 0 })[0],
     focus: faller ?? winner,
   }
@@ -122,7 +145,9 @@ export function report(f: Finale, actions: string) {
       ? winner
         ? ['Swarm', 'cleared']
         : ['Overrun', '']
-      : ['Wave', String(g.wave)]
+      : winner
+        ? ['Tower', 'cleared']
+        : ['Floor ' + floorOf(g.wave), 'Wave ' + waveInFloor(g.wave) + '/' + FLOOR_WAVES]
   const verdict = pvp
     ? winner && !couch
       ? winner.id === self
@@ -137,14 +162,18 @@ export function report(f: Finale, actions: string) {
       ? winner
         ? 'Victory'
         : 'Defeat'
-      : result.record
-        ? 'New best'
-        : names.wipe
+      : winner
+        ? result.record
+          ? 'First clear'
+          : 'Victory'
+        : result.record
+          ? 'New best'
+          : names.wipe
   const best = recap.best
   const striker = recap.roster.find((p) => p.id === best?.owner)
   return `<section>
     <p class="kicker"><span>${pvp ? 'Round ' + series.round : (practice ? 'Practice · ' : 'Horde · ') + g.difficulty}</span><b>${verdict}</b></p>
-    <h1 class="${pvp || practice ? '' : 'single'}" style="--len:${Math.max(5, lead.length)}"><span>${lead}</span> ${tail ? `<em>${tail}</em>` : ''}</h1>
+    <h1 style="--len:${Math.max(5, lead.length, tail.length)}"><span>${lead}</span> ${tail ? `<em>${tail}</em>` : ''}</h1>
     ${pvp || order.length > 1 ? board(f, order) : tally(order[0], recap)}
     ${
       how === 'forfeit'
@@ -152,7 +181,7 @@ export function report(f: Finale, actions: string) {
         : best && striker && (pvp || order.length > 1)
           ? `<p class="best">Biggest hit ${drops(best.spell)} <b>${RECIPES[best.spell].name} ${best.value}</b> ${striker.name}</p>`
           : !pvp && !practice && !result.record
-            ? `<p class="best">Your best is <b>wave ${data.best}</b></p>`
+            ? `<p class="best">${data.cleared ? `Tower cleared <b>${data.cleared}×</b>` : `Your best is <b>${reached(Math.min(data.best, RUN_WAVES))}</b>`}</p>`
             : ''
     }
     ${practice ? '' : experience(result)}

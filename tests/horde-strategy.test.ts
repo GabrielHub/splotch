@@ -145,7 +145,7 @@ const SEEDS = [1, 2, 3, 4, 5, 6]
 const scenes = {
   pack: (role: Role, policy: Policy) => total(SEEDS.map((seed) => fight(pack(role, seed), policy))),
   blot: (role: Role, policy: Policy) => fight(duel(role, 'brute', 2), policy),
-  boss: (role: Role, policy: Policy) => fight(duel(role, 'boss', 3), policy),
+  boss: (role: Role, policy: Policy) => fight(duel(role, 'monolith', 3), policy),
   // Every fixed rune meets one weak, one resisting and two indifferent bodies.
   affine: (role: Role, policy: Policy) => total(AFFINE.map((kind) => fight(duel(role, kind, 3), policy))),
 }

@@ -1,5 +1,5 @@
 import { ecs } from '../ecs/world.ts'
-import { prepareFields, tickPaintPrepared } from '../combat.ts'
+import { blasts, prepareFields, tickPaintPrepared } from '../combat.ts'
 import { syncSubsidence } from '../collision.ts'
 import { layout } from '../terrain.ts'
 import type { Game, Actor, Combatant, Health, Conditions } from '../model.ts'
@@ -73,6 +73,8 @@ export function statuses(game: Game, dt: number) {
     }
     for (let i = 0; i < affected.length; i++) tickConditions(affected[i], dt)
   }
+  // A Wick that burned down goes off once the ground has ticked everyone.
+  blasts()
   for (let i = 0; i < actors.length; i++) tickCooldowns(actors[i], dt)
   if (game.mode === 'horde') {
     const monsters = world.monsters

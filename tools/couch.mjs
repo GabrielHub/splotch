@@ -110,7 +110,7 @@ export async function couch(p, url, choose, snap) {
   await choose(p, 'lineup')
   await choose(p, 'mode')
   await choose(p, 'localStart')
-  await p.locator('#phase').filter({ hasText: 'Wave 01' }).waitFor()
+  await p.locator('#phase').filter({ hasText: 'Wave 1/5' }).waitFor()
   assert.equal(await p.locator('.seat').count(), 4)
   await tap(0, 1, 2, 3)
   assert.deepEqual(await loads(), ['A', 'B', 'X', 'Y'])

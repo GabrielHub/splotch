@@ -1,7 +1,7 @@
 import { label, guestMix } from './bindings'
 import { FIELD_SECONDS, reagent } from './alchemy'
 import { tags, type Couch } from './couch'
-import { affinity } from './enemies'
+import { affinity, isBoss } from './enemies'
 import {
   MAX_MIX,
   form,
@@ -17,6 +17,7 @@ import {
 import { ball, keyOf } from './menu'
 import { icon, sigil } from './icons'
 import { COUNTERS, MARK_SECONDS } from './systems/rules'
+import { FLOORS, FLOOR_WAVES, floorOf, isBossWave, waveInFloor } from './systems/tower'
 import { available } from './tutorial'
 import { lessonMarkup } from './lessonHud'
 import './tutorial.css'
@@ -75,6 +76,7 @@ type HudRefs = {
   labels: HTMLElement
   status: HTMLElement
   phase: HTMLElement
+  floors: HTMLElement
   count: HTMLElement
   boss: HTMLElement
   bossName: HTMLElement
@@ -169,6 +171,7 @@ export class Hud {
   private chargeShow?: boolean
   private miscast = false
   private phaseText = ''
+  private floorVal = -1
   private countText = ''
   private bossNameText = ''
   private swarmText = ''
@@ -220,11 +223,11 @@ export class Hud {
       this.deliveryText =
       this.slotsSig =
         ''
-    this.bossArmorVal = this.bossWard = -1
+    this.bossArmorVal = this.bossWard = this.floorVal = -1
     this.bossHpVal = this.hpVal = this.dashVal = this.powerVal = this.touchDashVal = this.linkBarVal = -1
     this.lastUnlocked = -1
     view.innerHTML = `<div class="damage" hidden></div><div id="labels"></div>
-    <div id="status"><div id="phase"></div><div id="count"></div></div><div id="boss" hidden><b id="bossName"></b><em id="bossWard"></em><i id="bossArmor" hidden></i><i id="bossHp"></i><div id="swarm"></div></div>
+    <div id="status"><div id="phase"></div><div id="floors" hidden>${'<i></i>'.repeat(FLOORS)}</div><div id="count"></div></div><div id="boss" hidden><b id="bossName"></b><em id="bossWard"></em><i id="bossArmor" hidden></i><i id="bossHp"></i><div id="swarm"></div></div>
     <div id="vitals"><strong id="hp"></strong><div class="life"><i id="hpbar"></i></div><div class="dash"><i id="dashbar"></i></div></div>
     <div id="party"></div>
     <div id="load"><div id="palette"></div><div id="formula"><div class="slots" id="slots"></div><div class="delivery"><div id="mix"></div><small id="delivery"></small></div></div><div id="charge"><i id="power"></i></div></div>
@@ -235,6 +238,7 @@ export class Hud {
       labels: get('labels'),
       status: get('status'),
       phase: get('phase'),
+      floors: get('floors'),
       count: get('count'),
       boss: get('boss'),
       bossName: get('bossName'),
@@ -398,7 +402,7 @@ export class Hud {
       if (a.id === id) me = a
       if (a.kind !== 'player' && a.hp > 0) {
         aliveEnemies++
-        if (a.kind === 'boss') boss = a
+        if (isBoss(a.kind)) boss = a
       }
     }
     if (!me) return
@@ -476,14 +480,28 @@ export class Hud {
       this.statusHidden = statusHidden
       el.status.hidden = statusHidden
     }
+    const climb = g.mode === 'horde' && !g.practiceBoss
     const phaseText = g.practiceBoss
       ? 'Practice'
       : pvp
         ? Math.floor(timer / 60) + ':' + String(timer % 60).padStart(2, '0') + '  ·  First to 5'
-        : 'Wave ' + String(g.wave).padStart(2, '0')
+        : climb
+          ? 'Floor ' +
+            floorOf(g.wave) +
+            ' · ' +
+            (isBossWave(g.wave) ? 'Boss' : 'Wave ' + waveInFloor(g.wave) + '/' + FLOOR_WAVES)
+          : 'Wave ' + String(g.wave).padStart(2, '0')
     if (this.phaseText !== phaseText) {
       this.phaseText = phaseText
       el.phase.textContent = phaseText
+    }
+    // The tower beside the label: floors below are climbed, the current one is lit.
+    const floorVal = climb ? floorOf(g.wave) : 0
+    if (this.floorVal !== floorVal) {
+      this.floorVal = floorVal
+      el.floors.hidden = !floorVal
+      for (let i = 0; i < FLOORS; i++)
+        el.floors.children[i].className = i + 1 < floorVal ? 'climbed' : i + 1 === floorVal ? 'here' : ''
     }
     let countText: string
     if (pvp) {

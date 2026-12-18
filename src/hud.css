@@ -143,6 +143,32 @@
   font-size: 1.38em;
   padding: 0.22em 0.56em;
 }
+/* The tower: five rungs, floor 1 at the bottom. */
+#floors {
+  display: flex;
+  flex-direction: column-reverse;
+  gap: 0.12em;
+  align-self: stretch;
+  justify-content: center;
+  background: var(--black);
+  padding: 0.24em 0.3em;
+  transform: skew(-10deg);
+}
+#floors[hidden] {
+  display: none;
+}
+#hud #floors i {
+  width: 0.9em;
+  height: 0.22em;
+  background: #5d5866;
+}
+#hud #floors .climbed {
+  background: white;
+}
+#hud #floors .here {
+  background: var(--yellow);
+  box-shadow: 0 0 0 0.06em var(--yellow);
+}
 #hud #boss {
   position: absolute;
   top: 2.4%;

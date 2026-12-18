@@ -4,6 +4,7 @@ import { cleanName } from './roomMeta'
 import { tracks, type Track } from './trackMeta'
 import { QUALITIES, type Quality } from './resolution'
 import { ACCESSORIES, AVATARS, GEAR, faceCosts } from './wardrobe.ts'
+import { RUN_WAVES } from './systems/tower.ts'
 export { faceCosts }
 
 export const roles: Role[] = ['mage', 'ranger', 'warrior']
@@ -19,7 +20,9 @@ export type Profile = Omit<Player, 'id' | 'bot'> & {
   gear: number
   accessory: number
   xp: number
+  // The highest Horde wave reached, and how many times the tower fell.
   best: number
+  cleared: number
   numbers: boolean
   difficulty: Difficulty
   sound: boolean
@@ -39,6 +42,7 @@ export const data: Profile = {
   accessory: 0,
   xp: 0,
   best: 0,
+  cleared: 0,
   numbers: true,
   difficulty: 'easy',
   sound: true,
@@ -61,6 +65,7 @@ try {
     if (roles.includes(saved.role)) data.role = saved.role
     data.xp = Math.max(0, Number(saved.xp) || 0)
     data.best = Math.max(0, Number(saved.best) || 0)
+    data.cleared = Math.max(0, Math.floor(Number(saved.cleared)) || 0)
     if (faceCosts[saved.face] <= data.xp && Number.isInteger(saved.face)) data.face = saved.face
     if (costs[saved.skin] <= data.xp && Number.isInteger(saved.skin)) data.skin = saved.skin
     if (['easy', 'normal', 'hard'].includes(saved.difficulty)) data.difficulty = saved.difficulty
@@ -97,6 +102,7 @@ export function reward(g: Game, id: string, couch = false) {
   if (!me || g.mode === 'training' || g.practiceBoss) return { xp: 0, unlocks: [], faces: [], record: false }
   const before = data.xp
   const waves = g.mode === 'horde' ? Math.max(0, g.wave - 1) : 0
+  const cleared = g.mode === 'horde' && !!g.winner
   const xp =
     waves * 12 +
     (couch ? g.actors.filter((a) => a.kind === 'player' && !a.bot) : [me]).reduce(
@@ -104,12 +110,16 @@ export function reward(g: Game, id: string, couch = false) {
         sum +
         (a.kills - (a.swarmKills ?? 0)) * 9 +
         Math.floor(a.damage / 25) +
-        (g.winner === a.id && a.damage > 0 ? 45 : 0),
+        // A tower clear is the whole team's win.
+        ((cleared || g.winner === a.id) && a.damage > 0 ? 45 : 0),
       0,
-    )
-  const record = g.wave > data.best
+    ) +
+    (cleared ? 100 : 0)
+  // Endless runs could pass the top floor, so an old best only counts up to it.
+  const record = cleared ? !data.cleared : g.wave > Math.min(data.best, RUN_WAVES)
   data.xp += xp
   data.best = Math.max(g.wave, data.best)
+  if (cleared) data.cleared++
   save()
   return {
     xp,

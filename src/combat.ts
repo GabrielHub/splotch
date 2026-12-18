@@ -1,4 +1,4 @@
-import { bossVolley, enemies, horde, roach, type EnemyKind } from './enemies.ts'
+import { bossVolley, enemies, horde, isBoss, lacquerTargets, roach, type EnemyKind } from './enemies.ts'
 import { ecs, type CombatWorld } from './ecs/world.ts'
 import {
   RECIPES,
@@ -313,6 +313,31 @@ function hurtFast(
   })
   if (map ? tileAtXY(game, map, target.x, target.z) : tileAt(game, target))
     paint(game, owner, target, spell, target.scale * 3.2, Math.atan2(dx, dz), true)
+  // Fire or a reaction sets a Wick off for whoever felled it. Water douses it.
+  if (kind !== 'player' && kind !== 'roach' && !friendly && (reaction || reagent(spell) === 'fire')) {
+    const species = enemies[kind]
+    if ('burst' in species) kindled.push({ game, at: target, owner, power: species.burst, r: species.reach })
+  }
+}
+
+// Blasts wait until the strike that set them off has finished, then go off
+// in order. One that fells another Wick joins the same pass, so a packed
+// line resolves in one loop and every Wick blows at most once.
+const kindled: { game: Game; at: Combatant; owner: string; power: number; r: number }[] = []
+let lighting = false
+export function blasts() {
+  if (lighting || !kindled.length) return
+  lighting = true
+  try {
+    for (let i = 0; i < kindled.length; i++) {
+      const { game, at, owner, power, r } = kindled[i]
+      const { dx, dz } = at
+      land(game, at, { owner, spell: 'bb', heavy: false, charge: 0.3, power, dx, dz, spare: true }, r)
+    }
+  } finally {
+    kindled.length = 0
+    lighting = false
+  }
 }
 
 export function hurt(
@@ -349,6 +374,7 @@ export function hurt(
     opts?.shock,
     opts?.reaction ?? opts?.strike?.reaction,
   )
+  blasts()
 }
 
 function restore(game: Game, source: Combatant, amount: number, silent = false, castSpell?: Spell) {
@@ -656,6 +682,8 @@ type Strike = {
   planned?: boolean
   castSpell?: Spell
   surface?: Field
+  // Nobody aimed it, so it never strays into the owner's team.
+  spare?: boolean
 }
 function playerStrike(a: Actor, attack = a.attack): Strike {
   return {
@@ -713,7 +741,7 @@ function chain(
     const dz = (next.z - lz) / denom
     emit(game, 'chain', owner, last, spell, { target: next.id, dx, dz, r: range, y: last.y + last.scale })
     if (stunAll && next.invuln <= 0)
-      next.stun = Math.max(next.stun, next.kind === 'boss' ? enemies.boss.chainStun : 0.45)
+      next.stun = Math.max(next.stun, isBoss(next.kind) ? enemies[next.kind].chainStun : 0.45)
     hurtFast(
       game,
       world,
@@ -1009,9 +1037,14 @@ function resolve(
   return { p, strike, primer, field, splash, links, lit }
 }
 
+function impact(...args: Parameters<typeof land>) {
+  land(...args)
+  blasts()
+}
+
 // A single point of resolution for projectile, melee and slam damage. The
 // primary target is pushed along the shot direction even on a grazing hit.
-function impact(
+function land(
   game: Game,
   originPoint: Point,
   incoming: Strike,
@@ -1121,7 +1154,7 @@ function impact(
     if (isSelf && skipSelf) continue
     const isPlayer = target.kind === 'player'
     const isOpposed = !isSelf && (pvp || ownerAllied !== isPlayer)
-    if (!isPlayer && !isOpposed) continue
+    if (!isOpposed && (!isPlayer || strike.spare)) continue
     // A blade sweeps a true arc. Everything else lands in the outline drawn
     // by its warning and by the ground it leaves behind.
     const tr = radius(target)
@@ -1309,7 +1342,7 @@ function summon(game: Game, a: Actor, strike: Strike, range: number, preview?: H
   const magic = RECIPES[spell].summon
   if (!magic) return
   const { kind, pattern } = magic
-  const boss = a.kind === 'boss'
+  const boss = isBoss(a.kind) ? enemies[a.kind] : undefined
   const melee = a.role === 'warrior' && !boss
   const full = heavy && charge >= 0.85
   const reach = melee ? (heavy ? 0 : range * 0.64) : range
@@ -1317,12 +1350,10 @@ function summon(game: Game, a: Actor, strike: Strike, range: number, preview?: H
   const radius = summonRadius(spell, boss ? 'mage' : a.role, heavy, charge)
   const spacing = radius * (melee ? 0.87 : 1.32)
   const delay =
-    (kind === 'meteor' || kind === 'nova' ? 0.57 : 0.32) +
-    (boss ? enemies.boss.summon.delay : heavy ? 0.22 : 0)
+    (kind === 'meteor' || kind === 'nova' ? 0.57 : 0.32) + (boss ? boss.summon.delay : heavy ? 0.22 : 0)
   const [base, bonus] = SUMMON_DAMAGE[a.role][heavy ? 'heavy' : 'light']
   const damage = boss
-    ? (enemies.boss.summon.damage + game.wave * enemies.boss.summon.damagePerWave) *
-      horde[game.difficulty].damage
+    ? (boss.summon.damage + game.wave * boss.summon.damagePerWave) * horde[game.difficulty].damage
     : base + bonus * charge
   const power = damage * (spell.length === 4 ? FOUR_BOOST : 1)
   const marks = preview ?? game.hazards
@@ -1455,7 +1486,7 @@ function detonate(game: Game, h: Hazard, dt: number) {
       const d = Math.sqrt(d2)
       const minLim = minR + ar
       if (d > minLim && d - ar > h.r * outline(mark, Math.atan2(adx, adz))) continue
-      const pull = (dt * (a.kind === 'boss' ? enemies.boss.pull : 105)) / (d > 1 ? d : 1)
+      const pull = (dt * (isBoss(a.kind) ? enemies[a.kind].pull : 105)) / (d > 1 ? d : 1)
       a.vx += (hx - a.x) * pull
       a.vz += (hz - a.z) * pull
     }
@@ -1561,20 +1592,30 @@ export function monsterCast(game: Game, a: Actor) {
   if (a.kind === 'player') return
   const spell = recipe(a.queue)
   const { dx, dz } = a
-  const boss = a.kind === 'boss'
   const heavy = a.attack === 'heavy'
   const species = enemies[a.kind]
-  const damage = boss && heavy ? enemies.boss.heavy.damage : species.damage
+  const damage = heavy && 'heavy' in species ? species.heavy.damage : species.damage
   const tier = horde[game.difficulty]
   const power = damage * (1 + 0.035 * (game.wave - 1)) * tier.damage
   // Let beginners recover sooner from a swoop or an ambush. Keep the
   // telegraph's normalized progress separate from the actual impulse.
-  const wild = a.kind === 'pouncer' || a.kind === 'arcwing' || a.kind === 'sower'
+  const wild = a.kind === 'pouncer' || a.kind === 'arcwing' || 'seed' in species || 'burst' in species
   const charge = wild ? tier.charge : a.charge
   const strike: Strike = { owner: a.id, spell, heavy, charge, power, dx, dz }
   const area = attackRange(a)
+  // Support casts grow with the wave and the tier like the bodies they shore up.
+  const growth = (1 + 0.055 * (game.wave - 1)) * tier.hp
   emit(game, 'cast', a.id, a, spell, { heavy, charge: a.charge, dx, dz, y: a.y + 1, r: aimRange(a) })
-  if (RECIPES[spell].summon) {
+  if ('mend' in species && !heavy) {
+    const mate = a.lock === undefined ? undefined : ecs(game).fighter(a.lock)
+    if (mate) restore(game, mate, species.mend.heal * growth)
+  } else if ('lacquer' in species && !heavy) {
+    const coat = Math.round(species.lacquer.armor * growth)
+    for (const mate of lacquerTargets(game.actors, a)) {
+      mate.maxArmor = Math.max(mate.maxArmor ?? 0, coat)
+      mate.armor = coat
+    }
+  } else if (RECIPES[spell].summon) {
     summon(game, a, strike, a.range ?? area)
   } else if ('shot' in species) {
     const { offsets, speed, splash, life, radius } = species.shot
@@ -1583,13 +1624,11 @@ export function monsterCast(game: Game, a: Actor) {
     const range = a.range ?? species.seed.range
     const duration = species.seed.flight(range)
     launch(game, a, strike, 0, range / duration, area, duration, species.seed.radius, true)
-  } else if (boss && !heavy) {
-    const { ring } = enemies.boss
-    const { count, speed, second } = bossVolley(game.wave, a)
+  } else if (isBoss(a.kind) && !heavy) {
+    const { count, ring, second } = bossVolley(a.kind, a)
     for (let i = 0; i < count; i++) {
       const angle = (i * 2 * Math.PI) / count
-      launch(game, a, strike, angle, speed, ring.splash, ring.life, ring.radius)
-      // The Overprint's offset second ring crosses gaps in the first.
+      launch(game, a, strike, angle, ring.speed, ring.splash, ring.life, ring.radius)
       if (second)
         launch(
           game,
@@ -1604,6 +1643,12 @@ export function monsterCast(game: Game, a: Actor) {
     }
   } else {
     impact(game, a, strike, area, undefined, undefined, !heavy)
+  }
+  // A fuse that burns down takes its Wick with it, credited to nobody.
+  if ('burst' in species && a.hp > 0) {
+    a.hp = 0
+    a.deaths++
+    emit(game, 'death', a.id, a, spell, { target: a.id, dx, dz, y: a.y, r: a.scale * 2 })
   }
   a.casts++
   a.attack = null

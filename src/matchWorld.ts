@@ -5,6 +5,7 @@ import { Atmosphere } from './atmosphere'
 import { ground } from './collision'
 import { ecs } from './ecs/world'
 import { Effects } from './effects'
+import { isBoss } from './enemies'
 import { Hero } from './hero'
 import { ImpactFrames } from './impactFrames'
 import { Impacts } from './impacts'
@@ -584,7 +585,7 @@ export class MatchWorld {
     this.packet = game.time
     const players = game.actors.filter((a) => a.kind === 'player' && !a.bot)
     const live = players.filter((a) => a.hp > 0)
-    const boss = game.actors.find((a) => a.brood && a.hp > 0)
+    const boss = game.actors.find((a) => isBoss(a.kind) && a.hp > 0)
     const shared = couch && players.length > 1
     const group = !this.spotlight && (!!game.tutorial || shared || !!boss)
     const me = players.find((a) => a.id === self)

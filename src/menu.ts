@@ -6,6 +6,7 @@ import { SKINS, FACES, AVATARS, GEAR, ACCESSORIES, eyeGlyphs } from './hero'
 import { data, costs, faceCosts, abilities, save } from './profile'
 import { icon, sigil, type Icon } from './icons'
 import { BEATS } from './systems/rules'
+import { FLOORS, RUN_WAVES, floorOf, waveInFloor } from './systems/tower'
 import { tracks, songs, type Track } from './trackMeta'
 import type { Finale } from './finale'
 import { ROOM_KEYS, cleanName } from './roomMeta'
@@ -194,7 +195,7 @@ function content(page: Page, info: Info): [string, string] {
     case 'play':
       return [
         'Play',
-        btn('horde', 'Horde', 'horde', 'Survival') +
+        btn('horde', 'Horde', 'horde', FLOORS + '-floor tower') +
           btn('pvp', 'Versus', 'pvp', 'vs. bots') +
           btn('couch', 'Couch play', 'friends', '1–4 local') +
           btn('rooms', 'Multiplayer', 'friends', 'Online') +
@@ -367,6 +368,13 @@ function content(page: Page, info: Info): [string, string] {
       return ['', '']
   }
 }
+// The home footer's account of the tower: cleared, or the highest floor and wave reached.
+function climbed() {
+  if (data.cleared) return `Tower cleared <b>${data.cleared}×</b>`
+  const best = Math.min(data.best, RUN_WAVES)
+  return best ? `Best <b>Floor ${floorOf(best)} · Wave ${waveInFloor(best)}</b>` : 'Tower <b>unclimbed</b>'
+}
+
 export class Menu {
   page: Page = 'home'
   private selected = 0
@@ -425,7 +433,7 @@ export class Menu {
       ${match || page === 'pads' || page === 'audio' || page === 'couch' || page === 'recipes' || page === 'keypad' || page === 'lobby' || page === 'joining' ? '' : rolePicker()}
       <footer>${
         page === 'home'
-          ? `<span class="points">${icon('bolt')}${data.xp} XP</span><span class="personal">Best wave <b>${String(data.best).padStart(2, '0')}</b></span>`
+          ? `<span class="points">${icon('bolt')}${data.xp} XP</span><span class="personal">${climbed()}</span>`
           : '<button data-act="back">' +
             icon('back') +
             (page === 'pause' ? 'Resume' : page === 'radio' ? 'Pause' : 'Back') +

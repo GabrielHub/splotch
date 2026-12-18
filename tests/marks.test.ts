@@ -117,8 +117,10 @@ const BEAM = 17 + 14 * 0.5
 test('the counter wheel halves a matching element, boosts the one that beats it and flags both hits', () => {
   assert.deepEqual(BEATS, { water: 'fire', fire: 'growth', growth: 'spark', spark: 'water' })
   assert.deepEqual(
-    (['grunt', 'brute', 'gunner', 'pouncer', 'arcwing', 'sower', 'boss'] as const).map(affinity),
-    [undefined, undefined, 'fire', 'water', 'spark', 'growth', undefined],
+    (['grunt', 'brute', 'gunner', 'pouncer', 'arcwing', 'sower', 'monolith', 'overprint'] as const).map(
+      affinity,
+    ),
+    [undefined, undefined, 'fire', 'water', 'spark', 'growth', undefined, undefined],
   )
   let weak = 0,
     resisted = 0
@@ -490,8 +492,8 @@ test('each link of a chain meets its own target: resisted, weak, or turned by pl
 test('the practice Monolith spawns plated, cracks under detonations amid its brood and re-arms', () => {
   const game = createBossPractice({ id: 'p', name: 'p', role: 'warrior', skin: 0 }, 42)
   const [me, boss] = game.actors
-  const plate = Math.round(enemyArmor('boss', 3, 1) * horde.normal.hp)
-  assert.ok(plate > enemies.boss.armor)
+  const plate = Math.round(enemyArmor('monolith', 3, 1) * horde.normal.hp)
+  assert.ok(plate > enemies.monolith.armor)
   assert.deepEqual([boss.armor, boss.maxArmor], [plate, plate])
   assert.deepEqual([me.armor, me.maxArmor], [0, 0])
   me.invuln = 60
@@ -516,42 +518,44 @@ test('the practice Monolith spawns plated, cracks under detonations amid its bro
     cracked = events.find((e) => e.kind === 'crack')
   }
   assert.equal(cracked?.target, boss.id)
-  assert.deepEqual([boss.armor, boss.exposed, boss.rearm], [0, EXPOSED_SECONDS, enemies.boss.rearm])
-  assert.equal(boss.stun, enemies.boss.crackStun)
-  assert.ok(enemies.boss.crackStun < CRACK_STUN)
+  assert.deepEqual([boss.armor, boss.exposed, boss.rearm], [0, EXPOSED_SECONDS, enemies.monolith.rearm])
+  assert.equal(boss.stun, enemies.monolith.crackStun)
+  assert.ok(enemies.monolith.crackStun < CRACK_STUN)
   assert.ok(game.swarm.length > 0 && game.swarm.every((b) => !('armor' in b) && !('mark' in b)))
 
   step(game, {}, EXPOSED_SECONDS + 0.1)
   assert.deepEqual([boss.armor, boss.exposed], [0, 0])
   assert.ok(boss.hp > 0)
-  step(game, {}, enemies.boss.rearm - EXPOSED_SECONDS)
+  step(game, {}, enemies.monolith.rearm - EXPOSED_SECONDS)
   assert.deepEqual([boss.armor, boss.rearm], [plate, 0])
   const turned = strike('b')
   assert.ok(!turned.some((e) => e.kind === 'reaction'))
   near(hits(turned, boss)[0].value!, glance)
 })
 
-test('a real second wave arms its Blots by tier and leaves every other body bare', () => {
+test('a real fourth wave arms its Blots by tier and leaves every other body bare', () => {
   for (const difficulty of ['easy', 'normal', 'hard'] as const) {
     const game = createGame('horde', [{ id: 'p', name: 'p', role: 'mage', skin: 0 }], 13, difficulty)
     const world = ecs(game)
-    world.remove(game.actors.slice(1))
-    game.remaining = 0
-    step(game, {}, 3.56)
-    assert.equal(game.wave, 2)
+    for (let wave = 1; wave < 4; wave++) {
+      world.remove(game.actors.slice(1))
+      game.remaining = 0
+      step(game, {}, 3.56)
+    }
+    assert.equal(game.wave, 4)
     let brute: Actor | undefined
     for (let i = 0; i < 1200 && !brute; i++) {
       game.actors[0].invuln = 1
       step(game, {}, 1 / 30)
       brute = game.actors.find((a) => a.kind === 'brute')
     }
-    assert.ok(brute, 'this seed sends a Blot in wave two')
-    const plate = Math.round(enemyArmor('brute', 2, 1) * horde[difficulty].hp)
+    assert.ok(brute, 'a Blot is first sighted in wave four')
+    const plate = Math.round(enemyArmor('brute', 4, 1) * horde[difficulty].hp)
     assert.deepEqual([brute.armor, brute.maxArmor], [plate, plate])
     assert.ok(game.actors.every((a) => a.kind === 'brute' || (a.armor === 0 && a.maxArmor === 0)))
   }
   assert.ok(enemyArmor('brute', 9, 1) > enemyArmor('brute', 1, 1))
-  assert.ok(enemyArmor('boss', 3, 4) > enemyArmor('boss', 3, 1))
+  assert.ok(enemyArmor('monolith', 3, 4) > enemyArmor('monolith', 3, 1))
   assert.equal(enemyArmor('grunt', 9, 4), 0)
 })
 

@@ -1,6 +1,7 @@
 import assert from 'node:assert/strict'
 import { test } from 'vite-plus/test'
 import { ScoreClock } from '../src/audio.ts'
+import { BOSSES } from '../src/enemies.ts'
 import { PVP_KILLS, RECIPES, type GameEvent, type Spell } from '../src/model.ts'
 import { arrangements, intensity, score, tracks, type Energy, type Song } from '../src/music.ts'
 import { effect } from '../src/sfx.ts'
@@ -21,8 +22,10 @@ test('combat adds layers, breaks override danger, and only local health raises t
   me.hp = 1
   assert.ok(intensity(g, locals, false) > fighting)
   me.hp = me.maxHp
-  foe.kind = 'boss'
-  assert.ok(intensity(g, locals, false) > fighting)
+  for (const kind of BOSSES) {
+    foe.kind = kind
+    assert.ok(intensity(g, locals, false) > fighting, kind)
+  }
   g.phase = 'break'
   assert.ok(intensity(g, locals, true) < calm)
 })

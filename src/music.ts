@@ -1,4 +1,5 @@
 import { PVP_KILLS, type Game } from './model'
+import { isBoss } from './enemies'
 import { hz, type Instrument } from './band'
 import type { Play } from './synth'
 import { songs, type Song } from './trackMeta'
@@ -12,7 +13,7 @@ export function intensity(game: Game, locals: ReadonlySet<string>, active: boole
   for (const a of game.actors) {
     if (game.mode === 'pvp' && a.kills >= PVP_KILLS - 1) return 3
     if (a.hp <= 0) continue
-    if (a.kind === 'boss' || (locals.has(a.id) && a.hp <= a.maxHp * 0.25)) return 3
+    if (isBoss(a.kind) || (locals.has(a.id) && a.hp <= a.maxHp * 0.25)) return 3
     if (a.kind !== 'player') foes++
   }
   if (game.mode === 'training' && !game.tutorial) return active ? 2 : 1

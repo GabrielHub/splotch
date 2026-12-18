@@ -1,5 +1,5 @@
 import type { Reaction } from './alchemy.ts'
-import { enemies, type EnemyKind } from './enemies.ts'
+import { enemies, isBoss, type EnemyKind } from './enemies.ts'
 // The browser and the room server share this protocol. Times are in seconds.
 import { RECIPES, recipe, type Element, type HazardKind, type Spell } from './recipes.ts'
 export * from './recipes.ts'
@@ -248,6 +248,8 @@ export type Game = {
   readonly fields: readonly Field[]
   layout: number
   seed: number
+  // The seed the run started from. It picks each floor's boss and stays with the authority.
+  runSeed: number
   seq: number
   remaining: number
   nextSpawn: number
@@ -284,7 +286,7 @@ export function summonRadius(spell: Spell, role: Role, heavy: boolean, charge: n
   return (radius + (summon.kind === 'nova' ? 1 : 0)) * scale * size
 }
 export function attackRange(a: Actor) {
-  if (a.kind === 'boss' && a.attack === 'heavy') return enemies.boss.heavy.reach
+  if (isBoss(a.kind) && a.attack === 'heavy') return enemies[a.kind].heavy.reach
   if (a.kind !== 'player') return enemies[a.kind].reach
   if (a.role === 'warrior') return a.attack === 'heavy' ? 3.55 + 1.1 * a.charge : 3.15 + 0.75 * a.charge
   const spell = recipe(a.queue)
@@ -297,7 +299,7 @@ export function attackRange(a: Actor) {
 }
 export function aimRange(a: Actor) {
   const range = attackRange(a)
-  return a.role === 'warrior' && !(a.kind === 'boss' && a.attack === 'light')
+  return a.role === 'warrior' && !(isBoss(a.kind) && a.attack === 'light')
     ? splashRadius(recipe(a.queue), range)
     : range
 }

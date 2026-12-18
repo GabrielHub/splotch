@@ -1,4 +1,4 @@
-import { enemies, enemyArmor, enemyHp, horde, isOverprint } from '../enemies.ts'
+import { bossFor, enemies, enemyArmor, enemyHp, horde, isBoss, type EnemyKind } from '../enemies.ts'
 import {
   PVP_TIME,
   PVP_KILLS,
@@ -17,6 +17,7 @@ import { activeIn, layout } from '../terrain.ts'
 import { emit } from '../combat.ts'
 import { rivals, rand } from './rules.ts'
 import { equipBrood } from './swarm.ts'
+import { RUN_WAVES, floorOf, isBossWave, waveInFloor } from './tower.ts'
 
 const HP = { mage: 112, ranger: 128, warrior: 180 }
 const PI2 = Math.PI * 2
@@ -133,48 +134,74 @@ function respawn(game: Game, a: Actor) {
   emit(game, 'spawn', a.id, a, 'ink', { target: a.id, r: a.scale })
 }
 
+// Each newcomer is guaranteed a gentle first sighting in the opening pack.
+const sightings: Record<number, EnemyKind> = {
+  1: 'pouncer',
+  2: 'arcwing',
+  3: 'sower',
+  4: 'brute',
+  6: 'wick',
+  7: 'binder',
+  11: 'shellac',
+}
+// Rolled in order from one draw. A kind joins the roll on the wave of its
+// first sighting, and a full one falls through to the next band.
+const roll: readonly { kind: EnemyKind; below: number; from: number; fewer?: number }[] = [
+  { kind: 'sower', below: 0.13, from: 3, fewer: 1 },
+  { kind: 'arcwing', below: 0.28, from: 2 },
+  { kind: 'gunner', below: 0.43, from: 2 },
+  { kind: 'brute', below: 0.58, from: 4 },
+  { kind: 'wick', below: 0.65, from: 6 },
+  { kind: 'binder', below: 0.7, from: 7, fewer: 1 },
+  { kind: 'shellac', below: 0.75, from: 11, fewer: 1 },
+  { kind: 'grunt', below: 0.8, from: 1 },
+  { kind: 'pouncer', below: 1, from: 1 },
+]
+
 function spawn(game: Game, openingSlot?: number) {
   const wave = game.wave
   const count = ecs(game).team.length
   const n = rand(game)
-  // Introduce one new attack pattern per wave. Guarantee a first sighting
-  // early without letting a random run fill the court with root or stun.
+  // Caps keep a random run from filling the court with one pattern, root and stun casters most of all.
   const pack = ecs(game).monsters.filter((a) => a.hp > 0)
   const cap = game.difficulty === 'hard' ? 3 : 2
   const can = (kind: Kind, n: number) => pack.filter((p) => p.kind === kind).length < n
-  let kind: Exclude<Kind, 'player'> = 'grunt'
-  if (openingSlot === 0 && wave % 3 === 0) kind = 'boss'
+  let kind: EnemyKind = 'grunt'
+  if (openingSlot === 0 && game.practiceBoss) kind = 'monolith'
+  else if (openingSlot === 0 && isBossWave(wave)) kind = bossFor(game.runSeed, floorOf(wave))
   else if (openingSlot === 0 && wave === 1) kind = 'grunt'
-  else if (openingSlot === 1 && wave === 1) kind = 'pouncer'
-  else if (openingSlot === 1 && wave === 2) kind = 'arcwing'
-  else if (openingSlot === 1 && wave === 3) kind = 'sower'
-  else if (wave >= 3 && n < 0.13 && can('sower', cap - 1)) kind = 'sower'
-  else if (wave >= 2 && n < 0.28 && can('arcwing', cap)) kind = 'arcwing'
-  else if (wave >= 2 && n < 0.43 && can('gunner', cap)) kind = 'gunner'
-  else if (wave >= 2 && n < 0.58 && can('brute', cap)) kind = 'brute'
-  else if (n > 0.8 && can('pouncer', cap)) kind = 'pouncer'
+  else if (openingSlot === 1 && sightings[wave]) kind = sightings[wave]
+  else
+    for (const r of roll)
+      if (wave >= r.from && n < r.below && (r.kind === 'grunt' || can(r.kind, cap - (r.fewer ?? 0)))) {
+        kind = r.kind
+        break
+      }
   const species = enemies[kind]
   const hp = enemyHp(kind, wave, count)
   const p = game.practiceBoss ? { x: 0, z: -6.5 } : safest(game, 13.8)
   const foe = actor(
-    {
-      id: 'mob-' + ++game.seq,
-      role: species.role,
-      bot: true,
-      name: kind === 'boss' && isOverprint(wave) ? enemies.boss.overprint.name : species.name,
-      skin: 0,
-    },
+    { id: 'mob-' + ++game.seq, role: species.role, bot: true, name: species.name, skin: 0 },
     p,
     kind,
     Math.round(hp * horde[game.difficulty].hp),
   )
   foe.y = ground(game, p)
   foe.armor = foe.maxArmor = Math.round(enemyArmor(kind, wave, count) * horde[game.difficulty].hp)
-  foe.cooldown = kind === 'boss' ? 0 : 0.32 + 0.18 * pack.length
+  foe.cooldown = isBoss(kind) ? 0 : 0.32 + 0.18 * pack.length
   ecs(game).spawnFighter(foe)
-  if (kind === 'boss' && wave % 6 === 3) equipBrood(game, foe)
+  if ('brood' in species) equipBrood(game, foe)
   game.remaining--
   emit(game, 'spawn', foe.id, p, 'ink', { target: foe.id, r: foe.scale })
+}
+
+// Waves grow along a floor and from floor to floor. A boss brings an escort.
+function waveSize(wave: number, players: number, difficulty: Difficulty) {
+  const f = floorOf(wave)
+  const scale = (1 + 0.57 * (players - 1)) * horde[difficulty].pack
+  return isBossWave(wave)
+    ? 1 + Math.round((4 + 2 * f) * scale)
+    : Math.round((6 + 2 * waveInFloor(wave) + 2 * (f - 1)) * scale)
 }
 
 function newWave(game: Game) {
@@ -182,12 +209,9 @@ function newWave(game: Game) {
   game.timer = 0
   game.wave++
   const count = ecs(game).team.length
-  const boss = game.wave % 3 === 0
+  const boss = isBossWave(game.wave) || !!game.practiceBoss
   const tier = horde[game.difficulty]
-  game.remaining = Math.round(
-    (boss ? 4 + game.wave : 5 + game.wave * 1.8) * (1 + 0.57 * (count - 1)) * tier.pack,
-  )
-  if (game.practiceBoss) game.remaining = 1
+  game.remaining = game.practiceBoss ? 1 : waveSize(game.wave, count, game.difficulty)
   emit(game, 'wave', '', { x: 0, z: 0 }, 'ink', { value: game.wave })
   const pack = Math.min(game.remaining, boss || game.difficulty === 'easy' ? count + 1 : count + 2)
   for (let i = 0; i < pack; i++) spawn(game, i)
@@ -220,6 +244,7 @@ function start(
     paint: [],
     layout: seed >>> 0,
     seed,
+    runSeed: seed,
     seq: 0,
     remaining: 0,
     nextSpawn: 0,
@@ -283,6 +308,10 @@ export function reinforcements(game: Game, dt: number) {
   }
 }
 
+const BREAK = { seconds: 3.5, heal: 0.27 }
+// The landing after a boss. Later the draft and the climb happen here.
+const BOSS_BREAK = { seconds: 5, heal: 0.6 }
+
 export function objectives(game: Game, dt: number) {
   const world = ecs(game)
   const team = world.team
@@ -322,18 +351,20 @@ export function objectives(game: Game, dt: number) {
         }
       }
       if (!foeAlive) {
-        if (game.practiceBoss) {
+        // Clearing the top floor, like finishing practice, reads as a win.
+        if (game.practiceBoss || game.wave >= RUN_WAVES) {
           game.phase = 'over'
           game.winner = team[0].id
           return
         }
+        const rest = isBossWave(game.wave) ? BOSS_BREAK : BREAK
         game.phase = 'break'
-        game.timer = 3.5
+        game.timer = rest.seconds
         world.clearSpells()
         for (let i = 0; i < team.length; i++) {
           const a = team[i]
           if (a.hp <= 0) respawn(game, a)
-          else a.hp = Math.min(a.maxHp, a.hp + 0.27 * a.maxHp)
+          else a.hp = Math.min(a.maxHp, a.hp + rest.heal * a.maxHp)
           a.burn = 0
           a.fieldHeat = undefined
         }
