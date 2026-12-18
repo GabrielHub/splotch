@@ -1,4 +1,4 @@
-import { affinity, enemies, horde, isOverprint } from '../enemies.ts'
+import { affinity, enemies, horde, isBoss, lacquerTargets } from '../enemies.ts'
 import {
   ELEMENTS,
   MAX_MIX,
@@ -396,30 +396,58 @@ function crowdedShot(world: CombatWorld, a: Actor, range: number) {
   return false
 }
 
+function interrupt(a: Actor, recovery: number) {
+  a.charge = a.windup = 0
+  a.attack = null
+  a.leaping = false
+  a.queue = []
+  a.cooldown = recovery
+}
+
+// The most hurt packmate in reach and in sight, below the mend threshold.
+function mendTarget(game: Game, world: CombatWorld, map: Layout, a: Actor) {
+  const { range, below } = enemies.binder.mend
+  const monsters = world.monsters
+  let best: number = below,
+    mate: Actor | undefined
+  for (let i = 0; i < monsters.length; i++) {
+    const other = monsters[i]
+    if (other === a || other.hp <= 0) continue
+    const share = other.hp / other.maxHp
+    if (share >= best || distance(a, other) > range || obstacle(game, a, other, map)) continue
+    best = share
+    mate = other
+  }
+  return mate
+}
+
 function monster(game: Game, world: CombatWorld, map: Layout, a: Actor, dt: number) {
   if (a.kind === 'player') return
-  if (a.stun > 0 || (a.kind === 'pouncer' && a.root > 0)) {
-    // Catch a pouncer with Bramble, or stun it in the air to break the slam.
-    if (a.kind === 'pouncer' && a.windup > 0) {
-      a.charge = a.windup = 0
-      a.attack = null
-      a.leaping = false
-      a.queue = []
-      a.cooldown = enemies.pouncer.interruptedRecovery
-    }
+  const species = enemies[a.kind]
+  const fragile = 'interruptedRecovery' in species
+  if (a.stun > 0 || (fragile && a.root > 0)) {
+    // Bramble or a stun breaks a pounce, a lit fuse or a mend. A crack stuns.
+    if (fragile && a.windup > 0) interrupt(a, species.interruptedRecovery)
     return walk(a, 0, 0, 0, dt)
+  }
+  const tier = horde[game.difficulty]
+  const duration = species.windup * tier.windup
+  // The tether follows its packmate. Range and facing carry it to replicas.
+  if (a.windup > 0 && 'mend' in species && a.attack === 'light') {
+    const mate = a.lock === undefined ? undefined : world.fighter(a.lock)
+    if (!mate || mate.hp <= 0 || distance(a, mate) > species.mend.range * 1.25)
+      return interrupt(a, species.interruptedRecovery)
+    look(a, mate.x - a.x, mate.z - a.z)
+    a.range = distance(a, mate)
   }
   const target = targetFor(game, world, map, a)
   if (!target) return
   const d = distance(a, target)
-  const boss = a.kind === 'boss',
+  const boss = isBoss(a.kind),
     gun = a.kind === 'gunner',
     pouncer = a.kind === 'pouncer',
     moth = a.kind === 'arcwing',
-    sower = a.kind === 'sower'
-  const tier = horde[game.difficulty]
-  const species = enemies[a.kind]
-  const duration = species.windup * tier.windup
+    lob = 'seed' in species
   if (a.windup > 0) {
     if (pouncer && a.windup <= enemies.pouncer.flight) {
       // Fixed takeoff vector. Windup includes the flight so the on-screen
@@ -450,6 +478,27 @@ function monster(game: Game, world: CombatWorld, map: Layout, a: Actor, dt: numb
   }
   look(a, target.x - a.x, target.z - a.z)
   a.lock = target.id
+  // Support casts come before an attack. A mend fixes its packmate in the
+  // lock, and a coat is rechecked on release, as its warning is every frame.
+  if (a.cooldown <= 0 && 'mend' in species) {
+    const mate = mendTarget(game, world, map, a)
+    if (mate) {
+      a.windup = duration
+      a.attack = 'light'
+      a.queue = ['x', 'a']
+      a.lock = mate.id
+      a.range = distance(a, mate)
+      look(a, mate.x - a.x, mate.z - a.z)
+      return
+    }
+  }
+  if (a.cooldown <= 0 && 'lacquer' in species && a.casts % 2 === 0 && lacquerTargets(game.actors, a).length) {
+    a.windup = duration
+    a.attack = 'light'
+    a.queue = []
+    a.range = species.lacquer.range
+    return
+  }
   const next = route(game, a, target, map)
   const block = obstacle(game, a, next, map)
   const range = species.engage
@@ -460,18 +509,17 @@ function monster(game: Game, world: CombatWorld, map: Layout, a: Actor, dt: numb
     a.windup = duration
     a.attack = boss && a.casts % 2 === 1 ? 'heavy' : species.attack
     a.queue = [...species.queue]
-    if (pouncer || moth || sower) {
+    if (pouncer || moth || lob) {
       a.range = moth ? species.reach : Math.min(range, distance(a, next))
       if (pouncer) a.range = pounceRange(game, world, map, a, a.range)
       // Lock the telegraphed firing point before takeoff or release.
       a.vx = a.vz = 0
-    } else if (boss) {
-      const double = isOverprint(game.wave)
-      const pattern = double ? enemies.boss.overprint : enemies.boss
+    } else if (isBoss(a.kind)) {
+      const pattern = enemies[a.kind]
       if (a.casts % 4 === 0) {
         a.range = d
         a.queue = [...pattern.queue]
-      } else if (double && a.attack === 'heavy') a.queue = [...enemies.boss.overprint.heavyQueue]
+      } else if ('heavyQueue' in pattern && a.attack === 'heavy') a.queue = [...pattern.heavyQueue]
       else a.queue = [pattern.palette[a.casts % 4]]
     }
     return

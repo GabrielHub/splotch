@@ -16,6 +16,7 @@ import {
 } from '../src/model.ts'
 import { Prediction } from '../src/prediction.ts'
 import { createGame, step } from '../src/sim.ts'
+import { isBoss } from '../src/enemies.ts'
 import { distance, ground } from '../src/collision.ts'
 import { tileAt } from '../src/terrain.ts'
 
@@ -276,10 +277,9 @@ test('horde revives fallen allies between waves, reaches a telegraphed boss, the
   const g = createGame('horde', [player('mage', 'p', true), player('ranger', 'ally', true)], 12)
   const [first, second] = g.actors
   second.hp = 0
-  for (let n = 0; n < 2400 && !g.actors.some((a) => a.kind === 'boss' && a.windup > 0); n++)
-    step(g, {}, 1 / 30)
+  for (let n = 0; n < 9000 && !g.actors.some((a) => isBoss(a.kind) && a.windup > 0); n++) step(g, {}, 1 / 30)
   assert.ok(second.hp > 0)
-  assert.ok(g.wave >= 3 && g.actors.some((a) => a.kind === 'boss' && a.windup > 0))
+  assert.ok(g.wave === 5 && g.actors.some((a) => isBoss(a.kind) && a.windup > 0))
   assert.ok(first.kills > 0 && second.kills > 0)
   first.hp = second.hp = 0
   step(g, {}, 1 / 60)

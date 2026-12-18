@@ -1,4 +1,4 @@
-import { enemies, isOverprint, roach, type EnemyKind } from './enemies.ts'
+import { enemies, roach, type EnemyKind } from './enemies.ts'
 import {
   ELEMENTS,
   RECIPES,
@@ -76,7 +76,21 @@ const MODES: readonly Mode[] = ['horde', 'pvp', 'training']
 const DIFFS: readonly Difficulty[] = ['easy', 'normal', 'hard']
 const PHASES: readonly Game['phase'][] = ['playing', 'break', 'over']
 const ROLES: readonly Role[] = ['mage', 'ranger', 'warrior']
-const KINDS: readonly Kind[] = ['player', 'grunt', 'brute', 'gunner', 'pouncer', 'arcwing', 'sower', 'boss']
+// Append only. Each actor sends its kind as a whole byte.
+const KINDS = [
+  'player',
+  'grunt',
+  'brute',
+  'gunner',
+  'pouncer',
+  'arcwing',
+  'sower',
+  'monolith',
+  'overprint',
+  'wick',
+  'binder',
+  'shellac',
+] as const satisfies readonly Kind[]
 const HAZARDS: readonly HazardKind[] = ['meteor', 'bolt', 'quake', 'vortex', 'bloom', 'frost', 'nova']
 const FIELD_KINDS: readonly Field['kind'][] = ['water', 'fire', 'heal', 'growth', 'storm', 'steam']
 const EVENT_KINDS: readonly EventKind[] = [
@@ -590,17 +604,13 @@ type CachedActor = {
   swarmKills: number
 }
 
-function defaultMonsterMeta(kind: EnemyKind, wave: number) {
+function defaultMonsterMeta(kind: EnemyKind) {
   const s = enemies[kind]
-  return {
-    name: kind === 'boss' && isOverprint(wave) ? enemies.boss.overprint.name : s.name,
-    role: s.role as Role,
-    scale: s.scale,
-  }
+  return { name: s.name, role: s.role as Role, scale: s.scale }
 }
-function isDefaultMonster(a: Actor, wave: number) {
+function isDefaultMonster(a: Actor) {
   if (a.kind === 'player') return false
-  const def = defaultMonsterMeta(a.kind, wave)
+  const def = defaultMonsterMeta(a.kind)
   return (
     a.name === def.name &&
     a.role === def.role &&
@@ -774,9 +784,9 @@ function writeActorMeta(w: Writer, meta: ActorMeta, isDefaultMon: boolean) {
   w.u8(b2)
   if (customScale) w.u16(qRad(meta.scale))
 }
-function readActorMeta(r: Reader, kind: Kind, isDefaultMon: boolean, wave: number): ActorMeta {
+function readActorMeta(r: Reader, kind: Kind, isDefaultMon: boolean): ActorMeta {
   if (isDefaultMon && kind !== 'player') {
-    const def = defaultMonsterMeta(kind, wave)
+    const def = defaultMonsterMeta(kind)
     const maxHp = r.varuint()
     return {
       kind,
@@ -878,10 +888,10 @@ function collectMessageIds(msg: StateMessage, codec: IdCodec, outAdded: string[]
 // ---------------------------------------------------------------------------
 // Actors encoding/decoding (full + delta)
 // ---------------------------------------------------------------------------
-function writeFullActor(w: Writer, c: CachedActor, a: Actor, wave: number, ids: IdCodec) {
+function writeFullActor(w: Writer, c: CachedActor, a: Actor, ids: IdCodec) {
   ids.write(w, c.id)
   const kindIdx = KIND_IDX.get(c.meta.kind) ?? 0
-  const defMon = isDefaultMonster(a, wave)
+  const defMon = isDefaultMonster(a)
   const qMaxHp = c.meta.maxHp * HP_SCALE
   const fullHp = c.qHp >= qMaxHp
   const hasYOrVy = c.qy !== 0 || c.qvy !== 0
@@ -905,14 +915,9 @@ function writeFullActor(w: Writer, c: CachedActor, a: Actor, wave: number, ids: 
     (c.hasLaunch || c.hasBrood || c.mark || c.maxArmor || c.exposed ? 16384 : 0) |
     (hasScore ? 32768 : 0)
 
-  w.u8(
-    kindIdx |
-      (defMon ? 8 : 0) |
-      (fullHp ? 16 : 0) |
-      (hasYOrVy ? 32 : 0) |
-      (hasVel ? 64 : 0) |
-      (extMask ? 128 : 0),
-  )
+  // Bits 5-7 are free.
+  w.u8((defMon ? 1 : 0) | (fullHp ? 2 : 0) | (hasYOrVy ? 4 : 0) | (hasVel ? 8 : 0) | (extMask ? 16 : 0))
+  w.u8(kindIdx)
   writeActorMeta(w, c.meta, defMon)
   w.i16(c.qx)
   w.i16(c.qz)
@@ -974,16 +979,16 @@ function writeFullActor(w: Writer, c: CachedActor, a: Actor, wave: number, ids: 
   }
 }
 
-function readFullActor(r: Reader, wave: number, ids: IdCodec): CachedActor {
+function readFullActor(r: Reader, ids: IdCodec): CachedActor {
   const id = ids.read(r)
   const b = r.u8()
-  const kind = KINDS[b & 7] ?? 'player'
-  const defMon = !!(b & 8)
-  const fullHp = !!(b & 16)
-  const hasYOrVy = !!(b & 32)
-  const hasVel = !!(b & 64)
-  const hasExt = !!(b & 128)
-  const meta = readActorMeta(r, kind, defMon, wave)
+  const kind = KINDS[r.u8()] ?? 'player'
+  const defMon = !!(b & 1)
+  const fullHp = !!(b & 2)
+  const hasYOrVy = !!(b & 4)
+  const hasVel = !!(b & 8)
+  const hasExt = !!(b & 16)
+  const meta = readActorMeta(r, kind, defMon)
   const qx = r.i16()
   const qz = r.i16()
   const qAng = r.i16()
@@ -1105,7 +1110,7 @@ function readFullActor(r: Reader, wave: number, ids: IdCodec): CachedActor {
   }
 }
 
-function writeActorDelta(w: Writer, prev: CachedActor, curr: CachedActor, raw: Actor, wave: number) {
+function writeActorDelta(w: Writer, prev: CachedActor, curr: CachedActor, raw: Actor) {
   const dx = curr.qx - prev.qx
   const dz = curr.qz - prev.qz
   const posMode = dx === 0 && dz === 0 ? 0 : dx >= -128 && dx <= 127 && dz >= -128 && dz <= 127 ? 1 : 2
@@ -1229,16 +1234,16 @@ function writeActorDelta(w: Writer, prev: CachedActor, curr: CachedActor, raw: A
       if (scoreMask & 8) w.varuint(curr.qDamage)
       if (scoreMask & 16) w.varuint(curr.swarmKills)
       if (scoreMask & 32) {
-        const defMon = isDefaultMonster(raw, wave)
+        const defMon = isDefaultMonster(raw)
         const kindIdx = KIND_IDX.get(curr.meta.kind) ?? 0
-        w.u8(kindIdx | (defMon ? 8 : 0))
+        w.u8(kindIdx | (defMon ? 128 : 0))
         writeActorMeta(w, curr.meta, defMon)
       }
     }
   }
 }
 
-function readActorDelta(r: Reader, prev: CachedActor, wave: number): CachedActor {
+function readActorDelta(r: Reader, prev: CachedActor): CachedActor {
   const c: CachedActor = { ...prev }
   const diff0 = r.u8()
   const posMode = diff0 & 3
@@ -1307,7 +1312,7 @@ function readActorDelta(r: Reader, prev: CachedActor, wave: number): CachedActor
       if (sm & 16) c.swarmKills = r.varuint()
       if (sm & 32) {
         const mb = r.u8()
-        c.meta = readActorMeta(r, KINDS[mb & 7] ?? 'player', !!(mb & 8), wave)
+        c.meta = readActorMeta(r, KINDS[mb & 127] ?? 'player', !!(mb & 128))
       }
     }
   }
@@ -2669,8 +2674,7 @@ export class StateEncoder {
 
     w.u8(MAGIC_STATE_FULL)
     w.u8(
-      (message.first ? 1 : 0) |
-        (phaseIdx << 1) |
+      phaseIdx |
         (hasTimer ? 8 : 0) |
         (hasWaveRem ? 16 : 0) |
         (hasWinner ? 32 : 0) |
@@ -2687,7 +2691,8 @@ export class StateEncoder {
         (hasEvents ? 64 : 0) |
         (hasSwarm ? 128 : 0),
     )
-    w.u8(modeIdx | (diffIdx << 2) | (g.practiceBoss ? 16 : 0))
+    // Bits 6-7 are free.
+    w.u8(modeIdx | (diffIdx << 2) | (g.practiceBoss ? 16 : 0) | (message.first ? 32 : 0))
     w.varuint(timeMs)
     w.u32(g.layout >>> 0)
     if (hasIds) {
@@ -2720,7 +2725,7 @@ export class StateEncoder {
       w.varuint(g.actors.length)
       for (const a of g.actors) {
         const c = quantizeActor(a)
-        writeFullActor(w, c, a, g.wave, ids)
+        writeFullActor(w, c, a, ids)
         if (!stateless) nextActors.push(c)
       }
     }
@@ -2847,7 +2852,7 @@ export class StateEncoder {
 
     w.u8(MAGIC_STATE_DELTA)
     w.u8(
-      (phaseIdx << 1) |
+      phaseIdx |
         (timerChanged ? 8 : 0) |
         (waveRemChanged ? 16 : 0) |
         (winnerChanged ? 32 : 0) |
@@ -2920,7 +2925,7 @@ export class StateEncoder {
       const nextActors: CachedActor[] = []
       for (const { prevIdx, actor } of pairs) {
         const curr = quantizeActor(actor)
-        writeActorDelta(w, this.actors[prevIdx], curr, actor, g.wave)
+        writeActorDelta(w, this.actors[prevIdx], curr, actor)
         nextActors.push(curr)
       }
       if (hasAdded) {
@@ -2928,7 +2933,7 @@ export class StateEncoder {
         for (let i = addedStart; i < g.actors.length; i++) {
           const a = g.actors[i]
           const c = quantizeActor(a)
-          writeFullActor(w, c, a, g.wave, ids)
+          writeFullActor(w, c, a, ids)
           nextActors.push(c)
         }
       }
@@ -3204,8 +3209,7 @@ export class StateDecoder {
     r.u8() // magic
     const h0 = r.u8()
     const h1 = r.u8()
-    const first = !!(h0 & 1)
-    const phase = PHASES[(h0 >> 1) & 3] ?? 'playing'
+    const phase = PHASES[h0 & 7] ?? 'playing'
     const hasTimer = !!(h0 & 8)
     const hasWaveRem = !!(h0 & 16)
     const hasWinner = !!(h0 & 32)
@@ -3216,6 +3220,7 @@ export class StateDecoder {
     const mode = MODES[mdb & 3] ?? 'horde'
     const difficulty = DIFFS[(mdb >> 2) & 3] ?? 'normal'
     const practiceBoss = !!(mdb & 16)
+    const first = !!(mdb & 32)
     const timeMs = r.varuint()
     const gameTime = timeMs / 1000
     const layout = r.u32()
@@ -3252,7 +3257,7 @@ export class StateDecoder {
     if (h1 & 1) {
       const count = r.varuint()
       for (let i = 0; i < count; i++) {
-        const c = readFullActor(r, wave, ids)
+        const c = readFullActor(r, ids)
         cachedActors.push(c)
         actors.push(materializeActor(c))
       }
@@ -3338,6 +3343,7 @@ export class StateDecoder {
       paint,
       layout,
       seed: 0,
+      runSeed: 0,
       seq: 0,
       remaining,
       nextSpawn: 0,
@@ -3351,7 +3357,7 @@ export class StateDecoder {
     r.u8() // magic
     const h0 = r.u8()
     const h1 = r.u8()
-    const phase = PHASES[(h0 >> 1) & 3] ?? 'playing'
+    const phase = PHASES[h0 & 7] ?? 'playing'
     const dtMs = r.varint()
     const dt = dtMs / 1000
     this.timeMs += dtMs
@@ -3420,13 +3426,13 @@ export class StateDecoder {
       if (hasSurv) {
         if (allSurvived) {
           for (let i = 0; i < this.actors.length; i++) {
-            nextCached.push(readActorDelta(r, this.actors[i], this.wave))
+            nextCached.push(readActorDelta(r, this.actors[i]))
           }
         } else {
           const bitset = readBitset(r, this.actors.length)
           for (let i = 0; i < this.actors.length; i++) {
             if (bitset[i >> 3] & (1 << (i & 7))) {
-              nextCached.push(readActorDelta(r, this.actors[i], this.wave))
+              nextCached.push(readActorDelta(r, this.actors[i]))
             }
           }
         }
@@ -3434,7 +3440,7 @@ export class StateDecoder {
       if (hasAdded) {
         const addCount = r.varuint()
         for (let i = 0; i < addCount; i++) {
-          nextCached.push(readFullActor(r, this.wave, ids))
+          nextCached.push(readFullActor(r, ids))
         }
       }
       this.actors = nextCached
@@ -3617,6 +3623,7 @@ export class StateDecoder {
       paint,
       layout: this.layout,
       seed: 0,
+      runSeed: 0,
       seq: 0,
       remaining: this.remaining,
       nextSpawn: 0,

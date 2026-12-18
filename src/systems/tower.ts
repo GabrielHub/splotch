@@ -1,0 +1,35 @@
+// A Horde run climbs FLOORS floors. Each floor is FLOOR_WAVES waves and the
+// last of them is the boss. Floor and position are derived from game.wave.
+// This stays free of the enemy table so the menu can read it at boot.
+export const FLOORS = 5
+export const FLOOR_WAVES = 5
+export const RUN_WAVES = FLOORS * FLOOR_WAVES
+
+export const floorOf = (wave: number) => Math.max(1, Math.ceil(wave / FLOOR_WAVES))
+export const waveInFloor = (wave: number) => ((Math.max(1, wave) - 1) % FLOOR_WAVES) + 1
+export const isBossWave = (wave: number) => wave > 0 && wave % FLOOR_WAVES === 0
+
+function shuffled<T>(seed: number, lap: number, roster: readonly T[]) {
+  let s = (Math.imul(seed ^ 0x5bd1e995, 0x9e3779b1) + Math.imul(lap + 1, 0x85ebca6b)) >>> 0
+  const order = [...roster]
+  for (let i = order.length - 1; i > 0; i--) {
+    s = (Math.imul(s, 1664525) + 1013904223) >>> 0
+    const j = Math.floor((s / 4294967296) * (i + 1))
+    ;[order[i], order[j]] = [order[j], order[i]]
+  }
+  return order
+}
+
+// The nth draw from laps of a seeded shuffle: nothing repeats until the
+// roster is exhausted, the first draw satisfies `opens`, and a lap never
+// starts with the guardian that ended the previous one.
+export function deal<T>(seed: number, n: number, roster: readonly T[], opens: (t: T) => boolean): T {
+  const lap = Math.floor(n / roster.length)
+  const order = shuffled(seed, lap, roster)
+  if (lap === 0) {
+    const first = order.findIndex(opens)
+    if (first > 0) [order[0], order[first]] = [order[first], order[0]]
+  } else if (order.length > 1 && order[0] === deal(seed, lap * roster.length - 1, roster, opens))
+    [order[0], order[1]] = [order[1], order[0]]
+  return order[n % roster.length]
+}

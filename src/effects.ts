@@ -1,6 +1,7 @@
 import * as T from 'three'
 import type { Game, GameEvent, Actor } from './model'
 import { ground } from './collision'
+import { isBoss } from './enemies'
 import { tags } from './couch'
 import { EffectDraw, axis, path, rot, up, element, pale, plating, saturate, tau } from './effects/draw'
 import { drawActor } from './effects/actors'
@@ -124,7 +125,7 @@ export class Effects {
         }
       }
     }
-    const slash = actor?.role === 'warrior' && !(actor.kind === 'boss' && !heavy)
+    const slash = actor?.role === 'warrior' && !(isBoss(actor.kind) && !heavy)
     let life = lifespan[kind]
     if (e.shock) life = 0.38
     if (impact && big) life *= 2

@@ -5,7 +5,7 @@ import { ecs } from '../src/ecs/world.ts'
 import { distance } from '../src/collision.ts'
 import { actor, createBossPractice, createGame, step } from '../src/sim.ts'
 import { cast, hurt } from '../src/combat.ts'
-import { enemies, enemyArmor } from '../src/enemies.ts'
+import { enemies, enemyArmor, type EnemyKind } from '../src/enemies.ts'
 import {
   ELEMENTS,
   RECIPES,
@@ -336,8 +336,8 @@ test('delta codec handles projectile deflection, actor wipe/respawn, Overprint b
   assert.equal(res.data.projectiles[0].lob, undefined)
   assert.ok(Math.abs(res.data.projectiles[0].vx - 20) < 0.02)
 
-  // Wave 6 Overprint boss name derivation & removing all actors then adding one back
-  const emptyActorsGame: Game = { ...g, time: g.time + 0.05, wave: 6, actors: [], projectiles: [] }
+  // Overprint name derivation from its kind & removing all actors then adding one back
+  const emptyActorsGame: Game = { ...g, time: g.time + 0.05, wave: 10, actors: [], projectiles: [] }
   res = dec.decode(enc.encode({ type: 'state', first: false, ack: {}, data: emptyActorsGame }))
   assert.equal(res.type, 'state')
   assert.equal(res.data.actors.length, 0)
@@ -346,10 +346,10 @@ test('delta codec handles projectile deflection, actor wipe/respawn, Overprint b
   const overprint = {
     ...g.actors[0],
     id: 'mob-777',
-    kind: 'boss' as const,
-    name: enemies.boss.overprint.name,
-    role: enemies.boss.role,
-    scale: enemies.boss.scale,
+    kind: 'overprint' as const,
+    name: enemies.overprint.name,
+    role: enemies.overprint.role,
+    scale: enemies.overprint.scale,
     skin: 0,
     bot: true,
     face: 0,
@@ -363,7 +363,8 @@ test('delta codec handles projectile deflection, actor wipe/respawn, Overprint b
   res = dec.decode(enc.encode({ type: 'state', first: false, ack: {}, data: withBoss }))
   assert.equal(res.type, 'state')
   assert.equal(res.data.actors[0].name, 'Overprint')
-  assert.equal(res.data.actors[0].scale, enemies.boss.scale)
+  assert.equal(res.data.actors[0].kind, 'overprint')
+  assert.equal(res.data.actors[0].scale, enemies.overprint.scale)
 })
 
 test('binary protocol reduces wire bytes by >70% raw and post-deflate across PvP, Horde, 3072-bug Swarm, Reconnect, and inputs', () => {
@@ -639,7 +640,55 @@ test('marks, plating, a crack, spent ground and affinity flags cross full frames
 
   const closed = run(EXPOSED_SECONDS + 0.1)
   assert.deepEqual(ward(find(closed, boss)), [undefined, 0, boss.maxArmor, false])
-  const rearmed = run(enemies.boss.rearm - EXPOSED_SECONDS)
+  const rearmed = run(enemies.monolith.rearm - EXPOSED_SECONDS)
   assert.deepEqual(ward(find(rearmed, boss)), [undefined, boss.maxArmor, boss.maxArmor, false])
   assert.equal(boss.armor, boss.maxArmor)
+})
+
+test('kinds past the first eight and every phase survive full and delta frames', () => {
+  const g = createGame('horde', [{ id: 'p1', name: 'Hero', role: 'mage', skin: 0 }], 5)
+  const w = ecs(g)
+  w.remove(g.actors.filter((a) => a.kind !== 'player'))
+  // Every enemy kind, so a kind missing from the wire table fails here.
+  for (const [i, kind] of (Object.keys(enemies) as EnemyKind[]).entries()) {
+    const { name, role } = enemies[kind]
+    const foe = actor(
+      { id: 'mob-' + (900 + i), name, role, bot: true, skin: 0 },
+      { x: i - 5, z: -4 },
+      kind,
+      50,
+    )
+    w.spawnFighter(foe)
+  }
+  const enc = createStateEncoder()
+  const dec = createStateDecoder()
+  let seq = 0
+  const sync = (first: boolean) => {
+    g.time += 0.05
+    const wire = enc.encode({ type: 'state', first, ack: { p1: { seq: ++seq, held: 0 } }, data: g })
+    const out = dec.decode(wire)
+    assert.ok(out.type === 'state')
+    return { frame: wire[0], out }
+  }
+  const view = (game: Game) => game.actors.map((a) => [a.kind, a.name, a.role, a.scale])
+  const full = sync(true)
+  assert.equal(full.frame, 0x01)
+  assert.equal(full.out.first, true)
+  assert.deepEqual(view(full.out.data), view(g))
+
+  // A live actor that changes kind travels in the delta meta byte.
+  const { name, role, scale } = enemies.shellac
+  Object.assign(g.actors[1], { kind: 'shellac', name, role, scale })
+  for (const phase of ['break', 'over', 'playing'] as const) {
+    g.phase = phase
+    const delta = sync(false)
+    assert.equal(delta.frame, 0x02)
+    assert.equal(delta.out.data.phase, phase)
+    assert.deepEqual(view(delta.out.data), view(g))
+    const keyframe = decodeMessage(encodeState({ type: 'state', first: false, ack: {}, data: g }))
+    assert.ok(keyframe.type === 'state')
+    assert.equal(keyframe.first, false)
+    assert.equal(keyframe.data.phase, phase)
+    assert.deepEqual(view(keyframe.data), view(g))
+  }
 })

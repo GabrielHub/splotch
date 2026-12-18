@@ -287,11 +287,27 @@ test('core-only load constructs default roles and upgrades in place when roster 
     ...ACCESSORIES.slice(1).map((_, i) => ({ accessory: i + 1 })),
   ].map((options) => new Hero({ role: 'mage', skin: 0, ...options }))
 
-  const rivals = ['grunt', 'gunner', 'brute', 'boss', 'pouncer', 'arcwing', 'sower'].map((kind) => {
+  const kinds = [
+    'grunt',
+    'gunner',
+    'brute',
+    'monolith',
+    'overprint',
+    'pouncer',
+    'arcwing',
+    'sower',
+    'wick',
+    'binder',
+    'shellac',
+  ]
+  const rivals = kinds.map((kind) => {
     const hero = new Hero({ role: 'mage', skin: 0, kind })
     hero.animate(1 / 60, { speed: 2 })
     return hero
   })
+  // Every rival has its own silhouette, the two bosses included.
+  const shapes = rivals.map((hero) => (hero.root.children[0] as SkinnedMesh).geometry.index!.array.join(','))
+  assert.equal(new Set(shapes).size, kinds.length)
 
   const basePos = (looks[0].root.children[0] as SkinnedMesh).geometry.attributes.position
   const indexSets = new Set<string>()

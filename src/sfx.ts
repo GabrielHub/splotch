@@ -1,5 +1,6 @@
 import { RECIPES, type Actor, type Element, type GameEvent, type Spell } from './model'
 import type { Play } from './synth'
+import { isBoss } from './enemies'
 
 // Each color has a note. Repeat the actual recipe as a quick arpeggio
 // on release, with a separate texture for the resulting school.
@@ -21,7 +22,7 @@ export function chime(play: Play, pitches: number[], delay = 0, spacing = 0.085)
 }
 
 function cast(play: Play, spell: Spell, heavy: boolean, owner?: Actor) {
-  if (owner?.kind === 'boss') {
+  if (owner && isBoss(owner.kind)) {
     play('buzz', 87, 32, 0.63, 0.24)
     play('noise', 280, 5200, 0.45, 0.32, 0, 0.13)
   } else if (owner?.role === 'warrior') {
@@ -192,7 +193,7 @@ export function effect(play: Play, e: GameEvent, owner: Actor | undefined, mine:
       for (let i = 0; i < 4; i++) play('reed', 235 - i * 37, 42, 0.124, 0.15, i * 0.065)
       return
     case 'spawn':
-      if (owner?.kind === 'boss') {
+      if (owner && isBoss(owner.kind)) {
         play('buzz', 55, 83, 1.2, 0.23, 0, 0.18)
         play('buzz', 82, 123, 1.1, 0.19, 0.06, 0.18)
       } else if (owner?.kind === 'player') chime(play, [330, 495, 660])

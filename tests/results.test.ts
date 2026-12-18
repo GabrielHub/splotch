@@ -1,7 +1,8 @@
 import { describe, expect, it } from 'vite-plus/test'
 import { createBossPractice, createGame } from '../src/sim.ts'
 import type { GameEvent, Mode, Player } from '../src/model.ts'
-import { ending, progress, Recap, Series, standings } from '../src/results.ts'
+import { ending, progress, reached, Recap, Series, standings } from '../src/results.ts'
+import { RUN_WAVES } from '../src/systems/tower.ts'
 
 const roster = (...ids: string[]): Player[] => ids.map((id) => ({ id, name: id, role: 'mage', skin: 0 }))
 const match = (mode: Mode, seed: number, ...ids: string[]) => createGame(mode, roster(...ids), seed)
@@ -31,6 +32,19 @@ describe('match endings', () => {
     game.actors[0].kills = 5
     expect(ending(game)).toBe('ko')
     expect(ending(match('horde', 1, 'a'))).toBe('wipe')
+  })
+  it('reads a horde run as a clear only once the top floor falls', () => {
+    const game = match('horde', 1, 'a')
+    game.wave = RUN_WAVES
+    expect(ending(game)).toBe('wipe')
+    game.winner = 'a'
+    expect(ending(game)).toBe('clear')
+    expect([1, 5, 6, RUN_WAVES].map(reached)).toEqual([
+      'Floor 1 · Wave 1/5',
+      'Floor 1 · Wave 5/5',
+      'Floor 2 · Wave 1/5',
+      'Floor 5 · Wave 5/5',
+    ])
   })
   it('recognizes a cleared boss practice', () => {
     const game = createBossPractice(roster('a')[0])
@@ -93,6 +107,13 @@ describe('recap', () => {
       event('hit', 'a', 'b', { value: 12 }),
     ])
     expect(recap.best).toMatchObject({ owner: 'b', value: 42 })
+  })
+  it('credits any teammate with the blow that clears the tower', () => {
+    const game = match('horde', 1, 'a', 'b')
+    const recap = new Recap(game)
+    game.winner = 'a'
+    recap.record([event('death', 'a', 'mob-1'), event('death', 'b', 'mob-2', { spell: 'x' })], game.winner)
+    expect(recap.finisher(game)).toMatchObject({ owner: 'b', target: 'mob-2', spell: 'x' })
   })
   it('remembers the last fighter down in Horde', () => {
     const game = match('horde', 1, 'a', 'b')

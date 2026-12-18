@@ -15,7 +15,7 @@ test('each creature ships distinct geometry and keeps its spine orientation when
   const asset = await readFile(new URL('../public/fighter.glb', import.meta.url))
   await loadHero(asset.buffer.slice(asset.byteOffset, asset.byteOffset + asset.byteLength))
   const occupied = new Set<number>()
-  for (const kind of ['pouncer', 'arcwing', 'sower']) {
+  for (const kind of ['pouncer', 'arcwing', 'sower', 'wick', 'binder', 'shellac']) {
     const hero = new Hero({ ...player, kind })
     const body = hero.root.children[0] as SkinnedMesh
     const triangles = body.geometry.index!

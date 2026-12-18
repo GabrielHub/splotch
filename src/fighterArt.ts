@@ -70,14 +70,45 @@ export function clothName(gear: number, accessory: number) {
   if (back !== 'None') return back
   return hems[outfitName(gear)]
 }
-const rivals: Record<string, [number, number, number?]> = {
-  grunt: [0xf6f0ec, 0x464253],
-  gunner: [0x4f4566, 0xff3a4c, 0xffa02e],
-  brute: [0x464258, 0x716777],
-  boss: [0xff331a, 0x2c202e],
-  pouncer: [0x36415e, 0x26b9ec, 0x69fdff],
-  arcwing: [0xffde2c, 0x6541a0, 0xffff69],
-  sower: [0x17935f, 0xdbc4a4, 0xb4ff42],
+// Each rival's [core, cloth, glow?] inks and the parts layered on the shared
+// rig. A humanoid also picks its loose hem (none without one) and arm pose.
+type Rival = { inks: [number, number, number?]; parts: readonly string[]; hem?: string; pose?: string }
+export const rivals: Record<string, Rival> = {
+  grunt: {
+    inks: [0xf6f0ec, 0x464253],
+    parts: ['base', 'grunt', 'enemy', 'Classic', 'Jacket'],
+    hem: 'Jacket',
+  },
+  gunner: {
+    inks: [0x4f4566, 0xff3a4c, 0xffa02e],
+    parts: ['base', 'gunner', 'enemy', 'Classic', 'Jacket', 'ranger'],
+    hem: 'Jacket',
+    pose: 'ranger',
+  },
+  brute: {
+    inks: [0x464258, 0x716777],
+    parts: ['base', 'brute', 'enemy', 'Classic', 'Jacket'],
+    hem: 'Jacket',
+  },
+  // Bosses share the crowned helm. Monolith is plated, Overprint carries a rail.
+  monolith: {
+    inks: [0xff331a, 0x2c202e],
+    parts: ['base', 'monolith', 'enemy', 'Classic', 'Jacket', 'boss', 'brute'],
+    hem: 'Jacket',
+  },
+  // The same inks swapped, so the two bosses differ at a glance.
+  overprint: {
+    inks: [0x2c202e, 0xff331a, 0x69fdff],
+    parts: ['base', 'overprint', 'enemy', 'Classic', 'Jacket', 'boss', 'ranger'],
+    hem: 'Jacket',
+  },
+  // A lit lantern on a short suit, a hooded mender and a shelled bruiser.
+  wick: { inks: [0xe8343c, 0x2a1e28, 0xffc94a], parts: ['base', 'wick', 'Classic', 'Jacket'] },
+  binder: { inks: [0xd2a86a, 0x2f6a45, 0xa8ff4f], parts: ['base', 'binder', 'Classic'], hem: 'Jacket' },
+  shellac: { inks: [0x4d2f22, 0x26222b, 0xffd27a], parts: ['base', 'shellac', 'Classic'] },
+  pouncer: { inks: [0x36415e, 0x26b9ec, 0x69fdff], parts: ['pouncer'] },
+  arcwing: { inks: [0xffde2c, 0x6541a0, 0xffff69], parts: ['arcwing'] },
+  sower: { inks: [0x17935f, 0xdbc4a4, 0xb4ff42], parts: ['sower'] },
 }
 
 // Bind pivots in art/fighter.py coordinates.
@@ -255,16 +286,17 @@ function commit(chunks: DecodedFighter[]) {
 
 // Outfits share the same uploaded attributes. Only triangle indices vary.
 function outfit(kind: string, face: number, avatar: number, gear: number, accessory: number) {
-  const parts = kind in creatures ? [kind] : ['base', kind]
-  if (!(kind in rivals)) {
-    const suit = outfitName(gear)
-    if (hems[suit]) parts.push('Classic')
-    parts.push('player', FACES[face] ?? 'Grin', AVATARS[avatar] ?? 'Pulse', suit, backName(accessory))
-  } else if (!(kind in creatures)) {
-    parts.push('enemy', 'Classic', 'Jacket')
-    if (kind === 'boss') parts.push('brute')
-    if (kind === 'gunner') parts.push('ranger')
-  }
+  const suit = outfitName(gear)
+  const parts = rivals[kind]?.parts ?? [
+    'base',
+    kind,
+    ...(hems[suit] ? ['Classic'] : []),
+    'player',
+    FACES[face] ?? 'Grin',
+    AVATARS[avatar] ?? 'Pulse',
+    suit,
+    backName(accessory),
+  ]
   const key = parts.join('+')
   let geometry = variants.get(key)
   if (geometry) return geometry
@@ -409,7 +441,7 @@ export function fighterArt(
   const variant = kind in rivals ? kind : role
   const geometry = outfit(variant, face, avatar, gear, accessory)
   const { primary, secondary } = SKINS[skin] ?? SKINS[0]
-  const [core, cloth, glow] = rivals[variant] ?? [primary, secondary]
+  const [core, cloth, glow] = rivals[variant]?.inks ?? [primary, secondary]
   const colors = [
     0x0c080b,
     core,

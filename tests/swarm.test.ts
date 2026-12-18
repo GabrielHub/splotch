@@ -39,10 +39,10 @@ test('component changes update existing joins, and batch destruction preserves s
   assert.equal(world.get('b', 'position'), replacement)
 })
 
-test('the actual third wave locks its aim, releases individual bodies and keeps spawning regular foes', () => {
+test('the first boss wave locks its aim, releases individual bodies and keeps spawning regular foes', () => {
   const game = createGame('horde', [player], 42)
   const w = ecs(game)
-  for (let n = 0; n < 2; n++) {
+  for (let n = 0; n < 4; n++) {
     w.remove(w.monsters)
     game.remaining = 0
     step(game, {}, 3.56)

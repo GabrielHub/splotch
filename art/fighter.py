@@ -751,6 +751,93 @@ shaft('head__gunner',(149,808,-94),(151,821,-95),19,19,'Neon')
 block('head__boss',[(0,664,0,144,124),(0,691,0,151,130),(0,726,0,169,144)],'Core',cap='Rubber')
 fin('head__boss',[0,695,115,65,35,0],[0,744,117,44,34,0],[0,858,120,1,1,0])
 
+# Wick, Binder and Shellac drop the mask for their own heads, back pieces
+# and fists. Facet 1 of an oval faces forward.
+def oval(y,rx,rz,cz=0,n=8):
+    return [(rx*cos((k+.5)*2*pi/n),y,cz+rz*sin((k+.5)*2*pi/n)) for k in range(n)]
+def tube(j,path,paint,n=6,line=2.4):
+    # Sections stay square to a cord that bends in the YZ plane.
+    pts=[V(p[:3]) for p in path]
+    secs=[]
+    for i,p in enumerate(pts):
+        d=(pts[min(i+1,len(pts)-1)]-pts[max(i-1,0)]).normalized()
+        x=(V((1,0,0))-d*d.x).normalized()
+        y=d.cross(x)
+        secs.append([p+(x*cos(t*2*pi/n)+y*sin(t*2*pi/n))*path[i][3] for t in range(n)])
+    loft(j,secs,paint,line=line)
+def star(j,c,normal,outer,inner,n,paint,d=6):
+    c,nrm=V(c),V(normal).normalized()
+    x=(V((1,0,0))-nrm*nrm.x).normalized()
+    y=nrm.cross(x)
+    pts=[(x*cos(k*pi/n)+y*sin(k*pi/n))*(outer if k%2==0 else inner) for k in range(2*n)]
+    loft(j,[[c+p-nrm*d/2 for p in pts],[c+p+nrm*d/2 for p in pts]],paint,line=0)
+
+# Wick. Four lit panes between dark posts under a crimson cap, a face cut
+# into the front pane and a lit fuse rising from the finial. Nothing
+# overhangs the glass, so the high camera still sees it burn.
+j='head__wick'
+def lantern(r,i):
+    if r==0: return 'Rubber'
+    if r==2: return ('Neon',[1.,0,.86,0,.72,0,.86,0][i],0) if i%2==0 else 'Rubber'
+    tone=[1.14,.92,.82,.66,.56,.66,.82,.92][i]
+    return ('Core',tone*(.78 if r==1 else 1),lambda v:max(0.,.5-(v.y-690)/60) if i in (3,4,5) else 0)
+block(j,[(0,516,0,74,70),(0,536,0,104,98),(0,548,0,112,106),(0,676,0,112,106),(0,690,0,80,76),(0,740,0,22,21)],
+      lantern,cap='Rubber',line=4.2)
+for s in (-1,1):
+    plaque(j,mirror([(12,630),(60,654),(64,634),(20,614)],s),107,'Ink',3)
+plaque(j,[(-48,598),(-32,587),(-16,598),(0,587),(16,598),(32,587),(48,598),(36,574),(0,567),(-36,574)],107,'Ink',3)
+tube(j,[(0,734,0,15),(6,774,-4,14),(4,812,-22,13),(-10,840,-48,12),(-28,854,-72,11)],
+     lambda r,i:'Rubber' if r==3 else ('Sole',[1.1,.86,.7,.82,1.,1.16][i],.3 if r==2 else 0))
+star(j,(-28,854,-72),(0,.8,.6),74,22,5,'Neon')
+star(j,(-28,854,-72),(0,.8,.6),36,12,4,'Flash',d=12)
+
+# Binder. A pointed hood that droops back over a dark face, a cowl on the
+# shoulders, a spool of lit thread across the back and a needle in one fist.
+def hood(r,i):
+    if r<2 and i==1: return 'Visor'
+    return ('Cloth',[1.04,1.14,1.,.84,.68,.6,.68,.84][i],.34 if i in (4,5,6) else 0)
+loft('head__binder',[oval(500,122,118,6),oval(596,142,134,4),oval(684,124,118,6),
+                     oval(748,80,76,-44),oval(788,30,30,-104),oval(794,3,3,-146)],hood,line=4.4)
+for s in (-1,1):
+    plaque('head__binder',mirror([(12,578),(44,592),(46,582),(16,568)],s),lambda x,y:117+(y-500)*.133,'Neon',2)
+loft('chest__binder',[oval(424,152,108,-4),oval(470,128,98,-6),oval(516,84,76,-4)],
+     lambda r,i:('Cloth',[1.,1.1,1.,.86,.7,.62,.7,.86][i]*(.82 if r else 1),0),line=3.6)
+# Slung corner to corner so the upper flange shows beside the hood.
+j='chest__binder'
+low,high=V((-100,392,-190)),V((126,686,-176))
+axis=(high-low).normalized()
+for a,b in [(low-axis*22,low+axis*10),(high-axis*10,high+axis*22)]:
+    shaft(j,a,b,74,74,lambda r,i:('Core',[1.2,1.,.8,.62,.55,.62,.8,1.][i],0),8,3)
+shaft(j,low+axis*10,high-axis*10,54,54,lambda r,i:('Neon',1. if i%2 else .72,0),8,2)
+shaft('handR__binder',(-8,0,70),(-8,0,318),12,2,'Steel',4,line=2)
+
+# Shellac. A bucket helm with a lit slit and a keel, a lacquered dome across
+# the back and shoulders, and plated fists.
+j='head__shellac'
+block(j,[(0,500,4,114,108),(0,530,4,150,142),(0,700,4,154,146),(0,744,4,124,118)],
+      lambda r,i:'Rubber' if r==0 else ('Core',[1.12,.95,.82,.68,.55,.68,.82,.95][i]*(1.18 if r==2 else 1),0),
+      cap=('Core',1.32,0),line=4.6)
+def visor(x,y): return 147+(y-530)*.0235
+plaque(j,[(-104,598),(104,598),(104,646),(-104,646)],visor,'Visor',5)
+plaque(j,[(-90,614),(90,614),(82,630),(-82,630)],lambda x,y:visor(x,y)+5,'Neon',2)
+loft(j,[[(-20,744,z),(0,744+h,z),(20,744,z)] for z,h in [(124,6),(40,44),(-116,12)]],
+     lambda r,i:('Steel',[1.24,.8,1.][i],0),line=3)
+# Painted shine on the lacquer, where the high camera looks.
+for pts in [[(-108,36),(-92,26),(-46,98),(-62,108)],[(-108,-4),(-98,-12),(-88,6),(-98,14)]]:
+    loft(j,[[(x,y,z) for x,z in pts] for y in (744,747)],'Flash',line=0)
+plaque(j,[(-104,688),(-90,694),(-58,656),(-72,650)],visor,'Flash',2)
+# The yoke runs from behind the neck over both shoulders and down the back.
+half=[(150,26),(214,8),(226,-92),(150,-196)]
+yoke=[(0,-66)]+half+[(0,-230)]+mirror(half[::-1],-1)
+loft('chest__shellac',[[(x*k,y,z*k+dz) for x,z in yoke] for y,k,dz in
+                       [(300,.5,-70),(400,.9,-20),(500,1,0),(590,.84,-26),(640,.42,-96)]],
+     lambda r,i:('Steel',[1.2,1.,.8,.62,.55,.55,.62,.8,1.,1.2][i],0) if r==0 else
+        ('Core',[1.12,1.2,.92,.74,.6,.6,.74,.92,1.2,1.12][i]*[1,.86,1.1,1.25][r],.28 if r==1 and i in (3,4,5,6) else 0),
+     cap=('Core',1.3,0),base='Rubber',line=4.4)
+for s,tag in [(-1,'R'),(1,'L')]:
+    loft('hand'+tag+'__shellac',[[(s*u,v,z) for u,_,v in rect(0,0,0,w,h,.36)] for z,w,h in [(52,64,70),(150,48,54)]],
+         lambda r,i:('Core',[1.1,.92,.76,.6,.52,.6,.76,.92][i]*(1.15 if r else 1),0),cap=('Core',.9,.3),line=3.6)
+
 # Bake the glove frame into the hanging bind pose for every fitted part.
 def forearm(s,x,y,z):
     return V((.8*x+s*.6*z,s*.6*x-.8*z,y))

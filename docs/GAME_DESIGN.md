@@ -14,7 +14,9 @@ In Horde the other side is a pack, so the creatures carry the reading themselves
 
 The pack answers with time. A mark fades, a blast uses up every mark it catches and a boss grows its armor back. Each payoff takes two decisions, so repeating one cast is never the best plan.
 
-Fodder still falls to anything. A newcomer holding one color can clear Smudges and roaches while learning the bar. The creatures that arrive later each ask one question, such as which element beats this or how to get through that armor. For a new creature, decide which question it asks and show the answer before the player commits.
+Fodder still falls to anything. A newcomer holding one color can clear Smudges and roaches while learning the bar. The creatures that arrive later each ask one question, such as which element beats this, how to get through that armor, which target to drop first or what not to hit it with. For a new creature, pick a question no other creature asks and show the answer in its windup before the player commits. Give it a gentle wave of its own before it mixes into a pack.
+
+A run has a top. Horde is a climb of floors, each closing on a boss, so a team plays toward a clear rather than waiting to lose. The floor gives a run its rhythm: build up, face the boss, breathe. The break after a boss is where a run’s choices belong. Bosses are data, and the run’s seed decides which one guards each floor, so two runs can climb differently while a room and its replicas agree on every floor.
 
 Versus and the tutorial keep the direct rule, where a wet, burning or rooted fighter reacts.
 

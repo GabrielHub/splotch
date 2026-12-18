@@ -1,4 +1,5 @@
 import type { Element, Game, GameEvent } from './model'
+import { isBoss } from './enemies'
 import type { Profile } from './profile'
 import { intensity, score, songs, arrangements, type Energy, type Song } from './music'
 import { chime, effect, mix } from './sfx'
@@ -161,8 +162,10 @@ export class Sound {
     this.stop()
     const play = this.cue()
     if (!play) return
-    const win = game.winner && this.locals.has(game.winner)
-    const draw = game.mode === 'pvp' && !game.winner
+    // Outside versus the winner only marks the clear, which the whole team shares.
+    const pvp = game.mode === 'pvp'
+    const win = pvp ? !!game.winner && this.locals.has(game.winner) : !!game.winner
+    const draw = pvp && !game.winner
     chime(play, win ? [330, 415, 495, 660, 990] : draw ? [392, 440, 392] : [330, 294, 247, 165], 0.22, 0.135)
     if (unlocked) chime(play, [660, 830, 990, 1320], 1.15, 0.067)
   }
@@ -176,7 +179,7 @@ export class Sound {
     const s = this.synth
     if (!s || (!mine && !incoming && e.kind === 'hit')) return
     const owner = game.actors.find((a) => a.id === e.owner)
-    const boss = owner?.kind === 'boss'
+    const boss = !!owner && isBoss(owner.kind)
     const local = incoming || mine || e.kind === 'wave' || e.kind === 'crack' || boss
     // Coalesce simultaneous fan shots, rubble, crowd hits and network
     // batches. Keep separate slots for local releases and incoming damage.

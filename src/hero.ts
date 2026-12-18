@@ -11,7 +11,7 @@ import {
   type Material,
   type Mesh,
 } from 'three'
-import { bind, creatures, joints, seams, fighterArt, clothName, type Joint } from './fighterArt.ts'
+import { bind, creatures, joints, rivals, seams, fighterArt, clothName, type Joint } from './fighterArt.ts'
 import { poseArms } from './arms.ts'
 import { Tumble } from './tumble.ts'
 import { shockPrint } from './shockPrint.ts'
@@ -156,7 +156,7 @@ export class Hero {
     accessory?: number
   }) {
     this.kind = kind
-    this.role = kind === 'player' ? role : kind === 'gunner' ? 'ranger' : 'fighter'
+    this.role = kind === 'player' ? role : (rivals[kind]?.pose ?? 'fighter')
     const { geometry, material, effects } = fighterArt(role, skin, kind, face, avatar, gear, accessory)
     this.effects = effects
     this.body = new SkinnedMesh(geometry, material)
@@ -186,7 +186,7 @@ export class Hero {
     this.body.bind(new Skeleton(joints.map((name) => this.rig[name])))
     if (!(kind in creatures)) {
       this.cloth = new Cloth(
-        kind === 'player' ? clothName(gear, accessory) : 'Jacket',
+        kind === 'player' ? clothName(gear, accessory) : kind in rivals ? rivals[kind].hem : 'Jacket',
         effects,
         kind === 'player' ? 4 : 2,
       )
