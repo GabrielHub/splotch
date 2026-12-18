@@ -68,9 +68,10 @@ function bloom(game: Game, boss: Boss<'thicket'>, pod: PropRow) {
 }
 
 // Pods take the open floor farthest from Thicket, so tending the garden
-// means leaving the boss. They keep off the rim to stay in a shared view.
+// means leaving the boss. They keep well inside the rim, so none stands
+// under the HUD on the shared camera.
 function plant(game: Game, boss: Boss<'thicket'>, count: number) {
-  const spots = propSpots(game, count + 2, 4, 10)
+  const spots = propSpots(game, count + 2, 4, 7.5)
   spots.sort((p, q) => Math.hypot(q.x - boss.x, q.z - boss.z) - Math.hypot(p.x - boss.x, p.z - boss.z))
   const n = Math.min(count, spots.length)
   for (let i = 0; i < n; i++) spawnProp(game, boss, 'pod', spots[i])

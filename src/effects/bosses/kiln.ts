@@ -59,13 +59,17 @@ export const kilnLook = {
         m.stamp('smoke', x, top + 1.6 * q * s, z, (0.6 + 0.9 * q) * s, steam, 0.9 * (1 - q), q, i)
       }
     if (hot) {
-      // White-hot reads from the high camera as a pale halo around its feet.
+      // White-hot reads from the high camera as a pale halo around its feet
+      // and a glow over the whole body that throbs at the model's slow rate.
+      const beat = 0.5 + 0.5 * Math.sin(t * 7)
       shape.x = boss.x
       shape.z = boss.z
       shape.r = 1.1 * s
       shape.spell = 'bb'
       m.mark('wave', shape, 1 + 0.15 * Math.sin(t * 9), white, 0.75)
       m.stamp('flash', dx, dy, dz, 1.2 * s, white, 0.45 * throb, 0, 0, t)
+      m.stamp('glow', boss.x, boss.y + 1.1 * s, boss.z, 2.6 * s, white, 0.35 + 0.35 * beat)
+      fx.light(boss.x, boss.y + 1.4 * s, boss.z, white, 18 + 22 * beat)
     }
     if (firing <= 0) return
     const f = saturate(1 - firing / firingTime(g.difficulty))

@@ -5,6 +5,7 @@ import type { Game, GameEvent, Input, Player } from '../model.ts'
 import { createBossPractice, createGame, step } from '../sim.ts'
 import { data, player } from '../profile.ts'
 import './entries.ts'
+import './bosses.ts'
 import { Panel } from './panel.ts'
 import { labEntries } from './registry.ts'
 import { build, fromQuery, scenario, type Scenario } from './scenario.ts'
@@ -16,6 +17,7 @@ import {
   cull,
   floorWave,
   isKind,
+  isProp,
   jump,
   mend,
   readout,
@@ -237,6 +239,7 @@ function scriptApi(lab: Lab) {
     boss: (kind?: string) => lab.act((g) => jump(g, kind ? bossWave(g, asBoss(kind)) : bossWaveOf(g.wave))),
     spawn: (kind: string, count = 1, where?: string) =>
       lab.act((g) => {
+        if (isProp(kind)) throw new Error(kind + ' is a prop. Its boss raises it')
         if (!isKind(kind)) throw new Error('Unknown enemy: ' + kind)
         return spawn(g, kind, Math.max(1, Math.min(40, Math.round(count))), at(where)).map((a) => a.id)
       }),

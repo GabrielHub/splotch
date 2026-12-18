@@ -147,8 +147,9 @@ test('plantings keep under the live cap, grow with the team and ripen on Easy as
   }
   assert.equal(world.props.length, THICKET.cap)
   assert.equal(boss.thicket!.pods, THICKET.cap)
-  // Pods stand away from Thicket and apart from each other.
-  for (const p of world.props) assert.ok(Math.hypot(p.x - boss.x, p.z - boss.z) > 3)
+  // Pods stand away from Thicket and apart from each other, well inside the rim.
+  for (const p of world.props)
+    assert.ok(Math.hypot(p.x - boss.x, p.z - boss.z) > 3 && Math.hypot(p.x, p.z) <= 7.5)
   const four = garden([me, ally, third, { ...third, id: 's' }])
   assert.equal(four.pods.length, THICKET.plant + 1)
   // Easy asks the question as soon as Normal and Hard sooner. Only the root is gentler.

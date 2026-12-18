@@ -100,6 +100,8 @@ test('Dynamo arrives with its pylons standing, one fewer for a lone player', () 
   assert.ok(dynamo.dynamo && ecs(game).gimmicks.dynamo.some((b) => b === dynamo))
   const pylons = ecs(game).props.filter((p) => p.prop.owner === dynamo.id)
   assert.ok(pylons.length === DYNAMO.pylons - 1 && pylons.every((p) => p.kind === 'pylon'))
+  // Well inside the rim, where the HUD covers the shared camera.
+  assert.ok(pylons.every((p) => Math.hypot(p.x, p.z) <= 7.5))
   assert.equal(dynamo.dynamo.pylons, pylons.length)
 })
 

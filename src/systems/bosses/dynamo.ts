@@ -68,8 +68,9 @@ function raise(game: Game, boss: Boss<'dynamo'>) {
   const d = boss.dynamo
   const players = ecs(game).team.length
   const count = DYNAMO.pylons - 1 + Math.floor(players / 2)
-  // Spread candidates, then skip the sectors the last set stood in.
-  const spots = propSpots(game, count * 3)
+  // Spread candidates, then skip the sectors the last set stood in. They
+  // keep well inside the rim, so none stands under the HUD on the shared camera.
+  const spots = propSpots(game, count * 3, 4, 7.5)
   const kept: Point[] = []
   for (const p of spots) if (kept.length < count && !(d.used & (1 << sector(p)))) kept.push(p)
   for (const p of spots) if (kept.length < count && !kept.includes(p)) kept.push(p)

@@ -231,7 +231,12 @@ export class Hero {
   ) {
     dt = Math.min(0.1, dt)
     const fx = this.effects
-    fx.hitFlash.value = hit
+    const meter = meters[this.kind]
+    const hot = !!meter && glare && !this.tumble
+    // White-hot throbs slowly enough to read from the shared camera, and
+    // pales the whole body between beats.
+    const beat = hot ? 0.5 + 0.5 * Math.sin(this.clock * 7) : 0
+    fx.hitFlash.value = hot ? Math.max(hit, 0.1 + 0.22 * beat) : hit
     this.shockLeft = Math.max(0, this.shockLeft - dt)
     fx.shock.value = Math.min(1, this.shockLeft * 9)
     if (this.bones) {
@@ -245,14 +250,8 @@ export class Hero {
     fx.wet.value = Math.min(1, slow * 3)
     // A meter lights the glow slot and rims the body like a charge does. It
     // goes out as the body falls. White-hot holds the glow at full.
-    const meter = meters[this.kind]
     this.ripe += ((this.tumble ? 0 : gauge) - this.ripe) * (1 - Math.exp(-6 * dt))
-    const hot = glare && !this.tumble
-    const glow = !meter
-      ? 0
-      : hot
-        ? 0.9 + 0.1 * Math.sin(this.clock * 21)
-        : this.ripe * (0.66 + 0.08 * Math.sin(this.clock * 13))
+    const glow = !meter ? 0 : hot ? 0.8 + 0.2 * beat : this.ripe * (0.66 + 0.08 * Math.sin(this.clock * 13))
     const own = Math.max(charge, dodge)
     if (meter && glow > own)
       fx.pigment.value.setHex(hot ? WHITE_HOT : meter[0]).lerp(lamp.setHex(meter[1]), hot ? 0 : this.ripe)

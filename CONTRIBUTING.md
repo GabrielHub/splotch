@@ -71,7 +71,20 @@ Scripts drive the same actions through `window.__lab`. Actions apply between sim
 | `act(fn)`, `run(id, ...args)`, `actions()`, `bosses()` | Run a function on the match or a panel entry by id, list entries and boss kinds   |
 | `open()`, `close()`, `form()`                          | Show the panel or the scenario form                                               |
 
-A feature adds panel entries with `registerLab` from a module under `src/lab/` that `src/lab/index.ts` imports. See `src/lab/entries.ts` for the built-in ones.
+While a boss with a gimmick lives, the panel adds a **Bosses** group. Each entry sets that boss's own state so its own rule acts on the next tick, or deals damage through the normal path. Script it with `__lab.run(id)`.
+
+| Id              | Entry                           | Effect                                                                |
+| --------------- | ------------------------------- | --------------------------------------------------------------------- |
+| `kiln.whitehot` | Kiln: white-hot                 | Raises the heat to white-hot, ready for a Water quench                |
+| `kiln.fire`     | Kiln: fire now                  | Full heat. The firing telegraph starts on the next tick               |
+| `dynamo.break`  | Dynamo: break all pylons        | Fells every pylon, credited to player 1. The overload follows by rule |
+| `dynamo.raise`  | Dynamo: end overload, raise set | Runs out the overload. With no pylon standing, a new set rises        |
+| `thicket.plant` | Thicket: plant now              | The next planting falls due, up to the live cap                       |
+| `thicket.ripen` | Thicket: ripen all pods         | Every pod blooms on the next tick, healing Thicket and rooting nearby |
+
+Pylons and pods are props, not fighters. Spawn leaves them out, and they rise only beside a live boss through its own module. **All monsters** fells the boss and its props go with it. **All but bosses** leaves a boss's props standing. The readout lists each live boss's gimmick state and the prop count, and `state().bosses` carries the same.
+
+A feature adds panel entries with `registerLab` from a module under `src/lab/` that `src/lab/index.ts` imports. An entry's `when` shows it only while it applies. See `src/lab/entries.ts` for the built-in ones and `src/lab/bosses.ts` for the boss ones.
 
 ## Commits
 
