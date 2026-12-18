@@ -6,6 +6,8 @@ Splotch is an elemental brawler in a living ink illustration. Keep the fight rea
 
 See [Contributing](CONTRIBUTING.md) for commands and [Architecture](docs/ARCHITECTURE.md) for boundaries. Check the behavior you changed. For player-facing work, play through the relevant path and look at the result in motion. Mention any limits of the check.
 
+Use the [dev lab](CONTRIBUTING.md#dev-lab) to reach the path you changed, such as a later wave, a boss or a results screen, instead of playing up to it or editing state by hand.
+
 ## Preserve the combat ECS
 
 Read [Combat ECS](docs/ecs.md) before changing combat, spawning, room state or prediction.

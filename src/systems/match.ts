@@ -111,7 +111,7 @@ const dummyPositions = [
   { x: -3.7, z: -1.1 },
   { x: 3.7, z: -1.1 },
 ]
-function respawn(game: Game, a: Actor) {
+export function respawn(game: Game, a: Actor) {
   const pos =
     game.mode === 'training'
       ? dummyPositions[Number(a.id.slice(-1))]
@@ -160,7 +160,6 @@ const roll: readonly { kind: EnemyKind; below: number; from: number; fewer?: num
 
 function spawn(game: Game, openingSlot?: number) {
   const wave = game.wave
-  const count = ecs(game).team.length
   const n = rand(game)
   // Caps keep a random run from filling the court with one pattern, root and stun casters most of all.
   const pack = ecs(game).monsters.filter((a) => a.hp > 0)
@@ -177,22 +176,31 @@ function spawn(game: Game, openingSlot?: number) {
         kind = r.kind
         break
       }
-  const species = enemies[kind]
-  const hp = enemyHp(kind, wave, count)
   const p = game.practiceBoss ? { x: 0, z: -6.5 } : safest(game, 13.8)
+  spawnFoe(game, kind, p, 0.32 + 0.18 * pack.length)
+  game.remaining--
+}
+
+// A kind arrives with the health and plating of this wave and team, and
+// with any capability its entry carries, such as Monolith's brood. The dev
+// lab spawns through here too. It draws nothing from the match generator.
+export function spawnFoe(game: Game, kind: EnemyKind, p: Point, cooldown: number) {
+  const species = enemies[kind]
+  const count = ecs(game).team.length
+  const scale = horde[game.difficulty].hp
   const foe = actor(
     { id: 'mob-' + ++game.seq, role: species.role, bot: true, name: species.name, skin: 0 },
     p,
     kind,
-    Math.round(hp * horde[game.difficulty].hp),
+    Math.round(enemyHp(kind, game.wave, count) * scale),
   )
   foe.y = ground(game, p)
-  foe.armor = foe.maxArmor = Math.round(enemyArmor(kind, wave, count) * horde[game.difficulty].hp)
-  foe.cooldown = isBoss(kind) ? 0 : 0.32 + 0.18 * pack.length
+  foe.armor = foe.maxArmor = Math.round(enemyArmor(kind, game.wave, count) * scale)
+  foe.cooldown = isBoss(kind) ? 0 : cooldown
   ecs(game).spawnFighter(foe)
   if ('brood' in species) equipBrood(game, foe)
-  game.remaining--
   emit(game, 'spawn', foe.id, p, 'ink', { target: foe.id, r: foe.scale })
+  return foe
 }
 
 // Waves grow along a floor and from floor to floor. A boss brings an escort.

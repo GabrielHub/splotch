@@ -190,7 +190,8 @@ function content(page: Page, info: Info): [string, string] {
         btn('play', 'Play', 'play') +
           btn('style', 'Fighter', 'shirt') +
           btn('guide', 'How to play', 'book') +
-          btn('options', 'Settings', 'settings'),
+          btn('options', 'Settings', 'settings') +
+          (import.meta.env.DEV ? btn('lab', 'Lab', 'target', 'Dev') : ''),
       ]
     case 'play':
       return [

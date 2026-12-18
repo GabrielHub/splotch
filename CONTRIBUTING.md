@@ -35,6 +35,44 @@ For gameplay, input, menu or room changes, also play the path you changed in a b
 
 See [Architecture](docs/ARCHITECTURE.md) for the path from player input to a rendered spell and [AGENTS.md](AGENTS.md) for a short project orientation.
 
+## Dev lab
+
+The dev server includes a lab for reaching any point of a match quickly. A production build leaves it out entirely, and it never acts in an online room or the tutorial. A match the lab started or acted on records no XP, best floor or clear to the profile.
+
+- **Home menu.** Choose **Lab** to fill in a scenario and start it. Backquote (`` ` ``) opens the same form from the menus.
+- **In a local match.** Backquote toggles the lab panel. It jumps to a wave or floor, starts a boss wave, forces a clear or a wipe, restarts with the same seed, spawns any enemy kind or boss, kills monsters with credited damage, switches god mode, heals and revives the team, pauses, steps one tick and changes the speed.
+- **URL.** `lab`, `wave` or `boss` starts a scenario directly, for example `/?lab&mode=horde&wave=10` or `/?boss=overprint&seed=7&god=1`.
+
+| Parameter    | Values                                                                                     |
+| ------------ | ------------------------------------------------------------------------------------------ |
+| `mode`       | `horde` (default), `versus` or `pvp`, `training`                                           |
+| `wave`       | Horde wave to start on, 1 to 25                                                            |
+| `boss`       | A boss kind. Starts the boss wave that kind guards, on the floor of `wave` if one is given |
+| `difficulty` | `easy`, `normal`, `hard`. Defaults to the profile's                                        |
+| `players`    | Horde team size, 1 to 4. Seats after the first are bots                                    |
+| `bots`       | Bot allies in Horde, CPU rivals in Versus (default 3)                                      |
+| `role`       | `mage`, `ranger` or `warrior` for player 1                                                 |
+| `seed`       | Match seed. Random when left out                                                           |
+| `god`        | `1` keeps the team from taking damage                                                      |
+| `speed`      | `0.25`, `0.5`, `1`, `2` or `4`                                                             |
+
+Scripts drive the same actions through `window.__lab`. Actions apply between sim steps and their events reach the screen with the next frame.
+
+| Call                                                   | Effect                                                                            |
+| ------------------------------------------------------ | --------------------------------------------------------------------------------- |
+| `game`, `state()`                                      | The live match and a readout of mode, wave, floor, seeds, counts and lab switches |
+| `start(params)`, `restart()`                           | Start a scenario from an object or query string, or rerun this one with its seed  |
+| `jump(wave)`, `floor(n)`, `next()`, `boss(kind?)`      | Start a wave through the real wave start. `boss()` is this floor's boss wave      |
+| `spawn(kind, count?, 'player' \| 'center')`            | Spawn from the enemy table with the wave's stats, armor and boss parts            |
+| `killAll()`, `killMinions()`, `clearRoaches()`         | Kill through the damage path, credited to player 1                                |
+| `clear()`, `wipe()`                                    | End the run as a win or a wipe through the normal objectives                      |
+| `god(on?)`, `heal()`, `sweep()`                        | God mode, heal and revive with refilled timers, remove shots and fields           |
+| `pause(on?)`, `step(ticks?)`, `speed(x)`               | Time controls. `step` resolves once the ticks have run                            |
+| `act(fn)`, `run(id, ...args)`, `actions()`, `bosses()` | Run a function on the match or a panel entry by id, list entries and boss kinds   |
+| `open()`, `close()`, `form()`                          | Show the panel or the scenario form                                               |
+
+A feature adds panel entries with `registerLab` from a module under `src/lab/` that `src/lab/index.ts` imports. See `src/lab/entries.ts` for the built-in ones.
+
 ## Commits
 
 Write the subject as an imperative sentence that says what changed, as the existing history does. Keep unrelated changes in separate pull requests.
