@@ -33,6 +33,17 @@ test('steps use the sole, dashes use travel, and a new dash can start at the las
   assert.equal(feet.contact(a)?.kind, 'dash')
 })
 
+test('a stride can finish between room snapshots and only sounds once', () => {
+  const feet = new Footwork()
+  const a = mage()
+  a.vx = 5
+  feet.contact(a)
+  a.x += 0.3
+  feet.contact(a)
+  assert.equal(feet.contact(a, a)?.kind, 'step')
+  assert.equal(feet.contact(a, a), undefined)
+})
+
 test('a hard fall lands once, compresses and recovers, ignoring small bumps and flying creatures', () => {
   const feet = new Footwork()
   const a = mage()

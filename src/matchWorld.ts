@@ -512,7 +512,6 @@ export class MatchWorld {
     this.drift = 0
     this.focus.set(0, 0.4, 0)
     this.intro = 0
-    this.packet = -1
     this.intensity = 0.72
   }
 

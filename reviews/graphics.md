@@ -27,7 +27,9 @@ Run `node tools/render.mjs` with the project dependencies and Chrome or Playwrig
 
 The checklist evaluates fit. The measurements cover the changes applied to this game.
 
-## Results
+## Results from the standalone graphics pass
+
+These measurements predate the integration with the tower, room and footfall changes.
 
 Compared with `5674dbc` in headless Chrome on an RTX 3080, at full effect detail. Each cell gives the median across three runs before → after. CPU and GPU columns use the median within each run. The last column tracks the slower frames. **Median frame time stayed at 16.7 ms in all four views.** This display limit makes draw counts more informative than average FPS.
 

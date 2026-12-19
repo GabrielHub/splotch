@@ -37,9 +37,14 @@ export class Footwork {
   contact(a: Actor, sole?: Point): Footfall | undefined {
     if (a.prop || a.kind === 'arcwing' || a.hp <= 0) return
     const { id, x, z, vy } = a
+    // A room update and a planted boot can arrive on different frames.
+    // Compare positions between contacts so a repeated snapshot can still
+    // finish a stride, but cannot play it twice.
     const travel = this.lastX === undefined ? 1 : (x - this.lastX) ** 2 + (z - this.lastZ) ** 2
-    this.lastX = x
-    this.lastZ = z
+    if (sole || a.dash || vy || this.lastX === undefined) {
+      this.lastX = x
+      this.lastZ = z
+    }
     if (!a.dash) this.dashX = Infinity
     const drop = this.falling
     this.falling = Math.max(0, -vy)
