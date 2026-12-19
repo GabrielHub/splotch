@@ -426,3 +426,26 @@ test('prediction moves immediately, replays only unacknowledged motion and accep
   assert.equal(update.actors[0].x, server.actors[0].x)
   assert.equal(update.actors[0].dashCd, 0)
 })
+
+test('a held-input acknowledgement cannot erase a dash still in flight', () => {
+  const game = createGame('pvp', [player(), player('mage', 'q')], 2)
+  const client = structuredClone(game)
+  const prediction = new Prediction()
+  const dt = 1 / 60
+  prediction.reconcile(client, 'p', { seq: 0, held: 0 })
+  const seq = prediction.sample(client, 'p', idle(), dt)
+  const dash = { ...idle(), mx: 1, dash: true }
+  const dashSeq = prediction.sample(client, 'p', dash, dt)
+  act(game, dt * 3)
+  const update = structuredClone(game)
+  prediction.reconcile(update, 'p', { seq, held: 2 })
+  prediction.sample(update, 'p', idle(), dt)
+  act(game, dt, dash)
+  act(game, dt)
+  assert.equal(update.actors[0].x, game.actors[0].x)
+  const confirmed = structuredClone(game)
+  prediction.reconcile(confirmed, 'p', { seq: dashSeq, held: 1 })
+  prediction.sample(confirmed, 'p', idle(), dt)
+  act(game, dt)
+  assert.equal(confirmed.actors[0].x, game.actors[0].x)
+})

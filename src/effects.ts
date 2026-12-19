@@ -41,7 +41,6 @@ export class Effects {
   readonly mirror: EffectDraw['magic']['mirror']
   readonly emitters: T.PointLight[]
   flash = 0
-  private lastTime = -1
   private sparks: Spark[] = []
   private bursts: Burst[] = []
   private launches = new Map<number, number>()
@@ -74,7 +73,6 @@ export class Effects {
   reset() {
     this.sparks.length = 0
     this.bursts.length = 0
-    this.lastTime = -1
     this.draw.age = 0
     this.launches.clear()
     this.liveProjectiles.clear()
@@ -167,7 +165,7 @@ export class Effects {
     g: Game,
     cam: T.Camera,
     self: string,
-    online: boolean,
+    age: number,
     couch: boolean,
     elevation: T.Texture,
     high = true,
@@ -175,8 +173,7 @@ export class Effects {
     this.draw.high = high
     this.draw.self = self
     this.draw.couch = couch
-    this.draw.age = online && g.time === this.lastTime ? Math.min(0.05, this.draw.age + dt) : 0
-    this.lastTime = g.time
+    this.draw.age = age
     this.draw.clock += dt
     const byId = this.draw.actorById
     byId.clear()

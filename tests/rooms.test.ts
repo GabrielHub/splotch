@@ -9,6 +9,7 @@ import { tileAt } from '../src/terrain.ts'
 import { MANA } from '../src/systems/rules.ts'
 import {
   createStateDecoder,
+  ROOM_PROTOCOL,
   send as sendMessage,
   type ClientMessage,
   type RoomMode,
@@ -236,6 +237,28 @@ test('horde caps a private lobby at four, migrates host, and continues co-op com
   assert.ok(team.some((a) => a.id === friendly.owner && a.hp === a.maxHp))
 })
 
+test('a dropped host reclaims its lobby seat and can start with the original roster', async (t) => {
+  const join = await roomServer(t)
+  const host = await join('pvp', 'Host')
+  const {
+    self,
+    token,
+    data: { code },
+  } = await host.next('lobby')
+  const guest = await join('pvp', 'Rival', code)
+  const room = await guest.next('lobby')
+  host.ws.terminate()
+  await once(host.ws, 'close')
+  const back = await join('pvp', 'Other', code, {}, undefined, { token })
+  const restored = await back.next('lobby')
+  assert.equal(restored.self, self)
+  assert.equal(restored.data.host, self)
+  assert.deepEqual(restored.data.players, room.data.players)
+  assert.ok(!restored.resuming)
+  back.send({ type: 'start' })
+  assert.deepEqual(await back.next('state'), await guest.next('state'))
+})
+
 test('a dropped fighter reclaims the same seat and full terrain with its private token', async (t) => {
   const join = await roomServer(t)
   const host = await join('pvp', 'Host')
@@ -270,6 +293,88 @@ test('a dropped fighter reclaims the same seat and full terrain with its private
   assert.deepEqual(await back.next('state'), await guest.next('state'))
 })
 
+test('a live socket can be replaced mid-charge without a ghost cast or a duplicate snapshot', async (t) => {
+  const join = await roomServer(t)
+  const host = await join('pvp', 'Host')
+  const {
+    self,
+    token,
+    data: { code },
+  } = await host.next('lobby')
+  const guest = await join('pvp', 'Guest', code)
+  await guest.next('lobby')
+  host.send({ type: 'start' })
+  await host.next('state')
+  host.send({ type: 'input', seq: 10, data: { ...idle(), heavy: true, press: ['x', 'b'] } })
+  const charging = await host.next('state', (s) => s.data.actors[0].charge > 0)
+  const closed = once(host.ws, 'close')
+  const resumed = await join('pvp', 'Host', code, {}, undefined, { token })
+  await closed
+  const first = await resumed.next('state')
+  assert.ok(first.first)
+  assert.ok(first.data.time > charging.data.time)
+  assert.equal(first.ack[self].seq, 0)
+  const actor = first.data.actors[0]
+  assert.equal(actor.charge, 0)
+  assert.equal(actor.attack, null)
+  assert.equal(actor.casts, 0)
+  assert.deepEqual(actor.queue, ['x', 'b'])
+  const other = await guest.next('state', (s) => s.data.time === first.data.time)
+  assert.deepEqual(other, { ...first, first: false })
+  assert.deepEqual(await guest.next('state'), await resumed.next('state'))
+
+  // An upstream outage can also leave the socket open while only the
+  // snapshots are flowing. Stale held triggers must not count as releases.
+  resumed.send({ type: 'input', seq: 1, data: { ...idle(), heavy: true } })
+  await resumed.next('state', (s) => s.data.actors[0].charge > 0)
+  const stopped = await resumed.next('state', (s) => !s.data.actors[0].attack)
+  assert.equal(stopped.data.actors[0].casts, 0)
+  assert.deepEqual(stopped.data.actors[0].queue, ['x', 'b'])
+  resumed.send({ type: 'input', seq: 2, data: { ...idle(), heavy: true } })
+  resumed.send({ type: 'input', seq: 3, data: idle() })
+  const cast = await guest.next('state', (s) => s.ack[self].seq === 3)
+  assert.equal(cast.data.actors[0].casts, 1)
+})
+
+test('a duplicate input cannot replay queued runes or revive a released trigger', async (t) => {
+  const join = await roomServer(t)
+  const host = await join('horde', 'Host')
+  const { self } = await host.next('lobby')
+  host.send({ type: 'start' })
+  await host.next('state')
+  const press: ClientMessage = { type: 'input', seq: 4, data: { ...idle(), press: ['x'], heavy: true } }
+  host.send(press)
+  host.send(press)
+  const queued = await host.next('state', (s) => s.ack[self].seq === 4)
+  assert.deepEqual(queued.data.actors[0].queue, ['x'])
+  host.send({ type: 'input', seq: 5, data: idle() })
+  host.send(press)
+  const released = await host.next('state', (s) => s.ack[self].seq === 5)
+  host.send(press)
+  const later = await host.next('state', (s) => s.data.time > released.data.time + 0.1)
+  assert.equal(later.ack[self].seq, 5)
+  assert.equal(later.data.actors[0].casts, 1)
+  assert.equal(later.data.actors[0].attack, null)
+  assert.deepEqual(later.data.actors[0].queue, [])
+})
+
+test('a stale browser is asked to refresh before receiving an incompatible delta', async (t) => {
+  const join = await roomServer(t)
+  const host = await join('horde', 'Host')
+  const {
+    data: { code },
+  } = await host.next('lobby')
+  const old = new WebSocket(host.ws.url)
+  await once(old, 'open')
+  old.send(JSON.stringify({ type: 'join', code, player: { name: 'Old' } }))
+  const [reply] = await once(old, 'message')
+  assert.match(JSON.parse(reply.toString()).reason, /refresh/i)
+  old.close(1000)
+  host.send({ type: 'start' })
+  const first = await host.next('state')
+  assert.equal(first.data.actors.filter((a) => a.kind === 'player').length, 1)
+})
+
 test('malformed client messages cannot disturb a match in progress', async (t) => {
   const join = await roomServer(t)
   const host = await join('pvp', 'Host')
@@ -283,7 +388,14 @@ test('malformed client messages cannot disturb a match in progress', async (t) =
   async function raw(...messages: unknown[]) {
     const ws = new WebSocket(url)
     await once(ws, 'open')
-    for (const message of messages) ws.send(JSON.stringify(message))
+    for (const message of messages)
+      ws.send(
+        JSON.stringify(
+          message && typeof message === 'object' && 'type' in message && message.type === 'join'
+            ? { ...message, protocol: ROOM_PROTOCOL }
+            : message,
+        ),
+      )
     // Pong is ordered after the messages, so the server has handled them.
     ws.ping()
     await Promise.race([once(ws, 'pong'), once(ws, 'close')])

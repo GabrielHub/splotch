@@ -13,6 +13,7 @@ import { Impacts } from './impacts'
 import { REFLECTED } from './layers'
 import { warmMagicTextures } from './magic'
 import { recipe, RECIPES, type Actor, type Field, type Game, type GameEvent, type Player } from './model'
+import { snapshotAge } from './prediction'
 import type { Resolution } from './resolution'
 import { createGame } from './sim'
 import { compileShadowAsync } from './shadowWarm'
@@ -490,6 +491,8 @@ export class MatchWorld {
     this.blobs.count = 0
     this.blobs.visible = false
     this.inkId = -1
+    this.packet = -1
+    this.drift = 0
     this.focus.set(0, 0.4, 0)
     this.intro = 0
     this.intensity = 0.72
@@ -605,7 +608,7 @@ export class MatchWorld {
     sky: T.HemisphereLight,
   ) {
     const high = this.host.resolution.quality !== 'low'
-    this.drift = online && this.packet === game.time ? Math.min(0.05, this.drift + dt) : 0
+    this.drift = online && game.phase !== 'over' ? snapshotAge(this.drift, dt, game.time - this.packet) : 0
     this.packet = game.time
     const players = game.actors.filter((a) => a.kind === 'player' && !a.bot)
     const live = players.filter((a) => a.hp > 0)
@@ -823,7 +826,7 @@ export class MatchWorld {
         a === boss ? entry : undefined,
       )
     }
-    this.effects.update(dt, game, camera, self, online, couch, this.arena.elevation, high)
+    this.effects.update(dt, game, camera, self, this.drift, couch, this.arena.elevation, high)
     this.air.update(dt, game, this.effects.emitters, this.arena.contactMap, high)
     if (this.host.numbers()) this.damage.update(dt, camera, dist)
     else this.damage.clear()

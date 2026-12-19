@@ -8,9 +8,10 @@ import type { Sound } from './audio'
 import type { Finale } from './finale'
 import type { Hud } from './hud'
 import type { Lab } from './lab/index.ts'
-import type { Element, Mode, Game, Input, Player, GameEvent } from './model'
+import type { Element, Mode, Game, Player, GameEvent } from './model'
 import type { Prediction } from './prediction'
 import type { Lobby, RoomMode } from './protocol'
+import type { RoomClient } from './roomClient'
 import type { Recap, Series } from './results'
 import { poster } from './poster'
 import { World } from './world'
@@ -46,7 +47,6 @@ async function start() {
       rt = mod
       hud = new mod.Hud()
       series = new mod.Series()
-      prediction = new mod.Prediction()
       return mod
     }))
   }
@@ -137,29 +137,12 @@ async function start() {
     recap: Recap | undefined,
     resting = false,
     finished = -1
-  let socket: WebSocket | undefined,
+  let socket: RoomClient | undefined,
     lobby: Lobby | undefined,
     waitingForLobby = false
-  let token = ''
-  let sentAt = 0,
-    lastInput: Input | undefined,
-    lastTrigger = -1
   let launchSeq = 0
   // Development only. The lab never loads in a production build.
   let lab: Lab | undefined
-  const sameInput = (a: Input, b: Input) =>
-    a.mx === b.mx &&
-    a.mz === b.mz &&
-    a.ax === b.ax &&
-    a.az === b.az &&
-    a.mouse === b.mouse &&
-    a.aimDistance === b.aimDistance &&
-    a.light === b.light &&
-    a.heavy === b.heavy &&
-    a.dash === b.dash &&
-    a.clear === b.clear &&
-    !a.press.length &&
-    !b.press.length
   let couch: Couch | undefined
   let book = 0
   let padReturn: Page = 'home'
@@ -415,104 +398,68 @@ async function start() {
       series = new rt.Series()
       rt.clearBanner()
     }
-    token = ''
-    old?.close(1000)
+    old?.close()
     pending.length = 0
     self = 'p1'
     show(page)
   }
-  function connect(mode: RoomMode, invite?: string, deadline = 0) {
-    if (deadline) {
-      game = undefined
-      lobby = undefined
-    }
+  function connect(mode: RoomMode, invite?: string) {
     show('joining')
-    if (deadline) notify('Reconnecting…')
     const gen = ++launchSeq
     const open = () => {
       if (launchSeq !== gen) return
       const m = rt!
-      const ws = (socket = new WebSocket(
+      socket = new m.RoomClient(
         (location.protocol === 'https:' ? 'wss:' : 'ws:') + '//' + location.host + '/play',
-      ))
-      ws.binaryType = 'arraybuffer'
-      const decoder = m.createStateDecoder()
-      const timeout = window.setTimeout(() => {
-        if (socket === ws && !lobby) {
-          if (deadline) ws.close()
-          else {
+        { type: 'join', mode, difficulty: data.difficulty, player: player(), code: invite },
+        {
+          retrying() {
+            game = undefined
+            show('joining')
+            notify('Reconnecting…')
+          },
+          lost(reason) {
             leave('rooms')
-            notify('Connection timed out')
-          }
-        }
-      }, 9000)
-      ws.onopen = () =>
-        m.send(ws, {
-          type: 'join',
-          mode,
-          difficulty: data.difficulty,
-          player: player(),
-          code: invite,
-          token: token || undefined,
-        })
-      ws.onclose = () => {
-        clearTimeout(timeout)
-        if (socket !== ws) return
-        if (game && game.phase !== 'over' && lobby) {
-          deadline = Date.now() + 14000
-          invite = lobby.code
-          mode = lobby.mode
-        }
-        if (Date.now() < deadline && token) {
-          window.setTimeout(() => {
-            if (socket === ws) connect(mode, invite, deadline)
-          }, 450)
-          return
-        }
-        leave('rooms')
-        notify('Connection lost')
-      }
-      ws.onmessage = (event) => {
-        if (ws !== socket) return
-        const msg = decoder.decode(event.data)
-        if (msg.type === 'error') {
-          if (!lobby) {
-            code = ''
-            leave(ctrl.pad ? 'keypad' : 'rooms')
-          }
-          notify(msg.reason)
-        } else if (msg.type === 'lobby') {
-          token = msg.token
-          self = msg.self
-          lobby = msg.data
-          if (game?.phase === 'over' && !waitingForLobby) return
-          game = undefined
-          show('lobby')
-        } else if (msg.type === 'state') {
-          if (msg.first) {
-            lastInput = undefined
-            lastTrigger = -1
-            prediction = new m.Prediction()
-            prediction.reconcile(msg.data, self, msg.ack[self])
-            begin(msg.data)
-            return
-          }
-          if (!game) return
-          if (game.layout !== msg.data.layout) {
-            game.damage = {}
-            game.paint = []
-            pending.length = 0
-          }
-          Object.assign(game.damage, msg.data.damage)
-          game.paint.push(...msg.data.paint)
-          if (game.paint.length > 600) game.paint.splice(0, game.paint.length - 600)
-          if (!document.hidden) pending.push(...msg.data.events)
-          recap?.record(msg.data.events, msg.data.winner)
-          game = { ...msg.data, paint: game.paint, damage: game.damage }
-          prediction!.reconcile(game, self, msg.ack[self])
-          if (game.phase === 'over') finish()
-        }
-      }
+            notify(reason)
+          },
+          message(msg) {
+            if (msg.type === 'error') {
+              if (!lobby) {
+                code = ''
+                leave(ctrl.pad ? 'keypad' : 'rooms')
+              }
+              notify(msg.reason)
+            } else if (msg.type === 'lobby') {
+              self = msg.self
+              lobby = msg.data
+              if (game?.phase === 'over' && !waitingForLobby) return
+              game = undefined
+              show('lobby')
+            } else if (msg.type === 'state') {
+              if (msg.first) {
+                prediction = new m.Prediction()
+                prediction.reconcile(msg.data, self, msg.ack[self])
+                begin(msg.data)
+                return
+              }
+              if (!game) return
+              if (game.layout !== msg.data.layout) {
+                game.damage = {}
+                game.paint = []
+                pending.length = 0
+              }
+              Object.assign(game.damage, msg.data.damage)
+              game.paint.push(...msg.data.paint)
+              if (game.paint.length > 600) game.paint.splice(0, game.paint.length - 600)
+              if (!document.hidden) pending.push(...msg.data.events)
+              recap?.record(msg.data.events, msg.data.winner)
+              game = { ...msg.data, paint: game.paint, damage: game.damage }
+              prediction!.reconcile(game, self, msg.ack[self])
+              if (game.phase === 'over') finish()
+            }
+          },
+        },
+      )
     }
     if (matchIsReady()) open()
     else void ensureMatch().then(open)
@@ -716,7 +663,7 @@ async function start() {
         input?.focus()
         notify('Enter a five-character code')
       } else connect('horde', code)
-    } else if (cmd === 'launch') rt!.send(socket!, { type: 'start' })
+    } else if (cmd === 'launch') socket!.send('start')
     else if (cmd === 'copy') {
       navigator.clipboard
         ?.writeText(location.origin + '/?room=' + lobby!.code)
@@ -727,7 +674,7 @@ async function start() {
     else if (cmd === 'quit') leave('home')
     else if (cmd === 'return') {
       waitingForLobby = true
-      rt!.send(socket!, { type: 'lobby' })
+      socket!.send('lobby')
     } else if (cmd === 'again') {
       if (couch) local()
       else solo(game!.tutorial ? 'tutorial' : game!.practiceBoss ? 'brood' : game!.mode)
@@ -783,21 +730,7 @@ async function start() {
       if (socket) {
         const input = read(ctrl.device, self)
         const seq = prediction!.sample(game, self, input, dt)
-        const trigger = (input.light ? 1 : 0) | (input.heavy ? 2 : 0)
-        const discrete = !!(input.dash || input.clear || input.press.length)
-        const instant = discrete || lastTrigger !== trigger
-        if (
-          socket.readyState === 1 &&
-          (instant ||
-            now - sentAt > 150 ||
-            ((!lastInput || !sameInput(lastInput, input)) && now - sentAt > 16)) &&
-          game.phase !== 'over'
-        ) {
-          m.send(socket, { type: 'input', data: input, seq })
-          sentAt = now
-          lastTrigger = trigger
-          lastInput = discrete ? undefined : input
-        }
+        socket.input(input, seq, now)
       } else if (fight()) {
         const inputs = couch
           ? Object.fromEntries(
