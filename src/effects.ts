@@ -194,13 +194,13 @@ export class Effects {
     for (let i = 0; i < this.draw.all.length; i++) this.draw.all[i].count = 0
     for (let i = 0; i < g.actors.length; i++) {
       const a = g.actors[i]
-      if (a.hp > 0) {
+      if (a.hp > 0 && g.phase !== 'intro') {
         const tag =
           couch && a.kind === 'player' ? tags[Number(a.id.slice(1)) - 1] : a.id === self ? tags[0] : undefined
         drawActor(this.draw, g, a, tag)
       }
     }
-    drawBosses(this.draw, g)
+    if (g.phase !== 'intro') drawBosses(this.draw, g)
     for (let i = 0; i < g.hazards.length; i++) drawHazard(this.draw, g, g.hazards[i])
     let nb = 0
     for (let i = 0; i < this.bursts.length; i++) {

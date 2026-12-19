@@ -122,7 +122,9 @@ Break a lock to raise a district. Neighboring districts can open shortcut bridge
 
 ## Horde
 
-Horde is a climb. The tower has five floors, and each floor is four waves followed by a boss wave. Beat the boss on the top floor to clear the tower. Between waves the team catches its breath and fallen teammates revive. The break after a boss lasts longer and heals more.
+In **Horde**, climb five floors from the Floodgate to the Crown Press. Each floor opens with a view of your place in the tower. Fight four waves and a boss on the same court. Cover you break stays broken until you leave that floor. Between waves the team catches its breath and fallen teammates revive.
+
+Clear the boss and every last creature to open the north gate and recover extra health. Follow the yellow arrows and **walk through the lift** at the top of the screen when you're ready. Any player can bring the whole team up. The next floor has a fresh layout and intact cover. Clear the Crown Press to finish the run.
 
 New creatures arrive one at a time, each on a gentle wave of its own, then mix into the packs on later floors. Dash out of the Pouncer's landing zone or root it before it lands. Slip between the Arcwing's three sparks. Close in on the Sower as it backs away to lob rooting spores.
 
@@ -167,21 +169,21 @@ Each of these creatures asks a different question, and each shows its move befor
 
 ### Bosses
 
-A boss guards the last wave of every floor, and a run meets all five, one per floor. The run's seed decides the order, and Monolith or Overprint always guards the first floor. The wave banner names the floor and its boss before the fight starts. Under the boss's health, a short line shows the state its trick depends on, so you can see the moment coming.
+A boss guards the last wave of every floor, and a run meets all five, one per floor. The order changes between runs, with Monolith or Overprint guarding the first floor. Watch for **Boss approaching** after the fourth wave. The name and a combat tip fill the screen, then the boss climbs over the gate. Combat resumes after it lands. Watch the warning under its health bar and the red marks on the floor. At half health the boss enters **Phase II** for the rest of the fight.
 
-**Monolith** sends out ink roaches. When it draws a red fan, dash sideways or drop a blast across its path. Waves of tiny roaches rush out and circle back toward the nearest living player. Survivors stack up between volleys and keep biting after the boss falls. Try a Warrior heavy spin, a Mage heavy mortar or the Ranger's double Fire. Mix Water and Fire for a wide Steam blast.
+**Monolith** sends out ink roaches. When it draws a red fan, dash sideways or drop a blast across its path. Waves of tiny roaches rush out and circle back toward the nearest living player. Survivors stack up between volleys and keep biting after the boss falls. Try a Warrior heavy spin, a Mage heavy mortar or the Ranger's double Fire. Mix Water and Fire for a wide Steam blast. Hit the open jaws with Steam to stop the remaining ranks and stagger Monolith. Dodge the two claw strikes after each full volley. In Phase II the claws can strike first. Get out of the middle before they close.
 
-**Overprint** brings no roaches. Its rings come in two speeds, with a slower ring offset to cover the gaps in the fast one, so pick your gap after the first ring passes. Its heavy casts carry Magnet and drag you in, so dash outward as it winds up.
+**Overprint** stamps a ring around a player. Stay inside the eye until the rim bursts, then dash out. In Phase II, move back in for the third beat. Dodge the whole pattern as a team to leave the eye exposed. Its projectile volleys come in two speeds, with a slower ring offset to cover the gaps in the fast one, so pick your gap after the first ring passes. Its heavy casts carry Magnet and drag you in, so dash outward as it winds up.
 
 Kiln, Dynamo and Thicket each ask one question, and hammering one attack is the slow way to answer it. Each belongs to an element on the [wheel](#read-the-element). Dynamo's pylons and Thicket's pods share their boss's element, never count toward the foes left, and fall with their boss.
 
-**Kiln** is a walking furnace that lobs embers and leaves the floor burning. Its heat meter climbs on its own and faster with every Fire hit, while Water cools it a little. When it glows white-hot, hit it with Water to quench it. The glaze cracks and Kiln stands stunned and open long enough for the whole team to unload. Let the meter fill and Kiln fires the whole arena after a long warning. Only a Water pool keeps you safe, and the blast boils those pools away. A quench during the warning stops it.
+**Kiln** is a walking furnace that lobs embers and leaves the floor burning. Its heat meter climbs on its own and faster with every Fire hit, while Water cools it a little. When it glows white-hot, hit it with Water to quench it. The glaze cracks and Kiln stands stunned and open long enough for the whole team to unload. Let the meter fill and Kiln fires the whole arena after a long warning. Only a Water pool keeps you safe, and the blast boils those pools away. A quench during the warning stops it. In Phase II, three fire jets fan out from the white-hot furnace. Stand in a gap or quench the jets before they fire.
 
-**Dynamo** raises pylons around the arena and hides behind them. While any pylon stands, an arc ties it to Dynamo, which shrugs off nearly all damage and can't be marked or cracked. Pairs of neighboring pylons fire a beam between them after drawing the line, so step off it. Growth breaks pylons fastest. Bring down the last one and Dynamo overloads, stunned and unshielded, until it raises a new set elsewhere. Split up for the pylons, then turn on the boss together.
+**Dynamo** raises pylons around the arena and hides behind them. While any pylon stands, an arc ties it to Dynamo, which shrugs off nearly all damage and can't be marked or cracked. Pairs of neighboring pylons fire a beam between them after drawing the line, so step off it. Growth breaks pylons fastest. Bring down the last one and Dynamo overloads, stunned and unshielded, until it raises a new set elsewhere. Split up for the pylons, then turn on the boss together. In Phase II, every remaining pylon can fire toward Dynamo, even the last one.
 
-**Thicket** is a slow stump whose vines root you. Every so often it plants pods that fill as they ripen. A ripe pod blooms, healing Thicket and rooting anyone close by. Break a pod before it blooms and it heals nothing. Fire kills pods fastest, and a burn left where they grow keeps the garden down. Chase the boss alone and you'll watch it heal.
+**Thicket** is a three-headed carnivorous flower. Every so often it plants pods that fill as they ripen. A ripe pod blooms, healing Thicket and rooting anyone close by. Break a pod before it blooms and it heals nothing. Fire kills pods fastest, and a burn left where they grow keeps the garden down. Destroy the whole crop to stagger Thicket. In Phase II, a ripe pod can root you anywhere along the red line back to the boss.
 
-Choose **Play → Swarm practice** to face Monolith alone on the selected difficulty. It arrives in armor, so you can practice the crack between volleys. Clear the boss and every last roach to win. Practice awards no XP or Horde records.
+Choose **Play → Swarm practice** to face Monolith alone on the selected difficulty. Practice keeps the uninterrupted swarms and leaves out the Steam counter and claw strikes. You can practice cracking its armor between volleys. Clear the boss and every last roach to win. Practice awards no XP or Horde records.
 
 ## Play modes
 

@@ -1,6 +1,7 @@
 import { RECIPES, type Actor, type Element, type GameEvent, type Spell } from './model'
 import type { Play } from './synth'
 import { isBoss } from './enemies'
+import { isBossWave } from './systems/tower.ts'
 
 // Each color has a note. Repeat the actual recipe as a quick arpeggio
 // on release, with a separate texture for the resulting school.
@@ -183,6 +184,12 @@ export function effect(play: Play, e: GameEvent, owner: Actor | undefined, mine:
       play('noise', 9800, 2600, 0.3, 0.13, 0.09)
       return
     case 'death':
+      if (e.heavy) {
+        play('buzz', 96, 26, 0.88, 0.13)
+        play('triangle', 72, 28, 1.25, 0.31, 0.22)
+        play('noise', 1900, 94, 0.86, 0.28, 0.31)
+        chime(play, [330, 494, 659, 988], 0.24, 0.13)
+      }
       play('noise', 2250, 116, 0.37, 0.34)
       play('sine', 104, 24, 0.44, 0.29)
       if (incoming) chime(play, [311, 233, 155], 0.04, 0.14)
@@ -211,6 +218,14 @@ export function effect(play: Play, e: GameEvent, owner: Actor | undefined, mine:
     case 'heal':
       return chime(play, [523, 659, 784], 0, 0.055)
     case 'wave':
+      if (isBossWave(e.value ?? 0)) {
+        play('noise', 140, 4200, 0.75, 0.22, 0, 0.17)
+        for (const t of [0, 0.26, 0.74]) {
+          play('sine', 160, 38, 0.55, 0.36, t)
+          play('buzz', 98, t ? 49 : 73, t > 0.5 ? 1.2 : 0.28, 0.18, t)
+        }
+        return
+      }
       play('triangle', 82, 55, 0.66, 0.21)
       return chime(play, [220, 330, 440], 0, 0.14)
     // Boss moments, one voice each from the existing palette.
@@ -248,6 +263,20 @@ export function effect(play: Play, e: GameEvent, owner: Actor | undefined, mine:
       play('triangle', 110, 28, 0.6, 0.3, 0.04)
       play('noise', 2600, 120, 0.5, 0.28, 0.04)
       for (let i = 0; i < 4; i++) play('noise', 9800, 1500, 0.05, 0.16, 0.32 + i * 0.13)
+      return
+    case 'fury':
+      play('triangle', 116, 31, 1.1, 0.37)
+      play('buzz', 49, 122, 0.48, 0.14, 0, 0.23)
+      play('noise', 970, 84, 0.88, 0.33, 0.15)
+      return
+    case 'iris':
+      play('reed', e.heavy ? 186 : 730, e.heavy ? 870 : 132, 0.4, 0.18)
+      play('sine', 149, 48, 0.32, 0.28)
+      return
+    case 'rake':
+    case 'vent':
+      play('noise', e.kind === 'rake' ? 7800 : 2500, 170, 0.45, 0.13)
+      play('triangle', 150, 35, 0.27, 0.14, 0.04)
       return
     // A pod bursts: a woody pop, a rush of leaves and reeds swelling open.
     case 'bloom':

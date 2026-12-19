@@ -249,7 +249,7 @@ void main(){
     // Fold every ground mark into the outline of its spell. The seal turns
     // with the caster, so it keeps one outline wherever it is drawn.
     p*=${REACH.max.toFixed(2)};
-    p/=mode==2. ? contour(edge,atan(p.x,p.y)) : contour(edge,atan(offset.x,offset.y));
+    if(edge.z>=0.) p/=mode==2. ? contour(edge,atan(p.x,p.y)) : contour(edge,atan(offset.x,offset.y));
   }
   float r=length(p);
   float age=parameters.y;
@@ -312,6 +312,18 @@ void main(){
     c=plates(heat*1.22,halftone(p*vec2(3.1,5.)+seed));
     alpha=plateEdge(heat);
     fade=smoothstep(0.,.3,fade);
+  }else if(mode>11.5 && mode<12.5 && edge.z< -1.5){
+    // Round-ended attack lane. Measure in floor units so the two ends
+    // match the distance-to-segment test at any length or bearing.
+    vec2 at=p*edge.w;
+    float d=length(vec2(max(0.,abs(at.x)-edge.x),at.y))-edge.y;
+    float aa=max(.025,fwidth(d)*.7);
+    float edgeInk=1.-smoothstep(.045,.055+aa,abs(d));
+    float stripe=smoothstep(.29,.34,fract((at.x+abs(at.y))*.85-age*1.5));
+    float wash=smoothstep(0.,.07,age-abs(at.x)/(edge.x+edge.y));
+    c=mix(mix(dye,KEY,.23*stripe),dye,edgeInk);
+    alpha=(1.-smoothstep(0.,aa,d))*(.22+.14*stripe+.32*wash)+.8*edgeInk;
+    light=.15*edgeInk;
   }else if(mode>11.5 && mode<12.5){
     // A brush loaded with the spell's color inside a key line. A screen
     // of dots fills in behind a front that sweeps out to the edge and
@@ -327,7 +339,9 @@ void main(){
     float stroke=smoothstep(-aa,aa,width-abs(r-.855+width));
     float dry=smoothstep(.36,.47,texture2D(flow,vec2(load*1.7,(r-.855)/nib*.9)).r+width/nib*.9);
     float key=smoothstep(-aa,aa,width+nib*.045-abs(r-.855+width));
-    float front=age*.845;
+    // Circular boss stamps carry an optional safe centre in the cut.
+    float hole=edge.z<0.?edge.w*.855:0.;
+    float front=mix(hole,.845,age);
     float swept=smoothstep(-aa,aa,front-r);
     float sweep=smoothstep(-aa,aa,nib*(.02+.035*age)-abs(r-front));
     float dots=screenInk(world.xz*.62,swept*(.35+.65*r));
@@ -335,6 +349,16 @@ void main(){
     c=mix(KEY,mix(dye,vec3(1.),.75*sweep),max(max(paint,sweep),dots*inside));
     alpha=max(max(key,sweep),max(dots*.62,.07)*inside);
     light=.34*paint+.42*sweep;
+    if(hole>0.){
+      float rim=1.-smoothstep(.012,.012+aa,abs(r-hole));
+      alpha=max(rim,alpha*smoothstep(hole-aa,hole+aa,r));
+      c=mix(c,dye,rim);
+      light=light*step(hole,r)+.3*rim;
+    }
+    if(edge.z<0. && r>=hole && r<.855){
+      c=mix(c,dye,.56);
+      alpha=max(alpha,.23+.08*age);
+    }
     float border=1.-smoothstep(.9,1.,r);
     light*=border;
     alpha*=border;
@@ -660,6 +684,18 @@ export class Magic {
     if (this.decals.count === i) return
     const still = mode === 'glyph'
     this.cuts.setXYZW(i, still ? 0 : x, still ? 0 : z, FAMILIES.indexOf(family(spell)), still ? 0 : turn)
+  }
+  lane(ax: number, az: number, bx: number, bz: number, width: number, tint: string, age: number) {
+    const i = this.decals.count
+    const half = Math.hypot(bx - ax, bz - az) * 0.5
+    const size = half + width + 0.12
+    this.stamp('danger', (ax + bx) / 2, 0, (az + bz) / 2, size, tint, 1, age, 0, Math.atan2(az - bz, bx - ax))
+    if (this.decals.count > i) this.cuts.setXYZW(i, half, width, -2, size / REACH.max)
+  }
+  circle(x: number, z: number, inner: number, outer: number, tint: string, opacity: number, age: number) {
+    const i = this.decals.count
+    this.stamp('danger', x, 0, z, (outer * REACH.max) / 0.855, tint, opacity, age)
+    if (this.decals.count > i) this.cuts.setXYZW(i, x, z, -1, inner / outer)
   }
   stamp(
     mode: Mode,

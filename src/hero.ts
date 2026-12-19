@@ -31,7 +31,7 @@ export {
   needsHeroRoster,
   type HeroLook,
 } from './fighterArt.ts'
-type Pose = {
+export type Pose = {
   speed?: number
   vx?: number
   vz?: number

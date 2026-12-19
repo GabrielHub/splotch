@@ -212,7 +212,12 @@ test('horde caps a private lobby at four, migrates host, and continues co-op com
   assert.ok(first.data.actors.some((p) => p.kind === 'grunt'))
   assert.deepEqual(await c.next('state'), first)
   a.ws.close(1000)
-  const remaining = await b.next('state', (m) => !m.data.actors.some((p) => p.id === id))
+  assert.equal(first.data.phase, 'intro')
+  const mid = await b.next('state', (m) => m.data.timer < first.data.timer / 2)
+  assert.equal(mid.data.phase, 'intro')
+  assert.equal(mid.data.time, first.data.time)
+  assert.ok(!mid.data.actors.some((p) => p.id === id))
+  const remaining = await b.next('state', (m) => m.data.phase === 'playing')
   assert.equal(remaining.data.phase, 'playing')
   assert.equal(remaining.data.actors.filter((p) => p.kind === 'player').length, 2)
   // The slam strikes the floor even before the first enemies close to melee.

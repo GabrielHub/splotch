@@ -41,12 +41,14 @@ test('component changes update existing joins, and batch destruction preserves s
 
 test('the first boss wave locks its aim, releases individual bodies and keeps spawning regular foes', () => {
   const game = createGame('horde', [player], 42)
+  step(game, {}, game.timer)
   const w = ecs(game)
   for (let n = 0; n < 4; n++) {
     w.remove(w.monsters)
     game.remaining = 0
     step(game, {}, 3.56)
   }
+  step(game, {}, game.timer + dt)
   const [boss] = w.spawners
   assert.equal(boss.name, 'Monolith')
   assert.equal(boss.brood.sent, 0)

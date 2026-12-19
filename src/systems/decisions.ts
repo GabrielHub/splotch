@@ -158,6 +158,11 @@ function control(
   first: boolean,
   preTarget?: Combatant,
 ) {
+  if (game.phase === 'exit') {
+    look(a, input.mx, input.mz)
+    movePlayer(game.time, a, input, dt, first, false)
+    return
+  }
   if (input.clear || (a.tap && game.time > a.tap.until)) a.tap = undefined
   if (a.stun > 0 && !a.attack && !input.clear && !a.cancelled && (input.light || input.heavy)) {
     const { ax, az, mouse, aimDistance } = input

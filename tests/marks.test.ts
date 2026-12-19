@@ -48,6 +48,7 @@ function court(mode: Mode = 'horde', role: Role = 'mage') {
     { id: 'p', name: 'p', role, skin: 0 },
     { id: 'q', name: 'q', role: 'mage', skin: 0 },
   ])
+  if (game.phase === 'intro') step(game, {}, game.timer)
   const world = ecs(game)
   world.remove(game.actors.slice(2))
   game.nextSpawn = 1e3
@@ -536,6 +537,7 @@ test('the practice Monolith spawns plated, cracks under detonations amid its bro
 test('a real fourth wave arms its Blots by tier and leaves every other body bare', () => {
   for (const difficulty of ['easy', 'normal', 'hard'] as const) {
     const game = createGame('horde', [{ id: 'p', name: 'p', role: 'mage', skin: 0 }], 13, difficulty)
+    step(game, {}, game.timer)
     const world = ecs(game)
     for (let wave = 1; wave < 4; wave++) {
       world.remove(game.actors.slice(1))

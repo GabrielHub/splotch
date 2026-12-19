@@ -1,5 +1,6 @@
 import type { Element, Game, GameEvent } from './model'
 import { isBoss } from './enemies'
+import { openingLayout } from './systems/tower'
 import type { Profile } from './profile'
 import { intensity, score, songs, arrangements, type Energy, type Song } from './music'
 import { chime, effect, mix } from './sfx'
@@ -95,7 +96,7 @@ export class Sound {
     this.activeUntil = 0
     this.phase = game.phase
     this.lesson = game.tutorial?.stage
-    this.seed = game.layout
+    this.seed = openingLayout(game)
     this.shuffled = arrangements[this.seed % arrangements.length]
     this.playing = undefined
     this.stop()
@@ -196,7 +197,10 @@ export class Sound {
 
   private progress(game: Game) {
     const stage = game.tutorial?.stage
-    if ((game.phase === 'break' && this.phase !== 'break') || (stage && stage !== this.lesson)) {
+    if (game.phase === 'exit' && this.phase !== 'exit') {
+      const play = this.cue()
+      if (play) chime(play, [330, 440, 554, 660, 880, 1108], 0, 0.13)
+    } else if ((game.phase === 'break' && this.phase !== 'break') || (stage && stage !== this.lesson)) {
       const play = this.cue()
       if (play) chime(play, [392, 494, 587, 784])
     }

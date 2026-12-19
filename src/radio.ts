@@ -7,6 +7,8 @@ import {
   type WebGLRenderer,
 } from 'three'
 import { Hero } from './hero'
+import { isBoss, type BossKind } from './enemies'
+import { Guardian } from './guardian'
 import { FOUR_BOOST, PAIR_BOOST, REACTION_BOOST, SUMMON_DAMAGE } from './combat'
 import { chapterOf, chapters, defenses } from './tutorial'
 import type { Game } from './model'
@@ -17,15 +19,21 @@ const crew = {
   Jinx: { role: 'ranger', skin: 2, avatar: 2, face: 0, gear: 2, accessory: 1 },
 }
 type Speaker = keyof typeof crew
-const portraits = new Map<Speaker, string>()
+const portraits = new Map<Speaker | BossKind, string>()
 
-// One small crop of each shipped fighter using the existing WebGL context.
-// Run before drawing the first arena frame, never inside the combat loop.
+// Capture each shipped model once, just before the arena draws over it.
 export function radioPortraits(renderer: WebGLRenderer) {
-  if (portraits.size) return
+  for (const name of Object.keys(crew) as Speaker[]) portrait(renderer, name)
+}
+
+export function portrait(renderer: WebGLRenderer, name: Speaker | BossKind) {
+  const cached = portraits.get(name)
+  if (cached) return cached
+  const boss = isBoss(name)
   const scene = new Scene()
-  const camera = new OrthographicCamera(-0.72, 0.72, 0.72, -0.72, 0.1, 10)
-  camera.position.set(0, 1.37, 4)
+  const r = boss ? 1.45 : 0.72
+  const camera = new OrthographicCamera(-r, r, r, -r, 0.1, 10)
+  camera.position.set(0, boss ? 1.15 : 1.37, 4)
   const key = new DirectionalLight(0xfff8ed, 2.3)
   key.position.set(-3, 5, 5)
   scene.add(key, new HemisphereLight(0xffffff, 0xe8dbe6, 1.6))
@@ -33,22 +41,28 @@ export function radioPortraits(renderer: WebGLRenderer) {
   const size =
     (canvas.width =
     canvas.height =
-      Math.min(256, renderer.domElement.width, renderer.domElement.height))
+      Math.min(boss ? 960 : 256, renderer.domElement.width, renderer.domElement.height))
   const old = renderer.getViewport(new Vector4())
   renderer.setViewport(0, 0, size / renderer.getPixelRatio(), size / renderer.getPixelRatio())
-  for (const name of Object.keys(crew) as Speaker[]) {
-    const hero = new Hero(crew[name])
-    hero.root.rotation.y = name === 'Pulse' ? -0.26 : 0.34
-    hero.animate(0.05, { menu: true })
+  const hero = boss ? new Guardian(name) : new Hero(crew[name])
+  try {
+    if (hero instanceof Guardian) hero.portrait()
+    else {
+      hero.root.rotation.y = name === 'Pulse' ? -0.26 : 0.34
+      hero.animate(0.05, { menu: true })
+    }
     scene.add(hero.root)
     renderer.render(scene, camera)
     canvas
       .getContext('2d')!
       .drawImage(renderer.domElement, 0, renderer.domElement.height - size, size, size, 0, 0, size, size)
-    portraits.set(name, canvas.toDataURL())
+    const url = canvas.toDataURL()
+    portraits.set(name, url)
+    return url
+  } finally {
     hero.dispose()
+    renderer.setViewport(old)
   }
-  renderer.setViewport(old)
 }
 
 type Exchange = { lines: [Speaker, string][]; tip: string }

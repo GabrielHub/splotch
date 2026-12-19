@@ -200,6 +200,86 @@ export function bumper(outline = false) {
   return m.geometry()
 }
 
+// Fit every silhouette to the bumper's collision box. The same instances
+// still take ink, fracture, cast shadows and cut away in front of a fighter.
+export function chapterCover(floor: number) {
+  if (floor < 2) return bumper()
+  const m = new Sculpt()
+  m.brick(0, -0.4, 0, 3.5, 0.7, 1.5, 35, 0.09)
+  m.brick(0, 0.3, 0, 3.38, 0.16, 1.43, 189, 0.09, Face.foot)
+  const roller = (y: number, r: number, shade: number) => {
+    const rim = (x: number, radius: number) =>
+      Array.from({ length: 10 }, (_, i): V => {
+        const a = (i * Math.PI) / 5
+        return [x, y + radius * Math.cos(a), radius * Math.sin(a)]
+      })
+    m.join(rim(-1.62, r), rim(1.62, r), shade, Face.foot)
+    for (const side of [-1, 1]) {
+      const collar = rim(side * 1.72, r + 0.06)
+      const hole = rim(side * 1.73, r * 0.62)
+      const base = rim(side * 1.38, r + 0.06)
+      if (side < 0) {
+        base.reverse()
+        collar.reverse()
+        hole.reverse()
+      }
+      m.join(base, collar, 53)
+      m.join(collar, hole, 209)
+      m.face(hole, 13)
+    }
+  }
+  if (floor === 2) {
+    // Spillway mains, paired and clamped to a stone footing.
+    roller(0.92, 0.47, 177)
+    roller(1.91, 0.47, 232)
+    for (const x of [-0.85, 0.85]) m.brick(x, 0.45, 0, 0.19, 2, 1.11, 48, 0.04)
+  } else if (floor === 3) {
+    // Folded, two-tone leaves sprout from a reclaimed window box.
+    m.brick(0, 0.46, 0, 3.21, 0.79, 1.21, 216, 0.13, Face.foot)
+    m.brick(0, 1.25, 0, 3.5, 0.19, 1.5, 43, 0.09)
+    for (let i = 0; i < 7; i++) {
+      const x = (i - 3) * 0.44
+      for (const side of [-1, 1]) {
+        const lean = Math.sin(i * 4 + side) * 0.29
+        const h = 2.24 + 0.21 * Math.cos(i * 2 + side)
+        const stem: V = [x, 1.36, 0]
+        const crease: V = [x + lean * 0.5, 1.79, side * 0.23]
+        const tip: V = [x + lean, h, side * 0.66]
+        for (const edge of [-1, 1]) {
+          const wing: V = [x + lean * 0.5 + edge * 0.3, 1.92, side * 0.46]
+          const leaf = [stem, wing, tip, crease]
+          m.face(leaf, edge > 0 ? 161 : 239, Face.foot)
+          m.face(leaf.reverse(), edge > 0 ? 216 : 126, Face.foot)
+        }
+      }
+    }
+  } else if (floor === 4) {
+    // A pair of cast bells hung in a dark iron frame.
+    for (const x of [-1.56, 1.56]) {
+      m.brick(x, 0.46, 0, 0.26, 1.77, 1.29, 69, 0.05)
+      m.brick(x, 2.23, 0, 0.36, 0.22, 1.42, 161, 0.05, Face.foot)
+    }
+    m.brick(0, 2.23, 0, 3.5, 0.22, 0.64, 56, 0.08)
+    for (const x of [-0.7, 0.7]) {
+      const lip = m.ring(x, 0.86, 0, 1.36, 1.36, 0.4)
+      const waist = m.ring(x, 1.27, 0, 0.88, 0.88, 0.26)
+      const top = m.ring(x, 1.9, 0, 0.75, 0.75, 0.22)
+      m.brick(x, 0.48, 0, 0.35, 1.76, 0.35, 181, 0.08, Face.foot)
+      m.brick(x, 0.73, 0, 1.4, 0.13, 1.4, 53, 0.4)
+      m.join(lip, waist, 193, Face.foot)
+      m.join(waist, top, 232, Face.foot)
+      m.join(top, m.ring(x, 2.1, 0, 0.41, 0.41, 0.12), 160, Face.foot)
+    }
+  } else {
+    // At the press, bright sheets feed out under the ink drum.
+    m.brick(0, 0.46, 0, 3.26, 0.65, 1.28, 34, 0.08)
+    for (let i = 0; i < 4; i++) m.brick(0, 0.49 + i * 0.18, 0, 2.28, 0.15, 1.48, 245)
+    roller(1.81, 0.58, 223)
+    for (const x of [-1.36, 1.36]) m.brick(x, 0.46, 0, 0.35, 1.99, 1.42, 46, 0.06)
+  }
+  return m.geometry()
+}
+
 // The lock's teeth point towards the suspended district behind it.
 export function gate() {
   const m = new Sculpt()

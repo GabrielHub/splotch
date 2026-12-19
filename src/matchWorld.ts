@@ -7,6 +7,7 @@ import { ecs } from './ecs/world'
 import { Effects } from './effects'
 import { isBoss } from './enemies'
 import { Hero } from './hero'
+import { Guardian, arrival } from './guardian'
 import { ImpactFrames } from './impactFrames'
 import { Impacts } from './impacts'
 import { REFLECTED } from './layers'
@@ -17,6 +18,7 @@ import { createGame } from './sim'
 import { compileShadowAsync } from './shadowWarm'
 import { SwarmArt } from './swarmArt'
 import { KILN } from './systems/bosses/kiln'
+import { layout } from './terrain'
 
 const vector = new T.Vector3()
 const pointer = new T.Vector2()
@@ -112,7 +114,7 @@ export type MatchHost = {
 }
 
 // `armor` is the plating last drawn, so a hit that left it whole reads as a glance.
-type Puppet = { hero: Hero; dead: number; hit: number; armor: number }
+type Puppet = { hero: Hero | Guardian; dead: number; hit: number; armor: number }
 
 export class MatchWorld {
   private host: MatchHost
@@ -124,7 +126,7 @@ export class MatchWorld {
   private impact!: ImpactFrames
   private blobs!: T.InstancedMesh
   private cast = new Map<string, Puppet>()
-  private keep: Hero[] = []
+  private keep: Puppet['hero'][] = []
   private spotlight?: Pick<Actor, 'id' | 'x' | 'y' | 'z' | 'vx' | 'vz'>
   private lingering = 0
   private focus = new T.Vector3()
@@ -134,6 +136,7 @@ export class MatchWorld {
   private intensity = 0.72
   private intro = 0
   private inkId = -1
+  private layoutSeed?: number
   private attached = false
   ready = false
 
@@ -473,6 +476,7 @@ export class MatchWorld {
   }
 
   begin() {
+    this.layoutSeed = undefined
     this.attachToMainScene()
     this.spotlight = undefined
     this.arena.reset()
@@ -537,7 +541,16 @@ export class MatchWorld {
     return screenPoint
   }
 
+  private changeFloor(game: Game) {
+    if (this.layoutSeed !== undefined && this.layoutSeed !== game.layout) {
+      this.hide()
+      this.begin()
+    }
+    this.layoutSeed = game.layout
+  }
+
   events(events: GameEvent[], game: Game, self: string) {
+    this.changeFloor(game)
     this.impact.events(events)
     const showNumbers = this.host.numbers()
     for (const e of events) {
@@ -550,7 +563,14 @@ export class MatchWorld {
         this.damage.event(e, self, held)
       }
       if (!puppet) continue
-      if (e.kind === 'cast') puppet.hero.attack(!!e.heavy)
+      if (
+        e.kind === 'cast' ||
+        e.kind === 'rake' ||
+        e.kind === 'vent' ||
+        e.kind === 'iris' ||
+        e.kind === 'fury'
+      )
+        puppet.hero.attack(!!e.heavy)
       if (e.kind === 'crack') puppet.hit = 1
       if (e.kind === 'hit') {
         puppet.hit = 1
@@ -590,8 +610,11 @@ export class MatchWorld {
     const players = game.actors.filter((a) => a.kind === 'player' && !a.bot)
     const live = players.filter((a) => a.hp > 0)
     const boss = game.actors.find((a) => isBoss(a.kind) && a.hp > 0)
+    const calm = this.host.reducedMotion.matches
+    const entry = boss && !calm && game.phase === 'intro' ? arrival(game, boss) : undefined
     const shared = couch && players.length > 1
-    const group = !this.spotlight && (!!game.tutorial || shared || !!boss)
+    const exit = game.phase === 'exit'
+    const group = !this.spotlight && (!!game.tutorial || shared || !!boss || exit)
     const me = players.find((a) => a.id === self)
     // Keep a knocked-out player's position in frame during short Versus
     // respawns. Otherwise each KO zooms straight to the survivor and back.
@@ -602,9 +625,14 @@ export class MatchWorld {
           ? players
           : live
         : [me?.hp ? me : (live[0] ?? me!)]
-    // Give the lock-on warning a visible origin even when the boss
-    // starts at the far edge of a Horde map.
-    const subjects = this.spotlight ? [this.spotlight] : boss ? [...party, boss] : party
+    // Keep the boss and its destructible targets in view together.
+    const subjects = this.spotlight
+      ? [this.spotlight]
+      : boss
+        ? [...party, boss, ...game.actors.filter((a) => a.prop?.owner === boss.id && a.hp > 0)]
+        : exit
+          ? [...party, { ...layout(game).lift, id: '', vx: 0, vz: 0, y: 1.8 }]
+          : party
     let left = Infinity,
       right = -Infinity,
       back = Infinity,
@@ -634,14 +662,14 @@ export class MatchWorld {
         // Project head and feet independently. The near plane consumes more room.
         const z = a.z - this.focus.z,
           x = Math.abs(a.x - this.focus.x)
-        for (const h of [a.y - 0.6, a.y + (a === boss ? 4.25 : 3.15)]) {
+        for (const h of [a.y - 0.6, a.y + (a === boss ? 6.6 : 3.15)]) {
           const offset = c * z + s * (h - this.focus.y)
           const v = s * z - c * (h - this.focus.y)
           target = Math.max(
             target,
             offset +
               Math.max(
-                (x + 1.8) / (0.92 * slope * camera.aspect),
+                (x + (a === boss ? 4.8 : 1.8)) / (0.92 * slope * camera.aspect),
                 (Math.abs(v) + 1.25) / ((v > 0 ? 0.64 : 0.75) * slope),
               ),
           )
@@ -661,7 +689,14 @@ export class MatchWorld {
     const shake = this.host.shake()
     const kick = (shake ? this.effects.flash ** 1.45 : 0) * (group ? 0.62 : 1)
     camera.position.set(this.focus.x, this.focus.y + dist * s, this.focus.z + dist * c)
-    camera.lookAt(this.focus)
+    if (entry) {
+      const blend = T.MathUtils.smoothstep(entry.elapsed, 1.12, 2.76)
+      const close = Math.max(10.7, 5.2 / (camera.aspect * slope))
+      const height = entry.top + 1.38 + entry.lift * 0.67
+      const at = vector.set(entry.gate.x, height, entry.gate.z - 1.6)
+      camera.position.lerp(new T.Vector3(at.x + 1.2, at.y + close * 0.47, at.z + close * 0.88), 1 - blend)
+      camera.lookAt(at.lerp(this.focus, blend))
+    } else camera.lookAt(this.focus)
     camera.position.x += kick * Math.sin(this.intro * 59)
     camera.position.z += kick * Math.sin(this.intro * 81)
     camera.updateMatrixWorld()
@@ -681,17 +716,18 @@ export class MatchWorld {
       this.arena.paint(p)
       this.inkId = p.id
     }
-    if (game.mode === 'horde' && game.phase === 'break') this.arena.ebb(dt)
-    this.arena.update(dt, game, camera)
+    if (game.mode === 'horde' && (game.phase === 'break' || exit)) this.arena.ebb(dt)
+    this.arena.update(dt, game, camera, this.host.reducedMotion.matches)
     this.swarm.update(game, this.drift)
     let blobCount = 0
     for (const a of game.actors) {
       let p = this.cast.get(a.id)
       if (!p) {
-        p = { hero: new Hero(a), dead: 0, hit: 0, armor: 0 }
+        p = { hero: isBoss(a.kind) ? new Guardian(a.kind) : new Hero(a), dead: 0, hit: 0, armor: 0 }
         p.hero.root.traverse((part) => part.layers.enable(REFLECTED))
         this.cast.set(a.id, p)
-        if (a.id === self || (couch && a.kind === 'player')) p.hero.trackThroughCover()
+        if ((a.id === self || (couch && a.kind === 'player')) && p.hero instanceof Hero)
+          p.hero.trackThroughCover()
         // Everyone on a shared couch is somebody's friend.
         else if (a.kind !== 'player' || (game.mode === 'pvp' && !couch)) p.hero.standOut()
         p.hero.root.scale.setScalar(a.scale)
@@ -719,6 +755,11 @@ export class MatchWorld {
         const delta = Math.atan2(a.dx, a.dz) - model.rotation.y
         model.rotation.y +=
           Math.atan2(Math.sin(delta), Math.cos(delta)) * (1 - Math.exp(-dt * (a.attack ? 22 : 14)))
+        if (entry && a === boss) {
+          model.position.set(entry.x, entry.y, entry.z)
+          model.rotation.y = entry.yaw
+          if (entry.leap < 0.86) continue
+        }
         if (blobCount < this.blobs.instanceMatrix.count) {
           blobMatrix
             .makeScale(2.15 * a.scale, 1, 1.63 * a.scale)
@@ -738,7 +779,6 @@ export class MatchWorld {
       this.blobs.instanceMatrix.addUpdateRange(0, blobCount * 16)
       this.blobs.instanceMatrix.needsUpdate = true
     }
-    const calm = this.host.reducedMotion.matches
     for (const [id, p] of this.cast) {
       const a = game.actors.find((actor) => actor.id === id)
       if (!a && !p.dead) {
@@ -779,6 +819,8 @@ export class MatchWorld {
               glare: !!a.kiln && a.kiln.heat >= KILN.white,
             }
           : {},
+        a,
+        a === boss ? entry : undefined,
       )
     }
     this.effects.update(dt, game, camera, self, online, couch, this.arena.elevation, high)
@@ -791,6 +833,7 @@ export class MatchWorld {
 
   draw(dt: number, game: Game, self: string, online: boolean, couch = false) {
     const { host } = this
+    this.changeFloor(game)
     if (host.resolution.measure(dt)) host.resize()
     const high = this.stageFrame(dt, game, self, online, couch, host.scene, host.camera, host.sun, host.sky)
     host.scene.updateMatrixWorld()

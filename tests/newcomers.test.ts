@@ -15,6 +15,7 @@ function court(wave = 11) {
     { id: 'p', name: 'p', role: 'mage', skin: 0 },
     { id: 'q', name: 'q', role: 'mage', skin: 0 },
   ])
+  step(game, {}, game.timer)
   const world = ecs(game)
   world.remove(game.actors.slice(2))
   game.nextSpawn = 1e3

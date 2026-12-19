@@ -438,6 +438,7 @@ test('binary protocol reduces wire bytes by >70% raw and post-deflate across PvP
     { id: 'p4a2b3c4', name: 'Ally3', role: 'mage', skin: 3 },
   ]
   const horde = createGame('horde', hordePlayers, 99, 'normal')
+  step(horde, {}, horde.timer)
   const hordeStats = runScenario(horde, 240, (_g, i) =>
     Object.fromEntries(
       hordePlayers.map((p, idx) => {
@@ -679,7 +680,7 @@ test('kinds past the first eight and every phase survive full and delta frames',
   // A live actor that changes kind travels in the delta meta byte.
   const { name, role, scale } = enemies.shellac
   Object.assign(g.actors[1], { kind: 'shellac', name, role, scale })
-  for (const phase of ['break', 'over', 'playing'] as const) {
+  for (const phase of ['break', 'over', 'playing', 'intro', 'exit'] as const) {
     g.phase = phase
     const delta = sync(false)
     assert.equal(delta.frame, 0x02)

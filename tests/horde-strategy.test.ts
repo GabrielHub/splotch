@@ -116,6 +116,7 @@ const hero = (role: Role) => ({ id: 'p', name: 'p', role, skin: 0 })
 // Smudges and one Pouncer. Reinforcements are held back.
 function pack(role: Role, seed: number) {
   const game = createGame('horde', [hero(role)], seed)
+  step(game, {}, game.timer)
   game.nextSpawn = 1e3
   return game
 }
@@ -123,6 +124,7 @@ function pack(role: Role, seed: number) {
 // builds it for a lone hero on the normal tier.
 function duel(role: Role, kind: EnemyKind, wave: number) {
   const game = createGame('horde', [hero(role)])
+  step(game, {}, game.timer)
   const world = ecs(game)
   world.remove(game.actors.slice(1))
   game.nextSpawn = 1e3

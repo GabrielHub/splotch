@@ -29,6 +29,7 @@ export function jump(game: Game, wave: number) {
   wave = Math.min(RUN_WAVES, Math.max(1, Math.round(wave)))
   const w = ecs(game)
   for (const a of w.monsters) w.destroy(a)
+  for (const a of w.props) w.destroy(a)
   for (const r of w.swarm) w.destroy(r)
   w.flush()
   w.clearSpells()
@@ -126,6 +127,7 @@ export function clear(game: Game) {
 // Lose the run: the team falls to a monster. The next tick calls it a wipe.
 export function wipe(game: Game) {
   if (game.mode !== 'horde') throw new Error('Only in Horde')
+  if (game.phase === 'intro') game.phase = 'playing'
   const w = ecs(game)
   let killer = 'mob-0'
   for (const a of w.monsters)

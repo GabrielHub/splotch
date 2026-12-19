@@ -1,4 +1,5 @@
 import type { Game, Block, Point } from './model.ts'
+import { floorOf } from './systems/tower.ts'
 
 // Two-metre stones. A single seed plus sparse damage is enough to reconstruct
 // the entire citadel, including which of its counterweight lifts are raised.
@@ -27,7 +28,17 @@ export const CARDINAL = [
   [-1, 0],
 ] as const
 
-function generate(seed: number) {
+// Each chapter has a different footprint and sight lines. Leave the middle
+// and a straight walk up to the north lift clear on every map.
+const courts = [
+  { width: 7, depth: 5, cut: 1, x: 6, z: 4, yaw: 2, span: 5, height: 1.6 },
+  { width: 6, depth: 6, cut: 4, x: 4.7, z: 4.7, yaw: 1, span: 4, height: 2.1 },
+  { width: 5, depth: 7, cut: 2, x: 5.6, z: 6.5, yaw: 0, span: 5, height: 3 },
+  { width: 7, depth: 7, cut: 5, x: 7, z: 7, yaw: -1, span: 4.5, height: 2.5 },
+]
+
+function generate(seed: number, floor: number) {
+  const court = courts[floor - 2]
   function pick(n: number) {
     seed = (seed + 0x9e3779b9) | 0
     let hash = Math.imul(seed ^ (seed >>> 16), 0x21f0aaad)
@@ -66,12 +77,12 @@ function generate(seed: number) {
   }
   const tile = (x: number, z: number, gate?: number) => add('floor', x, z, 2, 2, 0.3, 0, 96, gate)
   const wide = pick(2),
-    width = 5 + wide,
-    depth = 6 - wide
+    width = court?.width ?? 5 + wide,
+    depth = court?.depth ?? 6 - wide
   const corners = [pick(3), pick(3), pick(3), pick(3)]
   for (let i = -width; i <= width; i++)
     for (let j = -depth; j <= depth; j++) {
-      const corner = corners[(i > 0 ? 2 : 0) + (j > 0 ? 1 : 0)]
+      const corner = court?.cut ?? corners[(i > 0 ? 2 : 0) + (j > 0 ? 1 : 0)]
       if (Math.abs(i) + Math.abs(j) <= width + depth - corner) tile(2 * i, 2 * j)
     }
   // Offset bridge throats lead into differently shaped expansion districts.
@@ -156,10 +167,23 @@ function generate(seed: number) {
   // training targets. Keep the middle open for crossfire.
   for (const sx of [-1, 1])
     for (const sz of [-1, 1]) {
-      const x = sx * (4.5 + pick(4) * 0.65)
-      const z = sz * (sz < 0 ? 7 + pick(3) * 0.7 : 4.8 + pick(4) * 0.9)
-      const yaw = ((pick(3) - 1) * Math.PI) / 4
-      add('cover', x, z, 3.5, 1.5, 2.35, yaw, 62)
+      if (court) {
+        add(
+          'cover',
+          sx * court.x,
+          sz * court.z,
+          court.span,
+          1.5,
+          court.height,
+          (sx * sz * court.yaw * Math.PI) / 4,
+          62,
+        )
+      } else {
+        const x = sx * (4.5 + pick(4) * 0.65)
+        const z = sz * (sz < 0 ? 7 + pick(3) * 0.7 : 4.8 + pick(4) * 0.9)
+        const yaw = ((pick(3) - 1) * Math.PI) / 4
+        add('cover', x, z, 3.5, 1.5, 2.35, yaw, 62)
+      }
     }
   const structures = [...walls, ...covers]
   const structMeta: StructMeta[] = []
@@ -186,23 +210,27 @@ function generate(seed: number) {
     structMeta.push(meta)
     metaById[b.id] = meta
   }
-  return { blocks, tiles, tileGrid, nearGrid, floors, walls, covers, structures, structMeta, metaById }
+  // The first slab beyond the north lock is always centred on the opening.
+  const lift = { x: walls[2].x, z: walls[2].z - 1.5 }
+  return { blocks, tiles, tileGrid, nearGrid, floors, walls, covers, structures, structMeta, metaById, lift }
 }
 export type Layout = ReturnType<typeof generate>
 const cache = new Map<number, Layout>()
 // Keep block identities stable for active rooms even when another seed
 // evicts this layout from the shared cache.
-const pinned = new WeakMap<Game, Layout>()
+const pinned = new WeakMap<Game, { key: number; map: Layout }>()
 export function layout(game: Game) {
-  let map = pinned.get(game)
-  if (map) return map
-  map = cache.get(game.layout)
+  const floor = game.mode === 'horde' && !game.practiceBoss ? floorOf(game.wave) : 1
+  const key = floor * 2 ** 32 + game.layout
+  const pin = pinned.get(game)
+  if (pin?.key === key) return pin.map
+  let map = cache.get(key)
   if (!map) {
-    map = generate(game.layout)
+    map = generate(game.layout, floor)
     if (cache.size >= 64) cache.delete(cache.keys().next().value!)
-    cache.set(game.layout, map)
+    cache.set(key, map)
   }
-  pinned.set(game, map)
+  pinned.set(game, { key, map })
   return map
 }
 export function activeIn(game: Game, blocks: readonly Block[], b: Block) {

@@ -208,6 +208,73 @@
   height: 0.55em;
   margin: 0.2em 0;
 }
+#boss.guardian-bar {
+  border-top: 0.22em solid var(--boss-ink);
+  box-shadow: 0.18em 0.21em 0 var(--boss-ink);
+}
+#boss.guardian-bar #bossName::before {
+  content: 'Boss';
+  background: var(--boss-ink);
+  color: var(--black);
+  padding: 0 0.3em 0.05em;
+  margin-right: 0.48em;
+  font-size: 0.76em;
+  vertical-align: 0.1em;
+}
+#boss.guardian-bar.fury #bossName::before {
+  content: 'Phase II';
+  background: #ff4224;
+  color: white;
+}
+@media (prefers-reduced-motion: no-preference) {
+  #boss.guardian-bar.fury {
+    animation: fury-hit 0.52s ease-out;
+  }
+  @keyframes fury-hit {
+    22% {
+      transform: translateX(-50%) skew(-10deg) scale(1.13);
+      box-shadow: 0 0 0 0.4em #ff4224;
+    }
+  }
+}
+#hud .guardian-bar #bossHp {
+  height: 0.74em;
+  background: var(--boss-ink);
+}
+#hud:has(#ascent:not([hidden])) :is(#load, #help, #attacks button:not([data-touch='dash'])) {
+  visibility: hidden;
+}
+#ascent {
+  position: absolute;
+  top: max(3%, env(safe-area-inset-top));
+  left: 50%;
+  max-width: 78%;
+  width: max-content;
+  padding: 0.35em 0.9em 0.45em;
+  transform: translateX(-50%) skew(-9deg);
+  font: var(--head);
+  font-size: clamp(17px, 2.6vmin, 32px);
+  background: var(--black);
+  text-align: center;
+  box-shadow: 0.16em 0.16em var(--yellow);
+}
+#ascent b {
+  color: var(--yellow);
+  margin-right: 0.75em;
+}
+@media (max-width: 780px) {
+  #ascent b {
+    display: block;
+    margin: 0 0 0.18em;
+  }
+  #ascent {
+    max-width: 67%;
+    font-size: 15px;
+  }
+  #hud.touch:has(#ascent:not([hidden])) #vitals {
+    display: none;
+  }
+}
 #training:empty {
   display: none;
 }

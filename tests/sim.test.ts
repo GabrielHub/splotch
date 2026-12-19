@@ -258,6 +258,7 @@ test('Warrior has limited reach, can turn an incoming projectile back on its cas
 
 test('fresh Bloom heals allies, then dries without removing the visible stain', () => {
   const g = createGame('horde', [player('warrior'), player('mage', 'ally')])
+  step(g, {}, g.timer)
   const [me, ally] = g.actors
   ally.z = 0
   ally.hp = 50

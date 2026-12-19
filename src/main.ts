@@ -208,7 +208,9 @@ async function start() {
         menu.nav(k)
       }
     },
-    (key) => audio.mix(key),
+    (key) => {
+      if (game?.phase !== 'intro' && game?.phase !== 'exit') audio.mix(key)
+    },
     () => audio.enable(),
     () => !!couch,
     (d) => !game || !couch || couch.find(d) >= 0,
@@ -495,6 +497,11 @@ async function start() {
             return
           }
           if (!game) return
+          if (game.layout !== msg.data.layout) {
+            game.damage = {}
+            game.paint = []
+            pending.length = 0
+          }
           Object.assign(game.damage, msg.data.damage)
           game.paint.push(...msg.data.paint)
           if (game.paint.length > 600) game.paint.splice(0, game.paint.length - 600)
@@ -765,7 +772,7 @@ async function start() {
       const m = rt!
       const target = ctrl.mouse ? world.aim(game, ...ctrl.mouse) : null
       function read(device: Device, id: string) {
-        if (!fight()) return m.idle()
+        if (!fight() || game!.phase === 'intro') return m.idle()
         const a = game!.actors.find((a) => a.id === id)!
         const input = ctrl.sample(device, target ? { x: target.x - a.x, z: target.z - a.z } : undefined)
         if (input.clear && (a.queue.length || a.attack)) audio.clear()
@@ -806,7 +813,7 @@ async function start() {
       }
       if (pending.length) {
         world.events(pending, game, self)
-        if (pending.some((e) => e.kind === 'wave')) m.announce(m.waveCall(game))
+        if (game.phase === 'playing' && pending.some((e) => e.kind === 'wave')) m.announce(m.waveCall(game))
         hud!.events(pending, self)
         for (const e of pending) {
           const id = e.kind === 'hit' ? e.target : e.owner
@@ -818,6 +825,7 @@ async function start() {
         pending.length = 0
       }
       if (fight() || socket || game.phase === 'over') {
+        if (menu.page === 'fight') m.updateBanner(dt, game, world.renderer)
         world.draw(dt, game, self, !!socket, !!couch)
         if (game.tutorial?.briefing && fight()) show('radio')
         if (!root.hidden) hud!.update(game, self, ctrl.pad, world, dt, couch)
@@ -837,7 +845,6 @@ async function start() {
         }
       }
     }
-    if (menu.page === 'fight') rt?.updateBanner(dt)
     audio.track(fight() ? game : undefined, menu.page === 'audio')
     ctrl.endFrame()
     requestAnimationFrame(frame)

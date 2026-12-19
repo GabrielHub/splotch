@@ -2,6 +2,7 @@ import { CanvasTexture, DataTexture, RedFormat, LinearFilter, SRGBColorSpace } f
 import { RECIPES, type Block, type Paint } from './model.ts'
 import { reagent } from './alchemy.ts'
 import { outline } from './footprint.ts'
+import { floorCards } from './floorCards'
 
 const TAU = Math.PI * 2
 export const FIELD = 50
@@ -202,11 +203,6 @@ export function court() {
       ctx.restore()
     }
   }
-  ctx.save()
-  ctx.scale(3.08, 3.08)
-  ctx.translate(0, 0.1)
-  crest(ctx, '#989898', '#ffffff')
-  ctx.restore()
   // Broken pen strokes at the joints. Batch per column by color so Skia keeps tight bounding boxes.
   ctx.setLineDash([])
   for (let x = -25; x < 25; x += 2) {
@@ -382,7 +378,43 @@ export function court() {
   if (count) ctx.fill()
 
   map.anisotropy = 4
-  return map
+  // Retain just the blank centre. A new floor changes the seal without
+  // rebuilding the entire pen drawing or allocating another GPU texture.
+  const blank = document.createElement('canvas')
+  blank.width = blank.height = 320
+  blank.getContext('2d')!.drawImage(ctx.canvas, -864, -864)
+  let last = -1
+  return {
+    map,
+    stamp(floor: number) {
+      if (last === floor) return
+      last = floor
+      ctx.save()
+      ctx.resetTransform()
+      ctx.drawImage(blank, 864, 864)
+      ctx.translate(1024, 1024)
+      if (floor) {
+        const { seal, color } = floorCards[floor - 1]
+        ctx.scale(10, 10)
+        ctx.rotate(-0.09)
+        ctx.translate(-12, -12)
+        ctx.lineJoin = ctx.lineCap = 'round'
+        ctx.lineWidth = 3
+        ctx.strokeStyle = '#66636b'
+        ctx.stroke(new Path2D(seal))
+        ctx.translate(-0.2, -0.36)
+        ctx.lineWidth = 2.2
+        ctx.strokeStyle = color
+        ctx.stroke(new Path2D(seal))
+      } else {
+        ctx.scale(3.08 * scale, 3.08 * scale)
+        ctx.translate(0, 0.1)
+        crest(ctx, '#989898', '#ffffff')
+      }
+      ctx.restore()
+      map.needsUpdate = true
+    },
+  }
 }
 
 export function fractures() {

@@ -79,18 +79,21 @@ test('a guardian felled by the blow that clears the run takes its props with it'
   assert.ok(world.props.length > 0)
   // A meteor lands after the gimmicks have run this tick.
   world.spawnMark({
-    ...{ id: ++game.seq, owner: me.id, kind: 'meteor', spell: 'aaa', color: '#fff', r: 2.4 },
-    ...{
-      life: 0.001,
-      duration: 1,
-      dx: 0,
-      dz: -1,
-      power: 30,
-      heavy: false,
-      charge: 0.5,
-      x: boss.x,
-      z: boss.z,
-    },
+    id: ++game.seq,
+    owner: me.id,
+    kind: 'meteor',
+    spell: 'aaa',
+    color: '#fff',
+    r: 2.4,
+    life: 0.001,
+    duration: 1,
+    dx: 0,
+    dz: -1,
+    power: 30,
+    heavy: false,
+    charge: 0.5,
+    x: boss.x,
+    z: boss.z,
   })
   step(game, {}, 1 / 60)
   assert.ok(boss.hp <= 0 && game.phase === 'over')
@@ -111,7 +114,12 @@ test('gimmick state and props cross full frames, deltas and keyframes', () => {
       const got = fields(seen)[i][2]
       if (v === undefined) assert.equal(got, undefined, name)
       else if (wire === 'local') assert.equal(got, 0, name)
-      else assert.ok(Math.abs(got! - v) <= (wire === 'timer' ? 1 / 64 : wire === 'unit' ? 1 / 255 : 0), name)
+      else
+        assert.ok(
+          Math.abs(got! - v) <=
+            (wire === 'timer' ? 1 / 64 : wire === 'unit' ? 1 / 255 : wire === 'coord' ? 1 / 512 : 0),
+          name,
+        )
     }
     assert.equal(seen.prop?.owner, real.prop?.owner)
     assert.ok(Math.abs((seen.prop?.fill ?? 0) - (real.prop?.fill ?? 0)) <= 1 / 255)
@@ -133,6 +141,8 @@ test('gimmick state and props cross full frames, deltas and keyframes', () => {
       return out.data
     }
     sync(true)
+    if (boss.overprint) Object.assign(boss.overprint, { fury: 1, x: -5.211, z: 4.793, pulse: 1.7, beat: 3 })
+    if (boss.monolith) Object.assign(boss.monolith, { fury: 1, rake: 1.2, beat: 2 })
     if (boss.kiln) Object.assign(boss.kiln, { heat: 0.81, firing: 2.3 })
     if (boss.dynamo) boss.dynamo.overload = 4.2
     if (boss.thicket) boss.thicket.next = game.time
@@ -152,7 +162,19 @@ test('the reserved boss events cross the wire with their payloads', () => {
   const dec = createStateDecoder()
   dec.decode(enc.encode({ type: 'state', first: true, ack: {}, data: game }))
   game.events = []
-  const kinds: EventKind[] = ['quench', 'firing', 'zap', 'overload', 'bloom', 'crack', 'hit']
+  const kinds: EventKind[] = [
+    'quench',
+    'firing',
+    'zap',
+    'overload',
+    'bloom',
+    'rake',
+    'iris',
+    'vent',
+    'fury',
+    'crack',
+    'hit',
+  ]
   for (const [i, kind] of kinds.entries())
     emit(game, kind, boss.id, boss, 'b', { target: me.id, charge: i % 2, r: 1 + i, value: i, dx: 1, dz: 0 })
   const view = (g: Game) => g.events.map((e) => [e.kind, e.owner, e.target, e.charge, e.r, e.value])

@@ -78,7 +78,7 @@ const NOMINAL_DT = 0.05
 
 const MODES: readonly Mode[] = ['horde', 'pvp', 'training']
 const DIFFS: readonly Difficulty[] = ['easy', 'normal', 'hard']
-const PHASES: readonly Game['phase'][] = ['playing', 'break', 'over']
+const PHASES: readonly Game['phase'][] = ['playing', 'break', 'over', 'intro', 'exit']
 const ROLES: readonly Role[] = ['mage', 'ranger', 'warrior']
 // Append only. Each actor sends its kind as a whole byte.
 const KINDS = [
@@ -123,6 +123,10 @@ const EVENT_KINDS: readonly EventKind[] = [
   'zap',
   'overload',
   'bloom',
+  'rake',
+  'iris',
+  'vent',
+  'fury',
 ]
 const REAGENTS: readonly Reagent[] = ['water', 'fire', 'spark', 'growth']
 const SPELLS = Object.keys(RECIPES) as Spell[]
@@ -629,8 +633,13 @@ const GIMMICK_WIRE = GIMMICKS.map(
 )
 const PROP_WIRE: [string, Wire][] = [['fill', 'unit']]
 const qWire = (v: number, wire: Wire) =>
-  wire === 'timer' ? qTimer(v) : clamp(Math.round(wire === 'unit' ? v * 255 : v), 0, 255)
-const unWire = (q: number, wire: Wire) => (wire === 'timer' ? q / TIMER_SCALE : wire === 'unit' ? q / 255 : q)
+  wire === 'coord'
+    ? qPos(v)
+    : wire === 'timer'
+      ? qTimer(v)
+      : clamp(Math.round(wire === 'unit' ? v * 255 : v), 0, 255)
+const unWire = (q: number, wire: Wire) =>
+  wire === 'coord' ? q / POS_SCALE : wire === 'timer' ? q / TIMER_SCALE : wire === 'unit' ? q / 255 : q
 const wireOf = (gim: number) => (gim ? GIMMICK_WIRE[gim - 1] : PROP_WIRE)
 
 function quantizeGimmick(a: Actor, c: Pick<CachedActor, 'gim' | 'gv' | 'gOwner'>) {
@@ -660,6 +669,7 @@ function writeGimmick(w: Writer, c: Life, ids: IdCodec) {
   const wire = wireOf(c.gim)
   for (let i = 0; i < wire.length; i++) {
     if (wire[i][1] === 'timer') w.varuint(c.gv[i])
+    else if (wire[i][1] === 'coord') w.i16(c.gv[i])
     else w.u8(c.gv[i])
   }
 }
@@ -668,7 +678,7 @@ function readGimmick(r: Reader, c: Pick<CachedActor, 'gim' | 'gv' | 'gOwner'>, i
   c.gOwner = c.gim === 0 ? ids.read(r) : ''
   const wire = wireOf(c.gim)
   if (!wire) throw RangeError('Unknown gimmick ' + c.gim)
-  c.gv = wire.map(([, kind]) => (kind === 'timer' ? r.varuint() : r.u8()))
+  c.gv = wire.map(([, kind]) => (kind === 'coord' ? r.i16() : kind === 'timer' ? r.varuint() : r.u8()))
 }
 function materializeGimmick(c: CachedActor, out: Actor) {
   if (c.gim < 0) return

@@ -7,6 +7,9 @@ import type { EffectDraw } from '../draw'
 import { dynamoLook } from './dynamo'
 import { kilnLook } from './kiln'
 import { thicketLook } from './thicket'
+import { monolithLook } from './monolith'
+import { overprintLook } from './overprint'
+import { tau } from '../draw'
 
 export type BossLook<K extends Gimmick, E extends EventKind = never> = {
   // Every frame while the boss lives. `props` are its live props in spawn order.
@@ -16,17 +19,38 @@ export type BossLook<K extends Gimmick, E extends EventKind = never> = {
   // Each frame of one of those events. `f` runs from 0 to 1 over its life.
   burst(fx: EffectDraw, g: Game, e: GameEvent, f: number): void
 }
-type BossEvent = 'quench' | 'firing' | 'zap' | 'overload' | 'bloom'
+type BossEvent = 'quench' | 'firing' | 'zap' | 'overload' | 'bloom' | 'rake' | 'iris' | 'vent' | 'fury'
 
-const LOOKS = { kiln: kilnLook, dynamo: dynamoLook, thicket: thicketLook } satisfies {
+const LOOKS = {
+  kiln: kilnLook,
+  dynamo: dynamoLook,
+  thicket: thicketLook,
+  monolith: monolithLook,
+  overprint: overprintLook,
+} satisfies {
   [K in Gimmick]: BossLook<K>
 }
 export const BOSS_LIFESPAN: Record<BossEvent, number> = {
   ...kilnLook.bursts,
   ...dynamoLook.bursts,
   ...thicketLook.bursts,
+  ...overprintLook.bursts,
+  ...monolithLook.bursts,
+  fury: 0.92,
 }
 const byEvent = new Map<EventKind, BossLook<Gimmick, BossEvent>['burst']>()
+byEvent.set('fury', (fx, _g, e, f) => {
+  // Broken red rays fan upward behind the silhouette. No danger mark on the ground.
+  const c = '#ff3e27'
+  const radius = e.r * (0.75 + f * 0.4)
+  for (let i = 0; i < 14; i++) {
+    const angle = (tau * i) / 14
+    const x = Math.cos(angle) * radius,
+      z = Math.sin(angle) * radius
+    fx.line(e.x + x, e.y + f * 2, e.z + z, x * 0.38, (1 - f) * (i % 2 ? 4 : 2), z * 0.38, 0.12 * (1 - f), c)
+  }
+  fx.light(e.x, e.y + 2, e.z, c, 28 * (1 - f))
+})
 for (const look of Object.values(LOOKS))
   for (const kind in look.bursts) byEvent.set(kind as EventKind, look.burst)
 

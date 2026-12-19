@@ -2,7 +2,7 @@
 // sets the module's own state so its own rule acts on the next tick, or
 // deals damage through the normal path. None of them edits a rule.
 import { ecs } from '../ecs/world.ts'
-import type { Game, Gimmick } from '../model.ts'
+import { GIMMICKS, type Game, type Gimmick } from '../model.ts'
 import { propsOf, type Boss } from '../systems/bosses/index.ts'
 import { KILN } from '../systems/bosses/kiln.ts'
 import type { LabApi } from './index.ts'
@@ -40,6 +40,12 @@ function entry<K extends Gimmick>(
 }
 
 registerLab(
+  ...GIMMICKS.map((kind) =>
+    entry(kind, 'phase2', 'Enter phase II', (_game, boss) => {
+      boss.hp = Math.min(boss.hp, Math.floor(boss.maxHp / 2))
+      return 1
+    }),
+  ),
   // The glaze a Water strike quenches.
   entry('kiln', 'whitehot', 'Kiln: white-hot', (_game, boss) => {
     const k = boss.kiln

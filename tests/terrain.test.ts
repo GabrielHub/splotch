@@ -114,6 +114,7 @@ test('ground damage slows walking, blocks low projectiles and still permits dash
 
 test('horde pursuers break cover on a detour to chase a fighter on a raised skyway', () => {
   const g = createGame('horde', roster.slice(0, 1), 111)
+  step(g, {}, g.timer)
   const { walls, covers, floors } = layout(g)
   for (const b of walls) smash(g, b)
   const player = g.actors[0],

@@ -196,7 +196,7 @@ function content(page: Page, info: Info): [string, string] {
     case 'play':
       return [
         'Play',
-        btn('horde', 'Horde', 'horde', FLOORS + '-floor tower') +
+        btn('horde', 'Horde', 'horde', FLOORS + ' floors · ' + FLOORS + ' bosses') +
           btn('pvp', 'Versus', 'pvp', 'vs. bots') +
           btn('couch', 'Couch play', 'friends', '1–4 local') +
           btn('rooms', 'Multiplayer', 'friends', 'Online') +

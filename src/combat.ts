@@ -334,6 +334,7 @@ function hurtFast(
     y: target.y,
     r: target.scale * 2,
     friendly,
+    ...(isBoss(kind) && { heavy: true }),
   })
   if (map ? tileAtXY(game, map, target.x, target.z) : tileAt(game, target))
     paint(game, owner, target, spell, target.scale * 3.2, Math.atan2(dx, dz), true)
@@ -1282,7 +1283,8 @@ function shot(
     s = Math.sin(angle)
   const dx = strike.dx * c - strike.dz * s,
     dz = strike.dz * c + strike.dx * s
-  const y = a.y + 1.1 * a.scale
+  // The guardians loose their volleys low enough to hit a standing fighter.
+  const y = a.y + (isBoss(a.kind) ? 1.98 : 1.1 * a.scale)
   const landing =
     lob || strike.spell === 'xa'
       ? clampTarget(game, { x: a.x + dx * speed * life, z: a.z + dz * speed * life })

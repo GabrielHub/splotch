@@ -6,7 +6,7 @@ import { beams, circuit, DYNAMO } from '../../systems/bosses/dynamo'
 import { enemies } from '../../enemies'
 import type { Footprint } from '../../footprint'
 import { alert, hash, pale, path, saturate, tau } from '../draw'
-import type { EffectDraw } from '../draw'
+import { telegraph } from './lanes'
 import type { BossLook } from './index'
 
 const shape: Footprint = { x: 0, z: 0, r: 1, spell: 'y', turn: 0 }
@@ -14,35 +14,6 @@ const arc = '#fff07a'
 // Coil caps sit this many body scales above the floor.
 const cap = 1.9
 const seed = (id: string) => Number(id.slice(4)) || 0
-
-// A line on the floor between two pylons: its exact edges in ink, a wash that
-// deepens as the telegraph runs, and two sparks that meet in the middle as it fires.
-function telegraph(
-  fx: EffectDraw,
-  ax: number,
-  ay: number,
-  az: number,
-  bx: number,
-  by: number,
-  bz: number,
-  f: number,
-) {
-  const { width } = DYNAMO.beam
-  const ex = bx - ax,
-    ez = bz - az
-  const l = Math.hypot(ex, ez) || 1
-  const nx = (-ez / l) * width,
-    nz = (ex / l) * width
-  for (let s = -1; s <= 1; s += 2) fx.line(ax + nx * s, ay + 0.07, az + nz * s, ex, by - ay, ez, 0.028, alert)
-  for (let i = 0; i < path.length; i++) {
-    const u = i / (path.length - 1)
-    path[i].set(ax + ex * u, ay + 0.05 + (by - ay) * u, az + ez * u)
-  }
-  fx.magic.strip(path, width, alert, 0.16 + 0.42 * f * f, false, 'beam')
-  const run = 0.5 * f
-  for (const u of [run, 1 - run])
-    fx.magic.stamp('glow', ax + ex * u, ay + 0.3, az + ez * u, 0.3 + 0.25 * f, pale, 0.9)
-}
 
 export const dynamoLook = {
   draw(fx, g, boss, props) {
@@ -64,10 +35,10 @@ export const dynamoLook = {
     if (beam > 0) {
       const f = saturate(1 - beam / paced(g, DYNAMO.beam.telegraph))
       const ring = circuit(props)
-      for (let i = 0; i < beams(ring.length); i++) {
+      for (let i = 0; i < beams(ring.length, boss.dynamo.spokes); i++) {
         const a = ring[i],
-          b = ring[(i + 1) % ring.length]
-        telegraph(fx, a.x, a.y, a.z, b.x, b.y, b.z, f)
+          b = boss.dynamo.spokes ? boss : ring[(i + 1) % ring.length]
+        telegraph(fx, a.x, a.y, a.z, b.x, b.y, b.z, f, DYNAMO.beam.width)
       }
       for (const p of ring) {
         const top = p.y + cap * p.scale

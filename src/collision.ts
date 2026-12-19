@@ -181,7 +181,7 @@ export function confine(game: Game, a: Combatant, map = layout(game)) {
 // Pursuers can see through air between the arms. Route them inside the
 // footprint when the straight path would run into the lip. One reverse flood
 // serves the whole horde until its target crosses a tile or a lift moves.
-const paths = new WeakMap<Game, Map<number, (Block | undefined)[]>>()
+const paths = new WeakMap<Layout, Map<number, (Block | undefined)[]>>()
 export function route(game: Game, a: Combatant, target: Combatant, map = layout(game)): Point {
   if (Math.max(Math.abs(a.x), Math.abs(a.z), Math.abs(target.x), Math.abs(target.z)) < 8) return target
   const start = tileAtXY(game, map, a.x, a.z),
@@ -241,8 +241,8 @@ export function route(game: Game, a: Combatant, target: Combatant, map = layout(
     bits = bits * 2 + ((damage[w.id] ?? 0) >= w.hp ? 1 : 0)
   }
   const id = goal.id * 16 + bits
-  let cache = paths.get(game)
-  if (!cache) paths.set(game, (cache = new Map()))
+  let cache = paths.get(map)
+  if (!cache) paths.set(map, (cache = new Map()))
   let next = cache.get(id)
   if (!next) {
     if (cache.size >= 12) cache.clear()

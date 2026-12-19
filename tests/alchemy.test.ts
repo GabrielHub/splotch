@@ -23,6 +23,7 @@ function arena(mode: 'horde' | 'pvp' = 'pvp', role: Role = 'mage') {
     mode,
     ['p', 'q', 'r'].map((id) => ({ id, name: id, role, skin: 0 })),
   )
+  if (game.phase === 'intro') step(game, {}, game.timer)
   ecs(game).remove(game.actors.slice(3))
   game.nextSpawn = 100
   const [a, b, c] = game.actors

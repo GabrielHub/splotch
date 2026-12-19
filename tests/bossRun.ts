@@ -1,5 +1,5 @@
 import type { Difficulty, Player } from '../src/model.ts'
-import { createGame } from '../src/sim.ts'
+import { createGame, step } from '../src/sim.ts'
 import { reinforcements } from '../src/systems/match.ts'
 import { asBoss, bossWave, jump } from '../src/lab/sim.ts'
 
@@ -17,5 +17,6 @@ export function bossRun(
   const game = createGame('horde', roster, seed, difficulty)
   jump(game, bossWave(game, asBoss(kind), wave))
   reinforcements(game, 0)
+  step(game, {}, game.timer)
   return game
 }

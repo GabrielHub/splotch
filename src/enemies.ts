@@ -92,7 +92,7 @@ const guardian = {
   hp: 300,
   hpPerWave: 30,
   hpPerAlly: 0.7,
-  scale: 1.8,
+  scale: 2.5,
   knockback: 0.2,
   speed: 3.75,
   engage: 4,
@@ -227,6 +227,10 @@ export const enemies = {
   },
   monolith: {
     ...guardian,
+    // The openers have no pylons or healing. Leave room for a second
+    // pattern after a clean counter, with less extra health on later floors.
+    hp: 550,
+    hpPerWave: 20,
     name: 'Monolith',
     queue: ['b', 'b', 'b', 'y'],
     palette: ['b', 'a', 'x', 'y'],
@@ -236,6 +240,8 @@ export const enemies = {
   },
   overprint: {
     ...guardian,
+    hp: 550,
+    hpPerWave: 20,
     name: 'Overprint',
     queue: ['x', 'b', 'y', 'a'],
     palette: ['y', 'x', 'a', 'b'],
@@ -387,6 +393,7 @@ export const isBoss = (kind: string): kind is BossKind =>
   (enemies as Record<string, { boss?: boolean }>)[kind]?.boss === true
 // Table order. Another boss is one more entry with `boss: true`.
 export const BOSSES = (Object.keys(enemies) as EnemyKind[]).filter(isBoss)
+export const enraged = (a: Actor) => isBoss(a.kind) && a[a.kind]?.fury === 1
 
 // Which boss guards a floor depends only on the run's seed.
 export const bossFor = (runSeed: number, floor: number): BossKind =>
@@ -438,11 +445,11 @@ export function lacquerTargets(actors: readonly Actor[], a: Actor) {
 }
 
 // The warning and the cast must agree even if the boss crosses half health mid-windup.
-export function bossVolley(kind: BossKind, a: Health) {
+export function bossVolley(kind: BossKind, a: Health & Partial<Pick<Actor, BossKind>>) {
   const species = enemies[kind]
   const { ring } = species
   return {
-    count: a.hp < a.maxHp / 2 ? ring.enragedCount : ring.count,
+    count: a[kind]?.fury || a.hp < a.maxHp / 2 ? ring.enragedCount : ring.count,
     ring,
     second: 'secondRing' in species ? species.secondRing : undefined,
   }

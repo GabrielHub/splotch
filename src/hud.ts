@@ -1,7 +1,8 @@
 import { label, guestMix } from './bindings'
+import { chapter, guardians } from './floorCards'
 import { FIELD_SECONDS, reagent } from './alchemy'
 import { tags, type Couch } from './couch'
-import { affinity, isBoss } from './enemies'
+import { affinity, isBoss, enraged } from './enemies'
 import {
   MAX_MIX,
   form,
@@ -70,8 +71,24 @@ function set(text: string, mode: string, fill = -1, clock = 0) {
   return line
 }
 function gimmickLine(boss: Actor, actors: readonly Actor[]) {
+  if (boss.monolith) {
+    if ((boss.brood?.sent ?? -1) >= 0) return set('Cast Steam at its jaws', 'hot')
+    if (boss.monolith.rake)
+      return set(
+        boss.monolith.beat === 1 ? 'Claws · split lanes' : 'Crush · leave the middle',
+        'danger',
+        -1,
+        boss.monolith.rake,
+      )
+  }
+  if (boss.overprint?.pulse) {
+    const { beat, pulse } = boss.overprint
+    return set(beat === 2 ? 'Iris · dash out' : 'Iris · move inside', 'danger', -1, pulse)
+  }
   if (boss.kiln) {
     const { heat, firing } = boss.kiln
+    if (boss.kiln.vent) return set('Fire jets · quench with Water', 'danger', -1, boss.kiln.vent)
+    if (boss.kiln.shock) return set('Quenched · attack', 'open', -1, boss.kiln.shock)
     if (firing > 0) return set('Firing · stand in Water', 'danger', -1, firing)
     if (heat >= KILN.white) return set('White-hot · quench with Water', 'hot', heat)
     return set('Heat', '', heat)
@@ -79,9 +96,17 @@ function gimmickLine(boss: Actor, actors: readonly Actor[]) {
   if (boss.dynamo) {
     const { pylons, overload } = boss.dynamo
     if (overload > 0) return set('Overload · burst it', 'open', -1, overload)
+    if (boss.dynamo.beam)
+      return set(
+        boss.dynamo.spokes ? 'Spokes · dodge the rays' : 'Pylons · dodge the beams',
+        'danger',
+        -1,
+        boss.dynamo.beam,
+      )
     return set(pylons > 0 ? plural(pylons, 'pylon') + ' · Shielded' : '', 'shield')
   }
   if (boss.thicket?.pods) {
+    if (boss.thicket.thorns === 2) return set('Vines · leave the red lines', 'danger')
     let ripest = 0
     for (let i = 0; i < actors.length; i++) {
       const a = actors[i]
@@ -93,6 +118,7 @@ function gimmickLine(boss: Actor, actors: readonly Actor[]) {
       ripest,
     )
   }
+  if (boss.stun && boss.exposed) return set('Exposed · attack now', 'open', -1, boss.stun)
   return set('', '')
 }
 
@@ -115,6 +141,7 @@ type HudRefs = {
   damage: HTMLElement
   labels: HTMLElement
   status: HTMLElement
+  ascent: HTMLElement
   phase: HTMLElement
   floors: HTMLElement
   count: HTMLElement
@@ -277,6 +304,7 @@ export class Hud {
     this.bossHpVal = this.hpVal = this.dashVal = this.powerVal = this.touchDashVal = this.linkBarVal = -1
     this.lastUnlocked = -1
     view.innerHTML = `<div class="damage" hidden></div><div id="labels"></div>
+    <div id="ascent" role="status" hidden></div>
     <div id="status"><div id="phase"></div><div id="floors" hidden>${'<i></i>'.repeat(FLOORS)}</div><div id="count"></div></div><div id="boss" hidden><b id="bossName"></b><em id="bossWard"></em><i id="bossArmor" hidden></i><i id="bossHp"></i><div id="swarm"></div><div id="gimmick" hidden><span></span><s><i></i></s></div></div>
     <div id="vitals"><strong id="hp"></strong><div class="life"><i id="hpbar"></i></div><div class="dash"><i id="dashbar"></i></div></div>
     <div id="party"></div>
@@ -287,6 +315,7 @@ export class Hud {
       damage: view.firstElementChild as HTMLElement,
       labels: get('labels'),
       status: get('status'),
+      ascent: get('ascent'),
       phase: get('phase'),
       floors: get('floors'),
       count: get('count'),
@@ -529,7 +558,13 @@ export class Hud {
     const timer = Math.max(0, Math.ceil(g.timer))
     const pvp = g.mode === 'pvp'
     const bugs = g.swarm.length
-    const statusHidden = g.mode === 'training'
+    const exit = g.phase === 'exit'
+    const statusHidden = g.mode === 'training' || exit
+    if (exit === el.ascent.hidden) {
+      el.ascent.hidden = !exit
+      if (exit)
+        el.ascent.innerHTML = `<b>Floor ${floorOf(g.wave)} clear</b>Walk through the lift to ${chapter(g.wave + 1).name}`
+    }
     if (this.statusHidden !== statusHidden) {
       this.statusHidden = statusHidden
       el.status.hidden = statusHidden
@@ -543,7 +578,11 @@ export class Hud {
           ? 'Floor ' +
             floorOf(g.wave) +
             ' · ' +
-            (isBossWave(g.wave) ? 'Boss' : 'Wave ' + waveInFloor(g.wave) + '/' + FLOOR_WAVES)
+            (isBossWave(g.wave)
+              ? boss
+                ? 'Boss'
+                : 'Boss down'
+              : 'Wave ' + waveInFloor(g.wave) + '/' + FLOOR_WAVES)
           : 'Wave ' + String(g.wave).padStart(2, '0')
     if (this.phaseText !== phaseText) {
       this.phaseText = phaseText
@@ -567,7 +606,14 @@ export class Hud {
         countText += (a.id === id && !couch ? 'You' : a.name) + (couch ? ' · ' : ' ') + a.kills
       }
     } else {
-      countText = g.phase === 'break' ? 'Next wave in ' + timer : aliveEnemies + g.remaining + bugs + ' left'
+      countText =
+        g.phase === 'break'
+          ? (isBossWave(g.wave + 1) ? 'Boss in ' : 'Next wave in ') + timer
+          : boss && climb
+            ? aliveEnemies + g.remaining > 1
+              ? plural(aliveEnemies + g.remaining - 1, 'escort')
+              : ''
+            : aliveEnemies + g.remaining + bugs + ' left'
     }
     if (this.countText !== countText) {
       this.countText = countText
@@ -579,10 +625,13 @@ export class Hud {
       el.boss.hidden = bossHidden
     }
     if (!bossHidden) {
+      el.boss.classList.toggle('fury', !!boss && enraged(boss))
       const bossName = boss?.name ?? 'Clear the swarm'
       if (this.bossNameText !== bossName) {
         this.bossNameText = bossName
         el.bossName.textContent = bossName
+        el.boss.classList.toggle('guardian-bar', !!boss && climb)
+        if (boss && isBoss(boss.kind)) el.boss.style.setProperty('--boss-ink', guardians[boss.kind].color)
       }
       const bossHpHidden = !boss
       if (this.bossHpHidden !== bossHpHidden) {
@@ -628,6 +677,7 @@ export class Hud {
       }
       const gim = boss ? gimmickLine(boss, g.actors) : set('', '')
       if (this.gimmickText !== gim.text) {
+        this.gimmickPeak = 0
         this.gimmickText = gim.text
         el.gimmickText.textContent = gim.text
         el.gimmick.hidden = !gim.text
@@ -727,6 +777,7 @@ export class Hud {
     for (let i = 0; i < g.actors.length; i++) {
       const actor = g.actors[i]
       if (actor.hp <= 0) continue
+      if (actor === boss && isBoss(actor.kind) && !affinity(actor.kind) && !actor.mark) continue
       const mine = !couch && actor.id === id
       const local = couch && actor.kind === 'player'
       const anchor = world.tag(actor)

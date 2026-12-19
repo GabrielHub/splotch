@@ -5,7 +5,7 @@ import { BOSSES } from '../src/enemies.ts'
 import { PVP_KILLS, RECIPES, type GameEvent, type Spell } from '../src/model.ts'
 import { arrangements, intensity, score, tracks, type Energy, type Song } from '../src/music.ts'
 import { effect } from '../src/sfx.ts'
-import { createGame } from '../src/sim.ts'
+import { createGame, step } from '../src/sim.ts'
 import type { Play } from '../src/synth.ts'
 
 const player = { id: 'p1', name: 'Rook', role: 'mage', skin: 0 } as const
@@ -13,6 +13,8 @@ const locals = new Set([player.id])
 
 test('combat adds layers, breaks override danger, and only local health raises the alarm', () => {
   const g = createGame('horde', [player, { ...player, id: 'p2' }], 12, 'easy')
+  assert.equal(intensity(g, locals, true), 0)
+  step(g, {}, g.timer)
   const [me, ally, foe] = g.actors
   ally.hp = 1
   const calm = intensity(g, locals, false)

@@ -124,7 +124,7 @@ function drawPlating(fx: EffectDraw, a: Actor) {
     for (let i = 0; i < left; i++) {
       const angle = t * 0.8 + (i * tau) / SLABS
       const px = x + Math.sin(angle) * s * 0.92,
-        py = y + s * (1.02 + 0.07 * Math.sin(t * 2.2 + i * 1.9)),
+        py = y + s * ((isBoss(a.kind) ? 0.33 : 1.02) + 0.07 * Math.sin(t * 2.2 + i * 1.9)),
         pz = z + Math.cos(angle) * s * 0.92
       const facing = rot.setFromAxisAngle(up, angle)
       // A wider, thinner slab behind each face stands in for its ink contour.

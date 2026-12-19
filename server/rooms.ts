@@ -46,6 +46,7 @@ type Room = {
   game?: Game
   events: GameEvent[]
   lastPaint: number
+  layout?: number
   damage: Game['damage']
   frame: number
   encoder: StateEncoder
@@ -96,6 +97,12 @@ function acknowledgements(room: Room) {
 }
 function snapshot(room: Room, first = false) {
   const g = room.game!
+  if (first || room.layout !== g.layout) {
+    room.layout = g.layout
+    room.damage = {}
+    room.lastPaint = -1
+    room.encoder.reset()
+  }
   const paint = g.paint.filter((p) => p.id > room.lastPaint)
   if (paint.length) room.lastPaint = paint.at(-1)!.id
   const damage: Game['damage'] = {}
@@ -109,7 +116,7 @@ function snapshot(room: Room, first = false) {
     ack: acknowledgements(room),
     data: { ...g, paint, damage, events: room.events },
   }
-  if (first || g.phase === 'over') room.encoder.reset()
+  if (g.phase === 'over') room.encoder.reset()
   const payload = room.encoder.encode(message)
   for (const p of room.peers) {
     if (p.expires) continue
@@ -318,8 +325,6 @@ export function serveRooms(server: HTTPServer) {
       if (msg.type === 'start' && r.peers[0] === p && !r.game) {
         if (r.mode === 'pvp' && r.peers.length < 2) return error('Waiting for a rival')
         r.frame = 0
-        r.damage = {}
-        r.lastPaint = -1
         for (const q of r.peers) {
           q.ack = { seq: 0, held: 0 }
           q.input = idle()

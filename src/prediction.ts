@@ -11,6 +11,7 @@ export class Prediction {
   private ahead = 0
   sample(game: Game, self: string, input: Input, dt: number) {
     const seq = ++this.seq
+    if (game.phase === 'intro') return seq
     this.history.push({ seq, input, dt })
     this.time += dt
     while (this.time > 0.3) this.time -= this.history.shift()!.dt
@@ -35,6 +36,11 @@ export class Prediction {
     if (!a) return
     this.actor = { ...a }
     this.ahead = 0
+    if (game.phase === 'intro') {
+      this.history.length = 0
+      this.time = 0
+      return
+    }
     const index = this.history.findIndex((h) => h.seq === ack.seq)
     let skip = index < 0 ? 0 : ack.held / 60
     for (const h of this.history) {

@@ -1,6 +1,9 @@
 import { ecs } from './ecs/world.ts'
 import type { Game, Input } from './model.ts'
-import { projectiles } from './combat.ts'
+import { projectiles, emit, fracture } from './combat.ts'
+import { isBoss } from './enemies.ts'
+import { layout } from './terrain.ts'
+import { isBossWave, TOUCHDOWN } from './systems/tower.ts'
 import { reinforcements, objectives } from './systems/match.ts'
 import { statuses } from './systems/status.ts'
 import { playerActions, enemyActions } from './systems/decisions.ts'
@@ -15,11 +18,34 @@ export { actor, createGame, createBossPractice } from './systems/match.ts'
 // Boss gimmicks run beside the brood, before ordinary decisions.
 // New bodies join movement this tick, expired spells leave before scoring.
 function tick(game: Game, inputs: Record<string, Input>, dt: number, first: boolean) {
+  // Only the introduction counts down. Absolute attack deadlines, spawn
+  // times, status durations and the room's prediction clock all stand still.
+  if (game.phase === 'intro') {
+    const before = game.timer
+    game.timer -= dt
+    if (before > TOUCHDOWN && game.timer <= TOUCHDOWN && isBossWave(game.wave)) {
+      const boss = ecs(game).monsters.find((a) => isBoss(a.kind))
+      if (boss) {
+        emit(game, 'impact', boss.id, boss, 'ink', { heavy: true, r: 3.5, y: boss.y, charge: 1 })
+        for (const tile of layout(game).floors) {
+          const dx = tile.x - boss.x,
+            dz = tile.z - boss.z
+          if (tile.gate === undefined && Math.abs(Math.abs(dx) - 2.5) < 1.1 && Math.abs(dz) < 1.1)
+            fracture(game, tile, boss.id, 'ink', tile.hp, Math.sign(dx), 0)
+        }
+      }
+    }
+    if (game.timer <= 1e-9) {
+      game.phase = 'playing'
+      game.timer = 0
+    }
+    return
+  }
   const world = ecs(game)
   world.splats.clear()
   const previousTime = game.time
   game.time += dt
-  reinforcements(game, dt)
+  if (reinforcements(game, dt)) return
   statuses(game, dt)
   playerActions(game, inputs, dt, first)
   broods(game, dt)
@@ -35,7 +61,7 @@ function tick(game: Game, inputs: Record<string, Input>, dt: number, first: bool
   }
   orphans(game)
   world.flush()
-  objectives(game, dt)
+  objectives(game, dt, inputs)
 }
 
 // Server and local play use identical integration. Preserve all events across
