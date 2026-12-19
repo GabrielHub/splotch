@@ -5,6 +5,7 @@ import { contourShader, FAMILIES, fireShader } from './inkShaders'
 import { FIELD } from './pigment'
 import { penWeight } from './resolution'
 import { LOCAL_INK } from './layers'
+import { glintShader } from './waterMirror'
 
 // A small, tileable volume shared by all plumes. Packing octaves here keeps
 // the cost of sampling smoke independent of the number of noise layers.
@@ -229,6 +230,7 @@ void main(){
 }`
 
 const sheetFragment = /* glsl */ `
+${glintShader}
 uniform sampler2D flow;
 varying vec3 world,dye;
 varying vec4 phase;
@@ -255,7 +257,7 @@ void main(){
     float white=clamp(foam*(.32+v)+.78*crest+.32*rim,0.,1.);
     vec3 glass=mix(dye*vec3(.19,.38,.64),dye*.92,smoothstep(-.34,.75,sky.y));
     c=mix(glass,vec3(.87,1.,1.),white);
-    c+=vec3(.82,.97,1.)*(1.9*pow(sun,137.)+.43*pow(sun,11.)+foam*crest);
+    c+=vec3(.82,.97,1.)*(1.9*glintPeak(slope,sun,137.)+.43*pow(sun,11.)+foam*crest);
     float outline=smoothstep(.89,.94,v)*(1.-smoothstep(.95,.99,v));
     c=mix(c,vec3(.054,.072,.2),outline*.84);
     alpha=smoothstep(.0,.14,v)*mix(.36,.97,white)*mix(.74,1.,holes);

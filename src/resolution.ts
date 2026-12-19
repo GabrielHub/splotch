@@ -23,6 +23,13 @@ export class Resolution {
   private elapsed = 0
   private settle = 0
   private last = 0
+  private trim = false
+
+  // At 1080p and below Auto is already at its pixel floor. Use the lighter
+  // particle and haze counts there if the device still misses the budget.
+  get fullEffects() {
+    return this.quality === 'ultra' || (this.quality === 'auto' && !this.trim)
+  }
 
   get pixels() {
     return Math.min(this.native, { low: LOW, ultra: UHD, auto: steps[this.step] }[this.quality])
@@ -37,6 +44,8 @@ export class Resolution {
   // Give a sharper picture another try with each match.
   begin() {
     this.step = Math.max(0, this.step - 1)
+    this.trim = false
+    this.last = 0
     this.rest(1.5)
   }
   private rest(seconds: number) {
@@ -47,7 +56,7 @@ export class Resolution {
   measure(dt: number) {
     const stalled = dt >= STALL && this.last < STALL
     this.last = dt
-    if (this.quality !== 'auto' || stalled) return false
+    if (this.quality !== 'auto' || stalled || this.trim) return false
     if (this.settle > 0) {
       this.settle -= dt
       return false
@@ -62,7 +71,10 @@ export class Resolution {
     // Skip steps that are larger than the display or still far too slow.
     const afford = Math.min(before * 0.95, (before / mean) * (SLOW * 0.9))
     while (this.step < steps.length - 1 && this.pixels > afford) this.step++
-    if (this.pixels === before) return false
+    if (this.pixels === before) {
+      this.trim = true
+      return false
+    }
     this.rest(0.5)
     return true
   }

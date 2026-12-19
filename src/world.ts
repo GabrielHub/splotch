@@ -423,10 +423,11 @@ export class World {
       this.renderer.render(this.scene, this.camera)
       return
     }
-    this.turn += ((this.rear ? Math.PI : 0) - this.turn) * (1 - Math.exp(-11 * dt))
-    this.portrait.root.rotation.y =
-      -0.23 + this.turn + this.spin + Math.sin(this.intro * 0.78) * 0.075 + Math.exp(-12 * this.intro) * 0.58
-    this.portrait.animate(dt, { menu: true })
+    const still = this.reducedMotion.matches
+    this.turn += ((this.rear ? Math.PI : 0) - this.turn) * (still ? 1 : 1 - Math.exp(-11 * dt))
+    const sway = still ? 0 : Math.sin(this.intro * 0.78) * 0.075 + Math.exp(-12 * this.intro) * 0.58
+    this.portrait.root.rotation.y = -0.23 + this.turn + this.spin + sway
+    this.portrait.animate(still ? 0 : dt, { menu: true })
     this.renderer.render(this.scene, this.camera)
   }
 

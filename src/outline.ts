@@ -66,6 +66,8 @@ export function outline(source: Mesh, key: number, through: boolean) {
     toneMapped: false,
     depthWrite: false,
     transparent: through,
+    // Both sides of loose cloth print the same opaque stencil color.
+    forceSinglePass: true,
     side: own.side,
     stencilWrite: true,
     stencilFunc: NotEqualStencilFunc,
@@ -89,6 +91,7 @@ export function outline(source: Mesh, key: number, through: boolean) {
   let contour: Mesh
   if (source instanceof SkinnedMesh) {
     const skin = new SkinnedMesh(geometry, material)
+    skin.boundingSphere = source.boundingSphere
     skin.bind(source.skeleton, source.bindMatrix)
     source.parent!.add(skin)
     contour = skin

@@ -493,7 +493,15 @@ void main(){
     light*=border;
     alpha*=border;
   }
-  gl_FragColor=vec4(c*(alpha+light),min(1.,alpha))*fade*smoothstep(-.02,mode<1.5?.20:.36,height);
+  vec3 rgb=c*(alpha+light);
+  if(mode<1.5){
+    // Keep a white pin at the source. Compress the surrounding halo
+    // before it blends over the paving, even on overlapping casts.
+    float peak=max(rgb.r,max(rgb.g,rgb.b));
+    rgb/=1.+.62*max(0.,peak-.38);
+    alpha=max(alpha,min(.82,peak*.48));
+  }
+  gl_FragColor=vec4(rgb,min(1.,alpha))*fade*smoothstep(-.02,mode<1.5?.20:.36,height);
 }`
 const plane = new T.PlaneGeometry(2, 2)
 const m = new T.Matrix4(),
@@ -728,6 +736,7 @@ export class Magic {
     seed = 0,
     rotation = 0,
   ) {
+    if ((mode === 'glow' || mode === 'flash') && opacity < 0.004) return
     if (mode === 'surface') {
       const i = this.ground.count
       if (i >= 64 || opacity <= 0 || size < 0.01) return

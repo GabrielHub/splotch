@@ -44,6 +44,10 @@ float plateEdge(float heat){
 // One on the paper between dots, minus one at the center of each.
 float halftone(vec2 p){
   vec2 cell=mat2(.92,.39,-.39,.92)*p;
-  return smoothstep(.0,.62,length(fract(cell)-.5))*2.-1.;
+  float ink=smoothstep(.0,.62,length(fract(cell)-.5))*2.-1.;
+  // Blend to the cell's average as a dot shrinks below a pixel. The
+  // stepped flame stays sharp without the dot pattern flickering in motion.
+  vec2 width=fwidth(cell);
+  return mix(ink,.286,smoothstep(.32,.81,max(width.x,width.y)));
 }
 `

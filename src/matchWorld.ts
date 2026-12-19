@@ -15,6 +15,7 @@ import { REFLECTED } from './layers'
 import { warmMagicTextures } from './magic'
 import { recipe, RECIPES, type Actor, type Field, type Game, type GameEvent, type Player } from './model'
 import { snapshotAge } from './prediction'
+import { inView } from './puppetBounds'
 import type { Resolution } from './resolution'
 import { createGame } from './sim'
 import { compileShadowAsync } from './shadowWarm'
@@ -116,7 +117,14 @@ export type MatchHost = {
 }
 
 // `armor` is the plating last drawn, so a hit that left it whole reads as a glance.
-type Puppet = { hero: Hero | Guardian; local: boolean; feet: Footwork; dead: number; hit: number; armor: number }
+type Puppet = {
+  hero: Hero | Guardian
+  local: boolean
+  feet: Footwork
+  dead: number
+  hit: number
+  armor: number
+}
 
 export class MatchWorld {
   private host: MatchHost
@@ -129,6 +137,8 @@ export class MatchWorld {
   private kick = new CameraKick()
   private blobs!: T.InstancedMesh
   private cast = new Map<string, Puppet>()
+  private view = new T.Frustum()
+  private projection = new T.Matrix4()
   private keep: Puppet['hero'][] = []
   private spotlight?: Pick<Actor, 'id' | 'x' | 'y' | 'z' | 'vx' | 'vz'>
   private lingering = 0
@@ -616,7 +626,7 @@ export class MatchWorld {
     sun: T.DirectionalLight,
     sky: T.HemisphereLight,
   ) {
-    const high = this.host.resolution.quality !== 'low'
+    const high = this.host.resolution.fullEffects
     const moving = online || game.time !== this.packet
     this.drift = online && game.phase !== 'over' ? snapshotAge(this.drift, dt, game.time - this.packet) : 0
     this.packet = game.time
@@ -694,13 +704,12 @@ export class MatchWorld {
         ? Math.max(this.distance + (target - this.distance) * (1 - Math.exp(-dt * k)), target * 0.94)
         : target
     this.intro += dt
-    const dist = this.distance + Math.exp(-this.intro * 3) * 4
+    const dist = this.distance + (calm ? 0 : Math.exp(-this.intro * 3) * 4)
     if (this.spotlight) {
       this.lingering += dt
       dt *= Math.min(1, 0.2 + Math.max(0, this.lingering - 0.5) * 1.3)
     }
-    const calm = this.host.reducedMotion.matches
-    const shake = this.host.shake() && !calm
+    const shake = !calm && this.host.shake()
     camera.position.set(this.focus.x, this.focus.y + dist * s, this.focus.z + dist * c)
     if (entry) {
       const blend = T.MathUtils.smoothstep(entry.elapsed, 1.12, 2.76)
@@ -737,7 +746,14 @@ export class MatchWorld {
       let p = this.cast.get(a.id)
       if (!p) {
         const local = a.id === self || (couch && a.kind === 'player')
-        p = { hero: isBoss(a.kind) ? new Guardian(a.kind) : new Hero(a), local, feet: new Footwork(), dead: 0, hit: 0, armor: 0 }
+        p = {
+          hero: isBoss(a.kind) ? new Guardian(a.kind) : new Hero(a),
+          local,
+          feet: new Footwork(),
+          dead: 0,
+          hit: 0,
+          armor: 0,
+        }
         p.hero.root.traverse((part) => part.layers.enable(REFLECTED))
         this.cast.set(a.id, p)
         if (local && p.hero instanceof Hero) p.hero.trackThroughCover()
@@ -794,8 +810,9 @@ export class MatchWorld {
     }
     const contacts = this.effects.contacts
     contacts.length = 0
+    const actors = this.effects.indexActors(game)
     for (const [id, p] of this.cast) {
-      const a = game.actors.find((actor) => actor.id === id)
+      const a = actors.get(id)
       if (!a && !p.dead) {
         p.hero.dispose()
         this.cast.delete(id)
@@ -861,7 +878,26 @@ export class MatchWorld {
     const autoUpdate = host.scene.matrixWorldAutoUpdate
     host.scene.matrixWorldAutoUpdate = false
     try {
-      this.effects.mirror.render(host.renderer, host.scene, host.camera, game.fields, this.arena.print, high)
+      this.effects.mirror.render(
+        host.renderer,
+        host.scene,
+        host.camera,
+        game.fields,
+        this.arena.print,
+        high,
+        this.cast.values(),
+      )
+      // Reflections can show actors behind the camera edge. Only trim the
+      // main pass now, leaving a margin for shadows cast onto the court.
+      // stageFrame restores visibility and keeps off-screen poses current.
+      this.view.setFromProjectionMatrix(
+        this.projection.multiplyMatrices(host.camera.projectionMatrix, host.camera.matrixWorldInverse),
+      )
+      for (const p of this.cast.values()) {
+        const root = p.hero.root
+        const shadowReach = 0.65 * (Math.max(0, root.position.y) + 2.5 * root.scale.x)
+        if (root.visible && !inView(this.view, p, shadowReach)) root.visible = false
+      }
       host.renderer.render(host.scene, host.camera)
     } finally {
       host.scene.matrixWorldAutoUpdate = autoUpdate

@@ -70,3 +70,23 @@ test('steps larger than the display are skipped', () => {
   small.fit(1920, 1080, 1)
   assert.equal(play(small, 5, 1 / 20), 0)
 })
+
+test('at the pixel floor Auto can shed detail without resizing or changing fixed presets', () => {
+  const r = new Resolution()
+  r.fit(1920, 1080, 1)
+  r.begin()
+  play(r, 3, 1 / 60)
+  r.measure(0.09)
+  assert.equal(r.fullEffects, true)
+  assert.equal(play(r, 2, 1 / 30), 0)
+  assert.equal(r.fullEffects, false)
+  assert.equal(r.pixels, 1920 * 1080)
+  r.quality = 'ultra'
+  play(r, 3, 1 / 30)
+  assert.equal(r.fullEffects, true)
+  r.quality = 'low'
+  assert.equal(r.fullEffects, false)
+  r.quality = 'auto'
+  r.begin()
+  assert.equal(r.fullEffects, true)
+})

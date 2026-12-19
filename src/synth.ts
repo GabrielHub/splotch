@@ -20,6 +20,7 @@ export class Synth {
   readonly master: GainNode
   readonly effects: GainNode
   readonly music: GainNode
+  private lanes: StereoPannerNode[] = []
   private noise: AudioBuffer
   private waves: Record<'reed' | 'keys' | 'buzz', PeriodicWave>
   private room?: AudioBuffer
@@ -89,7 +90,21 @@ export class Synth {
     return { input, output }
   }
 
-  bus(target: AudioNode, pan = 0) {
+  // Nearby effects share a fixed pan. Moving a live panner would drag the
+  // tails of earlier impacts around the court with the next shot.
+  effectBus(pan: number) {
+    const lane = Math.round(Math.max(-1, Math.min(1, pan)) * 16)
+    if (!lane) return this.effects
+    let bus = this.lanes[lane + 16]
+    if (!bus) {
+      bus = this.lanes[lane + 16] = this.ctx.createStereoPanner()
+      bus.pan.value = lane / 16
+      bus.connect(this.effects)
+    }
+    return bus
+  }
+
+  private bus(target: AudioNode, pan = 0) {
     const gain = this.ctx.createGain()
     if (pan) {
       const stereo = this.ctx.createStereoPanner()
@@ -99,7 +114,7 @@ export class Synth {
     return gain
   }
 
-  voice(bus: GainNode, time = this.ctx.currentTime, scale = 1): Play {
+  voice(bus: AudioNode, time = this.ctx.currentTime, scale = 1): Play {
     const c = this.ctx
     return (wave, from, to, length, level, delay = 0, attack = 0.004, pan = 0, hold = 0) => {
       // Use a short synthesized hit instead of sustaining white noise

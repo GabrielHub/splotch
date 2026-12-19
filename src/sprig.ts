@@ -5,6 +5,19 @@ import * as T from 'three'
 export function leafMaterial() {
   const mat = new T.MeshLambertMaterial({ vertexColors: true, side: T.DoubleSide })
   mat.onBeforeCompile = (shader) => {
+    shader.vertexShader = shader.vertexShader.replace(
+      '#include <color_vertex>',
+      /* glsl */ `
+      #include <color_vertex>
+      mat3 basis=mat3(instanceMatrix);
+      vec3 n=normalize(basis*(normal/vec3(dot(basis[0],basis[0]),dot(basis[1],basis[1]),dot(basis[2],basis[2]))));
+      float sun=dot(n,normalize(vec3(-.5,1.,.4)));
+      float tips=smoothstep(.08,.55,position.y);
+      float through=max(0.,-sun);
+      vColor.rgb*=.68+.46*max(0.,sun)+.48*through;
+      vColor.rgb+=vec3(.18,.19,.045)*tips*(through+.35*(1.-abs(sun)));
+    `,
+    )
     shader.fragmentShader = shader.fragmentShader.replace(
       '#include <opaque_fragment>',
       /* glsl */ `

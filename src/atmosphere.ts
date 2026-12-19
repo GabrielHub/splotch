@@ -86,8 +86,10 @@ function volume() {
 // integral on every solid surface, including animated limbs and debris.
 const vertex = `
 uniform float layers;
+uniform float boost;
 varying vec3 world;
-flat varying float thickness;
+varying vec2 sunlight;
+flat varying vec4 layer;
 float elevationAt(float k){
  return k<.34 ? -24.+k*64. : (k-.34)*12.-2.24;
 }
@@ -98,8 +100,13 @@ void main(){
  float h1=elevationAt(k1);
  // Dense sampling near the fight, wider intervals down in the abyss.
  float h=.5*(h0+h1);
- thickness=h1-h0;
  world=vec3(position.x,h,position.y);
+ // Height and density are constant across a slice. Project the same
+ // opening in the mist down every layer along the key light.
+ float under=1.-smoothstep(-9.,-.3,h);
+ float floorLayer=exp(-max(0.,h-.15)*.94);
+ layer=vec4(h1-h0,under,.002+.025*floorLayer+.073*under,mix(1.,boost,smoothstep(-.3,1.,h)));
+ sunlight=world.xz+vec2(.5,-.4)*max(h,0.);
  gl_Position=projectionMatrix*viewMatrix*vec4(world,1.);
 }`
 const fragment = `
@@ -110,26 +117,21 @@ ${spellLightShader}
 uniform vec4 steam[6];
 uniform int plumes;
 uniform float elapsed;
-uniform float boost;
 varying vec3 world;
-flat varying float thickness;
+varying vec2 sunlight;
+flat varying vec4 layer;
 void main(){
  vec3 eye=normalize(cameraPosition-world);
- float path=thickness/max(.25,eye.y);
+ float path=layer.x/max(.25,eye.y);
  vec3 drift=vec3(-.49,.085,.32)*elapsed;
  vec3 p=world;
- vec2 a=texture(mist,(p+drift)*vec3(.038,.076,.038)).rg;
+ vec2 a=texture(mist,vec3((sunlight+drift.xz)*.038,elapsed*.005)).rg;
  vec2 b=texture(mist,(p-drift*.45)*.089+a.y*.157).rg;
  float n=dot(vec4(a,b),vec4(.48,.18,.22,.12));
- float under=1.-smoothstep(-9.,-.3,p.y);
- float floorLayer=exp(-max(0.,p.y-.15)*.94);
  float cloudiness=smoothstep(.31,.74,n);
- float density=(.002+.025*floorLayer)*cloudiness+(.021+.073*cloudiness)*under;
- vec2 sunUV=(p.xz+vec2(.48,-.4)*max(p.y,0.))/float(${FIELD})+.5;
- float ao=texture2D(contact,sunUV).r;
- float beam=smoothstep(.52,.66,a.g*.72+b.g*.28);
- density+=beam*.006;
- density*=mix(1.,boost,smoothstep(-.3,1.,p.y));
+ float ao=texture2D(contact,sunlight/float(${FIELD})+.5).r;
+ float beam=smoothstep(.54,.7,a.g*.84+b.g*.16)*ao;
+ float density=(layer.z*cloudiness+.021*layer.y+beam*.009)*layer.w;
  float vapor=0.;
  for(int i=0;i<6;i++){
    if(i>=plumes)break;
@@ -139,7 +141,7 @@ void main(){
    vapor+=inside*(.14+.44*cloudiness);
  }
  density+=min(vapor,.54);
- vec3 shade=vec3(mix(.85,.36,under)+.24*beam);
+ vec3 shade=mix(vec3(.81,.84,.90),vec3(.32,.34,.41),layer.y)+vec3(.32,.26,.17)*beam;
  shade=mix(shade,vec3(.96,.94,1.),min(1.,vapor*3.));
  shade*=.59+.41*ao;
  vec3 light=vec3(0.);
@@ -153,7 +155,9 @@ void main(){
    light+=radiance[i]*gain*(.17+.2*max(0.,-dot(eye,ray*inversesqrt(max(d,1e-6)))));
  }
  float transmit=exp(-density*path);
- gl_FragColor=vec4(shade+min(light,vec3(3.)),1.-transmit);
+ // Roll hot flashes into the mist without losing the light's hue.
+ float energy=max(light.r,max(light.g,light.b));
+ gl_FragColor=vec4(shade+light/(1.+.65*energy),1.-transmit);
 }`
 export class Atmosphere {
   private lighting: SpellLights

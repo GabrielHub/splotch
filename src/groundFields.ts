@@ -3,6 +3,7 @@ import type { Field } from './model'
 import { outline, REACH } from './footprint.ts'
 import { FIELD } from './pigment.ts'
 import { spellLightShader } from './spellLights.ts'
+import { glintShader } from './waterMirror.ts'
 
 // Rasterize live footprints independently of the permanent pigment. A maximum
 // across hits keeps the shoreline and brightness continuous through a fan.
@@ -276,6 +277,7 @@ vec3 spellReflection(vec3 sky,vec3 n){
   }
   return energy/(1.+max(energy.r,max(energy.g,energy.b)));
 }
+${glintShader}
 
 // A broken inner highlight and a single dark keyline surround the union.
 // Both follow the same fade as the field, including during its final frames.
@@ -297,6 +299,14 @@ vec4 pool(vec2 p, vec2 mask){
   vec4 a=texture2D(flow,p*.091+t);
   vec4 b=texture2D(flow,p*.167-t.yx+a.ba*.025);
   vec2 slope=(a.ba-.5)*.57+(b.ba-.5)*.31;
+  // Small secondary impacts send a pair of rings through the reflected light.
+  vec2 cell=p*.61;
+  vec2 jitter=texture2D(flow,(floor(cell)+.5)/32.).ba-.5;
+  vec2 drop=fract(cell)-.5+jitter*.25;
+  float age=fract(clock*.78+jitter.x*3.7);
+  float radius=length(drop);
+  float wave=radius-.34*age;
+  slope+=drop/max(radius,.001)*sin(89.*wave)*exp(-abs(wave)*24.)*.23*sin(age*3.14159);
   float froth=0.;
   for(int i=0;i<${maxRipples};i++){
     if(i>=wakeCount) break;
@@ -311,12 +321,15 @@ vec4 pool(vec2 p, vec2 mask){
   }
   float shore=mask.x-.18+(a.r+b.r-1.)*.17;
   float swell=sin(shore*24.-clock*4.+a.r*4.);
-  slope.y+=.105*swell*exp(-abs(shore)*4.);
-  vec3 n=normalize(vec3(slope.x,1.,slope.y));
+  // Follow the merged shoreline. With the fixed camera yaw, screen up
+  // points toward -Z. A flat interior contributes no extra tilt.
+  vec2 inland=vec2(dFdx(mask.x),-dFdy(mask.x));
+  vec2 tilt=slope+inland*inversesqrt(dot(inland,inland)+.00001)*.105*swell*exp(-abs(shore)*4.);
+  vec3 n=normalize(vec3(tilt.x,1.,tilt.y));
   vec3 eye=normalize(cameraPosition-world);
   vec3 sky=reflect(-eye,n);
   float glint=max(0.,dot(sky,normalize(vec3(-.36,.73,-.58))));
-  float sun=1.35*pow(glint,380.)+.27*pow(glint,39.);
+  float sun=1.35*glintPeak(slope,glint,380.)+.27*pow(glint,39.);
   float fresnel=.02+.98*pow(1.-clamp(dot(eye,n),0.,1.),5.);
   float focus=pow(a.g*b.g,1.2)+(.08+.29*a.r)*pow(b.g,4.);
   float foam=exp(-abs(shore-.042)*15.)*(.16+b.g*.71+.16*swell)+froth;
@@ -324,14 +337,14 @@ vec4 pool(vec2 p, vec2 mask){
   // The rippled normal bends both the view into the court and the reflected
   // silhouette above it. Light is absorbed more strongly at the deep center.
   float depth=smoothstep(-.08,.85,shore);
-  vec2 bed=p+refract(-eye,n,.751).xz*(.18+.65*depth)+slope*.16;
+  vec2 bed=p+refract(-eye,n,.751).xz*(.18+.65*depth)+tilt*.16;
   float paper=texture2D(paving,bed/float(${FIELD})+.5).r;
   vec3 transmission=exp(-vec3(4.6,1.32,.74)*(.25+depth));
   vec3 water=vec3(.014,.22,.39)+transmission*(.24+.57*paper+.45*focus);
   water+=vec3(.05,.41,.48)*focus*(.45+depth);
   vec4 clip=reflectedView*vec4(world,1.);
   vec2 uv=clip.xy/max(.001,clip.w)*.5+.5;
-  vec2 reflectedUV=uv+clamp(slope,-1.,1.)*vec2(.064,-.082);
+  vec2 reflectedUV=uv+clamp(tilt,-1.,1.)*vec2(.064,-.082);
   vec4 mirror=texture2D(reflection,reflectedUV);
   vec2 edges=min(reflectedUV,1.-reflectedUV);
   mirror.a*=smoothstep(0.,.014,min(edges.x,edges.y));

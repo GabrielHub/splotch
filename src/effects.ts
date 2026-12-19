@@ -161,6 +161,15 @@ export class Effects {
       })
     }
   }
+  indexActors(g: Game) {
+    const byId = this.draw.actorById
+    byId.clear()
+    for (let i = 0; i < g.actors.length; i++) {
+      const a = g.actors[i]
+      byId.set(a.id, a)
+    }
+    return byId
+  }
   update(
     dt: number,
     g: Game,
@@ -172,16 +181,11 @@ export class Effects {
     high = true,
   ) {
     this.draw.high = high
+    this.draw.flowers.castShadow = this.draw.grasses.castShadow = high
     this.draw.self = self
     this.draw.couch = couch
     this.draw.age = age
     this.draw.clock += dt
-    const byId = this.draw.actorById
-    byId.clear()
-    for (let i = 0; i < g.actors.length; i++) {
-      const a = g.actors[i]
-      byId.set(a.id, a)
-    }
     const t = this.draw.clock,
       m = this.draw.magic
     m.begin(t, cam, elevation)
@@ -290,7 +294,7 @@ export class Effects {
       }
       const s = d.size * saturate(d.life * 5)
       const speed = axis.set(d.u, d.v, d.w).length()
-      const q = rot.setFromUnitVectors(up, axis.normalize())
+      const q = rot.setFromUnitVectors(up, axis.divideScalar(speed || 1))
       if (d.drop) this.draw.core.put(d.x, d.y, d.z, s, s * (1 + speed * 0.18), s, d.color, q)
       else if (d.dust) this.draw.chip.put(d.x, d.y, d.z, s * 0.8, s, s * 0.54, d.color, q)
       else {

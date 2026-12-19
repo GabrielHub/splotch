@@ -1,5 +1,6 @@
 import assert from 'node:assert/strict'
 import { test } from 'vite-plus/test'
+import { Footwork } from '../src/footfalls.ts'
 import { ScoreClock } from '../src/audio.ts'
 import { BOSSES } from '../src/enemies.ts'
 import { PVP_KILLS, RECIPES, type GameEvent, type Spell } from '../src/model.ts'
@@ -96,6 +97,26 @@ test('the opening call survives a change of arrangement, match seed or combat in
   for (const song of arrangements) {
     assert.deepEqual(hook(song, 18, 2), theme)
     assert.deepEqual(hook(song, 37, 3), theme)
+  }
+})
+
+test('footsteps follow each couch player independently and skip dashes, launches and teleports', () => {
+  const [a, b] = createGame('pvp', [player, { ...player, id: 'p2' }]).actors
+  for (const p of [a, b]) {
+    const feet = new Footwork()
+    p.vx = 5
+    assert.equal(feet.contact(p, p)?.kind, 'step')
+    assert.equal(feet.contact(p, p), undefined)
+    p.x += 1.3
+    assert.equal(feet.contact(p, p)?.kind, 'step')
+    p.dash = 0.1
+    assert.equal(feet.contact(p, p)?.kind, 'dash')
+    p.dash = 0
+    p.vy = 5
+    assert.equal(feet.contact(p, p), undefined)
+    p.vy = 0
+    p.x += 9
+    assert.equal(feet.contact(p, p), undefined)
   }
 })
 
