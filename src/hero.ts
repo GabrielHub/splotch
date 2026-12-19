@@ -17,8 +17,10 @@ import { poseArms } from './arms.ts'
 import { Tumble } from './tumble.ts'
 import { shockPrint } from './shockPrint.ts'
 import { Cloth } from './cloth.ts'
-import { outline, outlineKey } from './outline.ts'
+import { markSilhouette, outline, outlineKey } from './outline.ts'
+import { LOCAL_INK } from './layers.ts'
 import { penWeight } from './resolution.ts'
+import { plantedSide } from './footfalls.ts'
 import type { Field } from './model.ts'
 
 export { ACCESSORIES, AVATARS, GEAR, FACES, SKINS } from './wardrobe.ts'
@@ -31,7 +33,7 @@ export {
   needsHeroRoster,
   type HeroLook,
 } from './fighterArt.ts'
-type Pose = {
+export type Pose = {
   speed?: number
   vx?: number
   vz?: number
@@ -43,6 +45,7 @@ type Pose = {
   slow?: number
   fields?: readonly Field[]
   dash?: number
+  compression?: number
   menu?: boolean
   mood?: Mood
   // A replicated 0..1 meter the model shows: Kiln's heat, a pod's ripeness.
@@ -223,6 +226,7 @@ export class Hero {
       slow = 0,
       fields,
       dash: dodge = 0,
+      compression = 0,
       menu = false,
       mood,
       gauge = 0,
@@ -280,6 +284,7 @@ export class Hero {
     this.coil += (charge - this.coil) * blend
     const dash = this.lunge
     this.moving += (pace - this.moving) * blend
+    const lastStride = this.stride
     this.stride += dt * (Math.min(speed, 8) * 1.87 + 4.9 * this.moving)
     // Fit a tangent plane under feet and paws. Ease back to the ordinary
     // gait during knock-up instead of reaching for the ground.
@@ -305,11 +310,11 @@ export class Hero {
     // Cross the main arc quickly, linger through follow-through and recover.
     const t = Math.min(1, this.elapsed / (this.heavy ? 0.54 : 0.32))
     const extension = Math.sin(t * (2 - t) * Math.PI)
-    if (this.kind in creatures) return this.animateCreature(extension, air)
-    const running = this.moving
+    if (this.kind in creatures) return this.animateCreature(extension, air, compression)
+    const running = this.moving * (1 - air)
     const breath = Math.sin(this.clock * 2.5) * (1 - running)
-    const swing = Math.sin(this.stride) * this.forward
-    const sidestep = Math.sin(this.stride) * this.beside
+    const swing = Math.sin(this.stride) * this.forward * (1 - air)
+    const sidestep = Math.sin(this.stride) * this.beside * (1 - air)
     const kick = Math.cos(this.stride) * running
     const sway = Math.sin(this.clock * 1.25) * (1 - running)
     const idle = menu ? 1 : 0
@@ -322,6 +327,7 @@ export class Hero {
       0.011 * breath -
       0.089 * running +
       kick * kick * 0.076 -
+      0.19 * compression -
       0.1 * dash -
       0.041 * windup -
       0.052 * cheer -
@@ -332,12 +338,18 @@ export class Hero {
     chest.position.x = 0.034 * kick
     chest.position.y = 330 / 375 + lift
     chest.rotation.set(
-      0.18 * this.forward + 0.07 * running + 0.57 * dash + 0.17 * strike - 0.07 * windup - 0.26 * this.flinch,
+      0.18 * this.forward +
+        0.07 * running +
+        0.57 * dash +
+        0.17 * strike -
+        0.07 * windup -
+        0.26 * this.flinch +
+        0.3 * compression,
       twist,
       -0.22 * this.beside - 0.044 * kick + 0.02 * breath - 0.046 * idle,
     )
     head.rotation.set(
-      -0.15 * this.forward - 0.42 * dash + 0.024 * breath - 0.09 * idle - 0.06 * strike,
+      -0.15 * this.forward - 0.42 * dash + 0.024 * breath - 0.09 * idle - 0.06 * strike - 0.18 * compression,
       -twist * 0.77 + 0.048 * sway + 0.07 * idle,
       0.12 * this.beside + 0.042 * idle - 0.022 * breath + 0.135 * this.flinch,
     )
@@ -388,7 +400,7 @@ export class Hero {
       const shin = side === 1 ? shinL : shinR
       // Counter-rotate the ankle for a flat sole during stance. During swing
       // the knee lifts first and the trailing foot rolls up off its toe.
-      const step = Math.max(0, -kick * side, side * stepAround)
+      const step = Math.max(0, -kick * side, side * stepAround, air * (0.85 + 0.25 * side))
       const reach = side * (0.25 * swing + 0.13 * dash - 0.041 * idle) - 0.09 * stepAround
       const width = 0.235 + 0.018 * idle + 0.034 * windup + Math.max(-0.035, -0.185 * sidestep)
       const pitch = step * (0.35 + reach * 1.45) + 0.12 * dash
@@ -404,6 +416,10 @@ export class Hero {
       }
     }
     this.cloth?.update(dt, this.rig, { ground, heat, slow, fields })
+    if (this.kind === 'player' && ground && speed > 1.35 && air < 0.3 && !spinning && !dodge) {
+      const side = plantedSide(lastStride, this.stride)
+      if (side) return side === 1 ? this.rig.footL : this.rig.footR
+    }
   }
 
   // A prop holds its place and only shudders when struck. A pod swells about
@@ -420,7 +436,7 @@ export class Hero {
     }
   }
 
-  private animateCreature(strike: number, air: number) {
+  private animateCreature(strike: number, air: number, compression: number) {
     if (rivals[this.kind]?.still) return this.standStill()
     const { chest, head, tail, armL, armR, handL, handR, thighL, thighR, shinL, shinR, footL, footR } =
       this.rig
@@ -450,7 +466,7 @@ export class Hero {
     const lift = Math.abs(Math.cos(step)) * this.moving
     const leap = beast ? air : 0
     const brace = beast ? charge * (1 - leap) : 0
-    const bounce = 0.012 * breath + lift * 0.043 - 0.09 * brace - 0.078 * strike
+    const bounce = 0.012 * breath + lift * 0.043 - 0.09 * brace - 0.078 * strike - 0.13 * compression
     const rest = creatures[this.kind]
     chest.position.fromArray(rest.chest).multiplyScalar(1 / 375)
     chest.position.y += bounce
@@ -478,7 +494,7 @@ export class Hero {
         shin = sign === 1 ? shinL : shinR,
         foot = sign === 1 ? footL : footR
       const swing = stride * sign
-      const bend = Math.max(0, sign * Math.cos(step)) * this.moving
+      const bend = Math.max(0, sign * Math.cos(step)) * this.moving + 0.52 * compression
       const liftLeg = (beast ? -0.73 : 0.54) * swing
       thigh.position.fromArray(sign === 1 ? rest.thighL : rest.thighR).multiplyScalar(1 / 375)
       thigh.position.y += bounce * 0.36 + 0.037 * bend
@@ -502,6 +518,8 @@ export class Hero {
   }
 
   trackThroughCover() {
+    markSilhouette(this.body, LOCAL_INK)
+    if (this.cloth?.mesh) markSilhouette(this.cloth.mesh, LOCAL_INK)
     const silhouette = new SkinnedMesh(this.body.geometry, throughCover)
     silhouette.boundingSphere = this.body.boundingSphere
     silhouette.bind(this.body.skeleton, this.body.bindMatrix)

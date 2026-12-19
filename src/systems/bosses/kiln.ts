@@ -7,7 +7,9 @@ import { ecs } from '../../ecs/world.ts'
 import { horde } from '../../enemies.ts'
 import { covers } from '../../footprint.ts'
 import type { Actor, Combatant, Difficulty, Element, Field, Game } from '../../model.ts'
-import { walk } from '../motion.ts'
+import { look, walk } from '../motion.ts'
+import { nearest } from '../swarm.ts'
+import { jet, strikeLanes } from './lanes.ts'
 import { asked, attach, paced, type Boss, type BossModule, type BotPlan, type Hit } from './kit.ts'
 
 export const KILN = {
@@ -108,6 +110,7 @@ function fire(game: Game, boss: Boss<'kiln'>) {
   const fields = world.fields
   for (let i = 0; i < fields.length; i++) if (fields[i].kind === 'water') world.destroy(fields[i])
   boss.kiln.heat = KILN.after
+  boss.kiln.vented = 0
   emit(game, 'firing', boss.id, boss, 'bb', {
     charge: 1,
     r: KILN.reach,
@@ -120,7 +123,7 @@ function fire(game: Game, boss: Boss<'kiln'>) {
 // out and the furnace stands open.
 function quench(game: Game, boss: Boss<'kiln'>, hit: Hit) {
   const k = boss.kiln
-  k.heat = k.firing = 0
+  k.heat = k.firing = k.vent = k.vented = 0
   k.shock = paced(game, KILN.exposed)
   settle(boss)
   crack(game, hit.owner, boss, hit.spell, hit.dx, hit.dz)
@@ -167,10 +170,26 @@ export const kiln: BossModule<'kiln'> = {
       else keep(game, k.firing)
       return
     }
+    // Phase II vents once on the way to full heat. The white-hot window
+    // stays open throughout the tell, even if a Fire hit fills the gauge.
+    if (k.fury && !k.vented && k.heat >= KILN.white && k.heat < 1 && !boss.attack && boss.stun <= 0) {
+      const target = nearest(ecs(game).team, boss)
+      if (target) {
+        look(boss, target.x - boss.x, target.z - boss.z)
+        k.vent = paced(game, jet.windup)
+        k.vented = 1
+      }
+    }
+    if (k.vent) {
+      walk(boss, 0, 0, 0, dt)
+      k.vent = Math.max(0, k.vent - dt)
+      if (k.vent === 0) strikeLanes(game, boss)
+      return
+    }
     k.heat = Math.min(1, k.heat + (KILN.climb / asked(game, 1)) * dt)
     if (k.heat >= 1) ignite(game, boss)
   },
-  busy: (boss) => boss.kiln.firing > 0,
+  busy: (boss) => boss.kiln.firing > 0 || boss.kiln.vent > 0,
   ward(game, boss, target, hit) {
     if (target !== boss) return
     const k = boss.kiln

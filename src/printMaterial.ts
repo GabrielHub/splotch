@@ -12,7 +12,9 @@ export function printMaterial(
   cracks: Texture,
   time: { value: number },
 ) {
-  const mat = new MeshPhongMaterial({ specular: 0x414141, shininess: 32 })
+  // Derive each face normal from its final position, including heaved slabs
+  // and rotating machinery. The cuts in stands.ts are already faceted.
+  const mat = new MeshPhongMaterial({ specular: 0x414141, shininess: 32, flatShading: true })
   mat.onBeforeCompile = (shader) => {
     Object.assign(shader.uniforms, {
       seconds: time,
@@ -82,7 +84,8 @@ export function printMaterial(
       float dots(vec2 p,float amount) {
         vec2 grid = mat2(.92,.39,-.39,.92)*p*16.;
         float d=length(fract(grid)-.5);
-        float px=max(.012,fwidth(grid.x)*.52);
+        vec2 width=fwidth(grid);
+        float px=max(.012,max(width.x,width.y)*.52);
         float ink=1.-smoothstep(amount-px,amount+px,d);
         return mix(ink,amount*amount*3.14,smoothstep(.22,.68,px))*smoothstep(0.,.14,amount);
       }
@@ -111,6 +114,7 @@ export function printMaterial(
       if(surfaceData.z<3.5) tint=texture2D(wet,field);
       float shade=surfaceData.x, style=surfaceData.y;
       float soaked=0.;
+      vec2 paintSlope=vec2(0.);
       float contactShade=0.;
       float hard=0.;
       vec3 dye=state.rgb;
@@ -138,10 +142,15 @@ export function printMaterial(
         if(tint.a>.02){
           pool=smoothstep(.06,.82,tint.a);
           float lip=1.-smoothstep(.05,.34,abs(tint.a-.42));
-          float slope=tint.a-texture2D(wet,field-vec2(.00084,.0012)).a;
-          float bead=max(0.,slope);
+          // Reuse the two samples across the lip as a height gradient.
+          // Rotate from the nib's axes back to the paving's XZ axes.
+          vec2 along=vec2(.00084,.0012);
+          vec2 across=vec2(-along.y,along.x);
+          vec2 slope=tint.a-vec2(texture2D(wet,field-along).a,texture2D(wet,field-across).a);
+          paintSlope=mat2(normalize(along),normalize(across))*slope;
+          float bead=max(0.,slope.x);
           // Pigment only gathers at an edge, not across a stain that has faded.
-          lip*=smoothstep(.05,.22,abs(slope)+abs(tint.a-texture2D(wet,field+vec2(.0012,-.00084)).a));
+          lip*=smoothstep(.05,.22,abs(slope.x)+abs(slope.y));
           vec3 paint=tint.rgb*relief*mix(.35,1.05,shade);
           paint+=vec3(.68)*smoothstep(.22,.79,bead);
           albedo=mix(albedo,paint,pool*.99);
@@ -151,9 +160,11 @@ export function printMaterial(
         contactShade=1.-ao;
         albedo*=1.-.62*smoothstep(1.35,4.4,-worldP.y);
         soaked=pool*ao;
-        float angle=6.28*tile;
-        mat2 rotate=mat2(cos(angle),sin(angle),-sin(angle),cos(angle));
-        crackUV=rotate*localP.xz*(.38+.18*tile)+.5;
+        if(state.a>.025){
+          float angle=6.28*tile;
+          mat2 rotate=mat2(cos(angle),sin(angle),-sin(angle),cos(angle));
+          crackUV=rotate*localP.xz*(.38+.18*tile)+.5;
+        }
       } else if (surfaceData.z < 1.5) {
         vec3 p=localP;
         bool endcap=faceInfo.x>.55;
@@ -247,13 +258,6 @@ export function printMaterial(
     `,
         )
         .replace(
-          '#include <normal_fragment_begin>',
-          /* glsl */ `
-      #include <normal_fragment_begin>
-      if(surfaceData.z==0. && surfaceData.y==1.) normal=normalize(cross(dFdx(vViewPosition),dFdy(vViewPosition)));
-    `,
-        )
-        .replace(
           '#include <specularmap_fragment>',
           /* glsl */ `
       #include <specularmap_fragment>
@@ -289,22 +293,55 @@ export function printMaterial(
       light*=1.-.73*contactShade;
       // A hairline at the terminator makes even a cast shadow read as ink.
       light*=1.-.69*(1.-smoothstep(.03,.245,abs(visibility-.47)));
-      reflectedLight.indirectDiffuse=albedo*light*exposure;
+      // Leave sunlit paper neutral and cool only the inked shadows.
+      vec3 fill=mix(vec3(1.),vec3(.85,.91,1.05),darkness);
+      // Pick up pigment from the paving just outside a gate or bumper.
+      // Tint the fill low on the face, leaving its black linework intact.
+      if(surfaceData.z>.5 && surfaceData.z<2.5 && faceInfo.z<.5 && localP.y<1.6){
+        vec2 outward=(normal*mat3(viewMatrix)).xz;
+        vec4 stain=textureLod(wet,field+outward*(.53/float(${FIELD})),0.);
+        float bleed=stain.a*(1.-smoothstep(.05,1.6,localP.y));
+        fill*=mix(vec3(1.),.84+.38*stain.rgb,bleed);
+      }
+      reflectedLight.indirectDiffuse=albedo*light*exposure*fill;
       #if NUM_POINT_LIGHTS > 0
         IncidentLight lamp;
         bool lit=false;
         vec3 viewDir=vec3(0.);
         for(int i=0;i<NUM_POINT_LIGHTS;i++){
           if(dot(pointLights[i].color,vec3(1.))<=.001) continue;
-          if(!lit){ viewDir=normalize(vViewPosition); lit=true; }
+          vec3 delta=pointLights[i].position+vViewPosition;
+          float d2=dot(delta,delta);
+          float reach=pointLights[i].distance;
+          if(reach>0. && d2>=reach*reach) continue;
+          if(!lit){
+            viewDir=normalize(vViewPosition);
+            // Only the local lights pick up the relief of a stain. Keep
+            // the broad sunlit bands continuous across the illustration.
+            if(style==1. && soaked>.01)
+              normal=normalize(normal-.32*mat3(viewMatrix)*vec3(paintSlope.x,0.,paintSlope.y));
+            lit=true;
+          }
+          if(dot(normal,delta)<=0.) continue;
           getPointLightInfo(pointLights[i],-vViewPosition,lamp);
+          if(style==1.){
+            // Look up to two metres towards the light in the existing
+            // contact map. A prop foot occludes a passing spark or flame.
+            vec2 ray=(delta*mat3(viewMatrix)).xz*inversesqrt(9.+d2)/float(${FIELD});
+            float clear=min(textureLod(contact,field+ray,0.).r,textureLod(contact,field+2.*ray,0.).r);
+            lamp.color*=.18+.82*smoothstep(.01,.42,clear);
+          }
           RE_Direct(lamp,-vViewPosition,normal,viewDir,vec3(0.),material,reflectedLight);
         }
         if(lit){
           vec3 bounce=reflectedLight.directDiffuse+reflectedLight.directSpecular;
           float energy=max(bounce.r,max(bounce.g,bounce.b));
-          reflectedLight.indirectDiffuse*=1.-.69*energy/(.36+energy);
-          reflectedLight.directDiffuse=bounce/(1.+energy*.94);
+          // Share headroom across the three channels. Overlapping lights
+          // approach their combined hue without bleaching the paint white.
+          float gain=1./(1.+energy);
+          reflectedLight.indirectDiffuse*=gain;
+          totalEmissiveRadiance*=gain;
+          reflectedLight.directDiffuse=bounce*gain;
           reflectedLight.directSpecular=vec3(0.);
         }
       #endif

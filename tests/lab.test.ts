@@ -10,6 +10,7 @@ import type { LabApi } from '../src/lab/index.ts'
 import { labEntriesFor } from '../src/lab/registry.ts'
 import { KILN } from '../src/systems/bosses/kiln.ts'
 import { bossRun } from './bossRun.ts'
+import { walkToLift } from './climb.ts'
 
 const player: Player = { id: 'p1', name: 'Kit', skin: 0, role: 'warrior' }
 const foes = (game: Game) => game.actors.filter((a) => a.kind !== 'player')
@@ -18,6 +19,7 @@ const foes = (game: Game) => game.actors.filter((a) => a.kind !== 'player')
 function climbTo(game: Game, wave: number) {
   const w = ecs(game)
   while (game.wave < wave) {
+    if (game.phase === 'intro') step(game, {}, game.timer)
     while (game.remaining > 0) {
       w.remove(foes(game))
       game.nextSpawn = game.time
@@ -27,6 +29,7 @@ function climbTo(game: Game, wave: number) {
     w.remove([...w.swarm])
     step(game, {}, 1 / 60)
     if (game.phase === 'break') step(game, {}, game.timer + 0.02)
+    else if (game.phase === 'exit') walkToLift(game)
   }
 }
 
@@ -34,6 +37,7 @@ function climbTo(game: Game, wave: number) {
 // The rest of a pack is rolled from the match generator, which a jump has not
 // advanced as far as a climb, so those can differ.
 const opening = (game: Game, slots: number) => ({
+  layout: game.layout,
   wave: game.wave,
   size: game.remaining + foes(game).length,
   first: foes(game)
@@ -66,6 +70,7 @@ test('a lab jump starts the wave a climb reaches, with its boss, sightings and s
 
 test('a lab cull deals credited damage that kills, sets off Wicks and spares bosses on request', () => {
   const game = createGame('horde', [player], 5)
+  step(game, {}, game.timer)
   const me = game.actors[0]
   me.invuln = 1e4
   const w = ecs(game)
@@ -123,7 +128,7 @@ test('boss entries show while their boss lives and act through its own rules', (
   kiln.actors[0].invuln = 1e4
   assert.deepEqual(
     shown(kiln).map((e) => e.id),
-    ['kiln.whitehot', 'kiln.fire'],
+    ['kiln.phase2', 'kiln.whitehot', 'kiln.fire'],
   )
   const furnace = ecs(kiln).gimmicks.kiln[0]
   run(kiln, 'kiln.whitehot')

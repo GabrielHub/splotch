@@ -30,14 +30,25 @@ import {
 } from './model.ts'
 
 export const ROOM_KEYS = 'ABCDEFGHJKLMNPQRSTUVWXYZ23456789'
+// A tab left open across a deploy must reload before reading new delta rules.
+export const ROOM_PROTOCOL = 2
+export const REJOIN_MS = { lobby: 5000, match: 15000 }
 export type RoomMode = Exclude<Mode, 'training'>
 export type Lobby = { code: string; mode: RoomMode; difficulty: Difficulty; host: string; players: Player[] }
 export type ClientMessage =
-  | { type: 'join'; mode: RoomMode; difficulty?: Difficulty; player: Player; code?: string; token?: string }
+  | {
+      type: 'join'
+      mode: RoomMode
+      difficulty?: Difficulty
+      player: Player
+      code?: string
+      token?: string
+      protocol?: number
+    }
   | { type: 'input'; data: Input; seq?: number }
   | { type: 'start' | 'lobby' }
 export type ServerMessage =
-  | { type: 'lobby'; data: Lobby; self: string; token: string }
+  | { type: 'lobby'; data: Lobby; self: string; token: string; resuming?: boolean }
   | { type: 'state'; data: Game; first: boolean; ack: Record<string, { seq: number; held: number }> }
   | { type: 'error'; reason: string }
 type StateMessage = Extract<ServerMessage, { type: 'state' }>
@@ -58,6 +69,9 @@ export function cleanName(name: string) {
 const MAGIC_STATE_FULL = 0x01
 const MAGIC_STATE_DELTA = 0x02
 const MAGIC_CLIENT_INPUT = 0x10
+const MAGIC_CLIENT_ANGLE = 0x11
+const ACK_EXTENDED = 0x80
+const ACK_HELD = 0x81
 
 const ID_EMPTY = 0
 const ID_MAX_TABLE = 252
@@ -78,7 +92,7 @@ const NOMINAL_DT = 0.05
 
 const MODES: readonly Mode[] = ['horde', 'pvp', 'training']
 const DIFFS: readonly Difficulty[] = ['easy', 'normal', 'hard']
-const PHASES: readonly Game['phase'][] = ['playing', 'break', 'over']
+const PHASES: readonly Game['phase'][] = ['playing', 'break', 'over', 'intro', 'exit']
 const ROLES: readonly Role[] = ['mage', 'ranger', 'warrior']
 // Append only. Each actor sends its kind as a whole byte.
 const KINDS = [
@@ -123,6 +137,10 @@ const EVENT_KINDS: readonly EventKind[] = [
   'zap',
   'overload',
   'bloom',
+  'rake',
+  'iris',
+  'vent',
+  'fury',
 ]
 const REAGENTS: readonly Reagent[] = ['water', 'fire', 'spark', 'growth']
 const SPELLS = Object.keys(RECIPES) as Spell[]
@@ -394,6 +412,9 @@ export function encodeClientInput(message: InputMessage): Uint8Array<ArrayBuffer
   const qAz = clamp(Math.round(az * 32767), -32767, 32767)
   const hasMove = qMx !== 0 || qMz !== 0
   const hasAim = qAx !== 0 || qAz !== 0
+  // Controls normalize pointer and stick aim. Keep the two-axis format
+  // for arbitrary vectors so encoding never changes their magnitude.
+  const angle = Math.abs(ax * ax + az * az - 1) < 1e-8
   const hasAimDist = typeof data.aimDistance === 'number' && Number.isFinite(data.aimDistance)
   const press = Array.isArray(data.press) ? data.press.filter((k) => ELEMENTS.includes(k)).slice(-4) : []
   const hasExt = hasAimDist || press.length > 0
@@ -408,7 +429,7 @@ export function encodeClientInput(message: InputMessage): Uint8Array<ArrayBuffer
     (hasAim ? 64 : 0) |
     (hasExt ? 128 : 0)
 
-  w.u8(MAGIC_CLIENT_INPUT)
+  w.u8(angle ? MAGIC_CLIENT_ANGLE : MAGIC_CLIENT_INPUT)
   w.u8(flags)
   if (hasExt) {
     let ext = (hasAimDist ? 1 : 0) | (press.length << 1)
@@ -426,7 +447,8 @@ export function encodeClientInput(message: InputMessage): Uint8Array<ArrayBuffer
     w.i8(qMx)
     w.i8(qMz)
   }
-  if (hasAim) {
+  if (angle) w.i16(qAngle(ax, az))
+  else if (hasAim) {
     w.i16(qAx)
     w.i16(qAz)
   }
@@ -438,7 +460,8 @@ export function encodeClientInput(message: InputMessage): Uint8Array<ArrayBuffer
 
 export function decodeClientInput(payload: Uint8Array): InputMessage | null {
   if (payload.byteLength < 3 || payload.byteLength > 64) return null
-  if (payload[0] !== MAGIC_CLIENT_INPUT) return null
+  const angle = payload[0] === MAGIC_CLIENT_ANGLE
+  if (!angle && payload[0] !== MAGIC_CLIENT_INPUT) return null
   try {
     const r = new Reader(payload)
     r.u8() // magic
@@ -477,7 +500,12 @@ export function decodeClientInput(payload: Uint8Array): InputMessage | null {
     }
     let ax = 0
     let az = 0
-    if (hasAim) {
+    if (angle) {
+      if (!hasAim) return null
+      const radians = r.i16() / ANGLE_SCALE
+      ax = Math.sin(radians)
+      az = Math.cos(radians)
+    } else if (hasAim) {
       ax = r.i16() / 32767
       az = r.i16() / 32767
     }
@@ -509,6 +537,7 @@ export function decodeClientInput(payload: Uint8Array): InputMessage | null {
 
 export function send(socket: { send(data: string | Uint8Array<ArrayBuffer>): void }, message: ClientMessage) {
   if (message.type === 'input') socket.send(encodeClientInput(message))
+  else if (message.type === 'join') socket.send(JSON.stringify({ ...message, protocol: ROOM_PROTOCOL }))
   else socket.send(JSON.stringify(message))
 }
 
@@ -590,6 +619,7 @@ type CachedActor = {
   qvy: number
   qAng: number
   qHp: number
+  qMana: number
   attack: number // 0=null, 1=light, 2=heavy
   queue: Element[]
   qKey: number
@@ -629,8 +659,13 @@ const GIMMICK_WIRE = GIMMICKS.map(
 )
 const PROP_WIRE: [string, Wire][] = [['fill', 'unit']]
 const qWire = (v: number, wire: Wire) =>
-  wire === 'timer' ? qTimer(v) : clamp(Math.round(wire === 'unit' ? v * 255 : v), 0, 255)
-const unWire = (q: number, wire: Wire) => (wire === 'timer' ? q / TIMER_SCALE : wire === 'unit' ? q / 255 : q)
+  wire === 'coord'
+    ? qPos(v)
+    : wire === 'timer'
+      ? qTimer(v)
+      : clamp(Math.round(wire === 'unit' ? v * 255 : v), 0, 255)
+const unWire = (q: number, wire: Wire) =>
+  wire === 'coord' ? q / POS_SCALE : wire === 'timer' ? q / TIMER_SCALE : wire === 'unit' ? q / 255 : q
 const wireOf = (gim: number) => (gim ? GIMMICK_WIRE[gim - 1] : PROP_WIRE)
 
 function quantizeGimmick(a: Actor, c: Pick<CachedActor, 'gim' | 'gv' | 'gOwner'>) {
@@ -660,6 +695,7 @@ function writeGimmick(w: Writer, c: Life, ids: IdCodec) {
   const wire = wireOf(c.gim)
   for (let i = 0; i < wire.length; i++) {
     if (wire[i][1] === 'timer') w.varuint(c.gv[i])
+    else if (wire[i][1] === 'coord') w.i16(c.gv[i])
     else w.u8(c.gv[i])
   }
 }
@@ -668,7 +704,7 @@ function readGimmick(r: Reader, c: Pick<CachedActor, 'gim' | 'gv' | 'gOwner'>, i
   c.gOwner = c.gim === 0 ? ids.read(r) : ''
   const wire = wireOf(c.gim)
   if (!wire) throw RangeError('Unknown gimmick ' + c.gim)
-  c.gv = wire.map(([, kind]) => (kind === 'timer' ? r.varuint() : r.u8()))
+  c.gv = wire.map(([, kind]) => (kind === 'coord' ? r.i16() : kind === 'timer' ? r.varuint() : r.u8()))
 }
 function materializeGimmick(c: CachedActor, out: Actor) {
   if (c.gim < 0) return
@@ -743,6 +779,8 @@ function quantizeActor(a: Actor): CachedActor {
     qvy: qVel(a.vy),
     qAng: qAngle(a.dx, a.dz),
     qHp: qActorHp(a.hp, meta.maxHp),
+    // Round down so the bar never promises a cast before it's affordable.
+    qMana: a.kind === 'player' ? Math.floor(a.mana) : 0,
     attack,
     queue,
     qKey: queueKey(queue),
@@ -797,6 +835,7 @@ function materializeActor(c: CachedActor): Actor {
     dx: Math.sin(ang),
     dz: Math.cos(ang),
     hp: decodeHp(c.qHp, meta.maxHp),
+    mana: c.qMana,
     maxHp: meta.maxHp,
     invuln: c.qInvuln / TIMER_SCALE,
     burn: c.qBurn / TIMER_SCALE,
@@ -1063,6 +1102,7 @@ function writeFullActor(w: Writer, c: CachedActor, a: Actor, ids: IdCodec) {
   w.i16(c.qz)
   w.i16(c.qAng)
   if (!fullHp) w.varuint(c.qHp)
+  if (c.meta.kind === 'player') w.u8(c.qMana)
   if (hasYOrVy) {
     w.u8((c.qy !== 0 ? 1 : 0) | (c.qvy !== 0 ? 2 : 0))
     if (c.qy !== 0) w.i16(c.qy)
@@ -1120,6 +1160,7 @@ function readFullActor(r: Reader, ids: IdCodec): CachedActor {
   const qz = r.i16()
   const qAng = r.i16()
   const qHp = fullHp ? meta.maxHp * HP_SCALE : r.varuint()
+  const qMana = kind === 'player' ? r.u8() : 0
   let qy = 0
   let qvy = 0
   if (hasYOrVy) {
@@ -1190,6 +1231,7 @@ function readFullActor(r: Reader, ids: IdCodec): CachedActor {
     qvy,
     qAng,
     qHp,
+    qMana,
     attack,
     queue,
     qKey: queueKey(queue),
@@ -1214,10 +1256,43 @@ function readFullActor(r: Reader, ids: IdCodec): CachedActor {
   }
 }
 
-function writeActorDelta(w: Writer, prev: CachedActor, curr: CachedActor, raw: Actor, ids: IdCodec) {
-  const dx = curr.qx - prev.qx
-  const dz = curr.qz - prev.qz
-  const posMode = dx === 0 && dz === 0 ? 0 : dx >= -128 && dx <= 127 && dz >= -128 && dz <= 127 ? 1 : 2
+// Only advance the codec's private baseline. Quantization, hits and resets
+// can all change a countdown by a different amount, so compare every tick.
+function advanceTimers(c: CachedActor, ticks: number) {
+  c.qWindup = Math.max(0, c.qWindup - ticks)
+  c.qDash = Math.max(0, c.qDash - ticks)
+  c.qDashCd = Math.max(0, c.qDashCd - ticks)
+  c.qInvuln = Math.max(0, c.qInvuln - ticks)
+  c.qRespawn = Math.max(0, c.qRespawn - ticks)
+  c.qBurn = Math.max(0, c.qBurn - ticks)
+  c.qSlow = Math.max(0, c.qSlow - ticks)
+  c.qStun = Math.max(0, c.qStun - ticks)
+  c.qRoot = Math.max(0, c.qRoot - ticks)
+}
+
+// Three integration steps per update, each using its ending velocity.
+// Send the exact error in quantized position, usually two signed nibbles.
+const travel = (before: number, after: number, dt: number) =>
+  Math.round(((before + 2 * after) * dt * POS_SCALE) / (3 * VEL_SCALE))
+
+function writeActorDelta(
+  w: Writer,
+  prev: CachedActor,
+  curr: CachedActor,
+  raw: Actor,
+  ids: IdCodec,
+  dt: number,
+) {
+  const dx = curr.qx - prev.qx - travel(prev.qvx, curr.qvx, dt)
+  const dz = curr.qz - prev.qz - travel(prev.qvz, curr.qvz, dt)
+  const posMode =
+    dx === 0 && dz === 0
+      ? 0
+      : dx >= -8 && dx <= 7 && dz >= -8 && dz <= 7
+        ? 3
+        : dx >= -128 && dx <= 127 && dz >= -128 && dz <= 127
+          ? 1
+          : 2
   const dvx = curr.qvx - prev.qvx
   const dvz = curr.qvz - prev.qvz
   const velMode =
@@ -1241,7 +1316,8 @@ function writeActorDelta(w: Writer, prev: CachedActor, curr: CachedActor, raw: A
     (curr.deaths !== prev.deaths ? 4 : 0) |
     (curr.qDamage !== prev.qDamage ? 8 : 0) |
     (curr.swarmKills !== prev.swarmKills ? 16 : 0) |
-    (metaChanged ? 32 : 0)
+    (metaChanged ? 32 : 0) |
+    (curr.qMana !== prev.qMana ? 64 : 0)
 
   const diff1 =
     (curr.attack !== prev.attack ? 1 : 0) |
@@ -1279,19 +1355,20 @@ function writeActorDelta(w: Writer, prev: CachedActor, curr: CachedActor, raw: A
     (diff1 ? 128 : 0)
 
   w.u8(diff0)
-  if (posMode === 1) {
-    w.i8(dx)
-    w.i8(dz)
-  } else if (posMode === 2) {
-    w.i16(curr.qx)
-    w.i16(curr.qz)
-  }
   if (velMode === 2) {
     w.i8(dvx)
     w.i8(dvz)
   } else if (velMode === 3) {
     w.i16(curr.qvx)
     w.i16(curr.qvz)
+  }
+  if (posMode === 3) w.u8((dx + 8) | ((dz + 8) << 4))
+  else if (posMode === 1) {
+    w.i8(dx)
+    w.i8(dz)
+  } else if (posMode === 2) {
+    w.i16(curr.qx)
+    w.i16(curr.qz)
   }
   if (dirChanged) w.i16(curr.qAng)
   if (hpChanged) w.varuint(curr.qHp)
@@ -1331,22 +1408,17 @@ function writeActorDelta(w: Writer, prev: CachedActor, curr: CachedActor, raw: A
         w.u8(kindIdx | (defMon ? 128 : 0))
         writeActorMeta(w, curr.meta, defMon)
       }
+      if (scoreMask & 64) w.u8(curr.qMana)
     }
   }
+  return diff0
 }
 
-function readActorDelta(r: Reader, prev: CachedActor, ids: IdCodec): CachedActor {
-  const c: CachedActor = { ...prev }
+function readActorDelta(r: Reader, prev: CachedActor, ids: IdCodec, dt: number): CachedActor {
   const diff0 = r.u8()
+  const c = diff0 ? { ...prev } : prev
   const posMode = diff0 & 3
   const velMode = (diff0 >> 2) & 3
-  if (posMode === 1) {
-    c.qx = prev.qx + r.i8()
-    c.qz = prev.qz + r.i8()
-  } else if (posMode === 2) {
-    c.qx = r.i16()
-    c.qz = r.i16()
-  }
   if (velMode === 1) {
     c.qvx = 0
     c.qvz = 0
@@ -1356,6 +1428,21 @@ function readActorDelta(r: Reader, prev: CachedActor, ids: IdCodec): CachedActor
   } else if (velMode === 3) {
     c.qvx = r.i16()
     c.qvz = r.i16()
+  }
+  if (posMode === 2) {
+    c.qx = r.i16()
+    c.qz = r.i16()
+  } else {
+    c.qx += travel(prev.qvx, c.qvx, dt)
+    c.qz += travel(prev.qvz, c.qvz, dt)
+    if (posMode === 3) {
+      const packed = r.u8()
+      c.qx += (packed & 15) - 8
+      c.qz += (packed >> 4) - 8
+    } else if (posMode === 1) {
+      c.qx += r.i8()
+      c.qz += r.i8()
+    }
   }
   if (diff0 & 16) c.qAng = r.i16()
   if (diff0 & 32) c.qHp = r.varuint()
@@ -1397,6 +1484,7 @@ function readActorDelta(r: Reader, prev: CachedActor, ids: IdCodec): CachedActor
         const mb = r.u8()
         c.meta = readActorMeta(r, KINDS[mb & 127] ?? 'player', !!(mb & 128))
       }
+      if (sm & 64) c.qMana = r.u8()
     }
   }
   return c
@@ -1704,9 +1792,11 @@ function readBitset(r: Reader, count: number): Uint8Array {
   return slice
 }
 
-// Generic helper for ordered timed collections (projectiles, hazards, fields)
-// where survivors stay in spawn order and newly spawned entries append at the tail.
-function planOrderedDelta<T extends { id: number }>(prev: readonly T[], curr: readonly T[]) {
+// Actors and timed collections keep survivors in spawn order and append newcomers.
+function planOrderedDelta<T extends { id: number | string }>(
+  prev: readonly { id: T['id'] }[],
+  curr: readonly T[],
+) {
   const survived = Array.from({ length: prev.length }, () => false)
   const pairs: { prevIdx: number; item: T }[] = []
   let pi = 0
@@ -1944,7 +2034,8 @@ type SwarmCache = {
   dx: Float32Array
   dz: Float32Array
 }
-function createSwarmCache(cap = SWARM_LIMIT): SwarmCache {
+// Most rooms never spawn a swarm. Grow the two buffers on first use.
+function createSwarmCache(cap = 0): SwarmCache {
   return {
     count: 0,
     ids: new Uint32Array(cap),
@@ -1960,8 +2051,9 @@ function createSwarmCache(cap = SWARM_LIMIT): SwarmCache {
 }
 function ensureSwarmCap(c: SwarmCache, need: number) {
   if (need <= c.ids.length) return
-  let cap = c.ids.length
+  let cap = Math.max(c.ids.length, 64)
   while (cap < need) cap *= 2
+  if (need <= SWARM_LIMIT) cap = Math.min(cap, SWARM_LIMIT)
   const grow = <T extends Uint32Array | Int32Array | Int16Array | Int8Array | Uint8Array | Float32Array>(
     arr: T,
     Ctor: new (n: number) => T,
@@ -2690,41 +2782,9 @@ export class StateEncoder {
       return this.encodeFull(message, stateless)
     }
     // Check if actor order preserves prev survivor subsequence
-    const actorPlan = this.planActors(message.data.actors)
+    const actorPlan = planOrderedDelta(this.actors, message.data.actors)
     if (!actorPlan) return this.encodeFull(message, false)
     return this.encodeDelta(message, actorPlan)
-  }
-
-  private planActors(curr: readonly Actor[]) {
-    const prev = this.actors
-    const survived = Array.from({ length: prev.length }, () => false)
-    const pairs: { prevIdx: number; actor: Actor }[] = []
-    let pi = 0
-    let ci = 0
-    while (pi < prev.length && ci < curr.length) {
-      if (prev[pi].id === curr[ci].id) {
-        survived[pi] = true
-        pairs.push({ prevIdx: pi, actor: curr[ci] })
-        pi++
-        ci++
-      } else {
-        let found = -1
-        for (let k = pi + 1; k < prev.length; k++) {
-          if (prev[k].id === curr[ci].id) {
-            found = k
-            break
-          }
-        }
-        if (found >= 0) pi = found
-        else break
-      }
-    }
-    for (let k = ci; k < curr.length; k++) {
-      for (let j = 0; j < prev.length; j++) {
-        if (prev[j].id === curr[k].id) return null
-      }
-    }
-    return { survived, pairs, addedStart: ci, allSurvived: pairs.length === prev.length }
   }
 
   private encodeFull(message: StateMessage, stateless: boolean): Uint8Array<ArrayBuffer> {
@@ -2884,7 +2944,7 @@ export class StateEncoder {
 
   private encodeDelta(
     message: StateMessage,
-    actorPlan: NonNullable<ReturnType<StateEncoder['planActors']>>,
+    actorPlan: NonNullable<ReturnType<typeof planOrderedDelta<Actor>>>,
   ): Uint8Array<ArrayBuffer> {
     const w = this.w
     w.reset()
@@ -2904,11 +2964,12 @@ export class StateEncoder {
       g.mode !== this.mode || g.difficulty !== this.difficulty || !!g.practiceBoss !== this.practiceBoss
     const layoutChanged = g.layout >>> 0 !== this.layout
     const hasMetaOrIds = newIds.length > 0 || modeChanged || layoutChanged
-    const timerChanged = timerMs !== this.timerMs
+    const timerChanged = timerMs !== Math.max(0, this.timerMs - dtMs)
     const waveRemChanged = g.wave !== this.wave || g.remaining !== this.remaining
     const winnerChanged = g.winner !== this.winner
 
     const ackKeys = Object.keys(message.ack)
+    const heldTicks = Math.round(dt * 60)
     let ackChanged = ackKeys.length !== this.acks.length
     let sameAckPeers = ackKeys.length === this.acks.length
     if (!ackChanged) {
@@ -2921,7 +2982,7 @@ export class StateEncoder {
           break
         }
         const curr = message.ack[id]
-        if (Math.round(curr.seq) !== prev.seq || Math.round(curr.held) !== prev.held) {
+        if (Math.round(curr.seq) !== prev.seq || Math.round(curr.held) !== prev.held + heldTicks) {
           ackChanged = true
         }
       }
@@ -2945,6 +3006,7 @@ export class StateEncoder {
         (ackChanged ? 64 : 0) |
         (hasMetaOrIds ? 128 : 0),
     )
+    const sections = w.pos
     w.u8(
       (hasActors ? 1 : 0) |
         (hasProj ? 2 : 0) |
@@ -2979,26 +3041,30 @@ export class StateEncoder {
 
     if (ackChanged) {
       const nextAcks: AckEntry[] = []
-      const prevById = new Map(this.acks.map((a) => [a.id, a]))
+      const prevById = sameAckPeers ? null : new Map(this.acks.map((a) => [a.id, a]))
       w.u8((sameAckPeers ? 128 : 0) | (ackKeys.length & 127))
       for (let i = 0; i < ackKeys.length; i++) {
         const id = ackKeys[i]
         const entry = message.ack[id]
         const seq = Math.max(0, Math.round(entry.seq))
         const held = Math.max(0, Math.round(entry.held))
-        const prevSeq = (sameAckPeers ? this.acks[i] : prevById.get(id))?.seq ?? 0
-        const seqDelta = seq - prevSeq
+        const prev = sameAckPeers ? this.acks[i] : prevById!.get(id)
+        const seqDelta = seq - (prev?.seq ?? 0)
         if (!sameAckPeers) ids.write(w, id)
-        if (held <= 3 && seqDelta >= 0 && seqDelta <= 31) {
+        if (prev && seqDelta === 0 && held === prev.held + heldTicks) {
+          w.u8(ACK_HELD)
+        } else if (held <= 3 && seqDelta >= 0 && seqDelta <= 31) {
           w.u8((held << 5) | seqDelta)
         } else {
-          w.u8(0x80)
+          w.u8(ACK_EXTENDED)
           w.varint(seqDelta)
           w.varuint(held)
         }
         nextAcks.push({ id, seq, held })
       }
       this.acks = nextAcks
+    } else {
+      for (const ack of this.acks) ack.held += heldTicks
     }
 
     // 1. Actors delta
@@ -3006,12 +3072,17 @@ export class StateEncoder {
       const { survived, pairs, addedStart, allSurvived } = actorPlan
       const addedCount = g.actors.length - addedStart
       const hasAdded = addedCount > 0
+      const start = w.pos
+      let changed = !allSurvived || hasAdded
+      const ticks = Math.round(dt * TIMER_SCALE)
       w.u8((allSurvived ? 1 : 0) | (hasAdded ? 2 : 0) | (pairs.length > 0 ? 4 : 0))
       if (pairs.length > 0 && !allSurvived) writeBitset(w, survived)
       const nextActors: CachedActor[] = []
-      for (const { prevIdx, actor } of pairs) {
+      for (const { prevIdx, item: actor } of pairs) {
         const curr = quantizeActor(actor)
-        writeActorDelta(w, this.actors[prevIdx], curr, actor, ids)
+        const prev = this.actors[prevIdx]
+        advanceTimers(prev, ticks)
+        if (writeActorDelta(w, prev, curr, actor, ids, dt)) changed = true
         nextActors.push(curr)
       }
       if (hasAdded) {
@@ -3022,6 +3093,11 @@ export class StateEncoder {
           writeFullActor(w, c, a, ids)
           nextActors.push(c)
         }
+      }
+      // Omit the entire block when every actor matches the prediction.
+      if (!changed) {
+        w.pos = start
+        w.buf[sections] &= ~1
       }
       this.actors = nextActors
     }
@@ -3468,7 +3544,7 @@ export class StateDecoder {
       }
       if (mb & 4) this.layout = r.u32()
     }
-    if (h0 & 8) this.timerMs = r.varuint()
+    this.timerMs = h0 & 8 ? r.varuint() : Math.max(0, this.timerMs - dtMs)
     if (h0 & 16) {
       this.wave = r.varuint()
       this.remaining = r.varuint()
@@ -3477,6 +3553,7 @@ export class StateDecoder {
       const wId = ids.read(r)
       this.winner = wId || null
     }
+    const heldTicks = Math.round(dt * 60)
     if (h0 & 64) {
       const ab = r.u8()
       const samePeers = !!(ab & 128)
@@ -3485,24 +3562,30 @@ export class StateDecoder {
       const nextAcks: AckEntry[] = []
       for (let i = 0; i < count; i++) {
         const id = samePeers ? this.acks[i].id : ids.read(r)
-        const prevSeq = (samePeers ? this.acks[i] : prevById!.get(id))?.seq ?? 0
+        const prev = samePeers ? this.acks[i] : prevById!.get(id)
         const pack = r.u8()
         let seqDelta: number
         let held: number
-        if (pack & 0x80) {
+        if (pack === ACK_HELD) {
+          seqDelta = 0
+          held = prev!.held + heldTicks
+        } else if (pack === ACK_EXTENDED) {
           seqDelta = r.varint()
           held = r.varuint()
         } else {
           seqDelta = pack & 31
           held = (pack >> 5) & 3
         }
-        nextAcks.push({ id, seq: prevSeq + seqDelta, held })
+        nextAcks.push({ id, seq: (prev?.seq ?? 0) + seqDelta, held })
       }
       this.acks = nextAcks
+    } else {
+      for (const ack of this.acks) ack.held += heldTicks
     }
 
     // 1. Actors delta
-    let actors: Actor[]
+    const ticks = Math.round(dt * TIMER_SCALE)
+    for (const actor of this.actors) advanceTimers(actor, ticks)
     if (h1 & 1) {
       const af = r.u8()
       const allSurvived = !!(af & 1)
@@ -3512,13 +3595,13 @@ export class StateDecoder {
       if (hasSurv) {
         if (allSurvived) {
           for (let i = 0; i < this.actors.length; i++) {
-            nextCached.push(readActorDelta(r, this.actors[i], ids))
+            nextCached.push(readActorDelta(r, this.actors[i], ids, dt))
           }
         } else {
           const bitset = readBitset(r, this.actors.length)
           for (let i = 0; i < this.actors.length; i++) {
             if (bitset[i >> 3] & (1 << (i & 7))) {
-              nextCached.push(readActorDelta(r, this.actors[i], ids))
+              nextCached.push(readActorDelta(r, this.actors[i], ids, dt))
             }
           }
         }
@@ -3530,10 +3613,13 @@ export class StateDecoder {
         }
       }
       this.actors = nextCached
-      actors = nextCached.map(materializeActor)
     } else {
-      actors = []
+      for (const c of this.actors) {
+        c.qx += travel(c.qvx, c.qvx, dt)
+        c.qz += travel(c.qvz, c.qvz, dt)
+      }
     }
+    const actors = this.actors.map(materializeActor)
 
     // 2. Projectiles delta
     if (h1 & 2) {

@@ -15,6 +15,8 @@ import {
 } from '../src/model.ts'
 import {
   ROOM_KEYS,
+  ROOM_PROTOCOL,
+  REJOIN_MS,
   createStateEncoder,
   decodeClientInput,
   encodeState,
@@ -33,6 +35,8 @@ type Peer = {
   input: Input
   token: string
   expires?: number
+  resuming?: boolean
+  blockedSince?: number
   ack: { seq: number; held: number }
   pending: { input: Input; seq: number }[]
   last: number
@@ -46,6 +50,7 @@ type Room = {
   game?: Game
   events: GameEvent[]
   lastPaint: number
+  layout?: number
   damage: Game['damage']
   frame: number
   encoder: StateEncoder
@@ -76,7 +81,7 @@ function filterInput(data: Input): Input {
   }
 }
 function send(peer: Peer, message: ServerMessage) {
-  if (peer.expires) return
+  if (peer.expires || peer.socket.readyState !== WebSocket.OPEN) return
   // Keep private reconnect tokens in lobby messages out of compressed frames.
   if (message.type === 'state') peer.socket.send(encodeState(message))
   else peer.socket.send(JSON.stringify(message), { compress: false })
@@ -89,14 +94,27 @@ function lobby(room: Room, recipients = room.peers) {
     host: room.peers[0].player.id,
     players: room.peers.map((p) => p.player),
   }
-  for (const p of recipients) send(p, { type: 'lobby', data, self: p.player.id, token: p.token })
+  for (const p of recipients)
+    send(p, { type: 'lobby', data, self: p.player.id, token: p.token, resuming: !!room.game })
 }
 function acknowledgements(room: Room) {
   return Object.fromEntries(room.peers.map((p) => [p.player.id, p.ack]))
 }
 function snapshot(room: Room, first = false) {
   const g = room.game!
-  const paint = g.paint.filter((p) => p.id > room.lastPaint)
+  if (first || room.layout !== g.layout) {
+    room.layout = g.layout
+    room.damage = {}
+    room.lastPaint = -1
+    room.encoder.reset()
+  }
+  if (room.peers.every((p) => p.expires)) {
+    room.events.length = 0
+    return
+  }
+  let start = g.paint.length
+  while (start && g.paint[start - 1].id > room.lastPaint) start--
+  const paint = g.paint.slice(start)
   if (paint.length) room.lastPaint = paint.at(-1)!.id
   const damage: Game['damage'] = {}
   for (const k in g.damage)
@@ -109,26 +127,57 @@ function snapshot(room: Room, first = false) {
     ack: acknowledgements(room),
     data: { ...g, paint, damage, events: room.events },
   }
-  if (first || g.phase === 'over') room.encoder.reset()
+  if (g.phase === 'over') room.encoder.reset()
   const payload = room.encoder.encode(message)
+  let resume: Uint8Array | undefined
   for (const p of room.peers) {
-    if (p.expires) continue
-    if (p.socket.bufferedAmount > 1024 * 512) p.socket.terminate()
-    else p.socket.send(payload)
+    if (p.expires || p.socket.readyState !== WebSocket.OPEN) continue
+    // Deltas cannot be dropped individually. Bound both lag and memory,
+    // then let just the blocked peer resume from a fresh keyframe.
+    const queued = p.socket.bufferedAmount
+    if (queued) p.blockedSince ??= Date.now()
+    else p.blockedSince = undefined
+    if (queued > 512 * 1024 || (p.blockedSince && Date.now() - p.blockedSince > 2500)) {
+      p.socket.terminate()
+    } else if (p.resuming) {
+      // Both keyframes must have identical IDs (including event owners),
+      // clocks and entities. Only the returning clients need old terrain.
+      resume ??= encodeState({ ...message, first: true, data: { ...g, events: room.events } })
+      p.socket.send(resume)
+      p.resuming = false
+    } else p.socket.send(payload)
   }
   room.events.length = 0
+}
+const neutral = idle()
+function stopInput(game: Game, p: Peer) {
+  p.pending.length = 0
+  p.input = neutral
+  // Cancel the charge on a lost input stream. Keep queued runes.
+  const actor = ecs(game).fighter(p.player.id)
+  if (actor) {
+    actor.attack = null
+    actor.charge = 0
+    actor.tap = actor.dashRequest = undefined
+  }
 }
 function tick(room: Room) {
   const g = room.game
   if (!g || g.phase === 'over') return
   const inputs: Record<string, Input> = {}
+  const now = Date.now()
   for (const p of room.peers) {
     const next = p.pending.shift()
-    if (next) p.ack = { seq: next.seq, held: 0 }
-    else p.ack.held++
-    p.input =
-      next?.input ??
-      (Date.now() - p.last > 500 ? idle() : { ...p.input, press: [], dash: false, clear: false })
+    if (next) {
+      p.ack.seq = next.seq
+      p.ack.held = 0
+      p.input = next.input
+    } else {
+      p.ack.held++
+      if (p.input !== neutral && now - p.last > 500) stopInput(g, p)
+      else if (p.input.dash || p.input.clear || p.input.press.length)
+        p.input = { ...p.input, press: [], dash: false, clear: false }
+    }
     inputs[p.player.id] = p.input
   }
   step(g, inputs, 1 / 60)
@@ -163,8 +212,7 @@ export function serveRooms(server: HTTPServer) {
     noServer: true,
     maxPayload: 2048,
     perMessageDeflate: {
-      // Snapshots repeat many keys within one frame. Skip small messages
-      // and avoid keeping a compression dictionary for each peer between ticks.
+      // Skip small deltas and avoid a compression dictionary per peer.
       threshold: 1024,
       serverNoContextTakeover: true,
       clientNoContextTakeover: true,
@@ -190,7 +238,7 @@ export function serveRooms(server: HTTPServer) {
       alive: true,
       token: randomUUID(),
       ack: { seq: 0, held: 0 },
-      input: idle(),
+      input: neutral,
       pending: [],
       last: Date.now(),
       budget: 180,
@@ -204,16 +252,11 @@ export function serveRooms(server: HTTPServer) {
       peers.delete(p)
       const r = p.room
       if (!r) return
-      if (code !== 1000 && r.game && r.game.phase !== 'over') {
-        p.expires = Date.now() + 15000
-        p.pending = []
-        p.input = { ...idle(), clear: true }
-        const actor = ecs(r.game).fighter(p.player.id)
-        if (actor) {
-          actor.attack = null
-          actor.charge = 0
-          actor.tap = actor.dashRequest = undefined
-        }
+      if (code !== 1000 && r.game?.phase !== 'over') {
+        // Keep a lobby seat briefly across a network switch. Explicit
+        // departures still transfer host immediately.
+        p.expires = Date.now() + (r.game ? REJOIN_MS.match : REJOIN_MS.lobby)
+        if (r.game) stopInput(r.game, p)
       } else {
         try {
           removePeer(r, p)
@@ -243,20 +286,23 @@ export function serveRooms(server: HTTPServer) {
       // A message that slips past validation costs its sender the connection,
       // never the process and everyone else's match.
       try {
-        receive(msg)
+        receive(msg, isBinary)
       } catch (e) {
         console.error('Dropped a client after a failed message', e)
         socket.terminate()
       }
     })
-    function receive(msg: ClientMessage) {
+    function receive(msg: ClientMessage, isBinary: boolean) {
       if (msg.type === 'join' && !p.room && typeof msg.player?.name === 'string') {
+        if (msg.protocol !== ROOM_PROTOCOL) return error('Game updated. Refresh to play online.')
         // Client fields are untrusted JSON. Only a string can name a room.
         let code = typeof msg.code === 'string' ? msg.code.trim().slice(0, 16).toUpperCase() : ''
         let room = rooms.get(code)
         if (msg.token !== undefined) {
           const old = room?.peers.find((q) => q.token === msg.token)
-          if (!room?.game || !old) return error('Reconnect expired')
+          if (!room || !old || (old.expires && old.expires <= Date.now())) return error('Reconnect expired')
+          // The browser may detect a stall before the old TCP socket closes.
+          if (room.game && room.game.phase !== 'over') stopInput(room.game, old)
           old.room = undefined
           old.socket.terminate()
           p.room = room
@@ -264,15 +310,18 @@ export function serveRooms(server: HTTPServer) {
           p.token = old.token
           room.peers[room.peers.indexOf(old)] = p
           lobby(room, [p])
-          send(p, {
-            type: 'state',
-            first: true,
-            ack: acknowledgements(room),
-            data: { ...room.game, events: [] },
-          })
-          // Emit a shared keyframe on the next tick so the reconnected peer
-          // and existing peers stay on the exact same delta baseline.
-          room.encoder.reset()
+          if (!room.game) return
+          if (room.game.phase === 'over') {
+            send(p, {
+              type: 'state',
+              first: true,
+              ack: acknowledgements(room),
+              data: { ...room.game, events: [] },
+            })
+          } else {
+            p.resuming = true
+            room.encoder.reset()
+          }
           return
         }
         if (!code) {
@@ -316,13 +365,13 @@ export function serveRooms(server: HTTPServer) {
       const r = p.room
       if (!r) return
       if (msg.type === 'start' && r.peers[0] === p && !r.game) {
+        if (r.peers.some((q) => q.expires)) return error('Waiting for a player to reconnect')
         if (r.mode === 'pvp' && r.peers.length < 2) return error('Waiting for a rival')
         r.frame = 0
-        r.damage = {}
-        r.lastPaint = -1
         for (const q of r.peers) {
           q.ack = { seq: 0, held: 0 }
-          q.input = idle()
+          q.input = neutral
+          q.resuming = false
           q.pending = []
         }
         r.game = createGame(
@@ -334,14 +383,19 @@ export function serveRooms(server: HTTPServer) {
         r.events.push(...r.game.events)
         snapshot(r, true)
       } else if (msg.type === 'lobby' && (!r.game || r.game.phase === 'over')) {
-        r.peers = r.peers.filter((q) => !q.expires)
+        if (r.game) r.peers = r.peers.filter((q) => !q.expires)
         r.game = undefined
         r.encoder.reset()
         lobby(r)
       } else if (msg.type === 'input' && msg.data && r.game && r.game.phase !== 'over') {
+        // A duplicate must not replay a discrete press or revive a released
+        // trigger. A new socket and a new round both start at sequence zero.
+        const seq = msg.seq && Number.isSafeInteger(msg.seq) && msg.seq > 0 ? msg.seq : 0
+        const tail = p.pending.at(-1)
+        if (seq && seq <= (tail?.seq ?? p.ack.seq)) return
         p.last = Date.now()
-        const next = filterInput(msg.data)
-        const prev = p.pending.at(-1)?.input
+        const next = isBinary ? msg.data : filterInput(msg.data)
+        const prev = tail?.input
         if (
           prev &&
           !prev.dash &&
@@ -351,8 +405,7 @@ export function serveRooms(server: HTTPServer) {
           prev.heavy === next.heavy
         )
           p.pending.pop()
-        if (p.pending.length < 8)
-          p.pending.push({ input: next, seq: Number.isSafeInteger(msg.seq) ? msg.seq! : 0 })
+        if (p.pending.length < 8) p.pending.push({ input: next, seq })
       }
     }
   })

@@ -150,7 +150,7 @@ test('beams join neighbouring pylons, hit each player on a line once, and fewer 
   const inward = { x: (a.x + c.x) / 2 - b.x, z: (a.z + c.z) / 2 - b.z }
   const l = Math.hypot(inward.x, inward.z)
   Object.assign(ally, { x: b.x + (inward.x / l) * 1.2, z: b.z + (inward.z / l) * 1.2 })
-  Object.assign(safe, { x: boss.x, z: boss.z + 3 })
+  Object.assign(safe, { x: 0, z: 10 })
   for (let i = 0; i < ring.length; i++)
     assert.ok(offLine(safe, ring[i], ring[(i + 1) % ring.length]) > DYNAMO.beam.width + 1)
   // A monster and an insect on the same line are left alone.

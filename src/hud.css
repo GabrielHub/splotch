@@ -1,6 +1,7 @@
 #hud {
   font-size: clamp(13px, 2.1vh, max(24px, 1.2vw));
   --plate: #dfe7ff;
+  --mana: #51eaff;
   color: white;
   font-weight: 800;
   text-transform: uppercase;
@@ -19,8 +20,17 @@
   left: 3%;
   bottom: 4%;
   width: min(22vw, 35vh);
+  container-type: inline-size;
+  background: var(--black);
+  transform: skew(-8deg);
+  padding: 0.22em;
 }
-#hp,
+#vitals header {
+  display: flex;
+  align-items: center;
+  justify-content: space-between;
+  padding: 0 0.24em 0.22em;
+}
 #phase,
 #count,
 #boss,
@@ -32,22 +42,29 @@
   transform: skew(-10deg);
 }
 #hp {
-  display: inline-block;
   font: var(--head);
   font-size: 1.4em;
 }
-.life,
-.dash,
-#charge {
-  background: var(--black);
-  padding: 0.22em;
-  transform: skew(-10deg);
-  height: 1.4em;
+.life {
+  height: 0.95em;
+  background: #403949;
 }
-.dash {
-  height: 0.83em;
-  width: 46%;
-  margin-left: -0.15em;
+.reserve {
+  display: flex;
+  align-items: center;
+  gap: 0.4em;
+  padding: 0.22em 0 0 0.22em;
+  font: var(--head);
+  font-size: 0.86em;
+  color: var(--mana);
+}
+.mana {
+  flex: 1;
+  height: 0.6em;
+  background: #293745;
+}
+.mana.low {
+  background: #77304c;
 }
 #hud i {
   display: block;
@@ -55,8 +72,45 @@
   background: var(--yellow);
   transform-origin: left center;
 }
-#hud .dash i {
-  background: #51eaff;
+#hud .mana i {
+  background: var(--mana);
+}
+.dash {
+  position: relative;
+  display: grid;
+  place-items: center;
+  flex: none;
+  width: 1.55em;
+  aspect-ratio: 1;
+  border-radius: 50%;
+  background: conic-gradient(var(--yellow) var(--progress), #514c5a 0);
+  transform: skew(8deg);
+  color: #ccc6d3;
+}
+.dash .icon {
+  width: 74%;
+  height: 74%;
+  border-radius: 50%;
+  background: var(--black);
+  padding: 8%;
+  stroke-width: 4;
+}
+.dash.ready {
+  color: var(--yellow);
+}
+.dash.ready .icon {
+  background: var(--yellow);
+  color: var(--black);
+}
+@container (min-width: 11em) {
+  #vitals .dash::before {
+    content: attr(aria-label);
+    position: absolute;
+    right: 125%;
+    white-space: nowrap;
+    font: var(--head);
+    font-size: 0.9em;
+  }
 }
 #load,
 #boss,
@@ -102,6 +156,9 @@
   white-space: nowrap;
 }
 #charge {
+  background: var(--black);
+  padding: 0.22em;
+  transform: skew(-10deg);
   position: absolute;
   bottom: 185%;
   width: 100%;
@@ -207,6 +264,73 @@
   background: var(--pink);
   height: 0.55em;
   margin: 0.2em 0;
+}
+#boss.guardian-bar {
+  border-top: 0.22em solid var(--boss-ink);
+  box-shadow: 0.18em 0.21em 0 var(--boss-ink);
+}
+#boss.guardian-bar #bossName::before {
+  content: 'Boss';
+  background: var(--boss-ink);
+  color: var(--black);
+  padding: 0 0.3em 0.05em;
+  margin-right: 0.48em;
+  font-size: 0.76em;
+  vertical-align: 0.1em;
+}
+#boss.guardian-bar.fury #bossName::before {
+  content: 'Phase II';
+  background: #ff4224;
+  color: white;
+}
+@media (prefers-reduced-motion: no-preference) {
+  #boss.guardian-bar.fury {
+    animation: fury-hit 0.52s ease-out;
+  }
+  @keyframes fury-hit {
+    22% {
+      transform: translateX(-50%) skew(-10deg) scale(1.13);
+      box-shadow: 0 0 0 0.4em #ff4224;
+    }
+  }
+}
+#hud .guardian-bar #bossHp {
+  height: 0.74em;
+  background: var(--boss-ink);
+}
+#hud:has(#ascent:not([hidden])) :is(#load, #help, #attacks button:not([data-touch='dash'])) {
+  visibility: hidden;
+}
+#ascent {
+  position: absolute;
+  top: max(3%, env(safe-area-inset-top));
+  left: 50%;
+  max-width: 78%;
+  width: max-content;
+  padding: 0.35em 0.9em 0.45em;
+  transform: translateX(-50%) skew(-9deg);
+  font: var(--head);
+  font-size: clamp(17px, 2.6vmin, 32px);
+  background: var(--black);
+  text-align: center;
+  box-shadow: 0.16em 0.16em var(--yellow);
+}
+#ascent b {
+  color: var(--yellow);
+  margin-right: 0.75em;
+}
+@media (max-width: 780px) {
+  #ascent b {
+    display: block;
+    margin: 0 0 0.18em;
+  }
+  #ascent {
+    max-width: 67%;
+    font-size: 15px;
+  }
+  #hud.touch:has(#ascent:not([hidden])) #vitals {
+    display: none;
+  }
 }
 #training:empty {
   display: none;

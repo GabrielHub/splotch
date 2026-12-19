@@ -251,7 +251,7 @@ export class Controls {
         if (this.device === d) this.device = 'keys'
       }
   }
-  sample(d: Device, aim?: { x: number; z: number }) {
+  sample(d: Device, aim: { x: number; z: number } | undefined, pendingCast: boolean) {
     const p = this.active(d)
     const input = p.input
     p.input = idle()
@@ -275,7 +275,7 @@ export class Controls {
       }
       input.light ||= this.keys.has('Mouse0')
       input.heavy ||= this.keys.has('Mouse2')
-      if (!this.couch()) this.touch.sample(input)
+      if (!this.couch()) this.touch.sample(input, pendingCast)
     } else if (d === 'arrows') {
       input.mx = key(keys.guestRight) - key(keys.guestLeft)
       input.mz = key(keys.guestDown) - key(keys.guestUp)

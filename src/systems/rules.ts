@@ -1,9 +1,14 @@
 import type { Game, Reagent } from '../model.ts'
+
+// Cost is per release, regardless of mix, charge or number of projectiles.
+export const MANA = { max: 100, light: 8, heavy: 12, perSecond: 96 }
+export const DASH_COOLDOWN = 1.4
+
 export const rivals = {
   easy: {
     pace: 0.74,
     aimTime: 0.08,
-    recovery: 0.81,
+    recovery: 0.88,
     opening: 1.4,
     hp: 0.81,
     strafe: 0.46,
@@ -12,13 +17,13 @@ export const rivals = {
   normal: {
     pace: 0.93,
     aimTime: 0.22,
-    recovery: 0.33,
+    recovery: 0.39,
     opening: 0.6,
     hp: 0.95,
     strafe: 0.8,
     mixes: [0.34, 0.77, 0.96],
   },
-  hard: { pace: 1, aimTime: 1, recovery: 0, opening: 0, hp: 1, strafe: 1, mixes: [0.21, 0.68, 0.89] },
+  hard: { pace: 1, aimTime: 1, recovery: 0.05, opening: 0, hp: 1, strafe: 1, mixes: [0.21, 0.68, 0.89] },
 }
 export function rand(game: Game) {
   game.seed = (Math.imul(game.seed, 1664525) + 1013904223) >>> 0

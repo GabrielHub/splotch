@@ -6,6 +6,8 @@ import { radius } from '../../collision.ts'
 import { ecs, type PropRow } from '../../ecs/world.ts'
 import { enemyHp, horde } from '../../enemies.ts'
 import type { Actor, Game, Point } from '../../model.ts'
+import { offLine } from './lanes.ts'
+export { offLine } from './lanes.ts'
 import { walk } from '../motion.ts'
 import {
   attach,
@@ -51,15 +53,7 @@ export function circuit(pylons: readonly PropRow[]) {
   }
   return order
 }
-export const beams = (n: number) => (n < 2 ? 0 : n === 2 ? 1 : n)
-
-// Distance from a point to the segment a..b on the floor.
-export function offLine(p: Point, a: Point, b: Point) {
-  const ex = b.x - a.x,
-    ez = b.z - a.z
-  const t = Math.max(0, Math.min(1, ((p.x - a.x) * ex + (p.z - a.z) * ez) / (ex * ex + ez * ez || 1)))
-  return Math.hypot(p.x - a.x - ex * t, p.z - a.z - ez * t)
-}
+export const beams = (n: number, spokes = 0) => (spokes ? n : n < 2 ? 0 : n === 2 ? 1 : n)
 
 const sector = (p: Point) => Math.floor(((turn(p) / (2 * Math.PI) + 1) * SECTORS) % SECTORS)
 const near = (s: number) => (1 << s) | (1 << ((s + 1) % SECTORS)) | (1 << ((s + SECTORS - 1) % SECTORS))
@@ -112,9 +106,9 @@ function fire(game: Game, boss: Boss<'dynamo'>, pylons: readonly PropRow[]) {
   const team = ecs(game).team
   const ring = circuit(pylons)
   struck.clear()
-  for (let i = 0; i < beams(ring.length); i++) {
+  for (let i = 0; i < beams(ring.length, boss.dynamo.spokes); i++) {
     const a = ring[i],
-      b = ring[(i + 1) % ring.length]
+      b = boss.dynamo.spokes ? boss : ring[(i + 1) % ring.length]
     const length = Math.hypot(b.x - a.x, b.z - a.z) || 1
     const ux = (b.x - a.x) / length,
       uz = (b.z - a.z) / length
@@ -125,7 +119,7 @@ function fire(game: Game, boss: Boss<'dynamo'>, pylons: readonly PropRow[]) {
       if (offLine(p, a, b) > width + radius(p)) continue
       struck.add(p.id)
       hits++
-      if (p.invuln > 0) continue
+      if (p.invuln > 0 || p.dash > 0) continue
       const side = (p.x - a.x) * uz - (p.z - a.z) * ux >= 0 ? 1 : -1
       hurt(game, boss.id, p, power, 'y', uz * side, -ux * side)
       if (p.hp > 0) p.stun = Math.max(p.stun, stun / tier.windup)
@@ -155,18 +149,23 @@ export const dynamo: BossModule<'dynamo'> = {
       if (!propsOf(game, boss).length) raise(game, boss)
       return
     }
-    if (beams(standing) === 0) {
+    if (beams(standing, d.beam ? d.spokes : d.fury) === 0) {
       d.beam = 0
       return
     }
     if (d.beam > 0) {
+      if (d.spokes) walk(boss, 0, 0, 0, dt)
       if ((d.beam -= dt) > 0) return
       d.beam = 0
       fire(game, boss, propsOf(game, boss))
       d.next = game.time + paced(game, DYNAMO.beam.every)
-    } else if (game.time >= d.next) d.beam = paced(game, DYNAMO.beam.telegraph)
+    } else if (game.time >= d.next && !(d.fury && (boss.attack || boss.stun > 0))) {
+      d.spokes = d.fury
+      d.beam = paced(game, DYNAMO.beam.telegraph)
+      if (d.spokes) walk(boss, 0, 0, 0, dt)
+    }
   },
-  busy: (boss) => boss.dynamo.overload > 0,
+  busy: (boss) => boss.dynamo.overload > 0 || !!(boss.dynamo.beam && boss.dynamo.spokes),
   ward(_game, boss, target, hit) {
     if (target === boss && shielded(boss.dynamo)) hit.power *= DYNAMO.sliver
   },
@@ -184,9 +183,9 @@ export const dynamo: BossModule<'dynamo'> = {
     // Step off a line once the telegraph has been seen for a moment.
     if (d.beam > 0 && d.beam < paced(game, DYNAMO.beam.telegraph) * 0.65) {
       const clear = DYNAMO.beam.width + radius(a) + 1.1
-      for (let i = 0; i < beams(ring.length); i++) {
+      for (let i = 0; i < beams(ring.length, boss.dynamo.spokes); i++) {
         const p = ring[i],
-          q = ring[(i + 1) % ring.length]
+          q = boss.dynamo.spokes ? boss : ring[(i + 1) % ring.length]
         if (offLine(a, p, q) > clear - 0.4) continue
         dodge(a, p, q, clear)
         break

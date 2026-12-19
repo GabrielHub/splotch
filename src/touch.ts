@@ -85,7 +85,7 @@ export class Touch {
       if (e.pointerId === this.cast?.id) {
         this.release(this.cast)
         this.cast = undefined
-        // A released shot can be buffered through the previous cast's cooldown.
+        // Keep the drag direction while a room acknowledges the tap.
         this.aimUntil = performance.now() + 850
         if (e.type !== 'pointerup') {
           this.tap = undefined
@@ -132,11 +132,12 @@ export class Touch {
     active = false
     this.reset()
   }
-  sample(input: Input) {
+  sample(input: Input, pendingCast: boolean) {
     if (!active) return
     input.mx = this.mx
     input.mz = this.mz
-    if (this.cast || performance.now() < this.aimUntil) {
+    // A release waiting for cooldown and mana can outlast the input grace period.
+    if (this.cast || pendingCast || performance.now() < this.aimUntil) {
       input.ax = this.ax
       input.az = this.az
     }

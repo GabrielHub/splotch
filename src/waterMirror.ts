@@ -2,10 +2,21 @@ import * as T from 'three'
 import { CRATER } from './collision.ts'
 import { REACH } from './footprint.ts'
 import type { Field } from './model'
+import { inView, type PuppetBounds } from './puppetBounds.ts'
 
-import { REFLECTED } from './layers'
+import { REFLECTED } from './layers.ts'
 export { REFLECTED }
 export const SURFACE_HEIGHT = 0.105
+
+// A sun glint narrower than a pixel flashes as the normal turns. Spread
+// its energy over the pixel's angular footprint on both pools and spray.
+export const glintShader = /* glsl */ `
+float glintPeak(vec2 slope,float alignment,float power){
+  vec2 dx=dFdx(slope),dy=dFdy(slope);
+  float spread=1./(1.+power*(dot(dx,dx)+dot(dy,dy))/6.);
+  return spread*pow(alignment,power*spread);
+}
+`
 
 export class WaterMirror {
   readonly uniforms = {
@@ -18,7 +29,8 @@ export class WaterMirror {
   private frustum = new T.Frustum()
   private pool = new T.Sphere()
   private corner = new T.Vector4()
-  private savedScissor = new T.Vector4()
+  private crop = new T.Matrix4()
+  private hidden: T.Group[] = []
 
   render(
     renderer: T.WebGLRenderer,
@@ -27,27 +39,17 @@ export class WaterMirror {
     fields: readonly Field[],
     paving: T.Texture,
     high: boolean,
+    cast?: Iterable<PuppetBounds>,
   ) {
     const u = this.uniforms
     u.paving.value = paving
     u.reflection.value = null
-    if (!high || !fields.length) return
+    if (!fields.length || !high) return
     const matrix = u.reflectedView.value
     this.frustum.setFromProjectionMatrix(
       matrix.multiplyMatrices(camera.projectionMatrix, camera.matrixWorldInverse),
     )
-    let visible = false
-    for (const p of fields) {
-      if (p.life <= 0 || (p.kind !== 'water' && p.kind !== 'storm')) continue
-      this.pool.center.set(p.x, 0, p.z)
-      this.pool.radius = p.r * REACH.max
-      if (this.frustum.intersectsSphere(this.pool)) {
-        visible = true
-        break
-      }
-    }
-    if (!visible) return
-    const mirror = this.aim(renderer, camera)
+    let mirror: T.PerspectiveCamera | undefined
     // Project visible pools through the mirror view so clear + render only
     // cover pixels that water shaders can actually sample (with ripple pad).
     let minU = 1,
@@ -60,9 +62,10 @@ export class WaterMirror {
     outer: for (const p of fields) {
       if (p.life <= 0 || (p.kind !== 'water' && p.kind !== 'storm')) continue
       const r = p.r * REACH.max
-      this.pool.center.set(p.x, 0, p.z)
-      this.pool.radius = r
+      this.pool.center.set(p.x, SURFACE_HEIGHT - CRATER / 2, p.z)
+      this.pool.radius = Math.sqrt(r * r + (CRATER / 2) ** 2)
       if (!this.frustum.intersectsSphere(this.pool)) continue
+      mirror ??= this.aim(renderer, camera)
       for (let ix = -1; ix <= 1; ix += 2) {
         const cx = p.x + ix * r
         for (let iz = -1; iz <= 1; iz += 2) {
@@ -84,6 +87,7 @@ export class WaterMirror {
         }
       }
     }
+    if (!mirror) return
     let sx = 0,
       sy = 0,
       sw = this.target.width,
@@ -102,26 +106,36 @@ export class WaterMirror {
     const background = scene.background
     const shadows = renderer.shadowMap.autoUpdate
     const previous = renderer.getRenderTarget()
-    const prevScissorTest = renderer.getScissorTest()
-    if (!full) renderer.getScissor(this.savedScissor)
+    this.target.scissor.set(sx, sy, sw, sh)
+    this.target.scissorTest = !full
     try {
+      // A scissor saves fragments only. Cull whole puppets outside this
+      // same rectangle before submitting their skinned bodies and cloth.
+      if (cast) {
+        const { width, height } = this.target
+        this.crop
+          .makeScale(width / sw, height / sh, 1)
+          .setPosition((width - 2 * sx - sw) / sw, (height - 2 * sy - sh) / sh, 0)
+          .multiply(matrix)
+        this.frustum.setFromProjectionMatrix(this.crop)
+        for (const puppet of cast) {
+          const root = puppet.hero.root
+          if (!root.visible || inView(this.frustum, puppet)) continue
+          root.visible = false
+          this.hidden.push(root)
+        }
+      }
       scene.background = null
       renderer.shadowMap.autoUpdate = false
       renderer.setRenderTarget(this.target)
-      if (!full) {
-        renderer.setScissor(sx, sy, sw, sh)
-        renderer.setScissorTest(true)
-      }
       renderer.render(scene, mirror)
       u.reflection.value = this.target.texture
     } finally {
-      renderer.setRenderTarget(previous)
-      if (!full) {
-        renderer.setScissor(this.savedScissor)
-        renderer.setScissorTest(prevScissorTest)
-      }
+      for (const root of this.hidden) root.visible = true
+      this.hidden.length = 0
       renderer.shadowMap.autoUpdate = shadows
       scene.background = background
+      renderer.setRenderTarget(previous)
     }
   }
 

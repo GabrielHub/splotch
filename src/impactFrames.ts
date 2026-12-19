@@ -25,6 +25,45 @@ function project(e: GameEvent, camera: T.Camera) {
   if (Math.abs(p.x) <= 1 && Math.abs(p.y) <= 1 && Math.abs(p.z) <= 1) return p
 }
 
+// One short spring response along the blow. Keep the strongest impulse
+// in a volley so a crowd hit can't stack up camera displacement.
+export class CameraKick {
+  private direction = new T.Vector2()
+  private age = 0
+  private strength = 0
+
+  clear() {
+    this.strength = 0
+  }
+
+  event(e: GameEvent, incoming: boolean, camera: T.Camera) {
+    if (e.small) return
+    let force = 0
+    if (e.kind === 'hit' && incoming) force = Math.min(0.18, (e.value ?? 0) * 0.004)
+    if (e.kind === 'death' || e.kind === 'crack') force = 0.14
+    if (e.kind === 'impact' && (e.heavy || e.hazard)) force = e.hazard ? 0.18 : 0.045 + 0.06 * (e.charge ?? 0)
+    if (force <= this.strength) return
+    const p = project(e, camera)
+    if (!p) return
+    force *= 1 - 0.5 * Math.max(p.x ** 2, p.y ** 2)
+    if (force <= this.strength) return
+    this.strength = force
+    this.age = 0
+    this.direction.set(e.dx, e.dz).normalize()
+    if (!this.direction.lengthSq()) this.direction.y = 1
+  }
+
+  apply(camera: T.Camera, dt: number, shared: boolean) {
+    if (!this.strength) return
+    const pull = this.strength * Math.cos(this.age * 53) * (shared ? 0.62 : 1)
+    camera.position.x -= pull * this.direction.x
+    camera.position.z -= pull * this.direction.y
+    this.age += dt
+    this.strength *= Math.exp(-dt * 16)
+    if (this.age >= 0.23) this.clear()
+  }
+}
+
 // Hold one print of the actual contact pose beneath the damage numbers.
 // The simulation and input keep running while the print dissolves.
 export class ImpactFrames {

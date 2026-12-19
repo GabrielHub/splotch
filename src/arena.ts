@@ -20,8 +20,11 @@ import { broken, type Block, type Game, type Paint } from './model.ts'
 import { clamp, contact, ground, subsidence } from './collision.ts'
 import { court, fractures, insignia, Pigment, noise, mist } from './pigment.ts'
 import { printMaterial } from './printMaterial.ts'
+import { makeLift } from './lift'
+import { floorCards } from './floorCards'
+import { floorOf } from './systems/tower'
 import { REFLECTED } from './waterMirror'
-import { gate, bumper, slab, parapet, tower, flywheel, skerry, orrery } from './stands.ts'
+import { gate, bumper, chapterCover, slab, parapet, tower, flywheel, skerry, orrery } from './stands.ts'
 
 import { active, CARDINAL, key, layout, tileAt, type Layout } from './terrain.ts'
 const shardLimit = 240
@@ -58,6 +61,12 @@ function batch(geo: BufferGeometry, kind: number, limit: number, material: Retur
   mesh.visible = false
   return {
     mesh,
+    reshape(next: BufferGeometry) {
+      next.setAttribute('wear', wear)
+      next.setAttribute('kind', mesh.geometry.getAttribute('kind'))
+      mesh.geometry.dispose()
+      mesh.geometry = next
+    },
     put(dye?: Color, damage = 0) {
       scratch.updateMatrix()
       mesh.setMatrixAt(mesh.count, scratch.matrix)
@@ -91,7 +100,11 @@ export class Arena {
     return this.pigment.depth
   }
   private readonly time = { value: 0 }
-  readonly print = court()
+  private readonly court = court()
+  readonly print = this.court.map
+  private readonly lift = makeLift()
+  private floor = 0
+  private enamel?: Color
   private readonly seal = insignia()
   private readonly cracks = fractures()
   private readonly material = printMaterial(this.pigment, this.print, this.seal, this.cracks, this.time)
@@ -157,7 +170,7 @@ export class Arena {
     const cloud = this.clouds.material.map!
     cloud.wrapS = cloud.wrapT = RepeatWrapping
     cloud.repeat.set(3.5, 3.5)
-    this.root.add(this.clouds, ...this.batches.map((b) => b.mesh), this.outline, this.chips)
+    this.root.add(this.clouds, ...this.batches.map((b) => b.mesh), this.outline, this.chips, this.lift.group)
     this.reset()
   }
 
@@ -201,13 +214,20 @@ export class Arena {
     this.splashes.push({ x: p.x, z: p.z, r: p.death ? p.r * 1.25 : p.r, dye: new Color(p.color) })
   }
 
-  update(dt: number, game: Game, camera: Camera) {
+  update(dt: number, game: Game, camera: Camera, calm = false) {
     const map = layout(game)
     if (this.map && map !== this.map) this.reset()
     if (!this.map) {
       this.map = map
+      const floor = game.mode === 'horde' && !game.practiceBoss ? floorOf(game.wave) : 0
+      if (floor !== this.floor && Math.max(floor, this.floor) >= 2) this.props.reshape(chapterCover(floor))
+      this.floor = floor
+      this.court.stamp(this.floor)
+      this.enamel = this.floor ? new Color(floorCards[this.floor - 1].color) : undefined
+      this.clouds.material.color.set(this.enamel ?? 0x939393)
       this.skyline(game)
     }
+    this.lift.update(game, map.lift, dt, calm)
     for (let i = 0; i < this.splashes.length; i++) {
       const hit = this.splashes[i]
       for (let j = 0; j < map.structures.length; j++) {
@@ -265,6 +285,25 @@ export class Arena {
     return -(other ? 17 : 4.8) * (1 - t) ** 3 + 0.21 * Math.sin(t * Math.PI)
   }
 
+  // Inlaid lanes, petals, crossbars and a ring around the press. Keep the
+  // centre pale so fresh spells read against the stone.
+  private inlay(b: Block) {
+    if (!this.floor) return
+    const x = Math.abs(b.x),
+      z = Math.abs(b.z)
+    const stripe =
+      this.floor === 1
+        ? x === 2 && z >= 6
+        : this.floor === 2
+          ? z === 4 && x >= 4
+          : this.floor === 3
+            ? x + z === 10
+            : this.floor === 4
+              ? z === 6 || z === 12
+              : Math.abs(Math.hypot(x, z) - 8) < 1
+    return stripe ? this.enamel : undefined
+  }
+
   private pave(map: Layout) {
     this.paving.mesh.count = this.rubble.mesh.count = this.edges.mesh.count = 0
     for (const b of map.floors) {
@@ -274,7 +313,7 @@ export class Arena {
       scratch.position.set(b.x, y, b.z)
       scratch.rotation.set(0, ((((b.id * 13) ^ (b.id >> 2)) % 4) * Math.PI) / 2, 0)
       scratch.scale.setScalar(1)
-      const dye = b.gate === undefined ? undefined : this.dyes.get(map.blocks[b.link ?? b.gate])
+      const dye = b.gate === undefined ? this.inlay(b) : this.dyes.get(map.blocks[b.link ?? b.gate])
       const batch = cracked ? this.rubble : this.paving
       batch.put(dye, cracked ? 0.42 : this.damage[b.id] / b.hp)
       for (const [nx, nz] of CARDINAL) {
@@ -352,12 +391,12 @@ export class Arena {
         b.d / (wall ? 1 : 1.5),
       )
       const targetBatch = wall ? this.locks : this.props
-      targetBatch.put(this.dyes.get(b), this.damage[b.id] / b.hp)
+      targetBatch.put(this.dyes.get(b) ?? this.enamel, this.damage[b.id] / b.hp)
     }
     this.props.flush()
     this.locks.flush()
     this.outline.count = this.props.mesh.count
-    this.outline.visible = this.outline.count > 0
+    this.outline.visible = this.floor < 2 && this.outline.count > 0
   }
 
   private skyline(game: Game) {
@@ -373,7 +412,7 @@ export class Arena {
       scratch.position.set(x, h, z)
       scratch.scale.setScalar(s)
       scratch.rotation.set(0, yaw, 0)
-      this.spires.put()
+      this.spires.put(this.enamel)
       scratch.position.set(x - Math.sin(yaw) * 2.4 * s, h - 0.5 * s, z - Math.cos(yaw) * 2.4 * s)
       this.wheels.put()
     }
@@ -384,7 +423,7 @@ export class Arena {
       scratch.position.set(r * Math.sin(a), -8 - random() * 7, r * Math.cos(a))
       scratch.rotation.set(0.15 * random(), 0, 0.17 * random())
       scratch.scale.setScalar(size)
-      this.gears.put()
+      this.gears.put(this.enamel)
     }
     this.gears.flush()
     for (let i = 0; i < 96; i++) {
@@ -515,6 +554,7 @@ export class Arena {
   }
 
   dispose() {
+    this.lift.dispose()
     for (const { mesh } of this.batches) {
       mesh.geometry.dispose()
       mesh.dispose()

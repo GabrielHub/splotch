@@ -3,8 +3,9 @@
 // arrives as the pod blooms. A bloom bursts into flowers and pours sap home.
 import { ground } from '../../collision'
 import type { Footprint } from '../../footprint'
-import { bloomShape } from '../../systems/bosses/thicket'
-import { alert, rot, saturate, segment, tau, up, type EffectDraw } from '../draw'
+import { bloomShape, THICKET } from '../../systems/bosses/thicket'
+import { telegraph } from './lanes'
+import { alert, rot, saturate, segment, tau, up } from '../draw'
 import type { Game, Point } from '../../model'
 import type { BossLook } from './index'
 
@@ -13,7 +14,7 @@ const at: Point = { x: 0, z: 0 }
 const sap = '#69E52C'
 const bead = '#dcff8a'
 // Past this ripeness the warning turns to danger red.
-const LATE = 0.7
+const LATE = THICKET.late
 
 // A sagging vine from (x, z) toward (tx, tz), on the ground at both ends.
 function vine(g: Game, x: number, z: number, tx: number, tz: number, lift: number) {
@@ -34,6 +35,8 @@ export const thicketLook = {
       const fill = p.prop.fill
       const late = fill >= LATE
       const c = late ? alert : sap
+      if (late && boss.thicket.thorns)
+        telegraph(fx, p.x, p.y, p.z, boss.x, boss.y, boss.z, (fill - LATE) / (1 - LATE), THICKET.vine)
       // The rim lies on the footprint the bloom roots, filling to the moment it blooms.
       bloomShape(p, shape)
       m.mark('danger', shape, 1, c, 0.62 + 0.38 * fill, fill, Number(p.id.slice(4)))

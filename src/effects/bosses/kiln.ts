@@ -5,6 +5,7 @@ import type { Footprint } from '../../footprint'
 import { KILN, firingTime, shelter } from '../../systems/bosses/kiln'
 import { alert, hash, pale, saturate, tau } from '../draw'
 import type { BossLook } from './index'
+import { drawLanes, laneBurst } from './lanes'
 
 const shape: Footprint = { x: 0, z: 0, r: 1, spell: 'bb', turn: 0 }
 const ember = '#ff5a1f'
@@ -17,6 +18,7 @@ const RIM = 15
 export const kilnLook = {
   draw(fx, g, boss) {
     const { heat, firing, shock } = boss.kiln
+    if (boss.kiln.vent) drawLanes(fx, g, boss, boss.kiln.vent)
     const m = fx.magic
     const t = fx.clock
     const hot = heat >= KILN.white
@@ -91,8 +93,9 @@ export const kilnLook = {
       m.stamp('glow', p.x, ground(g, p) + 0.3, p.z, p.r * 1.2, water, 0.5 * pulse)
     }
   },
-  bursts: { quench: 1.4, firing: 1.2 },
+  bursts: { quench: 1.4, firing: 1.2, vent: 0.61 },
   burst(fx, g, e, f) {
+    if (e.kind === 'vent') return laneBurst(fx, e, f)
     const m = fx.magic
     const floor = ground(g, e)
     const fade = 1 - f
@@ -153,4 +156,4 @@ export const kilnLook = {
     m.stamp('flash', e.x, e.y + 1, e.z, 9, white, saturate(1 - f * 3), f, e.id)
     if (f < 0.5) fx.light(e.x, e.y + 2, e.z, ember, 90 * (1 - f / 0.5))
   },
-} satisfies BossLook<'kiln', 'quench' | 'firing'>
+} satisfies BossLook<'kiln', 'quench' | 'firing' | 'vent'>

@@ -36,10 +36,10 @@
   white-space: nowrap;
 }
 #hud.touch .life {
-  height: 1em;
+  height: 0.66em;
 }
 #hud.touch .dash {
-  height: 0.68em;
+  width: 1.3em;
 }
 #hud.touch :is(#training, #status) {
   top: var(--top);
@@ -153,15 +153,8 @@
 #attacks [data-touch='heavy'] {
   background: var(--yellow);
 }
-#attacks [data-touch='dash']::after {
-  content: '';
-  display: block;
-  height: 3px;
-  width: 67%;
-  margin: 0.25em auto -0.4em;
-  background: #51eaff;
-  transform: scaleX(var(--dash-ready, 1));
-  transform-origin: left;
+#hud:has(#dash.ready) [data-touch='dash'] {
+  color: var(--yellow);
 }
 #thumbs #attacks .held,
 #thumbs #attacks button:active {

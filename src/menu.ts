@@ -123,7 +123,7 @@ function guide(pad: boolean, match: boolean, couch?: Couch) {
       : [movement(), 'Mouse', 'LMB', 'RMB', label('dash'), label('clear')]
   return `<div class="controls">${keys.map((k, i) => '<span><kbd>' + k + '</kbd>' + (touch ? ['Move', 'Aim', 'Quick', 'Strong', 'Evade', 'Reset'] : ['Move', 'Aim', 'Light', 'Heavy', 'Dash', 'Clear'])[i] + '</span>').join('')}</div>
    <div class="colors">${ELEMENTS.map((k) => '<span>' + ball(k, pad) + '<b>' + RECIPES[k].name + '</b><small>' + { x: 'Push', b: 'Burn', y: 'Chain', a: 'Drain' }[k] + '</small></span>').join('')}</div>
-   <p>Load up to four elements in any order. Hold to charge, then release. Hit gates to open new routes. Dash across craters. ${pad ? 'Tilt RS partway to place a cast. Let go for auto-aim.' : touch ? 'Drag Light or Heavy to aim. Tap for auto-aim.' : ELEMENTS.map((k) => label(altMix[k])).join(' ') + ' also load colors.'}</p>
+   <p>Mix up to four elements in any order. Hold to charge, release to cast. The blue mana bar refills between casts. A yellow circle by your HP means Dash is ready. Break gates or dash across craters. ${pad ? 'Tilt RS partway to place a cast. Let go for auto-aim.' : touch ? 'Drag Light or Heavy to aim. Tap for auto-aim.' : ELEMENTS.map((k) => label(altMix[k])).join(' ') + ' also load colors.'}</p>
    <p class="guide-note">Spark fires a beam. Double Fire arcs over cover. Water + Growth heals on contact. Hit wet ground with Fire for steam or Spark for a shock. A red cross warns of friendly fire. Two pairs backfire.</p>
    ${wheel()}
    <p class="guide-note">A foe's arrow badge is its weakness: gold ↑ hits. Its own element is resisted: dim ↓ hits. Mark it, then detonate with another to crack armor. Pale hits glance off.</p>
@@ -196,7 +196,7 @@ function content(page: Page, info: Info): [string, string] {
     case 'play':
       return [
         'Play',
-        btn('horde', 'Horde', 'horde', FLOORS + '-floor tower') +
+        btn('horde', 'Horde', 'horde', FLOORS + ' floors · ' + FLOORS + ' bosses') +
           btn('pvp', 'Versus', 'pvp', 'vs. bots') +
           btn('couch', 'Couch play', 'friends', '1–4 local') +
           btn('rooms', 'Multiplayer', 'friends', 'Online') +

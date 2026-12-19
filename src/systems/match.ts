@@ -4,6 +4,7 @@ import {
   PVP_KILLS,
   vitality,
   type Game,
+  type Input,
   type Actor,
   type Kind,
   type Mode,
@@ -12,13 +13,13 @@ import {
   type Difficulty,
 } from '../model.ts'
 import { ecs } from '../ecs/world.ts'
-import { ground, hasContactMeta, distance } from '../collision.ts'
+import { ground, hasContactMeta, distance, confine } from '../collision.ts'
 import { activeIn, layout } from '../terrain.ts'
-import { emit } from '../combat.ts'
-import { rivals, rand } from './rules.ts'
+import { emit, fracture } from '../combat.ts'
+import { MANA, rivals, rand } from './rules.ts'
 import { equipBrood } from './swarm.ts'
 import { equipBoss } from './bosses/index.ts'
-import { RUN_WAVES, floorOf, isBossWave, waveInFloor } from './tower.ts'
+import { RUN_WAVES, floorOf, floorSeed, introSeconds, isBossWave, waveInFloor } from './tower.ts'
 
 const HP = { mage: 112, ranger: 128, warrior: 180 }
 const PI2 = Math.PI * 2
@@ -50,6 +51,7 @@ export function actor(player: Player, p: Point, kind: Kind = 'player', hp = HP[p
     deaths: 0,
     damage: 0,
     casts: 0,
+    mana: kind === 'player' ? MANA.max : 0,
     respawn: 0,
     dash: 0,
     dashCd: 0,
@@ -66,10 +68,10 @@ export function actor(player: Player, p: Point, kind: Kind = 'player', hp = HP[p
     lastHitAt: -10,
   }
 }
-function safest(game: Game, r: number): Point {
+function safest(game: Game, r: number, guardian = false): Point {
   let p: Point = { x: 0, z: 0 },
     best = -Infinity
-  const { floors, structMeta, blocks } = layout(game)
+  const { floors, structMeta, blocks, lift } = layout(game)
   const damage = game.damage
   const solid = ecs(game).solid
   const start = Math.floor(rand(game) * floors.length)
@@ -84,7 +86,7 @@ function safest(game: Game, r: number): Point {
       const b = m.block
       if ((damage[b.id] ?? 0) >= b.hp) continue
       if (b.gate !== undefined && !activeIn(game, blocks, b)) continue
-      if (hasContactMeta(candidate, 1, m)) {
+      if (hasContactMeta(candidate, guardian ? 1.55 : 1, m)) {
         blocked = true
         break
       }
@@ -98,7 +100,8 @@ function safest(game: Game, r: number): Point {
       const weighted = a.kind === 'player' ? d : 2 * d
       if (weighted < gap) gap = weighted
     }
-    const score = (gap < 14 ? gap : 14) + rand(game) * 3
+    // Prefer a clear landing just inside the gate, away from the party.
+    const score = (gap < 14 ? gap : 14) + rand(game) * 3 - (guardian ? distance(candidate, lift) * 0.87 : 0)
     if (score > best) {
       best = score
       p = { x: candidate.x, z: candidate.z }
@@ -119,9 +122,17 @@ export function respawn(game: Game, a: Actor) {
       : game.mode === 'pvp'
         ? safest(game, 8.75)
         : safest(game, 2)
+  place(game, a, pos, a.maxHp)
+  emit(game, 'spawn', a.id, a, 'ink', { target: a.id, r: a.scale })
+}
+
+// Reset movement and casting on the registered fighter, retaining identity,
+// equipment and scores. Only a respawn restores all health.
+function place(game: Game, a: Actor, pos: Point, hp: number) {
   const { id, name, role, skin, bot, kind, maxHp, kills, deaths, damage, casts } = a
   Object.assign(a, actor({ id, name, role, skin, bot }, pos, kind, maxHp), {
     y: ground(game, pos),
+    hp,
     kills,
     deaths,
     damage,
@@ -132,7 +143,6 @@ export function respawn(game: Game, a: Actor) {
     range: undefined,
     invuln: kind === 'player' ? 1.5 : 0,
   })
-  emit(game, 'spawn', a.id, a, 'ink', { target: a.id, r: a.scale })
 }
 
 // Each newcomer is guaranteed a gentle first sighting in the opening pack.
@@ -169,7 +179,7 @@ function spawn(game: Game, openingSlot?: number) {
   let kind: EnemyKind = 'grunt'
   if (openingSlot === 0 && game.practiceBoss) kind = 'monolith'
   else if (openingSlot === 0 && isBossWave(wave)) kind = bossFor(game.runSeed, floorOf(wave))
-  else if (openingSlot === 0 && wave === 1) kind = 'grunt'
+  else if (openingSlot === 0 && waveInFloor(wave) === 1) kind = wave === 1 ? 'grunt' : 'brute'
   else if (openingSlot === 1 && sightings[wave]) kind = sightings[wave]
   else
     for (const r of roll)
@@ -177,7 +187,7 @@ function spawn(game: Game, openingSlot?: number) {
         kind = r.kind
         break
       }
-  const p = game.practiceBoss ? { x: 0, z: -6.5 } : safest(game, 13.8)
+  const p = game.practiceBoss ? { x: 0, z: -6.5 } : safest(game, 13.8, isBoss(kind))
   spawnFoe(game, kind, p, 0.32 + 0.18 * pack.length)
   game.remaining--
 }
@@ -195,13 +205,14 @@ export function spawnFoe(game: Game, kind: EnemyKind, p: Point, cooldown: number
     kind,
     Math.round(enemyHp(kind, game.wave, count) * scale),
   )
-  foe.y = ground(game, p)
+  if (isBoss(kind)) confine(game, foe)
+  foe.y = ground(game, foe)
   foe.armor = foe.maxArmor = Math.round(enemyArmor(kind, game.wave, count) * scale)
   foe.cooldown = isBoss(kind) ? 0 : cooldown
   ecs(game).spawnFighter(foe)
   if ('brood' in species) equipBrood(game, foe)
   equipBoss(game, foe)
-  emit(game, 'spawn', foe.id, p, 'ink', { target: foe.id, r: foe.scale })
+  emit(game, 'spawn', foe.id, foe, 'ink', { target: foe.id, r: foe.scale })
   return foe
 }
 
@@ -210,22 +221,33 @@ function waveSize(wave: number, players: number, difficulty: Difficulty) {
   const f = floorOf(wave)
   const scale = (1 + 0.57 * (players - 1)) * horde[difficulty].pack
   return isBossWave(wave)
-    ? 1 + Math.round((4 + 2 * f) * scale)
+    ? 1 + Math.max(2, Math.round((1.5 + 0.42 * f) * scale))
     : Math.round((6 + 2 * waveInFloor(wave) + 2 * (f - 1)) * scale)
 }
 
 function newWave(game: Game) {
-  game.phase = 'playing'
-  game.timer = 0
   game.wave++
-  const count = ecs(game).team.length
+  const world = ecs(game)
+  const count = world.team.length
+  const seed = floorSeed(game.runSeed, floorOf(game.wave))
+  if (game.layout !== seed) {
+    game.layout = seed
+    game.damage = {}
+    game.paint = []
+    world.clearSpells()
+    world.team.forEach((a, i) => place(game, a, polar((i * PI2) / count, 2), a.hp))
+  }
+  const intro = !game.practiceBoss && (isBossWave(game.wave) || waveInFloor(game.wave) === 1)
+  game.phase = intro ? 'intro' : 'playing'
+  game.timer = intro ? introSeconds(game.wave) : 0
   const boss = isBossWave(game.wave) || !!game.practiceBoss
   const tier = horde[game.difficulty]
   game.remaining = game.practiceBoss ? 1 : waveSize(game.wave, count, game.difficulty)
   emit(game, 'wave', '', { x: 0, z: 0 }, 'ink', { value: game.wave })
-  const pack = Math.min(game.remaining, boss || game.difficulty === 'easy' ? count + 1 : count + 2)
+  const pack = Math.min(game.remaining, boss ? 2 : game.difficulty === 'easy' ? count + 1 : count + 2)
   for (let i = 0; i < pack; i++) spawn(game, i)
   game.nextSpawn = game.time + 1.6 * tier.spawn
+  return intro
 }
 
 function start(
@@ -301,13 +323,15 @@ export function reinforcements(game: Game, dt: number) {
     world.flush()
     if (game.phase === 'break') {
       game.timer -= dt
-      if (game.timer <= 0) newWave(game)
+      if (game.timer <= 0 && newWave(game)) return true
     } else if (game.remaining > 0 && game.time >= game.nextSpawn && world.actors.length < 16) {
       spawn(game)
       game.nextSpawn =
         game.time +
-        (Math.max(0.58, 1.45 - 0.11 * game.wave) * horde[game.difficulty].spawn) /
-          Math.sqrt(world.team.length)
+        (isBossWave(game.wave)
+          ? 6
+          : (Math.max(0.58, 1.45 - 0.11 * game.wave) * horde[game.difficulty].spawn) /
+            Math.sqrt(world.team.length))
     }
   }
 
@@ -319,10 +343,9 @@ export function reinforcements(game: Game, dt: number) {
 }
 
 const BREAK = { seconds: 3.5, heal: 0.27 }
-// The landing after a boss. Later the draft and the climb happen here.
-const BOSS_BREAK = { seconds: 5, heal: 0.6 }
+const FLOOR_HEAL = 0.6
 
-export function objectives(game: Game, dt: number) {
+export function objectives(game: Game, dt: number, inputs: Record<string, Input>) {
   const world = ecs(game)
   const team = world.team
   if (game.mode === 'pvp') {
@@ -349,8 +372,27 @@ export function objectives(game: Game, dt: number) {
         anyAlive = true
         break
       }
+    if (
+      game.phase === 'playing' &&
+      game.remaining &&
+      isBossWave(game.wave) &&
+      !world.monsters.some((a) => isBoss(a.kind) && a.hp > 0)
+    )
+      game.remaining = 0
     if (!anyAlive) game.phase = 'over'
-    else if (game.phase === 'playing' && game.remaining === 0) {
+    else if (game.phase === 'exit') {
+      const { lift } = layout(game)
+      // A single human leads the party through. A waiting bot or a player
+      // standing still on the landing cannot start a floor.
+      for (const a of world.humans) {
+        const input = inputs[a.id]
+        if (!input || a.hp <= 0 || !(input.mx || input.mz || a.dash)) continue
+        if (Math.abs(a.x - lift.x) <= 2.25 && Math.abs(a.z - lift.z) <= 0.95) {
+          newWave(game)
+          return
+        }
+      }
+    } else if (game.phase === 'playing' && game.remaining === 0) {
       // Monsters and roaches hold the wave. A boss's props do not.
       let foeAlive = false
       for (const foes of [world.monsters, world.swarm])
@@ -362,16 +404,26 @@ export function objectives(game: Game, dt: number) {
           game.winner = team[0].id
           return
         }
-        const rest = isBossWave(game.wave) ? BOSS_BREAK : BREAK
-        game.phase = 'break'
-        game.timer = rest.seconds
+        const cleared = isBossWave(game.wave)
+        game.phase = cleared ? 'exit' : 'break'
+        game.timer = cleared ? 0 : BREAK.seconds
         world.clearSpells()
+        if (cleared) {
+          const gate = layout(game).walls[2]
+          fracture(game, gate, '', 'ink', gate.hp, 0, -1)
+        }
         for (let i = 0; i < team.length; i++) {
           const a = team[i]
           if (a.hp <= 0) respawn(game, a)
-          else a.hp = Math.min(a.maxHp, a.hp + rest.heal * a.maxHp)
+          else a.hp = Math.min(a.maxHp, a.hp + (cleared ? FLOOR_HEAL : BREAK.heal) * a.maxHp)
+          a.mana = MANA.max
           a.burn = 0
           a.fieldHeat = undefined
+          if (cleared) {
+            a.launch = a.tap = a.dashRequest = undefined
+            a.attack = null
+            a.charge = a.dash = a.slow = a.root = a.stun = 0
+          }
         }
       }
     }

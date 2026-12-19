@@ -2,6 +2,8 @@ import * as T from 'three'
 import type { Field } from './model'
 import { outline, REACH } from './footprint.ts'
 import { FIELD } from './pigment.ts'
+import { spellLightShader } from './spellLights.ts'
+import { glintShader } from './waterMirror.ts'
 
 // Rasterize live footprints independently of the permanent pigment. A maximum
 // across hits keeps the shoreline and brightness continuous through a fan.
@@ -9,6 +11,11 @@ const size = 384
 const tiles = 8
 const unit = size / FIELD
 const tileWidth = FIELD / tiles
+const maxRipples = 8
+// The mask encodes two texels outside the edge so the shader can antialias it.
+const depthScale = 23
+const shoreline = 2 * depthScale
+export type Surface = 'stone' | 'water' | 'growth'
 
 type Rect = { left: number; right: number; top: number; bottom: number }
 
@@ -97,12 +104,53 @@ export class GroundFields {
   private dirtyGarden = emptyRect()
   private previousMain = ''
   private previousGarden = ''
+  readonly ripples = {
+    wakes: { value: Array.from({ length: maxRipples }, () => new T.Vector4()) },
+    wakeCount: { value: 0 },
+  }
 
   constructor() {
     for (const map of [this.texture, this.garden]) {
       map.minFilter = map.magFilter = T.LinearFilter
       map.needsUpdate = true
     }
+  }
+
+  // Read the top visible layer at the sole, including the spreading edge and
+  // final fade. Old pigment and clouds have no place in the contact mask.
+  surfaceAt(x: number, z: number): Surface {
+    const col = Math.floor(x * unit + size / 2)
+    const row = Math.floor(z * unit + size / 2)
+    if (col < 0 || col >= size || row < 0 || row >= size) return 'stone'
+    const i = (row * size + col) * 4
+    if (this.bytes[i + 2] >= shoreline && this.bytes[i + 3] >= 64) return 'stone'
+    if (
+      (this.foliage[i] >= shoreline && this.foliage[i + 1] >= 64) ||
+      (this.foliage[i + 2] >= shoreline && this.foliage[i + 3] >= 64)
+    )
+      return 'growth'
+    return this.bytes[i] >= shoreline && this.bytes[i + 1] >= 64 ? 'water' : 'stone'
+  }
+
+  // Keep the most recent boot prints in uniforms. Movement never requires
+  // re-rasterizing a pool or uploading a displacement texture.
+  disturb(x: number, z: number, strength: number) {
+    const { wakes, wakeCount } = this.ripples
+    const n = Math.min(maxRipples - 1, wakeCount.value)
+    for (let i = n; i > 0; i--) wakes.value[i].copy(wakes.value[i - 1])
+    wakes.value[0].set(x, z, 0, strength)
+    wakeCount.value = n + 1
+  }
+
+  advanceRipples(dt: number) {
+    const { wakes, wakeCount } = this.ripples
+    let n = 0
+    for (let i = 0; i < wakeCount.value; i++) {
+      const wave = wakes.value[i]
+      wave.z += dt / 0.62
+      if (wave.z < 1 && this.surfaceAt(wave.x, wave.y) === 'water') wakes.value[n++].copy(wave)
+    }
+    wakeCount.value = n
   }
 
   update(fields: readonly Field[], age: number, draw: (x: number, z: number, radius: number) => void) {
@@ -178,7 +226,7 @@ export class GroundFields {
         if (depth <= -2) continue
         const i = (y * size + x) * 4 + channel
         // Each pair stores distance into the patch and remaining opacity.
-        data[i] = Math.max(data[i], Math.min(255, (depth + 2) * 23))
+        data[i] = Math.max(data[i], Math.min(255, (depth + 2) * depthScale))
         data[i + 1] = Math.max(data[i + 1], fade * Math.min(1, (depth + 2) * 0.5))
       }
     }
@@ -206,6 +254,30 @@ uniform sampler2D reflection, paving;
 uniform mat4 reflectedView;
 varying vec3 world;
 ${screenInkShader}
+${spellLightShader}
+uniform int wakeCount;
+uniform vec4 wakes[${maxRipples}];
+
+// Reflect the source in the moving normal. Widen and dim the sharp lobe
+// when a single pixel spans several slopes, to avoid sparkling at a distance.
+vec3 spellReflection(vec3 sky,vec3 n){
+  vec3 energy=vec3(0.);
+  vec3 dx=dFdx(n),dy=dFdy(n);
+  float rough=.009+min(.048,.46*(dot(dx,dx)+dot(dy,dy)));
+  for(int i=0;i<LIGHTS;i++){
+    if(sources[i].w<=.01) continue;
+    vec3 ray=sources[i].xyz-world;
+    float d2=dot(ray,ray);
+    if(ray.y<=0. || d2>64.) continue;
+    vec3 dir=ray*inversesqrt(max(d2,.0001));
+    float miss=1.-clamp(dot(sky,dir),0.,1.);
+    float lobe=rough/(rough+miss);
+    float falloff=sources[i].w*(1.-smoothstep(16.,64.,d2))/(1.6+d2);
+    energy+=radiance[i]*falloff*(.027*max(0.,dot(dir,n))+.012*lobe*lobe/rough+.12*exp(-miss*8.));
+  }
+  return energy/(1.+max(energy.r,max(energy.g,energy.b)));
+}
+${glintShader}
 
 // A broken inner highlight and a single dark keyline surround the union.
 // Both follow the same fade as the field, including during its final frames.
@@ -235,29 +307,44 @@ vec4 pool(vec2 p, vec2 mask){
   float radius=length(drop);
   float wave=radius-.34*age;
   slope+=drop/max(radius,.001)*sin(89.*wave)*exp(-abs(wave)*24.)*.23*sin(age*3.14159);
+  float froth=0.;
+  for(int i=0;i<${maxRipples};i++){
+    if(i>=wakeCount) break;
+    vec2 delta=p-wakes[i].xy;
+    float age=wakes[i].z;
+    float radius=length(delta);
+    float wave=radius-(.12+age*(2.35-.48*age));
+    if(abs(wave)>.47) continue;
+    float swell=wakes[i].w*(1.-age)*(1.-age)*exp(-abs(wave)*7.);
+    slope+=delta/max(radius,.001)*sin(wave*31.)*.61*swell;
+    froth+=swell*(.24+.7*b.r)*exp(-abs(wave)*9.);
+  }
   float shore=mask.x-.18+(a.r+b.r-1.)*.17;
   float swell=sin(shore*24.-clock*4.+a.r*4.);
-  slope.y+=.105*swell*exp(-abs(shore)*4.);
-  vec3 n=normalize(vec3(slope.x,1.,slope.y));
+  // Follow the merged shoreline. With the fixed camera yaw, screen up
+  // points toward -Z. A flat interior contributes no extra tilt.
+  vec2 inland=vec2(dFdx(mask.x),-dFdy(mask.x));
+  vec2 tilt=slope+inland*inversesqrt(dot(inland,inland)+.00001)*.105*swell*exp(-abs(shore)*4.);
+  vec3 n=normalize(vec3(tilt.x,1.,tilt.y));
   vec3 eye=normalize(cameraPosition-world);
   vec3 sky=reflect(-eye,n);
   float glint=max(0.,dot(sky,normalize(vec3(-.36,.73,-.58))));
-  float sun=1.35*pow(glint,380.)+.27*pow(glint,39.);
+  float sun=1.35*glintPeak(slope,glint,380.)+.27*pow(glint,39.);
   float fresnel=.02+.98*pow(1.-clamp(dot(eye,n),0.,1.),5.);
-  float focus=pow(a.g*b.g,1.2)+.46*pow(b.g,4.);
-  float foam=exp(-abs(shore-.042)*15.)*(.16+b.g*.71+.16*swell);
+  float focus=pow(a.g*b.g,1.2)+(.08+.29*a.r)*pow(b.g,4.);
+  float foam=exp(-abs(shore-.042)*15.)*(.16+b.g*.71+.16*swell)+froth;
   float lip=exp(-abs(shore)*49.);
   // The rippled normal bends both the view into the court and the reflected
   // silhouette above it. Light is absorbed more strongly at the deep center.
   float depth=smoothstep(-.08,.85,shore);
-  vec2 bed=p+refract(-eye,n,.751).xz*(.18+.65*depth)+slope*.16;
+  vec2 bed=p+refract(-eye,n,.751).xz*(.18+.65*depth)+tilt*.16;
   float paper=texture2D(paving,bed/float(${FIELD})+.5).r;
   vec3 transmission=exp(-vec3(4.6,1.32,.74)*(.25+depth));
   vec3 water=vec3(.014,.22,.39)+transmission*(.24+.57*paper+.45*focus);
   water+=vec3(.05,.41,.48)*focus*(.45+depth);
   vec4 clip=reflectedView*vec4(world,1.);
   vec2 uv=clip.xy/max(.001,clip.w)*.5+.5;
-  vec2 reflectedUV=uv+slope*vec2(.064,-.082);
+  vec2 reflectedUV=uv+clamp(tilt,-1.,1.)*vec2(.064,-.082);
   vec4 mirror=texture2D(reflection,reflectedUV);
   vec2 edges=min(reflectedUV,1.-reflectedUV);
   mirror.a*=smoothstep(0.,.014,min(edges.x,edges.y));
@@ -265,6 +352,7 @@ vec4 pool(vec2 p, vec2 mask){
   vec3 skylight=mix(vec3(.035,.105,.21),vec3(.75,.95,1.),horizon);
   vec3 reflected=mix(skylight,sqrt(mirror.rgb),mirror.a);
   water=mix(water,reflected,clamp(.14+fresnel+.52*mirror.a+.22*(1.-horizon),0.,1.));
+  water+=spellReflection(sky,n)*(1.-.68*water);
   water+=vec3(.92,.99,1.)*(sun+lip*(.13+.64*b.r));
   water=mix(water,vec3(.89,.99,1.),clamp(foam,0.,1.));
   float opacity=mask.y*smoothstep(-.075,.013,shore)*min(.99,.86+sun+foam+.08*depth);

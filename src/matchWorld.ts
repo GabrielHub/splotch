@@ -6,17 +6,22 @@ import { ground } from './collision'
 import { ecs } from './ecs/world'
 import { Effects } from './effects'
 import { isBoss } from './enemies'
+import { Footwork } from './footfalls'
 import { Hero } from './hero'
-import { ImpactFrames } from './impactFrames'
+import { Guardian, arrival } from './guardian'
+import { CameraKick, ImpactFrames } from './impactFrames'
 import { Impacts } from './impacts'
 import { REFLECTED } from './layers'
 import { warmMagicTextures } from './magic'
 import { recipe, RECIPES, type Actor, type Field, type Game, type GameEvent, type Player } from './model'
+import { snapshotAge } from './prediction'
+import { inView } from './puppetBounds'
 import type { Resolution } from './resolution'
 import { createGame } from './sim'
 import { compileShadowAsync } from './shadowWarm'
 import { SwarmArt } from './swarmArt'
 import { KILN } from './systems/bosses/kiln'
+import { layout } from './terrain'
 
 const vector = new T.Vector3()
 const pointer = new T.Vector2()
@@ -112,7 +117,14 @@ export type MatchHost = {
 }
 
 // `armor` is the plating last drawn, so a hit that left it whole reads as a glance.
-type Puppet = { hero: Hero; dead: number; hit: number; armor: number }
+type Puppet = {
+  hero: Hero | Guardian
+  local: boolean
+  feet: Footwork
+  dead: number
+  hit: number
+  armor: number
+}
 
 export class MatchWorld {
   private host: MatchHost
@@ -122,9 +134,12 @@ export class MatchWorld {
   private air!: Atmosphere
   private damage!: Impacts
   private impact!: ImpactFrames
+  private kick = new CameraKick()
   private blobs!: T.InstancedMesh
   private cast = new Map<string, Puppet>()
-  private keep: Hero[] = []
+  private view = new T.Frustum()
+  private projection = new T.Matrix4()
+  private keep: Puppet['hero'][] = []
   private spotlight?: Pick<Actor, 'id' | 'x' | 'y' | 'z' | 'vx' | 'vz'>
   private lingering = 0
   private focus = new T.Vector3()
@@ -134,6 +149,7 @@ export class MatchWorld {
   private intensity = 0.72
   private intro = 0
   private inkId = -1
+  private layoutSeed?: number
   private attached = false
   ready = false
 
@@ -162,6 +178,8 @@ export class MatchWorld {
     this.impact = new ImpactFrames()
     this.blobs = new T.InstancedMesh(geometry, material, 64)
     this.blobs.instanceMatrix.setUsage(T.DynamicDrawUsage)
+    // Ground the feet on top of spell surfaces, below warnings and seat marks.
+    this.blobs.renderOrder = 6.5
     this.blobs.frustumCulled = false
     this.blobs.count = 0
     this.blobs.visible = false
@@ -173,7 +191,7 @@ export class MatchWorld {
     await host.yieldFrame()
 
     // Slice 3: volumetric atmosphere 3D noise.
-    this.air = new Atmosphere()
+    this.air = new Atmosphere(this.effects.lighting)
     this.arena.root.add(this.air.root)
     await host.yieldFrame()
 
@@ -316,7 +334,9 @@ export class MatchWorld {
           mainMeshes.push(mesh)
         }
         if (mesh.castShadow) {
-          const skey = (mesh.customDepthMaterial?.id ?? 0) + geomFlags
+          // Thin leaves cast from both sides and need a different depth program from solid props.
+          const side = mats[0].shadowSide ?? mats[0].side
+          const skey = (mesh.customDepthMaterial?.id ?? 0) + '|' + side + geomFlags
           if (!seenShadowVariants.has(skey)) {
             seenShadowVariants.add(skey)
             shadowMeshes.push(mesh)
@@ -473,7 +493,9 @@ export class MatchWorld {
   }
 
   begin() {
+    this.layoutSeed = undefined
     this.attachToMainScene()
+    this.kick.clear()
     this.spotlight = undefined
     this.arena.reset()
     this.damage.clear()
@@ -486,6 +508,8 @@ export class MatchWorld {
     this.blobs.count = 0
     this.blobs.visible = false
     this.inkId = -1
+    this.packet = -1
+    this.drift = 0
     this.focus.set(0, 0.4, 0)
     this.intro = 0
     this.intensity = 0.72
@@ -537,20 +561,37 @@ export class MatchWorld {
     return screenPoint
   }
 
+  private changeFloor(game: Game) {
+    if (this.layoutSeed !== undefined && this.layoutSeed !== game.layout) {
+      this.hide()
+      this.begin()
+    }
+    this.layoutSeed = game.layout
+  }
+
   events(events: GameEvent[], game: Game, self: string) {
+    this.changeFloor(game)
     this.impact.events(events)
     const showNumbers = this.host.numbers()
     for (const e of events) {
-      this.effects.event(e, game.actors, self)
+      this.effects.event(e, game.actors)
       if (e.small) continue
       const puppet = this.cast.get(e.target ?? e.owner)
+      this.kick.event(e, !!puppet?.local, this.host.camera)
       if (showNumbers) {
         const plate = e.kind === 'hit' && puppet && puppet.armor > 0 ? puppet.armor : 0
         const held = plate > 0 && (game.actors.find((a) => a.id === e.target)?.armor ?? 0) >= plate
         this.damage.event(e, self, held)
       }
       if (!puppet) continue
-      if (e.kind === 'cast') puppet.hero.attack(!!e.heavy)
+      if (
+        e.kind === 'cast' ||
+        e.kind === 'rake' ||
+        e.kind === 'vent' ||
+        e.kind === 'iris' ||
+        e.kind === 'fury'
+      )
+        puppet.hero.attack(!!e.heavy)
       if (e.kind === 'crack') puppet.hit = 1
       if (e.kind === 'hit') {
         puppet.hit = 1
@@ -584,14 +625,18 @@ export class MatchWorld {
     sun: T.DirectionalLight,
     sky: T.HemisphereLight,
   ) {
-    const high = this.host.resolution.quality !== 'low'
-    this.drift = online && this.packet === game.time ? Math.min(0.05, this.drift + dt) : 0
+    const high = this.host.resolution.fullEffects
+    const moving = online || game.time !== this.packet
+    this.drift = online && game.phase !== 'over' ? snapshotAge(this.drift, dt, game.time - this.packet) : 0
     this.packet = game.time
     const players = game.actors.filter((a) => a.kind === 'player' && !a.bot)
     const live = players.filter((a) => a.hp > 0)
     const boss = game.actors.find((a) => isBoss(a.kind) && a.hp > 0)
+    const calm = this.host.reducedMotion.matches
+    const entry = boss && !calm && game.phase === 'intro' ? arrival(game, boss) : undefined
     const shared = couch && players.length > 1
-    const group = !this.spotlight && (!!game.tutorial || shared || !!boss)
+    const exit = game.phase === 'exit'
+    const group = !this.spotlight && (!!game.tutorial || shared || !!boss || exit)
     const me = players.find((a) => a.id === self)
     // Keep a knocked-out player's position in frame during short Versus
     // respawns. Otherwise each KO zooms straight to the survivor and back.
@@ -602,9 +647,14 @@ export class MatchWorld {
           ? players
           : live
         : [me?.hp ? me : (live[0] ?? me!)]
-    // Give the lock-on warning a visible origin even when the boss
-    // starts at the far edge of a Horde map.
-    const subjects = this.spotlight ? [this.spotlight] : boss ? [...party, boss] : party
+    // Keep the boss and its destructible targets in view together.
+    const subjects = this.spotlight
+      ? [this.spotlight]
+      : boss
+        ? [...party, boss, ...game.actors.filter((a) => a.prop?.owner === boss.id && a.hp > 0)]
+        : exit
+          ? [...party, { ...layout(game).lift, id: '', vx: 0, vz: 0, y: 1.8 }]
+          : party
     let left = Infinity,
       right = -Infinity,
       back = Infinity,
@@ -634,14 +684,14 @@ export class MatchWorld {
         // Project head and feet independently. The near plane consumes more room.
         const z = a.z - this.focus.z,
           x = Math.abs(a.x - this.focus.x)
-        for (const h of [a.y - 0.6, a.y + (a === boss ? 4.25 : 3.15)]) {
+        for (const h of [a.y - 0.6, a.y + (a === boss ? 6.6 : 3.15)]) {
           const offset = c * z + s * (h - this.focus.y)
           const v = s * z - c * (h - this.focus.y)
           target = Math.max(
             target,
             offset +
               Math.max(
-                (x + 1.8) / (0.92 * slope * camera.aspect),
+                (x + (a === boss ? 4.8 : 1.8)) / (0.92 * slope * camera.aspect),
                 (Math.abs(v) + 1.25) / ((v > 0 ? 0.64 : 0.75) * slope),
               ),
           )
@@ -653,17 +703,23 @@ export class MatchWorld {
         ? Math.max(this.distance + (target - this.distance) * (1 - Math.exp(-dt * k)), target * 0.94)
         : target
     this.intro += dt
-    const dist = this.distance + Math.exp(-this.intro * 3) * 4
+    const dist = this.distance + (calm ? 0 : Math.exp(-this.intro * 3) * 4)
     if (this.spotlight) {
       this.lingering += dt
       dt *= Math.min(1, 0.2 + Math.max(0, this.lingering - 0.5) * 1.3)
     }
-    const shake = this.host.shake()
-    const kick = (shake ? this.effects.flash ** 1.45 : 0) * (group ? 0.62 : 1)
+    const shake = !calm && this.host.shake()
     camera.position.set(this.focus.x, this.focus.y + dist * s, this.focus.z + dist * c)
-    camera.lookAt(this.focus)
-    camera.position.x += kick * Math.sin(this.intro * 59)
-    camera.position.z += kick * Math.sin(this.intro * 81)
+    if (entry) {
+      const blend = T.MathUtils.smoothstep(entry.elapsed, 1.12, 2.76)
+      const close = Math.max(10.7, 5.2 / (camera.aspect * slope))
+      const height = entry.top + 1.38 + entry.lift * 0.67
+      const at = vector.set(entry.gate.x, height, entry.gate.z - 1.6)
+      camera.position.lerp(new T.Vector3(at.x + 1.2, at.y + close * 0.47, at.z + close * 0.88), 1 - blend)
+      camera.lookAt(at.lerp(this.focus, blend))
+    } else camera.lookAt(this.focus)
+    if (shake) this.kick.apply(camera, dt, group)
+    else this.kick.clear()
     camera.updateMatrixWorld()
     const fog = scene.fog as T.Fog
     fog.near = dist + 8 + (front - back) * 0.35
@@ -681,17 +737,25 @@ export class MatchWorld {
       this.arena.paint(p)
       this.inkId = p.id
     }
-    if (game.mode === 'horde' && game.phase === 'break') this.arena.ebb(dt)
-    this.arena.update(dt, game, camera)
+    if (game.mode === 'horde' && (game.phase === 'break' || exit)) this.arena.ebb(dt)
+    this.arena.update(dt, game, camera, this.host.reducedMotion.matches)
     this.swarm.update(game, this.drift)
     let blobCount = 0
     for (const a of game.actors) {
       let p = this.cast.get(a.id)
       if (!p) {
-        p = { hero: new Hero(a), dead: 0, hit: 0, armor: 0 }
+        const local = a.id === self || (couch && a.kind === 'player')
+        p = {
+          hero: isBoss(a.kind) ? new Guardian(a.kind) : new Hero(a),
+          local,
+          feet: new Footwork(),
+          dead: 0,
+          hit: 0,
+          armor: 0,
+        }
         p.hero.root.traverse((part) => part.layers.enable(REFLECTED))
         this.cast.set(a.id, p)
-        if (a.id === self || (couch && a.kind === 'player')) p.hero.trackThroughCover()
+        if (local && p.hero instanceof Hero) p.hero.trackThroughCover()
         // Everyone on a shared couch is somebody's friend.
         else if (a.kind !== 'player' || (game.mode === 'pvp' && !couch)) p.hero.standOut()
         p.hero.root.scale.setScalar(a.scale)
@@ -701,6 +765,7 @@ export class MatchWorld {
       }
       if (a.hp > 0 && p.dead > 0) {
         p.hero.reset()
+        p.feet = new Footwork()
         p.hero.root.position.set(a.x, a.y, a.z)
         p.dead = 0
       }
@@ -719,14 +784,18 @@ export class MatchWorld {
         const delta = Math.atan2(a.dx, a.dz) - model.rotation.y
         model.rotation.y +=
           Math.atan2(Math.sin(delta), Math.cos(delta)) * (1 - Math.exp(-dt * (a.attack ? 22 : 14)))
+        if (entry && a === boss) {
+          model.position.set(entry.x, entry.y, entry.z)
+          model.rotation.y = entry.yaw
+          if (entry.leap < 0.86) continue
+        }
         if (blobCount < this.blobs.instanceMatrix.count) {
+          const floor = ground(game, model.position)
+          const gap = Math.max(0, model.position.y - floor)
+          const contact = a.scale / (1 + gap * 0.52)
           blobMatrix
-            .makeScale(2.15 * a.scale, 1, 1.63 * a.scale)
-            .setPosition(
-              model.position.x,
-              0.046 + ground(game, { x: model.position.x, z: model.position.z }),
-              model.position.z,
-            )
+            .makeScale(2.15 * contact, 1, 1.63 * contact)
+            .setPosition(model.position.x, 0.046 + floor, model.position.z)
           this.blobs.setMatrixAt(blobCount++, blobMatrix)
         }
       }
@@ -738,9 +807,11 @@ export class MatchWorld {
       this.blobs.instanceMatrix.addUpdateRange(0, blobCount * 16)
       this.blobs.instanceMatrix.needsUpdate = true
     }
-    const calm = this.host.reducedMotion.matches
+    const contacts = this.effects.contacts
+    contacts.length = 0
+    const actors = this.effects.indexActors(game)
     for (const [id, p] of this.cast) {
-      const a = game.actors.find((actor) => actor.id === id)
+      const a = actors.get(id)
       if (!a && !p.dead) {
         p.hero.dispose()
         this.cast.delete(id)
@@ -756,7 +827,8 @@ export class MatchWorld {
       }
       p.hero.root.visible = p.dead < 2.45
       p.hit = Math.max(0, p.hit - dt * 6)
-      p.hero.animate(
+      const compression = p.feet.compression(dt)
+      const foot = p.hero.animate(
         dt,
         a
           ? {
@@ -775,32 +847,60 @@ export class MatchWorld {
               charge: a.charge,
               tint: colorHex(RECIPES[recipe(a.queue)].color),
               dash: Math.min(1, a.dash * 7),
+              compression: calm ? 0 : compression,
               gauge: a.kiln?.heat ?? a.prop?.fill,
               glare: !!a.kiln && a.kiln.heat >= KILN.white,
             }
           : {},
+        a,
+        a === boss ? entry : undefined,
       )
+      if (a && moving && !p.dead && !this.spotlight) {
+        const contact = p.feet.contact(a, foot?.getWorldPosition(vector))
+        if (contact) contacts.push(contact)
+      }
     }
-    this.effects.update(dt, game, camera, self, online, couch, this.arena.elevation, high)
-    this.air.update(dt, game, this.effects.emitters, this.arena.contactMap, high)
+    this.effects.update(dt, game, camera, self, this.drift, couch, this.arena.elevation, high)
+    this.air.update(dt, game, this.arena.contactMap, high)
     if (this.host.numbers()) this.damage.update(dt, camera, dist)
     else this.damage.clear()
-    this.impact.update(dt, camera, shake && !this.host.reducedMotion.matches)
+    this.impact.update(dt, camera, shake)
     return high
   }
 
   draw(dt: number, game: Game, self: string, online: boolean, couch = false) {
     const { host } = this
+    this.changeFloor(game)
     if (host.resolution.measure(dt)) host.resize()
     const high = this.stageFrame(dt, game, self, online, couch, host.scene, host.camera, host.sun, host.sky)
     host.scene.updateMatrixWorld()
     const autoUpdate = host.scene.matrixWorldAutoUpdate
     host.scene.matrixWorldAutoUpdate = false
     try {
-      this.effects.mirror.render(host.renderer, host.scene, host.camera, game.fields, this.arena.print, high)
+      this.effects.mirror.render(
+        host.renderer,
+        host.scene,
+        host.camera,
+        game.fields,
+        this.arena.print,
+        high,
+        this.cast.values(),
+      )
+      // Reflections can show actors behind the camera edge. Only trim the
+      // main pass now, leaving a margin for shadows cast onto the court.
+      // stageFrame restores visibility and keeps off-screen poses current.
+      this.view.setFromProjectionMatrix(
+        this.projection.multiplyMatrices(host.camera.projectionMatrix, host.camera.matrixWorldInverse),
+      )
+      for (const p of this.cast.values()) {
+        const root = p.hero.root
+        const shadowReach = 0.65 * (Math.max(0, root.position.y) + 2.5 * root.scale.x)
+        if (root.visible && !inView(this.view, p, shadowReach)) root.visible = false
+      }
       host.renderer.render(host.scene, host.camera)
     } finally {
       host.scene.matrixWorldAutoUpdate = autoUpdate
     }
+    return this.effects.contacts
   }
 }

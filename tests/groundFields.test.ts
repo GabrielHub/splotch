@@ -17,6 +17,42 @@ const water: Field = {
   time: 0,
 }
 
+test('boot contacts follow spreading, overlapping and disappearing fields', () => {
+  const ground = new GroundFields()
+  const underfoot = (fields: Field[], x = 0) => {
+    ground.update(fields, 0, () => {})
+    return ground.surfaceAt(x, 0)
+  }
+  assert.equal(underfoot([{ ...water, life: water.duration }], 1), 'stone')
+  assert.equal(underfoot([water], 1), 'water')
+  assert.equal(underfoot([water], 3), 'stone')
+  assert.equal(underfoot([{ ...water, kind: 'storm' }]), 'water')
+  const garden: Field = { ...water, id: 2, kind: 'growth', spell: 'a' }
+  assert.equal(underfoot([garden, water]), 'growth')
+  assert.equal(underfoot([{ ...water, id: 3, kind: 'fire' }, garden, water]), 'stone')
+  assert.equal(underfoot([{ ...water, kind: 'steam' }]), 'stone')
+  assert.equal(underfoot([{ ...water, life: 0.05 }]), 'stone')
+  assert.equal(underfoot([]), 'stone')
+})
+
+test('ripples are bounded, retire with the water, and leave a settled mask alone', () => {
+  const fields = new GroundFields()
+  fields.update([water], 0, () => {})
+  const version = fields.texture.version
+  const { wakeCount, wakes } = fields.ripples
+  for (let i = 0; i < 40; i++) fields.disturb(i / 100, 0, 1)
+  assert.equal(wakeCount.value, wakes.value.length)
+  assert.equal(wakes.value[0].x, 0.39)
+  fields.advanceRipples(0.4)
+  fields.disturb(0, 0, 1)
+  fields.advanceRipples(0.3)
+  assert.equal(wakeCount.value, 1)
+  assert.equal(fields.texture.version, version)
+  fields.update([], 0, () => {})
+  fields.advanceRipples(0.01)
+  assert.equal(wakeCount.value, 0)
+})
+
 test('overlapping casts share coverage without adding brightness or redrawing stable masks', () => {
   const ground = new GroundFields()
   const tiles: number[][] = []

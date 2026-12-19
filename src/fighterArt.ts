@@ -492,6 +492,10 @@ export function fighterArt(
   const geometry = outfit(variant, face, avatar, gear, accessory)
   const { primary, secondary } = SKINS[skin] ?? SKINS[0]
   const [core, cloth, glow] = rivals[variant]?.inks ?? [primary, secondary]
+  return { geometry, ...inkMaterial(core, cloth, glow ?? (variant in rivals ? 0xff1540 : secondary)) }
+}
+
+export function inkMaterial(core: number, cloth: number, glow: number) {
   const colors = [
     0x0c080b,
     core,
@@ -501,7 +505,7 @@ export function fighterArt(
     0x1b1419,
     0x655b61,
     0xfffcf5,
-    glow ?? (variant in rivals ? 0xff1540 : secondary),
+    glow,
     0x988d9b,
   ].map((value) => new Color(value))
   const material = new MeshLambertMaterial({ toneMapped: false })
@@ -620,5 +624,5 @@ export function fighterArt(
     `,
       )
   }
-  return { geometry, material, effects }
+  return { material, effects }
 }

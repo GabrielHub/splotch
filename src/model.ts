@@ -98,6 +98,7 @@ export type Score = {
 }
 export type Casting = {
   casts: number
+  mana: number
   attack: Attack | null
   charge: number
   cooldown: number
@@ -122,21 +123,40 @@ export type Brood = {
   brood: { next: number; ranks: number; width: number; sent: number; interval: number }
 }
 // How a field of a boss gimmick travels. 'unit' is 0..1 in a byte, 'timer'
-// is seconds at 1/64 s, 'count' a whole number up to 255. A 'local' field
+// is seconds at 1/64 s, 'count' a byte, 'coord' a signed floor position. A 'local' field
 // stays with the authority and reads 0 on a replica.
-export type Wire = 'unit' | 'timer' | 'count' | 'local'
+export type Wire = 'unit' | 'timer' | 'count' | 'coord' | 'local'
 // Each boss with a gimmick carries one component named after its kind. Its
 // rules live in src/systems/bosses/<kind>.ts. The protocol sends the fields
 // in this order, so add a field here and it travels.
 export const GIMMICK_FIELDS = {
   // heat: 0 cold to 1 full. firing: seconds left in the firing telegraph.
   // shock: seconds left of the open window a quench leaves.
-  kiln: { heat: 'unit', firing: 'timer', shock: 'timer' },
+  kiln: { heat: 'unit', firing: 'timer', shock: 'timer', fury: 'count', vent: 'timer', vented: 'local' },
   // pylons: standing pylons. overload: seconds left exposed. beam: seconds left in the beam telegraph.
   // next: when the next telegraph starts. used: the arena sectors the last set stood in.
-  dynamo: { pylons: 'count', overload: 'timer', beam: 'timer', next: 'local', used: 'local' },
+  dynamo: {
+    pylons: 'count',
+    overload: 'timer',
+    beam: 'timer',
+    next: 'local',
+    used: 'local',
+    fury: 'count',
+    spokes: 'count',
+  },
   // pods: live pods.
-  thicket: { pods: 'count', next: 'local' },
+  thicket: { pods: 'count', next: 'local', fury: 'count', thorns: 'count' },
+  monolith: { fury: 'count', rake: 'timer', beat: 'count', waiting: 'local', crushed: 'local' },
+  // The eye stamps a fixed point on the arena. Knockback cannot move the print.
+  overprint: {
+    fury: 'count',
+    pulse: 'timer',
+    beat: 'count',
+    x: 'coord',
+    z: 'coord',
+    next: 'local',
+    caught: 'local',
+  },
 } as const satisfies Record<string, Record<string, Wire>>
 export type Gimmick = keyof typeof GIMMICK_FIELDS
 export const GIMMICKS = Object.keys(GIMMICK_FIELDS) as Gimmick[]
@@ -238,6 +258,10 @@ export type EventKind =
   | 'zap'
   | 'overload'
   | 'bloom'
+  | 'rake'
+  | 'iris'
+  | 'vent'
+  | 'fury'
 export type GameEvent = Point & {
   id: number
   kind: EventKind
@@ -267,7 +291,7 @@ export type Game = {
   tutorial?: import('./tutorial.ts').Tutorial
   mode: Mode
   difficulty: Difficulty
-  phase: 'playing' | 'break' | 'over'
+  phase: 'playing' | 'break' | 'over' | 'intro' | 'exit'
   time: number
   timer: number
   wave: number

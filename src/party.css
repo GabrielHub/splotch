@@ -264,22 +264,30 @@
 }
 .seat em {
   margin-left: auto;
+  overflow: hidden;
+  text-overflow: ellipsis;
   font: var(--head);
   font-size: 1.15em;
 }
 .stamina,
-.reload,
 .force {
   height: 0.45em;
   background: #403949;
   margin: 0.25em 0;
 }
-.reload,
 .force {
   height: 0.18em;
 }
-#hud .reload i {
-  background: #82e3ff;
+.seat .reserve {
+  font-size: 0.7em;
+  padding: 0;
+}
+.seat .mana {
+  height: 0.42em;
+}
+.seat .dash {
+  width: 1.35em;
+  transform: skew(6deg);
 }
 #hud .stamina i,
 #hud .local i {

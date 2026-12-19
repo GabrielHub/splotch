@@ -2,6 +2,9 @@
 // gimmick is an entry in src/enemies.ts, a field list in GIMMICK_FIELDS
 // (src/model.ts) and a module here, all named after its kind.
 import { ecs } from '../../ecs/world.ts'
+import { emit } from '../../combat.ts'
+import { monolith } from './monolith.ts'
+import { overprint } from './overprint.ts'
 import { GIMMICKS, type Actor, type Combatant, type Game, type Gimmick } from '../../model.ts'
 import { dynamo } from './dynamo.ts'
 import { kiln } from './kiln.ts'
@@ -14,7 +17,8 @@ export { asked, attach, paced, propSpots, propsOf, spawnProp } from './kit.ts'
 // so whichever of them loads first must not find the others half made.
 let MODULES: { [K in Gimmick]: BossModule<K> } | undefined
 type Any = BossModule<Gimmick>
-const mod = (kind: string) => (MODULES ??= { kiln, dynamo, thicket })[kind as Gimmick] as Any | undefined
+const mod = (kind: string) =>
+  (MODULES ??= { kiln, dynamo, thicket, monolith, overprint })[kind as Gimmick] as Any | undefined
 
 // The wave spawner calls this for every new monster.
 export function equipBoss(game: Game, a: Actor) {
@@ -40,7 +44,16 @@ export function bosses(game: Game, dt: number) {
     const list = world.gimmicks[kind]
     if (!list.length) continue
     const m = mod(kind)!
-    for (let i = 0; i < list.length; i++) if (list[i].hp > 0) m.tick(game, list[i] as Boss<Gimmick>, dt)
+    for (let i = 0; i < list.length; i++) {
+      const boss = list[i] as Boss<Gimmick>
+      if (boss.hp <= 0) continue
+      // Healing never resets the phase. Each attack commits its pattern at windup.
+      if (!boss[kind].fury && boss.hp * 2 <= boss.maxHp) {
+        boss[kind].fury = 1
+        emit(game, 'fury', boss.id, boss, 'ink', { y: boss.y, r: boss.scale })
+      }
+      m.tick(game, boss, dt)
+    }
     world.flush()
   }
 }

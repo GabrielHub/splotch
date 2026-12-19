@@ -16,6 +16,7 @@ import {
 } from '../src/model.ts'
 import { Prediction } from '../src/prediction.ts'
 import { createGame, step } from '../src/sim.ts'
+import { MANA } from '../src/systems/rules.ts'
 import { isBoss } from '../src/enemies.ts'
 import { distance, ground } from '../src/collision.ts'
 import { tileAt } from '../src/terrain.ts'
@@ -258,6 +259,7 @@ test('Warrior has limited reach, can turn an incoming projectile back on its cas
 
 test('fresh Bloom heals allies, then dries without removing the visible stain', () => {
   const g = createGame('horde', [player('warrior'), player('mage', 'ally')])
+  step(g, {}, g.timer)
   const [me, ally] = g.actors
   ally.z = 0
   ally.hp = 50
@@ -321,6 +323,71 @@ test('Mage bolts intercept a crossing rival at eight metres and respect delibera
   }
 })
 
+test('rapid taps keep their normal cadence for a burst, then wait briefly for mana', () => {
+  for (const attack of ['light', 'heavy'] as const) {
+    const g = createGame('training', [player('ranger')])
+    const me = g.actors[0]
+    const cost = MANA[attack]
+    const burst = Math.floor(MANA.max / cost)
+    assert.ok(burst >= 8 && burst <= 16)
+    // Release during recovery, then advance just past the end of that cooldown.
+    const tap = () => {
+      act(g, 1 / 60, { [attack]: true })
+      act(g, me.cooldown + 1 / 120)
+    }
+    for (let i = 0; i < burst; i++) {
+      tap()
+      assert.equal(me.casts, i + 1)
+      assert.equal(me.mana, MANA.max - me.casts * cost)
+    }
+    tap()
+    assert.equal(me.cooldown, 0)
+    assert.equal(me.casts, burst)
+    assert.equal(me.attack, attack)
+    act(g, 0.2)
+    assert.equal(me.casts, burst + 1)
+    assert.ok(me.mana >= 0 && me.mana < cost)
+    act(g, 2.5)
+    assert.equal(me.casts, burst + 1)
+    assert.equal(me.mana, MANA.max)
+  }
+})
+
+test('empty mana still allows dashing, mixing, charging and cancelling a queued release', () => {
+  const g = createGame('pvp', [player(), player('ranger', 'q')])
+  const [me, other] = g.actors
+  me.mana = 0
+  act(g, 1 / 60, { dash: true, mx: 1, heavy: true, press: ['b', 'b'] })
+  act(g, 1 / 60, { press: ['y'] })
+  assert.ok(me.dashCd > 0 && me.charge > 0 && me.casts === 0)
+  assert.deepEqual(me.queue, ['b', 'b', 'y'])
+  assert.equal(g.hazards.length, 0)
+  act(g, 0.2, { clear: true })
+  assert.equal(me.attack, null)
+  assert.equal(me.casts, 0)
+  assert.deepEqual(me.queue, [])
+  act(g, 0.5, { heavy: true, press: ['b', 'b', 'y'] })
+  const before = me.mana
+  assert.ok(before > MANA.heavy && before < MANA.max)
+  act(g, 1 / 60)
+  assert.equal(me.casts, 1)
+  assert.ok(me.mana < before && g.hazards.length > 0)
+  assert.equal(other.mana, MANA.max)
+})
+
+test('a wave break restores mana for both survivors and revived players', () => {
+  const g = createGame('horde', [player(), player('ranger', 'q')])
+  step(g, {}, g.timer)
+  const [me, ally] = g.actors
+  me.mana = ally.mana = ally.hp = 0
+  g.remaining = 0
+  ecs(g).remove([...ecs(g).monsters])
+  step(g, {}, 1 / 60)
+  assert.equal(g.phase, 'break')
+  assert.equal(me.mana, MANA.max)
+  assert.equal(ally.mana, MANA.max)
+})
+
 test('early dash and released attack survive short lockouts once, expire, and respect cancel', () => {
   for (const wait of [0.034, 0.12, 0.25]) {
     const g = createGame('training', [player()], 2)
@@ -359,4 +426,27 @@ test('prediction moves immediately, replays only unacknowledged motion and accep
   act(server, 1 / 60, input)
   assert.equal(update.actors[0].x, server.actors[0].x)
   assert.equal(update.actors[0].dashCd, 0)
+})
+
+test('a held-input acknowledgement cannot erase a dash still in flight', () => {
+  const game = createGame('pvp', [player(), player('mage', 'q')], 2)
+  const client = structuredClone(game)
+  const prediction = new Prediction()
+  const dt = 1 / 60
+  prediction.reconcile(client, 'p', { seq: 0, held: 0 })
+  const seq = prediction.sample(client, 'p', idle(), dt)
+  const dash = { ...idle(), mx: 1, dash: true }
+  const dashSeq = prediction.sample(client, 'p', dash, dt)
+  act(game, dt * 3)
+  const update = structuredClone(game)
+  prediction.reconcile(update, 'p', { seq, held: 2 })
+  prediction.sample(update, 'p', idle(), dt)
+  act(game, dt, dash)
+  act(game, dt)
+  assert.equal(update.actors[0].x, game.actors[0].x)
+  const confirmed = structuredClone(game)
+  prediction.reconcile(confirmed, 'p', { seq: dashSeq, held: 1 })
+  prediction.sample(confirmed, 'p', idle(), dt)
+  act(game, dt)
+  assert.equal(confirmed.actors[0].x, game.actors[0].x)
 })

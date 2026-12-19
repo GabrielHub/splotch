@@ -583,8 +583,16 @@ kbd {
   box-shadow: 0 0.12em var(--black);
   flex-shrink: 0;
 }
+.guide h1 {
+  font-size: calc(7.6 * var(--unit));
+  margin-bottom: calc(2.4 * var(--unit));
+}
+.guide nav {
+  gap: calc(0.55 * var(--unit));
+  font-size: 0.94em;
+}
 .guide p {
-  margin: 0.78em 0 1.2em;
+  margin: 0.4em 0 0.55em;
 }
 .recipes section {
   width: 39vw;

@@ -6,10 +6,14 @@ import type { fighterArt } from './fighterArt.ts'
 const singe = /* glsl */ `
   vec2 st=clothUV.xy;
   float damp=clothUV.z, charred=clothUV.w;
-  float thread=sin(38.*st.x+5.*st.y)*.38+sin(13.*st.x-4.*st.y)*.58;
-  float grain=sin(98.*st.x+cos(st.y*51.))*sin(81.*st.y)*.21;
-  float tear=1.-st.y-charred*(.095+.155*thread+.065*grain);
-  if(tear<0.)discard;
+  float thread=0., grain=0., tear=1.-st.y;
+  if(damp>0. || charred>0.)
+    thread=sin(38.*st.x+5.*st.y)*.38+sin(13.*st.x-4.*st.y)*.58;
+  if(charred>0.){
+    grain=sin(98.*st.x+cos(st.y*51.))*sin(81.*st.y)*.21;
+    tear-=charred*(.095+.155*thread+.065*grain);
+    if(tear<0.)discard;
+  }
 `
 
 export function clothMaterial(outfit: string, effects: ReturnType<typeof fighterArt>['effects']) {
@@ -83,11 +87,18 @@ export function clothMaterial(outfit: string, effects: ReturnType<typeof fighter
         float dots=1.-smoothstep(.16,.27,length(fract(print)-.5));
         float detail=1.-smoothstep(.28,.74,max(fwidth(print.x),fwidth(print.y)));
         col*=1.-.68*dots*detail*(1.-smoothstep(-.3,.48,fold));
-        col*=bands*(.48+.56*clamp(outgoingLight,.12,1.35));
+        vec3 light=clamp(outgoingLight,.12,1.35);
+        col*=bands*(.48+.56*light);
         vec3 eye=normalize(vViewPosition);
-        float shine=pow(max(0.,dot(reflect(-eye,normal),normalize(vec3(-.4,.7,.65)))),17.);
+        // A soft fibre sheen picks up the colour of nearby magic on folds.
+        // Apply it before the singe and piping so the black hem stays crisp.
+        float grazing=1.-clamp(dot(normal,eye),0.,1.);
+        col+=(.025+.12*light)*grazing*grazing;
         float wet=smoothstep(.08,.58,damp+.09*thread);
-        col=mix(col,col*vec3(.37,.53,.62)+vec3(.09,.32,.42)*(.12+1.6*shine),wet);
+        if(wet>0.){
+          float shine=pow(max(0.,dot(reflect(-eye,normal),normalize(vec3(-.4,.7,.65)))),17.);
+          col=mix(col,col*vec3(.37,.53,.62)+vec3(.09,.32,.42)*(.12+1.6*shine),wet);
+        }
         float ash=charred*(.62+.58*st.y+.3*thread+grain);
         col=mix(col,vec3(.022,.012,.02)*bands,smoothstep(.18,.8,ash));
         col=mix(vec3(.005,.002,.011),col,smoothstep(piping-aa,piping+aa,border));

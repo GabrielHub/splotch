@@ -1,7 +1,8 @@
 import { label, guestMix } from './bindings'
+import { chapter, guardians } from './floorCards'
 import { FIELD_SECONDS, reagent } from './alchemy'
 import { tags, type Couch } from './couch'
-import { affinity, isBoss } from './enemies'
+import { affinity, isBoss, enraged } from './enemies'
 import {
   MAX_MIX,
   form,
@@ -17,7 +18,7 @@ import {
 import { ball, keyOf } from './menu'
 import { icon, sigil } from './icons'
 import { KILN } from './systems/bosses/kiln'
-import { COUNTERS, MARK_SECONDS } from './systems/rules'
+import { COUNTERS, DASH_COOLDOWN, MANA, MARK_SECONDS } from './systems/rules'
 import { FLOORS, FLOOR_WAVES, floorOf, isBossWave, waveInFloor } from './systems/tower'
 import { available } from './tutorial'
 import { lessonMarkup } from './lessonHud'
@@ -70,8 +71,24 @@ function set(text: string, mode: string, fill = -1, clock = 0) {
   return line
 }
 function gimmickLine(boss: Actor, actors: readonly Actor[]) {
+  if (boss.monolith) {
+    if ((boss.brood?.sent ?? -1) >= 0) return set('Cast Steam at its jaws', 'hot')
+    if (boss.monolith.rake)
+      return set(
+        boss.monolith.beat === 1 ? 'Claws · split lanes' : 'Crush · leave the middle',
+        'danger',
+        -1,
+        boss.monolith.rake,
+      )
+  }
+  if (boss.overprint?.pulse) {
+    const { beat, pulse } = boss.overprint
+    return set(beat === 2 ? 'Iris · dash out' : 'Iris · move inside', 'danger', -1, pulse)
+  }
   if (boss.kiln) {
     const { heat, firing } = boss.kiln
+    if (boss.kiln.vent) return set('Fire jets · quench with Water', 'danger', -1, boss.kiln.vent)
+    if (boss.kiln.shock) return set('Quenched · attack', 'open', -1, boss.kiln.shock)
     if (firing > 0) return set('Firing · stand in Water', 'danger', -1, firing)
     if (heat >= KILN.white) return set('White-hot · quench with Water', 'hot', heat)
     return set('Heat', '', heat)
@@ -79,9 +96,17 @@ function gimmickLine(boss: Actor, actors: readonly Actor[]) {
   if (boss.dynamo) {
     const { pylons, overload } = boss.dynamo
     if (overload > 0) return set('Overload · burst it', 'open', -1, overload)
+    if (boss.dynamo.beam)
+      return set(
+        boss.dynamo.spokes ? 'Spokes · dodge the rays' : 'Pylons · dodge the beams',
+        'danger',
+        -1,
+        boss.dynamo.beam,
+      )
     return set(pylons > 0 ? plural(pylons, 'pylon') + ' · Shielded' : '', 'shield')
   }
   if (boss.thicket?.pods) {
+    if (boss.thicket.thorns === 2) return set('Vines · leave the red lines', 'danger')
     let ripest = 0
     for (let i = 0; i < actors.length; i++) {
       const a = actors[i]
@@ -93,6 +118,7 @@ function gimmickLine(boss: Actor, actors: readonly Actor[]) {
       ripest,
     )
   }
+  if (boss.stun && boss.exposed) return set('Exposed · attack now', 'open', -1, boss.stun)
   return set('', '')
 }
 
@@ -111,10 +137,37 @@ function renderSlots(el: HTMLElement, queue: Hue[], pad: boolean, arrows = false
   el.innerHTML = html
 }
 
+const dashRing = (id = '') => `<span class="dash" role="img" id="dash${id}">${icon('dash')}</span>`
+const manaBar = (id = '') =>
+  `<div class="reserve">Mana<div class="mana" role="meter" aria-label="Mana" aria-valuemin="0" aria-valuemax="${MANA.max}"><i id="mana${id}"></i></div></div>`
+
+function gauges(id = '') {
+  const mana = get('mana' + id)
+  return { mana, meter: mana.parentElement!, dash: get('dash' + id), manaVal: -1, dashVal: -1 }
+}
+
+function updateGauges(el: ReturnType<typeof gauges>, a: Actor) {
+  const mana = Math.floor(a.mana)
+  if (el.manaVal !== mana) {
+    el.manaVal = mana
+    el.mana.style.transform = 'scaleX(' + mana / MANA.max + ')'
+    el.meter.setAttribute('aria-valuenow', String(mana))
+    el.meter.classList.toggle('low', mana < MANA.light)
+  }
+  const dash = a.hp > 0 ? Math.max(0, 100 - Math.ceil((100 * a.dashCd) / DASH_COOLDOWN)) : 0
+  if (el.dashVal !== dash) {
+    el.dashVal = dash
+    el.dash.style.setProperty('--progress', dash + '%')
+    el.dash.classList.toggle('ready', dash === 100)
+    el.dash.setAttribute('aria-label', dash === 100 ? 'Dash ready' : 'Dash')
+  }
+}
+
 type HudRefs = {
   damage: HTMLElement
   labels: HTMLElement
   status: HTMLElement
+  ascent: HTMLElement
   phase: HTMLElement
   floors: HTMLElement
   count: HTMLElement
@@ -129,7 +182,7 @@ type HudRefs = {
   gimmickBar: HTMLElement
   hp: HTMLElement
   hpbar: HTMLElement
-  dashbar: HTMLElement
+  gauges: ReturnType<typeof gauges>
   party: HTMLElement
   load: HTMLElement
   palette: HTMLElement
@@ -142,7 +195,6 @@ type HudRefs = {
   help: HTMLElement
   training: HTMLElement
   thumbs: HTMLElement
-  attacks: HTMLElement
 }
 
 type SeatRefs = {
@@ -151,14 +203,13 @@ type SeatRefs = {
   spell: HTMLElement
   method: HTMLElement
   life: HTMLElement
-  dash: HTMLElement
+  gauges: ReturnType<typeof gauges>
   force: HTMLElement
   queue: HTMLElement
   hpText: string
   spellText: string
   methodText: string
   lifeVal: number
-  dashVal: number
   forceVal: number
   forceBg: string
   queueSig: string
@@ -230,9 +281,7 @@ export class Hud {
   private gimmickVal = -2
   private gimmickPeak = 0
   private hpVal = -1
-  private dashVal = -1
   private powerVal = -1
-  private touchDashVal = -1
   private linkBarVal = -1
   private lastUnlocked = -1
 
@@ -274,11 +323,12 @@ export class Hud {
     this.gimmickText = this.gimmickMode = ''
     this.gimmickVal = -2
     this.gimmickPeak = 0
-    this.bossHpVal = this.hpVal = this.dashVal = this.powerVal = this.touchDashVal = this.linkBarVal = -1
+    this.bossHpVal = this.hpVal = this.powerVal = this.linkBarVal = -1
     this.lastUnlocked = -1
     view.innerHTML = `<div class="damage" hidden></div><div id="labels"></div>
+    <div id="ascent" role="status" hidden></div>
     <div id="status"><div id="phase"></div><div id="floors" hidden>${'<i></i>'.repeat(FLOORS)}</div><div id="count"></div></div><div id="boss" hidden><b id="bossName"></b><em id="bossWard"></em><i id="bossArmor" hidden></i><i id="bossHp"></i><div id="swarm"></div><div id="gimmick" hidden><span></span><s><i></i></s></div></div>
-    <div id="vitals"><strong id="hp"></strong><div class="life"><i id="hpbar"></i></div><div class="dash"><i id="dashbar"></i></div></div>
+    <div id="vitals"><header><strong id="hp"></strong>${dashRing()}</header><div class="life"><i id="hpbar"></i></div>${manaBar()}</div>
     <div id="party"></div>
     <div id="load"><div id="palette"></div><div id="formula"><div class="slots" id="slots"></div><div class="delivery"><div id="mix"></div><small id="delivery"></small></div></div><div id="charge"><i id="power"></i></div></div>
     <div id="help"></div><div id="training" role="status"></div>
@@ -287,6 +337,7 @@ export class Hud {
       damage: view.firstElementChild as HTMLElement,
       labels: get('labels'),
       status: get('status'),
+      ascent: get('ascent'),
       phase: get('phase'),
       floors: get('floors'),
       count: get('count'),
@@ -301,7 +352,7 @@ export class Hud {
       gimmickBar: get('gimmick').querySelector('i')!,
       hp: get('hp'),
       hpbar: get('hpbar'),
-      dashbar: get('dashbar'),
+      gauges: gauges(),
       party: get('party'),
       load: get('load'),
       palette: get('palette'),
@@ -314,7 +365,6 @@ export class Hud {
       help: get('help'),
       training: get('training'),
       thumbs: get('thumbs'),
-      attacks: get('attacks'),
     }
   }
 
@@ -357,7 +407,7 @@ export class Hud {
       el.innerHTML = couch.seats
         .map(
           (_, i) =>
-            `<div style="--tag:${tags[i]}" class="seat"><header><b>P${i + 1}</b><span id="hp${i}"></span><em id="spell${i}"></em></header><div class="stamina"><i id="life${i}"></i></div><div class="reload"><i id="dash${i}"></i></div><div class="hand"><div class="slots" id="queue${i}"></div><small id="method${i}"></small></div><div class="force"><i id="force${i}"></i></div></div>`,
+            `<div style="--tag:${tags[i]}" class="seat"><header><b>P${i + 1}</b><span id="hp${i}"></span>${dashRing(String(i))}<em id="spell${i}"></em></header><div class="stamina"><i id="life${i}"></i></div>${manaBar(String(i))}<div class="hand"><div class="slots" id="queue${i}"></div><small id="method${i}"></small></div><div class="force"><i id="force${i}"></i></div></div>`,
         )
         .join('')
       for (let i = 0; i < couch.seats.length; i++) {
@@ -367,14 +417,13 @@ export class Hud {
           spell: get('spell' + i),
           method: get('method' + i),
           life: get('life' + i),
-          dash: get('dash' + i),
+          gauges: gauges(String(i)),
           force: get('force' + i),
           queue: get('queue' + i),
           hpText: '',
           spellText: '',
           methodText: '',
           lifeVal: -1,
-          dashVal: -1,
           forceVal: -1,
           forceBg: '',
           queueSig: '',
@@ -422,11 +471,7 @@ export class Hud {
         seat.lifeVal = lifeVal
         seat.life.style.transform = 'scaleX(' + lifeVal + ')'
       }
-      const dashVal = qBar(1 - a.dashCd / 1.4)
-      if (seat.dashVal !== dashVal) {
-        seat.dashVal = dashVal
-        seat.dash.style.transform = 'scaleX(' + dashVal + ')'
-      }
+      updateGauges(seat.gauges, a)
       const forceVal = qBar(a.charge)
       if (seat.forceVal !== forceVal) {
         seat.forceVal = forceVal
@@ -502,7 +547,6 @@ export class Hud {
           label('clear') +
           '</b> Clear'
       this.lastMix = '-'
-      this.touchDashVal = -1
     }
     if (g.tutorial) {
       const markup = lessonMarkup(g, pad, touch)
@@ -529,7 +573,13 @@ export class Hud {
     const timer = Math.max(0, Math.ceil(g.timer))
     const pvp = g.mode === 'pvp'
     const bugs = g.swarm.length
-    const statusHidden = g.mode === 'training'
+    const exit = g.phase === 'exit'
+    const statusHidden = g.mode === 'training' || exit
+    if (exit === el.ascent.hidden) {
+      el.ascent.hidden = !exit
+      if (exit)
+        el.ascent.innerHTML = `<b>Floor ${floorOf(g.wave)} clear</b>Walk through the lift to ${chapter(g.wave + 1).name}`
+    }
     if (this.statusHidden !== statusHidden) {
       this.statusHidden = statusHidden
       el.status.hidden = statusHidden
@@ -543,7 +593,11 @@ export class Hud {
           ? 'Floor ' +
             floorOf(g.wave) +
             ' · ' +
-            (isBossWave(g.wave) ? 'Boss' : 'Wave ' + waveInFloor(g.wave) + '/' + FLOOR_WAVES)
+            (isBossWave(g.wave)
+              ? boss
+                ? 'Boss'
+                : 'Boss down'
+              : 'Wave ' + waveInFloor(g.wave) + '/' + FLOOR_WAVES)
           : 'Wave ' + String(g.wave).padStart(2, '0')
     if (this.phaseText !== phaseText) {
       this.phaseText = phaseText
@@ -567,7 +621,14 @@ export class Hud {
         countText += (a.id === id && !couch ? 'You' : a.name) + (couch ? ' · ' : ' ') + a.kills
       }
     } else {
-      countText = g.phase === 'break' ? 'Next wave in ' + timer : aliveEnemies + g.remaining + bugs + ' left'
+      countText =
+        g.phase === 'break'
+          ? (isBossWave(g.wave + 1) ? 'Boss in ' : 'Next wave in ') + timer
+          : boss && climb
+            ? aliveEnemies + g.remaining > 1
+              ? plural(aliveEnemies + g.remaining - 1, 'escort')
+              : ''
+            : aliveEnemies + g.remaining + bugs + ' left'
     }
     if (this.countText !== countText) {
       this.countText = countText
@@ -579,10 +640,13 @@ export class Hud {
       el.boss.hidden = bossHidden
     }
     if (!bossHidden) {
+      el.boss.classList.toggle('fury', !!boss && enraged(boss))
       const bossName = boss?.name ?? 'Clear the swarm'
       if (this.bossNameText !== bossName) {
         this.bossNameText = bossName
         el.bossName.textContent = bossName
+        el.boss.classList.toggle('guardian-bar', !!boss && climb)
+        if (boss && isBoss(boss.kind)) el.boss.style.setProperty('--boss-ink', guardians[boss.kind].color)
       }
       const bossHpHidden = !boss
       if (this.bossHpHidden !== bossHpHidden) {
@@ -628,6 +692,7 @@ export class Hud {
       }
       const gim = boss ? gimmickLine(boss, g.actors) : set('', '')
       if (this.gimmickText !== gim.text) {
+        this.gimmickPeak = 0
         this.gimmickText = gim.text
         el.gimmickText.textContent = gim.text
         el.gimmick.hidden = !gim.text
@@ -657,15 +722,7 @@ export class Hud {
       this.hpVal = hpVal
       el.hpbar.style.transform = 'scaleX(' + hpVal + ')'
     }
-    const dashVal = qBar(1 - me.dashCd / 1.4)
-    if (this.dashVal !== dashVal) {
-      this.dashVal = dashVal
-      el.dashbar.style.transform = 'scaleX(' + dashVal + ')'
-    }
-    if (touch && this.touchDashVal !== dashVal) {
-      this.touchDashVal = dashVal
-      el.attacks.style.setProperty('--dash-ready', String(dashVal))
-    }
+    if (!shared) updateGauges(el.gauges, me)
     const key = me.queue.join('')
     const selected = recipe(me.queue)
     const spell = RECIPES[selected]
@@ -727,6 +784,7 @@ export class Hud {
     for (let i = 0; i < g.actors.length; i++) {
       const actor = g.actors[i]
       if (actor.hp <= 0) continue
+      if (actor === boss && isBoss(actor.kind) && !affinity(actor.kind) && !actor.mark) continue
       const mine = !couch && actor.id === id
       const local = couch && actor.kind === 'player'
       const anchor = world.tag(actor)

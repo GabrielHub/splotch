@@ -48,6 +48,7 @@ function court(mode: Mode = 'horde', role: Role = 'mage') {
     { id: 'p', name: 'p', role, skin: 0 },
     { id: 'q', name: 'q', role: 'mage', skin: 0 },
   ])
+  if (game.phase === 'intro') step(game, {}, game.timer)
   const world = ecs(game)
   world.remove(game.actors.slice(2))
   game.nextSpawn = 1e3
@@ -493,7 +494,7 @@ test('the practice Monolith spawns plated, cracks under detonations amid its bro
   const game = createBossPractice({ id: 'p', name: 'p', role: 'warrior', skin: 0 }, 42)
   const [me, boss] = game.actors
   const plate = Math.round(enemyArmor('monolith', 3, 1) * horde.normal.hp)
-  assert.ok(plate > enemies.monolith.armor)
+  assert.ok(plate > Math.round(enemies.monolith.armor * horde.normal.hp))
   assert.deepEqual([boss.armor, boss.maxArmor], [plate, plate])
   assert.deepEqual([me.armor, me.maxArmor], [0, 0])
   me.invuln = 60
@@ -536,6 +537,7 @@ test('the practice Monolith spawns plated, cracks under detonations amid its bro
 test('a real fourth wave arms its Blots by tier and leaves every other body bare', () => {
   for (const difficulty of ['easy', 'normal', 'hard'] as const) {
     const game = createGame('horde', [{ id: 'p', name: 'p', role: 'mage', skin: 0 }], 13, difficulty)
+    step(game, {}, game.timer)
     const world = ecs(game)
     for (let wave = 1; wave < 4; wave++) {
       world.remove(game.actors.slice(1))

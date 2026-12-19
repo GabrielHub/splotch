@@ -175,26 +175,15 @@ function indicator(fx: EffectDraw, a: Actor, radius: number, color: string, opac
 
 export function drawAim(fx: EffectDraw, g: Game, a: Actor, tag: string) {
   const { x, y, z, dx, dz, charge } = a
-  const floor = ground(g, a)
   const spell = recipe(a.queue),
     c = ink(spell),
     m = fx.magic,
     t = fx.clock
   const turn = Math.atan2(dx, dz)
   const quiet = fx.quiet(g, a.id)
-  fx.ring.put(x, floor + 0.052, z, 0.86, 1, 0.86, '#16131b')
-  fx.ring.put(x, floor + 0.064, z, 0.806, 1, 0.806, tag)
-  for (let i = -1; i <= 1; i += 2)
-    fx.line(
-      x + dx * 1.53,
-      floor + 0.1,
-      z + dz * 1.53,
-      -dx * 0.44 + dz * i * 0.28,
-      0,
-      -dz * 0.44 - dx * i * 0.28,
-      0.075,
-      tag,
-    )
+  // Leave room for the fighter's head when aiming away from the camera.
+  const reach = 0.57 * Math.max(0, -dz) ** 6
+  m.stamp('locator', x, 0, z, 1.9 * (1 + reach), tag, 1, reach, 0, turn)
   if (a.attack) {
     const dist = aimRange(a),
       heavy = a.attack === 'heavy',
@@ -230,7 +219,7 @@ export function drawAim(fx: EffectDraw, g: Game, a: Actor, tag: string) {
       warnShape.turn = turn
       const risk = dangerToTeam(g, a.id, spell, warnShape, heavy ? undefined : a)
       indicator(fx, a, dist, risk ? '#ff1447' : c, risk ? 0.9 : quiet, 0.06)
-      if (risk) fx.misfire(x + dx * dist * 0.6, floor + 0.18, z + dz * dist * 0.6, 0.56, 0.86)
+      if (risk) fx.misfire(x + dx * dist * 0.6, ground(g, a) + 0.18, z + dz * dist * 0.6, 0.56, 0.86)
     } else if (delivery !== 'dud' && delivery !== 'summon') {
       const stop = preview(g, a)
       let p: { x: number; y: number; z: number }

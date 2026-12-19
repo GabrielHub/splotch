@@ -120,3 +120,5 @@ blender --background --factory-startup --python art/fighter.py
 The [playtest script](tools/playtest.mjs) drives the production build through public controls. Screenshots go to `output/playwright`. Controller tests use simulated devices. Physical drivers and vibration need a hardware check. Use `BROWSER_CHANNEL=chrome` to select system Chrome.
 
 The [hitch script](tools/hitches.mjs) checks for stutter on the local GPU. It opens a visible browser with a cold shader cache, enters a Versus match and casts every mix. It then lists long frames and any shaders compiled after loading. Run it after `vp run build` when you add a material, a render pass or an effect that appears mid-match.
+
+Run `node tools/render.mjs` to compare rendering cost on the same machine before and after a change. The [render benchmark](tools/render.mjs) starts its own dev server and pauses combat in four views. Compare runs at the same pixel count and effect detail. GPU timing depends on browser support.

@@ -17,3 +17,9 @@ Read [Combat ECS](docs/ecs.md) before changing combat, spawning, room state or p
 - Treat query arrays as live, read-only views, including in tests and reset paths. Use registry spawn methods, `add` and `detach` for membership. During iteration mark removals with `destroy`, then `flush` after the pass. Never replace, splice or sort a view in place.
 - Preserve stable IDs, spawn order, seeded randomness and one-time input edges. Rebuild persistent components when restoring a full snapshot. Route room updates and reconnects through the same codec. Keep prediction on a private copy and gameplay authority out of rendering and audio.
 - Cover changes to membership, targeting or snapshots with behavior tests that include mixed entities. For crowd changes run `node tools/swarm.mjs` and play **Play → Swarm practice**. Keep per-entity health and damage while batching presentation. Update the architecture notes and production Docker imports when boundaries change.
+
+## Workflow
+
+1. Before starting work in a Git worktree, fetch the latest `origin/main`. Start new branches from that commit. For an existing task branch, integrate the latest main before editing. Preserve local changes and resolve any conflicts before proceeding.
+2. When the work is complete, run the relevant checks in [CONTRIBUTING.md](CONTRIBUTING.md), commit the task changes, push the branch, and automatically open a draft pull request against `main`. If the branch already has a pull request, update it instead.
+3. Share the pull request link and check results, then ask the user if it is ready to merge. Wait for explicit approval and passing required checks before merging.

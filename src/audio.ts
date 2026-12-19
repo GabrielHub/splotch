@@ -1,8 +1,10 @@
 import type { Element, Game, GameEvent } from './model'
 import { isBoss } from './enemies'
+import { openingLayout } from './systems/tower'
 import type { Profile } from './profile'
 import { intensity, score, songs, arrangements, type Energy, type Song } from './music'
-import { chime, effect, mix } from './sfx'
+import { chime, effect, footfall, mix } from './sfx'
+import type { Footfall } from './footfalls'
 import { Synth } from './synth'
 
 type Settings = Pick<Profile, 'sound' | 'musicVolume' | 'effectsVolume' | 'track'>
@@ -48,6 +50,7 @@ export class Sound {
   private settings: Settings
   private locals = new Set<string>()
   private charge = new Map<string, number>()
+  private duckUntil = 0
   private cooldown = new Map<string, number>()
   private activeUntil = 0
   private lastTick = -1
@@ -95,7 +98,7 @@ export class Sound {
     this.activeUntil = 0
     this.phase = game.phase
     this.lesson = game.tutorial?.stage
-    this.seed = game.layout
+    this.seed = openingLayout(game)
     this.shuffled = arrangements[this.seed % arrangements.length]
     this.playing = undefined
     this.stop()
@@ -103,11 +106,16 @@ export class Sound {
       void this.synth?.loadBand()
   }
 
-  private cue(pan = 0, scale = 1) {
+  private effects() {
     const s = this.synth
     if (s?.ctx.state !== 'running' || !this.settings.sound || !this.settings.effectsVolume || document.hidden)
       return
-    return s.voice(pan ? s.bus(s.effects, pan) : s.effects, s.ctx.currentTime, scale)
+    return s
+  }
+
+  private cue() {
+    const s = this.effects()
+    return s?.voice(s.effects)
   }
 
   tick() {
@@ -176,7 +184,7 @@ export class Sound {
     const incoming = !!e.target && this.locals.has(e.target)
     if ((mine && e.kind === 'cast') || (e.kind === 'hit' && (incoming || mine)))
       this.activeUntil = game.time + 3
-    const s = this.synth
+    const s = this.effects()
     if (!s || (!mine && !incoming && e.kind === 'hit')) return
     const owner = game.actors.find((a) => a.id === e.owner)
     const boss = !!owner && isBoss(owner.kind)
@@ -190,13 +198,48 @@ export class Sound {
     if (!(mine && (e.kind === 'cast' || e.kind === 'dash'))) this.cooldown.set(key, now + gap)
     const pan = e.kind === 'wave' ? 0 : Math.max(-0.78, Math.min(0.78, (e.x - focusX) / 16))
     const scale = (local ? 0.93 : 0.43) * (1 + (e.charge ?? 0) * 0.16)
-    const play = this.cue(pan, scale)
-    if (play) effect(play, e, owner, mine, incoming)
+    const play = s.voice(s.effectBus(pan), now, scale)
+    effect(play, e, owner, mine, incoming)
+    // Give boss cues, breaking armor and local knockouts a moment above
+    // the score. The stage gain is independent of the user's music slider.
+    const priority =
+      e.kind === 'crack' ||
+      (incoming && e.kind === 'death') ||
+      e.kind === 'firing' ||
+      e.kind === 'quench' ||
+      e.kind === 'overload'
+    if (priority && this.transport && now >= this.duckUntil) {
+      const gain = this.transport.output.gain
+      // Kiln draws breath before its warning peaks.
+      const release = now + (e.kind === 'firing' && !e.charge ? 1.1 : 0.18)
+      gain.setTargetAtTime(0.72, now, 0.008)
+      gain.setTargetAtTime(1, release, 0.13)
+      this.duckUntil = release + 0.27
+    }
+  }
+
+  footfalls(contacts: readonly Footfall[], focusX: number) {
+    const s = this.effects()
+    if (!s) return
+    const now = s.ctx.currentTime
+    for (const step of contacts) {
+      if (!this.locals.has(step.id) || (step.kind === 'dash' && step.surface !== 'water')) continue
+      // Coalesce couch footsteps. Let a landing cut through, and play just
+      // one splash for a dash even when it leaves a long trail in the water.
+      const key = 'feet/' + step.kind
+      if (now < (this.cooldown.get(key) ?? 0)) continue
+      this.cooldown.set(key, now + (step.kind === 'dash' ? 0.2 : 0.085))
+      const pan = Math.max(-0.65, Math.min(0.65, (step.x - focusX) / 16))
+      footfall(s.voice(s.effectBus(pan), now, step.weight), step)
+    }
   }
 
   private progress(game: Game) {
     const stage = game.tutorial?.stage
-    if ((game.phase === 'break' && this.phase !== 'break') || (stage && stage !== this.lesson)) {
+    if (game.phase === 'exit' && this.phase !== 'exit') {
+      const play = this.cue()
+      if (play) chime(play, [330, 440, 554, 660, 880, 1108], 0, 0.13)
+    } else if ((game.phase === 'break' && this.phase !== 'break') || (stage && stage !== this.lesson)) {
       const play = this.cue()
       if (play) chime(play, [392, 494, 587, 784])
     }
@@ -222,7 +265,10 @@ export class Sound {
     // Retire this bus so already scheduled notes can't leak into the
     // next song or resume after a mute. All sources have finite lifetimes.
     const { output } = this.transport
-    output.gain.setTargetAtTime(0, output.context.currentTime, 0.024)
+    const now = output.context.currentTime
+    if (this.duckUntil > now) output.gain.cancelScheduledValues(now)
+    this.duckUntil = 0
+    output.gain.setTargetAtTime(0, now, 0.024)
     this.transport = undefined
   }
 
@@ -239,11 +285,11 @@ export class Sound {
     )
       return this.stop()
     const song = this.settings.track === 'shuffle' ? this.shuffled : this.settings.track
-    if (song !== 'classic') void s.loadBand()
     const now = s.ctx.currentTime
     const changed = this.playing !== song
     if (changed) this.stop()
     if (!this.transport) {
+      if (song !== 'classic') void s.loadBand()
       this.playing = song
       this.transport = s.stage(song === 'classic')
       this.clock.start(now, changed)

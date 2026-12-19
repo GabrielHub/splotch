@@ -11,6 +11,7 @@ import {
   type Material,
 } from 'three'
 import { patchTwoBoneSkinning } from './fighterArt.ts'
+import { LOCAL_INK } from './layers.ts'
 
 patchTwoBoneSkinning()
 
@@ -42,24 +43,31 @@ function shell(source: BufferGeometry) {
 
 let used = 0
 export function outlineKey() {
-  used = (used % 255) + 1
+  used = (used % (LOCAL_INK - 1)) + 1
   return used
 }
 
-// Monsters stay traced through flames and smoke. Rival players keep their
-// cover when they step into a cloud.
-export function outline(source: Mesh, key: number, through: boolean) {
+export function markSilhouette(source: Mesh, key: number) {
   const own = source.material as Material
   own.stencilWrite = true
   own.stencilFunc = AlwaysStencilFunc
   own.stencilZPass = ReplaceStencilOp
   own.stencilRef = key
+  return own
+}
+
+// Monsters stay traced through flames and smoke. Rival players keep their
+// cover when they step into a cloud.
+export function outline(source: Mesh, key: number, through: boolean) {
+  const own = markSilhouette(source, key)
   const material = new MeshBasicMaterial({
     color: 0xfffbe8,
     fog: false,
     toneMapped: false,
     depthWrite: false,
     transparent: through,
+    // Both sides of loose cloth print the same opaque stencil color.
+    forceSinglePass: true,
     side: own.side,
     stencilWrite: true,
     stencilFunc: NotEqualStencilFunc,
@@ -83,6 +91,7 @@ export function outline(source: Mesh, key: number, through: boolean) {
   let contour: Mesh
   if (source instanceof SkinnedMesh) {
     const skin = new SkinnedMesh(geometry, material)
+    skin.boundingSphere = source.boundingSphere
     skin.bind(source.skeleton, source.bindMatrix)
     source.parent!.add(skin)
     contour = skin

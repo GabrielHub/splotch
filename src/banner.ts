@@ -1,4 +1,11 @@
-// Short announcements over a live match. They never take input or pause play.
+import type { WebGLRenderer } from 'three'
+import type { Game } from './model'
+import { introduction } from './chapterArt'
+import { introSeconds, isBossWave, VAULT } from './systems/tower'
+import './floorCards.css'
+
+// Calls run over live play. The full-screen introductions follow the
+// replicated phase and clock, including on reconnect and lab jumps.
 type Tone = 'call' | 'finish'
 const banner = document.querySelector<HTMLElement>('#banner')!
 const curtain = document.querySelector<HTMLElement>('#curtain')!
@@ -13,10 +20,12 @@ const burst = `<svg viewBox="0 0 400 200" aria-hidden="true"><path d="M${rays.jo
 type Call = { title: string; note?: string; seconds: number }
 let calls: Call[] = []
 let left = 0
+let introWave = 0
 
 export function clearBanner() {
   calls = []
   left = 0
+  introWave = 0
   banner.replaceChildren()
 }
 function put(title: string, note = '', tone: Tone = 'call', color = '') {
@@ -30,11 +39,25 @@ function next() {
   put(call.title, call.note)
 }
 export function announce(...lines: Call[]) {
+  introWave = 0
   calls = lines
   next()
 }
 // Calls wait out a pause and the long first frame of a match.
-export function updateBanner(dt: number) {
+export function updateBanner(dt: number, game: Game, renderer: WebGLRenderer) {
+  if (game.phase === 'intro') {
+    if (introWave !== game.wave) {
+      clearBanner()
+      introWave = game.wave
+      banner.innerHTML = introduction(game, renderer)
+    }
+    const entry = isBossWave(game.wave) ? VAULT : 0
+    const remaining = Math.max(0, game.timer - entry)
+    banner.style.setProperty('--remaining', String(remaining / (introSeconds(game.wave) - entry)))
+    banner.style.setProperty('--reveal', String(Math.min(1, remaining / 0.32)))
+    return
+  }
+  if (introWave) clearBanner()
   if (left > 0 && (left -= dt) <= 0) next()
 }
 // Stays up until the result screen replaces it.

@@ -12,6 +12,7 @@ import {
 import { GRID_CELLS, GRID_HALF, GRID_SIZE, activeIn, layout, type Layout } from '../terrain.ts'
 import { ecs } from '../ecs/world.ts'
 import { tickDash, tickConditions, tickCooldowns } from './status.ts'
+import { DASH_COOLDOWN } from './rules.ts'
 
 export function look(a: Combatant, dx: number, dz: number) {
   const d2 = dx * dx + dz * dz
@@ -82,7 +83,7 @@ export function movePlayer(
       dz = d > 0.1 ? mz / d : a.dz
     a.dash = 0.145
     a.launch = undefined
-    a.dashCd = 1.4
+    a.dashCd = DASH_COOLDOWN
     a.invuln = Math.max(0.2, a.invuln)
     const speed = a.role === 'warrior' ? 22 : 20
     a.vx = dx * speed
@@ -142,8 +143,8 @@ function physics(game: Game, a: Combatant, dt: number, map: Layout, sub: Subside
   }
 }
 
-// The largest body (Monolith) is under a metre in radius. Two-metre
-// buckets ensure each possible contact is in this cell or one neighbor.
+// For ordinary fighters, two-metre buckets cover every neighbouring pair.
+// A guardian's wider stance needs the full pair pass. Swarms aren't solid.
 // Insert as we go so each pair is resolved at most once.
 const sepBuckets: Combatant[][] = Array.from({ length: GRID_CELLS }, () => [])
 // How much of an overlap `a` takes. A boss's prop stands its ground.
@@ -156,7 +157,7 @@ const sepUsed: number[] = []
 function separate(bodies: readonly Combatant[]) {
   const len = bodies.length
   if (len < 2) return
-  if (len <= 6) {
+  if (len <= 6 || bodies.some((a) => radius(a) > 1)) {
     for (let i = 1; i < len; i++) {
       const b = bodies[i]
       if (b.hp <= 0 || b.dash > 0) continue
@@ -243,7 +244,7 @@ export function movement(game: Game, dt: number) {
 // The client advances a private actor copy only. Launches can fracture
 // scenery and deal damage on impact, so leave those to the room.
 export function predictMotion(game: Game, a: Actor, input: Input, seconds: number, time: number) {
-  if (a.hp <= 0 || a.launch || game.phase === 'over') return
+  if (a.hp <= 0 || a.launch || game.phase === 'over' || game.phase === 'intro') return
   const map = layout(game)
   const sub = syncSubsidence(game, map)
   const n = Math.ceil(seconds * 60)
@@ -253,7 +254,14 @@ export function predictMotion(game: Game, a: Actor, input: Input, seconds: numbe
     tickConditions(a, dt)
     tickCooldowns(a, dt)
     time += dt
-    movePlayer(time, a, input, dt, i === 0, !!(a.attack || input.light || input.heavy))
+    movePlayer(
+      time,
+      a,
+      input,
+      dt,
+      i === 0,
+      game.phase !== 'exit' && !!(a.attack || input.light || input.heavy),
+    )
     physics(game, a, dt, map, sub)
   }
 }

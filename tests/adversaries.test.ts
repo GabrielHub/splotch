@@ -46,6 +46,7 @@ test('each creature ships distinct geometry and keeps its spine orientation when
 // clear space so another attacker cannot accidentally satisfy an assertion.
 function encounter(wave: number, difficulty: Difficulty = 'normal') {
   const game = createGame('horde', [player], 42, difficulty)
+  step(game, {}, game.timer)
   const me = game.actors[0]
   for (let i = 1; i < wave; i++) {
     ecs(game).remove(game.actors.slice(1))

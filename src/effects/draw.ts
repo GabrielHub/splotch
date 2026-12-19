@@ -3,7 +3,7 @@ import * as T from 'three'
 import type { Actor, Game } from '../model'
 import { school, RECIPES, type Spell } from '../model'
 
-import { sprig } from '../sprig'
+import { leafMaterial, sprig } from '../sprig'
 import { Magic } from '../magic'
 
 export const tau = Math.PI * 2
@@ -135,7 +135,7 @@ export class EffectDraw {
     }),
     540,
   )
-  foliage = new T.MeshBasicMaterial({ vertexColors: true, side: T.DoubleSide })
+  foliage = leafMaterial()
   grasses = new Batch(sprig(false), this.foliage, 520)
   flowers = new Batch(sprig(true), this.foliage, 180)
   crystal = new Batch(
@@ -159,6 +159,7 @@ export class EffectDraw {
   lights: T.PointLight[]
 
   constructor(lights?: T.PointLight[]) {
+    this.grasses.castShadow = this.flowers.castShadow = true
     this.lights = lights ?? Array.from({ length: 3 }, () => new T.PointLight(0xffffff, 0, 10, 1.62))
     this.root.add(...this.all)
     for (const b of this.all) b.renderOrder = 4

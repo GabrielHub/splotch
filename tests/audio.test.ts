@@ -1,11 +1,12 @@
 import assert from 'node:assert/strict'
 import { test } from 'vite-plus/test'
+import { Footwork } from '../src/footfalls.ts'
 import { ScoreClock } from '../src/audio.ts'
 import { BOSSES } from '../src/enemies.ts'
 import { PVP_KILLS, RECIPES, type GameEvent, type Spell } from '../src/model.ts'
 import { arrangements, intensity, score, tracks, type Energy, type Song } from '../src/music.ts'
-import { effect } from '../src/sfx.ts'
-import { createGame } from '../src/sim.ts'
+import { effect, footfall } from '../src/sfx.ts'
+import { createGame, step } from '../src/sim.ts'
 import type { Play } from '../src/synth.ts'
 
 const player = { id: 'p1', name: 'Rook', role: 'mage', skin: 0 } as const
@@ -13,6 +14,8 @@ const locals = new Set([player.id])
 
 test('combat adds layers, breaks override danger, and only local health raises the alarm', () => {
   const g = createGame('horde', [player, { ...player, id: 'p2' }], 12, 'easy')
+  assert.equal(intensity(g, locals, true), 0)
+  step(g, {}, g.timer)
   const [me, ally, foe] = g.actors
   ally.hp = 1
   const calm = intensity(g, locals, false)
@@ -97,6 +100,26 @@ test('the opening call survives a change of arrangement, match seed or combat in
   }
 })
 
+test('footsteps follow each couch player independently and skip dashes, launches and teleports', () => {
+  const [a, b] = createGame('pvp', [player, { ...player, id: 'p2' }]).actors
+  for (const p of [a, b]) {
+    const feet = new Footwork()
+    p.vx = 5
+    assert.equal(feet.contact(p, p)?.kind, 'step')
+    assert.equal(feet.contact(p, p), undefined)
+    p.x += 1.3
+    assert.equal(feet.contact(p, p)?.kind, 'step')
+    p.dash = 0.1
+    assert.equal(feet.contact(p, p)?.kind, 'dash')
+    p.dash = 0
+    p.vy = 5
+    assert.equal(feet.contact(p, p), undefined)
+    p.vy = 0
+    p.x += 9
+    assert.equal(feet.contact(p, p), undefined)
+  }
+})
+
 function voices(render: (play: Play) => void) {
   const notes: Parameters<Play>[] = []
   render((...args) => {
@@ -109,6 +132,18 @@ function voices(render: (play: Play) => void) {
   assert.ok(notes.length)
   return notes
 }
+
+test('stone, water and growth have distinct footsteps and a heavier landing', () => {
+  const tones = new Set<string>()
+  for (const surface of ['stone', 'water', 'growth'] as const) {
+    const contact = { surface, weight: 1, id: 'p1', x: 0, z: 0 }
+    const steps = voices((play) => footfall(play, { ...contact, kind: 'step' }))
+    const land = voices((play) => footfall(play, { ...contact, kind: 'land' }))
+    assert.ok(land.length > steps.length)
+    tones.add(steps.map(([wave]) => wave).join('/'))
+  }
+  assert.equal(tones.size, 3)
+})
 
 test('tracks build from a quiet break to full combat and vary the next phrase', () => {
   function bars(song: Song, energy: Energy, start: number) {

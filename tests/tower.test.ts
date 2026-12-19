@@ -4,6 +4,7 @@ import { ecs } from '../src/ecs/world.ts'
 import { BOSSES, bossFor, enemies, isBoss, type EnemyKind } from '../src/enemies.ts'
 import type { Game, Player } from '../src/model.ts'
 import { createBossPractice, createGame, step } from '../src/sim.ts'
+import { walkToLift } from './climb.ts'
 import {
   FLOORS,
   FLOOR_WAVES,
@@ -20,6 +21,7 @@ const player: Player = { id: 'p', name: 'Kit', skin: 0, role: 'warrior' }
 // sit out the break. Returns every kind the wave sent, in spawn order.
 function climb(game: Game) {
   const w = ecs(game)
+  if (game.phase === 'intro') step(game, {}, game.timer)
   const sent = game.actors.filter((a) => a.kind !== 'player').map((a) => a.kind)
   while (game.remaining > 0) {
     w.remove(game.actors.filter((a) => a.kind !== 'player'))
@@ -31,6 +33,7 @@ function climb(game: Game) {
   w.remove([...w.swarm])
   step(game, {}, 1 / 60)
   if (game.phase === 'break') step(game, {}, game.timer + 0.02)
+  else if (game.phase === 'exit') walkToLift(game)
   return sent
 }
 

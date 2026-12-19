@@ -39,7 +39,7 @@ export function equipBrood(game: Game, a: Actor) {
   })
 }
 
-function nearest(players: readonly Actor[], body: Combatant) {
+export function nearest(players: readonly Actor[], body: Combatant) {
   let closest: Actor | undefined
   let best = Infinity
   const bx = body.x,
@@ -62,7 +62,9 @@ function launchRank(game: Game, a: Actor, width: number, rank: number) {
   const world = ecs(game)
   const map = layout(game)
   const sub = syncSubsidence(game, map)
-  const reach = radius(a) + 0.16
+  // Launch from the mouth. Increasing the shell size shouldn't advance
+  // the leading edge of a rank or take time away from the first dodge.
+  const reach = 1.114
   const bearing = Math.atan2(a.dx, a.dz)
   const count = Math.min(width, SWARM_LIMIT - world.swarm.length)
   for (let i = 0; i < count; i++) {
@@ -109,7 +111,14 @@ export function broods(game: Game, dt: number) {
     if (a.hp <= 0) continue
     const b = a.brood
     if (b.sent < 0) {
-      if (game.time < b.next || a.windup > 0 || a.stun > 0 || world.swarm.length >= SWARM_LIMIT) continue
+      if (
+        game.time < b.next ||
+        a.windup > 0 ||
+        a.stun > 0 ||
+        (a as Actor).monolith?.rake ||
+        world.swarm.length >= SWARM_LIMIT
+      )
+        continue
       const target = nearest(world.team, a)
       if (!target) continue
       look(a, target.x - a.x, target.z - a.z)

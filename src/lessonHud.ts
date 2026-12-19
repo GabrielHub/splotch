@@ -54,10 +54,10 @@ export function lessonMarkup(g: Game, pad: boolean, touch: boolean) {
   if (stage === 'dash')
     return strip(
       'Dash',
-      me.dashCd > 0 ? 'Wait for the blue bar' : `Move sideways + ${dash} · ${count} / 2`,
+      me.dashCd > 0 ? 'Wait for the circle to fill' : `Move sideways + ${dash} · ${count} / 2`,
       count
         ? 'Change direction and dash again. Save this escape for a landing mark.'
-        : 'A dash dodges hits briefly. It takes 1.4 seconds to refill.',
+        : 'Dash to dodge hits. The circle beside your HP turns yellow when you can dash again.',
     )
   if (RECIPES[mix].dud)
     return strip(
@@ -158,7 +158,7 @@ export function lessonMarkup(g: Game, pad: boolean, touch: boolean) {
   } else {
     hint = {
       water: count
-        ? `Water hit for ${t.hits.water}. Load Water again after every cast. Try it from a new angle.`
+        ? `Water hit for ${t.hits.water}. Load it again. The blue mana bar refills between casts.`
         : `${aim}. Water pushes and slows. ${warrior ? 'Get close for a sweep.' : 'Keep a clear line.'}`,
       steam: count
         ? `Steam hit for ${t.hits.steam}, Water for ${t.hits.water}. Charge and distance affect the numbers. Reverse the order if you like.`

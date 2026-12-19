@@ -151,6 +151,91 @@ test('binary client input round-trips precision, ordered presses, and rejects ma
   for (const frame of malformed) assert.equal(decodeClientInput(frame), null)
 })
 
+test('unit aim uses two bytes across the full circle and keeps the release distance and presses', () => {
+  for (let i = -180; i <= 180; i++) {
+    const theta = (i * Math.PI) / 180
+    const data: Input = {
+      ...idle(),
+      mouse: true,
+      ax: Math.sin(theta),
+      az: Math.cos(theta),
+      aimDistance: 7.125,
+      mx: 1,
+      press: ['b', 'x', 'a'],
+    }
+    const encode = (input: Input) => encodeClientInput({ type: 'input', seq: 800, data: input })
+    const packet = encode(data)
+    assert.equal(packet.length, encode({ ...data, ax: 0, az: 0 }).length + 2)
+    const sample = decodeClientInput(packet)!
+    assert.ok(Math.hypot(sample.data.ax - data.ax, sample.data.az - data.az) < 0.00005)
+    assert.deepEqual({ ...sample.data, ax: data.ax, az: data.az }, data)
+    assert.equal(decodeClientInput(packet.slice(0, -1)), null)
+  }
+  assert.equal(decodeClientInput(new Uint8Array([0x11, 0, 1])), null)
+})
+
+test('delta motion, countdowns and held inputs match fresh keyframes through corrections and departures', () => {
+  const game = createGame(
+    'horde',
+    [
+      { id: 'p', name: 'P', skin: 0, role: 'warrior' },
+      { id: 'q', name: 'Q', skin: 1, role: 'mage' },
+    ],
+    99,
+  )
+  const enc = createStateEncoder()
+  const dec = createStateDecoder()
+  const ack: Record<string, { seq: number; held: number }> = {
+    p: { seq: 1, held: 0 },
+    q: { seq: 500, held: 0 },
+  }
+  const [p, q] = game.actors
+  game.timer = 12
+  p.vx = 5
+  p.vz = -2.5
+  p.dashCd = 1.5
+  game.events = []
+  function check(first: boolean) {
+    const msg = { type: 'state' as const, data: game, first, ack }
+    const packet = enc.encode(msg)
+    const out = dec.decode(packet)
+    assert.deepEqual(out, decodeMessage(encodeState(msg)))
+    assert.equal(out.type, 'state')
+    // A render prediction must never mutate the next delta's baseline.
+    out.data.actors[0].x = 30
+    out.ack.p.held = 77
+    return packet.length
+  }
+  check(true)
+  for (let i = 1; i <= 100; i++) {
+    const elapsed = i % 11 === 0 ? 1 / 60 : 0.05
+    game.time += elapsed
+    game.timer -= elapsed
+    p.x += p.vx * elapsed
+    p.z += p.vz * elapsed
+    p.dashCd = Math.max(0, p.dashCd - elapsed)
+    for (const entry of Object.values(ack)) entry.held += Math.round(elapsed * 60)
+    if (i === 10) p.vx = -5
+    if (i === 15) p.z += 0.09
+    if (i === 25) {
+      p.x = 9
+      p.root = 0.4
+      ack.p = { seq: 870, held: 0 }
+    }
+    if (i === 30) {
+      ecs(game).remove([q])
+      delete ack.q
+    }
+    if (i === 40) enc.reset()
+    if (i === 50) {
+      ack.p = { seq: 1, held: 0 }
+      p.vx = p.vz = p.root = 0
+    }
+    const bytes = check(false)
+    if (i === 1 || i === 100) assert.equal(bytes, 4, 'only the frame headers and elapsed time')
+  }
+})
+
 test('decodeMessage and StateDecoder seamlessly handle JSON control messages and binary state frames', () => {
   const dec = createStateDecoder()
   const lobbyJson = JSON.stringify({
@@ -438,6 +523,7 @@ test('binary protocol reduces wire bytes by >70% raw and post-deflate across PvP
     { id: 'p4a2b3c4', name: 'Ally3', role: 'mage', skin: 3 },
   ]
   const horde = createGame('horde', hordePlayers, 99, 'normal')
+  step(horde, {}, horde.timer)
   const hordeStats = runScenario(horde, 240, (_g, i) =>
     Object.fromEntries(
       hordePlayers.map((p, idx) => {
@@ -550,6 +636,8 @@ test('marks, plating, a crack, spent ground and affinity flags cross full frames
     for (const [i, real] of g.actors.entries()) {
       const seen: Actor = out.data.actors[i]
       assert.deepEqual(ward(seen), ward(keyframe.data.actors[i]), 'the delta and a keyframe agree')
+      assert.equal(seen.mana, Math.floor(real.mana))
+      assert.equal(seen.mana, keyframe.data.actors[i].mana)
       assert.equal(seen.mark, real.mark)
       assert.equal(seen.maxArmor, real.maxArmor)
       assert.ok(Math.abs(seen.armor! - real.armor!) <= 1 / 32)
@@ -679,7 +767,7 @@ test('kinds past the first eight and every phase survive full and delta frames',
   // A live actor that changes kind travels in the delta meta byte.
   const { name, role, scale } = enemies.shellac
   Object.assign(g.actors[1], { kind: 'shellac', name, role, scale })
-  for (const phase of ['break', 'over', 'playing'] as const) {
+  for (const phase of ['break', 'over', 'playing', 'intro', 'exit'] as const) {
     g.phase = phase
     const delta = sync(false)
     assert.equal(delta.frame, 0x02)

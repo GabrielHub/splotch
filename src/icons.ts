@@ -11,6 +11,7 @@ const paths = {
   mute: 'M3 9H7L12 4V20L7 15H3ZM16 9L22 15M16 15L22 9',
   screen: 'M3 9V3H9M15 3H21V9M21 15V21H15M9 21H3V15',
   right: 'M8 4 16 12 8 20',
+  dash: 'M3 5 10 12 3 19M13 5 20 12 13 19',
   left: 'M16 4 8 12 16 20',
   back: 'M10 5 3 12 10 19M4 12H21',
   arrow: 'M3 12H21M14 5 21 12 14 19',

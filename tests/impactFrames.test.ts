@@ -3,12 +3,41 @@ import assert from 'node:assert/strict'
 import { OrthographicCamera } from 'three'
 import { test } from 'vite-plus/test'
 import { cast } from '../src/combat.ts'
-import { ImpactFrames } from '../src/impactFrames.ts'
+import { CameraKick, ImpactFrames } from '../src/impactFrames.ts'
 import { createGame, step } from '../src/sim.ts'
 
 const camera = new OrthographicCamera(-8, 8, 8, -8, 0.1, 20)
 camera.position.z = 10
 camera.updateMatrixWorld()
+
+test('camera impulse follows a visible hit, coalesces, settles and eases off on a shared screen', () => {
+  const kick = new CameraKick()
+  const view = camera.clone()
+  const e = { ...meteor().find((event) => event.kind === 'hit')!, x: 0, y: 0, z: 0, dx: 1, dz: 0, value: 35 }
+  const frame = (shared = false) => {
+    view.position.copy(camera.position)
+    kick.apply(view, 1 / 60, shared)
+    assert.equal(view.position.z, camera.position.z)
+    return view.position.x
+  }
+  kick.event(e, false, camera)
+  kick.event({ ...e, small: true }, true, camera)
+  kick.event({ ...e, x: 30 }, true, camera)
+  assert.equal(frame(), 0)
+  kick.event(e, true, camera)
+  const first = frame()
+  assert.ok(first < 0)
+  for (let i = 0; i < 30; i++) kick.event(e, true, camera)
+  kick.event({ ...e, dx: 0, dz: 1, value: 4 }, true, camera)
+  assert.equal(frame(), first)
+  kick.event(e, true, camera)
+  assert.ok(Math.abs(frame(true)) < -first)
+  for (let i = 0; i < 15; i++) frame()
+  assert.equal(frame(), 0)
+  kick.event(e, true, camera)
+  kick.clear()
+  assert.equal(frame(), 0)
+})
 
 function meteor(multiple = false) {
   const g = createGame('training', [{ id: 'p1', name: 'Mage', role: 'mage', skin: 0 }])

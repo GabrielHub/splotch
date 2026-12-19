@@ -3,7 +3,7 @@
 import type { Reaction } from '../../alchemy.ts'
 import { ecs, type PropRow } from '../../ecs/world.ts'
 import { enemies, enemyHp, horde, type EnemyKind } from '../../enemies.ts'
-import { emit } from '../../combat.ts'
+import { crack, emit } from '../../combat.ts'
 import { ground, hasContactMeta } from '../../collision.ts'
 import { activeIn, layout } from '../../terrain.ts'
 import {
@@ -69,6 +69,15 @@ export function attach<K extends Gimmick>(game: Game, boss: Actor, kind: K) {
 
 // Seconds scaled for the tier, so Easy gives longer telegraphs and windows.
 export const paced = (game: Game, seconds: number) => seconds * horde[game.difficulty].windup
+// A successful counter drops the next cast and opens the existing plating.
+export function stagger(game: Game, boss: Actor, seconds: number, owner = boss.lastHit || boss.id) {
+  boss.attack = null
+  boss.queue = []
+  boss.windup = boss.charge = 0
+  crack(game, owner, boss, 'ink', 0, 0)
+  boss.stun = boss.exposed = paced(game, seconds)
+  boss.rearm = Math.max(boss.rearm ?? 0, boss.exposed)
+}
 // Seconds until a gimmick puts its question. Easy asks as soon as Normal and
 // Hard sooner, so a forgiving tier slows only the danger, never the question.
 export const asked = (game: Game, seconds: number) =>
