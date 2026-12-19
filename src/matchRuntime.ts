@@ -6,6 +6,7 @@ import './combat.css'
 import './finale.css'
 
 export { announce, clearBanner, stamp, sweep, updateBanner } from './banner'
+export { preloadChapter } from './chapterArt'
 export { finishCall, report, restCall, staging, waveCall } from './finale'
 export { Hud } from './hud'
 export { idle } from './model'

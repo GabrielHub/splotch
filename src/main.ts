@@ -245,7 +245,8 @@ async function start() {
   )
   function show(page: Page, rear = false) {
     capturing = undefined
-    if (page !== 'home' && !rt) void loadMatchRuntime()
+    if (page === 'play') void loadMatchRuntime().then((m) => m.preloadChapter(1))
+    else if (page !== 'home' && !rt) void loadMatchRuntime()
     if ((page === 'style' || page === 'couch') && !hasHeroRoster()) void loadHeroRoster()
     if (page === 'audio') void loadAudio()
     if (menu.page !== page) ctrl.reset()
