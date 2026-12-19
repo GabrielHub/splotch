@@ -1,5 +1,6 @@
+import { ecs } from '../src/ecs/world.ts'
 import assert from 'node:assert/strict'
-import test from 'node:test'
+import { test } from 'vite-plus/test'
 import {
   ELEMENTS,
   idle,
@@ -13,7 +14,9 @@ import {
   type Player,
   type Role,
 } from '../src/model.ts'
+import { Prediction } from '../src/prediction.ts'
 import { createGame, step } from '../src/sim.ts'
+import { isBoss } from '../src/enemies.ts'
 import { distance, ground } from '../src/collision.ts'
 import { tileAt } from '../src/terrain.ts'
 
@@ -143,7 +146,7 @@ test('charge widens a meteor shower and class determines delivery and reach', ()
   const volley = (role: Role, duration: number) => {
     const g = createGame('training', [player(role)])
     g.actors[1].z = -7
-    g.actors.length = 2
+    ecs(g).remove(g.actors.slice(2))
     act(g, duration, { press: ['b', 'b', 'y', 'b'], heavy: true })
     act(g, 0.02)
     return g
@@ -274,10 +277,9 @@ test('horde revives fallen allies between waves, reaches a telegraphed boss, the
   const g = createGame('horde', [player('mage', 'p', true), player('ranger', 'ally', true)], 12)
   const [first, second] = g.actors
   second.hp = 0
-  for (let n = 0; n < 2400 && !g.actors.some((a) => a.kind === 'boss' && a.windup > 0); n++)
-    step(g, {}, 1 / 30)
+  for (let n = 0; n < 9000 && !g.actors.some((a) => isBoss(a.kind) && a.windup > 0); n++) step(g, {}, 1 / 30)
   assert.ok(second.hp > 0)
-  assert.ok(g.wave >= 3 && g.actors.some((a) => a.kind === 'boss' && a.windup > 0))
+  assert.ok(g.wave === 5 && g.actors.some((a) => isBoss(a.kind) && a.windup > 0))
   assert.ok(first.kills > 0 && second.kills > 0)
   first.hp = second.hp = 0
   step(g, {}, 1 / 60)
@@ -300,4 +302,61 @@ test('a seeded PvP match resolves to a winner and paints identically at two inpu
   assert.deepEqual(a.actors, b.actors)
   assert.deepEqual(a.paint, b.paint)
   assert.deepEqual(a.damage, b.damage)
+})
+
+test('Mage bolts intercept a crossing rival at eight metres and respect deliberate mouse aim', () => {
+  for (const speed of [2.4, 3.05]) {
+    for (const mouse of [false, true]) {
+      const g = createGame('pvp', [player(), player('mage', 'q')], 1)
+      const [a, b] = g.actors
+      Object.assign(a, { x: 0, z: 4 })
+      Object.assign(b, { x: 0, z: -4, vx: speed, invuln: 0 })
+      for (let i = 0; i < 32; i++) {
+        const p = { ...idle(), mouse, light: i === 0, ax: mouse ? 0.12 : 0, az: mouse ? -1 : 0 }
+        step(g, { p, q: { ...idle(), mx: speed / 6.8 } }, 1 / 60)
+        if (i === 1 && mouse) assert.ok(Math.abs(a.dx / -a.dz - 0.12) < 1e-6)
+      }
+      assert.ok(b.hp < b.maxHp)
+    }
+  }
+})
+
+test('early dash and released attack survive short lockouts once, expire, and respect cancel', () => {
+  for (const wait of [0.034, 0.12, 0.25]) {
+    const g = createGame('training', [player()], 2)
+    const a = g.actors[0]
+    a.dashCd = a.stun = wait
+    act(g, 1 / 60, { dash: true, mx: 1, heavy: true })
+    act(g, 0.3)
+    assert.equal(a.dashCd > 0, wait < 0.15)
+    assert.equal(a.casts, wait < 0.15 ? 1 : 0)
+  }
+  const g = createGame('training', [player()], 2)
+  g.actors[0].stun = 0.08
+  act(g, 1 / 60, { light: true })
+  act(g, 0.2, { clear: true })
+  assert.equal(g.actors[0].casts, 0)
+})
+
+test('prediction moves immediately, replays only unacknowledged motion and accepts corrections', () => {
+  const server = createGame('pvp', [player(), player('mage', 'q')], 2)
+  const client = structuredClone(server)
+  const prediction = new Prediction()
+  const input = { ...idle(), mx: 1 }
+  prediction.reconcile(client, 'p', { seq: 0, held: 0 })
+  const seq = prediction.sample(client, 'p', input, 1 / 60)
+  assert.notEqual(client.actors[0].x, server.actors[0].x)
+  assert.deepEqual(client.actors[1], server.actors[1])
+  act(server, 2 / 60, input)
+  prediction.sample(client, 'p', input, 1 / 60)
+  const dash = { ...input, dash: true }
+  prediction.sample(client, 'p', dash, 1 / 60)
+  server.actors[0].x -= 0.4
+  const update = structuredClone(server)
+  prediction.reconcile(update, 'p', { seq, held: 1 })
+  prediction.sample(update, 'p', input, 1 / 60)
+  act(server, 1 / 60, dash)
+  act(server, 1 / 60, input)
+  assert.equal(update.actors[0].x, server.actors[0].x)
+  assert.equal(update.actors[0].dashCd, 0)
 })

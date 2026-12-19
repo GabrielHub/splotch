@@ -1,0 +1,126 @@
+/* Development only. A plain tool panel that stays clear of the HUD. */
+#lab,
+#lab-form {
+  position: fixed;
+  z-index: 50;
+  overflow: auto;
+  pointer-events: auto;
+  color: #e8e8e8;
+  background: rgb(18 18 22 / 0.9);
+  border: 1px solid #555;
+  border-radius: 4px;
+  font:
+    12px/1.35 ui-monospace,
+    Consolas,
+    monospace;
+  text-transform: none;
+  letter-spacing: 0;
+}
+#lab {
+  top: 64px;
+  right: 8px;
+  width: 284px;
+  max-height: calc(100vh - 175px);
+  padding: 6px;
+}
+#lab-form {
+  top: 50%;
+  left: 50%;
+  width: 290px;
+  padding: 10px;
+  transform: translate(-50%, -50%);
+}
+#lab[hidden],
+#lab-form[hidden] {
+  display: none;
+}
+.lab-head {
+  display: flex;
+  align-items: center;
+  gap: 8px;
+  margin-bottom: 4px;
+}
+.lab-head span {
+  flex: 1;
+  color: #999;
+}
+#lab pre {
+  margin: 0 0 2px;
+  white-space: pre-wrap;
+  color: #b9e6ff;
+  font: inherit;
+}
+.lab-note {
+  min-height: 1.35em;
+  color: #ffd76a;
+}
+.lab-group {
+  display: flex;
+  flex-wrap: wrap;
+  gap: 3px;
+  margin-top: 5px;
+  padding-top: 4px;
+  border-top: 1px solid #444;
+}
+.lab-group > b {
+  width: 100%;
+  color: #999;
+  font-weight: normal;
+}
+.lab-row {
+  display: flex;
+  gap: 3px;
+  width: 100%;
+}
+#lab button,
+#lab input,
+#lab select,
+#lab-form button,
+#lab-form input,
+#lab-form select {
+  min-width: 0;
+  padding: 2px 5px;
+  color: #eee;
+  background: #2b2b33;
+  border: 1px solid #5a5a66;
+  border-radius: 3px;
+  font: inherit;
+  text-transform: none;
+  scale: none;
+}
+#lab .lab-row input {
+  width: 3.6em;
+}
+#lab .lab-row select {
+  flex: 1;
+}
+#lab .lab-row button {
+  flex: none;
+}
+#lab button:hover,
+#lab-form button:hover {
+  background: #3a3a46;
+}
+#lab button[aria-pressed='true'] {
+  color: #111;
+  background: #9fe07c;
+}
+#lab-form label {
+  display: flex;
+  justify-content: space-between;
+  align-items: center;
+  margin: 4px 0;
+}
+#lab-form label input:not([type='checkbox']),
+#lab-form label select {
+  width: 150px;
+}
+#lab-form label.check {
+  justify-content: flex-start;
+  gap: 6px;
+}
+.lab-foot {
+  display: flex;
+  gap: 6px;
+  margin-top: 8px;
+}

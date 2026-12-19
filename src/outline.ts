@@ -1,0 +1,96 @@
+import {
+  AlwaysStencilFunc,
+  InstancedBufferGeometry,
+  Mesh,
+  MeshBasicMaterial,
+  NotEqualStencilFunc,
+  ReplaceStencilOp,
+  SkinnedMesh,
+  Vector2,
+  type BufferGeometry,
+  type Material,
+} from 'three'
+import { patchTwoBoneSkinning } from './fighterArt.ts'
+
+patchTwoBoneSkinning()
+
+// A bright contour around an opponent, cut cleanly against scorched ground
+// and against other dark bodies in a crowd. Each fighter marks its own pixels
+// in the stencil, then six nudged copies fill in just outside of them.
+const COPIES = 6
+// Width of the contour as a fraction of the picture's height.
+const WIDTH = 0.0026
+const nudge = { value: new Vector2() }
+export function frameOutlines(aspect: number) {
+  nudge.value.set((2 * WIDTH) / aspect, 2 * WIDTH)
+}
+
+// Fighters share their geometry, and so do the copies. Disposing of one would
+// release the vertex buffers of the original.
+const shells = new WeakMap<BufferGeometry, InstancedBufferGeometry>()
+function shell(source: BufferGeometry) {
+  let copy = shells.get(source)
+  if (!copy) {
+    copy = new InstancedBufferGeometry()
+    copy.index = source.index
+    copy.attributes = source.attributes
+    copy.instanceCount = COPIES
+    shells.set(source, copy)
+  }
+  return copy
+}
+
+let used = 0
+export function outlineKey() {
+  used = (used % 255) + 1
+  return used
+}
+
+// Monsters stay traced through flames and smoke. Rival players keep their
+// cover when they step into a cloud.
+export function outline(source: Mesh, key: number, through: boolean) {
+  const own = source.material as Material
+  own.stencilWrite = true
+  own.stencilFunc = AlwaysStencilFunc
+  own.stencilZPass = ReplaceStencilOp
+  own.stencilRef = key
+  const material = new MeshBasicMaterial({
+    color: 0xfffbe8,
+    fog: false,
+    toneMapped: false,
+    depthWrite: false,
+    transparent: through,
+    side: own.side,
+    stencilWrite: true,
+    stencilFunc: NotEqualStencilFunc,
+    stencilRef: key,
+  })
+  material.onBeforeCompile = (shader) => {
+    shader.uniforms.nudge = nudge
+    shader.vertexShader =
+      'uniform vec2 nudge;\n' +
+      shader.vertexShader.replace('#include <skinnormal_vertex>', '').replace(
+        '#include <project_vertex>',
+        `#include <project_vertex>
+        float spoke=float(gl_InstanceID)*${((Math.PI * 2) / COPIES).toFixed(6)};
+        // Lean toward the camera so the paving doesn't swallow the feet.
+        vec4 near=projectionMatrix*vec4(mvPosition.xyz+vec3(0.,0.,.07),1.);
+        gl_Position.z=near.z/near.w*gl_Position.w;
+        gl_Position.xy+=vec2(cos(spoke),sin(spoke))*nudge*gl_Position.w;`,
+      )
+  }
+  const geometry = shell(source.geometry)
+  let contour: Mesh
+  if (source instanceof SkinnedMesh) {
+    const skin = new SkinnedMesh(geometry, material)
+    skin.bind(source.skeleton, source.bindMatrix)
+    source.parent!.add(skin)
+    contour = skin
+  } else {
+    contour = new Mesh(geometry, material)
+    source.add(contour)
+  }
+  contour.renderOrder = through ? 12 : 3
+  contour.frustumCulled = false
+  return contour
+}

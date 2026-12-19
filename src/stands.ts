@@ -22,7 +22,6 @@ type V = [number, number, number]
 // Build an entire section in one geometry for instancing. Vertices are split
 // at the edges so the bevels and cut stone catch highlights individually.
 class Sculpt {
-  phase = 0
   pos: number[] = []
   finish: number[] = []
   uv: number[] = []
@@ -32,7 +31,8 @@ class Sculpt {
     const value = (gray / 255) ** 2.2
     vertices.forEach((v, i) => {
       this.pos.push(...v)
-      this.finish.push(value, style, this.phase)
+      // Only plain quads have four physical edges at the UV boundary.
+      this.finish.push(value, style, vertices.length === 4 && !tex ? 1 : 0)
       if (tex) this.uv.push(tex[i * 2], tex[i * 2 + 1])
       else this.uv.push(i === 1 || i === 2 ? 1 : 0, i < 2 ? 1 : 0)
       if (i >= 2) this.winding.push(base, base + i - 1, base + i)

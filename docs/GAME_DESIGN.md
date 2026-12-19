@@ -1,0 +1,35 @@
+# Designing a fight
+
+The central decision is what to do with the next few seconds. Cast now, hold a charge, change the mix, or dash to a better angle? A new mechanic earns its place when it makes one of those choices more interesting.
+
+## Give both sides something to do
+
+Water on the ground gives the attacker a reason to reach for Spark. A defender can leave the pool or put solid cover between connected patches. Both can read the same situation. For a new reaction, consider what each player can see before it happens and what each can do in response.
+
+Quick casts let players test an idea. A bigger commitment buys spectacle and gives opponents a chance to move. A class can change the angle, reach or risk of a familiar mix while keeping the elemental relationship recognizable.
+
+## Let the horde ask for a plan
+
+In Horde the other side is a pack, so the creatures carry the reading themselves. One that attacks with an element belongs to it. A badge beside it names the element that beats it, in the color of that button on the player’s bar, so the answer is there before the first cast. A mark shows what a teammate just landed and invites the next player to bring something different. Armor shows that plain hits are sliding off and a reaction is the way in. The crack that follows is a short opening the whole couch can see and spend.
+
+The pack answers with time. A mark fades, a blast uses up every mark it catches and a boss grows its armor back. Each payoff takes two decisions, so repeating one cast is never the best plan.
+
+Fodder still falls to anything. A newcomer holding one color can clear Smudges and roaches while learning the bar. The creatures that arrive later each ask one question, such as which element beats this, how to get through that armor, which target to drop first or what not to hit it with. For a new creature, pick a question no other creature asks and show the answer in its windup before the player commits. Give it a gentle wave of its own before it mixes into a pack.
+
+A run has a top. Horde is a climb of floors, each closing on a boss, so a team plays toward a clear rather than waiting to lose. The floor gives a run its rhythm: build up, face the boss, breathe. The break after a boss is where a run’s choices belong. A boss is an entry in the enemy table, plus one module if it has a trick, and the run’s seed decides which one guards each floor, so two runs can climb differently while a room and its replicas agree on every floor.
+
+A boss is the floor’s exam, so give each one a single question the team answers with the elements. Show the state it hinges on, on the model and under its health bar, before it matters: a meter that fills, a shield tied to something breakable, a pod that visibly ripens. The answer should be a choice, such as when to spend the Water you held back or who breaks the pylons while the others dodge, and the payoff an opening the whole couch can see and spend. Make one repeated attack the slow or losing way through. A boss that only hits harder asks nothing new.
+
+Versus and the tutorial keep the direct rule, where a wet, burning or rooted fighter reacts.
+
+## Let the arena participate
+
+A crater rim can stop a low shot. A rising district can create an escape route. Changes like these reward looking up from the spell queue. Lasting paint helps players remember the exchange. The active outline tells them whether the ground can still react.
+
+## Teach through play
+
+Give a newcomer an early success they can repeat, then a situation where they can discover a second use for it. An enemy’s windup can teach the timing of a dash. A teammate’s mistake can set up a rescue. Keep failure quick to understand and recovery worth attempting.
+
+On a shared camera, try following the least experienced player through a crowded exchange. Can they find their fighter, understand the hit and choose a response? That’s a useful balance check alongside damage and win rates.
+
+[Playing Splotch](PLAYING.md) covers controls and tactics. [Architecture](ARCHITECTURE.md) points to the rules.

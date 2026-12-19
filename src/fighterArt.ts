@@ -2,34 +2,128 @@ import {
   BufferGeometry,
   Color,
   Float32BufferAttribute,
-  Mesh,
   MeshLambertMaterial,
+  ShaderChunk,
   Uint16BufferAttribute,
-  type Group,
-  type Material,
+  Vector3,
 } from 'three'
-import { GLTFLoader } from 'three/addons/loaders/GLTFLoader.js'
+import { clearPanels, readPanelGrid } from './cloth.ts'
+import { CORE_FILTERS, decodeGlb, decodeSplf, isSplf, type DecodedFighter } from './fighterCodec.ts'
+import { ACCESSORIES, AVATARS, FACES, GEAR, SKINS } from './wardrobe.ts'
 
-export const SKINS = [
-  { name: 'High Voltage', primary: 0xffe400, secondary: 0xf21a72 },
-  { name: 'Afterglow', primary: 0x21ebfc, secondary: 0x9431e5 },
-  { name: 'Citrus', primary: 0xccff32, secondary: 0xff6810 },
-  { name: 'Wildfire', primary: 0xff3344, secondary: 0xffefdf },
-  { name: 'Daydream', primary: 0xba77ff, secondary: 0x23febb },
-  { name: 'Eclipse', primary: 0x34303f, secondary: 0xffc300 },
-]
-export const FACES = ['Grin', 'Rush', 'Lovestruck', 'Knockout']
-export const AVATARS = ['Pulse', 'Rook', 'Jinx']
-export const GEAR = ['Jacket', 'Scarf', 'Flight suit']
-export const ACCESSORIES = ['None', 'Phones', 'Crown', 'Halo']
-const rivals: Record<string, [number, number, number?]> = {
-  grunt: [0xf6f0ec, 0x464253],
-  gunner: [0x4f4566, 0xf8f0e6],
-  brute: [0x464258, 0x716777],
-  boss: [0xff331a, 0x2c202e],
-  pouncer: [0x36415e, 0x26b9ec, 0x69fdff],
-  arcwing: [0xffde2c, 0x6541a0, 0xffff69],
-  sower: [0x17935f, 0xdbc4a4, 0xb4ff42],
+let patchedSkinning = false
+// Fighters bind at most two bones per vertex (skinWeight.zw are always 0).
+// Patch the shared skinning chunks so main, shadow, mirror, silhouette and
+// outline passes fetch only boneMatX and conditionally boneMatY.
+export function patchTwoBoneSkinning() {
+  if (patchedSkinning) return
+  patchedSkinning = true
+  ShaderChunk.skinbase_vertex = /* glsl */ `
+#ifdef USE_SKINNING
+	mat4 boneMatX = getBoneMatrix( skinIndex.x );
+	mat4 boneMatY = mat4( 0.0 );
+	if ( skinWeight.y > 0.0 ) {
+		boneMatY = getBoneMatrix( skinIndex.y );
+	}
+#endif`
+  ShaderChunk.skinnormal_vertex = /* glsl */ `
+#ifdef USE_SKINNING
+	vec4 skinNormal = bindMatrix * vec4( objectNormal, 0.0 );
+	vec4 skinnedNormal = boneMatX * skinNormal * skinWeight.x;
+	if ( skinWeight.y > 0.0 ) skinnedNormal += boneMatY * skinNormal * skinWeight.y;
+	objectNormal = ( bindMatrixInverse * skinnedNormal ).xyz;
+	#ifdef USE_TANGENT
+		vec4 skinTangent = bindMatrix * vec4( objectTangent, 0.0 );
+		vec4 skinnedTangent = boneMatX * skinTangent * skinWeight.x;
+		if ( skinWeight.y > 0.0 ) skinnedTangent += boneMatY * skinTangent * skinWeight.y;
+		objectTangent = ( bindMatrixInverse * skinnedTangent ).xyz;
+	#endif
+#endif`
+  ShaderChunk.skinning_vertex = /* glsl */ `
+#ifdef USE_SKINNING
+	vec4 skinVertex = bindMatrix * vec4( transformed, 1.0 );
+	vec4 skinned = boneMatX * skinVertex * skinWeight.x;
+	if ( skinWeight.y > 0.0 ) skinned += boneMatY * skinVertex * skinWeight.y;
+	transformed = ( bindMatrixInverse * skinned ).xyz;
+#endif`
+}
+patchTwoBoneSkinning()
+
+export const eyeGlyphs = new Map<string, string>()
+export const equipmentTips = new Map<string, Vector3>()
+// Elbow to palm in the hanging bind pose (forearm in art/fighter.py).
+export const palm = {
+  handL: new Vector3(54, -72, 0),
+  handR: new Vector3(-54, -72, 0),
+}
+const outfitName = (gear: number) => (GEAR[gear] ?? 'Jacket').replace(' ', '')
+const backName = (accessory: number) => (ACCESSORIES[accessory] ?? 'None').replace(' cape', 'Cape')
+// Only the original three looks share the jacket body and a loose hem.
+const hems: Record<string, string | undefined> = {
+  Jacket: 'Jacket',
+  Wrap: 'Jacket',
+  Flightsuit: 'Flightsuit',
+}
+// Replace the free hem rather than stacking intersecting simulations.
+export function clothName(gear: number, accessory: number) {
+  const back = backName(accessory)
+  if (back !== 'None') return back
+  return hems[outfitName(gear)]
+}
+// Each rival's [core, cloth, glow?] inks and the parts layered on the shared
+// rig. A humanoid also picks its loose hem (none without one) and arm pose.
+// A still rival is a prop: it never walks, flinches in place and never tumbles.
+type Rival = {
+  inks: [number, number, number?]
+  parts: readonly string[]
+  hem?: string
+  pose?: string
+  still?: true
+}
+export const rivals: Record<string, Rival> = {
+  grunt: {
+    inks: [0xf6f0ec, 0x464253],
+    parts: ['base', 'grunt', 'enemy', 'Classic', 'Jacket'],
+    hem: 'Jacket',
+  },
+  gunner: {
+    inks: [0x4f4566, 0xff3a4c, 0xffa02e],
+    parts: ['base', 'gunner', 'enemy', 'Classic', 'Jacket', 'ranger'],
+    hem: 'Jacket',
+    pose: 'ranger',
+  },
+  brute: {
+    inks: [0x464258, 0x716777],
+    parts: ['base', 'brute', 'enemy', 'Classic', 'Jacket'],
+    hem: 'Jacket',
+  },
+  // Bosses share the crowned helm. Monolith is plated, Overprint carries a rail.
+  monolith: {
+    inks: [0xff331a, 0x2c202e],
+    parts: ['base', 'monolith', 'enemy', 'Classic', 'Jacket', 'boss', 'brute'],
+    hem: 'Jacket',
+  },
+  // The same inks swapped, so the two bosses differ at a glance.
+  overprint: {
+    inks: [0x2c202e, 0xff331a, 0x69fdff],
+    parts: ['base', 'overprint', 'enemy', 'Classic', 'Jacket', 'boss', 'ranger'],
+    hem: 'Jacket',
+  },
+  // A lit lantern on a short suit, a hooded mender and a shelled bruiser.
+  wick: { inks: [0xe8343c, 0x2a1e28, 0xffc94a], parts: ['base', 'wick', 'Classic', 'Jacket'] },
+  binder: { inks: [0xd2a86a, 0x2f6a45, 0xa8ff4f], parts: ['base', 'binder', 'Classic'], hem: 'Jacket' },
+  shellac: { inks: [0x4d2f22, 0x26222b, 0xffd27a], parts: ['base', 'shellac', 'Classic'] },
+  pouncer: { inks: [0x36415e, 0x26b9ec, 0x69fdff], parts: ['pouncer'] },
+  arcwing: { inks: [0xffde2c, 0x6541a0, 0xffff69], parts: ['arcwing'] },
+  sower: { inks: [0x17935f, 0xdbc4a4, 0xb4ff42], parts: ['sower'] },
+  // A brick furnace and a bark stump walk on their own squat pivots. Dynamo
+  // keeps the fighter's limbs under a coil head and a capacitor pack.
+  kiln: { inks: [0x9c3f2c, 0x4a3c38, 0xff9a3d], parts: ['kiln'] },
+  dynamo: { inks: [0x2f3f63, 0xd0753a, 0xffe94a], parts: ['base', 'dynamo'] },
+  thicket: { inks: [0x6b4a30, 0x2f7a45, 0xff8fc8], parts: ['thicket'] },
+  // Boss props. Each glow ink matches its boss so the pair reads together.
+  pylon: { inks: [0xe6dfcc, 0xd0753a, 0xffe94a], parts: ['pylon'], still: true },
+  pod: { inks: [0x7fd14a, 0x2f6a45, 0xff8fc8], parts: ['pod'], still: true },
 }
 
 // Bind pivots in art/fighter.py coordinates.
@@ -44,11 +138,14 @@ export const bind = {
   shinR: [-72, 202, 0],
   footR: [-87, 121, 0],
   tail: [-70, 492, -96],
-  orbit: [0, 800, -98],
   thighL: [48, 325, 0],
   shinL: [72, 202, 0],
   footL: [87, 121, 0],
+  coat: [0, 330, 0],
+  sleeveL: [103, 422, 0],
+  sleeveR: [-103, 422, 0],
 }
+export const seams = { coat: 'chest', sleeveL: 'armL', sleeveR: 'armR' } as const
 export type Joint = keyof typeof bind
 export const joints = Object.keys(bind) as Joint[]
 // Match the creature anatomy in art/fighter.py. Keep the shared set of
@@ -95,67 +192,161 @@ export const creatures: Record<string, typeof bind> = {
     shinL: [92, 113, 12],
     footL: [96, 57, 0],
   },
+  kiln: {
+    ...bind,
+    chest: [0, 250, 0],
+    head: [0, 470, 0],
+    tail: [0, 300, -170],
+    armR: [-168, 404, 0],
+    handR: [-232, 272, 24],
+    armL: [168, 404, 0],
+    handL: [232, 272, 24],
+    thighR: [-88, 170, 0],
+    shinR: [-92, 134, 4],
+    footR: [-100, 52, 4],
+    thighL: [88, 170, 0],
+    shinL: [92, 134, 4],
+    footL: [100, 52, 4],
+  },
+  thicket: {
+    ...bind,
+    chest: [0, 250, 0],
+    head: [0, 470, 0],
+    tail: [0, 300, -150],
+    armR: [-140, 414, 0],
+    handR: [-248, 300, 46],
+    armL: [140, 414, 0],
+    handL: [248, 300, 46],
+    thighR: [-78, 170, 0],
+    shinR: [-82, 146, 6],
+    footR: [-92, 58, 6],
+    thighL: [78, 170, 0],
+    shinL: [82, 146, 6],
+    footL: [92, 58, 6],
+  },
+  // Props pivot at the floor. The pylon's cap and the pod's bulb ride the head.
+  pylon: { ...bind, chest: [0, 0, 0], head: [0, 572, 0] },
+  pod: { ...bind, chest: [0, 0, 0], head: [0, 167, 0] },
 }
-const slots = ['Ink', 'Core', 'Cloth', 'Sole', 'Rubber', 'Visor', 'Glass', 'Flash', 'Neon', 'Steel']
 const source = new BufferGeometry()
 const triangles = new Map<string, number[]>()
 const variants = new Map<string, BufferGeometry>()
 
-// Combine all of a fighter's rigid parts into one shared skinned mesh. Palette
-// lookup replaces the Blender materials so each fighter takes one draw call.
-function assemble(scene: Group) {
-  const positions: number[] = [],
-    normals: number[] = [],
-    artwork: number[] = []
-  const bones: number[] = [],
-    weights: number[] = []
-  for (const piece of scene.children) {
-    const [name, filter = 'base'] = piece.name.split('__')
-    if (!triangles.has(filter)) triangles.set(filter, [])
-    const indices = triangles.get(filter)!
-    const id = joints.indexOf(name as Joint)
-    if (id < 0) throw new Error('Unknown joint ' + name)
-    piece.traverse((mesh) => {
-      if (!(mesh instanceof Mesh)) return
-      const slot = slots.indexOf((mesh.material as Material).name)
-      const { position, normal, uv } = mesh.geometry.attributes
-      const index = mesh.geometry.index
-      const offset = positions.length / 3
-      for (let i = 0; i < position.count; i++) {
-        positions.push(position.getX(i), position.getY(i), position.getZ(i))
-        normals.push(normal.getX(i), normal.getY(i), normal.getZ(i))
-        artwork.push(slot, uv.getX(i), uv.getY(i))
-        bones.push(id, 0, 0, 0)
-        weights.push(1, 0, 0, 0)
+let coreData: DecodedFighter | undefined
+let corePromise: Promise<void> | undefined
+let rosterPromise: Promise<void> | undefined
+let rosterLoaded = false
+
+export type HeroLook = {
+  role?: string
+  kind?: string
+  face?: number
+  avatar?: number
+  gear?: number
+  accessory?: number
+}
+
+export function hasHeroRoster(): boolean {
+  return rosterLoaded
+}
+
+export function needsHeroRoster(look: HeroLook): boolean {
+  const kind = look.kind ?? 'player'
+  if (kind !== 'player') return true
+  if (look.role && look.role !== 'mage' && !CORE_FILTERS.has(look.role)) return true
+  if ((FACES[look.face ?? 0] ?? 'Grin') !== 'Grin') return true
+  if ((AVATARS[look.avatar ?? 0] ?? 'Pulse') !== 'Pulse') return true
+  if (outfitName(look.gear ?? 0) !== 'Jacket') return true
+  if (backName(look.accessory ?? 0) !== 'None') return true
+  return false
+}
+
+// Combine the fitted pieces into a shared skinned mesh. Loose fabric is
+// batched separately because its positions are unique to each fighter.
+function commit(chunks: DecodedFighter[]) {
+  let totalVerts = 0
+  for (const chunk of chunks) totalVerts += chunk.vertCount
+  const positions = new Float32Array(totalVerts * 3)
+  const normals = new Float32Array(totalVerts * 3)
+  const artwork = new Float32Array(totalVerts * 3)
+  const bones = new Uint16Array(totalVerts * 4)
+  const weights = new Float32Array(totalVerts * 4)
+
+  triangles.clear()
+  clearPanels()
+  let chunkOffset = 0
+  for (const chunk of chunks) {
+    for (const [filter, glyph] of Object.entries(chunk.glyphs)) eyeGlyphs.set(filter, glyph)
+    for (const [filter, tip] of Object.entries(chunk.tips))
+      equipmentTips.set(filter, new Vector3(tip[0], tip[1], tip[2]))
+    for (const panel of chunk.panels) readPanelGrid(panel.filter, panel.stride, panel.rows, panel.positions)
+
+    positions.set(chunk.positions, chunkOffset * 3)
+    normals.set(chunk.normals, chunkOffset * 3)
+    for (const run of chunk.runs) {
+      let indices = triangles.get(run.filter)
+      if (!indices) {
+        indices = []
+        triangles.set(run.filter, indices)
       }
-      for (let i = 0; i < (index?.count ?? position.count); i++)
-        indices.push(offset + (index ? index.getX(i) : i))
-    })
+      const jointId = run.joint
+      const jointName = joints[jointId]
+      const anchor = jointName in seams ? joints.indexOf(seams[jointName as keyof typeof seams]) : -1
+      const baseVert = chunkOffset + run.vertOffset
+      for (let i = 0; i < run.vertCount; i++) {
+        const srcV = run.vertOffset + i
+        const dstV = baseVert + i
+        const v3 = dstV * 3
+        const v4 = dstV * 4
+        artwork[v3] = run.slot
+        artwork[v3 + 1] = chunk.uvs[srcV * 2]
+        artwork[v3 + 2] = chunk.uvs[srcV * 2 + 1]
+        if (anchor < 0) {
+          bones[v4] = jointId
+          weights[v4] = 1
+        } else {
+          // Ease from the sewn neckline/shoulder to the moving hem/cuff.
+          const y = 375 * positions[v3 + 1]
+          const along = (426 - y) * 0.8 + (375 * Math.abs(positions[v3]) - 93) * 0.6
+          const free = Math.max(0, Math.min(1, jointName === 'coat' ? (450 - y) / 100 : along / 65))
+          bones[v4] = anchor
+          bones[v4 + 1] = jointId
+          weights[v4] = 1 - free
+          weights[v4 + 1] = free
+        }
+      }
+      for (let i = 0; i < run.indices.length; i++) indices.push(baseVert + run.indices[i])
+    }
+    chunkOffset += chunk.vertCount
   }
-  const g = source
-  g.setAttribute('position', new Float32BufferAttribute(positions, 3))
-  g.setAttribute('normal', new Float32BufferAttribute(normals, 3))
-  g.setAttribute('art', new Float32BufferAttribute(artwork, 3))
-  g.setAttribute('skinIndex', new Uint16BufferAttribute(bones, 4))
-  g.setAttribute('skinWeight', new Float32BufferAttribute(weights, 4))
+
+  source.setAttribute('position', new Float32BufferAttribute(positions, 3))
+  source.setAttribute('normal', new Float32BufferAttribute(normals, 3))
+  source.setAttribute('art', new Float32BufferAttribute(artwork, 3))
+  source.setAttribute('skinIndex', new Uint16BufferAttribute(bones, 4))
+  source.setAttribute('skinWeight', new Float32BufferAttribute(weights, 4))
+
+  // Keep any previously constructed variants sharing the same uploaded attributes.
+  for (const [key, geometry] of variants) {
+    for (const [name, attr] of Object.entries(source.attributes)) geometry.setAttribute(name, attr)
+    geometry.setIndex(key.split('+').flatMap((name) => triangles.get(name) ?? []))
+    geometry.boundingSphere = null
+  }
 }
 
 // Outfits share the same uploaded attributes. Only triangle indices vary.
 function outfit(kind: string, face: number, avatar: number, gear: number, accessory: number) {
-  const parts = kind in creatures ? [kind] : ['base', kind]
-  if (!(kind in rivals)) {
-    parts.push(
-      'player',
-      FACES[face] ?? 'Grin',
-      AVATARS[avatar] ?? 'Pulse',
-      (GEAR[gear] ?? 'Jacket').replace(' ', ''),
-      ACCESSORIES[accessory] ?? 'None',
-    )
-  } else if (!(kind in creatures)) {
-    parts.push('enemy', 'Jacket')
-    if (kind === 'boss') parts.push('brute')
-    if (kind === 'gunner') parts.push('ranger')
-  }
+  const suit = outfitName(gear)
+  const parts = rivals[kind]?.parts ?? [
+    'base',
+    kind,
+    ...(hems[suit] ? ['Classic'] : []),
+    'player',
+    FACES[face] ?? 'Grin',
+    AVATARS[avatar] ?? 'Pulse',
+    suit,
+    backName(accessory),
+  ]
   const key = parts.join('+')
   let geometry = variants.get(key)
   if (geometry) return geometry
@@ -167,15 +358,125 @@ function outfit(kind: string, face: number, avatar: number, gear: number, access
   return geometry
 }
 
-let loading: Promise<void> | undefined
-export function loadHero(source?: ArrayBuffer) {
-  if (loading) return loading
-  const loader = new GLTFLoader()
-  const model = source ? loader.parseAsync(source, '') : loader.loadAsync('/fighter.glb')
-  loading = model.then(({ scene }) => {
-    assemble(scene)
-  })
-  return loading
+async function fetchBinary(url: string): Promise<ArrayBuffer | null> {
+  const response = await fetch(url)
+  if (!response.ok) return null
+  return response.arrayBuffer()
+}
+
+async function fetchGlb(): Promise<ArrayBuffer> {
+  const response = await fetch('/fighter.glb')
+  if (!response.ok) throw new Error(`Failed to fetch /fighter.glb (${response.status})`)
+  return response.arrayBuffer()
+}
+
+export function resetHero() {
+  coreData = undefined
+  corePromise = undefined
+  rosterPromise = undefined
+  rosterLoaded = false
+  triangles.clear()
+  variants.clear()
+  eyeGlyphs.clear()
+  equipmentTips.clear()
+  clearPanels()
+}
+
+export function loadHeroCore(data?: ArrayBuffer): Promise<void> {
+  if (data) {
+    const decoded = isSplf(data) ? decodeSplf(data) : decodeGlb(data)
+    coreData = decoded
+    commit([decoded])
+    rosterLoaded = !isSplf(data)
+    corePromise = Promise.resolve()
+    rosterPromise = rosterLoaded ? corePromise : undefined
+    return corePromise
+  }
+  if (corePromise) return corePromise
+  corePromise = (async () => {
+    try {
+      const buf = await fetchBinary('/fighter-core.bin')
+      if (buf && isSplf(buf)) {
+        coreData = decodeSplf(buf)
+        if (!rosterLoaded) commit([coreData])
+      } else {
+        commit([decodeGlb(await fetchGlb())])
+        coreData = undefined
+        rosterLoaded = true
+        rosterPromise = corePromise
+      }
+    } catch (err) {
+      corePromise = undefined
+      throw err
+    }
+  })()
+  return corePromise
+}
+
+export function loadHeroRoster(data?: ArrayBuffer): Promise<void> {
+  if (data) {
+    const roster = isSplf(data) ? decodeSplf(data) : decodeGlb(data)
+    commit(isSplf(data) && coreData ? [coreData, roster] : [roster])
+    coreData = undefined
+    rosterLoaded = true
+    corePromise = rosterPromise = Promise.resolve()
+    return rosterPromise
+  }
+  if (rosterLoaded) return Promise.resolve()
+  if (rosterPromise) return rosterPromise
+  rosterPromise = (async () => {
+    try {
+      const coreTask = loadHeroCore()
+      const [, rosterBuf] = await Promise.all([coreTask, fetchBinary('/fighter-roster.bin')])
+      if (rosterLoaded) return
+      if (rosterBuf && isSplf(rosterBuf) && coreData) {
+        commit([coreData, decodeSplf(rosterBuf)])
+      } else {
+        commit([decodeGlb(await fetchGlb())])
+      }
+      coreData = undefined
+      rosterLoaded = true
+    } catch (err) {
+      rosterPromise = undefined
+      throw err
+    }
+  })()
+  return rosterPromise
+}
+
+export function loadHero(data?: ArrayBuffer): Promise<void> {
+  if (data) {
+    const decoded = isSplf(data) ? decodeSplf(data) : decodeGlb(data)
+    commit([decoded])
+    coreData = undefined
+    rosterLoaded = true
+    corePromise = rosterPromise = Promise.resolve()
+    return rosterPromise
+  }
+  if (rosterLoaded) return Promise.resolve()
+  if (rosterPromise) return rosterPromise
+  if (corePromise) return loadHeroRoster()
+  const task = (async () => {
+    try {
+      const [coreBuf, rosterBuf] = await Promise.all([
+        fetchBinary('/fighter-core.bin'),
+        fetchBinary('/fighter-roster.bin'),
+      ])
+      if (coreBuf && isSplf(coreBuf) && rosterBuf && isSplf(rosterBuf)) {
+        commit([decodeSplf(coreBuf), decodeSplf(rosterBuf)])
+      } else {
+        commit([decodeGlb(await fetchGlb())])
+      }
+      coreData = undefined
+      rosterLoaded = true
+    } catch (err) {
+      corePromise = undefined
+      rosterPromise = undefined
+      throw err
+    }
+  })()
+  corePromise = rosterPromise = task
+  return task
 }
 
 export function fighterArt(
@@ -190,7 +491,7 @@ export function fighterArt(
   const variant = kind in rivals ? kind : role
   const geometry = outfit(variant, face, avatar, gear, accessory)
   const { primary, secondary } = SKINS[skin] ?? SKINS[0]
-  const [core, cloth, glow] = rivals[variant] ?? [primary, secondary]
+  const [core, cloth, glow] = rivals[variant]?.inks ?? [primary, secondary]
   const colors = [
     0x0c080b,
     core,
@@ -207,6 +508,12 @@ export function fighterArt(
   const effects = {
     palette: { value: colors },
     hitFlash: { value: 0 },
+    shock: { value: 0 },
+    scorch: { value: 0 },
+    heat: { value: 0 },
+    wet: { value: 0 },
+    dampCloth: { value: 0 },
+    burntCloth: { value: 0 },
     power: { value: 0 },
     pigment: { value: new Color() },
   }
@@ -215,6 +522,8 @@ export function fighterArt(
     shader.vertexShader =
       `
       attribute vec3 art;
+      varying float fitted;
+      varying vec3 rest;
       uniform vec3 palette[10];
       varying vec3 paint;
       varying vec3 printData;
@@ -224,6 +533,8 @@ export function fighterArt(
         '#include <begin_vertex>',
         `
       #include <begin_vertex>
+      rest = position;
+      fitted=step(.5,skinIndex.y);
       int slot = int(art.x+0.5);
       paint = palette[slot];
       printData = art;
@@ -241,6 +552,10 @@ export function fighterArt(
       varying vec3 printData;
       varying vec2 printCoord;
       uniform float hitFlash;
+      varying vec3 rest;
+      uniform float shock, scorch, heat, wet;
+      varying float fitted;
+      uniform float dampCloth, burntCloth;
       uniform float power;
       uniform vec3 pigment;
     ` +
@@ -279,7 +594,28 @@ export function fighterArt(
       float edge = max(.025,footprint*.5);
       float dots = 1. - smoothstep(radius-edge,radius+edge,length(fract(printCoord)-.5));
       base *= 1.-.988*dots*(1.-smoothstep(.25,.87,footprint))*smoothstep(.0,.15,radius);
-      outgoingLight = mix(base,vec3(1.,.94,.91),hitFlash*(slot==0?.18:.88));
+      float moisture=max(wet,fitted*dampCloth);
+      if (moisture>0. && slot!=0) {
+        vec3 reflected=reflect(-eye,normal);
+        float stripe=smoothstep(.64,.69,reflected.y+.16*reflected.x);
+        float glint=pow(max(0.,dot(reflected,normalize(vec3(-.42,.54,.74)))),46.);
+        base=mix(base,base*vec3(.34,.69,.84)+vec3(.05,.56,1.)*(.12+rim+.24*stripe)+1.7*glint,moisture);
+      }
+      float soot=max(scorch,fitted*burntCloth);
+      if (soot>0. && slot!=0) {
+        // Burn through the original print in bind space. Hot contours
+        // quench with the status, leaving just the cooling charcoal.
+        vec3 p=rest*17.;
+        float ash=dot(sin(p+cos(p.zxy*1.63)),vec3(.34,.29,.37));
+        float coverage=smoothstep(-.52,-.2,ash+.11)*soot;
+        float seam=1.-smoothstep(.018,.12,abs(ash+.25));
+        vec3 coal=vec3(.014,.009,.018)*(.81+facet)+base*.055;
+        base=mix(base,coal,coverage);
+        base+=vec3(1.,.15,.012)*heat*(seam*1.45+rim*.61+.045);
+        if (slot==8) base+=heat*vec3(1.,.53,.08);
+      }
+      base = mix(base,vec3(1.,.94,.91),hitFlash*(slot==0?.18:.88));
+      outgoingLight=mix(base,vec3(.009,.003,.028)+vec3(.36,.23,1.)*rim,shock);
       #include <opaque_fragment>
     `,
       )

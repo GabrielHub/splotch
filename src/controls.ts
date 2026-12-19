@@ -1,21 +1,34 @@
 import { Gamepads, type Pad } from './gamepads'
-import { idle, type Input, type Element as Hue } from './model'
+import { keys, guestMix, altMix } from './bindings'
+import { ELEMENTS, type Element as Hue } from './recipes'
+import type { Input } from './model'
 import { Touch, touchActive } from './touch'
 
+const idle = (): Input => ({
+  mx: 0,
+  mz: 0,
+  ax: 0,
+  az: 0,
+  press: [],
+  light: false,
+  heavy: false,
+  dash: false,
+  clear: false,
+})
+
 export type Nav =
-  'up' | 'down' | 'left' | 'right' | 'ok' | 'back' | 'pause' | 'prev' | 'next' | 'join' | 'look'
+  | 'up'
+  | 'down'
+  | 'left'
+  | 'right'
+  | 'ok'
+  | 'back'
+  | 'pause'
+  | 'prev'
+  | 'next'
+  | 'join'
+  | 'look'
 export type Device = 'keys' | 'arrows' | `pad${number}`
-const keys: Record<string, Hue> = {
-  Digit1: 'x',
-  Digit2: 'b',
-  Digit3: 'y',
-  Digit4: 'a',
-  KeyQ: 'x',
-  KeyE: 'b',
-  KeyR: 'y',
-  KeyF: 'a',
-}
-const guest: Record<string, Hue> = { KeyU: 'x', KeyI: 'b', KeyO: 'y', KeyP: 'a' }
 const menuKeys: Record<string, Nav> = {
   ArrowDown: 'down',
   ArrowUp: 'up',
@@ -90,10 +103,10 @@ export class Controls {
       },
     )
     addEventListener('keydown', (e) => {
-      if (e.repeat || e.ctrlKey || e.altKey || e.metaKey) return
+      if (e.defaultPrevented || e.repeat || e.ctrlKey || e.altKey || e.metaKey) return
       this.device = 'keys'
       enable()
-      if (e.target instanceof HTMLInputElement) {
+      if (e.target instanceof HTMLInputElement && e.target.type !== 'range') {
         if (e.key === 'Enter' || e.key === 'Escape') e.target.blur()
         return
       }
@@ -104,15 +117,17 @@ export class Controls {
           nav('pause', 'keys')
           return
         }
-        if (assigned('keys') && keys[k]) this.press(primary, keys[k])
-        if (k === 'Space') primary.input.dash = true
-        if (k === 'ShiftLeft' || k === 'ShiftRight') primary.input.clear = true
+        if (assigned('keys')) {
+          for (const hue of ELEMENTS) if (k === keys[hue] || k === keys[altMix[hue]]) this.press(primary, hue)
+          if (k === keys.dash) primary.input.dash = true
+          if (k === keys.clear) primary.input.clear = true
+        }
         if (couch() && assigned('arrows')) {
-          if (guest[k]) this.press(secondary, guest[k])
-          if (k === 'KeyJ') secondary.input.light = true
-          if (k === 'KeyK') secondary.input.heavy = true
-          if (k === 'KeyL') secondary.input.dash = true
-          if (k === 'Semicolon') secondary.input.clear = true
+          for (const hue of ELEMENTS) if (k === keys[guestMix[hue]]) this.press(secondary, hue)
+          if (k === keys.light) secondary.input.light = true
+          if (k === keys.heavy) secondary.input.heavy = true
+          if (k === keys.guestDash) secondary.input.dash = true
+          if (k === keys.guestClear) secondary.input.clear = true
         }
         this.keys.add(k)
         e.preventDefault()
@@ -250,19 +265,22 @@ export class Controls {
       input.light = !p.locked && p.held[6]
       input.heavy = !p.locked && p.held[7]
     } else if (d === 'keys') {
-      input.mx = key('KeyD') - key('KeyA')
-      input.mz = key('KeyS') - key('KeyW')
+      input.mx = key(keys.right) - key(keys.left)
+      input.mz = key(keys.down) - key(keys.up)
       input.ax = aim?.x ?? 0
       input.az = aim?.z ?? 0
-      if (aim && !touchActive()) input.aimDistance = Math.hypot(aim.x, aim.z)
+      if (aim && !touchActive()) {
+        input.mouse = true
+        input.aimDistance = Math.hypot(aim.x, aim.z)
+      }
       input.light ||= this.keys.has('Mouse0')
       input.heavy ||= this.keys.has('Mouse2')
       if (!this.couch()) this.touch.sample(input)
     } else if (d === 'arrows') {
-      input.mx = key('ArrowRight') - key('ArrowLeft')
-      input.mz = key('ArrowDown') - key('ArrowUp')
-      input.light ||= this.keys.has('KeyJ')
-      input.heavy ||= this.keys.has('KeyK')
+      input.mx = key(keys.guestRight) - key(keys.guestLeft)
+      input.mz = key(keys.guestDown) - key(keys.guestUp)
+      input.light ||= this.keys.has(keys.light)
+      input.heavy ||= this.keys.has(keys.heavy)
     }
     const length = Math.hypot(input.ax, input.az)
     if (p.pad && length < 0.12) input.ax = input.az = 0

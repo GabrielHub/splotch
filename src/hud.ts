@@ -1,289 +1,873 @@
+import { label, guestMix } from './bindings'
+import { FIELD_SECONDS, reagent } from './alchemy'
 import { tags, type Couch } from './couch'
+import { affinity, isBoss } from './enemies'
 import {
   MAX_MIX,
   form,
+  type Actor,
   type Element as Hue,
   RECIPES,
   ELEMENTS,
   recipe,
-  type Actor,
   type Game,
   type GameEvent,
+  type Reagent,
 } from './model'
 import { ball, keyOf } from './menu'
-import { icon } from './icons'
+import { icon, sigil } from './icons'
+import { KILN } from './systems/bosses/kiln'
+import { COUNTERS, MARK_SECONDS } from './systems/rules'
+import { FLOORS, FLOOR_WAVES, floorOf, isBossWave, waveInFloor } from './systems/tower'
+import { available } from './tutorial'
+import { lessonMarkup } from './lessonHud'
+import './tutorial.css'
 import { touchActive, touchMarkup, touchPalette } from './touch'
 import type { World } from './world'
 
 const view = document.querySelector<HTMLElement>('#hud')!
 const get = (id: string) => document.getElementById(id)!
-function bar(id: string, size: number) {
-  get(id).style.transform = 'scaleX(' + size + ')'
+const qBar = (v: number) => Math.round(v * 1000) / 1000
+const calm = matchMedia('(prefers-reduced-motion: reduce)')
+// A mark's timer stays with the match. The pip runs its own from the hit
+// that set it, which is close enough to tell a player to hurry.
+const fuse = [
+  { transform: 'translateX(-50%) scale(1.7)', opacity: 0.4, offset: 0 },
+  { transform: 'translateX(-50%) scale(1)', opacity: 1, offset: 0.06 },
+  { transform: 'translateX(-50%) scale(0.76)', opacity: 0.9, offset: 1 },
+]
+const pop = [
+  { transform: 'translateX(-50%) scale(1)', opacity: 1 },
+  { transform: 'translateX(-50%) scale(2.6)', opacity: 0 },
+]
+const fizzle = [
+  { transform: 'translateX(-50%) scale(0.76)', opacity: 0.9 },
+  { transform: 'translateX(-50%) scale(0.2)', opacity: 0 },
+]
+// A resisted hit makes the badge jump: this is the element to bring instead.
+const nudge = [
+  { transform: 'translateY(-50%) scale(1)' },
+  { transform: 'translateY(-50%) scale(1.9)', offset: 0.25 },
+  { transform: 'translateY(-50%) scale(1.2)', offset: 0.5 },
+  { transform: 'translateY(-50%) scale(1.7)', offset: 0.72 },
+  { transform: 'translateY(-50%) scale(1)' },
+]
+// A summon's opening shot does not mark. The strike that lands later does,
+// and it arrives together with its own impact.
+const landed = (events: GameEvent[], hit: GameEvent) =>
+  events.some((e) => e.kind === 'impact' && e.hazard && e.owner === hit.owner && e.spell === hit.spell)
+const plural = (n: number, one: string) => n + ' ' + one + (n === 1 ? '' : 's')
+
+// The boss bar's line for a gimmick, read from replicated state only. `fill`
+// is a meter from 0 to 1, or -1 for none. `clock` is a telegraph or window
+// in seconds that the caller drains against its own peak.
+const line = { text: '', mode: '', fill: -1, clock: 0 }
+function set(text: string, mode: string, fill = -1, clock = 0) {
+  line.text = text
+  line.mode = mode
+  line.fill = fill
+  line.clock = clock
+  return line
 }
-function write(id: string, value: string) {
-  const el = get(id)
-  if (el.textContent !== value) el.textContent = value
+function gimmickLine(boss: Actor, actors: readonly Actor[]) {
+  if (boss.kiln) {
+    const { heat, firing } = boss.kiln
+    if (firing > 0) return set('Firing · stand in Water', 'danger', -1, firing)
+    if (heat >= KILN.white) return set('White-hot · quench with Water', 'hot', heat)
+    return set('Heat', '', heat)
+  }
+  if (boss.dynamo) {
+    const { pylons, overload } = boss.dynamo
+    if (overload > 0) return set('Overload · burst it', 'open', -1, overload)
+    return set(pylons > 0 ? plural(pylons, 'pylon') + ' · Shielded' : '', 'shield')
+  }
+  if (boss.thicket?.pods) {
+    let ripest = 0
+    for (let i = 0; i < actors.length; i++) {
+      const a = actors[i]
+      if (a.prop?.owner === boss.id && a.hp > 0 && a.prop.fill > ripest) ripest = a.prop.fill
+    }
+    return set(
+      plural(boss.thicket.pods, 'pod') + ' ripening · burn them',
+      ripest >= 0.75 ? 'danger' : 'grow',
+      ripest,
+    )
+  }
+  return set('', '')
 }
-function slots(id: string, queue: Hue[], pad: boolean, arrows = false) {
-  const el = get(id)
-  const sig = (arrows ? 'g' : pad ? 'p' : touchActive() ? 't' : 'k') + queue.join('')
-  if (el.dataset.sig === sig) return
-  el.dataset.sig = sig
-  el.innerHTML = Array.from({ length: MAX_MIX }, (_, i) => {
+
+function renderSlots(el: HTMLElement, queue: Hue[], pad: boolean, arrows = false) {
+  let html = ''
+  for (let i = 0; i < MAX_MIX; i++) {
     const k = queue[i]
-    return k
+    html += k
       ? '<b style="--color:' +
-          RECIPES[k].color +
-          '">' +
-          (arrows ? 'UIOP'[ELEMENTS.indexOf(k)] : !pad && touchActive() ? ball(k, false) : keyOf(k, pad)) +
-          '</b>'
+        RECIPES[k].color +
+        '">' +
+        (arrows ? label(guestMix[k]) : !pad && touchActive() ? ball(k, false) : keyOf(k, pad)) +
+        '</b>'
       : '<b></b>'
-  }).join('')
+  }
+  el.innerHTML = html
 }
+
+type HudRefs = {
+  damage: HTMLElement
+  labels: HTMLElement
+  status: HTMLElement
+  phase: HTMLElement
+  floors: HTMLElement
+  count: HTMLElement
+  boss: HTMLElement
+  bossName: HTMLElement
+  bossHp: HTMLElement
+  bossArmor: HTMLElement
+  bossWard: HTMLElement
+  swarm: HTMLElement
+  gimmick: HTMLElement
+  gimmickText: HTMLElement
+  gimmickBar: HTMLElement
+  hp: HTMLElement
+  hpbar: HTMLElement
+  dashbar: HTMLElement
+  party: HTMLElement
+  load: HTMLElement
+  palette: HTMLElement
+  formula: HTMLElement
+  slots: HTMLElement
+  mix: HTMLElement
+  delivery: HTMLElement
+  charge: HTMLElement
+  power: HTMLElement
+  help: HTMLElement
+  training: HTMLElement
+  thumbs: HTMLElement
+  attacks: HTMLElement
+}
+
+type SeatRefs = {
+  seat: HTMLElement
+  hp: HTMLElement
+  spell: HTMLElement
+  method: HTMLElement
+  life: HTMLElement
+  dash: HTMLElement
+  force: HTMLElement
+  queue: HTMLElement
+  hpText: string
+  spellText: string
+  methodText: string
+  lifeVal: number
+  dashVal: number
+  forceVal: number
+  forceBg: string
+  queueSig: string
+  miscast: boolean
+}
+
+type Mark = {
+  node: HTMLElement
+  span: HTMLElement
+  bar: HTMLElement
+  text: string
+  x: number
+  y: number
+  hp: number
+  off: boolean
+  seen: number
+  // Horde monsters only: the mark it carries and the state of its plating.
+  foe: boolean
+  badge?: HTMLElement
+  turned: boolean
+  pip?: HTMLElement
+  fuse?: Animation
+  plate?: HTMLElement
+  element?: Reagent
+  struck: number
+  lit: boolean
+  armor: number
+  ward: number
+}
+
+// 1 plated, 2 cracked, 4 exposed. Zero for a body that never wore plating.
+const warded = (a: Actor) => (a.maxArmor ? (a.armor! > 0 ? 1 : 2) | (a.exposed! > 0 ? 4 : 0) : 0)
+
 export class Hud {
-  private marks = new Map<string, HTMLElement>()
-  private actions = new Set<string>()
-  private moving = false
+  private el!: HudRefs
+  private paletteItems: HTMLElement[] = []
+  private linkBar: HTMLElement | null = null
+  private seats: SeatRefs[] = []
+  private marks = new Map<string, Mark>()
+  private frame = 0
   private pad?: boolean
   private touch = false
+  private shared?: boolean
   private goal = ''
   private lastMix = ''
-  private started = -1
   private hit = 0
+  private lastHurt = 0
+  private damageHidden = true
+  private statusHidden = false
+  private bossHidden = true
+  private bossHpHidden = false
+  private swarmIncoming = false
+  private chargeShow?: boolean
+  private miscast = false
+  private phaseText = ''
+  private floorVal = -1
+  private countText = ''
+  private bossNameText = ''
+  private swarmText = ''
+  private hpText = ''
+  private mixText = ''
+  private deliveryText = ''
+  private slotsSig = ''
+  private bossHpVal = -1
+  private bossArmorVal = -1
+  private bossWard = -1
+  private gimmickText = ''
+  private gimmickMode = ''
+  private gimmickVal = -2
+  private gimmickPeak = 0
+  private hpVal = -1
+  private dashVal = -1
+  private powerVal = -1
+  private touchDashVal = -1
+  private linkBarVal = -1
+  private lastUnlocked = -1
+
+  refreshKeys() {
+    this.pad = undefined
+    this.slotsSig = ''
+    for (let i = 0; i < this.seats.length; i++) this.seats[i].queueSig = ''
+  }
+
   begin() {
     this.marks.clear()
-    this.actions.clear()
-    this.moving = false
+    this.seats.length = 0
+    this.paletteItems.length = 0
+    this.linkBar = null
+    this.frame = 0
     this.pad = undefined
+    this.touch = false
+    this.shared = undefined
     this.goal = this.lastMix = ''
-    this.started = -1
     this.hit = 0
-    view.innerHTML = `<div class="damage"></div><div id="labels"></div>
-    <div id="status"><div id="phase"></div><div id="count"></div></div><div id="boss" hidden><b id="bossName"></b><i id="bossHp"></i></div>
+    this.lastHurt = 0
+    this.damageHidden = true
+    this.statusHidden = false
+    this.bossHidden = true
+    this.bossHpHidden = false
+    this.swarmIncoming = false
+    this.chargeShow = undefined
+    this.miscast = false
+    this.phaseText =
+      this.countText =
+      this.bossNameText =
+      this.swarmText =
+      this.hpText =
+      this.mixText =
+      this.deliveryText =
+      this.slotsSig =
+        ''
+    this.bossArmorVal = this.bossWard = this.floorVal = -1
+    this.gimmickText = this.gimmickMode = ''
+    this.gimmickVal = -2
+    this.gimmickPeak = 0
+    this.bossHpVal = this.hpVal = this.dashVal = this.powerVal = this.touchDashVal = this.linkBarVal = -1
+    this.lastUnlocked = -1
+    view.innerHTML = `<div class="damage" hidden></div><div id="labels"></div>
+    <div id="status"><div id="phase"></div><div id="floors" hidden>${'<i></i>'.repeat(FLOORS)}</div><div id="count"></div></div><div id="boss" hidden><b id="bossName"></b><em id="bossWard"></em><i id="bossArmor" hidden></i><i id="bossHp"></i><div id="swarm"></div><div id="gimmick" hidden><span></span><s><i></i></s></div></div>
     <div id="vitals"><strong id="hp"></strong><div class="life"><i id="hpbar"></i></div><div class="dash"><i id="dashbar"></i></div></div>
     <div id="party"></div>
     <div id="load"><div id="palette"></div><div id="formula"><div class="slots" id="slots"></div><div class="delivery"><div id="mix"></div><small id="delivery"></small></div></div><div id="charge"><i id="power"></i></div></div>
-    <div id="help"></div><div id="training"></div>
+    <div id="help"></div><div id="training" role="status"></div>
     <button id="stop" aria-label="Pause">${icon('pause')}</button>${touchMarkup}`
+    this.el = {
+      damage: view.firstElementChild as HTMLElement,
+      labels: get('labels'),
+      status: get('status'),
+      phase: get('phase'),
+      floors: get('floors'),
+      count: get('count'),
+      boss: get('boss'),
+      bossName: get('bossName'),
+      bossHp: get('bossHp'),
+      bossArmor: get('bossArmor'),
+      bossWard: get('bossWard'),
+      swarm: get('swarm'),
+      gimmick: get('gimmick'),
+      gimmickText: get('gimmick').firstElementChild as HTMLElement,
+      gimmickBar: get('gimmick').querySelector('i')!,
+      hp: get('hp'),
+      hpbar: get('hpbar'),
+      dashbar: get('dashbar'),
+      party: get('party'),
+      load: get('load'),
+      palette: get('palette'),
+      formula: get('formula'),
+      slots: get('slots'),
+      mix: get('mix'),
+      delivery: get('delivery'),
+      charge: get('charge'),
+      power: get('power'),
+      help: get('help'),
+      training: get('training'),
+      thumbs: get('thumbs'),
+      attacks: get('attacks'),
+    }
   }
+
   events(events: GameEvent[], self: string) {
-    for (const e of events) {
+    let linked: string | undefined
+    for (let i = 0; i < events.length; i++) {
+      const e = events[i]
+      // An arc announces its target just before it lands there.
+      if (e.kind === 'chain') linked = e.target
       if (e.kind === 'hit') {
+        const mark = e.target && this.marks.get(e.target)
+        if (mark) {
+          mark.struck = this.frame + 1
+          // The same element again relights the fuse, as it renews the mark.
+          // An arc or a summon's opening shot does neither.
+          if (
+            mark.element &&
+            e.target !== linked &&
+            reagent(e.spell) === mark.element &&
+            (!RECIPES[e.spell].summon || landed(events, e))
+          )
+            mark.lit = true
+          if (e.resist) mark.turned = true
+        }
+        linked = undefined
         if (e.target === self) this.hit = 0.47
-        if (view.classList.contains('shared') && e.target?.startsWith('p')) {
-          const seat = get('hp' + (Number(e.target.slice(1)) - 1))?.closest('.seat')
+        if (this.shared && e.target?.startsWith('p')) {
+          const seat = this.seats[Number(e.target.slice(1)) - 1]?.seat
           seat?.animate([{ background: e.friendly ? '#d5164f' : '#904248' }, { background: '#17141c' }], {
             duration: 350,
           })
         }
       }
-      if (e.owner !== self) continue
-      if (e.kind === 'cast') {
-        if (e.spell === 'bby') this.actions.add('meteor')
-        if (e.spell === 'xb') this.actions.add('steam')
-        if (e.heavy && (e.charge ?? 0) >= 0.72) this.actions.add('charge')
-        if (!e.heavy) this.actions.add('light')
-      }
-      this.actions.add(e.kind)
     }
   }
+
   private party(couch: Couch, g: Game) {
-    const el = get('party')
-    if (!el.childElementCount) {
+    const el = this.el.party
+    if (this.seats.length === 0) {
       el.innerHTML = couch.seats
         .map(
           (_, i) =>
             `<div style="--tag:${tags[i]}" class="seat"><header><b>P${i + 1}</b><span id="hp${i}"></span><em id="spell${i}"></em></header><div class="stamina"><i id="life${i}"></i></div><div class="reload"><i id="dash${i}"></i></div><div class="hand"><div class="slots" id="queue${i}"></div><small id="method${i}"></small></div><div class="force"><i id="force${i}"></i></div></div>`,
         )
         .join('')
+      for (let i = 0; i < couch.seats.length; i++) {
+        this.seats.push({
+          seat: el.children[i] as HTMLElement,
+          hp: get('hp' + i),
+          spell: get('spell' + i),
+          method: get('method' + i),
+          life: get('life' + i),
+          dash: get('dash' + i),
+          force: get('force' + i),
+          queue: get('queue' + i),
+          hpText: '',
+          spellText: '',
+          methodText: '',
+          lifeVal: -1,
+          dashVal: -1,
+          forceVal: -1,
+          forceBg: '',
+          queueSig: '',
+          miscast: false,
+        })
+      }
     }
-    couch.seats.forEach(({ device }, i) => {
-      const a = g.actors.find((a) => a.id === 'p' + (i + 1))!
-      const mix = RECIPES[recipe(a.queue)]
-      write(
-        'hp' + i,
-        a.hp <= 0 ? (g.mode === 'pvp' ? Math.ceil(a.respawn) + 's' : 'Down') : Math.ceil(a.hp) + ' HP',
-      )
-      const method = form(recipe(a.queue), a.role, a.attack)
-      write('spell' + i, mix.dud ? 'Backfire · clear' : mix.name)
-      write('method' + i, a.attack && !mix.dud ? method : '')
-      el.children[i].classList.toggle('miscast', !!mix.dud)
-      bar('life' + i, Math.max(0, a.hp / a.maxHp))
-      bar('dash' + i, 1 - a.dashCd / 1.4)
-      bar('force' + i, a.charge)
-      get('force' + i).style.background = mix.color
-      slots('queue' + i, a.queue, device.startsWith('pad'), device === 'arrows')
-    })
-  }
-  private tutorial(a: Actor, pad: boolean, g: Game) {
-    if (Math.hypot(a.vx, a.vz) > 1) this.moving = true
-    const light = this.touch ? 'Light' : pad ? 'LT' : 'left click'
-    const heavy = this.touch ? 'Heavy' : pad ? 'RT' : 'right click'
-    const goals = [
-      [this.moving, this.touch ? 'Drag the left stick' : pad ? 'Move with the left stick' : 'Move with WASD'],
-      [
-        this.actions.has('steam'),
-        recipe(a.queue) === 'xb'
-          ? (a.attack ? 'Release ' + (a.attack === 'heavy' ? heavy : light) : 'Tap ' + light) +
-            ' to cast Steam'
-          : a.queue.length >= 2 || (a.queue.length === 1 && !a.queue.every((k) => k === 'x' || k === 'b'))
-            ? 'Clear with ' + (pad ? 'LB' : this.touch ? 'Clear' : 'Shift')
-            : this.touch
-              ? 'Tap Water + Fire'
-              : 'Mix Water (' + keyOf('x', pad) + ') + Fire (' + keyOf('b', pad) + ')',
-      ],
-      [
-        this.actions.has('light'),
-        this.touch ? 'Tap Light for a quick shot' : 'Tap ' + light + ' for a light attack',
-      ],
-      [
-        this.actions.has('charge'),
-        a.charge >= 0.72 && a.attack === 'heavy'
-          ? 'Release to fire'
-          : this.touch
-            ? 'Hold Heavy and drag to aim'
-            : 'Hold ' + heavy + ' to charge a heavy attack',
-      ],
-      [this.actions.has('dash'), this.touch ? 'Tap Dash' : 'Dash with ' + (pad ? 'RB' : 'Space')],
-      [
-        this.actions.has('meteor'),
-        recipe(a.queue) === 'bby'
-          ? a.attack
-            ? 'Release to call a Meteor'
-            : 'Hold ' + heavy + ' for a Meteor'
-          : (a.queue.length > 0 && !['b', 'bb', 'y', 'by', 'yb'].includes(a.queue.join(''))
-              ? 'Clear with ' + (pad ? 'LB' : this.touch ? 'Clear' : 'Shift') + ' · '
-              : '') +
-            'Meteor · ' +
-            (this.touch ? 'Fire + Fire + Spark' : pad ? 'B + B + Y' : '2 + 2 + 3'),
-      ],
-      [this.actions.has('break'), 'Shatter part of the arena'],
-    ] as const
-    const i = goals.findIndex(([done]) => !done)
-    if (i < 0 && this.started === -1) this.started = g.time
-    const text = i >= 0 ? goals[i][1] : g.time - this.started < 3 ? 'Training complete' : 'Free play'
-    if (this.goal !== text) {
-      this.goal = text
-      get('training').innerHTML = (i >= 0 ? '<b>' + (i + 1) + ' / ' + goals.length + '</b>' : '') + text
+    for (let i = 0; i < couch.seats.length; i++) {
+      const { device } = couch.seats[i]
+      const seat = this.seats[i]
+      const pid = 'p' + (i + 1)
+      let a: Actor | undefined
+      for (let j = 0; j < g.actors.length; j++) {
+        if (g.actors[j].id === pid) {
+          a = g.actors[j]
+          break
+        }
+      }
+      if (!a) continue
+      const selected = recipe(a.queue)
+      const mix = RECIPES[selected]
+      const hpText =
+        a.hp <= 0 ? (g.mode === 'pvp' ? Math.ceil(a.respawn) + 's' : 'Down') : Math.ceil(a.hp) + ' HP'
+      if (seat.hpText !== hpText) {
+        seat.hpText = hpText
+        seat.hp.textContent = hpText
+      }
+      const spellText = mix.dud ? 'Backfire · clear' : mix.name
+      if (seat.spellText !== spellText) {
+        seat.spellText = spellText
+        seat.spell.textContent = spellText
+      }
+      const methodText = a.attack && !mix.dud ? form(selected, a.role, a.attack) : ''
+      if (seat.methodText !== methodText) {
+        seat.methodText = methodText
+        seat.method.textContent = methodText
+      }
+      const miscast = !!mix.dud
+      if (seat.miscast !== miscast) {
+        seat.miscast = miscast
+        seat.seat.classList.toggle('miscast', miscast)
+      }
+      const lifeVal = qBar(Math.max(0, a.hp / a.maxHp))
+      if (seat.lifeVal !== lifeVal) {
+        seat.lifeVal = lifeVal
+        seat.life.style.transform = 'scaleX(' + lifeVal + ')'
+      }
+      const dashVal = qBar(1 - a.dashCd / 1.4)
+      if (seat.dashVal !== dashVal) {
+        seat.dashVal = dashVal
+        seat.dash.style.transform = 'scaleX(' + dashVal + ')'
+      }
+      const forceVal = qBar(a.charge)
+      if (seat.forceVal !== forceVal) {
+        seat.forceVal = forceVal
+        seat.force.style.transform = 'scaleX(' + forceVal + ')'
+      }
+      if (seat.forceBg !== mix.color) {
+        seat.forceBg = mix.color
+        seat.force.style.background = mix.color
+      }
+      const pad = device.startsWith('pad')
+      const arrows = device === 'arrows'
+      const sig = (arrows ? 'g' : pad ? 'p' : touchActive() ? 't' : 'k') + a.queue.join('')
+      if (seat.queueSig !== sig) {
+        seat.queueSig = sig
+        renderSlots(seat.queue, a.queue, pad, arrows)
+      }
     }
   }
+
   update(g: Game, id: string, pad: boolean, world: World, dt: number, couch?: Couch) {
-    const me = g.actors.find((a) => a.id === id)
+    let me: Actor | undefined
+    let aliveEnemies = 0
+    let boss: Actor | undefined
+    for (let i = 0; i < g.actors.length; i++) {
+      const a = g.actors[i]
+      if (a.id === id) me = a
+      // A boss's props never count as foes left.
+      if (a.kind !== 'player' && a.hp > 0 && !a.prop) {
+        aliveEnemies++
+        if (isBoss(a.kind)) boss = a
+      }
+    }
     if (!me) return
-    this.hit = Math.max(0, this.hit - dt)
-    view.style.setProperty('--hurt', String(couch ? 0 : this.hit))
+    const el = this.el
+    if (this.hit > 0) this.hit = Math.max(0, this.hit - dt)
+    const hurt = couch ? 0 : this.hit
+    if (hurt !== this.lastHurt) {
+      this.lastHurt = hurt
+      const hide = hurt <= 0
+      if (this.damageHidden !== hide) {
+        this.damageHidden = hide
+        el.damage.hidden = hide
+      }
+      if (!hide) el.damage.style.opacity = hurt.toFixed(3)
+    }
     const touch = !couch && !pad && touchActive()
+    const shared = !!couch
     if (couch) this.party(couch, g)
-    view.classList.toggle('shared', !!couch)
+    if (this.shared !== shared) {
+      this.shared = shared
+      view.classList.toggle('shared', shared)
+    }
     if (this.pad !== pad || this.touch !== touch) {
       this.pad = pad
       this.touch = touch
       view.classList.toggle('touch', touch)
-      get('thumbs').hidden = !touch
-      get('palette').innerHTML = touch
+      el.thumbs.hidden = !touch
+      el.palette.innerHTML = touch
         ? touchPalette()
         : ELEMENTS.map(
             (k) =>
               '<span data-k="' + k + '">' + ball(k, pad) + '<small>' + RECIPES[k].name + '</small></span>',
           ).join('')
-      get('help').innerHTML = pad
+      this.paletteItems.length = 0
+      for (let i = 0; i < el.palette.children.length; i++)
+        this.paletteItems.push(el.palette.children[i] as HTMLElement)
+      this.lastUnlocked = -1
+      el.help.innerHTML = pad
         ? '<b>LT</b> Light &nbsp; <b>RT</b> Heavy <br><b>RB</b> Dash &nbsp; <b>LB</b> Clear'
-        : '<b>LMB</b> Light &nbsp; <b>RMB</b> Heavy <br><b>Space</b> Dash &nbsp; <b>Shift</b> Clear'
+        : '<b>LMB</b> Light &nbsp; <b>RMB</b> Heavy <br><b>' +
+          label('dash') +
+          '</b> Dash &nbsp; <b>' +
+          label('clear') +
+          '</b> Clear'
       this.lastMix = '-'
+      this.touchDashVal = -1
     }
-    if (g.mode === 'training') this.tutorial(me, pad, g)
-    const team = g.actors.filter((a) => a.kind === 'player')
-    const alive = g.actors.filter((a) => a.hp > 0 && a.kind !== 'player')
+    if (g.tutorial) {
+      const markup = lessonMarkup(g, pad, touch)
+      if (this.goal !== markup) {
+        this.goal = markup
+        el.training.innerHTML = markup
+        this.linkBar = document.getElementById('linkBar')
+        this.linkBarVal = -1
+      }
+      if (g.tutorial.primedUntil && this.linkBar) {
+        const val = qBar(Math.max(0, (g.tutorial.primedUntil - g.time) / FIELD_SECONDS))
+        if (this.linkBarVal !== val) {
+          this.linkBarVal = val
+          this.linkBar.style.transform = 'scaleX(' + val + ')'
+        }
+      }
+      const unlocked = available(g.tutorial.stage)
+      if (this.lastUnlocked !== unlocked) {
+        this.lastUnlocked = unlocked
+        for (let i = 0; i < this.paletteItems.length; i++)
+          this.paletteItems[i].classList.toggle('locked', i >= unlocked)
+      }
+    }
     const timer = Math.max(0, Math.ceil(g.timer))
-    const time = Math.floor(timer / 60) + ':' + String(timer % 60).padStart(2, '0')
     const pvp = g.mode === 'pvp'
-    const boss = alive.find((a) => a.kind === 'boss')
-    get('status').hidden = g.mode === 'training'
-    write('phase', pvp ? time + '  ·  First to 5' : 'Wave ' + String(g.wave).padStart(2, '0'))
-    write(
-      'count',
-      pvp
-        ? team
-            .map((a) => (a.id === id && !couch ? 'You' : a.name) + (couch ? ' · ' : ' ') + a.kills)
-            .join('  /  ')
-        : g.phase === 'break'
-          ? 'Next wave in ' + timer
-          : alive.length + g.remaining + ' left',
-    )
-    get('boss').hidden = !boss
-    if (boss) {
-      write('bossName', boss.name)
-      bar('bossHp', boss.hp / boss.maxHp)
+    const bugs = g.swarm.length
+    const statusHidden = g.mode === 'training'
+    if (this.statusHidden !== statusHidden) {
+      this.statusHidden = statusHidden
+      el.status.hidden = statusHidden
     }
-    write(
-      'hp',
-      me.hp > 0 ? Math.ceil(me.hp) + ' HP' : g.mode === 'pvp' ? 'Back in ' + Math.ceil(me.respawn) : 'Down',
-    )
-    bar('hpbar', Math.max(0, me.hp / me.maxHp))
-    bar('dashbar', 1 - me.dashCd / 1.4)
-    if (touch) get('attacks').style.setProperty('--dash-ready', String(1 - me.dashCd / 1.4))
+    const climb = g.mode === 'horde' && !g.practiceBoss
+    const phaseText = g.practiceBoss
+      ? 'Practice'
+      : pvp
+        ? Math.floor(timer / 60) + ':' + String(timer % 60).padStart(2, '0') + '  ·  First to 5'
+        : climb
+          ? 'Floor ' +
+            floorOf(g.wave) +
+            ' · ' +
+            (isBossWave(g.wave) ? 'Boss' : 'Wave ' + waveInFloor(g.wave) + '/' + FLOOR_WAVES)
+          : 'Wave ' + String(g.wave).padStart(2, '0')
+    if (this.phaseText !== phaseText) {
+      this.phaseText = phaseText
+      el.phase.textContent = phaseText
+    }
+    // The tower beside the label: floors below are climbed, the current one is lit.
+    const floorVal = climb ? floorOf(g.wave) : 0
+    if (this.floorVal !== floorVal) {
+      this.floorVal = floorVal
+      el.floors.hidden = !floorVal
+      for (let i = 0; i < FLOORS; i++)
+        el.floors.children[i].className = i + 1 < floorVal ? 'climbed' : i + 1 === floorVal ? 'here' : ''
+    }
+    let countText: string
+    if (pvp) {
+      countText = ''
+      for (let i = 0; i < g.actors.length; i++) {
+        const a = g.actors[i]
+        if (a.kind !== 'player') continue
+        if (countText) countText += '  /  '
+        countText += (a.id === id && !couch ? 'You' : a.name) + (couch ? ' · ' : ' ') + a.kills
+      }
+    } else {
+      countText = g.phase === 'break' ? 'Next wave in ' + timer : aliveEnemies + g.remaining + bugs + ' left'
+    }
+    if (this.countText !== countText) {
+      this.countText = countText
+      el.count.textContent = countText
+    }
+    const bossHidden = !boss && !bugs
+    if (this.bossHidden !== bossHidden) {
+      this.bossHidden = bossHidden
+      el.boss.hidden = bossHidden
+    }
+    if (!bossHidden) {
+      const bossName = boss?.name ?? 'Clear the swarm'
+      if (this.bossNameText !== bossName) {
+        this.bossNameText = bossName
+        el.bossName.textContent = bossName
+      }
+      const bossHpHidden = !boss
+      if (this.bossHpHidden !== bossHpHidden) {
+        this.bossHpHidden = bossHpHidden
+        el.bossHp.hidden = bossHpHidden
+      }
+      if (boss) {
+        const bossHpVal = qBar(boss.hp / boss.maxHp)
+        if (this.bossHpVal !== bossHpVal) {
+          this.bossHpVal = bossHpVal
+          el.bossHp.style.transform = 'scaleX(' + bossHpVal + ')'
+        }
+      }
+      const ward = boss ? warded(boss) : 0
+      if (this.bossWard !== ward) {
+        this.bossWard = ward
+        el.boss.classList.toggle('cracked', (ward & 2) > 0)
+        el.boss.classList.toggle('exposed', (ward & 4) > 0)
+        el.bossArmor.hidden = !ward
+        el.bossWard.textContent = ward & 2 ? 'Cracked' : ward ? 'Armored' : ''
+      }
+      if (ward & 1) {
+        const val = qBar(boss!.armor! / boss!.maxArmor!)
+        if (this.bossArmorVal !== val) {
+          this.bossArmorVal = val
+          el.bossArmor.style.transform = 'scaleX(' + val + ')'
+        }
+      } else this.bossArmorVal = -1
+      const incoming = boss?.brood?.sent === 0
+      const tip = me.role === 'warrior' ? 'Heavy spin' : me.role === 'ranger' ? 'Double Fire' : 'Heavy mortar'
+      const swarmText = incoming
+        ? 'Swarm incoming'
+        : bugs
+          ? bugs + (bugs === 1 ? ' roach' : ' roaches') + '  ·  ' + tip
+          : ''
+      if (this.swarmText !== swarmText) {
+        this.swarmText = swarmText
+        el.swarm.textContent = swarmText
+      }
+      if (this.swarmIncoming !== incoming) {
+        this.swarmIncoming = incoming
+        el.swarm.classList.toggle('incoming', incoming)
+      }
+      const gim = boss ? gimmickLine(boss, g.actors) : set('', '')
+      if (this.gimmickText !== gim.text) {
+        this.gimmickText = gim.text
+        el.gimmickText.textContent = gim.text
+        el.gimmick.hidden = !gim.text
+      }
+      if (this.gimmickMode !== gim.mode) {
+        this.gimmickMode = gim.mode
+        el.gimmick.className = gim.mode
+      }
+      // A telegraph or window drains from the longest value seen since it opened.
+      this.gimmickPeak = gim.clock > 0 ? Math.max(this.gimmickPeak, gim.clock) : 0
+      const gimmickVal =
+        gim.clock > 0 ? qBar(gim.clock / this.gimmickPeak) : gim.fill < 0 ? -1 : qBar(gim.fill)
+      if (this.gimmickVal !== gimmickVal) {
+        this.gimmickVal = gimmickVal
+        el.gimmickBar.parentElement!.hidden = gimmickVal < 0
+        if (gimmickVal >= 0) el.gimmickBar.style.transform = 'scaleX(' + gimmickVal + ')'
+      }
+    }
+    const hpText =
+      me.hp > 0 ? Math.ceil(me.hp) + ' HP' : g.mode === 'pvp' ? 'Back in ' + Math.ceil(me.respawn) : 'Down'
+    if (this.hpText !== hpText) {
+      this.hpText = hpText
+      el.hp.textContent = hpText
+    }
+    const hpVal = qBar(Math.max(0, me.hp / me.maxHp))
+    if (this.hpVal !== hpVal) {
+      this.hpVal = hpVal
+      el.hpbar.style.transform = 'scaleX(' + hpVal + ')'
+    }
+    const dashVal = qBar(1 - me.dashCd / 1.4)
+    if (this.dashVal !== dashVal) {
+      this.dashVal = dashVal
+      el.dashbar.style.transform = 'scaleX(' + dashVal + ')'
+    }
+    if (touch && this.touchDashVal !== dashVal) {
+      this.touchDashVal = dashVal
+      el.attacks.style.setProperty('--dash-ready', String(dashVal))
+    }
     const key = me.queue.join('')
-    const spell = RECIPES[recipe(me.queue)]
+    const selected = recipe(me.queue)
+    const spell = RECIPES[selected]
     if (key !== this.lastMix) {
       this.lastMix = key
-      for (const btn of get('palette').children) {
-        const k = (btn as HTMLElement).dataset.k!
+      for (let i = 0; i < this.paletteItems.length; i++) {
+        const btn = this.paletteItems[i]
+        const k = btn.dataset.k!
         btn.classList.toggle('loaded', key.includes(k))
         btn.classList.toggle('double', key === k + k)
       }
-      write('mix', spell.name)
-      get('formula').classList.toggle('miscast', !!spell.dud)
-      slots('slots', me.queue, pad)
-      get('load').style.setProperty('--pigment', spell.color)
+      if (this.mixText !== spell.name) {
+        this.mixText = spell.name
+        el.mix.textContent = spell.name
+      }
+      const miscast = !!spell.dud
+      if (this.miscast !== miscast) {
+        this.miscast = miscast
+        el.formula.classList.toggle('miscast', miscast)
+      }
+      const sig = (pad ? 'p' : touch ? 't' : 'k') + key
+      if (this.slotsSig !== sig) {
+        this.slotsSig = sig
+        renderSlots(el.slots, me.queue, pad)
+      }
+      el.load.style.setProperty('--pigment', spell.color)
     }
-    const selected = recipe(me.queue)
     const light = form(selected, me.role, 'light')
     const heavy = form(selected, me.role, 'heavy')
-    write(
-      'delivery',
-      spell.dud
-        ? (pad ? 'LB' : touch ? 'Tap' : 'Shift') + ' · Clear'
-        : me.attack
-          ? form(selected, me.role, me.attack)
-          : light === heavy
-            ? light
-            : light + ' / ' + heavy,
-    )
-    get('charge').style.opacity = me.attack ? '1' : '0'
-    bar('power', me.charge)
-    for (const node of this.marks.values()) node.hidden = true
-    for (const actor of g.actors) {
+    const deliveryText = spell.dud
+      ? touch
+        ? 'Tap Clear'
+        : (pad ? 'LB' : label('clear')) + ' · Clear'
+      : me.attack
+        ? form(selected, me.role, me.attack)
+        : light === heavy
+          ? light
+          : light + ' / ' + heavy
+    if (this.deliveryText !== deliveryText) {
+      this.deliveryText = deliveryText
+      el.delivery.textContent = deliveryText
+    }
+    const chargeShow = !!me.attack
+    if (this.chargeShow !== chargeShow) {
+      this.chargeShow = chargeShow
+      el.charge.style.opacity = chargeShow ? '1' : '0'
+    }
+    const powerVal = qBar(me.charge)
+    if (this.powerVal !== powerVal) {
+      this.powerVal = powerVal
+      el.power.style.transform = 'scaleX(' + powerVal + ')'
+    }
+
+    const vw = innerWidth
+    const vh = innerHeight
+    const edge = Math.max(17, vh * 0.016)
+    const maxY = vh - edge * 1.4
+    const frame = ++this.frame
+    for (let i = 0; i < g.actors.length; i++) {
+      const actor = g.actors[i]
       if (actor.hp <= 0) continue
       const mine = !couch && actor.id === id
       const local = couch && actor.kind === 'player'
       const anchor = world.tag(actor)
-      const off = anchor.x < 20 || anchor.x > innerWidth - 20 || anchor.y < 18 || anchor.y > innerHeight - 24
-      let node = this.marks.get(actor.id)
-      if (!node) {
-        node = document.createElement('div')
+      const off = anchor.x < 20 || anchor.x > vw - 20 || anchor.y < 18 || anchor.y > vh - 24
+      let mark = this.marks.get(actor.id)
+      if (!mark) {
+        const node = document.createElement('div')
         node.innerHTML = '<span></span><i></i>'
         node.className = 'tag' + (mine ? ' self' : actor.kind === 'player' && !pvp ? ' friend' : '')
         if (local) {
           node.className = 'tag local'
           node.style.setProperty('--tag', tags[Number(actor.id.slice(1)) - 1])
         }
-        get('labels').append(node)
-        this.marks.set(actor.id, node)
+        const foe = g.mode === 'horde' && actor.kind !== 'player'
+        const own = foe ? affinity(actor.kind as Exclude<Actor['kind'], 'player'>) : undefined
+        if (own) {
+          // The badge answers the player's question: what do I hit this with?
+          node.dataset.aff = own
+          node.dataset.weak = COUNTERS[own]
+          node.insertAdjacentHTML('beforeend', sigil(COUNTERS[own]))
+        }
+        el.labels.append(node)
+        mark = {
+          node,
+          span: node.firstElementChild as HTMLElement,
+          bar: node.children[1] as HTMLElement,
+          foe,
+          badge: own && (node.lastElementChild as HTMLElement),
+          turned: false,
+          struck: 0,
+          lit: false,
+          armor: -1,
+          ward: 0,
+          text: '',
+          x: NaN,
+          y: NaN,
+          hp: NaN,
+          off: false,
+          seen: frame,
+        }
+        this.marks.set(actor.id, mark)
       }
-      node.hidden = false
-      node.classList.toggle('off', off)
-      const nx = Math.max(17, Math.min(innerWidth - 17, anchor.x)),
-        ny = Math.max(18, Math.min(innerHeight - 24, anchor.y))
-      node.style.transform = 'translate(-50%,-100%) translate(' + nx + 'px,' + ny + 'px)'
-      node.firstElementChild!.textContent = off ? '' : mine ? '' : actor.kind === 'player' ? actor.name : ''
-      ;(node.lastElementChild as HTMLElement).style.transform = off
-        ? 'rotate(' + Math.atan2(anchor.y - ny, anchor.x - nx) + 'rad)'
-        : 'scaleX(' + actor.hp / actor.maxHp + ')'
+      mark.seen = frame
+      if (mark.off !== off) {
+        mark.off = off
+        mark.node.classList.toggle('off', off)
+        mark.hp = NaN
+      }
+      const rawX = Math.max(edge, Math.min(vw - edge, anchor.x))
+      const rawY = Math.max(edge, Math.min(maxY, anchor.y))
+      const nx = Math.round(rawX * 2) * 0.5
+      const ny = Math.round(rawY * 2) * 0.5
+      if (mark.x !== nx || mark.y !== ny) {
+        mark.x = nx
+        mark.y = ny
+        mark.node.style.transform = 'translate(-50%,-100%) translate(' + nx + 'px,' + ny + 'px)'
+      }
+      const text = off || mine ? '' : actor.kind === 'player' || g.tutorial ? actor.name : ''
+      if (mark.text !== text) {
+        mark.text = text
+        mark.span.textContent = text
+      }
+      if (off) {
+        const angle = Math.round(Math.atan2(anchor.y - rawY, anchor.x - rawX) * 100) / 100
+        if (mark.hp !== angle) {
+          mark.hp = angle
+          mark.bar.style.transform = 'rotate(' + angle + 'rad)'
+        }
+      } else if (!mine) {
+        const hp = qBar(actor.hp / actor.maxHp)
+        if (mark.hp !== hp) {
+          mark.hp = hp
+          mark.bar.style.transform = 'scaleX(' + hp + ')'
+        }
+      }
+      if (mark.foe) this.ward(mark, actor, frame)
     }
-    for (const [key, node] of this.marks)
-      if (node.hidden) {
-        node.remove()
-        this.marks.delete(key)
+    for (const [k, mark] of this.marks) {
+      if (mark.seen !== frame) {
+        mark.node.remove()
+        this.marks.delete(k)
       }
+    }
+  }
+
+  private ward(mark: Mark, actor: Actor, frame: number) {
+    const element = actor.mark
+    if (mark.element !== element) {
+      const pip = (mark.pip ??= mark.node.appendChild(document.createElement('em')))
+      if (element) {
+        pip.innerHTML = sigil(element)
+        pip.hidden = false
+        mark.node.dataset.mark = element
+      } else {
+        // A hit that lands as the mark goes set it off. Otherwise it ran out.
+        const blown = frame - mark.struck < 8
+        delete mark.node.dataset.mark
+        mark.fuse?.cancel()
+        if (calm.matches) pip.hidden = true
+        else {
+          const out = pip.animate(blown ? pop : fizzle, {
+            duration: blown ? 260 : 180,
+            easing: 'ease-out',
+            fill: 'forwards',
+          })
+          out.onfinish = () => {
+            pip.hidden = !mark.element
+            out.cancel()
+          }
+        }
+      }
+      mark.element = element
+      mark.lit = !!element
+    }
+    if (mark.lit) {
+      mark.lit = false
+      mark.fuse?.cancel()
+      if (element && !calm.matches)
+        mark.fuse = mark.pip!.animate(fuse, { duration: MARK_SECONDS * 1000, fill: 'forwards' })
+    }
+    if (mark.turned) {
+      mark.turned = false
+      if (!calm.matches) mark.badge?.animate(nudge, { duration: 460, easing: 'ease-out' })
+    }
+    const state = warded(actor)
+    if (mark.ward !== state) {
+      mark.ward = state
+      mark.plate ??= mark.node.appendChild(
+        Object.assign(document.createElement('u'), { innerHTML: '<i></i>' }),
+      ).firstElementChild as HTMLElement
+      const list = mark.node.classList
+      list.toggle('plated', state === 1)
+      list.toggle('cracked', (state & 2) > 0)
+      list.toggle('exposed', (state & 4) > 0)
+    }
+    if (state === 1) {
+      const armor = qBar(actor.armor! / actor.maxArmor!)
+      if (mark.armor !== armor) {
+        mark.armor = armor
+        mark.plate!.style.transform = 'scaleX(' + armor + ')'
+      }
+    }
   }
 }

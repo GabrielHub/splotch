@@ -1,6 +1,6 @@
 # Security
 
-Only the latest commit on `main` is supported. That is what the production server runs.
+Only the latest commit on `main` is supported.
 
 ## Reporting a vulnerability
 

@@ -1,40 +1,34 @@
+import { ecs } from './ecs/world.ts'
+import { affinity, type EnemyKind } from './enemies.ts'
 import {
   RECIPES,
   pool,
-  type Actor,
+  type Combatant,
   type Field,
   type Game,
   type Paint,
   type Point,
+  type Reagent as Element,
   type Spell,
 } from './model.ts'
 import { distance, obstacle } from './collision.ts'
+import { covers, family, reach, type Family } from './footprint.ts'
+import { matchup } from './systems/rules.ts'
 
-type Element = 'water' | 'fire' | 'spark' | 'growth'
 export type Reaction = 'xb' | 'xy' | 'xa' | 'ba' | 'by' | 'ya'
 
 // Use the element delivered on impact. A mixed healing spell is safe to
 // shoot through a fire, and already-boiled water cannot be boiled again.
-export function reagent(spell: Spell): Element | undefined {
-  if (pool(spell) === 'heal') return
-  if (pool(spell) === 'burn') return 'fire'
-  // Scorching vortexes and bolts retain their fire on contact.
-  if (RECIPES[spell].summon && spell.includes('b') && !spell.includes('x')) return 'fire'
-  switch (RECIPES[spell].school) {
-    case 'flame':
-    case 'meteor':
-      return 'fire'
-    case 'vine':
-      return 'growth'
-    case 'frost':
-    case 'tide':
-      return 'water'
-    case 'bolt':
-      return 'spark'
-  }
-  if (spell === 'xxx') return 'water'
-  if (spell === 'xyy') return 'spark'
+const reagents: Partial<Record<Family, Element>> = {
+  water: 'water',
+  frost: 'water',
+  fire: 'fire',
+  spark: 'spark',
+  growth: 'growth',
 }
+const REAGENTS = {} as Record<Spell, Element | undefined>
+for (const spell of Object.keys(RECIPES) as Spell[]) REAGENTS[spell] = reagents[family(spell)]
+export const reagent = (spell: Spell) => REAGENTS[spell]
 
 export function mix(a?: Element, b?: Element): Reaction | undefined {
   if (!a || !b || a === b) return
@@ -47,7 +41,28 @@ export function mix(a?: Element, b?: Element): Reaction | undefined {
   return 'ba'
 }
 
-export function statusMix(spell: Spell, target: Actor) {
+const INGREDIENTS: Record<Reaction, readonly [Element, Element]> = {
+  xb: ['water', 'fire'],
+  xy: ['water', 'spark'],
+  xa: ['water', 'growth'],
+  ba: ['fire', 'growth'],
+  by: ['fire', 'spark'],
+  ya: ['spark', 'growth'],
+}
+// How a Horde monster of this kind takes a spell, or the reaction it set off.
+export function versus(kind: EnemyKind, spell: Spell, reaction?: Reaction) {
+  const own = affinity(kind)
+  if (!own) return
+  if (!reaction) return matchup(own, REAGENTS[spell])
+  const pair = INGREDIENTS[reaction]
+  return matchup(own, pair[0], pair[1])
+}
+
+// A Horde monster reacts to a fresh mark of another element. Every other
+// target reacts to the status it still carries.
+export const markMix = (spell: Spell, target: Combatant) => mix(REAGENTS[spell], target.mark)
+
+export function statusMix(spell: Spell, target: Combatant) {
   const element = reagent(spell)
   return (
     (target.slow > 0 && mix(element, 'water')) ||
@@ -55,6 +70,31 @@ export function statusMix(spell: Spell, target: Actor) {
     (target.root > 0 && mix(element, 'growth')) ||
     undefined
   )
+}
+
+// Water and growth prime the two-step drills. Their live window also
+// drives the tutorial's countdown, including its slow-motion first try.
+export const FIELD_SECONDS = 5.5
+
+function lifetime(kind: Field['kind'], spell: Spell) {
+  switch (kind) {
+    case 'steam':
+      return 0.95
+    case 'storm':
+      return 1.4
+    case 'heal':
+      return 3.2
+    case 'fire':
+      return pool(spell) === 'burn' ? 5.25 : 4
+    default:
+      return FIELD_SECONDS
+  }
+}
+
+// Low embers still react at full radius. Their light and contact damage
+// die down together, leaving the last coals at about 2 HP/s.
+export function fireHeat(remaining: number) {
+  return 0.25 + 0.75 * Math.min(1, Math.max(0, remaining / 2.25))
 }
 
 // Paint is a permanent, append-only record shared with remote players.
@@ -66,31 +106,34 @@ function fieldKind(spell: Spell): Field['kind'] | undefined {
   const element = reagent(spell)
   if (element !== 'spark') return element
 }
-export function placeField(game: Game, stain: Paint) {
+export function placeField(game: Game, stain: Paint, spent = false) {
   const { spell } = stain
   const kind = fieldKind(spell)
   if (!kind) return
   // A fan can leave multiple fires on the same spot. Boiling there douses
   // every flame inside the burst, so the mist is safe to run through.
-  if (kind === 'steam')
-    game.fields = game.fields.filter(
-      (f) => (f.kind !== 'water' && f.kind !== 'fire') || distance(f, stain) > stain.r,
-    )
-  const duration =
-    kind === 'steam' ? 0.95 : kind === 'storm' ? 1.4 : kind === 'fire' && !pool(spell) ? 1.8 : 3.2
-  game.fields.push({ ...stain, kind, life: duration, duration })
-  if (game.fields.length > 48) game.fields.shift()
+  const world = ecs(game)
+  if (kind === 'steam') {
+    for (const f of world.fields)
+      if ((f.kind === 'water' || f.kind === 'fire') && covers(stain, f)) world.destroy(f)
+    world.flush()
+  }
+  const duration = lifetime(kind, spell)
+  if (world.fields.length >= 48) world.remove([world.fields[0]])
+  const field: Field = { ...stain, kind, life: duration, duration }
+  if (spent) field.spent = true
+  world.spawnField(field)
 }
 
 export function surfaceMix(game: Game, point: Point, spell: Spell) {
-  const element = reagent(spell)
+  const element = REAGENTS[spell]
   if (!element) return
-  for (let i = game.fields.length - 1; i >= 0; i--) {
-    const field = game.fields[i]
-    if (game.time - field.time >= field.duration) continue
-    if ((field.x - point.x) ** 2 + (field.z - point.z) ** 2 > field.r ** 2) continue
-    const reaction = mix(element, reagent(field.spell))
-    if (reaction) return { reaction, field }
+  const fields = game.fields
+  for (let i = fields.length - 1; i >= 0; i--) {
+    const field = fields[i]
+    if (field.spent || game.time - field.time >= field.duration) continue
+    const reaction = mix(element, REAGENTS[field.spell])
+    if (reaction && covers(field, point)) return { reaction, field }
   }
 }
 
@@ -102,7 +145,7 @@ export function connectedWater(game: Game, first: Field) {
   for (const from of reached) {
     for (const to of game.fields) {
       if (to.kind !== 'water' || reached.includes(to) || game.time - to.time >= to.duration) continue
-      if (distance(from, to) > from.r + to.r || obstacle(game, from, to)) continue
+      if (distance(from, to) > reach(from, to) + reach(to, from) || obstacle(game, from, to)) continue
       reached.push(to)
       links.push({ from, to })
       if (reached.length === 4) return links

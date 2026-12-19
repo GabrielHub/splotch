@@ -1,0 +1,24 @@
+Splotch instrument bank (band.mp3)
+
+The individual recordings below are released under CC0 1.0 Universal.
+https://creativecommons.org/publicdomain/zero/1.0/
+
+Versilian Studios, Versilian Community Sample Library
+https://github.com/sgossner/VCSL/tree/c1ea7bcc3c7309650ab0da9d15c9cd1fbc4a4c7e
+Tenor saxophone, Steinway B, TX81Z FM piano and small shaker.
+
+Versilian Studios, VSCO 2 Community Edition
+https://github.com/sgossner/VSCO-2-CE/tree/440300901dfe9275fd84e0b7763af1f8443ae62e
+Trumpet staccato and VSCO 1 percussion crash cymbal.
+
+Karoryfer Samples, Swagbass
+https://github.com/sfzinstruments/karoryfer.swagbass/tree/9d10fcae71af1975988ddecd5af1c95d372c7355
+Electric bass and muted string.
+
+Karoryfer Samples, Gogodze Phu Vol II
+https://github.com/sfzinstruments/karoryfer.gogodze-phu-vol-ii/tree/69a0274cdc39c99c3098cde1bc3789690de86d62
+Kick, snare, side stick, hi-hats and toms.
+
+The recordings were trimmed, mixed to mono, filtered, levelled and encoded
+as individual notes. The sax has added vibrato and the electric piano blends
+the recording with synthesized tines.

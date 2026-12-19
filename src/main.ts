@@ -1,46 +1,169 @@
+import { bindings, bind, defaults, keys, type Binding } from './bindings'
 import '@fontsource/barlow-condensed/latin-800-italic.css'
 import '@fontsource/barlow/latin-600.css'
 import '@fontsource/barlow/latin-800.css'
 import './style.css'
-import './party.css'
-import './combat.css'
-import { loadHero } from './hero'
-import { createGame, step } from './sim'
-import { idle, type Mode, type Game, type Player, type GameEvent } from './model'
-import { send, type Lobby, type ServerMessage, type RoomMode } from './protocol'
+import { hasHeroRoster, loadHero, loadHeroCore, loadHeroRoster, needsHeroRoster } from './hero'
+import type { Sound } from './audio'
+import type { Finale } from './finale'
+import type { Hud } from './hud'
+import type { Lab } from './lab/index.ts'
+import type { Element, Mode, Game, Input, Player, GameEvent } from './model'
+import type { Prediction } from './prediction'
+import type { Lobby, RoomMode } from './protocol'
+import type { Recap, Series } from './results'
 import { poster } from './poster'
 import { World } from './world'
 import { Menu, notify, type Page } from './menu'
-import { Hud } from './hud'
-import { Sound } from './audio'
 import { Controls, type Device } from './controls'
-import { touchActive } from './touch'
+import { ensureTouchCss, touchActive } from './touch'
 import { Couch, cycle, deviceName, type Field } from './couch'
 import { roles, data, costs, faceCosts, player, reward, save } from './profile'
+import { nextQuality } from './resolution'
+
+type MatchRuntime = typeof import('./matchRuntime')
 
 async function start() {
   poster()
+  // Start downloading the fighter asset and menu fonts before WebGL2 context
+  // creation so network fetches and decoding overlap with cold GPU startup.
+  void document.fonts?.load('italic 800 16px "Barlow Condensed"')
+  void document.fonts?.load('800 16px Barlow')
+  let code = ''
+  const codeFromLink = new URL(location.href).searchParams.get('room')
+  if (codeFromLink && /^[0-9A-Z]{5}$/.test(codeFromLink)) code = codeFromLink
+  const initial = player()
+  const model = code || needsHeroRoster(initial) ? loadHero() : loadHeroCore()
+
+  let rt: MatchRuntime | undefined
+  let hud: Hud | undefined
+  let series: Series | undefined
+  let prediction: Prediction | undefined
+  let runtimeLoading: Promise<MatchRuntime> | undefined
+  function loadMatchRuntime() {
+    if (rt) return Promise.resolve(rt)
+    return (runtimeLoading ??= import('./matchRuntime').then((mod) => {
+      rt = mod
+      hud = new mod.Hud()
+      series = new mod.Series()
+      prediction = new mod.Prediction()
+      return mod
+    }))
+  }
+
+  const linkRuntime = code ? loadMatchRuntime() : undefined
   const world = new World()
-  await loadHero()
-  const audio = new Sound()
+
+  let touchCssLoaded = false
+  function readyTouchCss() {
+    if (!touchActive() || touchCssLoaded) return Promise.resolve()
+    return ensureTouchCss().then(() => {
+      touchCssLoaded = true
+    })
+  }
+
+  await model
+  if (linkRuntime) await linkRuntime
+
+  let sound: Sound | undefined
+  let audioLoading: Promise<Sound> | undefined
+  let audioEnabled = false
+  let pendingAudioBegin: [Game, string, boolean] | undefined
+  function loadAudio() {
+    if (sound) return Promise.resolve(sound)
+    return (audioLoading ??= import('./audio').then(({ Sound }) => {
+      const s = new Sound(data)
+      sound = s
+      if (audioEnabled) s.enable()
+      s.configure()
+      if (pendingAudioBegin) {
+        s.begin(...pendingAudioBegin)
+        pendingAudioBegin = undefined
+      }
+      return s
+    }))
+  }
+  const audio = {
+    enable() {
+      audioEnabled = true
+      if (sound) sound.enable()
+      else void loadAudio()
+    },
+    configure() {
+      sound?.configure()
+    },
+    begin(g: Game, id: string, shared: boolean) {
+      if (sound) sound.begin(g, id, shared)
+      else {
+        pendingAudioBegin = [g, id, shared]
+        void loadAudio()
+      }
+    },
+    tick() {
+      sound?.tick()
+    },
+    select(action: 'back' | 'equip' | 'locked' | 'start' | 'confirm') {
+      if (sound) sound.select(action)
+      else void loadAudio().then((s) => s.select(action))
+    },
+    mix(key: Element) {
+      sound?.mix(key)
+    },
+    clear() {
+      sound?.clear()
+    },
+    slam() {
+      sound?.slam()
+    },
+    finish(g: Game, unlocked: boolean) {
+      sound?.finish(g, unlocked)
+    },
+    event(e: GameEvent, g: Game, focusX: number) {
+      sound?.event(e, g, focusX)
+    },
+    track(g: Game | undefined, preview: boolean) {
+      sound?.track(g, preview)
+    },
+  }
+
+  const rehearsalPlayers = () =>
+    roles.map((role, i) => ({ ...player(), id: 'p' + (i + 1), role, bot: i > 0, gear: i, avatar: i }))
+
   let game: Game | undefined
   let self = 'p1',
-    code = '',
     skin = data.skin,
     face = data.face
-  let result = { xp: 0, unlocks: [] as number[], faces: [] as number[] },
+  let finale: Finale | undefined,
+    recap: Recap | undefined,
+    resting = false,
     finished = -1
   let socket: WebSocket | undefined,
     lobby: Lobby | undefined,
     waitingForLobby = false
+  let token = ''
   let sentAt = 0,
-    lastInput = '',
-    lastTrigger = ''
+    lastInput: Input | undefined,
+    lastTrigger = -1
+  let launchSeq = 0
+  // Development only. The lab never loads in a production build.
+  let lab: Lab | undefined
+  const sameInput = (a: Input, b: Input) =>
+    a.mx === b.mx &&
+    a.mz === b.mz &&
+    a.ax === b.ax &&
+    a.az === b.az &&
+    a.mouse === b.mouse &&
+    a.aimDistance === b.aimDistance &&
+    a.light === b.light &&
+    a.heavy === b.heavy &&
+    a.dash === b.dash &&
+    a.clear === b.clear &&
+    !a.press.length &&
+    !b.press.length
   let couch: Couch | undefined
   let book = 0
   let padReturn: Page = 'home'
   const menu = new Menu(action)
-  const hud = new Hud()
   const pending: GameEvent[] = []
   const fight = () => !!game && menu.page === 'fight' && game.phase !== 'over'
   const ctrl = new Controls(
@@ -80,7 +203,10 @@ async function start() {
       if (k === 'join' || k === 'look') return
       if (fight()) {
         if (k === 'pause') show('pause')
-      } else menu.nav(k)
+      } else {
+        if (k === 'up' || k === 'down') audio.tick()
+        menu.nav(k)
+      }
     },
     (key) => audio.mix(key),
     () => audio.enable(),
@@ -96,26 +222,65 @@ async function start() {
   root.onclick = (e) => {
     if ((e.target as HTMLElement).closest('#stop') && fight()) show('pause')
   }
-  const codeFromLink = new URL(location.href).searchParams.get('room')
-  if (codeFromLink && /^[0-9A-Z]{5}$/.test(codeFromLink)) code = codeFromLink
-  function show(page: Page) {
+  let capturing: Binding | undefined
+  addEventListener(
+    'keydown',
+    (e) => {
+      if (!capturing) return
+      e.preventDefault()
+      if (e.repeat) return
+      if (e.code !== 'Escape') {
+        if (e.ctrlKey || e.metaKey || e.altKey || !bind(capturing, e.code)) {
+          notify('Choose a single letter, number, arrow or punctuation key')
+          return
+        }
+        save()
+        hud?.refreshKeys()
+      }
+      show('bindings')
+    },
+    true,
+  )
+  function show(page: Page, rear = false) {
+    capturing = undefined
+    if (page !== 'home' && !rt) void loadMatchRuntime()
+    if ((page === 'style' || page === 'couch') && !hasHeroRoster()) void loadHeroRoster()
+    if (page === 'audio') void loadAudio()
     if (menu.page !== page) ctrl.reset()
     world.shake = data.shake
     world.numbers = data.numbers
-    if (world.quality !== data.quality) {
-      world.quality = data.quality
+    if (world.resolution.quality !== data.quality) {
+      world.resolution.quality = data.quality
       world.resize()
     }
-    audio.active = data.sound
-    audio.music = data.music
+    audio.configure()
     if (page !== 'style') {
       skin = data.skin
       face = data.face
     }
-    if (!game) world.preview(couch?.active.fighter ?? { ...player(), skin, face }, page !== 'home')
+    if (!game) {
+      const previewed = couch?.active.fighter ?? { ...player(), skin, face }
+      if (needsHeroRoster(previewed) && !hasHeroRoster()) {
+        void loadHeroRoster().then(() => {
+          if (!game)
+            world.preview(
+              couch?.active.fighter ?? { ...player(), skin, face },
+              menu.page !== 'home',
+              rear,
+              true,
+            )
+        })
+      }
+      world.preview(previewed, page !== 'home', rear)
+    }
     if (page === 'fight') document.getElementById('notice')!.classList.remove('show')
     root.hidden = page !== 'fight'
-    document.body.classList.toggle('match', !!game)
+    const stage = page === 'results' && finale && rt ? rt.staging(finale) : undefined
+    if (stage) world.finale(stage.cast, stage.together)
+    document.body.classList.toggle('match', !!game && !stage)
+    document.body.classList.toggle('lost', !!stage?.lost)
+    document.body.style.setProperty('--splash', stage?.splash ?? '')
+    document.body.style.setProperty('--accent', stage?.accent ?? '')
     document.body.classList.toggle('playing', page === 'fight')
     menu.render(page, {
       pad: ctrl.pad,
@@ -124,23 +289,42 @@ async function start() {
       lobby,
       game,
       online: !!socket,
-      ...result,
+      finale,
+      wins: (id) => series?.won(id) ?? 0,
       skin,
       face,
       couch,
       book,
+      radio: rt?.radio,
+      report: rt?.report,
     })
   }
   function begin(g: Game) {
+    const m = rt!
     if (game) world.preview(player())
     game = g
+    audio.begin(g, self, !!couch)
     finished = -1
+    finale = undefined
+    resting = false
     waitingForLobby = false
+    const fresh = series!.begin(g)
+    if (fresh || !recap) recap = new m.Recap(g)
+    m.clearBanner()
+    if (fresh && g.mode === 'pvp')
+      m.announce({ title: 'Round ' + series!.round, seconds: 1 }, { title: 'Fight!', seconds: 0.75 })
     pending.length = 0
-    pending.push(...g.events)
+    if (!socket || !document.hidden) pending.push(...g.events)
+    if (g.tutorial) m.radioPortraits(world.renderer)
     world.begin()
-    hud.begin()
+    hud!.begin()
     show('fight')
+  }
+  function matchIsReady() {
+    return !!rt && world.matchReady && hasHeroRoster() && (!touchActive() || touchCssLoaded)
+  }
+  function ensureMatch() {
+    return Promise.all([loadMatchRuntime(), world.ensureMatchReady(rehearsalPlayers()), readyTouchCss()])
   }
   function join(device: Device) {
     if (!couch) return
@@ -158,97 +342,254 @@ async function start() {
       notify('Reconnect ' + deviceName(missing.device))
       return
     }
-    self = 'p1'
-    begin(createGame(couch.mode, couch.roster(), Math.floor(Math.random() * 0xffffffff), data.difficulty))
+    whenReady(() => {
+      if (!couch) return
+      self = 'p1'
+      begin(
+        rt!.createGame(couch.mode, couch.roster(), Math.floor(Math.random() * 0xffffffff), data.difficulty),
+      )
+    })
   }
-  function solo(mode: Mode) {
-    self = 'p1'
-    const rivals: Player[] =
-      mode === 'pvp'
-        ? roles.map((role, i) => ({
-            name: ['Drip', 'Blitz', 'Slash'][i],
-            id: 'cpu' + i,
-            bot: true,
-            avatar: i,
-            face: (i + 1) % 4,
-            gear: [1, 2, 0][i],
-            accessory: [3, 1, 2][i],
-            skin: (data.skin + i + 1) % 6,
-            role,
-          }))
-        : []
-    begin(createGame(mode, [player(), ...rivals], Math.floor(Math.random() * 0xffffffff), data.difficulty))
+  function whenReady(run: () => void) {
+    if (matchIsReady()) {
+      run()
+      return
+    }
+    const gen = ++launchSeq
+    void ensureMatch().then(() => {
+      if (launchSeq === gen) run()
+    })
+  }
+  // A lab scenario: a solo local match built by the lab.
+  function launch(make: () => Game) {
+    if (socket) leave('home')
+    couch = undefined
+    return new Promise<void>((done) =>
+      whenReady(() => {
+        self = 'p1'
+        begin(make())
+        done()
+      }),
+    )
+  }
+  function solo(mode: Mode | 'tutorial' | 'brood') {
+    whenReady(() => {
+      const m = rt!
+      self = 'p1'
+      const seed = Math.floor(Math.random() * 0xffffffff)
+      if (mode === 'brood') return begin(m.createBossPractice(player(), seed, data.difficulty))
+      if (mode === 'tutorial') return begin(m.createTutorial(player(), seed))
+      const rivals: Player[] =
+        mode === 'pvp'
+          ? roles.map((role, i) => ({
+              name: ['Drip', 'Blitz', 'Slash'][i],
+              id: 'cpu' + i,
+              bot: true,
+              avatar: i,
+              face: (i + 1) % 4,
+              gear: [1, 2, 0][i],
+              accessory: [3, 1, 2][i],
+              skin: (data.skin + i + 1) % 6,
+              role,
+            }))
+          : []
+      begin(m.createGame(mode, [player(), ...rivals], seed, data.difficulty))
+    })
+  }
+  // A match the dev lab started or acted on leaves the profile alone.
+  function earn(g: Game) {
+    if (import.meta.env.DEV && lab?.touched(g)) return { xp: 0, unlocks: [], faces: [], record: false }
+    return reward(g, self, !!couch)
   }
   function leave(page: Page) {
+    launchSeq++
+    if (game?.mode === 'horde' && finished < 0) earn(game)
     if (page !== 'couch') couch = undefined
     const old = socket
     socket = lobby = game = undefined
-    old?.close()
+    finale = recap = undefined
+    if (rt) {
+      series = new rt.Series()
+      rt.clearBanner()
+    }
+    token = ''
+    old?.close(1000)
     pending.length = 0
     self = 'p1'
     show(page)
   }
-  function connect(mode: RoomMode, invite?: string) {
-    show('joining')
-    const ws = (socket = new WebSocket(
-      (location.protocol === 'https:' ? 'wss:' : 'ws:') + '//' + location.host + '/play',
-    ))
-    const timeout = window.setTimeout(() => {
-      if (socket === ws && !lobby) {
-        leave('rooms')
-        notify('Connection timed out')
-      }
-    }, 9000)
-    ws.onopen = () =>
-      send(ws, { type: 'join', mode, difficulty: data.difficulty, player: player(), code: invite })
-    ws.onclose = () => {
-      clearTimeout(timeout)
-      if (socket !== ws) return
-      leave('rooms')
-      notify('Connection lost')
+  function connect(mode: RoomMode, invite?: string, deadline = 0) {
+    if (deadline) {
+      game = undefined
+      lobby = undefined
     }
-    ws.onmessage = (event) => {
-      if (ws !== socket) return
-      const msg: ServerMessage = JSON.parse(event.data)
-      if (msg.type === 'error') {
-        if (!lobby) {
-          code = ''
-          leave(ctrl.pad ? 'keypad' : 'rooms')
+    show('joining')
+    if (deadline) notify('Reconnecting…')
+    const gen = ++launchSeq
+    const open = () => {
+      if (launchSeq !== gen) return
+      const m = rt!
+      const ws = (socket = new WebSocket(
+        (location.protocol === 'https:' ? 'wss:' : 'ws:') + '//' + location.host + '/play',
+      ))
+      ws.binaryType = 'arraybuffer'
+      const decoder = m.createStateDecoder()
+      const timeout = window.setTimeout(() => {
+        if (socket === ws && !lobby) {
+          if (deadline) ws.close()
+          else {
+            leave('rooms')
+            notify('Connection timed out')
+          }
         }
-        notify(msg.reason)
-      } else if (msg.type === 'lobby') {
-        self = msg.self
-        lobby = msg.data
-        if (game?.phase === 'over' && !waitingForLobby) return
-        game = undefined
-        show('lobby')
-      } else if (msg.type === 'state') {
-        if (msg.first) {
-          lastInput = lastTrigger = ''
-          begin(msg.data)
+      }, 9000)
+      ws.onopen = () =>
+        m.send(ws, {
+          type: 'join',
+          mode,
+          difficulty: data.difficulty,
+          player: player(),
+          code: invite,
+          token: token || undefined,
+        })
+      ws.onclose = () => {
+        clearTimeout(timeout)
+        if (socket !== ws) return
+        if (game && game.phase !== 'over' && lobby) {
+          deadline = Date.now() + 14000
+          invite = lobby.code
+          mode = lobby.mode
+        }
+        if (Date.now() < deadline && token) {
+          window.setTimeout(() => {
+            if (socket === ws) connect(mode, invite, deadline)
+          }, 450)
           return
         }
-        if (!game) return
-        Object.assign(game.damage, msg.data.damage)
-        game.paint.push(...msg.data.paint)
-        if (game.paint.length > 600) game.paint.splice(0, game.paint.length - 600)
-        pending.push(...msg.data.events)
-        game = { ...msg.data, paint: game.paint, damage: game.damage }
-        if (game.phase === 'over') finish()
+        leave('rooms')
+        notify('Connection lost')
+      }
+      ws.onmessage = (event) => {
+        if (ws !== socket) return
+        const msg = decoder.decode(event.data)
+        if (msg.type === 'error') {
+          if (!lobby) {
+            code = ''
+            leave(ctrl.pad ? 'keypad' : 'rooms')
+          }
+          notify(msg.reason)
+        } else if (msg.type === 'lobby') {
+          token = msg.token
+          self = msg.self
+          lobby = msg.data
+          if (game?.phase === 'over' && !waitingForLobby) return
+          game = undefined
+          show('lobby')
+        } else if (msg.type === 'state') {
+          if (msg.first) {
+            lastInput = undefined
+            lastTrigger = -1
+            prediction = new m.Prediction()
+            prediction.reconcile(msg.data, self, msg.ack[self])
+            begin(msg.data)
+            return
+          }
+          if (!game) return
+          Object.assign(game.damage, msg.data.damage)
+          game.paint.push(...msg.data.paint)
+          if (game.paint.length > 600) game.paint.splice(0, game.paint.length - 600)
+          if (!document.hidden) pending.push(...msg.data.events)
+          recap?.record(msg.data.events, msg.data.winner)
+          game = { ...msg.data, paint: game.paint, damage: game.damage }
+          prediction!.reconcile(game, self, msg.ack[self])
+          if (game.phase === 'over') finish()
+        }
       }
     }
+    if (matchIsReady()) open()
+    else void ensureMatch().then(open)
   }
   function finish() {
     if (!game || finished >= 0) return
+    const m = rt!
     finished = performance.now()
-    result = reward(game, self, !!couch)
+    const result = earn(game)
+    if (game.tutorial || !recap) {
+      audio.finish(game, false)
+      return
+    }
+    series!.finish(game.winner)
+    finale = { game, self, couch: !!couch, recap, series: series!, result }
+    const { title, note, color, focus } = m.finishCall(game, recap)
+    m.stamp(title, note, color)
+    audio.slam()
+    if (focus) world.linger(focus)
   }
   function action(cmd: string) {
     const page = menu.page
     const input = document.querySelector<HTMLInputElement>('#code')
     if (input) code = input.value
     audio.enable()
-    audio.select(cmd === 'back')
+    if (import.meta.env.DEV && cmd === 'lab') {
+      lab?.panel.form()
+      return
+    }
+    if (cmd.startsWith('volume:')) {
+      const [, key, value] = cmd.split(':')
+      if (key === 'musicVolume' || key === 'effectsVolume') {
+        data[key] = Number(value)
+        audio.configure()
+        if (key === 'effectsVolume') audio.tick()
+        save()
+      }
+      return
+    }
+    if (cmd.startsWith('skin') || cmd.startsWith('face')) {
+      const price = (cmd.startsWith('skin') ? costs : faceCosts)[Number(cmd.slice(4))]
+      audio.select(price <= data.xp ? 'equip' : 'locked')
+    } else if (cmd.startsWith('pick') || cmd === 'prev' || cmd === 'next') audio.select('equip')
+    else if (['launch', 'horde', 'training', 'pvp', 'tutorial', 'localStart', 'again'].includes(cmd))
+      audio.select('start')
+    else if (['back', 'quit', 'leave'].includes(cmd)) audio.select('back')
+    else audio.select('confirm')
+    if (cmd.startsWith('track:')) {
+      data.track = cmd.slice(6) as typeof data.track
+      save()
+      show('audio')
+      return
+    }
+    if (game?.tutorial) {
+      if (cmd === 'continue' || cmd === 'crowd' || cmd === 'brutes') {
+        if (cmd !== 'continue') game.tutorial.route = cmd
+        game.tutorial.briefing = false
+        show('fight')
+        return
+      }
+      if (cmd === 'retry') {
+        rt!.retryChapter(game)
+        show('fight')
+        return
+      }
+      if (cmd === 'review' || (cmd === 'resume' && game.tutorial.briefing)) {
+        show('radio')
+        return
+      }
+    }
+    if (cmd.startsWith('bind-')) {
+      const key = bindings.find((k) => cmd === 'bind-' + k)
+      if (!key) return
+      show('bindings')
+      capturing = key
+      document.querySelector('[data-act="' + cmd + '"] em')!.textContent = 'Press key…'
+      return
+    }
+    if (cmd === 'resetKeys') {
+      Object.assign(keys, defaults)
+      save()
+      hud?.refreshKeys()
+      show('bindings')
+      return
+    }
     if (cmd === 'pads') {
       padReturn = page
       show('pads')
@@ -265,14 +606,20 @@ async function start() {
       return
     }
     if (cmd === 'back') {
+      launchSeq++
+      if (page === 'bindings' || page === 'audio') {
+        show(capturing ? 'bindings' : 'options')
+        return
+      }
       if (page === 'pads') {
         show(padReturn)
         return
       }
       if (game) {
-        if (page === 'pause') action('resume')
+        if (page === 'radio') show('pause')
+        else if (page === 'pause') action('resume')
         else if (page === 'recipes') show('guide')
-        else if (page === 'guide') show('pause')
+        else if (page === 'guide' || page === 'options') show('pause')
         else if (page === 'results') leave('home')
       } else if (socket) leave('rooms')
       else if (page === 'keypad') show('rooms')
@@ -302,7 +649,7 @@ async function start() {
       const field = cmd.slice(4) as Field
       cycle(couch?.active.fighter ?? data, field)
       if (!couch) save()
-      show(page)
+      show(page, field === 'accessory')
     } else if (cmd === 'recipes' || cmd.startsWith('book')) {
       book = cmd === 'recipes' ? 0 : Math.max(0, Number(cmd.slice(4)))
       show('recipes')
@@ -331,17 +678,21 @@ async function start() {
         ? document.exitFullscreen()
         : document.documentElement.requestFullscreen?.()
       promise?.catch(() => notify('Full screen unavailable'))
-    } else if (
-      cmd === 'sound' ||
-      cmd === 'music' ||
-      cmd === 'quality' ||
-      cmd === 'shake' ||
-      cmd === 'numbers'
-    ) {
+    } else if (cmd === 'quality') {
+      data.quality = nextQuality(data.quality)
+      save()
+      show(page)
+    } else if (cmd === 'sound' || cmd === 'shake' || cmd === 'numbers') {
       data[cmd] = !data[cmd]
       save()
       show(page)
-    } else if (cmd === 'horde' || cmd === 'pvp' || cmd === 'training') {
+    } else if (
+      cmd === 'horde' ||
+      cmd === 'brood' ||
+      cmd === 'pvp' ||
+      cmd === 'training' ||
+      cmd === 'tutorial'
+    ) {
       if (socket) leave('home')
       solo(cmd)
     } else if (cmd === 'hostHorde' || cmd === 'hostPvp') connect(cmd === 'hostHorde' ? 'horde' : 'pvp')
@@ -357,7 +708,7 @@ async function start() {
         input?.focus()
         notify('Enter a five-character code')
       } else connect('horde', code)
-    } else if (cmd === 'launch') send(socket!, { type: 'start' })
+    } else if (cmd === 'launch') rt!.send(socket!, { type: 'start' })
     else if (cmd === 'copy') {
       navigator.clipboard
         ?.writeText(location.origin + '/?room=' + lobby!.code)
@@ -368,9 +719,11 @@ async function start() {
     else if (cmd === 'quit') leave('home')
     else if (cmd === 'return') {
       waitingForLobby = true
-      send(socket!, { type: 'lobby' })
-    } else if (cmd === 'again') couch ? local() : solo(game!.mode)
-    else if (cmd === 'pauseGuide') show('guide')
+      rt!.send(socket!, { type: 'lobby' })
+    } else if (cmd === 'again') {
+      if (couch) local()
+      else solo(game!.tutorial ? 'tutorial' : game!.practiceBoss ? 'brood' : game!.mode)
+    } else if (cmd === 'pauseGuide') show('guide')
     else if (cmd === 'resume') {
       const missing = couch?.seats.find((s) => !ctrl.connected(s.device))
       if (missing) notify('Reconnect ' + deviceName(missing.device) + ' or change players')
@@ -393,37 +746,48 @@ async function start() {
   canvas.onlostpointercapture = () => {
     drag = undefined
   }
-  addEventListener('visibilitychange', () => {
-    if (document.hidden && fight() && !socket) show('pause')
+  function pauseLocal() {
+    if (fight() && !socket) show('pause')
+  }
+  addEventListener('blur', pauseLocal)
+  document.addEventListener('visibilitychange', () => {
+    audio.configure()
+    if (socket) pending.length = 0
+    if (document.hidden) pauseLocal()
   })
   let last = performance.now()
   function frame(now: number) {
     const dt = Math.max(0.001, Math.min(0.09, (now - last) * 0.001))
     last = now
     ctrl.poll()
-    audio.track(fight())
-    if (!game) world.menu(dt)
+    if (!game || (finale && menu.page === 'results')) world.menu(dt)
     else {
+      const m = rt!
       const target = ctrl.mouse ? world.aim(game, ...ctrl.mouse) : null
       function read(device: Device, id: string) {
-        if (!fight()) return idle()
+        if (!fight()) return m.idle()
         const a = game!.actors.find((a) => a.id === id)!
-        return ctrl.sample(device, target ? { x: target.x - a.x, z: target.z - a.z } : undefined)
+        const input = ctrl.sample(device, target ? { x: target.x - a.x, z: target.z - a.z } : undefined)
+        if (input.clear && (a.queue.length || a.attack)) audio.clear()
+        return input
       }
       if (socket) {
         const input = read(ctrl.device, self)
-        const serialized = JSON.stringify(input)
-        const trigger = Number(input.light) + '/' + Number(input.heavy)
-        const instant = input.dash || input.clear || input.press.length || lastTrigger !== trigger
+        const seq = prediction!.sample(game, self, input, dt)
+        const trigger = (input.light ? 1 : 0) | (input.heavy ? 2 : 0)
+        const discrete = !!(input.dash || input.clear || input.press.length)
+        const instant = discrete || lastTrigger !== trigger
         if (
           socket.readyState === 1 &&
-          (instant || now - sentAt > 150 || (lastInput !== serialized && now - sentAt > 16)) &&
+          (instant ||
+            now - sentAt > 150 ||
+            ((!lastInput || !sameInput(lastInput, input)) && now - sentAt > 16)) &&
           game.phase !== 'over'
         ) {
-          send(socket, { type: 'input', data: input })
+          m.send(socket, { type: 'input', data: input, seq })
           sentAt = now
           lastTrigger = trigger
-          lastInput = input.press.length || input.dash || input.clear ? '' : serialized
+          lastInput = discrete ? undefined : input
         }
       } else if (fight()) {
         const inputs = couch
@@ -434,16 +798,20 @@ async function start() {
               }),
             )
           : { [self]: read(ctrl.device, self) }
-        step(game, inputs, dt)
+        if (game.tutorial) m.stepTutorial(game, inputs[self], dt)
+        else if (import.meta.env.DEV && lab) lab.advance(game, inputs, dt)
+        else m.step(game, inputs, dt)
         pending.push(...game.events)
+        recap?.record(game.events, game.winner)
       }
       if (pending.length) {
         world.events(pending, game, self)
-        hud.events(pending, self)
+        if (pending.some((e) => e.kind === 'wave')) m.announce(m.waveCall(game))
+        hud!.events(pending, self)
         for (const e of pending) {
           const id = e.kind === 'hit' ? e.target : e.owner
           const seat = couch?.seats[Number(id?.slice(1)) - 1]
-          audio.event(e, seat ? id! : self)
+          if (menu.page === 'fight') audio.event(e, game, world.focusX)
           if ((seat || id === self) && (e.kind === 'hit' || (e.kind === 'cast' && e.heavy)))
             ctrl.rumble(e.kind === 'hit', seat?.device)
         }
@@ -451,18 +819,50 @@ async function start() {
       }
       if (fight() || socket || game.phase === 'over') {
         world.draw(dt, game, self, !!socket, !!couch)
-        if (!root.hidden) hud.update(game, self, ctrl.pad, world, dt, couch)
+        if (game.tutorial?.briefing && fight()) show('radio')
+        if (!root.hidden) hud!.update(game, self, ctrl.pad, world, dt, couch)
+      }
+      if (game.mode === 'horde' && resting !== (game.phase === 'break')) {
+        resting = !resting
+        if (resting) m.announce(m.restCall(game))
       }
       if (game.phase === 'over') {
         finish()
-        if (now - finished > 1150 && menu.page !== 'results') show('results')
+        const elapsed = now - finished
+        if (finale && elapsed > 1900) m.sweep()
+        if (elapsed > (finale ? 2250 : 1150) && menu.page !== 'results') {
+          m.clearBanner()
+          show('results')
+          if (finale) audio.finish(game, !!(finale.result.unlocks.length || finale.result.faces.length))
+        }
       }
     }
+    if (menu.page === 'fight') rt?.updateBanner(dt)
+    audio.track(fight() ? game : undefined, menu.page === 'audio')
     ctrl.endFrame()
     requestAnimationFrame(frame)
   }
+
+  // Render the first 3D menu hero frame before exposing .home nav, then warm
+  // the match runtime, arena/effects shaders and audio in idle background slices.
+  world.shake = data.shake
+  world.numbers = data.numbers
+  if (world.resolution.quality !== data.quality) {
+    world.resolution.quality = data.quality
+    world.resize()
+  }
+  await world.primeMenu(player(), !!code)
   show(code ? 'rooms' : 'home')
   requestAnimationFrame(frame)
+  if (import.meta.env.DEV)
+    void import('./lab/index.ts').then(({ install }) => {
+      lab = install({ game: () => game, local: () => !!game && !socket && !game.tutorial, launch })
+    })
+  setTimeout(() => {
+    void world.prepareMatch(rehearsalPlayers())
+    setTimeout(() => void loadMatchRuntime(), 60)
+    setTimeout(() => void loadAudio(), 120)
+  }, 110)
 }
 start().catch((e) => {
   console.error(e)

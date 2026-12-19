@@ -1,3 +1,5 @@
+import type { Reaction } from './alchemy.ts'
+import { enemies, isBoss, type EnemyKind } from './enemies.ts'
 // The browser and the room server share this protocol. Times are in seconds.
 import { RECIPES, recipe, type Element, type HazardKind, type Spell } from './recipes.ts'
 export * from './recipes.ts'
@@ -6,8 +8,10 @@ export type Mode = 'horde' | 'pvp' | 'training'
 export type Difficulty = 'easy' | 'normal' | 'hard'
 export type Role = 'mage' | 'ranger' | 'warrior'
 export type Attack = 'light' | 'heavy'
-export type Kind = 'player' | 'grunt' | 'gunner' | 'brute' | 'boss' | 'pouncer' | 'arcwing' | 'sower'
+export type Kind = 'player' | EnemyKind
 export type Point = { x: number; z: number }
+// What a spell delivers on impact, as opposed to the runes that were pressed.
+export type Reagent = 'water' | 'fire' | 'spark' | 'growth'
 export type Player = {
   id: string
   name: string
@@ -24,6 +28,7 @@ export type Input = {
   mz: number
   ax: number
   az: number
+  mouse?: boolean
   aimDistance?: number
   press: Element[]
   light: boolean
@@ -35,47 +40,129 @@ export function idle(): Input {
   return { mx: 0, mz: 0, ax: 0, az: 0, press: [], light: false, heavy: false, dash: false, clear: false }
 }
 
-export type Actor = Player &
-  Point & {
-    kind: Kind
-    scale: number
-    y: number
-    dx: number
-    dz: number
-    vx: number
-    vy: number
-    vz: number
-    hp: number
-    maxHp: number
-    kills: number
-    deaths: number
-    damage: number
-    casts: number
-    respawn: number
-    invuln: number
-    dash: number
-    dashCd: number
-    cancelled?: boolean
-    attack: Attack | null
-    charge: number
-    cooldown: number
-    queue: Element[]
-    range?: number
-    lock?: string
-    aimHold: number
-    backlashUntil?: number
-    // Remaining times. Windup telegraphs AI attacks and locks their aim.
-    windup: number
-    leaping?: boolean
-    burn: number
-    slow: number
-    root: number
-    stun: number
-    burnBy: string
-    lastHit: string
-    lastHitAt: number
-    launch?: { owner: string; spell: Spell; until: number }
+// Components are disjoint groups of fields. The wire format and renderer
+// can read a whole row without joining/copying components every frame.
+export type Velocity = { vx: number; vy: number; vz: number }
+export type Facing = { dx: number; dz: number }
+export type Health = {
+  hp: number
+  maxHp: number
+  invuln: number
+  // Horde monsters only. A cracked plate stays at zero until `rearm` runs out.
+  armor?: number
+  maxArmor?: number
+}
+export type Conditions = {
+  burn: number
+  burnBy: string
+  slow: number
+  stun: number
+  root: number
+  fieldHeat?: number
+  launch?: { owner: string; spell: Spell; until: number; reaction?: Reaction }
+  // Horde monsters only. Replicas see the mark and whether the target is
+  // exposed, but the three timers stay with the authoritative match.
+  mark?: Reagent
+  markTime?: number
+  exposed?: number
+  rearm?: number
+}
+export function vitality(hp: number): Health & Conditions {
+  return {
+    hp,
+    maxHp: hp,
+    invuln: 0,
+    burn: 0,
+    burnBy: '',
+    slow: 0,
+    stun: 0,
+    root: 0,
+    fieldHeat: undefined,
+    launch: undefined,
   }
+}
+export type Body = {
+  id: string
+  kind: Kind | 'roach'
+  scale: number
+  dash: number
+}
+export type Combatant = Point & { y: number } & Velocity & Facing & Body & Health & Conditions
+export type Score = {
+  kills: number
+  deaths: number
+  damage: number
+  lastHit: string
+  lastHitAt: number
+  swarmKills?: number
+}
+export type Casting = {
+  casts: number
+  attack: Attack | null
+  charge: number
+  cooldown: number
+  queue: Element[]
+  range?: number
+  lock?: string
+  aimHold: number
+  windup: number
+  leaping?: boolean
+  cancelled?: boolean
+}
+export type Fighter = Player & {
+  kind: Kind
+  respawn: number
+  dashCd: number
+  dashRequest?: { until: number; mx: number; mz: number }
+  tap?: { until: number; attack: Attack; ax: number; az: number; mouse?: boolean; aimDistance?: number }
+  backlashUntil?: number
+}
+// A spawner can be equipped independently of the host's normal attacks.
+export type Brood = {
+  brood: { next: number; ranks: number; width: number; sent: number; interval: number }
+}
+// How a field of a boss gimmick travels. 'unit' is 0..1 in a byte, 'timer'
+// is seconds at 1/64 s, 'count' a whole number up to 255. A 'local' field
+// stays with the authority and reads 0 on a replica.
+export type Wire = 'unit' | 'timer' | 'count' | 'local'
+// Each boss with a gimmick carries one component named after its kind. Its
+// rules live in src/systems/bosses/<kind>.ts. The protocol sends the fields
+// in this order, so add a field here and it travels.
+export const GIMMICK_FIELDS = {
+  // heat: 0 cold to 1 full. firing: seconds left in the firing telegraph.
+  // shock: seconds left of the open window a quench leaves.
+  kiln: { heat: 'unit', firing: 'timer', shock: 'timer' },
+  // pylons: standing pylons. overload: seconds left exposed. beam: seconds left in the beam telegraph.
+  // next: when the next telegraph starts. used: the arena sectors the last set stood in.
+  dynamo: { pylons: 'count', overload: 'timer', beam: 'timer', next: 'local', used: 'local' },
+  // pods: live pods.
+  thicket: { pods: 'count', next: 'local' },
+} as const satisfies Record<string, Record<string, Wire>>
+export type Gimmick = keyof typeof GIMMICK_FIELDS
+export const GIMMICKS = Object.keys(GIMMICK_FIELDS) as Gimmick[]
+export type GimmickState<K extends Gimmick> = { -readonly [F in keyof (typeof GIMMICK_FIELDS)[K]]: number }
+export type Gimmicks = { [K in Gimmick]: GimmickState<K> }
+export function blank<K extends Gimmick>(kind: K) {
+  const state: Record<string, number> = {}
+  for (const field in GIMMICK_FIELDS[kind]) state[field] = 0
+  return state as GimmickState<K>
+}
+// A boss's stationary body. It takes damage like any body but never acts.
+// owner: the boss it leaves with. fill: 0..1, a pod's ripeness. Both travel.
+export type Prop = { prop: { owner: string; fill: number } }
+export type Actor = Combatant & Fighter & Casting & Score & Partial<Brood> & Partial<Gimmicks> & Partial<Prop>
+export type Biter = {
+  kind: 'roach'
+  side: number
+}
+export type Roach = Combatant & Biter & { rush?: number }
+export const SWARM_LIMIT = 3072
+
+// Deterministic variation for the flight path, pursuit and instanced model.
+export function roachSide(id: number) {
+  return 2 * ((id * 0.61803398875) % 1) - 1
+}
+
 export type Projectile = Point & {
   id: number
   owner: string
@@ -113,6 +200,8 @@ export type Hazard = Point & {
 }
 export type Paint = Point & {
   id: number
+  // Heading of the splash, as Math.atan2(dx, dz). See footprint.ts.
+  turn?: number
   r: number
   color: string
   owner: string
@@ -124,6 +213,9 @@ export type Field = Paint & {
   kind: 'water' | 'fire' | 'heal' | 'growth' | 'storm' | 'steam'
   life: number
   duration: number
+  // Horde only. What a reaction leaves behind still burns or shocks, but it
+  // cannot set off another one.
+  spent?: boolean
 }
 export type EventKind =
   | 'cast'
@@ -139,6 +231,13 @@ export type EventKind =
   | 'beam'
   | 'reaction'
   | 'dud'
+  | 'crack'
+  // Reserved for the boss modules. Each is owned by its boss. See src/systems/bosses/index.ts.
+  | 'quench'
+  | 'firing'
+  | 'zap'
+  | 'overload'
+  | 'bloom'
 export type GameEvent = Point & {
   id: number
   kind: EventKind
@@ -156,8 +255,16 @@ export type GameEvent = Point & {
   value?: number
   hazard?: HazardKind
   friendly?: boolean
+  shock?: boolean
+  small?: boolean
+  // The hit met a Horde monster's affinity.
+  weak?: boolean
+  resist?: boolean
+  // Original input before surface or status reactions change the impact.
+  castSpell?: Spell
 }
 export type Game = {
+  tutorial?: import('./tutorial.ts').Tutorial
   mode: Mode
   difficulty: Difficulty
   phase: 'playing' | 'break' | 'over'
@@ -165,27 +272,25 @@ export type Game = {
   timer: number
   wave: number
   winner: string | null
-  actors: Actor[]
-  projectiles: Projectile[]
-  hazards: Hazard[]
+  practiceBoss?: boolean
+  readonly actors: readonly Actor[]
+  readonly swarm: readonly Roach[]
+  readonly projectiles: readonly Projectile[]
+  readonly hazards: readonly Hazard[]
   events: GameEvent[]
   damage: Record<number, number>
   paint: Paint[]
-  fields: Field[]
+  readonly fields: readonly Field[]
   layout: number
   seed: number
+  // The seed the run started from. It picks each floor's boss and stays with the authority.
+  runSeed: number
   seq: number
   remaining: number
   nextSpawn: number
 }
 export const PVP_KILLS = 5
 export const PVP_TIME = 180
-
-// Summons and direct hits use the same incoming-damage curve in Horde.
-export function enemyDamage(game: Game, a: Actor) {
-  if (a.kind === 'player') return 1
-  return game.difficulty === 'easy' ? 0.62 : game.difficulty === 'hard' ? 1.12 : 0.84
-}
 
 // Distances for aiming and telegraphing are shared by the rules and renderer.
 export function form(spell: Spell, role: Role, attack: Attack | null) {
@@ -196,6 +301,10 @@ export function form(spell: Spell, role: Role, attack: Attack | null) {
   if (spell === 'bb' || spell === 'aa' || (spell === 'xa' && heavy)) return 'mortar'
   if (heavy && role === 'mage') return RECIPES[spell].summon ? 'summon' : 'mortar'
   return role === 'ranger' && heavy ? 'fan' : 'projectile'
+}
+
+export function shotSpeed(role: Role, delivery: ReturnType<typeof form>) {
+  return delivery === 'fan' ? 32 : role === 'ranger' ? 38 : 20
 }
 
 export function splashRadius(spell: Spell, base: number) {
@@ -212,13 +321,8 @@ export function summonRadius(spell: Spell, role: Role, heavy: boolean, charge: n
   return (radius + (summon.kind === 'nova' ? 1 : 0)) * scale * size
 }
 export function attackRange(a: Actor) {
-  if (a.kind === 'pouncer') return 2.2
-  if (a.kind === 'arcwing') return 11
-  if (a.kind === 'sower') return 2.35
-  if (a.kind === 'boss') return a.attack === 'heavy' ? 4.8 : 9
-  if (a.kind === 'brute') return 3.3
-  if (a.kind === 'gunner') return 12
-  if (a.kind === 'grunt') return 1.85
+  if (isBoss(a.kind) && a.attack === 'heavy') return enemies[a.kind].heavy.reach
+  if (a.kind !== 'player') return enemies[a.kind].reach
   if (a.role === 'warrior') return a.attack === 'heavy' ? 3.55 + 1.1 * a.charge : 3.15 + 0.75 * a.charge
   const spell = recipe(a.queue)
   const delivery = form(spell, a.role, a.attack)
@@ -230,7 +334,7 @@ export function attackRange(a: Actor) {
 }
 export function aimRange(a: Actor) {
   const range = attackRange(a)
-  return a.role === 'warrior' && !(a.kind === 'boss' && a.attack === 'light')
+  return a.role === 'warrior' && !(isBoss(a.kind) && a.attack === 'light')
     ? splashRadius(recipe(a.queue), range)
     : range
 }

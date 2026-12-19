@@ -1,6 +1,7 @@
+import { ecs } from '../src/ecs/world.ts'
 import assert from 'node:assert/strict'
 import { readFile } from 'node:fs/promises'
-import test from 'node:test'
+import { test } from 'vite-plus/test'
 import { Quaternion, SkinnedMesh } from 'three'
 import { distance } from '../src/collision.ts'
 import { Hero, loadHero } from '../src/hero.ts'
@@ -14,7 +15,17 @@ test('each creature ships distinct geometry and keeps its spine orientation when
   const asset = await readFile(new URL('../public/fighter.glb', import.meta.url))
   await loadHero(asset.buffer.slice(asset.byteOffset, asset.byteOffset + asset.byteLength))
   const occupied = new Set<number>()
-  for (const kind of ['pouncer', 'arcwing', 'sower']) {
+  for (const kind of [
+    'pouncer',
+    'arcwing',
+    'sower',
+    'wick',
+    'binder',
+    'shellac',
+    'kiln',
+    'dynamo',
+    'thicket',
+  ]) {
     const hero = new Hero({ ...player, kind })
     const body = hero.root.children[0] as SkinnedMesh
     const triangles = body.geometry.index!
@@ -37,14 +48,14 @@ function encounter(wave: number, difficulty: Difficulty = 'normal') {
   const game = createGame('horde', [player], 42, difficulty)
   const me = game.actors[0]
   for (let i = 1; i < wave; i++) {
-    game.actors = [me]
+    ecs(game).remove(game.actors.slice(1))
     game.remaining = 0
     step(game, {}, 3.56)
   }
   const foe = game.actors[2]
   const count = game.remaining + game.actors.length - 1
   game.remaining = 0
-  game.actors = [me, foe]
+  ecs(game).remove(game.actors.filter((a) => a !== me && a !== foe))
   Object.assign(foe, { x: 0, z: -3, vx: 0, vz: 0, cooldown: 0 })
   step(game, {}, 1 / 60)
   return { game, me, foe, count }

@@ -1,5 +1,6 @@
+import { ecs } from '../src/ecs/world.ts'
 import assert from 'node:assert/strict'
-import test from 'node:test'
+import { test } from 'vite-plus/test'
 import { contact, distance, ground, radius } from '../src/collision.ts'
 import { fracture } from '../src/combat.ts'
 import { broken, idle, type Game, type Player, type Block } from '../src/model.ts'
@@ -58,7 +59,7 @@ test('seeded terrain survives a snapshot and starts four players, bots and horde
 
 test('breaking a lock with directed casts raises a walkable district and catches an outward launch', () => {
   const g = createGame('training', roster.slice(0, 1))
-  g.actors.length = 1
+  ecs(g).remove(g.actors.slice(1))
   const me = g.actors[0]
   const gate = layout(g).walls[2]
   const beyond = { x: gate.x, z: gate.z - 2 }
@@ -87,7 +88,7 @@ test('breaking a lock with directed casts raises a walkable district and catches
 
 test('ground damage slows walking, blocks low projectiles and still permits dashing across the lip', () => {
   const flat = createGame('training', roster.slice(0, 1))
-  flat.actors.length = 2
+  ecs(flat).remove(flat.actors.slice(2))
   flat.actors[0].z = 0
   flat.actors[1].z = -5
   const hit = structuredClone(flat)
@@ -122,7 +123,7 @@ test('horde pursuers break cover on a detour to chase a fighter on a raised skyw
     .sort((a, b) => Math.hypot(b.x, b.z) - Math.hypot(a.x, a.z))[0]
   player.x = corner.x
   player.z = corner.z
-  g.actors.length = 2
+  ecs(g).remove(g.actors.slice(2))
   g.remaining = 0
   grunt.x = grunt.z = 0
   step(g, {}, 24)

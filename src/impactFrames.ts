@@ -1,0 +1,141 @@
+import * as T from 'three'
+import type { GameEvent } from './model'
+
+// Damage is capped at remaining HP. Recognize a charged finisher even when
+// its victim only had one HP, but never trigger on a miss or friendly fire.
+function contact(hit: GameEvent, events: GameEvent[]) {
+  if (hit.small || hit.kind !== 'hit' || hit.friendly || !hit.value) return
+  // The simulation emits the footprint just after the hits it resolved.
+  // Anchor an explosion there even if a secondary target had more HP.
+  const blast = events.find(
+    (e) =>
+      e.kind === 'impact' &&
+      e.id > hit.id &&
+      e.owner === hit.owner &&
+      e.spell === hit.spell &&
+      (e.hazard || e.r >= 3) &&
+      Math.hypot(e.x - hit.x, e.z - hit.z) <= e.r + 1,
+  )
+  if (hit.value < 60 && !(blast?.heavy && (blast.charge ?? 0) >= 0.85)) return
+  return { hit, point: blast?.hazard ? blast : hit, damage: hit.value }
+}
+
+function project(e: GameEvent, camera: T.Camera) {
+  const p = new T.Vector3(e.x, e.y, e.z).project(camera)
+  if (Math.abs(p.x) <= 1 && Math.abs(p.y) <= 1 && Math.abs(p.z) <= 1) return p
+}
+
+// Hold one print of the actual contact pose beneath the damage numbers.
+// The simulation and input keep running while the print dissolves.
+export class ImpactFrames {
+  private pending: { hit: GameEvent; point: GameEvent; damage: number }[] = []
+  private elapsed = Infinity
+  private uniforms = {
+    frame: { value: new T.FramebufferTexture(1, 1) },
+    center: { value: new T.Vector2() },
+    accent: { value: new T.Color() },
+    elapsed: { value: 0 },
+  }
+  readonly root = new T.Mesh(
+    new T.PlaneGeometry(2, 2),
+    new T.ShaderMaterial({
+      uniforms: this.uniforms,
+      transparent: true,
+      depthTest: false,
+      depthWrite: false,
+      vertexShader: /* glsl */ `
+      varying vec2 st;
+      void main(){
+        st=uv;
+        gl_Position=vec4(position.xy,0.,1.);
+      }`,
+      fragmentShader: /* glsl */ `
+      uniform sampler2D frame;
+      uniform vec3 accent;
+      uniform float elapsed;
+      uniform vec2 center;
+      varying vec2 st;
+
+      // Each group of rays shares a point but has a different taper.
+      float rays(float angle,float radius,float count,float reach){
+        float cell=angle*count;
+        float seed=fract(52.531*fract(floor(cell)*.618034));
+        float w=abs(fract(cell)-.5);
+        float nib=clamp((radius-reach*seed)*(.21+seed),-.04,.32);
+        return 1.-smoothstep(nib,nib+.038,w);
+      }
+      void main(){
+        vec2 size=vec2(textureSize(frame,0));
+        vec2 delta=(st-center)*size/min(size.x,size.y);
+        float r=length(delta);
+        float a=atan(delta.y,delta.x)*.159155+.5;
+        float kick=1.-smoothstep(.024,.094,elapsed);
+        vec3 source=texture2D(frame,st).rgb;
+        float gray=dot(source,vec3(.25,.63,.12));
+        float chroma=max(source.r,max(source.g,source.b))-min(source.r,min(source.g,source.b));
+        vec3 ink=vec3(.044,.032,.073), paper=vec3(1.,.99,.93);
+        vec2 grid=mat2(.92,.39,-.39,.92)*gl_FragCoord.xy/(6.*max(1.,size.y/1080.));
+        float dots=1.-smoothstep(.18,.29,length(fract(grid)-.5));
+        vec3 print=mix(paper,ink,smoothstep(.53,.59,gray));
+        print+=accent*dots*.3*smoothstep(.16,.49,r);
+        print=mix(print,accent*mix(.42,1.,smoothstep(.19,.58,gray)),smoothstep(.19,.38,chroma));
+        float rush=rays(a,r,139.,.9)*.48+rays(a,r,51.,1.06);
+        print=mix(print,paper,min(1.,rush)*smoothstep(.14,.75,r));
+        float burst=rays(a+.013,.35-r,23.,.31);
+        float streak=rays(a,.21-r,43.,.19);
+        float flare=max(burst,streak);
+        print=mix(print,accent,flare*(1.-smoothstep(.14,.36,r)));
+        print=mix(print,paper,max(1.-smoothstep(.025,.043,r),streak*step(r,.16)));
+        gl_FragColor=vec4(print,kick);
+      }`,
+    }),
+  )
+
+  constructor() {
+    this.root.renderOrder = 16
+    this.root.visible = this.root.frustumCulled = false
+    this.root.onBeforeRender = (renderer) => {
+      if (this.elapsed !== 0) return
+      const { width, height } = renderer.domElement
+      const frame = this.uniforms.frame
+      if (frame.value.image.width !== width || frame.value.image.height !== height) {
+        frame.value.dispose()
+        frame.value = new T.FramebufferTexture(width, height)
+      }
+      renderer.copyFramebufferToTexture(frame.value)
+    }
+  }
+
+  clear() {
+    this.elapsed = Infinity
+    this.pending.length = 0
+    this.root.visible = false
+  }
+
+  events(events: GameEvent[]) {
+    if (this.elapsed < 1) return
+    for (const e of events) {
+      const candidate = contact(e, events)
+      if (candidate) this.pending.push(candidate)
+    }
+  }
+
+  update(dt: number, camera: T.Camera, enabled: boolean) {
+    if (!enabled) return this.clear()
+    this.elapsed += dt
+    let strongest = 0
+    for (const { hit, point, damage } of this.pending) {
+      if (damage <= strongest) continue
+      const victim = project(hit, camera)
+      if (!victim) continue
+      strongest = damage
+      const center = point === hit ? victim : (project(point, camera) ?? victim)
+      this.uniforms.center.value.set(center.x * 0.5 + 0.5, center.y * 0.5 + 0.5)
+      this.uniforms.accent.value.set(hit.color).convertLinearToSRGB()
+      this.elapsed = 0
+    }
+    this.pending.length = 0
+    this.root.visible = this.elapsed < 0.094
+    this.uniforms.elapsed.value = this.elapsed
+  }
+}

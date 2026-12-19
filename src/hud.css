@@ -1,0 +1,495 @@
+#hud {
+  font-size: clamp(13px, 2.1vh, max(24px, 1.2vw));
+  --plate: #dfe7ff;
+  color: white;
+  font-weight: 800;
+  text-transform: uppercase;
+}
+#vitals,
+#load,
+#status,
+#help,
+#stop,
+#training,
+.tag,
+.damage {
+  position: absolute;
+}
+#vitals {
+  left: 3%;
+  bottom: 4%;
+  width: min(22vw, 35vh);
+}
+#hp,
+#phase,
+#count,
+#boss,
+#help,
+#stop,
+#training {
+  background: var(--black);
+  padding: 0.24em 0.67em;
+  transform: skew(-10deg);
+}
+#hp {
+  display: inline-block;
+  font: var(--head);
+  font-size: 1.4em;
+}
+.life,
+.dash,
+#charge {
+  background: var(--black);
+  padding: 0.22em;
+  transform: skew(-10deg);
+  height: 1.4em;
+}
+.dash {
+  height: 0.83em;
+  width: 46%;
+  margin-left: -0.15em;
+}
+#hud i {
+  display: block;
+  height: 100%;
+  background: var(--yellow);
+  transform-origin: left center;
+}
+#hud .dash i {
+  background: #51eaff;
+}
+#load,
+#boss,
+#training {
+  left: 50%;
+  transform: translateX(-50%);
+  text-align: center;
+}
+#load {
+  bottom: 3.5%;
+}
+#palette {
+  display: flex;
+  gap: 0.42em;
+  justify-content: center;
+}
+#palette span {
+  display: grid;
+  justify-items: center;
+  gap: 0.44em;
+  min-width: 2.9em;
+  transition: transform 0.15s;
+}
+#palette .ball {
+  font-size: 1.2em;
+  outline: 0.08em solid #fff;
+  box-shadow: 0 0.2em var(--black);
+}
+#palette small {
+  color: white;
+  background: var(--black);
+  padding: 0.16em 0.32em;
+  font-size: 0.63em;
+}
+#palette .loaded {
+  transform: translateY(-0.56em) scale(1.1);
+}
+#palette .double .ball {
+  outline: 0.16em double white;
+}
+#mix {
+  color: var(--pigment);
+  white-space: nowrap;
+}
+#charge {
+  position: absolute;
+  bottom: 185%;
+  width: 100%;
+  height: 0.92em;
+}
+#hud #charge i {
+  background: var(--pigment);
+}
+#help {
+  right: 3%;
+  bottom: 4%;
+  font-size: 0.78em;
+  line-height: 1.9;
+  padding: 0.58em 1em;
+}
+#help b {
+  color: var(--yellow);
+}
+#status,
+#training,
+#stop {
+  top: 3%;
+}
+#status {
+  left: 3%;
+  display: flex;
+  align-items: center;
+  gap: 0.25em;
+  flex-wrap: wrap;
+  max-width: 48%;
+  pointer-events: none;
+}
+#status #count {
+  line-height: 1.35;
+  padding: 0.5em 0.8em;
+}
+#status #phase {
+  min-width: auto;
+  font-size: 1.38em;
+  padding: 0.22em 0.56em;
+}
+/* The tower: five rungs, floor 1 at the bottom. */
+#floors {
+  display: flex;
+  flex-direction: column-reverse;
+  gap: 0.12em;
+  align-self: stretch;
+  justify-content: center;
+  background: var(--black);
+  padding: 0.24em 0.3em;
+  transform: skew(-10deg);
+}
+#floors[hidden] {
+  display: none;
+}
+#hud #floors i {
+  width: 0.9em;
+  height: 0.22em;
+  background: #5d5866;
+}
+#hud #floors .climbed {
+  background: white;
+}
+#hud #floors .here {
+  background: var(--yellow);
+  box-shadow: 0 0 0 0.06em var(--yellow);
+}
+#hud #boss {
+  position: absolute;
+  top: 2.4%;
+  left: 50%;
+  transform: translateX(-50%) skew(-10deg);
+  margin: 0;
+}
+#bossName {
+  font: var(--head);
+  font-size: 1.34em;
+}
+#phase {
+  font: var(--head);
+  font-size: 1.55em;
+  display: inline-block;
+  min-width: 5em;
+}
+#count {
+  font-size: 0.86em;
+}
+#stop {
+  right: 2.5%;
+  pointer-events: auto;
+  cursor: pointer;
+  padding: 0.6em;
+}
+#stop .icon {
+  stroke-width: 5;
+}
+#boss {
+  margin-top: 0.7em;
+  width: 18em;
+  font-size: 0.92em;
+}
+#hud #bossHp {
+  background: var(--pink);
+  height: 0.55em;
+  margin: 0.2em 0;
+}
+#training:empty {
+  display: none;
+}
+.tag {
+  left: 0;
+  top: 0;
+  width: 2.35em;
+  height: 0.42em;
+  font-size: 0.9em;
+  border: 0.1em solid var(--black);
+  background: var(--black);
+  contain: layout style;
+  will-change: transform;
+}
+.tag span {
+  position: absolute;
+  left: 50%;
+  transform: translateX(-50%);
+  bottom: 126%;
+  color: white;
+  font-size: 0.8em;
+  white-space: nowrap;
+  text-shadow:
+    0 1px 3px black,
+    0 0 4px black;
+}
+#hud .tag i {
+  background: #ff2858;
+}
+#hud .tag.friend i {
+  background: #22eac9;
+}
+#hud .tag.self {
+  width: 0.86em;
+  height: 0.54em;
+  clip-path: polygon(0 0, 100% 0, 50% 100%);
+  background: var(--yellow);
+  border: none;
+}
+#hud .tag.self i {
+  display: none;
+}
+.tag.off {
+  border: 0;
+  background: transparent;
+  width: 0.88em;
+  height: 0.88em;
+  filter: drop-shadow(0 0 1px black);
+}
+#hud .off i {
+  clip-path: polygon(0 0, 100% 50%, 0 100%);
+  transform-origin: center;
+}
+/* Horde: what a foe is weak to, the mark it carries and its plating ride on
+   the tag. The badge is cut like the arrow on a weak hit, the mark is a
+   diamond, and only the spell bar is round. */
+.tag .sigil {
+  position: absolute;
+  right: 100%;
+  top: 50%;
+  margin-right: 0.34em;
+  transform: translateY(-50%);
+  font-size: 0.86em;
+  height: 2.2em;
+  border: 0;
+  border-radius: 0;
+  background: var(--black);
+  box-shadow: none;
+  clip-path: polygon(50% 0, 100% 36%, 100% 100%, 0 100%, 0 36%);
+}
+.tag .sigil::before {
+  content: '';
+  position: absolute;
+  inset: 0.15em;
+  background: var(--color);
+  clip-path: inherit;
+}
+.tag .sigil svg {
+  position: relative;
+  top: 0.16em;
+  width: 1.1em;
+  height: 1.2em;
+}
+.tag em {
+  position: absolute;
+  left: 50%;
+  bottom: 100%;
+  margin-bottom: 0.5em;
+  transform: translateX(-50%);
+  font-size: 1.1em;
+}
+.tag em .sigil {
+  position: static;
+  display: grid;
+  margin: 0;
+  transform: rotate(45deg) scale(0.84);
+  font-size: 1em;
+  height: 1.96em;
+  border: 0.14em solid var(--black);
+  border-radius: 0.24em;
+  background: var(--color);
+  clip-path: none;
+  outline: 0.12em solid #fff;
+}
+.tag em .sigil::before {
+  content: none;
+}
+.tag em .sigil svg {
+  top: 0;
+  transform: rotate(-45deg);
+}
+.tag:is(.plated, .cracked) em {
+  margin-bottom: 0.95em;
+}
+.tag u {
+  display: none;
+  position: absolute;
+  left: -0.1em;
+  right: -0.1em;
+  bottom: 100%;
+  height: 0.46em;
+  border: 0.1em solid var(--black);
+  border-bottom: 0;
+  background: var(--black);
+}
+.tag:is(.plated, .cracked) u {
+  display: block;
+}
+.tag.plated u::after {
+  content: '';
+  position: absolute;
+  inset: 0;
+  background: repeating-linear-gradient(90deg, #0000 0 21%, var(--black) 21% 25%);
+}
+#hud .tag u i {
+  background: var(--plate);
+}
+#hud .tag.plated > i {
+  background: #96304c;
+}
+/* A broken plate stays on the tag. It is bright only while the foe is open. */
+.tag.cracked u {
+  border: 0;
+  background: none;
+}
+#hud .cracked :is(u i, #bossArmor) {
+  transform: none !important;
+  background: #8d879b;
+  clip-path: polygon(
+    0 30%,
+    12% 0,
+    27% 55%,
+    41% 5%,
+    56% 60%,
+    70% 0,
+    85% 50%,
+    100% 10%,
+    100% 65%,
+    85% 100%,
+    70% 50%,
+    56% 100%,
+    41% 55%,
+    27% 100%,
+    12% 50%,
+    0 85%
+  );
+}
+#hud .exposed :is(u i, #bossArmor) {
+  background: var(--yellow);
+}
+.tag.exposed {
+  font-size: 1.1em;
+  outline: 0.12em solid var(--yellow);
+  animation: exposed 0.28s steps(2, jump-none) infinite alternate;
+}
+@keyframes exposed {
+  to {
+    outline-color: #fff;
+  }
+}
+.tag.off > :is(.sigil, em, u) {
+  display: none;
+}
+#bossWard {
+  font: var(--head);
+  font-size: 0.86em;
+  letter-spacing: 0.04em;
+  margin-left: 0.6em;
+  color: var(--plate);
+}
+#bossWard:empty {
+  display: none;
+}
+#boss.cracked #bossWard {
+  color: #b9b3c6;
+}
+#boss.exposed #bossWard {
+  color: var(--yellow);
+}
+#hud #bossArmor {
+  background: var(--plate);
+  height: 0.34em;
+  margin: 0.2em 0 -0.12em;
+}
+#hud #bossArmor[hidden] {
+  display: none;
+}
+/* A gimmick boss's state: a short line with an optional meter. */
+#gimmick {
+  display: flex;
+  align-items: center;
+  gap: 0.5em;
+  margin-top: 0.15em;
+  font: var(--head);
+  letter-spacing: 0.035em;
+  white-space: nowrap;
+  color: #ffb070;
+}
+#gimmick[hidden],
+#gimmick s[hidden] {
+  display: none;
+}
+#gimmick span {
+  flex: none;
+}
+#gimmick s {
+  flex: 1;
+  min-width: 2.5em;
+  height: 0.42em;
+  background: #ffffff2b;
+}
+#hud #gimmick i {
+  background: currentColor;
+}
+#gimmick.hot {
+  color: white;
+  text-shadow: 0 0 0.35em #ffd28a;
+}
+#gimmick.hot s {
+  box-shadow: 0 0 0.4em #ffd28a;
+}
+#gimmick.danger {
+  color: white;
+  background: #cf1541;
+  margin: 0.28em -0.67em -0.24em;
+  padding: 0.15em 0.67em;
+}
+#gimmick.shield {
+  color: #8fe7ff;
+  justify-content: center;
+}
+#gimmick.open {
+  color: var(--yellow);
+}
+#gimmick.grow {
+  color: #9be86a;
+}
+#boss.exposed {
+  outline: 0.14em solid var(--yellow);
+  animation: exposed 0.28s steps(2, jump-none) infinite alternate;
+}
+@media (prefers-reduced-motion: reduce) {
+  .tag.exposed,
+  #boss.exposed {
+    animation: none;
+  }
+}
+.damage {
+  inset: 0;
+  box-shadow: inset 0 0 14vh #ff1458;
+  opacity: 0;
+}
+@media (max-aspect-ratio: 0.88/1) {
+  #help {
+    display: none;
+  }
+  #vitals {
+    bottom: 2%;
+    width: 36vw;
+  }
+  #load {
+    bottom: 2%;
+    left: 68%;
+  }
+}

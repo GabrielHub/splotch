@@ -1,0 +1,588 @@
+import { affinity, enemies, horde, isBoss, lacquerTargets } from '../enemies.ts'
+import {
+  ELEMENTS,
+  MAX_MIX,
+  form,
+  mortarTime,
+  shotSpeed,
+  recipe,
+  type Actor,
+  type Combatant,
+  type Element,
+  type Game,
+  type Input,
+  type Prop,
+  type Reagent,
+} from '../model.ts'
+import { reagent } from '../alchemy.ts'
+import { cast, emit, monsterCast, opposed } from '../combat.ts'
+import { hasContactMeta, distance, ground, obstacle, radius, route } from '../collision.ts'
+import { activeIn, layout, type Layout } from '../terrain.ts'
+import { ecs, type CombatWorld } from '../ecs/world.ts'
+import { BEATS, rivals, rand } from './rules.ts'
+import { covers, REACH } from '../footprint.ts'
+import { walk, look, movePlayer } from './motion.ts'
+import { botPlan, busy } from './bosses/index.ts'
+
+const IDLE: Input = Object.freeze({
+  mx: 0,
+  mz: 0,
+  ax: 0,
+  az: 0,
+  press: Object.freeze([]) as unknown as Element[],
+  light: false,
+  heavy: false,
+  dash: false,
+  clear: false,
+})
+
+const botInput: Input = {
+  mx: 0,
+  mz: 0,
+  ax: 0,
+  az: 0,
+  press: [],
+  light: false,
+  heavy: false,
+  dash: false,
+  clear: false,
+}
+
+function targetFor(game: Game, world: CombatWorld, map: Layout, a: Actor, ax = 0, az = 0, mouse = false) {
+  let best = Infinity,
+    target: Combatant | undefined
+  const aim = Math.sqrt(ax * ax + az * az)
+  const invAim = aim > 0 ? 1 / aim : 0
+  const isPlayer = a.kind === 'player'
+  const pvp = game.mode === 'pvp'
+  const list = isPlayer ? world.bodies : world.team
+  const ax0 = a.x,
+    az0 = a.z,
+    aid = a.id,
+    lock = a.lock
+  const baseCone = mouse ? 0.9994 : a.role === 'warrior' ? 0.91 : 0.989
+  const lockedCone = mouse ? 0.9994 : baseCone - 0.006
+  // A team bot leaves a boss's props to the boss's bot plan.
+  const props = !!a.bot
+  for (let i = 0; i < list.length; i++) {
+    const other = list[i] as Combatant & Partial<Prop>
+    if (other.hp <= 0 || other.id === aid) continue
+    if (!pvp && isPlayer === (other.kind === 'player')) continue
+    if (props && other.prop) continue
+    const dx = other.x - ax0,
+      dz = other.z - az0
+    const d2 = dx * dx + dz * dz
+    if (d2 < 1e-6) continue
+    const locked = lock === other.id
+    if (aim === 0) {
+      const bound = best + (locked ? 1.4 : 0)
+      if (d2 >= bound * bound) continue
+    }
+    const d = Math.sqrt(d2)
+    const dot = aim > 0 ? ((ax * dx + az * dz) * invAim) / d : 1
+    if (dot < (locked ? lockedCone : baseCone)) continue
+    const cost = d + (1 - dot) * 200 - (locked ? 1.4 : 0)
+    if (cost >= best) continue
+    const coverPenalty = obstacle(game, a, other, map) ? 9 : 0
+    // Opponents crossing paths shouldn't pull aim back and forth every frame.
+    const score = cost + coverPenalty
+    if (score < best) {
+      best = score
+      target = other
+    }
+  }
+  return target
+}
+
+// A thumbstick has no cursor depth. Prefer an injured ally along the
+// indicated line, or the most hurt nearby ally if the stick is neutral.
+function aidTarget(game: Game, world: CombatWorld, map: Layout, a: Actor, ax: number, az: number) {
+  if (game.mode !== 'horde') return
+  const aim = Math.sqrt(ax * ax + az * az)
+  const invAim = aim > 0 ? 1 / aim : 0
+  const team = world.team
+  let best = Infinity,
+    target: Actor | undefined
+  for (let i = 0; i < team.length; i++) {
+    const other = team[i]
+    if (other === a || other.hp <= 0 || other.hp >= other.maxHp || other.kind !== 'player') continue
+    const dx = other.x - a.x,
+      dz = other.z - a.z
+    const d2 = dx * dx + dz * dz
+    if (d2 < 1e-4 || d2 > 324) continue
+    const d = Math.sqrt(d2)
+    const dot = aim ? ((ax * dx + az * dz) * invAim) / d : 1
+    if (dot < 0.94 || obstacle(game, a, other, map)) continue
+    const score = other.hp / other.maxHp + d * 0.015 + 10 * (1 - dot)
+    if (score < best) {
+      best = score
+      target = other
+    }
+  }
+  return target
+}
+
+const leadOut = { x: 0, z: 0 }
+
+// Iterate flight time against the moving endpoint. Brief impulses and
+// dashes are poor estimates of sustained travel.
+function intercept(a: Actor, target: Combatant, delivery: ReturnType<typeof form>, bloom: boolean) {
+  let x = target.x - a.x,
+    z = target.z - a.z
+  if (target.dash || target.launch || target.vx * target.vx + target.vz * target.vz > 100) {
+    leadOut.x = x
+    leadOut.z = z
+    return leadOut
+  }
+  if (delivery === 'projectile' || delivery === 'fan' || delivery === 'mortar') {
+    for (let i = 0; i < 4; i++) {
+      const d = Math.sqrt(x * x + z * z)
+      const t =
+        delivery === 'mortar' ? mortarTime(Math.min(18, d)) : d / (bloom ? 23 : shotSpeed(a.role, delivery))
+      x = target.x - a.x + target.vx * t
+      z = target.z - a.z + target.vz * t
+    }
+  }
+  leadOut.x = x
+  leadOut.z = z
+  return leadOut
+}
+
+function control(
+  game: Game,
+  world: CombatWorld,
+  map: Layout,
+  a: Actor,
+  input: Input,
+  dt: number,
+  first: boolean,
+  preTarget?: Combatant,
+) {
+  if (input.clear || (a.tap && game.time > a.tap.until)) a.tap = undefined
+  if (a.stun > 0 && !a.attack && !input.clear && !a.cancelled && (input.light || input.heavy)) {
+    const { ax, az, mouse, aimDistance } = input
+    a.tap = { until: game.time + 0.15, attack: input.heavy ? 'heavy' : 'light', ax, az, mouse, aimDistance }
+  }
+  if (!a.stun && a.tap) {
+    if (!input.light && !input.heavy) {
+      a.attack = a.tap.attack
+      input = { ...input, ...a.tap }
+    }
+    a.tap = undefined
+  }
+  const { mx, mz, ax, az } = input
+  // Include a final element sampled on the trigger release in the aim
+  // decision, especially when it changes a shot into a heal or mortar.
+  if (first && !input.clear && input.press.length) {
+    for (let i = 0; i < input.press.length; i++) {
+      const button = input.press[i]
+      if (!ELEMENTS.includes(button)) continue
+      if (a.queue.length === MAX_MIX) a.queue.shift()
+      a.queue.push(button)
+    }
+  }
+  const aim = ax * ax + az * az > 0.0144
+  const attacking = !input.clear && !a.cancelled && (a.attack || input.heavy || input.light)
+  // In Versus lower tiers commit to a line early. A sidestep can beat them.
+  const committed = a.bot && game.mode === 'pvp' && a.attack && a.charge >= rivals[game.difficulty].aimTime
+  if (attacking && !committed) {
+    const spell = recipe(a.queue)
+    const attack = a.attack ?? (input.heavy ? 'heavy' : 'light')
+    const bloom = spell === 'xa' && a.role !== 'warrior'
+    // A pointer chooses a ground point for area magic. Keep a short snap
+    // radius around a fighter, so a target behind the cursor cannot steal it.
+    const point =
+      aim &&
+      input.aimDistance !== undefined &&
+      a.role !== 'warrior' &&
+      (bloom || a.queue.length >= 3 || form(spell, a.role, attack) === 'mortar')
+    let target = bloom
+      ? point
+        ? undefined
+        : aidTarget(game, world, map, a, aim ? ax : 0, aim ? az : 0)
+      : !aim && !input.mouse && preTarget !== undefined
+        ? preTarget
+        : targetFor(game, world, map, a, aim ? ax : 0, aim ? az : 0, input.mouse)
+    if (point && target && Math.abs(distance(a, target) - input.aimDistance!) > 1.7) target = undefined
+    a.lock = target?.id
+    const lead = target && intercept(a, target, form(spell, a.role, attack), bloom)
+    if (lead) a.range = Math.min(18, Math.sqrt(lead.x * lead.x + lead.z * lead.z))
+    else if (point) a.range = Math.max(bloom ? 0 : 0.6, Math.min(18, input.aimDistance!))
+    else if (bloom) a.range = aim ? 7 + 4 * a.charge : 0
+    else a.range = undefined
+    if (lead) look(a, lead.x, lead.z)
+    else if (aim) look(a, ax, az)
+    else look(a, mx, mz)
+  } else if (!attacking && a.aimHold <= 0) {
+    a.lock = a.range = undefined
+    if (mx * mx + mz * mz > 0.0064) look(a, mx, mz)
+    else if (aim) look(a, ax, az)
+  }
+  if (first) {
+    if (input.clear) {
+      a.queue = []
+      a.charge = 0
+      a.attack = null
+      a.cancelled = input.light || input.heavy
+    }
+  }
+  const dash = movePlayer(game.time, a, input, dt, first, !!attacking)
+  if (dash) emit(game, 'dash', a.id, a, recipe(a.queue), { ...dash, r: 1.2 })
+  if (!input.light && !input.heavy) a.cancelled = false
+  if (a.stun > 0 || a.cancelled) return
+  if (!a.attack) a.attack = input.heavy ? 'heavy' : input.light ? 'light' : null
+  if (!a.attack) return
+  if (input[a.attack]) a.charge = Math.min(1, a.charge + dt / (a.attack === 'heavy' ? 1.05 : 0.66))
+  else if (a.cooldown <= 0) cast(game, a, a.attack)
+}
+
+// The rune for each element, the rune that beats it, and the rune that
+// turns its mark into Storm or Wildfire.
+const RUNES = {} as Record<Reagent, Element>
+const COUNTER = {} as Record<Reagent, Element>
+for (const rune of ELEMENTS) {
+  const element = reagent(rune)!
+  RUNES[element] = rune
+  COUNTER[BEATS[element]] = rune
+}
+const FOLLOW: Record<Reagent, Element> = { water: 'y', fire: 'a', spark: 'x', growth: 'b' }
+
+// A Horde bot plays the wheel with single runes. It sets off a live mark
+// with another element, opens on the one an affine monster is weak to, and
+// primes plating with whatever it rolled. Anything else gets its usual mix.
+function tactic(target: Combatant, rolled: Element) {
+  const { kind, mark } = target
+  if (kind === 'player' || kind === 'roach') return
+  const own = affinity(kind)
+  const counter = own && COUNTER[own]
+  if (mark) return counter && counter !== RUNES[mark] ? counter : FOLLOW[mark]
+  return counter ?? (target.armor! > 0 ? rolled : undefined)
+}
+
+function bot(game: Game, world: CombatWorld, map: Layout, a: Actor, dt: number) {
+  const own = targetFor(game, world, map, a)
+  // A live boss gimmick may redirect a Horde bot's aim, rune, footing or patience.
+  const plan = game.mode === 'horde' ? botPlan(game, a, own) : undefined
+  const target = plan?.target ?? own
+  if (!target) return walk(a, 0, 0, 0, dt)
+  const difficulty = game.mode === 'pvp' ? game.difficulty : 'hard'
+  const skill = rivals[difficulty]
+  const d = distance(a, target)
+  const melee = a.role === 'warrior'
+  const forward = melee ? (d > 2 ? 1 : 0) : d > 10 ? 0.8 : d < 6 ? -0.52 : 0
+  const side = melee ? 0 : Math.sin(game.time * 1.45 + a.deaths + 2 * a.skin) * 0.8 * skill.strafe
+  const t = botInput
+  t.ax = 0
+  t.az = 0
+  t.press.length = 0
+  t.light = false
+  t.heavy = false
+  t.dash = false
+  t.clear = false
+  const next = route(game, a, target, map)
+  const travel = Math.max(0.01, distance(a, next))
+  const nx = (next.x - a.x) / travel,
+    nz = (next.z - a.z) / travel
+  t.mx = (next === target ? nx * forward - nz * side * 0.8 : nx) * skill.pace
+  t.mz = (next === target ? nz * forward + nx * side * 0.8 : nz) * skill.pace
+  const detour = next !== target && obstacle(game, a, next, map)
+  if (detour) {
+    t.ax = nx
+    t.az = nz
+  }
+  if (plan?.move) {
+    const goal = route(game, a, plan.move as Combatant, map)
+    const far = distance(a, goal)
+    t.mx = far > 0.3 ? ((goal.x - a.x) / far) * skill.pace : 0
+    t.mz = far > 0.3 ? ((goal.z - a.z) / far) * skill.pace : 0
+  }
+  if (
+    !plan?.hold &&
+    !a.attack &&
+    a.stun <= 0 &&
+    a.cooldown <= 0 &&
+    (detour || (melee ? d < 3.7 || !!obstacle(game, a, target, map) : d < 15))
+  ) {
+    const roll = rand(game)
+    let count = 1
+    const mixes = skill.mixes
+    for (let i = 0; i < mixes.length; i++) if (roll >= mixes[i]) count++
+    for (let i = 0; i < count; i++) t.press.push(ELEMENTS[Math.floor(rand(game) * 4)])
+    const rune = game.mode === 'horde' ? tactic(target, t.press[0]) : undefined
+    if (rune) {
+      t.press.length = 1
+      t.press[0] = rune
+    } else if (difficulty !== 'easy' && count <= 2 && (target.slow || target.burn))
+      t.press[0] = target.slow ? 'y' : 'x'
+    if (difficulty === 'hard' && form(recipe(t.press), a.role, 'light') === 'dud') t.press.pop()
+    if (difficulty !== 'easy' && a.hp < 0.35 * a.maxHp && count === 2) {
+      t.press[0] = 'x'
+      t.press[1] = 'a'
+    } else if (recipe(t.press) === 'xa') {
+      t.press[0] = 'x'
+      t.press[1] = 'y'
+    }
+    if (plan?.rune) {
+      t.press.length = 1
+      t.press[0] = plan.rune
+    }
+    t.heavy = rand(game) < (difficulty === 'easy' ? 0.28 : 0.5)
+    t.light = !t.heavy
+  } else if (a.attack) {
+    const full = a.queue.length === 4 || (difficulty === 'hard' && a.role === 'ranger' && d > 6)
+    let parry = false
+    if (difficulty === 'hard' && melee && a.attack === 'light' && a.charge >= 0.2) {
+      const projs = game.projectiles
+      for (let i = 0; i < projs.length; i++) {
+        const p = projs[i]
+        const pdx = p.x - a.x,
+          pdz = p.z - a.z
+        if (pdx * pdx + pdz * pdz < 4 && pdx * p.vx + pdz * p.vz < 0 && opposed(game, p.owner, a)) {
+          parry = true
+          break
+        }
+      }
+    }
+    t[a.attack] = !parry && a.charge < (a.attack === 'heavy' ? (full ? 0.9 : 0.54) : 0.32)
+  }
+  if (a.dashCd <= 0 && difficulty !== 'easy') {
+    if (melee && d > 4 && d < 7.5) t.dash = true
+    if (a.role === 'mage' && d < 2.8 && a.attack) t.dash = true
+    if (difficulty === 'hard' && game.hazards.length) {
+      const hazards = game.hazards
+      for (let i = 0; i < hazards.length; i++) {
+        const h = hazards[i]
+        if (h.life >= 0.24 || !opposed(game, h.owner, a)) continue
+        const dx = a.x - h.x,
+          dz = a.z - h.z
+        const maxR = h.r * REACH.max
+        if (dx * dx + dz * dz > maxR * maxR) continue
+        if (covers({ x: h.x, z: h.z, r: h.r, spell: h.spell, turn: Math.atan2(h.dx, h.dz) }, a)) {
+          t.dash = true
+          t.mx = dx
+          t.mz = dz
+          break
+        }
+      }
+    }
+  }
+  const casts = a.casts
+  control(game, world, map, a, t, dt, true, detour ? undefined : target)
+  if (a.casts !== casts) a.cooldown += skill.recovery
+}
+
+// Commit to the last free spot before cover or a body. The landing
+// marker must stay on the same side of a wall as the pouncer.
+function pounceRange(game: Game, world: CombatWorld, map: Layout, a: Actor, limit: number) {
+  const point = { x: a.x, z: a.z }
+  const r = radius(a)
+  const meta = map.structMeta
+  const blocks = map.blocks
+  const damage = game.damage
+  const solid = world.solid
+  for (let d = 0.1; d < limit; d += 0.1) {
+    point.x = a.x + a.dx * d
+    point.z = a.z + a.dz * d
+    for (let i = 0; i < meta.length; i++) {
+      const m = meta[i]
+      const b = m.block
+      if ((damage[b.id] ?? 0) >= b.hp) continue
+      if (b.gate !== undefined && !activeIn(game, blocks, b)) continue
+      if (hasContactMeta(point, r, m)) return d - 0.1
+    }
+    for (let i = 0; i < solid.length; i++) {
+      const other = solid[i]
+      if (other === a || other.hp <= 0) continue
+      const dx = other.x - point.x,
+        dz = other.z - point.z
+      const lim = r + radius(other)
+      if (dx * dx + dz * dz < lim * lim) return d - 0.1
+    }
+  }
+  return limit
+}
+
+function crowdedShot(world: CombatWorld, a: Actor, range: number) {
+  const solid = world.solid
+  for (let i = 0; i < solid.length; i++) {
+    const other = solid[i]
+    if (other === a || other.kind === 'player' || other.hp <= 0) continue
+    const dx = other.x - a.x,
+      dz = other.z - a.z
+    const along = a.dx * dx + a.dz * dz
+    if (along > 0 && along < range && Math.abs(a.dx * dz - a.dz * dx) < radius(other) + 0.18) return true
+  }
+  return false
+}
+
+function interrupt(a: Actor, recovery: number) {
+  a.charge = a.windup = 0
+  a.attack = null
+  a.leaping = false
+  a.queue = []
+  a.cooldown = recovery
+}
+
+// The most hurt packmate in reach and in sight, below the mend threshold.
+function mendTarget(game: Game, world: CombatWorld, map: Layout, a: Actor) {
+  const { range, below } = enemies.binder.mend
+  const monsters = world.monsters
+  let best: number = below,
+    mate: Actor | undefined
+  for (let i = 0; i < monsters.length; i++) {
+    const other = monsters[i]
+    if (other === a || other.hp <= 0) continue
+    const share = other.hp / other.maxHp
+    if (share >= best || distance(a, other) > range || obstacle(game, a, other, map)) continue
+    best = share
+    mate = other
+  }
+  return mate
+}
+
+function monster(game: Game, world: CombatWorld, map: Layout, a: Actor, dt: number) {
+  if (a.kind === 'player') return
+  const species = enemies[a.kind]
+  const fragile = 'interruptedRecovery' in species
+  if (a.stun > 0 || (fragile && a.root > 0)) {
+    // Bramble or a stun breaks a pounce, a lit fuse or a mend. A crack stuns.
+    if (fragile && a.windup > 0) interrupt(a, species.interruptedRecovery)
+    return walk(a, 0, 0, 0, dt)
+  }
+  const tier = horde[game.difficulty]
+  const duration = species.windup * tier.windup
+  // The tether follows its packmate. Range and facing carry it to replicas.
+  if (a.windup > 0 && 'mend' in species && a.attack === 'light') {
+    const mate = a.lock === undefined ? undefined : world.fighter(a.lock)
+    if (!mate || mate.hp <= 0 || distance(a, mate) > species.mend.range * 1.25)
+      return interrupt(a, species.interruptedRecovery)
+    look(a, mate.x - a.x, mate.z - a.z)
+    a.range = distance(a, mate)
+  }
+  const target = targetFor(game, world, map, a)
+  if (!target) return
+  const d = distance(a, target)
+  const boss = isBoss(a.kind),
+    gun = a.kind === 'gunner',
+    pouncer = a.kind === 'pouncer',
+    moth = a.kind === 'arcwing',
+    lob = 'seed' in species
+  if (a.windup > 0) {
+    if (pouncer && a.windup <= enemies.pouncer.flight) {
+      // Fixed takeoff vector. Windup includes the flight so the on-screen
+      // landing marker counts down to impact, even while the beast travels.
+      if (!a.leaping) {
+        const range = a.range ?? 0
+        const landing = { x: a.x + a.dx * range, z: a.z + a.dz * range }
+        const flight = Math.max(dt, Math.ceil(a.windup / dt - 1) * dt)
+        a.vx = (a.dx * range) / flight
+        a.vz = (a.dz * range) / flight
+        a.vy = 13 * (flight + dt) + (ground(game, landing) - a.y) / flight
+        a.leaping = true
+      }
+      a.range = Math.max(0, (a.range ?? 0) - dt * Math.sqrt(a.vx * a.vx + a.vz * a.vz))
+    } else walk(a, 0, 0, 0, dt)
+    a.windup = Math.max(0, a.windup - dt)
+    a.charge = 1 - a.windup / duration
+    if (a.windup === 0) {
+      if (a.leaping) {
+        a.leaping = false
+        a.range = 0
+        a.vx = a.vz = 0
+      }
+      monsterCast(game, a)
+      a.cooldown += tier.recovery
+    }
+    return
+  }
+  look(a, target.x - a.x, target.z - a.z)
+  a.lock = target.id
+  // Support casts come before an attack. A mend fixes its packmate in the
+  // lock, and a coat is rechecked on release, as its warning is every frame.
+  if (a.cooldown <= 0 && 'mend' in species) {
+    const mate = mendTarget(game, world, map, a)
+    if (mate) {
+      a.windup = duration
+      a.attack = 'light'
+      a.queue = ['x', 'a']
+      a.lock = mate.id
+      a.range = distance(a, mate)
+      look(a, mate.x - a.x, mate.z - a.z)
+      return
+    }
+  }
+  if (a.cooldown <= 0 && 'lacquer' in species && a.casts % 2 === 0 && lacquerTargets(game.actors, a).length) {
+    a.windup = duration
+    a.attack = 'light'
+    a.queue = []
+    a.range = species.lacquer.range
+    return
+  }
+  const next = route(game, a, target, map)
+  const block = obstacle(game, a, next, map)
+  const range = species.engage
+  const blocked = block && hasContactMeta(a, range, map.metaById[block.id]!)
+  const ready = (d <= range && next === target) || blocked || (boss && a.casts % 2 === 0)
+  if (ready && a.cooldown <= 0 && !(moth && crowdedShot(world, a, d))) {
+    if (blocked && next !== target && !boss) look(a, next.x - a.x, next.z - a.z)
+    a.windup = duration
+    a.attack = boss && a.casts % 2 === 1 ? 'heavy' : species.attack
+    a.queue = [...species.queue]
+    if (pouncer || moth || lob) {
+      a.range = moth ? species.reach : Math.min(range, distance(a, next))
+      if (pouncer) a.range = pounceRange(game, world, map, a, a.range)
+      // Lock the telegraphed firing point before takeoff or release.
+      a.vx = a.vz = 0
+    } else if (isBoss(a.kind)) {
+      const pattern = enemies[a.kind]
+      if (a.casts % 4 === 0) {
+        a.range = d
+        a.queue = [...pattern.queue]
+      } else if ('heavyQueue' in pattern && a.attack === 'heavy') a.queue = [...pattern.heavyQueue]
+      else a.queue = [pattern.palette[a.casts % 4]]
+    }
+    return
+  }
+  const forward = 'retreat' in species && d < species.retreat ? -species.backpedal : d > range * 0.68 ? 1 : 0
+  const side = moth
+    ? (a.casts % 2 === 0 ? 1 : -1) * enemies.arcwing.strafe
+    : gun
+      ? Math.sin(game.time * enemies.gunner.frequency) * enemies.gunner.strafe
+      : 0
+  const speed = species.speed * tier.speed * Math.min(1.5, 1 + 0.024 * (game.wave - 1))
+  if (next !== target) {
+    look(a, next.x - a.x, next.z - a.z)
+    return walk(a, a.dx, a.dz, speed, dt)
+  }
+  walk(a, a.dx * forward - a.dz * side, a.dz * forward + a.dx * side, speed, dt)
+}
+
+export function playerActions(game: Game, inputs: Record<string, Input>, dt: number, first: boolean) {
+  const world = ecs(game)
+  const map = layout(game)
+  const humans = world.humans
+  for (let i = 0; i < humans.length; i++) {
+    const a = humans[i]
+    if (a.hp > 0) control(game, world, map, a, inputs[a.id] ?? IDLE, dt, first)
+  }
+  const bots = world.rivals
+  for (let i = 0; i < bots.length; i++) {
+    const a = bots[i]
+    if (a.hp > 0) bot(game, world, map, a, dt)
+  }
+}
+export function enemyActions(game: Game, dt: number) {
+  const world = ecs(game)
+  const dummies = world.dummies
+  for (let i = 0; i < dummies.length; i++) {
+    const a = dummies[i]
+    if (a.hp > 0) walk(a, 0, 0, 0, dt)
+  }
+  const monsters = world.monsters
+  if (!monsters.length) return
+  const map = layout(game)
+  for (let i = 0; i < monsters.length; i++) {
+    const a = monsters[i]
+    if (a.hp > 0 && (world.brood(a.id)?.brood.sent ?? -1) < 0 && !busy(a)) monster(game, world, map, a, dt)
+  }
+}

@@ -1,7 +1,9 @@
+import { ecs } from '../src/ecs/world.ts'
 import type { Server as HTTPServer } from 'node:http'
 import { randomInt, randomUUID } from 'node:crypto'
-import { WebSocketServer, WebSocket } from 'ws'
+import { WebSocketServer, WebSocket, type RawData } from 'ws'
 import { createGame, step } from '../src/sim.ts'
+import { ACCESSORIES, AVATARS, FACES, GEAR, SKINS } from '../src/wardrobe.ts'
 import {
   idle,
   ELEMENTS,
@@ -13,10 +15,14 @@ import {
 } from '../src/model.ts'
 import {
   ROOM_KEYS,
+  createStateEncoder,
+  decodeClientInput,
+  encodeState,
   cleanName,
   type ClientMessage,
   type ServerMessage,
   type RoomMode,
+  type StateEncoder,
 } from '../src/protocol.ts'
 
 type Peer = {
@@ -25,7 +31,10 @@ type Peer = {
   room?: Room
   alive: boolean
   input: Input
-  pending: Input[]
+  token: string
+  expires?: number
+  ack: { seq: number; held: number }
+  pending: { input: Input; seq: number }[]
   last: number
   budget: number
 }
@@ -39,10 +48,18 @@ type Room = {
   lastPaint: number
   damage: Game['damage']
   frame: number
+  encoder: StateEncoder
+}
+function toUint8Array(data: RawData): Uint8Array | null {
+  if (data instanceof Uint8Array) return data
+  if (data instanceof ArrayBuffer) return new Uint8Array(data)
+  if (Array.isArray(data)) return Buffer.concat(data)
+  return null
 }
 const axis = (n: number) => (Number.isFinite(n) ? Math.min(1, Math.max(-1, n)) : 0)
 function filterInput(data: Input): Input {
   return {
+    mouse: !!data.mouse,
     mx: axis(data.mx),
     mz: axis(data.mz),
     ax: axis(data.ax),
@@ -59,9 +76,12 @@ function filterInput(data: Input): Input {
   }
 }
 function send(peer: Peer, message: ServerMessage) {
-  peer.socket.send(JSON.stringify(message))
+  if (peer.expires) return
+  // Keep private reconnect tokens in lobby messages out of compressed frames.
+  if (message.type === 'state') peer.socket.send(encodeState(message))
+  else peer.socket.send(JSON.stringify(message), { compress: false })
 }
-function lobby(room: Room) {
+function lobby(room: Room, recipients = room.peers) {
   const data = {
     code: room.code,
     mode: room.mode,
@@ -69,7 +89,10 @@ function lobby(room: Room) {
     host: room.peers[0].player.id,
     players: room.peers.map((p) => p.player),
   }
-  for (const p of room.peers) send(p, { type: 'lobby', data, self: p.player.id })
+  for (const p of recipients) send(p, { type: 'lobby', data, self: p.player.id, token: p.token })
+}
+function acknowledgements(room: Room) {
+  return Object.fromEntries(room.peers.map((p) => [p.player.id, p.ack]))
 }
 function snapshot(room: Room, first = false) {
   const g = room.game!
@@ -80,11 +103,16 @@ function snapshot(room: Room, first = false) {
     if (g.damage[k] !== room.damage[k]) {
       damage[k] = room.damage[k] = g.damage[k]
     }
-  const message: ServerMessage = { type: 'state', first, data: { ...g, paint, damage, events: room.events } }
-  const payload = JSON.stringify(message, (key, v) =>
-    typeof v === 'number' && !Number.isInteger(v) ? Math.round(v * 1000) / 1000 : v,
-  )
+  const message: ServerMessage = {
+    type: 'state',
+    first,
+    ack: acknowledgements(room),
+    data: { ...g, paint, damage, events: room.events },
+  }
+  if (first || g.phase === 'over') room.encoder.reset()
+  const payload = room.encoder.encode(message)
   for (const p of room.peers) {
+    if (p.expires) continue
     if (p.socket.bufferedAmount > 1024 * 512) p.socket.terminate()
     else p.socket.send(payload)
   }
@@ -95,8 +123,11 @@ function tick(room: Room) {
   if (!g || g.phase === 'over') return
   const inputs: Record<string, Input> = {}
   for (const p of room.peers) {
+    const next = p.pending.shift()
+    if (next) p.ack = { seq: next.seq, held: 0 }
+    else p.ack.held++
     p.input =
-      p.pending.shift() ??
+      next?.input ??
       (Date.now() - p.last > 500 ? idle() : { ...p.input, press: [], dash: false, clear: false })
     inputs[p.player.id] = p.input
   }
@@ -107,8 +138,39 @@ function tick(room: Room) {
 
 export function serveRooms(server: HTTPServer) {
   const rooms = new Map<string, Room>()
+  function removePeer(r: Room, p: Peer) {
+    r.peers = r.peers.filter((q) => q !== p)
+    if (!r.peers.length) {
+      rooms.delete(r.code)
+      return
+    }
+    if (!r.game) {
+      lobby(r)
+      return
+    }
+    if (r.game.phase === 'over') return
+    const world = ecs(r.game)
+    const actor = world.fighter(p.player.id)
+    if (actor) world.remove([actor])
+    if (r.mode === 'pvp' && r.peers.length === 1) {
+      r.game.phase = 'over'
+      r.game.winner = r.peers[0].player.id
+      snapshot(r)
+    }
+  }
   const peers = new Set<Peer>()
-  const wss = new WebSocketServer({ noServer: true, maxPayload: 2048 })
+  const wss = new WebSocketServer({
+    noServer: true,
+    maxPayload: 2048,
+    perMessageDeflate: {
+      // Snapshots repeat many keys within one frame. Skip small messages
+      // and avoid keeping a compression dictionary for each peer between ticks.
+      threshold: 1024,
+      serverNoContextTakeover: true,
+      clientNoContextTakeover: true,
+      zlibDeflateOptions: { level: 1 },
+    },
+  })
   server.on('upgrade', (req, socket, head) => {
     if (req.url !== '/play') return
     const origin = req.headers.origin
@@ -126,6 +188,8 @@ export function serveRooms(server: HTTPServer) {
       socket,
       player: { id: randomUUID().slice(0, 8), name: '', role: 'mage', skin: 0 },
       alive: true,
+      token: randomUUID(),
+      ack: { seq: 0, held: 0 },
       input: idle(),
       pending: [],
       last: Date.now(),
@@ -136,45 +200,81 @@ export function serveRooms(server: HTTPServer) {
       p.alive = true
     })
     socket.on('error', () => socket.terminate())
-    socket.on('close', () => {
+    socket.on('close', (code) => {
       peers.delete(p)
       const r = p.room
       if (!r) return
-      r.peers = r.peers.filter((q) => q !== p)
-      if (!r.peers.length) {
-        rooms.delete(r.code)
-        return
-      }
-      if (!r.game) {
-        lobby(r)
-        return
-      }
-      if (r.game.phase === 'over') return
-      r.game.actors = r.game.actors.filter((a) => a.id !== p.player.id)
-      if (r.mode === 'pvp' && r.peers.length === 1) {
-        r.game.phase = 'over'
-        r.game.winner = r.peers[0].player.id
-        snapshot(r)
+      if (code !== 1000 && r.game && r.game.phase !== 'over') {
+        p.expires = Date.now() + 15000
+        p.pending = []
+        p.input = { ...idle(), clear: true }
+        const actor = ecs(r.game).fighter(p.player.id)
+        if (actor) {
+          actor.attack = null
+          actor.charge = 0
+          actor.tap = actor.dashRequest = undefined
+        }
+      } else {
+        try {
+          removePeer(r, p)
+        } catch (e) {
+          abandon(r, e)
+        }
       }
     })
     const error = (reason: string) => send(p, { type: 'error', reason })
-    socket.on('message', (bytes) => {
+    socket.on('message', (bytes, isBinary) => {
       if (--p.budget < 0) {
         socket.close(1008)
         return
       }
-      let msg: ClientMessage
-      try {
-        msg = JSON.parse(bytes.toString())
-      } catch {
-        return
+      let msg: ClientMessage | null
+      if (isBinary) {
+        const raw = toUint8Array(bytes)
+        msg = raw ? decodeClientInput(raw) : null
+      } else {
+        try {
+          msg = JSON.parse(bytes.toString())
+        } catch {
+          return
+        }
       }
       if (!msg || typeof msg !== 'object') return
+      // A message that slips past validation costs its sender the connection,
+      // never the process and everyone else's match.
+      try {
+        receive(msg)
+      } catch (e) {
+        console.error('Dropped a client after a failed message', e)
+        socket.terminate()
+      }
+    })
+    function receive(msg: ClientMessage) {
       if (msg.type === 'join' && !p.room && typeof msg.player?.name === 'string') {
-        let code = String(msg.code ?? '')
-          .trim()
-          .toUpperCase()
+        // Client fields are untrusted JSON. Only a string can name a room.
+        let code = typeof msg.code === 'string' ? msg.code.trim().slice(0, 16).toUpperCase() : ''
         let room = rooms.get(code)
+        if (msg.token !== undefined) {
+          const old = room?.peers.find((q) => q.token === msg.token)
+          if (!room?.game || !old) return error('Reconnect expired')
+          old.room = undefined
+          old.socket.terminate()
+          p.room = room
+          p.player = old.player
+          p.token = old.token
+          room.peers[room.peers.indexOf(old)] = p
+          lobby(room, [p])
+          send(p, {
+            type: 'state',
+            first: true,
+            ack: acknowledgements(room),
+            data: { ...room.game, events: [] },
+          })
+          // Emit a shared keyframe on the next tick so the reconnected peer
+          // and existing peers stay on the exact same delta baseline.
+          room.encoder.reset()
+          return
+        }
         if (!code) {
           do {
             code = Array.from({ length: 5 }, () => ROOM_KEYS[randomInt(ROOM_KEYS.length)]).join('')
@@ -188,6 +288,7 @@ export function serveRooms(server: HTTPServer) {
             lastPaint: -1,
             damage: {},
             frame: 0,
+            encoder: createStateEncoder(),
           }
           rooms.set(code, room)
         }
@@ -200,12 +301,12 @@ export function serveRooms(server: HTTPServer) {
         p.player = {
           id: p.player.id,
           name: cleanName(name),
-          avatar: option(avatar, 3),
-          gear: option(gear, 3),
-          accessory: option(accessory, 4),
+          avatar: option(avatar, AVATARS.length),
+          gear: option(gear, GEAR.length),
+          accessory: option(accessory, ACCESSORIES.length),
           role: role === 'warrior' || role === 'ranger' ? role : 'mage',
-          face: typeof face === 'number' && Number.isInteger(face) && face >= 0 && face < 4 ? face : 0,
-          skin: Number.isInteger(skin) && skin >= 0 && skin < 6 ? skin : 0,
+          face: option(face, FACES.length),
+          skin: option(skin, SKINS.length),
         }
         p.room = room
         room.peers.push(p)
@@ -220,6 +321,7 @@ export function serveRooms(server: HTTPServer) {
         r.damage = {}
         r.lastPaint = -1
         for (const q of r.peers) {
+          q.ack = { seq: 0, held: 0 }
           q.input = idle()
           q.pending = []
         }
@@ -232,12 +334,14 @@ export function serveRooms(server: HTTPServer) {
         r.events.push(...r.game.events)
         snapshot(r, true)
       } else if (msg.type === 'lobby' && (!r.game || r.game.phase === 'over')) {
+        r.peers = r.peers.filter((q) => !q.expires)
         r.game = undefined
+        r.encoder.reset()
         lobby(r)
       } else if (msg.type === 'input' && msg.data && r.game && r.game.phase !== 'over') {
         p.last = Date.now()
         const next = filterInput(msg.data)
-        const prev = p.pending.at(-1)
+        const prev = p.pending.at(-1)?.input
         if (
           prev &&
           !prev.dash &&
@@ -247,17 +351,41 @@ export function serveRooms(server: HTTPServer) {
           prev.heavy === next.heavy
         )
           p.pending.pop()
-        if (p.pending.length < 8) p.pending.push(next)
+        if (p.pending.length < 8)
+          p.pending.push({ input: next, seq: Number.isSafeInteger(msg.seq) ? msg.seq! : 0 })
       }
-    })
+    }
   })
+  // A room that fails mid-match returns its players to the lobby. Its game
+  // state is discarded, and the other rooms keep playing.
+  function abandon(r: Room, e: unknown) {
+    console.error('Ended match in room ' + r.code + ' after a server error', e)
+    r.game = undefined
+    r.events.length = 0
+    r.encoder.reset()
+    try {
+      r.peers = r.peers.filter((q) => !q.expires)
+      for (const q of r.peers) send(q, { type: 'error', reason: 'Match ended by a server error' })
+      if (r.peers.length) lobby(r)
+      else rooms.delete(r.code)
+    } catch {
+      for (const q of r.peers) q.socket.terminate()
+    }
+  }
   let last = performance.now()
   const loop = setInterval(() => {
     const now = performance.now()
     last = Math.max(last, now - 100)
     while (now - last >= 1000 / 60) {
       last += 1000 / 60
-      for (const r of rooms.values()) tick(r)
+      for (const r of rooms.values()) {
+        try {
+          for (const p of r.peers) if (p.expires && Date.now() >= p.expires) removePeer(r, p)
+          tick(r)
+        } catch (e) {
+          abandon(r, e)
+        }
+      }
     }
   }, 8)
   const replenish = setInterval(() => {

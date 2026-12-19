@@ -10,13 +10,30 @@ serveXbox(server)
 const app = dev
   ? (
       await (
-        await import('vite')
+        await import('vite-plus')
       ).createServer({
         server: { middlewareMode: true, hmr: { server, path: '/hmr' } },
         appType: 'spa',
       })
     ).middlewares
-  : sirv('dist', { etag: true, brotli: true })
+  : sirv('dist', {
+      etag: true,
+      brotli: true,
+      gzip: true,
+      setHeaders(res, pathname) {
+        if (pathname.startsWith('/assets/'))
+          res.setHeader('Cache-Control', 'public, max-age=31536000, immutable')
+        else if (pathname === '/' || pathname === '/index.html') res.setHeader('Cache-Control', 'no-cache')
+        else if (
+          pathname === '/fighter-core.bin' ||
+          pathname === '/fighter-roster.bin' ||
+          pathname === '/splotch.svg' ||
+          pathname === '/mark.svg' ||
+          pathname === '/band.mp3'
+        )
+          res.setHeader('Cache-Control', 'public, max-age=86400')
+      },
+    })
 server.on('request', (req, res) => {
   if (req.url === '/health') {
     res.end('ok')

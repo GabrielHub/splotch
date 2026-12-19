@@ -1,5 +1,5 @@
 import { Matrix4, Quaternion, Vector3, type Bone, type Group } from 'three'
-import type { Joint } from './fighterArt.ts'
+import { equipmentTips, palm, type Joint } from './fighterArt.ts'
 
 const h = 1 / 90
 const delta = new Vector3(),
@@ -59,8 +59,7 @@ export class Tumble {
       .applyQuaternion(root.getWorldQuaternion(anti).invert())
       .divideScalar(scale)
     const level = (this.level = -root.getWorldPosition(delta).y / scale)
-    if (role === 'warrior') this.tip = new Vector3(-348, 464, 57).divideScalar(375)
-    if (role === 'ranger') this.tip = new Vector3(-47, -9, 309).divideScalar(375)
+    this.tip = equipmentTips.get(role)
     const anchor = (name: Joint, radius: number, x = 0, y = 0, z = 0) => {
       const p = root.worldToLocal(rig[name].localToWorld(new Vector3(x, y, z).divideScalar(375)))
       const spin = p.y - 0.85
@@ -71,7 +70,10 @@ export class Tumble {
       this.floor.push(level + radius)
       this.radii.push(radius)
     }
-    anchor('chest', 0.18)
+    // The furnace and the stump are mostly body. Keep them out of the floor
+    // without pushing the crown off at the first step.
+    const squat = kind === 'kiln' || kind === 'thicket'
+    anchor('chest', kind === 'kiln' ? 0.34 : kind === 'thicket' ? 0.33 : 0.18)
     anchor('head', 0.21)
     anchor('armL', 0.12)
     anchor('armR', 0.12)
@@ -80,6 +82,8 @@ export class Tumble {
     if (kind === 'pouncer') anchor('head', 0.37, 0, 41, 99)
     else if (kind === 'sower') anchor('head', 0.47, 0, 153, -26)
     else if (kind === 'arcwing') anchor('head', 0.26, 0, 50, 40)
+    else if (kind === 'kiln') anchor('head', 0.28, 0, 50)
+    else if (kind === 'thicket') anchor('head', 0.37, 0, 90)
     else anchor('head', 0.34, 0, 113)
     anchor('handL', 0.093)
     anchor('handR', 0.093)
@@ -88,9 +92,12 @@ export class Tumble {
     if (kind === 'arcwing') {
       anchor('handL', 0.18, 68, -182, -172)
       anchor('handR', 0.18, -68, -182, -172)
-    } else {
+    } else if (squat || kind === 'sower' || kind === 'pouncer') {
       anchor('handL', 0.146, 45, -70, 11)
       anchor('handR', 0.146, -45, -70, 11)
+    } else {
+      anchor('handL', 0.146, palm.handL.x, palm.handL.y)
+      anchor('handR', 0.146, palm.handR.x, palm.handR.y)
     }
     anchor('footL', 0.15)
     anchor('footR', 0.15)
@@ -162,12 +169,14 @@ export class Tumble {
           b = shells[j]
         this.links.push([a, b, this.radii[a] + this.radii[b] + 0.09, Infinity])
       }
+    // Keep the knot and the weight of the trailing fabric in the torso
+    // solve. The individual folds continue to follow the animated chest.
     if (scarf) {
       const knot = this.points.length
       anchor('tail', 0.088)
       anchor('tail', 0.055, -20, -135, -211)
       for (let i = 0; i < 6; i++) tie(i, knot)
-      limb('tail', knot, knot + 1, 'chest')
+      tie(knot, knot + 1)
       tie(0, knot + 1, 0.49, 1.29)
     }
   }

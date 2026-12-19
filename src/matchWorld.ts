@@ -1,0 +1,806 @@
+import * as T from 'three'
+import { reagent } from './alchemy'
+import { Arena } from './arena'
+import { Atmosphere } from './atmosphere'
+import { ground } from './collision'
+import { ecs } from './ecs/world'
+import { Effects } from './effects'
+import { isBoss } from './enemies'
+import { Hero } from './hero'
+import { ImpactFrames } from './impactFrames'
+import { Impacts } from './impacts'
+import { REFLECTED } from './layers'
+import { warmMagicTextures } from './magic'
+import { recipe, RECIPES, type Actor, type Field, type Game, type GameEvent, type Player } from './model'
+import type { Resolution } from './resolution'
+import { createGame } from './sim'
+import { compileShadowAsync } from './shadowWarm'
+import { SwarmArt } from './swarmArt'
+import { KILN } from './systems/bosses/kiln'
+
+const vector = new T.Vector3()
+const pointer = new T.Vector2()
+const screenPoint = { x: 0, y: 0 }
+const blobMatrix = new T.Matrix4()
+const ray = new T.Raycaster()
+const floor = new T.Plane(new T.Vector3(0, 1, 0), 0)
+const hex = new T.Color()
+const hexCache = new Map<string, number>()
+const savedViewport = new T.Vector4()
+const savedScissor = new T.Vector4()
+
+function renderTiny(renderer: T.WebGLRenderer, scene: T.Scene, camera: T.Camera) {
+  renderer.getViewport(savedViewport)
+  renderer.getScissor(savedScissor)
+  const scissorTest = renderer.getScissorTest()
+  renderer.setViewport(0, 0, 16, 16)
+  renderer.setScissor(0, 0, 16, 16)
+  renderer.setScissorTest(true)
+  try {
+    renderer.render(scene, camera)
+  } finally {
+    renderer.setViewport(savedViewport)
+    renderer.setScissor(savedScissor)
+    renderer.setScissorTest(scissorTest)
+  }
+}
+
+function colorHex(css: string) {
+  let v = hexCache.get(css)
+  if (v === undefined) hexCache.set(css, (v = hex.set(css).getHex()))
+  return v
+}
+
+function uniformsOf(material: T.Material) {
+  const uniforms = (material as T.ShaderMaterial).uniforms ?? {}
+  return Object.fromEntries(Object.entries(uniforms).map(([k, u]) => [k, u?.value]))
+}
+
+// A still frame with each class, a struck fighter and every kind of ground field.
+// Programs depend on materials and passes, not on the spell, so this covers
+// every mix.
+function rehearsal(players: Player[]) {
+  const game = createGame('pvp', players, 1)
+  const [a, b] = game.actors
+  for (const actor of game.actors) {
+    actor.x *= 0.4
+    actor.z *= 0.4
+  }
+  const kinds: Field['kind'][] = ['water', 'storm', 'fire', 'heal', 'growth', 'steam']
+  kinds.forEach((kind, i) =>
+    ecs(game).spawnField({
+      id: i,
+      kind,
+      x: -5 + 2 * i,
+      z: 1.5,
+      r: 1.6,
+      life: 3,
+      duration: 4,
+      color: RECIPES.x.color,
+      owner: a.id,
+      spell: 'x',
+      time: 0,
+    }),
+  )
+  const base = { owner: b.id, y: 1, dx: 0, dz: 1, r: 1.2, color: RECIPES.xy.color, spell: 'xy' as const }
+  game.events = [
+    { ...base, id: 1, kind: 'cast', x: b.x, z: b.z, heavy: true },
+    { ...base, id: 2, kind: 'impact', x: a.x, z: a.z, heavy: true },
+    { ...base, id: 3, kind: 'hit', x: a.x, z: a.z, target: a.id, value: 12, shock: true },
+    { ...base, id: 4, kind: 'break', x: 0, z: 0 },
+  ]
+  return game
+}
+
+export type MatchHost = {
+  renderer: T.WebGLRenderer
+  scene: T.Scene
+  camera: T.PerspectiveCamera
+  sun: T.DirectionalLight
+  sky: T.HemisphereLight
+  emitters: T.PointLight[]
+  resolution: Resolution
+  reducedMotion: MediaQueryList
+  shadow: () => { geometry: T.BufferGeometry; material: T.Material }
+  software: () => boolean
+  shake: () => boolean
+  numbers: () => boolean
+  resize: () => void
+  yieldFrame: () => Promise<void>
+  yieldPace: (ms: number) => Promise<void>
+  runPreMenu: (fn: (renderer: T.WebGLRenderer) => void) => Promise<void>
+}
+
+// `armor` is the plating last drawn, so a hit that left it whole reads as a glance.
+type Puppet = { hero: Hero; dead: number; hit: number; armor: number }
+
+export class MatchWorld {
+  private host: MatchHost
+  private effects!: Effects
+  private swarm!: SwarmArt
+  private arena!: Arena
+  private air!: Atmosphere
+  private damage!: Impacts
+  private impact!: ImpactFrames
+  private blobs!: T.InstancedMesh
+  private cast = new Map<string, Puppet>()
+  private keep: Hero[] = []
+  private spotlight?: Pick<Actor, 'id' | 'x' | 'y' | 'z' | 'vx' | 'vz'>
+  private lingering = 0
+  private focus = new T.Vector3()
+  private distance = 22
+  private packet = -1
+  private drift = 0
+  private intensity = 0.72
+  private intro = 0
+  private inkId = -1
+  private attached = false
+  ready = false
+
+  get focusX() {
+    return this.focus.x
+  }
+
+  constructor(host: MatchHost) {
+    this.host = host
+  }
+
+  async init(players: Player[]) {
+    const { host } = this
+    // Slice 1a: procedural flow & sigil textures used by Magic/Effects.
+    warmMagicTextures()
+    await host.yieldFrame()
+
+    // Slice 1b: match effects, spell surfaces 3D noise, ground fields and water mirror.
+    this.effects = new Effects(host.emitters)
+    await host.yieldFrame()
+
+    // Slice 1c: swarm art, floating damage numerals, impact frames, shadow blobs.
+    const { geometry, material } = host.shadow()
+    this.swarm = new SwarmArt()
+    this.damage = new Impacts()
+    this.impact = new ImpactFrames()
+    this.blobs = new T.InstancedMesh(geometry, material, 64)
+    this.blobs.instanceMatrix.setUsage(T.DynamicDrawUsage)
+    this.blobs.frustumCulled = false
+    this.blobs.count = 0
+    this.blobs.visible = false
+    this.damage.warm()
+    await host.yieldFrame()
+
+    // Slice 2: arena geometry, stands and procedural court/crack/mist textures.
+    this.arena = new Arena()
+    await host.yieldFrame()
+
+    // Slice 3: volumetric atmosphere 3D noise.
+    this.air = new Atmosphere()
+    this.arena.root.add(this.air.root)
+    await host.yieldFrame()
+
+    if (!host.software()) {
+      await this.warm(players).catch((e) => console.warn('Shader warm-up skipped', e))
+    }
+
+    this.attachToMainScene()
+    this.ready = true
+  }
+
+  private attachToMainScene() {
+    if (this.attached) return
+    this.attached = true
+    this.arena.root.visible = false
+    this.effects.root.visible = false
+    this.swarm.root.visible = false
+    this.impact.root.visible = false
+    this.blobs.count = 0
+    this.blobs.visible = false
+    this.host.scene.add(
+      this.arena.root,
+      this.blobs,
+      this.effects.root,
+      this.swarm.root,
+      this.impact.root,
+      this.damage.root,
+    )
+  }
+
+  private async warm(players: Player[]) {
+    const { host } = this
+    const { renderer } = host
+
+    // Build an isolated rehearsal scene with the exact same light count, fog,
+    // background and reflection layers as a live match so menu rendering on
+    // host.scene is never disturbed or hidden.
+    const warmScene = new T.Scene()
+    warmScene.background = new T.Color(0x383838)
+    warmScene.fog = new T.Fog(0x727272, 30, 64)
+    const warmSun = new T.DirectionalLight(0xfff7ef, 2.1 * 0.72)
+    warmSun.position.set(-10, 20, 8).multiplyScalar(1.9)
+    warmSun.castShadow = true
+    warmSun.shadow.mapSize.set(64, 64)
+    warmSun.shadow.bias = -0.00016
+    warmSun.shadow.normalBias = 0.025
+    warmSun.shadow.radius = 2.6
+    Object.assign(warmSun.shadow.camera, { left: -25, right: 25, top: 25, bottom: -25, near: 0.1, far: 99 })
+    warmSun.shadow.camera.updateProjectionMatrix()
+    const warmRim = new T.DirectionalLight(0xfffaff, 0.6)
+    warmRim.position.set(8, 10, -18)
+    const warmSky = new T.HemisphereLight(0xffffff, 0xe8dbe6, 1.4 * 0.72)
+    const warmPoints = Array.from({ length: 3 }, () => new T.PointLight(0xffffff, 0, 10, 1.62))
+    for (const light of [warmSun, warmRim, warmSky, ...warmPoints]) light.layers.enable(REFLECTED)
+    warmScene.add(
+      warmSun,
+      warmSun.target,
+      warmRim,
+      warmSky,
+      ...warmPoints,
+      this.arena.root,
+      this.blobs,
+      this.effects.root,
+      this.swarm.root,
+      this.impact.root,
+      this.damage.root,
+    )
+
+    const w = Math.max(1, innerWidth)
+    const h = Math.max(1, innerHeight)
+    const warmCam = new T.PerspectiveCamera(w / h < 1.15 ? 54 : 43, w / h, 0.1, 235)
+    const game = rehearsal(players)
+    const self = game.actors[0].id
+    let monster: Hero | undefined
+
+    try {
+      this.arena.root.add(this.air.root)
+      this.air.root.visible = true
+      this.arena.reset()
+      this.arena.root.visible = true
+      this.effects.root.visible = true
+      this.swarm.root.visible = true
+      this.damage.clear()
+      this.impact.clear()
+      this.inkId = -1
+      this.focus.set(0, 0.4, 0)
+      this.intro = 0
+      this.intensity = 0.72
+
+      // Slice 4a: stage fighters and arena layout.
+      this.stageFrame(0, game, self, false, false, warmScene, warmCam, warmSun, warmSky)
+      await host.yieldFrame()
+
+      // Slice 4b: add monster, shock/damage events, and activate every remaining mesh variant.
+      monster = new Hero({ role: 'fighter', skin: 0, kind: 'grunt' })
+      monster.standOut()
+      monster.root.traverse((part) => part.layers.enable(REFLECTED))
+      monster.root.position.set(0, 0, -2)
+      warmScene.add(monster.root)
+      this.events(game.events, game, self)
+      this.stageFrame(1 / 60, game, self, false, false, warmScene, warmCam, warmSun, warmSky)
+      this.arena.prepareRehearsal()
+      this.effects.prepareRehearsal()
+      this.swarm.prepareRehearsal()
+      this.impact.root.visible = true
+      await host.yieldFrame()
+
+      // Slice 5: submit shader compilations in small batches per frame so ANGLE's
+      // GLSL->HLSL translator never stalls the menu animation loop, including
+      // shadow-depth variants, then upload textures while shaders compile off-thread.
+      warmScene.updateMatrixWorld()
+      const mainMeshes: T.Mesh[] = []
+      const shadowMeshes: T.Mesh[] = []
+      const seenVariants = new Set<string>()
+      const seenShadowVariants = new Set<string>()
+      const textures: T.Texture[] = []
+      const seenTextures = new Set<T.Texture>()
+      warmScene.traverse((o) => {
+        const mesh = o as T.Mesh
+        if (!mesh.isMesh) return
+        const mats = [mesh.material].flat()
+        for (const material of mats) {
+          for (const value of [...Object.values(material), ...Object.values(uniformsOf(material))]) {
+            if (value instanceof T.Texture && !seenTextures.has(value)) {
+              seenTextures.add(value)
+              textures.push(value)
+            }
+          }
+        }
+        const geomFlags =
+          '|' +
+          Number(!!(o as T.InstancedMesh).isInstancedMesh) +
+          '|' +
+          Number(!!(o as T.SkinnedMesh).isSkinnedMesh) +
+          '|' +
+          Number(!!(o as T.InstancedMesh).instanceColor)
+        const key = mats.map((m) => m.id).join(',') + geomFlags
+        if (!seenVariants.has(key)) {
+          seenVariants.add(key)
+          mainMeshes.push(mesh)
+        }
+        if (mesh.castShadow) {
+          const skey = (mesh.customDepthMaterial?.id ?? 0) + geomFlags
+          if (!seenShadowVariants.has(skey)) {
+            seenShadowVariants.add(skey)
+            shadowMeshes.push(mesh)
+          }
+        }
+      })
+
+      const compilePromises: Promise<unknown>[] = []
+      const shadowTarget = new T.WebGLRenderTarget(1, 1)
+      try {
+        for (let i = 0; i < mainMeshes.length;) {
+          let budget = 2
+          while (i < mainMeshes.length && budget > 0) {
+            const mesh = mainMeshes[i++]
+            const heavy = [mesh.material].flat().some((m) => (m as T.ShaderMaterial).isShaderMaterial)
+            compilePromises.push(renderer.compileAsync(mesh, warmCam, warmScene))
+            budget -= heavy ? 2 : 1
+          }
+          await host.yieldFrame()
+        }
+        for (let i = 0; i < shadowMeshes.length; i += 2) {
+          for (let j = i; j < Math.min(i + 2, shadowMeshes.length); j++) {
+            compilePromises.push(
+              compileShadowAsync(renderer, shadowMeshes[j], warmCam, warmScene, shadowTarget),
+            )
+          }
+          await host.yieldFrame()
+        }
+        compilePromises.push(
+          this.effects.mirror.compileSliced(renderer, warmScene, warmCam, () => host.yieldFrame(), 2),
+        )
+        for (let i = 0; i < textures.length; i += 3) {
+          for (let j = i; j < Math.min(i + 3, textures.length); j++) renderer.initTexture(textures[j])
+          await host.yieldFrame()
+        }
+        await Promise.all(compilePromises)
+      } finally {
+        shadowTarget.dispose()
+      }
+
+      // Slice 6 (pre-menu 16x16 draws): spread first-draw GPU pipeline creation
+      // across small slices (~4-6 shaders per frame) so no single menu frame stalls
+      // while the driver lowers DXBC/SPIR-V to GPU machine code.
+      const effectChildren = [...this.effects.root.children]
+      const setEffects = (start: number, end: number) => {
+        for (let i = 0; i < effectChildren.length; i++) {
+          effectChildren[i].visible = i >= start && i < end
+        }
+      }
+      const noShadowDraw = (r: T.WebGLRenderer, fn: () => void) => {
+        const autoShadow = r.shadowMap.autoUpdate
+        r.shadowMap.autoUpdate = false
+        try {
+          fn()
+        } finally {
+          r.shadowMap.autoUpdate = autoShadow
+        }
+      }
+
+      // 6a1: Arena meshes only (printMaterial, outline, chips, clouds).
+      await host.runPreMenu((r) => {
+        this.air.root.visible = false
+        this.effects.root.visible = false
+        this.swarm.root.visible = false
+        this.damage.root.visible = false
+        this.impact.root.visible = false
+        for (const p of this.cast.values()) p.hero.root.visible = false
+        if (monster) monster.root.visible = false
+        noShadowDraw(r, () => renderTiny(r, warmScene, warmCam))
+      })
+      await host.yieldPace(40)
+
+      // 6a2: Rehearsal heroes + monster (fog body, cloth, shockPrint, outlines, throughCover).
+      await host.runPreMenu((r) => {
+        this.arena.root.visible = false
+        this.blobs.visible = false
+        for (const p of this.cast.values()) p.hero.root.visible = true
+        if (monster) monster.root.visible = true
+        noShadowDraw(r, () => renderTiny(r, warmScene, warmCam))
+      })
+      await host.yieldPace(40)
+
+      // 6a3: Shadow depth pass via standard renderTiny (Arena + Heroes already warmed).
+      await host.runPreMenu((r) => {
+        this.arena.root.visible = true
+        renderTiny(r, warmScene, warmCam)
+      })
+      await host.yieldPace(40)
+
+      // 6b: WaterMirror reflection pass (linear target reflected materials).
+      await host.runPreMenu((r) => {
+        noShadowDraw(r, () => {
+          this.effects.mirror.render(r, warmScene, warmCam, game.fields, this.arena.print, true)
+        })
+      })
+      await host.yieldPace(40)
+
+      // 6c: Atmosphere + SwarmArt + Impacts + ImpactFrames.
+      await host.runPreMenu((r) => {
+        this.arena.root.visible = false
+        this.blobs.visible = false
+        for (const p of this.cast.values()) p.hero.root.visible = false
+        if (monster) monster.root.visible = false
+        this.air.root.visible = true
+        warmScene.add(this.air.root)
+        this.swarm.root.visible = true
+        this.damage.root.visible = true
+        this.impact.root.visible = true
+        noShadowDraw(r, () => renderTiny(r, warmScene, warmCam))
+        this.arena.root.add(this.air.root)
+      })
+      await host.yieldPace(45)
+
+      // 6d: First half of Effects / Magic / SpellSurfaces children.
+      const halfEffects = Math.ceil(effectChildren.length / 2)
+      await host.runPreMenu((r) => {
+        this.swarm.root.visible = false
+        this.damage.root.visible = false
+        this.impact.root.visible = false
+        this.effects.root.visible = true
+        setEffects(0, halfEffects)
+        noShadowDraw(r, () => renderTiny(r, warmScene, warmCam))
+      })
+      await host.yieldPace(45)
+
+      // 6e: Second half of Effects / Magic / SpellSurfaces children (water surface, decals, ribbons, volumes).
+      await host.runPreMenu((r) => {
+        setEffects(halfEffects, effectChildren.length)
+        noShadowDraw(r, () => renderTiny(r, warmScene, warmCam))
+        setEffects(0, effectChildren.length)
+      })
+
+      // Keep the rehearsal fighters alive off-scene so Three never evicts their
+      // compiled programs when all match fighters are disposed between rounds.
+      for (const p of this.cast.values()) this.keep.push(p.hero)
+      if (monster) this.keep.push(monster)
+      for (const hero of this.keep) hero.root.removeFromParent()
+      this.cast.clear()
+    } finally {
+      for (const p of this.cast.values()) p.hero.dispose()
+      this.cast.clear()
+      if (monster && !this.keep.includes(monster)) monster.dispose()
+      this.arena.root.add(this.air.root)
+      this.air.root.visible = true
+      this.arena.reset()
+      this.effects.reset()
+      this.swarm.reset()
+      this.damage.clear()
+      this.impact.clear()
+      this.blobs.count = 0
+      this.blobs.visible = false
+      warmSun.shadow.dispose()
+    }
+  }
+
+  begin() {
+    this.attachToMainScene()
+    this.spotlight = undefined
+    this.arena.reset()
+    this.damage.clear()
+    this.impact.clear()
+    this.effects.reset()
+    this.swarm.reset()
+    this.arena.root.visible = true
+    this.effects.root.visible = true
+    this.swarm.root.visible = true
+    this.blobs.count = 0
+    this.blobs.visible = false
+    this.inkId = -1
+    this.focus.set(0, 0.4, 0)
+    this.intro = 0
+    this.intensity = 0.72
+  }
+
+  hide() {
+    if (!this.attached) return
+    this.arena.root.visible = false
+    this.effects.root.visible = false
+    this.swarm.root.visible = false
+    this.blobs.count = 0
+    this.blobs.visible = false
+    for (const pair of this.cast.values()) pair.hero.dispose()
+    this.cast.clear()
+    this.effects.reset()
+    this.swarm.reset()
+    this.impact.clear()
+    this.damage.clear()
+  }
+
+  linger({ x, y, z }: Actor) {
+    if (this.host.reducedMotion.matches) return
+    this.spotlight = { id: '', x, y, z, vx: 0, vz: 0 }
+    this.lingering = 0
+  }
+
+  aim(game: Game, x: number, y: number) {
+    ray.setFromCamera(pointer.set((2 * x) / innerWidth - 1, 1 - (2 * y) / innerHeight), this.host.camera)
+    floor.constant = 0
+    // Refine the ground intersection as the pointer passes over depressions.
+    for (let i = 0; i < 4; i++) {
+      if (!ray.ray.intersectPlane(floor, vector)) return null
+      const depth = -ground(game, vector)
+      if (Math.abs(depth - floor.constant) < 0.01) break
+      floor.constant = depth
+    }
+    return vector
+  }
+
+  tag(a: Actor) {
+    const p = this.cast.get(a.id)?.hero.root.position
+    return this.screen(p?.x ?? a.x, (p?.y ?? a.y) + a.scale * 2.48, p?.z ?? a.z)
+  }
+
+  screen(x: number, y: number, z: number) {
+    vector.set(x, y, z).project(this.host.camera)
+    screenPoint.x = innerWidth * (0.5 + 0.5 * vector.x)
+    screenPoint.y = innerHeight * (0.5 - 0.5 * vector.y)
+    return screenPoint
+  }
+
+  events(events: GameEvent[], game: Game, self: string) {
+    this.impact.events(events)
+    const showNumbers = this.host.numbers()
+    for (const e of events) {
+      this.effects.event(e, game.actors, self)
+      if (e.small) continue
+      const puppet = this.cast.get(e.target ?? e.owner)
+      if (showNumbers) {
+        const plate = e.kind === 'hit' && puppet && puppet.armor > 0 ? puppet.armor : 0
+        const held = plate > 0 && (game.actors.find((a) => a.id === e.target)?.armor ?? 0) >= plate
+        this.damage.event(e, self, held)
+      }
+      if (!puppet) continue
+      if (e.kind === 'cast') puppet.hero.attack(!!e.heavy)
+      if (e.kind === 'crack') puppet.hit = 1
+      if (e.kind === 'hit') {
+        puppet.hit = 1
+        if (e.shock) puppet.hero.shock()
+      }
+      if (e.kind === 'death' && puppet.dead === 0) {
+        puppet.dead = 0.001
+        if (reagent(e.spell) === 'fire') puppet.hero.scorch()
+        const victim = game.actors.find((a) => a.id === e.target)
+        // A prop does not tumble. It goes with its ink burst.
+        if (victim?.prop) puppet.dead = 2.45
+        else
+          puppet.hero.fall(
+            e.dx * 5 + (victim?.vx ?? 0) * 0.27,
+            e.dz * 5 + (victim?.vz ?? 0) * 0.27,
+            5.4 + Math.max(0, victim?.vy ?? 0) * 0.32,
+            (x, z) => ground(game, { x, z }),
+          )
+      }
+    }
+  }
+
+  private stageFrame(
+    dt: number,
+    game: Game,
+    self: string,
+    online: boolean,
+    couch: boolean,
+    scene: T.Scene,
+    camera: T.PerspectiveCamera,
+    sun: T.DirectionalLight,
+    sky: T.HemisphereLight,
+  ) {
+    const high = this.host.resolution.quality !== 'low'
+    this.drift = online && this.packet === game.time ? Math.min(0.05, this.drift + dt) : 0
+    this.packet = game.time
+    const players = game.actors.filter((a) => a.kind === 'player' && !a.bot)
+    const live = players.filter((a) => a.hp > 0)
+    const boss = game.actors.find((a) => isBoss(a.kind) && a.hp > 0)
+    const shared = couch && players.length > 1
+    const group = !this.spotlight && (!!game.tutorial || shared || !!boss)
+    const me = players.find((a) => a.id === self)
+    // Keep a knocked-out player's position in frame during short Versus
+    // respawns. Otherwise each KO zooms straight to the survivor and back.
+    const party = game.tutorial
+      ? game.actors
+      : shared
+        ? game.mode === 'pvp' || !live.length
+          ? players
+          : live
+        : [me?.hp ? me : (live[0] ?? me!)]
+    // Give the lock-on warning a visible origin even when the boss
+    // starts at the far edge of a Horde map.
+    const subjects = this.spotlight ? [this.spotlight] : boss ? [...party, boss] : party
+    let left = Infinity,
+      right = -Infinity,
+      back = Infinity,
+      front = -Infinity
+    for (const a of subjects) {
+      const drift = a.id === self ? 0 : this.drift
+      const x = a.x + drift * a.vx,
+        z = a.z + drift * a.vz
+      left = Math.min(left, x)
+      right = Math.max(right, x)
+      back = Math.min(back, z)
+      front = Math.max(front, z)
+    }
+    // Frame the living team with extra room on the near side for the HUD.
+    const midX = (left + right) * 0.5,
+      midZ = (front + back) * 0.5
+    const depth = group ? 0.85 + (front - back) * 0.068 : this.spotlight ? -1.9 : -0.48
+    const focus = vector.set(midX * (group ? 1 : 0.91), 0.46, midZ * (group ? 1 : 0.92) + depth)
+    this.focus.lerp(focus, this.intro > 0 ? 1 - Math.exp(-dt * (group ? 5.6 : 8.5)) : 1)
+    const slope = Math.tan((camera.fov * Math.PI) / 360)
+    const angle = group ? 1.04 : 0.99,
+      c = Math.cos(angle),
+      s = Math.sin(angle)
+    let target = this.spotlight ? 13.5 : Math.max(20.2, 5.95 / (slope * camera.aspect))
+    if (group)
+      for (const a of subjects) {
+        // Project head and feet independently. The near plane consumes more room.
+        const z = a.z - this.focus.z,
+          x = Math.abs(a.x - this.focus.x)
+        for (const h of [a.y - 0.6, a.y + (a === boss ? 4.25 : 3.15)]) {
+          const offset = c * z + s * (h - this.focus.y)
+          const v = s * z - c * (h - this.focus.y)
+          target = Math.max(
+            target,
+            offset +
+              Math.max(
+                (x + 1.8) / (0.92 * slope * camera.aspect),
+                (Math.abs(v) + 1.25) / ((v > 0 ? 0.64 : 0.75) * slope),
+              ),
+          )
+        }
+      }
+    const k = target > this.distance ? 8.4 : 2.15
+    this.distance =
+      this.intro > 0
+        ? Math.max(this.distance + (target - this.distance) * (1 - Math.exp(-dt * k)), target * 0.94)
+        : target
+    this.intro += dt
+    const dist = this.distance + Math.exp(-this.intro * 3) * 4
+    if (this.spotlight) {
+      this.lingering += dt
+      dt *= Math.min(1, 0.2 + Math.max(0, this.lingering - 0.5) * 1.3)
+    }
+    const shake = this.host.shake()
+    const kick = (shake ? this.effects.flash ** 1.45 : 0) * (group ? 0.62 : 1)
+    camera.position.set(this.focus.x, this.focus.y + dist * s, this.focus.z + dist * c)
+    camera.lookAt(this.focus)
+    camera.position.x += kick * Math.sin(this.intro * 59)
+    camera.position.z += kick * Math.sin(this.intro * 81)
+    camera.updateMatrixWorld()
+    const fog = scene.fog as T.Fog
+    fog.near = dist + 8 + (front - back) * 0.35
+    fog.far = fog.near + 32
+    const dim = game.hazards.length
+      ? 0.42
+      : game.actors.some((a) => a.kind === 'player' && a.charge > 0.48)
+        ? 0.57
+        : 0.72
+    this.intensity += (dim - this.intensity) * (1 - Math.exp(-dt * 6))
+    sun.intensity = this.intensity * 2.1
+    sky.intensity = this.intensity * 1.4
+    for (const p of game.paint) {
+      if (p.id <= this.inkId) continue
+      this.arena.paint(p)
+      this.inkId = p.id
+    }
+    if (game.mode === 'horde' && game.phase === 'break') this.arena.ebb(dt)
+    this.arena.update(dt, game, camera)
+    this.swarm.update(game, this.drift)
+    let blobCount = 0
+    for (const a of game.actors) {
+      let p = this.cast.get(a.id)
+      if (!p) {
+        p = { hero: new Hero(a), dead: 0, hit: 0, armor: 0 }
+        p.hero.root.traverse((part) => part.layers.enable(REFLECTED))
+        this.cast.set(a.id, p)
+        if (a.id === self || (couch && a.kind === 'player')) p.hero.trackThroughCover()
+        // Everyone on a shared couch is somebody's friend.
+        else if (a.kind !== 'player' || (game.mode === 'pvp' && !couch)) p.hero.standOut()
+        p.hero.root.scale.setScalar(a.scale)
+        p.hero.root.position.set(a.x, a.y, a.z)
+        p.hero.root.rotation.y = Math.atan2(a.dx, a.dz)
+        scene.add(p.hero.root)
+      }
+      if (a.hp > 0 && p.dead > 0) {
+        p.hero.reset()
+        p.hero.root.position.set(a.x, a.y, a.z)
+        p.dead = 0
+      }
+      if (a.hp <= 0 && p.dead === 0) {
+        if (!a.prop) p.hero.fall(a.vx, a.vz, 5.8, (x, z) => ground(game, { x, z }))
+        p.dead = a.prop ? 2.45 : 0.001
+      }
+      p.armor = a.armor ?? 0
+      const model = p.hero.root
+      if (p.dead === 0) {
+        const drift = a.id === self ? 0 : this.drift
+        model.position.lerp(
+          vector.set(a.x + a.vx * drift, a.y + a.vy * drift, a.z + a.vz * drift),
+          online ? 1 - Math.exp(-dt * 39) : 1,
+        )
+        const delta = Math.atan2(a.dx, a.dz) - model.rotation.y
+        model.rotation.y +=
+          Math.atan2(Math.sin(delta), Math.cos(delta)) * (1 - Math.exp(-dt * (a.attack ? 22 : 14)))
+        if (blobCount < this.blobs.instanceMatrix.count) {
+          blobMatrix
+            .makeScale(2.15 * a.scale, 1, 1.63 * a.scale)
+            .setPosition(
+              model.position.x,
+              0.046 + ground(game, { x: model.position.x, z: model.position.z }),
+              model.position.z,
+            )
+          this.blobs.setMatrixAt(blobCount++, blobMatrix)
+        }
+      }
+    }
+    this.blobs.count = blobCount
+    this.blobs.visible = blobCount > 0
+    if (blobCount) {
+      this.blobs.instanceMatrix.clearUpdateRanges()
+      this.blobs.instanceMatrix.addUpdateRange(0, blobCount * 16)
+      this.blobs.instanceMatrix.needsUpdate = true
+    }
+    const calm = this.host.reducedMotion.matches
+    for (const [id, p] of this.cast) {
+      const a = game.actors.find((actor) => actor.id === id)
+      if (!a && !p.dead) {
+        p.hero.dispose()
+        this.cast.delete(id)
+        continue
+      }
+      if (p.dead) {
+        p.dead += dt
+        if (p.dead > 2.45 && !a) {
+          p.hero.dispose()
+          this.cast.delete(id)
+          continue
+        }
+      }
+      p.hero.root.visible = p.dead < 2.45
+      p.hit = Math.max(0, p.hit - dt * 6)
+      p.hero.animate(
+        dt,
+        a
+          ? {
+              speed: Math.hypot(a.vx, a.vz),
+              vx: a.vx,
+              vz: a.vz,
+              ground: (x, z) => ground(game, { x, z }),
+              // An opened foe shivers and flickers for as long as it stays open.
+              hit:
+                a.exposed && !p.dead && !calm
+                  ? Math.max(p.hit, 0.07 + 0.07 * Math.sin(this.intro * 15))
+                  : p.hit,
+              heat: p.dead ? 0 : Math.max(Math.min(1, a.burn * 3), (a.fieldHeat ?? 0) * 0.68),
+              slow: p.dead ? 0 : a.slow,
+              fields: game.fields,
+              charge: a.charge,
+              tint: colorHex(RECIPES[recipe(a.queue)].color),
+              dash: Math.min(1, a.dash * 7),
+              gauge: a.kiln?.heat ?? a.prop?.fill,
+              glare: !!a.kiln && a.kiln.heat >= KILN.white,
+            }
+          : {},
+      )
+    }
+    this.effects.update(dt, game, camera, self, online, couch, this.arena.elevation, high)
+    this.air.update(dt, game, this.effects.emitters, this.arena.contactMap, high)
+    if (this.host.numbers()) this.damage.update(dt, camera, dist)
+    else this.damage.clear()
+    this.impact.update(dt, camera, shake && !this.host.reducedMotion.matches)
+    return high
+  }
+
+  draw(dt: number, game: Game, self: string, online: boolean, couch = false) {
+    const { host } = this
+    if (host.resolution.measure(dt)) host.resize()
+    const high = this.stageFrame(dt, game, self, online, couch, host.scene, host.camera, host.sun, host.sky)
+    host.scene.updateMatrixWorld()
+    const autoUpdate = host.scene.matrixWorldAutoUpdate
+    host.scene.matrixWorldAutoUpdate = false
+    try {
+      this.effects.mirror.render(host.renderer, host.scene, host.camera, game.fields, this.arena.print, high)
+      host.renderer.render(host.scene, host.camera)
+    } finally {
+      host.scene.matrixWorldAutoUpdate = autoUpdate
+    }
+  }
+}

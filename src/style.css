@@ -176,6 +176,49 @@ section nav {
 .row:has(em).active > .icon {
   opacity: 0;
 }
+.audio .row {
+  min-height: calc(6.1 * var(--unit));
+  font-size: calc(3.85 * var(--unit));
+}
+.audio.overlay .row:hover:not(.active) {
+  color: inherit;
+}
+.audio label.active {
+  transform: none;
+}
+.audio .row b {
+  display: grid;
+  place-items: center;
+  height: 0.75em;
+  width: 0.75em;
+  border: 2px solid currentColor;
+  transform: skew(-9deg);
+}
+.audio [aria-pressed='true'] b {
+  background: var(--pink);
+  color: white;
+  border-color: var(--black);
+}
+.audio .divider {
+  margin-top: 0.65em;
+  width: 92%;
+  border-top: 2px solid;
+  letter-spacing: 0.1em;
+}
+.audio label {
+  pointer-events: auto;
+}
+.audio label span {
+  width: 26%;
+}
+.audio input {
+  margin: 0;
+  width: 53%;
+  height: 100%;
+  cursor: pointer;
+  accent-color: var(--pink);
+  outline-offset: -0.3em;
+}
 .home .row {
   width: 79%;
   font-size: calc(5.15 * var(--unit));
@@ -244,7 +287,7 @@ footer button {
 }
 aside {
   position: absolute;
-  top: 4.4%;
+  top: max(1.6%, env(safe-area-inset-top));
   right: 3.15%;
 }
 .role {
@@ -379,34 +422,45 @@ strong,
   padding: 0.35em 0 1.15em;
 }
 .faces {
-  display: flex;
-  gap: 0.45em;
-  align-items: center;
-  justify-content: space-between;
+  display: grid;
+  grid-template-columns: repeat(9, minmax(0, 1fr));
+  gap: 0.3em;
 }
 .faces button {
-  display: flex;
-  align-items: center;
-  gap: 0.3em;
-  justify-content: center;
-  flex: 1;
-  padding: 0.54em 0.4em;
-  border: 2px solid;
-  font: var(--head);
-  font-size: 1.03em;
-  text-transform: uppercase;
-  transform: skew(-5deg);
+  position: relative;
+  display: grid;
+  place-items: center;
+  padding: 0.56em 0.15em;
+  color: white;
+  background: var(--black);
+  border: 2px solid var(--black);
+  transform: skew(-7deg);
+}
+.faces svg:first-child {
+  width: 100%;
+  transform: skew(7deg);
 }
 .faces button:hover,
-.faces .active,
+.faces .active {
+  box-shadow: 0 0.18em var(--pink);
+}
 .faces .chosen {
   background: var(--yellow);
-  box-shadow: 0.14em 0.14em;
+  color: var(--black);
 }
 .faces .icon {
-  font-size: 0.72em;
+  position: absolute;
+  right: -0.2em;
+  top: -0.5em;
+  font-size: 0.86em;
+  background: var(--black);
+  color: var(--yellow);
+  padding: 0.1em;
+  border-radius: 50%;
 }
 .face-label {
+  display: flex;
+  justify-content: space-between;
   text-transform: uppercase;
   font-size: 0.8em;
   font-weight: 800;
@@ -647,6 +701,41 @@ kbd {
   transform-origin: 70% 50%;
   animation: ink 0.48s ease-out both;
 }
+.splash {
+  fill: var(--splash, #ffe000);
+}
+.accent {
+  fill: var(--accent, #f71967);
+}
+.line {
+  fill: #16151a;
+}
+#padMini {
+  background: var(--black);
+  color: white;
+  transform: skew(-9deg);
+  font: var(--head);
+  padding: 0.45em 0.79em;
+  min-height: 2.23em;
+  text-transform: uppercase;
+  letter-spacing: 0.025em;
+}
+#padMini:before {
+  content: '';
+  display: inline-block;
+  width: 0.52em;
+  height: 0.52em;
+  background: var(--yellow);
+  border-radius: 50%;
+  margin-right: 0.55em;
+  vertical-align: 0.11em;
+}
+#padMini.online:before {
+  background: #8ef25d;
+}
+#padMini:hover {
+  color: var(--yellow);
+}
 @keyframes in {
   from {
     opacity: 0;
@@ -658,253 +747,6 @@ kbd {
     scale: 0.64;
     opacity: 0;
   }
-}
-#hud {
-  font-size: clamp(13px, 2.1vh, 24px);
-  color: white;
-  font-weight: 800;
-  text-transform: uppercase;
-}
-#vitals,
-#load,
-#status,
-#help,
-#stop,
-#training,
-.tag,
-.damage {
-  position: absolute;
-}
-#vitals {
-  left: 3%;
-  bottom: 4%;
-  width: min(22vw, 35vh);
-}
-#hp,
-#phase,
-#count,
-#boss,
-#help,
-#stop,
-#training {
-  background: var(--black);
-  padding: 0.24em 0.67em;
-  transform: skew(-10deg);
-}
-#hp {
-  display: inline-block;
-  font: var(--head);
-  font-size: 1.4em;
-}
-.life,
-.dash,
-#charge {
-  background: var(--black);
-  padding: 0.22em;
-  transform: skew(-10deg);
-  height: 1.4em;
-}
-.dash {
-  height: 0.83em;
-  width: 46%;
-  margin-left: -0.15em;
-}
-#hud i {
-  display: block;
-  height: 100%;
-  background: var(--yellow);
-  transform-origin: left center;
-}
-#hud .dash i {
-  background: #51eaff;
-}
-#load,
-#boss,
-#training {
-  left: 50%;
-  transform: translateX(-50%);
-  text-align: center;
-}
-#load {
-  bottom: 3.5%;
-}
-#palette {
-  display: flex;
-  gap: 0.42em;
-  justify-content: center;
-}
-#palette span {
-  display: grid;
-  justify-items: center;
-  gap: 0.44em;
-  min-width: 2.9em;
-  transition: transform 0.15s;
-}
-#palette .ball {
-  font-size: 1.2em;
-  outline: 0.08em solid #fff;
-  box-shadow: 0 0.2em var(--black);
-}
-#palette small {
-  color: white;
-  background: var(--black);
-  padding: 0.16em 0.32em;
-  font-size: 0.63em;
-}
-#palette .loaded {
-  transform: translateY(-0.56em) scale(1.1);
-}
-#palette .double .ball {
-  outline: 0.16em double white;
-}
-#mix {
-  color: var(--pigment);
-  white-space: nowrap;
-}
-#charge {
-  position: absolute;
-  bottom: 185%;
-  width: 100%;
-  height: 0.92em;
-}
-#hud #charge i {
-  background: var(--pigment);
-}
-#help {
-  right: 3%;
-  bottom: 4%;
-  font-size: 0.78em;
-  line-height: 1.9;
-  padding: 0.58em 1em;
-}
-#help b {
-  color: var(--yellow);
-}
-#status,
-#training,
-#stop {
-  top: 3%;
-}
-#status {
-  left: 3%;
-  display: flex;
-  align-items: center;
-  gap: 0.25em;
-  flex-wrap: wrap;
-  max-width: 48%;
-  pointer-events: none;
-}
-#status #count {
-  line-height: 1.35;
-  padding: 0.5em 0.8em;
-}
-#status #phase {
-  min-width: auto;
-  font-size: 1.38em;
-  padding: 0.22em 0.56em;
-}
-#hud #boss {
-  position: absolute;
-  top: 2.4%;
-  left: 50%;
-  transform: translateX(-50%) skew(-10deg);
-  margin: 0;
-}
-#bossName {
-  font: var(--head);
-  font-size: 1.34em;
-}
-#phase {
-  font: var(--head);
-  font-size: 1.55em;
-  display: inline-block;
-  min-width: 5em;
-}
-#count {
-  font-size: 0.86em;
-}
-#stop {
-  right: 2.5%;
-  pointer-events: auto;
-  cursor: pointer;
-  padding: 0.6em;
-}
-#stop .icon {
-  stroke-width: 5;
-}
-#boss {
-  margin-top: 0.7em;
-  width: 18em;
-  font-size: 0.92em;
-}
-#hud #bossHp {
-  background: var(--pink);
-  height: 0.55em;
-  margin: 0.2em 0;
-}
-#training {
-  font-size: 1.04em;
-  padding: 0.55em 1.16em;
-}
-#training:empty {
-  display: none;
-}
-#training b {
-  color: var(--yellow);
-  padding-right: 1.1em;
-}
-.tag {
-  left: 0;
-  top: 0;
-  width: 2.35em;
-  height: 0.42em;
-  font-size: 0.9em;
-  border: 0.1em solid var(--black);
-  background: var(--black);
-}
-.tag span {
-  position: absolute;
-  left: 50%;
-  transform: translateX(-50%);
-  bottom: 126%;
-  color: white;
-  font-size: 0.8em;
-  white-space: nowrap;
-  text-shadow:
-    0 1px 3px black,
-    0 0 4px black;
-}
-#hud .tag i {
-  background: #ff2858;
-}
-#hud .tag.friend i {
-  background: #22eac9;
-}
-#hud .tag.self {
-  width: 0.86em;
-  height: 0.54em;
-  clip-path: polygon(0 0, 100% 0, 50% 100%);
-  background: var(--yellow);
-  border: none;
-}
-#hud .tag.self i {
-  display: none;
-}
-.tag.off {
-  border: 0;
-  background: transparent;
-  width: 0.88em;
-  height: 0.88em;
-  filter: drop-shadow(0 0 1px black);
-}
-#hud .off i {
-  clip-path: polygon(0 0, 100% 50%, 0 100%);
-  transform-origin: center;
-}
-.damage {
-  inset: 0;
-  box-shadow: inset 0 0 14vh #ff1458;
-  opacity: var(--hurt);
 }
 @media (min-aspect-ratio: 2/1) {
   section {
@@ -930,6 +772,9 @@ kbd {
   }
 }
 @media (max-aspect-ratio: 0.88/1) {
+  aside {
+    top: max(1%, env(safe-area-inset-top));
+  }
   :root {
     --left: 12%;
     --unit: min(0.65vh, 1.49vw);
@@ -997,28 +842,21 @@ kbd {
   .faces button {
     font-size: 0.98em;
   }
-  body:has(.recipes, .guide, .options) #ui:not(.overlay) {
+  body:has(.recipes, .guide, #ui.bindings, .options, .audio) #ui:not(.overlay) {
     background: #f6f2ebfa;
   }
-  body:has(.recipes, .guide, .options) section,
+  body:has(.recipes, .guide, #ui.bindings, .options, .audio) section,
   .overlay section {
     top: 47%;
   }
   .recipes .role,
   .guide .role,
+  .bindings .role,
   .options .role {
     display: none;
   }
-  #help {
-    display: none;
-  }
-  #vitals {
-    bottom: 2%;
-    width: 36vw;
-  }
-  #load {
-    bottom: 2%;
-    left: 68%;
+  #padMini {
+    font-size: 0.92em;
   }
 }
 @media (prefers-reduced-motion: reduce) {

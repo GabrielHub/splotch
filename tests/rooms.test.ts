@@ -1,12 +1,18 @@
 import assert from 'node:assert/strict'
 import { once } from 'node:events'
 import { createServer } from 'node:http'
-import test, { type TestContext } from 'node:test'
+import { test, type TestContext } from 'vite-plus/test'
 import { WebSocket } from 'ws'
 import { serveRooms } from '../server/rooms.ts'
 import { idle, type Element, type Player, type Difficulty } from '../src/model.ts'
 import { tileAt } from '../src/terrain.ts'
-import type { ClientMessage, RoomMode, ServerMessage } from '../src/protocol.ts'
+import {
+  createStateDecoder,
+  send as sendMessage,
+  type ClientMessage,
+  type RoomMode,
+  type ServerMessage,
+} from '../src/protocol.ts'
 
 type Packet<T> = Extract<ServerMessage, { type: T }>
 
@@ -18,7 +24,7 @@ async function roomServer(t: TestContext) {
   const addr = server.address()
   assert.ok(addr && typeof addr === 'object')
   const url = 'ws://127.0.0.1:' + addr.port + '/play'
-  t.after(async () => {
+  t.onTestFinished(async () => {
     for (const socket of rooms.clients) socket.terminate()
     await new Promise<void>((resolve) => server.close(() => resolve()))
   })
@@ -28,17 +34,20 @@ async function roomServer(t: TestContext) {
     code?: string,
     outfit: Partial<Player> = {},
     difficulty?: Difficulty,
+    { token, perMessageDeflate = true }: { token?: string; perMessageDeflate?: boolean } = {},
   ) => {
-    const ws = new WebSocket(url)
+    const ws = new WebSocket(url, { perMessageDeflate })
     const inbox: ServerMessage[] = []
-    ws.on('message', (bytes) => inbox.push(JSON.parse(bytes.toString())))
-    const send = (packet: ClientMessage) => ws.send(JSON.stringify(packet))
+    const decoder = createStateDecoder()
+    ws.on('message', (bytes) => inbox.push(decoder.decode(bytes as Buffer)))
+    const send = (packet: ClientMessage) => sendMessage(ws, packet)
     await once(ws, 'open')
     send({
       type: 'join',
       mode,
       code,
       difficulty,
+      token,
       player: { name, id: 'local', role: 'warrior', skin: 2, ...outfit },
     })
     return {
@@ -87,7 +96,7 @@ test('private PvP requires a rival and the host, replicates a quick tap, declare
   assert.deepEqual(await guest.next('state'), first)
   const extra = await join('pvp', 'Late', room.data.code)
   assert.match((await extra.next('error')).reason, /progress/i)
-  extra.ws.close()
+  extra.ws.close(1000)
 
   host.send({ type: 'input', data: { ...idle(), heavy: true, press: ['b', 'x'] } })
   host.send({ type: 'input', data: idle() })
@@ -104,7 +113,7 @@ test('private PvP requires a rival and the host, replicates a quick tap, declare
   assert.deepEqual(delta.data.damage, {})
   assert.ok(delta.data.fields.some((f) => f.kind === 'steam' && f.life < impact.data.fields[0].life))
 
-  host.ws.close()
+  host.ws.close(1000)
   const result = await guest.next('state', (m) => m.data.phase === 'over')
   assert.equal(result.data.winner, lobby.self)
   guest.send({ type: 'lobby' })
@@ -124,10 +133,10 @@ test('private PvP requires a rival and the host, replicates a quick tap, declare
 test('four clients see the same outfits, queued runes, Supernova and terrain deltas', async (t) => {
   const join = await roomServer(t)
   const looks = Array.from({ length: 4 }, (_, i) => ({
-    avatar: i % 3,
-    gear: (i + 1) % 3,
+    avatar: 7 - i,
+    gear: [8, 5, 0, 7][i],
     accessory: i,
-    face: 3 - i,
+    face: 8 - i,
   }))
   const host = await join('pvp', 'Nova', undefined, { ...looks[0], role: 'mage' })
   const {
@@ -183,14 +192,16 @@ test('horde caps a private lobby at four, migrates host, and continues co-op com
   const { code } = (await host.next('lobby')).data
   const a = await join('horde', 'A', code, {}, 'hard')
   const id = (await a.next('lobby')).self
-  const b = await join('horde', 'B', code)
+  const b = await join('horde', 'B', code, {}, undefined, { perMessageDeflate: false })
   const c = await join('horde', 'C', code)
+  assert.equal(b.ws.extensions, '')
+  assert.equal(c.ws.extensions, 'permessage-deflate')
   await c.next('lobby', (m) => m.data.players.length === 4)
   const extra = await join('horde', 'Overflow', code)
   assert.match((await extra.next('error')).reason, /full/i)
-  extra.ws.close()
+  extra.ws.close(1000)
 
-  host.ws.close()
+  host.ws.close(1000)
   const migrated = await a.next('lobby', (m) => m.data.host === id)
   assert.equal(migrated.data.players.length, 3)
   assert.equal(migrated.data.difficulty, 'easy')
@@ -200,7 +211,7 @@ test('horde caps a private lobby at four, migrates host, and continues co-op com
   assert.equal(first.data.difficulty, 'easy')
   assert.ok(first.data.actors.some((p) => p.kind === 'grunt'))
   assert.deepEqual(await c.next('state'), first)
-  a.ws.close()
+  a.ws.close(1000)
   const remaining = await b.next('state', (m) => !m.data.actors.some((p) => p.id === id))
   assert.equal(remaining.data.phase, 'playing')
   assert.equal(remaining.data.actors.filter((p) => p.kind === 'player').length, 2)
@@ -215,4 +226,106 @@ test('horde caps a private lobby at four, migrates host, and continues co-op com
   assert.ok(friendly && friendly.owner !== friendly.target)
   assert.ok(team.some((a) => a.id === friendly.target && a.hp < a.maxHp && a.hp >= a.maxHp - 16))
   assert.ok(team.some((a) => a.id === friendly.owner && a.hp === a.maxHp))
+})
+
+test('a dropped fighter reclaims the same seat and full terrain with its private token', async (t) => {
+  const join = await roomServer(t)
+  const host = await join('pvp', 'Host')
+  const {
+    self,
+    token,
+    data: { code },
+  } = await host.next('lobby')
+  const guest = await join('pvp', 'Guest', code)
+  assert.notEqual((await guest.next('lobby')).token, token)
+  host.send({ type: 'start' })
+  await host.next('state')
+  host.send({ type: 'input', seq: 7, data: { ...idle(), heavy: true, press: ['b', 'x'] } })
+  host.send({ type: 'input', seq: 8, data: idle() })
+  const hit = await host.next('state', (m) => m.data.paint.length > 0)
+  assert.equal(hit.ack[self].seq, 8)
+  host.ws.terminate()
+  const invalid = await join('pvp', 'Host', code, {}, undefined, { token: 'wrong' })
+  assert.match((await invalid.next('error')).reason, /expired/i)
+  const back = await join('pvp', 'Different', code, {}, undefined, { token })
+  assert.equal((await back.next('lobby')).self, self)
+  const state = await back.next('state')
+  assert.ok(state.first)
+  assert.equal(state.data.actors[0].name, 'Host')
+  assert.ok(state.data.paint.length && Object.keys(state.data.damage).length)
+  assert.equal(state.data.actors[0].casts, 1)
+  back.send({ type: 'input', seq: 1, data: { ...idle(), dash: true, mx: 1 } })
+  const guestDelta = await guest.next('state', (m) => m.ack[self].seq === 1 && m.data.actors[0].dashCd > 0)
+  const backDelta = await back.next('state', (m) => m.ack[self].seq === 1 && m.data.actors[0].dashCd > 0)
+  assert.deepEqual(backDelta, guestDelta)
+  // Subsequent delta frames stay in lockstep for both peers.
+  assert.deepEqual(await back.next('state'), await guest.next('state'))
+})
+
+test('malformed client messages cannot disturb a match in progress', async (t) => {
+  const join = await roomServer(t)
+  const host = await join('pvp', 'Host')
+  const { code } = (await host.next('lobby')).data
+  const guest = await join('pvp', 'Guest', code)
+  await host.next('lobby', (m) => m.data.players.length === 2)
+  host.send({ type: 'start' })
+  await host.next('state', (m) => m.first)
+
+  const url = host.ws.url
+  async function raw(...messages: unknown[]) {
+    const ws = new WebSocket(url)
+    await once(ws, 'open')
+    for (const message of messages) ws.send(JSON.stringify(message))
+    // Pong is ordered after the messages, so the server has handled them.
+    ws.ping()
+    await Promise.race([once(ws, 'pong'), once(ws, 'close')])
+    ws.terminate()
+  }
+  const player = { name: 'Probe' }
+  // Fields of the wrong type must not reach the room logic.
+  for (const value of [{ toString: 1 }, { valueOf: 1, toString: 1 }, ['A'], 12345, true, null, {}])
+    await raw({ type: 'join', mode: 'pvp', code: value, player })
+  for (const odd of [null, 'x', 7, { name: 4 }, { name: 'X', role: {}, skin: '2', face: [], gear: {} }])
+    await raw({ type: 'join', mode: { toString: 1 }, difficulty: [], code, player: odd })
+  for (const token of [{}, { toString: 1 }, 5, null])
+    await raw({ type: 'join', mode: 'pvp', code: { toString: 1 }, token, player })
+  await raw(
+    { type: 'join', mode: 'horde', player },
+    ...[null, 'x', 7, [], { press: 'abcd', mx: '1' }, { press: [{}, null], aimDistance: {} }].map((data) => ({
+      type: 'input',
+      data,
+    })),
+    { type: 'input', seq: { valueOf: 1 }, data: idle() },
+    { type: 'start', code: { toString: 1 } },
+    { type: { toString: 1 } },
+    [],
+    'join',
+  )
+
+  async function rawBinary(...frames: Uint8Array[]) {
+    const ws = new WebSocket(url)
+    await once(ws, 'open')
+    for (const frame of frames) ws.send(frame)
+    ws.ping()
+    await Promise.race([once(ws, 'pong'), once(ws, 'close')])
+    ws.terminate()
+  }
+  await rawBinary(
+    new Uint8Array(0),
+    new Uint8Array([0x10]),
+    new Uint8Array([0x10, 0x00]),
+    new Uint8Array([0x10, 0xff, 0xff, 0xff, 0xff]),
+    new Uint8Array([0x10, 0x80, 0x0e, 0x00]), // pressLen = 7 (invalid)
+    new Uint8Array([0x10, 0x00, 0x01, 0x99]), // trailing garbage
+    new Uint8Array([0x10, 0x80, 0x01, 0x01, 0xff, 0xff]), // aimDistance > 18000
+    new Uint8Array([0x10, 0x00, 0xff, 0xff, 0xff, 0xff, 0xff, 0xff, 0xff, 0xff, 0xff]), // varint overflow
+    new Uint8Array([0x01, 0x02, 0x03, 0x04]), // wrong magic
+    new Uint8Array(1500).fill(0x10), // oversized binary frame
+  )
+
+  host.send({ type: 'input', data: { ...idle(), heavy: true, press: ['b', 'x'] } })
+  host.send({ type: 'input', data: idle() })
+  await guest.next('state', (m) => m.data.paint.length > 0)
+  assert.equal(host.ws.readyState, WebSocket.OPEN)
+  assert.equal(guest.ws.readyState, WebSocket.OPEN)
 })

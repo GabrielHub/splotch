@@ -1,0 +1,322 @@
+import { type Actor, type Game, type Field } from '../model'
+import { fireHeat } from '../alchemy'
+import { ground } from '../collision'
+import { outline, REACH } from '../footprint'
+import { type EffectDraw, axis, up, rot, hash, saturate, tau, element, pale } from './draw'
+
+type FrostEmitter = { a: number; dx: number; dz: number; size: number }
+type SteamEmitter = { px: number; pz: number }
+type PlantEmitter = { px: number; pz: number; a: number; bud: number; delay: number; flower: boolean }
+type MainEmitter = { px: number; pz: number; a: number; hBase: number }
+type FieldCache = {
+  high: boolean
+  x: number
+  z: number
+  r: number
+  kind: Field['kind']
+  spell: Field['spell']
+  frost?: FrostEmitter[]
+  steam?: SteamEmitter[]
+  plants?: PlantEmitter[]
+  main?: MainEmitter[]
+}
+
+const fieldCache = new Map<number, FieldCache>()
+const liveFieldIds = new Set<number>()
+const nearActors: Actor[] = []
+const pt = { x: 0, z: 0 }
+
+export function clearFieldCache() {
+  fieldCache.clear()
+  liveFieldIds.clear()
+}
+
+export function pruneFieldCache(fields: readonly Field[]) {
+  if (fieldCache.size === 0) return
+  liveFieldIds.clear()
+  for (let i = 0; i < fields.length; i++) liveFieldIds.add(fields[i].id)
+  for (const id of fieldCache.keys()) if (!liveFieldIds.has(id)) fieldCache.delete(id)
+}
+
+function emittersFor(p: Field, high: boolean): FieldCache {
+  let cached = fieldCache.get(p.id)
+  if (
+    cached &&
+    cached.high === high &&
+    cached.x === p.x &&
+    cached.z === p.z &&
+    cached.r === p.r &&
+    cached.kind === p.kind &&
+    cached.spell === p.spell
+  ) {
+    return cached
+  }
+  const { x, z, r, id, kind, spell } = p
+  cached = { high, x, z, r, kind, spell }
+  if (element(spell) === 'frost') {
+    const n = high ? 6 : 3
+    const frost: FrostEmitter[] = []
+    for (let i = 0; i < n; i++) {
+      const a = id + i * 2.4
+      const d = r * outline(p, a) * (0.35 + 0.54 * hash(id + i))
+      frost.push({ a, dx: Math.sin(a) * d, dz: Math.cos(a) * d, size: 0.11 + 0.085 * hash(id - i) })
+    }
+    cached.frost = frost
+  }
+  if (kind === 'steam') {
+    const steam: SteamEmitter[] = []
+    for (let i = 0; i < 6; i++) {
+      const a = i * 2.4 + id
+      const d = r * outline(p, a) * Math.sqrt(hash(id - i)) * 0.69
+      steam.push({ px: x + Math.sin(a) * d, pz: z + Math.cos(a) * d })
+    }
+    cached.steam = steam
+  } else if (kind !== 'water' && kind !== 'storm') {
+    if (kind === 'growth' || (kind === 'heal' && element(spell) === 'vine')) {
+      const count = Math.min(high ? 33 : 16, Math.ceil(r * r * 2.1))
+      const plants: PlantEmitter[] = []
+      for (let i = 0; i < count; i++) {
+        const a = i * 2.4 + id
+        const d = r * outline(p, a) * Math.sqrt((i + 0.45) / count) * 0.93
+        const bud = hash(id * 3 + i)
+        plants.push({
+          px: x + d * Math.sin(a),
+          pz: z + d * Math.cos(a),
+          a,
+          bud,
+          delay: (0.18 * d) / r + 0.1 * bud,
+          flower: i % 5 === 0 || (spell === 'aaaa' && i % 3 === 0),
+        })
+      }
+      cached.plants = plants
+    }
+    const fire = kind === 'fire'
+    const count = fire ? 7 : kind === 'growth' ? 4 : 10
+    const main: MainEmitter[] = []
+    const fireCap = Math.min(0.81, r * 0.33)
+    for (let i = 0; i < count; i++) {
+      const a = i * 2.4 + id
+      const d = r * outline(p, a) * Math.sqrt((i + 0.5) / count)
+      main.push({
+        px: x + Math.sin(a) * d,
+        pz: z + Math.cos(a) * d,
+        a,
+        hBase: fire ? fireCap * (0.58 + 0.51 * hash(id + i * 7)) : 0,
+      })
+    }
+    cached.main = main
+  }
+  fieldCache.set(id, cached)
+  return cached
+}
+
+// Broadphase live actors once per field; actors farther than sqrt(1.39) from
+// the field's outer edge never affect actorClearance.
+function gatherNearActors(g: Game, x: number, z: number, r: number) {
+  nearActors.length = 0
+  const maxR = r * REACH.max + 1.2
+  const maxR2 = maxR * maxR
+  for (let i = 0; i < g.actors.length; i++) {
+    const actor = g.actors[i]
+    if (actor.hp <= 0) continue
+    const dx = actor.x - x
+    const dz = actor.z - z
+    if (dx * dx + dz * dz < maxR2) nearActors.push(actor)
+  }
+}
+
+// Ease down nearby detail without changing the footprint of an active spell.
+function actorClearance(x: number, z: number) {
+  const n = nearActors.length
+  if (n === 0) return 1
+  let value = 1
+  for (let i = 0; i < n; i++) {
+    const actor = nearActors[i]
+    const dx = x - actor.x
+    const dz = z - actor.z
+    const dist2 = dx * dx + dz * dz
+    if (dist2 < 1.39) {
+      const v = 0.14 + 0.86 * saturate((dist2 - 0.24) / 1.15)
+      if (v < value) value = v
+    }
+  }
+  return value
+}
+
+// Only live simulation fields animate. Death pigment and retired
+// splashes must never look like a hazard or a usable healing pool.
+export function drawField(fx: EffectDraw, g: Game, p: Field) {
+  const { x, z, r, id, kind, color: c } = p
+  const elapsed = p.duration - p.life + fx.age
+  const m = fx.magic,
+    fade = saturate((p.life - fx.age) * 3.1),
+    age = saturate(elapsed / p.duration)
+  const floor = ground(g, p)
+  const cached = emittersFor(p, fx.high)
+  if (cached.frost) {
+    const frost = cached.frost
+    for (let i = 0; i < frost.length; i++) {
+      const e = frost[i]
+      const u = (elapsed * 0.73 + i * 0.381) % 1
+      m.stamp(
+        'snow',
+        x + e.dx + 0.22 * Math.sin(e.a + u * 5),
+        floor + 0.21 + (1 - u) * 1.12,
+        z + e.dz,
+        e.size,
+        pale,
+        fade * 0.84 * Math.sin(Math.PI * u),
+        u,
+        id + i,
+        e.a + u * 2,
+      )
+    }
+  }
+  if (kind === 'water' || kind === 'storm') {
+    if (kind === 'storm') {
+      const now = Math.floor(elapsed * 6)
+      const theta = hash(id + now) * tau
+      const reach = r * outline(p, theta)
+      m.mark('seams', p, 1.17, c, 0.6 * fade, age, id)
+      fx.bolt(
+        x,
+        floor + 0.19,
+        z,
+        reach * Math.sin(theta),
+        0.22,
+        reach * Math.cos(theta),
+        '#af83ff',
+        id,
+        0.58 * fade,
+      )
+    }
+    return
+  }
+  if (kind === 'steam') {
+    const steam = cached.steam!
+    for (let i = 0; i < steam.length; i++) {
+      const t = (elapsed * 0.76 + i / 6) % 1
+      const e = steam[i]
+      m.stamp(
+        'smoke',
+        e.px,
+        floor + 0.23 + t * r * 0.57,
+        e.pz,
+        r * (0.34 + 0.22 * t),
+        '#dee5ff',
+        fade * Math.sin(t * Math.PI) * 0.61,
+        t,
+        id + i,
+      )
+    }
+    return
+  }
+  const fire = kind === 'fire'
+  const heat = fire ? fireHeat(p.life - fx.age) : 1
+  if (cached.plants || fire) gatherNearActors(g, x, z, r)
+  if (cached.plants) {
+    const plants = cached.plants
+    const tint = kind === 'heal' ? '#beffff' : '#ffffff'
+    for (let i = 0; i < plants.length; i++) {
+      const e = plants[i]
+      const sprout = saturate((elapsed - e.delay) * 5) * fade
+      const clearance = actorClearance(e.px, e.pz)
+      const size = (0.41 + 0.52 * e.bud) * sprout * (0.7 + 0.3 * clearance)
+      if (size < 0.01) continue
+      const sway = Math.sin(fx.clock * 2.9 + e.px + e.pz) * 0.14
+      const plant = e.flower ? fx.flowers : fx.grasses
+      pt.x = e.px
+      pt.z = e.pz
+      plant.put(
+        e.px,
+        ground(g, pt) + 0.11,
+        e.pz,
+        size,
+        size * (0.8 + 0.48 * sprout + sway) * clearance,
+        size,
+        tint,
+        rot.setFromAxisAngle(up, e.a + sway),
+      )
+    }
+  }
+  const main = cached.main!
+  const rate = fire ? 1.08 : 0.73
+  const sizeCap = fade * Math.min(0.068, r * 0.034) * heat
+  const sqrtHeat = fire ? Math.sqrt(heat) : 1
+  const detail = fire && fx.high && g.fields.length <= 16
+  for (let i = 0; i < main.length; i++) {
+    const e = main[i]
+    const f = (elapsed * rate + i * 0.31) % 1
+    const s = Math.sin(Math.PI * f) * sizeCap
+    pt.x = e.px
+    pt.z = e.pz
+    const base = ground(g, pt) + 0.09
+    const y = base + f * 0.77
+    if (kind === 'heal' && i % 2) {
+      fx.line(e.px - 0.14, y, e.pz, 0.28, 0, 0, s * 0.64, pale)
+      fx.line(e.px, y, e.pz - 0.11, 0, 0.1, 0.22, s * 0.64, pale)
+    } else {
+      fx.star.put(
+        e.px,
+        y,
+        e.pz,
+        s * (fire ? 0.33 : 0.62),
+        s * (fire ? 1.42 : 1.62),
+        s * (fire ? 0.33 : 0.62),
+        fire ? '#ffc445' : '#bbff92',
+      )
+    }
+    if (fire) {
+      const h = e.hBase * (1 + 0.09 * Math.sin(elapsed * 7 + i)) * sqrtHeat
+      const clearance = actorClearance(e.px, e.pz)
+      const flame = fade * clearance
+      m.stamp('ember', e.px, base + h * 0.44, e.pz, h * 1.29, c, flame * 0.82, f, id + i * 0.13)
+      // Reserve the shared sprite budget for gameplay cues in crowded fights.
+      if (detail) {
+        // Emit volumetric plumes on 4 of the 7 spiral emitters with slightly wider radius to keep volume while reducing overdraw.
+        if ((i & 1) === 0)
+          m.surfaces.plume(
+            e.px,
+            base + h * 0.83,
+            e.pz,
+            h * 1.32,
+            h * 1.82,
+            c,
+            elapsed,
+            2,
+            flame * 0.92,
+            id + i,
+          )
+        const drift = f * f * 0.34
+        const spark = fade * Math.sin(f * Math.PI)
+        m.stamp(
+          'glow',
+          e.px + drift,
+          base + 0.26 + f * 1.28,
+          e.pz + drift * Math.sin(e.a),
+          0.095 * h,
+          '#ff8827',
+          spark,
+        )
+      }
+      if (detail && i % 3 === 0)
+        m.stamp(
+          'smoke',
+          e.px + f * 0.36,
+          base + 0.4 + f * 1.24,
+          e.pz,
+          h * (0.57 + f * 0.85),
+          '#554452',
+          flame * 0.42 * Math.sin(f * Math.PI),
+          0.5 + 0.5 * f,
+          id + i,
+        )
+    } else if (kind === 'heal') {
+      m.stamp('glow', e.px, y, e.pz, s * 5, '#aaffde', 0.48, f, id + i * 0.13)
+    } else {
+      rot.setFromUnitVectors(up, axis.set(Math.sin(e.a + f * 5), 0.56, Math.cos(e.a + f * 5)).normalize())
+      fx.crystal.put(e.px, y, e.pz, s * 1.16, s * 2.87, s * 0.46, c, rot)
+    }
+  }
+  if (fire) fx.light(x, floor + 1.28, z, '#ff7727', (15 + 3 * Math.sin(elapsed * 17 + id)) * fade * heat)
+}

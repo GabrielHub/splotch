@@ -2,43 +2,121 @@
 
 ## Setup
 
-Use Node 24 (`.nvmrc`) and npm.
+Use Node 24 (`.nvmrc`) and [Vite+](https://viteplus.dev/guide/). Vite+ manages the pinned pnpm version.
 
 ```sh
-npm ci
-npm run dev
+vp install --frozen-lockfile
+vp run dev
 ```
 
 The game runs on [localhost port 5173](http://localhost:5173). No accounts, keys or database are needed.
 
 ## Workflow
 
-`main` is protected. Merging does not deploy: production is released manually from Railway, as described in the README's Deployment section. A deploy restarts the server and ends any matches in progress.
+`main` is protected. Merging does not deploy: production is released manually from Railway, as described in the [Deployment](#deployment) section. A deploy restarts the server and ends any matches in progress.
 
 1. Branch from `main`. Use a short descriptive name such as `fix/storm-chain-range` or `feat/spectator-camera`.
 2. Make the change and add or update tests under `tests/` when it touches the simulation, the rooms or the protocol.
-3. Run the checks below.
-4. Open a pull request. CI must pass before it can merge.
+3. Run `vp run verify`.
+4. Open a pull request. Nothing runs on GitHub, so the checks you ran are the gate.
 
 ## Checks
 
-| Command                | What it covers                                                 |
-| ---------------------- | -------------------------------------------------------------- |
-| `npm run format`       | Rewrites files with Prettier                                   |
-| `npm run format:check` | Fails if anything is unformatted                               |
-| `npm test`             | Combat, rooms, terrain and ragdoll unit tests                  |
-| `npm run build`        | Type check and production bundle                               |
-| `npm run playtest`     | Builds, then drives the real game in a browser with Playwright |
+| Command           | What it covers                                                 |
+| ----------------- | -------------------------------------------------------------- |
+| `vp fmt`          | Rewrites files with Oxfmt                                      |
+| `vp check`        | Checks formatting and lint rules                               |
+| `vp test run`     | Combat, rooms, terrain and ragdoll unit tests                  |
+| `vp run build`    | Type check and production bundle                               |
+| `vp run verify`   | The three checks above, in order                               |
+| `vp run playtest` | Builds, then drives the real game in a browser with Playwright |
 
-CI runs the format check, the tests and the build, then builds the production Docker image and checks `/health`. It does not run `npm run playtest`, so run that locally for gameplay, input, menu or room changes. It needs Chromium (`npx playwright install chromium`) or an installed Chrome.
+For gameplay, input, menu or room changes, also play the path you changed in a browser. The full playtest takes several minutes and is worth running before a release or after a broad change to menus, input or rooms. It needs Chromium (`vp exec playwright install chromium`) or an installed Chrome.
 
-## Where things live
+See [Architecture](docs/ARCHITECTURE.md) for the path from player input to a rendered spell and [AGENTS.md](AGENTS.md) for a short project orientation.
 
-- `src/sim.ts`, `src/combat.ts`, `src/alchemy.ts`, `src/terrain.ts`, `src/collision.ts`, `src/protocol.ts`, `src/model.ts` and `src/recipes.ts` are shared by the browser and the server. Keep them free of DOM and Three.js imports. If the server needs another file from `src/`, add it to the `COPY` line in the `Dockerfile`.
-- The rest of `src/` is the browser client: rendering, input, menus, HUD and audio.
-- `server/` serves the built game and hosts the rooms over the `/play` WebSocket.
-- `art/` holds the Blender source. `public/fighter.glb` is generated from it, so change the script and re-export instead of editing the GLB.
+## Dev lab
+
+The dev server includes a lab for reaching any point of a match quickly. A production build leaves it out entirely, and it never acts in an online room or the tutorial. A match the lab started or acted on records no XP, best floor or clear to the profile.
+
+- **Home menu.** Choose **Lab** to fill in a scenario and start it. Backquote (`` ` ``) opens the same form from the menus.
+- **In a local match.** Backquote toggles the lab panel. It jumps to a wave or floor, starts a boss wave, forces a clear or a wipe, restarts with the same seed, spawns any enemy kind or boss, kills monsters with credited damage, switches god mode, heals and revives the team, pauses, steps one tick and changes the speed.
+- **URL.** `lab`, `wave` or `boss` starts a scenario directly, for example `/?lab&mode=horde&wave=10` or `/?boss=overprint&seed=7&god=1`.
+
+| Parameter    | Values                                                                                     |
+| ------------ | ------------------------------------------------------------------------------------------ |
+| `mode`       | `horde` (default), `versus` or `pvp`, `training`                                           |
+| `wave`       | Horde wave to start on, 1 to 25                                                            |
+| `boss`       | A boss kind. Starts the boss wave that kind guards, on the floor of `wave` if one is given |
+| `difficulty` | `easy`, `normal`, `hard`. Defaults to the profile's                                        |
+| `players`    | Horde team size, 1 to 4. Seats after the first are bots                                    |
+| `bots`       | Bot allies in Horde, CPU rivals in Versus (default 3)                                      |
+| `role`       | `mage`, `ranger` or `warrior` for player 1                                                 |
+| `seed`       | Match seed. Random when left out                                                           |
+| `god`        | `1` keeps the team from taking damage                                                      |
+| `speed`      | `0.25`, `0.5`, `1`, `2` or `4`                                                             |
+
+Scripts drive the same actions through `window.__lab`. Actions apply between sim steps and their events reach the screen with the next frame.
+
+| Call                                                   | Effect                                                                            |
+| ------------------------------------------------------ | --------------------------------------------------------------------------------- |
+| `game`, `state()`                                      | The live match and a readout of mode, wave, floor, seeds, counts and lab switches |
+| `start(params)`, `restart()`                           | Start a scenario from an object or query string, or rerun this one with its seed  |
+| `jump(wave)`, `floor(n)`, `next()`, `boss(kind?)`      | Start a wave through the real wave start. `boss()` is this floor's boss wave      |
+| `spawn(kind, count?, 'player' \| 'center')`            | Spawn from the enemy table with the wave's stats, armor and boss parts            |
+| `killAll()`, `killMinions()`, `clearRoaches()`         | Kill through the damage path, credited to player 1                                |
+| `clear()`, `wipe()`                                    | End the run as a win or a wipe through the normal objectives                      |
+| `god(on?)`, `heal()`, `sweep()`                        | God mode, heal and revive with refilled timers, remove shots and fields           |
+| `pause(on?)`, `step(ticks?)`, `speed(x)`               | Time controls. `step` resolves once the ticks have run                            |
+| `act(fn)`, `run(id, ...args)`, `actions()`, `bosses()` | Run a function on the match or a panel entry by id, list entries and boss kinds   |
+| `open()`, `close()`, `form()`                          | Show the panel or the scenario form                                               |
+
+While a boss with a gimmick lives, the panel adds a **Bosses** group. Each entry sets that boss's own state so its own rule acts on the next tick, or deals damage through the normal path. Script it with `__lab.run(id)`.
+
+| Id              | Entry                           | Effect                                                                |
+| --------------- | ------------------------------- | --------------------------------------------------------------------- |
+| `kiln.whitehot` | Kiln: white-hot                 | Raises the heat to white-hot, ready for a Water quench                |
+| `kiln.fire`     | Kiln: fire now                  | Full heat. The firing telegraph starts on the next tick               |
+| `dynamo.break`  | Dynamo: break all pylons        | Fells every pylon, credited to player 1. The overload follows by rule |
+| `dynamo.raise`  | Dynamo: end overload, raise set | Runs out the overload. With no pylon standing, a new set rises        |
+| `thicket.plant` | Thicket: plant now              | The next planting falls due, up to the live cap                       |
+| `thicket.ripen` | Thicket: ripen all pods         | Every pod blooms on the next tick, healing Thicket and rooting nearby |
+
+Pylons and pods are props, not fighters. Spawn leaves them out, and they rise only beside a live boss through its own module. **All monsters** fells the boss and its props go with it. **All but bosses** leaves a boss's props standing. The readout lists each live boss's gimmick state and the prop count, and `state().bosses` carries the same.
+
+A feature adds panel entries with `registerLab` from a module under `src/lab/` that `src/lab/index.ts` imports. An entry's `when` shows it only while it applies. See `src/lab/entries.ts` for the built-in ones and `src/lab/bosses.ts` for the boss ones.
 
 ## Commits
 
 Write the subject as an imperative sentence that says what changed, as the existing history does. Keep unrelated changes in separate pull requests.
+
+## Deployment
+
+Production runs on Railway at [splotch-production.up.railway.app](https://splotch-production.up.railway.app). Deploys are manual to conserve usage: merging to `main` does not update production. To release, open the service in Railway, press Ctrl+K (Cmd+K on macOS) and run **Deploy latest commit**.
+
+For a local production build, stop the dev server and run `vp run build` followed by `vp run start`. Both servers accept `HOST` and `PORT`. Development defaults to loopback and production to all interfaces.
+
+The repository includes a Dockerfile and Railway configuration. Deploy the repository root as a single persistent web service. Expose the assigned port through HTTPS and allow WebSocket upgrades to `/play`. The same process serves the built game, the rooms and `GET /health`. No separate frontend hosting or environment secrets are needed.
+
+```sh
+docker build -t splotch .
+docker run --rm -p 5173:5173 splotch
+```
+
+The Node process simulates matches and sends updates with paint and damage deltas. It holds private rooms in memory. A server restart ends active matches. Keep a single replica unless room routing or external state is added. A standalone static upload will not host rooms.
+
+## Fighter assets
+
+Use the [head turnarounds](art/concepts/heads.png), [Beat turnaround](art/concepts/beat.png) and [cloth patterns](art/concepts/cloth.png) for modeling reference. Edit [the Blender generator](art/fighter.py) and regenerate both the scene and the shipped model with the command below. Open [Splotch.blend](art/Splotch.blend) to inspect equipment and visor collections. Regenerating replaces edits made directly in Blender.
+
+The [street](art/concepts/street.png) and [arena](art/concepts/arena.png) sheets show each outfit from the front and back. To preview one in Blender, hide `Classic` and `Jacket` and enable the outfit’s collection. Keep `Classic` visible when previewing `Jacket`, `Wrap` or `Flightsuit` because they share the same sleeves, coat and shorts.
+
+```sh
+blender --background --factory-startup --python art/fighter.py
+```
+
+## Browser checks
+
+The [playtest script](tools/playtest.mjs) drives the production build through public controls. Screenshots go to `output/playwright`. Controller tests use simulated devices. Physical drivers and vibration need a hardware check. Use `BROWSER_CHANNEL=chrome` to select system Chrome.
+
+The [hitch script](tools/hitches.mjs) checks for stutter on the local GPU. It opens a visible browser with a cold shader cache, enters a Versus match and casts every mix. It then lists long frames and any shaders compiled after loading. Run it after `vp run build` when you add a material, a render pass or an effect that appears mid-match.

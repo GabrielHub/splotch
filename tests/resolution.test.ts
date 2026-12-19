@@ -1,0 +1,72 @@
+import { test } from 'vite-plus/test'
+import assert from 'node:assert/strict'
+import { nextQuality, QUALITIES, Resolution, type Quality } from '../src/resolution.ts'
+
+const heights = (quality: Quality) => {
+  const r = new Resolution()
+  r.quality = quality
+  return [
+    [1920, 1080],
+    [2560, 1440],
+    [3840, 2160],
+  ].map(([w, h]) => Math.round(h * r.fit(w, h, 1)))
+}
+
+function play(r: Resolution, seconds: number, frame: number) {
+  let resized = 0
+  for (let t = 0; t < seconds; t += frame) if (r.measure(frame)) resized++
+  return resized
+}
+
+test('Auto and Ultra draw every pixel of the display while Low keeps a fixed budget', () => {
+  assert.deepEqual(heights('auto'), [1080, 1440, 2160])
+  assert.deepEqual(heights('ultra'), [1080, 1440, 2160])
+  for (const h of heights('low')) assert.ok(Math.abs(h - 731) <= 1)
+  // A high-density phone never draws more than it can show.
+  const r = new Resolution()
+  assert.equal(r.fit(400, 800, 2), 2)
+  assert.ok(Math.abs(r.fit(3840, 2160, 2) - 1) < 1e-9)
+})
+
+test('Auto steps down for sustained slow frames and never below its floor', () => {
+  const r = new Resolution()
+  r.fit(3840, 2160, 1)
+  r.begin()
+  assert.equal(play(r, 10, 1 / 60), 0)
+  assert.equal(r.pixels, 3840 * 2160)
+  assert.ok(play(r, 1, 1 / 30) === 1)
+  const once = r.pixels
+  assert.ok(once < 3840 * 2160)
+  assert.equal(play(r, 10, 1 / 60), 0)
+  assert.equal(r.pixels, once)
+  play(r, 20, 0.12)
+  assert.equal(r.pixels, 2450000)
+  r.begin()
+  assert.ok(r.pixels > 2450000)
+})
+
+test('a lone stall or a fixed setting never changes the picture', () => {
+  for (const quality of QUALITIES) {
+    const r = new Resolution()
+    r.quality = quality
+    r.fit(2560, 1440, 1)
+    const before = r.pixels
+    for (let i = 0; i < 20; i++) {
+      assert.equal(r.measure(0.09), false)
+      assert.equal(play(r, 1, 1 / 60), 0)
+    }
+    if (quality !== 'auto') assert.equal(play(r, 5, 0.05), 0)
+    assert.equal(r.pixels, before)
+  }
+  assert.equal(new Set(QUALITIES.map(nextQuality)).size, 3)
+})
+
+test('steps larger than the display are skipped', () => {
+  const r = new Resolution()
+  r.fit(2560, 1440, 1)
+  assert.equal(play(r, 1, 1 / 30), 1)
+  assert.equal(r.pixels, 2450000)
+  const small = new Resolution()
+  small.fit(1920, 1080, 1)
+  assert.equal(play(small, 5, 1 / 20), 0)
+})

@@ -6,6 +6,7 @@
     <meta name="theme-color" content="#ffdf00" />
     <title>Splotch</title>
     <link rel="icon" href="/mark.svg" />
+    <link rel="preload" href="/fighter-core.bin" as="fetch" crossorigin />
   </head>
   <body>
     <div id="poster"></div>
@@ -17,6 +18,8 @@
         <div></div>
       </div>
     </main>
+    <div id="banner" role="status"></div>
+    <div id="curtain"></div>
     <div id="notice" role="status"></div>
     <script type="module" src="/src/main.ts"></script>
   </body>

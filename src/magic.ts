@@ -1,57 +1,123 @@
+import { GroundFields, fieldShader, screenInkShader } from './groundFields'
 import * as T from 'three'
 import { CRATER } from './collision'
+import { family, REACH, type Footprint } from './footprint'
+import { contourShader, FAMILIES, fireShader } from './inkShaders'
 import { SpellSurfaces } from './spellSurfaces'
 import { FIELD } from './pigment'
+import { SURFACE_HEIGHT, WaterMirror } from './waterMirror'
 
 // Seamless turbulence in R, cell edges in G. The same coordinates advect
-// flames, mist and the web of foam on a wave. Generated only once.
+// flames, mist and the web of foam on a wave. Generated lazily on first use.
 function flowTexture() {
   const n = 256,
-    texels = new Uint8Array(n * n * 4)
+    texels = new Uint8Array(n * n * 4),
+    grey = new Float32Array(n * n)
   const rand = (x: number, z: number, s: number) => {
     const a = Math.sin(x * 23.15 + z * 46.1 + s * 58.93) * 49987.11
     return a - Math.floor(a)
   }
   const curve = (x: number) => x * x * (3 - 2 * x)
-  const lerp = (x: number, y: number, u: number) => x + (y - x) * u
-  for (let i = 0; i < n * n; i++) {
-    const u = (i % n) / n,
-      v = Math.floor(i / n) / n
-    let grey = 0
-    for (let k = 4; k <= 128; k *= 2) {
-      const x = u * k,
-        z = v * k,
-        a = x | 0,
-        b = z | 0,
-        p = curve(x - a),
-        q = curve(z - b)
-      grey +=
-        (lerp(
-          lerp(rand(a, b, k), rand((a + 1) % k, b, k), p),
-          lerp(rand(a, (b + 1) % k, k), rand((a + 1) % k, (b + 1) % k, k), p),
-          q,
-        ) *
-          2) /
-        k
+  const aIdx = new Uint8Array(n),
+    aNext = new Uint8Array(n),
+    px = new Float32Array(n)
+  for (let k = 4; k <= 128; k *= 2) {
+    const mask = k - 1,
+      weight = 2 / k,
+      step = k / n
+    const grid = new Float32Array(k * k)
+    for (let b = 0; b < k; b++) for (let a = 0; a < k; a++) grid[b * k + a] = rand(a, b, k) * weight
+    for (let x = 0; x < n; x++) {
+      const fx = x * step,
+        a = fx | 0
+      aIdx[x] = a
+      aNext[x] = (a + 1) & mask
+      px[x] = curve(fx - a)
     }
-    let d1 = 10,
-      d2 = 10
-    const x = u * 12,
-      z = v * 12
-    for (let a = (x | 0) - 1; a <= (x | 0) + 1; a++)
-      for (let b = (z | 0) - 1; b <= (z | 0) + 1; b++) {
-        const p = (a + 12) % 12,
-          q = (b + 12) % 12
-        const d = (a + rand(p, q, 8) - x) ** 2 + (b + rand(p, q, 9) - z) ** 2
+    for (let y = 0; y < n; y++) {
+      const fy = y * step,
+        b = fy | 0,
+        q = curve(fy - b)
+      const row0 = b * k,
+        row1 = ((b + 1) & mask) * k,
+        out = y * n
+      for (let x = 0; x < n; x++) {
+        const a0 = aIdx[x],
+          a1 = aNext[x],
+          p = px[x]
+        const top = grid[row0 + a0] + (grid[row0 + a1] - grid[row0 + a0]) * p
+        const bot = grid[row1 + a0] + (grid[row1 + a1] - grid[row1 + a0]) * p
+        grey[out + x] += top + (bot - top) * q
+      }
+    }
+  }
+  const pxGrid = new Float64Array(196),
+    pzGrid = new Float64Array(196)
+  for (let b = -1; b <= 12; b++) {
+    const q = b < 0 ? 11 : b >= 12 ? 0 : b
+    for (let a = -1; a <= 12; a++) {
+      const p = a < 0 ? 11 : a >= 12 ? 0 : a
+      const idx = (b + 1) * 14 + (a + 1)
+      pxGrid[idx] = a + rand(p, q, 8)
+      pzGrid[idx] = b + rand(p, q, 9)
+    }
+  }
+  const cellScale = 12 / n
+  for (let y = 0; y < n; y++) {
+    const z = y * cellScale,
+      bz0 = z | 0
+    const r0 = bz0 * 14,
+      r1 = (bz0 + 1) * 14,
+      r2 = (bz0 + 2) * 14
+    const rowOut = y * n
+    for (let x = 0; x < n; x++) {
+      const fx = x * cellScale,
+        ax0 = fx | 0
+      let d1 = 10,
+        d2 = 10
+      for (let k = 0; k < 3; k++) {
+        const c = ax0 + k
+        let dx = pxGrid[r0 + c] - fx,
+          dz = pzGrid[r0 + c] - z,
+          d = dx * dx + dz * dz
+        if (d < d1) {
+          d2 = d1
+          d1 = d
+        } else if (d < d2) d2 = d
+        dx = pxGrid[r1 + c] - fx
+        dz = pzGrid[r1 + c] - z
+        d = dx * dx + dz * dz
+        if (d < d1) {
+          d2 = d1
+          d1 = d
+        } else if (d < d2) d2 = d
+        dx = pxGrid[r2 + c] - fx
+        dz = pzGrid[r2 + c] - z
+        d = dx * dx + dz * dz
         if (d < d1) {
           d2 = d1
           d1 = d
         } else if (d < d2) d2 = d
       }
-    texels[i * 4] = grey * 255
-    texels[i * 4 + 1] = Math.max(0, 1 - (Math.sqrt(d2) - Math.sqrt(d1)) * 3) * 255
-    texels[i * 4 + 2] = rand(u, v, 5) * 255
-    texels[i * 4 + 3] = 255
+      const i = rowOut + x
+      const o = i * 4
+      texels[o] = grey[i] * 255
+      const edge = 1 - (Math.sqrt(d2) - Math.sqrt(d1)) * 3
+      texels[o + 1] = edge > 0 ? edge * 255 : 0
+    }
+  }
+  // Pack seamless slopes into BA for moving water and broken reflections.
+  for (let y = 0; y < n; y++) {
+    const row = y * n,
+      upRow = ((y + 2) & 255) * n,
+      dnRow = ((y - 2) & 255) * n
+    for (let x = 0; x < n; x++) {
+      const i = 4 * (row + x)
+      const sx = 128 + 3 * (texels[4 * (row + ((x + 2) & 255))] - texels[4 * (row + ((x - 2) & 255))])
+      const sy = 128 + 3 * (texels[4 * (upRow + x)] - texels[4 * (dnRow + x)])
+      texels[i + 2] = sx < 0 ? 0 : sx > 255 ? 255 : sx
+      texels[i + 3] = sy < 0 ? 0 : sy > 255 ? 255 : sy
+    }
   }
   const map = new T.DataTexture(texels, n, n)
   map.wrapS = map.wrapT = T.RepeatWrapping
@@ -108,53 +174,110 @@ function glyphs() {
   return new T.CanvasTexture(c)
 }
 
-const noise = flowTexture(),
-  sigil = glyphs()
+let noise: T.DataTexture | undefined
+let sigil: T.CanvasTexture | undefined
+
+export function warmMagicTextures() {
+  noise ??= flowTexture()
+  sigil ??= glyphs()
+}
+
+const surfaceVertex = `
+uniform sampler2D elevation;
+varying vec3 world;
+void main(){
+  vec4 p=instanceMatrix*vec4(position,1.);
+  p.y=${SURFACE_HEIGHT}-texture2D(elevation,p.xz/float(${FIELD})+.5).r*float(${CRATER});
+  world=p.xyz;
+  gl_Position=projectionMatrix*modelViewMatrix*p;
+}`
+const surfaceFragment = `
+uniform sampler2D flow;
+uniform float clock;
+${fireShader}
+${fieldShader}
+void main(){
+  gl_FragColor=surface();
+}`
+
 const vertex = `
 attribute vec4 data;
+attribute vec4 cut;
 uniform sampler2D elevation;
-varying vec4 parameters;
+flat varying vec4 parameters;
+flat varying vec4 edge;
+varying vec2 offset;
 varying vec3 dye;
 varying vec2 st;
 varying float height;
+varying vec3 world;
 void main(){
   parameters=data;
   dye=sqrt(instanceColor);
   st=uv;
   vec4 p=instanceMatrix*vec4(position,1.);
   height=1.;
-  if(data.x==2. || (data.x>=5. && data.x<=8.) || data.x>9.5){
-    p.y=.105-texture2D(elevation,p.xz/float(${FIELD})+.5).r*float(${CRATER});
+  if(data.x==2. || (data.x>=5. && data.x<=8.) || (data.x>10.5 && data.x<15.5)){
+    p.y=${SURFACE_HEIGHT}-texture2D(elevation,p.xz/float(${FIELD})+.5).r*float(${CRATER});
   }else{
     // Feather the intersection of a camera-facing plume with the ground.
     height=p.y+texture2D(elevation,p.xz/float(${FIELD})+.5).r*float(${CRATER});
   }
+  world=p.xyz;
+  edge=cut;
+  offset=p.xz-instanceMatrix[3].xz;
   gl_Position=projectionMatrix*modelViewMatrix*p;
 }`
 const fragment = `
 uniform sampler2D flow;
 uniform sampler2D seal;
 uniform float clock;
-varying vec4 parameters;
+flat varying vec4 parameters;
+flat varying vec4 edge;
+varying vec2 offset;
 varying vec3 dye;
 varying vec2 st;
 varying float height;
+varying vec3 world;
+${contourShader}
+${fireShader}
+${screenInkShader}
 void main(){
   vec2 p=st*2.-1.;
-  float r=length(p);
   float mode=parameters.x;
+  if(mode==2. || (mode>4.5 && mode<8.5) || (mode>10.5 && mode<15.5)){
+    // Fold every ground mark into the outline of its spell. The seal turns
+    // with the caster, so it keeps one outline wherever it is drawn.
+    p*=${REACH.max.toFixed(2)};
+    p/=mode==2. ? contour(edge,atan(p.x,p.y)) : contour(edge,atan(offset.x,offset.y));
+  }
+  float r=length(p);
   float age=parameters.y;
   float fade=parameters.z;
   float seed=parameters.w;
   float time=clock*.65+seed;
   vec3 c=dye;
   float alpha=1.,light=0.;
-  if(mode<.5){
+  if(mode>15.5){
+    // Fold into one of six arms, then add paired side branches.
+    float angle=mod(atan(p.y,p.x)+.523599,1.047198)-.523599;
+    vec2 arm=r*vec2(cos(angle),abs(sin(angle)));
+    float fork=abs(arm.y-.87*(arm.x-.43));
+    float twig=abs(arm.y-.87*(arm.x-.66));
+    float line=min(arm.y,min(fork+max(0.,arm.y-.21),twig+max(0.,arm.y-.14)));
+    float aa=max(.024,fwidth(r)*.56);
+    alpha=(1.-smoothstep(.024,.04+aa,line))*(1.-smoothstep(.78,1.,r));
+    c=vec3(.82,.97,1.);
+    light=alpha*.15+.11*exp(-r*r*4.);
+  }else if(mode<.5){
     // Light diffraction and a short white core.
     float f=exp(-5.*r*r);
-    light=f*.53+1.44*exp(-25.*r*r);
+    // A four-point glint inside the soft falloff reads like the HUD sparks.
+    vec2 ray=abs(p);
+    float star=1.-smoothstep(.21,.27,ray.x+ray.y+10.*ray.x*ray.y);
+    light=f*.39+.92*exp(-25.*r*r)+star*.62;
     c+=vec3(exp(-18.*r*r));
-    alpha=f*.42;
+    alpha=f*.36+star*.34;
   }else if(mode<1.5){
     vec2 axis=abs(p);
     float f=exp(-p.x*p.x*3.5-axis.y*18.);
@@ -166,12 +289,55 @@ void main(){
     float a=atan(p.y,p.x);
     float rotation=clock*1.65;
     mat2 t=mat2(cos(rotation),sin(rotation),-sin(rotation),cos(rotation));
-    float lines=texture2D(seal,mix(st,.5+t*p*.5,step(.74,r))).a;
+    float lines=texture2D(seal,clamp(.5+.5*mix(p,t*p,step(.74,r)),0.,1.)).a;
     float rim=exp(-abs(r-.924)*22.);
     float pulse=.5+.5*sin(a*6.+clock*5.);
     c+=vec3(lines*.28);
-    alpha=lines+rim*.33;
-    light=lines*(.32+.5*pulse)+rim*.42;
+    float trim=1.-smoothstep(.004,.014,abs(r-.95));
+    c=mix(c,vec3(.08,.045,.15),trim*.87);
+    alpha=lines+rim*.33+trim*.51;
+    light=lines*(.19+.32*pulse)+rim*.31;
+  }else if(mode>8.5 && mode<9.5){
+    // A broad foot feeds thinner tongues, curling as buoyancy takes over.
+    float u=st.y;
+    vec2 wind=vec2(seed,-clock*.91);
+    vec4 gas=texture2D(flow,p*vec2(.71,.39)+wind);
+    float curl=(gas.r-.5)*(.32+u)+.12*sin(clock*4.+seed+u*5.)*u;
+    float tongue=texture2D(flow,vec2(p.x+curl,u)*vec2(1.26,.75)+wind*1.38).r;
+    float width=abs(p.x+curl);
+    float wisps=texture2D(flow,p*vec2(2.1,1.02)+wind*1.82+gas.ba*.11).r;
+    float heat=.93-width*1.07-u*.89+(tongue-.5)*1.19+(gas.r-.5)*.61+(wisps-.5)*.73;
+    float base=smoothstep(.02,.17,u)*(1.-smoothstep(.59,.99,u));
+    heat=(heat+.12)*base*(1.-smoothstep(.78,.98,abs(p.x)))-.4*(1.-fade);
+    c=plates(heat*1.22,halftone(p*vec2(3.1,5.)+seed));
+    alpha=plateEdge(heat);
+    fade=smoothstep(0.,.3,fade);
+  }else if(mode>11.5 && mode<12.5){
+    // A brush loaded with the spell's color inside a key line. A screen
+    // of dots fills in behind a front that sweeps out to the edge and
+    // reaches it precisely on detonation.
+    float inside=1.-smoothstep(.81,.865,r);
+    float aa=clamp(fwidth(r)*.8,.002,.05);
+    // Weigh the brush in meters, whatever the size of the spell.
+    float span=max(.01,length(offset));
+    float nib=clamp(r/span,.05,1.);
+    vec2 turning=offset/span;
+    float load=texture2D(flow,turning*.21+seed*.37).r;
+    float width=nib*(.028+.14*smoothstep(.3,.72,load));
+    float stroke=smoothstep(-aa,aa,width-abs(r-.855+width));
+    float dry=smoothstep(.36,.47,texture2D(flow,vec2(load*1.7,(r-.855)/nib*.9)).r+width/nib*.9);
+    float key=smoothstep(-aa,aa,width+nib*.045-abs(r-.855+width));
+    float front=age*.845;
+    float swept=smoothstep(-aa,aa,front-r);
+    float sweep=smoothstep(-aa,aa,nib*(.02+.035*age)-abs(r-front));
+    float dots=screenInk(world.xz*.62,swept*(.35+.65*r));
+    float paint=stroke*(.45+.55*dry);
+    c=mix(KEY,mix(dye,vec3(1.),.75*sweep),max(max(paint,sweep),dots*inside));
+    alpha=max(max(key,sweep),max(dots*.62,.07)*inside);
+    light=.34*paint+.42*sweep;
+    float border=1.-smoothstep(.9,1.,r);
+    light*=border;
+    alpha*=border;
   }else{
     vec2 drift=vec2(seed,-time*.55);
     vec2 bend=vec2(texture2D(flow,p*.73+drift).r,texture2D(flow,p*.7-drift.yx).r)-.5;
@@ -181,32 +347,35 @@ void main(){
     float f=n*.66+detail*.34;
     float radius=r+(f-.5)*.64;
     if(mode<3.5){
-      // A flame front cools from white through amber to carbon.
+      // A flame front cools plate by plate, then breaks into a key line.
       float wisps=texture2D(flow,p*vec2(2.,1.1)+drift*1.8+bend*.48).r;
       float turbulence=(f-.5)*1.98+(wisps-.5)*.57;
       float heat=clamp((.91-r)*1.31+turbulence-age*1.39,0.,1.);
-      c=mix(vec3(.105,.064,.09),dye*vec3(1.,.46,.22),smoothstep(.03,.34,heat));
-      c=mix(c,vec3(1.,.69,.13),smoothstep(.3,.58,heat));
-      c=mix(c,vec3(1.,.98,.78),smoothstep(.61,.94,heat));
-      alpha=(1.-smoothstep(.59,.975,r-turbulence*.48))*smoothstep(.0,.31,heat+.08);
-      light=alpha*heat*.76;
+      heat=heat*(1.-smoothstep(.72,.98,r))-.5*(1.-fade);
+      c=plates(heat,halftone(p*5.+seed));
+      alpha=plateEdge(heat);
+      fade=smoothstep(0.,.3,fade);
     }else if(mode<4.5){
       // Billowing, backlit dust.
-      c=dye*(.45+f)+vec3(1.,.53,.24)*max(0.,1.-age*3.)*(1.-r);
-      alpha=(1.-smoothstep(.3,.94,radius))*smoothstep(.07,.69,f)*.88;
+      float upstream=texture2D(flow,q+vec2(-.052,.071)).r;
+      float scatter=smoothstep(.1,.82,.4+n-upstream+.25*p.y-.16*p.x);
+      c=dye*(.31+1.13*scatter)+vec3(1.,.53,.24)*max(0.,1.-age*3.)*(1.-r);
+      alpha=(1.-exp(-3.1*max(.0,.77-radius)))*smoothstep(.18,.65,f);
     }else if(mode<5.5){
       float edge=radius-.78;
       float foam=texture2D(flow,p*.87+bend*.23+seed).g;
-      float veins=pow(foam,3.)*.88+smoothstep(.48,.75,detail)*.44;
+      float veins=pow(foam,3.)*.45+smoothstep(.48,.75,detail)*.44;
       float swell=exp(-abs(edge)*19.);
       c=mix(dye*.44,vec3(.83,1.,1.),clamp(veins+swell,0.,1.));
       alpha=(1.-smoothstep(.77,.945,radius))*clamp(veins+swell+.28,0.,1.);
       light=alpha*(.16+veins*.51+swell*.64);
     }else if(mode<6.5){
       float edge=abs(r+(f-.5)*.23-.83);
-      float wave=exp(-edge*32.);
+      float wave=exp(-edge*39.)+.33*exp(-abs(edge-.056)*57.)*smoothstep(.3,.64,n);
       c+=vec3(wave*.45);
-      alpha=wave*.93;
+      float stroke=exp(-abs(edge-.035)*85.);
+      c=mix(c,vec3(.075,.045,.13),.76*stroke);
+      alpha=wave*.93+stroke*.45;
       light=wave+.29*exp(-edge*11.);
     }else if(mode<7.5){
       float veins=texture2D(flow,p*.42+bend*.046+seed).g;
@@ -218,68 +387,70 @@ void main(){
     }else if(mode>9.5){
       // Transient fields remain legible above the pigment beneath them.
       // The edge marks the gameplay radius, including over deformed tiles.
-      float ring=abs(r-.855);
-      float rim=exp(-ring*83.);
       float theta=atan(p.y,p.x);
-      float inside=1.-smoothstep(.81,.865,r);
-      float veins=texture2D(flow,p*.44+bend*.24+time*.032).g;
-      float caustic=pow(veins,3.);
-      if(mode<10.5){
-        // Water and Storm share the same projected ripples.
-        float ripples=sin(r*43.+bend.x*4.-time*6.);
-        float current=pow(1.-abs(ripples),5.);
-        c=mix(dye*.43,vec3(.8,1.,1.),caustic+.24*current);
-        alpha=inside*(.19+.48*caustic+.14*current)+rim*.72;
-        light=alpha*(.15+.63*caustic);
-      }else if(mode<11.5){
-        float branches=pow(1.-abs(sin(theta*8.+bend.x*2.5+time)),5.);
+      if(mode<11.5){
+        float ring=abs(r-.855);
+        float rim=exp(-ring*83.);
+        float inside=1.-smoothstep(.81,.865,r);
+        float veins=texture2D(flow,p*.44+bend*.24+time*.032).g;
+        float stem=theta*6.+r*3.6+bend.x*.82-time*.42;
+        float branches=pow(1.-abs(sin(stem)),4.)*smoothstep(.08,.6,r);
+        branches+=.53*pow(veins,4.)*smoothstep(.27,.63,n);
         float charge=pow(max(.0,sin(r*13.-clock*3.6+f*1.1)),4.);
         c=mix(dye*.83,vec3(.80,1.,.85),rim*.85+branches*.65);
         alpha=inside*(.14+.18*branches+.22*charge)+rim*.97;
         light=alpha*(.23+.85*rim);
-      }else if(mode<12.5){
-        float fault=texture2D(flow,p*.51+bend*.043+seed*.124).g;
-        float line=pow(fault,4.);
-        c=mix(vec3(.18,.026,.014),vec3(1.,.36,.025),line);
-        alpha=inside*(.12+line*.54)+.64*rim;
-        light=.54*inside*line*(.34+.66*f);
-      }else if(mode<13.5){
-        // Directional teeth on danger telegraphs. The inner front sweeps
-        // toward their edge, reaching it precisely on detonation.
-        float tick=abs(fract(theta*3.8197186)-.5);
-        float teeth=(1.-smoothstep(.0,.04,tick*.23-(r-.755)))*smoothstep(.71,.84,r)*inside;
-        float sweep=exp(-abs(r-age*.845)*54.);
-        float dark=exp(-ring*25.);
-        c=mix(dye,vec3(1.),sweep*.65+rim*.3);
-        alpha=dark*.72+teeth*.55+inside*.046;
-        light=.64*rim+.5*teeth+.87*sweep;
+        float key=exp(-abs(r-.895)*70.);
+        c=mix(c,KEY,key);
+        alpha=max(alpha,key*.8);
+        light*=1.-key;
+      }else if(mode>14.5){
+        // Veins bifurcate along a curved radial stem as the roots spread.
+        float branch=theta*7.+r*2.2+1.1*bend.x+seed;
+        float stem=abs(sin(branch));
+        float fork=abs(sin(branch+abs(sin(r*13.))*.67));
+        float sap=exp(-stem*11.)+.55*exp(-fork*17.);
+        float leaf=pow(max(0.,1.-abs(fork-.14)),12.)*smoothstep(.44,.67,f);
+        float reach=smoothstep(.03,.3,r)*(1.-smoothstep(.45,.96,radius));
+        c=mix(vec3(.035,.094,.033),dye,clamp(sap+leaf+.19,0.,1.));
+        alpha=reach*(.34+sap*.53+.3*leaf);
+        light=reach*(.41*sap+.4*leaf);
+      }else if(mode>13.5){
+        // Six primary ice fractures with fine, angled side growth.
+        float spine=abs(sin(theta*3.+seed+(detail-.5)*.14))*r;
+        float shards=abs(sin((r-spine*.55)*39.+n*2.));
+        float ice=exp(-spine*34.)+.71*exp(-shards*9.-spine*6.);
+        float facets=texture2D(flow,p*.49+seed).g;
+        float edge=1.-smoothstep(.55,.97,r+(f-.5)*.31);
+        c=mix(dye*.47,vec3(.88,.98,1.),clamp(.24+ice+.56*facets,0.,1.));
+        alpha=edge*(.37+.31*facets+.34*ice);
+        light=edge*(.51*ice+.22*pow(facets,5.));
       }else{
         // Conductive blast, fracturing outward along narrow radial seams.
+        float veins=texture2D(flow,p*.44+bend*.24+time*.032).g;
+        float caustic=pow(veins,3.);
         float a=theta+(n-.5)*.42+(detail-.5)*.19;
         float vein=abs(fract(a*2.864789+.5)-.5);
-        float k=exp(-vein*53.)+.42*exp(-vein*15.);
+        float fork=abs(fract(a*2.864789+.5+.38*sin(r*11.+seed))-.5);
+        float k=exp(-vein*45.)+.39*exp(-vein*11.)+.48*exp(-fork*61.)*smoothstep(.25,.51,r);
         float shock=1.-smoothstep(.56,.99,r+(detail-.5)*.63);
         c=mix(dye,vec3(1.),min(1.,k*.74));
         alpha=shock*min(1.,k+.48*caustic);
         light=shock*k*(1.-age*.95);
       }
-    }else if(mode>8.5){
-      float u=st.y;
-      float plume=abs(p.x+bend.x*u*2.25)+u*.68;
-      float heat=(n*.94+detail*.65)+.22-plume;
-      alpha=smoothstep(.22,.58,heat)*smoothstep(.0,.22,u)*(1.-smoothstep(.63,1.,u));
-      c=mix(vec3(.94,.12,.01),vec3(1.,.89,.32),smoothstep(.46,.97,heat));
-      light=alpha*.62;
     }else{
       // An inward spiral with a dark eye.
       float theta=atan(p.y,p.x)+radius*5.+time*4.;
       float whirl=texture2D(flow,vec2(cos(theta),sin(theta))*r+seed).r;
-      float spiral=smoothstep(.43,.69,whirl)*smoothstep(.08,.43,r);
-      c=mix(vec3(.02,.006,.08),dye,spiral);
-      alpha=1.-smoothstep(.38,.97,radius);
-      light=alpha*spiral*1.05;
+      float spiral=smoothstep(.28,.7,whirl)*smoothstep(.08,.43,r);
+      float stream=pow(.5+.5*sin(theta*3.+whirl*4.),4.)*spiral;
+      float eye=exp(-abs(r-.205+.047*bend.x)*44.);
+      c=mix(vec3(.018,.008,.045),dye,spiral);
+      c+=vec3(.55,.44,.71)*(stream+eye);
+      alpha=1.-smoothstep(.42,.98,radius);
+      light=alpha*(spiral*.42+stream+.72*eye);
     }
-    float border=1.-smoothstep(.9,1.,r);
+    float border=mode==3. ? 1. : 1.-smoothstep(.9,1.,r);
     light*=border;
     alpha*=border;
   }
@@ -291,6 +462,18 @@ const m = new T.Matrix4(),
   position = new T.Vector3(),
   scale = new T.Vector3(),
   color = new T.Color()
+const linearColors = new Map<string, T.Color>(),
+  srgbColors = new Map<string, T.Color>()
+function linearColor(c: string) {
+  let v = linearColors.get(c)
+  if (!v) linearColors.set(c, (v = new T.Color(c)))
+  return v
+}
+function srgbColor(c: string) {
+  let v = srgbColors.get(c)
+  if (!v) srgbColors.set(c, (v = new T.Color(c).convertLinearToSRGB()))
+  return v
+}
 const up = new T.Vector3(0, 1, 0),
   east = new T.Vector3(1, 0, 0),
   flat = new T.Quaternion().setFromAxisAngle(east, -Math.PI * 0.5)
@@ -307,76 +490,141 @@ const modes = [
   'crack',
   'spiral',
   'ember',
-  'water',
+  'surface',
   'sanctuary',
-  'scorch',
   'danger',
   'seams',
+  'rime',
+  'roots',
+  'snow',
 ] as const
 type Mode = (typeof modes)[number]
+type Mark =
+  | 'glyph'
+  | 'foam'
+  | 'wave'
+  | 'crack'
+  | 'spiral'
+  | 'sanctuary'
+  | 'danger'
+  | 'seams'
+  | 'rime'
+  | 'roots'
 const capacity = 960
 export class Magic {
-  private attrs = new T.InstancedBufferAttribute(new Float32Array(capacity * 4), 4)
-  private uniforms = {
-    elevation: { value: null as T.Texture | null },
-    flow: { value: noise },
-    seal: { value: sigil },
-    clock: { value: 0 },
+  private attrs = new T.InstancedBufferAttribute(new Float32Array(capacity * 4), 4).setUsage(
+    T.DynamicDrawUsage,
+  )
+  readonly fields = new GroundFields()
+  readonly mirror = new WaterMirror()
+  private uniforms: {
+    elevation: { value: T.Texture | null }
+    flow: { value: T.DataTexture }
+    seal: { value: T.CanvasTexture }
+    clock: { value: number }
   }
-  private mesh = new T.InstancedMesh(
-    plane.clone(),
-    new T.ShaderMaterial({
+  private ground: T.InstancedMesh
+  private mesh: T.InstancedMesh
+  private decals: T.InstancedMesh
+  private terrainData = new T.InstancedBufferAttribute(new Float32Array(244 * 4), 4).setUsage(
+    T.DynamicDrawUsage,
+  )
+  private cuts = new T.InstancedBufferAttribute(new Float32Array(244 * 4), 4).setUsage(T.DynamicDrawUsage)
+  private camera = new T.Quaternion()
+  private ribbons: Ribbons
+  readonly surfaces: SpellSurfaces
+  private stone: T.InstancedMesh
+  constructor(root: T.Group) {
+    const flow = (noise ??= flowTexture())
+    const seal = (sigil ??= glyphs())
+    this.uniforms = {
+      elevation: { value: null as T.Texture | null },
+      flow: { value: flow },
+      seal: { value: seal },
+      clock: { value: 0 },
+    }
+    const surfaceUniforms = {
+      ...this.mirror.uniforms,
+      footprints: { value: this.fields.texture },
+      garden: { value: this.fields.garden },
+      elevation: this.uniforms.elevation,
+      flow: this.uniforms.flow,
+      clock: this.uniforms.clock,
+    }
+    this.ground = new T.InstancedMesh(
+      new T.PlaneGeometry(2, 2, 4, 4),
+      new T.ShaderMaterial({
+        vertexShader: surfaceVertex,
+        fragmentShader: surfaceFragment,
+        uniforms: surfaceUniforms,
+        transparent: true,
+        depthWrite: false,
+        premultipliedAlpha: true,
+      }),
+      64,
+    )
+    this.ground.instanceMatrix.setUsage(T.DynamicDrawUsage)
+    this.ground.renderOrder = 6
+    this.ground.frustumCulled = false
+    this.ground.visible = false
+    const decalMaterial = new T.ShaderMaterial({
       vertexShader: vertex,
       fragmentShader: fragment,
       uniforms: this.uniforms,
       transparent: true,
       depthWrite: false,
       premultipliedAlpha: true,
-    }),
-    capacity,
-  )
-  private decals = new T.InstancedMesh(new T.PlaneGeometry(2, 2, 20, 20), this.mesh.material, 180)
-  private terrainData = new T.InstancedBufferAttribute(new Float32Array(180 * 4), 4)
-  private camera = new T.Quaternion()
-  private ribbons = new Ribbons(this.uniforms)
-  readonly surfaces: SpellSurfaces
-  private stone = new T.InstancedMesh(
-    new T.IcosahedronGeometry(1, 3),
-    new T.ShaderMaterial({
-      uniforms: this.uniforms,
-      vertexShader: `varying vec3 local;
+    })
+    this.mesh = new T.InstancedMesh(plane.clone(), decalMaterial, capacity)
+    this.decals = new T.InstancedMesh(new T.PlaneGeometry(2, 2, 8, 8), decalMaterial, 244)
+    this.ribbons = new Ribbons(this.uniforms)
+    this.surfaces = new SpellSurfaces(root, flow)
+    this.stone = new T.InstancedMesh(
+      new T.IcosahedronGeometry(1, 3),
+      new T.ShaderMaterial({
+        uniforms: this.uniforms,
+        vertexShader: `varying vec3 local;
       void main(){
         local=position;
         vec3 rock=position*(1.+.1*sin(position.y*8.+position.x*6.)*cos(position.z*11.));
         gl_Position=projectionMatrix*modelViewMatrix*instanceMatrix*vec4(rock,1.);
       }`,
-      fragmentShader: `uniform sampler2D flow;
+        fragmentShader: `uniform sampler2D flow;
       varying vec3 local;
+      ${fireShader}
       void main(){
         vec3 d=pow(abs(normalize(local)),vec3(5.));
         vec3 f=(d.x*texture2D(flow,local.yz*.23).rgb+d.y*texture2D(flow,local.xz*.23).rgb+d.z*texture2D(flow,local.xy*.23).rgb)/(d.x+d.y+d.z);
-        vec3 c=mix(vec3(.14,.048,.04),vec3(1.,.27,.025),smoothstep(.36,.78,f.g));
-        c+=vec3(.32,.69,.11)*smoothstep(.79,.99,f.g);
-        gl_FragColor=vec4(c+f.r*.12+f.b*.085,1.);
+        // Plates of crust split by molten seams, lit hotter underneath.
+        float under=.5-.5*dot(normalize(local),normalize(vec3(.31,.76,.57)));
+        float melt=smoothstep(.3,.95,f.g)*.75+.5*(f.r-.5)+.34*under;
+        gl_FragColor=vec4(plates(melt,halftone(local.xy*4.+local.z*2.)),1.);
       }`,
-    }),
-    32,
-  )
-  constructor(root: T.Group) {
-    this.surfaces = new SpellSurfaces(root, noise)
+      }),
+      32,
+    )
     this.mesh.geometry.setAttribute('data', this.attrs)
+    // Billboards share the decal material but never read an outline.
+    this.mesh.geometry.setAttribute('cut', this.attrs)
     this.mesh.setColorAt(0, color)
+    this.mesh.instanceMatrix.setUsage(T.DynamicDrawUsage)
+    this.mesh.instanceColor!.setUsage(T.DynamicDrawUsage)
     this.decals.geometry.setAttribute('data', this.terrainData)
+    this.decals.geometry.setAttribute('cut', this.cuts)
     this.decals.setColorAt(0, color)
+    this.decals.instanceMatrix.setUsage(T.DynamicDrawUsage)
+    this.decals.instanceColor!.setUsage(T.DynamicDrawUsage)
+    this.stone.instanceMatrix.setUsage(T.DynamicDrawUsage)
     this.decals.renderOrder = 7
     this.decals.frustumCulled = false
     this.mesh.renderOrder = 10
     this.mesh.frustumCulled = this.stone.frustumCulled = false
-    root.add(this.mesh, this.decals, this.ribbons.mesh, this.stone)
+    root.add(this.ground, this.mesh, this.decals, this.ribbons.mesh, this.stone)
     this.reset()
   }
   reset() {
-    this.mesh.count = this.stone.count = this.decals.count = 0
+    this.ground.count = this.mesh.count = this.stone.count = this.decals.count = 0
+    this.ground.visible = this.mesh.visible = this.stone.visible = this.decals.visible = false
     this.ribbons.reset()
   }
   begin(t: number, camera: T.Camera, elevation: T.Texture) {
@@ -393,6 +641,26 @@ export class Magic {
     m.compose(position.set(x, y, z), q, scale.setScalar(size))
     this.stone.setMatrixAt(this.stone.count++, m)
   }
+  // Draw on the ground inside the outline of a spell. The rim of a warning
+  // lies exactly on the footprint and other marks fade out around it.
+  mark(
+    mode: Mark,
+    shape: Footprint,
+    size: number,
+    tint: string,
+    opacity = 1,
+    age = 0,
+    seed = 0,
+    rotation = 0,
+  ) {
+    const i = this.decals.count
+    const rim = mode === 'danger' || mode === 'sanctuary' ? 0.855 : 1
+    const { x, z, r, spell, turn = 0 } = shape
+    this.stamp(mode, x, 0, z, (r * size * REACH.max) / rim, tint, opacity, age, seed, rotation)
+    if (this.decals.count === i) return
+    const still = mode === 'glyph'
+    this.cuts.setXYZW(i, still ? 0 : x, still ? 0 : z, FAMILIES.indexOf(family(spell)), still ? 0 : turn)
+  }
   stamp(
     mode: Mode,
     x: number,
@@ -405,8 +673,17 @@ export class Magic {
     seed = 0,
     rotation = 0,
   ) {
+    if (mode === 'surface') {
+      const i = this.ground.count
+      if (i >= 64 || opacity <= 0 || size < 0.01) return
+      const orient = rotation ? q.setFromAxisAngle(up, rotation).multiply(flat) : flat
+      m.compose(position.set(x, y, z), orient, scale.set(size, size, 1))
+      this.ground.setMatrixAt(i, m)
+      this.ground.count++
+      return
+    }
     const layer = modes.indexOf(mode)
-    const ground = layer === 2 || (layer >= 5 && layer <= 8) || layer > 9
+    const ground = layer === 2 || (layer >= 5 && layer <= 8) || (layer > 9 && mode !== 'snow')
     const batch = ground ? this.decals : this.mesh,
       attr = ground ? this.terrainData : this.attrs
     const i = batch.count
@@ -422,7 +699,7 @@ export class Magic {
       scale.set(mode === 'ember' ? size * 0.62 : size, mode === 'flash' ? size * 0.18 : size, 1),
     )
     batch.setMatrixAt(i, m)
-    batch.setColorAt(i, color.set(tint))
+    batch.setColorAt(i, linearColor(tint))
     attr.setXYZW(i, layer, age, opacity, seed % 431)
     batch.count++
   }
@@ -430,15 +707,51 @@ export class Magic {
     this.ribbons.strip(path, width, c, amount, taper, style)
   }
   end() {
-    this.attrs.needsUpdate =
-      this.mesh.instanceMatrix.needsUpdate =
-      this.mesh.instanceColor!.needsUpdate =
-        true
-    this.terrainData.needsUpdate =
-      this.decals.instanceMatrix.needsUpdate =
-      this.decals.instanceColor!.needsUpdate =
-        true
-    this.stone.instanceMatrix.needsUpdate = true
+    const g = this.ground.count
+    this.ground.visible = g > 0
+    if (g) {
+      this.ground.instanceMatrix.clearUpdateRanges()
+      this.ground.instanceMatrix.addUpdateRange(0, g * 16)
+      this.ground.instanceMatrix.needsUpdate = true
+    }
+    const n = this.mesh.count
+    this.mesh.visible = n > 0
+    if (n) {
+      this.attrs.clearUpdateRanges()
+      this.attrs.addUpdateRange(0, n * 4)
+      this.mesh.instanceMatrix.clearUpdateRanges()
+      this.mesh.instanceMatrix.addUpdateRange(0, n * 16)
+      this.mesh.instanceColor!.clearUpdateRanges()
+      this.mesh.instanceColor!.addUpdateRange(0, n * 3)
+      this.attrs.needsUpdate =
+        this.mesh.instanceMatrix.needsUpdate =
+        this.mesh.instanceColor!.needsUpdate =
+          true
+    }
+    const d = this.decals.count
+    this.decals.visible = d > 0
+    if (d) {
+      this.cuts.clearUpdateRanges()
+      this.cuts.addUpdateRange(0, d * 4)
+      this.terrainData.clearUpdateRanges()
+      this.terrainData.addUpdateRange(0, d * 4)
+      this.decals.instanceMatrix.clearUpdateRanges()
+      this.decals.instanceMatrix.addUpdateRange(0, d * 16)
+      this.decals.instanceColor!.clearUpdateRanges()
+      this.decals.instanceColor!.addUpdateRange(0, d * 3)
+      this.cuts.needsUpdate =
+        this.terrainData.needsUpdate =
+        this.decals.instanceMatrix.needsUpdate =
+        this.decals.instanceColor!.needsUpdate =
+          true
+    }
+    const s = this.stone.count
+    this.stone.visible = s > 0
+    if (s) {
+      this.stone.instanceMatrix.clearUpdateRanges()
+      this.stone.instanceMatrix.addUpdateRange(0, s * 16)
+      this.stone.instanceMatrix.needsUpdate = true
+    }
     this.ribbons.end()
     this.surfaces.end()
   }
@@ -447,8 +760,8 @@ export class Magic {
 const tangent = new T.Vector3(),
   side = new T.Vector3()
 
-type Brush = 'arc' | 'fire' | 'wave' | 'beam' | 'leaf'
-const brushes = { arc: 0, fire: 1, wave: 2, beam: 3, leaf: 4 }
+const brushes = { arc: 0, fire: 1, wave: 2, beam: 3, leaf: 4, discharge: 5 }
+type Brush = keyof typeof brushes
 // A strip shares its two vertices at every joint. Preserve the pen width
 // around bends even when a strand travels almost directly into the camera.
 class Ribbons {
@@ -482,12 +795,27 @@ class Ribbons {
       uniform sampler2D flow;
       uniform float clock;
       varying vec4 col;varying vec2 coord;varying float style;
+      ${fireShader}
       void main(){
         float d=coord.y;
         float edge=abs(d);
+        if(style>4.5){
+          // A white-hot channel, ionized violet sheath and soft scatter.
+          // Keep a subpixel filament visible as the camera pulls away.
+          float pixel=clamp(fwidth(d)*.52,.014,.46);
+          float wire=1.-smoothstep(.03,.048+pixel,edge);
+          float sheath=exp(-edge*12.);
+          float scatter=exp(-edge*4.)*(1.-smoothstep(.72,1.,edge));
+          vec3 arc=mix(vec3(.14,.064,.42),col.rgb,.24)*scatter;
+          arc+=mix(col.rgb,vec3(.54,.46,1.),.38)*sheath*1.1+vec3(1.48,1.52,1.67)*wire;
+          float coverage=min(1.,scatter*1.35+sheath);
+          gl_FragColor=vec4(arc,coverage)*col.a;
+          return;
+        }
         float glow=pow(max(0.,1.-edge),3.);
         float core=exp(-edge*22.);
-        vec3 c=col.rgb*(glow+.46*core)+vec3(core);
+        float halo=exp(-edge*4.5);
+        vec3 c=col.rgb*(glow+.46*core+.38*halo)+vec3(core*1.26);
         float alpha=glow;
         if(style>.5){
           vec2 st=coord*vec2(2.6,.33)-vec2(clock*1.32,.26*clock);
@@ -500,30 +828,42 @@ class Ribbons {
           if(style<1.5){
             float lick=.29*(texture2D(flow,st*vec2(.88,4.)+turb).g-.46);
             float heat=clamp(.74-ridge+1.15*turb+.29*core+lick,0.,1.);
-            c=mix(vec3(.64,.075,.024),col.rgb,heat);
-            c=mix(c,vec3(1.18,.59,.078),smoothstep(.48,.72,heat));
-            c=mix(c,vec3(1.4,1.15,.7),smoothstep(.7,1.,heat));
-            alpha=mask*smoothstep(.04,.61,heat);
-            c*=alpha*(.88+.35*heat);
+            // Burn away at the edges instead of turning transparent.
+            heat=heat*mask-.45*(1.-col.a);
+            float cover=plateEdge(heat);
+            vec3 flame=plates(heat,halftone(vec2(coord.x*9.,d*2.)));
+            gl_FragColor=vec4(flame,1.)*cover*smoothstep(0.,.3,col.a);
+            return;
           }else if(style<2.5){
             float foam=pow(a.g,3.)*.75+pow(b.g,2.)*.42;
             float lip=exp(-abs(ridge-.43)*19.);
-            c=mix(col.rgb*.76,vec3(.78,.99,1.06),min(1.,lip+.25+foam));
+            float highlight=pow(max(0.,1.-abs(d+.36+turb)),16.);
+            c=mix(col.rgb*(.39+.48*a.r),vec3(.78,.99,1.06),min(1.,lip+.11+foam*.67+highlight));
             alpha=mask*clamp(foam+glow+lip*.89+.15,0.,1.);
             c*=alpha;
           }else if(style<3.5){
-            float plasma=glow*(.55+a.r*.72)+filament*.47;
+            float filament2=exp(-abs(d-turb*1.4)*17.);
+            float plasma=glow*(.46+a.r*.7)+filament*.39+filament2*.44;
             float ray=exp(-edge*9.)*(.73+.35*a.g);
             c=col.rgb*plasma+vec3(.94,.79,1.12)*(ray+core+.08*plasma);
             alpha=clamp(plasma,0.,1.);
           }else{
             float blade=max(0.,1.-ridge);
             c=mix(vec3(.028,.18,.08),col.rgb,blade);
-            c+=vec3(.57,.8,.32)*exp(-ridge*23.);
+            float veins=abs(sin(coord.x*39.-ridge*6.));
+            c+=vec3(.57,.8,.32)*(exp(-ridge*23.)+.31*exp(-veins*8.)*blade);
+            c+=col.rgb*.39*exp(-abs(ridge-.52)*14.);
             alpha=smoothstep(.12,.28,blade)*mask;
             c*=alpha;
           }
         }
+        // Outline the sides of broad strokes, leaving fine electrical arcs intact.
+        float dx=fwidth(d);
+        float accent=1.-smoothstep(.06,.18,dx);
+        float ink=accent*smoothstep(.48,.8,edge)*(1.-smoothstep(.84,.99,edge));
+        float highlight=accent*(1.-smoothstep(.018,.045,abs(d+.32)));
+        c=mix(c,vec3(.045,.03,.09)*alpha,ink*.8);
+        c+=vec3(.95,.95,.82)*highlight*alpha*.47;
         gl_FragColor=vec4(c,alpha)*col.a;
       }`,
       }),
@@ -538,11 +878,12 @@ class Ribbons {
   }
   reset() {
     this.count = this.indexCount = 0
+    this.mesh.visible = false
   }
   strip(path: T.Vector3[], width: number, c: string, amount: number, taper: boolean, style: Brush) {
     const n = path.length
     if (this.count + 2 * n > this.data.count || amount < 0.01 || width <= 0.001) return
-    color.set(c).convertLinearToSRGB()
+    const col = srgbColor(c)
     const v = this.data.array,
       tri = this.indices.array
     for (let i = 0; i < n; i++) {
@@ -562,9 +903,9 @@ class Ribbons {
         v[k + 2] = p.z + side.z * b
         v[k + 3] = u
         v[k + 4] = b
-        v[k + 5] = color.r
-        v[k + 6] = color.g
-        v[k + 7] = color.b
+        v[k + 5] = col.r
+        v[k + 6] = col.g
+        v[k + 7] = col.b
         v[k + 8] = amount * (taper ? 1 - u * u : 1)
         v[k + 9] = brushes[style]
       }
@@ -580,6 +921,7 @@ class Ribbons {
   }
   end() {
     this.geometry.setDrawRange(0, this.indexCount)
+    this.mesh.visible = this.count > 0
     if (!this.count) return
     this.data.clearUpdateRanges()
     this.data.addUpdateRange(0, this.count * 10)

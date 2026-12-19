@@ -6,6 +6,7 @@ import { existsSync } from 'node:fs'
 import sirv from 'sirv'
 import { chromium } from 'playwright'
 import { controller } from './controller.mjs'
+import { whiteout, waitForStride } from './whiteout.mjs'
 import { couch } from './couch.mjs'
 import { serveRooms } from '../server/rooms.ts'
 
@@ -14,6 +15,8 @@ const sockets = serveRooms(server)
 server.listen(0, '127.0.0.1')
 await once(server, 'listening')
 const url = 'http://127.0.0.1:' + server.address().port
+// Keep the same CSS layout and controls on software-rendered CI workers.
+const deviceScaleFactor = process.env.CI ? 0.375 : 1
 const errors = []
 let browser
 const choose = (p, id) =>
@@ -21,11 +24,14 @@ const choose = (p, id) =>
     .locator('[data-act="' + id + '"]')
     .first()
     .click()
-const snap = (p, name) => p.screenshot({ path: 'output/playwright/' + name + '.png' })
+const snap = (p, name) => {
+  console.log('Capturing', name)
+  return p.screenshot({ path: 'output/playwright/' + name + '.png' })
+}
 const key = (p, name) => p.keyboard.press(name)
 async function open() {
-  const p = await browser.newPage({ viewport: { width: 1280, height: 800 } })
-  p.setDefaultTimeout(12000)
+  const p = await browser.newPage({ deviceScaleFactor, viewport: { width: 1280, height: 800 } })
+  p.setDefaultTimeout(45000)
   p.on('pageerror', (e) => errors.push(e.message))
   p.on('console', (m) => {
     if (m.type() === 'error') errors.push(m.text())
@@ -48,41 +54,87 @@ try {
     ])
   })
   await snap(a, 'menu')
-  await choose(a, 'guide')
-  await choose(a, 'training')
-  await a.locator('#hp').waitFor()
-  await a.keyboard.down('w')
-  await a.locator('#training').filter({ hasText: 'Mix Water' }).waitFor()
-  await a.keyboard.up('w')
-  await key(a, '1')
-  await key(a, '2')
-  await a.locator('#mix').filter({ hasText: 'Steam' }).waitFor()
-  await a.mouse.click(640, 230)
-  await a.locator('#training').filter({ hasText: 'heavy attack' }).waitFor()
-  await key(a, '3')
-  await key(a, '2')
-  await a.mouse.down({ button: 'right' })
-  await a.waitForFunction(() => document.querySelector('#power')?.style.transform === 'scaleX(1)')
-  await snap(a, 'charged')
-  await a.mouse.up({ button: 'right' })
-  await a.locator('#training').filter({ hasText: 'Dash with' }).waitFor()
-  await key(a, 'Space')
-  await snap(a, 'tutorial')
-  await key(a, 'Escape')
+  await choose(a, 'play')
+  await choose(a, 'horde')
+  await a.locator('#phase').filter({ hasText: 'Wave 1/5' }).waitFor()
+  await a.evaluate(() => window.dispatchEvent(new Event('blur')))
+  await choose(a, 'options')
+  await a.screenshot({ animations: 'disabled', path: 'output/playwright/pause-settings.png' })
   await choose(a, 'numbers')
   assert.equal(await a.locator('[data-act=numbers] em').textContent(), 'Off')
+  await choose(a, 'audio')
+  await choose(a, 'track:tide')
+  // Pointer and keyboard both select menu rows, including after a track redraw.
+  const slider = a.locator('#musicVolume')
+  await slider.hover()
+  const volume = Number(await slider.inputValue())
+  await slider.press('ArrowLeft')
+  assert.equal(Number(await slider.inputValue()), volume - 5)
+  await snap(a, 'audio-pause')
+  await key(a, 'Escape')
+  await choose(a, 'bindings')
+  await a.screenshot({ animations: 'disabled', path: 'output/playwright/keymap.png' })
+  await choose(a, 'bind-clear')
+  await key(a, 'z')
+  await key(a, 'Escape')
+  await key(a, 'Escape')
+  await choose(a, 'resume')
+  await key(a, '1')
+  await a.locator('#mix').filter({ hasText: 'Water' }).waitFor()
+  await key(a, 'z')
+  await a.locator('#mix').filter({ hasText: 'Pulse' }).waitFor()
+  await key(a, 'Escape')
   await choose(a, 'quit')
+  await a.reload()
+  await a.locator('.personal').filter({ hasText: 'Floor 1 · Wave 1' }).waitFor()
   await choose(a, 'style')
   await choose(a, 'skin1')
-  await choose(a, 'face1')
+  for (let i = 0; i < 7; i++) await choose(a, 'pickavatar')
+  for (let i = 0; i < 8; i++) await choose(a, 'pickgear')
+  await choose(a, 'face8')
+  await choose(a, 'pickaccessory')
+  await choose(a, 'pickaccessory')
   await choose(a, 'back')
   await choose(a, 'play')
   assert.equal(await a.locator('[data-act=difficulty] em').textContent(), 'easy')
   await choose(a, 'difficulty')
   await a.reload()
   await choose(a, 'options')
+  await choose(a, 'audio')
+  assert.equal(await a.locator('[aria-pressed=true]').getAttribute('data-act'), 'track:tide')
+  assert.equal(Number(await a.locator('#musicVolume').inputValue()), volume - 5)
+  await choose(a, 'track:shuffle')
+  await choose(a, 'back')
   assert.equal(await a.locator('[data-act=numbers] em').textContent(), 'Off')
+  await choose(a, 'bindings')
+  assert.equal(await a.locator('[data-act=bind-clear] em').textContent(), 'Z')
+  await choose(a, 'resetKeys')
+  await choose(a, 'back')
   await choose(a, 'numbers')
+  // Exercise the actual 1280x800 resolution cap even on scaled-down workers.
+  const display = await a.context().newCDPSession(a)
+  const scale = (ratio) =>
+    display.send('Emulation.setDeviceMetricsOverride', {
+      ...a.viewportSize(),
+      deviceScaleFactor: ratio,
+      mobile: false,
+    })
+  await scale(1)
+  const height = () => a.locator('#scene').evaluate((canvas) => canvas.height)
+  for (const [label, pixels] of [
+    ['Ultra', 800],
+    ['Low', 770],
+    ['Auto', 800],
+  ]) {
+    await choose(a, 'quality')
+    assert.equal(await a.locator('[data-act=quality] em').textContent(), label)
+    assert.equal(await height(), pixels)
+  }
+  await scale(deviceScaleFactor)
+  if (process.env.CI) {
+    await choose(a, 'quality')
+    await choose(a, 'quality')
+  }
   await choose(a, 'back')
   await choose(a, 'play')
   assert.equal(await a.locator('[data-act=difficulty] em').textContent(), 'normal')
@@ -92,14 +144,24 @@ try {
   await choose(a, 'back')
   await choose(a, 'style')
   assert.equal(await a.locator('.item strong').textContent(), 'Afterglow')
-  assert.match(await a.locator('.face-label').textContent(), /Rush/)
+  assert.match(await a.locator('.face-label').textContent(), /Levels/)
+  assert.match(await a.locator('[data-act=pickavatar]').textContent(), /Beat/)
+  assert.match(await a.locator('[data-act=pickgear]').textContent(), /Knight/)
+  assert.match(await a.locator('[data-act=pickaccessory]').textContent(), /Bolt cape/)
+  await a.screenshot({ animations: 'disabled', path: 'output/playwright/fighter.png' })
   await choose(a, 'back')
+  await choose(a, 'guide')
+  await choose(a, 'tutorial')
+  await whiteout(a, choose, snap)
+  await key(a, 'Escape')
+  await choose(a, 'quit')
   const b = await open()
   await choose(a, 'play')
   await choose(a, 'rooms')
   await choose(a, 'hostPvp')
   const code = await a.locator('.copy').evaluate((el) => el.childNodes[1].textContent.trim())
   await b.goto(url + '/?room=' + code)
+  await choose(b, 'prev')
   await choose(b, 'join')
   await a.locator('.roster>div').nth(1).waitFor()
   await choose(a, 'launch')
@@ -109,20 +171,110 @@ try {
   await a.locator('#mix').filter({ hasText: 'Storm' }).waitFor()
   await a.mouse.click(640, 80)
   await snap(a, 'versus')
+  const reconnect = once(sockets, 'connection', { signal: AbortSignal.timeout(15000) })
+  Array.from(sockets.clients).at(-1).terminate()
+  await reconnect
+  await b.locator('#hp').waitFor()
+  await b.keyboard.down('s')
+  await key(b, 'Space')
+  await snap(b, 'warrior-dash')
+  await b.mouse.click(640, 710, { button: 'right', delay: 350 })
+  await snap(b, 'warrior-spin')
+  await b.keyboard.up('s')
   await key(b, 'Escape')
   await choose(b, 'quit')
-  await a.locator('.results').filter({ hasText: 'Victory' }).waitFor()
+  await a.locator('.call.finish').filter({ hasText: 'Forfeit' }).waitFor()
+  const results = a.locator('.results.finale').filter({ hasText: 'Victory' })
+  await results.waitFor()
+  assert.match(await results.locator('.kicker').textContent(), /Round 1/)
+  assert.equal(await results.locator('.board .lead .won').textContent(), '1')
+  await a.locator('[data-act=return]').waitFor()
+  await a.screenshot({ animations: 'disabled', path: 'output/playwright/victory.png' })
   await choose(a, 'return')
   await a.locator('.lobby').waitFor()
+  assert.match(await a.locator('.roster').textContent(), /1 won/)
   await b.close()
+  await a.close()
+  const phone = await browser.newPage({
+    deviceScaleFactor,
+    hasTouch: true,
+    viewport: { width: 390, height: 844 },
+  })
+  phone.setDefaultTimeout(45000)
+  phone.on('pageerror', (e) => errors.push(e.message))
+  await phone.goto(url)
+  await phone.locator('[data-act=play]').tap()
+  await phone.locator('[data-act=tutorial]').tap()
+  await phone.locator('.voice').first().waitFor()
+  await phone.evaluate(() => Promise.all(document.getAnimations().map((a) => a.finished)))
+  await snap(phone, 'touch-radio')
+  await phone.locator('[data-act=continue]').tap()
+  await phone.locator('[data-stage=move]').filter({ hasText: 'Drag' }).waitFor()
+  await snap(phone, 'touch')
+  const stick = phone.locator('[data-touch=move]')
+  const box = await stick.boundingBox()
+  const touch = await phone.context().newCDPSession(phone)
+  await touch.send('Input.dispatchTouchEvent', {
+    type: 'touchStart',
+    touchPoints: [{ x: box.x + box.width / 2, y: box.y + 10 }],
+  })
+  await waitForStride(phone)
+  await touch.send('Input.dispatchTouchEvent', {
+    type: 'touchMove',
+    touchPoints: [{ x: box.x + box.width / 2, y: box.y + box.height - 10 }],
+  })
+  await phone.locator('[data-stage=dash]').waitFor()
+  await touch.send('Input.dispatchTouchEvent', { type: 'touchEnd', touchPoints: [] })
+  await phone.locator('[data-touch=dash]').tap()
+  await phone.locator('[data-stage=dash][data-count="1"]').filter({ hasText: 'sideways' }).waitFor()
+  await phone.locator('[data-touch=dash]').tap()
+  await phone.locator('[data-stage=water]').waitFor()
+  await phone.locator('[data-k=x]').tap()
+  await phone.locator('[data-touch=light]').tap()
+  await phone.locator('[data-stage=water][data-count="1"]').waitFor()
+  await snap(phone, 'touch-steam')
+  await phone.setViewportSize({ width: 844, height: 390 })
+  await snap(phone, 'touch-wide')
+  await phone.close()
   const test = await open()
   await controller(test, url, choose, snap)
   await test.close()
-  await couch(a, url, choose, snap)
+  const party = await open()
+  await couch(party, url, choose, snap)
+  await party.close()
+  const practice = await open()
+  await choose(practice, 'prev')
+  await choose(practice, 'play')
+  await choose(practice, 'brood')
+  await practice.locator('#swarm.incoming').waitFor()
+  await practice.locator('#swarm').filter({ hasText: '512 roaches' }).waitFor()
+  await snap(practice, 'swarm-wave')
+  await key(practice, '1')
+  await key(practice, '2')
+  await practice.mouse.down({ button: 'right' })
+  await practice.waitForFunction(
+    () =>
+      parseInt(document.querySelector('#hp').textContent) < 178 &&
+      document.querySelector('#delivery').textContent === 'spin',
+  )
+  await snap(practice, 'swarm-close')
+  await practice.mouse.up({ button: 'right' })
+  await practice.waitForFunction(() => parseInt(document.querySelector('#count').textContent) < 128)
+  assert.equal(await practice.locator('#bossName').textContent(), 'Monolith')
+  await snap(practice, 'swarm-clear')
+  await practice.close()
   assert.deepEqual(errors, [])
   console.log(
-    'Passed browser combat, cosmetics, private match, lobby, Windows fallback with a blocked browser API, four local pads, shared keyboard and both couch modes.',
+    'Passed browser combat, cosmetics, private match, lobby, Windows fallback with a blocked browser API, four local pads, shared keyboard, both couch modes and swarm practice.',
   )
+} catch (error) {
+  for (const [i, page] of browser
+    ?.contexts()
+    .flatMap((c) => c.pages())
+    .entries() ?? []) {
+    await snap(page, 'failure-' + i).catch(() => {})
+  }
+  throw error
 } finally {
   if (errors.length) console.error(errors)
   await browser?.close()

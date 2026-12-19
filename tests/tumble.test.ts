@@ -1,14 +1,78 @@
 import { strict as assert } from 'node:assert'
 import { readFile } from 'node:fs/promises'
-import test from 'node:test'
+import { test } from 'vite-plus/test'
 import { SkinnedMesh, Vector3 } from 'three'
-import { ACCESSORIES, AVATARS, GEAR, Hero, loadHero } from '../src/hero.ts'
+import { ACCESSORIES, AVATARS, FACES, GEAR, Hero, eyeGlyphs, loadHero } from '../src/hero.ts'
+import { equipmentTips, palm } from '../src/fighterArt.ts'
 
 const glb = await readFile(new URL('../public/fighter.glb', import.meta.url))
 await loadHero(glb.buffer.slice(glb.byteOffset, glb.byteOffset + glb.byteLength))
 
+function equipped(role: string, kind = 'player') {
+  const hero = new Hero({ role, kind, skin: 0 })
+  const rig = (hero.root.children[0] as SkinnedMesh).skeleton
+  const arm = rig.getBoneByName('handR')!
+  const fist = () => arm.localToWorld(palm.handR.clone().divideScalar(375))
+  const tip = () => arm.localToWorld(equipmentTips.get(role)!.clone())
+  return { hero, rig, fist, tip }
+}
+
+test('the equipped victory poses present the held item forward throughout the cheer', () => {
+  for (const role of ['warrior', 'ranger']) {
+    const { hero, fist, tip } = equipped(role)
+    for (let frame = 0; frame < 60; frame++) {
+      hero.animate(1 / 60, { menu: true, mood: 'win' })
+      const direction = tip().sub(fist()).normalize()
+      assert.ok(direction.z > 0.5 && direction.y > 0, role + ' must clear the fist toward the viewer')
+    }
+    hero.dispose()
+  }
+})
+
+test('ranger and gunner keep the knuckles on aim through a moving release', () => {
+  for (const kind of ['player', 'gunner']) {
+    const { hero, rig, fist } = equipped('ranger', kind)
+    hero.root.rotation.y = Math.PI / 2
+    for (let i = 0; i < 30; i++) hero.animate(1 / 60, { vz: 5, charge: 1 })
+    hero.attack(false)
+    for (let i = 0; i < 8; i++) {
+      hero.animate(1 / 60, { vz: 5 })
+      const elbow = rig.getBoneByName('handR')!.getWorldPosition(new Vector3())
+      assert.ok(fist().sub(elbow).normalize().x > 0.99)
+    }
+    hero.dispose()
+  }
+})
+
+test('a slash crosses aim in front of the fighter and a spin turns all the way around', () => {
+  const { hero, tip, rig } = equipped('warrior')
+  const ground = (x: number, z: number) => 0.17 * x - 0.12 * z
+  for (const heavy of [false, true]) {
+    for (let i = 0; i < 30; i++) hero.animate(1 / 60, { ground, charge: 1 })
+    assert.ok(tip().x < 0)
+    hero.attack(heavy)
+    let crossed = false,
+      behind = false
+    for (let i = 0; i < 36; i++) {
+      hero.animate(1 / 60, { ground })
+      const p = tip()
+      if (p.x > 0 && p.z > 1) crossed = true
+      if (p.z < -1) behind = true
+      const soles = ['footR', 'footL'].map((name) => {
+        const foot = rig.getBoneByName(name)!.localToWorld(new Vector3(0, -121 / 375, 0))
+        return foot.y - ground(foot.x, foot.z)
+      })
+      assert.ok(Math.abs(Math.min(...soles)) < 0.002, 'keep one foot on the slope')
+    }
+    assert.ok(crossed)
+    assert.equal(behind, heavy)
+    assert.ok(tip().x < 0 && tip().z > 0, 'recover to guard')
+  }
+  hero.dispose()
+})
+
 test('an equipped fighter splits along the world impulse, lands inside a crater and reassembles', () => {
-  const hero = new Hero({ role: 'warrior', skin: 0, avatar: 1, gear: 1, accessory: 3 })
+  const hero = new Hero({ role: 'warrior', skin: 0, avatar: 1, gear: 1, accessory: 1 })
   hero.root.rotation.y = Math.PI * 0.5
   hero.root.scale.setScalar(1.8)
   hero.root.position.set(-5, 0.74, 3)
@@ -59,9 +123,11 @@ test('an equipped fighter splits along the world impulse, lands inside a crater 
   hero.dispose()
 })
 
-test('all three equipment selectors change actual triangles while sharing the uploaded vertex data', () => {
+test('the wardrobe changes actual triangles while sharing the uploaded vertex data', () => {
+  for (const name of FACES) assert.ok(eyeGlyphs.get(name), 'missing visor swatch for ' + name)
   const looks = [
     ...AVATARS.map((_, avatar) => ({ avatar })),
+    ...FACES.slice(1).map((_, i) => ({ face: i + 1 })),
     ...GEAR.slice(1).map((_, i) => ({ gear: i + 1 })),
     ...ACCESSORIES.slice(1).map((_, i) => ({ accessory: i + 1 })),
   ].map((options) => new Hero({ role: 'mage', skin: 0, ...options }))

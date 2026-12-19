@@ -1,0 +1,44 @@
+# Art direction
+
+**An ink illustration lit by real magic.** Keep the drawing unmistakable and aim for photorealistic light, water and electricity. Fire belongs to the drawing. The reference is the contrast in Minecraft with high-end shaders, where sunlight, reflections and atmosphere give a deliberately stylized world a startling physical presence.
+
+These captures come from the game. The lighting and material goals below describe where we want to take it.
+
+## The drawing
+
+![A yellow-helmeted fighter in a pink jacket beside the inked Splotch title](images/menu.jpg)
+
+The visor, large gloves and boots give the fighter a silhouette that survives the pull back to a shared camera. Let pose and cloth carry the movement. Keep knockouts playful. In menus, echo the heavy contours with bold condensed type, angled panels and a clear splash of color for the current choice.
+
+![An inked court with a small splash of paint across the central emblem](images/crossing.jpg)
+
+Use pale stone, dark edges, broken pen strokes, halftones and hatched shadows. Leave room for paint. A landmark or a change in elevation should read from its shape before it needs color.
+
+## The light
+
+![A fighter charges Meteor beside a jagged pool of inked fire on a painted court](images/charged.jpg)
+
+Keep the elemental hues recognizable. Water starts cyan, Fire hot pink, Spark yellow and Growth green. Let intensity, reflection and distance change how they appear. The clearest sign of a convincing effect is what happens to the surfaces around it.
+
+- **Water** reflects the drawn tower above it. Ripples break up the reflection and refract the ink lines below.
+- **Electricity** branches in sharp, brilliant pulses. A wet floor catches the flash and nearby relief throws a momentary shadow.
+- **Fire** is printed in a few flat colors, from crimson to a pale core, with halftone between them and a broken ink edge. Its motion and the light it throws stay real. Light flickers across a fighter’s coat and falls away across the stone.
+- **Growth** pushes up through the paving. Leaves catch light along thin edges and cast small moving shadows.
+
+Every element leaves its own outline on the ground. Water pools in soft lobes, Fire throws out tongues and Growth opens like leaves. Avoid a plain circle. Wherever a spell lands, the line a player sees is the line that counts.
+
+When the energy fades, let the illustration take over again. A stain can stay vivid after its active outline disappears.
+
+## What can a player see?
+
+Enemies come first. A bright contour holds a dark body apart from scorched ground and flames. Warnings about an enemy stay vivid while a player’s own marks step back. Paint records the fight in front of you, then ebbs between waves.
+
+![Four players sharing a court beneath overlapping fire and growth effects](images/crossfire.jpg)
+
+In this frame the brightest flare nearly washes out the paving beside P2. That’s a useful place to judge the glow at match speed. Can the player still pick out a landing ring?
+
+**Bloom** spreads light around a bright source. Use it to sell intensity. If an ordinary cast accidentally whites out the next decision, pull the glow back.
+
+**Smoke can be tactical cover.** A fighter should be able to disappear into a dense cloud and leave an opponent guessing which way they went. Make the cloud’s boundary and dispersal legible. For intentional concealment, consider what nameplates and targeting reveal, and preserve the cover across graphics settings.
+
+A deliberate flash that blinds players would be a separate combat effect with a cue and a clear recovery. That’s a possible spell idea. Ordinary bloom shouldn’t decide who loses sight of the fight.

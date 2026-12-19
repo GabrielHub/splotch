@@ -1,5 +1,6 @@
 import {
   Bone,
+  Color,
   Euler,
   Group,
   Quaternion,
@@ -8,11 +9,28 @@ import {
   Vector3,
   MeshBasicMaterial,
   GreaterDepth,
+  type Material,
+  type Mesh,
 } from 'three'
-import { bind, creatures, joints, fighterArt, type Joint } from './fighterArt.ts'
+import { bind, creatures, joints, rivals, seams, fighterArt, clothName, type Joint } from './fighterArt.ts'
+import { poseArms } from './arms.ts'
 import { Tumble } from './tumble.ts'
+import { shockPrint } from './shockPrint.ts'
+import { Cloth } from './cloth.ts'
+import { outline, outlineKey } from './outline.ts'
+import { penWeight } from './resolution.ts'
+import type { Field } from './model.ts'
 
-export { ACCESSORIES, AVATARS, GEAR, FACES, SKINS, loadHero } from './fighterArt.ts'
+export { ACCESSORIES, AVATARS, GEAR, FACES, SKINS } from './wardrobe.ts'
+export {
+  eyeGlyphs,
+  hasHeroRoster,
+  loadHero,
+  loadHeroCore,
+  loadHeroRoster,
+  needsHeroRoster,
+  type HeroLook,
+} from './fighterArt.ts'
 type Pose = {
   speed?: number
   vx?: number
@@ -21,21 +39,42 @@ type Pose = {
   charge?: number
   tint?: number
   hit?: number
+  heat?: number
+  slow?: number
+  fields?: readonly Field[]
   dash?: number
   menu?: boolean
+  mood?: Mood
+  // A replicated 0..1 meter the model shows: Kiln's heat, a pod's ripeness.
+  gauge?: number
+  // The meter is past its threshold: Kiln is white-hot.
+  glare?: boolean
 }
+export type Mood = 'win' | 'lose'
+// Glow-slot colours a meter runs between. Kiln's door and chimney mouth go
+// from embers to white-hot. A pod's tip pales as it ripens.
+const meters: Record<string, readonly [number, number]> = {
+  kiln: [0xff6a1c, 0xffcf7a],
+  pod: [0xff8fc8, 0xfff0f8],
+}
+const WHITE_HOT = 0xfffbf0
+const lamp = new Color()
 // A dim, striped print is visible only for the local fighter behind tall scenery.
 const throughCover = new MeshBasicMaterial({ color: 0xffe300, depthFunc: GreaterDepth, depthWrite: false })
 throughCover.onBeforeCompile = (shader) => {
-  shader.fragmentShader = shader.fragmentShader.replace(
-    '#include <opaque_fragment>',
-    `
-    if(mod(gl_FragCoord.x+gl_FragCoord.y,5.)>2.)discard;
+  shader.uniforms.pen = penWeight
+  shader.fragmentShader =
+    'uniform float pen;\n' +
+    shader.fragmentShader.replace(
+      '#include <opaque_fragment>',
+      `
+    if(mod((gl_FragCoord.x+gl_FragCoord.y)/pen,5.)>2.)discard;
     #include <opaque_fragment>
   `,
-  )
+    )
 }
 const parents: Partial<Record<Joint, Joint>> = {
+  ...seams,
   head: 'chest',
   armL: 'chest',
   armR: 'chest',
@@ -46,10 +85,11 @@ const parents: Partial<Record<Joint, Joint>> = {
   footL: 'shinL',
   footR: 'shinR',
   tail: 'chest',
-  orbit: 'head',
 }
+const axisY = new Vector3(0, 1, 0)
 const wrist = new Quaternion(),
   pivot = new Quaternion(),
+  turn = new Quaternion(),
   slope = new Quaternion(),
   yaw = new Euler(),
   offset = new Vector3(),
@@ -92,7 +132,8 @@ export class Hero {
   private readonly effects: ReturnType<typeof fighterArt>['effects']
   private readonly role: string
   private readonly kind: string
-  private readonly scarf: boolean
+  private readonly cloth?: Cloth
+  private fallGround?: Pose['ground']
   private clock = 0
   private stride = 0
   private moving = 0
@@ -104,8 +145,12 @@ export class Hero {
   private gradeX = 0
   private gradeZ = 0
   private elapsed = 1
+  private ripe = 0
   private heavy = false
   private tumble?: Tumble
+  private bones?: ReturnType<typeof shockPrint>
+  private shockLeft = 0
+  private contours: Mesh[] = []
 
   constructor({
     role,
@@ -125,11 +170,14 @@ export class Hero {
     accessory?: number
   }) {
     this.kind = kind
-    this.role = kind === 'player' ? role : kind === 'gunner' ? 'ranger' : 'fighter'
-    this.scarf = kind === 'player' && gear === 1
+    this.role = kind === 'player' ? role : (rivals[kind]?.pose ?? 'fighter')
     const { geometry, material, effects } = fighterArt(role, skin, kind, face, avatar, gear, accessory)
     this.effects = effects
     this.body = new SkinnedMesh(geometry, material)
+    // Sorting only needs a centre. Three would otherwise pose every vertex on
+    // a fighter's first frame to find a bound.
+    if (!geometry.boundingSphere) geometry.computeBoundingSphere()
+    this.body.boundingSphere = geometry.boundingSphere!.clone()
     this.body.frustumCulled = false
     this.body.renderOrder = 2
     this.body.castShadow = this.body.receiveShadow = true
@@ -150,6 +198,14 @@ export class Hero {
       this.rig[name] = joint
     }
     this.body.bind(new Skeleton(joints.map((name) => this.rig[name])))
+    if (!(kind in creatures)) {
+      this.cloth = new Cloth(
+        kind === 'player' ? clothName(gear, accessory) : kind in rivals ? rivals[kind].hem : 'Jacket',
+        effects,
+        kind === 'player' ? 4 : 2,
+      )
+      if (this.cloth.mesh) this.rig[this.cloth.anchor].add(this.cloth.mesh)
+    }
     this.animate(0, {})
   }
 
@@ -163,17 +219,47 @@ export class Hero {
       charge = 0,
       tint = 0xffffff,
       hit = 0,
+      heat = 0,
+      slow = 0,
+      fields,
       dash: dodge = 0,
       menu = false,
+      mood,
+      gauge = 0,
+      glare = false,
     }: Pose = {},
   ) {
     dt = Math.min(0.1, dt)
     const fx = this.effects
-    fx.hitFlash.value = hit
-    fx.pigment.value.setHex(tint)
-    fx.power.value = Math.max(charge, dodge)
+    const meter = meters[this.kind]
+    const hot = !!meter && glare && !this.tumble
+    // White-hot throbs slowly enough to read from the shared camera, and
+    // pales the whole body between beats.
+    const beat = hot ? 0.5 + 0.5 * Math.sin(this.clock * 7) : 0
+    fx.hitFlash.value = hot ? Math.max(hit, 0.1 + 0.22 * beat) : hit
+    this.shockLeft = Math.max(0, this.shockLeft - dt)
+    fx.shock.value = Math.min(1, this.shockLeft * 9)
+    if (this.bones) {
+      this.bones.visible = this.shockLeft > 0
+      this.bones.material.uniforms.strength.value = fx.shock.value
+    }
+    fx.scorch.value = Math.max(heat, fx.scorch.value - dt * 1.15)
+    fx.heat.value = this.tumble
+      ? Math.max(0, fx.heat.value - dt * 2)
+      : heat * (0.84 + 0.16 * Math.sin(this.clock * 16))
+    fx.wet.value = Math.min(1, slow * 3)
+    // A meter lights the glow slot and rims the body like a charge does. It
+    // goes out as the body falls. White-hot holds the glow at full.
+    this.ripe += ((this.tumble ? 0 : gauge) - this.ripe) * (1 - Math.exp(-6 * dt))
+    const glow = !meter ? 0 : hot ? 0.8 + 0.2 * beat : this.ripe * (0.66 + 0.08 * Math.sin(this.clock * 13))
+    const own = Math.max(charge, dodge)
+    if (meter && glow > own)
+      fx.pigment.value.setHex(hot ? WHITE_HOT : meter[0]).lerp(lamp.setHex(meter[1]), hot ? 0 : this.ripe)
+    else fx.pigment.value.setHex(tint)
+    fx.power.value = Math.max(own, glow)
     if (this.tumble) {
       this.tumble.update(dt)
+      this.cloth?.update(dt, this.rig, { ground: this.fallGround, heat: fx.heat.value })
       return
     }
     this.clock += dt
@@ -202,12 +288,18 @@ export class Hero {
       const { x, y, z } = this.root.position
       const span = this.root.scale.x * (this.kind === 'pouncer' ? 0.47 : 0.33)
       air = Math.min(1, Math.abs(y - ground(x, z)) / span)
-      const grade = (dx: number, dz: number) => {
-        const rise = ground(x + dx * span, z + dz * span) - ground(x - dx * span, z - dz * span)
-        return Math.min(0.48, Math.max(-0.48, (0.5 * rise) / span)) * (1 - air)
+      if (air < 1) {
+        const weight = 1 - air
+        const riseX = ground(x + cs * span, z - sn * span) - ground(x - cs * span, z + sn * span)
+        const riseZ = ground(x + sn * span, z + cs * span) - ground(x - sn * span, z - cs * span)
+        const gx = Math.min(0.48, Math.max(-0.48, (0.5 * riseX) / span)) * weight
+        const gz = Math.min(0.48, Math.max(-0.48, (0.5 * riseZ) / span)) * weight
+        this.gradeX += (gx - this.gradeX) * blend
+        this.gradeZ += (gz - this.gradeZ) * blend
+      } else {
+        this.gradeX -= this.gradeX * blend
+        this.gradeZ -= this.gradeZ * blend
       }
-      this.gradeX += (grade(cs, -sn) - this.gradeX) * blend
-      this.gradeZ += (grade(sn, cs) - this.gradeZ) * blend
     } else this.gradeX = this.gradeZ = 0
     slope.setFromUnitVectors(offset.set(0, 1, 0), pole.set(-this.gradeX, 1, -this.gradeZ).normalize())
     // Cross the main arc quickly, linger through follow-through and recover.
@@ -221,14 +313,22 @@ export class Hero {
     const kick = Math.cos(this.stride) * running
     const sway = Math.sin(this.clock * 1.25) * (1 - running)
     const idle = menu ? 1 : 0
-    const ranger = this.role === 'ranger'
     const blade = this.role === 'warrior'
     const strike = extension * (this.heavy ? 1.3 : 1)
     const windup = this.coil * (1 - extension)
-    const lift = 0.011 * breath - 0.089 * running + kick * kick * 0.076 - 0.1 * dash - 0.041 * windup
+    // Sink into each cheer so both soles stay planted.
+    const cheer = mood === 'win' ? 0.5 - 0.5 * Math.cos(this.clock * 6.4) : 0
+    const lift =
+      0.011 * breath -
+      0.089 * running +
+      kick * kick * 0.076 -
+      0.1 * dash -
+      0.041 * windup -
+      0.052 * cheer -
+      (mood === 'lose' ? 0.06 : 0)
     const twist =
       0.16 * swing + 0.18 * this.beside + (blade ? 0.55 : 0.34) * strike - 0.28 * windup - 0.13 * idle
-    const { chest, head, armL, armR, handL, handR, thighL, thighR, shinL, shinR, tail, orbit } = this.rig
+    const { chest, head, thighL, thighR, shinL, shinR } = this.rig
     chest.position.x = 0.034 * kick
     chest.position.y = 330 / 375 + lift
     chest.rotation.set(
@@ -241,80 +341,87 @@ export class Hero {
       -twist * 0.77 + 0.048 * sway + 0.07 * idle,
       0.12 * this.beside + 0.042 * idle - 0.022 * breath + 0.135 * this.flinch,
     )
-    tail.rotation.set(
-      0.49 * this.forward + 0.6 * dash + 0.088 * Math.sin(this.clock * 4.3) + 0.11 * kick,
-      0.29 * this.beside - 0.49 * twist,
-      0.085 * sway + 0.2 * sidestep,
-    )
-    orbit.position.y = (800 - 509) / 375 + 0.027 * Math.sin(this.clock * 3.4)
-    orbit.rotation.set(0.04 * breath, 0.38 * this.clock, 0.07 * sway)
 
-    const guard = this.heavy ? strike : strike * 0.18
-    const arms = 0.018 + 0.032 * breath + 0.28 * dash + 0.19 * windup + 0.13 * Math.abs(this.beside)
-    armL.rotation.set(
-      -0.7 * swing + 0.66 * dash - 0.65 * guard - 0.62 * windup - 0.09 * idle,
-      -0.3 * guard,
-      arms + 0.24 * guard + 0.065 * idle + 0.14 * sidestep,
-    )
-    handL.rotation.set(
-      -0.14 - 0.41 * running - 0.11 * sway - 0.67 * windup - 0.55 * guard - 0.18 * idle,
-      0,
-      -0.14 * idle,
-    )
-    if (blade) {
-      armR.rotation.set(
-        0.25 * swing + 0.67 * dash - 0.86 * strike - 0.42 * windup,
-        0.38 * strike,
-        -arms - 0.19 - 0.31 * windup,
-      )
-      handR.rotation.set(-0.31 - 0.36 * windup, 0, 0.28 + 0.19 * windup)
-      // Sweep the nib through the aim direction, independent of torso twist.
-      const target = yaw.set(1.51, Math.min(1.32, (t - 0.19) * 4.2), -0.47, 'YXZ')
-      wrist.setFromEuler(target)
-      pivot.copy(chest.quaternion).multiply(armR.quaternion).invert()
-      handR.quaternion.slerp(wrist.premultiply(pivot), Math.min(1, extension * 1.42))
-    } else if (ranger) {
-      armR.rotation.set(
-        0.16 * swing - 0.14 - 0.11 * idle - 0.94 * windup - 0.8 * strike + 0.43 * dash,
-        0.31 * windup,
-        -arms,
-      )
-      handR.rotation.set(0.02, 0.07, 0.02)
-      pivot.copy(chest.quaternion).multiply(armR.quaternion).invert()
-      wrist.setFromEuler(yaw.set(-0.12 * strike, 0.085, 0))
-      handR.quaternion.slerp(wrist.premultiply(pivot), Math.min(1, windup + extension * 1.5))
-    } else {
-      armR.rotation.set(
-        0.56 * swing - 0.36 * idle - 0.76 * windup - 0.97 * strike + 0.74 * dash,
-        0.25 * windup + 0.31 * strike,
-        -arms - 0.36 * windup - 0.08 * idle - 0.14 * sidestep,
-      )
-      handR.rotation.set(
-        -0.15 - 0.31 * running - 0.19 * idle - 0.53 * windup - 0.28 * strike,
-        -0.13 * idle,
-        0.11 * idle,
-      )
+    if (mood === 'win') {
+      chest.rotation.x -= 0.13 - 0.07 * cheer
+      chest.rotation.z += 0.07
+      head.rotation.x -= 0.1
+    } else if (mood === 'lose') {
+      chest.rotation.x += 0.36 + 0.03 * breath
+      head.rotation.x += 0.42
+      head.rotation.y += 0.1 * sway
     }
-    const sole = Math.hypot(1, this.gradeX, this.gradeZ)
-    for (const side of [-1, 1]) {
+    poseArms(this.rig, this.role, {
+      mood,
+      cheer,
+      idle,
+      breath,
+      swing,
+      sidestep,
+      dash,
+      windup,
+      extension,
+      t,
+      heavy: this.heavy,
+    })
+    // Pivot the whole puppet for Spin. Keep root yaw (aim) untouched
+    // and sample the ground under the rotating stance in its own frame.
+    const spinning = blade && this.heavy && t < 1
+    let gradeX = this.gradeX,
+      gradeZ = this.gradeZ
+    let stepAround = 0
+    if (spinning) {
+      const phase = Math.min(1, Math.max(0, (t - 0.09) / 0.83))
+      const angle = 2 * Math.PI * phase * phase * (3 - 2 * phase)
+      const c = Math.cos(angle),
+        s = Math.sin(angle)
+      turn.setFromAxisAngle(axisY, angle)
+      chest.quaternion.premultiply(turn)
+      gradeX = c * this.gradeX - s * this.gradeZ
+      gradeZ = s * this.gradeX + c * this.gradeZ
+      slope.setFromUnitVectors(axisY, pole.set(-gradeX, 1, -gradeZ).normalize())
+      stepAround = s
+    }
+    const sole = Math.hypot(1, gradeX, gradeZ)
+    for (let side = -1; side <= 1; side += 2) {
       const thigh = side === 1 ? thighL : thighR
       const shin = side === 1 ? shinL : shinR
       // Counter-rotate the ankle for a flat sole during stance. During swing
       // the knee lifts first and the trailing foot rolls up off its toe.
-      const step = Math.max(0, -kick * side)
-      const reach = side * (0.25 * swing + 0.13 * dash - 0.041 * idle)
+      const step = Math.max(0, -kick * side, side * stepAround)
+      const reach = side * (0.25 * swing + 0.13 * dash - 0.041 * idle) - 0.09 * stepAround
       const width = 0.235 + 0.018 * idle + 0.034 * windup + Math.max(-0.035, -0.185 * sidestep)
       const pitch = step * (0.35 + reach * 1.45) + 0.12 * dash
       const foot = side === 1 ? this.rig.footL : this.rig.footR
       const angle = side * 0.062 + 0.27 * this.beside
       thigh.position.set((side * 48) / 375 + 0.021 * kick, 325 / 375 + lift, 0)
-      const gradeHeight = side * width * this.gradeX - reach * this.gradeZ
+      const gradeHeight = side * width * gradeX - reach * gradeZ
       goal.set(side * width, (121 / 375) * sole + gradeHeight + step * 0.105 + 0.22 * Math.abs(pitch), -reach)
       plant(thigh, shin, foot, angle, pitch)
+      if (spinning) {
+        thigh.position.applyQuaternion(turn)
+        thigh.quaternion.premultiply(turn)
+      }
+    }
+    this.cloth?.update(dt, this.rig, { ground, heat, slow, fields })
+  }
+
+  // A prop holds its place and only shudders when struck. A pod swells about
+  // the base of its bulb as it ripens.
+  private standStill() {
+    const { chest, head } = this.rig
+    const hit = this.flinch
+    chest.position.fromArray(creatures[this.kind].chest).multiplyScalar(1 / 375)
+    chest.rotation.set(-0.12 * hit, 0, 0.07 * hit * Math.sin(this.clock * 47))
+    head.rotation.set(0.06 * hit, 0, 0)
+    if (this.kind === 'pod') {
+      head.rotation.z = 0.045 * Math.sin(this.clock * 1.7)
+      head.scale.setScalar(0.55 + 0.6 * this.ripe + 0.03 * this.ripe ** 2 * Math.sin(this.clock * 7))
     }
   }
 
   private animateCreature(strike: number, air: number) {
+    if (rivals[this.kind]?.still) return this.standStill()
     const { chest, head, tail, armL, armR, handL, handR, thighL, thighR, shinL, shinR, footL, footR } =
       this.rig
     const charge = this.coil * (1 - strike)
@@ -364,7 +471,7 @@ export class Hero {
       0.39 * Math.sin(this.clock * 4.2) + 0.22 * stride,
       0,
     )
-    for (const sign of [-1, 1]) {
+    for (let sign = -1; sign <= 1; sign += 2) {
       const arm = sign === 1 ? armL : armR,
         hand = sign === 1 ? handL : handR
       const thigh = sign === 1 ? thighL : thighR,
@@ -396,22 +503,56 @@ export class Hero {
 
   trackThroughCover() {
     const silhouette = new SkinnedMesh(this.body.geometry, throughCover)
+    silhouette.boundingSphere = this.body.boundingSphere
     silhouette.bind(this.body.skeleton, this.body.bindMatrix)
     silhouette.renderOrder = 1
     silhouette.frustumCulled = false
     this.root.add(silhouette)
   }
+  // Cut an opponent out from the scenery. A knockout drops back into it.
+  standOut() {
+    const key = outlineKey()
+    const through = this.kind !== 'player'
+    this.contours.push(outline(this.body, key, through))
+    if (this.cloth?.mesh) this.contours.push(outline(this.cloth.mesh, key, through))
+  }
   attack(heavy: boolean) {
     this.heavy = heavy
     this.elapsed = 0
   }
+  shock() {
+    if (!this.bones) {
+      this.bones = shockPrint(this.body, this.kind)
+      this.root.add(this.bones)
+    }
+    this.shockLeft = 0.38
+  }
+  scorch() {
+    this.effects.scorch.value = this.effects.heat.value = 1
+  }
   fall(vx: number, vz: number, vy = 4.8, ground?: (x: number, z: number) => number) {
-    this.tumble ??= new Tumble(this.root, this.rig, vx, vy, vz, this.role, ground, this.scarf, this.kind)
+    this.fallGround = ground
+    for (const c of this.contours) c.visible = false
+    this.tumble ??= new Tumble(
+      this.root,
+      this.rig,
+      vx,
+      vy,
+      vz,
+      this.role,
+      ground,
+      this.cloth?.scarf,
+      this.kind,
+    )
   }
   reset() {
     this.tumble = undefined
+    this.fallGround = undefined
+    for (const c of this.contours) c.visible = true
+    this.cloth?.reset()
+    this.shockLeft = this.effects.scorch.value = 0
     this.elapsed = 1
-    this.flinch = 0
+    this.flinch = this.ripe = 0
     this.moving =
       this.stride =
       this.forward =
@@ -426,6 +567,9 @@ export class Hero {
   }
   dispose() {
     this.root.removeFromParent()
+    this.bones?.material.dispose()
+    for (const c of this.contours) (c.material as Material).dispose()
+    this.cloth?.dispose()
     this.body.skeleton.dispose()
     const mat = this.body.material
     if (!Array.isArray(mat)) mat.dispose()
