@@ -6,6 +6,7 @@ import { WebSocket } from 'ws'
 import { serveRooms } from '../server/rooms.ts'
 import { idle, type Element, type Player, type Difficulty } from '../src/model.ts'
 import { tileAt } from '../src/terrain.ts'
+import { MANA } from '../src/systems/rules.ts'
 import {
   createStateDecoder,
   send as sendMessage,
@@ -102,6 +103,8 @@ test('private PvP requires a rival and the host, replicates a quick tap, declare
   host.send({ type: 'input', data: idle() })
   const impact = await guest.next('state', (m) => m.data.paint.length > 0)
   assert.deepEqual(await host.next('state', (m) => m.data.paint.length > 0), impact)
+  assert.equal(impact.data.actors[0].mana, MANA.max - MANA.heavy)
+  assert.equal(impact.data.actors[1].mana, MANA.max)
   assert.ok(
     impact.data.events.some((e) => e.kind === 'cast' && e.owner === room.self && e.spell === 'xb' && e.heavy),
   )

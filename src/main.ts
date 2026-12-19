@@ -775,7 +775,8 @@ async function start() {
       function read(device: Device, id: string) {
         if (!fight() || game!.phase === 'intro') return m.idle()
         const a = game!.actors.find((a) => a.id === id)!
-        const input = ctrl.sample(device, target ? { x: target.x - a.x, z: target.z - a.z } : undefined)
+        const aim = target ? { x: target.x - a.x, z: target.z - a.z } : undefined
+        const input = ctrl.sample(device, aim, !!a.attack)
         if (input.clear && (a.queue.length || a.attack)) audio.clear()
         return input
       }

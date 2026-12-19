@@ -8,6 +8,7 @@ import { emit, hurt } from '../combat.ts'
 import { clampTarget } from '../terrain.ts'
 import { GIMMICKS, type Actor, type Combatant, type Game, type Point, type Spell } from '../model.ts'
 import { respawn, spawnFoe } from '../systems/match.ts'
+import { MANA } from '../systems/rules.ts'
 import { KILN } from '../systems/bosses/kiln.ts'
 import { FLOORS, FLOOR_WAVES, RUN_WAVES, floorOf, waveInFloor } from '../systems/tower.ts'
 
@@ -149,8 +150,7 @@ export function shield(game: Game) {
   for (const a of guarded) if (a.hp > 0 && a.invuln < 1) a.invuln = 1
 }
 
-// Revive the fallen through the respawn path, top up the rest and refill
-// the cast and dash timers, which are what gate casting.
+// Revive the fallen, top up health and mana and reset cast and dash timers.
 export function mend(game: Game) {
   const w = ecs(game)
   const guarded = game.mode === 'horde' ? w.team : w.humans
@@ -161,6 +161,7 @@ export function mend(game: Game) {
       a.hp = a.maxHp
     }
     a.burn = 0
+    a.mana = MANA.max
     a.cooldown = 0
     a.dashCd = 0
   }

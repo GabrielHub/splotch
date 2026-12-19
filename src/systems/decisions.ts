@@ -373,7 +373,7 @@ function bot(game: Game, world: CombatWorld, map: Layout, a: Actor, dt: number) 
   }
   const casts = a.casts
   control(game, world, map, a, t, dt, true, detour ? undefined : target)
-  if (a.casts !== casts) a.cooldown += skill.recovery
+  if (game.mode === 'pvp' && a.casts !== casts) a.cooldown += skill.recovery
 }
 
 // Commit to the last free spot before cover or a body. The landing

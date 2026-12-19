@@ -594,6 +594,7 @@ type CachedActor = {
   qvy: number
   qAng: number
   qHp: number
+  qMana: number
   attack: number // 0=null, 1=light, 2=heavy
   queue: Element[]
   qKey: number
@@ -753,6 +754,8 @@ function quantizeActor(a: Actor): CachedActor {
     qvy: qVel(a.vy),
     qAng: qAngle(a.dx, a.dz),
     qHp: qActorHp(a.hp, meta.maxHp),
+    // Round down so the bar never promises a cast before it's affordable.
+    qMana: a.kind === 'player' ? Math.floor(a.mana) : 0,
     attack,
     queue,
     qKey: queueKey(queue),
@@ -807,6 +810,7 @@ function materializeActor(c: CachedActor): Actor {
     dx: Math.sin(ang),
     dz: Math.cos(ang),
     hp: decodeHp(c.qHp, meta.maxHp),
+    mana: c.qMana,
     maxHp: meta.maxHp,
     invuln: c.qInvuln / TIMER_SCALE,
     burn: c.qBurn / TIMER_SCALE,
@@ -1073,6 +1077,7 @@ function writeFullActor(w: Writer, c: CachedActor, a: Actor, ids: IdCodec) {
   w.i16(c.qz)
   w.i16(c.qAng)
   if (!fullHp) w.varuint(c.qHp)
+  if (c.meta.kind === 'player') w.u8(c.qMana)
   if (hasYOrVy) {
     w.u8((c.qy !== 0 ? 1 : 0) | (c.qvy !== 0 ? 2 : 0))
     if (c.qy !== 0) w.i16(c.qy)
@@ -1130,6 +1135,7 @@ function readFullActor(r: Reader, ids: IdCodec): CachedActor {
   const qz = r.i16()
   const qAng = r.i16()
   const qHp = fullHp ? meta.maxHp * HP_SCALE : r.varuint()
+  const qMana = kind === 'player' ? r.u8() : 0
   let qy = 0
   let qvy = 0
   if (hasYOrVy) {
@@ -1200,6 +1206,7 @@ function readFullActor(r: Reader, ids: IdCodec): CachedActor {
     qvy,
     qAng,
     qHp,
+    qMana,
     attack,
     queue,
     qKey: queueKey(queue),
@@ -1251,7 +1258,8 @@ function writeActorDelta(w: Writer, prev: CachedActor, curr: CachedActor, raw: A
     (curr.deaths !== prev.deaths ? 4 : 0) |
     (curr.qDamage !== prev.qDamage ? 8 : 0) |
     (curr.swarmKills !== prev.swarmKills ? 16 : 0) |
-    (metaChanged ? 32 : 0)
+    (metaChanged ? 32 : 0) |
+    (curr.qMana !== prev.qMana ? 64 : 0)
 
   const diff1 =
     (curr.attack !== prev.attack ? 1 : 0) |
@@ -1341,6 +1349,7 @@ function writeActorDelta(w: Writer, prev: CachedActor, curr: CachedActor, raw: A
         w.u8(kindIdx | (defMon ? 128 : 0))
         writeActorMeta(w, curr.meta, defMon)
       }
+      if (scoreMask & 64) w.u8(curr.qMana)
     }
   }
 }
@@ -1407,6 +1416,7 @@ function readActorDelta(r: Reader, prev: CachedActor, ids: IdCodec): CachedActor
         const mb = r.u8()
         c.meta = readActorMeta(r, KINDS[mb & 127] ?? 'player', !!(mb & 128))
       }
+      if (sm & 64) c.qMana = r.u8()
     }
   }
   return c

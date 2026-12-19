@@ -65,7 +65,11 @@ Run Splotch directly on Windows via HTTP on localhost or 127.0.0.1 for that opti
 
 ## Casting
 
-Your bar keeps the last four inputs. The mix depends on how many of each element you queued. You can change it while charging. An empty bar casts Pulse. Two different pairs cause Backfire. Clear the warning or replace a slot to avoid recoil and a brief stun.
+The blue bar under your health shows **mana**. Fire off a burst, then pause or charge your next spell to let it refill. Heavy casts cost more than light ones. Mixing, charging and clearing are free. If you release a little early, your spell fires as soon as you have enough mana. Clear cancels it.
+
+**Dash** uses its own timer. When the circle beside your HP fills yellow, you can dash again even with an empty mana bar.
+
+The four mix slots keep your most recent elements. The mix depends on how many of each element you queued. You can change it while charging. Casting with empty slots fires Pulse. Two different pairs cause Backfire. Clear the warning or replace a slot to avoid recoil and a brief stun.
 
 Spells can also combine in flight, on a fighter, or on fresh ground. Soak an enemy with Water, then hit them with Fire to erupt in Steam. Spark striking water creates a Storm that can travel through four touching pools. Solid cover stops conduction. Water and Growth produce Bloom, Fire and Growth produce Wildfire, Spark and Fire produce Flare, and Spark and Growth produce Magnet.
 

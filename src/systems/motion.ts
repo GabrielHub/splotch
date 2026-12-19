@@ -12,6 +12,7 @@ import {
 import { GRID_CELLS, GRID_HALF, GRID_SIZE, activeIn, layout, type Layout } from '../terrain.ts'
 import { ecs } from '../ecs/world.ts'
 import { tickDash, tickConditions, tickCooldowns } from './status.ts'
+import { DASH_COOLDOWN } from './rules.ts'
 
 export function look(a: Combatant, dx: number, dz: number) {
   const d2 = dx * dx + dz * dz
@@ -82,7 +83,7 @@ export function movePlayer(
       dz = d > 0.1 ? mz / d : a.dz
     a.dash = 0.145
     a.launch = undefined
-    a.dashCd = 1.4
+    a.dashCd = DASH_COOLDOWN
     a.invuln = Math.max(0.2, a.invuln)
     const speed = a.role === 'warrior' ? 22 : 20
     a.vx = dx * speed

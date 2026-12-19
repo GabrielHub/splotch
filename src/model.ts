@@ -98,6 +98,7 @@ export type Score = {
 }
 export type Casting = {
   casts: number
+  mana: number
   attack: Attack | null
   charge: number
   cooldown: number

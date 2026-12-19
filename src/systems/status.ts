@@ -3,6 +3,7 @@ import { blasts, prepareFields, tickPaintPrepared } from '../combat.ts'
 import { syncSubsidence } from '../collision.ts'
 import { layout } from '../terrain.ts'
 import type { Game, Actor, Combatant, Health, Conditions } from '../model.ts'
+import { MANA } from './rules.ts'
 
 export function tickDash(a: Combatant, dt: number) {
   if (a.dash <= 0) return
@@ -35,7 +36,11 @@ export function tickWard(a: Health & Conditions, dt: number) {
 }
 
 export function tickCooldowns(a: Actor, dt: number) {
+  // Recover between casts, including time spent charging the next one.
+  // Waiting out a long spell's own cooldown shouldn't make it free to spam.
   if (a.cooldown > 0) a.cooldown = a.cooldown > dt ? a.cooldown - dt : 0
+  else if (a.kind === 'player' && a.hp > 0 && a.mana < MANA.max)
+    a.mana = Math.min(MANA.max, a.mana + dt * MANA.perSecond)
   if (a.dashCd > 0) a.dashCd = a.dashCd > dt ? a.dashCd - dt : 0
   if (a.aimHold > 0) a.aimHold = a.aimHold > dt ? a.aimHold - dt : 0
 }

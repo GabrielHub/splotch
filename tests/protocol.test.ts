@@ -551,6 +551,8 @@ test('marks, plating, a crack, spent ground and affinity flags cross full frames
     for (const [i, real] of g.actors.entries()) {
       const seen: Actor = out.data.actors[i]
       assert.deepEqual(ward(seen), ward(keyframe.data.actors[i]), 'the delta and a keyframe agree')
+      assert.equal(seen.mana, Math.floor(real.mana))
+      assert.equal(seen.mana, keyframe.data.actors[i].mana)
       assert.equal(seen.mark, real.mark)
       assert.equal(seen.maxArmor, real.maxArmor)
       assert.ok(Math.abs(seen.armor! - real.armor!) <= 1 / 32)

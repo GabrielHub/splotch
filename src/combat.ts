@@ -44,6 +44,7 @@ import {
   EXPOSED_BOOST,
   EXPOSED_SECONDS,
   MARK_SECONDS,
+  MANA,
   RESIST_SCALE,
   WEAK_BOOST,
   type Matchup,
@@ -1521,6 +1522,9 @@ function detonate(game: Game, h: Hazard, dt: number) {
 }
 
 export function cast(game: Game, a: Actor, attack: Attack) {
+  // Leave the release buffered like a normal cooldown. Clear can still cancel it.
+  if (a.mana < MANA[attack]) return
+  a.mana -= MANA[attack]
   const strike = playerStrike(a, attack)
   const { spell, dx, dz, heavy, charge: c } = strike
   const delivery = form(spell, a.role, attack)

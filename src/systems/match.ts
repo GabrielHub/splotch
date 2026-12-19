@@ -16,7 +16,7 @@ import { ecs } from '../ecs/world.ts'
 import { ground, hasContactMeta, distance, confine } from '../collision.ts'
 import { activeIn, layout } from '../terrain.ts'
 import { emit, fracture } from '../combat.ts'
-import { rivals, rand } from './rules.ts'
+import { MANA, rivals, rand } from './rules.ts'
 import { equipBrood } from './swarm.ts'
 import { equipBoss } from './bosses/index.ts'
 import { RUN_WAVES, floorOf, floorSeed, introSeconds, isBossWave, waveInFloor } from './tower.ts'
@@ -51,6 +51,7 @@ export function actor(player: Player, p: Point, kind: Kind = 'player', hp = HP[p
     deaths: 0,
     damage: 0,
     casts: 0,
+    mana: kind === 'player' ? MANA.max : 0,
     respawn: 0,
     dash: 0,
     dashCd: 0,
@@ -415,6 +416,7 @@ export function objectives(game: Game, dt: number, inputs: Record<string, Input>
           const a = team[i]
           if (a.hp <= 0) respawn(game, a)
           else a.hp = Math.min(a.maxHp, a.hp + (cleared ? FLOOR_HEAL : BREAK.heal) * a.maxHp)
+          a.mana = MANA.max
           a.burn = 0
           a.fieldHeat = undefined
           if (cleared) {
