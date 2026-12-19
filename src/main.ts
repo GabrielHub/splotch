@@ -761,7 +761,8 @@ async function start() {
       }
       if (fight() || socket || game.phase === 'over') {
         if (menu.page === 'fight') m.updateBanner(dt, game, world.renderer)
-        world.draw(dt, game, self, !!socket, !!couch)
+        const contacts = world.draw(dt, game, self, !!socket, !!couch)
+        if (contacts?.length && fight()) sound?.footfalls(contacts, world.focusX)
         if (game.tutorial?.briefing && fight()) show('radio')
         if (!root.hidden) hud!.update(game, self, ctrl.pad, world, dt, couch)
       }

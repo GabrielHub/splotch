@@ -45,7 +45,7 @@ Use a browser with WebGL 2. For controllers, open the game on localhost or HTTPS
 
 Open **Settings** from the main menu or Pause to adjust effects and music volume or rebind either keyboard layout. Select an action and press a key. Assigned keys swap places. Escape cancels.
 
-Big hits briefly freeze the image in black, white and the spell’s color. Combat keeps moving. Turn off **Settings → Shake & impact frames** to disable both effects. The system’s reduced motion preference also disables impact frames.
+Big hits briefly freeze the image in black, white and the spell’s color. Combat keeps moving. Turn off **Settings → Shake & impact frames** to disable both effects. The system’s reduced motion preference also disables camera shake and impact frames.
 
 ### Audio
 

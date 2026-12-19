@@ -6,6 +6,7 @@ import { contourShader, FAMILIES, fireShader } from './inkShaders'
 import { SpellSurfaces } from './spellSurfaces'
 import { FIELD } from './pigment'
 import { SURFACE_HEIGHT, WaterMirror } from './waterMirror'
+import { SpellLights } from './spellLights'
 
 // Seamless turbulence in R, cell edges in G. The same coordinates advect
 // flames, mist and the web of foam on a wave. Generated lazily on first use.
@@ -217,7 +218,7 @@ void main(){
   st=uv;
   vec4 p=instanceMatrix*vec4(position,1.);
   height=1.;
-  if(data.x==2. || (data.x>=5. && data.x<=8.) || (data.x>10.5 && data.x<15.5)){
+  if(data.x==2. || (data.x>=5. && data.x<=8.) || (data.x>10.5 && data.x<15.5) || data.x==17.){
     p.y=${SURFACE_HEIGHT}-texture2D(elevation,p.xz/float(${FIELD})+.5).r*float(${CRATER});
   }else{
     // Feather the intersection of a camera-facing plume with the ground.
@@ -258,7 +259,21 @@ void main(){
   float time=clock*.65+seed;
   vec3 c=dye;
   float alpha=1.,light=0.;
-  if(mode>15.5){
+  if(mode==17.){
+    // Key both sides of the seat color against white paving and bright
+    // spells. Keep a minimum stroke weight at couch zoom.
+    float reach=parameters.y;
+    r*=1.+reach;
+    p*=1.+reach;
+    p.y+=reach;
+    float pixel=clamp(fwidth(r),.006,.044);
+    float aa=.58*pixel;
+    float band=abs(r-.43)-max(.017,pixel*.78);
+    float arrow=max(-p.y-.89+1.22*abs(p.x),p.y+.74-.64*abs(p.x));
+    float line=min(band,arrow*.72);
+    c=mix(dye,KEY,smoothstep(-aa,aa,line));
+    alpha=1.-smoothstep(-aa,aa,line-max(.019,pixel*.95));
+  }else if(mode>15.5){
     // Fold into one of six arms, then add paired side branches.
     float angle=mod(atan(p.y,p.x)+.523599,1.047198)-.523599;
     vec2 arm=r*vec2(cos(angle),abs(sin(angle)));
@@ -521,6 +536,7 @@ const modes = [
   'rime',
   'roots',
   'snow',
+  'locator',
 ] as const
 type Mode = (typeof modes)[number]
 type Mark =
@@ -540,6 +556,7 @@ export class Magic {
     T.DynamicDrawUsage,
   )
   readonly fields = new GroundFields()
+  readonly lighting = new SpellLights()
   readonly mirror = new WaterMirror()
   private uniforms: {
     elevation: { value: T.Texture | null }
@@ -569,6 +586,8 @@ export class Magic {
     }
     const surfaceUniforms = {
       ...this.mirror.uniforms,
+      ...this.lighting.uniforms,
+      ...this.fields.ripples,
       footprints: { value: this.fields.texture },
       garden: { value: this.fields.garden },
       elevation: this.uniforms.elevation,

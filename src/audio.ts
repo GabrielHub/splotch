@@ -3,7 +3,8 @@ import { isBoss } from './enemies'
 import { openingLayout } from './systems/tower'
 import type { Profile } from './profile'
 import { intensity, score, songs, arrangements, type Energy, type Song } from './music'
-import { chime, effect, mix } from './sfx'
+import { chime, effect, footfall, mix } from './sfx'
+import type { Footfall } from './footfalls'
 import { Synth } from './synth'
 
 type Settings = Pick<Profile, 'sound' | 'musicVolume' | 'effectsVolume' | 'track'>
@@ -193,6 +194,22 @@ export class Sound {
     const scale = (local ? 0.93 : 0.43) * (1 + (e.charge ?? 0) * 0.16)
     const play = this.cue(pan, scale)
     if (play) effect(play, e, owner, mine, incoming)
+  }
+
+  footfalls(contacts: readonly Footfall[], focusX: number) {
+    const now = this.synth?.ctx.currentTime
+    if (now === undefined) return
+    for (const step of contacts) {
+      if (!this.locals.has(step.id) || (step.kind === 'dash' && step.surface !== 'water')) continue
+      // Coalesce couch footsteps. Let a landing cut through, and play just
+      // one splash for a dash even when it leaves a long trail in the water.
+      const key = 'feet/' + step.kind
+      if (now < (this.cooldown.get(key) ?? 0)) continue
+      this.cooldown.set(key, now + (step.kind === 'dash' ? 0.2 : 0.085))
+      const pan = Math.max(-0.65, Math.min(0.65, (step.x - focusX) / 16))
+      const play = this.cue(pan, step.weight)
+      if (play) footfall(play, step)
+    }
   }
 
   private progress(game: Game) {

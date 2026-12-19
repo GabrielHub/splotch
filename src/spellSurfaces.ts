@@ -4,6 +4,7 @@ import { family, type Footprint } from './footprint'
 import { contourShader, FAMILIES, fireShader } from './inkShaders'
 import { FIELD } from './pigment'
 import { penWeight } from './resolution'
+import { LOCAL_INK } from './layers'
 
 // A small, tileable volume shared by all plumes. Packing octaves here keeps
 // the cost of sampling smoke independent of the number of noise layers.
@@ -284,6 +285,11 @@ function batch(
       depthWrite: false,
       transparent: true,
       premultipliedAlpha: true,
+      // A wave or a column of flame can rise in front of a whole fighter.
+      // Keep the local silhouette, with sparks, smoke and light still on it.
+      stencilWrite: true,
+      stencilFunc: T.NotEqualStencilFunc,
+      stencilRef: LOCAL_INK,
       side: sheet ? T.DoubleSide : T.FrontSide,
       forceSinglePass: true,
     }),

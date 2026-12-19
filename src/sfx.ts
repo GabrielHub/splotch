@@ -1,7 +1,25 @@
 import { RECIPES, type Actor, type Element, type GameEvent, type Spell } from './model'
 import type { Play } from './synth'
+import type { Footfall } from './footfalls'
 import { isBoss } from './enemies'
 import { isBossWave } from './systems/tower.ts'
+
+export function footfall(play: Play, { surface, kind }: Footfall) {
+  const land = kind === 'land'
+  const pitch = 0.94 + Math.random() * 0.12
+  if (land) play('triangle', 132, 43, 0.23, 0.15)
+  if (surface === 'water') {
+    play('noise', 630 * pitch, 5600, 0.115, 0.074)
+    play('noise', 4300, 530, kind === 'step' ? 0.14 : 0.29, 0.062, 0.035, 0.018)
+    play('sine', 295 * pitch, 790 * pitch, 0.07, 0.026, 0.021)
+  } else if (surface === 'growth') {
+    play('noise', 4900 * pitch, 720, 0.14, 0.049, 0, 0.016)
+    play('noise', 2300 * pitch, 380, 0.1, 0.036, 0.033)
+  } else {
+    play('noise', 2350 * pitch, 240, 0.064, land ? 0.13 : 0.065)
+    play('triangle', 178 * pitch, 69, 0.093, 0.053, 0.009)
+  }
+}
 
 // Each color has a note. Repeat the actual recipe as a quick arpeggio
 // on release, with a separate texture for the resulting school.

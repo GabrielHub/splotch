@@ -1,6 +1,7 @@
 import * as T from 'three'
 import type { Game } from './model'
 import { FIELD } from './pigment'
+import { spellLightShader, type SpellLights } from './spellLights'
 
 // Periodic, filtered 3D value noise. The two channels move independently
 // so the low fog folds in on itself as the wind carries it over the court.
@@ -105,8 +106,7 @@ const fragment = `
 precision highp sampler3D;
 uniform sampler3D mist;
 uniform sampler2D contact;
-uniform vec4 sources[3];
-uniform vec3 radiance[3];
+${spellLightShader}
 uniform vec4 steam[6];
 uniform int plumes;
 uniform float elapsed;
@@ -143,7 +143,7 @@ void main(){
  shade=mix(shade,vec3(.96,.94,1.),min(1.,vapor*3.));
  shade*=.59+.41*ao;
  vec3 light=vec3(0.);
- for(int i=0;i<3;i++){
+ for(int i=0;i<LIGHTS;i++){
    if(sources[i].w<=.01)continue;
    vec3 ray=sources[i].xyz-p;
    float d=dot(ray,ray);
@@ -156,14 +156,13 @@ void main(){
  gl_FragColor=vec4(shade+min(light,vec3(3.)),1.-transmit);
 }`
 export class Atmosphere {
+  private lighting: SpellLights
   private uniforms = {
     mist: { value: volume() },
     contact: { value: null as T.Texture | null },
     elapsed: { value: 0 },
     layers: { value: 10 },
     boost: { value: 1 },
-    sources: { value: Array.from({ length: 3 }, () => new T.Vector4()) },
-    radiance: { value: Array.from({ length: 3 }, () => new T.Color()) },
     steam: { value: Array.from({ length: 6 }, () => new T.Vector4()) },
     plumes: { value: 0 },
   }
@@ -180,26 +179,16 @@ export class Atmosphere {
     }),
     10,
   )
-  constructor() {
+  constructor(lighting: SpellLights) {
+    this.lighting = lighting
+    Object.assign(this.uniforms, lighting.uniforms)
     this.root.frustumCulled = false
     this.root.renderOrder = 5
   }
-  update(dt: number, game: Game, lights: readonly T.PointLight[], contact: T.Texture, high: boolean) {
+  update(dt: number, game: Game, contact: T.Texture, high: boolean) {
     const u = this.uniforms
     u.elapsed.value += dt
     u.contact.value = contact
-    let activeLight = false
-    for (let i = 0; i < 3; i++) {
-      const light = lights[i]
-      if (!light || light.intensity <= 0.01) {
-        u.sources.value[i].w = 0
-        continue
-      }
-      const { x, y, z } = light.position
-      u.sources.value[i].set(x, y, z, light.intensity)
-      u.radiance.value[i].copy(light.color).convertLinearToSRGB()
-      if (y > 0.5 || light.intensity > 0.5) activeLight = true
-    }
     u.plumes.value = 0
     for (let i = game.fields.length - 1; i >= 0 && u.plumes.value < 6; i--) {
       const f = game.fields[i]
@@ -213,7 +202,7 @@ export class Atmosphere {
       )
     }
     const total = high ? 10 : 6
-    const clamped = u.plumes.value === 0 && !activeLight
+    const clamped = u.plumes.value === 0 && !this.lighting.active
     u.layers.value = total
     this.root.count = clamped ? (high ? 7 : 4) : total
     u.boost.value = clamped ? (high ? 1.12 : 1.14) : 1

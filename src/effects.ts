@@ -3,6 +3,7 @@ import type { Game, GameEvent, Actor } from './model'
 import { ground } from './collision'
 import { isBoss } from './enemies'
 import { tags } from './couch'
+import type { Footfall } from './footfalls'
 import { EffectDraw, axis, path, rot, up, element, pale, plating, saturate, tau } from './effects/draw'
 import { drawActor } from './effects/actors'
 import { drawHazard } from './effects/warnings'
@@ -24,6 +25,7 @@ type Spark = {
   size: number
   color: string
   dust: boolean
+  drop?: boolean
 }
 const sparkCounts: Partial<Record<GameEvent['kind'], number>> = {
   death: 59,
@@ -36,11 +38,11 @@ const sparkCounts: Partial<Record<GameEvent['kind'], number>> = {
 }
 
 export class Effects {
+  readonly contacts: Footfall[] = []
   private draw: EffectDraw
   readonly root: T.Group
   readonly mirror: EffectDraw['magic']['mirror']
-  readonly emitters: T.PointLight[]
-  flash = 0
+  readonly lighting: EffectDraw['magic']['lighting']
   private sparks: Spark[] = []
   private bursts: Burst[] = []
   private launches = new Map<number, number>()
@@ -49,7 +51,7 @@ export class Effects {
     this.draw = new EffectDraw(lights)
     this.root = this.draw.root
     this.mirror = this.draw.magic.mirror
-    this.emitters = this.draw.lights
+    this.lighting = this.draw.magic.lighting
   }
   prepareRehearsal() {
     for (const b of this.draw.all) {
@@ -71,6 +73,8 @@ export class Effects {
     m.end()
   }
   reset() {
+    this.contacts.length = 0
+    this.draw.magic.fields.ripples.wakeCount.value = 0
     this.sparks.length = 0
     this.bursts.length = 0
     this.draw.age = 0
@@ -79,14 +83,13 @@ export class Effects {
     this.draw.actorById.clear()
     clearFieldCache()
     this.draw.magic.reset()
-    this.flash = 0
     for (const b of this.draw.all) {
       b.count = 0
       b.visible = false
     }
     for (const l of this.draw.lights) l.intensity = 0
   }
-  event(e: GameEvent, actors: readonly Actor[], self: string) {
+  event(e: GameEvent, actors: readonly Actor[]) {
     const { kind, x, y, z, spell, color, heavy, dx, dz, hazard } = e
     const impact = kind === 'impact',
       ko = kind === 'death',
@@ -132,8 +135,6 @@ export class Effects {
     if (kind === 'beam') life += 0.15 * (e.charge ?? 0)
     if (life) this.bursts.push({ e, t: 0, life, slash })
     if (this.bursts.length > 100) this.bursts.shift()
-    if (ko || (impact && big) || kind === 'crack' || (kind === 'hit' && e.target === self))
-      this.flash = Math.max(this.flash, hazard ? 0.43 : ko ? 0.29 : 0.21)
     if (ko || cast || impact) this.draw.light(x, Math.max(1.6, y), z, color, hazard ? 99 : big ? 47 : 13)
     // Each reaction is followed by its impact. Only that impact contributes
     // sparks and point lights, leaving the mixing cue clear of duplicate flashes.
@@ -185,7 +186,6 @@ export class Effects {
       m = this.draw.magic
     m.begin(t, cam, elevation)
     m.fields.update(g.fields, this.draw.age, (x, z, size) => m.stamp('surface', x, 0, z, size, pale))
-    this.flash = Math.max(0, this.flash - dt * 1.52)
     const decay = Math.exp(-dt * 9.8)
     for (let i = 0; i < this.draw.lights.length; i++) this.draw.lights[i].intensity *= decay
     for (let i = 0; i < this.draw.all.length; i++) this.draw.all[i].count = 0
@@ -210,6 +210,7 @@ export class Effects {
     this.bursts.length = nb
 
     this.updateSparks(g, dt)
+    this.footfalls(g, dt)
     const live = this.liveProjectiles
     live.clear()
     for (let i = 0; i < g.projectiles.length; i++) live.add(g.projectiles[i].id)
@@ -225,8 +226,45 @@ export class Effects {
     }
     for (let i = 0; i < g.fields.length; i++) drawField(this.draw, g, g.fields[i])
     pruneFieldCache(g.fields)
+    this.lighting.update(this.draw.lights)
     for (let i = 0; i < this.draw.all.length; i++) this.draw.all[i].flush()
     m.end()
+  }
+
+  private footfalls(g: Game, dt: number) {
+    const fields = this.draw.magic.fields
+    fields.advanceRipples(dt)
+    for (const step of this.contacts) {
+      const { x, z, kind, weight } = step
+      step.surface = fields.surfaceAt(x, z)
+      const water = step.surface === 'water'
+      const landing = kind === 'land'
+      if (water) fields.disturb(x, z, (kind === 'step' ? 0.84 : 1.46) * weight)
+      else if (!landing || step.surface !== 'stone') continue
+
+      // The spray fans out behind a moving boot. A hard landing scatters
+      // drops or chips on all sides, with space left in the combat batches.
+      const actor = this.draw.actorById.get(step.id)!
+      const floor = ground(g, step)
+      const count = (landing ? 13 : kind === 'dash' ? 6 : 4) * weight * (this.draw.high ? 1 : 0.5)
+      for (let i = 0; i < count && this.sparks.length < 1600; i++) {
+        const angle = rand() * tau
+        const speed = (1.7 + 3.2 * rand()) * weight
+        this.sparks.push({
+          x,
+          y: floor + 0.14,
+          z,
+          u: Math.cos(angle) * speed - (landing ? 0 : actor.vx * 0.14),
+          v: (1.8 + 3.4 * rand()) * weight,
+          w: Math.sin(angle) * speed - (landing ? 0 : actor.vz * 0.14),
+          life: 0.16 + 0.19 * rand(),
+          size: (0.026 + 0.039 * rand()) * Math.sqrt(weight),
+          color: water ? (i % 2 ? '#deffff' : '#55d9ff') : i % 2 ? '#72687c' : '#332d3c',
+          dust: !water,
+          drop: water,
+        })
+      }
+    }
   }
 
   private updateSparks(g: Game, dt: number) {
@@ -253,7 +291,8 @@ export class Effects {
       const s = d.size * saturate(d.life * 5)
       const speed = axis.set(d.u, d.v, d.w).length()
       const q = rot.setFromUnitVectors(up, axis.normalize())
-      if (d.dust) this.draw.chip.put(d.x, d.y, d.z, s * 0.8, s, s * 0.54, d.color, q)
+      if (d.drop) this.draw.core.put(d.x, d.y, d.z, s, s * (1 + speed * 0.18), s, d.color, q)
+      else if (d.dust) this.draw.chip.put(d.x, d.y, d.z, s * 0.8, s, s * 0.54, d.color, q)
       else {
         this.draw.star.put(d.x, d.y, d.z, s, s * (1 + speed * 0.58), s, d.color, q)
         if (d.size > 0.034) m.stamp('glow', d.x, d.y, d.z, s * 7, d.color, 0.64)

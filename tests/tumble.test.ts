@@ -17,6 +17,35 @@ function equipped(role: string, kind = 'player') {
   return { hero, rig, fist, tip }
 }
 
+test('each stride reports the planted boot, then a landing sinks the hips without sliding the soles', () => {
+  const { hero, rig } = equipped('mage')
+  const ground = () => 0
+  const run = { ground, vx: 0, vz: 5 }
+  const steps: string[] = []
+  const sole = (name: string) => rig.getBoneByName(name)!.localToWorld(new Vector3(0, -121 / 375, 0))
+  for (let i = 0; i < 60; i++) {
+    const boot = hero.animate(1 / 60, run)
+    if (boot) {
+      steps.push(boot.name)
+      assert.ok(Math.abs(sole(boot.name).y) < 0.002)
+    }
+  }
+  assert.deepEqual(steps, ['footR', 'footL', 'footR', 'footL'])
+  hero.root.position.y = 1
+  for (let i = 0; i < 24; i++) assert.equal(hero.animate(1 / 60, run), undefined)
+  hero.root.position.y = 0
+  for (let i = 0; i < 24; i++) assert.equal(hero.animate(1 / 60, { ...run, dash: 1 }), undefined)
+  for (let i = 0; i < 40; i++) hero.animate(1 / 60, { ground })
+  const hip = rig.getBoneByName('thighL')!
+  const rest = hip.position.y
+  const feet = ['footR', 'footL']
+  const before = feet.map(sole)
+  hero.animate(0, { ground, compression: 0.7 })
+  assert.ok(hip.position.y < rest - 0.1)
+  feet.forEach((name, i) => assert.ok(sole(name).distanceTo(before[i]) < 0.002))
+  hero.dispose()
+})
+
 test('the equipped victory poses present the held item forward throughout the cheer', () => {
   for (const role of ['warrior', 'ranger']) {
     const { hero, fist, tip } = equipped(role)

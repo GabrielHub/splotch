@@ -453,6 +453,6 @@ export class World {
   }
 
   draw(dt: number, game: Game, self: string, online: boolean, couch = false) {
-    this.match?.draw(dt, game, self, online, couch)
+    return this.match?.draw(dt, game, self, online, couch)
   }
 }

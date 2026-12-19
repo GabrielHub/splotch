@@ -1,4 +1,5 @@
 import { type Actor, type Game, type Field } from '../model'
+import { Quaternion } from 'three'
 import { fireHeat } from '../alchemy'
 import { ground } from '../collision'
 import { outline, REACH } from '../footprint'
@@ -6,7 +7,17 @@ import { type EffectDraw, axis, up, rot, hash, saturate, tau, element, pale } fr
 
 type FrostEmitter = { a: number; dx: number; dz: number; size: number }
 type SteamEmitter = { px: number; pz: number }
-type PlantEmitter = { px: number; pz: number; a: number; bud: number; delay: number; flower: boolean }
+type PlantEmitter = {
+  px: number
+  pz: number
+  a: number
+  bud: number
+  delay: number
+  flower: boolean
+  bendX: number
+  bendZ: number
+  last: number
+}
 type MainEmitter = { px: number; pz: number; a: number; hBase: number }
 type FieldCache = {
   high: boolean
@@ -25,6 +36,7 @@ const fieldCache = new Map<number, FieldCache>()
 const liveFieldIds = new Set<number>()
 const nearActors: Actor[] = []
 const pt = { x: 0, z: 0 }
+const lean = new Quaternion()
 
 export function clearFieldCache() {
   fieldCache.clear()
@@ -80,6 +92,9 @@ function emittersFor(p: Field, high: boolean): FieldCache {
         const d = r * outline(p, a) * Math.sqrt((i + 0.45) / count) * 0.93
         const bud = hash(id * 3 + i)
         plants.push({
+          bendX: 0,
+          bendZ: 0,
+          last: 0,
           px: x + d * Math.sin(a),
           pz: z + d * Math.cos(a),
           a,
@@ -126,10 +141,11 @@ function gatherNearActors(g: Game, x: number, z: number, r: number) {
 }
 
 // Ease down nearby detail without changing the footprint of an active spell.
-function actorClearance(x: number, z: number) {
+function actorClearance(x: number, z: number, plant?: PlantEmitter, clock = 0) {
   const n = nearActors.length
-  if (n === 0) return 1
   let value = 1
+  let pushX = 0,
+    pushZ = 0
   for (let i = 0; i < n; i++) {
     const actor = nearActors[i]
     const dx = x - actor.x
@@ -137,8 +153,20 @@ function actorClearance(x: number, z: number) {
     const dist2 = dx * dx + dz * dz
     if (dist2 < 1.39) {
       const v = 0.14 + 0.86 * saturate((dist2 - 0.24) / 1.15)
-      if (v < value) value = v
+      if (v >= value) continue
+      value = v
+      if (plant) {
+        // Part around a boot, trailing a little in the direction of travel.
+        pushX = (0.034 * actor.vx - 1.4 * dx) * (1 - v)
+        pushZ = (0.034 * actor.vz - 1.4 * dz) * (1 - v)
+      }
     }
+  }
+  if (plant) {
+    const blend = 1 - Math.exp((plant.last - clock) * (value < 1 ? 22 : 8))
+    plant.last = clock
+    plant.bendX += (pushX - plant.bendX) * blend
+    plant.bendZ += (pushZ - plant.bendZ) * blend
   }
   return value
 }
@@ -220,11 +248,12 @@ export function drawField(fx: EffectDraw, g: Game, p: Field) {
     for (let i = 0; i < plants.length; i++) {
       const e = plants[i]
       const sprout = saturate((elapsed - e.delay) * 5) * fade
-      const clearance = actorClearance(e.px, e.pz)
+      const clearance = actorClearance(e.px, e.pz, e, fx.clock)
       const size = (0.41 + 0.52 * e.bud) * sprout * (0.7 + 0.3 * clearance)
       if (size < 0.01) continue
       const sway = Math.sin(fx.clock * 2.9 + e.px + e.pz) * 0.14
       const plant = e.flower ? fx.flowers : fx.grasses
+      lean.setFromUnitVectors(up, axis.set(e.bendX + sway, 1, e.bendZ - sway * 0.6).normalize())
       pt.x = e.px
       pt.z = e.pz
       plant.put(
@@ -232,10 +261,10 @@ export function drawField(fx: EffectDraw, g: Game, p: Field) {
         ground(g, pt) + 0.11,
         e.pz,
         size,
-        size * (0.8 + 0.48 * sprout + sway) * clearance,
+        size * (0.8 + 0.48 * sprout) * clearance,
         size,
         tint,
-        rot.setFromAxisAngle(up, e.a + sway),
+        rot.setFromAxisAngle(up, e.a).premultiply(lean),
       )
     }
   }

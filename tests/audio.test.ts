@@ -4,7 +4,7 @@ import { ScoreClock } from '../src/audio.ts'
 import { BOSSES } from '../src/enemies.ts'
 import { PVP_KILLS, RECIPES, type GameEvent, type Spell } from '../src/model.ts'
 import { arrangements, intensity, score, tracks, type Energy, type Song } from '../src/music.ts'
-import { effect } from '../src/sfx.ts'
+import { effect, footfall } from '../src/sfx.ts'
 import { createGame, step } from '../src/sim.ts'
 import type { Play } from '../src/synth.ts'
 
@@ -111,6 +111,18 @@ function voices(render: (play: Play) => void) {
   assert.ok(notes.length)
   return notes
 }
+
+test('stone, water and growth have distinct footsteps and a heavier landing', () => {
+  const tones = new Set<string>()
+  for (const surface of ['stone', 'water', 'growth'] as const) {
+    const contact = { surface, weight: 1, id: 'p1', x: 0, z: 0 }
+    const steps = voices((play) => footfall(play, { ...contact, kind: 'step' }))
+    const land = voices((play) => footfall(play, { ...contact, kind: 'land' }))
+    assert.ok(land.length > steps.length)
+    tones.add(steps.map(([wave]) => wave).join('/'))
+  }
+  assert.equal(tones.size, 3)
+})
 
 test('tracks build from a quiet break to full combat and vary the next phrase', () => {
   function bars(song: Song, energy: Energy, start: number) {
