@@ -377,6 +377,7 @@ test('empty mana still allows dashing, mixing, charging and cancelling a queued 
 
 test('a wave break restores mana for both survivors and revived players', () => {
   const g = createGame('horde', [player(), player('ranger', 'q')])
+  step(g, {}, g.timer)
   const [me, ally] = g.actors
   me.mana = ally.mana = ally.hp = 0
   g.remaining = 0

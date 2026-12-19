@@ -341,7 +341,7 @@ test('a duplicate input cannot replay queued runes or revive a released trigger'
   const host = await join('horde', 'Host')
   const { self } = await host.next('lobby')
   host.send({ type: 'start' })
-  await host.next('state')
+  await host.next('state', (s) => s.data.phase === 'playing')
   const press: ClientMessage = { type: 'input', seq: 4, data: { ...idle(), press: ['x'], heavy: true } }
   host.send(press)
   host.send(press)

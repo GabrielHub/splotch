@@ -494,7 +494,7 @@ test('the practice Monolith spawns plated, cracks under detonations amid its bro
   const game = createBossPractice({ id: 'p', name: 'p', role: 'warrior', skin: 0 }, 42)
   const [me, boss] = game.actors
   const plate = Math.round(enemyArmor('monolith', 3, 1) * horde.normal.hp)
-  assert.ok(plate > enemies.monolith.armor)
+  assert.ok(plate > Math.round(enemies.monolith.armor * horde.normal.hp))
   assert.deepEqual([boss.armor, boss.maxArmor], [plate, plate])
   assert.deepEqual([me.armor, me.maxArmor], [0, 0])
   me.invuln = 60
