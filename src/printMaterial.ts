@@ -228,7 +228,14 @@ export function printMaterial(
             albedo=mix(albedo,dye*.81,.43*(lines+pin));
           }
         }
-        if(alive>0. && style==1.) albedo*=mix(vec3(1.),worldColor(worldP.xz),alive*(1.-inks.r+inks.g));
+        if(alive>0. && style==1.) {
+          // Sunken stone is broken and dark. Press its color harder so it
+          // stays part of the picture instead of turning to mud.
+          float worn=smoothstep(.04,.5,-worldP.y);
+          vec3 tone=worldColor(worldP.xz);
+          tone=max(vec3(0.),mix(vec3(dot(tone,vec3(.3,.59,.11))),tone,1.+.4*worn))*(1.+.3*worn);
+          albedo*=mix(vec3(1.),tone,alive*(1.-inks.r+inks.g));
+        }
         albedo*=1.-.37*smoothstep(.03,1.2,-worldP.y);
         float pool=0.;
         if(tint.a>.02){
