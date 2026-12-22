@@ -133,3 +133,42 @@ test('a flooded lane carries the spark that follows it into a Storm', () => {
   assert.ok(events.some((e) => e.kind === 'reaction' && e.spell === 'xy'))
   assert.ok(foes.every((f) => f.hp < f.maxHp))
 })
+
+test('a whirlpool turns foes around it, draws them in and then throws them up', () => {
+  const { game, foes } = release('xxxx', [
+    [3.4, 0],
+    [-3.4, 0],
+  ])
+  let turned = 0
+  run(game, 2.2, () => (turned = Math.max(turned, Math.abs(foes[0].z))))
+  assert.ok(turned > 0.8)
+  for (const f of foes) assert.ok(distance(f, { x: 0, z: 0 }) < 2.6)
+  let top = 0
+  run(game, 1.8, () => (top = Math.max(top, foes[0].y)))
+  assert.ok(top > 1)
+})
+
+test('a whirlwind walks across the crowd and catches foes on both sides at different times', () => {
+  const { game, foes } = release('yyy', [
+    [2.8, 0],
+    [-2.8, 0],
+  ])
+  const caught: number[] = []
+  let time = 0
+  run(game, 4, () => {
+    time += 1 / 60
+    foes.forEach((f, i) => f.hp < f.maxHp && (caught[i] ??= time))
+  })
+  assert.ok(caught[0] && caught[1] && Math.abs(caught[0] - caught[1]) > 0.5)
+})
+
+test('three eels fan out, wet the foes in their way and set off a Storm', () => {
+  const { game, foes } = release('xxxy', [
+    [0, 1],
+    [-2.4, -0.5],
+    [2.4, -0.5],
+  ])
+  const events = run(game, 2.4)
+  assert.ok(foes.every((f) => f.hp < f.maxHp))
+  assert.ok(events.some((e) => e.kind === 'reaction' && e.spell === 'xy'))
+})
