@@ -85,8 +85,8 @@ export type Standee = { player: Player; mood?: Mood }
 // The front fighter leads. Everyone else lines up over their shoulders.
 const marks = [
   [0, 0, -0.2],
-  [-1.78, -2.2, 0.3],
-  [1.45, -2.3, -0.42],
+  [-1.5, -2.2, 0.3],
+  [0.86, -2.3, -0.42],
   [-0.96, -4, 0.1],
 ]
 // A team shares the front, with the other two filling the gaps. Winners leave a

@@ -35,7 +35,7 @@ body:not(.playing) #banner {
   animation: slam 0.34s backwards;
 }
 .call span {
-  font-size: calc(3.6 * var(--unit));
+  font-size: max(15px, calc(3.6 * var(--unit)));
   color: var(--black);
   background: var(--yellow);
   border: 0.1em solid var(--black);
