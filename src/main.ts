@@ -766,6 +766,12 @@ async function start() {
       else data.difficulty = data.difficulty === 'easy' ? 'normal' : 'hard'
       save()
       show('couch')
+    } else if (cmd.startsWith('mode:') && couch) {
+      const to = cmd.slice(5)
+      couch.mode = to === 'pvp' ? 'pvp' : 'horde'
+      if (to !== 'pvp') data.difficulty = to as typeof data.difficulty
+      save()
+      show('couch')
     } else if (cmd === 'addKeys') join('keys')
     else if (cmd === 'addGuest') join('arrows')
     else if (cmd.startsWith('seat') && couch) {

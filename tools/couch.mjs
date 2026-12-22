@@ -120,7 +120,7 @@ export async function couch(p, url, choose, snap) {
   assert.equal(await p.locator('.pause nav').count(), 1)
   await choose(p, 'lineup')
   assert.equal(await p.locator('.lane.ready').count(), 0)
-  await choose(p, 'mode')
+  await tap(2)
   await tap(9)
   await p.locator('#phase').filter({ hasText: 'Wave 1/5' }).waitFor()
   assert.equal(await p.locator('.seat').count(), 4)

@@ -236,7 +236,11 @@ function waiting({ id, lobby, part, ready, wins, pad }: Info) {
 }
 function local(c: Couch, pad: boolean) {
   const shared = c.find('keys') >= 0 && c.find('arrows') >= 0
-  return `<button class="mode" data-act="mode"><small>Mode</small>${c.mode === 'pvp' ? 'Versus' : 'Horde · ' + data.difficulty}</button>
+  // Every choice is on show, so nobody has to walk past three to find the fourth.
+  const pick = (to: string, on: boolean) =>
+    `<button data-act="mode:${to}" aria-pressed="${on}">${to === 'pvp' ? 'Versus' : to}</button>`
+  const horde = c.mode === 'horde'
+  return `<div class="mode modes" role="group" aria-label="Mode"><small>Horde</small>${(['easy', 'normal', 'hard'] as const).map((d) => pick(d, horde && data.difficulty === d)).join('')}<small>or</small>${pick('pvp', !horde)}</div>
     <div class="lineup">${[0, 1, 2, 3].map((i) => lane(c, i)).join('')}</div>
     <p class="hint">${
       pad
