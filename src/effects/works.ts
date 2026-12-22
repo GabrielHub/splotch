@@ -4,7 +4,7 @@ import type { Game, Hazard, Spell } from '../model'
 import { MINE_FUSE } from '../combat'
 import { family, steams, type Footprint } from '../footprint'
 import { ground } from '../collision'
-import { WORKS, WORK_UNIT, type Blow, type Work } from '../works'
+import { EELS, TWISTER, WORKS, WORK_UNIT, eel, twister, type Blow, type Work } from '../works'
 import { type EffectDraw, hash, ink, pale, path, rot, saturate, segment, tau, up } from './draw'
 
 // Every big mix has a body of its own that stands, rolls or grows where its
@@ -465,11 +465,55 @@ const BODIES: Partial<Record<Spell, (s: Stage) => void>> = {
     fx.magic.stamp('glow', s.x, s.y + 0.4, s.z, 0.6 * size, s.c, 0.35 + 0.45 * pulse)
   },
   yyy(s) {
-    cloud(s, 0, 0, 3.7 * s.k * s.grow, 5, '#5b5470', 0.75 * s.out)
-    for (let i = 0; i < 2; i++) {
-      const a = hash(Math.floor(s.fx.clock * 8) + i * 9) * tau
-      s.fx.bolt(s.x, s.y + 4.7, s.z, Math.cos(a) * 3 * s.k, 0.3, Math.sin(a) * 2.2 * s.k, s.c, i, 0.5 * s.out)
+    // A funnel of sparks that walks. It widens upward and leans as it goes.
+    const { fx } = s,
+      u = saturate(s.now / (TWISTER.every * (TWISTER.blows - 1))),
+      [f, side] = twister(u),
+      size = s.grow * s.out,
+      { x, y, z } = place(s, f, side)
+    if (size < 0.03) return
+    const wide = (q: number) => (0.28 + 1.25 * q ** 1.4) * s.k * size
+    for (let j = 0; j < 4; j++) {
+      ribbon(path, path.length, (q, v) => {
+        const a = (j * tau) / 4 + q * 9 - fx.clock * 13,
+          r = wide(q),
+          sway = 0.3 * q * Math.sin(fx.clock * 4 + q * 3)
+        v.set(x + sway + Math.cos(a) * r, y + 0.1 + 4 * size * q, z + Math.sin(a) * r)
+      })
+      fx.magic.strip(path, 0.62 * s.k, j % 2 ? '#f0a800' : '#5a4a78', size, false, 'leaf')
+      fx.magic.strip(path, 0.26 * s.k, j % 2 ? pale : s.c, size, false, 'beam')
     }
+    for (let i = 0; i < 3; i++) {
+      const a = hash(Math.floor(fx.clock * 12) + i * 7) * tau,
+        q = 0.25 + 0.3 * i
+      fx.bolt(
+        x + Math.cos(a) * wide(q),
+        y + 4 * size * q,
+        z + Math.sin(a) * wide(q),
+        Math.cos(a + 1.8) * 1.4,
+        -0.5,
+        Math.sin(a + 1.8) * 1.4,
+        s.c,
+        i + 20,
+        0.5 * size,
+      )
+    }
+    // Torn-up chips circle the foot, so the strong part reads at floor level.
+    for (let i = 0; i < 10; i++) {
+      const a = i * 2.4 - fx.clock * 9,
+        d = (0.7 + 0.6 * hash(i)) * s.k * size,
+        b = 0.06 + 0.07 * hash(i + 3)
+      fx.core.put(
+        x + Math.cos(a) * d,
+        y + 0.15 + hash(i + 8),
+        z + Math.sin(a) * d,
+        b,
+        b,
+        b,
+        i % 2 ? s.c : pale,
+      )
+    }
+    fx.light(x, y + 1.4, z, s.c, 36 * size)
   },
   xyy(s) {
     const f = 2 + Math.max(0, s.now / 0.32) * 0.75
@@ -551,26 +595,63 @@ const BODIES: Partial<Record<Spell, (s: Stage) => void>> = {
   },
 
   xxxx(s) {
-    const r = s.now < 0 ? 0.6 * s.grow : 1.2 + (s.now / 0.1) * 0.95
-    for (let row = 0; row < 3; row++) {
-      const d = (r - row * 0.55) * s.k
-      if (d > 0.3)
-        hoop(
-          s,
-          d,
-          (1.7 - row * 0.42) * s.k * s.grow * s.out,
-          1.25 * s.k,
-          row ? s.c : '#5fd8ff',
-          1 - row * 0.2,
-          'wave',
-        )
+    // Arms of water wind down into the drain, faster as it fills, then it blows.
+    const { fx, g } = s
+    if (s.now > 2.5) return
+    const turn = fx.clock * 3 + Math.max(0, s.now) ** 2 * 1.3,
+      size = 4.6 * s.k * s.grow,
+      heap = saturate((s.now - 1.7) / 0.8)
+    for (let arm = 0; arm < 5; arm++) {
+      ribbon(path, path.length, (u, v) => {
+        const a = (arm * tau) / 5 + u * 3.6 + turn,
+          r = size * (1 - u * 0.93),
+          x = s.x + Math.cos(a) * r,
+          z = s.z + Math.sin(a) * r
+        v.set(x, floorAt(g, x, z) + 0.62 * (1 - u) + 0.12 + heap * u * 1.1, z)
+      })
+      fx.magic.strip(path, 1.25 * s.k * s.grow, arm % 2 ? s.c : '#5fd8ff', 0.95, true, 'wave')
     }
+    fx.magic.stamp('glow', s.x, s.y + 0.3 + heap, s.z, (0.7 + heap) * s.k, '#d9f6ff', 0.4 + 0.6 * heap)
   },
   xxxy(s) {
-    if (s.now < 0.35) return
-    const q = saturate((s.now - 0.35) / 0.85)
-    cloud(s, 0, 0, 1.6 * s.k * q, 5, '#4a6f96', 0.8)
-    s.fx.bolt(s.x, s.y + 4.7, s.z, 0.3, -1.6 * q, 0.2, '#d8fbff', s.h.id, q)
+    const { fx } = s,
+      head = Math.min(EELS.steps - 1, Math.max(0, s.now / EELS.every)),
+      long = 2.4 * s.grow
+    for (let i = 0; i < EELS.count; i++) {
+      const at = (q: number, v: Vector3) => {
+        const step = head - q * long,
+          [f, side] = eel(i, Math.max(-1.2, step))
+        const wag = Math.sin(q * 7 - fx.clock * 15 + i) * 0.24 * q
+        const p = place(s, f, side + wag)
+        v.set(p.x, p.y + 0.42 + 0.2 * Math.sin(step * 3 + i), p.z)
+      }
+      ribbon(path, path.length, at)
+      const { x, y, z } = path[0]
+      const size = 0.36 * s.k * s.grow * s.out
+      // Fat at the head and thin at the tail, on a dark underside.
+      for (let n = path.length - 1; n >= 0; n -= fx.high ? 1 : 2) {
+        const v = path[n],
+          d = size * (1 - (0.8 * n) / path.length)
+        fx.core.put(v.x, v.y - 0.1, v.z, d * 1.2, d, d * 1.2, '#0b2a63')
+        fx.core.put(v.x, v.y, v.z, d, d, d, n % 5 === 3 ? '#fff27a' : '#1f86f0')
+      }
+      const eye = place(s, ...eel(i, head + 0.18)),
+        lead = Math.hypot(eye.x - x, eye.z - z) || 1,
+        ex = ((eye.x - x) / lead) * size * 0.7,
+        ez = ((eye.z - z) / lead) * size * 0.7
+      for (const turn of [-1, 1])
+        fx.core.put(
+          x + ex - ez * turn * 0.8,
+          y + size * 0.62,
+          z + ez + ex * turn * 0.8,
+          size * 0.26,
+          size * 0.26,
+          size * 0.26,
+          '#fff6b0',
+        )
+      const a = hash(Math.floor(fx.clock * 12) + i * 5) * tau
+      fx.bolt(x, y, z, Math.cos(a) * 0.9, 0.35, Math.sin(a) * 0.9, '#fff27a', i + 50, 0.4 * s.out)
+    }
   },
   xxxa(s) {
     const back = s.now > 1.05
