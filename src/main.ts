@@ -12,6 +12,7 @@ import type { Element, Mode, Game, Player, GameEvent } from './model'
 import type { Prediction } from './prediction'
 import type { Lobby, RoomMode } from './protocol'
 import type { RoomClient } from './roomClient'
+import { keepSeat, takeSeat, type Seat } from './seat'
 import type { Recap, Series } from './results'
 import { poster } from './poster'
 import { World } from './world'
@@ -287,7 +288,7 @@ async function start() {
     const fresh = series!.begin(g)
     if (fresh || !recap) recap = new m.Recap(g)
     m.clearBanner()
-    if (fresh && g.mode === 'pvp')
+    if (fresh && g.mode === 'pvp' && !g.time)
       m.announce({ title: 'Round ' + series!.round, seconds: 1 }, { title: 'Fight!', seconds: 0.75 })
     pending.length = 0
     if (!socket || !document.hidden) pending.push(...g.events)
@@ -417,12 +418,19 @@ async function start() {
     self = 'p1'
     show(page)
   }
-  function connect(mode: RoomMode, invite?: string) {
+  function connect(mode: RoomMode, invite?: string, seat?: Seat) {
     show('joining')
     const gen = ++launchSeq
+    // A lobby may still have room after it gives the seat away. A match doesn't.
+    const missed = (reason = 'Reconnect expired') => {
+      if (seat && !seat.match) return connect(mode, seat.code)
+      leave('friends')
+      notify(reason)
+    }
     const open = () => {
       if (launchSeq !== gen) return
       const m = rt!
+      if (seat && seat.until <= Date.now()) return missed()
       socket = new m.RoomClient(
         (location.protocol === 'https:' ? 'wss:' : 'ws:') + '//' + location.host + '/play',
         { type: 'join', mode, difficulty: data.difficulty, player: player(), code: invite },
@@ -433,6 +441,7 @@ async function start() {
             notify('Reconnecting…')
           },
           lost(reason) {
+            if (seat && !lobby) return missed(reason)
             leave('friends')
             notify(reason)
           },
@@ -446,6 +455,7 @@ async function start() {
             } else if (msg.type === 'lobby') {
               self = msg.self
               lobby = msg.data
+              if (msg.resuming) return
               if (game?.phase === 'over' && !waitingForLobby) return
               game = undefined
               show('lobby')
@@ -466,6 +476,7 @@ async function start() {
             }
           },
         },
+        seat,
       )
     }
     if (matchIsReady()) open()
@@ -841,7 +852,16 @@ async function start() {
     world.resize()
   }
   await world.primeMenu(player(), !!code)
-  show(code ? 'rooms' : 'home')
+  addEventListener('pagehide', () => keepSeat(socket?.seat()))
+  addEventListener('pageshow', (e) => {
+    if (e.persisted) keepSeat()
+  })
+  // An invite opened in this tab outranks the room it left, but a reload
+  // of a page that began as an invite does not follow it again.
+  const kept = takeSeat()
+  const [visit] = performance.getEntriesByType('navigation') as PerformanceNavigationTiming[]
+  if (kept && (!code || code === kept.code || visit?.type === 'reload')) connect(kept.mode, undefined, kept)
+  else show(code ? 'rooms' : 'home')
   requestAnimationFrame(frame)
   if (import.meta.env.DEV)
     void import('./lab/index.ts').then(({ install }) => {

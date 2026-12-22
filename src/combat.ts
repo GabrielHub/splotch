@@ -1984,7 +1984,7 @@ function perform(game: Game, h: Hazard, w: Work, dt: number) {
   }
   const now = h.life === 0 ? Infinity : h.duration - h.life - w.wind
   if (w.pull?.spans.some(([from, to]) => now > from && now <= to))
-    haul(game, h, { x: at.x, z: at.z, r: (w.pull.r * h.r) / WORK_UNIT }, dt)
+    haul(game, h, { x: at.x, z: at.z, r: (w.pull.r * h.r) / WORK_UNIT }, dt, w.pull.spin)
   for (const b of w.blows) if (b.t > before && b.t <= now) deliver(game, h, at, b)
 }
 export const MINE_FUSE = 0.16
@@ -1999,7 +1999,7 @@ function detonate(game: Game, h: Hazard, dt: number) {
   }
   if (h.kind === 'vortex' || h.kind === 'nova') haul(game, h, h, dt)
 }
-function haul(game: Game, h: Hazard, at: Point & { r: number }, dt: number) {
+function haul(game: Game, h: Hazard, at: Point & { r: number }, dt: number, spin = 0) {
   {
     const world = ecs(game)
     const bodies = world.bodies
@@ -2025,8 +2025,8 @@ function haul(game: Game, h: Hazard, at: Point & { r: number }, dt: number) {
       const minLim = minR + ar
       if (d > minLim && d - ar > at.r * outline(mark, Math.atan2(adx, adz))) continue
       const pull = (dt * (isBoss(a.kind) ? enemies[a.kind].pull : 105)) / (d > 1 ? d : 1)
-      a.vx += (hx - a.x) * pull
-      a.vz += (hz - a.z) * pull
+      a.vx += (hx - a.x - (hz - a.z) * spin) * pull
+      a.vz += (hz - a.z + (hx - a.x) * spin) * pull
     }
   }
 }

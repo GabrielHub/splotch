@@ -1,15 +1,31 @@
 import {
   Box2,
+  Camera,
   CanvasTexture,
   Color,
+  CustomBlending,
   DataTexture,
+  DynamicDrawUsage,
+  InstancedBufferAttribute,
+  InstancedBufferGeometry,
   LinearFilter,
+  MaxEquation,
+  Mesh,
   NoColorSpace,
+  OneFactor,
+  OneMinusSrcAlphaFactor,
+  PlaneGeometry,
   RedFormat,
   RGFormat,
+  ShaderMaterial,
   SRGBColorSpace,
+  SrcAlphaFactor,
   Texture,
   Vector2,
+  Vector4,
+  WebGLRenderTarget,
+  ZeroFactor,
+  type BufferGeometry,
   type WebGLRenderer,
 } from 'three'
 import { RECIPES, type Block, type Paint } from './model.ts'
@@ -50,6 +66,7 @@ function poly(ctx: CanvasRenderingContext2D, points: number[], fill: string) {
 
 // Reusable scratch buffers for batched Canvas2D path submission in stamp() / residue().
 const corner = new Vector2()
+const cleared = new Color()
 const bufA: number[] = []
 const bufB: number[] = []
 const bufC: number[] = []
@@ -656,20 +673,124 @@ function residue(ctx: CanvasRenderingContext2D, { spell, death, r }: Paint, rand
   }
 }
 
+// Splatter from hits and knockouts holds for a moment, then dries away.
+const DRYING = 3
+const WASH_INTERVAL = 0.35
+// Older marks than this have already dried by the time they are drawn.
+export const DRY = DRYING * 2.8
+// The world's own color soaks outward from beneath the splash.
+const SOAK = 2.6
+const MAX_SOAKS = 96
+// Metres of distance held by the restored layer on either side of its edge.
+export const SHORE = 2.5
+// A tide this far out leaves no color, not even the dots along a shore.
+export const EBBED = SHORE + 1.3
+
+const sheetVertex = /* glsl */ `
+uniform vec4 region;
+varying vec2 st;
+void main(){
+  st=mix(region.xy,region.zw,uv);
+  gl_Position=vec4(st*2.-1.,0.,1.);
+}`
+
+function layer(size: number, color: boolean) {
+  const target = new WebGLRenderTarget(size, size, {
+    depthBuffer: false,
+    generateMipmaps: false,
+    colorSpace: color ? SRGBColorSpace : NoColorSpace,
+  })
+  target.texture.minFilter = target.texture.magFilter = LinearFilter
+  return target
+}
+
 export class Pigment {
-  readonly field = surface(roomy() ? 2048 : 1024)
-  // The same canvas again, for sending just the part under a fresh splash.
-  private readonly patch = new Texture(this.field.ctx.canvas)
+  // A sheet to draw the latest splashes on, before they are pressed onto the
+  // wet layer. It covers the whole court but only a small part is ever sent.
+  private readonly sheet = surface(roomy() ? 2048 : 1024)
+  private readonly patch = new Texture(this.sheet.ctx.canvas)
   private readonly region = new Box2()
   private sending = false
+  private readonly wet = layer(this.sheet.ctx.canvas.width, true)
+  private readonly restored = layer(512, false)
+  // Splatter, as premultiplied color. Multiply by `wane` for the time since
+  // the last wash, so it fades evenly between them.
+  readonly splatter = this.wet.texture
+  readonly wane = { value: 1 }
+  // Distance into restored ground, .5 at the edge.
+  readonly ground = this.restored.texture
+  // Metres the restored ground has drawn back from its shores.
+  readonly tide = { value: 0 }
+  private readonly soaks: { x: number; z: number; r: number; age: number }[] = []
+  private readonly plane = new PlaneGeometry(2, 2)
+  private readonly press = new ShaderMaterial({
+    uniforms: { sheet: { value: this.sheet.map }, region: { value: new Vector4(0, 0, 1, 1) } },
+    vertexShader: sheetVertex,
+    fragmentShader: /* glsl */ `
+      uniform sampler2D sheet;
+      varying vec2 st;
+      void main(){
+        vec4 c=texture2D(sheet,st);
+        gl_FragColor=vec4(c.rgb*c.a,c.a);
+      }`,
+    blending: CustomBlending,
+    blendSrc: OneFactor,
+    blendDst: OneMinusSrcAlphaFactor,
+    depthTest: false,
+    depthWrite: false,
+  })
+  private readonly wash = new ShaderMaterial({
+    uniforms: { keep: { value: 1 } },
+    vertexShader: 'void main(){gl_Position=vec4(position.xy,0.,1.);}',
+    fragmentShader: 'uniform float keep;void main(){gl_FragColor=vec4(keep);}',
+    blending: CustomBlending,
+    blendSrc: ZeroFactor,
+    blendDst: SrcAlphaFactor,
+    depthTest: false,
+    depthWrite: false,
+  })
+  private readonly spots = new InstancedBufferAttribute(new Float32Array(MAX_SOAKS * 3), 3)
+  private readonly soak = new ShaderMaterial({
+    vertexShader: /* glsl */ `
+      attribute vec3 spot;
+      varying vec3 reach;
+      void main(){
+        float span=spot.z+float(${SHORE});
+        reach=vec3(position.xy*span,spot.z);
+        gl_Position=vec4((spot.xy+position.xy*span)/float(${FIELD / 2}),0.,1.);
+      }`,
+    fragmentShader: /* glsl */ `
+      varying vec3 reach;
+      void main(){
+        gl_FragColor=vec4(clamp(.5+(reach.z-length(reach.xy))/float(${2 * SHORE}),0.,1.));
+      }`,
+    blending: CustomBlending,
+    blendEquation: MaxEquation,
+    blendSrc: OneFactor,
+    blendDst: OneFactor,
+    depthTest: false,
+    depthWrite: false,
+  })
+  private readonly quad = new Mesh<BufferGeometry, ShaderMaterial>(this.plane, this.press)
+  private readonly pools: Mesh<InstancedBufferGeometry, ShaderMaterial>
+  private readonly lens = new Camera()
   readonly occlusion = surface(512)
   private readonly samples = new Uint8Array(25 * 25)
   readonly depth = new DataTexture(this.samples, 25, 25, RedFormat)
-  private faded = false
-  private drained = 0
+  private blank = true
   private nextUpload = 0
   private pending: Paint[] = []
   private pendingHead = 0
+
+  constructor() {
+    const geometry = new InstancedBufferGeometry()
+    geometry.index = this.plane.index
+    geometry.setAttribute('position', this.plane.getAttribute('position'))
+    this.spots.setUsage(DynamicDrawUsage)
+    geometry.setAttribute('spot', this.spots)
+    this.pools = new Mesh(geometry, this.soak)
+    this.quad.frustumCulled = this.pools.frustumCulled = false
+  }
 
   height(b: Block, value: number) {
     this.samples[b.x / 2 + 12 + 25 * (b.z / 2 + 12)] = Math.round(value * 255)
@@ -677,36 +798,24 @@ export class Pigment {
   }
 
   reset() {
-    const { ctx } = this.field
+    const { ctx } = this.sheet
     ctx.clearRect(0, 0, ctx.canvas.width, ctx.canvas.height)
-    this.pending.length = 0
+    this.pending.length = this.soaks.length = 0
     this.pendingHead = 0
-    this.faded = true
-    this.nextUpload = this.drained = 0
+    this.region.makeEmpty()
+    this.sending = false
+    this.blank = true
+    this.nextUpload = 0
+    this.wane.value = 1
     this.samples.fill(0)
     this.depth.minFilter = this.depth.magFilter = LinearFilter
     this.depth.needsUpdate = true
-    this.flush(0)
-  }
-
-  // Let the arena drink up old paint between waves. A faint ghost of the
-  // last fight stays behind. Wash in a few coats, since each one is rounded
-  // to the precision of the canvas.
-  ebb(dt: number) {
-    this.drained += dt
-    if (this.drained < 0.4) return
-    this.drained = 0
-    const { ctx } = this.field
-    ctx.save()
-    ctx.globalCompositeOperation = 'destination-out'
-    ctx.fillStyle = 'rgba(0,0,0,.16)'
-    ctx.fillRect(0, 0, ctx.canvas.width, ctx.canvas.height)
-    ctx.restore()
-    this.faded = true
   }
 
   // Budget stamps across frames so multi-kill clears never hitch, and gather uploads at 20 Hz.
   flush(dt: number) {
+    this.wane.value *= Math.exp(-dt / DRYING)
+    for (const s of this.soaks) s.age += dt
     let drawn = 0
     while (this.pendingHead < this.pending.length && drawn < MAX_STAMPS_PER_FRAME) {
       this.drawStamp(this.pending[this.pendingHead++])
@@ -721,23 +830,91 @@ export class Pigment {
     }
     this.nextUpload -= dt
     if (this.nextUpload > 0) return
-    if (this.faded) {
-      // A wash touches every texel. Three sends the whole canvas on next use.
-      this.field.map.needsUpdate = true
-      this.region.makeEmpty()
-      this.faded = false
-    } else if (this.region.isEmpty()) return
-    else this.sending = true
     this.nextUpload = UPLOAD_INTERVAL
+    this.sending = true
   }
 
-  // Send the bounds of the latest splashes instead of the whole court.
+  // Everything that draws to the two layers, once the frame has a renderer.
   upload(renderer: WebGLRenderer) {
-    if (!this.sending) return
+    if (!this.sending && !this.blank) return
+    const previous = renderer.getRenderTarget()
+    const clear = renderer.autoClear
+    renderer.autoClear = false
+    if (this.blank) {
+      const alpha = renderer.getClearAlpha()
+      renderer.getClearColor(cleared)
+      renderer.setClearColor(0, 0)
+      for (const target of [this.wet, this.restored]) {
+        renderer.setRenderTarget(target)
+        renderer.clear(true, false, false)
+      }
+      renderer.setClearColor(cleared, alpha)
+      this.blank = false
+    }
     this.sending = false
-    if (this.region.isEmpty()) return
-    renderer.copyTextureToTexture(this.patch, this.field.map, this.region, this.region.min)
-    this.region.makeEmpty()
+    const fresh = !this.region.isEmpty()
+    if (fresh || this.wane.value < Math.exp(-WASH_INTERVAL / DRYING)) {
+      // Fresh paint must land at full strength, so settle the old paint first.
+      this.wash.uniforms.keep.value = this.wane.value
+      this.wane.value = 1
+      this.draw(renderer, this.wash, this.wet)
+    }
+    if (fresh) {
+      const { ctx, map } = this.sheet
+      const { min, max } = this.region
+      renderer.copyTextureToTexture(this.patch, map, this.region, min)
+      const size = ctx.canvas.width
+      this.press.uniforms.region.value.set(min.x, min.y, max.x, max.y).divideScalar(size)
+      this.draw(renderer, this.press, this.wet)
+      ctx.clearRect(min.x, min.y, max.x - min.x, max.y - min.y)
+      this.region.makeEmpty()
+    }
+    if (this.soaks.length) this.spread(renderer)
+    renderer.setRenderTarget(previous)
+    renderer.autoClear = clear
+  }
+
+  private draw(renderer: WebGLRenderer, material: ShaderMaterial, target: WebGLRenderTarget) {
+    this.quad.material = material
+    renderer.setRenderTarget(target)
+    renderer.render(this.quad, this.lens)
+  }
+
+  private spread(renderer: WebGLRenderer) {
+    const count = Math.min(this.soaks.length, MAX_SOAKS)
+    for (let i = 0; i < count; i++) {
+      const { x, z, r, age } = this.soaks[i]
+      const dry = 1 - Math.min(1, age / SOAK)
+      this.spots.setXYZ(i, x, z, r * (1 - 0.6 * dry * dry))
+    }
+    this.spots.clearUpdateRanges()
+    this.spots.addUpdateRange(0, count * 3)
+    this.spots.needsUpdate = true
+    this.pools.geometry.instanceCount = count
+    renderer.setRenderTarget(this.restored)
+    renderer.render(this.pools, this.lens)
+    // A soak that has just been drawn at its full reach is finished.
+    let kept = 0
+    for (let i = 0; i < this.soaks.length; i++)
+      if (i >= count || this.soaks[i].age < SOAK) this.soaks[kept++] = this.soaks[i]
+    this.soaks.length = kept
+  }
+
+  // Link the three small programs before the match instead of on the first hit.
+  warm(renderer: WebGLRenderer) {
+    this.quad.material = this.press
+    renderer.compile(this.quad, this.lens)
+    this.quad.material = this.wash
+    renderer.compile(this.quad, this.lens)
+    renderer.compile(this.pools, this.lens)
+    renderer.initTexture(this.sheet.map)
+    this.upload(renderer)
+  }
+
+  dispose() {
+    for (const o of [this.sheet.map, this.patch, this.wet, this.restored, this.occlusion.map, this.depth])
+      o.dispose()
+    for (const o of [this.press, this.wash, this.soak, this.plane, this.pools.geometry]) o.dispose()
   }
 
   contacts(props: Block[], gone: Set<Block>) {
@@ -764,14 +941,17 @@ export class Pigment {
     map.needsUpdate = true
   }
 
-  stamp(p: Paint) {
+  // Paint that `settled` before this player arrived has already dried. Bring
+  // back the color beneath it without replaying the splash.
+  stamp(p: Paint, settled = false) {
     if (p.r <= 0) return
-    this.pending.push(p)
+    this.soaks.push({ x: p.x, z: p.z, r: p.r * (p.death ? 1.3 : 1.15), age: settled ? SOAK : 0 })
+    if (!settled) this.pending.push(p)
   }
 
   private drawStamp(p: Paint) {
     const { x, z, r, color, death } = p
-    const ctx = this.field.ctx
+    const ctx = this.sheet.ctx
     const random = noise(x * 0.91241 + z * 0.67831 + r)
     const unit = ctx.canvas.width / FIELD
     const pixels = Math.max(3, unit * r)
