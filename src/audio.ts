@@ -180,7 +180,7 @@ export class Sound {
   private ride?: number
   private lesson?: string
   private sole = place().sole
-  private beat = -1
+  private throb = -1
 
   constructor(settings: Settings) {
     this.settings = settings
@@ -466,8 +466,8 @@ export class Sound {
     s.live()
     const risk = danger(game, this.locals)
     const beat = Math.floor(game.time / BEAT)
-    if (risk && beat !== this.beat) pulse(s.voice(s.effects), risk)
-    this.beat = beat
+    if (risk && beat !== this.throb) pulse(s.voice(s.effects), risk)
+    this.throb = beat
   }
 
   track(game: Game | undefined, preview: boolean) {
