@@ -34,11 +34,11 @@ export const KINGPIN = {
   post: 6.6,
   rack: { near: 2.25, row: 1.3, gap: 1.42 },
   ball: { drag: 0.32, brake: 1.1, top: 25, bounce: 0.86, smash: 7, gentle: 6, pen: 13.4 } satisfies Roll,
-  pin: { drag: 1.1, brake: 5, top: 16, bounce: 0.5, smash: 0, gentle: 99, pen: 13.8 } satisfies Roll,
+  pin: { drag: 5, brake: 5, top: 16, bounce: 0.5, smash: 0, gentle: 99, pen: 13.8 } satisfies Roll,
   // Masses. A ball loses a little to each pin and nothing to the crowd.
   mass: { ball: 1, pin: 0.2, foe: 0.12 },
   // Closing speeds that topple a pin, rock the boss and hurt a body.
-  topple: 2.2,
+  topple: 5,
   rock: 3.5,
   harm: 5,
   // Seconds a pin takes to go down, then it is swept away.
@@ -59,8 +59,10 @@ export const KINGPIN = {
   // Share of a spell that gets through while it stands, and once it is down.
   plate: 0.04,
   soft: 0.6,
-  // Its body lies this far from where it stood.
-  sprawl: 1.5,
+  // It is swept off its feet: its middle lands this far from where it
+  // stood, and is this far up from the feet.
+  sprawl: 0.9,
+  waist: 2.6,
   // A hit gives a bowled ball back this share of the pace it came with.
   parry: 0.65,
   // How much of a ball's line comes from the caster's aim, not from where
@@ -241,8 +243,13 @@ function physics(game: Game, boss: Boss<'kingpin'>, dt: number) {
       else a.lastHit = b.lastHit
     }
   for (const p of pins) {
-    if (p.prop.fill) roll(game, p, dt, KINGPIN.pin)
-    else if (p.y > 0 || p.vy) {
+    if (p.prop.fill) {
+      roll(game, p, dt, KINGPIN.pin)
+      continue
+    }
+    // A pin still standing is rooted. No pull or shove carries it off.
+    p.vx = p.vz = 0
+    if (p.y > 0 || p.vy) {
       p.vy -= 26 * dt
       p.y = Math.max(ground(game, p), p.y + p.vy * dt)
       if (p.y <= ground(game, p)) p.vy = 0
@@ -258,7 +265,7 @@ function physics(game: Game, boss: Boss<'kingpin'>, dt: number) {
     if (!up) continue
     for (const other of pins) {
       if (other === pin || standing(other) || !standing(pin)) continue
-      const closing = knock(other, pin, 1, 1, 0.6)
+      const closing = knock(other, pin, 1, 1, 0.1)
       if (closing >= KINGPIN.topple) down(game, boss, other, pin, closing)
       else pin.vx = pin.vz = 0
     }

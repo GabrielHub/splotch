@@ -366,7 +366,7 @@ export const enemies = {
   },
   // Spells barely scratch it. See systems/bosses/kingpin.ts.
   kingpin: { ...guardian, name: 'Kingpin', hp: 2100, scale: 2.3, free: true },
-  pin: { ...prop, name: 'Pin', hp: 100, scale: 1.2, free: true },
+  pin: { ...prop, name: 'Pin', hp: 100, scale: 1.2, free: true, rolls: true },
   // `rolls` keeps the speed a strike gives it, where other props stand still.
   inkball: { ...prop, name: 'Ink ball', hp: 100, scale: 2, knockback: 1.2, free: true, rolls: true },
 } as const satisfies Record<string, EnemyStats & Record<string, unknown>>
