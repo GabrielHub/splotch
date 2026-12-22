@@ -25,11 +25,13 @@ import {
   type Field,
   type Point,
   type Projectile,
+  type Reagent,
   type Spell,
 } from './model.ts'
 import {
   connectedWater,
   fireHeat,
+  INGREDIENTS,
   markMix,
   mix,
   placeField,
@@ -39,12 +41,13 @@ import {
   versus,
   type Reaction,
 } from './alchemy.ts'
+import { SURGE, mods, type Mods } from './systems/cards.ts'
 import {
+  COUNTERS,
   CRACK_STUN,
   DETONATION_BOOST,
   EXPOSED_BOOST,
   EXPOSED_SECONDS,
-  MARK_SECONDS,
   MANA,
   RESIST_SCALE,
   WEAK_BOOST,
@@ -164,6 +167,17 @@ export function fracture(
 // first, then plating, then the opening a crack leaves behind. The verdict
 // stays in a scratch slot so the crowd path allocates nothing.
 let met: Matchup
+// A Surge heats one element and cools its counter. A reaction is both of its ingredients.
+function surged(hot: Reagent, spell: Spell, reaction?: Reaction) {
+  const cold = COUNTERS[hot]
+  const pair = reaction && INGREDIENTS[reaction]
+  const first = pair ? pair[0] : reagent(spell)
+  const second = pair?.[1]
+  return (
+    (first === hot || second === hot ? SURGE.boost : 1) *
+    (first === cold || second === cold ? SURGE.drain : 1)
+  )
+}
 const hit: Hit = { owner: '', spell: 'ink', reaction: undefined, direct: false, power: 0, dx: 0, dz: 0 }
 function ward(
   game: Game,
@@ -179,6 +193,10 @@ function ward(
 ) {
   met = versus(kind, spell, reaction)
   if (met) power *= met === 'weak' ? WEAK_BOOST : RESIST_SCALE
+  // Only the team hurts monsters, so its cards apply to every hit that lands here.
+  const card = mods(game)
+  power *= card.power
+  if (card.surge) power *= surged(card.surge, spell, reaction)
   // A boss gimmick may reshape the hit, or seal the body against plating and marks.
   hit.owner = owner
   hit.spell = spell
@@ -211,7 +229,7 @@ function ward(
 export function crack(game: Game, owner: string, target: Combatant, spell: Spell, dx: number, dz: number) {
   const foe = target.kind === 'player' || target.kind === 'roach' ? undefined : enemies[target.kind]
   target.armor = 0
-  target.exposed = EXPOSED_SECONDS
+  target.exposed = EXPOSED_SECONDS * mods(game).exposed
   target.stun = Math.max(target.stun, foe && 'crackStun' in foe ? foe.crackStun : CRACK_STUN)
   if (foe && 'rearm' in foe) target.rearm = foe.rearm
   emit(game, 'crack', owner, target, spell, {
@@ -341,27 +359,44 @@ function hurtFast(
   })
   if (map ? tileAtXY(game, map, target.x, target.z) : tileAt(game, target))
     paint(game, owner, target, spell, target.scale * 3.2, Math.atan2(dx, dz), true)
+  if (kind === 'player' || friendly) return
+  if (fighter?.elite) for (const mate of world.team) restore(game, mate, ELITE_HEAL * mate.maxHp)
   // Fire or a reaction sets a Wick off for whoever felled it. Water douses it.
-  if (kind !== 'player' && kind !== 'roach' && !friendly && (reaction || reagent(spell) === 'fire')) {
-    const species = enemies[kind]
-    if ('burst' in species) kindled.push({ game, at: target, owner, power: species.burst, r: species.reach })
+  // Under Wildfire anything still burning goes the same way.
+  const species = enemies[kind as EnemyKind]
+  const spreads = !!fighter && mods(game).wildfire
+  const wick = 'burst' in species && (reaction || reagent(spell) === 'fire')
+  if (wick || (spreads && target.burn > 0)) {
+    const power = 'burst' in species ? species.burst : WILDFIRE.power
+    const r = 'burst' in species ? species.reach : WILDFIRE.r
+    const { dx, dz } = target
+    const strike: Strike = { owner, spell: 'bb', heavy: false, charge: 0.3, power, dx, dz, spare: true }
+    later(() => land(game, target, strike, r))
   }
+  // The fire it leaves is its own, so it burns the team.
+  if (spreads && tileAt(game, target))
+    later(() => placeField(game, paint(game, target.id, target, 'bb', WILDFIRE.pool)))
 }
+
+// The burst of an ordinary creature under Wildfire, and the fire left behind.
+const WILDFIRE = { power: 26, r: 2.4, pool: 1.6 }
+// Bounty: the share of health an elite's fall returns to each teammate.
+const ELITE_HEAL = 0.2
 
 // Blasts wait until the strike that set them off has finished, then go off
 // in order. One that fells another Wick joins the same pass, so a packed
 // line resolves in one loop and every Wick blows at most once.
-const kindled: { game: Game; at: Combatant; owner: string; power: number; r: number }[] = []
+// Volatile Ink's cascades and Wildfire's fires wait their turn here too.
+const kindled: (() => void)[] = []
 let lighting = false
+function later(fn: () => void) {
+  kindled.push(fn)
+}
 export function blasts() {
   if (lighting || !kindled.length) return
   lighting = true
   try {
-    for (let i = 0; i < kindled.length; i++) {
-      const { game, at, owner, power, r } = kindled[i]
-      const { dx, dz } = at
-      land(game, at, { owner, spell: 'bb', heavy: false, charge: 0.3, power, dx, dz, spare: true }, r)
-    }
+    for (let i = 0; i < kindled.length; i++) kindled[i]()
   } finally {
     kindled.length = 0
     lighting = false
@@ -428,6 +463,8 @@ type PreparedField = {
   isSteam: boolean
   isHeal: boolean
   isWater: boolean
+  // Conductor: the team's own electrified ground turns on it.
+  live: boolean
 }
 
 export type PreparedFields = {
@@ -468,6 +505,7 @@ const preparedState: PreparedFields = {
 export function prepareFields(game: Game, world = ecs(game)): PreparedFields {
   const fields = game.fields
   const pvp = game.mode === 'pvp'
+  const conducts = mods(game).live
   preparedState.pvp = pvp
   let pc = 0,
     pMinX = Infinity,
@@ -497,7 +535,8 @@ export function prepareFields(game: Game, world = ecs(game)): PreparedFields {
       const sourceBody = source ?? world.body(p.owner)
       ownerAllied = sourceBody ? sourceBody.kind === 'player' : !p.owner.startsWith('mob-')
     }
-    const forPlayer = pvp || isSteam || (ownerAllied ? isHeal : !isHeal)
+    const live = conducts && ownerAllied && kind === 'storm'
+    const forPlayer = pvp || isSteam || live || (ownerAllied ? isHeal : !isHeal)
     const forMob = pvp || isSteam || (ownerAllied ? !isHeal : isHeal)
     if (!forPlayer && !forMob) continue
     let entry = preparedPool[poolIdx]
@@ -512,6 +551,7 @@ export function prepareFields(game: Game, world = ecs(game)): PreparedFields {
         isSteam,
         isHeal,
         isWater,
+        live,
       }
       preparedPool[poolIdx] = entry
     } else {
@@ -522,6 +562,7 @@ export function prepareFields(game: Game, world = ecs(game)): PreparedFields {
       entry.isSteam = isSteam
       entry.isHeal = isHeal
       entry.isWater = isWater
+      entry.live = live
     }
     poolIdx++
     const maxR = p.r * REACH.max
@@ -602,7 +643,7 @@ export function tickPaintPrepared(
             a.burn = 0
             continue
           }
-          const isOpposed = pvp ? p.owner !== a.id : entry.ownerAllied !== isPlayer
+          const isOpposed = pvp ? p.owner !== a.id : entry.live || entry.ownerAllied !== isPlayer
           if (!isOpposed) {
             if (entry.isHeal) heal = true
           } else {
@@ -621,14 +662,16 @@ export function tickPaintPrepared(
   if (harm) {
     const p = harm.field
     const before = a.hp
+    // Live water belongs to nobody, so it is a hazard and not friendly fire.
+    const stray = harm.live && a.kind === 'player'
     hurtFast(
       game,
       world,
       map,
-      harm.source,
-      harm.ownerAllied,
+      stray ? undefined : harm.source,
+      harm.ownerAllied && !stray,
       prepared!.pvp,
-      p.owner,
+      stray ? '' : p.owner,
       a,
       8 * intensity * dt,
       p.spell,
@@ -663,6 +706,8 @@ export function tickPaintPrepared(
 
 // Fresh pools have a short gameplay lifetime. The stain remains after drying.
 // Only the strongest pool of a given kind applies, independent of frame rate.
+// This is the unbatched form, for one body outside the status pass. Cards do
+// not reach it.
 export function tickPaint(game: Game, a: Combatant, dt: number) {
   let heal = false,
     harm: Field | undefined,
@@ -739,7 +784,8 @@ function chain(
   const wet = strike.reaction === 'xy' || first.slow > 0
   let last = first
   const hasX = spell.includes('x')
-  const count = (spell.includes('yy') ? 4 : hasX ? 2 : 1) + (wet ? 2 : 0)
+  const count =
+    (spell.includes('yy') ? 4 : hasX ? 2 : 1) + (wet ? 2 : 0) + (ownerAllied ? mods(game).arcs : 0)
   const bodies = world.bodies
   const stunAll = hasX || wet
   const baseRange = wet ? 7 : 5
@@ -802,6 +848,7 @@ type ImpactCtx = {
   pvp: boolean
   horde: boolean
   strike: Strike
+  mods: Mods
   primer: boolean
   element: ReturnType<typeof reagent>
   electric: boolean
@@ -876,7 +923,7 @@ function strikeActor(
   // Only a plain elemental hit primes a monster. See ward for the blast.
   if (warded && ctx.element && !strike.reaction && !bossSealed(game, target)) {
     target.mark = ctx.element
-    target.markTime = MARK_SECONDS
+    target.markTime = ctx.mods.mark
   }
   if (ctx.isWater) {
     force *= ctx.isTidal ? 2 : 1.4
@@ -908,6 +955,7 @@ function strikeActor(
   if (ctx.isSoftHazard) force *= 0.32
   if (ctx.eruption) force = Math.min(36, force * 1.55 + 6 * resist)
   if (ctx.isPull) force = -Math.abs(force) * 1.35
+  if (target.kind === 'player') force *= ctx.mods.shove
   if (Math.abs(force) > 7.6 && !(isRoach && damage >= target.hp)) {
     target.launch = { owner, spell, until: ctx.launchUntil }
     // A wall slam belongs to the blast that threw the body.
@@ -1116,6 +1164,7 @@ function land(
     pvp,
     horde: game.mode === 'horde',
     strike,
+    mods: mods(game),
     primer: isPrimer,
     element,
     electric,
@@ -1235,6 +1284,10 @@ function land(
     }
   }
   if (origin) chain(game, world, map, source, ownerAllied, pvp, origin, strike, touched!)
+  if (strike.planned) {
+    if (source && ctx.mods.leech) restore(game, source, ctx.mods.leech)
+    if (ctx.mods.cascade) cascade(game, world, p, strike)
+  }
   if (block) fracture(game, block, owner, spell, structural * 1.22, dx, dz)
   const { structMeta, floors } = map
   const damageMap = game.damage
@@ -1268,6 +1321,34 @@ function land(
     const d = Math.sqrt(d2)
     const factor = 1 - (0.7 * d) / floorLimit
     fracture(game, b, owner, spell, floorPower * factor, dx, dz)
+  }
+}
+
+// Volatile Ink: marks near a detonation that it did not reach go off in turn,
+// each against the ingredient it differs from. Every blast spends the marks it
+// touches, so a cascade ends with the last of them.
+const CASCADE = { reach: 5, share: 0.7, r: 2.2 }
+function cascade(game: Game, world: CombatWorld, p: Point, strike: Strike) {
+  const { owner, reaction, charge } = strike
+  const power = (strike.power / REACTION_BOOST) * CASCADE.share
+  const pair = INGREDIENTS[reaction!]
+  for (const at of world.roster) {
+    if (!at.mark || at.hp <= 0 || at.invuln > 0 || distance(p, at) > CASCADE.reach) continue
+    later(() => {
+      if (!at.mark || at.hp <= 0 || at.invuln > 0) return
+      const spell = mix(at.mark === pair[0] ? pair[1] : pair[0], at.mark)!
+      const { dx, dz } = strike
+      land(
+        game,
+        at,
+        { owner, spell, reaction: spell, planned: true, spare: true, heavy: false, charge, power, dx, dz },
+        CASCADE.r,
+        at,
+      )
+      // A blow that never landed leaves the mark. Spend it, or two bodies
+      // that nothing can touch set each other off forever.
+      at.mark = undefined
+    })
   }
 }
 
@@ -1384,7 +1465,7 @@ function summon(game: Game, a: Actor, strike: Strike, range: number, preview?: H
   const [base, bonus] = SUMMON_DAMAGE[a.role][heavy ? 'heavy' : 'light']
   const damage = boss
     ? (boss.summon.damage + game.wave * boss.summon.damagePerWave) * horde[game.difficulty].damage
-    : base + bonus * charge
+    : (base + bonus * charge) * (heavy ? 1 : mods(game).light)
   const power = damage * (spell.length === 4 ? FOUR_BOOST : 1)
   const marks = preview ?? game.hazards
   const first = marks.length
@@ -1531,7 +1612,8 @@ export function cast(game: Game, a: Actor, attack: Attack) {
   const { spell, dx, dz, heavy, charge: c } = strike
   const delivery = form(spell, a.role, attack)
   const advanced = RECIPES[spell].summon
-  const boost = advanced ? 0.72 : a.queue.length === 2 ? PAIR_BOOST : a.queue.length === 1 ? 1 : 0.8
+  const soft = heavy ? 1 : mods(game).light
+  const boost = (advanced ? 0.72 : a.queue.length === 2 ? PAIR_BOOST : a.queue.length === 1 ? 1 : 0.8) * soft
   const range = attackRange(a)
   const area = a.role === 'warrior' ? aimRange(a) : 1
   if (game.mode === 'pvp' && a.dash <= 0) a.invuln = 0
@@ -1595,7 +1677,7 @@ export function cast(game: Game, a: Actor, attack: Attack) {
     emit(game, 'beam', a.id, a, spell, { dx, dz, heavy, charge: c, y: ray.y, r: distance(a, ray) })
   } else if (spell === 'xa') {
     a.cooldown = heavy ? 1 : 0.75
-    strike.power = heavy ? 18 + 14 * c : 11 + 8 * c
+    strike.power = (heavy ? 18 + 14 * c : 11 + 8 * c) * soft
     const bloom = playerShot(game, a, strike, range)
     if (range < 0.1) impact(game, a, strike, bloom.splash)
     else enqueue(game, bloom)

@@ -7,7 +7,7 @@ import { cull, jump, shield } from '../src/lab/sim.ts'
 import { idle, type Game, type Input } from '../src/model.ts'
 import { decodeMessage, encodeState } from '../src/protocol.ts'
 import { advance } from '../src/roomClient.ts'
-import { layout } from '../src/terrain.ts'
+import { DRAFT, VOTE_KEYS } from '../src/systems/cards.ts'
 import { roomServer, type Packet } from './roomServer.ts'
 
 // Reach into the room's own match to skip waves. Sockets, ticks, broadcasts
@@ -116,23 +116,32 @@ async function meetBoss(game: Game, clients: Client[]) {
   await Promise.all(clients.map((c) => c.until((m) => m.data.phase === 'playing' && m.data.wave === 5)))
 }
 
-// Fell the wave through the damage path. The room's own rules call the clear.
+// Fell the wave through the damage path. The room's own rules call the clear
+// and the draft that follows it.
 async function clearBoss(game: Game, by: Client, clients: Client[]) {
   game.remaining = 0
   cull(game, 'all', by.self)
+  await Promise.all(clients.map((c) => c.until((m) => m.data.phase === 'draft')))
+  // Everyone backs the left card, so the vote ends early.
+  const [card] = game.draft!.offer
+  await by.until((m) => m.data.timer < DRAFT.seconds - DRAFT.settle)
+  for (const c of clients) c.input({ press: [VOTE_KEYS[0]] })
   await Promise.all(clients.map((c) => c.until((m) => m.data.phase === 'exit')))
+  for (const c of clients) assert.equal(c.game!.cards.at(-1), card)
 }
 
+// Step onto the ring in the middle and ride up. The ride needs no input.
 async function climb(game: Game, leader: Client, extra: Partial<Input> = {}) {
   const wave = game.wave
-  const { lift } = layout(game)
-  while (game.wave === wave) {
+  while (game.phase === 'exit') {
     const me = leader.game!.actors.find((a) => a.id === leader.self)!
-    const d = Math.hypot(lift.x - me.x, lift.z - me.z) || 1
-    leader.input({ mx: (lift.x - me.x) / d, mz: (lift.z - me.z) / d, ...extra })
+    const d = Math.hypot(me.x, me.z) || 1
+    leader.input({ mx: -me.x / d, mz: -me.z / d, ...extra })
     await leader.until(() => true)
   }
-  return leader.until((m) => m.data.wave === wave + 1)
+  assert.equal(game.phase, 'ascend')
+  leader.input({})
+  while (leader.game!.wave === wave) await leader.until(() => true)
 }
 
 test(
@@ -226,7 +235,7 @@ test(
     } as const
     await climb(game, host)
     const arrival = await guest.until((m) => m.data.layout !== old)
-    assert.equal(arrival.data.events[0].kind, 'wave')
+    assert.ok(arrival.data.events.some((e) => e.kind === 'wave'))
     assert.ok(!arrival.data.events.some((e) => e.kind === 'cast'))
   },
 )

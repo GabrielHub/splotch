@@ -1,0 +1,183 @@
+/* Two cards on a dimmed court. Big enough to read across a room. */
+#draft {
+  position: absolute;
+  inset: 0;
+  display: flex;
+  flex-direction: column;
+  align-items: center;
+  justify-content: center;
+  gap: 1.6vh;
+  padding: max(16px, env(safe-area-inset-top)) max(16px, env(safe-area-inset-right)) 3vh
+    max(16px, env(safe-area-inset-left));
+  background: #151319a8;
+}
+/* Couch panels line the bottom edge. */
+#hud:has(#party:not(:empty)) #draft {
+  padding-bottom: 17vh;
+}
+#hud:has(#party:not(:empty)) .offer button {
+  min-height: 52vh;
+}
+#draft h2 {
+  margin: 0;
+  font: var(--head);
+  font-size: min(6vh, 8vw);
+  color: var(--yellow);
+  transform: skew(-8deg);
+}
+.offer {
+  display: flex;
+  gap: min(4vw, 5vh);
+}
+.offer button {
+  position: relative;
+  display: flex;
+  flex-direction: column;
+  align-items: center;
+  gap: 0.55em;
+  width: min(41vw, 42vh);
+  min-height: min(60vh, 78vw);
+  padding: 0 0 1em;
+  font-size: min(2.7vh, 3.6vw);
+  line-height: 1.2;
+  text-transform: none;
+  text-align: center;
+  text-wrap: balance;
+  color: var(--black);
+  background: #fffaf0;
+  border: 0.24em solid var(--black);
+  box-shadow: 0.35em 0.4em 0 var(--ink);
+}
+.offer button:nth-child(1) {
+  rotate: -1.6deg;
+}
+.offer button:nth-child(2) {
+  rotate: 1.6deg;
+}
+.offer .art {
+  align-self: stretch;
+  display: grid;
+  place-items: center;
+  padding: 0.7em;
+  background: var(--ink);
+  border-bottom: 0.24em solid var(--black);
+}
+.glyph {
+  fill: none;
+  stroke: var(--black);
+  stroke-width: 2;
+  stroke-linejoin: round;
+  stroke-linecap: round;
+}
+.offer .glyph {
+  width: min(17vh, 21vw);
+}
+.offer strong {
+  font: var(--head);
+  font-size: 1.75em;
+  text-transform: uppercase;
+}
+.offer :is(.boon, .cost) {
+  padding: 0 0.8em;
+}
+.offer .cost {
+  color: #c20d48;
+}
+.offer .keys {
+  display: flex;
+  gap: 0.4em;
+  margin-top: auto;
+}
+.offer .votes {
+  position: absolute;
+  bottom: -1em;
+  display: flex;
+  flex-wrap: wrap;
+  justify-content: center;
+  gap: 0.3em;
+}
+.offer .votes b {
+  background: white;
+  border: 0.14em solid var(--black);
+  padding: 0.1em 0.5em;
+  font-size: 0.92em;
+}
+.offer .backed {
+  translate: 0 -1.4vh;
+}
+.offer .mine {
+  outline: 0.35em solid var(--yellow);
+}
+#draft .clock {
+  width: min(50vw, 50vh);
+  height: max(6px, 1vh);
+  margin-bottom: 2.4vh;
+  background: #ffffff33;
+  transform: skew(-10deg);
+}
+/* The cards in play. Names are on the pause screen. */
+#deck {
+  position: absolute;
+  left: 3%;
+  top: calc(3% + 3.1em);
+  display: flex;
+  gap: 0.3em;
+}
+#deck b {
+  display: grid;
+  place-items: center;
+  width: 1.9em;
+  height: 1.9em;
+  background: var(--ink);
+  border: 0.14em solid var(--black);
+  transform: skew(-8deg);
+}
+#deck .glyph {
+  width: 1.35em;
+  stroke-width: 2.4;
+}
+#hud.touch #deck {
+  left: max(var(--edge), env(safe-area-inset-left));
+  top: calc(var(--top) + 5.4em);
+  font-size: 11px;
+}
+@media (min-width: 606px) and (max-height: 500px) {
+  #hud.touch:has(#boss:not([hidden])) #deck {
+    top: calc(var(--top) + 90px);
+  }
+}
+.deck-list {
+  display: flex;
+  flex-wrap: wrap;
+  gap: 0.4em;
+  margin: 0.5em 0 0;
+}
+.deck-list b {
+  display: flex;
+  align-items: center;
+  gap: 0.35em;
+  padding: 0.2em 0.6em 0.2em 0.4em;
+  color: var(--black);
+  background: var(--ink);
+  border: 0.14em solid var(--black);
+  font-size: 0.86em;
+  text-transform: uppercase;
+}
+.deck-list .glyph {
+  width: 1.4em;
+}
+@media (prefers-reduced-motion: no-preference) {
+  .offer button {
+    animation: deal 0.34s cubic-bezier(0.12, 0.76, 0.28, 1.2) both;
+    transition: translate 0.14s;
+  }
+  .offer button:nth-child(2) {
+    animation-delay: 0.08s;
+  }
+}
+@keyframes deal {
+  from {
+    opacity: 0;
+    transform: translateY(40vh) rotate(9deg);
+  }
+}

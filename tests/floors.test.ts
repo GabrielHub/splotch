@@ -4,13 +4,13 @@ import { floorCards } from '../src/floorCards.ts'
 import { contact, radius } from '../src/collision.ts'
 import { ecs } from '../src/ecs/world.ts'
 import { bossWave, cull, jump } from '../src/lab/sim.ts'
-import { broken, idle, type Game } from '../src/model.ts'
+import { idle, type Game } from '../src/model.ts'
 import { createStateDecoder, createStateEncoder, decodeMessage, encodeState } from '../src/protocol.ts'
 import { Series } from '../src/results.ts'
 import { createGame, predictMotion, step } from '../src/sim.ts'
-import { FLOORS, FLOOR_WAVES, floorSeed } from '../src/systems/tower.ts'
+import { DECK, FLOORS, FLOOR_WAVES, LIFT_READY, LIFT_WAIT, RIDE, floorSeed } from '../src/systems/tower.ts'
 import { active, layout, tileAt } from '../src/terrain.ts'
-import { walkToLift } from './climb.ts'
+import { settleDraft, walkToLift } from './climb.ts'
 
 const lead = { id: 'p1', role: 'mage', name: 'Kit', skin: 1, gear: 2 } as const
 const dt = 1 / 60
@@ -96,18 +96,20 @@ test('a cleared floor waits for a human to take the lift and regroups the whole 
   assert.equal(world.props.length, 0)
   cull(game, 'all', p2.id)
   step(game, {}, dt)
-  assert.equal(game.phase, 'exit')
+  settleDraft(game)
   assert.equal(p1.hp, p1.maxHp)
   assert.ok(p2.hp < p2.maxHp && p2.hp > p2.maxHp / 2)
-  assert.ok(broken(game, map.walls[2]))
   assert.ok(game.paint.length)
   const saved = reconnect(game)
-  assert.deepEqual(layout(saved).lift, map.lift)
-  assert.ok(tileAt(saved, map.lift))
   assert.equal(saved.phase, 'exit')
-  Object.assign(bot, map.lift)
-  step(game, { bot: { ...idle(), mz: -1 } }, 7)
+  // Bots gather on the lift, and a human can be left standing there. Neither starts it.
+  Object.assign(p1, { x: 9, z: 0 })
+  Object.assign(p2, { x: 1, z: 0 })
+  Object.assign(bot, { x: 0, z: 9 })
+  step(game, { bot: { ...idle(), mz: -1 } }, LIFT_WAIT + 1)
+  assert.ok(Math.hypot(bot.x, bot.z) < DECK)
   assert.equal(game.phase, 'exit')
+  assert.equal(game.timer, LIFT_WAIT)
   const before = { hp: p2.hp, damage: p2.damage, kills: p2.kills, gear: p2.gear }
   const oldDamage = game.damage
   const replay = structuredClone(game)
@@ -124,7 +126,7 @@ test('a cleared floor waits for a human to take the lift and regroups the whole 
   assert.equal(game.layout, floorSeed(game.runSeed, 3))
   assert.notEqual(layout(game), map)
   assert.deepEqual(layout(reconnect(game)).blocks, layout(game).blocks)
-  assert.ok(world.team.every((a) => Math.abs(Math.hypot(a.x, a.z) - 2) < 1e-5 && !a.vx && !a.vz))
+  assert.ok(world.team.every((a) => Math.hypot(a.x, a.z) <= DECK && !a.vx && !a.vz))
 })
 
 test('rejoining upstairs resumes the same run even when the layout seed wraps', () => {
@@ -140,7 +142,7 @@ test('rejoining upstairs resumes the same run even when the layout seed wraps', 
   assert.ok(series.begin(createGame('horde', [lead], 77)))
 })
 
-test('each floor has a distinct, stable court with safe starts and an accessible north lift', () => {
+test('each floor has a distinct, stable court with safe starts and a clear deck for the lift', () => {
   assert.equal(floorCards.length, FLOORS)
   for (let seed = 0; seed < 24; seed++) {
     const game = createGame('horde', [lead], seed)
@@ -150,6 +152,12 @@ test('each floor has a distinct, stable court with safe starts and an accessible
       jump(game, last - FLOOR_WAVES + 1)
       step(game, {}, dt)
       const map = layout(game)
+      // A rider can stand anywhere on the deck as the next court is laid.
+      for (let i = 0; i < 24; i++) {
+        const rim = { x: DECK * Math.sin(i), z: DECK * Math.cos(i) }
+        assert.ok(tileAt(game, rim))
+        assert.ok(!map.structures.some((b) => contact(rim, 0.6, b)))
+      }
       courts.add(
         JSON.stringify(map.covers.filter((b) => b.gate === undefined).map((b) => [b.x, b.z, b.w, b.yaw])),
       )
@@ -166,9 +174,84 @@ test('each floor has a distinct, stable court with safe starts and an accessible
       game.remaining = 0
       cull(game)
       step(game, {}, dt)
-      assert.equal(game.phase, 'exit')
+      settleDraft(game)
       walkToLift(game)
     }
     assert.equal(courts.size, FLOORS)
   }
+})
+
+function cleared(roster = [lead, { ...lead, id: 'p2' }]) {
+  const game = createGame('horde', roster, 5)
+  jump(game, FLOOR_WAVES)
+  step(game, {}, dt)
+  step(game, {}, game.timer)
+  game.remaining = 0
+  cull(game)
+  step(game, {}, dt)
+  settleDraft(game)
+  return game
+}
+
+test('the lift waits for the party, leaves sooner with everyone aboard and resets when abandoned', () => {
+  const game = cleared()
+  const [a, b] = game.actors
+  Object.assign(a, { x: 1, z: 0 })
+  Object.assign(b, { x: 9, z: 0 })
+  const nudge = { ...idle(), mx: 0.01 }
+  step(game, { p1: nudge }, dt)
+  assert.ok(game.timer < LIFT_WAIT && game.timer > LIFT_READY)
+  Object.assign(a, { x: 9, z: 2 })
+  step(game, {}, dt)
+  assert.equal(game.timer, LIFT_WAIT)
+  Object.assign(a, { x: 1, z: 0 })
+  Object.assign(b, { x: -1, z: 0 })
+  step(game, { p1: nudge }, dt)
+  assert.ok(game.timer <= LIFT_READY)
+  step(game, {}, LIFT_READY)
+  assert.equal(game.phase, 'ascend')
+})
+
+test('the ride carries stragglers aboard, holds everyone on the deck and arrives where they stand', () => {
+  const game = cleared()
+  const [a, b] = game.actors
+  Object.assign(a, { x: 1, z: 0 })
+  Object.assign(b, { x: 9, z: 0 })
+  game.damage[layout(game).tiles.get(0)!.id] = 50
+  step(game, { p1: { ...idle(), mx: 0.01 } }, LIFT_WAIT + dt)
+  assert.equal(game.phase, 'ascend')
+  assert.equal(game.events.filter((e) => e.kind === 'spawn').length, 0)
+  step(game, {}, 0.3)
+  assert.ok(b.y > 1 && Math.hypot(b.x, b.z) > DECK)
+  // A room client rides on the same clock and ignores input in the air.
+  const encoder = createStateEncoder(),
+    decoder = createStateDecoder()
+  const wire = decoder.decode(encoder.encode({ type: 'state', data: game, first: true, ack: {} }))
+  assert.ok(wire.type === 'state')
+  assert.equal(wire.data.phase, 'ascend')
+  assert.ok(Math.abs(wire.data.timer - game.timer) < 0.001)
+  const flyer = structuredClone(wire.data.actors[1])
+  predictMotion(wire.data, flyer, { ...idle(), mx: 1 }, 0.1, wire.data.time)
+  assert.deepEqual(flyer, wire.data.actors[1])
+  const replay = structuredClone(game)
+  const run = { p1: { ...idle(), mx: 1, dash: true }, p2: { ...idle(), mz: 1 } }
+  for (const g of [game, replay])
+    while (g.phase === 'ascend') {
+      const before = g.actors.slice(0, 2).map((p) => [p.x, p.z, p.dx, p.dz])
+      step(g, run, dt)
+      if (g.phase === 'ascend') {
+        if (g.timer < RIDE - 1) assert.ok(g.actors.every((p) => Math.hypot(p.x, p.z) <= DECK + 0.01))
+        continue
+      }
+      // The new floor swaps in without moving anyone.
+      assert.deepEqual(
+        g.actors.slice(0, 2).map((p) => [p.x, p.z, p.dx, p.dz].map((n) => Math.round(n * 2))),
+        before.map((p) => p.map((n) => Math.round(n * 2))),
+      )
+    }
+  assert.deepEqual(game, replay)
+  assert.equal(game.wave, FLOOR_WAVES + 1)
+  assert.equal(game.phase, 'intro')
+  assert.deepEqual(game.damage, {})
+  assert.ok(Math.hypot(a.x, a.z) > DECK - 0.5)
 })

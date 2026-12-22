@@ -28,10 +28,11 @@ import {
   type Role,
   type Spell,
 } from './model.ts'
+import { CARD_IDS, type CardId, type Draft } from './systems/cards.ts'
 
 export const ROOM_KEYS = 'ABCDEFGHJKLMNPQRSTUVWXYZ23456789'
 // A tab left open across a deploy must reload before reading new delta rules.
-export const ROOM_PROTOCOL = 3
+export const ROOM_PROTOCOL = 5
 export const REJOIN_MS = { lobby: 5000, match: 15000 }
 export type RoomMode = Exclude<Mode, 'training'>
 export type Lobby = { code: string; mode: RoomMode; difficulty: Difficulty; host: string; players: Player[] }
@@ -92,7 +93,7 @@ const NOMINAL_DT = 0.05
 
 const MODES: readonly Mode[] = ['horde', 'pvp', 'training']
 const DIFFS: readonly Difficulty[] = ['easy', 'normal', 'hard']
-const PHASES: readonly Game['phase'][] = ['playing', 'break', 'over', 'intro', 'exit']
+const PHASES: readonly Game['phase'][] = ['playing', 'break', 'over', 'intro', 'exit', 'draft', 'ascend']
 const ROLES: readonly Role[] = ['mage', 'ranger', 'warrior']
 // Append only. Each actor sends its kind as a whole byte.
 const KINDS = [
@@ -153,6 +154,7 @@ const EVENT_KINDS: readonly EventKind[] = [
   'quench',
   'slam',
   'pin',
+  'draft',
   'ring',
   'chord',
   'voice',
@@ -2769,6 +2771,41 @@ function readDeltaSwarm(r: Reader, prev: SwarmCache, next: SwarmCache, dt: numbe
 // ---------------------------------------------------------------------------
 type AckEntry = { id: string; seq: number; held: number }
 
+// The run's cards and any open draft, sent whole whenever either changes.
+const deckKey = ({ cards, draft }: Pick<Game, 'cards' | 'draft'>) =>
+  cards.length || draft
+    ? cards.join() + (draft ? '|' + draft.offer.join() + '|' + Object.entries(draft.votes).join() : '')
+    : ''
+function writeDeck(w: Writer, { cards, draft }: Game, ids: IdCodec) {
+  w.u8(cards.length | (draft ? 128 : 0))
+  for (const id of cards) w.u8(CARD_IDS.indexOf(id))
+  if (!draft) return
+  for (const id of draft.offer) w.u8(CARD_IDS.indexOf(id))
+  const votes = Object.entries(draft.votes)
+  w.u8(votes.length)
+  for (const [id, side] of votes) {
+    ids.write(w, id)
+    w.u8(side)
+  }
+}
+function readCard(r: Reader): CardId {
+  const id = CARD_IDS[r.u8()]
+  if (!id) throw RangeError('Unknown card')
+  return id
+}
+function readDeck(r: Reader, ids: IdCodec) {
+  const head = r.u8()
+  const cards = Array.from({ length: head & 127 }, () => readCard(r))
+  if (!(head & 128)) return { cards }
+  const draft: Draft = { offer: [readCard(r), readCard(r)], votes: {} }
+  const count = r.u8()
+  for (let i = 0; i < count; i++) {
+    const id = ids.read(r)
+    draft.votes[id] = r.u8()
+  }
+  return { cards, draft }
+}
+
 export class StateEncoder {
   private w = new Writer(8192)
   private ids = new IdCodec()
@@ -2776,6 +2813,7 @@ export class StateEncoder {
   private mode: Mode = 'horde'
   private difficulty: Difficulty = 'normal'
   private practiceBoss = false
+  private deck = ''
   private layout = 0
   private timeMs = 0
   private timerMs = 0
@@ -2864,14 +2902,16 @@ export class StateEncoder {
         (hasEvents ? 64 : 0) |
         (hasSwarm ? 128 : 0),
     )
-    // Bits 6-7 are free.
-    w.u8(modeIdx | (diffIdx << 2) | (g.practiceBoss ? 16 : 0) | (message.first ? 32 : 0))
+    const deck = deckKey(g)
+    // Bit 7 is free.
+    w.u8(modeIdx | (diffIdx << 2) | (g.practiceBoss ? 16 : 0) | (message.first ? 32 : 0) | (deck ? 64 : 0))
     w.varuint(timeMs)
     w.u32(g.layout >>> 0)
     if (hasIds) {
       w.u8(tableList.length)
       for (const s of tableList) w.str(s)
     }
+    if (deck) writeDeck(w, g, ids)
     if (hasTimer) w.varuint(timerMs)
     if (hasWaveRem) {
       w.varuint(g.wave)
@@ -2953,6 +2993,7 @@ export class StateEncoder {
       this.mode = g.mode
       this.difficulty = g.difficulty
       this.practiceBoss = !!g.practiceBoss
+      this.deck = deck
       this.layout = g.layout >>> 0
       this.timeMs = timeMs
       this.timerMs = timerMs
@@ -2990,7 +3031,9 @@ export class StateEncoder {
     const modeChanged =
       g.mode !== this.mode || g.difficulty !== this.difficulty || !!g.practiceBoss !== this.practiceBoss
     const layoutChanged = g.layout >>> 0 !== this.layout
-    const hasMetaOrIds = newIds.length > 0 || modeChanged || layoutChanged
+    const deck = deckKey(g)
+    const deckChanged = deck !== this.deck
+    const hasMetaOrIds = newIds.length > 0 || modeChanged || layoutChanged || deckChanged
     const timerChanged = timerMs !== Math.max(0, this.timerMs - dtMs)
     const waveRemChanged = g.wave !== this.wave || g.remaining !== this.remaining
     const winnerChanged = g.winner !== this.winner
@@ -3047,7 +3090,9 @@ export class StateEncoder {
     w.varint(dtMs)
 
     if (hasMetaOrIds) {
-      w.u8((newIds.length > 0 ? 1 : 0) | (modeChanged ? 2 : 0) | (layoutChanged ? 4 : 0))
+      w.u8(
+        (newIds.length > 0 ? 1 : 0) | (modeChanged ? 2 : 0) | (layoutChanged ? 4 : 0) | (deckChanged ? 8 : 0),
+      )
       if (newIds.length > 0) {
         w.u8(newIds.length)
         for (const s of newIds) w.str(s)
@@ -3058,6 +3103,7 @@ export class StateEncoder {
         w.u8(modeIdx | (diffIdx << 2) | (g.practiceBoss ? 16 : 0))
       }
       if (layoutChanged) w.u32(g.layout >>> 0)
+      if (deckChanged) writeDeck(w, g, ids)
     }
     if (timerChanged) w.varuint(timerMs)
     if (waveRemChanged) {
@@ -3333,6 +3379,7 @@ export class StateEncoder {
     this.mode = g.mode
     this.difficulty = g.difficulty
     this.practiceBoss = !!g.practiceBoss
+    this.deck = deck
     this.layout = g.layout >>> 0
     this.timeMs = timeMs
     this.timerMs = timerMs
@@ -3349,6 +3396,7 @@ export class StateDecoder {
   private mode: Mode = 'horde'
   private difficulty: Difficulty = 'normal'
   private practiceBoss = false
+  private deck: Pick<Game, 'cards' | 'draft'> = { cards: [] }
   private layout = 0
   private timeMs = 0
   private timerMs = 0
@@ -3425,6 +3473,7 @@ export class StateDecoder {
       }
     }
 
+    const deck = mdb & 64 ? readDeck(r, ids) : { cards: [] }
     const timerMs = hasTimer ? r.varuint() : 0
     const wave = hasWaveRem ? r.varuint() : 0
     const remaining = hasWaveRem ? r.varuint() : 0
@@ -3500,6 +3549,7 @@ export class StateDecoder {
     this.mode = mode
     this.difficulty = difficulty
     this.practiceBoss = practiceBoss
+    this.deck = deck
     this.layout = layout
     this.timeMs = timeMs
     this.timerMs = timerMs
@@ -3521,6 +3571,7 @@ export class StateDecoder {
       timer: timerMs / 1000,
       wave,
       practiceBoss,
+      ...deck,
       winner,
       actors,
       swarm,
@@ -3570,6 +3621,7 @@ export class StateDecoder {
         this.practiceBoss = !!(mdb & 16)
       }
       if (mb & 4) this.layout = r.u32()
+      if (mb & 8) this.deck = readDeck(r, ids)
     }
     this.timerMs = h0 & 8 ? r.varuint() : Math.max(0, this.timerMs - dtMs)
     if (h0 & 16) {
@@ -3811,6 +3863,7 @@ export class StateDecoder {
       timer: this.timerMs / 1000,
       wave: this.wave,
       practiceBoss: this.practiceBoss,
+      ...this.deck,
       winner: this.winner,
       actors,
       swarm,

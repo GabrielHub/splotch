@@ -23,7 +23,7 @@ const scenes = {
   'Crown Press': { src: crownPress, x: 52, y: 0, portrait: 51 },
 }
 
-// Fetch one print ahead, while choosing a mode or facing the previous boss.
+// Fetch the opening print while the player is choosing a mode.
 export function preloadChapter(floor: number) {
   const image = new Image()
   image.fetchPriority = 'low'
@@ -60,7 +60,6 @@ export function introduction(g: Game, renderer: WebGLRenderer) {
   const color = boss ? guardians[boss].color : stage.color
   const label = boss ? (floor === FLOORS ? 'Final boss' : 'Boss battle') : 'Floor 0' + floor
   const kicker = boss ? 'Floor ' + floor + ' · ' + stage.name : 'Horde · ' + FLOOR_WAVES + ' waves'
-  if (boss && floor < FLOORS) preloadChapter(floor + 1)
   return `<div class="chapter-art ${boss ? 'showdown' : ''}" style="--signal:${color}">
     <div class="illustration">${
       boss

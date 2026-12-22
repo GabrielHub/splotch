@@ -47,7 +47,8 @@ function tick(game: Game, inputs: Record<string, Input>, dt: number, first: bool
   game.time += dt
   if (reinforcements(game, dt)) return
   statuses(game, dt)
-  playerActions(game, inputs, dt, first)
+  // During a draft the team stands still. Its presses are votes.
+  playerActions(game, game.phase === 'draft' ? {} : inputs, dt, first)
   broods(game, dt)
   bosses(game, dt)
   enemyActions(game, dt)

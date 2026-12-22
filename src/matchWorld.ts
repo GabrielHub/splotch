@@ -23,7 +23,8 @@ import type { Resolution } from './resolution'
 import { createGame } from './sim'
 import { compileShadowAsync } from './shadowWarm'
 import { SwarmArt } from './swarmArt'
-import { layout } from './terrain'
+import { lean, rideTime, rush } from './ascent'
+import { RIDE } from './systems/tower'
 
 const vector = new T.Vector3()
 const pointer = new T.Vector2()
@@ -172,6 +173,7 @@ export class MatchWorld {
   private intro = 0
   private inkId = -1
   private layoutSeed?: number
+  private riding = false
   private attached = false
   ready = false
 
@@ -590,10 +592,20 @@ export class MatchWorld {
 
   private changeFloor(game: Game) {
     if (this.layoutSeed !== undefined && this.layoutSeed !== game.layout) {
-      this.hide()
-      this.begin()
+      if (this.riding && game.phase === 'intro') {
+        // The party rode up on the same stone. Keep them, their cloth and the
+        // camera, and let the arena notice its new map.
+        this.effects.reset()
+        this.swarm.reset()
+        this.impact.clear()
+        this.inkId = -1
+      } else {
+        this.hide()
+        this.begin()
+      }
     }
     this.layoutSeed = game.layout
+    this.riding = game.phase === 'ascend'
   }
 
   events(events: GameEvent[], game: Game, self: string) {
@@ -656,7 +668,9 @@ export class MatchWorld {
     const calm = this.host.reducedMotion.matches
     const entry = boss && !calm && game.phase === 'intro' ? arrival(game, boss) : undefined
     const shared = couch && players.length > 1
-    const exit = game.phase === 'exit'
+    const exit = game.phase === 'exit' || game.phase === 'ascend'
+    const ride = rideTime(game)
+    const tilt = ride === undefined || calm ? 0 : lean(ride)
     const group = !this.spotlight && (!!game.tutorial || shared || !!boss || exit)
     const me = players.find((a) => a.id === self)
     // Keep a knocked-out player's position in frame during short Versus
@@ -674,7 +688,7 @@ export class MatchWorld {
       : boss
         ? [...party, ...bossFrame(game, boss)]
         : exit
-          ? [...party, { ...layout(game).lift, id: '', vx: 0, vz: 0, y: 1.8 }]
+          ? [...party, { x: 0, z: 0, id: '', vx: 0, vz: 0, y: 1.8 }]
           : party
     let left = Infinity,
       right = -Infinity,
@@ -696,7 +710,8 @@ export class MatchWorld {
     const focus = vector.set(midX * (group ? 1 : 0.91), 0.46, midZ * (group ? 1 : 0.92) + depth)
     this.focus.lerp(focus, this.intro > 0 ? 1 - Math.exp(-dt * (group ? 5.6 : 8.5)) : 1)
     const slope = Math.tan((camera.fov * Math.PI) / 360)
-    const angle = group ? 1.04 : 0.99,
+    // Look across the shaft while it goes by, and down again as the court lands.
+    const angle = T.MathUtils.lerp(group ? 1.04 : 0.99, 0.5, tilt),
       c = Math.cos(angle),
       s = Math.sin(angle)
     let target = this.spotlight ? 13.5 : Math.max(20.2, 5.95 / (slope * camera.aspect))
@@ -718,7 +733,11 @@ export class MatchWorld {
           )
         }
       }
-    const k = target > this.distance ? 8.4 : 2.15
+    if (tilt) {
+      target = T.MathUtils.lerp(target, Math.max(18.5, 7 / (slope * camera.aspect)), tilt)
+      this.focus.lerp(vector.set(0, 1.9, 0), tilt)
+    }
+    const k = tilt || target > this.distance ? 8.4 : 2.15
     this.distance =
       this.intro > 0
         ? Math.max(this.distance + (target - this.distance) * (1 - Math.exp(-dt * k)), target * 0.94)
@@ -739,6 +758,11 @@ export class MatchWorld {
       camera.position.lerp(new T.Vector3(at.x + 1.2, at.y + close * 0.47, at.z + close * 0.88), 1 - blend)
       camera.lookAt(at.lerp(this.focus, blend))
     } else camera.lookAt(this.focus)
+    if (shake && ride !== undefined) {
+      const rattle = 0.035 * rush(ride)
+      camera.position.x += rattle * Math.sin(ride * 61)
+      camera.position.y += rattle * Math.sin(ride * 47 + 1)
+    }
     if (shake) this.kick.apply(camera, dt, group)
     else this.kick.clear()
     camera.updateMatrixWorld()
@@ -750,15 +774,18 @@ export class MatchWorld {
       : game.actors.some((a) => a.kind === 'player' && a.charge > 0.48)
         ? 0.57
         : 0.72
+    // Reduced motion trades the ride for a fade through the dark.
+    const dark = calm && ride !== undefined ? 1 - Math.min(1, Math.abs(ride - RIDE) / 0.8) : 0
     this.intensity += (dim - this.intensity) * (1 - Math.exp(-dt * 6))
-    sun.intensity = this.intensity * 2.1
-    sky.intensity = this.intensity * 1.4
+    sun.intensity = this.intensity * 2.1 * (1 - dark)
+    sky.intensity = this.intensity * 1.4 * (1 - dark)
     for (const p of game.paint) {
       if (p.id <= this.inkId) continue
       this.arena.paint(p)
       this.inkId = p.id
     }
-    if (game.mode === 'horde' && (game.phase === 'break' || exit)) this.arena.ebb(dt)
+    if (game.mode === 'horde' && (game.phase === 'break' || game.phase === 'draft' || exit))
+      this.arena.ebb(game.phase === 'ascend' ? dt * 4 : dt)
     this.arena.update(dt, game, camera, this.host.reducedMotion.matches)
     this.swarm.update(game, this.drift)
     let blobCount = 0
@@ -812,6 +839,12 @@ export class MatchWorld {
         }
         // Its parts come up, or down, with it.
         if (entry && a.prop?.owner === boss!.id) model.position.y += entry.y - boss!.y
+        // Creatures come up on the stone they stand on.
+        const shift = a.kind === 'player' ? 0 : this.arena.offset(a.x, a.z)
+        if (shift) {
+          model.position.set(a.x, a.y + shift, a.z)
+          if (shift < -1) continue
+        }
         if (blobCount < this.blobs.instanceMatrix.count) {
           const floor = ground(game, model.position)
           const gap = Math.max(0, model.position.y - floor)
@@ -830,6 +863,11 @@ export class MatchWorld {
       this.blobs.instanceMatrix.addUpdateRange(0, blobCount * 16)
       this.blobs.instanceMatrix.needsUpdate = true
     }
+    // Knees give as the lift jolts free and again as it docks.
+    const jolt =
+      ride === undefined
+        ? 0
+        : Math.max(Math.exp(-((ride - 0.75) ** 2) * 9), Math.exp(-((ride - RIDE - 0.12) ** 2) * 30)) * 0.8
     const contacts = this.effects.contacts
     contacts.length = 0
     const actors = this.effects.indexActors(game)
@@ -848,7 +886,7 @@ export class MatchWorld {
           continue
         }
       }
-      p.hero.root.visible = p.dead < 2.45
+      p.hero.root.visible = p.dead < 2.45 && p.hero.root.position.y > -24
       p.hit = Math.max(0, p.hit - dt * 6)
       const compression = p.feet.compression(dt)
       const foot = p.hero.animate(
@@ -870,7 +908,7 @@ export class MatchWorld {
               charge: a.charge,
               tint: colorHex(RECIPES[recipe(a.queue)].color),
               dash: Math.min(1, a.dash * 7),
-              compression: calm ? 0 : compression,
+              compression: calm ? 0 : Math.max(compression, jolt),
               gauge: a.prop?.fill,
             }
           : {},

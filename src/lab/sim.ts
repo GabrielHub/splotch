@@ -36,6 +36,7 @@ export function jump(game: Game, wave: number) {
   game.wave = wave - 1
   game.remaining = 0
   game.phase = 'break'
+  game.draft = undefined
   game.timer = 0
   return wave
 }
@@ -83,6 +84,8 @@ export function fell(game: Game, owner: string, target: Combatant, spell: Spell 
   const dx = target.x - from.x,
     dz = target.z - from.z
   const d = Math.hypot(dx, dz) || 1
+  // Undertow under the floor and the Maker behind the wall are out of reach.
+  target.invuln = 0
   hurt(game, owner, target, 1e7, spell, dx / d, dz / d)
   return target.hp <= 0
 }
@@ -100,6 +103,8 @@ export function cull(game: Game, which: Cull = 'all', owner = 'p1', spell: Spell
   for (const r of w.swarm) if (r.hp > 0) targets.push(r)
   let felled = 0
   for (const t of targets) if (t.hp > 0 && fell(game, owner, t, spell)) felled++
+  // Nothing felled from the lab splits, so the court is really empty.
+  for (const a of w.monsters) if (a.hp <= 0) a.boiled = true
   return felled
 }
 
@@ -110,6 +115,7 @@ export function clear(game: Game) {
   if (!game.practiceBoss) game.wave = Math.max(game.wave, RUN_WAVES)
   game.remaining = 0
   game.phase = 'playing'
+  game.draft = undefined
   return cull(game, 'all')
 }
 
@@ -177,6 +183,8 @@ export function readout(game: Game) {
     rng: game.seed,
     runSeed: game.runSeed,
     winner: game.winner,
+    cards: [...game.cards],
+    offer: game.draft ? [...game.draft.offer] : [],
     kinds,
     roaches: w.swarm.length,
     props: w.props.length,

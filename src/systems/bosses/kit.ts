@@ -17,6 +17,7 @@ import {
   type Point,
   type Spell,
 } from '../../model.ts'
+import { mods } from '../cards.ts'
 import { rand } from '../rules.ts'
 import { grade } from '../tower.ts'
 import { actor } from '../match.ts'
@@ -77,7 +78,8 @@ export function stagger(game: Game, boss: Actor, seconds: number, owner = boss.l
   boss.queue = []
   boss.windup = boss.charge = 0
   crack(game, owner, boss, 'ink', 0, 0)
-  boss.stun = boss.exposed = paced(game, seconds)
+  boss.stun = paced(game, seconds)
+  boss.exposed = boss.stun * mods(game).exposed
   boss.rearm = Math.max(boss.rearm ?? 0, boss.exposed)
 }
 // One heavy blow to a player from a boss's body, worth `base` on the first

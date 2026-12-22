@@ -3,7 +3,7 @@ import { noise } from './pigment.ts'
 
 // Per-face finish controls the screen-printed marks, the parts of a prop
 // that take dye, and the moving counterweights and lift machinery.
-const Face = {
+export const Face = {
   stone: 0,
   floor: 1,
   bolt: 2,
@@ -16,12 +16,15 @@ const Face = {
   ore: 9,
   orrery: 10,
   rim: 11,
+  // Water, ink and metal in motion. One runs down, the other is drawn up.
+  pour: 12,
+  draw: 13,
 }
-type V = [number, number, number]
+export type V = [number, number, number]
 
 // Build an entire section in one geometry for instancing. Vertices are split
 // at the edges so the bevels and cut stone catch highlights individually.
-class Sculpt {
+export class Sculpt {
   pos: number[] = []
   finish: number[] = []
   uv: number[] = []
