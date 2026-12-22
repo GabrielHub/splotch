@@ -79,8 +79,9 @@ const NAMES = [
 function introduce() {
   const pick = (n: number) => Math.floor(Math.random() * n)
   data.name = NAMES[pick(NAMES.length)]
-  data.avatar = pick(AVATARS.length)
+  // The head stays Pulse's, who speaks for the player in the tutorial.
   data.gear = pick(GEAR.length)
+  data.accessory = pick(ACCESSORIES.length)
   data.skin = pick(costs.filter((xp) => !xp).length)
 }
 try {
