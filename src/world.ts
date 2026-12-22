@@ -21,7 +21,7 @@ import { REFLECTED } from './layers'
 import type { MatchWorld } from './matchWorld'
 import type { Actor, Game, GameEvent, Player } from './model'
 import { frameOutlines } from './outline'
-import { Resolution } from './resolution'
+import { penWeight, Resolution } from './resolution'
 
 function makeShadow() {
   const canvas = document.createElement('canvas')
@@ -45,6 +45,27 @@ function makeShadow() {
       depthWrite: false,
     }),
   }
+}
+
+// The menu is a printed page. Screen the fighter's shadow in dots that grow
+// with its depth, over a light wash that keeps the feet on the ground.
+function stageShadow() {
+  const material = new ShadowMaterial({ color: 0x1c0f2a })
+  material.onBeforeCompile = (shader) => {
+    shader.uniforms.pen = penWeight
+    shader.fragmentShader =
+      'uniform float pen;\n' +
+      shader.fragmentShader.replace(
+        '#include <tonemapping_fragment>',
+        /* glsl */ `
+      float dark=1.-getShadowMask();
+      vec2 grid=mat2(.92,.39,-.39,.92)*gl_FragCoord.xy/(8.*pen);
+      float dots=1.-smoothstep(-.09,.09,length(fract(grid)-.5)-.47*dark);
+      gl_FragColor.a=.1*dark+.42*dots*smoothstep(.02,.2,dark);
+      #include <tonemapping_fragment>`,
+      )
+  }
+  return material
 }
 
 export type Standee = { player: Player; mood?: Mood }
@@ -95,7 +116,7 @@ export class World {
   private look = ''
   private shadowAsset?: { geometry: BufferGeometry; material: Material }
   private blob?: Mesh
-  private plane = new Mesh(new PlaneGeometry(42, 42), new ShadowMaterial({ opacity: 0.23 }))
+  private plane = new Mesh(new PlaneGeometry(42, 42), stageShadow())
   private intro = 0
   spin = 0
   private rear = false
@@ -119,7 +140,7 @@ export class World {
     this.renderer.shadowMap.type = PCFShadowMap
     this.sun.position.set(-10, 20, 8)
     this.sun.castShadow = true
-    this.sun.shadow.mapSize.set(1536, 1536)
+    this.sun.shadow.mapSize.set(2048, 2048)
     this.sun.shadow.bias = -0.00016
     this.sun.shadow.normalBias = 0.025
     const rim = new DirectionalLight(0xfffaff, 0.6)

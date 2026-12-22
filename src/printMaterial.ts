@@ -1,13 +1,52 @@
-import { MeshPhongMaterial, type Texture } from 'three'
-import { FIELD, type Pigment } from './pigment.ts'
+import { MeshPhongMaterial, type Color, type Texture } from 'three'
+import { courtShader, FIELD, type Pigment } from './pigment.ts'
 import { CRATER } from './collision.ts'
 import { penWeight } from './resolution.ts'
+
+// The stock filter trades its banding for noise. A pen shadow needs a
+// steady edge, so weigh a 5 x 5 tent with nine bilinear comparisons.
+const penShadow = /* glsl */ `
+float penShadow(){
+  #if defined(USE_SHADOWMAP) && defined(SHADOWMAP_TYPE_PCF) && NUM_DIR_LIGHT_SHADOWS > 0
+    if(!receiveShadow) return 1.;
+    vec3 at=vDirectionalShadowCoord[0].xyz/vDirectionalShadowCoord[0].w;
+    #ifdef USE_REVERSED_DEPTH_BUFFER
+      at.z-=directionalLightShadows[0].shadowBias;
+    #else
+      at.z+=directionalLightShadows[0].shadowBias;
+    #endif
+    if(min(at.x,at.y)<0. || max(at.x,at.y)>1. || at.z>1.) return 1.;
+    vec2 size=directionalLightShadows[0].shadowMapSize;
+    vec2 grid=at.xy*size+.5;
+    vec2 base=floor(grid);
+    vec2 f=grid-base;
+    base=(base-.5)/size;
+    vec3 wx=vec3(4.-3.*f.x,7.,1.+3.*f.x), wy=vec3(4.-3.*f.y,7.,1.+3.*f.y);
+    vec3 ox=vec3((3.-2.*f.x)/wx.x-2.,(3.+f.x)/7.,f.x/wx.z+2.)/size.x;
+    vec3 oy=vec3((3.-2.*f.y)/wy.x-2.,(3.+f.y)/7.,f.y/wy.z+2.)/size.y;
+    // Most of the court is wholly lit or wholly shaded. Its corners say so.
+    float sum=0.;
+    for(int j=0;j<3;j+=2) for(int i=0;i<3;i+=2)
+      sum+=wx[i]*wy[j]*texture(directionalShadowMap[0],vec3(base+vec2(ox[i],oy[j]),at.z));
+    if(sum<.001) return 0.;
+    if(sum>24.999) return 1.;
+    for(int k=1;k<9;k+=2){
+      int i=k%3, j=k/3;
+      sum+=wx[i]*wy[j]*texture(directionalShadowMap[0],vec3(base+vec2(ox[i],oy[j]),at.z));
+    }
+    sum+=49.*texture(directionalShadowMap[0],vec3(base+vec2(ox[1],oy[1]),at.z));
+    return sum/144.;
+  #else
+    return 1.;
+  #endif
+}
+`
 
 // Static screen print and wet paint share the same world projection. Chips,
 // heaved paving and fragments keep their registration when a slab breaks.
 export function printMaterial(
   paint: Pigment,
-  court: Texture,
+  court: { map: Texture; spot: Color },
   seal: Texture,
   cracks: Texture,
   time: { value: number },
@@ -20,7 +59,8 @@ export function printMaterial(
       seconds: time,
       pen: penWeight,
       level: { value: paint.depth },
-      art: { value: court },
+      art: { value: court.map },
+      spot: { value: court.spot },
       seal: { value: seal },
       cracks: { value: cracks },
       wet: { value: paint.field.map },
@@ -74,7 +114,27 @@ export function printMaterial(
       shared +
       /* glsl */ `
       uniform sampler2D art, seal, cracks, wet, contact;
+      uniform vec3 spot;
       uniform float seconds, pen;
+      ${courtShader}
+
+      // The live paint layer has a few texels per hand's width. Find the
+      // direction of the strongest edge, read the flat color on either side
+      // and cut between them at the weight of a screen pixel.
+      vec4 cutPaint(vec2 at,vec4 soft){
+        vec2 texel=1./vec2(textureSize(wet,0));
+        vec4 dx=textureLod(wet,at+vec2(texel.x,0.),0.)-textureLod(wet,at-vec2(texel.x,0.),0.);
+        vec4 dy=textureLod(wet,at+vec2(0.,texel.y),0.)-textureLod(wet,at-vec2(0.,texel.y),0.);
+        float xx=dot(dx,dx), yy=dot(dy,dy);
+        if(xx+yy<.012) return soft;
+        float turn=.5*atan(2.*dot(dx,dy),xx-yy+1e-6);
+        vec2 across=1.3*texel*vec2(cos(turn),sin(turn));
+        vec4 a=textureLod(wet,at-across,0.), b=textureLod(wet,at+across,0.);
+        vec4 span=b-a;
+        float t=dot(soft-a,span)/max(1e-4,dot(span,span));
+        float w=clamp(.2*max(length(dFdx(at)),length(dFdy(at)))/texel.x,.05,.5);
+        return mix(soft,mix(a,b,smoothstep(.5-w,.5+w,t)),smoothstep(.012,.07,xx+yy));
+      }
 
       float hatch(float s) {
         float w=max(.01,.58*fwidth(s));
@@ -122,7 +182,7 @@ export function printMaterial(
       vec3 albedo=vec3(shade);
       vec2 crackUV=faceUV;
       if (surfaceData.z < .5) {
-        vec3 printColor = texture2D(art,field).rgb;
+        vec3 printColor = courtPrint(texture2D(art,field).rg,spot);
         float ao = texture2D(contact,field).r;
         float tile = fract(dot(floor(worldP.xz*.5+.5),vec2(3.43,4.67)));
         float relief = .16 + .85*printColor.r;
@@ -140,7 +200,8 @@ export function printMaterial(
         albedo*=1.-.37*smoothstep(.03,1.2,-worldP.y);
         float pool=0.;
         if(tint.a>.02){
-          pool=smoothstep(.06,.82,tint.a);
+          vec4 cut=cutPaint(field,tint);
+          pool=smoothstep(.06,.82,cut.a);
           float lip=1.-smoothstep(.05,.34,abs(tint.a-.42));
           // Reuse the two samples across the lip as a height gradient.
           // Rotate from the nib's axes back to the paving's XZ axes.
@@ -151,9 +212,11 @@ export function printMaterial(
           float bead=max(0.,slope.x);
           // Pigment only gathers at an edge, not across a stain that has faded.
           lip*=smoothstep(.05,.22,abs(slope.x)+abs(slope.y));
-          vec3 paint=tint.rgb*relief*mix(.35,1.05,shade);
+          vec3 paint=cut.rgb*relief*mix(.35,1.05,shade);
           paint+=vec3(.68)*smoothstep(.22,.79,bead);
-          albedo=mix(albedo,paint,pool*.99);
+          // A dry stain sinks into the page and leaves full color to live spells.
+          paint=mix(vec3(dot(paint,vec3(.3,.59,.11))),paint,.86);
+          albedo=mix(albedo,paint,pool*.84);
           albedo*=1.-.68*lip;
         }
         albedo*=mix(.948,1.03,tile);
@@ -264,17 +327,14 @@ export function printMaterial(
       specularStrength*=.025+soaked*.64+hard;
     `,
         )
-        .replace(
-          '#include <shadowmap_pars_fragment>',
-          '#include <shadowmap_pars_fragment>\n#include <shadowmask_pars_fragment>',
-        )
+        .replace('#include <shadowmap_pars_fragment>', '#include <shadowmap_pars_fragment>\n' + penShadow)
         .replace(
           '#include <lights_fragment_begin>',
           /* glsl */ `
       // Two printing passes. Separate the neutral key light from the
       // colored point lights so a moving fire still has continuous falloff.
       float key=dot(normal,directionalLights[0].direction);
-      float visibility=getShadowMask();
+      float visibility=penShadow();
       float shadeBand=smoothstep(.04,.11,key)*.46+smoothstep(.58,.67,key)*.54;
       float penumbra=smoothstep(.21,.76,visibility);
       float shadow=max(1.-penumbra, smoothstep(.25,.64,contactShade));
@@ -293,8 +353,8 @@ export function printMaterial(
       light*=1.-.73*contactShade;
       // A hairline at the terminator makes even a cast shadow read as ink.
       light*=1.-.69*(1.-smoothstep(.03,.245,abs(visibility-.47)));
-      // Leave sunlit paper neutral and cool only the inked shadows.
-      vec3 fill=mix(vec3(1.),vec3(.85,.91,1.05),darkness);
+      // Print on the menu's warm paper and mix the shadows from indigo ink.
+      vec3 fill=mix(vec3(1.,.987,.957),vec3(.8,.83,1.16),darkness);
       // Pick up pigment from the paving just outside a gate or bumper.
       // Tint the fill low on the face, leaving its black linework intact.
       if(surfaceData.z>.5 && surfaceData.z<2.5 && faceInfo.z<.5 && localP.y<1.6){

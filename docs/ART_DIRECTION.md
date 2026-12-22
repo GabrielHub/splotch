@@ -12,7 +12,7 @@ The visor, large gloves and boots give the fighter a silhouette that survives th
 
 ![An inked court with a small splash of paint across the central emblem](images/crossing.jpg)
 
-Use pale stone, dark edges, broken pen strokes, halftones and hatched shadows. Leave room for paint. A landmark or a change in elevation should read from its shape before it needs color.
+Use warm, pale stone, dark edges, broken pen strokes, halftones and hatched shadows in indigo ink. The sky under the court belongs to the page too: flat banks of cloud, always darker than the stone. Leave room for paint. A landmark or a change in elevation should read from its shape before it needs color.
 
 ## The light
 
@@ -27,7 +27,7 @@ Keep the elemental hues recognizable. Water starts cyan, Fire hot pink, Spark ye
 
 Every element leaves its own outline on the ground. Water pools in soft lobes, Fire throws out tongues and Growth opens like leaves. Avoid a plain circle. Wherever a spell lands, the line a player sees is the line that counts.
 
-When the energy fades, let the illustration take over again. A stain can stay vivid after its active outline disappears.
+When the energy fades, let the illustration take over again. A stain keeps its hue and its crisp edge but dries a step paler than the spell that left it. Full color on the ground means something is live. Scorched stone is printed like the flame above it, in flat charcoal with a screen of dots at the rim.
 
 ## What can a player see?
 
@@ -37,7 +37,7 @@ Enemies come first. A bright contour holds a dark body apart from scorched groun
 
 In this frame the brightest flare nearly washes out the paving beside P2. That’s a useful place to judge the glow at match speed. Can the player still pick out a landing ring?
 
-**Bloom** spreads light around a bright source. Use it to sell intensity. If an ordinary cast accidentally whites out the next decision, pull the glow back.
+**Bloom** spreads light around a bright source. Use it to sell intensity. It tints the stone outside a spell and leaves the spell’s own lines alone. Only magic casts it, never paint, paper or a warning. If an ordinary cast accidentally whites out the next decision, pull the glow back.
 
 **Smoke can be tactical cover.** A fighter should be able to disappear into a dense cloud and leave an opponent guessing which way they went. Make the cloud’s boundary and dispersal legible. For intentional concealment, consider what nameplates and targeting reveal, and preserve the cover across graphics settings.
 

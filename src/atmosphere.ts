@@ -105,7 +105,7 @@ void main(){
  // opening in the mist down every layer along the key light.
  float under=1.-smoothstep(-9.,-.3,h);
  float floorLayer=exp(-max(0.,h-.15)*.94);
- layer=vec4(h1-h0,under,.002+.025*floorLayer+.073*under,mix(1.,boost,smoothstep(-.3,1.,h)));
+ layer=vec4(h1-h0,under,.002+.025*floorLayer+.03*under,mix(1.,boost,smoothstep(-.3,1.,h)));
  sunlight=world.xz+vec2(.5,-.4)*max(h,0.);
  gl_Position=projectionMatrix*viewMatrix*vec4(world,1.);
 }`
