@@ -68,6 +68,13 @@ await scene('home', '', async (page, snap, mark) => {
     }
     await page.waitForTimeout(1300)
   }
+  // Someone who can't make up their mind.
+  for (let i = 0; i < 6; i++) {
+    await page.click('[data-act=next]')
+    await page.waitForTimeout(220)
+    await snap()
+  }
+  await page.waitForTimeout(2500)
 })
 await scene('closet', '', async (page, snap, mark) => {
   await page.waitForSelector('.home nav button')
@@ -75,6 +82,15 @@ await scene('closet', '', async (page, snap, mark) => {
   await page.click('[data-act=style]')
   await page.waitForTimeout(1500)
   await mark()
+  // Past the end of one class's weapons is the next class.
+  for (const key of ['ArrowLeft', 'ArrowRight']) {
+    await page.keyboard.press(key)
+    for (let k = 0; k < 4; k++) {
+      await page.waitForTimeout(180)
+      await snap()
+    }
+    await page.waitForTimeout(1500)
+  }
   for (const key of ['ArrowDown', 'ArrowRight', 'ArrowRight', 'ArrowDown', 'ArrowRight']) {
     await page.keyboard.press(key)
     await page.waitForTimeout(150)
@@ -92,6 +108,14 @@ await scene('couch', '', async (page, snap, mark) => {
   for (let k = 0; k < 4; k++) {
     await page.waitForTimeout(300)
     await snap()
+  }
+  for (const act of ['seat0left', 'seat0right']) {
+    await page.click(`[data-act=${act}]`)
+    for (let k = 0; k < 4; k++) {
+      await page.waitForTimeout(180)
+      await snap()
+    }
+    await page.waitForTimeout(1500)
   }
   await page.click('[data-act=seat1ok]').catch(() => {})
   for (let k = 0; k < 6; k++) {
