@@ -88,6 +88,8 @@ While a boss with a gimmick lives, the panel adds a **Bosses** group. Each entry
 | `maker.drop`     | Maker: lay the free hands down | Free hands lie flat where they hang, ready for their counter          |
 | `maker.lean`     | Maker: lean in                 | Counts as four pins. The next tick leans it in                        |
 
+The **Cards** group opens a draft on the current floor (`cards.draft`) or adds a card to the run (`cards.take` with its id).
+
 Coils, hands and pods are props, not fighters. Spawn leaves them out, and they rise only beside a live boss through its own module. **All monsters** fells the boss and its props go with it. **All but bosses** leaves a boss's props standing. The readout lists each live boss's gimmick state and the prop count, and `state().bosses` carries the same.
 
 A feature adds panel entries with `registerLab` from a module under `src/lab/` that `src/lab/index.ts` imports. An entry's `when` shows it only while it applies. See `src/lab/entries.ts` for the built-in ones and `src/lab/bosses.ts` for the boss ones.

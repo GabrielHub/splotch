@@ -1,12 +1,13 @@
 import type { WebGLRenderer } from 'three'
 import type { Game } from './model'
 import { introduction } from './chapterArt'
-import { introSeconds, isBossWave, VAULT } from './systems/tower'
+import { chapter } from './floorCards'
+import { floorOf, introSeconds, isBossWave, VAULT } from './systems/tower'
 import './floorCards.css'
 
 // Calls run over live play. The full-screen introductions follow the
 // replicated phase and clock, including on reconnect and lab jumps.
-type Tone = 'call' | 'finish'
+type Tone = 'call' | 'finish' | 'arrival'
 const banner = document.querySelector<HTMLElement>('#banner')!
 const curtain = document.querySelector<HTMLElement>('#curtain')!
 const rays = Array.from({ length: 22 }, (_, i) => {
@@ -49,7 +50,12 @@ export function updateBanner(dt: number, game: Game, renderer: WebGLRenderer) {
     if (introWave !== game.wave) {
       clearBanner()
       introWave = game.wave
-      banner.innerHTML = introduction(game, renderer)
+      // Upstairs the court is being laid around the party. Name the floor
+      // and leave the view open.
+      const stage = chapter(game.wave)
+      if (floorOf(game.wave) > 1 && !isBossWave(game.wave))
+        put(stage.name, stage.line, 'arrival', stage.color)
+      else banner.innerHTML = introduction(game, renderer)
     }
     const entry = isBossWave(game.wave) ? VAULT : 0
     const remaining = Math.max(0, game.timer - entry)
