@@ -162,7 +162,10 @@ export class CombatMix {
 }
 
 export class Sound {
+  private context?: AudioContext
   private synth?: Synth
+  // The press that wakes the sound is heard too. Its clock starts a moment later.
+  private wakeUntil = 0
   private settings: Settings
   private locals = new Set<string>()
   private charge = new Map<string, number>()
@@ -190,14 +193,32 @@ export class Sound {
     this.settings = settings
   }
 
+  // Build the instrument before the first press, which would otherwise stop the
+  // picture. The browser keeps it silent until then. `pause` finds a moment
+  // when nothing is moving, for each of the two steps that stop the screen.
+  async prepare(pause: () => Promise<void>) {
+    if (!window.AudioContext || !this.settings.sound) return
+    await pause()
+    if (this.synth || this.context) return
+    this.context = new AudioContext()
+    await pause()
+    this.build()
+  }
+
+  private build() {
+    if (this.synth) return this.synth
+    this.synth = new Synth((this.context ??= new AudioContext()))
+    this.configure()
+    return this.synth
+  }
+
   enable() {
     if (!window.AudioContext) return
-    if (!this.synth) {
-      this.synth = new Synth(new AudioContext())
-      this.configure()
-    }
-    const ctx = this.synth.ctx
-    if (ctx.state === 'suspended') void ctx.resume()
+    const { ctx } = this.build()
+    if (ctx.state !== 'suspended') return
+    void ctx.resume()
+    // A gamepad can't unlock sound. Its cues would pile up on a stopped clock.
+    if (navigator.userActivation?.isActive !== false) this.wakeUntil = performance.now() + 250
   }
 
   configure() {
@@ -242,8 +263,8 @@ export class Sound {
 
   private effects() {
     const s = this.synth
-    if (s?.ctx.state !== 'running' || !this.settings.sound || !this.settings.effectsVolume || document.hidden)
-      return
+    if (!s || !this.settings.sound || !this.settings.effectsVolume || document.hidden) return
+    if (s.ctx.state !== 'running' && performance.now() > this.wakeUntil) return
     return s
   }
 
