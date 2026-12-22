@@ -96,7 +96,7 @@ function board(f: Finale, order: Actor[]) {
     )
     const lead = pvp ? a.id === f.game.winner : i === 0
     return `<tr class="${lead ? 'lead' : ''}" style="--tint:${color};--i:${i}">
-      <th scope="row"><b>${a.name}</b><small>${!f.couch && a.id === f.self ? 'You · ' : !pvp && lead && a.kills ? 'MVP · ' : ''}${a.role}</small></th>
+      <th scope="row"><b>${a.name}</b><small>${!f.couch && a.id === f.self ? 'You · ' : !pvp && lead && a.damage ? 'MVP · ' : ''}${a.role}</small></th>
       <td class="kos">${pvp ? `<span class="pips" aria-hidden="true">${pips.join('')}</span>` : ''}<b>${a.kills}</b></td>
       <td>${a.deaths}</td><td><span data-count>${Math.round(a.damage)}</span></td>${pvp ? `<td class="won">${f.series.won(a.id)}</td>` : ''}</tr>`
   }
@@ -174,7 +174,7 @@ export function report(f: Finale, actions: string) {
           : names.wipe
   const best = recap.best
   const striker = recap.roster.find((p) => p.id === best?.owner)
-  return `<section>
+  return `<section${order.length > 2 ? ' class="crowd"' : ''}>
     <p class="kicker"><span>${pvp ? 'Round ' + series.round : (practice ? 'Practice · ' : 'Horde · ') + g.difficulty}</span><b>${verdict}</b></p>
     <h1 style="--len:${Math.max(5, lead.length, tail.length)}"><span>${lead}</span> ${tail ? `<em>${tail}</em>` : ''}</h1>
     ${pvp || order.length > 1 ? board(f, order) : tally(order[0], recap)}

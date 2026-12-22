@@ -464,6 +464,24 @@ body:has(.finale) #scene {
     transform: scaleX(var(--from));
   }
 }
+/* A full group needs the height, so its headline runs on one line. */
+@media (min-aspect-ratio: 1.3/1) {
+  #ui.finale .crowd h1 {
+    font-size: min(calc(13 * var(--unit)), calc(80vw / (var(--len) + 5)));
+  }
+  .finale section.crowd {
+    width: 42vw;
+  }
+  .finale .crowd h1 :is(span, em) {
+    display: inline-block;
+  }
+  .finale .crowd h1 em {
+    margin-left: 0;
+  }
+  .finale .crowd .board tbody :is(th, td) {
+    height: calc(5.5 * var(--unit));
+  }
+}
 @media (max-aspect-ratio: 1.3/1) {
   .finale section {
     width: 52vw;

@@ -11,7 +11,8 @@ import { labEntriesFor } from '../src/lab/registry.ts'
 import { BEACHED } from '../src/systems/bosses/undertow.ts'
 import { HELLBOX } from '../src/systems/bosses/hellbox.ts'
 import { bossRun } from './bossRun.ts'
-import { settleDraft, walkToLift } from './climb.ts'
+import { settleDraft, walkToLift, watchFall } from './climb.ts'
+import { isBossWave } from '../src/systems/tower.ts'
 
 const player: Player = { id: 'p1', name: 'Kit', skin: 0, role: 'warrior' }
 const foes = (game: Game) => game.actors.filter((a) => a.kind !== 'player')
@@ -29,6 +30,7 @@ function climbTo(game: Game, wave: number) {
     w.remove(foes(game))
     w.remove([...w.swarm])
     step(game, {}, 1 / 60)
+    if (isBossWave(game.wave) && game.phase === 'playing') watchFall(game)
     if (game.phase === 'break') step(game, {}, game.timer + 0.02)
     else if (game.phase === 'draft') {
       settleDraft(game)
@@ -108,6 +110,7 @@ test('a forced clear and a forced wipe end the run through the objectives', () =
   const won = createGame('horde', [player], 9)
   clear(won)
   step(won, {}, 1 / 60)
+  watchFall(won)
   assert.equal(won.phase, 'over')
   assert.equal(won.winner, 'p1')
   assert.ok(won.actors[0].kills > 0)

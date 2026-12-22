@@ -22,6 +22,11 @@ export type Entrance = {
   leap: number
   land: number
   top: number
+  // When the camera starts to leave the close-up and when it is back over the
+  // court, how far back it stands and how steeply it looks down.
+  cut: [number, number]
+  back: number
+  pitch: number
   gate: { x: number; z: number }
   x: number
   y: number

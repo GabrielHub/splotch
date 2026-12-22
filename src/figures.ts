@@ -1,7 +1,7 @@
 // Carved bodies that do not walk on the guardians' frame: the serpent and
 // its stretches of body, the Hellbox, the Maker and the Maker's hands, and the
 // Drip. Each has a sculpt and a pose. Forward is +Z at rest.
-import { Color, Quaternion, Vector3 } from 'three'
+import { Color, Quaternion, Vector3, type Material } from 'three'
 import { Carving, eye, fang, fangs, ink, iron, light, scale, shell, white } from './beasts'
 import { Carved, ease, type Entrance, type Inks } from './carved'
 import type { Pose } from './hero'
@@ -9,6 +9,7 @@ import type { Actor } from './model'
 import { DOWN, DRAG, HOVER, PINNED, REACH, handIndex, stateOf } from './systems/bosses/maker'
 import { BEAT, OPEN, PLAYING } from './systems/bosses/staff'
 import { BEACHED, CHARGE } from './systems/bosses/undertow'
+import { veiled } from './veil'
 
 const sides = [-1, 1]
 export type FigureKind =
@@ -420,7 +421,12 @@ export class Figure extends Carved {
   constructor(kind: FigureKind) {
     super(inks[kind], art(kind))
     this.kind = kind
+    if (handIndex(kind) >= 0) veiled(this.art.material)
     this.animate(0)
+  }
+  standOut() {
+    super.standOut()
+    if (handIndex(this.kind) >= 0) veiled(this.contour!.material as Material)
   }
   animate(dt: number, pose: Pose = {}, actor?: Actor, entry?: Entrance, owner?: Actor) {
     const t = (this.clock += dt)

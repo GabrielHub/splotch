@@ -15,7 +15,13 @@ export const reached = (wave: number) =>
   'Floor ' + floorOf(wave) + ' · Wave ' + waveInFloor(wave) + '/' + FLOOR_WAVES
 
 export function standings(game: Game) {
-  const rank = (a: Actor, b: Actor) => b.kills - a.kills || a.deaths - b.deaths || b.damage - a.damage
+  // A boss's swarm would hand the lead to whoever stood nearest, so a Horde
+  // team ranks by the damage it did.
+  const rank = (a: Actor, b: Actor) =>
+    (game.mode === 'horde' ? b.damage - a.damage : 0) ||
+    b.kills - a.kills ||
+    a.deaths - b.deaths ||
+    b.damage - a.damage
   return game.actors
     .filter((a) => a.kind === 'player')
     .sort((a, b) => Number(b.id === game.winner) - Number(a.id === game.winner) || rank(a, b))

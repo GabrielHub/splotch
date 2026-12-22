@@ -4,13 +4,13 @@ import { floorCards } from '../src/floorCards.ts'
 import { contact, radius } from '../src/collision.ts'
 import { ecs } from '../src/ecs/world.ts'
 import { bossWave, cull, jump } from '../src/lab/sim.ts'
-import { idle, type Game } from '../src/model.ts'
+import { broken, idle, type Game } from '../src/model.ts'
 import { createStateDecoder, createStateEncoder, decodeMessage, encodeState } from '../src/protocol.ts'
 import { Series } from '../src/results.ts'
 import { createGame, predictMotion, step } from '../src/sim.ts'
 import { DECK, FLOORS, FLOOR_WAVES, LIFT_READY, LIFT_WAIT, RIDE, floorSeed } from '../src/systems/tower.ts'
 import { active, layout, tileAt } from '../src/terrain.ts'
-import { settleDraft, walkToLift } from './climb.ts'
+import { settleDraft, walkToLift, watchFall } from './climb.ts'
 import { onlyProps } from './stageProps.ts'
 
 const lead = { id: 'p1', role: 'mage', name: 'Kit', skin: 1, gear: 2 } as const
@@ -97,6 +97,7 @@ test('a cleared floor waits for a human to take the lift and regroups the whole 
   assert.equal(world.props.length, 0)
   cull(game, 'all', p2.id)
   step(game, {}, dt)
+  watchFall(game)
   settleDraft(game)
   assert.equal(p1.hp, p1.maxHp)
   assert.ok(p2.hp < p2.maxHp && p2.hp > p2.maxHp / 2)
@@ -165,7 +166,10 @@ test('each floor has a distinct, stable court with safe starts and a clear deck 
       assert.equal(map.tiles.size, map.floors.length)
       for (const a of game.actors) {
         assert.ok(tileAt(game, a))
-        assert.ok(!map.structures.some((b) => active(game, b) && contact(a, radius(a), b)))
+        // A prop that isn't standing leaves its place free.
+        assert.ok(
+          !map.structures.some((b) => active(game, b) && !broken(game, b) && contact(a, radius(a), b)),
+        )
       }
       jump(game, last)
       step(game, {}, dt)
@@ -175,6 +179,7 @@ test('each floor has a distinct, stable court with safe starts and a clear deck 
       game.remaining = 0
       cull(game)
       step(game, {}, dt)
+      watchFall(game)
       settleDraft(game)
       walkToLift(game)
     }
@@ -190,6 +195,7 @@ function cleared(roster = [lead, { ...lead, id: 'p2' }]) {
   game.remaining = 0
   cull(game)
   step(game, {}, dt)
+  watchFall(game)
   settleDraft(game)
   return game
 }

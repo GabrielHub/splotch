@@ -819,7 +819,9 @@ export class Hud {
             ? aliveEnemies + g.remaining > 1
               ? plural(aliveEnemies + g.remaining - 1, 'escort')
               : ''
-            : aliveEnemies + g.remaining + bugs + ' left'
+            : aliveEnemies + g.remaining + bugs
+              ? aliveEnemies + g.remaining + bugs + ' left'
+              : 'Clear'
     }
     if (this.countText !== countText) {
       if (g.phase === 'break') stamp(el.count, timer <= 3 ? 1.4 : 1.16, 200)
