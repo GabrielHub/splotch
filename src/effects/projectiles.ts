@@ -1,31 +1,45 @@
 import { splashRadius, RECIPES, type Game, type Projectile } from '../model'
 import { type Footprint } from '../footprint'
-import { type EffectDraw, saturate, brush, pale, path, alert } from './draw'
+import { type EffectDraw, saturate, brush, pale, path, alert, palmReach } from './draw'
 
 const lobShape: Footprint = { x: 0, z: 0, r: 1, spell: 'x', turn: 0 }
 
 export function drawProjectile(fx: EffectDraw, g: Game, p: Projectile, elapsed: number) {
   const { clock: t, magic: m } = fx
   const style = brush(p.spell)
-  const c = p.color,
-    s = Math.max(0.18, p.r) * (1 + p.charge * 0.33),
-    age = Math.min(fx.age, p.life)
-  const x = p.x + p.vx * age,
-    y = p.y + p.vy * age - (p.lob ? 14 * age * age : 0),
-    z = p.z + p.vz * age
+  const c = p.color
   const speed = Math.hypot(p.vx, p.vz) || 1
+  // The simulation launches from the body. Unfurl from the hand and meet
+  // the true path as the head grows, keeping the landing marker fixed.
+  const player = fx.actorById.get(p.owner)?.kind === 'player'
+  const open = p.lob ? 0.16 : 0.07
+  const age = Math.min(fx.age, p.life)
+  const lead = player ? Math.min(palmReach / speed, open * 0.8, p.life - age) : 0
+  const grown = player ? saturate(elapsed / open) : 1
+  const s = Math.max(0.18, p.r) * (1 + p.charge * 0.33) * (0.3 + 0.7 * grown)
+  const gravity = p.lob ? 14 : 0
+  const ahead = age + lead * (1 - grown)
+  const x = p.x + p.vx * ahead,
+    y = p.y + p.vy * age - gravity * age * age,
+    z = p.z + p.vz * ahead
+  // Fold the wake into the head on the descent instead of losing the
+  // entire ribbon the frame a lob touches down.
+  const trail = Math.min(elapsed, p.lob ? 0.27 : p.heavy ? 0.18 : 0.138, 0.03 + (p.life - age) * 1.65)
+  const curl = s * saturate(trail * 9)
   for (let j = -1; j <= 1; j++) {
     for (let i = 0; i < path.length; i++) {
       const v = i / 24,
-        d = v * Math.min(elapsed, p.lob ? 0.27 : p.heavy ? 0.18 : 0.138),
+        d = v * trail,
+        at = age - d,
+        along = at + lead * saturate(1 - (elapsed - d) / open),
         a = t * 18 + i * 0.39 + j * 2,
-        stretch = s * saturate(elapsed * 9) * (0.21 + 0.91 * Math.sin(v * 2.22)),
+        stretch = curl * Math.sin(Math.PI * v),
         height = stretch * Math.sin(a) * j,
         width = stretch * Math.cos(a) * j
       path[i].set(
-        x - p.vx * d + (width * p.vz) / speed,
-        y - (p.vy * d + (p.lob ? 14 * d * d : 0)) + height,
-        z - p.vz * d - (width * p.vx) / speed,
+        p.x + p.vx * along + (width * p.vz) / speed,
+        p.y + p.vy * at - gravity * at * at + height,
+        p.z + p.vz * along - (width * p.vx) / speed,
       )
     }
     m.strip(path, s * (j ? 0.82 : 2.13), c, j ? 0.74 : 0.94, true, style)
@@ -68,7 +82,7 @@ export function drawProjectile(fx: EffectDraw, g: Game, p: Projectile, elapsed: 
     )
   }
   m.stamp('glow', x, y, z, s * 4.3, c, 0.83)
-  if (style === 'fire') m.stamp('flame', x, y, z, s * 2.4, c, 0.87)
+  if (style === 'fire') m.stamp('flame', x, y, z, s * 1.86, c, 0.87)
   m.stamp('flash', x, y, z, s * 3.16, c, 0.87, 0, p.id, t * 0.58)
   fx.core.put(x, y, z, s * 0.74, s * 0.74, s * 0.74, pale)
   fx.light(x, y + 0.2, z, c, s * 39)

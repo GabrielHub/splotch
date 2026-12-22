@@ -80,8 +80,10 @@ function impactFrame(frame: BurstFrame): ImpactFrame {
   scratchImpact.steam = steams(spell)
   scratchImpact.burning = reagent(spell) === 'fire'
   scratchImpact.charged = family !== 'bolt' && spell.includes('y') && spell.includes('a')
-  scratchImpact.front = 1 - (1 - saturate(t / 0.47)) ** 3
-  scratchImpact.flash = saturate(1 - t / (big ? 0.24 : 0.15))
+  // The initial strike is tight. Pressure runs across the ground ahead of
+  // the slower material it throws up, even on a large blast.
+  scratchImpact.front = 1 - (1 - saturate(t / (big ? 0.43 : 0.29))) ** 3
+  scratchImpact.flash = saturate(1 - t / (big ? 0.2 : 0.14))
   scratchImpact.center = y + 0.31
   scratchImpact.duration = saturate(1 - t / (big ? 0.63 : 0.33))
   scratchImpact.thrust = Math.sin(Math.sqrt(f) * Math.PI)
@@ -98,7 +100,7 @@ export function drawImpact(fx: EffectDraw, burst: BurstFrame, g: Game) {
   } else if (family === 'vortex' || family === 'prism') {
     m.mark('spiral', shape, front * 1.15, c, fade * 0.89, f, id)
   } else if (big && !water && !steam && family !== 'bolt') {
-    m.mark('crack', shape, 1.14, c, fade, f, id)
+    m.mark('crack', shape, 1.14 * front, c, fade, f, id)
   }
 
   secondaryReactions(fx, frame)
@@ -125,9 +127,10 @@ export function drawImpact(fx: EffectDraw, burst: BurstFrame, g: Game) {
   if (family === 'frost') snow(fx, frame)
   if (family === 'frost' || family === 'vine' || water) growth(fx, frame, g)
   const flare = family === 'bolt' ? 0.68 : 0.85
-  m.stamp('glow', x, center, z, r * (1.36 + flash), c, flash * flare * 0.72)
-  m.stamp('flash', x, center, z, r * 2.64, pale, flash ** 2 * flare)
-  if (big) m.stamp('flash', x, center, z, r * 1.83, c, flash * flare * 0.69, f, id, 1.29)
+  const core = Math.min(3, r) * (0.56 + 0.92 * front)
+  m.stamp('glow', x, center, z, core * 1.55, c, flash * flare * 0.72)
+  m.stamp('flash', x, center, z, core * 2.64, pale, flash ** 2 * flare)
+  if (big) m.stamp('flash', x, center, z, core * 1.83, c, flash * flare * 0.69, f, id, 1.29)
 }
 
 function secondaryReactions(fx: EffectDraw, frame: ImpactFrame) {
@@ -206,7 +209,7 @@ function shockwave(fx: EffectDraw, frame: ImpactFrame) {
       id,
     )
   } else if (big) {
-    m.surfaces.sheet(shape, front * 1.22, Math.min(r, 4) * duration * 0.52, c, f, false, duration, id)
+    m.surfaces.sheet(shape, front * 1.22, Math.min(r, 4) * duration * 0.62 * front, c, f, false, duration, id)
   }
   m.mark('wave', shape, front * 1.32, c, duration * 0.76, f, id)
 }
@@ -215,10 +218,11 @@ function plume(fx: EffectDraw, frame: ImpactFrame) {
   const { front, steam, family, big, fire, thrust } = frame
   const { r, f, x, y, z, c, fade, id, shape, t, spell } = frame.burst
   const m = fx.magic
-  const h = Math.min(4.3, r) * (0.16 + 0.67 * front + 0.3 * f)
+  const billow = 1 - (1 - saturate(f * 2.1)) ** 3
+  const h = Math.min(3.6, r) * (0.14 + 0.75 * billow + 0.18 * f)
   const vapor = steam || family === 'prism'
   const heat = vapor ? -2 : 1.18 - f * 2.32
-  const reach = r * (0.18 + 0.61 * front + 0.24 * f)
+  const reach = Math.min(4.2, r) * (0.12 + 0.6 * billow + 0.14 * f)
   if (fx.high)
     m.surfaces.plume(
       x + 0.24 * f,
@@ -252,23 +256,25 @@ function plume(fx: EffectDraw, frame: ImpactFrame) {
     }
   if (fire) {
     m.mark('seams', shape, front * 1.17, '#ff9800', fade, f, id)
-    // Delayed jets of molten debris fan out through the cooling gas.
-    if (big && t < 0.62)
+    // Hot trails break into individual coals as they fall past the smoke.
+    if (big && f < 0.9)
       for (let i = 0; i < 8; i++) {
         const a = i * 2.4 + id
-        const dist = r * (0.84 + 0.55 * hash(id + 7 * i))
-        const lift = r * (0.35 + 0.47 * hash(id - 2 * i))
-        const phase = saturate((t - 0.06 * hash(id + i)) / 0.58)
+        const dist = r * (0.78 + 0.38 * hash(id + 7 * i))
+        const loft = hash(id - 2 * i)
+        const lift = Math.min(r, 4) * (0.28 + 0.48 * loft)
+        const phase = saturate((f - 0.07 * hash(id + i)) / (0.52 + 0.31 * loft))
+        if (!phase || phase === 1) continue
         for (let j = 0; j < segment.length; j++) {
-          const u = Math.max(0, phase - (0.26 * j) / 9)
-          const d = dist * Math.sqrt(u),
-            h = lift * Math.sin(Math.PI * u)
+          const u = Math.max(0, phase - (0.21 * j) / 9)
+          const d = dist * u * (1.6 - 0.6 * u),
+            h = lift * 4 * u * (1 - u)
           segment[j].set(x + Math.sin(a) * d, y + h, z + Math.cos(a) * d)
         }
         const tip = segment[0]
-        const alpha = Math.sin(Math.PI * phase) * 0.88
-        m.strip(segment, 0.074 * r, '#ff5506', alpha, true, 'fire')
-        m.stamp('glow', tip.x, tip.y, tip.z, 0.095 * r, '#ff9a30', alpha)
+        const alpha = Math.sin(Math.PI * phase)
+        m.strip(segment, 0.07 * r, '#ff5506', alpha * saturate(2 - phase * 2.7), true, 'fire')
+        m.stamp('glow', tip.x, tip.y, tip.z, 0.11 * r, '#ff9a30', alpha)
       }
   }
   if (t < 0.6) fx.light(x, y + 1.25, z, fire ? '#ff7122' : c, (big ? 58 : 22) * (1 - t / 0.6))
@@ -402,8 +408,20 @@ function growth(fx: EffectDraw, frame: ImpactFrame, g: Game) {
         )
       }
       m.strip(segment, size * 0.114, i % 4 ? c : pale, fade, true, 'wave')
+      // The spray keeps moving out as the sheet collapses underneath it.
       const tip = segment[9]
-      fx.core.put(tip.x, tip.y + h * 0.13, tip.z, h * 0.029, h * 0.055, h * 0.029, '#c9faff')
+      const flight = saturate((f - 0.16 - 0.12 * hash(id + i)) / 0.72)
+      const drift = Math.min(3.2, r) * (0.5 + 0.48 * hash(id - i)) * flight
+      const drop = h * 0.036
+      fx.drops.put(
+        tip.x + sn * drift,
+        tip.y + h * 0.13 + 3.6 * flight * (1 - flight),
+        tip.z + cs * drift,
+        drop,
+        drop * (1 + 1.5 * Math.abs(2 * flight - 1)),
+        drop,
+        '#c9faff',
+      )
     } else if (family === 'vine') {
       for (let j = 0; j < segment.length; j++) {
         const v = j / 9,

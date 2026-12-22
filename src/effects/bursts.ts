@@ -1,7 +1,22 @@
 import { RECIPES, type Game, type GameEvent, type Spell } from '../model'
 import { ground } from '../collision'
 import { family, type Footprint } from '../footprint'
-import { type EffectDraw, hash, saturate, tau, ink, brush, pale, exposed, path } from './draw'
+import {
+  type EffectDraw,
+  hash,
+  saturate,
+  tau,
+  ink,
+  brush,
+  pale,
+  exposed,
+  path,
+  segment,
+  palmReach,
+  palmHeight,
+  glyphOpacity,
+  glyphRadius,
+} from './draw'
 
 import { drawImpact } from './impacts'
 import { drawWash } from './washes'
@@ -34,7 +49,7 @@ export const lifespan: Record<GameEvent['kind'], number> = {
   dash: 0.28,
   hit: 0.16,
   death: 0.78,
-  cast: 0.16,
+  cast: 0.23,
   impact: 0.64,
   chain: 0.215,
   dud: 0.61,
@@ -79,33 +94,38 @@ function lance(fx: EffectDraw, b: Burst, g: Game) {
   const m = fx.magic,
     f = t / life,
     width = (0.32 + (e.charge ?? 0) * 0.19 + (e.heavy ? 0.18 : 0)) * (e.spell === 'y' ? 0.8 : 1),
-    live = 1 - saturate((f - 0.27) * 1.7),
+    live = 1 - saturate((f - 0.2) * 1.65),
     ring = saturate(1 - f * f),
-    end = r * saturate(0.58 + t * 18),
+    near = Math.min(palmReach * 0.56, r * 0.5),
+    end = near + (r - near) * (1 - (1 - saturate(t * 26)) ** 2),
+    // Once the hand lets go the last pulse travels down the same line.
+    start = near + (end - near) * saturate((f - 0.23) * 1.72) ** 1.6,
+    bore = width * Math.sqrt(live) * (1 + 0.32 * Math.sin(Math.PI * saturate(t * 11))),
     tx = x + dx * end,
     tz = z + dz * end,
     secondary = e.spell === 'xy' ? '#7e83ff' : '#af73ff'
   for (let i = 0; i < path.length; i++) {
-    const d = (end * i) / 24
+    const d = start + ((end - start) * i) / 24
     path[i].set(x + dx * d, y, z + dz * d)
   }
-  m.strip(path, width * 1.9, c, live * 0.27, false, 'beam')
-  m.strip(path, width * 0.8, c, live * 0.77, false, 'beam')
-  if (live > 0.4) fx.light(x + dx * end * 0.5, y, z + dz * end * 0.5, c, width * 34 * live)
+  m.strip(path, bore * 1.9, c, live * 0.27, 'beam', 'beam')
+  m.strip(path, bore * 0.8, c, live * 0.77, 'beam', 'beam')
+  const mid = (start + end) * 0.5
+  if (live > 0.4) fx.light(x + dx * mid, y, z + dz * mid, c, width * 34 * live)
   for (let j = 0; j < 2; j++) {
     for (let i = 0; i < path.length; i++) {
-      const d = (end * i) / 24,
+      const d = start + ((end - start) * i) / 24,
         a = d * 1.96 - fx.clock * 24 + Math.PI * j,
-        w = width * (0.73 + 0.42 * Math.sin(i * 0.51 + f * 3)) * (1.36 - live * 0.48),
+        w = bore * (0.85 + 0.36 * Math.sin(i * 0.51 + f * 3)) * Math.sin((Math.PI * i) / 24),
         side = Math.cos(a) * w
       path[i].set(x + dx * d + dz * side, y + Math.sin(a) * w, z + dz * d - dx * side)
     }
-    m.strip(path, width * 0.44, j ? c : secondary, live * 0.83, false)
+    m.strip(path, bore * 0.44, j ? c : secondary, live * 0.83, 'beam')
   }
   const count = Math.max(1, Math.floor(r / 3))
   for (let i = 0; i < count; i++) {
     const u = (i + saturate(f * 1.8)) / count,
-      d = end * u,
+      d = near + (end - near) * u,
       px = x + dx * d,
       pz = z + dz * d,
       size = width * (1.3 + Math.sin(Math.PI * f) * 0.92)
@@ -136,8 +156,10 @@ function lance(fx: EffectDraw, b: Burst, g: Game) {
       id + i,
     )
   }
-  if (t < 0.23) fx.bolt(x, y, z, dx * end, 0, dz * end, secondary, id, live)
-  m.stamp('glow', x, y, z, width * 4, c, live * 0.87)
+  const sx = x + dx * start,
+    sz = z + dz * start
+  if (t < 0.23) fx.bolt(sx, y, sz, tx - sx, 0, tz - sz, secondary, id, live * saturate((0.23 - t) * 15))
+  m.stamp('glow', sx, y, sz, bore * 3, c, live * 0.87)
   m.stamp('flash', tx, y, tz, width * 6.1, c, ring * 0.85)
   m.stamp('glow', tx, y, tz, width * 4.15, c, live)
   fx.light(tx, y, tz, c, live * 24)
@@ -209,6 +231,16 @@ export function drawBurst(fx: EffectDraw, b: Burst, g: Game) {
     return
   }
 
+  if (kind === 'cast' && fx.actorById.get(b.e.owner)?.kind === 'player') {
+    // Let the seal recoil from its charged size as the spell breaks free.
+    const charge = b.e.charge ?? 0
+    if (charge > 0) {
+      shape.r = glyphRadius(!!frame.heavy, charge)
+      const strength = glyphOpacity(charge) * fx.quiet(g, b.e.owner)
+      m.mark('glyph', shape, 1 + 0.25 * (1 - fade ** 3), c, strength * fade ** 2, charge, 0, -fx.clock)
+    }
+    if (!b.slash) return release(fx, frame, charge)
+  }
   if (b.slash) return slash(fx, frame)
   if (kind === 'hit' || kind === 'cast') return hit(fx, frame)
   // Knockouts already carry an impact, persistent pigment and a ragdoll.
@@ -322,20 +354,47 @@ function dud(fx: EffectDraw, frame: BurstFrame) {
   m.stamp('flash', x, y + 0.41, z, 2, c, saturate(1 - t * 8), f, id, 0.7)
 }
 
+// Keep the bright point at the hand, then peel the last threads of the charge
+// forward. The attack itself travels independently of this short wake.
+function release(fx: EffectDraw, frame: BurstFrame, charge: number) {
+  const { e, dx, dz, spell, f, fade, c, heavy } = frame
+  const x = e.x + dx * palmReach,
+    y = e.y - 1 + palmHeight,
+    z = e.z + dz * palmReach
+  const size = 0.54 + charge * 0.34 + (heavy ? 0.17 : 0)
+  const m = fx.magic
+  m.stamp('flash', x, y, z, 2.8 * size, c, fade ** 3, f, e.id, 0.13)
+  m.stamp('glow', x, y, z, size * (1 + fade), c, fade ** 2)
+  const style = brush(spell)
+  for (let side = -1; side <= 1; side += 2) {
+    for (let i = 0; i < segment.length; i++) {
+      const u = i / (segment.length - 1)
+      const ahead = size * (1 - fade ** 2) * (1.35 - 1.12 * u)
+      const a = 0.28 + 2.4 * u + f * 2
+      const radius = side * size * (0.13 + 0.72 * f) * (1 - u * 0.78)
+      const offset = radius * Math.cos(a)
+      segment[i].set(x + dx * ahead + dz * offset, y + radius * Math.sin(a), z + dz * ahead - dx * offset)
+    }
+    m.strip(segment, size * 0.26 * fade, c, fade, true, style)
+  }
+}
+
 function slash(fx: EffectDraw, frame: BurstFrame) {
   const { x, y, z, dx, dz, heavy, f, r, c, spell, fade } = frame
   const m = fx.magic
+  const span = 1 - (1 - saturate(f * 4)) ** 2
+  const force = Math.sin(Math.sqrt(f) * Math.PI)
   for (let j = 0; j < (heavy ? 2 : 1); j++) {
     const a = Math.atan2(dx, dz) + Math.PI * j + 2.4 * f + 0.26
     for (let i = 0; i < path.length; i++) {
-      const q = i / 24,
+      const q = (i / 24) * span,
         theta = a - 2.95 * q,
         d = r * (0.5 + 0.52 * Math.sin(f ** 0.6 * Math.PI)) * (1 - q * 0.17)
       path[i].set(x + Math.sin(theta) * d, y + (q - 0.5) * 1.46, z + Math.cos(theta) * d)
     }
-    m.strip(path, 0.81, c, Math.sin(Math.sqrt(f) * Math.PI), true, brush(spell))
-    m.strip(path, 0.192, pale, fade)
-    m.stamp('glow', path[0].x, path[0].y, path[0].z, 1.1, c, fade)
+    m.strip(path, 0.78 * force, c, force, 'slash', brush(spell))
+    m.strip(path, 0.19 * force, pale, fade, 'slash')
+    m.stamp('glow', path[0].x, path[0].y, path[0].z, 1.1 * force, c, fade)
   }
 }
 

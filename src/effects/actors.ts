@@ -15,6 +15,10 @@ import {
   brush,
   pale,
   exposed,
+  glyphOpacity,
+  glyphRadius,
+  palmHeight,
+  palmReach,
   plating,
   path,
 } from './draw'
@@ -24,7 +28,6 @@ import { FLAT } from '../systems/bosses/kingpin'
 import { skids } from '../systems/climate'
 import { FROST, isIcy } from '../weather'
 import { drawAim, drawWindup } from './warnings'
-import { drawStream } from './washes'
 
 const actorShape: Footprint = { x: 0, z: 0, r: 1, spell: 'x', turn: 0 }
 export function drawActor(fx: EffectDraw, g: Game, a: Actor, tag?: string) {
@@ -32,7 +35,6 @@ export function drawActor(fx: EffectDraw, g: Game, a: Actor, tag?: string) {
   if (a.windup > 0) drawWindup(fx, g, a)
 
   if (a.burn > 0 || a.slow > 0 || a.root > 0 || a.stun > STAGGER) drawStatus(fx, a)
-  if (a.kind === 'player') drawStream(fx, g, a)
   if (a.launch && a.y < 0.5 && skids(g, a)) drawSkid(fx, a)
   if (a.maxArmor) drawPlating(fx, a)
   if (a.kind === 'player' || isBoss(a.kind)) drawCharge(fx, g, a)
@@ -213,11 +215,12 @@ function drawCharge(fx: EffectDraw, g: Game, a: Actor) {
   // A pouring stream is its own cue.
   if (pouring(a)) return
   const heavy = a.attack === 'heavy',
-    px = x + dx,
-    py = y + 1.31,
-    pz = z + dz,
-    s = 0.15 + 0.29 * charge + 0.017 * Math.sin(t * 23),
-    r = (heavy ? 2.4 : 1.77) * (0.63 + charge * 0.37),
+    px = x + dx * palmReach,
+    py = y + palmHeight,
+    pz = z + dz * palmReach,
+    gather = saturate(charge * 10),
+    s = (0.15 + 0.29 * charge + 0.017 * Math.sin(t * 23)) * (0.36 + 0.64 * gather),
+    r = glyphRadius(heavy, charge),
     family = element(spell),
     count = Math.max(2, a.queue.length)
   actorShape.x = x
@@ -225,7 +228,7 @@ function drawCharge(fx: EffectDraw, g: Game, a: Actor) {
   actorShape.r = r
   actorShape.spell = spell
   actorShape.turn = turn
-  m.mark('glyph', actorShape, 1, c, (0.45 + charge * 0.55) * (error ? 0.48 : quiet), charge, 0, -t)
+  m.mark('glyph', actorShape, 1, c, glyphOpacity(charge) * (error ? 0.48 : quiet), charge, 0, -t)
   if (heavy) m.mark('wave', actorShape, 1.31 - (t % 1) * 0.88, c, charge * 0.52 * quiet * (1 - (t % 1)))
   m.stamp('glow', px, py, pz, s * 3.82, c, 0.7)
   m.stamp('flash', px, py, pz, s * 6, c, charge * 0.82, charge, 0, 0.13)
@@ -241,9 +244,13 @@ function drawCharge(fx: EffectDraw, g: Game, a: Actor) {
       const q = j / 24,
         w = q * q * (3 - 2 * q),
         a = theta - q * 5.33,
-        arc = r * (0.16 + Math.sin(q * 2.23) * 0.71),
-        h = (1 - w) * 1.31 + Math.sin(Math.PI * q) * (0.21 + Math.cos(a) * 0.62)
-      path[j].set(x + dx * (1 - w) + arc * Math.cos(a), y + 0.07 + h, z + dz * (1 - w) + arc * Math.sin(a))
+        arc = r * (0.16 * saturate(q * 6) + Math.sin(q * 2.23) * 0.71),
+        h = (1 - w) * (palmHeight - 0.07) + Math.sin(Math.PI * q) * (0.21 + Math.cos(a) * 0.62)
+      path[j].set(
+        px - dx * palmReach * w + arc * Math.cos(a),
+        y + 0.07 + h,
+        pz - dz * palmReach * w + arc * Math.sin(a),
+      )
     }
     m.strip(path, s * 0.72, dye, 0.82, true, brush(error ? spell : ingredient))
     m.strip(path, s * 0.16, pale, 0.54)

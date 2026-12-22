@@ -35,6 +35,11 @@ export const saturate = (n: number) => Math.max(0, Math.min(1, n))
 
 export const ink = (s: Spell) => RECIPES[s].color
 export const element = (s: Spell) => school(s)
+// Keep the charge and release anchored to the same place on the fighter.
+export const palmReach = 0.86
+export const palmHeight = 1.15
+export const glyphRadius = (heavy: boolean, charge: number) => (heavy ? 2.4 : 1.77) * (0.63 + charge * 0.37)
+export const glyphOpacity = (charge: number) => (0.45 + charge * 0.55) * saturate(charge * 10)
 export const brush = (s: Spell) => {
   const family = element(s)
   if (family === 'flame' || family === 'meteor') return 'fire'

@@ -10,6 +10,7 @@ import { blow, gust, stillAir } from './gusts'
 import { Soles, Tracks } from './tracks'
 import { EffectDraw, axis, path, rot, up, element, pale, plating, saturate, tau } from './effects/draw'
 import { drawActor } from './effects/actors'
+import { drawStreams, holdStream, type Stream } from './effects/washes'
 import { drawHazard } from './effects/warnings'
 import { drawBurst, lifespan, type Burst } from './effects/bursts'
 import { drawBosses } from './effects/bosses'
@@ -51,6 +52,7 @@ export class Effects {
   private sparks: Spark[] = []
   private bursts: Burst[] = []
   private launches = new Map<number, number>()
+  private streams = new Map<string, Stream>()
   private liveProjectiles = new Set<number>()
   private soles = new Soles()
   private tracks = new Tracks()
@@ -97,6 +99,7 @@ export class Effects {
     this.bursts.length = 0
     this.draw.age = 0
     this.launches.clear()
+    this.streams.clear()
     this.liveProjectiles.clear()
     this.draw.actorById.clear()
     clearFieldCache()
@@ -233,8 +236,10 @@ export class Effects {
         const tag =
           couch && a.kind === 'player' ? tags[Number(a.id.slice(1)) - 1] : a.id === self ? tags[0] : undefined
         drawActor(this.draw, g, a, tag)
+        if (a.kind === 'player') holdStream(this.streams, g, a, t)
       }
     }
+    drawStreams(this.draw, this.streams)
     if (g.phase !== 'intro') drawBosses(this.draw, g)
     for (let i = 0; i < g.hazards.length; i++) drawHazard(this.draw, g, g.hazards[i])
     let nb = 0

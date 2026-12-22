@@ -3,7 +3,7 @@ import { readFile } from 'node:fs/promises'
 import { test } from 'vite-plus/test'
 import { SkinnedMesh, Vector3, type Bone } from 'three'
 import { arsenal, mounts } from '../src/arsenal.ts'
-import { joints } from '../src/fighterArt.ts'
+import { joints, palm } from '../src/fighterArt.ts'
 import { Hero, loadHero } from '../src/hero.ts'
 import { CHARMS, KIT, WEAPONS } from '../src/wardrobe.ts'
 
@@ -61,6 +61,21 @@ test('a charm trails a whipping arm, never tips over and settles straight down',
       for (const bone of swinging) assert.ok(lean(bone) < -0.97)
       hero.dispose()
     }
+})
+
+test('the casting hand stays forward while water pours and lowers on release', () => {
+  const hero = new Hero({ role: 'mage', skin: 0 })
+  const hand = (hero.root.children[0] as SkinnedMesh).skeleton.getBoneByName('handR')!
+  const reach = () => hand.localToWorld(palm.handR.clone().divideScalar(375)).z
+  const rest = reach()
+  hero.attack(false)
+  for (let frame = 0; frame < 90; frame++) {
+    hero.animate(1 / 60, { pouring: true, charge: Math.min(1, frame / 54) })
+    if (frame >= 12) assert.ok(reach() > rest + 0.2, 'the fist dropped behind the stream')
+  }
+  for (let frame = 0; frame < 30; frame++) hero.animate(1 / 60)
+  assert.ok(Math.abs(reach() - rest) < 0.05, 'the fist stayed extended after release')
+  hero.dispose()
 })
 
 test('a weapon out of range falls back to the class default', () => {
