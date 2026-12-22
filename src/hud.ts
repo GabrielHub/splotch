@@ -25,6 +25,7 @@ import { COUNTERS, DASH_COOLDOWN, MANA, MARK_SECONDS } from './systems/rules'
 import { FLOORS, FLOOR_WAVES, floorOf, isBossWave, waveInFloor } from './systems/tower'
 import { available } from './tutorial'
 import { lessonMarkup } from './lessonHud'
+import { data } from './profile'
 import './tutorial.css'
 import { touchActive, touchMarkup, touchPalette } from './touch'
 import type { World } from './world'
@@ -544,6 +545,8 @@ export class Hud {
       for (let i = 0; i < el.palette.children.length; i++)
         this.paletteItems.push(el.palette.children[i] as HTMLElement)
       this.lastUnlocked = -1
+      // The key legend is for the first few matches. After that it lives under Pause → Controls.
+      el.help.hidden = data.xp >= 100 && g.mode !== 'training'
       el.help.innerHTML = pad
         ? '<b>LT</b> Light &nbsp; <b>RT</b> Heavy <br><b>RB</b> Dash &nbsp; <b>LB</b> Clear'
         : '<b>LMB</b> Light &nbsp; <b>RMB</b> Heavy <br><b>' +

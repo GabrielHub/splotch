@@ -16,7 +16,7 @@ Read [Combat ECS](docs/ecs.md) before changing combat, spawning, room state or p
 - Select entities by capability. Use `world.bodies` for damageable targets, `world.solid` for separation and `world.actors` for fighters. A new target must be able to take damage without a loadout or a rendered puppet.
 - Treat query arrays as live, read-only views, including in tests and reset paths. Use registry spawn methods, `add` and `detach` for membership. During iteration mark removals with `destroy`, then `flush` after the pass. Never replace, splice or sort a view in place.
 - Preserve stable IDs, spawn order, seeded randomness and one-time input edges. Rebuild persistent components when restoring a full snapshot. Route room updates and reconnects through the same codec. Keep prediction on a private copy and gameplay authority out of rendering and audio.
-- Cover changes to membership, targeting or snapshots with behavior tests that include mixed entities. For crowd changes run `node tools/swarm.mjs` and play **Play → Swarm practice**. Keep per-entity health and damage while batching presentation. Update the architecture notes and production Docker imports when boundaries change.
+- Cover changes to membership, targeting or snapshots with behavior tests that include mixed entities. For crowd changes run `node tools/swarm.mjs` and play **Training → Swarm practice**. Keep per-entity health and damage while batching presentation. Update the architecture notes and production Docker imports when boundaries change.
 
 ## Workflow
 
