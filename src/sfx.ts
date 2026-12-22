@@ -73,6 +73,18 @@ export function menuCue(
   }
 }
 
+// A fighter arrives, stamps or catches a weapon on the menu stage.
+export function stageCue(play: Play, kind: 'land' | 'step' | 'catch') {
+  if (kind === 'catch') {
+    touch(play, 'wood', 0.1, 1.32)
+    return tone(play, 72, 0.05, 0.01, 0.3)
+  }
+  if (kind === 'step') return touch(play, 'slap', 0.075, 1.25)
+  weight(play, 0.16, 104, 0.42)
+  touch(play, 'slap', 0.15, 0.82)
+  touch(play, 'splash', 0.12, 1.05, 0.03)
+}
+
 // Follow the same clock as the deck. Never queue the bell ahead of a
 // pause or play a backlog of teeth after a slow room update.
 export function hoist(play: Play, previous: number | undefined, elapsed: number) {
