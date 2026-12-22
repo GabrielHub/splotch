@@ -105,6 +105,33 @@ function launchRank(game: Game, a: Actor, width: number, rank: number) {
   }
 }
 
+// A loose clutch creeps in from one corner of the court, already hunting.
+export function strays(game: Game, count: number) {
+  const world = ecs(game)
+  const corner = clampTarget(game, { x: game.wave % 2 ? 11 : -11, z: -11 })
+  for (let i = 0; i < count; i++) {
+    const id = ++game.seq
+    const a = i * 2.4,
+      r = 0.32 * Math.sqrt(i)
+    const p = clampTarget(game, { x: corner.x + r * Math.sin(a), z: corner.z + r * Math.cos(a) })
+    world.spawnBiter({
+      id: 'mob-' + id,
+      kind: 'roach',
+      scale: roach.scale,
+      ...p,
+      y: 0,
+      dx: 0,
+      dz: 1,
+      vx: 0,
+      vz: 0,
+      vy: 0,
+      ...vitality(roach.hp),
+      dash: 0,
+      side: roachSide(id),
+    })
+  }
+}
+
 export function broods(game: Game, dt: number) {
   const world = ecs(game)
   for (const a of world.spawners) {

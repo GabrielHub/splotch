@@ -203,15 +203,10 @@ export class Sound {
     // Give boss cues, breaking armor and local knockouts a moment above
     // the score. The stage gain is independent of the user's music slider.
     const priority =
-      e.kind === 'crack' ||
-      (incoming && e.kind === 'death') ||
-      e.kind === 'firing' ||
-      e.kind === 'quench' ||
-      e.kind === 'overload'
+      e.kind === 'crack' || (incoming && e.kind === 'death') || e.kind === 'quench' || e.kind === 'pin'
     if (priority && this.transport && now >= this.duckUntil) {
       const gain = this.transport.output.gain
-      // Kiln draws breath before its warning peaks.
-      const release = now + (e.kind === 'firing' && !e.charge ? 1.1 : 0.18)
+      const release = now + 0.18
       gain.setTargetAtTime(0.72, now, 0.008)
       gain.setTargetAtTime(1, release, 0.13)
       this.duckUntil = release + 0.27

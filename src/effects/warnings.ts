@@ -344,8 +344,8 @@ export function drawWindup(fx: EffectDraw, g: Game, a: Actor) {
       }
       m.strip(segment, 0.14, alert, 0.74)
     }
-  } else if (a.kind === 'arcwing' || a.kind === 'gunner') {
-    const { offsets } = enemies[a.kind].shot
+  } else if (species && 'shot' in species) {
+    const { offsets } = species.shot
     const h = y + 1.1 * a.scale
     m.stamp('glow', x, h, z, 0.54 + 0.74 * (1 - saturate(a.windup)), alert, 0.78)
     for (const offset of offsets) {
@@ -372,10 +372,10 @@ export function drawWindup(fx: EffectDraw, g: Game, a: Actor) {
     m.mark('danger', warnShape, 1, alert, 0.94, 1 - saturate(a.windup))
     m.mark('glyph', warnShape, 0.91, alert, 0.71, 0, 0, t)
   } else if (isBoss(a.kind) && a.attack === 'light') {
-    const { count, second } = bossVolley(a.kind, a)
-    for (let j = 0; j < count * (second ? 2 : 1); j++) {
-      const angle = Math.atan2(dx, dz) - (tau * (j + (j >= count ? 0.5 : 0))) / count,
-        len = j >= count ? 4 : 7
+    const { count } = bossVolley(a)
+    for (let j = 0; j < count; j++) {
+      const angle = Math.atan2(dx, dz) - (tau * j) / count,
+        len = 7
       fx.line(x, y + 0.12, z, Math.sin(angle) * len, 0, Math.cos(angle) * len, 0.03, alert)
     }
   } else {

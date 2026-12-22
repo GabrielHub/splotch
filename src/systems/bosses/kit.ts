@@ -3,7 +3,7 @@
 import type { Reaction } from '../../alchemy.ts'
 import { ecs, type PropRow } from '../../ecs/world.ts'
 import { enemies, enemyHp, horde, type EnemyKind } from '../../enemies.ts'
-import { crack, emit } from '../../combat.ts'
+import { crack, emit, hurt } from '../../combat.ts'
 import { ground, hasContactMeta } from '../../collision.ts'
 import { activeIn, layout } from '../../terrain.ts'
 import {
@@ -38,8 +38,9 @@ export type Hit = {
 
 // What a Horde team bot does instead of its own choice. Every field is optional:
 // target replaces whom it aims at, rune the single rune it loads, move where it
-// walks (it still aims at the target), hold keeps it from starting an attack.
-export type BotPlan = { target?: Combatant; rune?: Element; move?: Point; hold?: boolean }
+// walks (it still aims at the target), dash slips it along that way if it can,
+// hold keeps it from starting an attack.
+export type BotPlan = { target?: Combatant; rune?: Element; move?: Point; dash?: boolean; hold?: boolean }
 
 export type BossModule<K extends Gimmick> = {
   // Once, as the wave spawner creates the boss. Call attach, and spawn any opening props.
@@ -78,6 +79,34 @@ export function stagger(game: Game, boss: Actor, seconds: number, owner = boss.l
   boss.stun = boss.exposed = paced(game, seconds)
   boss.rearm = Math.max(boss.rearm ?? 0, boss.exposed)
 }
+// One heavy blow to a player from a boss's body, worth `base` on the first
+// wave. A dash slips it. The short grace keeps one pass from landing twice.
+export function batter(
+  game: Game,
+  boss: Actor,
+  p: Actor,
+  base: number,
+  spell: Spell,
+  dx: number,
+  dz: number,
+  push = 0,
+) {
+  if (p.hp <= 0 || p.dash > 0 || p.invuln > 0) return false
+  const d = Math.hypot(dx, dz) || 1
+  const power = base * (1 + 0.035 * (game.wave - 1)) * horde[game.difficulty].damage
+  hurt(game, boss.id, p, power, spell, dx / d, dz / d)
+  p.invuln = Math.max(p.invuln, 0.55)
+  if (push) {
+    p.vx = (dx / d) * push
+    p.vz = (dz / d) * push
+  }
+  return true
+}
+// A body in the air or under the floor. Renewed each tick, so it lapses by itself.
+export const spare = (a: Combatant) => {
+  a.invuln = 0.1
+}
+
 // Seconds until a gimmick puts its question. Easy asks as soon as Normal and
 // Hard sooner, so a forgiving tier slows only the danger, never the question.
 export const asked = (game: Game, seconds: number) =>

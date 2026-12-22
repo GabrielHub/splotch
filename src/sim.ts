@@ -4,7 +4,7 @@ import { projectiles, emit, fracture } from './combat.ts'
 import { isBoss } from './enemies.ts'
 import { layout } from './terrain.ts'
 import { isBossWave, TOUCHDOWN } from './systems/tower.ts'
-import { reinforcements, objectives } from './systems/match.ts'
+import { reinforcements, objectives, spills } from './systems/match.ts'
 import { statuses } from './systems/status.ts'
 import { playerActions, enemyActions } from './systems/decisions.ts'
 import { broods, swarmActions } from './systems/swarm.ts'
@@ -59,6 +59,7 @@ function tick(game: Game, inputs: Record<string, Input>, dt: number, first: bool
     const a = swarm[i]
     if (a.hp <= 0) world.destroy(a)
   }
+  spills(game)
   orphans(game)
   world.flush()
   objectives(game, dt, inputs)

@@ -1,5 +1,5 @@
 import type { Actor, Attack, Element, Health, Reagent, Role } from './model.ts'
-import { deal } from './systems/tower.ts'
+import { STAGES } from './systems/stages.ts'
 
 // `glance` is the share of a plain hit that gets through plating.
 export const horde = {
@@ -86,14 +86,17 @@ type EnemyStats = {
   armor?: number
 }
 
-// What every floor guardian shares. Each boss entry adds its own patterns.
+// What every stage boss shares. How it moves and strikes is its own module.
 const guardian = {
   role: 'warrior',
-  hp: 300,
-  hpPerWave: 30,
-  hpPerAlly: 0.7,
   scale: 2.5,
   knockback: 0.2,
+  hpPerWave: 0,
+  hpPerAlly: 0.7,
+  crackStun: 0.9,
+  rearm: 9,
+  chainStun: 0.1,
+  pull: 22,
   speed: 3.75,
   engage: 4,
   reach: 9,
@@ -101,15 +104,25 @@ const guardian = {
   damage: 11,
   recovery: 1.15,
   attack: 'light',
-  armor: 90,
-  crackStun: 0.9,
-  rearm: 9,
-  heavy: { reach: 4.8, damage: 30 },
-  summon: { delay: 0.58, damage: 19, damagePerWave: 0.8 },
-  chainStun: 0.1,
-  pull: 22,
+  queue: [],
   boss: true,
 } as const
+
+// A boss's stationary or steered body part. It has no attack of its own.
+const prop = {
+  role: 'warrior',
+  knockback: 0,
+  speed: 0,
+  engage: 0,
+  reach: 0,
+  windup: 0,
+  damage: 0,
+  recovery: 0,
+  attack: 'light',
+  queue: [],
+  prop: true,
+} as const
+const glove = { ...prop, name: 'Hand', hp: 100, scale: 2.2, free: true } as const
 
 export const enemies = {
   grunt: {
@@ -227,31 +240,17 @@ export const enemies = {
   },
   monolith: {
     ...guardian,
-    // The openers have no pylons or healing. Leave room for a second
-    // pattern after a clean counter, with less extra health on later floors.
-    hp: 550,
+    hp: 1270,
     hpPerWave: 20,
+    armor: 208,
     name: 'Monolith',
+    // Swarm practice keeps a plain duel beside the brood: volleys and a slam.
     queue: ['b', 'b', 'b', 'y'],
     palette: ['b', 'a', 'x', 'y'],
+    heavy: { reach: 4.8, damage: 30 },
+    summon: { delay: 0.58, damage: 19, damagePerWave: 0.8 },
     ring: { count: 12, enragedCount: 16, speed: 9, splash: 1.1, life: 2.4, radius: 0.27 },
     brood: true,
-    opener: true,
-  },
-  overprint: {
-    ...guardian,
-    hp: 550,
-    hpPerWave: 20,
-    name: 'Overprint',
-    queue: ['x', 'b', 'y', 'a'],
-    palette: ['y', 'x', 'a', 'b'],
-    heavyQueue: ['y', 'a'],
-    // Every heavy carries Magnet and drags the team into it, so it lands lighter.
-    heavy: { reach: 4.8, damage: 22 },
-    // An offset second ring crosses the gaps in the first.
-    ring: { count: 8, enragedCount: 12, speed: 12, splash: 1.1, life: 2.4, radius: 0.27 },
-    secondRing: { speed: 6.5, splash: 1, life: 3, radius: 0.23 },
-    opener: true,
   },
   wick: {
     name: 'Wick',
@@ -313,73 +312,57 @@ export const enemies = {
     // Every other action may coat the nearest unplated packmates instead.
     lacquer: { range: 6, count: 2, armor: 14 },
   },
-  // Three guardians, each with a gimmick in src/systems/bosses/<kind>.ts.
-  kiln: {
-    ...guardian,
-    name: 'Kiln',
-    speed: 3.2,
-    affinity: 'fire',
-    queue: ['b', 'b', 'b', 'a'],
-    palette: ['b', 'b', 'b', 'b'],
-    heavyQueue: ['b', 'b'],
-    ring: { count: 9, enragedCount: 12, speed: 7.5, splash: 1.3, life: 2.6, radius: 0.3 },
-  },
-  dynamo: {
-    ...guardian,
-    name: 'Dynamo',
-    affinity: 'spark',
-    queue: ['y', 'y', 'y', 'y'],
-    palette: ['y', 'x', 'y', 'y'],
-    heavyQueue: ['x', 'y'],
-    ring: { count: 14, enragedCount: 18, speed: 13, splash: 0.9, life: 1.9, radius: 0.22 },
-  },
-  thicket: {
-    ...guardian,
-    name: 'Thicket',
+  // Rooted in the middle of its court. See systems/bosses/thicket.ts.
+  thicket: { ...guardian, name: 'Thicket', hp: 2250, armor: 210, affinity: 'growth', free: true },
+  // `free` bodies are placed by their boss's module, not by physics.
+  undertow: { ...guardian, name: 'Undertow', hp: 1900, scale: 2.1, affinity: 'water', free: true },
+  knell: { ...guardian, name: 'Knell', hp: 2100, free: true },
+  maker: { ...guardian, name: 'Maker', hp: 2100, scale: 3.4, free: true },
+  pod: { ...prop, name: 'Pod', hp: 36, scale: 0.8, affinity: 'growth' },
+  // One stretch of Undertow. Only the last one in the line is soft.
+  coil: { ...prop, name: 'Coil', hp: 135, scale: 1.75, affinity: 'water', free: true },
+  tidehand: { ...glove, affinity: 'water' },
+  emberhand: { ...glove, affinity: 'fire' },
+  sparkhand: { ...glove, affinity: 'spark' },
+  roothand: { ...glove, affinity: 'growth' },
+  drip: {
+    name: 'Drip',
+    role: 'warrior',
+    hp: 62,
+    scale: 1.3,
+    knockback: 0.8,
     speed: 2.7,
-    affinity: 'growth',
-    queue: ['a', 'a', 'a', 'a'],
-    palette: ['a', 'a', 'x', 'a'],
-    // A vine lash that roots, so it lands lighter than a plain heavy.
-    heavyQueue: ['a', 'a'],
-    heavy: { reach: 4.8, damage: 22 },
-    ring: { count: 10, enragedCount: 14, speed: 8.5, splash: 1, life: 2.4, radius: 0.27 },
-  },
-  // Boss props: stationary bodies with no attack of their own. They share
-  // their boss's affinity and never count toward a wave.
-  pylon: {
-    name: 'Pylon',
-    role: 'warrior',
-    hp: 100,
-    scale: 1.15,
-    knockback: 0,
-    speed: 0,
-    engage: 0,
-    reach: 0,
-    windup: 0,
-    damage: 0,
-    recovery: 0,
+    engage: 1.9,
+    reach: 2.3,
+    windup: 0.7,
+    damage: 15,
+    recovery: 1.4,
     attack: 'light',
     queue: [],
-    affinity: 'spark',
-    prop: true,
+    // A plain finish splashes it into this many Smudges at a share of their health.
+    // A reaction boils it away whole.
+    splits: { count: 2, hp: 0.6 },
   },
-  pod: {
-    name: 'Pod',
-    role: 'warrior',
-    hp: 36,
-    scale: 0.8,
-    knockback: 0,
-    speed: 0,
-    engage: 0,
-    reach: 0,
-    windup: 0,
-    damage: 0,
-    recovery: 0,
+  misprint: {
+    name: 'Misprint',
+    role: 'mage',
+    hp: 46,
+    scale: 1,
+    knockback: 1,
+    speed: 4.6,
+    engage: 10,
+    reach: 11,
+    windup: 0.62,
+    damage: 8,
+    recovery: 1.8,
     attack: 'light',
     queue: [],
-    affinity: 'growth',
-    prop: true,
+    retreat: 5,
+    backpedal: 0.6,
+    strafe: 0.8,
+    shot: { offsets: [-0.14, 0.14], speed: 12, splash: 0.6, life: 1.2, radius: 0.18 },
+    // Copies a fighter's looks, and throws the color its target has loaded.
+    mimic: true,
   },
 } as const satisfies Record<string, EnemyStats & Record<string, unknown>>
 
@@ -393,11 +376,17 @@ export const isBoss = (kind: string): kind is BossKind =>
   (enemies as Record<string, { boss?: boolean }>)[kind]?.boss === true
 // Table order. Another boss is one more entry with `boss: true`.
 export const BOSSES = (Object.keys(enemies) as EnemyKind[]).filter(isBoss)
-export const enraged = (a: Actor) => isBoss(a.kind) && a[a.kind]?.fury === 1
+export const enraged = (a: Actor) => isBoss(a.kind) && !!a[a.kind]?.fury
 
-// Which boss guards a floor depends only on the run's seed.
-export const bossFor = (runSeed: number, floor: number): BossKind =>
-  deal(runSeed, floor - 1, BOSSES, (kind) => 'opener' in enemies[kind])
+// Bodies their boss moves itself. Physics and shoves leave them alone.
+const FREE = new Set((Object.keys(enemies) as EnemyKind[]).filter((k) => 'free' in enemies[k]))
+export const isFree = (kind: string) => FREE.has(kind as EnemyKind)
+
+// Each stage has its own keeper. The order tells the story, so it never changes.
+export const bossFor = (floor: number): BossKind => STAGES[floor - 1].boss
+
+// Swarm practice is a short drill. Its Monolith has this share of the tower's health.
+export const DRILL = 0.45
 
 export function enemyHp(kind: EnemyKind, wave: number, players: number) {
   if (!isBoss(kind)) return Math.round(enemies[kind].hp * (1 + 0.055 * (wave - 1)))
@@ -445,12 +434,7 @@ export function lacquerTargets(actors: readonly Actor[], a: Actor) {
 }
 
 // The warning and the cast must agree even if the boss crosses half health mid-windup.
-export function bossVolley(kind: BossKind, a: Health & Partial<Pick<Actor, BossKind>>) {
-  const species = enemies[kind]
-  const { ring } = species
-  return {
-    count: a[kind]?.fury || a.hp < a.maxHp / 2 ? ring.enragedCount : ring.count,
-    ring,
-    second: 'secondRing' in species ? species.secondRing : undefined,
-  }
+export function bossVolley(a: Health & Partial<Pick<Actor, 'monolith'>>) {
+  const { ring } = enemies.monolith
+  return { count: a.monolith?.fury || a.hp < a.maxHp / 2 ? ring.enragedCount : ring.count, ring }
 }

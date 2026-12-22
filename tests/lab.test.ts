@@ -1,14 +1,15 @@
 import assert from 'node:assert/strict'
 import { test } from 'vite-plus/test'
 import { ecs } from '../src/ecs/world.ts'
-import { bossFor, isBoss } from '../src/enemies.ts'
+import { isBoss } from '../src/enemies.ts'
 import type { Game, Player } from '../src/model.ts'
 import { createGame, step } from '../src/sim.ts'
 import { bossWave, clear, cull, jump, spawn, wipe, KINDS } from '../src/lab/sim.ts'
 import '../src/lab/bosses.ts'
 import type { LabApi } from '../src/lab/index.ts'
 import { labEntriesFor } from '../src/lab/registry.ts'
-import { KILN } from '../src/systems/bosses/kiln.ts'
+import { BEACHED } from '../src/systems/bosses/undertow.ts'
+import { KNELL } from '../src/systems/bosses/knell.ts'
 import { bossRun } from './bossRun.ts'
 import { walkToLift } from './climb.ts'
 
@@ -61,8 +62,8 @@ test('a lab jump starts the wave a climb reaches, with its boss, sightings and s
   const game = createGame('horde', [player], 41)
   step(game, {}, 1 / 60)
   assert.equal(foes(game)[0].kind, 'grunt')
-  const other = bossFor(41, 2) === 'overprint' ? 'monolith' : 'overprint'
-  jump(game, bossWave(game, other))
+  const other = 'knell'
+  jump(game, bossWave(other))
   step(game, {}, 1 / 60)
   assert.equal(foes(game)[0].kind, other)
   assert.ok(isBoss(foes(game)[0].kind))
@@ -122,39 +123,45 @@ test('boss entries show while their boss lives and act through its own rules', (
     shown(game)
       .find((e) => e.id === id)!
       .run({ act: <T>(fn: (g: Game) => T) => fn(game) } as LabApi, [])
-  assert.ok(!KINDS.some((k) => k === 'pylon' || k === 'pod'), 'props are not spawned alone')
+  assert.ok(!KINDS.some((k) => k === 'coil' || k === 'pod'), 'props are not spawned alone')
 
-  const kiln = bossRun('kiln', [player])
-  kiln.actors[0].invuln = 1e4
+  const knell = bossRun('knell', [player])
+  knell.actors[0].invuln = 1e4
   assert.deepEqual(
-    shown(kiln).map((e) => e.id),
-    ['kiln.phase2', 'kiln.whitehot', 'kiln.fire'],
+    shown(knell).map((e) => e.id),
+    ['knell.phase2', 'knell.heat', 'knell.leap'],
   )
-  const furnace = ecs(kiln).gimmicks.kiln[0]
-  run(kiln, 'kiln.whitehot')
-  assert.ok(furnace.kiln!.heat >= KILN.white && furnace.kiln!.firing === 0)
-  run(kiln, 'kiln.fire')
-  tick(kiln)
-  assert.ok(furnace.kiln!.firing > 0 && kinds(kiln).includes('firing'))
-  cull(kiln, 'all')
-  tick(kiln)
-  assert.equal(shown(kiln).length, 0)
+  const bell = ecs(knell).gimmicks.knell[0]
+  run(knell, 'knell.heat')
+  run(knell, 'knell.leap')
+  tick(knell)
+  assert.ok(bell.knell.heat >= KNELL.hot && bell.knell.leap > 0)
+  cull(knell, 'all')
+  tick(knell)
+  assert.equal(shown(knell).length, 0)
 
-  const dynamo = bossRun('dynamo', [player])
-  dynamo.actors[0].invuln = 1e4
-  const boss = ecs(dynamo).gimmicks.dynamo[0]
-  const first = [...ecs(dynamo).props]
-  assert.equal(run(dynamo, 'dynamo.break'), first.length)
-  tick(dynamo)
-  assert.ok(boss.dynamo!.overload > 0 && kinds(dynamo).includes('overload') && !ecs(dynamo).props.length)
-  run(dynamo, 'dynamo.raise')
-  tick(dynamo)
-  assert.ok(boss.dynamo!.overload === 0 && boss.dynamo!.pylons > 0 && boss.stun === 0)
-  assert.ok(ecs(dynamo).props.every((p) => !first.includes(p)))
-  // A kill leaves the props to their boss: the minions go, the pylons stay.
-  cull(dynamo, 'minions')
-  tick(dynamo)
-  assert.equal(ecs(dynamo).props.length, boss.dynamo!.pylons)
+  const undertow = bossRun('undertow', [player])
+  undertow.actors[0].invuln = 1e4
+  const eel = ecs(undertow).gimmicks.undertow[0]
+  const length = ecs(undertow).props.length
+  run(undertow, 'undertow.shed')
+  tick(undertow)
+  assert.ok(eel.undertow.coils === length - 1 && kinds(undertow).includes('shed'))
+  assert.equal(run(undertow, 'undertow.beach'), length - 1)
+  tick(undertow)
+  assert.ok(eel.undertow.state === BEACHED && eel.exposed! > 0)
+
+  const maker = bossRun('maker', [player])
+  maker.actors[0].invuln = 1e4
+  const hands = ecs(maker).props.length
+  assert.equal(run(maker, 'maker.drop'), hands)
+  run(maker, 'maker.lean')
+  tick(maker)
+  assert.ok(ecs(maker).gimmicks.maker[0].maker.lean > 0)
+  // A kill leaves the props to their boss: the minions go, the hands stay.
+  cull(maker, 'minions')
+  tick(maker)
+  assert.equal(ecs(maker).props.length, hands)
 
   const thicket = bossRun('thicket', [player])
   thicket.actors[0].invuln = 1e4

@@ -48,19 +48,14 @@ export type Pose = {
   compression?: number
   menu?: boolean
   mood?: Mood
-  // A replicated 0..1 meter the model shows: Kiln's heat, a pod's ripeness.
+  // A replicated 0..1 meter the model shows: a pod's ripeness.
   gauge?: number
-  // The meter is past its threshold: Kiln is white-hot.
-  glare?: boolean
 }
 export type Mood = 'win' | 'lose'
-// Glow-slot colours a meter runs between. Kiln's door and chimney mouth go
-// from embers to white-hot. A pod's tip pales as it ripens.
+// Glow-slot colours a meter runs between. A pod's tip pales as it ripens.
 const meters: Record<string, readonly [number, number]> = {
-  kiln: [0xff6a1c, 0xffcf7a],
   pod: [0xff8fc8, 0xfff0f8],
 }
-const WHITE_HOT = 0xfffbf0
 const lamp = new Color()
 // A dim, striped print is visible only for the local fighter behind tall scenery.
 const throughCover = new MeshBasicMaterial({ color: 0xffe300, depthFunc: GreaterDepth, depthWrite: false })
@@ -135,6 +130,7 @@ export class Hero {
   private readonly effects: ReturnType<typeof fighterArt>['effects']
   private readonly role: string
   private readonly kind: string
+  private readonly foe: boolean
   private readonly cloth?: Cloth
   private fallGround?: Pose['ground']
   private clock = 0
@@ -172,9 +168,13 @@ export class Hero {
     gear?: number
     accessory?: number
   }) {
+    this.foe = kind !== 'player'
+    const print = kind
+    // A Misprint wears its original's outfit, cloth and stance.
+    if (kind === 'misprint') kind = 'player'
     this.kind = kind
     this.role = kind === 'player' ? role : (rivals[kind]?.pose ?? 'fighter')
-    const { geometry, material, effects } = fighterArt(role, skin, kind, face, avatar, gear, accessory)
+    const { geometry, material, effects } = fighterArt(role, skin, print, face, avatar, gear, accessory)
     this.effects = effects
     this.body = new SkinnedMesh(geometry, material)
     // Sorting only needs a centre. Three would otherwise pose every vertex on
@@ -230,17 +230,12 @@ export class Hero {
       menu = false,
       mood,
       gauge = 0,
-      glare = false,
     }: Pose = {},
   ) {
     dt = Math.min(0.1, dt)
     const fx = this.effects
     const meter = meters[this.kind]
-    const hot = !!meter && glare && !this.tumble
-    // White-hot throbs slowly enough to read from the shared camera, and
-    // pales the whole body between beats.
-    const beat = hot ? 0.5 + 0.5 * Math.sin(this.clock * 7) : 0
-    fx.hitFlash.value = hot ? Math.max(hit, 0.1 + 0.22 * beat) : hit
+    fx.hitFlash.value = hit
     this.shockLeft = Math.max(0, this.shockLeft - dt)
     fx.shock.value = Math.min(1, this.shockLeft * 9)
     if (this.bones) {
@@ -253,12 +248,11 @@ export class Hero {
       : heat * (0.84 + 0.16 * Math.sin(this.clock * 16))
     fx.wet.value = Math.min(1, slow * 3)
     // A meter lights the glow slot and rims the body like a charge does. It
-    // goes out as the body falls. White-hot holds the glow at full.
+    // goes out as the body falls.
     this.ripe += ((this.tumble ? 0 : gauge) - this.ripe) * (1 - Math.exp(-6 * dt))
-    const glow = !meter ? 0 : hot ? 0.8 + 0.2 * beat : this.ripe * (0.66 + 0.08 * Math.sin(this.clock * 13))
+    const glow = !meter ? 0 : this.ripe * (0.66 + 0.08 * Math.sin(this.clock * 13))
     const own = Math.max(charge, dodge)
-    if (meter && glow > own)
-      fx.pigment.value.setHex(hot ? WHITE_HOT : meter[0]).lerp(lamp.setHex(meter[1]), hot ? 0 : this.ripe)
+    if (meter && glow > own) fx.pigment.value.setHex(meter[0]).lerp(lamp.setHex(meter[1]), this.ripe)
     else fx.pigment.value.setHex(tint)
     fx.power.value = Math.max(own, glow)
     if (this.tumble) {
@@ -530,9 +524,8 @@ export class Hero {
   // Cut an opponent out from the scenery. A knockout drops back into it.
   standOut() {
     const key = outlineKey()
-    const through = this.kind !== 'player'
-    this.contours.push(outline(this.body, key, through))
-    if (this.cloth?.mesh) this.contours.push(outline(this.cloth.mesh, key, through))
+    this.contours.push(outline(this.body, key, this.foe))
+    if (this.cloth?.mesh) this.contours.push(outline(this.cloth.mesh, key, this.foe))
   }
   attack(heavy: boolean) {
     this.heavy = heavy

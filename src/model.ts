@@ -117,6 +117,8 @@ export type Fighter = Player & {
   dashRequest?: { until: number; mx: number; mz: number }
   tap?: { until: number; attack: Attack; ax: number; az: number; mouse?: boolean; aimDistance?: number }
   backlashUntil?: number
+  // Felled by a reaction, so a body that splits leaves nothing behind.
+  boiled?: boolean
 }
 // A spawner can be equipped independently of the host's normal attacks.
 export type Brood = {
@@ -125,37 +127,76 @@ export type Brood = {
 // How a field of a boss gimmick travels. 'unit' is 0..1 in a byte, 'timer'
 // is seconds at 1/64 s, 'count' a byte, 'coord' a signed floor position. A 'local' field
 // stays with the authority and reads 0 on a replica.
-export type Wire = 'unit' | 'timer' | 'count' | 'coord' | 'local'
+export type Wire = 'unit' | 'timer' | 'count' | 'coord' | 'angle' | 'local'
 // Each boss with a gimmick carries one component named after its kind. Its
 // rules live in src/systems/bosses/<kind>.ts. The protocol sends the fields
 // in this order, so add a field here and it travels.
 export const GIMMICK_FIELDS = {
-  // heat: 0 cold to 1 full. firing: seconds left in the firing telegraph.
-  // shock: seconds left of the open window a quench leaves.
-  kiln: { heat: 'unit', firing: 'timer', shock: 'timer', fury: 'count', vent: 'timer', vented: 'local' },
-  // pylons: standing pylons. overload: seconds left exposed. beam: seconds left in the beam telegraph.
-  // next: when the next telegraph starts. used: the arena sectors the last set stood in.
-  dynamo: {
-    pylons: 'count',
-    overload: 'timer',
-    beam: 'timer',
-    next: 'local',
-    used: 'local',
-    fury: 'count',
-    spokes: 'count',
-  },
-  // pods: live pods.
-  thicket: { pods: 'count', next: 'local', fury: 'count', thorns: 'count' },
   monolith: { fury: 'count', rake: 'timer', beat: 'count', waiting: 'local', crushed: 'local' },
-  // The eye stamps a fixed point on the arena. Knockback cannot move the print.
-  overprint: {
+  // pods: live pods. vines: how many sweep. turn: the first vine's bearing.
+  // warn: seconds left before they move off. way: 1 clockwise, 2 counter.
+  thicket: {
     fury: 'count',
-    pulse: 'timer',
-    beat: 'count',
+    pods: 'count',
+    vines: 'count',
+    turn: 'angle',
+    warn: 'timer',
+    way: 'count',
+    next: 'local',
+    until: 'local',
+  },
+  // state: 0 swimming, 1 aiming a charge, 2 charging, 3 under, 4 beached.
+  // clock: seconds left of it. x, z: where it will surface.
+  undertow: {
+    fury: 'count',
+    state: 'count',
+    clock: 'timer',
     x: 'coord',
     z: 'coord',
+    coils: 'count',
+    again: 'local',
     next: 'local',
-    caught: 'local',
+    sound: 'local',
+    bite: 'local',
+  },
+  // heat: 0 cold to 1 full. open: seconds left cracked. leap: seconds left of
+  // the marked jump. x, z: where it lands. ox, oz: where the rings started.
+  // near, far: seconds each ring has been rolling, 0 for none.
+  knell: {
+    fury: 'count',
+    heat: 'unit',
+    open: 'timer',
+    leap: 'timer',
+    x: 'coord',
+    z: 'coord',
+    ox: 'coord',
+    oz: 'coord',
+    near: 'timer',
+    far: 'timer',
+    beat: 'count',
+    fx: 'local',
+    fz: 'local',
+    next: 'local',
+    echo: 'local',
+    struck: 'local',
+  },
+  // One state and clock per hand, in the order they were raised. lean:
+  // seconds left of the Maker leaning in. pins: hands held down.
+  maker: {
+    fury: 'count',
+    lean: 'timer',
+    pins: 'count',
+    s0: 'count',
+    s1: 'count',
+    s2: 'count',
+    s3: 'count',
+    t0: 'timer',
+    t1: 'timer',
+    t2: 'timer',
+    t3: 'timer',
+    next: 'local',
+    last: 'local',
+    turn: 'local',
   },
 } as const satisfies Record<string, Record<string, Wire>>
 export type Gimmick = keyof typeof GIMMICK_FIELDS
@@ -253,15 +294,16 @@ export type EventKind =
   | 'dud'
   | 'crack'
   // Reserved for the boss modules. Each is owned by its boss. See src/systems/bosses/index.ts.
-  | 'quench'
-  | 'firing'
-  | 'zap'
-  | 'overload'
-  | 'bloom'
   | 'rake'
-  | 'iris'
-  | 'vent'
   | 'fury'
+  | 'bloom'
+  | 'lash'
+  | 'shed'
+  | 'erupt'
+  | 'toll'
+  | 'quench'
+  | 'slam'
+  | 'pin'
 export type GameEvent = Point & {
   id: number
   kind: EventKind
@@ -345,7 +387,7 @@ export function summonRadius(spell: Spell, role: Role, heavy: boolean, charge: n
   return (radius + (summon.kind === 'nova' ? 1 : 0)) * scale * size
 }
 export function attackRange(a: Actor) {
-  if (isBoss(a.kind) && a.attack === 'heavy') return enemies[a.kind].heavy.reach
+  if (a.kind === 'monolith' && a.attack === 'heavy') return enemies.monolith.heavy.reach
   if (a.kind !== 'player') return enemies[a.kind].reach
   if (a.role === 'warrior') return a.attack === 'heavy' ? 3.55 + 1.1 * a.charge : 3.15 + 0.75 * a.charge
   const spell = recipe(a.queue)

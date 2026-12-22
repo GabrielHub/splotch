@@ -292,17 +292,13 @@ test('core-only load constructs default roles and upgrades in place when roster 
     'gunner',
     'brute',
     'monolith',
-    'overprint',
     'pouncer',
     'arcwing',
     'sower',
     'wick',
     'binder',
     'shellac',
-    'kiln',
-    'dynamo',
     'thicket',
-    'pylon',
     'pod',
   ]
   const rivals = kinds.map((kind) => {

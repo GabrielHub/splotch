@@ -4,7 +4,9 @@
 import { ecs } from '../ecs/world.ts'
 import { GIMMICKS, type Game, type Gimmick } from '../model.ts'
 import { propsOf, type Boss } from '../systems/bosses/index.ts'
-import { KILN } from '../systems/bosses/kiln.ts'
+import { KNELL } from '../systems/bosses/knell.ts'
+import { AWAY, DOWN, MAKER } from '../systems/bosses/maker.ts'
+import { SWIM } from '../systems/bosses/undertow.ts'
 import type { LabApi } from './index.ts'
 import { registerLab, type LabEntry } from './registry.ts'
 import { fell } from './sim.ts'
@@ -46,36 +48,50 @@ registerLab(
       return 1
     }),
   ),
-  // The glaze a Water strike quenches.
-  entry('kiln', 'whitehot', 'Kiln: white-hot', (_game, boss) => {
-    const k = boss.kiln
-    if (k.firing > 0) return 0
-    k.heat = Math.max(k.heat, KILN.white)
-    return 1
+  // Its tail falls to player 1. The next tick finds it one shorter.
+  entry('undertow', 'shed', 'Undertow: cut the tail', (game, boss) => {
+    const tail = propsOf(game, boss).at(-1)
+    return tail && fell(game, 'p1', tail) ? 1 : 0
   }),
-  // Full heat: the next tick ignites through the furnace's own rule.
-  entry('kiln', 'fire', 'Kiln: fire now', (_game, boss) => {
-    if (boss.kiln.firing > 0) return 0
-    boss.kiln.heat = 1
-    return 1
-  }),
-  // Every pylon falls to player 1. The next tick finds none standing and overloads.
-  entry('dynamo', 'break', 'Dynamo: break all pylons', (game, boss) => {
+  // Every stretch falls, so the next tick beaches it.
+  entry('undertow', 'beach', 'Undertow: beach it', (game, boss) => {
     let n = 0
-    // propsOf hands back a shared array, so walk a copy.
-    for (const pylon of propsOf(game, boss).slice()) if (fell(game, 'p1', pylon)) n++
+    for (const c of propsOf(game, boss).slice()) {
+      c.prop.fill = 1
+      if (fell(game, 'p1', c)) n++
+    }
     return n
   }),
-  // The overload's window runs out at once. The next tick ends it and, with
-  // no pylon standing, raises a new set.
-  entry('dynamo', 'raise', 'Dynamo: end overload, raise set', (_game, boss) => {
-    const d = boss.dynamo
-    if (d.overload <= 0) throw new Error('Dynamo is not overloaded. Break its pylons first')
-    const left = d.overload
-    d.overload = 1e-6
-    boss.stun = Math.max(0, boss.stun - left)
-    boss.exposed = Math.max(0, (boss.exposed ?? 0) - left)
-    boss.rearm = Math.max(0, (boss.rearm ?? 0) - left)
+  entry('undertow', 'dive', 'Undertow: dive now', (game, boss) => {
+    if (boss.undertow.state !== SWIM) return 0
+    boss.undertow.sound = game.time
+    return 1
+  }),
+  // The heat a Water strike quenches.
+  entry('knell', 'heat', 'Knell: heat it through', (_game, boss) => {
+    if (boss.knell.open > 0) return 0
+    boss.knell.heat = Math.max(boss.knell.heat, (1 + KNELL.hot) / 2)
+    return 1
+  }),
+  entry('knell', 'leap', 'Knell: leap now', (game, boss) => {
+    boss.knell.next = game.time
+    return 1
+  }),
+  // Each hand lands flat where it hangs, ready for its counter.
+  entry('maker', 'drop', 'Maker: lay the free hands down', (_game, boss) => {
+    let n = 0
+    for (const i of [0, 1, 2, 3] as const)
+      if (boss.maker[`s${i}`] === AWAY) {
+        boss.maker[`s${i}`] = DOWN
+        boss.maker[`t${i}`] = MAKER.flat
+        n++
+      }
+    return n
+  }),
+  // As if the last pin went home. The next tick leans it in.
+  entry('maker', 'lean', 'Maker: lean in', (_game, boss) => {
+    if (boss.maker.lean > 0) return 0
+    boss.maker.pins = 4
     return 1
   }),
   // The planting falls due. The next tick plants up to the live cap.

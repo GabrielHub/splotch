@@ -1,15 +1,18 @@
 // Rigid plates on articulated joints. Share the fighter ink, shadow and contour
 // passes, with a single skinned surface for all of a guardian's moving parts.
 import { BufferGeometry, Float32BufferAttribute, Uint16BufferAttribute, Vector3 } from 'three'
-import type { BossKind } from './enemies'
 
-type V = [number, number, number]
+// The bosses built on this file's four-legged, two-clawed frame. Every other
+// figure is in figures.ts.
+export type BeastKind = 'monolith' | 'thicket'
+
+export type V = [number, number, number]
 type Section = [number, number, number, number]
 const tau = Math.PI * 2
 const sides = [-1, 1]
 const v = (p: V) => new Vector3(...p)
 const point = (a: Vector3): V => [a.x, a.y, a.z]
-const ink = 0,
+export const ink = 0,
   shell = 1,
   scale = 2,
   fang = 3,
@@ -17,7 +20,7 @@ const ink = 0,
   white = 7,
   light = 8
 
-class Carving {
+export class Carving {
   readonly pivots: Record<string, V> = {}
   private positions: number[] = []
   private colors: number[] = []
@@ -93,6 +96,18 @@ class Carving {
     }
     this.face(slot, last!)
   }
+  // Rings of [height, radius] turned about the vertical, bottom to top.
+  lathe(slot: number, rings: readonly [number, number][], n = 14, x = 0, z = 0) {
+    let last: V[] | undefined
+    for (const [y, r] of rings) {
+      const ring = Array.from({ length: n }, (_, i): V => {
+        const a = (tau * i) / n
+        return [x + r * Math.sin(a), y, z + r * Math.cos(a)]
+      })
+      if (last) this.band(slot, last, ring)
+      last = ring
+    }
+  }
   // An edged, swept plate with a raised central fold. Points go around
   // the silhouette in either direction, with the bright face toward +Z.
   blade(slot: number, ...rim: V[]) {
@@ -129,12 +144,12 @@ class Carving {
   }
 }
 
-function eye(m: Carving, side: number, x: number, y: number, z: number, r: number, tilt = 0.36) {
+export function eye(m: Carving, side: number, x: number, y: number, z: number, r: number, tilt = 0.36) {
   m.gem(ink, side * x, y, z, r, r * 0.54, 0.095, 6, side * tilt)
   m.gem(light, side * x, y, z + 0.06, r * 0.86, r * 0.37, 0.06, 6, side * tilt)
   m.gem(white, side * x, y, z + 0.11, r * 0.15, r * 0.27, 0.02, 5)
 }
-function fangs(m: Carving, y: number, z: number, w: number, n: number, h: number, sign: number) {
+export function fangs(m: Carving, y: number, z: number, w: number, n: number, h: number, sign: number) {
   for (let i = 0; i < n; i++) {
     const t = (i * 2) / (n - 1) - 1
     const x = w * t,
@@ -201,138 +216,6 @@ function monolith(m: Carving) {
   m.blade(shell, [0, 1.18, 1.11], [0.23, 1.76, 0.85], [0, 2.66, 0.53], [-0.23, 1.76, 0.85])
   m.blade(iron, [0, 1.46, 1.1], [0.088, 1.8, 1.01], [0, 2.17, 0.86], [-0.088, 1.8, 1.01])
 }
-function overprint(m: Carving) {
-  // Two independently turning, notched print wheels around a slit pupil.
-  m.gem(iron, 0, 1.29, 0, 0.87, 0.87, 0.68, 12)
-  for (let k = 0; k < 2; k++) {
-    m.joint('wheel' + k, [0, 1.29, 0])
-    const n = k ? 12 : 8
-    const at = (a: number, r: number, z: number): V => [r * Math.sin(a), 1.29 + r * Math.cos(a), z]
-    for (let i = 0; i < n; i++) {
-      const a = (tau * (i + 0.2 * k)) / n,
-        step = tau / n
-      const r = k ? 0.76 : 1.03,
-        z = k ? 0.53 : 0.13
-      m.blade(
-        k ? shell : scale,
-        at(a, r * 0.72, z),
-        at(a + 0.42 * step, r * 1.18, z),
-        at(a + step, r * (k ? 1.34 : 1.52), z - 0.32),
-        at(a + 0.92 * step, r * 0.79, z),
-      )
-      m.blade(
-        k ? fang : light,
-        at(a + step * 0.32, r * 0.92, z + 0.08),
-        at(a + step * 0.58, r * 1.21, z + 0.08),
-        at(a + step * 0.7, r * 0.88, z + 0.12),
-      )
-    }
-  }
-  m.joint('mask', [0, 1.29, 0.53])
-  m.gem(ink, 0, 1.29, 0.58, 0.7, 0.7, 0.19, 14)
-  m.gem(shell, 0, 1.29, 0.68, 0.58, 0.58, 0.22, 14)
-  m.gem(light, 0, 1.29, 0.78, 0.5, 0.49, 0.19, 14)
-  m.gem(ink, 0, 1.29, 0.87, 0.21, 0.5, 0.15, 6)
-  m.gem(white, 0.077, 1.47, 1, 0.086, 0.09, 0.024)
-  for (const s of sides)
-    for (let i = 0; i < 3; i++) {
-      const x = s * (0.27 + i * 0.28)
-      m.joint('tendril' + s + ':' + i, [x, 1.06, -0.21])
-      m.horn(
-        i === 1 ? shell : scale,
-        [x, 1.06, -0.21, 0.16],
-        [x * 1.4, 0.52, -i * 0.21, 0.139],
-        [s * (0.75 + i * 0.37), 0.16, -0.31, 0.099],
-        [s * (0.89 + i * 0.4), 0.39, 0.01, 0.072],
-        [s * (0.81 + i * 0.4), 0.63, 0.18, 0],
-      )
-    }
-}
-function kiln(m: Carving) {
-  // A basalt furnace on six squat legs. Heat shines through the gaps.
-  m.gem(iron, 0, 0.96, -0.06, 1.05, 0.94, 0.96, 10)
-  for (const x of [-0.69, -0.21, 0.38, 0.75]) {
-    const y = Math.abs(x) < 0.5 ? 2.17 : 1.82,
-      z = -0.17
-    m.horn(scale, [x * 0.7, 1.27, z, 0.29], [x, y, z, 0.2])
-    for (const d of [0.04, 0.19, 0.34])
-      m.horn(d === 0.19 ? light : iron, [x, y - d - 0.1, z, 0.236], [x, y - d, z, 0.24])
-    m.horn(light, [x, y - 0.047, z, 0.17], [x, y + 0.05, z, 0.165])
-  }
-  m.gem(ink, 0, 0.85, 0.5, 0.97, 0.77, 0.58)
-  m.gem(light, 0, 0.83, 0.78, 0.86, 0.53, 0.36, 10)
-  for (let i = -3; i <= 3; i++) {
-    const x = i * 0.193
-    m.horn(
-      iron,
-      [x, 1.32, 1.04 - x * x * 0.51, 0.072],
-      [x, 0.99, 1.162 - x * x * 0.51, 0.06],
-      [x, 0.67 + (i % 2) * 0.09, 1.17 - x * x * 0.51, 0.022],
-    )
-  }
-  m.joint('jaw', [0, 0.47, 0.61])
-  m.gem(scale, 0, 0.39, 0.76, 0.92, 0.27, 0.45, 8)
-  fangs(m, 0.51, 1.22, 0.72, 9, 0.205, 1)
-  for (const s of sides) {
-    m.joint('flank' + s, [s * 0.66, 1.16, 0.07])
-    for (let i = 0; i < 3; i++) {
-      const z = 0.56 - i * 0.46
-      m.gem(shell, s * 0.86, 1.03, z, 0.43, 0.51, 0.24, 6)
-      m.horn(light, [s * 0.91, 1.21, z, 0.195], [s * 1.14, 1.48, z, 0.132])
-      m.horn(iron, [s * 1.06, 1.38, z, 0.147], [s * (1.46 - i * 0.1), 1.7, z - 0.2, 0])
-    }
-  }
-  m.joint('mask', [0, 1.35, 0.54])
-  for (const s of sides) {
-    m.blade(shell, [0, 1.15, 1.12], [s * 0.99, 1.36, 0.68], [s * 0.8, 1.69, 0.32], [0, 1.76, 0.63])
-    eye(m, s, 0.43, 1.36, 0.94, 0.298, 0.25)
-    m.horn(fang, [s * 0.85, 0.69, 0.72, 0.16], [s * 1.06, 0.85, 1.1, 0.12], [s * 1.12, 1.29, 1.15, 0])
-  }
-}
-function dynamo(m: Carving) {
-  // A ray with lightning-shaped vanes and copper induction coils.
-  m.gem(scale, 0, 1.13, 0, 0.58, 0.63, 1.13, 8)
-  for (const s of sides) {
-    m.joint('flank' + s, [s * 0.38, 1.05, 0.04])
-    for (let i = 0; i < 4; i++) {
-      const z = 0.24 - i * 0.29,
-        y = 1.96 - i * 0.29
-      const x = 1.94 - i * 0.17
-      m.blade(
-        scale,
-        [s * 0.22, 1.2 - i * 0.1, z],
-        [s * 1.08, y, -0.12 + z],
-        [s * x, y + 0.37, z - 0.55],
-        [s * 1.56, y - 0.28, z - 0.41],
-        [s * 0.59, y - 0.49, z + 0.04],
-      )
-      m.blade(
-        shell,
-        [s * 0.55, 1.22 - i * 0.17, z + 0.12],
-        [s * 1.13, y - 0.17, z + 0.12],
-        [s * (x - 0.04), y + 0.35, z - 0.49],
-        [s * 1.29, y - 0.22, z - 0.08],
-      )
-    }
-    m.gem(iron, s * 0.73, 1.36, 0.27, 0.34, 0.32, 0.31)
-    m.gem(shell, s * 0.73, 1.36, 0.45, 0.23, 0.23, 0.18)
-    m.gem(light, s * 0.73, 1.36, 0.53, 0.17, 0.17, 0.14)
-    m.horn(scale, [s * 0.31, 1.36, -0.31, 0.23], [s * 0.49, 2.14, -0.52, 0.14], [s * 0.66, 2.51, -0.7, 0])
-    for (let i = 0; i < 4; i++)
-      m.horn(
-        i === 3 ? light : shell,
-        [s * (0.37 + i * 0.043), 1.59 + i * 0.169, -0.43, 0.21 - i * 0.013],
-        [s * (0.39 + i * 0.043), 1.68 + i * 0.169, -0.43, 0.21 - i * 0.013],
-      )
-    m.joint('tusk' + s, [s * 0.25, 1, 0.58])
-    m.horn(shell, [s * 0.32, 1.14, 0.66, 0.153], [s * 0.64, 0.92, 1, 0.116], [s * 0.43, 0.67, 1.29, 0])
-  }
-  m.joint('tail', [0, 1, -0.5])
-  m.horn(scale, [0, 1.1, -0.55, 0.29], [0, 0.56, -1.39, 0.16], [0, 0.87, -2.1, 0.1], [0, 1.5, -2.6, 0])
-  m.joint('mask', [0, 1.2, 0.6])
-  m.blade(shell, [0, 0.76, 1.42], [0.45, 1.36, 0.8], [0, 1.88, 0.16], [-0.45, 1.36, 0.8])
-  for (const s of sides) eye(m, s, 0.25, 1.21, 1.065, 0.215, 0.51)
-}
 function thicket(m: Carving) {
   m.gem(scale, 0, 0.81, -0.09, 0.78, 0.84, 0.75)
   // The central flytrap and its two snapping offshoots.
@@ -385,7 +268,7 @@ function thicket(m: Carving) {
 
 // Each pair needs to support the creature's weight at the gate. On the
 // court their shapes echo what the player sees in the warning.
-function hook(m: Carving, kind: BossKind, s: number) {
+function hook(m: Carving, kind: BeastKind, s: number) {
   m.joint('claw' + s, [0, 0, 0])
   switch (kind) {
     case 'monolith':
@@ -394,60 +277,6 @@ function hook(m: Carving, kind: BossKind, s: number) {
       for (let i = -1; i <= 1; i++) {
         const x = i * 0.198
         m.horn(fang, [x, 0, 0.16, 0.12], [x * 1.16, -0.055, 0.35, 0.104], [x * 1.2, -0.37, 0.46, 0])
-      }
-      return
-    case 'overprint':
-      // A floating cutting wheel in the same cracked lacquer as the iris.
-      m.gem(iron, 0, 0, 0, 0.33, 0.33, 0.12)
-      m.gem(ink, 0, 0, 0.078, 0.238, 0.238, 0.114)
-      m.gem(light, 0, 0, 0.14, 0.139, 0.139, 0.08, 6)
-      for (let i = 0; i < 6; i++) {
-        const angle = (i * tau) / 6
-        const p = (a: number, r: number, z: number): V => [
-          s * Math.sin(angle + a) * r,
-          Math.cos(angle + a) * r,
-          z,
-        ]
-        m.blade(
-          i % 2 ? scale : shell,
-          p(0, 0.23, 0.06),
-          p(0.71, 0.29, 0.07),
-          p(1.24, 0.56, 0.15),
-          p(0.12, 0.42, 0.11),
-        )
-      }
-      return
-    case 'dynamo':
-      // Twin prongs, with the copper collars repeated from the generating coils.
-      m.gem(iron, 0, 0, 0, 0.21, 0.23, 0.34, 6)
-      m.gem(shell, 0, 0, 0.16, 0.234, 0.245, 0.155, 6)
-      m.gem(light, 0, 0, 0.26, 0.15, 0.16, 0.13, 6)
-      for (const sign of sides) {
-        const x = sign * 0.18
-        m.blade(
-          scale,
-          [x * 0.2, 0.09, 0.08],
-          [x * 1.68, 0.21, 0.17],
-          [x * 1.49, -0.15, 0.39],
-          [x * 0.6, -0.57, 0.52],
-        )
-        m.blade(
-          shell,
-          [x * 0.78, 0.08, 0.23],
-          [x * 1.68, 0.2, 0.24],
-          [x * 1.47, -0.14, 0.44],
-          [x * 0.65, -0.55, 0.55],
-        )
-      }
-      return
-    case 'kiln':
-      // Massive cinder blocks with a glowing core between basalt plates.
-      m.gem(ink, 0, 0, 0, 0.48, 0.47, 0.49, 4)
-      m.gem(light, 0, 0, 0.17, 0.505, 0.484, 0.27, 4)
-      m.gem(iron, 0, 0, 0.31, 0.52, 0.485, 0.211, 4)
-      for (const x of [-0.17, 0, 0.17]) {
-        m.gem(light, x, 0, 0.5, 0.055, 0.18, 0.026, 6)
-        m.horn(scale, [x, 0.13, -0.03, 0.13], [x, 0.39, 0, 0.09], [x, 0.57, -0.07, 0])
       }
       return
     case 'thicket':
@@ -475,17 +304,17 @@ function hook(m: Carving, kind: BossKind, s: number) {
   }
 }
 
-function sculpt(kind: BossKind) {
+function sculpt(kind: BeastKind) {
   const m = new Carving()
   m.joint('body', [0, 1, 0])
-  const mould = { monolith, overprint, kiln, dynamo, thicket }
+  const mould = { monolith, thicket }
   mould[kind](m)
   for (const s of sides) {
     // The paired leading limbs hook over the parapet. Upper and lower
     // segments are aligned to +Y here and aimed at the elbow and wrist in pose.
     for (const segment of ['arm', 'fore']) {
       m.joint(segment + s, [0, 0, 0])
-      const r = kind === 'kiln' ? 0.23 : kind === 'monolith' ? 0.19 : 0.13
+      const r = kind === 'monolith' ? 0.19 : 0.13
       m.horn(scale, [0, 0, 0, r * 0.65], [0, 0.32, 0, r], [0, 1, 0, r * 0.76])
       if (kind === 'thicket') {
         m.horn(
@@ -498,15 +327,10 @@ function sculpt(kind: BossKind) {
         m.horn(fang, [0, 0.5, 0, r * 0.6], [r * 2, 0.68, 0, 0])
       } else {
         m.horn(shell, [0, 0.43, 0, r * 1.19], [0, 0.78, 0, r * 1.1])
-        m.horn(
-          kind === 'kiln' || kind === 'dynamo' ? light : iron,
-          [0, 0.73, 0, r * 1.13],
-          [0, 0.81, 0, r * 1.13],
-        )
+        m.horn(iron, [0, 0.73, 0, r * 1.13], [0, 0.81, 0, r * 1.13])
       }
     }
     hook(m, kind, s)
-    if (kind === 'overprint' || kind === 'dynamo') continue
     for (let i = 0; i < 2; i++) {
       const z = -0.14 - 0.69 * i,
         w = 1.47 - 0.19 * i
@@ -528,8 +352,8 @@ function sculpt(kind: BossKind) {
   }
   return m.finish()
 }
-const carvings = new Map<BossKind, ReturnType<typeof sculpt>>()
-export function beastArt(kind: BossKind) {
+const carvings = new Map<BeastKind, ReturnType<typeof sculpt>>()
+export function beastArt(kind: BeastKind) {
   let model = carvings.get(kind)
   if (!model) carvings.set(kind, (model = sculpt(kind)))
   return model

@@ -11,6 +11,7 @@ import {
 } from '../collision.ts'
 import { GRID_CELLS, GRID_HALF, GRID_SIZE, activeIn, layout, type Layout } from '../terrain.ts'
 import { ecs } from '../ecs/world.ts'
+import { isFree } from '../enemies.ts'
 import { tickDash, tickConditions, tickCooldowns } from './status.ts'
 import { DASH_COOLDOWN } from './rules.ts'
 
@@ -147,10 +148,11 @@ function physics(game: Game, a: Combatant, dt: number, map: Layout, sub: Subside
 // A guardian's wider stance needs the full pair pass. Swarms aren't solid.
 // Insert as we go so each pair is resolved at most once.
 const sepBuckets: Combatant[][] = Array.from({ length: GRID_CELLS }, () => [])
+const fixed = (a: Combatant & Partial<Prop>) => a.prop !== undefined || isFree(a.kind)
 // How much of an overlap `a` takes. A boss's prop stands its ground.
 function yields(a: Combatant & Partial<Prop>, b: Combatant & Partial<Prop>) {
-  const pa = a.prop !== undefined,
-    pb = b.prop !== undefined
+  const pa = fixed(a),
+    pb = fixed(b)
   return pa === pb ? b.scale / (a.scale + b.scale) : pb ? 1 : 0
 }
 const sepUsed: number[] = []
@@ -169,7 +171,7 @@ function separate(bodies: readonly Combatant[]) {
           ez = a.z - b.z,
           r = radius(a) + rb
         const d2 = ex * ex + ez * ez
-        if (d2 >= r * r) continue
+        if (d2 >= r * r || (fixed(a) && fixed(b))) continue
         const d = Math.sqrt(d2)
         const gap = r - d
         const nx = d > 0 ? ex / d : 1,
@@ -205,7 +207,7 @@ function separate(bodies: readonly Combatant[]) {
             ez = a.z - b.z,
             r = radius(a) + rb
           const d2 = ex * ex + ez * ez
-          if (d2 >= r * r) continue
+          if (d2 >= r * r || (fixed(a) && fixed(b))) continue
           const d = Math.sqrt(d2)
           const gap = r - d
           const nx = d > 0 ? ex / d : 1,
@@ -237,7 +239,7 @@ export function movement(game: Game, dt: number) {
   const bodies = world.bodies
   for (let i = 0; i < bodies.length; i++) {
     const a = bodies[i]
-    if (a.hp > 0) physics(game, a, dt, map, sub)
+    if (a.hp > 0 && !isFree(a.kind)) physics(game, a, dt, map, sub)
   }
 }
 

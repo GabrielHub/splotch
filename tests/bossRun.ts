@@ -4,18 +4,12 @@ import { reinforcements } from '../src/systems/match.ts'
 import { asBoss, bossWave, jump } from '../src/lab/sim.ts'
 
 // A Horde run opened on the boss wave a guardian holds, as the dev lab's
-// `?boss=` opens one, on the floor of `wave` when given. The wave starts
+// `?boss=` opens one. The wave starts
 // through the real wave start before any time passes, so the boss stands
 // as it arrives.
-export function bossRun(
-  kind: string,
-  roster: Player[],
-  seed = 3,
-  difficulty: Difficulty = 'normal',
-  wave?: number,
-) {
+export function bossRun(kind: string, roster: Player[], seed = 3, difficulty: Difficulty = 'normal') {
   const game = createGame('horde', roster, seed, difficulty)
-  jump(game, bossWave(game, asBoss(kind), wave))
+  jump(game, bossWave(asBoss(kind)))
   reinforcements(game, 0)
   step(game, {}, game.timer)
   return game

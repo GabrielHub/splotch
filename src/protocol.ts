@@ -31,7 +31,7 @@ import {
 
 export const ROOM_KEYS = 'ABCDEFGHJKLMNPQRSTUVWXYZ23456789'
 // A tab left open across a deploy must reload before reading new delta rules.
-export const ROOM_PROTOCOL = 2
+export const ROOM_PROTOCOL = 3
 export const REJOIN_MS = { lobby: 5000, match: 15000 }
 export type RoomMode = Exclude<Mode, 'training'>
 export type Lobby = { code: string; mode: RoomMode; difficulty: Difficulty; host: string; players: Player[] }
@@ -104,15 +104,21 @@ const KINDS = [
   'arcwing',
   'sower',
   'monolith',
-  'overprint',
   'wick',
   'binder',
   'shellac',
-  'kiln',
-  'dynamo',
   'thicket',
-  'pylon',
   'pod',
+  'undertow',
+  'coil',
+  'knell',
+  'maker',
+  'tidehand',
+  'emberhand',
+  'sparkhand',
+  'roothand',
+  'drip',
+  'misprint',
 ] as const satisfies readonly Kind[]
 const HAZARDS: readonly HazardKind[] = ['meteor', 'bolt', 'quake', 'vortex', 'bloom', 'frost', 'nova']
 const FIELD_KINDS: readonly Field['kind'][] = ['water', 'fire', 'heal', 'growth', 'storm', 'steam']
@@ -132,15 +138,16 @@ const EVENT_KINDS: readonly EventKind[] = [
   'dud',
   'crack',
   // Index 15 and up spill into a second byte.
-  'quench',
-  'firing',
-  'zap',
-  'overload',
-  'bloom',
   'rake',
-  'iris',
-  'vent',
   'fury',
+  'bloom',
+  'lash',
+  'shed',
+  'erupt',
+  'toll',
+  'quench',
+  'slam',
+  'pin',
 ]
 const REAGENTS: readonly Reagent[] = ['water', 'fire', 'spark', 'growth']
 const SPELLS = Object.keys(RECIPES) as Spell[]
@@ -661,11 +668,21 @@ const PROP_WIRE: [string, Wire][] = [['fill', 'unit']]
 const qWire = (v: number, wire: Wire) =>
   wire === 'coord'
     ? qPos(v)
-    : wire === 'timer'
-      ? qTimer(v)
-      : clamp(Math.round(wire === 'unit' ? v * 255 : v), 0, 255)
+    : wire === 'angle'
+      ? qTurn(v)
+      : wire === 'timer'
+        ? qTimer(v)
+        : clamp(Math.round(wire === 'unit' ? v * 255 : v), 0, 255)
 const unWire = (q: number, wire: Wire) =>
-  wire === 'coord' ? q / POS_SCALE : wire === 'timer' ? q / TIMER_SCALE : wire === 'unit' ? q / 255 : q
+  wire === 'coord'
+    ? q / POS_SCALE
+    : wire === 'angle'
+      ? q / ANGLE_SCALE
+      : wire === 'timer'
+        ? q / TIMER_SCALE
+        : wire === 'unit'
+          ? q / 255
+          : q
 const wireOf = (gim: number) => (gim ? GIMMICK_WIRE[gim - 1] : PROP_WIRE)
 
 function quantizeGimmick(a: Actor, c: Pick<CachedActor, 'gim' | 'gv' | 'gOwner'>) {
@@ -695,7 +712,7 @@ function writeGimmick(w: Writer, c: Life, ids: IdCodec) {
   const wire = wireOf(c.gim)
   for (let i = 0; i < wire.length; i++) {
     if (wire[i][1] === 'timer') w.varuint(c.gv[i])
-    else if (wire[i][1] === 'coord') w.i16(c.gv[i])
+    else if (wire[i][1] === 'coord' || wire[i][1] === 'angle') w.i16(c.gv[i])
     else w.u8(c.gv[i])
   }
 }
@@ -704,7 +721,9 @@ function readGimmick(r: Reader, c: Pick<CachedActor, 'gim' | 'gv' | 'gOwner'>, i
   c.gOwner = c.gim === 0 ? ids.read(r) : ''
   const wire = wireOf(c.gim)
   if (!wire) throw RangeError('Unknown gimmick ' + c.gim)
-  c.gv = wire.map(([, kind]) => (kind === 'coord' ? r.i16() : kind === 'timer' ? r.varuint() : r.u8()))
+  c.gv = wire.map(([, kind]) =>
+    kind === 'coord' || kind === 'angle' ? r.i16() : kind === 'timer' ? r.varuint() : r.u8(),
+  )
 }
 function materializeGimmick(c: CachedActor, out: Actor) {
   if (c.gim < 0) return

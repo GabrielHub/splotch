@@ -49,8 +49,8 @@ export const chapter = (wave: number) => floorCards[floorOf(wave) - 1]
 
 export const guardians: Record<BossKind, { color: string; tip: string }> = {
   monolith: { color: '#ff553c', tip: 'Dodge across the swarm. Cast Steam into its jaws.' },
-  overprint: { color: '#fc4080', tip: 'Stay inside the first ring. Dash out as it flips.' },
-  kiln: { color: '#ff8237', tip: 'When the furnace glows white, quench it with Water.' },
-  dynamo: { color: '#ffdf32', tip: 'Break every pylon to bring down its shield.' },
-  thicket: { color: '#7be986', tip: 'Burn the pods before they bloom and heal Thicket.' },
+  undertow: { color: '#4d8dff', tip: 'Only the tail is soft. Chase it round, and get off the red.' },
+  knell: { color: '#ffa04a', tip: 'Heat the bell with Fire. When it glows, hit it with Water.' },
+  maker: { color: '#ffd84a', tip: 'Pin each fallen hand with the element that beats its glove.' },
+  thicket: { color: '#7be986', tip: 'Run with the vines. Burn the pods before they bloom.' },
 }

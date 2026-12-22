@@ -130,22 +130,22 @@ In **Horde**, climb five floors from the Floodgate to the Crown Press. Each floo
 
 Clear the boss and every last creature to open the north gate and recover extra health. Follow the yellow arrows and **walk through the lift** at the top of the screen when you're ready. Any player can bring the whole team up. The next floor has a fresh layout and intact cover. Clear the Crown Press to finish the run.
 
-New creatures arrive one at a time, each on a gentle wave of its own, then mix into the packs on later floors. Dash out of the Pouncer's landing zone or root it before it lands. Slip between the Arcwing's three sparks. Close in on the Sower as it backs away to lob rooting spores.
+Every floor has its own residents, and they get tougher as you climb. A newcomer leads the wave that introduces it. Dash out of the Pouncer's landing zone or root it before it lands. Slip between the Arcwing's three sparks. Close in on the Sower as it backs away to lob rooting spores.
 
 Smudges and roaches fall to anything. The creatures that arrive later reward a plan. Read the creature's element, mark it, detonate the mark and crack armor before you spend a big mix. These rules belong to Horde. Versus, the tutorial and Free practice keep the rules from [Casting](#casting).
 
 ### Read the element
 
-A creature that attacks with an element belongs to it. Smudges, Blots, Shellacs, Monolith and Overprint have none. Each element beats the next around the wheel.
+A creature that attacks with an element belongs to it. Smudges, Blots, Shellacs, Misprints, Monolith and Knell have none. Each element beats the next around the wheel.
 
 You don't have to remember the wheel in a fight. The arrow-shaped badge beside a creature's health bar shows the element it is weak to, in the color of that button on your bar. How to play and the Mix book show the whole wheel.
 
-| Your cast | Beats  | Use it on                           |
-| --------- | ------ | ----------------------------------- |
-| Water     | Fire   | Spit, Wick and Kiln                 |
-| Fire      | Growth | Sower, Binder, Thicket and its pods |
-| Growth    | Spark  | Arcwing, Dynamo and its pylons      |
-| Spark     | Water  | Pouncer, which lands Water          |
+| Your cast | Beats  | Use it on                                           |
+| --------- | ------ | --------------------------------------------------- |
+| Water     | Fire   | Spit, Wick and the red hand                         |
+| Fire      | Growth | Sower, Binder, Thicket, its pods and the green hand |
+| Growth    | Spark  | Arcwing and the yellow hand                         |
+| Spark     | Water  | Pouncer, Drip, Undertow and the blue hand           |
 
 The element that beats a creature lands a **WEAK** hit for extra damage: a gold number behind an up arrow, with a bright ping. A creature shrugs off most of its own element as a **RESIST**: a dim number behind a down arrow and a dull clank, while the badge jumps to point at the better choice. Everything else lands as usual. Burning follows the wheel too, so a Sower burns down fast and a Spit barely smolders.
 
@@ -171,21 +171,26 @@ Each of these creatures asks a different question, and each shows its move befor
 - **Binder** hangs back and mends its packmates. A tether to a wounded creature shows the heal coming. Stun or root it to cut the tether, or focus it down first. With nobody to mend it lobs weak Growth shots.
 - **Shellac** is slow, heavily armored and hits hard up close. Every so often it lacquers the nearest unarmored packmates instead of attacking, giving them a thin coat of armor. It can't coat a creature while its crack is still open. Watch for the windup, keep your marks ready and crack it like any armored creature.
 
+### Drip and Misprint
+
+- **Drip** is a heavy bead of Water. Finish it plainly and it splashes into two Smudges. Finish it with a reaction and it boils away whole.
+- **Misprint** wears the look of somebody on your team, drained of color. It throws back the last element its target loaded, so keep an eye on what you leave on your bar.
+
 ### Bosses
 
-A boss guards the last wave of every floor, and a run meets all five, one per floor. The order changes between runs, with Monolith or Overprint guarding the first floor. Watch for **Boss approaching** after the fourth wave. The name and a combat tip fill the screen, then the boss climbs over the gate. Combat resumes after it lands. Watch the warning under its health bar and the red marks on the floor. At half health the boss enters **Phase II** for the rest of the fight.
+A boss guards the last wave of every floor: Monolith, Undertow, Thicket, Knell and the Maker, in that order. No two are fought the same way. Watch for **Boss approaching** after the fourth wave. The name and a combat tip fill the screen while the boss makes its entrance, and combat resumes after it lands. Watch the warning under its health bar and the red marks on the floor. At half health the boss enters **Phase II** for the rest of the fight.
 
 **Monolith** sends out ink roaches. When it draws a red fan, dash sideways or drop a blast across its path. Waves of tiny roaches rush out and circle back toward the nearest living player. Survivors stack up between volleys and keep biting after the boss falls. Try a Warrior heavy spin, a Mage heavy mortar or the Ranger's double Fire. Mix Water and Fire for a wide Steam blast. Hit the open jaws with Steam to stop the remaining ranks and stagger Monolith. Dodge the two claw strikes after each full volley. In Phase II the claws can strike first. Get out of the middle before they close.
 
-**Overprint** stamps a ring around a player. Stay inside the eye until the rim bursts, then dash out. In Phase II, move back in for the third beat. Dodge the whole pattern as a team to leave the eye exposed. Its projectile volleys come in two speeds, with a slower ring offset to cover the gaps in the fast one, so pick your gap after the first ring passes. Its heavy casts carry Magnet and drag you in, so dash outward as it winds up.
+**Undertow** is a serpent that swims through the court and through any cover in its way. Its plates turn every hit. Only the glowing tail is soft, so get behind it. Each lost tail hurts the whole serpent and leaves it shorter and faster. Step off the lane when it lines up a charge, and leave the ring when it dives, because it comes up under somebody. With no tail left the head beaches, stunned and open, until it grows a new one. In Phase II it breaches twice in a row.
 
-Kiln, Dynamo and Thicket each ask one question, and hammering one attack is the slow way to answer it. Each belongs to an element on the [wheel](#read-the-element). Dynamo's pylons and Thicket's pods share their boss's element, never count toward the foes left, and fall with their boss.
+**Thicket** is rooted in the middle and never takes a step. Long vines turn around it like the hands of a clock. Run with them, dash through them or stand behind cover, and watch for the pause before they turn back. Meanwhile it plants pods. A ripe pod blooms, healing Thicket and rooting anyone close by. Fire kills pods fastest. Burn the whole crop and the vines drop and Thicket goes limp. Phase II adds a vine.
 
-**Kiln** is a walking furnace that lobs embers and leaves the floor burning. Its heat meter climbs on its own and faster with every Fire hit, while Water cools it a little. When it glows white-hot, hit it with Water to quench it. The glaze cracks and Kiln stands stunned and open long enough for the whole team to unload. Let the meter fill and Kiln fires the whole arena after a long warning. Only a Water pool keeps you safe, and the blast boils those pools away. A quench during the warning stops it. In Phase II, three fire jets fan out from the white-hot furnace. Stand in a gap or quench the jets before they fire.
+**Knell** is a bell on legs. It leaps onto a marked spot and tolls, and each toll sends a ring rolling over the court. Dash through the ring or put cover between you and the bell. Hits ring off cold bronze. Heat it with Fire until it glows, then hit it with Water to crack it open. Water on a cold bell only cools it further. After three leaps it stops to hum, which is the time to work on it. In Phase II every landing tolls twice.
 
-**Dynamo** raises pylons around the arena and hides behind them. While any pylon stands, an arc ties it to Dynamo, which shrugs off nearly all damage and can't be marked or cracked. Pairs of neighboring pylons fire a beam between them after drawing the line, so step off it. Growth breaks pylons fastest. Bring down the last one and Dynamo overloads, stunned and unshielded, until it raises a new set elsewhere. Split up for the pylons, then turn on the boss together. In Phase II, every remaining pylon can fire toward Dynamo, even the last one.
+**The Maker** stands off the page and reaches in with four hands, each gloved in one element. A hand slams down on a marked spot or drags across a whole row. It then lies flat for a moment, and that is when the element that beats its glove can pin it. Pin all four and the Maker leans in over the edge, the only time it can be hurt. In Phase II the hands come two at a time.
 
-**Thicket** is a three-headed carnivorous flower. Every so often it plants pods that fill as they ripen. A ripe pod blooms, healing Thicket and rooting anyone close by. Break a pod before it blooms and it heals nothing. Fire kills pods fastest, and a burn left where they grow keeps the garden down. Destroy the whole crop to stagger Thicket. In Phase II, a ripe pod can root you anywhere along the red line back to the boss.
+Undertow's coils, Thicket's pods and the Maker's hands never count toward the foes left, and they fall with their boss.
 
 Choose **Play → Swarm practice** to face Monolith alone on the selected difficulty. Practice keeps the uninterrupted swarms and leaves out the Steam counter and claw strikes. You can practice cracking its armor between volleys. Clear the boss and every last roach to win. Practice awards no XP or Horde records.
 

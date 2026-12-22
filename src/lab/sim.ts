@@ -9,7 +9,6 @@ import { clampTarget } from '../terrain.ts'
 import { GIMMICKS, type Actor, type Combatant, type Game, type Point, type Spell } from '../model.ts'
 import { respawn, spawnFoe } from '../systems/match.ts'
 import { MANA } from '../systems/rules.ts'
-import { KILN } from '../systems/bosses/kiln.ts'
 import { FLOORS, FLOOR_WAVES, RUN_WAVES, floorOf, waveInFloor } from '../systems/tower.ts'
 
 // Fighters only. A boss's props stand beside a live owner, and its own
@@ -45,21 +44,10 @@ export const floorWave = (floor: number) =>
   (Math.min(FLOORS, Math.max(1, Math.round(floor))) - 1) * FLOOR_WAVES + 1
 export const bossWaveOf = (wave: number) => floorOf(Math.max(1, wave)) * FLOOR_WAVES
 
-// The boss wave a kind guards in this run: on the floor of `near` if given,
-// otherwise the lowest floor it guards. When this run's seed never puts the
-// kind there, the run seed moves to the nearest one that does. Bosses are
-// dealt from the run seed alone, so this spends nothing from the generator.
-export function bossWave(game: Game, kind: BossKind, near?: number) {
-  const floors = near ? [floorOf(near)] : Array.from({ length: FLOORS }, (_, i) => i + 1)
-  for (let k = 0; k < 1 << 16; k++) {
-    const seed = (game.runSeed + k) >>> 0
-    const floor = floors.find((f) => bossFor(seed, f) === kind)
-    if (floor) {
-      game.runSeed = seed
-      return floor * FLOOR_WAVES
-    }
-  }
-  throw new Error('No run puts ' + kind + ' on floor ' + floors.join(', '))
+// The boss wave a kind guards. Every run climbs the same five stages.
+export function bossWave(kind: BossKind) {
+  for (let floor = 1; floor <= FLOORS; floor++) if (bossFor(floor) === kind) return floor * FLOOR_WAVES
+  throw new Error('No floor has ' + kind)
 }
 
 export function asBoss(kind: string): BossKind {
@@ -199,6 +187,7 @@ export function readout(game: Game) {
 }
 
 // Each live boss's gimmick state, timers in seconds left.
+const DUE = new Set(['next', 'until', 'sound', 'echo'])
 const round = (n: number) => Math.round(n * 100) / 100
 function gimmicks(game: Game) {
   const w = ecs(game)
@@ -207,21 +196,10 @@ function gimmicks(game: Game) {
     for (const a of w.gimmicks[kind]) {
       if (a.hp <= 0) continue
       const s: Record<string, string | number | boolean> = { kind, id: a.id }
-      if (a.kiln)
-        Object.assign(s, {
-          heat: round(a.kiln.heat),
-          whiteHot: a.kiln.heat >= KILN.white,
-          firing: round(a.kiln.firing),
-          shock: round(a.kiln.shock),
-        })
-      if (a.dynamo)
-        Object.assign(s, {
-          pylons: a.dynamo.pylons,
-          overload: round(a.dynamo.overload),
-          beam: round(a.dynamo.beam),
-        })
-      if (a.thicket)
-        Object.assign(s, { pods: a.thicket.pods, plant: round(Math.max(0, a.thicket.next - game.time)) })
+      // Every replicated number, and local due times as seconds from now.
+      const state = a[kind]! as Record<string, number>
+      for (const field in state)
+        s[field] = round(DUE.has(field) ? Math.max(0, state[field] - game.time) : state[field])
       out.push(s)
     }
   return out

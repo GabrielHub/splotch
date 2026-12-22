@@ -4,7 +4,7 @@ import { asBoss, bossWave, jump } from './sim.ts'
 
 export type Scenario = {
   mode: Mode
-  // Horde only. `boss` with a wave picks that wave's floor, without one the lowest floor it guards.
+  // Horde only. `boss` starts the wave it guards, whatever `wave` says.
   wave?: number
   boss?: string
   difficulty: Difficulty
@@ -99,7 +99,7 @@ export function roster(s: Scenario, me: Player): Player[] {
 export function build(s: Scenario, me: Player): Game {
   const game = createGame(s.mode, roster(s, me), s.seed, s.difficulty)
   if (s.mode !== 'horde' || (!s.wave && !s.boss)) return game
-  const wave = s.boss ? bossWave(game, asBoss(s.boss), s.wave) : s.wave!
+  const wave = s.boss ? bossWave(asBoss(s.boss)) : s.wave!
   if (wave === 1 && !s.boss) return game
   jump(game, wave)
   game.events = []

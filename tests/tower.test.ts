@@ -4,16 +4,9 @@ import { ecs } from '../src/ecs/world.ts'
 import { BOSSES, bossFor, enemies, isBoss, type EnemyKind } from '../src/enemies.ts'
 import type { Game, Player } from '../src/model.ts'
 import { createBossPractice, createGame, step } from '../src/sim.ts'
+import { STAGES } from '../src/systems/stages.ts'
 import { walkToLift } from './climb.ts'
-import {
-  FLOORS,
-  FLOOR_WAVES,
-  RUN_WAVES,
-  deal,
-  floorOf,
-  isBossWave,
-  waveInFloor,
-} from '../src/systems/tower.ts'
+import { FLOORS, FLOOR_WAVES, RUN_WAVES, floorOf, isBossWave, waveInFloor } from '../src/systems/tower.ts'
 
 const player: Player = { id: 'p', name: 'Kit', skin: 0, role: 'warrior' }
 
@@ -49,7 +42,7 @@ test('a run is five floors of five waves and the fifth wave of each floor is the
   assert.equal(floorOf(RUN_WAVES), FLOORS)
 })
 
-test('bosses guard waves 5, 10, 15, 20 and 25 only, chosen by the run seed, and clearing 25 wins', () => {
+test('bosses guard waves 5, 10, 15, 20 and 25 only, one to a stage, and clearing 25 wins', () => {
   const game = createGame('horde', [player], 7)
   const me = game.actors[0]
   me.invuln = 1e4
@@ -61,7 +54,7 @@ test('bosses guard waves 5, 10, 15, 20 and 25 only, chosen by the run seed, and 
     assert.equal(isBoss(first.kind), isBossWave(wave))
     if (isBoss(first.kind)) {
       bosses.push(first.kind)
-      assert.equal(first.kind, bossFor(7, floorOf(wave)))
+      assert.equal(first.kind, bossFor(floorOf(wave)))
       assert.ok(game.actors.filter((a) => isBoss(a.kind)).length === 1 && game.remaining > 0)
     }
     if (wave === 3) clone = structuredClone(game)
@@ -78,8 +71,6 @@ test('bosses guard waves 5, 10, 15, 20 and 25 only, chosen by the run seed, and 
   assert.equal(game.phase, 'over')
   assert.equal(game.winner, me.id)
   assert.equal(game.wave, RUN_WAVES)
-  // Five floors meet all five guardians, and the first is an opener.
-  assert.ok('opener' in enemies[bosses[0]])
   assert.deepEqual(bosses.toSorted(), BOSSES.toSorted())
 
   // A clone taken mid-run keeps the same guardians even after its
@@ -93,45 +84,22 @@ test('bosses guard waves 5, 10, 15, 20 and 25 only, chosen by the run seed, and 
   assert.equal(clone!.actors.find((a) => isBoss(a.kind))?.kind, bosses[1])
 })
 
-test('the boss order is a pure function of the seed that exhausts the roster before repeating', () => {
-  for (const seed of [1, 7, 42, 2 ** 31 + 5]) {
-    const order = Array.from({ length: FLOORS }, (_, i) => bossFor(seed, i + 1))
-    assert.deepEqual(
-      order,
-      Array.from({ length: FLOORS }, (_, i) => bossFor(seed, i + 1)),
-    )
-    assert.ok('opener' in enemies[order[0]])
-    assert.deepEqual(order.toSorted(), BOSSES.toSorted())
-  }
-  // Only Monolith and Overprint open a run. The three gimmick bosses wait for a later floor.
-  assert.deepEqual(
-    BOSSES.filter((kind) => 'opener' in enemies[kind]),
-    ['monolith', 'overprint'],
-  )
-  assert.deepEqual(BOSSES.slice(2), ['kiln', 'dynamo', 'thicket'])
-  // A longer roster shows the shuffle itself: every lap is a permutation that
-  // starts with an opener on the first lap and never doubles up at a seam.
-  const roster = ['a', 'b', 'c', 'd', 'e']
-  const firsts = new Set<string>()
-  for (let seed = 0; seed < 40; seed++) {
-    const run = Array.from({ length: 15 }, (_, n) => deal(seed, n, roster, (t) => t !== 'a'))
-    for (let lap = 0; lap < 3; lap++) assert.deepEqual(run.slice(lap * 5, lap * 5 + 5).toSorted(), roster)
-    assert.notEqual(run[0], 'a')
-    assert.ok(run.every((t, i) => i === 0 || t !== run[i - 1]))
-    firsts.add(run.join(''))
-  }
-  assert.ok(firsts.size > 30)
-})
-
-test('each newcomer is first sighted on its stated wave', () => {
+test('every stage sends only its own residents, debuts each on its wave and keeps its own boss', () => {
   const game = createGame('horde', [player, { ...player, id: 'q' }], 3, 'hard')
   for (const a of game.actors) a.invuln = 1e4
-  const debut = new Map<string, number>()
-  for (let wave = 1; wave <= 11; wave++) {
-    for (const kind of climb(game)) if (!debut.has(kind)) debut.set(kind, wave)
+  assert.deepEqual(STAGES.map((s) => s.boss).toSorted(), BOSSES.toSorted())
+  for (const [floor, stage] of STAGES.entries()) {
+    const debuts = new Map<string, number>()
+    for (let at = 1; at <= FLOOR_WAVES; at++) {
+      assert.deepEqual([floorOf(game.wave), waveInFloor(game.wave)], [floor + 1, at])
+      for (const kind of climb(game)) if (!debuts.has(kind)) debuts.set(kind, at)
+    }
+    const parts = (kind: string) => 'prop' in enemies[kind as EnemyKind] || kind === 'roach'
+    const own = [stage.lead, stage.boss, ...stage.residents.map((r) => r.kind)] as string[]
+    for (const kind of debuts.keys()) assert.ok(own.includes(kind) || parts(kind), kind)
+    for (const r of stage.residents) assert.equal(debuts.get(r.kind), r.from, r.kind)
+    assert.equal(debuts.get(stage.boss), FLOOR_WAVES)
   }
-  const stated = { grunt: 1, pouncer: 1, arcwing: 2, sower: 3, brute: 4, wick: 6, binder: 7, shellac: 11 }
-  for (const [kind, wave] of Object.entries(stated)) assert.equal(debut.get(kind), wave, kind)
 })
 
 test('swarm practice is still a lone Monolith with its brood', () => {

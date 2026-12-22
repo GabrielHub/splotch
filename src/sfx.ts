@@ -2,7 +2,7 @@ import { RECIPES, type Actor, type Element, type GameEvent, type Spell } from '.
 import type { Play } from './synth'
 import type { Footfall } from './footfalls'
 import { isBoss } from './enemies'
-import { isBossWave } from './systems/tower.ts'
+import { floorOf, isBossWave, waveInFloor } from './systems/tower.ts'
 
 export function footfall(play: Play, { surface, kind }: Footfall) {
   const land = kind === 'land'
@@ -32,6 +32,19 @@ export function mix(play: Play, color: Element) {
   if (color === 'b') play('noise', 4700, 430, 0.13, 0.17)
   if (color === 'y') play('buzz', 1750, 420, 0.066, 0.08)
   if (color === 'a') play('reed', 190, 135, 0.076, 0.12)
+}
+
+// Hum, prime, minor third, fifth and octave: what makes a bell a bell.
+function bell(play: Play, prime: number, level: number) {
+  for (const [ratio, amount, seconds] of [
+    [0.5, 0.8, 2.6],
+    [1, 1, 2],
+    [1.2, 0.7, 1.5],
+    [1.5, 0.42, 1.1],
+    [2, 0.6, 1.2],
+    [2.67, 0.24, 0.6],
+  ])
+    play('sine', prime * ratio, prime * ratio * 0.998, seconds, level * amount)
 }
 
 export function chime(play: Play, pitches: number[], delay = 0, spacing = 0.085) {
@@ -244,58 +257,67 @@ export function effect(play: Play, e: GameEvent, owner: Actor | undefined, mine:
         }
         return
       }
+      // A bell somewhere above opens each new floor, closer every time.
+      if (waveInFloor(e.value ?? 0) === 1 && (e.value ?? 0) > 1) {
+        const near = floorOf(e.value!)
+        if (near < 5) bell(play, 98, 0.05 + 0.055 * near)
+      }
       play('triangle', 82, 55, 0.66, 0.21)
       return chime(play, [220, 330, 440], 0, 0.14)
     // Boss moments, one voice each from the existing palette.
     case 'quench':
-      // Water on white-hot glaze: a long hiss, a dull thunk and the glaze ringing as it crazes.
+      // Water on hot bronze: a long hiss, a dull thunk and the metal ringing as it splits.
       play('noise', 9400, 700, 1.3, 0.32, 0, 0.04)
       play('triangle', 160, 40, 0.42, 0.26)
       for (const [i, f] of [2349, 1760, 2637, 1397].entries())
         play('keys', f, f * 0.94, 0.3, 0.07, 0.08 + i * 0.045)
       play('sine', 880, 220, 0.6, 0.09, 0.05)
       return
-    case 'firing':
-      if (!e.charge) {
-        // The firebox draws breath: a slow roar that builds under a low drone.
-        play('noise', 180, 3400, 1.6, 0.3, 0, 1.1)
-        play('buzz', 46, 92, 1.7, 0.16, 0, 1.2)
-        return
-      }
-      // The blast: a deep whump and a wash of flame across the floor.
-      play('triangle', 92, 26, 1.2, 0.34)
-      play('noise', 4800, 90, 1.3, 0.42)
-      play('noise', 1300, 70, 0.9, 0.3, 0.12)
-      play('buzz', 140, 38, 0.7, 0.14, 0.04)
-      return
-    // A pylon line discharges: a dry snap, a hard mains hum and a sizzle along the floor.
-    case 'zap':
-      play('noise', 11000, 2400, 0.06, 0.3)
-      play('buzz', 2400, 480, 0.12, 0.11)
-      play('buzz', 120, 118, 0.42, 0.1, 0.02)
-      play('noise', 8600, 3100, 0.38, 0.1, 0.05, 0.03)
-      return
-    // Dynamo shorts out: a falling whine, a breaker thump and the coil's last pops.
-    case 'overload':
-      play('buzz', 980, 42, 1.1, 0.16)
-      play('triangle', 110, 28, 0.6, 0.3, 0.04)
-      play('noise', 2600, 120, 0.5, 0.28, 0.04)
-      for (let i = 0; i < 4; i++) play('noise', 9800, 1500, 0.05, 0.16, 0.32 + i * 0.13)
-      return
     case 'fury':
       play('triangle', 116, 31, 1.1, 0.37)
       play('buzz', 49, 122, 0.48, 0.14, 0, 0.23)
       play('noise', 970, 84, 0.88, 0.33, 0.15)
       return
-    case 'iris':
-      play('reed', e.heavy ? 186 : 730, e.heavy ? 870 : 132, 0.4, 0.18)
-      play('sine', 149, 48, 0.32, 0.28)
-      return
     case 'rake':
-    case 'vent':
-      play('noise', e.kind === 'rake' ? 7800 : 2500, 170, 0.45, 0.13)
+      play('noise', 7800, 170, 0.45, 0.13)
       play('triangle', 150, 35, 0.27, 0.14, 0.04)
       return
+    // A great bell, struck. The second toll of a pair is the higher one.
+    case 'toll':
+      bell(play, e.heavy ? 98 : 131, 0.3)
+      if (e.heavy) {
+        play('triangle', 120, 27, 0.7, 0.36)
+        play('noise', 2100, 90, 0.5, 0.3)
+      }
+      return
+    // A vine catches somebody: a whip crack over a wet slap.
+    case 'lash':
+      play('noise', 900, 9200, 0.07, 0.26)
+      play('noise', 3200, 240, 0.2, 0.24, 0.06)
+      play('reed', 260, 88, 0.16, 0.13, 0.06)
+      return
+    // A stretch of the serpent bursts into ink.
+    case 'shed':
+      play('sine', 620, 90, 0.34, 0.22)
+      play('noise', 5200, 320, 0.4, 0.28)
+      play('buzz', 210, 58, 0.5, 0.15, 0.05)
+      return
+    // It comes up through the floor under a column of water.
+    case 'erupt':
+      play('triangle', 96, 24, 0.9, 0.38)
+      play('noise', 420, 6800, 0.28, 0.3, 0, 0.12)
+      play('noise', 6800, 210, 0.9, 0.32, 0.14)
+      return
+    // A palm the size of a cart comes down.
+    case 'slam':
+      play('triangle', 132, 22, 0.85, 0.42)
+      play('noise', 3100, 70, 0.55, 0.38)
+      for (let i = 0; i < 3; i++) play('reed', 190 - i * 33, 44, 0.12, 0.12, 0.08 + i * 0.07)
+      return
+    // Four spikes go home, then a latch.
+    case 'pin':
+      for (let i = 0; i < 4; i++) play('buzz', 720 - i * 60, 180, 0.07, 0.13, i * 0.045)
+      return chime(play, [392, 523, 784], 0.2, 0.07)
     // A pod bursts: a woody pop, a rush of leaves and reeds swelling open.
     case 'bloom':
       play('triangle', 120, 310, 0.24, 0.22)

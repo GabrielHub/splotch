@@ -1,0 +1,545 @@
+// Carved bodies that do not walk on the guardians' frame: the serpent and
+// its stretches of body, the bell, the Maker and the Maker's hands, and the
+// Drip. Each has a sculpt and a pose. Forward is +Z at rest.
+import { Color, Vector3 } from 'three'
+import { Carving, eye, fang, fangs, ink, iron, light, scale, shell, white, type V } from './beasts'
+import { Carved, ease, type Entrance, type Inks } from './carved'
+import type { Pose } from './hero'
+import type { Actor } from './model'
+import { DOWN, DRAG, HOVER, PINNED, REACH, handIndex, stateOf } from './systems/bosses/maker'
+import { BEACHED, CHARGE } from './systems/bosses/undertow'
+
+const sides = [-1, 1]
+export type FigureKind =
+  | 'undertow'
+  | 'coil'
+  | 'knell'
+  | 'maker'
+  | 'tidehand'
+  | 'emberhand'
+  | 'sparkhand'
+  | 'roothand'
+  | 'drip'
+const inks: Record<FigureKind, Inks> = {
+  undertow: [0x2f6bff, 0x1d1b4d, 0x7dfff0],
+  coil: [0x2f6bff, 0x1d1b4d, 0xff5fd2],
+  knell: [0x7c6a4a, 0x3b3446, 0xff8a2b],
+  maker: [0xf4ecdd, 0x241d33, 0xffd23e],
+  tidehand: [0x1fb4f0, 0x241d33, 0xa8f3ff],
+  emberhand: [0xff5a2a, 0x241d33, 0xffd08a],
+  sparkhand: [0xffd21f, 0x241d33, 0xfff7b0],
+  roothand: [0x54c93a, 0x241d33, 0xd8ff9a],
+  drip: [0x3fb7ea, 0x2a3f8f, 0xfaffff],
+}
+export const isFigure = (kind: string): kind is FigureKind => kind in inks
+
+// A moray's head: a long crowned snout over a hinged jaw full of teeth.
+function undertow(m: Carving) {
+  m.joint('body', [0, 0.62, -0.3])
+  m.gem(scale, 0, 0.62, -0.35, 0.56, 0.52, 0.66, 10)
+  m.gem(shell, 0, 0.78, -0.35, 0.5, 0.44, 0.58, 8)
+  m.joint('mask', [0, 0.7, -0.05])
+  m.gem(shell, 0, 0.86, 0.3, 0.52, 0.37, 0.62, 8)
+  m.gem(scale, 0, 0.72, 0.62, 0.42, 0.22, 0.5, 8)
+  m.gem(ink, 0, 0.58, 0.55, 0.4, 0.12, 0.52, 8)
+  m.blade(shell, [0, 0.98, 1.12], [0.3, 1, 0.55], [0, 1.42, 0.05], [-0.3, 1, 0.55])
+  fangs(m, 0.62, 1.02, 0.36, 9, 0.24, -1)
+  for (const s of sides) {
+    eye(m, s, 0.36, 0.98, 0.52, 0.2, 0.42)
+    eye(m, s, 0.44, 0.82, 0.3, 0.09, 0.3)
+    m.gem(light, s * 0.15, 0.9, 1.04, 0.05, 0.035, 0.05, 6)
+    m.horn(iron, [s * 0.34, 1.08, 0.1, 0.13], [s * 0.6, 1.42, -0.28, 0.08], [s * 0.7, 1.68, -0.72, 0])
+  }
+  m.joint('jaw', [0, 0.46, -0.05])
+  m.gem(scale, 0, 0.34, 0.45, 0.4, 0.16, 0.6, 8)
+  m.gem(light, 0, 0.44, 0.5, 0.22, 0.05, 0.4, 6)
+  fangs(m, 0.42, 0.98, 0.32, 8, 0.2, 1)
+  for (const s of sides) {
+    // Torn gill fins, the ragged edge of a sheet that never dried.
+    m.joint('fin' + s, [s * 0.42, 0.66, -0.2])
+    for (let i = 0; i < 4; i++) {
+      const y = 1.16 - i * 0.24,
+        z = -0.42 - i * 0.05
+      m.blade(
+        i % 2 ? shell : light,
+        [s * 0.36, 0.72 - i * 0.08, -0.08],
+        [s * (0.95 - i * 0.06), y + 0.16, z + 0.1],
+        [s * (1.28 - i * 0.12), y, z - 0.42],
+        [s * 0.7, y - 0.18, z],
+      )
+    }
+  }
+}
+
+// One stretch of its body. The tail's stinger only opens on the last one.
+function coil(m: Carving) {
+  m.joint('body', [0, 0.5, 0])
+  m.gem(scale, 0, 0.46, 0, 0.5, 0.44, 0.62, 10)
+  m.gem(shell, 0, 0.62, 0.05, 0.47, 0.37, 0.44, 8)
+  m.gem(iron, 0, 0.6, 0.3, 0.52, 0.42, 0.1, 10)
+  m.blade(shell, [0, 0.84, 0.42], [0.13, 0.96, 0], [0, 1.4, -0.42], [-0.13, 0.96, 0])
+  for (const s of sides)
+    m.blade(iron, [s * 0.4, 0.66, 0.32], [s * 0.86, 0.5, -0.12], [s * 0.72, 0.2, -0.5], [s * 0.4, 0.34, -0.1])
+  m.joint('tail', [0, 0.52, -0.42])
+  m.gem(light, 0, 0.56, -0.62, 0.42, 0.4, 0.34, 9)
+  m.gem(white, 0, 0.66, -0.86, 0.14, 0.12, 0.1, 6)
+  for (const s of sides) {
+    m.blade(shell, [0, 0.56, -0.8], [s * 0.42, 1, -1.05], [s * 0.66, 1.2, -1.72], [s * 0.2, 0.62, -1.3])
+    m.blade(scale, [0, 0.5, -0.8], [s * 0.5, 0.42, -1.1], [s * 0.72, 0.3, -1.66], [s * 0.2, 0.4, -1.26])
+  }
+}
+
+// A cracked bell with a face cast into its waist, up on four iron claws.
+function knell(m: Carving) {
+  m.joint('body', [0, 1.1, 0])
+  m.lathe(iron, [
+    [0.5, 0.94],
+    [0.52, 1.12],
+    [0.66, 1.13],
+    [0.72, 1.02],
+  ])
+  m.lathe(shell, [
+    [0.72, 1],
+    [0.95, 0.88],
+    [1.25, 0.76],
+    [1.6, 0.68],
+    [1.9, 0.6],
+    [2.08, 0.44],
+    [2.16, 0.2],
+    [2.17, 0],
+  ])
+  m.lathe(ink, [
+    [0.5, 0.94],
+    [0.8, 0.84],
+    [1.7, 0.5],
+    [1.72, 0],
+  ])
+  for (const y of [1.05, 1.72])
+    m.lathe(scale, [
+      [y, y < 1.5 ? 0.86 : 0.665],
+      [y + 0.03, y < 1.5 ? 0.89 : 0.7],
+      [y + 0.09, y < 1.5 ? 0.87 : 0.68],
+    ])
+  // The yoke it hung from, snapped at one end.
+  m.horn(iron, [-0.34, 2.02, 0, 0.13], [-0.3, 2.42, 0, 0.12], [0, 2.62, 0, 0.13], [0.3, 2.44, 0, 0.12])
+  m.horn(iron, [0.3, 2.44, 0, 0.12], [0.42, 2.3, 0.05, 0.03])
+  m.gem(iron, 0, 2.62, 0, 0.17, 0.17, 0.17, 7)
+  // Fissures that fill with light as the metal heats.
+  const wall = (a: number, y: number): V => {
+    const r = 1.03 - 0.36 * Math.min(1, Math.max(0, (y - 0.72) / 1.05))
+    return [r * Math.sin(a), y, r * Math.cos(a)]
+  }
+  const crack = (a: number, ...turns: [number, number, number][]) =>
+    m.horn(light, ...turns.map(([da, y, r]): [number, number, number, number] => [...wall(a + da, y), r]))
+  crack(0.62, [0, 0.74, 0.07], [0.12, 1, 0.06], [-0.06, 1.24, 0.05], [0.1, 1.5, 0.035], [0.02, 1.72, 0])
+  crack(0.68, [0.06, 1.02, 0.045], [0.32, 1.16, 0.03], [0.4, 1.34, 0])
+  crack(-0.95, [0, 0.74, 0.06], [-0.1, 0.98, 0.045], [0.08, 1.2, 0.03], [0, 1.4, 0])
+  crack(2.5, [0, 0.74, 0.07], [0.14, 1.06, 0.05], [-0.04, 1.36, 0.035], [0.08, 1.62, 0])
+  crack(-2.3, [0, 0.74, 0.06], [-0.16, 1.1, 0.05], [0.02, 1.44, 0])
+  m.joint('mask', [0, 1.42, 0.66])
+  for (const s of sides) {
+    m.gem(ink, s * 0.25, 1.46, 0.67, 0.19, 0.145, 0.08, 7, s * 0.4)
+    m.gem(light, s * 0.25, 1.45, 0.72, 0.13, 0.08, 0.05, 6, s * 0.4)
+    m.blade(iron, [0.02 * s, 1.52, 0.78], [s * 0.42, 1.76, 0.62], [s * 0.5, 1.62, 0.6], [s * 0.1, 1.4, 0.8])
+  }
+  // The clapper swings beneath as a tongue.
+  m.joint('jaw', [0, 1.6, 0])
+  m.horn(iron, [0, 1.6, 0, 0.08], [0, 0.8, 0.06, 0.085], [0, 0.5, 0.1, 0.11])
+  m.gem(fang, 0, 0.4, 0.1, 0.25, 0.23, 0.25, 9)
+  m.gem(light, 0, 0.4, 0.3, 0.12, 0.09, 0.08, 6)
+  for (const sx of sides)
+    for (const sz of sides) {
+      m.joint('leg' + sx + ':' + sz, [sx * 0.62, 0.78, sz * 0.55])
+      m.horn(
+        iron,
+        [sx * 0.6, 0.8, sz * 0.52, 0.17],
+        [sx * 1.12, 0.92, sz * 0.8, 0.15],
+        [sx * 1.2, 0.36, sz * 0.92, 0.12],
+        [sx * 1.12, 0.06, sz * 0.98, 0.13],
+      )
+      for (const t of [-0.35, 0, 0.35])
+        m.horn(
+          fang,
+          [sx * 1.12, 0.1, sz * 0.98, 0.085],
+          [sx * (1.2 + 0.1 * Math.abs(t)) + t * 0.5, 0.1, sz * 1.2, 0.055],
+          [sx * 1.22 + t * 0.7, 0, sz * 1.36, 0],
+        )
+    }
+}
+
+// Whoever runs the press. A hood of wet black, a crown of type and a blank
+// sheet for a face with one wide eye behind a loupe.
+function maker(m: Carving) {
+  m.joint('body', [0, 0.4, 0])
+  m.gem(scale, 0, 0.35, -0.3, 1.5, 0.75, 0.7, 10)
+  m.gem(ink, 0, 0.1, -0.2, 1.7, 0.6, 0.6, 10)
+  for (const s of sides) {
+    m.horn(scale, [s * 0.8, 0.7, -0.3, 0.5], [s * 1.5, 0.45, -0.25, 0.42], [s * 2.1, -0.3, -0.1, 0.3])
+    for (let i = 0; i < 4; i++)
+      m.blade(
+        i % 2 ? scale : iron,
+        [s * (0.3 + i * 0.3), 0.92 - i * 0.12, 0.1],
+        [s * (0.62 + i * 0.32), 0.86 - i * 0.14, 0.16],
+        [s * (0.7 + i * 0.34), 0.1 - i * 0.12, 0.32],
+        [s * (0.34 + i * 0.3), 0.2 - i * 0.12, 0.34],
+      )
+  }
+  m.joint('mask', [0, 1.15, 0])
+  m.gem(scale, 0, 1.55, -0.2, 0.86, 0.92, 0.62, 12)
+  m.gem(ink, 0, 1.5, 0.16, 0.72, 0.78, 0.34, 12)
+  m.gem(shell, 0, 1.48, 0.32, 0.6, 0.68, 0.26, 12)
+  for (let i = 0; i < 3; i++) {
+    // Faint setting lines. The page was wiped, not clean.
+    m.gem(9, -0.16 + i * 0.06, 1.02 + i * 0.07, 0.565, 0.2 - i * 0.03, 0.012, 0.02, 4)
+  }
+  m.gem(ink, 0, 1.56, 0.5, 0.35, 0.33, 0.12, 14)
+  m.gem(white, 0, 1.56, 0.56, 0.29, 0.27, 0.09, 14)
+  m.gem(iron, 0.4, 1.9, 0.5, 0.06, 0.2, 0.05, 6, -0.6)
+  m.joint('jaw', [0, 1.56, 0.62])
+  m.gem(light, 0, 1.56, 0.62, 0.19, 0.19, 0.07, 12)
+  m.gem(ink, 0, 1.56, 0.68, 0.085, 0.12, 0.05, 8)
+  m.joint('lid', [0, 1.84, 0.5])
+  m.gem(scale, 0, 1.84, 0.56, 0.38, 0.12, 0.17, 8)
+  m.joint('crown', [0, 2.2, -0.1])
+  for (let i = 0; i < 7; i++) {
+    const a = ((i - 3) / 3) * 1.15
+    const x = 0.7 * Math.sin(a),
+      z = 0.42 * Math.cos(a) - 0.2
+    const h = 0.42 + 0.16 * ((i * 5) % 3)
+    m.horn(iron, [x, 2.12, z, 0.13], [x * 1.12, 2.2 + h, z, 0.13])
+    m.gem(light, x * 1.12, 2.22 + h, z, 0.115, 0.06, 0.115, 4, 0.78)
+  }
+}
+
+// A left or right hand, gloved in one element, with a sleeve that runs back
+// off the page. Palm down at rest, fingers toward the court.
+function hand(m: Carving) {
+  m.joint('body', [0, 0.18, -0.35])
+  m.gem(shell, 0, 0.24, -0.02, 0.58, 0.22, 0.56, 10)
+  m.gem(ink, 0, 0.08, 0, 0.52, 0.12, 0.5, 10)
+  // The rune printed on the back of the glove.
+  m.gem(ink, 0, 0.44, -0.04, 0.27, 0.05, 0.27, 8)
+  m.gem(light, 0, 0.48, -0.04, 0.2, 0.05, 0.2, 8)
+  for (const s of sides) m.gem(scale, s * 0.36, 0.36, 0.3, 0.13, 0.1, 0.14, 6)
+  m.gem(iron, 0, 0.26, -0.56, 0.46, 0.3, 0.14, 10)
+  m.gem(light, 0, 0.26, -0.68, 0.41, 0.27, 0.06, 10)
+  for (let i = 0; i < 4; i++) {
+    const x = -0.42 + i * 0.28,
+      z = 0.42 - 0.07 * Math.abs(i - 1.4),
+      l = [0.5, 0.62, 0.64, 0.52][i]
+    m.joint('finger' + i, [x, 0.22, z])
+    m.horn(
+      shell,
+      [x, 0.22, z - 0.05, 0.13],
+      [x * 1.12, 0.3, z + l * 0.55, 0.125],
+      [x * 1.16, 0.26, z + l, 0.115],
+    )
+    m.joint('tip' + i, [x * 1.16, 0.26, z + l])
+    m.horn(
+      shell,
+      [x * 1.16, 0.26, z + l - 0.03, 0.12],
+      [x * 1.2, 0.2, z + l * 1.5, 0.11],
+      [x * 1.22, 0.1, z + l * 1.85, 0.075],
+    )
+    m.horn(fang, [x * 1.21, 0.18, z + l * 1.66, 0.07], [x * 1.24, 0.04, z + l * 2.15, 0])
+  }
+  m.joint('thumb', [0.48, 0.2, -0.12])
+  m.horn(
+    shell,
+    [0.44, 0.2, -0.14, 0.16],
+    [0.86, 0.26, 0.1, 0.14],
+    [1.02, 0.18, 0.44, 0.11],
+    [1.02, 0.06, 0.62, 0.05],
+  )
+  // The arm is one unit long and carved at the origin, so stretching it to
+  // the rim in the pose never moves the end that meets the wrist.
+  m.joint('arm', [0, 0, 0])
+  m.horn(scale, [0, 0, 0, 0.2], [0.04, 0.12, 0, 0.24], [-0.04, 0.5, 0, 0.28], [0, 1, 0, 0.36])
+  for (let i = 0; i < 5; i++)
+    m.lathe(
+      iron,
+      [
+        [0.1 + i * 0.17, 0.24 + i * 0.02],
+        [0.115 + i * 0.17, 0.28 + i * 0.02],
+        [0.14 + i * 0.17, 0.25 + i * 0.02],
+      ],
+      8,
+    )
+}
+
+// A bead of wet ink too heavy to hold its shape.
+function drip(m: Carving) {
+  m.joint('body', [0, 0, 0])
+  m.lathe(shell, [
+    [0, 0.42],
+    [0.12, 0.66],
+    [0.42, 0.72],
+    [0.78, 0.58],
+    [1.06, 0.36],
+    [1.3, 0.16],
+    [1.56, 0],
+  ])
+  m.gem(scale, 0, 0.14, 0, 0.6, 0.1, 0.6, 10)
+  for (const [x, y, z, r] of [
+    [-0.34, 0.86, 0.36, 0.1],
+    [0.42, 0.5, 0.46, 0.08],
+    [0.2, 1.08, 0.22, 0.06],
+  ] as const)
+    m.gem(white, x, y, z, r, r * 1.3, 0.06, 6)
+  for (const s of sides) {
+    m.gem(ink, s * 0.24, 0.72, 0.56, 0.13, 0.17, 0.08, 7)
+    m.gem(light, s * 0.24, 0.73, 0.62, 0.075, 0.1, 0.05, 6)
+    m.joint('arm' + s, [s * 0.58, 0.55, 0.1])
+    m.horn(
+      shell,
+      [s * 0.52, 0.55, 0.1, 0.15],
+      [s * 0.86, 0.42, 0.24, 0.15],
+      [s * 0.95, 0.2, 0.42, 0.19],
+      [s * 0.94, 0.06, 0.5, 0.05],
+    )
+  }
+  m.gem(ink, 0, 0.45, 0.66, 0.2, 0.07, 0.06, 7)
+}
+
+const moulds: Record<FigureKind, (m: Carving) => void> = {
+  undertow,
+  coil,
+  knell,
+  maker,
+  tidehand: hand,
+  emberhand: hand,
+  sparkhand: hand,
+  roothand: hand,
+  drip,
+}
+// The four hands share one carving and differ only in ink.
+const carvings = new Map<(m: Carving) => void, ReturnType<Carving['finish']>>()
+function art(kind: FigureKind) {
+  const mould = moulds[kind]
+  let model = carvings.get(mould)
+  if (!model) {
+    const m = new Carving()
+    mould(m)
+    carvings.set(mould, (model = m.finish()))
+  }
+  return model
+}
+
+const HOT = new Color()
+const wrist = new Vector3(),
+  shoulder = new Vector3()
+
+export class Figure extends Carved {
+  readonly kind: FigureKind
+  private gauge = 0
+  private grip = 0
+  private squash = 0
+  constructor(kind: FigureKind) {
+    super(inks[kind], art(kind))
+    this.kind = kind
+    this.animate(0)
+  }
+  animate(dt: number, pose: Pose = {}, actor?: Actor, entry?: Entrance, owner?: Actor) {
+    const t = (this.clock += dt)
+    this.attackTime += dt
+    const fx = this.art.effects
+    const hit = pose.hit ?? 0
+    const fall = this.dead >= 0 ? ease((this.dead += dt) / 1.45) : 0
+    fx.hitFlash.value = Math.max(hit, entry?.land ? entry.land * 0.3 : 0)
+    fx.shock.value = Math.min(1, Math.max(0, (this.shockTime -= dt)) * 8)
+    fx.scorch.value = Math.max(pose.heat ?? 0, fx.scorch.value - dt * 1.15)
+    fx.heat.value = pose.heat ?? 0
+    this.gauge += ((pose.gauge ?? 0) - this.gauge) * (1 - Math.exp(-9 * dt))
+    for (const key in this.bone) {
+      const b = this.bone[key]
+      b.position.fromArray(this.pivots[key])
+      b.rotation.set(0, 0, 0)
+      b.scale.setScalar(1)
+    }
+    const lamp = fx.palette.value[light]
+    lamp.set(inks[this.kind][2])
+    switch (this.kind) {
+      case 'undertow':
+        this.serpent(t, pose, actor, entry)
+        break
+      case 'coil':
+        this.stretch(t, pose, actor)
+        break
+      case 'knell':
+        this.bell(dt, t, pose, actor, entry)
+        break
+      case 'maker':
+        this.face(t, pose, actor, entry)
+        break
+      case 'drip':
+        this.drop(t, pose, actor)
+        break
+      default:
+        this.glove(dt, t, pose, actor, owner)
+    }
+    lamp.multiplyScalar(1 - fall)
+    this.sink(fall, this.kind === 'drip' ? 0 : 0.62)
+  }
+  private serpent(t: number, pose: Pose, actor?: Actor, entry?: Entrance) {
+    const { mask, jaw, body } = this.bone
+    const u = actor?.undertow
+    const open = u?.state === BEACHED
+    const gape = pose.menu
+      ? 0.62
+      : entry
+        ? Math.sin(Math.PI * entry.leap)
+        : u?.state === CHARGE || u?.state === 1
+          ? 0.8
+          : open
+            ? 0.35
+            : 0.14
+    const lift = pose.menu ? 0 : 0.1 * Math.sin(t * 2.6)
+    body.rotation.z = open ? 0.75 : 0.1 * Math.sin(t * 2.1)
+    mask.rotation.x = -0.5 * gape + lift * 0.4
+    mask.rotation.z = body.rotation.z
+    mask.position.y += lift - (open ? 0.22 : 0)
+    jaw.rotation.x = 0.62 * gape
+    jaw.rotation.z = body.rotation.z
+    jaw.position.y += lift - (open ? 0.22 : 0)
+    // Rearing up out of the water leads with the snout.
+    this.skin.rotation.x = entry ? -0.9 * Math.cos(Math.PI * entry.leap) * (1 - entry.leap) : 0
+    for (const s of sides) {
+      const fin = this.bone['fin' + s]
+      fin.rotation.z = s * (0.18 * Math.sin(t * 5 + s) + gape * 0.4 - (open ? 0.7 : 0))
+      fin.position.y += lift
+    }
+  }
+  private stretch(t: number, pose: Pose, actor?: Actor) {
+    // Each stretch rolls a little out of step with the one in front.
+    const phase = actor ? Number(actor.id.slice(4)) * 0.9 : 0
+    const { body, tail } = this.bone
+    const sway = 0.13 * Math.sin(t * 3.2 - phase)
+    body.rotation.z = sway
+    body.position.y += 0.05 * Math.sin(t * 3.2 - phase)
+    const last = this.gauge
+    tail.scale.setScalar(Math.max(0.001, last * (1 + 0.1 * Math.sin(t * 9))))
+    tail.rotation.y = 0.34 * Math.sin(t * 5)
+    tail.position.y += 0.05 * Math.sin(t * 3.2 - phase)
+    this.art.effects.power.value = last * (0.2 + 0.14 * Math.sin(t * 9)) + (pose.hit ?? 0) * 0.2
+    this.art.effects.pigment.value.set(0xff5fd2)
+  }
+  private bell(dt: number, t: number, pose: Pose, actor?: Actor, entry?: Entrance) {
+    const k = actor?.knell
+    const heat = pose.menu ? 0.7 : (k?.heat ?? 0)
+    const open = (k?.open ?? 0) > 0
+    const fx = this.art.effects
+    const { body, mask, jaw } = this.bone
+    // Dark bronze, then cherry, then nearly white. Quenched it goes grey.
+    const bronze = fx.palette.value[shell].set(inks.knell[0])
+    if (open) bronze.set(0x8f9bb0)
+    else bronze.lerp(HOT.set(heat < 0.75 ? 0xff4a1c : 0xffb545), heat * 0.85)
+    fx.palette.value[light].set(open ? 0x6ff0ff : 0x5a2c1c).lerp(HOT.set(0xfff0b8), open ? 0 : heat)
+    fx.power.value = heat > 0.75 ? 0.24 + 0.14 * Math.sin(t * 9) : 0
+    fx.pigment.value.set(0xff7a1c)
+    // It crouches before it leaves and folds up in the air.
+    const air = entry ? 1 - entry.leap : actor ? Math.min(1, Math.max(0, actor.y) / 3) : 0
+    const crouch = k?.leap && air < 0.05 ? 1 : 0
+    const ring = Math.max(0, 1 - this.attackTime / 0.9)
+    this.squash +=
+      (crouch * 0.24 - air * 0.12 + (entry?.land ?? 0) * 0.3 - this.squash) * (1 - Math.exp(-14 * dt))
+    const wobble = ring * Math.sin(this.attackTime * 26) * 0.09
+    this.skin.scale.set(
+      1 + this.squash * 0.5 - wobble,
+      1 - this.squash + wobble,
+      1 + this.squash * 0.5 - wobble,
+    )
+    const tilt = open ? 0.34 : 0.07 * Math.sin(t * 2.2) + ring * 0.2 * Math.sin(this.attackTime * 15)
+    for (const b of [body, mask, jaw]) b.rotation.z = tilt
+    jaw.rotation.z = tilt + 0.36 * Math.sin(t * (2.2 + ring * 9)) + (open ? -0.3 : 0)
+    jaw.rotation.x = 0.2 * Math.cos(t * 1.7) + air * 0.4
+    for (const sx of sides)
+      for (const sz of sides) {
+        const leg = this.bone['leg' + sx + ':' + sz]
+        leg.rotation.z = sx * (air * 0.75 - crouch * 0.2 - (open ? 0.45 : 0))
+        leg.rotation.x = -sz * air * 0.5
+      }
+  }
+  private face(t: number, pose: Pose, actor?: Actor, entry?: Entrance) {
+    const m = actor?.maker
+    const lean = m?.lean ? 1 : 0
+    const { mask, jaw, lid, crown } = this.bone
+    this.squash += (lean - this.squash) * 0.06
+    const nod = 0.03 * Math.sin(t * 1.3)
+    // Leaning in, it bends over the rim to see what went wrong.
+    this.skin.rotation.x = pose.menu ? 0 : 0.26 + this.squash * 0.3
+    for (const b of [mask, crown]) b.rotation.x = nod
+    // The eye tracks slowly along the court and widens when it is hurt.
+    const look = pose.menu ? 0.1 : 0.11 * Math.sin(t * 0.7)
+    jaw.position.x += look
+    jaw.position.y -= 0.05
+    jaw.scale.setScalar(1 - 0.3 * lean + 0.1 * Math.sin(t * 2) + (pose.hit ?? 0) * 0.3)
+    const blink = Math.max(0, Math.sin(t * 0.9) - 0.985) * 60
+    const shut = entry ? 1 - entry.leap : 0
+    lid.position.y -= Math.min(0.42, 0.3 * blink + 0.42 * shut) - lean * 0.12
+    crown.position.y += 0.04 * Math.sin(t * 2.4)
+  }
+  private glove(dt: number, t: number, pose: Pose, actor?: Actor, owner?: Actor) {
+    const i = actor ? handIndex(actor.kind) : 1
+    const state = owner?.maker ? stateOf(owner as never, i) : 0
+    const fill = actor?.prop?.fill ?? 0
+    // Curled while it waits, spread wide over its mark, flat once it lands.
+    const goal = pose.menu ? 0.2 : [0.62, 0.12, 0, 0.3, 0.05, 0.42][state]
+    this.grip += (goal - this.grip) * (1 - Math.exp(-(state === DOWN ? 26 : 7) * dt))
+    const fight = state === PINNED ? 1 : 0
+    const spread = state === HOVER || state === DOWN ? 0.16 : state === REACH || state === DRAG ? 0.02 : 0.07
+    for (let j = 0; j < 4; j++) {
+      const wave =
+        state === 0 ? 0.13 * Math.sin(t * 2.4 - j * 0.7 + i) : fight * 0.2 * Math.sin(t * 13 + j * 1.9)
+      const curl = this.grip * 1.15 + wave
+      const finger = this.bone['finger' + j],
+        tip = this.bone['tip' + j]
+      finger.rotation.set(curl, (j - 1.5) * spread, 0)
+      // The tip rides the end of its finger. The skeleton is flat.
+      const p = this.pivots['tip' + j],
+        q = this.pivots['finger' + j]
+      tip.position
+        .set(p[0] - q[0], p[1] - q[1], p[2] - q[2])
+        .applyQuaternion(finger.quaternion)
+        .add(finger.position)
+      tip.rotation.set(curl * 2.1, (j - 1.5) * spread, 0)
+    }
+    const thumb = this.bone.thumb
+    thumb.rotation.y = -this.grip * 0.7 + spread
+    // Dragging, it stands on its edge and leads with the palm.
+    const edge = state === REACH || state === DRAG ? 1 : 0
+    const way = actor && actor.x > 0 ? 1 : -1
+    this.skin.rotation.z += (edge * way * (state === DRAG ? 0.35 : 0.8) - this.skin.rotation.z) * 0.2
+    this.skin.rotation.x += ((state === HOVER ? -0.28 : 0) - this.skin.rotation.x) * 0.15
+    this.skin.position.y = fight * 0.05 * Math.abs(Math.sin(t * 17))
+    // The sleeve runs back over the north rim to a shoulder off the page.
+    const root = this.root
+    const s = root.scale.x || 1
+    wrist.set(0, 0.26, -0.7)
+    shoulder.set(
+      ((actor ? (i - 1.5) * 3.4 : 0) - root.position.x) / s,
+      (4 - root.position.y) / s,
+      (-25 - root.position.z) / s,
+    )
+    if (!actor || pose.menu) shoulder.set(0, 0.8, -3)
+    this.aim(this.bone.arm, wrist, shoulder)
+    const fx = this.art.effects
+    fx.power.value = state === PINNED ? 0.12 : fill * 0.35
+    fx.pigment.value.set(0xffffff)
+    fx.palette.value[shell].set(inks[this.kind][0])
+    if (fight) fx.palette.value[shell].lerp(HOT.set(0x6f6680), 0.62)
+  }
+  private drop(t: number, pose: Pose, actor?: Actor) {
+    const run = Math.min(1, (pose.speed ?? 0) * 0.4)
+    const wind = actor?.attack ? Math.min(1, actor.charge || 0.6) : 0
+    const strike = Math.max(0, 1 - this.attackTime / 0.3)
+    const phase = actor ? Number(actor.id.slice(4)) : 0
+    const beat = Math.sin(t * (5 + run * 5) + phase)
+    const high = 1 + 0.09 * beat * (0.5 + run) + wind * 0.22 - strike * 0.42 - (pose.hit ?? 0) * 0.14
+    this.skin.scale.set(1 / Math.sqrt(high), high, 1 / Math.sqrt(high))
+    for (const s of sides) {
+      const arm = this.bone['arm' + s]
+      arm.rotation.x = -wind * 1.5 + strike * 0.7
+      arm.rotation.z = s * (0.2 * beat + wind * 0.5)
+    }
+  }
+}
