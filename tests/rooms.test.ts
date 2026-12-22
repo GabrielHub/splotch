@@ -497,3 +497,19 @@ test('malformed client messages cannot disturb a match in progress', async (t) =
   assert.equal(host.ws.readyState, WebSocket.OPEN)
   assert.equal(guest.ws.readyState, WebSocket.OPEN)
 })
+
+test('a match still runs after every earlier room has emptied', async (t) => {
+  const join = await roomServer(t)
+  const first = await join('horde', 'First')
+  await first.next('lobby')
+  first.ws.close(1000)
+  await once(first.ws, 'close')
+  // Long enough for an empty server to stop ticking.
+  await new Promise((resolve) => setTimeout(resolve, 50))
+  const second = await join('horde', 'Second')
+  await second.next('lobby')
+  second.send({ type: 'start' })
+  const start = await second.next('state')
+  const later = await second.next('state', (m) => m.data.time > start.data.time + 0.2)
+  assert.ok(later.data.time < start.data.time + 1)
+})

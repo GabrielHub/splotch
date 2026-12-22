@@ -4,6 +4,7 @@ import { brotliCompressSync, constants } from 'node:zlib'
 import { test } from 'vite-plus/test'
 import { Mesh, SkinnedMesh } from 'three'
 import { Sound } from '../src/audio.ts'
+import band from '../src/band.mp3'
 import { CORE_FILTERS, decodeGlb, decodeSplf, isGlb, isSplf } from '../src/fighterCodec.ts'
 import { equipmentTips, resetHero } from '../src/fighterArt.ts'
 import {
@@ -453,7 +454,7 @@ test('Sound defers band.mp3 fetch until match start or audio preview', () => {
 
     // Audio preview triggers deferred load.
     sound.track(undefined, true)
-    assert.deepEqual(fetched, ['/band.mp3'])
+    assert.deepEqual(fetched, [band])
 
     // Match start triggers deferred load too (fresh instance).
     fetched.length = 0
@@ -462,7 +463,7 @@ test('Sound defers band.mp3 fetch until match start or audio preview', () => {
     assert.deepEqual(fetched, [])
     const game = createGame('training', [{ id: 'p1', name: 'Rae', role: 'mage', skin: 0 }])
     matchSound.begin(game, 'p1', false)
-    assert.deepEqual(fetched, ['/band.mp3'])
+    assert.deepEqual(fetched, [band])
 
     // Classic synth track never fetches band.mp3.
     fetched.length = 0

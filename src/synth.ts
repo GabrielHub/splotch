@@ -1,5 +1,6 @@
 import { type Instrument, instruments, sample } from './band'
 import { makeFoley, type Foley } from './foley'
+import band from './band.mp3'
 import { Bed, impulse, type Place } from './ambience'
 
 // All times are in AudioContext seconds. A voice is one envelope, including
@@ -123,7 +124,7 @@ export class Synth {
     this.requested = true
     this.loadingUntil = this.ctx.currentTime + 0.45
     try {
-      const response = await fetch('/band.mp3')
+      const response = await fetch(band)
       if (response.ok) this.band = await this.ctx.decodeAudioData(await response.arrayBuffer())
     } catch {
       // Leave the same chart playing on the oscillator voices.
