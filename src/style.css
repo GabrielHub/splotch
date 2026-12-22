@@ -388,36 +388,22 @@ p {
 }
 strong,
 .divider,
-.equipment,
-.item,
 .field,
 .stats {
   font-weight: 800;
 }
 strong,
 .divider,
-.equipment,
-.item,
 .field {
   text-transform: uppercase;
 }
-.equipment strong {
-  display: block;
-  font: var(--head);
-  font-size: 1.55em;
-  margin-bottom: 0.15em;
-}
-.field,
-.equipment,
-.item {
+.field {
   display: flex;
   align-items: center;
   justify-content: space-between;
   gap: 0.8em;
 }
 .field,
-.equipment,
-.item,
 .divider {
   font-size: 0.88em;
   padding: 0.8em 0;
@@ -433,93 +419,6 @@ strong,
 #code {
   text-transform: uppercase;
   letter-spacing: 0.2em;
-}
-.item,
-.equipment {
-  border-top: 2px solid var(--black);
-}
-.item strong {
-  font: var(--head);
-  font-size: 1.6em;
-}
-.item {
-  padding: 0.35em 0 1.15em;
-}
-.faces {
-  display: grid;
-  grid-template-columns: repeat(9, minmax(0, 1fr));
-  gap: 0.3em;
-}
-.faces button {
-  position: relative;
-  display: grid;
-  place-items: center;
-  padding: 0.56em 0.15em;
-  color: white;
-  background: var(--black);
-  border: 2px solid var(--black);
-  transform: skew(-7deg);
-}
-.faces svg:first-child {
-  width: 100%;
-  transform: skew(7deg);
-}
-.faces button:hover,
-.faces .active {
-  box-shadow: 0 0.18em var(--pink);
-}
-.faces .chosen {
-  background: var(--yellow);
-  color: var(--black);
-}
-.faces .icon {
-  position: absolute;
-  right: -0.2em;
-  top: -0.5em;
-  font-size: 0.86em;
-  background: var(--black);
-  color: var(--yellow);
-  padding: 0.1em;
-  border-radius: 50%;
-}
-.face-label {
-  display: flex;
-  justify-content: space-between;
-  text-transform: uppercase;
-  font-size: 0.8em;
-  font-weight: 800;
-  margin: 0.4em 0 1.4em;
-}
-.style .row {
-  width: 100%;
-}
-.swatches {
-  display: flex;
-  justify-content: space-between;
-  padding: 0.6em 0 1em;
-}
-.swatches button {
-  width: 14.4%;
-  aspect-ratio: 0.84;
-  display: grid;
-  place-items: center;
-  background: linear-gradient(145deg, var(--p) 53%, var(--s) 54%);
-  border: 3px solid;
-  transform: skew(-9deg);
-}
-.swatches button.active,
-.swatches button:hover,
-.swatches button.chosen {
-  transform: translateY(-9%) skew(-9deg);
-  box-shadow: 0.18em 0.22em;
-}
-.swatches .icon {
-  stroke-width: 3.2;
-  background: var(--black);
-  color: white;
-  padding: 0.28em;
-  width: 1.55em;
-  height: 1.55em;
 }
 .controls,
 .colors,
@@ -780,6 +679,90 @@ kbd {
     opacity: 0;
   }
 }
+/* The fighter is the menu. Type stays at the edges of the page. */
+body:has(#ui.style) .wash {
+  display: none;
+}
+.style section {
+  inset: 0;
+  width: auto;
+  transform: none;
+}
+#ui.style nav {
+  display: block;
+  width: auto;
+  /* A moving nav would carry the type at the page's edges along with it. */
+  animation: none;
+}
+#nickname {
+  position: absolute;
+  top: max(5%, env(safe-area-inset-top));
+  left: 4%;
+  field-sizing: content;
+  min-width: 3em;
+  max-width: 8.2em;
+  padding: 0.08em 0.12em;
+  background: none;
+  border-bottom: 0.09em solid var(--pink);
+  font: var(--head);
+  font-size: calc(7.6 * var(--unit));
+  text-transform: uppercase;
+  letter-spacing: -0.025em;
+  user-select: text;
+}
+.worn {
+  position: absolute;
+  bottom: 7.5%;
+  left: 50%;
+  transform: translateX(-50%);
+  display: flex;
+  gap: 0.3em;
+  font-size: calc(2.9 * var(--unit));
+  filter: drop-shadow(0.1em 0.13em #1511192e);
+}
+.worn button {
+  height: auto;
+  background: var(--black);
+  color: white;
+  transform: skew(-9deg);
+}
+.worn > :nth-child(2) {
+  min-width: 8.4em;
+  padding: 0.36em 0.9em 0.42em;
+  font: var(--head);
+  font-size: calc(4.6 * var(--unit));
+  text-transform: uppercase;
+}
+.worn small,
+.worn em {
+  display: flex;
+  justify-content: center;
+  align-items: center;
+  gap: 0.4em;
+  font: 800 0.4em/1.3 Barlow;
+  letter-spacing: 0.08em;
+  color: var(--yellow);
+}
+.worn em {
+  color: white;
+}
+.style .hint {
+  position: absolute;
+  bottom: 2.6%;
+  left: 50%;
+  transform: translateX(-50%);
+  white-space: nowrap;
+  font-size: 0.9em;
+  opacity: 0.72;
+}
+/* The scene is pointed at. Assistive tech and scripts use these instead. */
+.unseen {
+  position: absolute;
+  width: 1px;
+  height: 1px;
+  overflow: hidden;
+  clip-path: inset(50%);
+}
 @media (min-aspect-ratio: 2/1) {
   section {
     width: 57vh;
@@ -848,31 +831,8 @@ kbd {
   body:not(:has(.home)) .role {
     top: 40%;
   }
-  .style section {
-    top: 68%;
-  }
-  .style h1 {
-    font-size: calc(7 * var(--unit));
-    margin-bottom: calc(1.6 * var(--unit));
-  }
-  .style .field,
-  .style .equipment {
-    padding: 0.4em 0;
-  }
-  .swatches button {
-    max-height: 6.7vh;
-  }
-  .style .face-label {
-    margin-bottom: 0.7em;
-  }
   body:not(:has(.home)) #poster svg {
     height: 46vh;
-  }
-  .style footer {
-    bottom: 2%;
-  }
-  .faces button {
-    font-size: 0.98em;
   }
   body:has(.recipes, .guide, .tips, #ui.bindings, .options, .audio) #ui:not(.overlay) {
     background: #f6f2ebfa;
