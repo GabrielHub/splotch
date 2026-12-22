@@ -14,7 +14,7 @@ import { puppet as body } from './puppets'
 import type { Carved } from './carved'
 import { CameraKick, ImpactFrames } from './impactFrames'
 import { Impacts } from './impacts'
-import { REFLECTED } from './layers'
+import { lit, REFLECTED } from './layers'
 import { warmMagicTextures } from './magic'
 import { recipe, RECIPES, type Actor, type Field, type Game, type GameEvent, type Player } from './model'
 import { snapshotAge } from './prediction'
@@ -278,7 +278,7 @@ export class MatchWorld {
     warmRim.position.set(8, 10, -18)
     const warmSky = new T.HemisphereLight(0xffffff, 0xe8dbe6, 1.4 * 0.72)
     const warmPoints = Array.from({ length: 3 }, () => new T.PointLight(0xffffff, 0, 10, 1.62))
-    for (const light of [warmSun, warmRim, warmSky, ...warmPoints]) light.layers.enable(REFLECTED)
+    for (const light of [warmSun, warmRim, warmSky, ...warmPoints]) lit(light)
     warmScene.add(
       warmSun,
       warmSun.target,

@@ -22,14 +22,12 @@ test('seeded terrain survives a snapshot and starts four players, bots and horde
     const map = layout(g)
     assert.equal(map.floors.length, map.tiles.size)
     shapes.add([...map.tiles.keys()].join(','))
-    for (const team of [
-      g.actors,
-      createGame('pvp', roster, seed).actors,
-      createGame('pvp', roster.slice(0, 3), seed).actors,
-    ]) {
+    for (const game of [g, createGame('pvp', roster, seed), createGame('pvp', roster.slice(0, 3), seed)]) {
+      const team = game.actors
+      const standing = layout(game).structures.filter((b) => active(game, b) && !broken(game, b))
       for (const a of team) {
-        assert.ok(tileAt(g, a))
-        assert.ok(!map.structures.some((b) => active(g, b) && contact(a, radius(a), b)))
+        assert.ok(tileAt(game, a))
+        assert.ok(!standing.some((b) => contact(a, radius(a), b)))
         assert.ok(team.every((b) => b === a || distance(a, b) >= radius(a) + radius(b)))
       }
     }
@@ -41,7 +39,7 @@ test('seeded terrain survives a snapshot and starts four players, bots and horde
     assert.equal(tileAt(g, bridge), bridge)
     const copy = JSON.parse(JSON.stringify(g))
     assert.deepEqual(tileAt(copy, bridge), bridge)
-    assert.ok(!tileAt(createGame('pvp', roster, seed), bridge), 'room damage is private')
+    assert.ok(!tileAt(createGame('horde', roster, seed), bridge), 'room damage is private')
     const queue = [tileAt(g, { x: 0, z: 0 })!],
       visited = new Set(queue)
     for (const b of queue)

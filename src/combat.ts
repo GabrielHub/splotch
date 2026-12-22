@@ -61,6 +61,7 @@ import {
 } from './systems/rules.ts'
 import { WORKS, WORK_UNIT, workSpots, type Blow, type Work } from './works.ts'
 import { bossSealed, bossWard, type Hit } from './systems/bosses/index.ts'
+import { contents, FALL, falling, filled } from './systems/props.ts'
 import {
   ground,
   groundFromGrid,
@@ -157,9 +158,21 @@ export function fracture(
   dz: number,
 ) {
   if (!active(game, b) || broken(game, b)) return
-  game.damage[b.id] = Math.min((game.damage[b.id] ?? 0) + Math.ceil(amount), b.hp)
+  // An element that mixes with what a prop holds sets it off at a touch.
+  const held = contents(game, b)
+  const landed = reagent(spell)
+  const reaction = held && mix(landed, held)
+  if (b.blank && !reaction) {
+    // The first element rings it. Nothing else marks it but one that mixes.
+    if (landed && !held) game.damage[b.id] = filled(landed)
+    return
+  }
+  if (b.weak && b.weak === landed) amount *= 2.5
+  game.damage[b.id] = reaction ? b.hp : Math.min((game.damage[b.id] ?? 0) + Math.ceil(amount), b.hp)
   noteSubsidence(game, b)
   if (!broken(game, b)) return
+  // One past broken: its place stays empty for a while. See restock.
+  if (held) game.damage[b.id] = b.hp + 1
   emit(game, 'break', owner, b, spell, {
     block: b.id,
     dx,
@@ -167,7 +180,70 @@ export function fracture(
     r: b.w * 0.5,
     y: b.kind === 'floor' ? 0 : b.h / 2,
   })
-  if (b.kind !== 'floor') paint(game, owner, b, spell, Math.max(1, b.w * 0.36), Math.atan2(dx, dz))
+  if (held) later(() => spill(game, b, held, owner, reaction, dx, dz))
+  else if (b.kind !== 'floor') paint(game, owner, b, spell, Math.max(1, b.w * 0.36), Math.atan2(dx, dz))
+  if (b.falls) topple(game, b, owner, dx, dz)
+}
+
+// Tall cover comes down across its long side. Whoever broke it owns the
+// crush, so a rack can be dropped on a pack, or by a brute on the team.
+const CRUSH = 55
+const AMBER = '#ffb53d'
+function topple(game: Game, b: Block, owner: string, dx: number, dz: number) {
+  const way = falling(b, dx, dz)
+  const reach = b.d / 2 + b.h * 0.45
+  const at = clampTarget(game, { x: b.x + way.x * reach, z: b.z + way.z * reach })
+  ecs(game).spawnMark({
+    ...at,
+    id: ++game.seq,
+    owner,
+    kind: 'quake',
+    spell: 'ink',
+    color: AMBER,
+    r: b.w * 0.55,
+    life: FALL,
+    duration: FALL,
+    dx: way.x,
+    dz: way.z,
+    power: CRUSH,
+    heavy: true,
+    charge: 0.4,
+  })
+}
+
+// What comes out of a broken prop belongs to whoever broke it, so a monster's
+// blow turns one on the team. It lands like any other strike: it leaves its
+// element on the ground, marks what it hits and can break the next prop.
+const RAW = { water: 'x', fire: 'b', spark: 'y', growth: 'a' } as const satisfies Record<Reagent, Spell>
+const SPILL = { power: 20, r: 2.1, blast: 40, reach: 2.8 }
+function spill(
+  game: Game,
+  b: Block,
+  held: Reagent,
+  owner: string,
+  reaction: Reaction | undefined,
+  dx: number,
+  dz: number,
+) {
+  const spell = reaction ?? RAW[held]
+  const power = reaction ? SPILL.blast : SPILL.power
+  land(
+    game,
+    b,
+    {
+      owner,
+      spell,
+      reaction,
+      planned: !!reaction,
+      power,
+      heavy: !!reaction,
+      charge: 0.3,
+      dx,
+      dz,
+      spare: true,
+    },
+    reaction ? SPILL.reach : SPILL.r,
+  )
 }
 
 // Every point of damage to a Horde monster passes through here: affinity
@@ -2389,6 +2465,14 @@ export function preview(game: Game, a: Actor, angle = 0) {
   const result = hit
     ? resolve(game, p, strike, Math.max(p.splash, hit.other?.splash ?? 0), hit.actor, hit.wall)
     : { p, strike, splash: splashRadius(spell, p.splash), links: [] }
+  // Aim straight at a prop and the mark shows what it would do.
+  const holds = hit?.wall && contents(game, hit.wall)
+  const reaction = holds && mix(reagent(result.strike.spell), holds)
+  if (reaction) {
+    result.p = hit.wall!
+    result.strike = { ...result.strike, spell: reaction }
+    result.splash = splashRadius(reaction, SPILL.reach)
+  }
   const { dx, dz } = result.strike
   const mark = {
     x: result.p.x,

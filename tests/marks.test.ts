@@ -19,6 +19,7 @@ import {
   type Spell,
 } from '../src/model.ts'
 import { actor, createBossPractice, createGame, step } from '../src/sim.ts'
+import { clearProps } from './stageProps.ts'
 import {
   BEATS,
   CRACK_STUN,
@@ -52,6 +53,7 @@ function court(mode: Mode = 'horde', role: Role = 'mage') {
   const world = ecs(game)
   world.remove(game.actors.slice(2))
   game.nextSpawn = 1e3
+  clearProps(game)
   const [me, ally] = game.actors
   Object.assign(me, { x: 0, z: 4, dx: 0, dz: -1, invuln: 0 })
   Object.assign(ally, { x: 5, z: 4, dx: 0, dz: -1, invuln: 0 })

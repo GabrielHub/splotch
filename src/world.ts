@@ -20,7 +20,7 @@ import { Closet, facing } from './closet/scene'
 import { Lineup, type Spot } from './closet/lineup'
 import type { Look, Part } from './closet/parts'
 import { Hero, loadHeroRoster, type Mood } from './hero'
-import { REFLECTED } from './layers'
+import { lit } from './layers'
 import type { MatchWorld } from './matchWorld'
 import type { Actor, Game, GameEvent, Player } from './model'
 import { frameOutlines } from './outline'
@@ -152,7 +152,7 @@ export class World {
     this.sun.shadow.normalBias = 0.025
     const rim = new DirectionalLight(0xfffaff, 0.6)
     rim.position.set(8, 10, -18)
-    for (const light of [this.sun, rim, this.sky, ...this.emitters]) light.layers.enable(REFLECTED)
+    for (const light of [this.sun, rim, this.sky, ...this.emitters]) lit(light)
     this.plane.receiveShadow = true
     this.plane.rotation.x = -Math.PI / 2
     this.scene.add(this.plane, this.sun, this.sun.target, rim, this.sky, ...this.emitters)

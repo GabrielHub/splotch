@@ -516,6 +516,14 @@ export type Block = Point & {
   gate?: number
   link?: number
   hp: number
+  // The element inside a stage prop. See src/systems/props.ts.
+  holds?: Reagent
+  // A prop that starts empty and takes the first element to reach it.
+  blank?: boolean
+  // Cover this element wrecks faster.
+  weak?: Reagent
+  // Tall cover comes down on whatever is behind it. See topple in combat.ts.
+  falls?: boolean
 }
 export function broken(game: Game, block: Block) {
   return (game.damage[block.id] ?? 0) >= block.hp

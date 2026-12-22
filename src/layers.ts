@@ -1,9 +1,19 @@
+import type { Object3D } from 'three'
+
 // Only solid foreground objects and their lights. Excluding the paving,
 // particles and HUD also keeps the water mirror from sampling its own target.
 export const REFLECTED = 1
 
 // Spells bright enough to spill light over what surrounds them.
 export const GLOWING = 2
+
+// Every pass sees the same lights. Three keys programs by light count, and the
+// shadow pass takes its count from whatever was drawn before it, so a pass
+// without lights would have each shadow link again in the middle of a fight.
+export const lit = (light: Object3D) => {
+  light.layers.enable(REFLECTED)
+  light.layers.enable(GLOWING)
+}
 
 // Reserve one stencil value for the visible pixels of local fighters.
 // The other nonzero values distinguish individual opponent outlines.
