@@ -1,8 +1,10 @@
 import { type Instrument, instruments, sample } from './band'
+import { makeFoley, type Foley } from './foley'
 
 // All times are in AudioContext seconds. A voice is one envelope, including
 // any pitch or filter sweep. Sources stop themselves even if rendering stalls.
-type Wave = 'sine' | 'triangle' | 'noise' | 'reed' | 'keys' | 'buzz' | Instrument
+// For one-shots, from is the playback rate instead of a frequency.
+type Wave = 'sine' | 'triangle' | 'noise' | 'reed' | 'keys' | 'buzz' | Instrument | Foley
 export type Play = (
   wave: Wave,
   from: number,
@@ -19,23 +21,38 @@ export class Synth {
   readonly ctx: AudioContext
   readonly master: GainNode
   readonly effects: GainNode
+  readonly close: GainNode
   readonly music: GainNode
+  readonly background: GainNode
   private lanes: StereoPannerNode[] = []
+  private foley: ReturnType<typeof makeFoley>
   private noise: AudioBuffer
   private waves: Record<'reed' | 'keys' | 'buzz', PeriodicWave>
   private room?: AudioBuffer
   private band?: AudioBuffer
   private requested = false
+  private loadingUntil = 0
 
   constructor(ctx: AudioContext) {
     this.ctx = ctx
     this.master = ctx.createGain()
     this.music = this.bus(this.master)
     this.effects = this.bus(this.master)
+    this.close = this.space(this.effects, 0.65)
+    // Roll the edges off distant action. Leave the bottom octave to
+    // the bass, kick and close impacts, even when a whole pack attacks.
+    const high = ctx.createBiquadFilter()
+    high.type = 'highpass'
+    high.frequency.value = 155
+    const low = ctx.createBiquadFilter()
+    low.frequency.value = 3100
+    high.connect(low).connect(this.close)
+    this.background = this.bus(high)
+    this.foley = makeFoley(ctx)
     const compressor = ctx.createDynamicsCompressor()
-    compressor.threshold.value = -14
-    compressor.knee.value = 10
-    compressor.ratio.value = 8
+    compressor.threshold.value = -10
+    compressor.knee.value = 6
+    compressor.ratio.value = 5
     compressor.attack.value = 0.003
     compressor.release.value = 0.16
     this.master.connect(compressor).connect(ctx.destination)
@@ -55,20 +72,30 @@ export class Synth {
   async loadBand() {
     if (this.requested) return
     this.requested = true
+    this.loadingUntil = this.ctx.currentTime + 0.45
     try {
       const response = await fetch('/band.mp3')
       if (response.ok) this.band = await this.ctx.decodeAudioData(await response.arrayBuffer())
     } catch {
       // Leave the same chart playing on the oscillator voices.
+    } finally {
+      this.loadingUntil = 0
     }
   }
 
-  // A short stereo room for the band. Roll off the lows in the reflections
-  // so the bass stays centered. Retiring the output silences the tail too.
+  get warmingUp() {
+    return this.ctx.currentTime < this.loadingUntil
+  }
+
   stage(dry = false) {
-    const c = this.ctx
     const output = this.bus(this.music)
-    if (dry) return { input: output, output }
+    return { input: dry ? output : this.space(output, 1.23), output }
+  }
+
+  // The band and the fight share the same short stereo reflections but
+  // have separate returns. Each volume control silences its own tails.
+  private space(output: GainNode, level: number) {
+    const c = this.ctx
     if (!this.room) {
       this.room = c.createBuffer(2, c.sampleRate * 0.68, c.sampleRate)
       for (let channel = 0; channel < 2; channel++) {
@@ -85,21 +112,23 @@ export class Synth {
     highpass.type = 'highpass'
     highpass.frequency.value = 300
     const wet = this.bus(output)
-    wet.gain.value = 1.15
+    wet.gain.value = level
     input.connect(highpass).connect(room).connect(wet)
-    return { input, output }
+    return input
   }
 
   // Nearby effects share a fixed pan. Moving a live panner would drag the
   // tails of earlier impacts around the court with the next shot.
-  effectBus(pan: number) {
+  effectBus(pan: number, distant = false) {
     const lane = Math.round(Math.max(-1, Math.min(1, pan)) * 16)
-    if (!lane) return this.effects
-    let bus = this.lanes[lane + 16]
+    const target = distant ? this.background : this.close
+    if (!lane) return target
+    const index = lane + 16 + (distant ? 33 : 0)
+    let bus = this.lanes[index]
     if (!bus) {
-      bus = this.lanes[lane + 16] = this.ctx.createStereoPanner()
+      bus = this.lanes[index] = this.ctx.createStereoPanner()
       bus.pan.value = lane / 16
-      bus.connect(this.effects)
+      bus.connect(target)
     }
     return bus
   }
@@ -150,12 +179,20 @@ export class Synth {
         param.setValueAtTime(from, t)
         if (to !== from) param.exponentialRampToValueAtTime(to, end)
       }
-      if (wave === 'noise') {
+      if (isFoley(wave, this.foley)) {
+        const source = c.createBufferSource()
+        source.buffer = this.foley[wave]
+        source.playbackRate.value = from * (0.96 + Math.random() * 0.08)
+        source.connect(envNode)
+        source.start(t)
+        source.stop(end + 0.005)
+      } else if (wave === 'noise') {
         const source = c.createBufferSource(),
           filter = c.createBiquadFilter()
         source.buffer = this.noise
+        source.loop = true
         filter.type = 'lowpass'
-        filter.Q.value = 3
+        filter.Q.value = 0.6
         sweep(filter.frequency)
         source.connect(filter).connect(envNode)
         source.start(t, Math.random() * 0.75)
@@ -171,6 +208,10 @@ export class Synth {
       }
     }
   }
+}
+
+function isFoley(wave: Wave, bank: ReturnType<typeof makeFoley>): wave is Foley {
+  return wave in bank
 }
 
 function isInstrument(wave: Wave): wave is Instrument {

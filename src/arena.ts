@@ -191,7 +191,7 @@ export class Arena {
       this.court.stamp(this.floor)
       this.enamel = this.floor ? new Color(floorCards[this.floor - 1].color) : undefined
       this.restored.set(this.enamel ?? COVER)
-      this.world.set(this.floor)
+      this.world.set(this.floor ? floorCards[this.floor - 1].name : undefined)
     }
     this.shift(game, calm)
     this.lift.update(game, dt, calm)
