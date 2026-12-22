@@ -101,7 +101,7 @@ export class Guardian extends Carved {
     const collapse = (entry?.land ?? 0) * 0.32 + open * 0.26
     const bob = 0.029 * breathe + 0.053 * run * Math.sin(2 * stride) - collapse
     const fx = this.art.effects
-    fx.hitFlash.value = Math.max(hit, entry?.land ? entry.land * 0.3 : 0)
+    fx.hitFlash.value = Math.max(this.flash.update(dt, hit), entry?.land ? entry.land * 0.3 : 0)
     fx.shock.value = Math.min(1, Math.max(0, (this.shockTime -= dt)) * 8)
     fx.scorch.value = Math.max(pose.heat ?? 0, fx.scorch.value - dt * 1.15)
     fx.heat.value = pose.heat ?? 0

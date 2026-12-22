@@ -29,6 +29,26 @@ export type Entrance = {
   yaw: number
 }
 
+// How white a hit prints a big body. The first blow after a lull is bright.
+// Blows that follow it closely are only a glint, so a boss under constant
+// fire keeps its own colors. An opened body's faint shiver passes through.
+export class HitFlash {
+  private level = 0
+  private rest = 1
+  private last = 0
+  update(dt: number, hit: number) {
+    this.level = Math.max(0, this.level - dt * 7)
+    this.rest += dt
+    // A fresh blow either raises the hit or, landing every frame, holds it up.
+    if ((hit > this.last + 0.2 || hit > 0.75) && this.rest > 0.14) {
+      this.level = Math.max(this.level, 0.2 + 0.55 * Math.min(1, this.rest / 0.9))
+      this.rest = 0
+    }
+    this.last = hit
+    return Math.max(this.level, Math.min(hit, 0.14))
+  }
+}
+
 export abstract class Carved {
   readonly root = new Group()
   protected readonly skin: SkinnedMesh
@@ -41,6 +61,7 @@ export abstract class Carved {
   protected shockTime = 0
   protected dead = -1
   protected heavy = false
+  protected readonly flash = new HitFlash()
   constructor(inks: Inks, { geometry, pivots }: ReturnType<Carving['finish']>) {
     this.art = inkMaterial(...inks)
     this.pivots = pivots
