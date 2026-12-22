@@ -590,6 +590,22 @@ kbd {
   background: var(--pink);
   animation: load 0.6s ease-out alternate infinite;
 }
+/* Ink fills the bar. Each step eases on until the next one lands. */
+.progress {
+  height: calc(2.6 * var(--unit));
+  margin-bottom: calc(2 * var(--unit));
+  background: var(--black);
+  transform: skew(-14deg);
+  overflow: hidden;
+}
+.progress i {
+  display: block;
+  height: 100%;
+  background: var(--pink);
+  transform: scaleX(max(var(--done, 0), 0.06));
+  transform-origin: left;
+  transition: transform 0.7s cubic-bezier(0.15, 0.7, 0.3, 1);
+}
 @keyframes load {
   from {
     transform: scaleX(0.18);
@@ -598,7 +614,9 @@ kbd {
 #ui:not(.same) nav,
 #ui:not(.same) h1,
 #ui:not(.same) .logo {
-  animation: in 0.29s cubic-bezier(0.17, 0.9, 0.32, 1.14) both;
+  /* Never fill forwards here. When the arena warms up behind the menu, Chrome
+     can lose the layer of an animation that is still held at its end. */
+  animation: in 0.29s cubic-bezier(0.17, 0.9, 0.32, 1.14) backwards;
 }
 #ui:not(.same) nav {
   animation-delay: 0.05s;
