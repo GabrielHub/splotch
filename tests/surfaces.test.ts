@@ -39,13 +39,19 @@ test('a blast pushes outward, reaches further things later, and dies away', () =
   assert.equal(draught(1, 0, air).x, 0)
 })
 
-test('small shots stir nothing, and a barrage keeps its strongest gusts', () => {
+test('small shots stir nothing, and a barrage never cuts a live gust short', () => {
   gust({ ...blast, heavy: false, r: 1 })
   gust({ ...blast, kind: 'wash', heavy: false })
   assert.ok(gusts.value.every((g) => g.w === 0))
+  for (let i = 0; i < 30; i++) {
+    const before = gusts.value.map((g) => g.clone())
+    gust({ ...blast, x: i })
+    before.forEach((g, j) => g.w && assert.deepEqual(gusts.value[j], g))
+    blow(0.05)
+  }
+  blow(2)
   gust(blast)
-  for (let i = 0; i < 9; i++) gust({ ...blast, heavy: false, r: 2.4, x: i })
-  assert.ok(gusts.value.some((g) => g.x === 0 && g.w > 0.9))
+  assert.equal(gusts.value.filter((g) => g.w).length, 1)
 })
 
 test('boots carry water and soot out with them until they are clean', () => {
