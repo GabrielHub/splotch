@@ -73,6 +73,16 @@ export function swap(look: Look, part: Part, step: number) {
   return wear(look, part, wrap(worn(look, part) + step, count(part)))
 }
 export const nextPart = (part: Part, step: number) => PARTS[wrap(PARTS.indexOf(part) + step, PARTS.length)]
+// What a player in a lineup can do: `part` moves to another place, `swap` puts
+// on the next piece they have earned and `class` steps through the classes.
+export type Change = 'part' | 'swap' | 'class'
+export function change(look: Look, part: Part, what: Change, step: number, xp: number): [Look, Part] {
+  if (what === 'part') return [look, nextPart(part, step)]
+  if (what === 'class') return [swap(look, 'weapon', step * armory), 'weapon']
+  do look = swap(look, part, step)
+  while (price(part, worn(look, part)) > xp)
+  return [look, part]
+}
 // How far a choice hangs from the one being worn, the short way around.
 export function hang(i: number, current: number, n: number) {
   const ahead = wrap(i - current, n)

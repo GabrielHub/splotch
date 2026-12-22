@@ -1,6 +1,6 @@
 import { keys, movement } from './bindings'
 import type { Device, Nav } from './controls'
-import { PARTS, armory, lookOf, nextPart, price, swap, worn, type Look, type Part } from './closet/parts'
+import { PARTS, change, lookOf, type Change, type Look, type Part } from './closet/parts'
 import { player, roles, costs, data } from './profile'
 import type { Player } from './model'
 import { AVATARS, GEAR } from './wardrobe.ts'
@@ -46,19 +46,13 @@ export class Couch {
     if (index < 0 || this.seats.length <= 1) return
     this.seats.splice(index, 1)
   }
-  // Dress one seat: `part` moves to another place, `swap` puts on the next
-  // piece the profile owns and `class` steps through the classes.
-  dress(index: number, what: 'part' | 'swap' | 'class', step: number) {
+  dress(index: number, what: Change, step: number) {
     const seat = this.seats[index]
     if (!seat) return
     seat.ready = false
-    if (what === 'part') seat.part = nextPart(seat.part, step)
-    else if (what === 'class') {
-      seat.part = 'weapon'
-      Object.assign(seat.fighter, swap(seat.fighter, 'weapon', step * armory))
-    } else
-      do Object.assign(seat.fighter, swap(seat.fighter, seat.part, step))
-      while (price(seat.part, worn(seat.fighter, seat.part)) > data.xp)
+    const [look, part] = change(lookOf(seat.fighter), seat.part, what, step, data.xp)
+    Object.assign(seat.fighter, look)
+    seat.part = part
   }
   focus(index: number, part: Part) {
     const seat = this.seats[index]

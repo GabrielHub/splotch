@@ -8,7 +8,8 @@ import { eraseTrace, facing, flat, partAt, splash, tracePart, type Trace } from 
 export type Spot = {
   color: string
   // Nobody has taken an empty spot yet.
-  seat?: { fighter: Player & Look; part: Part; ready: boolean; twist: () => number }
+  // Someone in another browser shows no part being changed.
+  seat?: { fighter: Player & Look; part?: Part; ready: boolean; twist?: () => number }
 }
 // A spot is this share of the page wide, unless the page is very wide. The
 // labels in lineup.css use the same two numbers.
@@ -114,8 +115,8 @@ export class Lineup {
       const { seat } = stand.spot
       stand.entered += dt
       stand.root.position.x = (i - (this.stands.length - 1) / 2) * lane + REACH
-      if (seat) stand.spin += seat.twist() * dt * 3.4
-      const goal = seat && !seat.ready ? facing(seat.part) : 0
+      if (seat) stand.spin += (seat.twist?.() ?? 0) * dt * 3.4
+      const goal = seat?.part && !seat.ready ? facing(seat.part) : 0
       if (seat?.ready) stand.spin *= Math.exp(-9 * dt)
       stand.turn += (goal - stand.turn) * (still ? 1 : 1 - Math.exp(-11 * dt))
       const arrive = still ? 0 : Math.exp(-10 * stand.entered)
@@ -138,7 +139,10 @@ export class Lineup {
       const hit = this.ray.intersectObjects(targets, false)[0]
       if (!hit || hit.distance >= depth) return
       depth = hit.distance
-      best = { index, part: hit.object === puddle ? 'skin' : partAt(hit, hero, seat.fighter, seat.part) }
+      best = {
+        index,
+        part: hit.object === puddle ? 'skin' : partAt(hit, hero, seat.fighter, seat.part ?? 'weapon'),
+      }
     })
     return best
   }

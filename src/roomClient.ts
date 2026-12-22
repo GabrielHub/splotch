@@ -1,4 +1,4 @@
-import type { Game, Input } from './model.ts'
+import type { Game, Input, Player } from './model.ts'
 import { REJOIN_MS, createStateDecoder, send, type ClientMessage, type ServerMessage } from './protocol.ts'
 
 type Join = Extract<ClientMessage, { type: 'join' }>
@@ -170,6 +170,11 @@ export class RoomClient {
   }
   send(type: 'start' | 'lobby') {
     if (this.ws?.readyState === WebSocket.OPEN) send(this.ws, { type })
+  }
+  // The next match, or a new connection, starts from the latest look.
+  dress(player: Player, ready: boolean) {
+    this.join = { ...this.join, player }
+    if (this.ws?.readyState === WebSocket.OPEN) send(this.ws, { type: 'dress', player, ready })
   }
   input(data: Input, seq: number, now: number) {
     if (!this.playing || this.deadline || this.ws?.readyState !== WebSocket.OPEN) return
