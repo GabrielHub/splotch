@@ -35,6 +35,8 @@ For gameplay, input, menu or room changes, also play the path you changed in a b
 
 See [Architecture](docs/ARCHITECTURE.md) for the path from player input to a rendered spell and [AGENTS.md](AGENTS.md) for a short project orientation.
 
+For Horde difficulty, run `node tools/horde.mjs` before and after the change. It plays full runs with three bots and prints the clear rate and where runs end. `--runs`, `--difficulty`, `--seed` and `--roles` change the sample.
+
 ## Dev lab
 
 The dev server includes a lab for reaching any point of a match quickly. A production build leaves it out entirely, and it never acts in an online room or the tutorial. A match the lab started or acted on records no XP, best floor or clear to the profile.
