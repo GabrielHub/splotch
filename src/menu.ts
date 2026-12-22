@@ -102,7 +102,7 @@ const square = (action: string, symbol: Icon, label: string) =>
 const difficulty = (word = 'Difficulty') =>
   `<div class="quiet">${btn('difficulty', word, undefined, data.difficulty)}</div>`
 const numbers = () => btn('numbers', 'Damage numbers', undefined, data.numbers ? 'On' : 'Off')
-const audio = () => btn('audio', 'Audio', data.sound ? 'sound' : 'mute', data.sound ? '' : 'Muted')
+const audio = () => btn('audio', 'Audio', undefined, data.sound ? '' : 'Muted')
 function volume(key: 'musicVolume' | 'effectsVolume', label: string) {
   return `<label class="row"><span>${label}</span><input type="range" aria-label="${label}" id="${key}" min="0" max="100" step="5" value="${data[key]}" style="--fill:${data[key]}%"><em>${data[key]}%</em></label>`
 }
@@ -371,8 +371,8 @@ function content(page: Page, info: Info): [string, string] {
             { auto: 'Auto', ultra: 'Ultra', low: 'Low' }[data.quality],
           ) +
           numbers() +
-          btn('pads', 'Controller test', 'friends') +
-          btn('screen', 'Full screen', 'screen'),
+          btn('pads', 'Controller test') +
+          btn('screen', 'Full screen'),
       ]
     case 'rooms':
       return [
@@ -541,15 +541,18 @@ export class Menu {
       const i = this.buttons.indexOf((e.target as HTMLElement).closest<HTMLElement>('button,label')!)
       if (i >= 0) this.highlight(i)
     }
-    // Rows slide in under a mouse that is resting. Only one that moves picks.
+    // Rows slide in under a mouse that is resting. Only one that moves picks,
+    // even when it never leaves the row it woke up on.
     let rest = ''
-    ui.addEventListener('pointerover', (e) => {
+    const steer = (e: PointerEvent) => {
       const at = e.clientX + ',' + e.clientY
       if (at === rest) return
       rest = at
-      highlight(e)
-    })
-    addEventListener('pointermove', (e) => (rest = e.clientX + ',' + e.clientY), { capture: true })
+      const row = (e.target as Element | null)?.closest?.('button,label')
+      if (row && row !== this.buttons[this.selected]) highlight(e)
+    }
+    addEventListener('pointerover', steer, { capture: true })
+    addEventListener('pointermove', steer, { capture: true })
     ui.addEventListener('focusin', highlight)
     ui.addEventListener('focusout', (e) => {
       if (e.target instanceof HTMLInputElement && e.target.id === 'nickname') {

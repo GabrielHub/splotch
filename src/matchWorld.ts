@@ -6,6 +6,7 @@ import { ground } from './collision'
 import { ecs } from './ecs/world'
 import { Effects } from './effects'
 import { isBoss } from './enemies'
+import { Figure } from './figures'
 import { Footwork } from './footfalls'
 import { Hero } from './hero'
 import { Glow } from './glow'
@@ -28,7 +29,8 @@ import { compileShadowAsync } from './shadowWarm'
 import { SwarmArt } from './swarmArt'
 import { Air } from './weather'
 import { lean, rideTime, rush } from './ascent'
-import { RIDE } from './systems/tower'
+import { bossFall, RIDE } from './systems/tower'
+import { veilAround } from './veil'
 
 const vector = new T.Vector3()
 const pointer = new T.Vector2()
@@ -185,6 +187,11 @@ export class MatchWorld {
   private view = new T.Frustum()
   private projection = new T.Matrix4()
   private keep: Puppet['hero'][] = []
+  // Where the last boss stood, and how long ago it fell.
+  private fallen: Subject[] = []
+  private felled = Infinity
+  // How steeply the camera looks down, eased between one fighter and a group.
+  private pitch = 0.99
   private spotlight?: Pick<Actor, 'id' | 'x' | 'y' | 'z' | 'vx' | 'vz'>
   private lingering = 0
   private focus = new T.Vector3()
@@ -562,6 +569,7 @@ export class MatchWorld {
   }
 
   begin() {
+    this.felled = Infinity
     this.layoutSeed = undefined
     this.attachToMainScene()
     this.kick.clear()
@@ -657,7 +665,7 @@ export class MatchWorld {
     const showNumbers = this.host.numbers()
     const calm = this.host.reducedMotion.matches || !this.host.shake()
     for (const e of events) {
-      this.effects.event(e, game.actors)
+      this.effects.event(e, game.actors, this.host.reducedMotion.matches)
       if (e.small) continue
       const puppet = this.cast.get(e.target ?? e.owner)
       this.kick.event(e, !!puppet?.local, this.host.camera)
@@ -720,10 +728,16 @@ export class MatchWorld {
     const calm = this.host.reducedMotion.matches
     const entry = boss && !calm && game.phase === 'intro' ? arrival(game, boss) : undefined
     const shared = couch && players.length > 1
+    // The camera stays with a boss while it goes down.
+    if (boss) {
+      this.fallen = bossFrame(game, boss).map((a) => ({ ...a }))
+      this.felled = 0
+    } else this.felled += dt
+    const falling = !boss && game.phase === 'playing' && this.felled < bossFall(game.wave)
     const exit = game.phase === 'exit' || game.phase === 'ascend'
     const ride = rideTime(game)
     const tilt = ride === undefined || calm ? 0 : lean(ride)
-    const group = !this.spotlight && (!!game.tutorial || shared || !!boss || exit)
+    const group = !this.spotlight && (!!game.tutorial || shared || !!boss || falling || exit)
     const me = players.find((a) => a.id === self)
     // Keep a knocked-out player's position in frame during short Versus
     // respawns. Otherwise each KO zooms straight to the survivor and back.
@@ -738,10 +752,12 @@ export class MatchWorld {
     const subjects = this.spotlight
       ? [this.spotlight]
       : boss
-        ? [...party, ...bossFrame(game, boss)]
-        : exit
-          ? [...party, { x: 0, z: 0, id: '', vx: 0, vz: 0, y: 1.8 }]
-          : party
+        ? [...party, ...this.fallen]
+        : falling
+          ? [...party, ...this.fallen]
+          : exit
+            ? [...party, { x: 0, z: 0, id: '', vx: 0, vz: 0, y: 1.8 }]
+            : party
     let left = Infinity,
       right = -Infinity,
       back = Infinity,
@@ -770,7 +786,9 @@ export class MatchWorld {
     this.focus.lerp(focus, this.intro > 0 ? 1 - Math.exp(-dt * (group ? 5.6 : 8.5)) : 1)
     const slope = Math.tan((camera.fov * Math.PI) / 360)
     // Look across the shaft while it goes by, and down again as the court lands.
-    const angle = T.MathUtils.lerp(group ? 1.04 : 0.99, 0.5, tilt),
+    const level = group ? 1.04 : 0.99
+    this.pitch = this.intro > 0 ? T.MathUtils.damp(this.pitch, level, 3, dt) : level
+    const angle = T.MathUtils.lerp(this.pitch, 0.5, tilt),
       c = Math.cos(angle),
       s = Math.sin(angle)
     let target = this.spotlight ? 13.5 : Math.max(20.2, 5.95 / (slope * camera.aspect))
@@ -799,7 +817,7 @@ export class MatchWorld {
     const k = tilt || target > this.distance ? 8.4 : 2.15
     this.distance =
       this.intro > 0
-        ? Math.max(this.distance + (target - this.distance) * (1 - Math.exp(-dt * k)), target * 0.94)
+        ? Math.max(this.distance + (target - this.distance) * (1 - Math.exp(-dt * k)), target * 0.7)
         : target
     this.intro += dt
     const dist = this.distance + (calm ? 0 : Math.exp(-this.intro * 3) * 4)
@@ -810,11 +828,14 @@ export class MatchWorld {
     const shake = !calm && this.host.shake()
     camera.position.set(this.focus.x, this.focus.y + dist * s, this.focus.z + dist * c)
     if (entry) {
-      const blend = T.MathUtils.smoothstep(entry.elapsed, 1.12, 2.76)
-      const close = Math.max(10.7, 5.2 / (camera.aspect * slope))
+      const blend = T.MathUtils.smoothstep(entry.elapsed, ...entry.cut)
+      const close = Math.max(10.7, 5.2 / (camera.aspect * slope)) * entry.back
       const height = entry.top + 1.38 + entry.lift * 0.67
       const at = vector.set(entry.gate.x, height, entry.gate.z - 1.6)
-      camera.position.lerp(new T.Vector3(at.x + 1.2, at.y + close * 0.47, at.z + close * 0.88), 1 - blend)
+      camera.position.lerp(
+        new T.Vector3(at.x + 1.2, at.y + close * entry.pitch, at.z + close * 0.88),
+        1 - blend,
+      )
       camera.lookAt(at.lerp(this.focus, blend))
     } else camera.lookAt(this.focus)
     if (shake && ride !== undefined) {
@@ -825,6 +846,7 @@ export class MatchWorld {
     if (shake) this.kick.apply(camera, dt, group)
     else this.kick.clear()
     camera.updateMatrixWorld()
+    if (boss?.maker) veilAround(entry ? [] : live, camera, this.host.renderer)
     const fog = scene.fog as T.Fog
     fog.near = dist + 8 + (front - back) * 0.35
     fog.far = fog.near + 32
@@ -942,6 +964,11 @@ export class MatchWorld {
     const actors = this.effects.indexActors(game)
     for (const [id, p] of this.cast) {
       const a = actors.get(id)
+      // A serpent's body goes down with its head.
+      if (!a && !p.dead && !boss && this.felled < 0.2 && p.hero instanceof Figure && p.hero.kind === 'coil') {
+        p.hero.fall()
+        p.dead = 0.001
+      }
       if (!a && !p.dead) {
         p.hero.dispose()
         this.cast.delete(id)

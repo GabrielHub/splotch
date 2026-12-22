@@ -208,9 +208,6 @@ section nav {
   min-height: calc(6.1 * var(--unit));
   font-size: calc(3.85 * var(--unit));
 }
-.audio.overlay .row:hover:not(.active) {
-  color: inherit;
-}
 .audio label.active {
   transform: none;
 }
@@ -573,8 +570,7 @@ kbd {
   left: 50%;
   transform: translate(-50%, -50%);
 }
-.overlay .row.active,
-.overlay .row:hover {
+.overlay .row.active {
   color: var(--black);
 }
 .overlay kbd {

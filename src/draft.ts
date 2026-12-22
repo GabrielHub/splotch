@@ -4,23 +4,24 @@ import './draft.css'
 import { guestMix, label } from './bindings'
 import { cardColor, cardGlyph } from './cardArt'
 import { tags, type Couch } from './couch'
-import { ball } from './menu'
-import { RECIPES, type Game } from './model'
+import { ball, keyOf } from './menu'
+import type { Game } from './model'
 import { calm, play, splat, stamp } from './motion'
-import { CARDS, DRAFT, VOTE_KEYS, type CardId } from './systems/cards'
+import { CARDS, DRAFT, VOTE_KEYS, tied, type CardId } from './systems/cards'
 
 const get = (id: string) => document.getElementById(id)!
 
-// The button behind a card on every device in play.
+// The button behind a card on every device in play. Keys go in plain ink, so
+// none of them reads as an element. A pad's button keeps the color it has there.
+const plain = (text: string) => `<b class="ball plain">${text}</b>`
 function keysFor(side: number, pad: boolean, touch: boolean, couch?: Couch) {
   const k = VOTE_KEYS[side]
   if (touch) return ''
-  if (!couch) return ball(k, pad)
+  if (!couch) return pad ? ball(k, true) : plain(keyOf(k, false))
   const devices = couch.seats.map((s) => s.device)
-  const guest = `<b class="ball" style="--color:${RECIPES[k].color}">${label(guestMix[k])}</b>`
   return (
-    (devices.includes('keys') ? ball(k, false) : '') +
-    (devices.includes('arrows') ? guest : '') +
+    (devices.includes('keys') ? plain(keyOf(k, false)) : '') +
+    (devices.includes('arrows') ? plain(label(guestMix[k])) : '') +
     (devices.some((d) => d.startsWith('pad')) ? ball(k, true) : '')
   )
 }
@@ -135,6 +136,13 @@ export class DraftHud {
     const tally = team.map((a) => a.id + draft.votes[a.id]).join()
     if (this.tally === tally) return
     this.tally = tally
+    const title = el.querySelector('h2')!
+    const split = team.every((a) => a.bot || draft.votes[a.id] !== undefined) && tied(draft.votes, team)
+    const ask = split ? 'A tie! Luck decides' : touch ? 'Tap a card' : 'Pick a card'
+    if (title.textContent !== ask) {
+      title.textContent = ask
+      if (split) stamp(title, 1.3)
+    }
     el.querySelectorAll<HTMLElement>('.offer button').forEach((node, side) => {
       const backers = team.filter((a) => draft.votes[a.id] === side)
       const mine = !couch && backers.some((a) => a.id === self)

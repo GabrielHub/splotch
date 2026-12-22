@@ -40,7 +40,7 @@ export const lifespan: Record<GameEvent['kind'], number> = {
   dud: 0.61,
   reaction: 0.83,
   beam: 0.39,
-  break: 0,
+  break: 0.7,
   wave: 0,
   crack: 0.72,
   wash: 0.5,
@@ -185,6 +185,7 @@ export function drawBurst(fx: EffectDraw, b: Burst, g: Game) {
   const m = fx.magic
   if (kind === 'reaction') return reaction(fx, frame)
   if (kind === 'crack') return crack(fx, frame)
+  if (kind === 'break') return dust(fx, frame)
   if (kind === 'dud') return dud(fx, frame)
   if (kind === 'chain') {
     const kin = family(b.e.spell)
@@ -261,6 +262,27 @@ function crack(fx: EffectDraw, frame: BurstFrame) {
   m.stamp('flash', x, y, z, r * 4.4, exposed, snap, f, id, -0.62)
   m.stamp('glow', x, y, z, r * (1.6 + front), exposed, fade * fade * 0.8)
   if (t < 0.3) fx.light(x, Math.max(y, floor + 1), z, exposed, 46 * (1 - t / 0.3))
+}
+
+// Grit rolls out along the floor from broken stone. It stays below the waist
+// and is gone in a moment, so it never passes for steam you can hide in.
+function dust(fx: EffectDraw, { x, z, f, fade, id, floor }: BurstFrame) {
+  const roll = 1 - fade ** 3
+  for (let i = 0; i < (fx.high ? 5 : 3); i++) {
+    const a = id + i * 2.4,
+      d = 0.3 + (0.7 + 0.5 * hash(id + i)) * roll
+    fx.magic.stamp(
+      'smoke',
+      x + Math.sin(a) * d,
+      floor + 0.5 + 0.3 * f,
+      z + Math.cos(a) * d,
+      0.8 + 0.8 * roll,
+      i % 2 ? '#c3bac4' : '#8f8896',
+      0.9 * Math.sqrt(fade) * saturate(f * 12),
+      f,
+      id + i,
+    )
+  }
 }
 
 function dud(fx: EffectDraw, frame: BurstFrame) {

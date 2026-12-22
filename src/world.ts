@@ -98,8 +98,8 @@ const winners = [
   [-2.15, -4, 0.3],
 ]
 const losers = [
-  [-0.75, -1.7, -0.22],
-  [1.05, -1.7, -0.3],
+  [-0.92, -1.7, -0.22],
+  [0.6, -1.7, -0.3],
   [0.5, -4, 0],
   [-1.95, -4, 0.3],
 ]
@@ -325,7 +325,10 @@ export class World {
     return this.prepareMatch(players)
   }
 
+  // Sizing the canvas clears it. A paused match has to draw itself once more.
+  stale = false
   resize() {
+    this.stale = true
     const w = innerWidth,
       h = innerHeight
     this.renderer.setPixelRatio(this.resolution.fit(w, h, devicePixelRatio))
@@ -669,6 +672,7 @@ export class World {
   }
 
   draw(dt: number, game: Game, self: string, online: boolean, couch = false, hidden = false) {
+    this.stale = false
     return this.match?.draw(dt, game, self, online, couch, hidden)
   }
 }
