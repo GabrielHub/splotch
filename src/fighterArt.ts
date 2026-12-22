@@ -7,9 +7,17 @@ import {
   Uint16BufferAttribute,
   Vector3,
 } from 'three'
+import { DANGLE, GLOW, TINT, TRIM, arsenal, mounts } from './arsenal.ts'
 import { clearPanels, readPanelGrid } from './cloth.ts'
-import { CORE_FILTERS, decodeGlb, decodeSplf, isSplf, type DecodedFighter } from './fighterCodec.ts'
-import { ACCESSORIES, AVATARS, FACES, GEAR, SKINS } from './wardrobe.ts'
+import {
+  CORE_FILTERS,
+  decodeGlb,
+  decodeSplf,
+  isSplf,
+  type DecodedFighter,
+  type FighterRun,
+} from './fighterCodec.ts'
+import { ACCESSORIES, AVATARS, CHARMS, FACES, GEAR, SKINS, TINTS, WEAPONS } from './wardrobe.ts'
 
 let patchedSkinning = false
 // Fighters bind at most two bones per vertex (skinWeight.zw are always 0).
@@ -88,7 +96,7 @@ export const rivals: Record<string, Rival> = {
   },
   gunner: {
     inks: [0x4f4566, 0xff3a4c, 0xffa02e],
-    parts: ['base', 'gunner', 'enemy', 'Classic', 'Jacket', 'ranger'],
+    parts: ['base', 'gunner', 'enemy', 'Classic', 'Jacket', 'ranger', 'Paint rail'],
     hem: 'Jacket',
     pose: 'ranger',
   },
@@ -106,7 +114,7 @@ export const rivals: Record<string, Rival> = {
   // The same inks swapped, so the two bosses differ at a glance.
   overprint: {
     inks: [0x2c202e, 0xff331a, 0x69fdff],
-    parts: ['base', 'overprint', 'enemy', 'Classic', 'Jacket', 'boss', 'ranger'],
+    parts: ['base', 'overprint', 'enemy', 'Classic', 'Jacket', 'boss', 'ranger', 'Paint rail'],
     hem: 'Jacket',
   },
   // A lit lantern on a short suit, a hooded mender and a shelled bruiser.
@@ -144,6 +152,9 @@ export const bind = {
   coat: [0, 330, 0],
   sleeveL: [103, 422, 0],
   sleeveR: [-103, 422, 0],
+  // Swing from the weapon. The hero moves both to where it carries them.
+  charm: DANGLE,
+  lamp: DANGLE,
 }
 export const seams = { coat: 'chest', sleeveL: 'armL', sleeveR: 'armR' } as const
 export type Joint = keyof typeof bind
@@ -261,9 +272,46 @@ export function needsHeroRoster(look: HeroLook): boolean {
   return false
 }
 
+// The two weapons modeled with the fighter. Their paint moves to the weapon
+// slots, and the ranger's tanks stay on whichever launcher is in hand.
+const fitted: Record<string, string> = { warrior: 'Brushblade', ranger: 'Paint rail' }
+const weaponSlots: Record<number, number | undefined> = { 1: TINT, 2: TRIM, 8: GLOW }
+
+// Bare gloves are a weapon too, so they come in a second print that takes the
+// weapon's paint. Everyone else keeps the suit's.
+const isHand = (run: FighterRun) => run.filter === 'base' && joints[run.joint].startsWith('hand')
+function gloves(model: DecodedFighter): DecodedFighter {
+  const kept = model.runs.filter(isHand)
+  const cut = (from: Float32Array, size: number) =>
+    Float32Array.from(
+      kept.flatMap((run) => [
+        ...from.subarray(run.vertOffset * size, (run.vertOffset + run.vertCount) * size),
+      ]),
+    )
+  let vertCount = 0
+  const runs = kept.map((run) => {
+    const slot = run.slot === 1 ? TINT : run.slot
+    const moved = { ...run, filter: 'Gloves', slot, vertOffset: vertCount }
+    vertCount += run.vertCount
+    return moved
+  })
+  const { positions, normals, uvs } = model
+  return {
+    vertCount,
+    positions: cut(positions, 3),
+    normals: cut(normals, 3),
+    uvs: cut(uvs, 2),
+    runs,
+    panels: [],
+    glyphs: {},
+    tips: {},
+  }
+}
+
 // Combine the fitted pieces into a shared skinned mesh. Loose fabric is
 // batched separately because its positions are unique to each fighter.
-function commit(chunks: DecodedFighter[]) {
+function commit(models: DecodedFighter[]) {
+  const chunks = [...models, ...models.map(gloves), arsenal((name) => joints.indexOf(name))]
   let totalVerts = 0
   for (const chunk of chunks) totalVerts += chunk.vertCount
   const positions = new Float32Array(totalVerts * 3)
@@ -278,19 +326,22 @@ function commit(chunks: DecodedFighter[]) {
   for (const chunk of chunks) {
     for (const [filter, glyph] of Object.entries(chunk.glyphs)) eyeGlyphs.set(filter, glyph)
     for (const [filter, tip] of Object.entries(chunk.tips))
-      equipmentTips.set(filter, new Vector3(tip[0], tip[1], tip[2]))
+      equipmentTips.set(fitted[filter] ?? filter, new Vector3(tip[0], tip[1], tip[2]))
     for (const panel of chunk.panels) readPanelGrid(panel.filter, panel.stride, panel.rows, panel.positions)
 
     positions.set(chunk.positions, chunkOffset * 3)
     normals.set(chunk.normals, chunkOffset * 3)
     for (const run of chunk.runs) {
-      let indices = triangles.get(run.filter)
-      if (!indices) {
-        indices = []
-        triangles.set(run.filter, indices)
-      }
       const jointId = run.joint
       const jointName = joints[jointId]
+      const weapon = jointName === 'handR' ? fitted[run.filter] : undefined
+      const part = weapon ?? (isHand(run) ? 'hands' : run.filter)
+      const slot = (weapon ? weaponSlots[run.slot] : undefined) ?? run.slot
+      let indices = triangles.get(part)
+      if (!indices) {
+        indices = []
+        triangles.set(part, indices)
+      }
       const anchor = jointName in seams ? joints.indexOf(seams[jointName as keyof typeof seams]) : -1
       const baseVert = chunkOffset + run.vertOffset
       for (let i = 0; i < run.vertCount; i++) {
@@ -298,7 +349,7 @@ function commit(chunks: DecodedFighter[]) {
         const dstV = baseVert + i
         const v3 = dstV * 3
         const v4 = dstV * 4
-        artwork[v3] = run.slot
+        artwork[v3] = slot
         artwork[v3 + 1] = chunk.uvs[srcV * 2]
         artwork[v3 + 2] = chunk.uvs[srcV * 2 + 1]
         if (anchor < 0) {
@@ -335,10 +386,19 @@ function commit(chunks: DecodedFighter[]) {
 }
 
 // Outfits share the same uploaded attributes. Only triangle indices vary.
-function outfit(kind: string, face: number, avatar: number, gear: number, accessory: number) {
+function outfit(
+  kind: string,
+  face: number,
+  avatar: number,
+  gear: number,
+  accessory: number,
+  weapon: string,
+  charm: number,
+) {
   const suit = outfitName(gear)
-  const parts = rivals[kind]?.parts ?? [
+  const parts = rivals[kind]?.parts.flatMap((name) => (name === 'base' ? ['base', 'hands'] : name)) ?? [
     'base',
+    ...(weapon === 'Gloves' ? [] : ['hands']),
     kind,
     ...(hems[suit] ? ['Classic'] : []),
     'player',
@@ -346,6 +406,8 @@ function outfit(kind: string, face: number, avatar: number, gear: number, access
     AVATARS[avatar] ?? 'Pulse',
     suit,
     backName(accessory),
+    weapon,
+    ...(charm && CHARMS[charm] ? [CHARMS[charm]] : []),
   ]
   const key = parts.join('+')
   let geometry = variants.get(key)
@@ -479,6 +541,12 @@ export function loadHero(data?: ArrayBuffer): Promise<void> {
   return task
 }
 
+export type Kit = { weapon?: number; tint?: number; finish?: number; charm?: number }
+export const heldBy = (role: string, weapon = 0) => {
+  const rack = WEAPONS[role as keyof typeof WEAPONS] ?? WEAPONS.mage
+  return rack[weapon] ?? rack[0]
+}
+
 export function fighterArt(
   role: string,
   skin: number,
@@ -487,13 +555,63 @@ export function fighterArt(
   avatar: number,
   gear: number,
   accessory: number,
+  { weapon = 0, tint = 0, finish = 0, charm = 0 }: Kit = {},
 ) {
   const variant = kind in rivals ? kind : role
-  const geometry = outfit(variant, face, avatar, gear, accessory)
+  const held = heldBy(role, weapon).name
+  const geometry = outfit(variant, face, avatar, gear, accessory, held, charm)
   const { primary, secondary } = SKINS[skin] ?? SKINS[0]
   const [core, cloth, glow] = rivals[variant]?.inks ?? [primary, secondary]
-  return { geometry, ...inkMaterial(core, cloth, glow ?? (variant in rivals ? 0xff1540 : secondary)) }
+  const art = inkMaterial(core, cloth, glow ?? (variant in rivals ? 0xff1540 : secondary))
+  if (!(variant in rivals)) {
+    const { paint, trim } = TINTS[tint] ?? TINTS[0]
+    if (paint !== undefined) art.effects.palette.value[TINT].setHex(paint)
+    if (trim !== undefined) for (const slot of [TRIM, GLOW]) art.effects.palette.value[slot].setHex(trim)
+    art.effects.finish.value = finish
+    art.effects.brim.value = mounts[held].brim
+  }
+  return { geometry, ...art }
 }
+
+// Paint jobs for the weapon slots. Each one swaps between the weapon's paint
+// and its trim in bind space, so the pattern stays put as the weapon swings.
+const weaponFinish = /* glsl */ `
+  float grain(float n) { return fract(sin(n*91.7)*437.58); }
+  vec3 weaponFinish(int slot, out float gilt) {
+    vec3 own = palette[slot], other = palette[21-slot];
+    int kind = int(finish+.5);
+    gilt = 0.;
+    if (kind==1) {
+      // Back into the glove, where +Y is up. Each column runs its own length.
+      vec3 p = rest*375. - vec3(-162.,357.,8.);
+      float across = (.8*p.x-.6*p.y - .8*(.6*p.x+.8*p.y))/21.;
+      float n = floor(across), f = 2.*fract(across)-1.;
+      float run = 14. + 92.*grain(n)*sqrt(max(0.,1.-f*f*.82));
+      return mix(own, other, smoothstep(-1.2,1.2,p.z-brim+run));
+    }
+    if (kind==2) {
+      float climb = rest.z*375.-8.-brim;
+      vec2 cell = fract(printCoord*.3)-.5;
+      float r = .74*smoothstep(-190.,150.,climb), w = fwidth(printCoord.x)*.3+.02;
+      return mix(other, own, smoothstep(r-w,r+w,length(cell)));
+    }
+    if (kind==3) {
+      vec2 flat2 = (mat2(.866,-.50,.50,.866)*printCoord)*6.25/46.;
+      vec2 w = fwidth(flat2)+.001;
+      vec2 s = smoothstep(vec2(0.),w,abs(fract(flat2)-.5)) * sign(fract(flat2)-.5);
+      return mix(own, other, .5+.5*s.x*s.y);
+    }
+    if (kind==4) {
+      vec3 p = rest*7.5;
+      float a = dot(sin(p*1.3+2.1*cos(p.yzx*1.7)),vec3(.41,.33,.37));
+      float b = dot(sin(p.zxy*2.3+1.6*cos(p.xyz*2.9)),vec3(.37,.4,.31));
+      float vein = 1.-smoothstep(.022,.05,min(abs(a),abs(b)+.03));
+      gilt = vein;
+      return mix(own, vec3(1.,.56,.08), vein);
+    }
+    return own;
+  }
+`
 
 export function inkMaterial(core: number, cloth: number, glow: number) {
   const colors = [
@@ -507,10 +625,16 @@ export function inkMaterial(core: number, cloth: number, glow: number) {
     0xfffcf5,
     glow,
     0x988d9b,
+    core,
+    cloth,
+    glow,
   ].map((value) => new Color(value))
   const material = new MeshLambertMaterial({ toneMapped: false })
   const effects = {
     palette: { value: colors },
+    // Index into FINISHES, and how high up the weapon running paint starts.
+    finish: { value: 0 },
+    brim: { value: 0 },
     hitFlash: { value: 0 },
     shock: { value: 0 },
     scorch: { value: 0 },
@@ -528,7 +652,7 @@ export function inkMaterial(core: number, cloth: number, glow: number) {
       attribute vec3 art;
       varying float fitted;
       varying vec3 rest;
-      uniform vec3 palette[10];
+      uniform vec3 palette[13];
       varying vec3 paint;
       varying vec3 printData;
       varying vec2 printCoord;
@@ -562,17 +686,27 @@ export function inkMaterial(core: number, cloth: number, glow: number) {
       uniform float dampCloth, burntCloth;
       uniform float power;
       uniform vec3 pigment;
+      uniform vec3 palette[13];
+      uniform float finish, brim;
+      ${weaponFinish}
     ` +
       shader.fragmentShader.replace(
         '#include <opaque_fragment>',
         `
       int slot = int(printData.x+0.5);
+      vec3 coat = paint;
+      float gilt = 0.;
+      if (slot==12) slot = 8;
+      else if (slot>=10) {
+        coat = weaponFinish(slot, gilt);
+        slot -= 9;
+      }
       vec3 eye = normalize(vViewPosition);
       float rim = pow(1.0-clamp(dot(eye,normal),0.0,1.0), 4.0);
       float facet = dot(normal,normalize(vec3(-.6,.8,.6)));
       vec3 illumination = clamp(outgoingLight,.05,1.8);
       float occlusion = .91 + .09 * dot(normal,eye);
-      vec3 base = paint * printData.y * (.34 + illumination*.68 + .26*facet)*occlusion;
+      vec3 base = coat * printData.y * (.34 + illumination*.68 + .26*facet)*occlusion;
       vec3 ink = pigment * (power*.55) * (.15+rim);
       if (slot==1 || slot==2 || slot==3) {
         float gloss = slot==1?1.:slot==2?.21:.62;
@@ -581,6 +715,7 @@ export function inkMaterial(core: number, cloth: number, glow: number) {
         float strip = smoothstep(.72,.75,reflection.y)*(1.-smoothstep(.77,.79,reflection.y));
         base += vec3(.98,.94,.91)*(.31*glint+.085*rim+.18*strip)*gloss;
         base += ink;
+        base += gilt*vec3(1.,.77,.34)*(.12+.9*glint+.5*strip);
         if (slot==1) base *= mix(vec3(1.,.82,.67),vec3(1.),smoothstep(.31,.78,illumination.r));
       } else if (slot==5) {
         vec3 reflection = reflect(-eye,normal);

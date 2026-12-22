@@ -1,5 +1,6 @@
 import { Euler, MathUtils, Matrix4, Quaternion, Vector3, type Bone } from 'three'
 import { palm, type Joint } from './fighterArt.ts'
+import type { Hold } from './wardrobe.ts'
 
 // Undo forearm() in art/fighter.py. In this frame +Z points out of the
 // knuckles and +Y is the thumb edge. Both props are rigid in this frame.
@@ -54,22 +55,24 @@ type Motion = {
   t: number
   heavy: boolean
 }
-export function poseArms(rig: Record<Joint, Bone>, role: string, motion: Motion) {
+export function poseArms(rig: Record<Joint, Bone>, hold: Hold, motion: Motion) {
   const { armL, handL, armR, handR, chest } = rig
   const { mood, cheer, idle, breath, swing, sidestep, dash, windup, extension, t, heavy } = motion
-  const blade = role === 'warrior'
-  const ranger = role === 'ranger'
+  const blade = hold === 'blade'
+  const level = hold === 'level'
+  const pole = hold === 'pole'
   if (mood === 'win') {
     // Lift from the shoulder, keeping the equipped fist clear of the visor.
     arm(armL, handL, 0.16, 0.93, 0.48, -0.45, 0.2)
     if (blade) arm(armR, handR, 1.17 + 0.22 * cheer, 0.92, 0.28 - 0.18 * cheer, 0.08, 0.42)
-    else if (ranger) arm(armR, handR, 0.94 + 0.25 * cheer, 0.99, -0.12 - 0.16 * cheer, -0.13, 0.33)
+    else if (level) arm(armR, handR, 0.94 + 0.25 * cheer, 0.99, -0.12 - 0.16 * cheer, -0.13, 0.33)
+    else if (pole) arm(armR, handR, 0.95 + 0.35 * cheer, 0.95, 0.2 - 0.2 * cheer, 0.1, 0.05)
     else arm(armR, handR, 1.28 + 0.74 * cheer, 1.05, -0.76 - 0.32 * cheer, 0.06, -0.48)
     return
   }
   if (mood === 'lose') {
     arm(armL, handL, 0.16, 0.59, 1.02, -0.04, 0.09)
-    arm(armR, handR, 0.16, 0.59, blade ? 0.54 : ranger ? 0.4 : 1.02, -0.04, blade ? 0.37 : -0.09)
+    arm(armR, handR, 0.16, 0.59, blade ? 0.54 : level ? 0.4 : 1.02, -0.04, blade ? 0.37 : -0.09)
     return
   }
 
@@ -102,8 +105,8 @@ export function poseArms(rig: Record<Joint, Bone>, role: string, motion: Motion)
       -0.06 + 0.26 * idle - 0.63 * windup - 0.54 * cut + (heavy ? 0.36 : 0.65) * follow,
       0.28 - 0.14 * idle + 0.25 * windup + 0.22 * cut - 1.39 * follow,
     )
-  } else if (ranger) {
-    const level = Math.min(1, windup + extension * 1.55)
+  } else if (level) {
+    const steady = Math.min(1, windup + extension * 1.55)
     arm(
       armR,
       handR,
@@ -117,7 +120,18 @@ export function poseArms(rig: Record<Joint, Bone>, role: string, motion: Motion)
     // twists. Blend the entire forearm, including the fist, into alignment.
     inverse.copy(chest.quaternion).multiply(armR.quaternion).invert()
     aim.copy(right).premultiply(inverse)
-    handR.quaternion.slerp(aim, level)
+    handR.quaternion.slerp(aim, steady)
+  } else if (pole) {
+    // Carry it upright, draw it back, then throw the far end at the target.
+    arm(
+      armR,
+      handR,
+      0.34 - 0.22 * stride - 0.2 * dash + 0.12 * idle + 0.3 * windup + 0.85 * extension,
+      0.8 + bob - 0.1 * sidestep + 0.24 * windup - 0.34 * extension,
+      0.46 + 0.14 * stride + 0.5 * dash - 0.06 * idle - 0.2 * windup + 0.42 * extension,
+      0.02 + 0.1 * idle - 0.1 * windup - 0.24 * extension,
+      0.06 + 0.24 * windup + 0.1 * extension,
+    )
   } else {
     arm(
       armR,

@@ -17,7 +17,9 @@ export const ease = (x: number) => {
 // Seconds since the lift left, running on through the next floor's
 // introduction while the court is laid around the deck.
 export function rideTime(game: Game) {
-  if (game.phase === 'ascend') return RIDE - game.timer
+  // The wire rounds the last tick down to nothing. The old floor is still
+  // up then, so the ride may not read as over until the phase turns.
+  if (game.phase === 'ascend') return RIDE - Math.max(0.001, game.timer)
   if (game.mode !== 'horde' || game.practiceBoss || game.phase !== 'intro') return
   if (floorOf(game.wave) > 1 && waveInFloor(game.wave) === 1)
     return RIDE + introSeconds(game.wave) - game.timer
