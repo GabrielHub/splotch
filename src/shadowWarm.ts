@@ -52,11 +52,16 @@ export function compileShadowAsync(
   const base = Array.isArray(prevMat) ? prevMat[0] : (prevMat as Material)
   const side = base.shadowSide ?? base.side
   mesh.material = mesh.customDepthMaterial ?? depthMaterialFor(mesh, side)
+  // Three draws shadows without the scene's fog, and fog is part of the key it
+  // looks programs up by. With fog on, these would never be used.
+  const { fog } = scene
+  scene.fog = null
   renderer.setRenderTarget(target)
   try {
     return renderer.compileAsync(mesh, camera, scene)
   } finally {
     mesh.material = prevMat
+    scene.fog = fog
     renderer.setRenderTarget(prevTarget)
   }
 }

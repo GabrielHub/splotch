@@ -273,6 +273,14 @@ export class StageLight {
     this.draw(renderer)
   }
 
+  compile(renderer: WebGLRenderer) {
+    const previous = renderer.getRenderTarget()
+    renderer.setRenderTarget(this.target)
+    const ready = renderer.compileAsync(this.quad, this.lens)
+    renderer.setRenderTarget(previous)
+    return ready
+  }
+
   warm(renderer: WebGLRenderer) {
     this.draw(renderer)
   }
