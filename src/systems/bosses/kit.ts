@@ -18,6 +18,7 @@ import {
   type Spell,
 } from '../../model.ts'
 import { rand } from '../rules.ts'
+import { grade } from '../tower.ts'
 import { actor } from '../match.ts'
 
 export type Boss<K extends Gimmick> = Actor & Pick<Gimmicks, K>
@@ -93,7 +94,7 @@ export function batter(
 ) {
   if (p.hp <= 0 || p.dash > 0 || p.invuln > 0) return false
   const d = Math.hypot(dx, dz) || 1
-  const power = base * (1 + 0.035 * (game.wave - 1)) * horde[game.difficulty].damage
+  const power = base * (1 + 0.035 * (grade(game.wave) - 1)) * horde[game.difficulty].damage
   hurt(game, boss.id, p, power, spell, dx / d, dz / d)
   p.invuln = Math.max(p.invuln, 0.55)
   if (push) {

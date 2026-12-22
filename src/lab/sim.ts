@@ -44,7 +44,7 @@ export const floorWave = (floor: number) =>
   (Math.min(FLOORS, Math.max(1, Math.round(floor))) - 1) * FLOOR_WAVES + 1
 export const bossWaveOf = (wave: number) => floorOf(Math.max(1, wave)) * FLOOR_WAVES
 
-// The boss wave a kind guards. Every run climbs the same five stages.
+// The boss wave a kind guards. Every run climbs the same stages.
 export function bossWave(kind: BossKind) {
   for (let floor = 1; floor <= FLOORS; floor++) if (bossFor(floor) === kind) return floor * FLOOR_WAVES
   throw new Error('No floor has ' + kind)
