@@ -25,6 +25,7 @@ import { REFLECTED } from './waterMirror'
 import { gate, bumper, slab, parapet } from './stands.ts'
 import { chapterCover, COVER_UNIT, tipped, vessel } from './stageProps.ts'
 import { contents, FALL, falling as topples } from './systems/props.ts'
+import { daylight, StageLight } from './stageLight.ts'
 import { batch, Surroundings } from './surroundings'
 import { CLIMB, LAID, SHAFT, climbed, ease, falling, laying, rideTime } from './ascent'
 
@@ -108,6 +109,7 @@ export class Arena {
   private readonly around = new Surroundings(this.material)
   private ride?: number
   private readonly clouds = makeClouds()
+  readonly light = new StageLight()
   private readonly sky = new Color()
   private readonly batches = [this.paving, this.rubble, this.props, this.vessels, this.locks, this.edges]
   private readonly outline = new InstancedMesh(
@@ -187,6 +189,7 @@ export class Arena {
 
   warm(renderer: WebGLRenderer) {
     this.pigment.warm(renderer)
+    this.light.warm(renderer)
   }
 
   prepareRehearsal() {
@@ -225,6 +228,9 @@ export class Arena {
       this.world.set(this.floor ? floorCards[this.floor - 1].name : undefined)
     }
     this.shift(game, calm)
+    // The drawing of the clouds is laid flat, so its up is the world's -Z.
+    this.clouds.sunward.copy(this.light.toSun).multiplyScalar(1.6)
+    this.clouds.sunward.y *= -1
     this.lift.update(game, dt, calm)
     for (let i = 0; i < this.splashes.length; i++) {
       const hit = this.splashes[i]
@@ -304,6 +310,8 @@ export class Arena {
       this.around.carry(0)
       this.around.climb(undefined, from, from)
       this.clouds.tint(floor ? from : undefined)
+      const here = daylight(floor ? floorCards[floor - 1].name : undefined)
+      this.light.set(here, here, 0)
       return
     }
     const leaving = t < RIDE
@@ -317,6 +325,8 @@ export class Arena {
     this.around.carry(above ? CLIMB - height : -height)
     this.around.climb(height, low, high)
     this.clouds.tint(this.sky.copy(low).lerp(high, height / CLIMB))
+    const next = leaving ? floor : floor - 1
+    this.light.set(daylight(floorCards[next - 1]?.name), daylight(floorCards[next]?.name), height / CLIMB)
   }
 
   private height(b: Block) {

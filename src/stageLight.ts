@@ -1,0 +1,268 @@
+import {
+  Color,
+  LinearFilter,
+  Mesh,
+  OrthographicCamera,
+  PlaneGeometry,
+  ShaderMaterial,
+  Vector2,
+  Vector3,
+  WebGLRenderTarget,
+  type DirectionalLight,
+  type Fog,
+  type HemisphereLight,
+  type Scene,
+  type WebGLRenderer,
+} from 'three'
+import { FIELD, sunlight as uniforms } from './sunlight.ts'
+
+// The light each place has. `sun` points at the lamp or the sky it comes from.
+// `key` colors what it reaches and `ink` what it misses. `haze` hangs in the
+// air and over everything far away. `pattern` is what stands between the sun
+// and the court, and falls on the stone as light and shade.
+//
+// Keep the sun above 0.7 so level stone stays fully lit, and keep `key` close
+// to white. A spell has to stay the strongest color in the picture.
+export type Daylight = {
+  sun: readonly [number, number, number]
+  key: string
+  ink: string
+  haze: string
+  pattern: number
+}
+const COURT: Daylight = {
+  sun: [-0.42, 0.84, 0.34],
+  key: '#fff9f0',
+  ink: '#e6e9ff',
+  haze: '#8f939e',
+  pattern: 0,
+}
+// Looked up by the name on the stage's card, like its colors.
+export const DAYLIGHT: Readonly<Record<string, Daylight>> = {
+  Floodgate: {
+    sun: [0.4, 0.85, 0.34],
+    key: '#effbff',
+    ink: '#c9ecff',
+    haze: '#7f9ca6',
+    pattern: 1,
+  },
+  Spillway: {
+    sun: [-0.62, 0.74, 0.26],
+    key: '#fff1e4',
+    ink: '#cfd2ff',
+    haze: '#9a9dbd',
+    pattern: 2,
+  },
+  Glasshouse: {
+    sun: [0.28, 0.9, 0.33],
+    key: '#fffce2',
+    ink: '#cdeedd',
+    haze: '#8ea386',
+    pattern: 3,
+  },
+  'Type Foundry': {
+    sun: [-0.5, 0.78, 0.38],
+    key: '#ffeedb',
+    ink: '#e9d3f2',
+    haze: '#9b7c74',
+    pattern: 4,
+  },
+  'Skittle Alley': {
+    sun: [-0.2, 0.93, 0.3],
+    key: '#fff2da',
+    ink: '#e8d5ff',
+    haze: '#97838c',
+    pattern: 6,
+  },
+  'Choir Loft': {
+    sun: [0.52, 0.76, 0.39],
+    key: '#fff6e6',
+    ink: '#d3d6ff',
+    haze: '#7b7da2',
+    pattern: 7,
+  },
+  'Crown Press': {
+    sun: [0.6, 0.75, 0.28],
+    key: '#fff5e2',
+    ink: '#cdcfff',
+    haze: '#83839f',
+    pattern: 5,
+  },
+}
+export const daylight = (stage?: string) => (stage && DAYLIGHT[stage]) || COURT
+
+// How much of the sun the pattern takes away where it is darkest.
+const VEIL = 0.2
+const SIZE = 512
+
+const pattern = /* glsl */ `
+varying vec2 vUv;
+uniform vec2 toSun;
+uniform float time, shape;
+float hash(vec2 p){
+  vec3 q=fract(vec3(p.xyx)*.1031);
+  q+=dot(q,q.yzx+33.33);
+  return fract((q.x+q.y)*q.z);
+}
+float noise(vec2 p){
+  vec2 i=floor(p), f=fract(p);
+  f=f*f*(3.-2.*f);
+  return mix(mix(hash(i),hash(i+vec2(1.,0.)),f.x),mix(hash(i+vec2(0.,1.)),hash(i+1.),f.x),f.y);
+}
+float banks(vec2 p){
+  return noise(p)*.62+noise(p*2.13+7.)*.27+noise(p*4.4+3.)*.11;
+}
+void main(){
+  vec2 p=(vUv-.5)*float(${FIELD});
+  // Along the light, and across it.
+  float u=dot(p,toSun), v=dot(p,vec2(-toSun.y,toSun.x));
+  float lit=1.;
+  if(shape<.5){
+    // Versus: slow clouds over an open court.
+    lit=smoothstep(.36,.5,banks(p*.09+time*vec2(.036,.014)));
+  } else if(shape<1.5){
+    // Floodgate: sun through moving water, combed by the bars of the gate.
+    float sway=.8*sin(u*.31+time*.42)+.45*sin(u*.77-time*.61+v*.3);
+    float web=abs(sin(v*.52+sway))*.62+abs(sin((u+.6*v)*.41-sway*.8+time*.23))*.38;
+    float bars=smoothstep(.0,.05,abs(fract(v*.21+.03*sway)-.5)-.09);
+    lit=mix(.35,1.,smoothstep(.12,.42,web))*bars;
+  } else if(shape<2.5){
+    // Spillway: long banks of cold cloud with sharp breaks.
+    lit=smoothstep(.4,.49,banks(vec2(u*.045-time*.021,v*.135+time*.012)));
+  } else if(shape<3.5){
+    // Glasshouse: the frame of the roof, and leaves stirring under it.
+    float frame=min(abs(fract(v*.17+.5)-.5)*5.9,abs(fract(u*.105)-.5)*9.5);
+    vec2 stir=.22*vec2(sin(time*.9+p.y*.5),cos(time*.7+p.x*.4));
+    float leaf=noise((p+stir)*.82)*.6+noise((p-stir)*1.9+9.)*.4;
+    float canopy=smoothstep(.38,.7,noise(p*.13+4.));
+    lit=smoothstep(.13,.34,frame)*mix(1.,smoothstep(.37,.54,leaf),canopy);
+  } else if(shape<4.5){
+    // Type Foundry: a great extractor fan turning in the roof.
+    vec2 q=p-vec2(-7.,-6.);
+    float blade=sin(atan(q.y,q.x)*5.+time*.55+length(q)*.045);
+    float r=length(q);
+    lit=smoothstep(-.62,-.62+min(1.2,4.2/max(r,1.)),blade)*smoothstep(1.2,2.6,r);
+  } else if(shape<5.5){
+    // Crown Press: storm cloud tearing past the top of the tower.
+    vec2 q=vec2(u*.062-time*.17,v*.1+time*.03);
+    lit=smoothstep(.38,.54,banks(q+.7*noise(q*1.7)));
+  } else if(shape<6.5){
+    // Skittle Alley: shades hung in rows over the lanes.
+    vec2 cell=vec2(p.x/8.5,p.y/9.5);
+    cell.x+=.5*mod(floor(cell.y+.5),2.);
+    vec2 d=(fract(cell+.5)-.5)*vec2(8.5,9.5);
+    d+=.16*vec2(sin(time*.6+floor(cell.y+.5)*2.),0.);
+    lit=1.-smoothstep(3.4,4.9,length(d));
+  } else {
+    // Choir Loft: tall windows laid across the floor.
+    float bay=v/5.4;
+    float side=(fract(bay)-.5)*5.4;
+    float row=mod(floor(bay),2.);
+    float along=mod(u+row*7.+3.,17.)-8.5;
+    float arch=2.3*sqrt(max(0.,1.-smoothstep(3.,7.6,along)));
+    float pane=arch-abs(side);
+    float bars=min(abs(side)-.1,abs(mod(along+1.2,3.1)-1.55)-.08);
+    lit=smoothstep(0.,.3,min(pane,along+8.2))*smoothstep(0.,.17,bars);
+  }
+  gl_FragColor=vec4(lit,0.,0.,1.);
+}`
+
+const scratch = new Color()
+// Shaders that write display colors straight out need them already encoded.
+const display = (target: Color, linear: Color, lift: number) =>
+  target.copy(linear).convertLinearToSRGB().multiplyScalar(lift)
+
+export class StageLight {
+  private readonly sun = new Vector3()
+  private readonly other = new Vector3()
+  private readonly key = new Color()
+  private readonly ink = new Color()
+  private readonly haze = new Color()
+  private readonly own = {
+    toSun: { value: new Vector2(1, 0) },
+    time: { value: 0 },
+    shape: { value: 0 },
+  }
+  private readonly lens = new OrthographicCamera(-1, 1, 1, -1, 0, 1)
+  private readonly quad = new Mesh(
+    new PlaneGeometry(2, 2),
+    new ShaderMaterial({
+      uniforms: this.own,
+      vertexShader: 'varying vec2 vUv;void main(){vUv=uv;gl_Position=vec4(position.xy,0.,1.);}',
+      fragmentShader: pattern,
+      depthTest: false,
+      depthWrite: false,
+      toneMapped: false,
+    }),
+  )
+  private readonly target = new WebGLRenderTarget(SIZE, SIZE, {
+    minFilter: LinearFilter,
+    magFilter: LinearFilter,
+    depthBuffer: false,
+  })
+
+  constructor() {
+    this.quad.frustumCulled = false
+    this.set(COURT, COURT, 0)
+  }
+
+  get toSun() {
+    return this.own.toSun.value
+  }
+
+  // Cross from one place's light to the next while the tower moves past.
+  set(from: Daylight, to: Daylight, k: number) {
+    this.sun
+      .set(...from.sun)
+      .normalize()
+      .lerp(this.other.set(...to.sun).normalize(), k)
+      .normalize()
+    this.key.set(from.key).lerp(scratch.set(to.key), k)
+    this.ink.set(from.ink).lerp(scratch.set(to.ink), k)
+    this.haze.set(from.haze).lerp(scratch.set(to.haze), k)
+    const { toSun, shape } = this.own
+    toSun.value.set(this.sun.x, this.sun.z).normalize()
+    shape.value = (k < 0.5 ? from : to).pattern
+    // One pattern goes before the other comes. The walls of the shaft are
+    // solid, so nothing falls through them halfway.
+    uniforms.veil.value = VEIL * Math.min(1, Math.abs(2 * k - 1) * 1.6)
+    uniforms.slant.value.set(-this.sun.x, -this.sun.z).divideScalar(this.sun.y)
+    uniforms.keyTint.value.copy(this.key)
+    uniforms.inkTint.value.copy(this.ink)
+    display(uniforms.mist.value, this.haze, 1.5)
+    display(uniforms.abyss.value, this.haze, 0.62)
+    display(uniforms.shaft.value, this.key, 0.29)
+  }
+
+  // Whatever is lit from here on stands in this place's light.
+  shine(scene: Scene, sun: DirectionalLight, sky: HemisphereLight) {
+    sun.position.copy(this.sun).multiplyScalar(45)
+    sun.color.copy(this.key)
+    sky.color.setScalar(1).lerp(this.ink, 0.45)
+    sky.groundColor.set(0xe8dbe6).lerp(this.haze, 0.35)
+    ;(scene.fog as Fog).color.copy(this.haze).multiplyScalar(0.72)
+    if (scene.background instanceof Color) scene.background.copy(this.haze).multiplyScalar(0.18)
+  }
+
+  private draw(renderer: WebGLRenderer) {
+    const previous = renderer.getRenderTarget()
+    renderer.setRenderTarget(this.target)
+    renderer.render(this.quad, this.lens)
+    renderer.setRenderTarget(previous)
+    uniforms.gobo.value = this.target.texture
+  }
+
+  render(renderer: WebGLRenderer, dt: number, calm: boolean) {
+    if (!calm) this.own.time.value += dt
+    this.draw(renderer)
+  }
+
+  warm(renderer: WebGLRenderer) {
+    this.draw(renderer)
+  }
+
+  // Nothing hangs over the menu.
+  leave() {
+    uniforms.veil.value = 0
+  }
+}

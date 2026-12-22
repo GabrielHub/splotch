@@ -17,6 +17,7 @@ import {
   type DecodedFighter,
   type FighterRun,
 } from './fighterCodec.ts'
+import { sunlightHere, sunlightShader, sunlightUniforms } from './sunlight.ts'
 import { ACCESSORIES, AVATARS, CHARMS, FACES, GEAR, SKINS, TINTS, WEAPONS } from './wardrobe.ts'
 
 let patchedSkinning = false
@@ -619,7 +620,7 @@ export function inkMaterial(core: number, cloth: number, glow: number) {
     pigment: { value: new Color() },
   }
   material.onBeforeCompile = (shader) => {
-    Object.assign(shader.uniforms, effects)
+    Object.assign(shader.uniforms, effects, sunlightUniforms)
     shader.vertexShader =
       `
       attribute vec3 art;
@@ -662,6 +663,7 @@ export function inkMaterial(core: number, cloth: number, glow: number) {
       uniform vec3 palette[13];
       uniform float finish, brim;
       ${weaponFinish}
+      ${sunlightShader}
     ` +
       shader.fragmentShader.replace(
         '#include <opaque_fragment>',
@@ -677,7 +679,7 @@ export function inkMaterial(core: number, cloth: number, glow: number) {
       vec3 eye = normalize(vViewPosition);
       float rim = pow(1.0-clamp(dot(eye,normal),0.0,1.0), 4.0);
       float facet = dot(normal,normalize(vec3(-.6,.8,.6)));
-      vec3 illumination = clamp(outgoingLight,.05,1.8);
+      vec3 illumination = clamp(outgoingLight*${sunlightHere},.05,1.8);
       float occlusion = .91 + .09 * dot(normal,eye);
       vec3 base = coat * printData.y * (.34 + illumination*.68 + .26*facet)*occlusion;
       vec3 ink = pigment * (power*.55) * (.15+rim);

@@ -328,6 +328,10 @@ export class World {
   private lighting(play: boolean) {
     const size = play ? 25 : 3.4
     this.sun.position.set(-10, 20, 8).multiplyScalar(play ? 1.9 : 1)
+    // A match brings each stage's own light. The menu keeps white paper.
+    this.sun.color.set(0xfff7ef)
+    this.sky.color.set(0xffffff)
+    this.sky.groundColor.set(0xe8dbe6)
     const intensity = play ? 0.72 : 1
     this.sun.intensity = intensity * 2.1
     this.sky.intensity = intensity * 1.4

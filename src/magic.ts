@@ -5,7 +5,7 @@ import { family, REACH, type Footprint } from './footprint'
 import { contourShader, FAMILIES, fireShader } from './inkShaders'
 import { SpellSurfaces } from './spellSurfaces'
 import { GLOWING } from './layers'
-import { FIELD } from './pigment'
+import { FIELD } from './sunlight.ts'
 import { SURFACE_HEIGHT, WaterMirror } from './waterMirror'
 import { SpellLights } from './spellLights'
 

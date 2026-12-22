@@ -1,7 +1,7 @@
 import * as T from 'three'
 import type { Game } from './model'
-import { FIELD } from './pigment'
 import { spellLightShader, type SpellLights } from './spellLights'
+import { FIELD, sunlight, sunlightUniforms } from './sunlight.ts'
 
 // Periodic, filtered 3D value noise. The two channels move independently
 // so the low fog folds in on itself as the wind carries it over the court.
@@ -87,6 +87,7 @@ function volume() {
 const vertex = `
 uniform float layers;
 uniform float boost;
+uniform vec2 slant;
 varying vec3 world;
 varying vec2 sunlight;
 flat varying vec4 layer;
@@ -106,13 +107,15 @@ void main(){
  float under=1.-smoothstep(-9.,-.3,h);
  float floorLayer=exp(-max(0.,h-.15)*.94);
  layer=vec4(h1-h0,under,.002+.025*floorLayer+.03*under,mix(1.,boost,smoothstep(-.3,1.,h)));
- sunlight=world.xz+vec2(.5,-.4)*max(h,0.);
+ sunlight=world.xz+slant*max(h,0.);
  gl_Position=projectionMatrix*viewMatrix*vec4(world,1.);
 }`
 const fragment = `
 precision highp sampler3D;
 uniform sampler3D mist;
-uniform sampler2D contact;
+uniform sampler2D contact, gobo;
+uniform float veil;
+uniform vec3 mistTint, abyss, shaft;
 ${spellLightShader}
 uniform vec4 steam[6];
 uniform int plumes;
@@ -131,6 +134,12 @@ void main(){
  float cloudiness=smoothstep(.31,.74,n);
  float ao=texture2D(contact,sunlight/float(${FIELD})+.5).r;
  float beam=smoothstep(.54,.7,a.g*.84+b.g*.16)*ao;
+ // The same light that falls on the stone hangs in the air above it.
+ float open=1.;
+ if(veil>0.){
+   open=texture2D(gobo,sunlight/float(${FIELD})+.5).r;
+   beam=beam*(.35+.65*open)+.5*open*ao*(1.-layer.y);
+ }
  float density=(layer.z*cloudiness+.021*layer.y+beam*.009)*layer.w;
  float vapor=0.;
  for(int i=0;i<6;i++){
@@ -141,7 +150,7 @@ void main(){
    vapor+=inside*(.14+.44*cloudiness);
  }
  density+=min(vapor,.54);
- vec3 shade=mix(vec3(.81,.84,.90),vec3(.32,.34,.41),layer.y)+vec3(.32,.26,.17)*beam;
+ vec3 shade=mix(mistTint,abyss,layer.y)+shaft*beam;
  shade=mix(shade,vec3(.96,.94,1.),min(1.,vapor*3.));
  shade*=.59+.41*ao;
  vec3 light=vec3(0.);
@@ -164,6 +173,10 @@ export class Atmosphere {
   private uniforms = {
     mist: { value: volume() },
     contact: { value: null as T.Texture | null },
+    ...sunlightUniforms,
+    mistTint: sunlight.mist,
+    abyss: sunlight.abyss,
+    shaft: sunlight.shaft,
     elapsed: { value: 0 },
     layers: { value: 10 },
     boost: { value: 1 },

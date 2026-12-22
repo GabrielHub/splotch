@@ -1,0 +1,34 @@
+import { Color, Vector2, type Texture } from 'three'
+
+// Metres of the world that the maps of the court cover.
+export const FIELD = 50
+
+// Shaders share these, so one update moves the floor, the air and the cast.
+// They live apart from stageLight.ts because the menu's fighters need them.
+export const sunlight = {
+  // Where the sun gets through to the court, and how much it loses elsewhere.
+  gobo: { value: null as Texture | null },
+  veil: { value: 0 },
+  // How far light travels across the court for each metre it falls.
+  slant: { value: new Vector2(0.5, -0.4) },
+  keyTint: { value: new Color(1, 1, 1) },
+  inkTint: { value: new Color(1, 1, 1) },
+  // Display colors for the air near the court, below it and in the light.
+  mist: { value: new Color() },
+  abyss: { value: new Color() },
+  shaft: { value: new Color() },
+}
+
+// The share of the sun that reaches a point. 1 is all of it.
+export const sunlightShader = /* glsl */ `
+uniform sampler2D gobo;
+uniform float veil;
+uniform vec2 slant;
+float sunlight(vec3 p){
+  if(veil<=0.) return 1.;
+  return 1.-veil*(1.-texture2D(gobo,(p.xz+slant*p.y)/float(${FIELD})+.5).r);
+}
+`
+// The same for a fragment of any lit three.js material.
+export const sunlightHere = 'sunlight(cameraPosition-vViewPosition*mat3(viewMatrix))'
+export const sunlightUniforms = { gobo: sunlight.gobo, veil: sunlight.veil, slant: sunlight.slant }

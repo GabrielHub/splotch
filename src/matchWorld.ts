@@ -551,6 +551,7 @@ export class MatchWorld {
 
   hide() {
     if (!this.attached) return
+    this.arena.light.leave()
     this.arena.root.visible = false
     this.effects.root.visible = false
     this.glow.root.visible = false
@@ -794,6 +795,7 @@ export class MatchWorld {
     }
     if (joining) this.inkId = Math.max(0, this.inkId)
     this.arena.update(dt, game, camera, this.host.reducedMotion.matches)
+    this.arena.light.shine(scene, sun, sky)
     this.swarm.update(game, this.drift)
     let blobCount = 0
     for (const a of game.actors) {
@@ -951,6 +953,7 @@ export class MatchWorld {
     const high = this.stageFrame(dt, game, self, online, couch, host.scene, host.camera, host.sun, host.sky)
     this.arena.upload(host.renderer)
     if (skip) return this.effects.contacts
+    this.arena.light.render(host.renderer, dt, host.reducedMotion.matches)
     host.scene.updateMatrixWorld()
     const autoUpdate = host.scene.matrixWorldAutoUpdate
     host.scene.matrixWorldAutoUpdate = false

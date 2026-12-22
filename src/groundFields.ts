@@ -1,7 +1,7 @@
 import * as T from 'three'
 import type { Field } from './model'
 import { outline, REACH } from './footprint.ts'
-import { FIELD } from './pigment.ts'
+import { FIELD } from './sunlight.ts'
 import { spellLightShader } from './spellLights.ts'
 import { glintShader } from './waterMirror.ts'
 

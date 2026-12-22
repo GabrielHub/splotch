@@ -1,5 +1,6 @@
 import { DoubleSide, MeshDepthMaterial, MeshLambertMaterial, RGBADepthPacking } from 'three'
 import type { fighterArt } from './fighterArt.ts'
+import { sunlightHere, sunlightShader, sunlightUniforms } from './sunlight.ts'
 
 // Use the same cutout in the shadow pass. The coordinates stay attached
 // to the original weave even when the hem folds over itself.
@@ -40,11 +41,13 @@ export function clothMaterial(outfit: string, effects: ReturnType<typeof fighter
         shock: effects.shock,
         hitFlash: effects.hitFlash,
         cut: { value: cut },
+        ...sunlightUniforms,
       })
       shader.fragmentShader =
         /* glsl */ `
         uniform vec3 dye,trim;
         uniform float heat,shock,hitFlash,cut;
+        ${sunlightShader}
       ` +
         shader.fragmentShader.replace(
           '#include <opaque_fragment>',
@@ -87,7 +90,7 @@ export function clothMaterial(outfit: string, effects: ReturnType<typeof fighter
         float dots=1.-smoothstep(.16,.27,length(fract(print)-.5));
         float detail=1.-smoothstep(.28,.74,max(fwidth(print.x),fwidth(print.y)));
         col*=1.-.68*dots*detail*(1.-smoothstep(-.3,.48,fold));
-        vec3 light=clamp(outgoingLight,.12,1.35);
+        vec3 light=clamp(outgoingLight*${sunlightHere},.12,1.35);
         col*=bands*(.48+.56*light);
         vec3 eye=normalize(vViewPosition);
         // A soft fibre sheen picks up the colour of nearby magic on folds.

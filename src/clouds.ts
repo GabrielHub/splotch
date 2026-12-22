@@ -1,4 +1,4 @@
-import { Color, Mesh, PlaneGeometry, ShaderMaterial } from 'three'
+import { Color, Mesh, PlaneGeometry, ShaderMaterial, Vector2 } from 'three'
 import { penWeight } from './resolution.ts'
 
 const SPAN = 180
@@ -10,10 +10,12 @@ const slate = new Color(0x8f93ad)
 export function makeClouds() {
   const time = { value: 0 }
   const tint = { value: new Color() }
+  // One step across the drawing towards the sun.
+  const sunward = { value: new Vector2(-1.3, -1) }
   const mesh = new Mesh(
     new PlaneGeometry(SPAN, SPAN),
     new ShaderMaterial({
-      uniforms: { time, tint, pen: penWeight },
+      uniforms: { time, tint, sunward, pen: penWeight },
       vertexShader: /* glsl */ `
       varying vec2 at;
       void main(){
@@ -23,6 +25,7 @@ export function makeClouds() {
       fragmentShader: /* glsl */ `
       uniform float time, pen;
       uniform vec3 tint;
+      uniform vec2 sunward;
       varying vec2 at;
       float hash(vec2 p){
         vec3 q=fract(vec3(p.xyx)*.1031);
@@ -47,7 +50,7 @@ export function makeClouds() {
       void main(){
         float h=bank(at);
         // Rise towards the same sun that lights the court.
-        float lit=(h-bank(at+vec2(-1.3,1.)))*2.6;
+        float lit=(h-bank(at+sunward))*2.6;
         vec2 grid=mat2(.92,.39,-.39,.92)*at*1.15;
         vec2 cell=fwidth(grid);
         float dots=(length(fract(grid)-.5)-.36)*(1.-smoothstep(.3,.7,max(cell.x,cell.y)));
@@ -72,6 +75,7 @@ export function makeClouds() {
   return {
     mesh,
     time,
+    sunward: sunward.value,
     tint(color?: Color) {
       tint.value.copy(color ?? slate).convertLinearToSRGB()
     },
