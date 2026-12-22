@@ -1,19 +1,14 @@
-// Splotch frame-cost measurement. Run from the repo root:
-//   node <this> <label> [--amd] [--phone] [--only=intro,fight] [--profile] [--out=dir]
-// Starts its own dev server. Prints JSON lines and writes <out>/<label>.json.
-import { createRequire } from 'node:module'
+// Time every boss intro and fight on the local graphics card.
+//
+//   node tools/measure.mjs <label> [--amd] [--phone] [--only=intro,fight,crowd]
+//     [--bosses=hellbox,maker] [--profile] [--uncapped] [--out=dir]
+//
+// Prints a JSON line per scenario and writes them to <out>/<label>.json.
 import { mkdirSync, writeFileSync } from 'node:fs'
-import { pathToFileURL } from 'node:url'
 import path from 'node:path'
-const req = createRequire(path.join(process.cwd(), 'package.json'))
-const load = async (n) => {
-  const m = await import(pathToFileURL(req.resolve(n)))
-  return m.default?.chromium || m.default?.createServer ? m.default : m
-}
-const { chromium } = await load('playwright')
-const { createServer } = await import(
-  pathToFileURL(path.join(process.cwd(), 'node_modules/vite-plus/dist/index.js'))
-).catch(() => load('vite-plus'))
+import { chromium } from 'playwright'
+import { createServer } from 'vite-plus'
+
 const args = process.argv.slice(2),
   label = args.find((a) => !a.startsWith('--')) ?? 'run'
 const flag = (n) => args.includes('--' + n),
