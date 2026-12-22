@@ -221,6 +221,26 @@ export const GIMMICK_FIELDS = {
     voices: 'count',
     set: 'local',
   },
+  // state: 0 guarding, 1 aiming a ball, 2 flat on its back, 3 moving its rack.
+  // clock: seconds left of it. pins: how many stand. turn: the rack's bearing.
+  // ball: which ball it is aiming. x, z: where that goes, or where it is moving to.
+  kingpin: {
+    fury: 'count',
+    state: 'count',
+    clock: 'timer',
+    pins: 'count',
+    turn: 'angle',
+    ball: 'count',
+    x: 'coord',
+    z: 'coord',
+    fx: 'local',
+    fz: 'local',
+    next: 'local',
+    first: 'local',
+    respot: 'local',
+    beat: 'local',
+    again: 'local',
+  },
 } as const satisfies Record<string, Record<string, Wire>>
 export type Gimmick = keyof typeof GIMMICK_FIELDS
 export const GIMMICKS = Object.keys(GIMMICK_FIELDS) as Gimmick[]
@@ -233,7 +253,8 @@ export function blank<K extends Gimmick>(kind: K) {
 }
 // A boss's stationary body. It takes damage like any body but never acts.
 // owner: the boss it leaves with. fill: 0..1, a pod's ripeness. Both travel.
-export type Prop = { prop: { owner: string; fill: number } }
+// px, pz: how a rolling one was moving before the latest strike. They stay with the authority.
+export type Prop = { prop: { owner: string; fill: number; px?: number; pz?: number } }
 export type Actor = Combatant & Fighter & Casting & Score & Partial<Brood> & Partial<Gimmicks> & Partial<Prop>
 export type Biter = {
   kind: 'roach'
@@ -334,6 +355,8 @@ export type EventKind =
   | 'ring'
   | 'chord'
   | 'voice'
+  | 'bowl'
+  | 'strike'
 export type GameEvent = Point & {
   id: number
   kind: EventKind

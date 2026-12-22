@@ -29,6 +29,14 @@ export const floorCards = [
     reply: 'Jinx · Save some cover for the boss!',
   },
   {
+    name: 'Skittle Alley',
+    color: '#ff8fc4',
+    seal: 'M4 21Q2 15 5 11Q4 7 6 5Q8 7 7 11Q10 15 8 21ZM5 11H7M16 21A5 5 0 1 1 16.1 21M14 14V15M17 13V14M17 16V17',
+    voice: 'Jinx',
+    line: 'Waxed boards! Shove them and they slide into each other.',
+    reply: 'Rook · Somebody keeps setting these back up.',
+  },
+  {
     name: 'Type Foundry',
     color: '#ff9853',
     seal: 'M3 21V8H16V21ZM3 8L8 3H21L16 8M21 3V16L16 21M6 18L9.5 11L13 18M7.5 15.5H11.5',
@@ -64,5 +72,6 @@ export const guardians: Record<BossKind, { color: string; tip: string }> = {
     color: '#aab2ff',
     tip: 'Read the notes before they drop. Ring the colored ones with their own color.',
   },
+  kingpin: { color: '#ff4d5e', tip: 'Knock the ink balls into its pins, then bowl it over.' },
   thicket: { color: '#7be986', tip: 'Run with the vines. Burn the pods before they bloom.' },
 }

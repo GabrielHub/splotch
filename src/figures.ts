@@ -8,6 +8,7 @@ import type { Pose } from './hero'
 import type { Actor } from './model'
 import { DOWN, DRAG, HOVER, PINNED, REACH, handIndex, stateOf } from './systems/bosses/maker'
 import { BEAT, OPEN, PLAYING } from './systems/bosses/staff'
+import { AIM as BOWLING, BOWLED, FLAT, KINGPIN, SET, dyeOf, dyes } from './systems/bosses/kingpin'
 import { BEACHED, CHARGE } from './systems/bosses/undertow'
 import { veiled } from './veil'
 
@@ -27,6 +28,9 @@ export type FigureKind =
   | 'embernote'
   | 'sparknote'
   | 'rootnote'
+  | 'kingpin'
+  | 'pin'
+  | 'inkball'
 const inks: Record<FigureKind, Inks> = {
   undertow: [0x2f6bff, 0x1d1b4d, 0x7dfff0],
   coil: [0x2f6bff, 0x1d1b4d, 0xff5fd2],
@@ -42,6 +46,9 @@ const inks: Record<FigureKind, Inks> = {
   embernote: [0xff5a2a, 0x241d33, 0xffd08a],
   sparknote: [0xffd21f, 0x241d33, 0xfff7b0],
   rootnote: [0x54c93a, 0x241d33, 0xd8ff9a],
+  kingpin: [0xfff1d6, 0xff3148, 0xffd23e],
+  pin: [0xfff1d6, 0xff3148, 0xffffff],
+  inkball: [0x3b3350, 0x1c1728, 0x8a7ca8],
 }
 export const isFigure = (kind: string): kind is FigureKind => kind in inks
 
@@ -379,6 +386,135 @@ function quaver(m: Carving) {
   m.blade(shell, [0.44, 2.02, 0], [0.96, 1.36, 0], [1.02, 2.0, -0.02], [0.44, 2.54, 0])
 }
 
+// The outline every pin shares, as [height, radius].
+const turned = (h: number, w: number): [number, number][] =>
+  (
+    [
+      [0, 0.3],
+      [0.04, 0.36],
+      [0.2, 0.47],
+      [0.36, 0.52],
+      [0.5, 0.47],
+      [0.64, 0.33],
+      [0.74, 0.25],
+      [0.8, 0.245],
+      [0.88, 0.3],
+      [0.95, 0.27],
+      [0.99, 0.15],
+      [1, 0],
+    ] as [number, number][]
+  ).map(([y, r]) => [y * h, r * w])
+// A painted band laid just over the neck.
+const collar = (m: Carving, h: number, w: number, at: number, r: number, slot = scale) =>
+  m.lathe(slot, [
+    [at * h - 0.045 * h * 0.5, r * w],
+    [at * h - 0.03 * h * 0.5, r * w + 0.025],
+    [at * h + 0.03 * h * 0.5, r * w + 0.025],
+    [at * h + 0.045 * h * 0.5, r * w],
+  ])
+
+function pin(m: Carving) {
+  m.joint('body', [0, 0, 0])
+  m.lathe(shell, turned(1.9, 0.98))
+  collar(m, 1.9, 0.98, 0.69, 0.3)
+  collar(m, 1.9, 0.98, 0.77, 0.25)
+  m.lathe(iron, [
+    [0, 0.34],
+    [0.07, 0.38],
+    [0.12, 0.37],
+  ])
+}
+
+// The biggest pin in the house, crowned, with the scowl of a sore loser.
+function kingpin(m: Carving) {
+  m.joint('body', [0, 0, 0])
+  m.lathe(shell, turned(2.25, 1.32), 18)
+  collar(m, 2.25, 1.32, 0.67, 0.31)
+  collar(m, 2.25, 1.32, 0.735, 0.255)
+  m.lathe(iron, [
+    [0, 0.44],
+    [0.09, 0.52],
+    [0.15, 0.5],
+  ])
+  // Chips from every ball that ever caught it.
+  for (const [a, y, r, s] of [
+    [1.2, 0.6, 0.63, 0.11],
+    [-1.5, 0.95, 0.66, 0.09],
+    [2.7, 0.8, 0.68, 0.13],
+    [-0.75, 0.32, 0.6, 0.08],
+  ] as const)
+    m.gem(ink, r * Math.sin(a), y, r * Math.cos(a), s, s * 0.7, s * 0.5, 5, a)
+  m.joint('mask', [0, 0.95, 0.5])
+  for (const s of sides) {
+    m.gem(ink, s * 0.24, 1.08, 0.56, 0.2, 0.17, 0.1, 9, s * 0.2)
+    m.gem(white, s * 0.24, 1.07, 0.62, 0.155, 0.12, 0.07, 9, s * 0.2)
+    m.gem(ink, s * 0.2, 1.05, 0.68, 0.065, 0.075, 0.04, 7)
+    m.blade(ink, [s * 0.04, 1.12, 0.7], [s * 0.5, 1.4, 0.52], [s * 0.54, 1.26, 0.52], [s * 0.08, 1.02, 0.74])
+  }
+  m.joint('jaw', [0, 0.72, 0.6])
+  m.gem(ink, 0, 0.7, 0.6, 0.3, 0.13, 0.1, 10)
+  for (let i = 0; i < 5; i++) m.gem(fang, -0.2 + i * 0.1, 0.72, 0.68, 0.045, 0.07, 0.03, 4, 0.78)
+  m.joint('crown', [0, 2.12, 0])
+  m.lathe(light, [
+    [2.06, 0.34],
+    [2.08, 0.42],
+    [2.24, 0.42],
+    [2.25, 0.36],
+  ])
+  for (let i = 0; i < 6; i++) {
+    const a = (i * Math.PI) / 3
+    const x = 0.39 * Math.sin(a),
+      z = 0.39 * Math.cos(a)
+    m.horn(light, [x, 2.2, z, 0.12], [x * 1.16, 2.42, z * 1.16, 0.07], [x * 1.24, 2.58, z * 1.24, 0])
+    m.gem(scale, x * 1.09, 2.17, z * 1.09, 0.06, 0.06, 0.05, 6)
+  }
+  for (const s of sides) {
+    m.joint('arm' + s, [s * 0.62, 1, 0.05])
+    m.horn(ink, [s * 0.6, 1, 0.05, 0.08], [s * 0.88, 0.94, 0.12, 0.075], [s * 1.04, 0.72, 0.28, 0.08])
+    m.gem(scale, s * 1.08, 0.62, 0.34, 0.2, 0.2, 0.2, 9)
+    for (let i = 0; i < 3; i++)
+      m.horn(
+        scale,
+        [s * (1 + 0.09 * i), 0.62, 0.46, 0.075],
+        [s * (1 + 0.1 * i), 0.55, 0.62, 0.07],
+        [s * (0.99 + 0.1 * i), 0.44, 0.62, 0.05],
+      )
+  }
+}
+
+// A printer's ink ball: black hide over wool, a painted stripe and a spot, so
+// that its spin can be read from across the court.
+function inkball(m: Carving) {
+  const c = 0.53,
+    r = 0.53
+  m.joint('body', [0, c, 0])
+  const rings = Array.from({ length: 13 }, (_, i): [number, number] => {
+    const a = -Math.PI / 2 + (i * Math.PI) / 12
+    return [c + r * Math.sin(a), r * Math.cos(a)]
+  })
+  m.lathe(shell, rings, 20)
+  m.lathe(
+    light,
+    [
+      [c - 0.15, 0.511],
+      [c - 0.14, 0.53],
+      [c, 0.55],
+      [c + 0.14, 0.53],
+      [c + 0.15, 0.511],
+    ],
+    20,
+  )
+  for (const s of sides) {
+    m.gem(white, 0, c, s * 0.5, 0.2, 0.2, 0.065, 14)
+    m.gem(ink, 0, c, s * 0.525, 0.085, 0.12, 0.06, 7)
+  }
+  m.lathe(scale, [
+    [c + 0.49, 0.2],
+    [c + 0.545, 0.17],
+    [c + 0.55, 0],
+  ])
+}
+
 const moulds: Record<FigureKind, (m: Carving) => void> = {
   undertow,
   coil,
@@ -394,6 +530,9 @@ const moulds: Record<FigureKind, (m: Carving) => void> = {
   embernote: quaver,
   sparknote: quaver,
   rootnote: quaver,
+  kingpin,
+  pin,
+  inkball,
 }
 // The four hands share one carving, as the four notes do, and differ only in ink.
 const carvings = new Map<(m: Carving) => void, ReturnType<Carving['finish']>>()
@@ -409,6 +548,8 @@ function art(kind: FigureKind) {
 }
 
 const HOT = new Color()
+const turn = new Quaternion(),
+  spindle = new Vector3()
 const TILT = new Quaternion()
 const wrist = new Vector3(),
   shoulder = new Vector3()
@@ -418,6 +559,7 @@ export class Figure extends Carved {
   private gauge = 0
   private grip = 0
   private squash = 0
+  private readonly spin = new Quaternion()
   constructor(kind: FigureKind) {
     super(inks[kind], art(kind))
     this.kind = kind
@@ -469,6 +611,15 @@ export class Figure extends Carved {
       case 'rootnote':
         this.skin.position.y = 0.25 + 0.14 * Math.sin(t * 2.6)
         this.skin.rotation.z = 0.12 * Math.sin(t * 1.9)
+        break
+      case 'kingpin':
+        this.king(dt, t, pose, actor, entry)
+        break
+      case 'pin':
+        this.skittle(t, pose, actor)
+        break
+      case 'inkball':
+        this.tumble(dt, pose, actor)
         break
       case 'drip':
         this.drop(t, pose, actor)
@@ -657,6 +808,81 @@ export class Figure extends Carved {
     fx.pigment.value.set(0xffffff)
     fx.palette.value[shell].set(inks[this.kind][0])
     if (fight) fx.palette.value[shell].lerp(HOT.set(0x6f6680), 0.62)
+  }
+  // It rocks like a pin that has just been brushed, and goes over like one.
+  private king(dt: number, t: number, pose: Pose, actor?: Actor, entry?: Entrance) {
+    const k = actor?.kingpin
+    const flat = k?.state === FLAT
+    // Its time on the floor is the time to hit it, so no blast may hide it and
+    // no soot may cover its face.
+    this.bare(flat)
+    if (flat) this.clean(0.25)
+    this.grip += ((flat ? 1 : 0) - this.grip) * (1 - Math.exp(-(flat ? 9 : 5) * dt))
+    const aim = k?.state === BOWLING ? 1 : 0
+    this.gauge = pose.hit ?? 0
+    const nervous = k && !flat && k.state !== SET ? (6 - k.pins) / 6 : 0
+    const sway =
+      (0.035 + 0.05 * nervous) * Math.sin(t * (2 + 3 * nervous)) + 0.16 * this.gauge * Math.sin(t * 24)
+    const hop = entry?.land ?? 0
+    const over = this.grip
+    // Everything rides on one body, so tip the skin about its base.
+    this.skin.rotation.set(-1.42 * over, 0, sway * (1 - over) + 0.12 * over * Math.sin(t * 7))
+    this.skin.position.y = 0.58 * over
+    // The actor lies at its middle, the carving pivots at its feet.
+    this.skin.position.z = (KINGPIN.waist / (this.root.scale.x || 1)) * over
+    this.skin.scale.set(1 + 0.2 * hop, 1 - 0.24 * hop, 1 + 0.2 * hop)
+    const { jaw, crown } = this.bone
+    jaw.scale.y = 1 + 0.5 * Math.max(aim, over) + 0.12 * Math.sin(t * 9) * aim
+    crown.position.y += 0.1 * this.gauge + 0.06 * hop
+    crown.rotation.z = 0.12 * Math.sin(t * 2.2) + 0.4 * over
+    for (const s of sides) {
+      const arm = this.bone['arm' + s]
+      // It points at the ball it has picked, and flails on its back.
+      arm.rotation.x = -(s > 0 ? 1.5 : 0.35) * aim * (1 - over) - over * (1.6 + 0.5 * Math.sin(t * 11 + s))
+      arm.rotation.z = s * (0.12 * Math.sin(t * 2.6 + s) + 0.5 * over)
+      if (pose.menu) arm.rotation.x = s > 0 ? -1.2 : -0.2
+    }
+    this.art.effects.power.value = k?.fury ? 0.12 + 0.08 * Math.sin(t * 6) : 0
+    this.art.effects.pigment.value.set(0xff3148)
+  }
+  // Show no more than this much heat and soot.
+  private clean(most: number) {
+    const { heat, scorch } = this.art.effects
+    heat.value = Math.min(heat.value, most)
+    scorch.value = Math.min(scorch.value, most)
+  }
+  private skittle(t: number, pose: Pose, actor?: Actor) {
+    const fall = actor?.prop?.fill ?? 0
+    const { body } = this.bone
+    // Down in the first half of its slide, then it lies there and thins out.
+    const over = Math.min(1, fall * 4)
+    body.rotation.x = 1.5 * over * over * (3 - 2 * over)
+    body.rotation.y = fall * 1.8
+    body.position.y += 0.4 * over
+    body.rotation.z = (pose.hit ?? 0) * 0.13 * Math.sin(t * 28)
+    body.scale.setScalar(1 - Math.max(0, fall - 0.85) * 6)
+  }
+  // Rolled by the ground it covers. The spin is only a look, so each client
+  // turns its own from the velocity it was sent.
+  private tumble(dt: number, pose: Pose, actor?: Actor) {
+    const { body } = this.bone
+    const speed = pose.speed ?? 0
+    if (actor && speed > 0.02) {
+      spindle.set(actor.vz / speed, 0, -actor.vx / speed)
+      this.spin.premultiply(turn.setFromAxisAngle(spindle, (speed * dt) / (0.53 * actor.scale)))
+      this.spin.normalize()
+    }
+    body.quaternion.copy(this.spin)
+    const fx = this.art.effects
+    const code = actor?.prop ? dyeOf(actor as never) : 0
+    // Fire's red is close to the red of a warning. So an element only colors
+    // the stripe of a black ball, and the one to watch turns red all over.
+    const bowled = code === BOWLED
+    this.clean(0)
+    fx.palette.value[light].set(bowled ? '#fff6e4' : dyes[code])
+    fx.palette.value[shell].set(bowled ? dyes[code] : inks.inkball[0])
+    fx.power.value = bowled ? 0.18 : 0
+    fx.pigment.value.set(0xff124e)
   }
   private drop(t: number, pose: Pose, actor?: Actor) {
     const run = Math.min(1, (pose.speed ?? 0) * 0.4)

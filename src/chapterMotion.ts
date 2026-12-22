@@ -17,7 +17,8 @@ function arc(path: string, at: number, span: number, size: number) {
   </g>`
 }
 
-function details(name: (typeof floorCards)[number]['name']) {
+type Printed = Exclude<(typeof floorCards)[number]['name'], 'Skittle Alley'>
+function details(name: Printed) {
   switch (name) {
     case 'Floodgate':
       return [
@@ -87,7 +88,7 @@ function details(name: (typeof floorCards)[number]['name']) {
   }
 }
 
-export function chapterMotion(name: (typeof floorCards)[number]['name']) {
+export function chapterMotion(name: Printed) {
   const [shape, ...paths] = details(name)
   return `<svg viewBox="0 0 800 1000"><defs><g id="fleck">${shape}</g></defs>${paths.join('')}</svg>`
 }

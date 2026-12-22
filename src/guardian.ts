@@ -56,12 +56,14 @@ export function arrival(game: Game, boss: Actor): Entrance {
       at.back = 1.2
       return at
     case 'hellbox':
-      // Its shadow comes first. The crate drops from the top of the tower.
+    case 'kingpin':
+      // Its shadow comes first. It drops from the top of the tower.
       at.y += 17 * (1 - leap * leap)
       // The camera looks up to meet it and rides it down.
       at.top = Math.max(1, at.y * 0.96)
       at.cut = [2.34, 2.79]
-      at.back = 1.3
+      // Kingpin wears a tall crown.
+      at.back = boss.kind === 'kingpin' ? 1.55 : 1.3
       at.pitch = 0.4 - 0.22 * (1 - leap)
       return at
     case 'hush':

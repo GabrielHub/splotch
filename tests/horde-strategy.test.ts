@@ -153,7 +153,8 @@ const scenes = {
   blot: (role: Role, policy: Policy) => fight(duel(role, 'brute', 2), policy),
   boss: (role: Role, policy: Policy) => fight(duel(role, 'monolith', 3), policy),
   // Every fixed rune meets one weak, one resisting and two indifferent bodies.
-  affine: (role: Role, policy: Policy) => total(AFFINE.map((kind) => fight(duel(role, kind, 3), policy))),
+  // Wave 4 of seven floors has grown about as far as wave 3 of the first five.
+  affine: (role: Role, policy: Policy) => total(AFFINE.map((kind) => fight(duel(role, kind, 4), policy))),
 }
 type Scene = keyof typeof scenes
 

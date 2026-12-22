@@ -436,6 +436,23 @@ export function effect(play: Play, e: GameEvent, owner: Actor | undefined, mine:
         play('reed', f, f, 1.5, 0.055, 0.25, 0.2)
       }
       return
+    // Wood on ink, ink on ink. Harder is brighter and louder.
+    case 'bowl': {
+      const hard = 0.3 + 0.7 * (e.charge ?? 0.5)
+      if ((e.value ?? 9) < 6) {
+        touch(play, 'wood', 0.24 * hard, 1.5)
+        return touch(play, 'wood', 0.12 * hard, 1.9, 0.04)
+      }
+      weight(play, 0.2 * hard, 132, 0.22)
+      return touch(play, 'wood', 0.2 * hard, 0.72)
+    }
+    // The whole rack goes over. A clean strike gets the fanfare.
+    case 'strike':
+      weight(play, 0.27, 118, 0.85)
+      touch(play, 'rubble', 0.17, 0.7)
+      for (let i = 0; i < 6; i++) touch(play, 'wood', 0.15 - i * 0.012, 1.7 - i * 0.12, 0.05 + i * 0.055)
+      if (e.heavy) chime(play, [72, 76, 79, 84], 0.25, 0.09)
+      return
     // A pod bursts: a woody pop, a rush of leaves, and the wet inside.
     case 'bloom':
       touch(play, 'wood', 0.165, 0.69)

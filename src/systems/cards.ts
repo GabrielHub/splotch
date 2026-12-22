@@ -17,6 +17,9 @@ const PLAIN = {
   // Seconds between dashes, and the knockback a monster's hit deals.
   dash: DASH_COOLDOWN,
   shove: 1,
+  // The knockback the team deals to monsters, and the damage monsters deal back.
+  drive: 1,
+  harm: 1,
   // Seconds an elemental mark lasts, and whether a detonation spreads to others.
   mark: MARK_SECONDS,
   cascade: false,
@@ -115,6 +118,12 @@ export const CARDS = {
   surgeFire: surge('fire', 'Fire', 'Water'),
   surgeSpark: surge('spark', 'Spark', 'Growth'),
   surgeGrowth: surge('growth', 'Growth', 'Fire'),
+  breakShot: {
+    name: 'Break Shot',
+    boon: 'Your hits throw enemies much farther.',
+    cost: 'Enemy hits hurt 15% more.',
+    mods: { drive: 1.7, harm: 1.15 },
+  },
 } as const satisfies Record<string, Card>
 export type CardId = keyof typeof CARDS
 export const CARD_IDS = Object.keys(CARDS) as CardId[]

@@ -35,6 +35,11 @@ export type Court = {
 }
 
 const QUARTER = Math.PI / 4
+// Where Kingpin stands, 6.6 out at each third of a turn. See its `post`.
+const KINGPIN_POSTS = [3, 5, 1].map((n) => ({
+  x: 6.6 * Math.sin((n * Math.PI) / 3),
+  z: 6.6 * Math.cos((n * Math.PI) / 3),
+}))
 const facing: Turn = (_, x, z) => Math.atan2(x, z)
 export const COURTS: readonly Court[] = [
   // Floodgate: straw bales dropped wherever the water left them. They burn.
@@ -81,6 +86,20 @@ export const COURTS: readonly Court[] = [
     cover: { least: 4, most: 5, w: 3.2, d: 1.3, h: 2.1, turn: facing },
     holds: ['growth'],
     clear: 5.6,
+  },
+  // Skittle Alley: a long floor with bumpers at angles, set for bank shots.
+  // A placeholder until its rolling casks are in.
+  {
+    sizes: [[6, 7]],
+    cuts: [1, 2],
+    bites: 2,
+    cover: { least: 4, most: 4, w: 3.4, d: 1.5, h: 1.3, turn: (pick) => (pick(2) ? 1 : -1) * QUARTER },
+    holds: ['water', 'fire', 'spark', 'growth'],
+    clear: 8.5,
+    // Kingpin falls full length beside any of its three posts, and its balls
+    // never roll further out than 13.4.
+    free: (x, z) => Math.hypot(x, z) > 13.9 || KINGPIN_POSTS.some((p) => Math.hypot(x - p.x, z - p.z) < 5),
+    bare: true,
   },
   // Type Foundry: tall racks of type squared to the walls. They topple.
   {

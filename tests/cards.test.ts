@@ -1,5 +1,6 @@
 import assert from 'node:assert/strict'
 import { test } from 'vite-plus/test'
+import { cardGlyph } from '../src/cardArt.ts'
 import { cast, crack, hurt } from '../src/combat.ts'
 import { ecs } from '../src/ecs/world.ts'
 import { enemies, enemyHp, horde, type EnemyKind } from '../src/enemies.ts'
@@ -417,6 +418,26 @@ test('Featherweight halves the dash timer and doubles the knockback a hit deals'
   assert.ok(light.speed > plain.speed * 1.7)
 })
 
+test('Break Shot throws monsters farther and lets them hit harder', () => {
+  const trade = (...cards: CardId[]) => {
+    const { game, me } = court(...cards)
+    const target = foe(game)
+    target.stun = 30
+    tap(game, me, 'x', 'light')
+    step(game, {}, 0.6)
+    const thrown = -2 - target.z
+    assert.ok(thrown > 0.1)
+    const before = me.hp
+    me.invuln = 0
+    hurt(game, target.id, me, 10, 'ink', 0, 1)
+    return { thrown, lost: before - me.hp }
+  }
+  const plain = trade(),
+    card = trade('breakShot')
+  assert.ok(card.thrown > plain.thrown * 1.4)
+  near(card.lost, plain.lost * 1.15)
+})
+
 test('Surge heats one element and cools the one that beats it, reactions included', () => {
   const { game } = court('surgeFire')
   const target = foe(game)
@@ -449,4 +470,8 @@ test('a run with every card replays exactly and finishes its waves with bots at 
   openDraft(game)
   step(game, {}, DRAFT.settle + DRAFT.linger + 0.1)
   assert.notEqual(game.phase, 'draft')
+})
+
+test('every card has a drawing', () => {
+  for (const id of CARD_IDS) assert.match(cardGlyph(id), /d="M[^"]+"/, id)
 })
