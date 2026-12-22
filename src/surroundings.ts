@@ -348,6 +348,62 @@ function crucible() {
   return m.geometry()
 }
 
+// Choir Loft. A rank of organ pipes on its case, every mouth sewn shut.
+function organ() {
+  const m = new Sculpt()
+  m.brick(0, -30, -0.4, 10.6, 22, 3, 60, 0.2)
+  for (const x of [-4.2, -1.4, 1.4, 4.2]) {
+    m.brick(x, -20, 1.1, 1.8, 9.5, 0.2, 20, 0.3)
+    m.brick(x, -10.3, 1.1, 1.8, 0.3, 0.4, 226, 0, Face.dye)
+  }
+  m.brick(0, -9.4, 0, 11.4, 0.8, 4, 222, 0.2)
+  for (let i = 0; i < 7; i++) {
+    const x = (i - 3) * 1.55
+    const h = 9.5 + Math.abs(i - 3) * 1.9 - (i % 2) * 1.1
+    const r = 0.66
+    m.join(m.ring(x, -8.6, 0.3, 0.4, 0.4), m.ring(x, -7.1, 0.3, 2 * r, 2 * r, 0.38), 128)
+    drum(m, [x, -7.1 + h / 2, 0.3], r, h, 'y', i % 2 ? 176 : 206, Face.stone, 12)
+    drum(m, [x, -7.1 + h - 0.9, 0.3], r + 0.07, 0.5, 'y', 232, Face.dye, 12)
+    drum(m, [x, -7.1 + h, 0.3], r - 0.12, 0.08, 'y', 16, Face.stone, 12)
+    m.brick(x, -6.2, 0.3 + r - 0.04, 0.72, 1.5, 0.14, 18, 0.1)
+    for (let j = 0; j < 3; j++) m.brick(x, -5.95 + j * 0.42, 0.44 + r, 0.86, 0.1, 0.1, 240)
+  }
+  return m.geometry()
+}
+function stalls() {
+  const m = new Sculpt()
+  m.brick(0, -14, -0.4, 6.6, 14, 2.6, 74, 0.1)
+  m.brick(0, 0, 0, 6.8, 0.3, 3.4, 168, 0.1)
+  m.brick(0, 0.3, -1.4, 6.8, 2.7, 0.3, 92, 0.1)
+  m.brick(0, 3, -1.4, 7, 0.26, 0.6, 230, 0, Face.dye)
+  for (let i = 0; i < 5; i++) m.brick(-3.2 + i * 1.6, 0.3, -0.4, 0.18, 1.5, 1.9, 214, 0.05)
+  return m.geometry()
+}
+// A leaf of blank music, curling as it hangs.
+function page() {
+  const m = new Sculpt()
+  const at = (i: number, lift = 0): V[] => {
+    const z = -1.2 + i * 0.6
+    const y = 0.5 * Math.sin(i * 1.1) + i * 0.16 + lift
+    return [
+      [-0.85, y, z],
+      [0.85, y + 0.22, z],
+    ]
+  }
+  for (let i = 0; i < 4; i++) {
+    const [a, b] = at(i),
+      [c, d] = at(i + 1)
+    m.face([a, c, d, b], 250 - i * 9)
+    m.face([a, b, d, c], 120)
+  }
+  for (let line = 0; line < 5; line++) {
+    const [p, q] = at(1 + line * 0.24, 0.03)
+    const [s, t] = at(1.07 + line * 0.24, 0.03)
+    m.face([p, s, t, q], 24)
+  }
+  return m.geometry()
+}
+
 // Crown Press. A stand of rollers with the sheet running between them.
 function rollers() {
   const m = new Sculpt()
@@ -434,8 +490,8 @@ const rocks = (count: number): Piece => ({
 // What stands around each court, by floor. The camera looks down, so the mass sits
 // from the rim of the court into the depths and little rises above it.
 // Angles run from the near side, 0, to the far side, pi.
-const stages: Piece[][] = [
-  [
+const stages: Record<(typeof floorCards)[number]['name'], Piece[]> = {
+  Floodgate: [
     {
       geometry: sluice,
       limit: 8,
@@ -457,7 +513,7 @@ const stages: Piece[][] = [
     },
     rocks(70),
   ],
-  [
+  Spillway: [
     {
       geometry: main,
       limit: 18,
@@ -479,7 +535,7 @@ const stages: Piece[][] = [
     },
     rocks(18),
   ],
-  [
+  Glasshouse: [
     {
       geometry: rib,
       limit: 12,
@@ -510,7 +566,7 @@ const stages: Piece[][] = [
     { geometry: homestead, limit: 1, lay: (put) => put(-21, -0.5, -24, 0.72, 1.15) },
     rocks(24),
   ],
-  [
+  'Type Foundry': [
     {
       geometry: forme,
       limit: 9,
@@ -541,7 +597,48 @@ const stages: Piece[][] = [
     },
     rocks(40),
   ],
-  [
+  'Choir Loft': [
+    {
+      geometry: organ,
+      limit: 9,
+      lay(put, random) {
+        // Ranks close in around the far side, as if the court were the console.
+        for (let i = 0; i < 9; i++) {
+          const a = 1.42 + (i / 8) * 3.44
+          around(put, a, 29 + (i % 2) * 6, -2 + (i % 2) * 3.5, 1 + random() * 0.25)
+        }
+      },
+    },
+    {
+      geometry: stalls,
+      limit: 34,
+      lay(put) {
+        // Empty seats for everyone who used to sing, stepping down into the dark.
+        for (let row = 0; row < 2; row++)
+          for (let i = 0; i < 17; i++)
+            around(put, ((i + row * 0.5) / 17) * TAU, 18.5 + row * 4.5, -11 + row * 2.4)
+      },
+    },
+    {
+      geometry: page,
+      limit: 46,
+      lay(put, random) {
+        for (let i = 0; i < 46; i++) {
+          const r = 15 + random() * 17
+          put(
+            Math.sin(i * 2.4) * r,
+            -5 - random() * 13,
+            Math.cos(i * 2.4) * r,
+            random() * 6,
+            0.8 + random(),
+            i % 3 === 0,
+          )
+        }
+      },
+    },
+    rocks(16),
+  ],
+  'Crown Press': [
     // Keep the far rim low. The last guardian reaches over it.
     {
       geometry: rollers,
@@ -577,7 +674,7 @@ const stages: Piece[][] = [
       },
     },
   ],
-]
+}
 
 const spires: Piece = {
   geometry: tower,
@@ -617,10 +714,11 @@ export class Surroundings {
     this.seed = seed
     this.clear()
     const random = noise(seed * 0.618)
-    const dye = floor ? new Color(floorCards[floor - 1].color) : undefined
+    const { name: place, color } = floorCards[floor - 1] ?? {}
+    const dye = color ? new Color(color) : undefined
     // Floodgate stands among the old spires, like the courts of Versus.
     if (floor < 2) this.skyline(random, dye)
-    for (const piece of floor ? stages[floor - 1] : [rocks(96)]) {
+    for (const piece of place ? stages[place] : [rocks(96)]) {
       const far = piece.under ? undefined : this.add(piece)
       const near = this.add(piece, this.near)
       piece.lay((x, y, z, yaw, size = 1, dyed = true) => {
@@ -633,7 +731,7 @@ export class Surroundings {
       far?.flush()
       near.flush()
     }
-    if (floor === 3 || floor === 5) return
+    if (place === 'Glasshouse' || place === 'Choir Loft' || place === 'Crown Press') return
     const far = this.add(spindles),
       near = this.add(spindles, this.near)
     for (let i = 0; i < 8; i++) {

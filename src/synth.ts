@@ -17,13 +17,19 @@ export type Play = (
   hold?: number,
 ) => void
 
+export const OPEN_AIR = 22000
+
 export class Synth {
   readonly ctx: AudioContext
   readonly master: GainNode
   readonly effects: GainNode
   readonly close: GainNode
   readonly music: GainNode
+  // What still sounds clear when Hush has muffled the rest.
+  readonly clear: GainNode
+  readonly ringing: GainNode
   readonly background: GainNode
+  private readonly veils: [score: BiquadFilterNode, world: BiquadFilterNode]
   private lanes: StereoPannerNode[] = []
   private foley: ReturnType<typeof makeFoley>
   private noise: AudioBuffer
@@ -36,9 +42,20 @@ export class Synth {
   constructor(ctx: AudioContext) {
     this.ctx = ctx
     this.master = ctx.createGain()
-    this.music = this.bus(this.master)
-    this.effects = this.bus(this.master)
+    const veil = () => {
+      const filter = ctx.createBiquadFilter()
+      filter.type = 'lowpass'
+      filter.Q.value = 0.3
+      filter.frequency.value = OPEN_AIR
+      filter.connect(this.master)
+      return filter
+    }
+    this.veils = [veil(), veil()]
+    this.music = this.bus(this.veils[0])
+    this.effects = this.bus(this.veils[1])
     this.close = this.space(this.effects, 0.65)
+    this.clear = this.bus(this.master)
+    this.ringing = this.space(this.clear, 0.65)
     // Roll the edges off distant action. Leave the bottom octave to
     // the bass, kick and close impacts, even when a whole pack attacks.
     const high = ctx.createBiquadFilter()
@@ -67,6 +84,13 @@ export class Synth {
       keys: wave(1, 0.35, 0.08, 0.12, 0.02, 0.04),
       buzz: wave(1, 0.61, 0.42, 0.33, 0.24, 0.19, 0.14, 0.09),
     }
+  }
+
+  // Close the air over the score and the world, in Hz.
+  muffle(score: number, world: number) {
+    const now = this.ctx.currentTime
+    this.veils[0].frequency.setTargetAtTime(score, now, 0.25)
+    this.veils[1].frequency.setTargetAtTime(world, now, 0.25)
   }
 
   async loadBand() {

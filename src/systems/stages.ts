@@ -57,6 +57,17 @@ export const STAGES: readonly Stage[] = [
     ],
   },
   {
+    boss: 'hush',
+    lead: 'arcwing',
+    residents: [
+      { kind: 'pouncer', weight: 3, from: 1 },
+      { kind: 'arcwing', weight: 4, from: 1 },
+      { kind: 'gunner', weight: 3, from: 2, fewer: 1 },
+      { kind: 'binder', weight: 2, from: 3, fewer: 1 },
+      { kind: 'shellac', weight: 2, from: 4, fewer: 1 },
+    ],
+  },
+  {
     boss: 'maker',
     lead: 'misprint',
     residents: [

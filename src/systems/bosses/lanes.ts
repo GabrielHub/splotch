@@ -4,6 +4,7 @@ import { radius } from '../../collision.ts'
 import { emit, hurt } from '../../combat.ts'
 import { ecs } from '../../ecs/world.ts'
 import { horde } from '../../enemies.ts'
+import { grade } from '../tower.ts'
 import type { Actor, Game, Point } from '../../model.ts'
 
 export function offLine(p: Point, a: Point, b: Point) {
@@ -24,7 +25,7 @@ export function lanes(boss: Actor, draw: (a: Point, b: Point, width: number) => 
   }
 }
 export function strikeLanes(game: Game, boss: Actor) {
-  const power = 18 * (1 + 0.035 * (game.wave - 1)) * horde[game.difficulty].damage
+  const power = 18 * (1 + 0.035 * (grade(game.wave) - 1)) * horde[game.difficulty].damage
   const hit = new Set<string>()
   lanes(boss, (start, end, width) => {
     const r = Math.hypot(end.x - start.x, end.z - start.z)

@@ -52,6 +52,7 @@ export function printMaterial(
   seal: Texture,
   cracks: Texture,
   time: { value: number },
+  drained: { value: number },
 ) {
   // Derive each face normal from its final position, including heaved slabs
   // and rotating machinery. The cuts in stands.ts are already faceted.
@@ -59,6 +60,7 @@ export function printMaterial(
   mat.onBeforeCompile = (shader) => {
     Object.assign(shader.uniforms, {
       seconds: time,
+      drained,
       pen: penWeight,
       level: { value: paint.depth },
       art: { value: court.map },
@@ -122,7 +124,7 @@ export function printMaterial(
       /* glsl */ `
       uniform sampler2D art, seal, cracks, wet, contact, restored;
       uniform vec3 spot;
-      uniform float seconds, pen, wane, tide;
+      uniform float seconds, pen, wane, tide, drained;
       ${courtShader}
       ${worldColorShader}
 
@@ -368,6 +370,8 @@ export function printMaterial(
         float keyline=1.-smoothstep(.1,1.23*pressure,edge);
         albedo=mix(albedo,vec3(.003),keyline*.94);
       }
+      // Hush takes the color of a place along with its sound.
+      albedo=mix(albedo,vec3(dot(albedo,vec3(.3,.59,.11)))*vec3(.8,.81,.92),drained);
       diffuseColor.rgb = albedo;
       totalEmissiveRadiance += albedo * (.09*soaked+.14*hard);
     `,

@@ -50,6 +50,12 @@ export function arrival(game: Game, boss: Actor): Entrance {
       at.y += 17 * (1 - leap * leap)
       at.top = 1.5
       return at
+    case 'hush':
+      // No crash and no leap. It drifts down facing the team, then turns to its staff.
+      at.y += 5 * (1 - lift) + 0.9 * (1 - leap)
+      at.yaw *= leap
+      at.top = 3.4
+      return at
     case 'maker':
       // It rises behind the rim and stays there.
       at.y += -7 + lift * 4 + leap * 3

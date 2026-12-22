@@ -5,6 +5,8 @@ import { ecs } from '../ecs/world.ts'
 import { GIMMICKS, type Game, type Gimmick } from '../model.ts'
 import { propsOf, type Boss } from '../systems/bosses/index.ts'
 import { HELLBOX } from '../systems/bosses/hellbox.ts'
+import { HUSH } from '../systems/bosses/hush.ts'
+import { OPEN, PLAYING } from '../systems/bosses/staff.ts'
 import { AWAY, DOWN, MAKER } from '../systems/bosses/maker.ts'
 import { SWIM } from '../systems/bosses/undertow.ts'
 import type { LabApi } from './index.ts'
@@ -92,6 +94,24 @@ registerLab(
   entry('maker', 'lean', 'Maker: lean in', (_game, boss) => {
     if (boss.maker.lean > 0) return 0
     boss.maker.pins = 4
+    return 1
+  }),
+  // Every hanging note is struck. The next tick breaks the silence.
+  entry('hush', 'chord', 'Hush: break the silence', (game, boss) => {
+    if (boss.hush.state === OPEN) return 0
+    for (const note of propsOf(game, boss)) {
+      note.hp = 0
+      ecs(game).destroy(note)
+    }
+    ecs(game).flush()
+    boss.hush.rung = HUSH.chord
+    return 1
+  }),
+  // The current bar ends now, and leaves its chord hanging.
+  entry('hush', 'hang', 'Hush: hang the notes', (_game, boss) => {
+    if (boss.hush.state === OPEN) return 0
+    boss.hush.state = PLAYING
+    boss.hush.left = 0
     return 1
   }),
   // The planting falls due. The next tick plants up to the live cap.

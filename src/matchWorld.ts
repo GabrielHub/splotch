@@ -15,7 +15,7 @@ import { puppet as body } from './puppets'
 import type { Carved } from './carved'
 import { CameraKick, ImpactFrames } from './impactFrames'
 import { Impacts } from './impacts'
-import { REFLECTED } from './layers'
+import { lit, REFLECTED } from './layers'
 import { warmMagicTextures } from './magic'
 import { recipe, RECIPES, type Actor, type Field, type Game, type GameEvent, type Player } from './model'
 import { snapshotAge } from './prediction'
@@ -136,6 +136,12 @@ type Subject = Pick<Actor, 'id' | 'x' | 'y' | 'z' | 'vx' | 'vz'>
 function bossFrame(game: Game, boss: Actor): Subject[] {
   const still = { vx: 0, vz: 0, y: 0 }
   if (boss.maker) return [{ ...still, id: '', x: 0, z: boss.maker.lean ? -16 : -10.5 }]
+  // The whole page, held still so it can be read. Its near edge clears the HUD.
+  if (boss.hush)
+    return [
+      { ...still, id: '', x: -11.8, z: -7.5 },
+      { ...still, id: '', x: 11.8, z: 8 },
+    ]
   if (boss.hellbox) return [{ ...still, id: boss.id, x: boss.x, z: boss.z }]
   const parts = game.actors.filter((a) => a.prop?.owner === boss.id && a.hp > 0)
   if (!boss.undertow) return [boss, ...parts]
@@ -266,7 +272,7 @@ export class MatchWorld {
     warmRim.position.set(8, 10, -18)
     const warmSky = new T.HemisphereLight(0xffffff, 0xe8dbe6, 1.4 * 0.72)
     const warmPoints = Array.from({ length: 3 }, () => new T.PointLight(0xffffff, 0, 10, 1.62))
-    for (const light of [warmSun, warmRim, warmSky, ...warmPoints]) light.layers.enable(REFLECTED)
+    for (const light of [warmSun, warmRim, warmSky, ...warmPoints]) lit(light)
     warmScene.add(
       warmSun,
       warmSun.target,
