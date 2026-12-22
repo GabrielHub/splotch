@@ -207,7 +207,7 @@ for (const role of ['mage', 'ranger', 'warrior'] as const)
       assert.ok(distance(me, g.actors[1]) <= lessonReach(role, 'water'))
       for (let shot = 0; shot < 2; shot++) {
         act(g, 1 / 30, { press: ['x'], light: true })
-        for (let j = 0; j < 45 && t.stage === 'water'; j++) act(g, 1 / 30)
+        for (let j = 0; j < 45 && !t.completeFor; j++) act(g, 1 / 30)
         if (!shot) assert.equal(t.count, 1, `first cast, heading ${i}`)
       }
       assert.ok(t.completeFor, `second cast, heading ${i}`)
