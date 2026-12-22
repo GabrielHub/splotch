@@ -634,7 +634,7 @@ const stages: Record<(typeof floorCards)[number]['name'], Piece[]> = {
     { geometry: homestead, limit: 1, lay: (put) => put(-21, -0.5, -24, 0.72, 1.15) },
     rocks(24),
   ],
-  'Type Foundry': [
+  'Skittle Alley': [
     {
       geometry: giant,
       limit: 13,
@@ -671,7 +671,7 @@ const stages: Record<(typeof floorCards)[number]['name'], Piece[]> = {
     },
     rocks(26),
   ],
-  'Skittle Alley': [
+  'Type Foundry': [
     {
       geometry: forme,
       limit: 9,
