@@ -42,6 +42,7 @@ export type Page =
   | 'keypad'
   | 'lobby'
   | 'joining'
+  | 'loading'
   | 'fight'
   | 'radio'
   | 'pause'
@@ -386,6 +387,12 @@ function content(page: Page, info: Info): [string, string] {
       ]
     case 'joining':
       return ['Connecting…', btn('leave', 'Cancel', 'back')]
+    case 'loading':
+      return [
+        'Setting the stage',
+        '<div class="progress" role="progressbar" aria-label="Loading"><i></i></div>' +
+          btn('back', 'Cancel', 'back'),
+      ]
     case 'lobby':
       return ['', waiting(info)]
     case 'radio':
@@ -527,12 +534,14 @@ export class Menu {
       <nav>${body}</nav></section>
       ${!match && classPages.has(page) ? rolePicker() : ''}
       <footer>${
-        page === 'home'
-          ? `<span class="points">${icon('bolt')}${data.xp} XP</span><span class="personal">${climbed()}</span>`
-          : '<button data-act="back">' +
-            icon('back') +
-            (page === 'pause' ? 'Resume' : page === 'radio' ? 'Pause' : 'Back') +
-            '</button>'
+        page === 'loading'
+          ? ''
+          : page === 'home'
+            ? `<span class="points">${icon('bolt')}${data.xp} XP</span><span class="personal">${climbed()}</span>`
+            : '<button data-act="back">' +
+              icon('back') +
+              (page === 'pause' ? 'Resume' : page === 'radio' ? 'Pause' : 'Back') +
+              '</button>'
       }</footer>`
     this.buttons = [...ui.querySelectorAll<HTMLElement>('nav button, nav label')]
     this.highlight(
@@ -550,6 +559,13 @@ export class Menu {
       code.oninput = () => {
         code.value = code.value.toUpperCase().replace(/[^A-Z0-9]/g, '')
       }
+  }
+  // How far the match has loaded, from 0 to 1.
+  progress(amount: number) {
+    const bar = this.page === 'loading' && ui.querySelector<HTMLElement>('.progress')
+    if (!bar) return
+    bar.style.setProperty('--done', String(amount))
+    bar.ariaValueNow = String(Math.round(amount * 100))
   }
   nav(k: Nav) {
     const n = this.buttons.length

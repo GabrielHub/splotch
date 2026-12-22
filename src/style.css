@@ -590,6 +590,22 @@ kbd {
   background: var(--pink);
   animation: load 0.6s ease-out alternate infinite;
 }
+/* Ink fills the bar. Each step eases on until the next one lands. */
+.progress {
+  height: calc(2.6 * var(--unit));
+  margin-bottom: calc(2 * var(--unit));
+  background: var(--black);
+  transform: skew(-14deg);
+  overflow: hidden;
+}
+.progress i {
+  display: block;
+  height: 100%;
+  background: var(--pink);
+  transform: scaleX(max(var(--done, 0), 0.06));
+  transform-origin: left;
+  transition: transform 0.7s cubic-bezier(0.15, 0.7, 0.3, 1);
+}
 @keyframes load {
   from {
     transform: scaleX(0.18);

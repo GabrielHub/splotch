@@ -67,6 +67,7 @@ async function start() {
 
   const linkRuntime = code ? loadMatchRuntime() : undefined
   const world = new World()
+  world.onProgress = (amount) => menu.progress(amount)
 
   let touchCssLoaded = false
   function readyTouchCss() {
@@ -156,6 +157,7 @@ async function start() {
     waitingForLobby = false,
     ready = false
   let launchSeq = 0
+  let loadingFrom: Page = 'play'
   // Development only. The lab never loads in a production build.
   let lab: Lab | undefined
   let couch: Couch | undefined
@@ -421,9 +423,21 @@ async function start() {
       return
     }
     const gen = ++launchSeq
-    void ensureMatch().then(() => {
-      if (launchSeq === gen) run()
-    })
+    // Answer the press at once, and go back to the same menu on a cancel.
+    if (menu.page !== 'loading') loadingFrom = menu.page
+    show('loading')
+    menu.progress(world.progress)
+    ensureMatch().then(
+      () => {
+        if (launchSeq === gen) run()
+      },
+      (e) => {
+        console.error(e)
+        if (launchSeq !== gen) return
+        show(loadingFrom)
+        notify('Couldn’t load the match. Try again.')
+      },
+    )
   }
   // A lab scenario: a solo local match built by the lab.
   function launch(make: () => Game) {
@@ -681,6 +695,10 @@ async function start() {
       }
       if (page === 'pads') {
         show(padReturn)
+        return
+      }
+      if (page === 'loading') {
+        show(loadingFrom)
         return
       }
       if (game) {

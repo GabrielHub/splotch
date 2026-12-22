@@ -100,6 +100,9 @@ export class World {
   private match?: MatchWorld
   private preparing?: Promise<MatchWorld>
   private urgent = false
+  private painted = 0
+  progress = 0
+  onProgress?: (amount: number) => void
   private wakeYield?: () => void
   private pendingDraw?: {
     run: (renderer: WebGLRenderer) => void
@@ -187,8 +190,22 @@ export class World {
     )
   }
 
+  // With a player waiting, hurry, but let the progress bar move.
+  private hurry() {
+    if (document.hidden || performance.now() - this.painted < 80) return Promise.resolve()
+    return new Promise<void>((resolve) => {
+      const go = () => {
+        this.painted = performance.now()
+        resolve()
+      }
+      requestAnimationFrame(go)
+      // A tab hidden in the meantime gets no more frames.
+      setTimeout(go, 100)
+    })
+  }
+
   private yieldFrame() {
-    if (this.urgent) return Promise.resolve()
+    if (this.urgent) return this.hurry()
     return new Promise<void>((resolve) => {
       let done = false
       const finish = () => {
@@ -203,7 +220,7 @@ export class World {
   }
 
   private yieldPace(ms: number) {
-    if (this.urgent) return Promise.resolve()
+    if (this.urgent) return this.hurry()
     return new Promise<void>((resolve) => {
       let done = false
       const finish = () => {
@@ -258,6 +275,10 @@ export class World {
           yieldFrame: () => this.yieldFrame(),
           yieldPace: (ms) => this.yieldPace(ms),
           runPreMenu: (fn) => this.runPreMenu(fn),
+          progress: (amount) => {
+            this.progress = amount
+            this.onProgress?.(amount)
+          },
         })
         this.match = match
         await match.init(players)
