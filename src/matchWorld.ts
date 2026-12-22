@@ -194,7 +194,6 @@ export class MatchWorld {
     const { host } = this
     // Slice 1a: procedural flow & sigil textures used by Magic/Effects.
     warmMagicTextures()
-    host.progress(0.12)
     await host.yieldFrame()
 
     // Slice 1b: match effects, spell surfaces 3D noise, ground fields and water mirror.
@@ -218,7 +217,7 @@ export class MatchWorld {
 
     // Slice 2: arena geometry, stands and procedural court/crack/mist textures.
     this.arena = new Arena()
-    host.progress(0.2)
+    host.progress(0.1)
     await host.yieldFrame()
 
     // Slice 3: volumetric atmosphere 3D noise.
@@ -316,7 +315,6 @@ export class MatchWorld {
 
       // Slice 4a: stage fighters and arena layout.
       this.stageFrame(0, game, self, false, false, warmScene, warmCam, warmSun, warmSky)
-      host.progress(0.3)
       await host.yieldFrame()
 
       // Slice 4b: add monster, shock/damage events, and activate every remaining mesh variant.
@@ -336,6 +334,7 @@ export class MatchWorld {
       // Slice 5: submit shader compilations in small batches per frame so ANGLE's
       // GLSL->HLSL translator never stalls the menu animation loop, including
       // shadow-depth variants, then upload textures while shaders compile off-thread.
+      host.progress(0.18)
       warmScene.updateMatrixWorld()
       const mainMeshes: T.Mesh[] = []
       const shadowMeshes: T.Mesh[] = []
@@ -411,9 +410,14 @@ export class MatchWorld {
           for (let j = i; j < Math.min(i + 3, textures.length); j++) renderer.initTexture(textures[j])
           await host.yieldFrame()
         }
-        host.progress(0.5)
+        // Shaders are most of the wait, so they fill most of the bar.
+        let compiled = 0
+        for (const p of compilePromises)
+          void p.then(
+            () => host.progress(0.2 + (0.72 * ++compiled) / compilePromises.length),
+            () => {},
+          )
         await Promise.all(compilePromises)
-        host.progress(0.68)
       } finally {
         shadowTarget.dispose()
       }
@@ -448,7 +452,6 @@ export class MatchWorld {
         if (monster) monster.root.visible = false
         noShadowDraw(r, () => renderTiny(r, warmScene, warmCam))
       })
-      host.progress(0.74)
       await host.yieldPace(40)
 
       // 6a2: Rehearsal heroes + monster (fog body, cloth, shockPrint, outlines, throughCover).
@@ -459,7 +462,6 @@ export class MatchWorld {
         if (monster) monster.root.visible = true
         noShadowDraw(r, () => renderTiny(r, warmScene, warmCam))
       })
-      host.progress(0.8)
       await host.yieldPace(40)
 
       // 6a3: Shadow depth pass via standard renderTiny (Arena + Heroes already warmed).
@@ -467,7 +469,6 @@ export class MatchWorld {
         this.arena.root.visible = true
         renderTiny(r, warmScene, warmCam)
       })
-      host.progress(0.84)
       await host.yieldPace(40)
 
       // 6b: WaterMirror reflection pass (linear target reflected materials).
@@ -476,7 +477,6 @@ export class MatchWorld {
           this.effects.mirror.render(r, warmScene, warmCam, game.fields, this.arena.print, true)
         })
       })
-      host.progress(0.88)
       await host.yieldPace(40)
 
       // 6c: Atmosphere + SwarmArt + Impacts + ImpactFrames.
@@ -493,7 +493,6 @@ export class MatchWorld {
         noShadowDraw(r, () => renderTiny(r, warmScene, warmCam))
         this.arena.root.add(this.air.root)
       })
-      host.progress(0.92)
       await host.yieldPace(45)
 
       // 6d: First half of Effects / Magic / SpellSurfaces children.
@@ -506,7 +505,6 @@ export class MatchWorld {
         setEffects(0, halfEffects)
         noShadowDraw(r, () => renderTiny(r, warmScene, warmCam))
       })
-      host.progress(0.96)
       await host.yieldPace(45)
 
       // 6e: Second half of Effects / Magic / SpellSurfaces children (water surface, decals, ribbons, volumes).

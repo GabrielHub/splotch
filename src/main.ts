@@ -38,6 +38,15 @@ import { nextQuality } from './resolution'
 
 type MatchRuntime = typeof import('./matchRuntime')
 
+// Resolves once the page has drawn what it shows now. Hidden tabs never draw.
+function painted() {
+  return new Promise<void>((resolve) => {
+    if (document.hidden) return resolve()
+    requestAnimationFrame(() => setTimeout(resolve))
+    setTimeout(resolve, 100)
+  })
+}
+
 async function start() {
   poster()
   // Start downloading the fighter asset and menu fonts before WebGL2 context
@@ -66,6 +75,9 @@ async function start() {
   }
 
   const linkRuntime = code ? loadMatchRuntime() : undefined
+  // Show the loader first. Starting the graphics can block for over a second
+  // in a browser that has only just opened.
+  await painted()
   const world = new World()
   world.onProgress = (amount) => menu.progress(amount)
 
@@ -427,17 +439,19 @@ async function start() {
     if (menu.page !== 'loading') loadingFrom = menu.page
     show('loading')
     menu.progress(world.progress)
-    ensureMatch().then(
-      () => {
-        if (launchSeq === gen) run()
-      },
-      (e) => {
-        console.error(e)
-        if (launchSeq !== gen) return
-        show(loadingFrom)
-        notify('Couldn’t load the match. Try again.')
-      },
-    )
+    painted()
+      .then(() => (launchSeq === gen ? ensureMatch() : undefined))
+      .then(
+        () => {
+          if (launchSeq === gen) run()
+        },
+        (e) => {
+          console.error(e)
+          if (launchSeq !== gen) return
+          show(loadingFrom)
+          notify('Couldn’t load the match. Try again.')
+        },
+      )
   }
   // A lab scenario: a solo local match built by the lab.
   function launch(make: () => Game) {

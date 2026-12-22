@@ -1,9 +1,12 @@
 // Time how long a player waits: first picture, usable menu, and pressing play.
 //
-//   node tools/loading.mjs <label> [--amd] [--slow] [--runs=3] [--out=dir]
+//   node tools/loading.mjs <label> [--amd] [--slow] [--cold] [--runs=3]
+//     [--out=dir]
 //
 // Serves the production build in dist, so run `vp run build` first. Every run
-// starts with an empty cache. --slow imitates a mid-range phone on slow 4G.
+// starts with an empty cache in a browser that has settled. --cold visits right
+// after the browser opens, when starting the graphics takes longest.
+// --slow imitates a mid-range phone on slow 4G.
 import { spawn } from 'node:child_process'
 import { mkdirSync, writeFileSync } from 'node:fs'
 import path from 'node:path'
@@ -27,11 +30,12 @@ for (let i = 0; !(await fetch(url + '/health').catch(() => 0)); i++) {
 }
 
 function probe() {
-  const log = (window.__load = { menu: 0, fight: 0, gap: 0 })
+  const log = (window.__load = { menu: 0, answer: 0, fight: 0, gap: 0 })
   let last = performance.now()
   const tick = () => {
     const now = performance.now()
     if (!log.menu && document.querySelector('.home nav')) log.menu = now
+    if (!log.answer && document.querySelector('.progress')) log.answer = now
     if (!log.fight && document.body?.classList.contains('playing')) log.fight = now
     if (log.menu && !log.fight) log.gap = Math.max(log.gap, now - last)
     last = now
@@ -65,6 +69,7 @@ async function visit(wait) {
     await cdp.send('Emulation.setCPUThrottlingRate', { rate: 4 })
   }
   await page.addInitScript(probe)
+  if (!flag('cold')) await page.waitForTimeout(5000)
   await page.goto(url)
   await page.waitForFunction(() => window.__load.menu, null, { timeout: 90000 })
   const atMenu = bytes
@@ -94,6 +99,7 @@ async function visit(wait) {
   return {
     paint: Math.round(r.paint),
     menu: Math.round(r.menu),
+    answer: r.answer && Math.round(r.answer - pressed),
     press: Math.round(r.fight - pressed),
     worstMenuFrame: Math.round(r.gap),
     menuKb: Math.round(atMenu / 1024),
