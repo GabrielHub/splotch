@@ -75,9 +75,6 @@ async function start() {
   }
 
   const linkRuntime = code ? loadMatchRuntime() : undefined
-  // Show the loader first. Starting the graphics can block for over a second
-  // in a browser that has only just opened.
-  await painted()
   const world = new World()
   world.onProgress = (amount) => menu.progress(amount)
 
