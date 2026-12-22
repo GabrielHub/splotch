@@ -14,12 +14,16 @@ const hop = (beat: number) => Math.abs(Math.sin(beat * Math.PI))
 // Arms: [upper out, up, front, forearm out, up, front, thumb roll, shrug, stretch].
 const REST = [0.62, -0.77, 0.12, -0.1, -0.42, 0.9, 0, 0, 0]
 const HIPS = [0.95, -0.36, -0.1, -0.86, -0.42, 0.3, 0, 0.02, 0]
-const HIGH = [0.92, 0.42, 0.1, 0.42, 0.9, 0.1, 0, 0.1, 0.4]
+const HIGH = [1, 0.3, 0.12, 0.42, 0.9, 0.12, 0, 0, 0.4]
 const WIDE = [1, 0.05, 0.05, 0.9, 0.35, 0.2, 0, 0.04, 0.2]
+const REACH = [1, 0.15, 0, 0.75, 0.75, 0, 0, 0, 0.3]
 const FLEX = [1, 0.12, 0, 0.02, 1, 0.12, 0, 0.05, 0.12]
-const LIMP = [0.36, -0.93, 0.1, 0.06, -0.98, 0.2, 0, -0.04, 0]
-const FACE = [0.5, -0.3, 0.8, -0.55, 0.62, 0.55, 0, 0.04, 0]
-const LAP = [0.45, -0.75, 0.5, -0.3, -0.5, 0.8, 0, 0, 0]
+const LIMP = [0.58, -0.8, 0.02, 0.24, -0.96, 0.08, 0, -0.04, 0]
+const FACE = [0.2, 0.16, 1, -0.3, 0.45, 0.85, 0, 0, 0.6]
+// Out in front at the height of the chin, on the way to the face.
+const AHEAD = [0.45, 0.25, 0.9, -0.05, 0.15, 1, 0, 0, 0.3]
+// Hands on the floor to either side, for sitting down.
+const PROP = [0.8, -0.55, -0.3, 0.3, -0.92, -0.1, 0, 0, 0]
 const PUFF = [0.9, -0.4, -0.3, 0.3, -0.9, 0, 0, 0.12, 0]
 const SHRUG = [0.8, -0.5, 0.2, 0.75, 0.3, 0.6, -1.3, 0.14, 0.15]
 const GROUND = [0, 0, 0, 0, 0]
@@ -235,7 +239,7 @@ const bigStamp: Move = {
         squash: [-0.1],
         armL: HIGH,
         armR: HIGH,
-        footL: [0.02, 0.16, -0.12, 0.5, 0],
+        footL: [0.02, 0.12, 0, 0.5, 0],
         footR: [0.02, 0.2, 0.02, 0.4, 0],
       },
       'rise',
@@ -249,8 +253,8 @@ const bigStamp: Move = {
         ribs: [0.3, 0, 0],
         head: [-0.3, 0, 0],
         squash: [0.14],
-        armL: [0.75, -0.6, 0.4, -0.1, -0.95, 0.35, 0, 0, 0],
-        armR: [0.75, -0.6, 0.4, -0.1, -0.95, 0.35, 0, 0, 0],
+        armL: [0.85, -0.5, 0.4, 0.2, -0.92, 0.3, 0, 0, 0.2],
+        armR: [0.85, -0.5, 0.4, 0.2, -0.92, 0.3, 0, 0, 0.2],
         footL: [0.16, 0, 0, 0, 0.35],
         footR: [0.16, 0, 0, 0, 0.35],
       },
@@ -351,7 +355,7 @@ const encore: Move = {
         ribs: [-0.12, 0, 0],
         head: [0.1, 0.1, 0],
         armL: [0.7, -0.3, 0.6, 0.3, 0.3, 0.9, 0.3, 0, 0],
-        armR: [0.75, -0.6, 0.1, -0.5, -0.45, 0.72, 0, 0, 0],
+        armR: [0.9, -0.45, 0.1, -0.35, -0.3, 0.85, 0, 0, 0.2],
         footL: [0.12, 0, 0.12, 0, 0.3],
         footR: [0.1, 0, -0.08, 0, 0.3],
       },
@@ -360,11 +364,11 @@ const encore: Move = {
     [3, { body: [-0.1, 0.2, -0.06], hip: [0.08, -0.1, 0.04] }],
     [5, { body: [-0.1, -0.2, 0.06], hip: [-0.08, -0.1, 0.04] }],
     // Lean right back into the long note.
-    [6, { body: [-0.36, 0, 0], ribs: [-0.3, 0, 0], head: [-0.3, 0, 0], hip: [0, -0.2, 0.16] }],
+    [6, { body: [-0.26, 0, 0], ribs: [-0.26, 0, 0], head: [-0.3, 0, 0], hip: [0, -0.16, 0.14] }],
     [7.5, {}],
     [
       8,
-      { body: [0.24, 0, 0], ribs: [0.12, 0, 0], head: [0.2, 0, 0], hip: [0, -0.2, 0], squash: [0.08] },
+      { body: [0.1, 0, 0], ribs: [0.14, 0, 0], head: [0.2, 0, 0], hip: [0, -0.14, 0], squash: [0.08] },
       'fall',
     ],
     [
@@ -377,7 +381,7 @@ const encore: Move = {
         hip: [0, 0, 0],
         squash: [-0.08],
         footL: [0.3, 0.26, 0.2, -0.3, 0.3],
-        footR: [0.1, 0.3, -0.24, 0.7, 0.2],
+        footR: [0.1, 0.16, -0.04, 0.5, 0.2],
       },
       'rise',
     ],
@@ -517,7 +521,8 @@ const letGo: readonly Key[] = [
 const dropped = { at: 0.9, kind: 'step', ...PLANT } as const
 
 // Drop straight onto the seat of the shorts and have a moment.
-const SAT = [0.2, 0, 0.26, -0.55, 0.75]
+const AROUND = [1, 0.05, 0.35, 0.5, 0.35, 0.8, 0, 0, 0.3]
+const SAT = [0.48, 0, 0.3, -0.5, 0.75]
 const puddle: Move = {
   name: 'Puddle',
   low: 1,
@@ -545,18 +550,24 @@ const puddle: Move = {
         squash: [0.16],
         footL: SAT,
         footR: SAT,
-        armL: LIMP,
-        armR: LIMP,
+        armL: PROP,
+        armR: PROP,
       },
       'fall',
     ],
     [2.3, { squash: [0], ribs: [0.14, 0, 0], head: [0.2, 0, 0] }, 'snap'],
+    // Around the knees on the way up, not through them.
+    [3, { armL: AROUND, armR: AROUND }],
+    [3.5, { armL: AHEAD, armR: AHEAD }],
     [4, { body: [0.1, 0, 0], ribs: [0.2, 0, 0], head: [0.24, 0, 0], armL: FACE, armR: FACE }],
-    [6, {}],
+    [5.7, {}],
+    [6, { armL: AHEAD, armR: AHEAD }],
+    [6.35, { armL: AROUND, armR: AROUND }],
     // A look up, just in case it changed.
-    [6.6, { body: [0, 0, 0], ribs: [0, 0, 0], head: [-0.06, 0.3, 0.1], armL: LAP, armR: LAP }],
+    [6.8, { body: [0, 0, 0], ribs: [0, 0, 0], head: [-0.06, 0.3, 0.1], armL: PROP, armR: PROP }],
     [7.6, { head: [-0.06, -0.34, -0.1] }],
-    [8.2, { head: [0.06, 0, 0], squash: [0.05] }],
+    [8.1, { head: [0.06, 0, 0], squash: [0.05], armL: AROUND, armR: AROUND }],
+    [8.5, { armL: AHEAD, armR: AHEAD }],
     [9, { body: [0.1, 0, 0], ribs: [0.2, 0, 0], head: [0.24, 0, 0], armL: FACE, armR: FACE, squash: [0] }],
     [10, {}],
   ],
@@ -744,7 +755,7 @@ const LANDED = {
   head: [0.1, 0, 0],
   squash: [0.2],
   armL: [0.95, -0.1, -0.3, 0.8, 0.3, -0.5, 0, 0.05, 0],
-  armR: [0.6, -0.7, 0.4, -0.05, -0.98, 0.2, 0, 0, 0],
+  armR: [0.8, -0.5, 0.5, 0.25, -0.9, 0.35, 0, 0, 0.3],
   footL: [0.16, 0, -0.08, 0, 0.4],
   footR: [0.1, 0, 0.1, 0, 0.3],
 }
@@ -760,13 +771,13 @@ const splashdown: Move = {
         travel: [0, 3.4, 0],
         turn: [-TAU * 1.0, 0, 0],
         hip: [0, -0.1, 0],
-        body: [0.7, 0, 0],
-        ribs: [0.4, 0, 0],
+        body: [0.4, 0, 0],
+        ribs: [0.3, 0, 0],
         head: [0.3, 0, 0],
-        armL: [0.6, -0.5, 0.7, -0.6, -0.4, 0.6, 0, 0, 0],
-        armR: [0.6, -0.5, 0.7, -0.6, -0.4, 0.6, 0, 0, 0],
-        footL: [-0.05, 0.3, 0.2, 0, 0],
-        footR: [-0.05, 0.3, 0.2, 0, 0],
+        armL: [0.9, -0.4, 0.4, 0.1, -0.5, 0.85, 0, 0, 0.2],
+        armR: [0.9, -0.4, 0.4, 0.1, -0.5, 0.85, 0, 0, 0.2],
+        footL: [0.03, 0.2, 0.42, -0.2, 0.2],
+        footR: [0.03, 0.2, 0.42, -0.2, 0.2],
       },
     ],
     [0.3, { travel: [0, 1.3, 0], turn: [-0.5, 0, 0] }, 'fall'],
@@ -802,23 +813,23 @@ const twister: Move = {
       0,
       {
         ...stance,
-        travel: [0, 1.6, 0],
+        travel: [0, 3.3, 0],
         turn: [0, -TAU * 3, 0],
         armL: HIGH,
         armR: HIGH,
-        footL: [-0.12, 0, 0, 0.9, 0],
-        footR: [-0.12, 0.08, 0, 0.9, 0],
+        footL: [0.01, 0, 0, 0.9, 0],
+        footR: [0.01, 0.08, 0, 0.9, 0],
       },
     ],
     [
-      0.35,
+      0.4,
       {
         travel: [0, 0, 0],
         turn: [0, -TAU * 1.5, 0],
         armL: WIDE,
         armR: WIDE,
-        footL: [-0.1, 0, 0, 0.6, 0],
-        footR: [-0.1, 0, 0, 0.6, 0],
+        footL: [0.01, 0, 0, 0.6, 0],
+        footR: [0.01, 0, 0, 0.6, 0],
       },
       'even',
     ],
@@ -845,7 +856,7 @@ const twister: Move = {
     [2, { ...stance }],
   ],
   hits: [
-    { at: 0.35, kind: 'step' },
+    { at: 0.4, kind: 'step' },
     { at: 0.85, kind: 'land' },
   ],
 }
@@ -860,14 +871,14 @@ const cartwheel: Move = {
         travel: [2.7, 0, 0],
         turn: [0, 0, -TAU],
         pivot: [0.95],
-        armL: HIGH,
-        armR: HIGH,
+        armL: REACH,
+        armR: REACH,
         footL: [0.22, 0, 0, 0.2, 0],
         footR: [0.22, 0, 0, 0.2, 0],
         hip: [0, 0.01, 0],
       },
     ],
-    [0.28, { travel: [1.2, 0.08, 0], turn: [0, 0, -TAU / 2] }, 'even'],
+    [0.28, { travel: [1.2, 0.26, 0], turn: [0, 0, -TAU / 2] }, 'even'],
     [0.54, { travel: [0.1, 0, 0], turn: [0, 0, 0.1] }, 'even'],
     [
       0.68,
@@ -922,14 +933,14 @@ const skid: Move = {
         ...stance,
         travel: [2.8, 0, 0],
         turn: [0, -0.5, 0],
-        hip: [0, -0.3, 0],
-        body: [-0.3, 0, 0],
-        ribs: [-0.15, 0, 0],
+        hip: [0, -0.24, 0.06],
+        body: [-0.18, 0, 0],
+        ribs: [-0.12, 0, 0],
         head: [0.2, 0, 0],
         armL: WIDE,
         armR: HIGH,
         footL: [0.05, 0, 0.36, -0.3, 0.1],
-        footR: [0.05, 0.02, -0.26, 0.9, 0],
+        footR: [0.05, 0.02, -0.4, 0.9, 0],
       },
     ],
     [0.6, { travel: [0.05, 0, 0] }, 'rise'],
@@ -938,8 +949,9 @@ const skid: Move = {
       {
         travel: [0, 0, 0],
         turn: [0, -0.1, 0],
-        hip: [0, -0.32, 0],
-        body: [0.3, 0, 0],
+        hip: [0, -0.2, 0.06],
+        body: [0.18, 0, 0],
+        footR: [0.05, 0.02, -0.46, 0.9, 0],
         ribs: [0.2, 0, 0],
         squash: [0.14],
       },
@@ -955,8 +967,8 @@ const skid: Move = {
         head: [0, 0, 0],
         squash: [-0.1],
         armL: FLEX,
-        footL: [-0.06, 0.08, 0, 0.6, 0],
-        footR: [-0.06, 0.16, 0, 0.6, 0],
+        footL: [0.01, 0.08, 0, 0.6, 0],
+        footR: [0.01, 0.16, 0, 0.6, 0],
       },
       'rise',
     ],
@@ -1008,8 +1020,8 @@ const hammerfall: Move = {
         ribs: [-0.35, 0, 0],
         armL: HIGH,
         armR: [0.55, 0.85, 0, 0.1, 0.8, -0.4, 0, 0.1, 0],
-        footL: [0, 0.22, -0.2, 0.7, 0],
-        footR: [0, 0.3, 0.05, 0.4, 0],
+        footL: [0, 0.12, -0.04, 0.6, 0],
+        footR: [0, 0.2, 0.14, 0.3, 0],
       },
     ],
     [0.26, { travel: [0, 1.1, -0.1] }, 'fall'],
@@ -1018,7 +1030,7 @@ const hammerfall: Move = {
       {
         ...LANDED,
         hip: [0, -0.28, 0.02],
-        armR: [0.42, -0.45, 0.85, -0.1, -0.75, 0.62, 0, 0, 0],
+        armR: [0.6, -0.35, 0.8, 0.05, -0.65, 0.75, 0, 0, 0.4],
         armL: [0.9, -0.1, -0.3, 0.8, 0.4, -0.4, 0, 0.05, 0],
       },
       'even',
@@ -1054,7 +1066,7 @@ const heavyTread: Move = {
       0,
       {
         ...stance,
-        travel: [1.9, 0, -0.5],
+        travel: [2.8, 0, -0.5],
         turn: [0, -0.9, 0],
         hip: [-0.05, 0, 0],
         footL: [0.05, 0.36, 0.3, -0.2, 0],
@@ -1066,7 +1078,7 @@ const heavyTread: Move = {
     [
       0.22,
       {
-        travel: [1.1, 0, -0.3],
+        travel: [1.5, 0, -0.3],
         hip: [0.05, -0.16, 0.1],
         footL: [0.08, 0, 0.2, 0, 0],
         footR: [0.02, 0.02, -0.2, 0.4, 0],
@@ -1078,7 +1090,7 @@ const heavyTread: Move = {
     [
       0.42,
       {
-        travel: [0.6, 0, -0.15],
+        travel: [0.8, 0, -0.15],
         hip: [0.06, 0, 0],
         footL: GROUND,
         footR: [0.05, 0.36, 0.3, -0.2, 0],
@@ -1138,8 +1150,8 @@ const dropIn: Move = {
         turn: [0, -TAU, 0],
         armL: HIGH,
         armR: HIGH,
-        footL: [0, 0.1, 0.1, 0.4, 0],
-        footR: [0, 0.24, -0.1, 0.6, 0],
+        footL: [0, 0.08, 0.1, 0.4, 0],
+        footR: [0, 0.18, 0.02, 0.5, 0],
       },
     ],
     [0.36, { ...LANDED, body: [0.3, 0.2, 0], armR: WIDE }, 'fall'],
@@ -1184,8 +1196,8 @@ export const CHANGED: Move = {
         squash: [-0.12],
         armL: WIDE,
         armR: WIDE,
-        footL: [-0.05, 0.05, 0, 0.6, 0],
-        footR: [-0.05, 0.16, 0, 0.6, 0],
+        footL: [0.01, 0.05, 0, 0.6, 0],
+        footR: [0.01, 0.16, 0, 0.6, 0],
       },
     ],
     [
@@ -1206,6 +1218,193 @@ export const CHANGED: Move = {
   hits: [{ at: 0.24, kind: 'step' }],
 }
 
+// --- Exits -----------------------------------------------------------------
+
+// Each class goes up or out to its left, whichever way the next one isn't
+// coming from. All of them duck first, then clear the spot at once.
+const duck = { hip: [0, -0.2, 0], body: [0.24, 0, 0], ribs: [0.14, 0, 0], squash: [0.12] }
+const stretch = { hip: [0, 0.02, 0], body: [-0.08, 0, 0], ribs: [-0.12, 0, 0], squash: [-0.1] }
+const TOES = [0.02, 0.05, 0, 0.7, 0]
+const bobbinUp: Move = {
+  name: 'Bobbin up',
+  exit: true,
+  keys: [
+    [0, stance],
+    [0.16, { ...duck, turn: [0, 0.5, 0], armL: WIDE, armR: WIDE }],
+    [
+      0.3,
+      {
+        ...stretch,
+        travel: [0, 0.85, -0.2],
+        turn: [0, -1.8, 0],
+        armL: HIGH,
+        armR: HIGH,
+        footL: TOES,
+        footR: TOES,
+      },
+      'even',
+    ],
+    [0.6, { travel: [0, 3.5, -0.5], turn: [0, -TAU * 1.5, 0] }, 'even'],
+  ],
+  hits: [{ at: 0.17, kind: 'step' }],
+}
+const backflip: Move = {
+  name: 'Backflip out',
+  exit: true,
+  keys: [
+    [0, stance],
+    [0.16, { ...duck, armL: PUFF, armR: PUFF }],
+    [
+      0.3,
+      {
+        ...stretch,
+        travel: [0, 0.95, -0.3],
+        turn: [-0.7, 0, 0],
+        armL: REACH,
+        armR: REACH,
+        footL: TOES,
+        footR: TOES,
+      },
+      'even',
+    ],
+    [
+      0.6,
+      {
+        travel: [0, 3.6, -0.7],
+        turn: [-TAU, 0, 0],
+        footL: [0.06, 0.16, 0.24, 0, 0.2],
+        footR: [0.06, 0.16, 0.24, 0, 0.2],
+      },
+      'even',
+    ],
+  ],
+  hits: [{ at: 0.17, kind: 'step' }],
+}
+const liftOff: Move = {
+  name: 'Lift off',
+  exit: true,
+  keys: [
+    [0, stance],
+    [
+      0.2,
+      { ...duck, hip: [0, -0.27, 0], footL: [0.12, 0, 0, 0, 0.3], footR: [0.12, 0, 0, 0, 0.3], armL: LIMP },
+    ],
+    [
+      0.34,
+      {
+        ...stretch,
+        travel: [0, 0.9, -0.2],
+        head: [-0.25, 0, 0],
+        armL: HIGH,
+        armR: LIMP,
+        footL: TOES,
+        footR: [0.02, 0.12, 0.02, 0.6, 0],
+      },
+      'even',
+    ],
+    [0.62, { travel: [0, 3.5, -0.5] }, 'even'],
+  ],
+  hits: [{ at: 0.21, kind: 'land' }],
+}
+const whiskOff: Move = {
+  name: 'Whisk off',
+  exit: true,
+  keys: [
+    [0, stance],
+    [0.15, { ...duck, body: [0.1, 0, 0.12], turn: [0, -0.4, 0], armL: WIDE, armR: WIDE }],
+    [0.36, { ...stretch, travel: [1.2, 0.34, 0], turn: [0, 2.4, 0], footL: TOES, footR: TOES }, 'even'],
+    [0.62, { travel: [2.9, 0.1, 0], turn: [0, TAU * 1.1, 0] }, 'even'],
+  ],
+  hits: [{ at: 0.16, kind: 'step' }],
+}
+const wheelAway: Move = {
+  name: 'Wheel away',
+  exit: true,
+  keys: [
+    [0, stance],
+    [
+      0.15,
+      {
+        hip: [-0.08, -0.12, 0],
+        body: [0, 0, 0.12],
+        turn: [0, 0, 0.08],
+        armL: REACH,
+        armR: REACH,
+        footR: [0.14, 0, 0, 0, 0.2],
+      },
+    ],
+    [
+      0.4,
+      {
+        ...level,
+        travel: [1.3, 0.3, 0],
+        turn: [0, 0, -TAU / 2],
+        footL: [0.22, 0, 0, 0.2, 0],
+        footR: [0.22, 0, 0, 0.2, 0],
+      },
+      'even',
+    ],
+    [0.64, { travel: [2.9, 0, 0], turn: [0, 0, -TAU] }, 'even'],
+  ],
+  hits: [{ at: 0.16, kind: 'step' }],
+}
+const chargeOff: Move = {
+  name: 'Charge off',
+  exit: true,
+  keys: [
+    [0, stance],
+    [
+      0.18,
+      {
+        ...duck,
+        travel: [-0.12, 0, 0],
+        turn: [0, 0.9, 0],
+        armL: FLEX,
+        footR: [0.06, 0, -0.16, 0.2, 0.1],
+        footL: [0.06, 0, 0.12, 0, 0.1],
+      },
+    ],
+    [
+      0.36,
+      {
+        travel: [0.9, 0.1, 0],
+        turn: [0, 1.3, 0],
+        hip: [0, -0.03, 0],
+        body: [0.2, 0, 0],
+        head: [-0.2, 0, 0],
+        squash: [0],
+        footL: [0.02, 0.1, -0.34, 0.8, 0],
+        footR: [0.04, 0.15, 0.26, 0, 0],
+      },
+      'fall',
+    ],
+    [
+      0.46,
+      {
+        travel: [1.7, 0, 0],
+        hip: [0, -0.12, 0],
+        footR: [0.02, 0, 0.02, 0, 0],
+        footL: [0.02, 0.2, 0, 0.6, 0],
+      },
+      'even',
+    ],
+    [
+      0.6,
+      {
+        travel: [2.9, 0.1, 0],
+        hip: [0, -0.03, 0],
+        footR: [0.02, 0.1, -0.34, 0.8, 0],
+        footL: [0.04, 0.15, 0.26, 0, 0],
+      },
+      'even',
+    ],
+  ],
+  hits: [
+    { at: 0.19, kind: 'step' },
+    { at: 0.46, kind: 'step' },
+  ],
+}
+
 export const WINS = [pressRoll, bigStamp, wetFloor, encore, inkPump] as const
 export const LOSSES = [puddle, timber, tantrum, scuff] as const
 // Each class has two ways in, and at least one that drops straight down.
@@ -1213,4 +1412,10 @@ export const ENTRANCES: Record<string, readonly Move[]> = {
   mage: [splashdown, twister],
   ranger: [cartwheel, skid, dropIn],
   warrior: [hammerfall, heavyTread],
+}
+// Straight up, and off to the side.
+export const EXITS: Record<string, { up: Move; side: Move }> = {
+  mage: { up: bobbinUp, side: whiskOff },
+  ranger: { up: backflip, side: wheelAway },
+  warrior: { up: liftOff, side: chargeOff },
 }
