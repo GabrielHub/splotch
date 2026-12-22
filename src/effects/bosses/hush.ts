@@ -33,13 +33,6 @@ const floorAt = (g: Game, x: number, z: number) => {
 // The colors the parts come back in, in the order they return.
 export const PARTS = ['x', 'b', 'a', 'y'] as const
 
-// A solid printed note standing up off the page: head, stem and flag.
-function printed(fx: EffectDraw, x: number, y: number, z: number, s: number, color: string, flag: boolean) {
-  fx.core.put(x, y, z, 0.46 * s, 0.34 * s, 0.34 * s, color)
-  fx.line(x + 0.4 * s, y, z, 0, 1.75 * s, 0, 0.07 * s, color)
-  if (flag) fx.line(x + 0.4 * s, y + 1.72 * s, z, 0.5 * s, -0.62 * s, 0, 0.08 * s, color)
-}
-
 export const hushLook = {
   draw(fx, g, boss, props) {
     const m = fx.magic
@@ -57,11 +50,10 @@ export const hushLook = {
       const pieces = 9
       for (let row = 0; row < STAFF.rows; row += 2) {
         const z = h.z + ((STAFF.rows - 1) / 2 - row) * STAFF.row
-        for (let i = 0; i < pieces * ruled; i++) {
-          const x = start + (way * i * width) / pieces
-          const y = floorAt(g, x, z) + 0.07
-          fx.line(x, y, z, (way * width) / pieces, 0, 0, 0.045, black)
-        }
+        // One straight stroke that clears the uneven paving under it.
+        let y = 0
+        for (let i = 0; i <= pieces; i++) y = Math.max(y, floorAt(g, from + (i * width) / pieces, z))
+        fx.rule(start, y + 0.2, z, way * width * ruled, 0, 0, 0.05, black)
       }
       const notes = written(h)
       for (let i = 0; i < notes.length; i++) {
@@ -75,11 +67,10 @@ export const hushLook = {
           const pen = saturate((ruled * width - Math.abs(x - start)) * 0.8)
           if (!pen) continue
           const due = saturate(1 - wait / full)
-          m.circle(x, z, 0, STAFF.r, alert, (0.3 + 0.7 * due) * pen, due)
+          fx.target(x, y + 0.2, z, STAFF.r * pen, alert, due)
           const drop = saturate(1 - wait / 0.16)
           const high = 2.3 + 0.12 * Math.sin(t * 3 + i)
-          printed(
-            fx,
+          fx.note(
             x,
             y + 0.35 + high * (1 - drop * drop),
             z,
@@ -119,7 +110,7 @@ export const hushLook = {
           const x = way > 0 ? STAFF.left + column * STAFF.step : STAFF.left + (7 - column) * STAFF.step
           const top = h.z - STAFF.row * 5,
             y = floorAt(g, x, h.z)
-          fx.line(x, y + 0.12, top, 0, 0, STAFF.row * 10, 0.07, gold)
+          fx.rule(x, y + 0.12, top, 0, 0, STAFF.row * 10, 0.14, gold)
           for (const z of [top, top + STAFF.row * 10]) m.stamp('glow', x, y + 0.4, z, 0.8, gold, 0.9)
         }
       }
@@ -128,7 +119,7 @@ export const hushLook = {
       if (!isNote(p.kind)) continue
       const c = ink(RUNE[voiceOf(p.kind)])
       const pulse = 0.5 + 0.5 * Math.sin((h.song * tau) / BEAT)
-      m.circle(p.x, p.z, 1.0, 1.24 + 0.12 * pulse, c, 0.8 + 0.2 * pulse, 1)
+      fx.target(p.x, floorAt(g, p.x, p.z) + 0.2, p.z, 1.24 + 0.12 * pulse, c, 0)
       m.stamp('glow', p.x, p.y + 1.5, p.z, 1.3 + 0.25 * pulse, c, 0.4)
       // A thread back to whoever took it.
       if (h.state !== OPEN)
@@ -151,7 +142,7 @@ export const hushLook = {
       const a = t * 0.9 + (i * tau) / HUSH.parts
       const x = boss.x + Math.cos(a) * 1.25 * s,
         z = boss.z + Math.sin(a) * 0.8 * s
-      printed(fx, x, boss.y + 1.9 * s, z, 0.8, ink(PARTS[i]), true)
+      fx.note(x, boss.y + 1.9 * s, z, 0.8, ink(PARTS[i]), true)
       m.stamp('glow', x, boss.y + 1.9 * s, z, 0.9, ink(PARTS[i]), 0.5)
     }
     if (h.state === OPEN) {
@@ -159,8 +150,7 @@ export const hushLook = {
       for (let i = 0; i < 6; i++) {
         const q = (t * 0.7 + i / 6) % 1,
           a = i * 1.9
-        printed(
-          fx,
+        fx.note(
           boss.x + Math.cos(a) * (0.6 + q) * s,
           boss.y + (0.6 + 2 * q) * s,
           boss.z + Math.sin(a) * (0.6 + q) * s,
@@ -185,7 +175,7 @@ export const hushLook = {
         fx.ring.put(e.x, y + 1.3, e.z, r, 1, r, c)
       }
       m.stamp('flash', e.x, y + 1.4, e.z, 5 * fade, pale, saturate(1 - f * 3), f, e.id)
-      printed(fx, e.x, y + 1.4 + 5 * f, e.z, 1.2 * fade, c, true)
+      fx.note(e.x, y + 1.4 + 5 * f, e.z, 1.2 * fade, c, true)
       if (f < 0.5) fx.light(e.x, y + 1.6, e.z, c, 44 * (1 - f * 2))
       return
     }
