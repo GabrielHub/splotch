@@ -445,17 +445,10 @@ async function start() {
                 return
               }
               if (!game) return
-              if (game.layout !== msg.data.layout) {
-                game.damage = {}
-                game.paint = []
-                pending.length = 0
-              }
-              Object.assign(game.damage, msg.data.damage)
-              game.paint.push(...msg.data.paint)
-              if (game.paint.length > 600) game.paint.splice(0, game.paint.length - 600)
+              if (game.layout !== msg.data.layout) pending.length = 0
               if (!document.hidden) pending.push(...msg.data.events)
               recap?.record(msg.data.events, msg.data.winner)
-              game = { ...msg.data, paint: game.paint, damage: game.damage }
+              game = m.advance(game, msg.data)
               prediction!.reconcile(game, self, msg.ack[self])
               if (game.phase === 'over') finish()
             }

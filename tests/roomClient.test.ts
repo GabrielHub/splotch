@@ -1,9 +1,9 @@
 import assert from 'node:assert/strict'
 import { test, vi, type TestContext } from 'vite-plus/test'
-import { idle } from '../src/model.ts'
+import { idle, type Game } from '../src/model.ts'
 import { snapshotAge } from '../src/prediction.ts'
 import { createStateEncoder, decodeClientInput, type ServerMessage } from '../src/protocol.ts'
-import { InputStream, RoomClient } from '../src/roomClient.ts'
+import { InputStream, RoomClient, advance } from '../src/roomClient.ts'
 import { createGame } from '../src/sim.ts'
 
 test('remote motion stays continuous through uneven delivery and stops extrapolating on a stall', () => {
@@ -160,4 +160,43 @@ test('missing upstream acknowledgements trigger recovery, bounded even when only
   assert.equal(lost.mock.calls.length, 1)
   assert.equal(retrying.mock.calls.length, 1)
   assert.ok(sockets.length > 2)
+})
+
+test('a page that freezes while a floor is built keeps its healthy connection', (t) => {
+  const { client, sockets, state, retrying } = session(t)
+  const [socket] = sockets
+  vi.advanceTimersByTime(400)
+  client.input({ ...idle(), mx: 1 }, 1, 0)
+  // The clock moves but no timer or message runs, as when the main thread is
+  // busy. The overdue check comes first, then the updates that queued up.
+  vi.setSystemTime(Date.now() + 4000)
+  vi.advanceTimersByTime(100)
+  assert.equal(socket.closed, undefined)
+  state(socket, false)
+  state(socket, false, 1)
+  vi.advanceTimersByTime(1000)
+  assert.equal(retrying.mock.calls.length, 0)
+  // A link that is still silent after the freeze is dropped as before.
+  vi.setSystemTime(Date.now() + 4000)
+  vi.advanceTimersByTime(1000)
+  assert.equal(socket.closed, 4000)
+  assert.equal(retrying.mock.calls.length, 1)
+})
+
+test('updates build up paint and damage on one floor and start clean on the next', () => {
+  const base = createGame('horde', [{ id: 'p', name: 'Host', role: 'mage', skin: 0 }])
+  const stain = (id: number) => ({ id, x: 0, z: 0, r: 1, color: '', owner: '', spell: 'x' as const, time: 0 })
+  let game: Game = { ...base, damage: { 1: 5, 2: 7 }, paint: [stain(1)] }
+  game = advance(game, { ...base, damage: { 2: 9 }, paint: [stain(2)] })
+  assert.deepEqual(game.damage, { 1: 5, 2: 9 })
+  assert.deepEqual(
+    game.paint.map((p) => p.id),
+    [1, 2],
+  )
+  game = advance(game, { ...base, layout: base.layout + 1, damage: { 3: 1 }, paint: [stain(3)] })
+  assert.deepEqual(game.damage, { 3: 1 })
+  assert.deepEqual(
+    game.paint.map((p) => p.id),
+    [3],
+  )
 })
