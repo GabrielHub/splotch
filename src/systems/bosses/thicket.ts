@@ -55,6 +55,8 @@ export const THICKET = {
   turn: 11,
   // Its petals keep fighters this far from the stem.
   base: 2.3,
+  // How far the party is moved back as it rises.
+  rise: 5,
   // Limp after losing a whole crop.
   limp: 5,
 }
@@ -77,10 +79,11 @@ export function vineTip(game: Game, boss: Point, bearing: number) {
   return tip
 }
 
-// Nobody stands inside the plant, where the petals would hide them.
-function shoulder(game: Game, boss: Boss<'thicket'>) {
+// Nobody stands inside the plant, where the petals would hide them. It
+// clears a wider ring as it comes up, so it never rises through the party.
+function shoulder(game: Game, boss: Boss<'thicket'>, base = THICKET.base) {
   for (const p of ecs(game).team) {
-    const gap = THICKET.base + radius(p)
+    const gap = base + radius(p)
     const d = Math.hypot(p.x - boss.x, p.z - boss.z)
     if (d >= gap || p.dash > 0) continue
     p.x = boss.x + (d ? (p.x - boss.x) / d : 0) * gap
@@ -186,7 +189,7 @@ export const thicket: BossModule<'thicket'> = {
     t.turn = rand(game) * TAU
     t.way = 1
     t.until = game.time + 1
-    shoulder(game, boss as Boss<'thicket'>)
+    shoulder(game, boss as Boss<'thicket'>, THICKET.rise)
   },
   tick(game, boss, dt) {
     const t = boss.thicket

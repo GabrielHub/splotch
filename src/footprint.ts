@@ -54,11 +54,15 @@ export const REACH = { min: 0.62, max: 1.42 }
 // Centers a folded cosine so a cut edge keeps the area of the plain circle.
 export const FOLD = 4 / Math.PI
 
+export const steams = (spell: Spell) => /^x+b+$/.test(spell)
+
 function computeFamily(spell: Spell): Family {
   const { field, school, summon } = RECIPES[spell]
   if (field === 'heal') return 'heal'
+  // Fire and water together land as steam, whatever carried them there.
+  if (steams(spell)) return 'force'
   // Scorching vortexes and bolts retain their fire on contact.
-  if (field === 'burn' || (summon && spell.includes('b') && !spell.includes('x'))) return 'fire'
+  if (field === 'burn' || (summon && spell.includes('b'))) return 'fire'
   switch (school) {
     case 'flame':
     case 'meteor':
@@ -72,7 +76,7 @@ function computeFamily(spell: Spell): Family {
     case 'bolt':
       return 'spark'
   }
-  return spell === 'xxx' ? 'water' : spell === 'xyy' ? 'spark' : 'force'
+  return 'force'
 }
 
 const FAMILIES = {} as Record<Spell, Family>

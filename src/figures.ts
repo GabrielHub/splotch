@@ -549,6 +549,7 @@ function art(kind: FigureKind) {
 const HOT = new Color()
 const turn = new Quaternion(),
   spindle = new Vector3()
+const TILT = new Quaternion()
 const wrist = new Vector3(),
   shoulder = new Vector3()
 
@@ -738,8 +739,8 @@ export class Figure extends Carved {
     const { mask, jaw, lid, crown } = this.bone
     this.squash += (lean - this.squash) * 0.06
     const nod = 0.03 * Math.sin(t * 1.3)
-    // Leaning in, it bends over the rim to see what went wrong.
-    this.skin.rotation.x = pose.menu ? 0 : 0.26 + this.squash * 0.3
+    // Leaning in, it lifts its face to the light, and to the camera above.
+    this.skin.rotation.x = pose.menu ? 0 : 0.26 - this.squash * 0.7
     for (const b of [mask, crown]) b.rotation.x = nod
     // The eye tracks slowly along the court and widens when it is hurt.
     const look = pose.menu ? 0.1 : 0.11 * Math.sin(t * 0.7)
@@ -794,6 +795,9 @@ export class Figure extends Carved {
       (-25 - root.position.z) / s,
     )
     if (!actor || pose.menu) shoulder.set(0, 0.8, -3)
+    // The arm hangs from the hand's own tilt, so undo it. Otherwise a hand
+    // on its edge rolls the far end of the sleeve through the floor.
+    else shoulder.sub(this.skin.position).applyQuaternion(TILT.copy(this.skin.quaternion).invert())
     this.aim(this.bone.arm, wrist, shoulder)
     const fx = this.art.effects
     fx.power.value = state === PINNED ? 0.12 : fill * 0.35

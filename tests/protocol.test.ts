@@ -251,9 +251,10 @@ test('decodeMessage and StateDecoder seamlessly handle JSON control messages and
   assert.equal(dec.decode(Buffer.from(errJson)).type, 'error')
   assert.equal(dec.decode(new TextEncoder().encode(lobbyJson).buffer).type, 'lobby')
 
+  const kit = { weapon: 3, tint: 7, finish: 4, charm: 4 }
   const g = createGame(
     'pvp',
-    [{ id: 'p1', name: 'Sören', role: 'mage', skin: 2, avatar: 5, gear: 4, accessory: 2, face: 7 }],
+    [{ id: 'p1', name: 'Sören', role: 'mage', skin: 2, avatar: 5, gear: 4, accessory: 2, face: 7, ...kit }],
     123,
   )
   const buf = encodeState({ type: 'state', first: true, ack: { p1: { seq: 3, held: 0 } }, data: g })
@@ -261,6 +262,8 @@ test('decodeMessage and StateDecoder seamlessly handle JSON control messages and
   const fromArrayBuf = dec.decode(buf.buffer.slice(buf.byteOffset, buf.byteOffset + buf.byteLength))
   assert.equal(fromArrayBuf.type, 'state')
   assert.equal(fromArrayBuf.data.actors[0].name, 'Sören')
+  const { weapon, tint, finish, charm } = fromArrayBuf.data.actors[0]
+  assert.deepEqual({ weapon, tint, finish, charm }, kit)
 })
 
 test('stateful delta swarm maintains <0.002 precision through spawns, kills, knockbacks, craters, status, and full clear', () => {

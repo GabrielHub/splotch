@@ -10,6 +10,7 @@ function contact(hit: GameEvent, events: GameEvent[]) {
   const blast = events.find(
     (e) =>
       e.kind === 'impact' &&
+      !e.small &&
       e.id > hit.id &&
       e.owner === hit.owner &&
       e.spell === hit.spell &&
@@ -43,6 +44,7 @@ export class CameraKick {
     if (e.kind === 'death' || e.kind === 'crack') force = 0.14
     if (e.kind === 'impact' && (e.heavy || e.hazard))
       force = e.hazard && e.hazard !== 'echo' ? 0.18 : 0.045 + 0.06 * (e.charge ?? 0)
+    if (e.kind === 'wash' && e.heavy) force = 0.05 + 0.08 * (e.charge ?? 0)
     if (force <= this.strength) return
     const p = project(e, camera)
     if (!p) return

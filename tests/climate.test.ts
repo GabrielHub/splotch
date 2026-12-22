@@ -74,6 +74,27 @@ describe('stage weather', () => {
     expect(wet.fields[1].duration).toBeLessThan(dry.fields[1].duration)
   })
 
+  test("a Mage's held stream freezes a dry monster once, then only pushes it", () => {
+    const { game, hero } = court('freeze')
+    hero.role = 'mage'
+    const a = foe(game, 0, 3)
+    a.kind = 'grunt'
+    const aim = { ax: 0, az: 1 }
+    step(game, { p1: { ...idle(), ...aim, press: ['x'] } }, 1 / 60)
+    let freezes = 0,
+      was = 0
+    for (let i = 0; i < 150; i++) {
+      hero.mana = 100
+      step(game, { p1: { ...idle(), ...aim, light: true } }, 1 / 60)
+      if (a.stun > 0.3 && a.stun > was) freezes++
+      was = a.stun
+    }
+    expect(a.hp).toBeLessThan(a.maxHp)
+    expect(freezes).toBe(1)
+    expect(a.stun).toBe(0)
+    expect(a.slow).toBeGreaterThan(0)
+  })
+
   test('ice carries a fighter on after the stick is let go', () => {
     const slide = (climate: Climate) => {
       const { game, hero } = court(climate)

@@ -8,6 +8,7 @@ import { CLIMATES, climateOf } from './systems/climate.ts'
 export const weather: IUniform<number> = { value: 0 }
 const ICY = CLIMATES.indexOf('freeze') + 1
 export const isIcy = () => weather.value === ICY
+export const FROST = '#9be9ff'
 // Lets a shader ask for a climate by name, as in `if(IS_STORM)`.
 const names = CLIMATES.map((c, i) => `#define IS_${c.toUpperCase()} (abs(weather-${i + 1}.)<.5)`).join('\n')
 

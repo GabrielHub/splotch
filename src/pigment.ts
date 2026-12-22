@@ -403,46 +403,72 @@ export function court(size = roomy() ? 4096 : 2048) {
   if (count) ctx.fill()
 
   map.anisotropy = 8
-  // Retain just the blank centre. A new floor changes the seal without
-  // rebuilding the entire pen drawing or allocating another GPU texture.
-  const blank = document.createElement('canvas')
+  // Only the seal in the middle changes between floors. Sending the whole
+  // sheet again would stall the ride, so draw the seal on a patch and copy
+  // that over the sheet, with each of its smaller versions. The patch sits on
+  // a grid of 64 texels, so the first few halve without touching their
+  // neighbors. The rest are too small to be seen from the camera.
   const span = (size * 5) / 32
   const corner = middle - span / 2
+  const blank = document.createElement('canvas')
   blank.width = blank.height = span
   blank.getContext('2d')!.drawImage(ctx.canvas, -corner, -corner)
+  const { ctx: ink, map: patch } = surface(span, true)
+  patch.format = RGFormat
+  patch.colorSpace = NoColorSpace
+  const levels = Math.log2(size / 64)
+  const region = new Box2(new Vector2(), new Vector2())
+  const at = new Vector2()
   let last = -1
+  let fresh = false
   return {
     map,
     spot: new Color(),
     stamp(floor: number) {
       if (last === floor) return
       last = floor
-      ctx.save()
-      ctx.resetTransform()
-      ctx.drawImage(blank, corner, corner)
-      ctx.translate(middle, middle)
+      ink.save()
+      ink.drawImage(blank, 0, 0)
+      ink.translate(span / 2, span / 2)
       if (floor) {
         const { seal, color } = floorCards[floor - 1]
         this.spot.set(color)
-        ctx.scale(size / 204.8, size / 204.8)
-        ctx.rotate(-0.09)
-        ctx.translate(-12, -12)
-        ctx.lineJoin = ctx.lineCap = 'round'
-        ctx.lineWidth = 3
-        ctx.strokeStyle = '#646464'
-        ctx.stroke(new Path2D(seal))
-        ctx.translate(-0.2, -0.36)
-        ctx.lineWidth = 2.2
+        ink.scale(size / 204.8, size / 204.8)
+        ink.rotate(-0.09)
+        ink.translate(-12, -12)
+        ink.lineJoin = ink.lineCap = 'round'
+        ink.lineWidth = 3
+        ink.strokeStyle = '#646464'
+        ink.stroke(new Path2D(seal))
+        ink.translate(-0.2, -0.36)
+        ink.lineWidth = 2.2
         // Pure red separates the spot color from the grey plate.
-        ctx.strokeStyle = '#f00'
-        ctx.stroke(new Path2D(seal))
+        ink.strokeStyle = '#f00'
+        ink.stroke(new Path2D(seal))
       } else {
-        ctx.scale(3.08 * scale, 3.08 * scale)
-        ctx.translate(0, 0.1)
-        crest(ctx, '#989898', '#ffffff')
+        ink.scale(3.08 * scale, 3.08 * scale)
+        ink.translate(0, 0.1)
+        crest(ink, '#989898', '#ffffff')
       }
-      ctx.restore()
-      map.needsUpdate = true
+      ink.restore()
+      patch.needsUpdate = fresh = true
+    },
+    upload(renderer: WebGLRenderer) {
+      if (!fresh) return
+      fresh = false
+      renderer.initTexture(map)
+      renderer.initTexture(patch)
+      // Copying the first level would otherwise halve the whole sheet again.
+      map.generateMipmaps = false
+      for (let level = 0; level < levels; level++) {
+        region.max.setScalar(span >> level)
+        renderer.copyTextureToTexture(patch, map, region, at.setScalar(corner >> level), level, level)
+      }
+      map.generateMipmaps = true
+    },
+    dispose() {
+      map.dispose()
+      patch.dispose()
     },
   }
 }

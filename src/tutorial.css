@@ -120,6 +120,7 @@
   text-align: center;
 }
 .duds {
+  grid-template-columns: repeat(4, 1fr);
   background: #151319;
   padding: 0.4em;
   font-size: min(1em, 2.46cqw);
@@ -137,7 +138,7 @@
 }
 @media (max-width: 600px), (max-height: 610px) {
   .duds {
-    grid-template-columns: repeat(3, 1fr);
+    grid-template-columns: repeat(2, 1fr);
     font-size: min(1em, 4.85cqw);
   }
   .brief {
@@ -204,7 +205,7 @@
     line-height: 1.15;
   }
   .duds {
-    grid-template-columns: repeat(6, 1fr);
+    grid-template-columns: repeat(4, 1fr);
     font-size: min(1em, 2.45cqw);
   }
 }

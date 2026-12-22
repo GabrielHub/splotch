@@ -3,7 +3,7 @@ import type { Player, Role, Game, Difficulty } from './model'
 import { cleanName } from './roomMeta'
 import { tracks, type Track } from './trackMeta'
 import { QUALITIES, type Quality } from './resolution'
-import { ACCESSORIES, AVATARS, GEAR, faceCosts } from './wardrobe.ts'
+import { ACCESSORIES, AVATARS, GEAR, KIT, KIT_KEYS, faceCosts } from './wardrobe.ts'
 import { RUN_WAVES } from './systems/tower.ts'
 export { faceCosts }
 
@@ -19,6 +19,10 @@ export type Profile = Omit<Player, 'id' | 'bot'> & {
   avatar: number
   gear: number
   accessory: number
+  weapon: number
+  tint: number
+  finish: number
+  charm: number
   xp: number
   // The highest Horde wave reached, and how many times the tower fell.
   best: number
@@ -40,6 +44,10 @@ export const data: Profile = {
   avatar: 0,
   gear: 0,
   accessory: 0,
+  weapon: 0,
+  tint: 0,
+  finish: 0,
+  charm: 0,
   xp: 0,
   best: 0,
   cleared: 0,
@@ -62,6 +70,8 @@ try {
     const options = { avatar: AVATARS, gear: GEAR, accessory: ACCESSORIES }
     for (const k of ['avatar', 'gear', 'accessory'] as const)
       if (Number.isInteger(saved[k]) && options[k][saved[k]]) data[k] = saved[k]
+    for (const k of KIT_KEYS)
+      if (Number.isInteger(saved[k]) && saved[k] >= 0 && saved[k] < KIT[k]) data[k] = saved[k]
     if (roles.includes(saved.role)) data.role = saved.role
     data.xp = Math.max(0, Number(saved.xp) || 0)
     data.best = Math.max(0, Number(saved.best) || 0)
@@ -95,6 +105,10 @@ export function player(): Player {
     avatar: data.avatar,
     gear: data.gear,
     accessory: data.accessory,
+    weapon: data.weapon,
+    tint: data.tint,
+    finish: data.finish,
+    charm: data.charm,
   }
 }
 export function reward(g: Game, id: string, couch = false) {

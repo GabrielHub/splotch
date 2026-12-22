@@ -212,6 +212,10 @@ export function spawnFoe(game: Game, kind: EnemyKind, p: Point, cooldown: number
     avatar: twin.avatar,
     gear: twin.gear,
     accessory: twin.accessory,
+    weapon: twin.weapon,
+    tint: twin.tint,
+    finish: twin.finish,
+    charm: twin.charm,
   }
   const { bossHp, plating } = mods(game)
   const foe = actor(

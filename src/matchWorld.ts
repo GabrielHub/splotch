@@ -135,7 +135,7 @@ type Puppet = {
 type Subject = Pick<Actor, 'id' | 'x' | 'y' | 'z' | 'vx' | 'vz'>
 function bossFrame(game: Game, boss: Actor): Subject[] {
   const still = { vx: 0, vz: 0, y: 0 }
-  if (boss.maker) return [{ ...still, id: '', x: 0, z: -10.5 }]
+  if (boss.maker) return [{ ...still, id: '', x: 0, z: boss.maker.lean ? -16 : -10.5 }]
   // The whole page, held still so it can be read. Its near edge clears the HUD.
   if (boss.hush)
     return [
@@ -655,9 +655,9 @@ export class MatchWorld {
         if (victim?.prop) puppet.dead = 2.45
         else
           puppet.hero.fall(
-            e.dx * 5 + (victim?.vx ?? 0) * 0.27,
-            e.dz * 5 + (victim?.vz ?? 0) * 0.27,
-            5.4 + Math.max(0, victim?.vy ?? 0) * 0.32,
+            e.dx * (5 + (e.value ?? 0) * 0.27),
+            e.dz * (5 + (e.value ?? 0) * 0.27),
+            5.4 + Math.min(3, (e.value ?? 0) * 0.1),
             (x, z) => ground(game, { x, z }),
           )
       }
@@ -786,7 +786,7 @@ export class MatchWorld {
     const fog = scene.fog as T.Fog
     fog.near = dist + 8 + (front - back) * 0.35
     fog.far = fog.near + 32
-    const dim = game.hazards.length
+    const dim = game.hazards.some((h) => h.kind !== 'work' || h.spell === 'yyyy')
       ? 0.42
       : game.actors.some((a) => a.kind === 'player' && a.charge > 0.48)
         ? 0.57
@@ -822,6 +822,9 @@ export class MatchWorld {
         p.hero.root.traverse((part) => part.layers.enable(REFLECTED))
         this.cast.set(a.id, p)
         if (local && p.hero instanceof Hero) p.hero.trackThroughCover()
+        // A big boss must not swallow a teammate.
+        else if (a.kind === 'player' && game.mode === 'horde' && p.hero instanceof Hero)
+          p.hero.trackThroughCover(true)
         // Everyone on a shared couch is somebody's friend.
         else if (a.kind !== 'player' || (game.mode === 'pvp' && !couch)) p.hero.standOut()
         p.hero.root.scale.setScalar(a.scale)

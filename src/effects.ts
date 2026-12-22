@@ -1,7 +1,7 @@
 import * as T from 'three'
-import { RECIPES, type Game, type GameEvent, type Actor } from './model'
+import { type Game, type GameEvent, type Actor } from './model'
 import { family as footprintFamily } from './footprint'
-import { isIcy } from './weather'
+import { FROST, isIcy } from './weather'
 import { ground } from './collision'
 import { isBoss } from './enemies'
 import { tags } from './couch'
@@ -95,12 +95,17 @@ export class Effects {
   }
   event(e: GameEvent, actors: readonly Actor[]) {
     // Water lands as ice on a cold stage and breaks up like it.
-    if (e.kind === 'impact' && isIcy() && footprintFamily(e.spell) === 'water')
-      e = { ...e, spell: 'xxy', color: RECIPES.xxy.color }
+    if (e.kind === 'impact' && isIcy() && footprintFamily(e.spell) === 'water') e = { ...e, color: FROST }
     const { kind, x, y, z, spell, color, heavy, dx, dz, hazard } = e
     const impact = kind === 'impact',
       ko = kind === 'death',
       cast = kind === 'cast'
+    if (e.small && impact) {
+      this.bursts.push({ e, t: 0, life: hazard === 'quake' ? 0.62 : 0.44, slash: false })
+      if (this.bursts.length > 100) this.bursts.shift()
+      this.draw.light(x, y + 1, z, color, 16)
+      return
+    }
     if (e.small) {
       // Keep a local splash on each shell without a hero-sized flash or
       // a light, camera impulse and particle shower per member of a rank.
