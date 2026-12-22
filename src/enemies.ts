@@ -125,7 +125,7 @@ const prop = {
 } as const
 const glove = { ...prop, name: 'Hand', hp: 100, scale: 2.2, free: true } as const
 // A sound Hush took. It has no affinity: it answers to its own color.
-const note = { ...prop, name: 'Note', hp: 100, scale: 1.15, free: true } as const
+const note = { ...prop, name: 'Note', hp: 100, scale: 1.4, free: true } as const
 
 export const enemies = {
   grunt: {

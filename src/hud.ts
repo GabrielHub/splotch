@@ -3,6 +3,7 @@ import { chapter, guardians } from './floorCards'
 import { FIELD_SECONDS, reagent } from './alchemy'
 import { tags, type Couch } from './couch'
 import { affinity, isBoss, enraged } from './enemies'
+import { isNote } from './systems/bosses/hush'
 import {
   MAX_MIX,
   form,
@@ -807,6 +808,8 @@ export class Hud {
       // Only the coil that can be hurt is worth a badge.
       if (actor.kind === 'coil' && (!actor.prop?.fill || actor.y < -1)) continue
       if (actor.undertow && actor.undertow.state !== BEACHED) continue
+      // A stolen note has no health to wear down. It rings or it doesn't.
+      if (isNote(actor.kind)) continue
       const mine = !couch && actor.id === id
       const local = couch && actor.kind === 'player'
       const anchor = world.tag(actor)

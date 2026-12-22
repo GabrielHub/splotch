@@ -134,8 +134,12 @@ type Subject = Pick<Actor, 'id' | 'x' | 'y' | 'z' | 'vx' | 'vz'>
 function bossFrame(game: Game, boss: Actor): Subject[] {
   const still = { vx: 0, vz: 0, y: 0 }
   if (boss.maker) return [{ ...still, id: '', x: 0, z: -10.5 }]
-  // It paces behind a staff that never moves. Hold still so the page can be read.
-  if (boss.hush) return [{ ...still, id: boss.id, x: 0, z: -9.6 }]
+  // The whole page, held still so it can be read. Its near edge clears the HUD.
+  if (boss.hush)
+    return [
+      { ...still, id: '', x: -11.8, z: -7.5 },
+      { ...still, id: '', x: 11.8, z: 8 },
+    ]
   if (boss.hellbox) return [{ ...still, id: boss.id, x: boss.x, z: boss.z }]
   const parts = game.actors.filter((a) => a.prop?.owner === boss.id && a.hp > 0)
   if (!boss.undertow) return [boss, ...parts]
