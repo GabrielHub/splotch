@@ -337,42 +337,48 @@ const wetFloor: Move = {
   },
 }
 
-// Any weapon is a guitar if you hold it like one.
+// Plant the weapon first, then catch the neck and strike the opening chord.
 const encore: Move = {
   name: 'Encore',
-  loop: 1,
+  loop: 2,
   keys: [
-    [0, stance],
-    [0.5, { hip: [0, -0.1, 0], toss: [0.3], whirl: [-0.5], sling: [0.5], armR: HIGH }, 'rise'],
+    ...plantIt,
+    [1.38, { hip: [0, -0.17, 0], head: [0.2, 0, 0], armL: AHEAD, armR: WIDE }],
     [
-      1,
+      1.78,
       {
-        toss: [0],
-        whirl: [-1],
-        sling: [1],
+        guitar: [1.05, 0.48, 0.73, 1],
+        armL: [0.7, -0.3, 0.6, -0.2, 0.38, 0.9, 0.3, 0, 0],
+        armR: [0.9, -0.45, 0.1, -0.65, 0.05, 0.8, 0, 0, 0.2],
+      },
+      'rise',
+    ],
+    [
+      2,
+      {
+        guitar: [1, 0.32, 0.72, 0],
         hip: [0, -0.1, 0.04],
         body: [-0.1, -0.2, 0.06],
         ribs: [-0.12, 0, 0],
         head: [0.1, 0.1, 0],
-        armL: [0.7, -0.3, 0.6, 0.3, 0.3, 0.9, 0.3, 0, 0],
-        armR: [0.9, -0.45, 0.1, -0.35, -0.3, 0.85, 0, 0, 0.2],
+        armR: [0.9, -0.45, 0.1, -0.65, -0.32, 0.8, 0, 0, 0.2],
         footL: [0.12, 0, 0.12, 0, 0.3],
         footR: [0.1, 0, -0.08, 0, 0.3],
       },
-      'snap',
+      'fall',
     ],
-    [3, { body: [-0.1, 0.2, -0.06], hip: [0.08, -0.1, 0.04] }],
-    [5, { body: [-0.1, -0.2, 0.06], hip: [-0.08, -0.1, 0.04] }],
+    [4, { body: [-0.1, 0.2, -0.06], hip: [0.08, -0.1, 0.04] }],
+    [6, { body: [-0.1, -0.2, 0.06], hip: [-0.08, -0.1, 0.04] }],
     // Lean right back into the long note.
-    [6, { body: [-0.26, 0, 0], ribs: [-0.26, 0, 0], head: [-0.3, 0, 0], hip: [0, -0.16, 0.14] }],
-    [7.5, {}],
+    [7, { body: [-0.16, 0, 0], ribs: [-0.18, 0, 0], head: [-0.14, 0, 0], hip: [0, -0.16, 0.14] }],
+    [8.5, {}],
     [
-      8,
+      9,
       { body: [0.1, 0, 0], ribs: [0.14, 0, 0], head: [0.2, 0, 0], hip: [0, -0.14, 0], squash: [0.08] },
       'fall',
     ],
     [
-      8.4,
+      9.4,
       {
         travel: [0, 0.42, 0],
         body: [-0.1, 0.25, 0],
@@ -386,7 +392,7 @@ const encore: Move = {
       'rise',
     ],
     [
-      8.8,
+      9.8,
       {
         travel: [0, 0, 0],
         hip: [0, -0.24, 0],
@@ -398,7 +404,7 @@ const encore: Move = {
       'fall',
     ],
     [
-      9,
+      10,
       {
         hip: [0, -0.1, 0.04],
         body: [-0.1, -0.2, 0.06],
@@ -410,16 +416,17 @@ const encore: Move = {
       },
     ],
   ],
-  hits: [{ at: 8.8, kind: 'land' }],
+  hits: [planted, { at: 1.78, kind: 'catch' }, { at: 9.8, kind: 'land' }],
   groove(t, p) {
-    if (t < 1) return
+    if (t < 2) return
     // The long note takes over from the riff and hands back to it.
-    const solo = within(t, 5.5, 7.9, 3)
-    const strum = sin(t * 2) * (1 - solo) + sin(t * 4) * solo
-    p.armR[4] += 0.3 * strum
-    p.fistR[0] += 0.4 * strum
-    p.armL[3] += 0.12 * (sin(t * 0.25 - 0.25) * (1 - solo) + sin(t) * solo) * within(t, 1, 9, 2)
-    const riff = within(t, 1, 8, 2) * (1 - solo)
+    const solo = within(t, 6.5, 8.9, 3)
+    const strum = -sin(t * 2) * (1 - solo) - 0.48 * sin(t * 4) * solo
+    p.guitar[1] += 0.14 * solo - 0.05 * sin(t * 0.5)
+    p.guitar[2] += 0.08 * sin(t * 0.5) * (1 - solo) - 0.06 * solo
+    p.guitar[3] = strum
+    p.armR[4] += 0.42 * strum
+    const riff = within(t, 2, 9, 2) * (1 - solo)
     const nod = 1 - hop(t)
     p.head[0] += (0.05 * solo + 0.26 * riff) * nod
     p.hip[1] -= 0.04 * nod * (riff + solo)

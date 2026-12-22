@@ -148,6 +148,42 @@ test('a planted weapon stays put while its owner spins or falls', () => {
   hero.dispose()
 })
 
+test('Encore keeps a hand on the frets and picks across the strings with any loadout', () => {
+  const encore = WINS.find((move) => move.name === 'Encore')!
+  for (const [role, weapon, gear] of [
+    ['mage', 0, 0],
+    ['warrior', 2, 8],
+    ['ranger', 1, 5],
+  ] as const) {
+    const hero = new Hero({ role, weapon, gear, skin: 0 })
+    hero.perform(encore, true, encore.loop)
+    const strokes: number[] = []
+    for (let t = 0; t < duration(encore); t += 1 / 30) {
+      hero.animate(1 / 30, { menu: true, tempo: 1 })
+      const guitar = hero.model.getObjectByName('Guitar')!
+      assert.ok(guitar.visible)
+      const hand = (side: 'L' | 'R') => {
+        const glove = hero.model.skeleton.getBoneByName(`fist${side}`)!
+        return guitar.worldToLocal(glove.localToWorld(palm[`hand${side}`].clone().divideScalar(375)))
+      }
+      const fret = hand('L'),
+        pick = hand('R')
+      assert.ok(fret.x > 0.42 && fret.x < 0.91 && Math.hypot(fret.y, fret.z) < 0.18)
+      assert.ok(Math.abs(pick.x) < 0.15 && pick.z > 0.15 && pick.z < 0.27)
+      strokes.push(pick.y)
+    }
+    assert.ok(Math.max(...strokes) > 0.1 && Math.min(...strokes) < -0.1)
+    if (role !== 'mage') {
+      const prop = hero.model.skeleton.getBoneByName('prop')!
+      const handle = prop.localToWorld(palm.handR.clone().divideScalar(375))
+      assert.ok(handle.z < 0, 'the weapon is planted behind the player')
+    }
+    hero.perform(undefined)
+    assert.ok(!hero.model.getObjectByName('Guitar')?.visible)
+    hero.dispose()
+  }
+})
+
 test('a winning team dances as one and a losing one does not', () => {
   const won = cast(['win', 'win', 'win'])
   assert.equal(new Set(won).size, 1)

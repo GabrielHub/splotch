@@ -2,7 +2,16 @@
 // carved here rather than in art/fighter.py, so they cost no extra download.
 // Sizes are turnaround pixels. Weapons use glove space: +Z leaves the
 // knuckles and +Y is the thumb edge, as in arms.ts.
-import { Matrix4, Quaternion, ShapeUtils, Vector2, Vector3 } from 'three'
+import {
+  BufferGeometry,
+  Color,
+  Float32BufferAttribute,
+  Matrix4,
+  Quaternion,
+  ShapeUtils,
+  Vector2,
+  Vector3,
+} from 'three'
 import type { DecodedFighter, FighterRun } from './fighterCodec.ts'
 
 type P = [number, number, number]
@@ -206,6 +215,131 @@ function triangulate(points: Vector3[], normal: Vector3) {
     points.map((p) => new Vector2(p.dot(u), p.dot(w))),
     [],
   )
+}
+
+// A single stage prop, cut and outlined with the same tools as the weapons.
+// The bridge sits just behind the origin, with the neck running towards +X.
+export function guitar() {
+  const b = new Bench()
+  b.at('Encore', 0, (p) => p.set(p.z, p.y, p.x))
+  const hot = 0xff2462,
+    edge = 0x981548,
+    gold = 0xffdf12,
+    paper = 0xfff6d9
+  // A swept, double-cut body with a cream pickguard and a bolt on the wing.
+  b.cut(
+    [
+      [-165, 128],
+      [-31, 86],
+      [86, 116],
+      [53, 62],
+      [78, 32],
+      [103, 26],
+      [103, -28],
+      [65, -34],
+      [46, -71],
+      [77, -96],
+      [1, -84],
+      [-158, -127],
+      [-91, -9],
+    ],
+    -18,
+    16,
+    edge,
+    { line: 4, cap: hot },
+  )
+  b.cut(
+    [
+      [-69, 51],
+      [54, 30],
+      [88, 12],
+      [61, -35],
+      [-80, -77],
+      [-51, -14],
+    ],
+    15,
+    18,
+    paper,
+  )
+  b.cut(
+    [
+      [-143, 116],
+      [-74, 70],
+      [-99, 71],
+      [-73, 24],
+      [-135, 88],
+      [-110, 83],
+    ],
+    16,
+    19,
+    gold,
+  )
+  const strip = (x: number, y: number, w: number, h: number, z: number, color: number) =>
+    b.cut(
+      [
+        [x, y],
+        [x + w, y],
+        [x + w, y + h],
+        [x, y + h],
+      ],
+      z - 4,
+      z,
+      color,
+    )
+  b.cut(
+    [
+      [37, 27],
+      [341, 21],
+      [341, -21],
+      [37, -27],
+    ],
+    -11,
+    21,
+    INK,
+    { line: 2 },
+  )
+  for (let x = 70; x < 335; x += 27) strip(x, -20, 4, 40, 23, 0x967e91)
+  for (const x of [-43, 14]) strip(x, -31, 17, 62, 23, INK)
+  for (const y of [-12, 0, 12]) strip(-42, y, 388, 3, 25, paper)
+  for (let i = 0; i < 4; i++) strip(349 + i * 19, 14 - i * 4, 12, 35, 4, INK)
+  b.cut(
+    [
+      [330, 22],
+      [362, 34],
+      [442, 16],
+      [391, -26],
+      [330, -20],
+    ],
+    -14,
+    22,
+    edge,
+    { line: 3, cap: gold },
+  )
+  b.cut(
+    [
+      [354, 17],
+      [420, 13],
+      [377, -11],
+    ],
+    22,
+    24,
+    INK,
+  )
+
+  const positions: number[] = [],
+    colors: number[] = [],
+    indices: number[] = []
+  for (const [key, batch] of b.batches) {
+    const color = new Color(Number(key.split('|')[2]) || 0x151319)
+    const offset = positions.length / 3
+    for (const n of batch.indices) indices.push(n + offset)
+    for (const p of batch.positions) positions.push(p)
+    for (let i = 0; i < batch.positions.length; i += 3) colors.push(color.r, color.g, color.b)
+  }
+  return new BufferGeometry()
+    .setAttribute('position', new Float32BufferAttribute(positions, 3))
+    .setAttribute('color', new Float32BufferAttribute(colors, 3))
+    .setIndex(indices)
 }
 
 // Author a prop standing on the fist, then lean it toward the knuckles and

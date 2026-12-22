@@ -25,12 +25,12 @@ export const CHANNELS = {
   footL: [0, 0, 0, 0, 0],
   footR: [0, 0, 0, 0, 0],
   // The weapon: how far it has left the hand for the ground beside its owner,
-  // how far it is slung across the belly, how high it is thrown and how many
-  // times it has turned.
+  // how high it is thrown and how many times it has turned.
   stand: [0],
-  sling: [0],
   toss: [0],
   whirl: [0],
+  // Guitar size, neck angle, distance up the frets and pick stroke.
+  guitar: [0, 0.32, 0.72, 0],
 } as const satisfies Record<string, readonly number[]>
 export type Channel = keyof typeof CHANNELS
 export type Pose = Record<Channel, number[]>

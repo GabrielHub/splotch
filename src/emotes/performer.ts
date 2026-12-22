@@ -1,5 +1,16 @@
-import { Matrix4, Quaternion, Euler, Vector3, type BufferGeometry, type Object3D, type Bone } from 'three'
+import {
+  Matrix4,
+  Mesh,
+  MeshBasicMaterial,
+  Quaternion,
+  Euler,
+  Vector3,
+  type BufferGeometry,
+  type Object3D,
+  type Bone,
+} from 'three'
 import { left, right } from '../arms.ts'
+import { guitar } from '../arsenal.ts'
 import { joints, palm, type Joint } from '../fighterArt.ts'
 import { bend, plant, settle } from '../limbs.ts'
 import type { Hold } from '../wardrobe.ts'
@@ -32,6 +43,7 @@ const moving: Joint[] = [
 ]
 const neck = new Vector3(0, 179, 0).multiplyScalar(PX)
 const grip = palm.handR.clone().multiplyScalar(PX)
+let guitarModel: Mesh | undefined
 const shoulders = { armL: new Vector3(103, 92, 0), armR: new Vector3(-103, 92, 0) }
 const elbows = { armL: new Vector3(59, -65, 8), armR: new Vector3(-59, -65, 8) }
 for (const at of [...Object.values(shoulders), ...Object.values(elbows)]) at.multiplyScalar(PX)
@@ -53,7 +65,7 @@ const m = new Matrix4(),
 
 // Point both halves of an arm. The thumb keeps to the inside of the elbow, so
 // a raised fist turns its knuckles out and a lowered one rests thumb forward.
-function reach(rig: Rig, tag: 'L' | 'R', arm: number[], fist: number[]) {
+function reach(rig: Rig, tag: 'L' | 'R', arm: number[], fist: number[], target?: Vector3, weight = 1) {
   const s = tag === 'L' ? 1 : -1
   const upper = rig[`arm${tag}`],
     hand = rig[`hand${tag}`]
@@ -62,9 +74,17 @@ function reach(rig: Rig, tag: 'L' | 'R', arm: number[], fist: number[]) {
   upper.position.y += shrug
   upper.position.x -= s * shrug * 0.4
   v.set(s * out, high, ahead).normalize()
-  hand.position.copy(elbows[`arm${tag}`]).multiplyScalar(1 + stretch)
-  upper.quaternion.setFromUnitVectors(rest.copy(elbows[`arm${tag}`]).normalize(), v)
   front.set(s * fout, fhigh, fahead).normalize()
+  hand.position.copy(elbows[`arm${tag}`]).multiplyScalar(1 + stretch)
+  if (target) {
+    // Reach the fret or pick in the torso's frame. Keep the wrist and forearm
+    // together and let the sleeve take up the difference between outfits.
+    target.sub(upper.position).addScaledVector(front, -grip.length())
+    v.multiplyScalar(hand.position.length()).lerp(target, weight)
+    hand.position.setLength(v.length())
+    v.normalize()
+  }
+  upper.quaternion.setFromUnitVectors(rest.copy(elbows[`arm${tag}`]).normalize(), v)
   up.copy(v).multiplyScalar(-1)
   up.z += 0.4 * (1 - Math.abs(front.z))
   up.addScaledVector(front, -up.dot(front)).normalize()
@@ -88,7 +108,7 @@ function reach(rig: Rig, tag: 'L' | 'R', arm: number[], fist: number[]) {
 
 // How a weapon stands on its own: which way it points in the hand, how far it
 // reaches from the grip and how deep it sinks into the ground.
-type Stand = { turn: Quaternion; height: number; strap: Quaternion }
+type Stand = { turn: Quaternion; at: Vector3 }
 const stands = new WeakMap<BufferGeometry, Stand>()
 const glove = (x: number, y: number, z: number) => new Vector3(0.8 * x - 0.6 * z, -0.6 * x - 0.8 * z, y)
 function standing(geometry: BufferGeometry, hold: Hold, name: string): Stand {
@@ -103,7 +123,13 @@ function standing(geometry: BufferGeometry, hold: Hold, name: string): Stand {
   if (hold === 'blade') face.applyAxisAngle(axis, 0.42)
   const basis = (y: Vector3, z: Vector3) =>
     new Quaternion().setFromRotationMatrix(new Matrix4().makeBasis(new Vector3().crossVectors(y, z), y, z))
-  const own = basis(axis, face).invert()
+  // Lean the tall ones back so the handle stays below the faces in the back
+  // row. Measure the lowest point after the tilt, including the pen line.
+  const tilt = hold === 'blade' ? -0.86 : hold === 'pole' ? -0.68 : 0
+  const turn = new Quaternion()
+    .setFromAxisAngle(new Vector3(1, 0, 0), tilt)
+    .multiply(basis(new Vector3(0.1, down ? -1 : 1, 0).normalize(), new Vector3(0, 0, 1)))
+    .multiply(basis(axis, face).invert())
   const { position, skinIndex } = geometry.attributes
   const index = geometry.index!
   const prop = joints.indexOf('prop')
@@ -113,14 +139,13 @@ function standing(geometry: BufferGeometry, hold: Hold, name: string): Stand {
   for (let i = 0; i < index.count; i++) {
     const n = index.getX(i)
     if (skinIndex.getX(n) !== prop) continue
-    const along = p.fromBufferAttribute(position, n).sub(elbow).sub(grip).dot(axis)
-    low = Math.max(low, down ? along : -along)
+    p.fromBufferAttribute(position, n).sub(elbow).sub(grip).applyQuaternion(turn)
+    low = Math.max(low, -p.y)
   }
   const sink = hold === 'blade' || name === 'Slingshot' ? 0.05 : 0.01
   made = {
-    turn: basis(new Vector3(0.1, down ? -1 : 1, 0).normalize(), new Vector3(0, 0, 1)).multiply(own),
-    height: low - sink,
-    strap: basis(new Vector3(0.93, 0.36, 0.05).normalize(), new Vector3(0, 0, 1)).multiply(own),
+    turn,
+    at: new Vector3(PLANT.x, low - sink, PLANT.z + low * Math.tan(tilt)),
   }
   stands.set(geometry, made)
   return made
@@ -153,6 +178,7 @@ export class Performer {
   private readonly hold: Hold
   private readonly weapon?: string
   private readonly clearance: Clearance
+  private guitar?: Mesh
 
   constructor(figure: Object3D, rig: Rig, geometry: BufferGeometry, hold: Hold, weapon?: string) {
     this.figure = figure
@@ -186,6 +212,7 @@ export class Performer {
     this.weight = this.trace = 0
     this.figure.position.set(0, 0, 0)
     this.figure.quaternion.identity()
+    if (this.guitar) this.guitar.visible = false
     for (const name of ['ribs', 'fistL', 'fistR', 'prop'] as const) bend(this.rig, name, 0, 0, 0)
     this.rig.head.scale.setScalar(1)
     this.rig.head.position.copy(neck)
@@ -229,9 +256,9 @@ export class Performer {
     figure.position.y += this.clearance.sunk() * k
     this.clearance.arms(k, dt)
     this.carry(pose)
-    const { stand, sling, toss } = pose
-    const gripped = Math.max(0, 1 - Math.max(4 * stand[0], 4 * sling[0], 8 * toss[0]))
-    this.clearance.wrist(k * Math.max(0, 1 - Math.max(stand[0], sling[0]) ** 3), gripped)
+    const { stand, toss } = pose
+    const gripped = Math.max(0, 1 - Math.max(4 * stand[0], 8 * toss[0]))
+    this.clearance.wrist(k * Math.max(0, 1 - stand[0] ** 3), gripped)
     return landed(move, from, this.time)
   }
 
@@ -271,8 +298,32 @@ export class Performer {
     rig.head.position.y += k * (0.2 * nod + 0.2 * loll + 0.1 * Math.max(0, pose.squash[0]))
     const s = squash[0] * k
     rig.head.scale.set(1 + s * 0.45, 1 - s, 1 + s * 0.45)
-    reach(rig, 'L', pose.armL, pose.fistL)
-    reach(rig, 'R', pose.armR, pose.fistR)
+    const [size, angle, fret, stroke] = pose.guitar
+    if (size > 0) {
+      if (!this.guitar) {
+        guitarModel ??= new Mesh(guitar(), new MeshBasicMaterial({ vertexColors: true, toneMapped: false }))
+        this.guitar = guitarModel.clone()
+        this.guitar.name = 'Guitar'
+        rig.ribs.add(this.guitar)
+      }
+      const instrument = this.guitar
+      instrument.visible = true
+      instrument.scale.setScalar(size)
+      instrument.position.set(-0.235, 0.03, this.clearance.belly + 0.065)
+      instrument.rotation.z = angle
+      const playing = Math.min(1, size)
+      goal.set(fret, -0.04, 0.03).applyQuaternion(instrument.quaternion).add(instrument.position)
+      reach(rig, 'L', pose.armL, pose.fistL, goal, playing)
+      goal
+        .set(0, 0.145 * stroke, 0.2)
+        .applyQuaternion(instrument.quaternion)
+        .add(instrument.position)
+      reach(rig, 'R', pose.armR, pose.fistR, goal, playing)
+    } else {
+      if (this.guitar) this.guitar.visible = false
+      reach(rig, 'L', pose.armL, pose.fistL)
+      reach(rig, 'R', pose.armR, pose.fistR)
+    }
 
     const swivel = 0.6 * body[1]
     for (const tag of ['L', 'R'] as const) {
@@ -312,28 +363,23 @@ export class Performer {
 
   // Place the weapon in the fighter's own space, then express that in the
   // hand it hangs from.
-  private carry({ stand, sling, toss, whirl }: Pose) {
+  private carry({ stand, toss, whirl }: Pose) {
     const { rig, figure, weapon } = this
     rig.prop.position.set(0, 0, 0)
     rig.prop.quaternion.identity()
     if (!stand[0]) this.planting = false
-    if (!weapon || !(stand[0] || sling[0] || toss[0] || whirl[0])) return
+    if (!weapon || !(stand[0] || toss[0] || whirl[0])) return
     for (const name of ['chest', 'ribs', 'armR', 'handR', 'fistR'] as const) rig[name].updateMatrix()
     torso.multiplyMatrices(rig.chest.matrix, rig.ribs.matrix)
     wrist.copy(torso).multiply(rig.armR.matrix).multiply(rig.handR.matrix).multiply(rig.fistR.matrix)
     held.copy(grip).applyMatrix4(wrist)
     worn.setFromRotationMatrix(wrist)
     const own = standing(this.geometry, this.hold, weapon)
-    if (sling[0]) {
-      const k = Math.min(1, sling[0])
-      held.lerp(v.set(-0.3, 0.08, 0.04 + this.clearance.belly + this.clearance.thick).applyMatrix4(torso), k)
-      worn.slerp(q.setFromRotationMatrix(torso).multiply(own.strap), k)
-    }
     if (stand[0]) {
       const k = Math.min(1, stand[0])
       // It stays where it was planted while the fighter spins or falls over.
       q.copy(figure.quaternion).invert()
-      held.lerp(v.set(PLANT.x, own.height, PLANT.z).sub(figure.position).applyQuaternion(q), k)
+      held.lerp(v.copy(own.at).sub(figure.position).applyQuaternion(q), k)
       this.swing(worn, q.multiply(own.turn), k)
     }
     // Carry it round the outside of the helmet on the way.
