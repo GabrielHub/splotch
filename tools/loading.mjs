@@ -69,7 +69,12 @@ async function visit(wait) {
     await cdp.send('Emulation.setCPUThrottlingRate', { rate: 4 })
   }
   await page.addInitScript(probe)
-  if (!flag('cold')) await page.waitForTimeout(5000)
+  // Arrive from another address. Leaving the first blank tab stalls the page a
+  // second later, which would be counted against the game.
+  if (!flag('cold')) {
+    await page.goto(url.replace('127.0.0.1', 'localhost') + '/health')
+    await page.waitForTimeout(5000)
+  }
   await page.goto(url)
   await page.waitForFunction(() => window.__load.menu, null, { timeout: 90000 })
   const atMenu = bytes

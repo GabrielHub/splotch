@@ -1,101 +1,108 @@
-// How long each shader takes to become ready on a first visit.
-//   node <copy in tools/>/shaders.mjs [--amd] [--eager] [--runs=3]   (needs a dist build)
+// List how long each shader takes to become ready on a first visit. The last
+// to finish comes first.
+//
+//   node tools/shaders.mjs [--amd] [--eager] [--runs=3]
+//
+// Serves the production build in dist, so run `vp run build` first. --eager
+// presses play as soon as the menu appears.
 import { spawn } from 'node:child_process'
 import { chromium } from 'playwright'
-const has = (n) => process.argv.includes('--' + n)
-const runs = +(process.argv.find((a) => a.startsWith('--runs='))?.slice(7) ?? 3)
+
+const flag = (n) => process.argv.includes('--' + n)
+const runs = Number(process.argv.find((a) => a.startsWith('--runs='))?.slice(7) ?? 3)
 const port = '5393',
   url = 'http://127.0.0.1:' + port
 const server = spawn(process.execPath, ['server/start.ts'], {
   env: { ...process.env, PORT: port, HOST: '127.0.0.1' },
 })
 for (let i = 0; !(await fetch(url + '/health').catch(() => 0)); i++) {
-  if (i > 50) throw 'no server'
+  if (i > 50) throw new Error('The server did not start')
   await new Promise((r) => setTimeout(r, 100))
 }
+
 function probe() {
-  const log = (window.__s = { programs: [], menu: 0, press: 0, fight: 0 }),
-    P = WebGL2RenderingContext.prototype
-  const src = new WeakMap(),
-    att = new WeakMap(),
-    DONE = 0x91b1,
-    real = P.getProgramParameter
-  const ss = P.shaderSource,
-    at = P.attachShader,
-    ln = P.linkProgram
-  P.shaderSource = function (s, t) {
-    src.set(s, t)
-    return ss.call(this, s, t)
+  const log = (window.__shaders = { programs: [], press: 0, fight: 0 })
+  const P = WebGL2RenderingContext.prototype
+  const { getProgramParameter, shaderSource, attachShader, linkProgram } = P
+  const sources = new WeakMap(),
+    attached = new WeakMap()
+  P.shaderSource = function (shader, text) {
+    sources.set(shader, text)
+    return shaderSource.call(this, shader, text)
   }
-  P.attachShader = function (p, s) {
-    att.set(p, [...(att.get(p) ?? []), src.get(s)])
-    return at.call(this, p, s)
+  P.attachShader = function (program, shader) {
+    attached.set(program, sources.get(shader))
+    return attachShader.call(this, program, shader)
   }
-  P.linkProgram = function (p) {
-    const t = performance.now(),
-      r = ln.call(this, p),
-      frag = att.get(p)?.at(-1) ?? ''
-    const e = {
-      name: [...frag.matchAll(/SHADER_(?:NAME|TYPE) (.*)/g)].map((m) => m[1]).join('/'),
-      chars: frag.length,
-      hint: (frag.match(/uniform sampler\S* \w+/g) ?? []).slice(-3).join('|'),
-      at: t,
-      call: performance.now() - t,
+  P.linkProgram = function (program) {
+    const at = performance.now()
+    linkProgram.call(this, program)
+    // Three attaches the fragment shader last.
+    const text = attached.get(program) ?? ''
+    const entry = {
+      type: [...text.matchAll(/SHADER_(?:NAME|TYPE) (.*)/g)].map((m) => m[1]).join('/'),
+      size: text.length,
+      at,
       ready: 0,
     }
-    log.programs.push(e)
-    const gl = this,
-      poll = () => {
-        if (!gl.isProgram(p) || real.call(gl, p, DONE)) e.ready = performance.now()
-        else setTimeout(poll, 4)
-      }
-    this.getExtension('KHR_parallel_shader_compile') && setTimeout(poll, 0)
-    return r
+    log.programs.push(entry)
+    // Asking for anything but this status would wait for the compile.
+    const parallel = this.getExtension('KHR_parallel_shader_compile')
+    if (!parallel) return
+    const poll = () => {
+      const done =
+        !this.isProgram(program) || getProgramParameter.call(this, program, parallel.COMPLETION_STATUS_KHR)
+      if (done) entry.ready = performance.now()
+      else setTimeout(poll, 4)
+    }
+    setTimeout(poll)
   }
   const tick = () => {
-    const n = performance.now()
-    if (!log.menu && document.querySelector('.home nav')) log.menu = n
-    if (!log.fight && document.body?.classList.contains('playing')) log.fight = n
+    if (!log.fight && document.body?.classList.contains('playing')) log.fight = performance.now()
     requestAnimationFrame(tick)
   }
   requestAnimationFrame(tick)
 }
+
 try {
-  for (let i = 0; i < runs; i++) {
-    const b = await chromium.launch({
-      headless: has('headless'),
+  for (let run = 1; run <= runs; run++) {
+    const browser = await chromium.launch({
+      headless: flag('headless'),
       channel: process.env.BROWSER_CHANNEL,
       executablePath: process.env.CHROME_PATH,
-      args: has('amd') ? ['--force_low_power_gpu'] : [],
+      args: flag('amd') ? ['--force_low_power_gpu'] : [],
     })
-    const p = await b.newPage({ viewport: { width: 1920, height: 1080 } })
-    await p.addInitScript(probe)
-    await p.waitForTimeout(5000)
-    await p.goto(url)
-    await p.waitForFunction(() => __s.menu)
-    if (has('eager')) {
-      await p.evaluate(async () => {
-        const c = (t) =>
-          [...document.querySelectorAll('#ui .row')].find((r) => r.textContent.trim().startsWith(t)).click()
-        c('Play')
+    const page = await browser.newPage({ viewport: { width: 1920, height: 1080 } })
+    await page.addInitScript(probe)
+    await page.goto(url.replace('127.0.0.1', 'localhost') + '/health')
+    await page.waitForTimeout(5000)
+    await page.goto(url)
+    await page.waitForSelector('.home nav')
+    if (flag('eager')) {
+      await page.evaluate(async () => {
+        const press = (name) =>
+          [...document.querySelectorAll('#ui .row')]
+            .find((r) => r.textContent.trim().startsWith(name))
+            .click()
+        press('Play')
         await new Promise((r) => setTimeout(r, 50))
-        __s.press = performance.now()
-        c('Horde')
+        window.__shaders.press = performance.now()
+        press('Horde')
       })
-      await p.waitForFunction(() => __s.fight, null, { timeout: 60000 })
+      await page.waitForFunction(() => window.__shaders.fight, null, { timeout: 60000 })
     }
-    await p.waitForTimeout(3000)
-    const s = await p.evaluate(() => __s)
-    console.log(
-      `run ${i + 1}: menu ${s.menu | 0} press ${s.press | 0} fight ${s.fight | 0} programs ${s.programs.length}`,
-    )
-    for (const e of s.programs.sort((a, c) => c.ready - a.ready))
+    await page.waitForTimeout(3000)
+    const { programs, press, fight } = await page.evaluate(() => window.__shaders)
+    const start = Math.round(fight - press)
+    console.log(`Run ${run}: ${programs.length} shaders` + (press ? `, match after ${start} ms` : ''))
+    for (const { type, size, at, ready } of programs.sort((a, b) => b.ready - a.ready))
       console.log(
-        [e.at | 0, 'link', e.call.toFixed(1), 'ready+', (e.ready - e.at) | 0, e.name, e.chars, e.hint].join(
-          ' ',
-        ),
+        ready ? `${Math.round(ready - at)} ms` : 'unknown',
+        `from ${Math.round(at)} ms`,
+        type || 'unnamed',
+        `${size} characters`,
       )
-    await b.close()
+    await browser.close()
   }
 } finally {
   server.kill()
