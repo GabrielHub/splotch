@@ -12,6 +12,7 @@ import {
 import { GRID_CELLS, GRID_HALF, GRID_SIZE, activeIn, layout, type Layout } from '../terrain.ts'
 import { ecs } from '../ecs/world.ts'
 import { tickDash, tickConditions, tickCooldowns } from './status.ts'
+import { DECK, onDeck } from './tower.ts'
 import { DASH_COOLDOWN } from './rules.ts'
 import { mods } from './cards.ts'
 
@@ -114,6 +115,7 @@ function collide(game: Game, a: Combatant, block: Block, nx: number, nz: number,
 }
 function physics(game: Game, a: Combatant, dt: number, map: Layout, sub: SubsidenceCache) {
   if (a.launch && game.time >= a.launch.until) a.launch = undefined
+  const riding = game.phase === 'ascend' && onDeck(a)
   const ax = (a.x += a.vx * dt)
   const az = (a.z += a.vz * dt)
   a.vy -= 26 * dt
@@ -138,6 +140,19 @@ function physics(game: Game, a: Combatant, dt: number, map: Layout, sub: Subside
     }
   }
   if (Math.abs(a.x) >= 7 || Math.abs(a.z) >= 7) confine(game, a, map)
+  // The rest of the floor has gone. Hold riders at the rim of the deck.
+  if (riding && !onDeck(a)) {
+    const d = Math.hypot(a.x, a.z)
+    const nx = a.x / d,
+      nz = a.z / d
+    a.x = nx * DECK * 0.999
+    a.z = nz * DECK * 0.999
+    const out = a.vx * nx + a.vz * nz
+    if (out > 0) {
+      a.vx -= nx * out
+      a.vz -= nz * out
+    }
+  }
   const floor = sub.hasFloorDamage ? groundFromGrid(sub, a.x, a.z) : 0
   if (a.y < floor) {
     a.y = floor
@@ -247,6 +262,7 @@ export function movement(game: Game, dt: number) {
 // scenery and deal damage on impact, so leave those to the room.
 export function predictMotion(game: Game, a: Actor, input: Input, seconds: number, time: number) {
   if (a.hp <= 0 || a.launch || game.phase === 'over' || game.phase === 'intro') return
+  if (game.phase === 'ascend' && !onDeck(a)) return
   // Nobody walks while the team is choosing a card.
   if (game.phase === 'draft') input = { ...input, mx: 0, mz: 0, dash: false }
   const map = layout(game)
@@ -264,7 +280,7 @@ export function predictMotion(game: Game, a: Actor, input: Input, seconds: numbe
       input,
       dt,
       i === 0,
-      game.phase !== 'exit' && !!(a.attack || input.light || input.heavy),
+      game.phase !== 'exit' && game.phase !== 'ascend' && !!(a.attack || input.light || input.heavy),
       mods(game).dash,
     )
     physics(game, a, dt, map, sub)

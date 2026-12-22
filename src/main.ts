@@ -195,7 +195,7 @@ async function start() {
     (key) => {
       if (game?.phase === 'draft') {
         if (key === 'x' || key === 'b') audio.select('equip')
-      } else if (game?.phase !== 'intro' && game?.phase !== 'exit') audio.mix(key)
+      } else if (game?.phase !== 'intro' && game?.phase !== 'exit' && game?.phase !== 'ascend') audio.mix(key)
     },
     () => audio.enable(),
     () => !!couch,

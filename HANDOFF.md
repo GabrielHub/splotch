@@ -17,7 +17,7 @@ The original goal was to turn Horde from an endless list of similar waves into a
 | Tower arenas: a layout per floor, floor resets, the lift           | Merged                                         | [#37](https://github.com/GabrielHub/splotch/pull/37) |
 | Boss entrances, second phases, Monolith and Overprint gimmicks     | Merged                                         | [#37](https://github.com/GabrielHub/splotch/pull/37) |
 | Stage redesign: enemies per stage, story, new bosses               | Not started                                    | "New direction" below                                |
-| In-scene tower shift between stages                                | Not started                                    | "New direction" below                                |
+| In-scene tower shift between stages                                | Done                                           | `src/ascent.ts`, `src/surroundings.ts`               |
 | Simpler game screen and menus                                      | Merged                                         | [#42](https://github.com/GabrielHub/splotch/pull/42) |
 | Preset hazards and pre-boss repairs                                | Not built, to be settled in the stage redesign | "Tower arenas" below                                 |
 | Lab action to reset the current floor's paint and damage           | Not started                                    | "Tower arenas" below                                 |
@@ -28,12 +28,12 @@ Also done along the way: GitHub Actions CI removed ([#30](https://github.com/Gab
 
 ## New direction
 
-Gabe reviewed Horde on 2026-12-22: it is unfinished and did not go the way it was planned. This is the planned direction. Only the simpler menus are merged so far, and the merged work above is what the rest starts from.
+Gabe reviewed Horde on 2026-12-22: it is unfinished and did not go the way it was planned. This is the planned direction. Only the simpler menus and the climb are built so far, and the merged work above is what the rest starts from.
 
 - **Stages.** Every five waves is a stage that ends in a boss. Beating the boss leads to the next stage, with different enemies or variants, at a harder difficulty, up to another boss fight. Today the floors share one enemy pool that new kinds join as the waves climb.
 - **Story.** The stages weave together a small story. It is never told to the player directly, but we should have one in mind. It is not written yet.
 - **Bosses and enemies.** Gabe is not happy with the current ones. Each boss should be completely different, with designs drawn from popular games. The boss that sends out swarms of bugs is a good example of a unique mechanic. Another idea of Gabe's is a boss off the stage with many hands, each weak to an element the team has to trigger, whose arms slam down on the stage.
-- **The climb.** No loading screen or portal. Moving on should feel like going up or down a tower: the whole place shifts into a different environment inside the 3D scene, changing under the players' feet. Today the team walks through the lift and the next layout replaces the old one at once, behind a floor card.
+- **The climb.** No loading screen or portal. Moving on should feel like going up or down a tower: the whole place shifts into a different environment inside the 3D scene, changing under the players' feet. Built: the team rides the middle of the court up the tower's shaft, and the next floor is laid around them.
 - **Multiplayer.** Horde should work in multiplayer. Rooms can already host it, but there is no record of a boss or a floor change played in a real one.
 - **Simpler screens.** The UI, the game screen most of all, shows too many options, modes and text at once. Cut the choice paralysis.
 
