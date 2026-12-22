@@ -3,7 +3,7 @@ import { test } from 'vite-plus/test'
 import { reagent } from '../src/alchemy.ts'
 import { ecs } from '../src/ecs/world.ts'
 import { affinity, enemies, enemyArmor, enemyHp, horde, type EnemyKind } from '../src/enemies.ts'
-import { idle, type Actor, type Element, type Game, type Reagent, type Role } from '../src/model.ts'
+import { idle, lane, type Actor, type Element, type Game, type Reagent, type Role } from '../src/model.ts'
 import { actor, createGame, step } from '../src/sim.ts'
 import { BEATS } from '../src/systems/rules.ts'
 
@@ -89,12 +89,16 @@ function fight(game: Game, policy: Policy) {
     const dx = focus.x - me.x,
       dz = focus.z - me.z
     const d = Math.hypot(dx, dz)
-    if (d > (melee ? 2.4 : 7)) {
+    // A Mage's strips are shorter than an orb, so it steps in for those.
+    const rune = me.attack ? me.queue[0] : policy(game, me, focus)
+    const strip = me.role === 'mage' && rune ? lane(rune, false, 0) : undefined
+    const reach = melee ? 3.2 : strip ? strip.length : 8.5
+    if (d > (melee ? 2.4 : Math.min(7, reach * 0.8))) {
       input.mx = dx / d
       input.mz = dz / d
     }
-    if (!me.attack && d < (melee ? 3.2 : 8.5)) {
-      input.press = [policy(game, me, focus)]
+    if (!me.attack && d < reach) {
+      input.press = [rune!]
       input.light = true
     }
     step(game, { [me.id]: input }, DT)

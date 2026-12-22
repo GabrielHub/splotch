@@ -17,6 +17,7 @@ import {
   type Material,
 } from 'three'
 import { Closet, facing } from './closet/scene'
+import { Lineup, type Spot } from './closet/lineup'
 import type { Look, Part } from './closet/parts'
 import { Hero, loadHeroRoster, type Mood } from './hero'
 import { REFLECTED } from './layers'
@@ -117,6 +118,7 @@ export class World {
   private lineup: { hero: Hero; mood?: Mood; yaw: number }[] = []
   private look = ''
   private closet?: Closet
+  private stage?: Lineup
   private pointer?: [number, number]
   private shadowAsset?: { geometry: BufferGeometry; material: Material }
   private blob?: Mesh
@@ -294,7 +296,7 @@ export class World {
     const w = innerWidth,
       h = innerHeight
     this.renderer.setPixelRatio(this.resolution.fit(w, h, devicePixelRatio))
-    frameOutlines(w / h, this.closet ? 2 : 1)
+    frameOutlines(w / h, this.closet || this.stage ? 2 : 1)
     this.renderer.setSize(w, h, false)
     const cam = this.camera
     cam.clearViewOffset()
@@ -303,7 +305,7 @@ export class World {
       const small = w / h < 0.88
       // Leave the controller bar clear of the tallest ears in a full turn.
       cam.fov = small ? (this.detail ? 69 : 56) : w / h < 1.3 ? 34 : 32
-      if (this.closet) {
+      if (this.closet || this.stage) {
         // The fighter takes the middle of the page. The closet moves the camera.
         cam.fov = small ? 44 : w / h < 1.3 ? 38 : 32
         cam.updateProjectionMatrix()
@@ -341,6 +343,12 @@ export class World {
   }
 
   private studio(detail: boolean) {
+    if (this.stage) {
+      this.stage.leave()
+      this.stage = undefined
+      this.spread(3.4)
+      this.resize()
+    }
     if (this.closet) {
       this.closet.leave()
       this.closet = undefined
@@ -360,6 +368,31 @@ export class World {
       this.lighting(false)
       this.match?.hide()
     }
+  }
+
+  // How far to either side the menu's shadows reach.
+  private spread(reach: number) {
+    Object.assign(this.sun.shadow.camera, { left: -reach, right: reach, top: reach, bottom: -reach })
+    this.sun.shadow.camera.updateProjectionMatrix()
+  }
+
+  // Stand everyone on the couch side by side, each dressed by its own seat.
+  gather(spots: readonly Spot[]) {
+    const stage = this.stage
+    this.stage = undefined
+    this.studio(true)
+    this.getShadow()
+    if (this.portrait) this.portrait.root.visible = false
+    if (this.blob) this.blob.visible = false
+    this.stage = stage ?? new Lineup(this.scene)
+    this.stage.show(spots)
+    if (stage) return
+    this.spread(5.4)
+    this.resize()
+  }
+  // The part of a fighter under the pointer, and whose it is.
+  reach(x: number, y: number) {
+    return this.stage?.pick((x / innerWidth) * 2 - 1, 1 - (y / innerHeight) * 2, this.camera)
   }
 
   // Pose the finished match's fighters on the menu stage.
@@ -490,6 +523,11 @@ export class World {
       return
     }
     const still = this.reducedMotion.matches
+    if (this.stage) {
+      this.stage.update(dt, this.camera, still)
+      this.renderer.render(this.scene, this.camera)
+      return
+    }
     this.turn += (this.facing - this.turn) * (still ? 1 : 1 - Math.exp(-11 * dt))
     const sway = still ? 0 : Math.sin(this.intro * 0.78) * 0.075 + Math.exp(-12 * this.intro) * 0.58
     this.portrait.root.rotation.y = -0.23 + this.turn + this.spin + sway

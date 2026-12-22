@@ -90,6 +90,7 @@ test('a fire kill sets a line of Wicks off for the killer, hurting monsters and 
   const wicks = [0, 1.5, 3, 4.5].map((x) => foe(game, 'wick', -x, -2, 1))
   const smudge = foe(game, 'grunt', 2, -2)
   const insect = bug(game, -6, -2)
+  me.role = 'ranger'
   for (const a of [...wicks, smudge]) a.stun = 30
   Object.assign(ally, { x: -2.2, z: -3.2 })
   orb(game, me, 'b')

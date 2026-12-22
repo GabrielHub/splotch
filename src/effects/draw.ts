@@ -33,7 +33,7 @@ export const hash = (i: number) => {
 export const saturate = (n: number) => Math.max(0, Math.min(1, n))
 
 export const ink = (s: Spell) => RECIPES[s].color
-export const element = (s: Spell) => (s === 'xxx' ? 'tide' : s === 'bbb' ? 'flame' : school(s))
+export const element = (s: Spell) => school(s)
 export const brush = (s: Spell) => {
   const family = element(s)
   if (family === 'flame' || family === 'meteor') return 'fire'

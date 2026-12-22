@@ -122,9 +122,9 @@ test('Versus tiers preserve human stats and change how long a bot tracks a sides
 test('an element pressed on release changes targeting from an offensive shot to neutral-stick Bloom', () => {
   const { game, me } = encounter()
   me.hp = 50
-  step(game, { p: { ...idle(), light: true, press: ['x'] } }, 0.15)
+  step(game, { p: { ...idle(), light: true, press: ['a'] } }, 0.15)
   assert.ok(me.lock)
-  step(game, { p: { ...idle(), press: ['a'] } }, 1 / 60)
+  step(game, { p: { ...idle(), press: ['x'] } }, 1 / 60)
   assert.equal(me.range, 0)
   assert.ok(me.hp > 50)
   assert.equal(game.projectiles.length, 0)

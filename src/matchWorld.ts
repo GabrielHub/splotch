@@ -632,9 +632,9 @@ export class MatchWorld {
         if (victim?.prop) puppet.dead = 2.45
         else
           puppet.hero.fall(
-            e.dx * 5 + (victim?.vx ?? 0) * 0.27,
-            e.dz * 5 + (victim?.vz ?? 0) * 0.27,
-            5.4 + Math.max(0, victim?.vy ?? 0) * 0.32,
+            e.dx * (5 + (e.value ?? 0) * 0.27),
+            e.dz * (5 + (e.value ?? 0) * 0.27),
+            5.4 + Math.min(3, (e.value ?? 0) * 0.1),
             (x, z) => ground(game, { x, z }),
           )
       }
@@ -763,7 +763,7 @@ export class MatchWorld {
     const fog = scene.fog as T.Fog
     fog.near = dist + 8 + (front - back) * 0.35
     fog.far = fog.near + 32
-    const dim = game.hazards.length
+    const dim = game.hazards.some((h) => h.kind !== 'work' || h.spell === 'yyyy')
       ? 0.42
       : game.actors.some((a) => a.kind === 'player' && a.charge > 0.48)
         ? 0.57

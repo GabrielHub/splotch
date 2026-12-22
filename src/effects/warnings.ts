@@ -31,6 +31,9 @@ import {
   alert,
 } from './draw'
 
+import { drawLane } from './washes'
+import { drawPlan, drawWork } from './works'
+
 const warnPt = { x: 0, z: 0 }
 const aimEnd = { x: 0, y: 0, z: 0 }
 const warnShape: Footprint = { x: 0, z: 0, r: 1, spell: 'x', turn: 0 }
@@ -67,6 +70,15 @@ export function drawHazard(fx: EffectDraw, g: Game, h: Hazard) {
   const risk = !enemy && dangerToTeam(g, h.owner, h.spell, warnShape)
   const danger = enemy || risk ? '#ff1450' : c
   const quiet = fx.quiet(g, h.owner)
+  if (kind === 'work') {
+    const elapsed = h.duration - life
+    // Once it is running, the body shows where it is. Keep the ground clear.
+    drawPlan(fx, g, h, elapsed, enemy ? danger : c, (enemy ? 0.8 : 0.5 * quiet) * (life > 0 ? 1 : 0), (at) =>
+      dangerToTeam(g, h.owner, h.spell, at),
+    )
+    drawWork(fx, g, h, elapsed)
+    return
+  }
   m.mark(
     !enemy && RECIPES[h.spell].field === 'heal' ? 'sanctuary' : 'danger',
     warnShape,
@@ -192,6 +204,10 @@ export function drawAim(fx: EffectDraw, g: Game, a: Actor, tag: string) {
       const marks = plannedSummon(g, a)
       for (let i = 0; i < marks.length; i++) {
         const p = marks[i]
+        if (p.kind === 'work') {
+          drawPlan(fx, g, p, 0, c, quiet, (at) => dangerToTeam(g, a.id, spell, at))
+          continue
+        }
         if (i && marks[0].x === p.x && marks[0].z === p.z) continue
         warnShape.x = p.x
         warnShape.z = p.z
@@ -220,7 +236,7 @@ export function drawAim(fx: EffectDraw, g: Game, a: Actor, tag: string) {
       const risk = dangerToTeam(g, a.id, spell, warnShape, heavy ? undefined : a)
       indicator(fx, a, dist, risk ? '#ff1447' : c, risk ? 0.9 : quiet, 0.06)
       if (risk) fx.misfire(x + dx * dist * 0.6, ground(g, a) + 0.18, z + dz * dist * 0.6, 0.56, 0.86)
-    } else if (delivery !== 'dud' && delivery !== 'summon') {
+    } else if (delivery !== 'dud' && delivery !== 'summon' && !drawLane(fx, g, a, quiet)) {
       const stop = preview(g, a)
       let p: { x: number; y: number; z: number }
       if (stop) p = stop

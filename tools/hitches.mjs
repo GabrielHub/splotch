@@ -106,7 +106,7 @@ async function play(page, menuReady) {
     writeFileSync('output/enter.cpuprofile', JSON.stringify(profile))
   }
   await phase('fight')
-  const spells = Object.keys(RECIPES).filter((s) => s !== 'ink' && RECIPES[s].name !== 'Backfire')
+  const spells = Object.keys(RECIPES).filter((s) => s !== 'ink' && !RECIPES[s].dud)
   const keys = { x: 'Digit1', b: 'Digit2', y: 'Digit3', a: 'Digit4' }
   for (const [i, spell] of (flag('quick') ? spells.filter((s) => s.length <= 2) : spells).entries()) {
     if (!(await page.locator('#hp').isVisible())) break

@@ -96,6 +96,12 @@ export class Effects {
     const impact = kind === 'impact',
       ko = kind === 'death',
       cast = kind === 'cast'
+    if (e.small && impact) {
+      this.bursts.push({ e, t: 0, life: hazard === 'quake' ? 0.62 : 0.44, slash: false })
+      if (this.bursts.length > 100) this.bursts.shift()
+      this.draw.light(x, y + 1, z, color, 16)
+      return
+    }
     if (e.small) {
       // Keep a local splash on each shell without a hero-sized flash or
       // a light, camera impulse and particle shower per member of a rank.
