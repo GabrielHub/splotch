@@ -36,6 +36,7 @@ export class HitFlash {
   private level = 0
   private rest = 1
   private last = 0
+  private quiet = 1
   update(dt: number, hit: number) {
     this.level = Math.max(0, this.level - dt * 7)
     this.rest += dt
@@ -45,9 +46,10 @@ export class HitFlash {
       this.rest = 0
     }
     this.last = hit
-    // Anything stronger than the shiver is a blow fading, which the level already
-    // shows. Holding it would lay a gray film over dark ink.
-    return Math.max(this.level, hit > 0.14 ? 0 : hit)
+    // A blow on its way out passes through the shiver's range. Wait until it
+    // is gone, or every hit would blink twice.
+    this.quiet = hit > 0.14 ? 0 : this.quiet + dt
+    return Math.max(this.level, this.quiet > 0.05 ? hit : 0)
   }
 }
 

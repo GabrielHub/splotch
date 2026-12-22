@@ -37,6 +37,14 @@ test('a boss under constant fire keeps its colors, and each blow still shows', (
   }
 })
 
+test('a hit never gets brighter again once it starts to fade', () => {
+  for (const fps of [30, 60, 144, 240]) {
+    const seen = under(10, 1, 1 / fps)
+    const top = seen.indexOf(Math.max(...seen))
+    for (let i = top + 1; i < seen.length; i++) assert.ok(seen[i] <= seen[i - 1], `${fps} fps, frame ${i}`)
+  }
+})
+
 test('an opened boss still shivers', () => {
   const flash = new HitFlash()
   assert.equal(flash.update(1 / 60, 0.12), 0.12)
