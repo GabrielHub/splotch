@@ -1,6 +1,7 @@
 import { RECIPES, type Game } from '../model'
 import { reagent } from '../alchemy'
 import { ground } from '../collision'
+import { steams } from '../footprint'
 import {
   type EffectDraw,
   axis,
@@ -74,9 +75,9 @@ function impactFrame(frame: BurstFrame): ImpactFrame {
   scratchImpact.water = water
   scratchImpact.fire = fire
   scratchImpact.boom = family === 'prism' || fire
-  scratchImpact.steam = spell === 'xb' || spell === 'xxb' || spell === 'xba' || spell === 'xxxb'
+  scratchImpact.steam = steams(spell)
   scratchImpact.burning = reagent(spell) === 'fire'
-  scratchImpact.charged = spell === 'xyy' || spell === 'yaa' || spell === 'yaaa' || spell === 'ya'
+  scratchImpact.charged = family !== 'bolt' && spell.includes('y') && spell.includes('a')
   scratchImpact.front = 1 - (1 - saturate(t / 0.47)) ** 3
   scratchImpact.flash = saturate(1 - t / (big ? 0.24 : 0.15))
   scratchImpact.center = y + 0.31
@@ -143,7 +144,7 @@ function secondaryReactions(fx: EffectDraw, frame: ImpactFrame) {
         Math.cos(a) * r * front,
         0.36,
         Math.sin(a) * r * front,
-        spell === 'xyy' ? '#c3edff' : '#ffed66',
+        '#ffed66',
         id + j,
         0.56 * power,
       )

@@ -89,13 +89,14 @@ export class CombatMix {
 
   admit(e: GameEvent, now: number, mine: boolean, incoming: boolean, boss: boolean) {
     const kind = e.kind
-    if (e.small || (!mine && !incoming && (kind === 'hit' || kind === 'heal'))) return
+    if (!mine && !incoming && (kind === 'hit' || kind === 'heal')) return
     const priority = warnings.has(kind) || kind === 'crack' || (kind === 'death' && (incoming || !!e.heavy))
     const distant = !priority && !mine && !incoming && !boss && kind !== 'wave' && kind !== 'draft'
     const release = mine && (kind === 'cast' || kind === 'dash' || kind === 'dud')
     const source = release ? e.owner : incoming ? 'incoming' : mine ? 'local' : boss ? 'boss' : 'arena'
     const accent = !!e.heavy || !!e.hazard || (kind === 'firing' && !!e.charge)
-    const key = [kind, source, accent].join('/')
+    // Secondary blows can't take the place of the next full impact.
+    const key = [kind, source, e.small ? 'small' : accent].join('/')
     if (now < (this.next.get(key) ?? 0)) return
     if (distant) {
       // A remote spell already has a release and a landing. Let only
@@ -240,10 +241,11 @@ export class Sound {
   }
 
   event(e: GameEvent, game: Game, focusX: number) {
-    if (e.small) return
+    // Skip roach splashes before looking up their owners.
+    if (e.small && e.kind !== 'impact') return
     const mine = this.locals.has(e.owner)
     const incoming = !!e.target && this.locals.has(e.target)
-    if ((mine && e.kind === 'cast') || (e.kind === 'hit' && (incoming || mine)))
+    if ((mine && (e.kind === 'cast' || e.kind === 'wash')) || (e.kind === 'hit' && (incoming || mine)))
       this.activeUntil = game.time + 3
     const s = this.effects()
     if (!s) return
@@ -254,7 +256,7 @@ export class Sound {
     if (!lane) return
     const pan =
       e.kind === 'wave' || e.kind === 'draft' ? 0 : Math.max(-0.78, Math.min(0.78, (e.x - focusX) / 16))
-    const scale = (lane.distant ? 0.27 : 1) * (1 + (e.charge ?? 0) * 0.12)
+    const scale = (e.small ? 0.5 : 1) * (lane.distant ? 0.27 : 1) * (1 + (e.charge ?? 0) * 0.12)
     const voice = s.voice(s.effectBus(pan, lane.distant), now, scale)
     const play = this.scene.stroke(voice, e.kind, mine ? e.owner : boss ? 'boss' : 'arena', now)
     effect(play, e, owner, mine, incoming)

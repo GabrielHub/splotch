@@ -1,6 +1,7 @@
 import { ecs } from './ecs/world.ts'
 import { affinity, type EnemyKind } from './enemies.ts'
 import {
+  ELEMENTS,
   RECIPES,
   pool,
   type Combatant,
@@ -12,7 +13,7 @@ import {
   type Spell,
 } from './model.ts'
 import { distance, obstacle } from './collision.ts'
-import { covers, family, reach, type Family } from './footprint.ts'
+import { covers, family, reach, steams, type Family } from './footprint.ts'
 import { matchup } from './systems/rules.ts'
 
 export type Reaction = 'xb' | 'xy' | 'xa' | 'ba' | 'by' | 'ya'
@@ -101,7 +102,7 @@ export function fireHeat(remaining: number) {
 // Active surfaces can be consumed without invalidating a paint delta.
 function fieldKind(spell: Spell): Field['kind'] | undefined {
   if (pool(spell) === 'heal') return 'heal'
-  if (spell === 'xb' || spell === 'xxb' || spell === 'xxxb') return 'steam'
+  if (steams(spell)) return 'steam'
   if (spell === 'xy') return 'storm'
   const element = reagent(spell)
   if (element !== 'spark') return element
@@ -118,11 +119,33 @@ export function placeField(game: Game, stain: Paint, spent = false) {
       if ((f.kind === 'water' || f.kind === 'fire') && covers(stain, f)) world.destroy(f)
     world.flush()
   }
+  // One pool to a spot. A fresh one takes over whatever the same side already
+  // left under it, so a long fight never piles fire on fire.
+  const hostile = stain.owner.startsWith('mob-')
+  for (const f of world.fields)
+    if (f.kind === kind && f.owner.startsWith('mob-') === hostile && covers(stain, f)) world.destroy(f)
+  world.flush()
   const duration = lifetime(kind, spell)
   if (world.fields.length >= 48) world.remove([world.fields[0]])
   const field: Field = { ...stain, kind, life: duration, duration }
   if (spent) field.spent = true
   world.spawnField(field)
+}
+
+// What each element would set off right now, on the foe being aimed at or the
+// ground beneath it. The palette shows these before anything is cast.
+export function openings(game: Game, target: Combatant | undefined, ground: Point | undefined) {
+  const found: Partial<Record<Element, Reaction>> = {}
+  for (const rune of ELEMENTS) {
+    const reaction =
+      (target &&
+        (game.mode === 'horde' && target.kind !== 'player' && target.kind !== 'roach'
+          ? markMix(rune, target)
+          : statusMix(rune, target))) ||
+      (ground && surfaceMix(game, ground, rune)?.reaction)
+    if (reaction) found[REAGENTS[rune]!] = reaction
+  }
+  return found
 }
 
 export function surfaceMix(game: Game, point: Point, spell: Spell) {

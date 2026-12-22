@@ -218,6 +218,30 @@ test('a burst of remote events leaves room for couch releases, incoming hits and
   assert.ok(mix.admit(remote, 1.5, false, false, false)?.distant)
 })
 
+test('secondary blows carry their element and leave room for the main impact', () => {
+  const mix = new CombatMix()
+  const wave: GameEvent = {
+    kind: 'impact',
+    id: 1,
+    owner: player.id,
+    spell: 'xxx',
+    hazard: 'work',
+    small: true,
+    color: '',
+    x: 0,
+    y: 0,
+    z: 0,
+    dx: 0,
+    dz: 1,
+    r: 1,
+  }
+  assert.ok(mix.admit(wave, 1, true, false, false))
+  const notes = voices((play) => effect(play, wave, undefined, true, false))
+  assert.ok(notes.some(([wave]) => wave === 'splash'))
+  assert.equal(mix.admit(wave, 1, true, false, false), undefined)
+  assert.ok(mix.admit({ ...wave, small: false }, 1, true, false, false))
+})
+
 test('a chained Storm has one electrical attack per caster and keeps the hit and landing', () => {
   const mix = new CombatMix()
   const owner = createGame('training', [player]).actors[0]
@@ -252,6 +276,7 @@ test('a chained Storm has one electrical attack per caster and keeps the hit and
 test('each playable recipe has a distinct release and each summon family its own impact', () => {
   const g = createGame('training', [player])
   const signatures = new Set<string>()
+  const failures = new Map<string, string>()
   const hazards = new Map<string, string>()
   for (const spell of Object.keys(RECIPES) as Spell[]) {
     const { dud, summon } = RECIPES[spell]
@@ -273,11 +298,15 @@ test('each playable recipe has a distinct release and each summon family its own
       return JSON.stringify(voices((play) => effect(play, event, g.actors[0], true, false)))
     }
     const release = sound(dud ? 'dud' : 'cast')
-    if (dud) continue
+    if (dud) {
+      failures.set(dud, release)
+      continue
+    }
     assert.ok(!release.includes('"keys"'), 'releases must not replay the ingredient notes')
     assert.ok(!signatures.has(release), spell)
     signatures.add(release)
     if (summon && !hazards.has(summon.kind)) hazards.set(summon.kind, sound('impact'))
   }
   assert.equal(new Set(hazards.values()).size, hazards.size)
+  assert.equal(new Set(failures.values()).size, failures.size)
 })

@@ -3,6 +3,9 @@ import { hz } from './band'
 import { climbed, rush } from './ascent'
 import type { Foley } from './foley'
 import type { Play } from './synth'
+import { reagent } from './alchemy'
+import { steams } from './footprint'
+import { POUR } from './systems/rules'
 import type { Footfall } from './footfalls'
 import { isBoss } from './enemies'
 import { isBossWave, RIDE } from './systems/tower.ts'
@@ -136,12 +139,12 @@ function impact(play: Play, e: GameEvent) {
   const { spell, hazard } = e
   const { school, field } = RECIPES[spell]
   const big = !!hazard || e.heavy
-  const material = hazard ?? school
+  const material = hazard === 'work' ? school : (hazard ?? school)
   if (big) weight(play, 0.168, 114, 0.36)
   else touch(play, 'slap', 0.132, 1.23)
   switch (material) {
     case 'force':
-      if (spell === 'xb') play('noise', 1250, 5300, 0.32, 0.11, 0, 0.044)
+      if (steams(spell)) play('noise', 1250, 5300, 0.32, 0.11, 0, 0.044)
       else touch(play, 'splash', 0.107, 1.32)
       break
     case 'tide':
@@ -191,6 +194,26 @@ export function effect(play: Play, e: GameEvent, owner: Actor | undefined, mine:
       return cast(play, e.spell, !!e.heavy, owner)
     case 'impact':
       return impact(play, e)
+    case 'wash': {
+      const kind = reagent(e.spell)
+      if (kind === 'water') {
+        if (e.heavy) {
+          touch(play, 'splash', 0.18, 0.63, 0.072)
+          weight(play, 0.154, 105, 0.5)
+        } else {
+          // Crossfade successive pulses into one jet that opens with pressure.
+          const cutoff = 1150 + (e.charge ?? 0) * 1400
+          play('noise', cutoff, cutoff, POUR.beat + 0.23, 0.075, 0, 0.06, 0, POUR.beat - 0.06)
+        }
+      } else if (kind === 'fire') {
+        play('noise', 880, 3400, e.heavy ? 0.59 : 0.38, e.heavy ? 0.17 : 0.124, 0, 0.073)
+        weight(play, 0.118, 115, 0.35)
+      } else {
+        touch(play, 'leaves', 0.154, e.heavy ? 0.72 : 1.18)
+        touch(play, 'wood', 0.112, 0.77, 0.073)
+      }
+      return
+    }
     case 'beam':
       // The cast already supplies the snap. Leave a short trail behind it.
       return play('noise', e.spell === 'yy' ? 3900 : 2600, 670, 0.23, 0.085, 0.018, 0.035)
@@ -251,7 +274,20 @@ export function effect(play: Play, e: GameEvent, owner: Actor | undefined, mine:
       if (owner?.kind === 'player') return chime(play, [60, 65])
       return touch(play, 'brush', 0.15, 1.48)
     case 'dud':
-      touch(play, 'splash', 0.153, 0.53)
+      // Damp wood only splutters. The rest bite back.
+      switch (RECIPES[e.spell].dud) {
+        case 'fizzle':
+          touch(play, 'splash', 0.127, 0.66)
+          return play('noise', 2600, 300, 0.24, 0.098, 0.037)
+        case 'shock':
+          touch(play, 'arc', 0.18, 0.74)
+          break
+        case 'burst':
+          touch(play, 'flame', 0.2, 0.71)
+          break
+        case 'snare':
+          touch(play, 'leaves', 0.192, 0.65)
+      }
       return menuCue(play, 'locked')
     case 'dash':
       return touch(play, 'brush', 0.218, 1.14)

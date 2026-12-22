@@ -1,5 +1,5 @@
 import * as T from 'three'
-import type { GameEvent } from './model'
+import { RECIPES, type GameEvent } from './model'
 
 // Cut-paper numerals, drawn in local mesh units. Subsequent contours are holes.
 const forms: Record<string, string> = {
@@ -19,6 +19,21 @@ const forms: Record<string, string> = {
   // A weak hit points up and a resisted one points down.
   '^': '02 36 62 65 39 05',
   v: '08 34 68 65 31 05',
+  B: '00 40 61 64 55 66 69 5a 0a/22 24 44 42/26 28 48 46',
+  D: '00 40 63 67 4a 0a/22 28 38 46 44 32',
+  E: '00 60 62 22 24 54 56 26 28 68 6a 0a',
+  F: '00 20 24 54 56 26 28 68 6a 0a',
+  I: '20 40 4a 2a',
+  L: '00 60 62 22 2a 0a',
+  M: '00 20 26 34 46 40 60 6a 4a 37 2a 0a',
+  N: '00 20 26 40 60 6a 4a 44 2a 0a',
+  O: '02 20 40 62 68 4a 2a 08/22 28 48 42',
+  P: '00 20 24 54 65 69 5a 0a/26 28 48 46',
+  S: '01 10 50 62 65 56 26 28 68 6a 1a 09 05 14 44 42 03',
+  T: '20 40 48 68 6a 0a 08 28',
+  V: '20 40 6a 4a 33 2a 0a',
+  W: '10 20 34 40 50 6a 4a 44 3a 24 2a 0a',
+  X: '00 20 33 40 60 45 6a 4a 37 2a 0a 25',
   C: '02 10 60 63 43 42 22 28 48 47 67 6a 1a 08',
   R: '00 20 24 34 40 60 54 65 69 5a 0a/26 28 48 46',
   A: '00 20 22 42 40 60 4a 2a/24 37 44',
@@ -61,6 +76,9 @@ type Pop = {
   high?: boolean
   // A callout rides this far above its target when the screen has the room.
   lift?: number
+  // Whom a number is about, and how much it shows so far.
+  who?: string
+  value?: number
   label: string
   color: number
   size: number
@@ -72,6 +90,7 @@ const tint = new T.Color()
 const outline = new T.MeshBasicMaterial({ transparent: true, color: 0x170c22, depthWrite: false, fog: false })
 const front = new T.MeshBasicMaterial({ transparent: true, depthWrite: false, fog: false })
 const capacity = 160
+const TALLY = 0.45
 
 export class Impacts {
   readonly root = new T.Group()
@@ -128,12 +147,37 @@ export class Impacts {
       })
       return
     }
+    // Name a reaction as it goes off, once for a whole cluster of them.
+    if (e.kind === 'reaction') {
+      const label = RECIPES[e.spell].name.toUpperCase()
+      if (this.live.some((p) => p.label === label && p.age < 0.5 && Math.hypot(e.x - p.x, e.z - p.z) < 5))
+        return
+      if (this.live.length >= 32) this.live.shift()
+      this.live.push({
+        x: e.x,
+        y: Math.max(1, e.y),
+        z: e.z,
+        lift: 1.5,
+        age: 0,
+        side: 0,
+        label,
+        color: parseInt(e.color.slice(1), 16),
+        size: 0.95,
+        life: 1.05,
+      })
+      return
+    }
     if ((e.kind !== 'hit' && e.kind !== 'heal') || !e.value || e.value < 0.5) return
-    const heal = e.kind === 'heal',
-      heavy = e.value >= 30,
+    const heal = e.kind === 'heal'
+    // Quick hits on one body add up in a single number instead of a pile.
+    const who = [e.target, e.kind, e.weak, e.resist, e.friendly].join()
+    const running = this.live.findIndex((p) => p.who === who && p.age < TALLY)
+    const [last] = running < 0 ? [] : this.live.splice(running, 1)
+    const value = e.value + (last?.value ?? 0)
+    const heavy = value >= 30,
       dull = !e.weak && (e.resist || glance)
     const label =
-      (heal ? '+' : e.weak ? '^' : e.resist ? 'v' : '') + Math.round(e.value) + (e.friendly ? '!' : '')
+      (heal ? '+' : e.weak ? '^' : e.resist ? 'v' : '') + Math.round(value) + (e.friendly ? '!' : '')
     const color = heal
       ? 0x7cffb4
       : e.friendly
@@ -158,14 +202,17 @@ export class Impacts {
     }
     // Throw the number against the impulse so the fighter and its tag
     // travel away from the digits. Alternate sides on successive hits.
-    const side = previous ? -previous.side : e.dx > 0 ? -1 : 1
+    const side = last ? last.side : previous ? -previous.side : e.dx > 0 ? -1 : 1
     if (this.live.length >= 32) this.live.shift()
     this.live.push({
       x: e.x,
       y: e.y,
       z: e.z,
-      age: 0,
+      // A running total only ticks over. It does not pop in again.
+      age: last ? 0.06 : 0,
       side,
+      who,
+      value,
       label,
       color,
       size: dull
@@ -178,7 +225,7 @@ export class Impacts {
             : 1.28
           : heavy
             ? 1.16
-            : e.value < 8
+            : value < 8
               ? 0.77
               : 0.97,
       life: 0.83,
