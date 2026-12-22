@@ -24,12 +24,7 @@ const app = dev
         if (pathname.startsWith('/assets/'))
           res.setHeader('Cache-Control', 'public, max-age=31536000, immutable')
         else if (pathname === '/' || pathname === '/index.html') res.setHeader('Cache-Control', 'no-cache')
-        else if (
-          pathname === '/splotch.svg' ||
-          pathname === '/mark.svg' ||
-          pathname === '/trailer.mp4' ||
-          pathname === '/trailer-av1.mp4'
-        )
+        else if (pathname === '/splotch.svg' || pathname === '/mark.svg')
           res.setHeader('Cache-Control', 'public, max-age=86400')
       },
     })

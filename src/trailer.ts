@@ -5,10 +5,12 @@ import type { Nav } from './controls'
 import { icon } from './icons'
 import { wipe, wiping } from './motion'
 import { data } from './profile'
+import av1 from './trailer-av1.mp4'
+import h264 from './trailer.mp4'
 
 const FILM = {
-  av1: { src: '/trailer-av1.mp4', type: 'video/mp4; codecs="av01.0.09M.08, opus"' },
-  h264: { src: '/trailer.mp4', type: 'video/mp4; codecs="avc1.640028, mp4a.40.2"' },
+  av1: { src: av1, type: 'video/mp4; codecs="av01.0.09M.08, opus"' },
+  h264: { src: h264, type: 'video/mp4; codecs="avc1.640028, mp4a.40.2"' },
 }
 // How long the buttons stay after the last movement.
 const REST = 2200
