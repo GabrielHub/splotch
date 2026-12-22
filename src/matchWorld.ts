@@ -373,6 +373,7 @@ export class MatchWorld {
           this.effects.mirror.compileSliced(renderer, warmScene, warmCam, () => host.yieldFrame(), 2),
         )
         compilePromises.push(this.glow.compile(renderer, warmScene, warmCam, this.effects.emitters))
+        this.arena.warm(renderer)
         await host.yieldFrame()
         for (let i = 0; i < textures.length; i += 3) {
           for (let j = i; j < Math.min(i + 3, textures.length); j++) renderer.initTexture(textures[j])
@@ -739,12 +740,14 @@ export class MatchWorld {
     this.intensity += (dim - this.intensity) * (1 - Math.exp(-dt * 6))
     sun.intensity = this.intensity * 2.1
     sky.intensity = this.intensity * 1.4
+    // Anything already on the court when this player arrives has dried.
+    const joining = this.inkId < 0
     for (const p of game.paint) {
       if (p.id <= this.inkId) continue
-      this.arena.paint(p)
+      this.arena.paint(p, joining ? Infinity : game.time - p.time)
       this.inkId = p.id
     }
-    if (game.mode === 'horde' && (game.phase === 'break' || exit)) this.arena.ebb(dt)
+    if (joining) this.inkId = Math.max(0, this.inkId)
     this.arena.update(dt, game, camera, this.host.reducedMotion.matches)
     this.swarm.update(game, this.drift)
     let blobCount = 0

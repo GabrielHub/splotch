@@ -26,7 +26,7 @@ Versus and the tutorial keep the direct rule, where a wet, burning or rooted fig
 
 ## Let the arena participate
 
-A crater rim can stop a low shot. A rising district can create an escape route. Changes like these reward looking up from the spell queue. Lasting paint helps players remember the exchange. The active outline tells them whether the ground can still react.
+A crater rim can stop a low shot. A rising district can create an escape route. Changes like these reward looking up from the spell queue. Color returning to the court shows players where they have fought. The active outline tells them whether the ground can still react.
 
 ## Teach through play
 

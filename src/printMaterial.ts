@@ -1,7 +1,8 @@
 import { MeshPhongMaterial, type Color, type Texture } from 'three'
-import { courtShader, FIELD, type Pigment } from './pigment.ts'
+import { courtShader, FIELD, SHORE, type Pigment } from './pigment.ts'
 import { CRATER } from './collision.ts'
 import { penWeight } from './resolution.ts'
+import { worldColorShader, type worldColor } from './worldColor.ts'
 
 // The stock filter trades its banding for noise. A pen shadow needs a
 // steady edge, so weigh a 5 x 5 tent with nine bilinear comparisons.
@@ -47,6 +48,7 @@ float penShadow(){
 export function printMaterial(
   paint: Pigment,
   court: { map: Texture; spot: Color },
+  world: ReturnType<typeof worldColor>,
   seal: Texture,
   cracks: Texture,
   time: { value: number },
@@ -63,7 +65,11 @@ export function printMaterial(
       spot: { value: court.spot },
       seal: { value: seal },
       cracks: { value: cracks },
-      wet: { value: paint.field.map },
+      wet: { value: paint.splatter },
+      wane: paint.wane,
+      restored: { value: paint.ground },
+      tones: world.tones,
+      motif: world.motif,
       contact: { value: paint.occlusion.map },
     })
     const shared = /* glsl */ `
@@ -113,14 +119,16 @@ export function printMaterial(
     shader.fragmentShader =
       shared +
       /* glsl */ `
-      uniform sampler2D art, seal, cracks, wet, contact;
+      uniform sampler2D art, seal, cracks, wet, contact, restored;
       uniform vec3 spot;
-      uniform float seconds, pen;
+      uniform float seconds, pen, wane;
       ${courtShader}
+      ${worldColorShader}
 
       // The live paint layer has a few texels per hand's width. Find the
       // direction of the strongest edge, read the flat color on either side
-      // and cut between them at the weight of a screen pixel.
+      // and cut between them at the weight of a screen pixel. Its colors stay
+      // premultiplied until the cut is made.
       vec4 cutPaint(vec2 at,vec4 soft){
         vec2 texel=1./vec2(textureSize(wet,0));
         vec4 dx=textureLod(wet,at+vec2(texel.x,0.),0.)-textureLod(wet,at-vec2(texel.x,0.),0.);
@@ -150,6 +158,21 @@ export function printMaterial(
         return mix(ink,amount*amount*3.14,smoothstep(.22,.68,px))*smoothstep(0.,.14,amount);
       }
 
+      // Splatter at this moment, as plain color and coverage.
+      vec4 thin(vec4 c){
+        return vec4(c.rgb/max(c.a,.004),c.a*wane);
+      }
+
+      // How far the world's own color has come back. It arrives as a broken,
+      // inked shore with a screen of dots running ahead of it.
+      float revived(vec2 p){
+        float d=(texture2D(restored,p/float(${FIELD})+.5).r-.5)*float(${2 * SHORE});
+        if(d<-1.2) return 0.;
+        d+=.2*sin(p.x*1.9+1.3*sin(p.y*1.1))+.16*sin(p.y*2.7+1.7*sin(p.x*1.6));
+        float w=max(.02,fwidth(d));
+        return max(smoothstep(-w,w,d),dots(p*.34,.62*smoothstep(-.8,.05,d)));
+      }
+
       // The three stacked bands form a single angular thunderbolt. The
       // horizontal notch and arrow span the gaps between the pieces.
       float flash(vec2 p) {
@@ -171,7 +194,13 @@ export function printMaterial(
       #include <color_fragment>
       vec2 field=worldP.xz/float(${FIELD})+.5;
       vec4 tint=vec4(0.);
-      if(surfaceData.z<3.5) tint=texture2D(wet,field);
+      vec4 wash=vec4(0.);
+      float alive=0.;
+      if(surfaceData.z<3.5){
+        wash=texture2D(wet,field);
+        tint=thin(wash);
+        alive=revived(worldP.xz);
+      }
       float shade=surfaceData.x, style=surfaceData.y;
       float soaked=0.;
       vec2 paintSlope=vec2(0.);
@@ -182,7 +211,8 @@ export function printMaterial(
       vec3 albedo=vec3(shade);
       vec2 crackUV=faceUV;
       if (surfaceData.z < .5) {
-        vec3 printColor = courtPrint(texture2D(art,field).rg,spot);
+        vec2 inks = texture2D(art,field).rg;
+        vec3 printColor = courtPrint(inks,spot);
         float ao = texture2D(contact,field).r;
         float tile = fract(dot(floor(worldP.xz*.5+.5),vec2(3.43,4.67)));
         float relief = .16 + .85*printColor.r;
@@ -197,27 +227,28 @@ export function printMaterial(
             albedo=mix(albedo,dye*.81,.43*(lines+pin));
           }
         }
+        if(alive>0. && style==1.) albedo*=mix(vec3(1.),worldColor(worldP.xz),alive*(1.-inks.r+inks.g));
         albedo*=1.-.37*smoothstep(.03,1.2,-worldP.y);
         float pool=0.;
         if(tint.a>.02){
-          vec4 cut=cutPaint(field,tint);
+          vec4 cut=thin(cutPaint(field,wash));
           pool=smoothstep(.06,.82,cut.a);
           float lip=1.-smoothstep(.05,.34,abs(tint.a-.42));
           // Reuse the two samples across the lip as a height gradient.
           // Rotate from the nib's axes back to the paving's XZ axes.
           vec2 along=vec2(.00084,.0012);
           vec2 across=vec2(-along.y,along.x);
-          vec2 slope=tint.a-vec2(texture2D(wet,field-along).a,texture2D(wet,field-across).a);
+          vec2 slope=tint.a-wane*vec2(texture2D(wet,field-along).a,texture2D(wet,field-across).a);
           paintSlope=mat2(normalize(along),normalize(across))*slope;
           float bead=max(0.,slope.x);
           // Pigment only gathers at an edge, not across a stain that has faded.
           lip*=smoothstep(.05,.22,abs(slope.x)+abs(slope.y));
           vec3 paint=cut.rgb*relief*mix(.35,1.05,shade);
           paint+=vec3(.68)*smoothstep(.22,.79,bead);
-          // A dry stain sinks into the page and leaves full color to live spells.
+          // Splatter stays a step duller than the live spells above it.
           paint=mix(vec3(dot(paint,vec3(.3,.59,.11))),paint,.86);
           albedo=mix(albedo,paint,pool*.84);
-          albedo*=1.-.68*lip;
+          albedo*=1.-.68*lip*smoothstep(.1,.6,pool);
         }
         albedo*=mix(.948,1.03,tile);
         contactShade=1.-ao;
@@ -359,7 +390,7 @@ export function printMaterial(
       // Tint the fill low on the face, leaving its black linework intact.
       if(surfaceData.z>.5 && surfaceData.z<2.5 && faceInfo.z<.5 && localP.y<1.6){
         vec2 outward=(normal*mat3(viewMatrix)).xz;
-        vec4 stain=textureLod(wet,field+outward*(.53/float(${FIELD})),0.);
+        vec4 stain=thin(textureLod(wet,field+outward*(.53/float(${FIELD})),0.));
         float bleed=stain.a*(1.-smoothstep(.05,1.6,localP.y));
         fill*=mix(vec3(1.),.84+.38*stain.rgb,bleed);
       }
