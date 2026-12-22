@@ -12,7 +12,7 @@ import {
   Vector3,
   type WebGLRenderer,
 } from 'three'
-import { broken, type Block, type Game, type Paint } from './model.ts'
+import { broken, RECIPES, type Block, type Game, type Paint } from './model.ts'
 import { clamp, contact, ground, subsidence } from './collision.ts'
 import { court, DRY, EBBED, fractures, insignia, Pigment } from './pigment.ts'
 import { printMaterial } from './printMaterial.ts'
@@ -22,7 +22,9 @@ import { makeLift } from './lift'
 import { floorCards } from './floorCards'
 import { floorOf, floorSeed, RIDE } from './systems/tower'
 import { REFLECTED } from './waterMirror'
-import { gate, bumper, chapterCover, slab, parapet } from './stands.ts'
+import { gate, bumper, slab, parapet } from './stands.ts'
+import { chapterCover, COVER_UNIT, tipped, vessel } from './stageProps.ts'
+import { contents, FALL, falling as topples } from './systems/props.ts'
 import { batch, Surroundings } from './surroundings'
 import { CLIMB, LAID, SHAFT, climbed, ease, falling, laying, rideTime } from './ascent'
 
@@ -31,6 +33,15 @@ const shardLimit = 240
 const scratch = new Object3D()
 const shardColor = new Color()
 const scratchColor = new Color()
+// A prop is always the color of what it holds.
+const holding = {
+  water: new Color(RECIPES.x.color),
+  fire: new Color(RECIPES.b.color),
+  spark: new Color(RECIPES.y.color),
+  growth: new Color(RECIPES.a.color),
+}
+// Seconds a prop takes to come up through the floor.
+const STAND = 0.55
 const inks = floorCards.map((c) => new Color(c.color))
 const actorTop = new Vector3(),
   prop = new Vector3()
@@ -91,13 +102,14 @@ export class Arena {
   private readonly paving = batch(slab(false), 0, 512, this.material)
   private readonly rubble = batch(slab(true), 0, 512, this.material)
   private readonly props = batch(bumper(), 1, 8, this.material)
+  private readonly vessels = batch(vessel(), 2.75, 12, this.material)
   private readonly locks = batch(gate(), 2, 4, this.material)
   private readonly edges = batch(parapet(), 3, 512, this.material)
   private readonly around = new Surroundings(this.material)
   private ride?: number
   private readonly clouds = makeClouds()
   private readonly sky = new Color()
-  private readonly batches = [this.paving, this.rubble, this.props, this.locks, this.edges]
+  private readonly batches = [this.paving, this.rubble, this.props, this.vessels, this.locks, this.edges]
   private readonly outline = new InstancedMesh(
     bumper(true),
     new MeshBasicMaterial({ color: 0x09070d, side: BackSide }),
@@ -112,6 +124,8 @@ export class Arena {
   private readonly dyes = new Map<Block, Color>()
   private readonly gone = new Set<Block>()
   private readonly collapsing = new Map<Block, number>()
+  private readonly toppling = new Map<Block, { start: number; side: number }>()
+  private readonly standing = new Map<Block, number>()
   private readonly cutaway = new Map<Block, number>()
   private readonly splashes: { x: number; z: number; r: number }[] = []
   private damage = new Float32Array(512)
@@ -121,7 +135,7 @@ export class Arena {
   private shifting = false
 
   constructor() {
-    for (const mesh of [this.chips, this.props.mesh, this.locks.mesh, this.outline])
+    for (const mesh of [this.chips, this.props.mesh, this.vessels.mesh, this.locks.mesh, this.outline])
       mesh.layers.enable(REFLECTED)
     this.chips.castShadow = true
     this.chips.receiveShadow = true
@@ -146,6 +160,8 @@ export class Arena {
   reset() {
     this.gone.clear()
     this.collapsing.clear()
+    this.toppling.clear()
+    this.standing.clear()
     this.cutaway.clear()
     this.dyes.clear()
     this.ride = undefined
@@ -197,7 +213,11 @@ export class Arena {
     if (!this.map) {
       this.map = map
       const floor = game.mode === 'horde' && !game.practiceBoss ? floorOf(game.wave) : 0
-      if (floor !== this.floor && Math.max(floor, this.floor) >= 2) this.props.reshape(chapterCover(floor))
+      if (floor !== this.floor) {
+        const stage = floor ? floorCards[floor - 1].name : undefined
+        this.props.reshape(chapterCover(stage))
+        if (stage) this.vessels.reshape(vessel(stage))
+      }
       this.floor = floor
       this.court.stamp(this.floor)
       this.enamel = this.floor ? new Color(floorCards[this.floor - 1].color) : undefined
@@ -210,7 +230,7 @@ export class Arena {
       const hit = this.splashes[i]
       for (let j = 0; j < map.structures.length; j++) {
         const b = map.structures[j]
-        if (!this.gone.has(b) && active(game, b) && contact(hit, hit.r, b)) {
+        if (!b.holds && !b.blank && !this.gone.has(b) && active(game, b) && contact(hit, hit.r, b)) {
           this.dyes.set(b, this.restored)
           this.sceneryDirty = true
         }
@@ -232,6 +252,8 @@ export class Arena {
         this.pigment.height(b, subsidence(game, b))
       } else {
         this.sceneryDirty = true
+        // A blank prop jumps as it takes an element.
+        if (b.blank && this.started && lost > 0 && lost < b.hp) this.standing.set(b, this.time.value)
       }
       if (broken(game, b) === this.gone.has(b)) continue
       if (b.kind !== 'floor') {
@@ -242,6 +264,7 @@ export class Arena {
       if (broken(game, b)) this.breakBlock(b, game)
       else {
         this.gone.delete(b)
+        if (this.started && (b.holds || b.blank)) this.standing.set(b, this.time.value)
         this.collapsing.delete(b)
       }
     }
@@ -359,7 +382,8 @@ export class Arena {
 
   private scenery(game: Game, camera: Camera, dt: number) {
     const structures = this.map!.structures
-    let dirty = this.sceneryDirty || this.collapsing.size > 0
+    let dirty =
+      this.sceneryDirty || this.collapsing.size > 0 || this.toppling.size > 0 || this.standing.size > 0
     const blend = 1 - Math.exp(-dt * 21)
     for (let i = 0; i < structures.length; i++) {
       const b = structures[i]
@@ -370,7 +394,14 @@ export class Arena {
           this.collapsing.delete(b)
           continue
         }
-      } else if (this.gone.has(b)) continue
+      } else if (this.gone.has(b)) {
+        const fall = this.toppling.get(b)
+        if (fall && this.time.value - fall.start >= FALL) {
+          this.toppling.delete(b)
+          this.crumble(b, this.dyes.get(b) ?? this.enamel, fall.side)
+        }
+        continue
+      }
       // Cut only props occluding live actors, leaving their footing visible.
       const r = Math.hypot(b.w, b.d) * 0.5
       let occludes = false
@@ -402,38 +433,59 @@ export class Arena {
     }
     if (!dirty) return
     this.sceneryDirty = false
-    this.props.mesh.count = this.locks.mesh.count = 0
+    this.props.mesh.count = this.vessels.mesh.count = this.locks.mesh.count = 0
     for (let i = 0; i < structures.length; i++) {
       const b = structures[i]
       const start = this.collapsing.get(b)
-      if (this.gone.has(b) && start === undefined) continue
+      const fall = this.toppling.get(b)
+      if (this.gone.has(b) && start === undefined && !fall) continue
       const wall = b.kind === 'wall'
       const t = start === undefined ? 0 : (this.time.value - start) * 2.1
       const base = this.height(b) + this.offset(b.x, b.z)
       if (base < -29) continue
-      const fade = this.cutaway.get(b) ?? 0
+      // Cover cut away to show a pack gets its height back as it falls, so it
+      // never hides who it is about to land on.
+      const left = fall ? Math.max(0, 1 - (this.time.value - fall.start) / FALL) : 1
+      const fade = (this.cutaway.get(b) ?? 0) * left
       scratch.position.set(b.x, base - t * t * 8, b.z)
       scratch.rotation.set(t * 0.56, b.yaw, t * 0.08, 'YXZ')
+      if (b.holds || b.blank) {
+        const held = contents(game, b)
+        // It springs up past its height and settles.
+        const u = (this.time.value - (this.standing.get(b) ?? -STAND)) / STAND
+        if (u >= 1) this.standing.delete(b)
+        const rise = u >= 1 ? 1 : Math.max(0.02, 1 - (1 - u) ** 2 * Math.cos(u * 7))
+        scratch.scale.set(1, (1 - fade * 0.6) * rise, 1)
+        this.vessels.put(scratch, held && holding[held], b.blank ? 0 : this.damage[b.id] / b.hp)
+        continue
+      }
+      if (fall) {
+        const at = tipped(b, fall.side, (this.time.value - fall.start) / FALL)
+        scratch.position.set(at.x, base + at.y, at.z)
+        scratch.rotation.set(at.turn, b.yaw, 0, 'YXZ')
+      }
       scratch.scale.set(
-        b.w / (wall ? 6 : 3.5),
-        ((1 - fade) * b.h) / (wall ? 3.5 : 2.45),
-        b.d / (wall ? 1 : 1.5),
+        b.w / (wall ? 6 : COVER_UNIT.w),
+        ((1 - fade) * b.h) / (wall ? 3.5 : COVER_UNIT.h),
+        b.d / (wall ? 1 : COVER_UNIT.d),
       )
       const targetBatch = wall ? this.locks : this.props
       targetBatch.put(scratch, this.dyes.get(b) ?? this.enamel, this.damage[b.id] / b.hp)
     }
     this.props.flush()
+    this.vessels.flush()
     this.locks.flush()
     this.outline.count = this.props.mesh.count
-    this.outline.visible = this.floor < 2 && this.outline.count > 0
+    this.outline.visible = this.floor === 0 && this.outline.count > 0
   }
 
   private breakBlock(b: Block, game: Game) {
     this.gone.add(b)
+    this.standing.delete(b)
     if (!this.started) return
     if (b.kind === 'wall') this.collapsing.set(b, this.time.value)
     const hit = game.events.find((e) => e.kind === 'break' && e.block === b.id)
-    const color = new Color(hit?.color ?? this.dyes.get(b) ?? 0x686868)
+    const color = b.holds ? holding[b.holds] : new Color(hit?.color ?? this.dyes.get(b) ?? 0x686868)
     if (b.kind === 'wall') {
       this.dyes.set(b, this.restored)
       const walls = this.map!.walls
@@ -447,13 +499,24 @@ export class Arena {
         }
       }
     }
+    if (b.falls) {
+      const { side } = topples(b, hit?.dx ?? 0, hit?.dz ?? 0)
+      this.toppling.set(b, { start: this.time.value, side })
+      return
+    }
+    this.crumble(b, color, 0, hit)
+  }
+
+  // Shards fly from where the block stood, or from along the ground where it
+  // came down.
+  private crumble(b: Block, color?: Color, fell = 0, hit?: { dx: number; dz: number }) {
     const count = b.kind === 'wall' ? 46 : b.kind === 'cover' ? 28 : 11
     const scale = b.kind === 'wall' ? 0.39 : b.kind === 'cover' ? 0.32 : 0.19
     const c = Math.cos(b.yaw),
       s = Math.sin(b.yaw)
     for (let i = 0; i < count; i++) {
       const x = (Math.random() - 0.5) * b.w,
-        z = (Math.random() - 0.5) * b.d
+        z = fell ? fell * (b.d / 2 + Math.random() * b.h) : (Math.random() - 0.5) * b.d
       const dx = x * c + z * s,
         dz = z * c - x * s
       const speed = 1.2 + Math.random() * 2.8
@@ -461,15 +524,15 @@ export class Arena {
       this.shards.push({
         x: b.x + dx,
         z: b.z + dz,
-        y: Math.random() * b.h + size,
-        vx: dx * speed + (hit?.dx ?? 0) * 2.2,
+        y: Math.random() * (fell ? b.d : b.h) + size,
+        vx: dx * speed * (fell ? 0.5 : 1) + (hit?.dx ?? 0) * 2.2,
         vy: 2 + Math.random() * 5,
-        vz: dz * speed + (hit?.dz ?? 0) * 2.2,
+        vz: dz * speed * (fell ? 0.5 : 1) + (hit?.dz ?? 0) * 2.2,
         size,
         age: 0,
         angle: Math.random() * 6.28,
         spin: (Math.random() - 0.5) * 27,
-        color: i % 3 === 0 ? color : shardColor.setScalar(0.025 + Math.random() * 0.46).clone(),
+        color: i % 3 === 0 && color ? color : shardColor.setScalar(0.025 + Math.random() * 0.46).clone(),
       })
     }
     if (this.shards.length > shardLimit) this.shards.splice(0, this.shards.length - shardLimit)

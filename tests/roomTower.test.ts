@@ -8,6 +8,7 @@ import { idle, type Game, type Input } from '../src/model.ts'
 import { decodeMessage, encodeState } from '../src/protocol.ts'
 import { advance } from '../src/roomClient.ts'
 import { DRAFT, VOTE_KEYS } from '../src/systems/cards.ts'
+import { onlyProps } from './stageProps.ts'
 import { roomServer, type Packet } from './roomServer.ts'
 
 // Reach into the room's own match to skip waves. Sockets, ticks, broadcasts
@@ -178,7 +179,8 @@ test(
     await climb(game, host)
     await clients[1].until((m) => m.data.wave === 6)
     assert.notEqual(host.game!.layout, old)
-    assert.deepEqual([host.game!.paint, host.game!.damage], [[], {}])
+    assert.deepEqual(host.game!.paint, [])
+    onlyProps(host.game!)
     clients[2] = await rejoin(clients[2])
     const back = await clients[2].until(() => true)
     assert.ok(back.first)
