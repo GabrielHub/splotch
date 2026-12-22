@@ -206,8 +206,8 @@ const flags = [
   '--ignore-gpu-blocklist',
   '--enable-gpu',
   '--disable-renderer-backgrounding',
-  '--disable-gpu-vsync',
-  '--disable-frame-rate-limit',
+  // Uncapped frames pile up on a slow GPU and look like freezes seconds long.
+  ...(flag('uncapped') ? ['--disable-gpu-vsync', '--disable-frame-rate-limit'] : []),
   '--enable-precise-memory-info',
   ...(flag('amd') ? ['--force_low_power_gpu'] : []),
 ]
