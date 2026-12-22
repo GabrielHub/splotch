@@ -1,20 +1,23 @@
 # Horde tower: handoff
 
-Written 2026-12-17. Delete this file when the work below is finished.
+Written 2026-12-17, checked against `main` at `3848f21` on 2026-12-22. Delete this file when the work below is finished.
 
 The goal is to turn Horde from an endless list of similar waves into a repeatable roguelite run: a tower of five floors, a boss with its own gimmick every fifth wave, a choice of two rule-changing cards after each boss, more enemy and boss models, an arena that changes as you climb, and combat where elemental reactions and planning beat spamming one attack.
 
 ## Where it stands
 
-| Step                                                               | State       | Where                                                |
-| ------------------------------------------------------------------ | ----------- | ---------------------------------------------------- |
-| Combat: affinities, armor, mark-and-detonate                       | Merged      | [#33](https://github.com/GabrielHub/splotch/pull/33) |
-| Tower run: 5 floors of 5 waves, boss roster, Wick, Binder, Shellac | Merged      | [#34](https://github.com/GabrielHub/splotch/pull/34) |
-| Dev lab                                                            | Merged      | [#35](https://github.com/GabrielHub/splotch/pull/35) |
-| Bosses: Kiln, Dynamo, Thicket                                      | Merged      | [#36](https://github.com/GabrielHub/splotch/pull/36) |
-| Card draft after each boss                                         | Not started | design below                                         |
-| Tower arenas and floor resets                                      | Not started | design below                                         |
-| Full run play-through, online included                             | Not started | checklist below                                      |
+| Step                                                               | State                       | Where                                                |
+| ------------------------------------------------------------------ | --------------------------- | ---------------------------------------------------- |
+| Combat: affinities, armor, mark-and-detonate                       | Merged                      | [#33](https://github.com/GabrielHub/splotch/pull/33) |
+| Tower run: 5 floors of 5 waves, boss roster, Wick, Binder, Shellac | Merged                      | [#34](https://github.com/GabrielHub/splotch/pull/34) |
+| Dev lab                                                            | Merged                      | [#35](https://github.com/GabrielHub/splotch/pull/35) |
+| Bosses: Kiln, Dynamo, Thicket                                      | Merged                      | [#36](https://github.com/GabrielHub/splotch/pull/36) |
+| Tower arenas: a layout per floor, floor resets, the lift           | Merged                      | [#37](https://github.com/GabrielHub/splotch/pull/37) |
+| Boss entrances, second phases, Monolith and Overprint gimmicks     | Merged                      | [#37](https://github.com/GabrielHub/splotch/pull/37) |
+| Preset hazards and pre-boss repairs                                | Not built, needs a decision | "Tower arenas" below                                 |
+| Lab action to reset the current floor's paint and damage           | Not started                 | "Tower arenas" below                                 |
+| Card draft after each boss                                         | Not started                 | design below                                         |
+| Full run play-through, online included                             | Not started                 | checklist below                                      |
 
 Also done along the way: GitHub Actions CI removed ([#30](https://github.com/GabrielHub/splotch/pull/30)), Dependabot removed ([#32](https://github.com/GabrielHub/splotch/pull/32)), required status checks dropped from `main`'s branch protection, Dependabot security updates turned off.
 
@@ -24,16 +27,16 @@ Also done along the way: GitHub Actions CI removed ([#30](https://github.com/Gab
 - **No full playtest per PR.** `tools/playtest.mjs` is for releases and broad changes. Play the path you changed instead.
 - **Use the dev lab** to reach that path. See "Dev lab" in [CONTRIBUTING.md](CONTRIBUTING.md): `?lab&mode=horde&wave=10`, `?boss=kiln`, backquote for the panel, `window.__lab` for scripts. Add lab actions for new features through `registerLab` in a module under `src/lab/`.
 - **Keep tests and gates light.** A few behavior tests per rule, with mixed entities where targeting or membership is involved, plus one `structuredClone` replay.
-- **One PR per step**, branch from `main`, squash-merge with `gh pr merge <n> --squash`. `main` requires a PR and linear history.
+- **One PR per step**, branch from `main`, open it as a draft, and once Gabe approves, squash-merge with `gh pr merge <n> --squash`. `main` requires a PR and linear history.
 - **Read [AGENTS.md](AGENTS.md) and [docs/ecs.md](docs/ecs.md) first.** The ECS rules there are binding: live query views are read-only, spawn through the registry, stable ids and seeded `rand(game)`, every replicated field through the codec.
-- **Models** come from the Blender generator: `"C:\Program Files\Blender Foundation\Blender 5.2\blender.exe" --background --factory-startup --python art/fighter.py`, then `vp run build` packs them. The combined fighter pack has about 1 KiB left under the 145 KiB pin in `tests/fighterPack.test.ts`, so the next model work has to raise the pin or trim.
+- **Models** come from the Blender generator: `"C:\Program Files\Blender Foundation\Blender 5.2\blender.exe" --background --factory-startup --python art/fighter.py`, then `vp run build` packs them. The five bosses are the exception: since #37 a match draws them from code in `src/beasts.ts` and `src/guardian.ts`. The combined fighter pack has about 1 KiB left under the 145 KiB pin in `tests/fighterPack.test.ts`, so the next model work has to raise the pin or trim.
 - **If Claude subagents do the work:** use Opus for subagents, mix effort from medium to extra high, and use extra high for 3D asset work. The pattern that worked for each step: one agent lays the foundation and reports a contract; several build in parallel on disjoint files; two reviewers (sim and wire, play and art); one fix agent; one lean verifier that plays the change and reads its screenshots.
 
 ## What the bosses PR added
 
 [#36](https://github.com/GabrielHub/splotch/pull/36) is merged. This is what the next steps build on.
 
-- **Seam.** `src/systems/bosses/` has one module per boss behind a small interface (`equip`, `tick`, `busy`, `ward`, `sealed`, `bot`) in `kit.ts`, mapped in `index.ts`. Telegraphs live in `src/effects/bosses/`. A new boss is one entry in `src/enemies.ts` plus one module.
+- **Seam.** `src/systems/bosses/` has one module per boss, Monolith and Overprint included since #37, behind a small interface (`equip`, `tick`, `busy`, `ward`, `sealed`, `bot`) in `kit.ts`, mapped in `index.ts`. Telegraphs live in `src/effects/bosses/`. [docs/ecs.md](docs/ecs.md) lists everything a new boss needs.
 - **Gimmick state.** `GIMMICK_FIELDS` in `src/model.ts` is the single source for the component type, the world query and the wire. Adding a row replicates a field with no protocol edit.
 - **Props.** `pylon` and `pod` are bodies with a `prop` component, not fighters. They take damage through the normal path, never act, don't count toward the wave, and are swept when their boss dies.
 - **Kiln** (fire): heat climbs, faster when hit with Fire. A Water hit while white-hot quenches it: armor cracks, long stun. At full heat it fires an arena-wide blast that spares only players standing in a Water pool.
@@ -41,15 +44,23 @@ Also done along the way: GitHub Actions CI removed ([#30](https://github.com/Gab
 - **Thicket** (growth): plants pods that ripen and bloom, healing it and rooting nearby players. Fire burns pods before they bloom.
 - **Lab actions** for each gimmick are in `src/lab/bosses.ts` (set Kiln white-hot, start a firing, break all pylons, end the overload, plant, ripen), also reachable as `__lab.run('kiln.whitehot')` and so on.
 
-Checked: 200 tests pass, swarm benchmark unchanged, each gimmick seen in a browser on Normal with its punishment and payoff. Bot runs with three players clear Normal in 6 of 12 seeds (3 of 12 before the bosses) in about 10.6 minutes, and Easy in 12 of 12.
+Checked when #36 merged: 200 tests pass, swarm benchmark unchanged, each gimmick seen in a browser on Normal with its punishment and payoff. Bot runs with three players clear Normal in 6 of 12 seeds (3 of 12 before the bosses) in about 10.6 minutes, and Easy in 12 of 12. Those runs have not been repeated since #37 changed the bosses and the arenas.
 
-Known soft spots, none blocking:
+Known soft spots, none blocking. The play notes date from #36 and nobody has recorded playing them again:
 
 - On Easy floor 2 the bosses die fast enough that spamming the counter element is about as quick as playing the gimmick.
-- Kiln's white-hot look whitens the body through the hit-flash channel. It reads as a slow throb in stills; look at it in motion.
-- The Kiln shelter case (standing in Water through a firing) was staged through the lab with direct calls, not played with inputs. Not seen in a browser at all: a bloom or vine root, Easy and Hard, online rooms.
-- Boss sounds were written but not listened to.
-- Dynamo's beams pass through cover. Solo Dynamo has no beam once one of its two pylons is down.
+- Kiln's white-hot look still whitens the body through the hit-flash channel. It reads as a slow throb in stills; look at it in motion.
+- The Kiln shelter case (standing in Water through a firing) was staged through the lab with direct calls, not played with inputs. Not seen in a browser at all: a bloom or vine root, Easy and Hard, a boss in an online room.
+- Boss sounds, including the ones #37 added for the second phases, were written but there is no record of anyone listening to them.
+- Dynamo's beams pass through cover. In its first phase, solo Dynamo has no beam once one of its two pylons is down. In Phase II the last pylon fires at Dynamo.
+
+## What the tower PR added
+
+[#37](https://github.com/GabrielHub/splotch/pull/37) is merged.
+
+- **Phases.** `intro` opens each floor and each boss wave and freezes the fight. `exit` follows a boss clear and lasts until a living human player walks through the lift. There is no timed break after a boss any more.
+- **Second phases.** Every boss enters Phase II at half health and stays there. Monolith gained claw strikes and a Steam counter, Overprint a ring to dodge in and out of, Kiln three fire jets and Thicket a stagger when its whole crop is cleared.
+- **Room client.** `src/roomClient.ts` handles stalls and reconnects. A new layout makes the room send a keyframe with fresh damage and paint.
 
 ## Next: card draft after each boss
 
@@ -57,7 +68,7 @@ After the boss of floors 1 to 4 the team chooses one of two cards. A card must c
 
 **Flow**
 
-- New game phase `draft` (the phase field on the wire has room; append it). It starts when a boss wave is cleared, in place of the long boss break, and ends in the normal break before the next floor.
+- New game phase `draft` (the phase field on the wire has room; append it). It starts when a boss wave is cleared and ends in `exit`, so the team votes and then walks to the lift. This plan was written before #37, when a timed break followed the boss.
 - Two cards are offered, drawn without repeats from the pool by a pure function of the run seed and the floor, like `bossFor`. `game.runSeed` is not on the wire, so the offer itself must be replicated game state.
 - Each player votes for one card. Majority wins, a tie is broken by seeded `rand(game)`, and a timer (about 15 seconds) resolves a missing vote. Everyone voting ends it early. Bots vote by a fixed rule. The vote needs a one-time input edge through the input codec.
 - `game.cards` holds the chosen cards for the run and is replicated.
@@ -94,28 +105,35 @@ After the boss of floors 1 to 4 the team chooses one of two cards. A card must c
 - One behavior test per card pinning its rule and its cost.
 - Draft state and cards round-trip in full and delta frames.
 
-## Then: tower arenas
+## Tower arenas: built, with two open decisions
 
-The run should feel like climbing. Today every floor is the same arena with the same accumulated damage and paint.
+[#37](https://github.com/GabrielHub/splotch/pull/37) built the climb. Each item of the original plan, checked against the code:
 
-- New phase `ascend` after the draft: the floor lifts (or drops) and the team arrives in a new arena for the next floor.
-- Each floor reseeds the layout. `src/terrain.ts` has `generate(seed)` and `layout(game)` with a `pinned` WeakMap; derive the floor's layout seed from the run seed and the floor.
-- Reset on arrival: structure damage (`game.damage` must become a new object), fields, shots, and the renderer's paint. Online rooms keep their own copy (`room.damage`) and clients keep painted state, so both need the reset through the codec.
-- Before each boss wave the current arena is repaired, so the boss fight starts clean.
-- Five themes, one per floor, mostly palette and prop changes on the existing kit, each with one pre-placed hazard: Citadel (today's look), Cistern (standing Water), Kiln (burn pools), Undercroft (growth), Aerie (open edges).
-- Lab: jump to a floor's theme, and reset floor paint. The lab cannot reset paint or terrain damage today because the renderer keeps its own record; this step adds that reset.
+| Item                                             | State                                                                             | Where                                                                                               |
+| ------------------------------------------------ | --------------------------------------------------------------------------------- | --------------------------------------------------------------------------------------------------- |
+| Move to a new arena after the boss               | Done, as the `exit` and `intro` phases instead of one `ascend` phase              | `src/systems/match.ts`, `src/lift.ts`                                                               |
+| Layout per floor from the run seed and the floor | Done                                                                              | `floorSeed` in `src/systems/tower.ts`, `courts` in `src/terrain.ts`                                 |
+| Reset damage, fields, shots and paint on arrival | Done, in the match, the room, the client and the renderer                         | `newWave` in `src/systems/match.ts`, `snapshot` in `server/rooms.ts`, `src/main.ts`, `src/arena.ts` |
+| Five themes                                      | Done, under new names: Floodgate, Spillway, Glasshouse, Bell Foundry, Crown Press | `src/floorCards.ts`, `src/stands.ts`                                                                |
+| One pre-placed hazard per floor                  | Not built, **needs a decision**                                                   | below                                                                                               |
+| Arena repaired before each boss wave             | Not built, **needs a decision**                                                   | below                                                                                               |
+| Lab: jump to a floor's theme                     | Done. Changing floor also clears paint and damage                                 | `run.floor` in `src/lab/entries.ts`                                                                 |
+| Lab: reset the current floor's paint and damage  | Not started. Restarting the run or changing floor are the only ways               | `src/lab/`                                                                                          |
+
+**Decisions for Gabe**, keep or drop:
+
+- **Preset hazards.** The plan gave each theme one, such as standing Water, burn pools or growth. No floor starts with any today.
+- **Pre-boss repairs.** The plan repaired the arena so the boss fight starts clean. The game now says the opposite: the [player guide](docs/PLAYING.md) says cover you break stays broken until you leave the floor, and the Glasshouse floor card says to save some cover for the boss. Keeping repairs means changing both.
 
 ## Last: play the whole thing
 
-- A full 25-wave run by hand on Normal and on Easy, with the draft and the climb.
-- Two clients in an online room through a boss, a draft and an ascend, including a reconnect. Nothing since #33 has been exercised in a real room; only protocol round-trip tests cover it.
-- Touch and gamepad layouts for the draft screen and the boss bar.
+- A full 25-wave run by hand on Normal and on Easy, with the climb, and the draft once it exists.
+- Two clients in an online room through a boss, a draft and the lift, including a reconnect. #37 exercised online movement and a reconnect in a browser, but there is no record of a boss or a floor change in a real room. No room test covers a floor change either, only the codec tests in `tests/floors.test.ts`.
+- Touch and gamepad layouts for the draft screen and the boss bar. The boss bar has touch styles in `src/touch.css`, but no record of a check on a real phone.
 - Listen to the boss sounds.
 
 ## Small open items
 
-- A first sighting can arrive as a pair about 6% of the time, because the sighting slot in `spawn()` ignores the per-kind cap.
+- A first sighting can arrive as a pair. In solo Normal openings it happens about 5% of the time for Binder and 7% for Wick, and more often for Arcwing (47%), Brute (27%) and Sower (13%). The sighting slot in `spawn()` ignores the per-kind cap, and the cap itself allows two of most kinds.
 - A Binder's mend can target a boss. The heal is small next to a boss's health.
-- The docs say the run seed decides which boss guards which floor. That is true now that there are five bosses; check the wording still reads right after cards and arenas land.
-- `vp check` reports three lint warnings (two in `tests/bosses.test.ts`, one unused import in `src/effects/bosses/thicket.ts`). They do not fail the gate.
-- A leftover worktree from the lab work is at `.claude/worktrees/agent-a9f1e182adb974d8e` on the merged branch `feat/dev-lab`. It can be removed with `git worktree remove`.
+- A leftover worktree from the lab work is still on Gabe's PC at `.claude/worktrees/agent-a9f1e182adb974d8e` on the merged branch `feat/dev-lab`. It can be removed with `git worktree remove`.
