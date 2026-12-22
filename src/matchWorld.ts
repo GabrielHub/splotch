@@ -830,7 +830,7 @@ export class MatchWorld {
     }
     if (joining) this.inkId = Math.max(0, this.inkId)
     this.arena.update(dt, game, camera, this.host.reducedMotion.matches)
-    this.arena.light.shine(scene, sun, sky)
+    this.arena.light.shine(scene, sun, sky, this.arena.groundTone)
     this.swarm.update(game, this.drift)
     let blobCount = 0
     for (const a of game.actors) {

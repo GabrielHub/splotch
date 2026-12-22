@@ -17,7 +17,7 @@ import {
   type DecodedFighter,
   type FighterRun,
 } from './fighterCodec.ts'
-import { sunlightHere, sunlightShader, sunlightUniforms } from './sunlight.ts'
+import { sunlight, sunlightHere, sunlightShader, sunlightUniforms, sunwardHere } from './sunlight.ts'
 import { ACCESSORIES, AVATARS, CHARMS, FACES, GEAR, SKINS, TINTS, WEAPONS } from './wardrobe.ts'
 
 let patchedSkinning = false
@@ -620,7 +620,7 @@ export function inkMaterial(core: number, cloth: number, glow: number) {
     pigment: { value: new Color() },
   }
   material.onBeforeCompile = (shader) => {
-    Object.assign(shader.uniforms, effects, sunlightUniforms)
+    Object.assign(shader.uniforms, effects, sunlightUniforms, { keyTint: sunlight.keyTint })
     shader.vertexShader =
       `
       attribute vec3 art;
@@ -664,6 +664,7 @@ export function inkMaterial(core: number, cloth: number, glow: number) {
       uniform float finish, brim;
       ${weaponFinish}
       ${sunlightShader}
+      uniform vec3 keyTint;
     ` +
       shader.fragmentShader.replace(
         '#include <opaque_fragment>',
@@ -678,7 +679,9 @@ export function inkMaterial(core: number, cloth: number, glow: number) {
       }
       vec3 eye = normalize(vViewPosition);
       float rim = pow(1.0-clamp(dot(eye,normal),0.0,1.0), 4.0);
-      float facet = dot(normal,normalize(vec3(-.6,.8,.6)));
+      // Shade each cut from the sun that throws the shadows.
+      vec3 sun = ${sunwardHere};
+      float facet = dot(normal,sun);
       vec3 illumination = clamp(outgoingLight*${sunlightHere},.05,1.8);
       float occlusion = .91 + .09 * dot(normal,eye);
       vec3 base = coat * printData.y * (.34 + illumination*.68 + .26*facet)*occlusion;
@@ -689,6 +692,8 @@ export function inkMaterial(core: number, cloth: number, glow: number) {
         float glint = pow(max(0.,dot(reflection,normalize(vec3(-.3,.73,.61)))),27.);
         float strip = smoothstep(.72,.75,reflection.y)*(1.-smoothstep(.77,.79,reflection.y));
         base += vec3(.98,.94,.91)*(.31*glint+.085*rim+.18*strip)*gloss;
+        // Light wraps the edge that faces the sun and leaves the other in ink.
+        base += keyTint*.2*rim*smoothstep(.1,.7,facet)*gloss;
         base += ink;
         base += gilt*vec3(1.,.77,.34)*(.12+.9*glint+.5*strip);
         if (slot==1) base *= mix(vec3(1.,.82,.67),vec3(1.),smoothstep(.31,.78,illumination.r));
