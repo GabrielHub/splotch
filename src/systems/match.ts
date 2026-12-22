@@ -19,6 +19,7 @@ import { emit } from '../combat.ts'
 import { MANA, rivals, rand } from './rules.ts'
 import { equipBrood, strays } from './swarm.ts'
 import { equipBoss } from './bosses/index.ts'
+import { restock } from './props.ts'
 import { STAGES, debut } from './stages.ts'
 import { CARD_IDS, mods, openDraft, vote, type CardId } from './cards.ts'
 import {
@@ -349,6 +350,8 @@ function newWave(game: Game) {
     })
     if (riding) emit(game, 'impact', '', { x: 0, z: 0 }, 'ink', { heavy: true, r: 3.5, charge: 1 })
   }
+  // Before the pack arrives, so nobody lands on one.
+  restock(game)
   const intro = !game.practiceBoss && (isBossWave(game.wave) || waveInFloor(game.wave) === 1)
   game.phase = intro ? 'intro' : 'playing'
   game.timer = intro ? introSeconds(game.wave) : 0

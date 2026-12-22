@@ -20,7 +20,7 @@ Nobody they meet on the way is a villain. Each boss does a job in the tower, or 
 | 4     | **Type Foundry** | Where the letters that print the town are cast and melted down | Spit, Wick, Shellac, Blot, Pouncer      | Hellbox  |
 | 5     | **Crown Press**  | The press bed at the top. The court is the page being printed  | Misprint, with the hardest of the climb | Maker    |
 
-The order is fixed, because it is the story. A run varies through its courts, its packs and what the team brings.
+The order is fixed, because it is the story. A run varies through its courts, its packs and what the team brings. Each floor keeps its proportions and its way of setting cover, and rolls the rest: [courts.ts](../src/systems/courts.ts) has a row per floor.
 
 ## The bosses
 

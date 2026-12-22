@@ -1,6 +1,6 @@
 import { ecs } from './ecs/world.ts'
 import type { Game, Input } from './model.ts'
-import { projectiles, emit, fracture } from './combat.ts'
+import { blasts, projectiles, emit, fracture } from './combat.ts'
 import { isBoss } from './enemies.ts'
 import { layout } from './terrain.ts'
 import { isBossWave, TOUCHDOWN } from './systems/tower.ts'
@@ -54,6 +54,8 @@ function tick(game: Game, inputs: Record<string, Input>, dt: number, first: bool
   enemyActions(game, dt)
   swarmActions(game, dt, previousTime)
   movement(game, dt)
+  // A body thrown into a prop, or a swarm gnawing at one, sets it off here.
+  blasts()
   projectiles(game, dt)
   const swarm = world.swarm
   for (let i = 0; i < swarm.length; i++) {

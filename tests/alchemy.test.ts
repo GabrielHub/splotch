@@ -16,6 +16,7 @@ import {
 } from '../src/model.ts'
 import { createGame, step } from '../src/sim.ts'
 import { layout } from '../src/terrain.ts'
+import { clearProps } from './stageProps.ts'
 
 // Keep three standing fighters in the open centre of a real map. No AI can
 // alter the aim line or mask damage in the co-op cases.
@@ -27,6 +28,7 @@ function arena(mode: 'horde' | 'pvp' = 'pvp', role: Role = 'mage') {
   if (game.phase === 'intro') step(game, {}, game.timer)
   ecs(game).remove(game.actors.slice(3))
   game.nextSpawn = 100
+  clearProps(game)
   const [a, b, c] = game.actors
   Object.assign(a, { x: 0, z: 4, dx: 0, dz: -1, invuln: 0 })
   Object.assign(b, { x: 0, z: -4, dx: 0, dz: 1, invuln: 0 })
@@ -357,6 +359,7 @@ test('a failed mix does to its caster what those colors would, and never touches
   for (const role of ['mage', 'warrior', 'ranger'] as const)
     for (const dud of duds) {
       const { game, a, b } = arena('horde', role)
+      const damage = { ...game.damage }
       b.z = 2.5
       a.hp = 4
       step(game, { p: { ...idle(), press: Array.from(dud).reverse() as Element[], heavy: true } }, 0.2)
@@ -371,6 +374,6 @@ test('a failed mix does to its caster what those colors would, and never touches
       assert.ok(a.cooldown > 0.3)
       assert.equal(b.hp, b.maxHp)
       assert.equal(game.projectiles.length + game.hazards.length + game.paint.length, 0)
-      assert.equal(Object.keys(game.damage).length, 0)
+      assert.deepEqual(game.damage, damage)
     }
 })

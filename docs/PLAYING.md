@@ -144,7 +144,11 @@ Break a lock to raise a district. Neighboring districts can open shortcut bridge
 
 ## Horde
 
-In **Horde**, climb five floors from the Floodgate to the Crown Press. A run opens with a view of the tower. After that each floor is built around you as you arrive. Fight four waves and a boss on the same court. Cover you break stays broken until you leave that floor. Between waves the team catches its breath and fallen teammates revive.
+In **Horde**, climb five floors from the Floodgate to the Crown Press. A run opens with a view of the tower. After that each floor is built around you as you arrive. Fight four waves and a boss on the same court. Cover you break stays broken until you leave that floor. No two runs lay a floor out the same way. Between waves the team catches its breath and fallen teammates revive.
+
+Each floor has props filled with one element, and the color on a prop tells you which. There are rain barrels of Water, motors full of Spark, planters of Growth and ladles of Fire, and the Crown Press has ink drums of all four. Break one and it spills on the ground around it. Hit it with an element that reacts with its contents and it goes off at once: Fire on a rain barrel is a burst of Steam. Aim at a prop to see what your spell would do. A prop belongs to whoever breaks it, so don't stand next to one when a monster swings. A few come back before each wave.
+
+Cover has habits too. Fire makes short work of the straw bales on the first floor. The type racks and the paper rolls near the top are tall, and they fall away from the blow that breaks them. The mark on the floor shows where one will land. Drop it on a crowd.
 
 Clear the boss and every last creature and the team picks one of two cards. It lasts for the rest of the run, and each has an upside and a price. Press the Water button for the left card or the Fire button for the right one, or tap a card. The card with more votes wins, and chance settles a tie. The cards you hold sit under the wave counter, and the pause screen names them.
 
