@@ -18,6 +18,7 @@ import { keepSeat, takeSeat, type Seat } from './seat'
 import type { Recap, Series } from './results'
 import { poster } from './poster'
 import { World } from './world'
+import * as trailer from './trailer'
 import { Menu, notify, type Page } from './menu'
 import { uncover, wipe, wiping } from './motion'
 import { Controls, type Device, type Nav } from './controls'
@@ -196,6 +197,8 @@ async function start() {
   const ctrl = new Controls(
     fight,
     (k, d) => {
+      if (trailer.showing()) return trailer.nav(k)
+      if (menu.page === 'home' && k === 'look') return action('trailer')
       if (menu.page === 'pads' && d.startsWith('pad')) {
         if (k === 'pause') action('back')
         return
@@ -806,7 +809,8 @@ async function start() {
         save()
         show(page)
       }
-    } else if (cmd === 'screen') {
+    } else if (cmd === 'trailer') trailer.watch(() => notify('Couldn’t play the trailer'))
+    else if (cmd === 'screen') {
       const promise = document.fullscreenElement
         ? document.exitFullscreen()
         : document.documentElement.requestFullscreen?.()
@@ -944,8 +948,10 @@ async function start() {
     last = now
     ctrl.poll()
     if (menu.page === 'style') world.spin += ctrl.twist() * dt * 3.4
-    if (!game || (finale && menu.page === 'results')) world.menu(dt, sound?.beat)
-    else {
+    // The menu's fighter can rest under the film once nothing is left to warm up.
+    if (!game || (finale && menu.page === 'results')) {
+      if (!trailer.showing() || !world.matchReady) world.menu(dt, sound?.beat)
+    } else {
       const m = rt!
       const target = ctrl.mouse ? world.aim(game, ...ctrl.mouse) : null
       function read(device: Device, id: string) {

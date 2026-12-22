@@ -65,6 +65,8 @@ Each color has a note as you mix. A high chime marks full charge. On release, li
 
 ### Xbox on Windows
 
+**Trailer** on the main menu plays a one-minute film of the game. Space pauses it and Escape returns to the menu. On a controller, X opens it from the main menu.
+
 **Connect pad** on the main menu and **Controller test** in Settings show live sticks, triggers and button presses. Press Menu or click Done to return. If the browser or embedded preview never shows the controller, select **Use Windows Xbox input** in that panel.
 
 Run Splotch directly on Windows via HTTP on localhost or 127.0.0.1 for that option. It reads up to four controllers via the Windows XInput library. Its PowerShell helper runs while connected and stops when you switch back or close the game. Raw pad input stays on this computer. Reloading restores browser input. Vibration needs browser input. Chrome, Edge and Safari support it. Firefox does not.

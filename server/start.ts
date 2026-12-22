@@ -29,7 +29,9 @@ const app = dev
           pathname === '/fighter-roster.bin' ||
           pathname === '/splotch.svg' ||
           pathname === '/mark.svg' ||
-          pathname === '/band.mp3'
+          pathname === '/band.mp3' ||
+          pathname === '/trailer.mp4' ||
+          pathname === '/trailer-av1.mp4'
         )
           res.setHeader('Cache-Control', 'public, max-age=86400')
       },

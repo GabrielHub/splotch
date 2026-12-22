@@ -1,0 +1,63 @@
+#trailer {
+  position: fixed;
+  inset: 0;
+  background: var(--black);
+  color: white;
+  outline: none;
+}
+#trailer video {
+  width: 100%;
+  height: 100%;
+  display: block;
+  object-fit: contain;
+}
+#trailer nav {
+  position: absolute;
+  top: max(1.6%, env(safe-area-inset-top));
+  right: max(3.15%, env(safe-area-inset-right));
+  display: flex;
+  gap: 0.62em;
+  transition:
+    opacity 0.2s,
+    translate 0.2s;
+}
+#trailer .square {
+  outline: 0.12em solid white;
+}
+#trailer .square:focus-visible {
+  outline-color: var(--pink);
+}
+#trailer i {
+  position: absolute;
+  inset: auto 0 0;
+  height: calc(0.72 * var(--unit));
+  background: var(--yellow);
+  transform-origin: left;
+  scale: var(--done, 0) 1;
+  transition: opacity 0.2s;
+}
+#trailer p {
+  position: absolute;
+  bottom: 4.7%;
+  left: 4%;
+  margin: 0;
+  font: var(--head);
+  font-size: calc(4.3 * var(--unit));
+  text-transform: uppercase;
+  visibility: hidden;
+}
+/* A film that starts at once never shows the word. */
+#trailer.loading p {
+  visibility: visible;
+  transition: visibility 0s 0.45s;
+}
+#trailer.idle {
+  cursor: none;
+}
+#trailer.idle nav {
+  opacity: 0;
+  translate: 0 -120%;
+}
+#trailer.idle i {
+  opacity: 0;
+}
