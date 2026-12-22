@@ -89,6 +89,11 @@ const marks = [
   [0.86, -2.3, -0.42],
   [-0.96, -4, 0.1],
 ]
+// Two leave room for the wider scoreboard, and for the boots of a loser who sits.
+const duel = [
+  [0.3, 0, -0.2],
+  [-0.98, -2.2, 0.3],
+]
 // A team shares the front, with the other two filling the gaps. Winners leave a
 // gap beside each planted weapon, and losers one behind whoever is lying down.
 const winners = [
@@ -469,7 +474,7 @@ export class World {
           together,
         )
     const team = cast[0].mood === 'lose' ? losers : winners
-    const places = together && cast.length > 1 ? team : marks
+    const places = together && cast.length > 1 ? team : cast.length === 2 ? duel : marks
     this.lineup = cast.slice(0, marks.length).map(({ player, mood }, i) => {
       const hero = new Hero(player)
       hero.perform(moves[i])
