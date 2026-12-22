@@ -33,7 +33,7 @@ export const floorCards = [
     color: '#ff8fc4',
     seal: 'M4 21Q2 15 5 11Q4 7 6 5Q8 7 7 11Q10 15 8 21ZM5 11H7M16 21A5 5 0 1 1 16.1 21M14 14V15M17 13V14M17 16V17',
     voice: 'Jinx',
-    line: 'Knock them into each other. It’s what this place is for.',
+    line: 'Waxed boards! Shove them and they slide into each other.',
     reply: 'Rook · Somebody keeps setting these back up.',
   },
   {
