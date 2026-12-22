@@ -20,6 +20,7 @@ import {
 } from './draw'
 
 import { type Footprint } from '../footprint'
+import { FLAT } from '../systems/bosses/kingpin'
 import { skids } from '../systems/climate'
 import { FROST, isIcy } from '../weather'
 import { drawAim, drawWindup } from './warnings'
@@ -52,7 +53,8 @@ function drawStatus(fx: EffectDraw, a: Actor) {
   const { x, y, z } = a
   const { magic: m, clock: t } = fx
   // Keep the stun stars clear above the head.
-  if (a.burn > 0) {
+  // Flames would hide a felled Kingpin, or pass for the red of a bowled ball.
+  if (a.burn > 0 && a.kind !== 'inkball' && a.kingpin?.state !== FLAT) {
     const heat = saturate(a.burn * 5)
     for (let i = 0; i < 3; i++) {
       const angle = (i * tau) / 3 + t * 1.4

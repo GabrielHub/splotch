@@ -8,7 +8,7 @@ import type { Pose } from './hero'
 import type { Actor } from './model'
 import { DOWN, DRAG, HOVER, PINNED, REACH, handIndex, stateOf } from './systems/bosses/maker'
 import { BEAT, OPEN, PLAYING } from './systems/bosses/staff'
-import { AIM as BOWLING, FLAT, KINGPIN, SET, dyeOf, dyes } from './systems/bosses/kingpin'
+import { AIM as BOWLING, BOWLED, FLAT, KINGPIN, SET, dyeOf, dyes } from './systems/bosses/kingpin'
 import { BEACHED, CHARGE } from './systems/bosses/undertow'
 
 const sides = [-1, 1]
@@ -807,8 +807,10 @@ export class Figure extends Carved {
   private king(dt: number, t: number, pose: Pose, actor?: Actor, entry?: Entrance) {
     const k = actor?.kingpin
     const flat = k?.state === FLAT
-    // Its time on the floor is the time to hit it, so no blast may hide it.
+    // Its time on the floor is the time to hit it, so no blast may hide it and
+    // no soot may cover its face.
     this.bare(flat)
+    if (flat) this.clean(0.25)
     this.grip += ((flat ? 1 : 0) - this.grip) * (1 - Math.exp(-(flat ? 9 : 5) * dt))
     const aim = k?.state === BOWLING ? 1 : 0
     this.gauge = pose.hit ?? 0
@@ -837,6 +839,12 @@ export class Figure extends Carved {
     this.art.effects.power.value = k?.fury ? 0.12 + 0.08 * Math.sin(t * 6) : 0
     this.art.effects.pigment.value.set(0xff3148)
   }
+  // Show no more than this much heat and soot.
+  private clean(most: number) {
+    const { heat, scorch } = this.art.effects
+    heat.value = Math.min(heat.value, most)
+    scorch.value = Math.min(scorch.value, most)
+  }
   private skittle(t: number, pose: Pose, actor?: Actor) {
     const fall = actor?.prop?.fill ?? 0
     const { body } = this.bone
@@ -861,9 +869,13 @@ export class Figure extends Carved {
     body.quaternion.copy(this.spin)
     const fx = this.art.effects
     const code = actor?.prop ? dyeOf(actor as never) : 0
-    fx.palette.value[light].set(dyes[code])
-    fx.palette.value[shell].set(inks.inkball[0]).lerp(HOT.set(dyes[code]), code ? 0.3 : 0)
-    fx.power.value = code === 5 ? 0.18 : 0
+    // Fire's red is close to the red of a warning. So an element only colors
+    // the stripe of a black ball, and the one to watch turns red all over.
+    const bowled = code === BOWLED
+    this.clean(0)
+    fx.palette.value[light].set(bowled ? '#fff6e4' : dyes[code])
+    fx.palette.value[shell].set(bowled ? dyes[code] : inks.inkball[0])
+    fx.power.value = bowled ? 0.18 : 0
     fx.pigment.value.set(0xff124e)
   }
   private drop(t: number, pose: Pose, actor?: Actor) {

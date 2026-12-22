@@ -54,8 +54,10 @@ export const kingpinLook = {
       }
       n++
       if (code) {
-        const live = 0.55 + 0.45 * saturate(speed / 10)
-        m.circle(b.x, b.z, r * 0.95, r * 1.18, color, 0.75 * live, 1)
+        // The bowled one outshines any ball that only carries an element.
+        const bowled = code === BOWLED
+        const live = (0.55 + 0.45 * saturate(speed / 10)) * (bowled ? 1 : 0.5)
+        m.circle(b.x, b.z, r * 0.95, r * (bowled ? 1.3 : 1.12), color, 0.75 * live, 1)
         m.stamp('glow', b.x, b.y + r, b.z, r * 2.1, color, 0.34 * live)
         fx.light(b.x, b.y + 1.2, b.z, color, 9 * live)
       }
