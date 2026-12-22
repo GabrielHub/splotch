@@ -192,6 +192,7 @@ export class StageLight {
     time: { value: 0 },
     shape: { value: 0 },
   }
+  private age = Infinity
   private readonly lens = new OrthographicCamera(-1, 1, 1, -1, 0, 1)
   private readonly quad = new Mesh(
     new PlaneGeometry(2, 2),
@@ -265,6 +266,10 @@ export class StageLight {
 
   render(renderer: WebGLRenderer, dt: number, calm: boolean) {
     if (!calm) this.own.time.value += dt
+    // The patterns move slowly. Thirty pictures a second is plenty.
+    this.age += dt
+    if (this.age < 0.03 && uniforms.gobo.value) return
+    this.age = 0
     this.draw(renderer)
   }
 
