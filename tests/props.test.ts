@@ -38,6 +38,10 @@ const setOff = (game: Game, b: Block, spell: Spell, by = 'p1') => {
   step(game, {}, dt)
 }
 
+// Steps to a metre when walking a court. Two is too coarse to find a way that
+// slants between a prop and a rack.
+const FINE = 3
+
 test('every run lays its own court, with room to walk around everything in it', () => {
   for (let floor = 1; floor <= FLOORS; floor++) {
     const edges = new Set<string>(),
@@ -54,7 +58,7 @@ test('every run lays its own court, with room to walk around everything in it', 
           .join(),
       )
       sets.add(JSON.stringify(open(game).map((b) => [b.x, b.z, b.yaw])))
-      assert.ok(open(game).length >= (floor === 5 ? 3 : 4), `cover on floor ${floor}, seed ${seed}`)
+      assert.ok(open(game).length >= (floor === 6 ? 3 : 4), `cover on floor ${floor}, seed ${seed}`)
       assert.ok(standing(game).length >= Math.min(STOCK, map.vessels.length) - 1)
       assert.ok(map.vessels.length >= 3)
       // A player's body reaches every open stone from the middle, with every
@@ -67,13 +71,13 @@ test('every run lays its own court, with room to walk around everything in it', 
       for (const [i, j] of queue)
         for (const [u, v] of CARDINAL) {
           const k = key(i + u, j + v)
-          if (seen.has(k) || !free((i + u) / 2, (j + v) / 2)) continue
+          if (seen.has(k) || !free((i + u) / FINE, (j + v) / FINE)) continue
           seen.add(k)
           queue.push([i + u, j + v])
         }
       for (const b of map.floors)
         if (b.gate === undefined && free(b.x, b.z))
-          assert.ok(seen.has(key(b.x * 2, b.z * 2)), `floor ${floor}, seed ${seed}: ${b.x}, ${b.z}`)
+          assert.ok(seen.has(key(b.x * FINE, b.z * FINE)), `floor ${floor}, seed ${seed}: ${b.x}, ${b.z}`)
     }
     assert.equal(edges.size, 40)
     assert.equal(sets.size, 40)
@@ -103,7 +107,7 @@ test('a broken prop spills what it holds, and an element that mixes sets it off 
 })
 
 test('a prop a monster breaks turns on the team', () => {
-  const game = on(4)
+  const game = on(5)
   const [ladle] = standing(game)
   const me = game.actors[0]
   const foe = beside(game, ladle, 5)
@@ -166,7 +170,7 @@ test('the same seed stands the same props up again', () => {
 })
 
 test('tall cover topples away from the blow, after a warning, on whatever is behind it', () => {
-  const game = on(4)
+  const game = on(5)
   for (const b of standing(game)) game.damage[b.id] = b.hp
   const rack = open(game)[0]
   const nx = Math.sin(rack.yaw),
@@ -185,7 +189,7 @@ test('tall cover topples away from the blow, after a warning, on whatever is beh
 
   // From the other side it falls the other way, and a monster's blow is the
   // team's problem.
-  const other = on(4)
+  const other = on(5)
   for (const b of standing(other)) other.damage[b.id] = b.hp
   const me = other.actors[0]
   const foe = beside(other, rack)
@@ -206,7 +210,7 @@ test('straw burns faster than it breaks', () => {
 })
 
 test('a blank fork takes the first element, and only one that mixes sets it off', () => {
-  const game = on(5)
+  const game = on(6)
   const [fork] = standing(game)
   const foe = beside(game, fork)
   setOff(game, fork, 'ink')
@@ -225,7 +229,7 @@ test('a blank fork takes the first element, and only one that mixes sets it off'
 test('Hush gets a whole floor for its music, with no forks on it', () => {
   for (let seed = 0; seed < 40; seed++) {
     const game = createGame('horde', [lead], seed * 7919)
-    jump(game, 5 * FLOOR_WAVES)
+    jump(game, 6 * FLOOR_WAVES)
     step(game, {}, dt)
     const map = layout(game)
     assert.equal(standing(game).length, 0)
@@ -234,6 +238,27 @@ test('Hush gets a whole floor for its music, with no forks on it', () => {
     assert.ok(covers.length <= 4)
     for (let z = -4.8; z < 5; z += 0.4)
       for (const x of [-11.6, -9.2, 9.2, 11.6]) assert.ok(!covers.some((b) => contact({ x, z }, 0.01, b)))
+  }
+})
+
+test('Kingpin gets a whole floor round its posts, no props, and bumpers clear of all three', () => {
+  for (let seed = 0; seed < 40; seed++) {
+    const game = createGame('horde', [lead], seed * 7919)
+    jump(game, 4 * FLOOR_WAVES)
+    step(game, {}, dt)
+    const map = layout(game)
+    assert.equal(standing(game).length, 0)
+    const covers = open(game)
+    for (let x = -11; x <= 11; x += 0.5)
+      for (let z = -11; z <= 11; z += 0.5) {
+        const far = Math.hypot(x, z)
+        if (far < 10.9) assert.ok(tileAtXY(game, map, x, z), `a hole at ${x}, ${z}, seed ${seed}`)
+        const near = [180, 300, 60].some((turn) => {
+          const a = (turn * Math.PI) / 180
+          return Math.hypot(x - 6.6 * Math.sin(a), z - 6.6 * Math.cos(a)) < 4.9
+        })
+        if (far < 8.4 || near) assert.ok(!covers.some((b) => contact({ x, z }, 0.01, b)))
+      }
   }
 })
 

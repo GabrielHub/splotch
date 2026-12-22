@@ -20,6 +20,8 @@ import {
 } from './draw'
 
 import { type Footprint } from '../footprint'
+import { FLAT } from '../systems/bosses/kingpin'
+import { skids } from '../systems/climate'
 import { FROST, isIcy } from '../weather'
 import { drawAim, drawWindup } from './warnings'
 import { drawStream } from './washes'
@@ -31,14 +33,28 @@ export function drawActor(fx: EffectDraw, g: Game, a: Actor, tag?: string) {
 
   if (a.burn > 0 || a.slow > 0 || a.root > 0 || a.stun > STAGGER) drawStatus(fx, a)
   if (a.kind === 'player') drawStream(fx, g, a)
+  if (a.launch && a.y < 0.5 && skids(g, a)) drawSkid(fx, a)
   if (a.maxArmor) drawPlating(fx, a)
   if (a.kind === 'player' || isBoss(a.kind)) drawCharge(fx, g, a)
+}
+// Off its feet on the waxed lane: two dark scrapes trail the way it came.
+function drawSkid(fx: EffectDraw, a: Actor) {
+  const speed = Math.hypot(a.vx, a.vz)
+  if (speed < 2) return
+  const ux = a.vx / speed,
+    uz = a.vz / speed,
+    long = Math.min(3.2, speed * 0.3)
+  for (let i = -1; i <= 1; i += 2) {
+    const side = 0.32 * a.scale * i
+    fx.line(a.x - uz * side, a.y + 0.07, a.z + ux * side, -ux * long, 0, -uz * long, 0.05, '#4b3a48')
+  }
 }
 function drawStatus(fx: EffectDraw, a: Actor) {
   const { x, y, z } = a
   const { magic: m, clock: t } = fx
   // Keep the stun stars clear above the head.
-  if (a.burn > 0) {
+  // Flames would hide a felled Kingpin, or pass for the red of a bowled ball.
+  if (a.burn > 0 && a.kind !== 'inkball' && a.kingpin?.state !== FLAT) {
     const heat = saturate(a.burn * 5)
     for (let i = 0; i < 3; i++) {
       const angle = (i * tau) / 3 + t * 1.4

@@ -30,7 +30,7 @@ function view(g: Game, kind: BossKind) {
     kind: boss.kind,
     hp: boss.hp,
     state: kind in GIMMICK_FIELDS ? boss[kind as keyof Actor] : undefined,
-    parts: g.actors.filter((a) => a.prop).map((a) => [a.id, a.kind, a.hp, a.prop]),
+    parts: g.actors.filter((a) => a.prop).map((a) => [a.id, a.kind, a.hp, a.prop, a.x, a.y, a.z]),
   }
 }
 
@@ -57,6 +57,9 @@ async function meet(t: TestContext, kind: BossKind) {
     // Undertow swims a while before its first charge. Bring it forward.
     const u = game.actors.find((a) => a.undertow)?.undertow
     if (u) u.next = Math.min(u.next, 1)
+    // Kingpin bowls at once, so its balls are rolling while they are compared.
+    const k = game.actors.find((a) => a.kingpin)?.kingpin
+    if (k) k.next = Math.min(k.next, game.time + 0.2)
     const copy = decodeMessage(encodeState({ type: 'state', first: true, ack: {}, data: game }))
     assert.ok(copy.type === 'state')
     truth.set(key(copy.data), view(copy.data, kind))
@@ -67,6 +70,7 @@ async function meet(t: TestContext, kind: BossKind) {
   jump(game, bossWave(kind))
   let compared = 0
   const states = new Set<string>()
+  const places = new Set<string>()
   const end = Date.now() + 4000
   while (Date.now() < end) {
     host.send({ type: 'input', seq: compared + 1, data: { ...idle(), mx: Math.sin(compared / 9) } })
@@ -77,14 +81,16 @@ async function meet(t: TestContext, kind: BossKind) {
       if (!seen) continue
       assert.deepEqual(seen, truth.get(key(g)), `${kind} at ${g.time}`)
       states.add(JSON.stringify(seen.state))
+      places.add(JSON.stringify(seen.parts.map((p) => p.slice(4))))
       compared++
     }
   }
-  return { compared, states: states.size }
+  return { compared, states: states.size, places: places.size }
 }
 
-for (const kind of ['undertow', 'thicket', 'hellbox', 'hush', 'maker'] as const)
+for (const kind of ['undertow', 'thicket', 'kingpin', 'hellbox', 'hush', 'maker'] as const)
   test(`both players in a room see the same ${kind} the server does`, { timeout: 15000 }, async (t) => {
-    const { compared, states } = await meet(t, kind)
+    const { compared, states, places } = await meet(t, kind)
     assert.ok(compared > 60 && states > 3, `${compared} updates, ${states} states`)
+    if (kind === 'kingpin') assert.ok(places > 10, `${places} arrangements of balls and pins`)
   })
