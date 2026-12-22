@@ -45,7 +45,8 @@ export type Work = {
   last: number
   blows: readonly Blow[]
   // Windows in which it hauls foes toward the middle.
-  pull?: { r: number; spans: readonly (readonly [from: number, to: number])[] }
+  // `spin` also turns them around it, as a share of the haul.
+  pull?: { r: number; spans: readonly (readonly [from: number, to: number])[]; spin?: number }
   // Several copies, each waiting for a foe to come this close.
   mines?: { r: number; spots: readonly (readonly [f: number, s: number])[] }
 }
@@ -76,6 +77,19 @@ const polar = (angle: number, d: number) => [d * Math.cos(angle), d * Math.sin(a
 function work(from: Work['from'], wind: number, blows: Blow[], extra: Partial<Work> = {}): Work {
   const sorted = blows.sort((a, b) => a.t - b.t)
   return { from, wind, last: Math.max(...blows.map((b) => b.t)), blows: sorted, ...extra }
+}
+
+// Where a Tempest's funnel stands, u of the way through its walk: a figure
+// eight across the target, so it comes back through the middle of a crowd.
+export const TWISTER = { blows: 22, every: 0.13 } as const
+export const twister = (u: number) =>
+  [1.7 * Math.sin(u * Math.PI * 4), 2.9 * Math.sin(u * Math.PI * 2)] as const
+// Three eels fan out from the caster and weave as they swim.
+export const EELS = { count: 3, steps: 8, every: 0.17 } as const
+export function eel(i: number, step: number) {
+  const d = 1.7 + step * 1.05,
+    a = (i - 1) * 0.42 + 0.16 * Math.sin(step * 1.5 + i * 2)
+  return polar(a, d)
 }
 
 export const WORKS: Partial<Record<Spell, Work>> = {
@@ -133,9 +147,9 @@ export const WORKS: Partial<Record<Spell, Work>> = {
   yyy: work(
     'target',
     0.4,
-    each(11, (i) => {
-      const [f, s] = scatter(i, 11, 3.8)
-      return blow(i * 0.25, f, s, 0.95, 0.24, { kind: 'bolt', seek: i % 4, within: 4.4 })
+    each(TWISTER.blows, (i) => {
+      const [f, s] = twister(i / (TWISTER.blows - 1))
+      return blow(i * TWISTER.every, f, s, 1.35, 0.44, { kind: 'quake', push: -0.3, lift: 0.6, quiet: true })
     }),
   ),
   xyy: work(
@@ -217,11 +231,13 @@ export const WORKS: Partial<Record<Spell, Work>> = {
   ),
 
   xxxx: work(
-    'caster',
-    0.45,
-    each(8, (i) =>
-      blow(i * 0.1, 0, 0, 1.6 + i * 0.95, 0.55, { hollow: i * 0.95 - 0.4, push: 0.85, quiet: true }),
-    ),
+    'target',
+    0.4,
+    [
+      ...each(6, (i) => blow(0.3 + i * 0.35, 0, 0, 3.6, 0.07, { push: 0, quiet: true })),
+      blow(2.5, 0, 0, 3.4, 0.6, { kind: 'quake', push: 0.4, lift: 1.1, lay: true }),
+    ],
+    { pull: { r: 5.4, spans: [[0, 2.4]], spin: 0.3 } },
   ),
   xxxb: work(
     'target',
@@ -231,12 +247,31 @@ export const WORKS: Partial<Record<Spell, Work>> = {
       return blow(i * 0.24, f, s, 1.45, 0.42, { kind: 'quake', seek: i, within: 6, push: 0.2, lift: 0.9 })
     }),
   ),
-  xxxy: work('target', 0.3, [
-    ...each(5, (i) => {
-      const [f, s] = i ? polar((i * Math.PI) / 2, 2.2) : [0, 0]
-      return blow(i * 0.05, f, s, 1.75, 0.12, { as: 'x', push: 0.1, lay: true })
+  xxxy: work('caster', 0.25, [
+    // Each eel wets the ground it is on, then bites whoever is standing there.
+    ...each(EELS.count * EELS.steps, (i) => {
+      const step = Math.floor(i / EELS.count)
+      const [f, s] = eel(i % EELS.count, step)
+      return blow(step * EELS.every, f, s, 1.05, 0.05, {
+        as: 'x',
+        push: 0.05,
+        quiet: true,
+        lay: step % 3 === 1,
+      })
     }),
-    blow(1.2, 0, 0, 1.8, 0.85, { as: 'y', kind: 'bolt', stun: 0.8, lay: true }),
+    ...each((EELS.count * EELS.steps) / 2, (i) => {
+      const step = Math.floor(i / EELS.count) * 2 + 1
+      const [f, s] = eel(i % EELS.count, step)
+      return blow(step * EELS.every + 0.12, f, s, 1, 0.14, {
+        as: 'y',
+        kind: 'bolt',
+        seek: 0,
+        within: 1.9,
+        near: true,
+        arc: true,
+        push: 0.2,
+      })
+    }),
   ]),
   xxxa: work('caster', 0.3, [
     ...each(6, (i) =>
