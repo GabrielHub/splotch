@@ -7,14 +7,14 @@ import { cull, jump } from '../src/lab/sim.ts'
 import { broken, idle, type Block, type Game, type Player, type Spell } from '../src/model.ts'
 import { createStateDecoder, createStateEncoder } from '../src/protocol.ts'
 import { createGame, step } from '../src/sim.ts'
-import { FALL, STOCK } from '../src/systems/props.ts'
+import { contents, FALL, REFILL, STOCK } from '../src/systems/props.ts'
 import { FLOORS, FLOOR_WAVES } from '../src/systems/tower.ts'
 import { CARDINAL, key, layout, tileAtXY } from '../src/terrain.ts'
 
 const lead: Player = { id: 'p1', name: 'Lead', role: 'ranger', skin: 0 }
 const dt = 1 / 60
 const standing = (game: Game) => layout(game).vessels.filter((b) => !broken(game, b))
-const open = (game: Game) => layout(game).covers.filter((b) => b.gate === undefined && !b.holds)
+const open = (game: Game) => layout(game).covers.filter((b) => b.gate === undefined && !b.holds && !b.blank)
 
 function on(floor: number, seed = 5) {
   const game = createGame('horde', [lead], seed)
@@ -54,7 +54,7 @@ test('every run lays its own court, with room to walk around everything in it', 
           .join(),
       )
       sets.add(JSON.stringify(open(game).map((b) => [b.x, b.z, b.yaw])))
-      assert.ok(open(game).length >= 4, `cover on floor ${floor}, seed ${seed}`)
+      assert.ok(open(game).length >= (floor === 5 ? 3 : 4), `cover on floor ${floor}, seed ${seed}`)
       assert.ok(standing(game).length >= Math.min(STOCK, map.vessels.length) - 1)
       assert.ok(map.vessels.length >= 3)
       // A player's body reaches every open stone from the middle, with every
@@ -203,4 +203,52 @@ test('straw burns faster than it breaks', () => {
   fracture(game, wet, 'p1', 'x', 25, 0, 1)
   fracture(game, dry, 'p1', 'b', 25, 0, 1)
   assert.ok(!broken(game, wet) && broken(game, dry))
+})
+
+test('a blank fork takes the first element, and only one that mixes sets it off', () => {
+  const game = on(5)
+  const [fork] = standing(game)
+  const foe = beside(game, fork)
+  setOff(game, fork, 'ink')
+  assert.equal(contents(game, fork), undefined)
+  setOff(game, fork, 'x')
+  assert.equal(contents(game, fork), 'water')
+  for (const spell of ['x', 'ink'] as const) setOff(game, fork, spell)
+  assert.equal(contents(game, fork), 'water')
+  assert.equal(foe.hp, 400)
+  setOff(game, fork, 'b')
+  assert.ok(broken(game, fork))
+  assert.ok(game.events.some((e) => e.kind === 'reaction' && e.spell === 'xb'))
+  assert.ok(foe.hp < 400)
+})
+
+test('Hush gets a whole floor for its music, with no forks on it', () => {
+  for (let seed = 0; seed < 40; seed++) {
+    const game = createGame('horde', [lead], seed * 7919)
+    jump(game, 5 * FLOOR_WAVES)
+    step(game, {}, dt)
+    const map = layout(game)
+    assert.equal(standing(game).length, 0)
+    for (let x = -11; x <= 11; x++) for (let z = -8; z <= 8; z++) assert.ok(tileAtXY(game, map, x, z))
+    const covers = open(game)
+    assert.ok(covers.length <= 4)
+    for (let z = -4.8; z < 5; z += 0.4)
+      for (const x of [-11.6, -9.2, 9.2, 11.6]) assert.ok(!covers.some((b) => contact({ x, z }, 0.01, b)))
+  }
+})
+
+test('another prop comes up every few seconds of a wave, and none once it is over', () => {
+  const game = on(1)
+  const { vessels } = layout(game)
+  for (const b of vessels) game.damage[b.id] = b.hp
+  for (const a of ecs(game).monsters) a.stun = 99
+  step(game, {}, REFILL)
+  assert.equal(standing(game).length, 1)
+  step(game, {}, REFILL)
+  assert.equal(standing(game).length, 2)
+  cull(game)
+  step(game, {}, dt)
+  assert.equal(game.phase, 'break')
+  step(game, {}, REFILL * 0.99)
+  if (game.phase === 'break') assert.equal(standing(game).length, 2)
 })

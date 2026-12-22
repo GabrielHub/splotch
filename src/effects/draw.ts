@@ -82,6 +82,11 @@ class Batch extends T.InstancedMesh {
   }
 }
 const flat = new T.MeshBasicMaterial({ side: T.DoubleSide, depthWrite: false })
+const printed = (opacity = 1) =>
+  new T.MeshBasicMaterial({ side: T.DoubleSide, transparent: true, opacity, depthWrite: false, fog: false })
+// Drawn only where something stands in front of it.
+const through = printed(0.6)
+through.depthFunc = T.GreaterDepth
 export const fanAngle = Math.acos(0.23)
 const wedge = new T.RingGeometry(0.974, 1, 48, 1, Math.PI / 2 - fanAngle, fanAngle * 2).rotateX(Math.PI / 2)
 const band = (w: number) => new T.RingGeometry(1 - w, 1, 80).rotateX(Math.PI / 2)
@@ -146,6 +151,16 @@ export class EffectDraw {
     540,
   )
   beam = new Batch(new T.CylinderGeometry(1, 1, 1, 4), flat, 320)
+  // Notation is printed over every spell on the floor. Only solid things hide it.
+  sheet = {
+    paper: new Batch(new T.CircleGeometry(1, 40).rotateX(-Math.PI / 2), printed(0.74), 32),
+    halo: new Batch(new T.IcosahedronGeometry(1, 2), printed(), 64),
+    edge: new Batch(new T.BoxGeometry(), printed(), 160),
+    ring: new Batch(band(0.11), printed(), 64),
+    head: new Batch(new T.IcosahedronGeometry(1, 2), printed(), 64),
+    rule: new Batch(new T.BoxGeometry(), printed(), 160),
+    hidden: new Batch(band(0.11), through, 32),
+  }
   all = [
     this.fan,
     this.ring,
@@ -158,6 +173,7 @@ export class EffectDraw {
     this.crystal,
     this.grasses,
     this.flowers,
+    ...Object.values(this.sheet),
   ]
   lights: T.PointLight[]
 
@@ -166,6 +182,7 @@ export class EffectDraw {
     this.lights = lights ?? Array.from({ length: 3 }, () => new T.PointLight(0xffffff, 0, 10, 1.62))
     this.root.add(...this.all)
     for (const b of this.all) b.renderOrder = 4
+    Object.values(this.sheet).forEach((b, i) => (b.renderOrder = 13 + i * 0.1))
   }
 
   light(x: number, y: number, z: number, color: string, intensity: number) {
@@ -292,6 +309,40 @@ export class EffectDraw {
         color,
         rot.setFromUnitVectors(up, axis.normalize()),
       )
+  }
+
+  // A ruled stroke of notation with a paper edge around it.
+  rule(x: number, y: number, z: number, dx: number, dy: number, dz: number, s: number, color: string) {
+    axis.set(dx, dy, dz)
+    const length = axis.length()
+    if (length === 0) return
+    rot.setFromUnitVectors(up, axis.normalize())
+    x += dx / 2
+    y += dy / 2
+    z += dz / 2
+    this.sheet.edge.put(x, y, z, s + 0.16, length + 0.14, s + 0.16, pale, rot)
+    this.sheet.rule.put(x, y, z, s, length, s, color, rot)
+  }
+  // A printed note standing off the page: head, stem and flag.
+  note(x: number, y: number, z: number, s: number, color: string, flag: boolean) {
+    const { halo, head } = this.sheet
+    halo.put(x, y, z, 0.6 * s, 0.48 * s, 0.48 * s, pale)
+    head.put(x, y, z, 0.5 * s, 0.37 * s, 0.37 * s, color)
+    this.rule(x + 0.43 * s, y, z, 0, 1.75 * s, 0, 0.13 * s, color)
+    if (flag) this.rule(x + 0.43 * s, y + 1.72 * s, z, 0.52 * s, -0.62 * s, 0, 0.15 * s, color)
+  }
+  // Clean paper where a note will land. A second ring closes on the rim as it falls due.
+  target(x: number, y: number, z: number, r: number, color: string, due: number) {
+    const { paper, ring } = this.sheet
+    paper.put(x, y, z, r, 1, r, pale)
+    ring.put(x, y, z, r, 1, r, color)
+    const inner = r * due
+    if (inner > 0.1) ring.put(x, y, z, inner, 1, inner, color)
+  }
+
+  // The rim of a target again, over whoever is standing in the way of it.
+  behind(x: number, y: number, z: number, r: number, color: string) {
+    this.sheet.hidden.put(x, y, z, r, 1, r, color)
   }
 
   // Friendly marks step back so that enemies and their warnings stand out.

@@ -11,6 +11,9 @@ export function onlyProps(game: Game) {
   const { blocks } = layout(game)
   for (const id in game.damage) {
     const b = blocks[+id]
-    assert.ok(b.holds && (game.damage[id] === 0 || broken(game, b)), 'damage came along to a new floor')
+    assert.ok(
+      (b.holds || b.blank) && (game.damage[id] === 0 || broken(game, b)),
+      'damage came along to a new floor',
+    )
   }
 }

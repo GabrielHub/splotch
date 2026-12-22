@@ -206,6 +206,21 @@ export const GIMMICK_FIELDS = {
     last: 'local',
     turn: 'local',
   },
+  // state: 0 resting, 1 writing a bar, 2 playing it, 3 open. left: seconds of
+  // it left. song: seconds since the fight began, which is the beat everything
+  // keeps. bar: how many bars it has written. z: the middle line of the staff.
+  // rung: notes of the chord struck so far. voices: parts of the music back, 0 to 4.
+  hush: {
+    fury: 'count',
+    state: 'count',
+    left: 'timer',
+    song: 'timer',
+    bar: 'count',
+    z: 'coord',
+    rung: 'count',
+    voices: 'count',
+    set: 'local',
+  },
 } as const satisfies Record<string, Record<string, Wire>>
 export type Gimmick = keyof typeof GIMMICK_FIELDS
 export const GIMMICKS = Object.keys(GIMMICK_FIELDS) as Gimmick[]
@@ -316,6 +331,9 @@ export type EventKind =
   | 'wash'
   // The team settled on a card. `value` is its place in CARD_IDS.
   | 'draft'
+  | 'ring'
+  | 'chord'
+  | 'voice'
 export type GameEvent = Point & {
   id: number
   kind: EventKind
@@ -477,6 +495,8 @@ export type Block = Point & {
   hp: number
   // The element inside a stage prop. See src/systems/props.ts.
   holds?: Reagent
+  // A prop that starts empty and takes the first element to reach it.
+  blank?: boolean
   // Cover this element wrecks faster.
   weak?: Reagent
   // Tall cover comes down on whatever is behind it. See topple in combat.ts.

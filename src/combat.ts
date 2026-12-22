@@ -1,4 +1,5 @@
 import { bossVolley, enemies, horde, isBoss, lacquerTargets, roach, type EnemyKind } from './enemies.ts'
+import { grade } from './systems/tower.ts'
 import { ecs, type CombatWorld } from './ecs/world.ts'
 import {
   RECIPES,
@@ -60,7 +61,7 @@ import {
 } from './systems/rules.ts'
 import { WORKS, WORK_UNIT, workSpots, type Blow, type Work } from './works.ts'
 import { bossSealed, bossWard, type Hit } from './systems/bosses/index.ts'
-import { FALL, falling } from './systems/props.ts'
+import { contents, FALL, falling, filled } from './systems/props.ts'
 import {
   ground,
   groundFromGrid,
@@ -158,8 +159,15 @@ export function fracture(
 ) {
   if (!active(game, b) || broken(game, b)) return
   // An element that mixes with what a prop holds sets it off at a touch.
-  const reaction = b.holds && mix(reagent(spell), b.holds)
-  if (b.weak && b.weak === reagent(spell)) amount *= 2.5
+  const held = contents(game, b)
+  const landed = reagent(spell)
+  const reaction = held && mix(landed, held)
+  if (b.blank && !reaction) {
+    // The first element rings it. Nothing else marks it but one that mixes.
+    if (landed && !held) game.damage[b.id] = filled(landed)
+    return
+  }
+  if (b.weak && b.weak === landed) amount *= 2.5
   game.damage[b.id] = reaction ? b.hp : Math.min((game.damage[b.id] ?? 0) + Math.ceil(amount), b.hp)
   noteSubsidence(game, b)
   if (!broken(game, b)) return
@@ -170,7 +178,7 @@ export function fracture(
     r: b.w * 0.5,
     y: b.kind === 'floor' ? 0 : b.h / 2,
   })
-  if (b.holds) later(() => spill(game, b, owner, reaction, dx, dz))
+  if (held) later(() => spill(game, b, held, owner, reaction, dx, dz))
   else if (b.kind !== 'floor') paint(game, owner, b, spell, Math.max(1, b.w * 0.36), Math.atan2(dx, dz))
   if (b.falls) topple(game, b, owner, dx, dz)
 }
@@ -178,6 +186,7 @@ export function fracture(
 // Tall cover comes down across its long side. Whoever broke it owns the
 // crush, so a rack can be dropped on a pack, or by a brute on the team.
 const CRUSH = 55
+const AMBER = '#ffb53d'
 function topple(game: Game, b: Block, owner: string, dx: number, dz: number) {
   const way = falling(b, dx, dz)
   const reach = b.d / 2 + b.h * 0.45
@@ -188,7 +197,7 @@ function topple(game: Game, b: Block, owner: string, dx: number, dz: number) {
     owner,
     kind: 'quake',
     spell: 'ink',
-    color: RECIPES.ink.color,
+    color: AMBER,
     r: b.w * 0.55,
     life: FALL,
     duration: FALL,
@@ -205,8 +214,16 @@ function topple(game: Game, b: Block, owner: string, dx: number, dz: number) {
 // element on the ground, marks what it hits and can break the next prop.
 const RAW = { water: 'x', fire: 'b', spark: 'y', growth: 'a' } as const satisfies Record<Reagent, Spell>
 const SPILL = { power: 20, r: 2.1, blast: 40, reach: 2.8 }
-function spill(game: Game, b: Block, owner: string, reaction: Reaction | undefined, dx: number, dz: number) {
-  const spell = reaction ?? RAW[b.holds!]
+function spill(
+  game: Game,
+  b: Block,
+  held: Reagent,
+  owner: string,
+  reaction: Reaction | undefined,
+  dx: number,
+  dz: number,
+) {
+  const spell = reaction ?? RAW[held]
   const power = reaction ? SPILL.blast : SPILL.power
   land(
     game,
@@ -2213,7 +2230,7 @@ export function monsterCast(game: Game, a: Actor) {
   const species = enemies[a.kind]
   const damage = heavy && 'heavy' in species ? species.heavy.damage : species.damage
   const tier = horde[game.difficulty]
-  const power = damage * (1 + 0.035 * (game.wave - 1)) * tier.damage
+  const power = damage * (1 + 0.035 * (grade(game.wave) - 1)) * tier.damage
   // Let beginners recover sooner from a swoop or an ambush. Keep the
   // telegraph's normalized progress separate from the actual impulse.
   const wild = a.kind === 'pouncer' || a.kind === 'arcwing' || 'seed' in species || 'burst' in species
@@ -2221,7 +2238,7 @@ export function monsterCast(game: Game, a: Actor) {
   const strike: Strike = { owner: a.id, spell, heavy, charge, power, dx, dz }
   const area = attackRange(a)
   // Support casts grow with the wave and the tier like the bodies they shore up.
-  const growth = (1 + 0.055 * (game.wave - 1)) * tier.hp
+  const growth = (1 + 0.055 * (grade(game.wave) - 1)) * tier.hp
   emit(game, 'cast', a.id, a, spell, { heavy, charge: a.charge, dx, dz, y: a.y + 1, r: aimRange(a) })
   if ('mend' in species && !heavy) {
     const mate = a.lock === undefined ? undefined : ecs(game).fighter(a.lock)
@@ -2446,7 +2463,7 @@ export function preview(game: Game, a: Actor, angle = 0) {
     ? resolve(game, p, strike, Math.max(p.splash, hit.other?.splash ?? 0), hit.actor, hit.wall)
     : { p, strike, splash: splashRadius(spell, p.splash), links: [] }
   // Aim straight at a prop and the mark shows what it would do.
-  const holds = hit?.wall?.holds
+  const holds = hit?.wall && contents(game, hit.wall)
   const reaction = holds && mix(reagent(result.strike.spell), holds)
   if (reaction) {
     result.p = hit.wall!

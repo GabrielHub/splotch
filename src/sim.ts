@@ -2,6 +2,7 @@ import { ecs } from './ecs/world.ts'
 import type { Game, Input } from './model.ts'
 import { blasts, projectiles, emit, fracture } from './combat.ts'
 import { isBoss } from './enemies.ts'
+import { refill } from './systems/props.ts'
 import { layout } from './terrain.ts'
 import { isBossWave, TOUCHDOWN } from './systems/tower.ts'
 import { reinforcements, objectives, spills } from './systems/match.ts'
@@ -46,6 +47,7 @@ function tick(game: Game, inputs: Record<string, Input>, dt: number, first: bool
   const previousTime = game.time
   game.time += dt
   if (reinforcements(game, dt)) return
+  refill(game, previousTime)
   statuses(game, dt)
   // During a draft the team stands still. Its presses are votes.
   playerActions(game, game.phase === 'draft' ? {} : inputs, dt, first)

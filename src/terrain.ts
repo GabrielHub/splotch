@@ -29,8 +29,8 @@ export const CARDINAL = [
   [-1, 0],
 ] as const
 
-// Two light hits or one heavy one break a prop.
-const VESSEL_HP = 30
+// A prop shrugs off a stray blast. Hitting it with the right element is the point.
+const VESSEL_HP = 60
 
 function generate(seed: number, floor: number) {
   // Versus, training and boss practice share a court outside the tower.
@@ -172,7 +172,8 @@ function generate(seed: number, floor: number) {
     for (const p of stage.covers) Object.assign(put(p, 62), { weak, falls })
     stage.sockets.forEach((p, i) => {
       const block = put(p, VESSEL_HP)
-      block.holds = court.holds[i % court.holds.length]
+      if (court.holds === 'blank') block.blank = true
+      else block.holds = court.holds[i % court.holds.length]
       vessels.push(block)
     })
   } else

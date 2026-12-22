@@ -185,6 +185,20 @@ const COVERS: Record<string, (m: Sculpt) => void> = {
           )
     }
   },
+  // A low rank of organ pipes, tallest at the ends.
+  'Choir Loft'(m) {
+    m.brick(0, -0.4, 0, 3.4, 0.7, 1.4, 35, 0.09)
+    m.brick(0, 0.3, 0, 3.5, 0.2, 1.5, 200, 0.09)
+    m.brick(0, 0.5, 0, 3.3, 0.28, 1.3, 40, 0.09)
+    for (let i = 0; i < 6; i++) {
+      const x = (i - 2.5) * 0.55
+      const h = 1.6 + 0.2 * Math.abs(i - 2.5)
+      const top = m.ring(x, h + 0.35, 0, 0.52, 0.94, 0.17)
+      m.join(m.ring(x, 0.76, 0, 0.52, 0.94, 0.17), top, i % 2 ? 232 : 186, Face.foot)
+      m.face(m.ring(x, h + 0.34, 0, 0.5, 0.9, 0.17), 14)
+      for (const s of [-1, 1]) m.brick(x, 0.95, s * 0.47, 0.28, 0.5, 0.05, 14)
+    }
+  },
   // Three rolls of paper on end, wrapped in the stage's color.
   'Crown Press'(m) {
     m.brick(0, -0.4, 0, 3.4, 0.5, 1.4, 35, 0.09)
@@ -339,6 +353,21 @@ const VESSELS: Record<string, (m: Sculpt) => void> = {
     )
     m.brick(0, 1.06, 0.5, 0.24, 0.14, 0.2, 238)
     m.brick(0, 1.12, 0.46, 0.13, 0.1, 0.27, 255, 0, Face.dye)
+  },
+  // A tuning fork, white until an element rings it.
+  'Choir Loft'(m) {
+    turned(m, 0, 0, [
+      [0, 0.56, 60],
+      [0.12, 0.56, 226],
+      [0.2, 0.44, 40],
+      [0.26, 0.15, 90],
+      [0.44, 0.15, 90],
+    ])
+    m.brick(0, 0.44, 0, 0.86, 0.22, 0.34, 255, 0.06, Face.dye)
+    for (const s of [-1, 1]) {
+      m.brick(s * 0.34, 0.64, 0, 0.2, 0.71, 0.34, 255, 0.05, Face.dye)
+      m.brick(s * 0.34, 1.12, 0, 0.23, 0.05, 0.37, 26)
+    }
   },
   // A drum of printer's ink with a broad label and an open top.
   'Crown Press'(m) {

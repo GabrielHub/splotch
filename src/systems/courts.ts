@@ -25,9 +25,13 @@ export type Court = {
     falls?: boolean
   }
   // What its props hold, dealt out in this order.
-  holds: readonly Reagent[]
+  holds: readonly Reagent[] | 'blank'
   // Cover stands no closer to the middle than this. Props come a little closer.
   clear: number
+  // Ground its boss needs. No cover touches it.
+  free?: (x: number, z: number) => boolean
+  // Its boss fight has no props.
+  bare?: boolean
 }
 
 const QUARTER = Math.PI / 4
@@ -97,6 +101,20 @@ export const COURTS: readonly Court[] = [
     },
     holds: ['fire'],
     clear: 5,
+  },
+  // Choir Loft: low ranks of organ pipes round the middle, and blank forks.
+  // Hush writes its music over the floor inside 11.5 by 8 and stands at one
+  // end of it, so the clipped corners stay outside that.
+  {
+    sizes: [[7, 6]],
+    cuts: [1, 2, 3],
+    bites: 2,
+    cover: { least: 3, most: 4, w: 4, d: 1.4, h: 1.7, turn: facing },
+    holds: 'blank',
+    clear: 5,
+    // A little wider than the ends it needs, for a side that slants across.
+    free: (x, z) => Math.abs(x) > 8.5 && Math.abs(z) < 5.7,
+    bare: true,
   },
   // Crown Press: rolls of paper on end at every angle, and all four inks.
   {
@@ -206,7 +224,13 @@ function roll(court: Court, pick: Pick) {
     )
   }
   // Scatter pieces, filling the four quarters evenly so no side is bare.
-  function scatter(count: number, shape: { w: number; d: number; h: number }, turn: Turn, clear: number) {
+  function scatter(
+    count: number,
+    shape: { w: number; d: number; h: number },
+    turn: Turn,
+    clear: number,
+    free?: Court['free'],
+  ) {
     const tries = 500
     const placed: Piece[] = []
     const quarters = [0, 0, 0, 0]
@@ -217,7 +241,7 @@ function roll(court: Court, pick: Pick) {
       // Once the first quarter has no room left, the others may take the rest.
       if (t < tries / 2 && quarters[quarter] > Math.min(...quarters)) continue
       const p = { x, z, w: shape.w, d: shape.d, h: shape.h, yaw: turn(pick, x, z) }
-      if (!fits(p, clear)) continue
+      if (!fits(p, clear) || (free && corners(p, 0).some((q) => free(q.x, q.z)))) continue
       quarters[quarter]++
       pieces.push(p)
       placed.push(p)
@@ -225,7 +249,13 @@ function roll(court: Court, pick: Pick) {
     return placed
   }
   const { cover } = court
-  const covers = scatter(cover.least + pick(cover.most - cover.least + 1), cover, cover.turn, court.clear)
+  const covers = scatter(
+    cover.least + pick(cover.most - cover.least + 1),
+    cover,
+    cover.turn,
+    court.clear,
+    court.free,
+  )
   const sockets = scatter(SOCKETS, VESSEL, () => 0, 4.7)
   return { width, depth, tiles, covers, sockets }
 }

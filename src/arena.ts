@@ -24,7 +24,7 @@ import { floorOf, floorSeed, RIDE } from './systems/tower'
 import { REFLECTED } from './waterMirror'
 import { gate, bumper, slab, parapet } from './stands.ts'
 import { chapterCover, COVER_UNIT, tipped, vessel } from './stageProps.ts'
-import { FALL, falling as topples } from './systems/props.ts'
+import { contents, FALL, falling as topples } from './systems/props.ts'
 import { batch, Surroundings } from './surroundings'
 import { CLIMB, LAID, SHAFT, climbed, ease, falling, laying, rideTime } from './ascent'
 
@@ -60,6 +60,14 @@ type Shard = {
   color: Color
 }
 
+function drain(game: Game) {
+  for (let i = 0; i < game.actors.length; i++) {
+    const { hush, hp } = game.actors[i]
+    if (hush && hp > 0) return 0.92 * (1 - hush.voices / 4)
+  }
+  return 0
+}
+
 export class Arena {
   readonly root = new Group()
   private readonly pigment = new Pigment()
@@ -70,6 +78,8 @@ export class Arena {
     return this.pigment.depth
   }
   private readonly time = { value: 0 }
+  // How much of its color the place has lost to Hush, 0 to 1.
+  private readonly drained = { value: 0 }
   private readonly court = court()
   readonly print = this.court.map
   private readonly lift = makeLift()
@@ -87,11 +97,12 @@ export class Arena {
     this.seal,
     this.cracks,
     this.time,
+    this.drained,
   )
   private readonly paving = batch(slab(false), 0, 512, this.material)
   private readonly rubble = batch(slab(true), 0, 512, this.material)
   private readonly props = batch(bumper(), 1, 8, this.material)
-  private readonly vessels = batch(vessel(), 2, 12, this.material)
+  private readonly vessels = batch(vessel(), 2.75, 12, this.material)
   private readonly locks = batch(gate(), 2, 4, this.material)
   private readonly edges = batch(parapet(), 3, 512, this.material)
   private readonly around = new Surroundings(this.material)
@@ -219,7 +230,7 @@ export class Arena {
       const hit = this.splashes[i]
       for (let j = 0; j < map.structures.length; j++) {
         const b = map.structures[j]
-        if (!b.holds && !this.gone.has(b) && active(game, b) && contact(hit, hit.r, b)) {
+        if (!b.holds && !b.blank && !this.gone.has(b) && active(game, b) && contact(hit, hit.r, b)) {
           this.dyes.set(b, this.restored)
           this.sceneryDirty = true
         }
@@ -227,6 +238,7 @@ export class Arena {
     }
     this.splashes.length = 0
     this.time.value += dt
+    this.drained.value += (drain(game) - this.drained.value) * (1 - Math.exp(-2.4 * dt))
     this.clouds.time.value = this.time.value
     let repave = !this.started || this.collapsing.size > 0 || this.shifting,
       contacts = !this.started
@@ -240,6 +252,8 @@ export class Arena {
         this.pigment.height(b, subsidence(game, b))
       } else {
         this.sceneryDirty = true
+        // A blank prop jumps as it takes an element.
+        if (b.blank && this.started && lost > 0 && lost < b.hp) this.standing.set(b, this.time.value)
       }
       if (broken(game, b) === this.gone.has(b)) continue
       if (b.kind !== 'floor') {
@@ -250,7 +264,7 @@ export class Arena {
       if (broken(game, b)) this.breakBlock(b, game)
       else {
         this.gone.delete(b)
-        if (this.started && b.holds) this.standing.set(b, this.time.value)
+        if (this.started && (b.holds || b.blank)) this.standing.set(b, this.time.value)
         this.collapsing.delete(b)
       }
     }
@@ -331,7 +345,10 @@ export class Arena {
             ? x + z === 10
             : this.floor === 4
               ? z === 6 || z === 12
-              : Math.abs(Math.hypot(x, z) - 8) < 1
+              : this.floor === 5
+                ? // Five lines across the court, ruled for music.
+                  z % 4 === 0 && z <= 8 && x >= 4
+                : Math.abs(Math.hypot(x, z) - 8) < 1
     return stripe ? this.enamel : undefined
   }
 
@@ -426,16 +443,18 @@ export class Arena {
       const t = start === undefined ? 0 : (this.time.value - start) * 2.1
       const base = this.height(b) + this.offset(b.x, b.z)
       if (base < -29) continue
-      const fade = this.cutaway.get(b) ?? 0
+      // A falling rack is a warning, so it keeps its full height.
+      const fade = fall ? 0 : (this.cutaway.get(b) ?? 0)
       scratch.position.set(b.x, base - t * t * 8, b.z)
       scratch.rotation.set(t * 0.56, b.yaw, t * 0.08, 'YXZ')
-      if (b.holds) {
+      if (b.holds || b.blank) {
+        const held = contents(game, b)
         // It springs up past its height and settles.
         const u = (this.time.value - (this.standing.get(b) ?? -STAND)) / STAND
         if (u >= 1) this.standing.delete(b)
         const rise = u >= 1 ? 1 : Math.max(0.02, 1 - (1 - u) ** 2 * Math.cos(u * 7))
         scratch.scale.set(1, (1 - fade * 0.6) * rise, 1)
-        this.vessels.put(scratch, holding[b.holds], this.damage[b.id] / b.hp)
+        this.vessels.put(scratch, held && holding[held], b.blank ? 0 : this.damage[b.id] / b.hp)
         continue
       }
       if (fall) {

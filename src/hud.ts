@@ -3,6 +3,7 @@ import { chapter, guardians } from './floorCards'
 import { FIELD_SECONDS, openings, reagent, type Reaction } from './alchemy'
 import { tags, type Couch } from './couch'
 import { affinity, isBoss, enraged } from './enemies'
+import { isNote } from './systems/bosses/hush'
 import {
   type Element as Rune,
   MAX_MIX,
@@ -20,6 +21,8 @@ import { ball, keyOf } from './menu'
 import { icon, sigil } from './icons'
 import { HELLBOX } from './systems/bosses/hellbox'
 import type { Boss } from './systems/bosses/kit'
+import { HUSH } from './systems/bosses/hush'
+import { OPEN, PLAYING, WRITING } from './systems/bosses/staff'
 import { DOWN, stateOf } from './systems/bosses/maker'
 import { AIM, BEACHED, UNDER } from './systems/bosses/undertow'
 import { COUNTERS, MANA } from './systems/rules'
@@ -111,6 +114,18 @@ function gimmickLine(boss: Actor, actors: readonly Actor[]) {
       down ? 'hot' : '',
       pins / 4,
     )
+  }
+  if (boss.hush) {
+    const { state, left, rung } = boss.hush
+    if (state === OPEN) return set('Silence broken · attack', 'open', -1, left)
+    let hanging = 0
+    for (let i = 0; i < actors.length; i++) if (actors[i].prop && actors[i].hp > 0) hanging++
+    const chord = hanging ? rung / HUSH.chord : -1
+    // The bar comes first. Notes can still be hanging when the next one starts.
+    if (state === WRITING) return set('Writing · find the gaps', 'danger', chord, left)
+    if (state === PLAYING) return set('Playing · stay in the gaps', 'danger', chord)
+    if (hanging) return set('Ring each note with its color', 'hot', chord)
+    return set('Silence · hits barely land', '')
   }
   if (boss.thicket) {
     if (boss.stun && boss.exposed) return set('Limp · attack now', 'open', -1, boss.stun)
@@ -851,6 +866,8 @@ export class Hud {
       // Only the coil that can be hurt is worth a badge.
       if (actor.kind === 'coil' && (!actor.prop?.fill || actor.y < -1)) continue
       if (actor.undertow && actor.undertow.state !== BEACHED) continue
+      // A stolen note has no health to wear down. It rings or it doesn't.
+      if (isNote(actor.kind)) continue
       const mine = !couch && actor.id === id
       const local = couch && actor.kind === 'player'
       const anchor = world.tag(actor)

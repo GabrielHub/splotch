@@ -8,6 +8,8 @@ import { steams } from './footprint'
 import { POUR } from './systems/rules'
 import type { Footfall } from './footfalls'
 import { isBoss } from './enemies'
+import { pitch } from './hushScore'
+import { STAGES } from './systems/stages.ts'
 import { FLOORS, floorOf, isBossWave, RIDE, waveInFloor } from './systems/tower.ts'
 
 // A contact, the weight behind it, and sometimes a trail. Let each
@@ -305,6 +307,12 @@ export function effect(play: Play, e: GameEvent, owner: Actor | undefined, mine:
       touch(play, 'slap', 0.143, 1.43, 0.044)
       return chime(play, [60, 65, 68, 75], 0.064, 0.089)
     case 'wave':
+      // Where the other bosses are drummed in, the air goes out of the room.
+      if (isBossWave(e.value ?? 0) && STAGES[floorOf(e.value!) - 1]?.boss === 'hush') {
+        play('noise', 7800, 70, 1.9, 0.17, 0, 0.5)
+        play('sine', 220, 30, 1.7, 0.13, 0.1, 0.3)
+        return
+      }
       if (isBossWave(e.value ?? 0)) {
         touch(play, 'brush', 0.163, 0.44)
         for (const t of [0, 0.24, 0.68]) {
@@ -314,9 +322,10 @@ export function effect(play: Play, e: GameEvent, owner: Actor | undefined, mine:
         return
       }
       // Somewhere above, the press comes down once as each floor opens.
+      // Nothing carries in Choir Loft, and the last floor is the press.
       if (waveInFloor(e.value ?? 0) === 1 && (e.value ?? 0) > 1) {
         const near = floorOf(e.value!)
-        if (near < FLOORS) impression(play, 0.04 + 0.04 * near)
+        if (near < FLOORS && STAGES[near - 1].boss !== 'hush') impression(play, 0.04 + 0.04 * near)
       }
       return chime(play, [53, 60, 65], 0, 0.117)
     case 'quench':
@@ -359,6 +368,35 @@ export function effect(play: Play, e: GameEvent, owner: Actor | undefined, mine:
     case 'pin':
       for (let i = 0; i < 4; i++) touch(play, 'wood', 0.13, 1.5 - i * 0.1, i * 0.05)
       return chime(play, [60, 65, 72], 0.22, 0.07)
+    // A stolen note struck in its own color, at the pitch that color mixes to.
+    case 'ring': {
+      const [key, material] = colors[e.spell as Element] ?? colors.x
+      for (const [partial, level, seconds] of [
+        [1, 0.17, 1.5],
+        [2, 0.09, 1],
+        [3, 0.04, 0.6],
+      ])
+        play('sine', hz(key) * partial, hz(key) * partial, seconds, level)
+      tone(play, key, 0.13, 0, 0.8)
+      return touch(play, material, 0.1, 1.6)
+    }
+    // All of them at once, and the silence splits.
+    case 'chord':
+      play('triangle', hz(41), hz(41), 1.6, 0.17)
+      for (const [i, midi] of [56, 60, 65, 72].entries()) {
+        tone(play, midi, 0.11, i * 0.045, 1.3)
+        play('sine', hz(midi + 12), hz(midi + 12), 1.6, 0.05, i * 0.045)
+      }
+      return touch(play, 'glass', 0.16, 0.7)
+    // A part of the music comes home: a rush of air, then the brighter chord.
+    case 'voice':
+      play('noise', 260, 7000, 0.9, 0.12, 0, 0.6)
+      for (const step of [-7, 0, 2, 4]) {
+        const f = hz(pitch(step, Math.min(4, e.value ?? 1)))
+        play('reed', f, f, 1.5, 0.055, 0.25, 0.2)
+      }
+      return
+    // A pod bursts: a woody pop, a rush of leaves, and the wet inside.
     case 'bloom':
       touch(play, 'wood', 0.165, 0.69)
       touch(play, 'leaves', 0.212, 0.61)
