@@ -52,6 +52,10 @@ export type Ease = keyof typeof eases
 // its last value.
 export type Key = readonly [at: number, change: Partial<Record<Channel, readonly number[]>>, ease?: Ease]
 export type Hit = { at: number; kind: 'land' | 'step' | 'catch'; x?: number; z?: number }
+// Where a weapon stands once it is planted: at the shoulder and a step back, so
+// it hides neither its owner nor whoever dances behind them.
+export const PLANT = { x: -0.8, z: -0.5 }
+
 export type Move = {
   name: string
   keys: readonly Key[]

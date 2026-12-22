@@ -92,13 +92,13 @@ const marks = [
 // A team shares the front, with the other two filling the gaps. Winners leave a
 // gap beside each planted weapon, and losers one behind whoever is lying down.
 const winners = [
-  [-0.92, -1.7, 0.14],
+  [-0.92, -1.7, -0.22],
   [1.15, -1.7, -0.3],
   [-0.08, -4, 0],
   [-2.15, -4, 0.3],
 ]
 const losers = [
-  [-0.75, -1.7, 0.14],
+  [-0.75, -1.7, -0.22],
   [1.05, -1.7, -0.3],
   [0.5, -4, 0],
   [-1.95, -4, 0.3],
