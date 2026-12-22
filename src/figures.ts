@@ -7,7 +7,7 @@ import { Carved, ease, type Entrance, type Inks } from './carved'
 import type { Pose } from './hero'
 import type { Actor } from './model'
 import { DOWN, DRAG, HOVER, PINNED, REACH, handIndex, stateOf } from './systems/bosses/maker'
-import { AIM as BOWLING, FLAT, SET, dyeOf, dyes } from './systems/bosses/kingpin'
+import { AIM as BOWLING, FLAT, KINGPIN, SET, dyeOf, dyes } from './systems/bosses/kingpin'
 import { BEACHED, CHARGE } from './systems/bosses/undertow'
 
 const sides = [-1, 1]
@@ -674,6 +674,8 @@ export class Figure extends Carved {
     // Everything rides on one body, so tip the skin about its base.
     this.skin.rotation.set(-1.42 * over, 0, sway * (1 - over) + 0.12 * over * Math.sin(t * 7))
     this.skin.position.y = 0.42 * over
+    // The actor lies at its middle, the carving pivots at its feet.
+    this.skin.position.z = (KINGPIN.sprawl / (this.root.scale.x || 1)) * over
     this.skin.scale.set(1 + 0.2 * hop, 1 - 0.24 * hop, 1 + 0.2 * hop)
     const { jaw, crown } = this.bone
     jaw.scale.y = 1 + 0.5 * Math.max(aim, over) + 0.12 * Math.sin(t * 9) * aim
@@ -693,12 +695,12 @@ export class Figure extends Carved {
     const fall = actor?.prop?.fill ?? 0
     const { body } = this.bone
     // Down in the first half of its slide, then it lies there and thins out.
-    const over = Math.min(1, fall * 2.4)
+    const over = Math.min(1, fall * 4)
     body.rotation.x = 1.5 * over * over * (3 - 2 * over)
     body.rotation.y = fall * 1.8
     body.position.y += 0.4 * over
     body.rotation.z = (pose.hit ?? 0) * 0.13 * Math.sin(t * 28)
-    body.scale.setScalar(1 - Math.max(0, fall - 0.8) * 4.5)
+    body.scale.setScalar(1 - Math.max(0, fall - 0.85) * 6)
   }
   // Rolled by the ground it covers. The spin is only a look, so each client
   // turns its own from the velocity it was sent.

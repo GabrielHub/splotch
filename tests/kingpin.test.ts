@@ -74,14 +74,14 @@ test('a ball through the rack is a strike and puts Kingpin down', () => {
   if (!clean) {
     boss.kingpin.pins = 0
     for (const p of propsOf(game, boss)) if (standing(p)) p.prop.fill = 0.01
-    run(game, 1.2)
+    run(game, 2)
     send(balls[1], boss.x, boss.z + 5, 0, -14)
     run(game, 2, () => boss.kingpin.state === FLAT)
   }
   assert.equal(boss.kingpin.state, FLAT)
   const hp = boss.hp
   hurt(game, me.id, boss, 40, 'b', 0, -1)
-  assert.ok(hp - boss.hp > 40)
+  assert.ok(hp - boss.hp > 20)
   run(game, 14, () => boss.kingpin.state === GUARD)
   assert.equal(propsOf(game, boss).filter(standing).length, 6)
 })
@@ -124,7 +124,7 @@ test('a bowled ball hurts whoever it reaches, and a strike on it turns it round'
   // As a projectile does: shove, then the blow.
   balls[0].vz -= 14
   hurt(game, me.id, balls[0], 10, 'x', 0, -1)
-  assert.ok(balls[0].vz < -10)
+  assert.ok(balls[0].vz < -18, 'most of the pace it came with goes back')
   assert.notEqual(dyeOf(balls[0]), 5)
   p.x = 8
   run(game, 0.4)

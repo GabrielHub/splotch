@@ -2,7 +2,7 @@
 // and off the pins it hides behind, but they shove the ink balls on its court.
 // Clear the pins, roll a ball into it and it goes over. It bowls back.
 import { reagent } from '../../alchemy.ts'
-import { distance, hasContactMeta, radius } from '../../collision.ts'
+import { distance, ground, hasContactMeta, radius } from '../../collision.ts'
 import { crack, emit, fracture, hurt } from '../../combat.ts'
 import { ecs, type PropRow } from '../../ecs/world.ts'
 import { RECIPES, type Actor, type Combatant, type Game, type Point, type Spell } from '../../model.ts'
@@ -32,7 +32,7 @@ export const KINGPIN = {
   balls: 3,
   // How far out it stands, and how its pins stand in front of it.
   post: 6.6,
-  rack: { near: 1.95, row: 1.25, gap: 1.3 },
+  rack: { near: 2.25, row: 1.3, gap: 1.42 },
   ball: { drag: 0.32, brake: 1.1, top: 25, bounce: 0.86, smash: 7, gentle: 6, pen: 13.4 } satisfies Roll,
   pin: { drag: 1.1, brake: 5, top: 16, bounce: 0.5, smash: 0, gentle: 99, pen: 13.8 } satisfies Roll,
   // Masses. A ball loses a little to each pin and nothing to the crowd.
@@ -42,7 +42,9 @@ export const KINGPIN = {
   rock: 3.5,
   harm: 5,
   // Seconds a pin takes to go down, then it is swept away.
-  fall: 0.9,
+  fall: 1.6,
+  // New pins drop in from this high.
+  drop: 6,
   // All six inside this long is a strike.
   strike: 3.4,
   // Balls far from the middle drift back, so none is lost in a corner.
@@ -56,7 +58,14 @@ export const KINGPIN = {
   respot: 7,
   // Share of a spell that gets through while it stands, and once it is down.
   plate: 0.04,
-  soft: 1.25,
+  soft: 0.6,
+  // Its body lies this far from where it stood.
+  sprawl: 1.5,
+  // A hit gives a bowled ball back this share of the pace it came with.
+  parry: 0.65,
+  // How much of a ball's line comes from the caster's aim, not from where
+  // the blast caught it, once the two roughly agree.
+  cue: 0.8,
   // Shares of its health lost to each pin, a rolling hit and going over.
   toll: { pin: 0.007, rock: 0.012, flat: 0.05 },
 }
@@ -112,12 +121,19 @@ function stand(game: Game, boss: Actor, turn: number, i: number) {
   const p = spawnProp(game, boss, 'pin', pinSpot(turn, i), 1000)
   p.dx = -Math.sin(turn)
   p.dz = -Math.cos(turn)
+  return p
+}
+const drop = (p: PropRow, i: number) => {
+  p.y += KINGPIN.drop + i * 0.7
 }
 
-function rack(game: Game, boss: Boss<'kingpin'>) {
+function rack(game: Game, boss: Boss<'kingpin'>, falling = false) {
   const k = boss.kingpin
   sweepAlley(game, boss, k.turn)
-  for (let i = 0; i < 6; i++) stand(game, boss, k.turn, i)
+  for (let i = 0; i < 6; i++) {
+    const p = stand(game, boss, k.turn, i)
+    if (falling) drop(p, i)
+  }
   k.pins = 6
   k.first = 0
   k.respot = game.time + KINGPIN.respot
@@ -142,7 +158,7 @@ function down(game: Game, boss: Boss<'kingpin'>, by: PropRow, pin: PropRow, clos
   pin.prop.fill = 0.01
   pin.lastHit = by.lastHit
   look(pin, pin.vx || meeting.x, pin.vz || meeting.z)
-  pin.vy = Math.min(5.5, 1.5 + closing * 0.28)
+  pin.vy = Math.min(8, 3 + closing * 0.35)
   k.pins--
   if (k.pins === 5) k.first = game.time
   emit(game, 'bowl', credit(game, by), pin, 'ink', {
@@ -161,8 +177,11 @@ function tip(game: Game, boss: Boss<'kingpin'>, by: PropRow, clean: boolean) {
   const k = boss.kingpin
   k.state = FLAT
   k.clock = paced(game, KINGPIN.flat)
-  boss.dx = -meeting.x
-  boss.dz = -meeting.z
+  // It always goes over across the screen, where lying down reads as lying down.
+  const side = meeting.x < 0 ? -1 : 1
+  look(boss, -side * 0.94, -Math.sign(meeting.z || 1) * 0.34)
+  k.fx = boss.x
+  k.fz = boss.z
   crack(game, credit(game, by) || boss.id, boss, 'ink', meeting.x, meeting.z)
   boss.stun = boss.exposed = k.clock
   strike(game, by, boss, boss.maxHp * KINGPIN.toll.flat)
@@ -221,7 +240,14 @@ function physics(game: Game, boss: Boss<'kingpin'>, dt: number) {
       if (quick) b.lastHit = a.lastHit
       else a.lastHit = b.lastHit
     }
-  for (const p of pins) if (p.prop.fill) roll(game, p, dt, KINGPIN.pin)
+  for (const p of pins) {
+    if (p.prop.fill) roll(game, p, dt, KINGPIN.pin)
+    else if (p.y > 0 || p.vy) {
+      p.vy -= 26 * dt
+      p.y = Math.max(ground(game, p), p.y + p.vy * dt)
+      if (p.y <= ground(game, p)) p.vy = 0
+    }
+  }
   for (const pin of pins) {
     const up = standing(pin)
     for (const b of balls) {
@@ -310,7 +336,7 @@ function mind(game: Game, boss: Boss<'kingpin'>, dt: number) {
       for (let i = 0; i < 6; i++) {
         const at = pinSpot(k.turn, i)
         if (pins.some((p) => distance(p, at) < 0.9) || balls.some((b) => distance(b, at) < 1.7)) continue
-        stand(game, boss, k.turn, i)
+        drop(stand(game, boss, k.turn, i), 0)
         k.pins++
         k.first = -1e3
         break
@@ -363,6 +389,10 @@ function mind(game: Game, boss: Boss<'kingpin'>, dt: number) {
     k.again = k.fury && !k.again ? 1 : 0
     k.next = game.time + (k.again ? 0.35 : asked(game, 3.3))
   } else if (k.state === FLAT) {
+    // The body that can be hit lies where the picture of it does.
+    const f = Math.min(1, (paced(game, KINGPIN.flat) - k.clock) / 0.3)
+    boss.x = k.fx - boss.dx * KINGPIN.sprawl * f
+    boss.z = k.fz - boss.dz * KINGPIN.sprawl * f
     if (k.clock) return
     boss.stun = boss.exposed = 0
     for (const p of pins) ecs(game).destroy(p)
@@ -381,23 +411,18 @@ function mind(game: Game, boss: Boss<'kingpin'>, dt: number) {
     boss.z = k.fz + (k.z - k.fz) * e
     boss.y = 4 * 3.2 * f * (1 - f)
     look(boss, -boss.x || 0.01, -boss.z)
+    // Balls roll clear of where the rack is about to land.
+    const at = pinSpot(k.turn, 3.5)
+    for (const b of balls) {
+      const d = distance(b, at)
+      if (d > 3.6) continue
+      b.vx += ((b.x - at.x) / (d || 1) - Math.sin(k.turn)) * 9 * dt
+      b.vz += ((b.z - at.z) / (d || 1) - Math.cos(k.turn)) * 9 * dt
+    }
     if (k.clock) return
     boss.y = 0
     boss.invuln = 0
-    // Nothing is left standing where a pin is about to.
-    for (const b of balls)
-      for (let i = 0; i < 6; i++) {
-        const at = pinSpot(k.turn, i)
-        const d = distance(b, at)
-        if (d > 1.7) continue
-        const c = Math.hypot(b.x, b.z) || 1
-        b.vx -= (b.x / c) * 9
-        b.vz -= (b.z / c) * 9
-        b.x -= (b.x / c) * 4
-        b.z -= (b.z / c) * 4
-        break
-      }
-    rack(game, boss)
+    rack(game, boss, true)
     k.state = GUARD
     k.next = game.time + asked(game, 2)
   }
@@ -449,7 +474,7 @@ export const kingpin: BossModule<'kingpin'> = {
     }
   },
   busy: () => true,
-  ward(_game, boss, target, hit) {
+  ward(game, boss, target, hit) {
     if (rolled) return
     if (target === boss) {
       hit.power *= boss.kingpin.state === FLAT ? KINGPIN.soft : KINGPIN.plate
@@ -463,9 +488,21 @@ export const kingpin: BossModule<'kingpin'> = {
     const { px = 0, pz = 0 } = ball.prop
     const ix = ball.vx - px,
       iz = ball.vz - pz
-    if (Math.hypot(ix, iz) > 1.5) {
-      ball.vx = ix + px * 0.2
-      ball.vz = iz + pz * 0.2
+    const push = Math.hypot(ix, iz)
+    if (push > 1.5) {
+      let ux = ix / push,
+        uz = iz / push
+      const from = ecs(game).fighter(hit.owner)
+      if (from && ux * from.dx + uz * from.dz > 0.7) {
+        ux += (from.dx - ux) * KINGPIN.cue
+        uz += (from.dz - uz) * KINGPIN.cue
+        const l = Math.hypot(ux, uz)
+        ux /= l
+        uz /= l
+      }
+      const back = dyeOf(ball) === BOWLED ? Math.hypot(px, pz) * KINGPIN.parry : 0
+      ball.vx = ux * (push + back) + px * 0.1
+      ball.vz = uz * (push + back) + pz * 0.1
     }
     ball.prop.px = ball.vx
     ball.prop.pz = ball.vz
