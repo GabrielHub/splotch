@@ -141,7 +141,7 @@ export class WaterWaves {
   wade(x: number, z: number, r: number, vx: number, vz: number, dt: number) {
     const speed = Math.hypot(vx, vz)
     if (speed < 0.4) return
-    const k = 1.1 * dt * Math.min(1, 7 / speed)
+    const k = 2.6 * dt * Math.min(1, 7 / speed)
     this.queue(x, z, r, 0.05 * dt * speed, vx * k, vz * k, Math.min(0.12, 0.014 * speed) * dt * 10)
   }
   private queue(x: number, z: number, r: number, strength: number, px: number, pz: number, foam: number) {
@@ -276,7 +276,7 @@ const trains = Array.from({ length: 10 }, (_, i) => {
     x: k * Math.cos(turn),
     z: k * Math.sin(turn),
     speed: 0.62 * Math.sqrt(9.8 * k),
-    slope: 0.066 * 0.88 ** i,
+    slope: 0.054 * 0.88 ** i,
   }
 })
 const real = (n: number) => n.toFixed(4)
@@ -348,7 +348,7 @@ vec4 airborne(vec3 n,vec3 eye,vec3 dye,float thick,float white,out float shine){
   float cover=.74;
   if(clear>.5){
     vec2 lens=(mat3(viewMatrix)*n).xy;
-    vec2 at=gl_FragCoord.xy/screen-lens*vec2(screen.y/screen.x,1.)*(.012+.03*thick);
+    vec2 at=gl_FragCoord.xy/screen-lens*vec2(screen.y/screen.x,1.)*(.008+.019*thick);
     through=toLight(texture2D(behind,clamp(at,.002,.998)).rgb);
     cover=.95;
   }

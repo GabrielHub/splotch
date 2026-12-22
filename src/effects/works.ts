@@ -205,8 +205,9 @@ function breaker(s: Stage, f: number, half: number, height: number, c: string, c
       v.x = p.x
       v.y = p.y + 0.04
       v.z = p.z
-      v.height = height * (row ? 0.6 : 1) * Math.sqrt(1.02 - q * q) + 0.06 * Math.sin(q * 11 + fx.clock * 16)
-      return saturate((1 - Math.abs(q)) * 6) * alpha
+      v.height =
+        height * (row ? 0.6 : 1) * Math.max(0, 1 - q * q) ** 0.8 + 0.06 * Math.sin(q * 11 + fx.clock * 16)
+      return saturate((1 - Math.abs(q)) * 3.5) * alpha
     })
   for (let i = 0; i < (fx.high ? 14 : 7); i++) {
     const p = place(s, f + 0.5 + hash(i + 3) * 0.7, (hash(i) * 2 - 1) * half)

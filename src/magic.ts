@@ -937,14 +937,14 @@ class Ribbons {
             if(cover<=0.) discard;
             float round_=clamp(d/torn,-.96,.96);
             vec2 chop; vec3 unused;
-            swell(vec2(coord.x*5.-clock*6.,d*.8),0.,clock*2.,chop,unused);
+            swell(vec2(coord.x*2.4-clock*5.,d*1.5),0.,clock*2.,chop,unused);
             chop*=2.2;
             vec3 n=normalize(vec3(across*round_*.9+chop,sqrt(1.-round_*round_)+.18))*mat3(viewMatrix);
-            float white=smoothstep(.52,.8,b.r*.6+a.r*.4+.22*body)*.8;
+            float white=smoothstep(.6,.86,b.r*.6+a.r*.4+.14*body)*.6;
             white=mix(white,1.,smoothstep(.75,1.,min(col.r,min(col.g,col.b)))*.5);
             float shine;
             vec4 water=airborne(n,normalize(cameraPosition-world),col.rgb,.6+1.05*sqrt(1.-round_*round_),white*.85,shine);
-            gl_FragColor=vec4(water.rgb,1.)*water.a*cover*col.a*smoothstep(0.,.1,coord.x);
+            gl_FragColor=vec4(water.rgb,1.)*water.a*cover*col.a*smoothstep(0.,.1,coord.x)*(1.-smoothstep(.0,.13,coord.x-.76-.2*b.r));
             return;
           }else if(style<3.5){
             float filament2=exp(-abs(d-turb*1.4)*17.);

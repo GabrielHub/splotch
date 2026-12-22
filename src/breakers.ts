@@ -108,7 +108,7 @@ export class Breakers {
         if(dot(n,eye)<0.) n=-n;
         vec2 chop; vec3 unused;
         swell(vec2(at.x*1.15,at.y*1.5-clock*3.2),0.,clock*1.6,chop,unused);
-        n=normalize(n+vec3(chop.x,chop.y*.4,chop.y)*2.7);
+        n=normalize(n+vec3(chop.x,chop.y*.4,chop.y)*2.1);
         float white=smoothstep(.7-foamy*.36,.95-foamy*.3,torn)*.9;
         float shine;
         vec4 water=airborne(n,eye,dye.rgb,.78-.25*foamy,white,shine);
@@ -144,7 +144,8 @@ export class Breakers {
         const [ahead, lift, froth] = PROFILE[r],
           before = PROFILE[Math.max(0, r - 1)],
           after = PROFILE[Math.min(ROWS - 1, r + 1)]
-        const reach = width * Math.min(1, 0.45 + height * 0.45)
+        // A low end is also a narrow one, so the wave closes to a point.
+        const reach = width * Math.min(1, 0.06 + height * 0.95)
         // Turn the profile's own direction a quarter to face out of the wave.
         const rise = (after[1] - before[1]) * height,
           go = (after[0] - before[0]) * reach

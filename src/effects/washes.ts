@@ -149,8 +149,8 @@ function surge(fx: EffectDraw, g: Game, e: GameEvent, f: number) {
       crest.dx = dx * Math.cos(turn) + dz * Math.sin(turn)
       crest.dz = dz * Math.cos(turn) - dx * Math.sin(turn)
       crest.height =
-        height * (row ? 0.55 : 1) * Math.sqrt(1.02 - q * q) + 0.07 * Math.sin(q * 11 + id + f * 20)
-      return saturate((1 - Math.abs(q)) * 6) * (1 - spent)
+        height * (row ? 0.55 : 1) * Math.max(0, 1 - q * q) ** 0.8 + 0.07 * Math.sin(q * 11 + id + f * 20)
+      return saturate((1 - Math.abs(q)) * 3.5) * (1 - spent)
     })
   }
   for (let i = 0; i < (fx.high ? 20 : 10); i++) {

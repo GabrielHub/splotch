@@ -351,7 +351,7 @@ vec4 pool(vec2 p,vec2 mask){
 
   vec2 unused; vec3 focus;
   swell(bed,pixel,clock,unused,focus);
-  float net=caustic(focus*1.+vec3(bend,0.)*.32,.3+2.1*depth);
+  float net=caustic(focus*1.+vec3(bend,0.)*.6,.3+2.1*depth);
   float sunny=mix(1.,.34+.62*net,smoothstep(.02,.35,depth));
   // Red goes first, then green. What is left scatters back turquoise.
   float path=depth*(1./max(.4,-ray.y)+1.);
@@ -388,8 +388,8 @@ vec4 pool(vec2 p,vec2 mask){
   float edge=smoothstep(-aa,aa,shore);
   // The brim turns the light away and the stone beside it is damp. Together
   // they mark the exact edge without a drawn line.
-  color*=1.-.5*(1.-smoothstep(0.,.05+pixel,inside));
-  float damp=.34*mask.y*smoothstep(-.09,0.,shore);
+  color*=1.-.7*(1.-smoothstep(0.,.07+pixel,inside));
+  float damp=.5*mask.y*smoothstep(-.09,0.,shore);
   if(clear<-.5) return vec4(min(vec3(1.2),vec3(sun)*.7+spark),1.)*edge*mask.y;
   float cover=edge*smoothstep(0.,.3,mask.y)*(clear>.5?1.:.9);
   return vec4(toPaper(color)*cover,cover+damp*(1.-cover));
