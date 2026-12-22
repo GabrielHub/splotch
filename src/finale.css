@@ -417,7 +417,7 @@ body:has(.finale) #scene {
 }
 .plate {
   position: absolute;
-  left: 71.8%;
+  left: 75%;
   bottom: 4.6%;
   transform: translateX(-50%) skew(-10deg);
   display: flex;
