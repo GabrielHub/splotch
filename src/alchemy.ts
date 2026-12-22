@@ -14,6 +14,7 @@ import {
 import { distance, obstacle } from './collision.ts'
 import { covers, family, reach, type Family } from './footprint.ts'
 import { matchup } from './systems/rules.ts'
+import { settle } from './systems/climate.ts'
 
 export type Reaction = 'xb' | 'xy' | 'xa' | 'ba' | 'by' | 'ya'
 
@@ -122,7 +123,7 @@ export function placeField(game: Game, stain: Paint, spent = false) {
   if (world.fields.length >= 48) world.remove([world.fields[0]])
   const field: Field = { ...stain, kind, life: duration, duration }
   if (spent) field.spent = true
-  world.spawnField(field)
+  world.spawnField(settle(game, field))
 }
 
 export function surfaceMix(game: Game, point: Point, spell: Spell) {

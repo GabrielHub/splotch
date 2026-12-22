@@ -132,6 +132,8 @@ Clear the boss and every last creature to open the north gate and recover extra 
 
 Every floor has its own residents, and they get tougher as you climb. A newcomer leads the wave that introduces it. Dash out of the Pouncer's landing zone or root it before it lands. Slip between the Arcwing's three sparks. Close in on the Sower as it backs away to lob rooting spores.
 
+Look at the floor as you arrive, because each stage changes one element. Water spreads on the flooded first floor and freezes on the snowy second. Vines creep in the Glasshouse, fires keep burning in the Foundry and lightning strikes twice in the storm at the top. Mixes still make what they always make.
+
 Smudges and roaches fall to anything. The creatures that arrive later reward a plan. Read the creature's element, mark it, detonate the mark and crack armor before you spend a big mix. These rules belong to Horde. Versus, the tutorial and Free practice keep the rules from [Casting](#casting).
 
 ### Read the element

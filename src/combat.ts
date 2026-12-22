@@ -49,6 +49,7 @@ import {
   WEAK_BOOST,
   type Matchup,
 } from './systems/rules.ts'
+import { answer, climateOf, isAnswer, WEATHER } from './systems/climate.ts'
 import { bossSealed, bossWard, type Hit } from './systems/bosses/index.ts'
 import {
   ground,
@@ -823,6 +824,7 @@ type ImpactCtx = {
   baseLiftVy: number
   baseLiftStun: number
   frostStun: number
+  freezes: boolean
   launchUntil: number
 }
 
@@ -879,6 +881,10 @@ function strikeActor(
   }
   if (ctx.isWater) {
     force *= ctx.isTidal ? 2 : 1.4
+    // Water sets hard on a dry body. One already soaked stays loose, so a
+    // steady stream never holds a monster still.
+    if (ctx.freezes && warded && !wet && !isBoss(target.kind) && !(target as Actor).prop)
+      target.stun = Math.max(target.stun, WEATHER.freeze.seconds * resist)
     target.slow = Math.max(target.slow, 1.7)
     target.burn = 0
   }
@@ -1137,6 +1143,7 @@ function land(
     baseLiftVy: (eruption ? 6.2 : 2.5) + 4 * charge,
     baseLiftStun: 0.13 + 0.16 * charge,
     frostStun: 0.52 + charge * 0.36,
+    freezes: element === 'water' && !strike.reaction && climateOf(game) === 'freeze',
     launchUntil: game.time + (eruption ? 0.9 : 0.58),
   }
   const structural = power * (eruption ? 2.2 : 1)
@@ -1251,6 +1258,7 @@ function land(
   emit(game, 'impact', owner, center, spell, { r: splash, dx, dz, y, heavy, charge, hazard })
   const stain = paint(game, owner, center, spell, sweep ? paintRadius * 0.67 : paintRadius, turn)
   if (!primer) placeField(game, stain, ctx.horde && !!strike.reaction)
+  if (element === 'spark' && !hazard && !strike.reaction) answer(game, center, owner, power, dx, dz)
   const floorLimit = paintRadius + 0.7
   const floorLimit2 = floorLimit * floorLimit
   const floorPower = structural * (heavy ? 1.1 : 0.65)
@@ -1488,7 +1496,8 @@ export function plannedSummon(game: Game, a: Actor): Hazard[] {
 function detonate(game: Game, h: Hazard, dt: number) {
   h.life = Math.max(0, h.life - dt)
   if (h.life === 0) {
-    impact(game, h, { ...h, hazard: h.kind }, h.r)
+    // Nobody aims the weather, so its bolt spares the caster's team.
+    impact(game, h, { ...h, hazard: h.kind, spare: isAnswer(h) }, h.r)
     return
   }
   if (h.kind === 'vortex' || h.kind === 'nova') {

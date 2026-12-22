@@ -24,6 +24,7 @@ import { createGame } from './sim'
 import { compileShadowAsync } from './shadowWarm'
 import { SwarmArt } from './swarmArt'
 import { layout } from './terrain'
+import { Air } from './weather'
 
 const vector = new T.Vector3()
 const pointer = new T.Vector2()
@@ -147,6 +148,7 @@ export class MatchWorld {
   private swarm!: SwarmArt
   private arena!: Arena
   private air!: Atmosphere
+  private sky!: Air
   private damage!: Impacts
   private impact!: ImpactFrames
   private glow = new Glow()
@@ -208,7 +210,8 @@ export class MatchWorld {
 
     // Slice 3: volumetric atmosphere 3D noise.
     this.air = new Atmosphere(this.effects.lighting)
-    this.arena.root.add(this.air.root)
+    this.sky = new Air()
+    this.arena.root.add(this.air.root, this.sky.mesh)
     await host.yieldFrame()
 
     if (!host.software()) {
@@ -753,6 +756,7 @@ export class MatchWorld {
       this.inkId = p.id
     }
     if (game.mode === 'horde' && (game.phase === 'break' || exit)) this.arena.ebb(dt)
+    this.sky.update(dt, game, this.focus, high, calm)
     this.arena.update(dt, game, camera, this.host.reducedMotion.matches)
     this.swarm.update(game, this.drift)
     let blobCount = 0

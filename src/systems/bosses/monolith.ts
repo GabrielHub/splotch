@@ -12,11 +12,11 @@ import type { Actor, Combatant, Game } from '../../model.ts'
 
 // Between volleys it shoulders toward the team to cut down their room.
 function stalk(game: Game, boss: Boss<'monolith'>, target: Actor | undefined, dt: number) {
-  if (!target || boss.stun > 0) return walk(boss, 0, 0, 0, dt)
+  if (!target || boss.stun > 0) return walk(game, boss, 0, 0, 0, dt)
   const next = route(game, boss, target as Combatant)
   look(boss, next.x - boss.x, next.z - boss.z)
   const near = next === target && distance(boss, target) < enemies.monolith.engage
-  walk(boss, boss.dx, boss.dz, near ? 0 : enemies.monolith.speed * horde[game.difficulty].speed, dt)
+  walk(game, boss, boss.dx, boss.dz, near ? 0 : enemies.monolith.speed * horde[game.difficulty].speed, dt)
 }
 
 export const monolith: BossModule<'monolith'> = {
@@ -44,7 +44,7 @@ export const monolith: BossModule<'monolith'> = {
       m.rake = paced(game, sweep.windup)
     }
     if (!m.rake) return stalk(game, boss, target, dt)
-    walk(boss, 0, 0, 0, dt)
+    walk(game, boss, 0, 0, 0, dt)
     if (boss.stun > 0) return
     m.rake = Math.max(0, m.rake - dt)
     if (m.rake) return

@@ -154,7 +154,7 @@ export function broods(game: Game, dt: number) {
       a.charge = 0
       b.sent = 0
     }
-    walk(a, 0, 0, 0, dt)
+    walk(game, a, 0, 0, 0, dt)
     if (a.stun > 0) continue
     if (!b.sent) {
       a.windup = Math.max(0, a.windup - dt)
@@ -212,7 +212,7 @@ function pursue(
     across = (side < 0 ? -1 : 1) * Math.min(0.79, (3.5 - d) * 0.48)
   } else if (next === target) across = side * 0.22
   look(a, x * forward - z * across, z * forward + x * across)
-  walk(a, a.dx, a.dz, (roach.speed + roach.speedVariation * side) * speedMul, dt)
+  walk(game, a, a.dx, a.dz, (roach.speed + roach.speedVariation * side) * speedMul, dt)
   if (contactTick && d > 1 && a.stun <= 0) chewCover(game, map, a, next)
 }
 
@@ -268,7 +268,7 @@ export function swarmActions(game: Game, dt: number, previousTime: number) {
   for (let i = rushing.length - 1; i >= 0; i--) {
     const a = rushing[i]
     if (a.hp <= 0) continue
-    if (a.slow || a.stun || a.root || a.launch) walk(a, a.dx, a.dz, roach.rushSpeed, dt)
+    if (a.slow || a.stun || a.root || a.launch) walk(game, a, a.dx, a.dz, roach.rushSpeed, dt)
     if ((a.rush -= dt) <= 0 || a.root > 0 || a.stun > 0 || launched(a)) {
       world.detach(a, 'rush', 'rush')
       world.add(a, 'seeking', {})

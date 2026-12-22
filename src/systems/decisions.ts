@@ -162,7 +162,7 @@ function control(
 ) {
   if (game.phase === 'exit') {
     look(a, input.mx, input.mz)
-    movePlayer(game.time, a, input, dt, first, false)
+    movePlayer(game, game.time, a, input, dt, first, false)
     return
   }
   if (input.clear || (a.tap && game.time > a.tap.until)) a.tap = undefined
@@ -233,7 +233,7 @@ function control(
       a.cancelled = input.light || input.heavy
     }
   }
-  const dash = movePlayer(game.time, a, input, dt, first, !!attacking)
+  const dash = movePlayer(game, game.time, a, input, dt, first, !!attacking)
   if (dash) emit(game, 'dash', a.id, a, recipe(a.queue), { ...dash, r: 1.2 })
   if (!input.light && !input.heavy) a.cancelled = false
   if (a.stun > 0 || a.cancelled) return
@@ -271,7 +271,7 @@ function bot(game: Game, world: CombatWorld, map: Layout, a: Actor, dt: number) 
   // A live boss gimmick may redirect a Horde bot's aim, rune, footing or patience.
   const plan = game.mode === 'horde' ? botPlan(game, a, own) : undefined
   const target = plan?.target ?? own
-  if (!target) return walk(a, 0, 0, 0, dt)
+  if (!target) return walk(game, a, 0, 0, 0, dt)
   const difficulty = game.mode === 'pvp' ? game.difficulty : 'hard'
   const skill = rivals[difficulty]
   const d = distance(a, target)
@@ -455,7 +455,7 @@ function monster(game: Game, world: CombatWorld, map: Layout, a: Actor, dt: numb
   if (a.stun > 0 || (fragile && a.root > 0)) {
     // Bramble or a stun breaks a pounce, a lit fuse or a mend. A crack stuns.
     if (fragile && a.windup > 0) interrupt(a, species.interruptedRecovery)
-    return walk(a, 0, 0, 0, dt)
+    return walk(game, a, 0, 0, 0, dt)
   }
   const tier = horde[game.difficulty]
   const duration = species.windup * tier.windup
@@ -489,7 +489,7 @@ function monster(game: Game, world: CombatWorld, map: Layout, a: Actor, dt: numb
         a.leaping = true
       }
       a.range = Math.max(0, (a.range ?? 0) - dt * Math.sqrt(a.vx * a.vx + a.vz * a.vz))
-    } else walk(a, 0, 0, 0, dt)
+    } else walk(game, a, 0, 0, 0, dt)
     a.windup = Math.max(0, a.windup - dt)
     a.charge = 1 - a.windup / duration
     if (a.windup === 0) {
@@ -566,9 +566,9 @@ function monster(game: Game, world: CombatWorld, map: Layout, a: Actor, dt: numb
   const speed = species.speed * tier.speed * Math.min(1.5, 1 + 0.024 * (game.wave - 1))
   if (next !== target) {
     look(a, next.x - a.x, next.z - a.z)
-    return walk(a, a.dx, a.dz, speed, dt)
+    return walk(game, a, a.dx, a.dz, speed, dt)
   }
-  walk(a, a.dx * forward - a.dz * side, a.dz * forward + a.dx * side, speed, dt)
+  walk(game, a, a.dx * forward - a.dz * side, a.dz * forward + a.dx * side, speed, dt)
 }
 
 export function playerActions(game: Game, inputs: Record<string, Input>, dt: number, first: boolean) {
@@ -590,7 +590,7 @@ export function enemyActions(game: Game, dt: number) {
   const dummies = world.dummies
   for (let i = 0; i < dummies.length; i++) {
     const a = dummies[i]
-    if (a.hp > 0) walk(a, 0, 0, 0, dt)
+    if (a.hp > 0) walk(game, a, 0, 0, 0, dt)
   }
   const monsters = world.monsters
   if (!monsters.length) return

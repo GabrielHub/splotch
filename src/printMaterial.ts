@@ -2,6 +2,7 @@ import { MeshPhongMaterial, type Color, type Texture } from 'three'
 import { courtShader, FIELD, type Pigment } from './pigment.ts'
 import { CRATER } from './collision.ts'
 import { penWeight } from './resolution.ts'
+import { weather, weatheredShader } from './weather.ts'
 
 // The stock filter trades its banding for noise. A pen shadow needs a
 // steady edge, so weigh a 5 x 5 tent with nine bilinear comparisons.
@@ -57,6 +58,7 @@ export function printMaterial(
   mat.onBeforeCompile = (shader) => {
     Object.assign(shader.uniforms, {
       seconds: time,
+      weather,
       pen: penWeight,
       level: { value: paint.depth },
       art: { value: court.map },
@@ -117,6 +119,7 @@ export function printMaterial(
       uniform vec3 spot;
       uniform float seconds, pen;
       ${courtShader}
+      ${weatheredShader}
 
       // The live paint layer has a few texels per hand's width. Find the
       // direction of the strongest edge, read the flat color on either side
@@ -198,6 +201,8 @@ export function printMaterial(
           }
         }
         albedo*=1.-.37*smoothstep(.03,1.2,-worldP.y);
+        float sheen=0.;
+        if(style==1.) albedo=weathered(albedo,worldP.xz,1.-max(abs(localP.x),abs(localP.z)),seconds,sheen);
         float pool=0.;
         if(tint.a>.02){
           vec4 cut=cutPaint(field,tint);
@@ -222,7 +227,7 @@ export function printMaterial(
         albedo*=mix(.948,1.03,tile);
         contactShade=1.-ao;
         albedo*=1.-.62*smoothstep(1.35,4.4,-worldP.y);
-        soaked=pool*ao;
+        soaked=max(pool,sheen)*ao;
         if(state.a>.025){
           float angle=6.28*tile;
           mat2 rotate=mat2(cos(angle),sin(angle),-sin(angle),cos(angle));

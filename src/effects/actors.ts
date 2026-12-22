@@ -18,6 +18,7 @@ import {
 } from './draw'
 
 import { type Footprint } from '../footprint'
+import { isIcy } from '../weather'
 import { drawAim, drawWindup } from './warnings'
 
 const actorShape: Footprint = { x: 0, z: 0, r: 1, spell: 'x', turn: 0 }
@@ -98,7 +99,35 @@ function drawStatus(fx: EffectDraw, a: Actor) {
       m.strip(path, 0.135 * a.scale, '#75ed37', growth, true, 'leaf')
     }
   }
-  const color = a.stun > 0 ? '#ffef24' : a.root > 0 ? '#76fa3f' : a.burn > 0 ? '#ff365f' : '#00cfff'
+  // Water that set on a monster. It bursts free when the stun runs out.
+  const frozen = a.stun > 0 && a.slow > 0 && a.kind !== 'player' && isIcy()
+  if (frozen) {
+    const s = a.scale * saturate(a.stun * 9)
+    for (let i = 0; i < 7; i++) {
+      const angle = i * 2.4 + a.id.length
+      const lift = 0.35 + 0.19 * i
+      rot.setFromUnitVectors(up, axis.set(Math.sin(angle) * 0.55, 1, Math.cos(angle) * 0.55).normalize())
+      fx.ice.put(
+        x + Math.sin(angle) * 0.42 * s,
+        y + lift * s,
+        z + Math.cos(angle) * 0.42 * s,
+        0.21 * s,
+        (0.72 - 0.05 * i) * s,
+        0.21 * s,
+        '#9be9ff',
+        rot,
+      )
+    }
+  }
+  const color = frozen
+    ? '#bff3ff'
+    : a.stun > 0
+      ? '#ffef24'
+      : a.root > 0
+        ? '#76fa3f'
+        : a.burn > 0
+          ? '#ff365f'
+          : '#00cfff'
   for (let i = 0; i < 6; i++) {
     const angle = (i * tau) / 6 + t * 4
     fx.star.put(
