@@ -115,7 +115,7 @@ docker build -t splotch .
 docker run --rm -p 5173:5173 splotch
 ```
 
-The build also bundles the server into `dist-server/start.js`, which production runs because it needs about half the memory of the TypeScript source. `vp run start` runs the source.
+The build also bundles the server into `dist-server/start.js`, which production runs because it needs less memory than the TypeScript source. `vp run start` runs the source.
 
 Built files under `/assets/` carry a hash of their content and are cached for good. Import a new asset from `src` so that it gets one. Files in `public` keep their name and can be a day old in a returning player's browser.
 

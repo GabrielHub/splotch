@@ -1,6 +1,6 @@
 // Bundle the server into one JavaScript file for production. Node can read the
-// TypeScript directly, but keeping its compiler around costs nearly half of the
-// server's memory.
+// TypeScript directly, but that keeps a compiler in memory.
+import { copyFile } from 'node:fs/promises'
 import { build } from 'vite-plus'
 
 await build({
@@ -16,3 +16,5 @@ await build({
     rolldownOptions: { external: ['vite-plus'] },
   },
 })
+// The Windows controller reader is compiled from source when it is first used.
+await copyFile('server/xinput.cs', 'dist-server/xinput.cs')
