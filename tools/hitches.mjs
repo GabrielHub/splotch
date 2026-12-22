@@ -96,7 +96,7 @@ async function play(page, menuReady) {
     await cdp.send('Profiler.start')
   }
   await phase('enter')
-  await page.locator('[data-act=play]').click()
+  await page.locator(`[data-act=${flag('brood') ? 'learn' : 'play'}]`).click()
   await page.locator(`[data-act=${flag('horde') ? 'horde' : flag('brood') ? 'brood' : 'pvp'}]`).click()
   await page.locator('#hp').waitFor()
   await page.waitForTimeout(2500)
@@ -124,7 +124,7 @@ async function play(page, menuReady) {
     await page.locator('[data-act=quit], [data-act=play]').first().waitFor()
     if (await page.locator('[data-act=quit]').isVisible()) await page.locator('[data-act=quit]').click()
     await phase('again')
-    await page.locator('[data-act=play]').click()
+    await page.locator(`[data-act=${flag('brood') ? 'learn' : 'play'}]`).click()
     await page.locator(`[data-act=${flag('horde') ? 'horde' : flag('brood') ? 'brood' : 'pvp'}]`).click()
     await page.locator('#hp').waitFor()
     await page.waitForTimeout(4000)

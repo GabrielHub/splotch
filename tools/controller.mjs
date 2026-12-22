@@ -43,7 +43,7 @@ export async function controller(p, url, choose, snap) {
   send()
   await p.locator('#padStatus').filter({ hasText: '1 pad connected' }).waitFor()
   await choose(p, 'back')
-  await choose(p, 'play')
+  await choose(p, 'learn')
   await choose(p, 'tutorial')
   await p.locator('.voice').first().waitFor()
   send(4096)
