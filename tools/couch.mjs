@@ -62,7 +62,7 @@ export async function couch(p, url, choose, snap) {
   assert.doesNotMatch(await seats.nth(3).textContent(), /Weapon/)
   await snap(p, 'lineup')
   for (let i = 0; i < 3; i++) await tap(null, 2)
-  assert.match(await p.locator('.mode').textContent(), /Versus/)
+  assert.match(await p.locator('.modes [aria-pressed=true]').textContent(), /Versus/)
   await tap(0, 0, 0)
   assert.equal(await p.locator('.lane.ready').count(), 3)
   await tap(null, 1)
@@ -71,6 +71,8 @@ export async function couch(p, url, choose, snap) {
   await p.locator('#party .seat').last().waitFor()
   assert.equal(await p.locator('#party .seat').count(), 4)
   assert.match(await p.locator('#phase').textContent(), /First to/)
+  // Nobody can act until the round is called.
+  await p.locator('.call').filter({ hasText: 'Fight!' }).waitFor()
   await tap(1, 2, 3, 0)
   await tap(1, 1, 3, 0)
   await tap(3, 3, 3, 0)
