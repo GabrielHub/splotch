@@ -7,19 +7,24 @@ type School = 'force' | 'tide' | 'flame' | 'bolt' | 'vine' | 'meteor' | 'vortex'
 export type HazardKind = 'meteor' | 'bolt' | 'quake' | 'vortex' | 'bloom' | 'frost' | 'nova'
 type Pattern = 'burst' | 'line' | 'fan' | 'echo' | 'hunt' | 'rain' | 'ring' | 'spiral' | 'cross'
 type Field = 'burn' | 'heal'
+export type Whiff = 'fizzle' | 'shock' | 'soak' | 'burst' | 'snare'
 type Recipe = {
   name: string
   color: string
   effect: string
   school: School
   field?: Field
-  dud?: boolean
+  // A whiff: the colors spoil each other, and this is what that does to the caster.
+  dud?: Whiff
   summon?: { kind: HazardKind; pattern: Pattern }
 }
 
-function backfire(): Recipe {
-  return { name: 'Backfire', color: '#FF6D96', effect: 'Two pairs clash. Clear!', school: 'force', dud: true }
+// Two pairs never blend. What happens is what the two colors do to each other.
+function whiff(name: string, color: string, effect: string, dud: Whiff): Recipe {
+  return { name, color, effect, school: 'force', dud }
 }
+// Three colors at once are just mud, like any paint box. It costs only the cast.
+const mud = () => whiff('Mud', '#9A7B62', 'Three colors turn to mud', 'fizzle')
 
 function mix(name: string, color: string, effect: string, school: School, field?: Field): Recipe {
   return { name, color, effect, school, field }
@@ -31,8 +36,9 @@ function summon(
   kind: HazardKind,
   pattern: Pattern,
   field?: Field,
+  look?: School,
 ): Recipe {
-  const school = kind === 'bloom' ? 'vine' : kind === 'nova' ? 'prism' : kind
+  const school = look ?? (kind === 'bloom' ? 'vine' : kind === 'nova' ? 'prism' : kind)
   return { name, color, effect, school, field, summon: { kind, pattern } }
 }
 
@@ -50,66 +56,70 @@ export const RECIPES = {
   xb: mix('Steam', '#C08AFF', 'Blast a wide area', 'force'),
   xy: mix('Storm', '#60F4ED', 'Chain and stun', 'bolt'),
   xa: mix('Bloom', '#00E9AA', 'Heal on hit and over time', 'vine', 'heal'),
-  by: mix('Flare', '#FF8122', 'Explode and burn', 'flame'),
+  by: mix('Explosion', '#FF8122', 'Blow up on contact', 'flame'),
   ba: mix('Wildfire', '#FF487D', 'Root and burn', 'flame'),
-  ya: mix('Magnet', '#CEFF35', 'Pull foes together', 'vortex'),
+  ya: mix('Live vines', '#CEFF35', 'Haul foes together', 'vortex'),
 
-  xxx: summon('Tsunami', '#008BFF', 'Launch in a rolling wave', 'quake', 'line'),
-  xxb: summon('Geyser', '#876CFF', 'Repeated steam eruptions', 'quake', 'echo'),
-  xxy: summon('Glacier', '#78EFFF', 'Freeze in a straight line', 'frost', 'line'),
-  xxa: summon('Snowdrop', '#5FFFF8', 'Freeze and heal allies', 'frost', 'burst', 'heal'),
-  xbb: summon('Boil', '#FF5083', 'Scalding whirlpool', 'vortex', 'burst', 'burn'),
-  xby: summon('Thunderhead', '#73AAFF', 'Chain bolts between foes', 'bolt', 'hunt'),
-  xba: summon('Hot spring', '#FFC38B', 'Healing steam eruptions', 'quake', 'fan', 'heal'),
-  xyy: summon('Ball lightning', '#00E7FF', 'Pull in and electrify', 'vortex', 'echo'),
-  xya: summon('Aurora', '#43FFBE', 'Healing arc of ice', 'frost', 'fan', 'heal'),
-  xaa: summon('Oasis', '#00F794', 'Root and heal in waves', 'bloom', 'echo', 'heal'),
-  bbb: summon('Firestorm', '#FF3817', 'Scorch a path', 'quake', 'line', 'burn'),
-  bby: summon('Meteor', '#FF7034', 'Call down a burning rock', 'meteor', 'burst', 'burn'),
-  bba: summon('Cinderbloom', '#FF6243', 'Drain in a burning arc', 'bloom', 'fan', 'burn'),
-  byy: summon('Plasma', '#FFB41B', 'Repeated searing bolts', 'bolt', 'echo'),
-  bya: summon('Solar wind', '#FFC44A', 'Pull into a burning line', 'vortex', 'line'),
-  baa: summon('Firethorn', '#F76C59', 'Snare and burn nearby foes', 'bloom', 'hunt'),
+  // Three or four slots: the color you used most decides the shape and the
+  // odd one out adds its trick. Water rolls, Fire falls and bursts, Spark
+  // strikes and Growth springs up. Four of anything is the big version.
+  xxx: summon('Tsunami', '#008BFF', 'A wave that rolls ahead', 'quake', 'line', undefined, 'tide'),
+  xxb: summon('Geyser', '#876CFF', 'Water boils up again and again', 'quake', 'echo'),
+  xxy: summon('Storm surge', '#4FD8FF', 'An electric wave rolls ahead', 'bolt', 'line'),
+  xxa: summon('Healing wave', '#3FF5C0', 'A wave that heals the team', 'bloom', 'line', 'heal'),
+  bbb: summon('Firestorm', '#FF3817', 'Fire erupts along a path', 'quake', 'line', 'burn', 'flame'),
+  xbb: summon('Steam bomb', '#C77BFF', 'A hot rock bursts into steam', 'meteor', 'burst'),
+  bby: summon('Meteor', '#FF7034', 'Call down an exploding rock', 'meteor', 'burst', 'burn'),
+  bba: summon('Cinderbloom', '#FF6243', 'Burning thorns fan out', 'bloom', 'fan', 'burn'),
   yyy: summon('Tempest', '#FFEF2B', 'Strike a ring of lightning', 'bolt', 'ring'),
-  yya: summon('Singularity', '#CB7FFF', 'Crush foes at the center', 'vortex', 'burst'),
-  yaa: summon('Stormvine', '#B3F221', 'Chain through a root wall', 'bloom', 'line'),
+  xyy: summon('Thunderhead', '#73AAFF', 'Rain clouds strike each foe', 'bolt', 'hunt'),
+  byy: summon('Plasma', '#FFB41B', 'Burning bolts hit one spot', 'bolt', 'echo'),
+  yya: summon('Lightning rod', '#CB7FFF', 'Drag foes in, then strike', 'vortex', 'burst'),
   aaa: summon('Briarwood', '#3CEC38', 'Snare and drain a circle', 'bloom', 'ring'),
+  xaa: summon('Oasis', '#00F794', 'Root foes and heal in waves', 'bloom', 'echo', 'heal'),
+  baa: summon('Firethorn', '#F76C59', 'Burning thorns find each foe', 'bloom', 'hunt'),
+  yaa: summon('Stormvine', '#B3F221', 'An electric wall of roots', 'bloom', 'line'),
+  xby: mud(),
+  xba: mud(),
+  xya: mud(),
+  bya: mud(),
 
-  xxxx: summon('Ice age', '#00C7FF', 'Freeze in widening rings', 'frost', 'ring'),
-  xxxb: summon('Maelstrom', '#7559FF', 'Spiral of steam wells', 'vortex', 'spiral'),
-  xxxy: summon('Blizzard', '#62CFFF', 'Track foes with ice blasts', 'frost', 'hunt'),
-  xxxa: summon('Permafrost', '#44FFFF', 'Pulses of healing ice', 'frost', 'echo', 'heal'),
-  xxbb: backfire(),
-  xxby: summon('Hailstorm', '#9CC4FF', 'Rain of frozen comets', 'frost', 'rain'),
-  xxba: summon('Twin springs', '#38E9C3', 'Healing gravity wells', 'vortex', 'fan', 'heal'),
-  xxyy: backfire(),
-  xxya: summon('Polar star', '#80FFD9', 'Healing cross of ice', 'frost', 'cross', 'heal'),
-  xxaa: backfire(),
-  xbbb: summon('Magma', '#FF462B', 'Trail of molten boulders', 'meteor', 'line', 'burn'),
-  xbby: summon('Cataclysm', '#FFA05D', 'Cross of explosive rocks', 'meteor', 'cross', 'burn'),
-  xbba: summon('Fertile ash', '#FF8D90', 'Healing spiral of thorns', 'bloom', 'spiral', 'heal'),
-  xbyy: summon('Ion storm', '#A986FF', 'Spiraling lightning', 'bolt', 'spiral'),
-  xbya: summon('Supernova', '#FFF1B0', 'Draw in, then detonate', 'nova', 'burst'),
-  xbaa: summon('Equinox', '#E5F87A', 'Healing pull and burst', 'nova', 'echo', 'heal'),
-  xyyy: summon('Chain storm', '#B1F9FF', 'Lightning down a line', 'bolt', 'line'),
-  xyya: summon('Sky garden', '#7EFE94', 'Healing rain of bolts', 'bolt', 'rain', 'heal'),
-  xyaa: summon('Heartwood', '#59FF94', 'Healing snares on foes', 'bloom', 'hunt', 'heal'),
-  xaaa: summon('Elder grove', '#27F575', 'Healing thorn cross', 'bloom', 'cross', 'heal'),
+  xxxx: summon('Deluge', '#00A2FF', 'Waves crash in a wide ring', 'quake', 'ring', undefined, 'tide'),
+  xxxb: summon('Geyser field', '#7559FF', 'A ring of steam eruptions', 'quake', 'ring'),
+  xxxy: summon('Thunder tide', '#3FC4FF', 'Electric waves in a ring', 'bolt', 'ring'),
+  xxxa: summon('Healing tide', '#38F0D0', 'Healing waves in a ring', 'bloom', 'ring', 'heal'),
   bbbb: summon('Eruption', '#FF2812', 'Volcanic meteor ring', 'meteor', 'ring', 'burn'),
-  bbby: summon('Meteor shower', '#FF8735', 'Rain of blazing meteors', 'meteor', 'rain', 'burn'),
+  xbbb: summon('Steam barrage', '#B469FF', 'Hot rocks rain and burst', 'meteor', 'rain'),
+  bbby: summon('Meteor shower', '#FF8735', 'Rain of exploding meteors', 'meteor', 'rain', 'burn'),
   bbba: summon('Dragonfire', '#FF6B38', 'Burning meteor fan', 'meteor', 'fan', 'burn'),
-  bbyy: backfire(),
-  bbya: summon('Solar flare', '#FFBB41', 'Burning stellar ring', 'nova', 'ring', 'burn'),
-  bbaa: backfire(),
-  byyy: summon('Sunburst', '#FFCE28', 'Cross of searing bolts', 'bolt', 'cross'),
-  byya: summon('Fire whirl', '#FF9551', 'Pull foes into flame', 'vortex', 'hunt'),
-  byaa: summon('Firebreak', '#FF765A', 'Burning fault cross', 'quake', 'cross'),
-  baaa: summon('Ashwood', '#FF527F', 'Repeated burning snares', 'bloom', 'echo'),
-  yyyy: summon('Thunderclap', '#FFFF46', 'Massive chain lightning', 'bolt', 'burst'),
-  yyya: summon('Gravity storm', '#B188FF', 'Ring of crushing wells', 'vortex', 'ring'),
-  yyaa: backfire(),
-  yaaa: summon('Verdant arc', '#97F42E', 'Fork of electric roots', 'bloom', 'fan'),
+  yyyy: summon('Thunderclap', '#FFFF46', 'One massive bolt that chains', 'bolt', 'burst'),
+  xyyy: summon('Chain storm', '#B1F9FF', 'Storm bolts down a line', 'bolt', 'line'),
+  byyy: summon('Sunburst', '#FFCE28', 'Cross of burning bolts', 'bolt', 'cross'),
+  yyya: summon('Lightning rods', '#B188FF', 'A ring of rods drags foes in', 'vortex', 'ring'),
   aaaa: summon('World tree', '#4DFF27', 'Mass root and drain', 'bloom', 'burst'),
+  xaaa: summon('Elder grove', '#27F575', 'Healing thorn cross', 'bloom', 'cross', 'heal'),
+  baaa: summon('Ashwood', '#FF527F', 'Burning snares again and again', 'bloom', 'echo'),
+  yaaa: summon('Verdant arc', '#97F42E', 'Fork of electric roots', 'bloom', 'fan'),
+  xbya: summon('Supernova', '#FFF1B0', 'All four: draw in, detonate', 'nova', 'burst'),
+
+  xxbb: whiff('Doused', '#A9B4C2', 'Water puts the fire out', 'fizzle'),
+  xxyy: whiff('Short circuit', '#8FE4FF', 'Wet hands. You get the shock', 'shock'),
+  xxaa: whiff('Waterlogged', '#5F9DA8', 'Too much water. You get soaked', 'soak'),
+  bbyy: whiff('Overheat', '#FF6D5E', 'It blows up in your hands', 'burst'),
+  bbaa: whiff('Burnt out', '#8D8088', 'The fire eats the vines', 'fizzle'),
+  yyaa: whiff('Grounded', '#A7B55E', 'Roots hold you to the floor', 'snare'),
+  xxby: mud(),
+  xxba: mud(),
+  xxya: mud(),
+  xbby: mud(),
+  xbba: mud(),
+  xbyy: mud(),
+  xbaa: mud(),
+  xyya: mud(),
+  xyaa: mud(),
+  bbya: mud(),
+  byya: mud(),
+  byaa: mud(),
 }
 export type Spell = keyof typeof RECIPES
 const RECIPE_TABLE: Spell[] = []

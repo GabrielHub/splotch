@@ -4,6 +4,7 @@ import {
   RECIPES,
   aimRange,
   attackRange,
+  lane,
   form,
   mortarTime,
   shotSpeed,
@@ -21,6 +22,7 @@ import {
   type GameEvent,
   type Hazard,
   type HazardKind,
+  type Lane,
   type Field,
   type Point,
   type Projectile,
@@ -45,6 +47,8 @@ import {
   EXPOSED_SECONDS,
   MARK_SECONDS,
   MANA,
+  POUR,
+  STAGGER,
   RESIST_SCALE,
   WEAK_BOOST,
   type Matchup,
@@ -61,7 +65,7 @@ import {
   syncSubsidence,
   type SubsidenceCache,
 } from './collision.ts'
-import { covers, outline, REACH, type Footprint } from './footprint.ts'
+import { covers, outline, REACH, steams, type Footprint } from './footprint.ts'
 import {
   active,
   activeIn,
@@ -328,10 +332,14 @@ function hurtFast(
   }
   // A prop has no fighter row, so felling one scores no kill.
   if (source && !friendly && fighter) source.kills++
+  // The body leaves the match on the next tick, so the event carries its
+  // throw: which way it is flying and how fast.
+  const speed = Math.hypot(target.vx, target.vz)
   emit(game, 'death', owner, target, spell, {
     target: target.id,
-    dx,
-    dz,
+    dx: speed > 1 ? target.vx / speed : dx,
+    dz: speed > 1 ? target.vz / speed : dz,
+    value: speed,
     y: target.y,
     r: target.scale * 2,
     friendly,
@@ -823,6 +831,8 @@ type ImpactCtx = {
   baseLiftStun: number
   frostStun: number
   launchUntil: number
+  // A strip pushes along itself, and vines pull toward the caster.
+  wash?: ReturnType<typeof form>
 }
 
 function strikeActor(
@@ -906,7 +916,8 @@ function strikeActor(
   if (ctx.isSoftHazard) force *= 0.32
   if (ctx.eruption) force = Math.min(36, force * 1.55 + 6 * resist)
   if (ctx.isPull) force = -Math.abs(force) * 1.35
-  if (Math.abs(force) > 7.6 && !(isRoach && damage >= target.hp)) {
+  if (ctx.wash === 'vines') force *= heavy ? -0.25 : -1
+  if (Math.abs(force) > 7.6 && ctx.wash !== 'stream' && !(isRoach && damage >= target.hp)) {
     target.launch = { owner, spell, until: ctx.launchUntil }
     // A wall slam belongs to the blast that threw the body.
     if (ctx.horde && strike.reaction) target.launch.reaction = strike.reaction
@@ -917,6 +928,10 @@ function strikeActor(
     target.vy = Math.max(target.vy, ctx.baseLiftVy * resist)
     target.stun = Math.max(target.stun, ctx.baseLiftStun * resist)
   }
+  // Every blow that lands knocks a monster off its stride. A stream only
+  // shoves, or holding it would freeze whatever it touched.
+  if (!isRoach && target.kind !== 'player' && ctx.wash !== 'stream' && !ctx.primer)
+    target.stun = Math.max(target.stun, STAGGER * Math.min(1, resist))
   const before = target.hp
   hurtFast(
     game,
@@ -1064,6 +1079,54 @@ function resolve(
   return { p, strike, primer, field, splash, links, lit }
 }
 
+function context(game: Game, world: CombatWorld, map: Layout, strike: Strike, isPrimer: boolean): ImpactCtx {
+  const { owner, spell, heavy, charge, hazard } = strike
+  const source = world.fighter(owner)
+  const pvp = game.mode === 'pvp'
+  const sourceBody = source ?? world.body(owner)
+  const ownerAllied = sourceBody ? sourceBody.kind === 'player' : !owner.startsWith('mob-')
+  const ownerIsWarrior = source?.role === 'warrior'
+  const element = isPrimer ? undefined : reagent(spell)
+  const electric =
+    element === 'spark' ||
+    (!strike.reaction &&
+      (hazard === 'bolt' || ((hazard === 'bloom' || hazard === 'vortex') && spell.includes('y'))))
+  const eruption = hazard === 'quake' || hazard === 'meteor' || hazard === 'nova'
+  return {
+    world,
+    map,
+    source,
+    ownerAllied,
+    ownerIsWarrior,
+    pvp,
+    horde: game.mode === 'horde',
+    strike,
+    primer: isPrimer,
+    element,
+    electric,
+    eruption,
+    isHeal: pool(spell) === 'heal',
+    isWater: element === 'water',
+    isFire: element === 'fire',
+    isSteam: steams(spell),
+    isTidal: spell === 'xx',
+    isDrain: spell === 'a' || spell === 'aa' || hazard === 'bloom',
+    isRoot: spell === 'aa' || spell === 'ba' || hazard === 'bloom',
+    isPull: spell === 'ya',
+    isBurnPool: pool(spell) === 'burn',
+    clearsSlow: strike.reaction === 'xy' || strike.reaction === 'xa',
+    isFrost: hazard === 'frost' && !strike.reaction,
+    isSoftHazard: hazard === 'bloom' || hazard === 'vortex',
+    hasX: spell.includes('x'),
+    lifts: eruption || spell === 'xx' || (heavy && !isPrimer && !hazard),
+    baseForce: heavy ? 11 + 10 * charge : 8 + 5 * charge,
+    baseLiftVy: (eruption ? 6.2 : 2.5) + 4 * charge,
+    baseLiftStun: 0.13 + 0.16 * charge,
+    frostStun: 0.52 + charge * 0.36,
+    launchUntil: game.time + (eruption ? 0.9 : 0.58),
+  }
+}
+
 function impact(...args: Parameters<typeof land>) {
   land(...args)
   blasts()
@@ -1094,50 +1157,8 @@ function land(
   if (field) world.remove([field])
   const map = layout(game)
   const { owner, spell, power, heavy, charge, dx, dz, hazard } = strike
-  const source = world.fighter(owner)
-  const pvp = game.mode === 'pvp'
-  const sourceBody = source ?? world.body(owner)
-  const ownerAllied = sourceBody ? sourceBody.kind === 'player' : !owner.startsWith('mob-')
-  const ownerIsWarrior = source?.role === 'warrior'
-  const isPrimer = !!primer
-  const element = isPrimer ? undefined : reagent(spell)
-  const electric =
-    element === 'spark' ||
-    (!strike.reaction && (hazard === 'bolt' || (hazard === 'bloom' && spell.includes('y'))))
-  const eruption = hazard === 'quake' || hazard === 'meteor' || hazard === 'nova'
-  const ctx: ImpactCtx = {
-    world,
-    map,
-    source,
-    ownerAllied,
-    ownerIsWarrior,
-    pvp,
-    horde: game.mode === 'horde',
-    strike,
-    primer: isPrimer,
-    element,
-    electric,
-    eruption,
-    isHeal: pool(spell) === 'heal',
-    isWater: element === 'water',
-    isFire: element === 'fire',
-    isSteam: spell === 'xb',
-    isTidal: spell === 'xx',
-    isDrain: spell === 'a' || spell === 'aa' || hazard === 'bloom',
-    isRoot: spell === 'aa' || spell === 'ba' || hazard === 'bloom',
-    isPull: spell === 'ya',
-    isBurnPool: pool(spell) === 'burn',
-    clearsSlow: strike.reaction === 'xy' || strike.reaction === 'xa',
-    isFrost: hazard === 'frost' && !strike.reaction,
-    isSoftHazard: hazard === 'bloom' || hazard === 'vortex',
-    hasX: spell.includes('x'),
-    lifts: eruption || spell === 'xx' || (heavy && !isPrimer && !hazard),
-    baseForce: heavy ? 11 + 10 * charge : 5 + 6 * charge,
-    baseLiftVy: (eruption ? 6.2 : 2.5) + 4 * charge,
-    baseLiftStun: 0.13 + 0.16 * charge,
-    frostStun: 0.52 + charge * 0.36,
-    launchUntil: game.time + (eruption ? 0.9 : 0.58),
-  }
+  const ctx = context(game, world, map, strike, !!primer)
+  const { source, pvp, ownerAllied, ownerIsWarrior, electric, eruption } = ctx
   const structural = power * (eruption ? 2.2 : 1)
   const paintRadius = Math.max(splash, pool(spell) ? 2 : heavy ? 1.75 : reagent(spell) ? 1.45 : 0.95)
   const center = sweep ? { x: p.x + dx * splash * 0.57, z: p.z + dz * splash * 0.57 } : p
@@ -1267,6 +1288,206 @@ function land(
     const factor = 1 - (0.7 * d) / floorLimit
     fracture(game, b, owner, spell, floorPower * factor, dx, dz)
   }
+}
+
+// Ground a strip covers, measured from the caster. `margin` is a body's radius.
+function along(strip: Lane, a: Point, dx: number, dz: number, p: Point, margin: number) {
+  const x = p.x - a.x,
+    z = p.z - a.z
+  const ahead = x * dx + z * dz
+  return (
+    ahead > -margin * 0.5 &&
+    ahead <= strip.length + margin &&
+    Math.abs(x * dz - z * dx) <= strip.half + strip.spread * Math.max(0, ahead) + margin
+  )
+}
+
+// Cover stops a strip. Trace its middle and report the block it ran into.
+const STRIDE = 0.25
+export function traceLane(game: Game, a: Actor, strip: Lane) {
+  const { structMeta, blocks } = layout(game)
+  const p = { x: a.x, z: a.z }
+  for (let d = STRIDE; d <= strip.length; d += STRIDE) {
+    p.x = a.x + a.dx * d
+    p.z = a.z + a.dz * d
+    for (const m of structMeta) {
+      const b = m.block
+      if (!hasContactMeta(p, 0.12, m) || broken(game, b)) continue
+      if (b.gate !== undefined && !activeIn(game, blocks, b)) continue
+      return { length: d, block: b }
+    }
+  }
+  return { length: strip.length, block: undefined }
+}
+
+// What a strip sets off on its way: live pools of another element, then
+// bodies that carry one. A lash stops at the first body it reaches.
+function washTargets(game: Game, a: Actor, spell: Spell, strip: Lane, single: boolean) {
+  const { dx, dz } = a
+  const map = layout(game)
+  const near = (p: Point, q: Point) => distance(a, p) - distance(a, q)
+  const bodies = ecs(game)
+    .bodies.filter(
+      (b) =>
+        b.hp > 0 &&
+        b.dash <= 0 &&
+        b.id !== a.id &&
+        (!single || opposed(game, a.id, b)) &&
+        along(strip, a, dx, dz, b, radius(b)) &&
+        !obstacle(game, a, b, map),
+    )
+    .sort(near)
+  if (single) bodies.length = Math.min(1, bodies.length)
+  const stop = single && bodies.length ? distance(a, bodies[0]) : strip.length
+  const element = reagent(spell)
+  const pools = game.fields
+    .filter(
+      (f) =>
+        !f.spent &&
+        game.time - f.time < f.duration &&
+        !!mix(element, reagent(f.spell)) &&
+        distance(a, f) <= stop + f.r &&
+        along(strip, a, dx, dz, f, f.r * 0.7) &&
+        !obstacle(game, a, f, map),
+    )
+    .sort(near)
+  return { bodies, pools }
+}
+
+// Where a charging strip would reach, and the first thing it would set off.
+export function washPlan(game: Game, a: Actor) {
+  const heavy = a.attack === 'heavy'
+  const spell = recipe(a.queue)
+  const strip = a.role === 'mage' && a.kind === 'player' ? lane(spell, heavy, a.charge) : undefined
+  if (!strip) return
+  strip.length = traceLane(game, a, strip).length
+  const lash = form(spell, a.role, a.attack) === 'vines' && !heavy
+  const { bodies, pools } = washTargets(game, a, spell, strip, lash)
+  if (lash && bodies.length) strip.length = distance(a, bodies[0])
+  if (pools.length) {
+    const reaction = mix(reagent(spell), reagent(pools[0].spell))!
+    return { strip, at: pools[0] as Point, r: Math.max(pools[0].r, 2.2), reaction }
+  }
+  for (const body of bodies) {
+    if (body.invuln > 0 || !opposed(game, a.id, body)) continue
+    const reaction = trigger(spell, body, game.mode === 'horde', true)
+    if (reaction) return { strip, at: body as Point, r: 2.2, reaction }
+  }
+  const friendly =
+    game.mode !== 'training' &&
+    form(spell, a.role, a.attack) !== 'vines' &&
+    bodies.some((b) => !opposed(game, a.id, b))
+  return { strip, at: undefined, r: 0, reaction: undefined, friendly }
+}
+
+// A strip's own blows are small when it is held. What it sets off is not.
+const washBlast = (heavy: boolean, charge: number) => (heavy ? 35 + 33 * charge : 20 + 18 * charge)
+
+function wash(game: Game, a: Actor, strike: Strike, delivery: ReturnType<typeof form>, blast: number) {
+  const { owner, spell, heavy, charge, dx, dz } = strike
+  const world = ecs(game)
+  const map = layout(game)
+  const strip = { ...lane(spell, heavy, charge)! }
+  const { length, block } = traceLane(game, a, strip)
+  strip.length = length
+  const { bodies, pools } = washTargets(game, a, spell, strip, delivery === 'vines' && !heavy)
+  const loud: Strike = { ...strike, power: blast }
+  const live = game.fields
+  for (const pool of pools) if (live.includes(pool)) land(game, pool, { ...loud, surface: pool }, 1.2)
+  // A strip meets a shot of another element in the air and uses it up. That
+  // is a shield, not a blast, or a boss's volley would turn against it.
+  for (const orb of game.projectiles) {
+    if (orb.life <= 0 || !opposed(game, orb.owner, a) || orb.y > a.y + 2.2) continue
+    const reaction = mix(reagent(spell), reagent(orb.spell))
+    if (!reaction || RECIPES[orb.spell].summon || !along(strip, a, dx, dz, orb, orb.r)) continue
+    orb.life = 0
+    emit(game, 'reaction', owner, orb, reaction, { r: 0.8, dx, dz, y: orb.y })
+  }
+  const horde = game.mode === 'horde'
+  const spent = new Set<Combatant>()
+  for (const body of bodies) {
+    if (body.hp <= 0 || body.invuln > 0 || !opposed(game, owner, body)) continue
+    if (!trigger(spell, body, horde, true)) continue
+    land(game, body, loud, 1.2, body)
+    spent.add(body)
+  }
+  const ctx = context(game, world, map, strike, false)
+  ctx.wash = delivery
+  ctx.isDrain = ctx.isRoot = delivery === 'vines'
+  ctx.lifts = delivery === 'surge'
+  // Fire burns more than it shoves. A stream is a steady push instead of a blow.
+  if (delivery === 'cone') ctx.baseForce *= 0.75
+  if (delivery === 'stream') ctx.baseForce = 9
+  let last: Combatant | undefined
+  for (const body of bodies) {
+    if (spent.has(body)) continue
+    const d = distance(a, body)
+    // Water carries everything the way it flows. Fire and vines work outward.
+    const flows = delivery === 'stream' || delivery === 'surge' || d < 0.01
+    const nx = flows ? dx : (body.x - a.x) / d,
+      nz = flows ? dz : (body.z - a.z) / d
+    strikeActor(game, ctx, body, nx, nz, 1 - 0.3 * Math.min(1, d / length), opposed(game, owner, body))
+    last = body
+  }
+  if (block) fracture(game, block, owner, spell, strike.power * 1.22, dx, dz)
+  emit(game, 'wash', owner, a, spell, {
+    dx,
+    dz,
+    heavy,
+    charge,
+    r: delivery === 'vines' && !heavy && last ? distance(a, last) : length,
+    y: a.y,
+  })
+  // Leave the element on the floor, but never stack a pool on a fresh one.
+  const spots: [ahead: number, r: number][] =
+    delivery === 'cone'
+      ? [[length * 0.62, heavy ? 2.1 : 1.45]]
+      : heavy
+        ? [0.35, 0.65, 0.95].map((f) => [length * f, strip.half * 1.1])
+        : [[last ? distance(a, last) : length * 0.9, 1.3]]
+  // A pool it just boiled away stays gone for this cast.
+  if (!pools.length)
+    for (const [ahead, r] of spots) {
+      const p = { x: a.x + dx * ahead, z: a.z + dz * ahead }
+      if (!tileAt(game, p)) continue
+      const kind = reagent(spell)
+      if (game.fields.some((f) => reagent(f.spell) === kind && f.life > f.duration * 0.5 && covers(f, p)))
+        continue
+      placeField(game, paint(game, owner, p, spell, r, Math.atan2(dx, dz)))
+    }
+  blasts()
+}
+
+// A held stream spends mana and strikes on a steady beat for as long as the
+// trigger is down. Its charge is the pressure, which carries it farther.
+export function pour(game: Game, a: Actor, dt: number, held: boolean) {
+  if (a.charge > 0) {
+    if ((!held && a.charge >= POUR.least) || a.mana < POUR.mana) return endPour(a)
+    a.charge = Math.min(1, a.charge + dt / POUR.rise)
+  }
+  if (a.cooldown > 0) return
+  if (!a.charge) {
+    if (a.mana < MANA.light) return
+    if (game.mode === 'pvp' && a.dash <= 0) a.invuln = 0
+    a.charge = 0.01
+    a.casts++
+    const spell = recipe(a.queue)
+    emit(game, 'cast', a.id, a, spell, { dx: a.dx, dz: a.dz, charge: 0, y: a.y + 1, r: 1 })
+  }
+  a.mana -= POUR.mana
+  a.cooldown = POUR.beat
+  a.aimHold = 0.14
+  const strike = playerStrike(a, 'light')
+  strike.power = POUR.power * (strike.spell.length === 2 ? PAIR_BOOST : 1)
+  wash(game, a, strike, 'stream', washBlast(false, strike.charge))
+}
+export const pouring = (a: Actor) =>
+  a.attack === 'light' && a.charge > 0 && form(recipe(a.queue), a.role, 'light') === 'stream'
+export function endPour(a: Actor) {
+  a.queue = []
+  a.attack = null
+  a.charge = 0
+  a.cooldown = Math.max(a.cooldown, POUR.rest)
 }
 
 function shot(
@@ -1521,6 +1742,38 @@ function detonate(game: Game, h: Hazard, dt: number) {
   }
 }
 
+// The colors spoil each other before they leave the hand. Each kind does to
+// the caster what those two elements would do. None reaches a foe, the floor
+// or a wall, and a fizzle costs only the cast.
+function backfire(game: Game, a: Actor, { spell, heavy, charge: c, dx, dz }: Strike) {
+  const kind = RECIPES[spell].dud
+  const hurts = kind === 'burst' || kind === 'shock'
+  const cost =
+    !hurts || game.mode === 'training' || game.phase !== 'playing'
+      ? 0
+      : Math.max(0, Math.min(a.hp - 1, 5 + 3 * c))
+  a.hp -= cost
+  a.cooldown = hurts ? 0.96 : 0.5
+  const kick = kind === 'burst' ? 8 : 2
+  a.vx -= dx * kick
+  a.vz -= dz * kick
+  if (kind === 'burst') a.vy = Math.max(a.vy, 3)
+  if (kind === 'burst') a.stun = Math.max(a.stun, 0.28)
+  if (kind === 'shock') a.stun = Math.max(a.stun, 0.6)
+  if (kind === 'soak') a.slow = Math.max(a.slow, 2)
+  if (kind === 'snare') a.root = Math.max(a.root, 0.9)
+  emit(game, 'dud', a.id, a, spell, { heavy, charge: c, dx, dz, y: a.y + 1, r: 1.4 })
+  if (cost)
+    emit(game, 'hit', a.id, a, spell, {
+      target: a.id,
+      dx: -dx,
+      dz: -dz,
+      y: a.y + 1,
+      value: cost,
+      friendly: true,
+    })
+}
+
 export function cast(game: Game, a: Actor, attack: Attack) {
   // Leave the release buffered like a normal cooldown. Clear can still cancel it.
   if (a.mana < MANA[attack]) return
@@ -1538,27 +1791,7 @@ export function cast(game: Game, a: Actor, attack: Attack) {
   a.charge = 0
   a.aimHold = heavy ? 0.2 : 0.14
   a.casts++
-  if (delivery === 'dud') {
-    const cost =
-      game.mode === 'training' || game.phase !== 'playing' ? 0 : Math.max(0, Math.min(a.hp - 1, 5 + 3 * c))
-    a.hp -= cost
-    a.vx -= dx * 8
-    a.vz -= dz * 8
-    a.vy = Math.max(a.vy, 3)
-    a.cooldown = 0.96
-    a.stun = Math.max(a.stun, 0.28)
-    emit(game, 'dud', a.id, a, spell, { heavy, charge: c, dx, dz, y: a.y + 1, r: 1.4 })
-    if (cost)
-      emit(game, 'hit', a.id, a, spell, {
-        target: a.id,
-        dx: -dx,
-        dz: -dz,
-        y: a.y + 1,
-        value: cost,
-        friendly: true,
-      })
-    return
-  }
+  if (delivery === 'dud') return backfire(game, a, strike)
   emit(game, 'cast', a.id, a, spell, { heavy, charge: c, dx, dz, y: a.y + 1, r: area })
   if (advanced) summon(game, a, strike, range)
   if (a.role === 'warrior') {
@@ -1584,6 +1817,13 @@ export function cast(game: Game, a: Actor, attack: Attack) {
       orb.life = 1.25
       orb.placed = false
     }
+  } else if (delivery === 'stream' || delivery === 'surge' || delivery === 'cone' || delivery === 'vines') {
+    a.cooldown = heavy ? 0.78 : 0.27
+    // Fire has to get close, so it hits hardest.
+    const bite = delivery === 'cone' ? 1.2 : 0.9
+    strike.power = washBlast(heavy, c) * boost * bite
+    // Setting something off is worth more than the strip itself.
+    wash(game, a, strike, delivery, 1.45 * washBlast(heavy, c) * boost)
   } else if (delivery === 'beam') {
     const ranger = a.role === 'ranger'
     a.cooldown = (heavy ? 0.81 : 0.42) * (ranger ? 0.84 : 1)
@@ -1860,6 +2100,7 @@ export function preview(game: Game, a: Actor, angle = 0) {
   const { spell } = strike
   const delivery = form(spell, a.role, a.attack)
   if (a.role === 'warrior' || delivery === 'dud' || delivery === 'summon') return
+  if (a.role === 'mage' && lane(spell, a.attack === 'heavy', a.charge)) return
   const range = attackRange(a)
   const p = playerShot(game, a, strike, range, angle)
   const hit = advance(game, p, p.life)

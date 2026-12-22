@@ -262,6 +262,8 @@ export type EventKind =
   | 'iris'
   | 'vent'
   | 'fury'
+  // A strip of water, fire or vines leaves the caster. `r` is how far it got.
+  | 'wash'
 export type GameEvent = Point & {
   id: number
   kind: EventKind
@@ -321,10 +323,47 @@ export function form(spell: Spell, role: Role, attack: Attack | null) {
   const heavy = attack === 'heavy'
   if (RECIPES[spell].dud) return 'dud'
   if (role === 'warrior') return heavy ? 'spin' : 'sweep'
+  // A Mage's pure elements each move their own way: water pours, fire
+  // fans out in front and vines run along the floor.
+  if (role === 'mage') {
+    if (spell === 'x' || spell === 'xx') return heavy ? 'surge' : 'stream'
+    if (spell === 'b' || spell === 'bb') return 'cone'
+    if (spell === 'a' || spell === 'aa') return 'vines'
+  }
   if (spell === 'y' || spell === 'yy' || spell === 'xy') return 'beam'
   if (spell === 'bb' || spell === 'aa' || (spell === 'xa' && heavy)) return 'mortar'
   if (heavy && role === 'mage') return RECIPES[spell].summon ? 'summon' : 'mortar'
   return role === 'ranger' && heavy ? 'fan' : 'projectile'
+}
+
+// Ground covered straight ahead of a caster: a strip that may widen as it goes.
+export type Lane = { length: number; half: number; spread: number }
+const WASHES = {
+  stream: { length: [5, 3.5], half: [0.55, 0], spread: 0.05 },
+  surge: { length: [8, 4], half: [1.35, 0.55], spread: 0.07 },
+  cone: { length: [5.2, 1], half: [0.45, 0.1], spread: 0.55 },
+  blaze: { length: [5.4, 1.8], half: [0.6, 0.2], spread: 0.68 },
+  lash: { length: [7, 2], half: [0.6, 0], spread: 0 },
+  vines: { length: [7, 3], half: [1.1, 0.4], spread: 0.04 },
+} as const
+export function lane(spell: Spell, heavy: boolean, charge: number): Lane | undefined {
+  const delivery = form(spell, 'mage', heavy ? 'heavy' : 'light')
+  const kind =
+    delivery === 'cone' && heavy
+      ? 'blaze'
+      : delivery === 'vines' && !heavy
+        ? 'lash'
+        : delivery === 'stream' || delivery === 'surge' || delivery === 'cone' || delivery === 'vines'
+          ? delivery
+          : undefined
+  if (!kind) return
+  const { length, half, spread } = WASHES[kind]
+  const scale = spell.length === 2 ? 1.15 : 1
+  return {
+    length: (length[0] + length[1] * charge) * scale,
+    half: (half[0] + half[1] * charge) * scale,
+    spread,
+  }
 }
 
 export function shotSpeed(role: Role, delivery: ReturnType<typeof form>) {
@@ -352,6 +391,8 @@ export function attackRange(a: Actor) {
   const delivery = form(spell, a.role, a.attack)
   if (delivery === 'dud') return 0
   if (delivery === 'beam') return 12 + 6 * a.charge
+  const strip = a.role === 'mage' && lane(spell, a.attack === 'heavy', a.charge)
+  if (strip) return strip.length
   if (spell === 'xa') return a.range ?? 0
   if (a.queue.length >= 3 || delivery === 'mortar') return a.range ?? 7 + 4 * a.charge
   return 9

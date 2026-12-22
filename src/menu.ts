@@ -124,7 +124,7 @@ function guide(pad: boolean, match: boolean, couch?: Couch) {
   return `<div class="controls">${keys.map((k, i) => '<span><kbd>' + k + '</kbd>' + (touch ? ['Move', 'Aim', 'Quick', 'Strong', 'Evade', 'Reset'] : ['Move', 'Aim', 'Light', 'Heavy', 'Dash', 'Clear'])[i] + '</span>').join('')}</div>
    <div class="colors">${ELEMENTS.map((k) => '<span>' + ball(k, pad) + '<b>' + RECIPES[k].name + '</b><small>' + { x: 'Push', b: 'Burn', y: 'Chain', a: 'Drain' }[k] + '</small></span>').join('')}</div>
    <p>Mix up to four elements in any order. Hold to charge, release to cast. The blue mana bar refills between casts. A yellow circle by your HP means Dash is ready. Break gates or dash across craters. ${pad ? 'Tilt RS partway to place a cast. Let go for auto-aim.' : touch ? 'Drag Light or Heavy to aim. Tap for auto-aim.' : ELEMENTS.map((k) => label(altMix[k])).join(' ') + ' also load colors.'}</p>
-   <p class="guide-note">Spark fires a beam. Double Fire arcs over cover. Water + Growth heals on contact. Hit wet ground with Fire for steam or Spark for a shock. A red cross warns of friendly fire. Two pairs backfire.</p>
+   <p class="guide-note">Spark fires a beam. A Mage pours Water while you hold, breathes Fire up close and grabs with Growth. Water + Growth heals on contact. Hit wet ground with Fire for steam or Spark for a shock. A red cross warns of friendly fire. The color you load most sets the shape, one other adds its trick. Two pairs or three colors spoil the mix.</p>
    ${wheel()}
    <p class="guide-note">A foe's arrow badge is its weakness: gold ↑ hits. Its own element is resisted: dim ↓ hits. Mark it, then detonate with another to crack armor. Pale hits glance off.</p>
    ${couch && couch.find('arrows') >= 0 ? guestHelp() : ''}
@@ -327,7 +327,7 @@ function content(page: Page, info: Info): [string, string] {
     case 'results': {
       if (g!.tutorial) {
         const hits = g!.tutorial.hits
-        const duds = all.filter((k) => RECIPES[k].dud)
+        const duds = all.filter((k) => RECIPES[k].dud && RECIPES[k].name !== RECIPES.xby.name)
         return [
           'District clear',
           `<div class="debrief">
@@ -340,7 +340,7 @@ function content(page: Page, info: Info): [string, string] {
           <p><strong>Speed</strong> Circle and tap light Storm <span>${ball('x', pad)}${ball('y', pad)}</span>. Save dash for the landing mark.</p>
           <p><strong>Power</strong> Load Meteor <span>${ball('b', pad)}${ball('b', pad)}${ball('y', pad)}</span> early. Dodge, then charge heavy as it recovers.</p>
           <p><strong>Chain</strong> Cast Water, then Spark into the pool. Against a runner, cast Bramble, then Fire for Wildfire.</p>
-          <h2>Two pairs? Clear! · All six backfires</h2>
+          <h2>Two pairs? Clear! · All six</h2>
           <div class="duds">${duds.map((k) => `<span aria-label="${Array.from(k, (c) => RECIPES[c as Hue].name).join(', ')}">${Array.from(k, (c) => ball(c as Hue, pad)).join('')}</span>`).join('')}</div>
         </div>` +
             btn('training', 'Free practice', 'target') +

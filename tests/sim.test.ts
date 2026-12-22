@@ -33,13 +33,9 @@ test('every sequence resolves to a reachable recipe and every summon lands on a 
     assert.ok(mix, queue.join(''))
     assert.equal(key, recipe(queue.toReversed()))
     if (mix.dud) {
-      assert.equal(queue.length, 4)
-      assert.equal(new Set(queue).size, 2)
-      assert.equal(queue.filter((button) => button === queue[0]).length, 2)
+      assert.ok(queue.length >= 3)
       seen.add(key)
-      return
-    }
-    if (queue.length >= 3 && !seen.has(key)) {
+    } else if (queue.length >= 3 && !seen.has(key)) {
       assert.ok(mix.summon)
       const g = createGame('training', [player()])
       act(g, 1.1, { heavy: true, press: queue })
@@ -113,6 +109,8 @@ test('successive single pigments react on a wet foe, while Storm chains to nearb
   assert.equal(target.burn, 0)
   assert.ok(g.events.some((e) => e.kind === 'reaction' && e.spell === 'xb'))
   assert.ok(g.fields.some((f) => f.kind === 'steam'))
+  // The stream shoved it out of the group.
+  Object.assign(target, { x: 0, z: -2, vx: 0, vz: 0 })
   act(g, 0.12, { light: true, press: ['x', 'y'] })
   act(g, 0.41)
   const chains = g.events.filter((e) => e.kind === 'chain')
@@ -167,7 +165,7 @@ test('charge widens a meteor shower and class determines delivery and reach', ()
   assert.equal(warrior.actors[1].hp, warrior.actors[1].maxHp)
 })
 
-test('Supernova draws targets inward before the blast and ice freezes them in place', () => {
+test('Supernova draws targets inward before the blast, and an Oasis roots them in place', () => {
   const g = createGame('training', [player()])
   const [, , target] = g.actors
   target.hp = target.maxHp = 500
@@ -180,11 +178,11 @@ test('Supernova draws targets inward before the blast and ice freezes them in pl
   assert.equal(target.hp, target.maxHp)
   act(g, 0.35)
   assert.ok(target.hp < target.maxHp && target.vy > 0)
-  const ice = createGame('training', [player()])
-  ice.actors[1].hp = 200
-  act(ice, 0.3, { press: ['x', 'x', 'a'], heavy: true })
-  act(ice, 0.6)
-  assert.ok(ice.actors[1].stun > 0 && ice.actors[1].slow > 0)
+  const snare = createGame('training', [player()])
+  snare.actors[1].hp = 200
+  act(snare, 0.3, { press: ['a', 'x', 'a'], heavy: true })
+  act(snare, 0.6)
+  assert.ok(snare.actors[1].root > 0)
 })
 
 test('movement faces travel until a cast, stays locked as rivals cross and keeps airborne momentum', () => {
@@ -241,7 +239,7 @@ test('Warrior has limited reach, can turn an incoming projectile back on its cas
   assert.equal(foe.hp, foe.maxHp)
   assert.equal(g.projectiles.length, 0)
   assert.equal(g.paint.length, 0, 'missing with a swipe leaves no stain')
-  step(g, { foe: { ...idle(), light: true, press: ['x'] } }, 0.16)
+  step(g, { foe: { ...idle(), light: true, press: ['x', 'b'] } }, 0.16)
   act(g, 0.17, { light: true, press: ['b'] })
   assert.equal(g.projectiles[0].owner, 'foe')
   act(g, 0.04)

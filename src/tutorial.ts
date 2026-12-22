@@ -2,7 +2,7 @@ import { enemies } from './enemies.ts'
 import { ecs } from './ecs/world.ts'
 import { FIELD_SECONDS } from './alchemy.ts'
 import { actor, createGame, step } from './sim.ts'
-import { emit } from './combat.ts'
+import { emit, pouring } from './combat.ts'
 import { distance, ground } from './collision.ts'
 import { ELEMENTS, RECIPES, recipe, type Game, type Input, type Player, type Spell } from './model.ts'
 
@@ -303,6 +303,8 @@ export function stepTutorial(g: Game, input: Input, dt: number) {
       continue
     }
     if (e.kind !== 'hit' || e.castSpell !== expected || !!e.heavy !== heavy) continue
+    // A held stream lands many beats. Each cast is still one try.
+    if (stage === 'water' && !t.pending) continue
     if (heavy && (e.hazard !== 'meteor' || e.charge !== 1)) continue
     if (stage === 'nova' && e.hazard !== 'nova') continue
     if (isChain(stage)) {
@@ -330,7 +332,7 @@ export function stepTutorial(g: Game, input: Input, dt: number) {
     return
   }
   if (stage === 'bloom' && me.hp === me.maxHp) me.hp -= 1
-  if (t.pending && !g.projectiles.length && !g.hazards.length) {
+  if (t.pending && !pouring(me) && !g.projectiles.length && !g.hazards.length) {
     t.pending = false
     t.feedback = 'miss'
   }

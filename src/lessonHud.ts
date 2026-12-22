@@ -61,9 +61,9 @@ export function lessonMarkup(g: Game, pad: boolean, touch: boolean) {
     )
   if (RECIPES[mix].dud)
     return strip(
-      'Backfire',
+      'Overheat',
       `${clear} to clear before casting`,
-      'Two pairs? Clear! Any order backfires. In battle you lose 5–8 HP, recoil and get stunned.',
+      'Two pairs never blend. Overheat costs 5–8 HP and stuns you. Three colors only make harmless Mud.',
       mix,
       true,
     )
@@ -112,7 +112,7 @@ export function lessonMarkup(g: Game, pad: boolean, touch: boolean) {
     return strip(title, task, hint, '', leap)
   }
   const trap = stage === 'backfire'
-  const code = trap ? 'xxbb' : requestedSpell(t)!
+  const code = trap ? 'bbyy' : requestedSpell(t)!
   const remaining = code.split('')
   const wrong = me.queue.some((k) => {
     const i = remaining.indexOf(k)
@@ -131,7 +131,7 @@ export function lessonMarkup(g: Game, pad: boolean, touch: boolean) {
     !trap &&
     !g.actors.slice(1).some((a) => a.hp > 0 && distance(me, a) < (warrior ? 3 : 11))
   let task = trap
-    ? 'Load two pairs. Don’t cast!'
+    ? 'Load two Fire and two Spark. Don’t cast!'
     : `Load ${Array.from(code, (c) => RECIPES[c as Element].name).join(' + ')}`
   if (wrong) task = `${clear} to clear · try again`
   else if (trap && me.attack) task = `${clear} to cancel the charge`
@@ -172,11 +172,11 @@ export function lessonMarkup(g: Game, pad: boolean, touch: boolean) {
       meteor: warrior
         ? 'Spin beside the Sentinel. The rock falls where you release.'
         : `${aim}. ${me.role === 'ranger' ? 'The volley hits first. The rock must land too.' : 'Hit the center of the mark for maximum damage.'}`,
-      backfire: 'Two pairs? Clear! After a double, stop at three or add a third color.',
+      backfire: 'Two pairs never blend. Clear them and start again.',
       nova: `Hit the cluster with a light summon. Watch it pull them in before the blast. ${warrior ? 'Stand close.' : aim + '.'}`,
     }[stage]
   }
-  if (feedback === 'dud') hint = 'That kick is Backfire. Two pairs? Clear!'
+  if (feedback === 'dud') hint = 'Fire and Spark blew up in your hands. Two pairs? Clear!'
   if (feedback === 'short') hint = 'Too early. Hold until the charge bar fills, then release.'
   if (feedback === 'wrong')
     hint = `Cast ${RECIPES[code].name} with ${heavyCast ? heavy : light}. Each cast empties your mix.`

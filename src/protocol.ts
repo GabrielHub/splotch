@@ -31,7 +31,7 @@ import {
 
 export const ROOM_KEYS = 'ABCDEFGHJKLMNPQRSTUVWXYZ23456789'
 // A tab left open across a deploy must reload before reading new delta rules.
-export const ROOM_PROTOCOL = 2
+export const ROOM_PROTOCOL = 3
 export const REJOIN_MS = { lobby: 5000, match: 15000 }
 export type RoomMode = Exclude<Mode, 'training'>
 export type Lobby = { code: string; mode: RoomMode; difficulty: Difficulty; host: string; players: Player[] }
@@ -141,6 +141,7 @@ const EVENT_KINDS: readonly EventKind[] = [
   'iris',
   'vent',
   'fury',
+  'wash',
 ]
 const REAGENTS: readonly Reagent[] = ['water', 'fire', 'spark', 'growth']
 const SPELLS = Object.keys(RECIPES) as Spell[]

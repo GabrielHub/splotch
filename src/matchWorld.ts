@@ -612,9 +612,9 @@ export class MatchWorld {
         if (victim?.prop) puppet.dead = 2.45
         else
           puppet.hero.fall(
-            e.dx * 5 + (victim?.vx ?? 0) * 0.27,
-            e.dz * 5 + (victim?.vz ?? 0) * 0.27,
-            5.4 + Math.max(0, victim?.vy ?? 0) * 0.32,
+            e.dx * (5 + (e.value ?? 0) * 0.27),
+            e.dz * (5 + (e.value ?? 0) * 0.27),
+            5.4 + Math.min(3, (e.value ?? 0) * 0.1),
             (x, z) => ground(game, { x, z }),
           )
       }

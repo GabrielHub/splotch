@@ -31,6 +31,8 @@ import {
   alert,
 } from './draw'
 
+import { drawLane } from './washes'
+
 const warnPt = { x: 0, z: 0 }
 const aimEnd = { x: 0, y: 0, z: 0 }
 const warnShape: Footprint = { x: 0, z: 0, r: 1, spell: 'x', turn: 0 }
@@ -220,7 +222,7 @@ export function drawAim(fx: EffectDraw, g: Game, a: Actor, tag: string) {
       const risk = dangerToTeam(g, a.id, spell, warnShape, heavy ? undefined : a)
       indicator(fx, a, dist, risk ? '#ff1447' : c, risk ? 0.9 : quiet, 0.06)
       if (risk) fx.misfire(x + dx * dist * 0.6, ground(g, a) + 0.18, z + dz * dist * 0.6, 0.56, 0.86)
-    } else if (delivery !== 'dud' && delivery !== 'summon') {
+    } else if (delivery !== 'dud' && delivery !== 'summon' && !drawLane(fx, g, a, quiet)) {
       const stop = preview(g, a)
       let p: { x: number; y: number; z: number }
       if (stop) p = stop

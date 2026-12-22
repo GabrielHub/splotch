@@ -1,9 +1,10 @@
 import { label, guestMix } from './bindings'
 import { chapter, guardians } from './floorCards'
-import { FIELD_SECONDS, reagent } from './alchemy'
+import { FIELD_SECONDS, openings, reagent, type Reaction } from './alchemy'
 import { tags, type Couch } from './couch'
 import { affinity, isBoss, enraged } from './enemies'
 import {
+  type Element as Rune,
   MAX_MIX,
   form,
   type Actor,
@@ -272,6 +273,7 @@ export class Hud {
   private hpText = ''
   private mixText = ''
   private deliveryText = ''
+  private opened: Partial<Record<Rune, Reaction>> = {}
   private slotsSig = ''
   private bossHpVal = -1
   private bossArmorVal = -1
@@ -401,6 +403,45 @@ export class Hud {
     }
   }
 
+  // Each color names the reaction it would set off on the foe in front, or on
+  // the ground under it, so a chain can be read before it is cast.
+  private hints(g: Game, me: Actor) {
+    let target: Actor | undefined,
+      best = Infinity
+    for (const a of g.actors) {
+      if (a === me || a.hp <= 0 || a.prop || (g.mode !== 'pvp' && a.kind === 'player')) continue
+      const dx = a.x - me.x,
+        dz = a.z - me.z
+      const d = Math.hypot(dx, dz)
+      if (d > 13) continue
+      const ahead = (dx * me.dx + dz * me.dz) / Math.max(0.01, d)
+      const score = a.id === me.lock ? -1 : d + 9 * (1 - ahead)
+      if (score < best) {
+        best = score
+        target = a
+      }
+    }
+    const open = me.hp > 0 ? openings(g, target, target) : {}
+    for (const item of this.paletteItems) {
+      const rune = item.dataset.k as Rune
+      const reaction = open[reagent(rune)!]
+      if (this.opened[rune] === reaction) continue
+      this.opened[rune] = reaction
+      const name = item.querySelector('small')
+      if (name) name.textContent = RECIPES[reaction ?? rune].name
+      item.classList.toggle('opens', !!reaction)
+      item.style.setProperty('--opens', reaction ? RECIPES[reaction].color : '')
+    }
+    const selected = recipe(me.queue)
+    const element = reagent(selected)
+    const next = element && open[element]
+    const text = RECIPES[selected].name + (next ? ' → ' + RECIPES[next].name : '')
+    if (this.mixText !== text) {
+      this.mixText = text
+      this.el.mix.textContent = text
+    }
+  }
+
   private party(couch: Couch, g: Game) {
     const el = this.el.party
     if (this.seats.length === 0) {
@@ -451,7 +492,7 @@ export class Hud {
         seat.hpText = hpText
         seat.hp.textContent = hpText
       }
-      const spellText = mix.dud ? 'Backfire · clear' : mix.name
+      const spellText = mix.dud ? mix.name + ' · clear' : mix.name
       if (seat.spellText !== spellText) {
         seat.spellText = spellText
         seat.spell.textContent = spellText
@@ -538,6 +579,7 @@ export class Hud {
       this.paletteItems.length = 0
       for (let i = 0; i < el.palette.children.length; i++)
         this.paletteItems.push(el.palette.children[i] as HTMLElement)
+      this.opened = {}
       this.lastUnlocked = -1
       el.help.innerHTML = pad
         ? '<b>LT</b> Light &nbsp; <b>RT</b> Heavy <br><b>RB</b> Dash &nbsp; <b>LB</b> Clear'
@@ -734,10 +776,6 @@ export class Hud {
         btn.classList.toggle('loaded', key.includes(k))
         btn.classList.toggle('double', key === k + k)
       }
-      if (this.mixText !== spell.name) {
-        this.mixText = spell.name
-        el.mix.textContent = spell.name
-      }
       const miscast = !!spell.dud
       if (this.miscast !== miscast) {
         this.miscast = miscast
@@ -750,6 +788,7 @@ export class Hud {
       }
       el.load.style.setProperty('--pigment', spell.color)
     }
+    this.hints(g, me)
     const light = form(selected, me.role, 'light')
     const heavy = form(selected, me.role, 'heavy')
     const deliveryText = spell.dud

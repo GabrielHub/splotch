@@ -1,5 +1,7 @@
 import { RECIPES, type Actor, type Element, type GameEvent, type Spell } from './model'
 import type { Play } from './synth'
+import { reagent } from './alchemy'
+import { steams } from './footprint'
 import type { Footfall } from './footfalls'
 import { isBoss } from './enemies'
 import { isBossWave } from './systems/tower.ts'
@@ -84,7 +86,7 @@ function impact(play: Play, e: GameEvent) {
   // elemental reactions recolor the hit.
   switch (hazard ?? school) {
     case 'force':
-      if (spell === 'xb') play('noise', 1200, 8600, 0.51, 0.29, 0, 0.08)
+      if (steams(spell)) play('noise', 1200, 8600, 0.51, 0.29, 0, 0.08)
       else {
         play('noise', 3900, 170, 0.18, 0.21)
         play('sine', 390, 87, 0.1, 0.125, 0.03)
@@ -146,6 +148,26 @@ export function effect(play: Play, e: GameEvent, owner: Actor | undefined, mine:
       return cast(play, e.spell, !!e.heavy, owner)
     case 'impact':
       return impact(play, e)
+    case 'wash': {
+      const kind = reagent(e.spell)
+      if (kind === 'water') {
+        play(
+          'noise',
+          e.heavy ? 520 : 2100,
+          e.heavy ? 3900 : 1500,
+          e.heavy ? 0.62 : 0.2,
+          e.heavy ? 0.36 : 0.09,
+        )
+        if (e.heavy) play('sine', 120, 46, 0.5, 0.24)
+      } else if (kind === 'fire') {
+        play('noise', 900, 5200, e.heavy ? 0.6 : 0.36, e.heavy ? 0.4 : 0.28, 0, 0.05)
+        play('triangle', 120, 48, 0.3, 0.15)
+      } else {
+        for (const [i, f] of [210, 170, 260].entries()) play('reed', f, f * 0.5, 0.15, 0.13, i * 0.05)
+        play('noise', 3900, 700, 0.2, e.heavy ? 0.24 : 0.16)
+      }
+      return
+    }
     case 'beam':
       play('buzz', e.spell === 'yy' ? 1470 : 984, 88, 0.28, 0.12)
       play('noise', 6700, 650, 0.41, 0.22)
@@ -225,6 +247,12 @@ export function effect(play: Play, e: GameEvent, owner: Actor | undefined, mine:
       else play('sine', 96, 320, 0.26, 0.15)
       return
     case 'dud':
+      // Mud and doused fire only splutter. The rest bite back.
+      if (RECIPES[e.spell].dud === 'fizzle') {
+        play('noise', 2600, 300, 0.24, 0.17)
+        play('sine', 240, 90, 0.2, 0.12, 0.05)
+        return
+      }
       play('reed', 281, 87, 0.18, 0.15)
       play('reed', 146, 38, 0.36, 0.15, 0.12)
       play('noise', 3100, 90, 0.29, 0.19, 0.07)

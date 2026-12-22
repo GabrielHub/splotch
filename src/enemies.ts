@@ -246,7 +246,7 @@ export const enemies = {
     queue: ['x', 'b', 'y', 'a'],
     palette: ['y', 'x', 'a', 'b'],
     heavyQueue: ['y', 'a'],
-    // Every heavy carries Magnet and drags the team into it, so it lands lighter.
+    // Every heavy carries Live vines and drags the team into it, so it lands lighter.
     heavy: { reach: 4.8, damage: 22 },
     // An offset second ring crosses the gaps in the first.
     ring: { count: 8, enragedCount: 12, speed: 12, splash: 1.1, life: 2.4, radius: 0.27 },

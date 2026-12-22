@@ -153,12 +153,12 @@ function exchange(g: Game): Exchange {
         lines: [
           [
             'Jinx',
-            'Found a warning on the lab wall. “Two pairs? Clear!” Someone tried two Water and two Fire.',
+            'Found a warning on the lab wall. “Two pairs? Clear!” Someone tried two Fire and two Spark.',
           ],
           ['Pulse', 'How do you know?'],
           ['Jinx', 'That’s where the wall ends. Try loading it here. Just keep your finger off the trigger.'],
         ],
-        tip: `Any two pairs backfire, even in alternating order. Stop at three when unsure. For a safe fourth slot, try four different colors. Supernova pulls a pack together. Four slots add ${fourth}% base summon power and a longer cooldown.`,
+        tip: `Two pairs spoil each other: Water douses Fire, Spark shocks wet hands, Fire and Spark blow up. Three colors make Mud. Pick one main color and add one other. Only all four together work: Supernova pulls a pack in. Four slots add ${fourth}% base summon power and a longer cooldown.`,
       }
     case 'duel':
       return {

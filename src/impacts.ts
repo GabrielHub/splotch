@@ -1,5 +1,5 @@
 import * as T from 'three'
-import type { GameEvent } from './model'
+import { RECIPES, type GameEvent } from './model'
 
 // Cut-paper numerals, drawn in local mesh units. Subsequent contours are holes.
 const forms: Record<string, string> = {
@@ -19,6 +19,21 @@ const forms: Record<string, string> = {
   // A weak hit points up and a resisted one points down.
   '^': '02 36 62 65 39 05',
   v: '08 34 68 65 31 05',
+  B: '00 40 61 64 55 66 69 5a 0a/22 24 44 42/26 28 48 46',
+  D: '00 40 63 67 4a 0a/22 28 38 46 44 32',
+  E: '00 60 62 22 24 54 56 26 28 68 6a 0a',
+  F: '00 20 24 54 56 26 28 68 6a 0a',
+  I: '20 40 4a 2a',
+  L: '00 60 62 22 2a 0a',
+  M: '00 20 26 34 46 40 60 6a 4a 37 2a 0a',
+  N: '00 20 26 40 60 6a 4a 44 2a 0a',
+  O: '02 20 40 62 68 4a 2a 08/22 28 48 42',
+  P: '00 20 24 54 65 69 5a 0a/26 28 48 46',
+  S: '01 10 50 62 65 56 26 28 68 6a 1a 09 05 14 44 42 03',
+  T: '20 40 48 68 6a 0a 08 28',
+  V: '20 40 6a 4a 33 2a 0a',
+  W: '10 20 34 40 50 6a 4a 44 3a 24 2a 0a',
+  X: '00 20 33 40 60 45 6a 4a 37 2a 0a 25',
   C: '02 10 60 63 43 42 22 28 48 47 67 6a 1a 08',
   R: '00 20 24 34 40 60 54 65 69 5a 0a/26 28 48 46',
   A: '00 20 22 42 40 60 4a 2a/24 37 44',
@@ -125,6 +140,26 @@ export class Impacts {
         color: 0xffec40,
         size: 1.5,
         life: 1.1,
+      })
+      return
+    }
+    // Name a reaction as it goes off, once for a whole cluster of them.
+    if (e.kind === 'reaction') {
+      const label = RECIPES[e.spell].name.toUpperCase()
+      if (this.live.some((p) => p.label === label && p.age < 0.5 && Math.hypot(e.x - p.x, e.z - p.z) < 5))
+        return
+      if (this.live.length >= 32) this.live.shift()
+      this.live.push({
+        x: e.x,
+        y: Math.max(1, e.y),
+        z: e.z,
+        lift: 1.5,
+        age: 0,
+        side: 0,
+        label,
+        color: parseInt(e.color.slice(1), 16),
+        size: 0.95,
+        life: 1.05,
       })
       return
     }

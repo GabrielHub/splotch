@@ -5,6 +5,7 @@ import {
   form,
   mortarTime,
   shotSpeed,
+  lane,
   recipe,
   type Actor,
   type Combatant,
@@ -15,7 +16,7 @@ import {
   type Reagent,
 } from '../model.ts'
 import { reagent } from '../alchemy.ts'
-import { cast, emit, monsterCast, opposed } from '../combat.ts'
+import { cast, emit, endPour, monsterCast, opposed, pour, pouring } from '../combat.ts'
 import { hasContactMeta, distance, ground, obstacle, radius, route } from '../collision.ts'
 import { activeIn, layout, type Layout } from '../terrain.ts'
 import { ecs, type CombatWorld } from '../ecs/world.ts'
@@ -179,6 +180,8 @@ function control(
   // Include a final element sampled on the trigger release in the aim
   // decision, especially when it changes a shot into a heal or mortar.
   if (first && !input.clear && input.press.length) {
+    // A new color cuts a running stream short and starts the next mix.
+    if (pouring(a)) endPour(a)
     for (let i = 0; i < input.press.length; i++) {
       const button = input.press[i]
       if (!ELEMENTS.includes(button)) continue
@@ -237,7 +240,11 @@ function control(
   if (a.stun > 0 || a.cancelled) return
   if (!a.attack) a.attack = input.heavy ? 'heavy' : input.light ? 'light' : null
   if (!a.attack) return
-  if (input[a.attack]) a.charge = Math.min(1, a.charge + dt / (a.attack === 'heavy' ? 1.05 : 0.66))
+  if (a.attack === 'light' && form(recipe(a.queue), a.role, 'light') === 'stream') {
+    pour(game, a, dt, input.light)
+    // Out of mana. Wait for a fresh press instead of charging a Pulse.
+    if (!a.attack && input.light) a.cancelled = true
+  } else if (input[a.attack]) a.charge = Math.min(1, a.charge + dt / (a.attack === 'heavy' ? 1.05 : 0.66))
   else if (a.cooldown <= 0) cast(game, a, a.attack)
 }
 
@@ -274,7 +281,23 @@ function bot(game: Game, world: CombatWorld, map: Layout, a: Actor, dt: number) 
   const skill = rivals[difficulty]
   const d = distance(a, target)
   const melee = a.role === 'warrior'
-  const forward = melee ? (d > 2 ? 1 : 0) : d > 10 ? 0.8 : d < 6 ? -0.52 : 0
+  // A strip only reaches so far, so a Mage steps in to land one.
+  const strip = a.role === 'mage' && a.attack && lane(recipe(a.queue), a.attack === 'heavy', a.charge)
+  const forward = melee
+    ? d > 2
+      ? 1
+      : 0
+    : strip
+      ? d > strip.length * 0.8
+        ? 1
+        : d < 2.6
+          ? -0.52
+          : 0
+      : d > 10
+        ? 0.8
+        : d < 6
+          ? -0.52
+          : 0
   const side = melee ? 0 : Math.sin(game.time * 1.45 + a.deaths + 2 * a.skin) * 0.8 * skill.strafe
   const t = botInput
   t.ax = 0
@@ -348,7 +371,11 @@ function bot(game: Game, world: CombatWorld, map: Layout, a: Actor, dt: number) 
         }
       }
     }
-    t[a.attack] = !parry && a.charge < (a.attack === 'heavy' ? (full ? 0.9 : 0.54) : 0.32)
+    const ready = a.attack === 'heavy' ? (full ? 0.9 : 0.54) : pouring(a) ? 0.95 : 0.32
+    // Hold a strip until the target is inside it. A full charge waits no longer
+    // when something else has come close.
+    const short = !!strip && d > strip.length
+    t[a.attack] = !parry && (a.charge < ready || (short && !pouring(a)))
   }
   if (a.dashCd <= 0 && difficulty !== 'easy') {
     if (melee && d > 4 && d < 7.5) t.dash = true
