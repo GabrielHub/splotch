@@ -9,6 +9,7 @@ import {
   defenses,
   isChain,
   isDefense,
+  lessonReach,
   requestedSpell,
   tutorialSpeed,
 } from './tutorial'
@@ -129,10 +130,11 @@ export function lessonMarkup(g: Game, pad: boolean, touch: boolean) {
   const far =
     stage !== 'bloom' &&
     !trap &&
-    !g.actors.slice(1).some((a) => a.hp > 0 && distance(me, a) < (warrior ? 3 : 11))
+    !g.actors.slice(1).some((a) => a.hp > 0 && distance(me, a) < lessonReach(me.role, stage))
   let task = trap
     ? 'Load two Fire and two Spark. Don’t cast!'
     : `Load ${Array.from(code, (c) => RECIPES[c as Element].name).join(' + ')}`
+  if (far && !me.attack && !pending) task = 'Move closer to the Sentinel'
   if (wrong) task = `${clear} to clear · try again`
   else if (trap && me.attack) task = `${clear} to cancel the charge`
   else if (!remaining.length) {
@@ -188,7 +190,9 @@ export function lessonMarkup(g: Game, pad: boolean, touch: boolean) {
         ? 'Cast the green patch under your own feet.'
         : warrior
           ? 'Missed. Get beside the Sentinel before releasing.'
-          : `Missed. ${aim}. Keep a clear line to the Sentinel.`
+          : far
+            ? 'Missed. The Sentinel is out of reach. Move closer.'
+            : `Missed. ${aim}. Keep a clear line to the Sentinel.`
   if (pending && !me.queue.length)
     task = heavyCast || stage === 'nova' ? 'Watch the landing mark' : 'Watch the hit'
   if (foe && foe.hp <= 0 && g.actors.length === 2) task = 'Sentinel reforming…'
