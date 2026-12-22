@@ -15,10 +15,6 @@ export const BAR = 240 / 112
 
 const LOOK = { name: 'Splat', role: 'mage', skin: 0, face: 0, avatar: 0, gear: 0, accessory: 1, weapon: 0 }
 const mix = (at, ...digits) => digits.map((d, i) => [at + i * 0.07, 'Digit' + d])
-const light = (at) => [
-  [at, 'light+'],
-  [at + 0.09, 'light-'],
-]
 const heavy = (at, charge = 0.75) => [
   [at, 'heavy+'],
   [at + charge, 'heavy-'],
@@ -49,10 +45,10 @@ const boss = (kind, warm, cam, extra = {}) => ({
 })
 const spell = (digits, extra = {}) => ({
   url: lab('mode=horde&wave=3&seed=11&role=mage'),
-  set: crowd(pack),
+  set: crowd(pack, 9),
   warm: 0.5,
   bars: 1.5,
-  aim: 'foe',
+  aim: [0, -0.8],
   keys: [...mix(0, ...digits), ...heavy(0.35)],
   cam: {
     on: 'me',
