@@ -32,7 +32,7 @@ import { FLOORS, FLOOR_WAVES, LIFT_WAIT, floorOf, isBossWave, waveInFloor } from
 import { available } from './tutorial'
 import { lessonMarkup } from './lessonHud'
 import { data } from './profile'
-import { arrive, calm, jolt, play, shove, stamp } from './motion'
+import { arrive, calm, fling, jolt, play, shove, stamp } from './motion'
 import './tutorial.css'
 import { touchActive, touchMarkup, touchPalette } from './touch'
 import type { World } from './world'
@@ -164,28 +164,6 @@ function renderSlots(el: HTMLElement, queue: Hue[], pad: boolean, arrows = false
       : '<b></b>'
   }
   el.innerHTML = html
-}
-
-// A spent mix leaves the tray: up and away when it was cast, or tipped out.
-function fling(el: HTMLElement, cast: boolean) {
-  if (calm.matches || !filled(el)) return
-  const load = el.cloneNode(true) as HTMLElement
-  load.removeAttribute('id')
-  load.classList.add('fling')
-  load.style.left = el.offsetLeft + 'px'
-  load.style.top = el.offsetTop + 'px'
-  el.after(load)
-  const out = play(
-    load,
-    cast
-      ? [
-          { translate: '0 0.25em', scale: '1.05 0.8' },
-          { translate: '0 -3.6em', scale: '0.7 1.7', opacity: 0 },
-        ]
-      : [{ translate: '0 0' }, { translate: '-0.6em 3.4em', rotate: '-16deg', opacity: 0 }],
-    { duration: cast ? 210 : 260, easing: cast ? 'ease-out' : 'ease-in' },
-  )
-  out!.onfinish = out!.oncancel = () => load.remove()
 }
 
 const dashRing = (id = '') => `<span class="dash" role="img" id="dash${id}">${icon('dash')}</span>`
@@ -605,8 +583,9 @@ export class Hud {
       const sig = (arrows ? 'g' : pad ? 'p' : touchActive() ? 't' : 'k') + a.queue.join('')
       if (seat.queueSig !== sig) {
         seat.queueSig = sig
-        if (!a.queue.length) fling(seat.queue, this.fired.has(pid))
-        else stamp(seat.spell, 1.2, 180)
+        if (!a.queue.length) {
+          if (filled(seat.queue)) fling(seat.queue, this.fired.has(pid))
+        } else stamp(seat.spell, 1.2, 180)
         renderSlots(seat.queue, a.queue, pad, arrows)
       }
     }
@@ -964,7 +943,7 @@ export class Hud {
       const sig = (pad ? 'p' : touch ? 't' : 'k') + key
       if (this.slotsSig !== sig) {
         this.slotsSig = sig
-        if (!key) fling(el.slots, this.fired.has(me.id))
+        if (!key && filled(el.slots)) fling(el.slots, this.fired.has(me.id))
         renderSlots(el.slots, me.queue, pad)
       }
       el.load.style.setProperty('--pigment', spell.color)

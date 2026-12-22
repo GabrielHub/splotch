@@ -299,10 +299,6 @@
 .slots > .fresh {
   animation: slot 0.22s var(--spring);
 }
-.fling {
-  position: absolute;
-  pointer-events: none;
-}
 #hud #floors .here {
   animation: kick 0.4s ease-out;
 }

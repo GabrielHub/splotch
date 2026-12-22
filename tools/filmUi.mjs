@@ -118,7 +118,10 @@ async function run(p, mark) {
   await wait(p, 800)
   await act(p, 'audio')
   await wait(p, 900)
-  for (let i = 0; i < 3; i++) (await p.keyboard.press('Escape'), await wait(p, 600))
+  for (let i = 0; i < 3; i++) {
+    await p.keyboard.press('Escape')
+    await wait(p, 600)
+  }
   await lab('god', true)
   await mark('boss')
   await lab('boss')

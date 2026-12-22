@@ -202,6 +202,22 @@ export function depart(root: HTMLElement, way: 'in' | 'back' | 'resume') {
   })
 }
 
+// A spent mix leaves the tray: up and away when it was cast, or tipped out.
+export function fling(el: HTMLElement, cast: boolean) {
+  const load = calm.matches ? undefined : trace(el)
+  if (!load) return
+  if (cast)
+    send(
+      load,
+      [
+        { translate: '0 0.25em', scale: '1.05 0.8' },
+        { translate: '0 -3.6em', scale: '0.7 1.7', opacity: 0 },
+      ],
+      210,
+    )
+  else send(load, [{ translate: '0 0' }, { translate: '-0.6em 3.4em', rotate: '-16deg', opacity: 0 }], 260)
+}
+
 // Ink thrown by a press. The blot lands, holds for a moment and dries up.
 const BLOT =
   'M50 9Q59 21 70 13T79 31Q99 29 87 46T94 66Q78 65 79 80T59 81Q53 99 43 85T24 87Q28 71 13 71T17 49Q1 41 18 34T30 20Q44 25 50 9Z'
