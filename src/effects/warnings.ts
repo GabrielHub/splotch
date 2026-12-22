@@ -79,7 +79,9 @@ export function drawHazard(fx: EffectDraw, g: Game, h: Hazard) {
     const v = pace({ life, duration: h.duration })
     const cx = x + h.dx * v * fx.age,
       cz = z + h.dz * v * fx.age
-    m.circle(cx, cz, 0.62, 0.95, danger, 0.9, 1)
+    // Fire is close to the danger red, so a cask that can't hurt us rings pale.
+    const ring = enemy || risk ? danger : pale
+    m.circle(cx, cz, 0.62, 0.95, ring, 0.9, 1)
     for (let i = 1; i <= 3; i++)
       fx.line(
         cx + h.dx * (0.5 + i * 0.75),
@@ -89,7 +91,7 @@ export function drawHazard(fx: EffectDraw, g: Game, h: Hazard) {
         0,
         h.dz * 0.42,
         0.16 - i * 0.03,
-        danger,
+        ring,
       )
     for (const s of [-1, 1])
       fx.line(
