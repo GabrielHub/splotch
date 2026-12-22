@@ -85,6 +85,9 @@
 .offer .cost {
   color: #c20d48;
 }
+.offer .plain {
+  --color: white;
+}
 .offer .keys {
   display: flex;
   gap: 0.4em;
