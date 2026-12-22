@@ -347,7 +347,10 @@ async function start() {
     if (fresh || !recap) recap = new m.Recap(g)
     m.clearBanner()
     if (fresh && g.mode === 'pvp' && !g.time)
-      m.announce({ title: 'Round ' + series!.round, seconds: 1 }, { title: 'Fight!', seconds: 0.75 })
+      m.announce(
+        { title: 'Round ' + series!.round, seconds: Math.max(0.6, g.timer) },
+        { title: 'Fight!', seconds: 0.75 },
+      )
     pending.length = 0
     if (!socket || !document.hidden) pending.push(...g.events)
     if (g.tutorial) m.radioPortraits(world.renderer)
@@ -427,9 +430,13 @@ async function start() {
     whenReady(() => {
       if (!couch) return
       self = 'p1'
-      begin(
-        rt!.createGame(couch.mode, couch.roster(), Math.floor(Math.random() * 0xffffffff), data.difficulty),
+      const g = rt!.createGame(
+        couch.mode,
+        couch.roster(),
+        Math.floor(Math.random() * 0xffffffff),
+        data.difficulty,
       )
+      begin(couch.mode === 'pvp' ? rt!.standoff(g) : g)
     })
     return true
   }
@@ -490,7 +497,8 @@ async function start() {
               role,
             }))
           : []
-      begin(m.createGame(mode, [player(), ...rivals], seed, data.difficulty))
+      const g = m.createGame(mode, [player(), ...rivals], seed, data.difficulty)
+      begin(mode === 'pvp' ? m.standoff(g) : g)
     })
   }
   // A match the dev lab started or acted on leaves the profile alone.

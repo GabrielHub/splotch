@@ -60,6 +60,29 @@ export const data: Profile = {
   shake: true,
   quality: 'auto',
 }
+// A first visit gets a name and a look of its own, so two new players in a
+// room can tell who is who. Everything here is free from the start.
+const NAMES = [
+  'Dapple',
+  'Stencil',
+  'Doodle',
+  'Inkwell',
+  'Scribble',
+  'Splat',
+  'Blotch',
+  'Marble',
+  'Fresco',
+  'Crayon',
+  'Pigment',
+  'Gouache',
+]
+function introduce() {
+  const pick = (n: number) => Math.floor(Math.random() * n)
+  data.name = NAMES[pick(NAMES.length)]
+  data.avatar = pick(AVATARS.length)
+  data.gear = pick(GEAR.length)
+  data.skin = pick(costs.filter((xp) => !xp).length)
+}
 try {
   const saved = JSON.parse(localStorage.getItem('splotch.v1') ?? 'null')
   if (saved) {
@@ -88,6 +111,9 @@ try {
     // Earlier versions stored a switch between Low and High.
     if (saved.quality === false) data.quality = 'low'
     else if (QUALITIES.includes(saved.quality)) data.quality = saved.quality
+  } else {
+    introduce()
+    save()
   }
 } catch {}
 export function save() {

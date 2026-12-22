@@ -330,6 +330,14 @@ function ride(game: Game, dt: number) {
   if (game.timer <= 0) newWave(game)
 }
 
+// Rivals face each other until the round is called. Nobody gets a free shot.
+export const STANDOFF = 1.5
+export function standoff(game: Game) {
+  game.phase = 'intro'
+  game.timer = STANDOFF
+  return game
+}
+
 function newWave(game: Game) {
   game.wave++
   const world = ecs(game)

@@ -1,5 +1,5 @@
 import { ecs } from './ecs/world.ts'
-import type { Game, Input } from './model.ts'
+import { PVP_TIME, type Game, type Input } from './model.ts'
 import { blasts, projectiles, emit, fracture } from './combat.ts'
 import { isBoss } from './enemies.ts'
 import { refill } from './systems/props.ts'
@@ -13,7 +13,7 @@ import { bosses, orphans } from './systems/bosses/index.ts'
 import { climates } from './systems/climate.ts'
 import { movement } from './systems/motion.ts'
 export { predictMotion } from './systems/motion.ts'
-export { actor, createGame, createBossPractice } from './systems/match.ts'
+export { actor, createGame, createBossPractice, standoff } from './systems/match.ts'
 
 // Phase order is shared by local play, the tutorial, and every room.
 // Damage resolves immediately. A slain caster cannot start another rank.
@@ -39,7 +39,7 @@ function tick(game: Game, inputs: Record<string, Input>, dt: number, first: bool
     }
     if (game.timer <= 1e-9) {
       game.phase = 'playing'
-      game.timer = 0
+      game.timer = game.mode === 'pvp' ? PVP_TIME : 0
     }
     return
   }

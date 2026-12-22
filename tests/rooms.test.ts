@@ -3,7 +3,7 @@ import { once } from 'node:events'
 import { test, vi } from 'vite-plus/test'
 import { WebSocket } from 'ws'
 import { cull, jump } from '../src/lab/sim.ts'
-import { idle, type Element, type Game, type Player } from '../src/model.ts'
+import { idle, PVP_TIME, type Element, type Game, type Player } from '../src/model.ts'
 import { ROOM_PROTOCOL, type ClientMessage } from '../src/protocol.ts'
 import { DRAFT } from '../src/systems/cards.ts'
 import { MANA } from '../src/systems/rules.ts'
@@ -45,6 +45,10 @@ test('private PvP requires a rival and the host, replicates a quick tap, declare
   const first = await host.next('state')
   assert.ok(first.first)
   assert.deepEqual(await guest.next('state'), first)
+  assert.equal(first.data.phase, 'intro', 'rivals wait for the round to be called')
+  const called = await host.next('state', (s) => s.data.phase === 'playing')
+  assert.equal(called.data.timer, PVP_TIME, 'the wait does not come out of the round')
+  assert.equal(called.data.time, first.data.time, 'nothing moved before it')
   const extra = await join('pvp', 'Late', room.data.code)
   assert.match((await extra.next('error')).reason, /progress/i)
   extra.ws.close(1000)
@@ -127,6 +131,7 @@ test('four clients see the same outfits, queued runes, Supernova and terrain del
   const first = await shared()
   assert.ok(first.layout > 0)
   assert.deepEqual(first.actors.map(outfit), looks)
+  await shared((g) => g.phase === 'playing')
   const press: Element[] = ['y', 'b', 'x', 'a']
   host.send({ type: 'input', data: { ...idle(), az: -1, heavy: true, press } })
   const queued = await shared((g) => g.actors[0].attack === 'heavy')
@@ -150,6 +155,19 @@ test('four clients see the same outfits, queued runes, Supernova and terrain del
   assert.deepEqual(delta.damage, {})
   assert.deepEqual(delta.paint, [])
   assert.equal(delta.layout, first.layout)
+})
+
+test('two people with one name can still be told apart', async (t) => {
+  const join = await roomServer(t)
+  const host = await join('horde', 'Fourteen chars')
+  const { code } = (await host.next('lobby')).data
+  await join('horde', 'Fourteen chars', code)
+  await join('horde', 'Fourteen chars', code)
+  const { data } = await host.next('lobby', (m) => m.data.players.length === 3)
+  assert.deepEqual(
+    data.players.map((p) => p.name),
+    ['Fourteen chars', 'Fourteen cha 2', 'Fourteen cha 3'],
+  )
 })
 
 test('a waiting player changes their look and ready mark for everyone in the room', async (t) => {
@@ -300,7 +318,7 @@ test('a dropped fighter reclaims the same seat and full terrain with its private
   const guest = await join('pvp', 'Guest', code)
   assert.notEqual((await guest.next('lobby')).token, token)
   host.send({ type: 'start' })
-  await host.next('state')
+  await host.next('state', (s) => s.data.phase === 'playing')
   host.send({ type: 'input', seq: 7, data: { ...idle(), heavy: true, press: ['b', 'x'] } })
   host.send({ type: 'input', seq: 8, data: idle() })
   const hit = await host.next('state', (m) => m.data.paint.length > 0)
@@ -334,7 +352,7 @@ test('a live socket can be replaced mid-charge without a ghost cast or a duplica
   const guest = await join('pvp', 'Guest', code)
   await guest.next('lobby')
   host.send({ type: 'start' })
-  await host.next('state')
+  await host.next('state', (s) => s.data.phase === 'playing')
   host.send({ type: 'input', seq: 10, data: { ...idle(), heavy: true, press: ['x', 'b'] } })
   const charging = await host.next('state', (s) => s.data.actors[0].charge > 0)
   const closed = once(host.ws, 'close')
@@ -412,7 +430,7 @@ test('malformed client messages cannot disturb a match in progress', async (t) =
   const guest = await join('pvp', 'Guest', code)
   await host.next('lobby', (m) => m.data.players.length === 2)
   host.send({ type: 'start' })
-  await host.next('state', (m) => m.first)
+  await host.next('state', (s) => s.data.phase === 'playing')
 
   const url = host.ws.url
   async function raw(...messages: unknown[]) {

@@ -2,7 +2,7 @@ import { ecs } from '../src/ecs/world.ts'
 import type { Server as HTTPServer } from 'node:http'
 import { randomInt, randomUUID } from 'node:crypto'
 import { WebSocketServer, WebSocket, type RawData } from 'ws'
-import { createGame, step } from '../src/sim.ts'
+import { createGame, standoff, step } from '../src/sim.ts'
 import { ACCESSORIES, AVATARS, FACES, GEAR, KIT, SKINS } from '../src/wardrobe.ts'
 import {
   idle,
@@ -82,6 +82,12 @@ function filterInput(data: Input): Input {
   }
 }
 // Client fields are untrusted JSON. Keep only looks that exist.
+// Two people may pick one name. The later one gets a number after it.
+function unique(name: string, taken: string[]) {
+  let free = name
+  for (let n = 2; taken.includes(free); n++) free = name.slice(0, 12).trimEnd() + ' ' + n
+  return free
+}
 function fighter(wanted: Player, id: string, name: string): Player {
   const option = (n: number | undefined, count: number) =>
     n && Number.isInteger(n) && n > 0 && n < count ? n : 0
@@ -371,7 +377,8 @@ export function serveRooms(server: HTTPServer) {
         if (!room) return error('Room not found')
         if (room.game) return error('Match already in progress')
         if (room.peers.length >= 4) return error('Room full')
-        p.player = fighter(msg.player, p.player.id, cleanName(msg.player.name))
+        const taken = room.peers.map((q) => q.player.name)
+        p.player = fighter(msg.player, p.player.id, unique(cleanName(msg.player.name), taken))
         p.room = room
         room.peers.push(p)
         lobby(room)
@@ -395,6 +402,7 @@ export function serveRooms(server: HTTPServer) {
           randomInt(1, 0x7fffffff),
           r.difficulty,
         )
+        if (r.mode === 'pvp') standoff(r.game)
         r.events.push(...r.game.events)
         snapshot(r, true)
       } else if (msg.type === 'dress' && !r.game && msg.player && typeof msg.player === 'object') {

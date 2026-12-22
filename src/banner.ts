@@ -65,7 +65,7 @@ export function announce(...lines: Call[]) {
 // Calls wait out a pause and the long first frame of a match. Returns whether
 // an opaque spread hides the whole court.
 export function updateBanner(dt: number, game: Game, renderer: WebGLRenderer) {
-  if (game.phase === 'intro') {
+  if (game.phase === 'intro' && game.mode === 'horde') {
     if (introWave !== game.wave) {
       clearBanner()
       introWave = game.wave
