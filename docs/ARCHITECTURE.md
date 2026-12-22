@@ -19,6 +19,8 @@ The [wardrobe](../src/wardrobe.ts) assigns the same cosmetic indices to saved pr
 
 The [arm poses](../src/arms.ts) use the hand bone as the elbow pivot. Author gloves and held items together in the Blender generator, with +Z toward the knuckles and +Y toward the thumb. The generator bakes them into the hanging pose and exports equipment tips for [knockout floor contact](../src/tumble.ts). [Hero](../src/hero.ts) turns the puppet for a spin while the match keeps control of aim.
 
+The torso, wrists, weapon and ears each bend on a [hinge](../src/fighterArt.ts) that shares its parent's origin, so anything measured from the chest or the elbow is unaffected. The model is weighted to them in code as it loads. Entrances, dances and sulks are [moves](../src/emotes/moves.ts): keys over the channels in [pose](../src/emotes/pose.ts), which the [performer](../src/emotes/performer.ts) lays over the idle stance. [Casting](../src/emotes/casting.ts) decides who does what. They belong to the menu stage and never run in a match.
+
 [Footfalls](../src/footfalls.ts) belong to presentation. The animated boot supplies the point of contact and [ground fields](../src/groundFields.ts) supply the visible surface. A ripple and its sound use the same contact. Combat still checks the shared footprint, so a fading ripple can never extend a spell or trigger a reaction.
 
 The [dev lab](../src/lab/index.ts) is a development-only tool that main.ts loads on the dev server. It starts scenarios and acts on a local match between sim steps through the same wave start, spawner, damage path and end-of-run checks, and a production build leaves it out.

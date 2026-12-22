@@ -21,14 +21,26 @@ import { joints, type Joint } from '../fighterArt.ts'
 import { Hero } from '../hero.ts'
 import { outline } from '../outline.ts'
 import { SKINS } from '../wardrobe.ts'
+import { splash } from './shapes.ts'
 import { WEAPON_PARTS, count, hang, price, wear, worn, type Look, type Part } from './parts.ts'
 
-const torso: Joint[] = ['chest', 'coat', 'sleeveL', 'sleeveR', 'armL', 'armR', 'thighL', 'thighR', 'tail']
-const hand: Joint[] = ['handR', 'lamp', 'charm']
+const torso: Joint[] = [
+  'chest',
+  'ribs',
+  'coat',
+  'sleeveL',
+  'sleeveR',
+  'armL',
+  'armR',
+  'thighL',
+  'thighR',
+  'tail',
+]
+const hand: Joint[] = ['handR', 'fistR', 'prop', 'lamp', 'charm']
 // The joints cut out of a fighter to hang each kind of choice. Paint shows
 // the whole fighter.
 const cuts: Record<Part, readonly Joint[]> = {
-  avatar: ['head'],
+  avatar: ['head', 'crest'],
   face: ['head'],
   weapon: hand,
   tint: hand,
@@ -97,18 +109,6 @@ function bounds(body: SkinnedMesh, low: Vector3, high: Vector3) {
   }
 }
 
-export function splash(radius: number, seed: number) {
-  const shape = new Shape()
-  const spokes = 64
-  for (let i = 0; i < spokes; i++) {
-    const a = (i / spokes) * Math.PI * 2
-    const spike = i % 5 === 0 ? 0.5 * Math.abs(Math.sin(i * seed)) : 0
-    const r = radius * (0.8 + 0.09 * Math.sin(3 * a + seed) + 0.05 * Math.sin(7 * a) + spike)
-    if (i) shape.lineTo(Math.cos(a) * r, Math.sin(a) * r)
-    else shape.moveTo(Math.cos(a) * r, Math.sin(a) * r)
-  }
-  return new ShapeGeometry(shape)
-}
 // Hangs where taking nothing is a choice.
 function crossedOut() {
   const ring = new Shape().absarc(0, 0, 0.3, 0, Math.PI * 2)
@@ -157,13 +157,13 @@ export function partAt(hit: Intersection, hero: Hero, look: Look, current: Part)
   if (hit.object === hero.loose) return look.accessory ? 'accessory' : 'gear'
   const { skinIndex, art } = hero.model.geometry.attributes
   const joint = joints[skinIndex.getX(hit.face!.a)]
-  if (joint === 'head') {
+  if (joint === 'head' || joint === 'crest') {
     const slot = art.getX(hit.face!.a)
     return slot === VISOR || slot === NEON ? 'face' : 'avatar'
   }
   if (joint === 'charm') return 'charm'
   // Tapping the weapon again moves on to its paint, then its finish.
-  if (joint.startsWith('hand') || joint === 'lamp')
+  if (/^(hand|fist|prop|lamp)/.test(joint))
     return WEAPON_PARTS[(WEAPON_PARTS.indexOf(current) + 1) % WEAPON_PARTS.length]
   if (joint.startsWith('foot') || joint.startsWith('shin')) return 'skin'
   // Turn the fighter around to reach what hangs from the shoulders.

@@ -4,7 +4,10 @@ export type Element = (typeof ELEMENTS)[number]
 export const MAX_MIX = 4
 
 type School = 'force' | 'tide' | 'flame' | 'bolt' | 'vine' | 'meteor' | 'vortex' | 'quake' | 'prism' | 'frost'
-export type HazardKind = 'meteor' | 'bolt' | 'quake' | 'vortex' | 'bloom' | 'frost' | 'nova' | 'work'
+export type HazardKind = 'meteor' | 'bolt' | 'quake' | 'vortex' | 'bloom' | 'frost' | 'nova' | 'work' | 'echo'
+// No recipe marks the floor with these: works play their own blows, and the
+// Choir Loft makes its own echoes.
+type Summoned = Exclude<HazardKind, 'work' | 'echo'>
 type Pattern = 'burst' | 'line' | 'fan' | 'echo' | 'hunt' | 'rain' | 'ring' | 'spiral' | 'cross'
 type Field = 'burn' | 'heal'
 export type Whiff = 'fizzle' | 'shock' | 'burst' | 'snare'
@@ -16,7 +19,7 @@ type Recipe = {
   field?: Field
   // A whiff: the colors spoil each other, and this is what that does to the caster.
   dud?: Whiff
-  summon?: { kind: Exclude<HazardKind, 'work'>; pattern: Pattern }
+  summon?: { kind: Summoned; pattern: Pattern }
 }
 
 // Any two colors blend, in any amounts. A third gets in the way, and the whiff
@@ -36,7 +39,7 @@ function summon(
   name: string,
   color: string,
   effect: string,
-  kind: Exclude<HazardKind, 'work'>,
+  kind: Summoned,
   pattern: Pattern,
   field?: Field,
   look?: School,

@@ -1,5 +1,7 @@
 import * as T from 'three'
-import type { Game, GameEvent, Actor } from './model'
+import { type Game, type GameEvent, type Actor } from './model'
+import { family as footprintFamily } from './footprint'
+import { FROST, isIcy } from './weather'
 import { ground } from './collision'
 import { isBoss } from './enemies'
 import { tags } from './couch'
@@ -92,6 +94,8 @@ export class Effects {
     for (const l of this.draw.lights) l.intensity = 0
   }
   event(e: GameEvent, actors: readonly Actor[]) {
+    // Water lands as ice on a cold stage and breaks up like it.
+    if (e.kind === 'impact' && isIcy() && footprintFamily(e.spell) === 'water') e = { ...e, color: FROST }
     const { kind, x, y, z, spell, color, heavy, dx, dz, hazard } = e
     const impact = kind === 'impact',
       ko = kind === 'death',

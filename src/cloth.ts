@@ -280,7 +280,7 @@ export class Cloth {
   private readonly iterations: number
   readonly scarf: boolean
   private readonly shoulder: boolean
-  readonly anchor: 'coat' | 'chest'
+  readonly anchor: 'coat' | 'chest' | 'ribs'
   private readonly jacket = new Cuff(0, 0)
   private readonly left = new Cuff(0.11, -0.12)
   private readonly right = new Cuff(-0.11, -0.12)
@@ -291,10 +291,11 @@ export class Cloth {
     this.flat = flatten(pattern)
     this.effects = effects
     this.iterations = iterations
-    this.anchor = outfit === 'Jacket' ? 'coat' : 'chest'
     const n = this.flat.count
     this.scarf = outfit === 'Scarf'
     this.shoulder = this.scarf || !!outfit?.endsWith('Cape')
+    // Capes hang from the shoulders and a jacket's hem from its waist.
+    this.anchor = outfit === 'Jacket' ? 'coat' : this.shoulder ? 'ribs' : 'chest'
     this.pos = new Float32Array(n * 3)
     this.prev = new Float32Array(n * 3)
     // The first stitch stores moisture and scorch for the fitted pieces.
@@ -339,6 +340,7 @@ export class Cloth {
     // Update ancestor chain once, then refresh only the rig bones read below.
     rig.chest.parent?.updateWorldMatrix(true, false)
     rig.chest.updateWorldMatrix(false, false)
+    rig.ribs.updateWorldMatrix(false, false)
     if (this.anchor === 'coat') rig.coat.updateWorldMatrix(false, false)
     chest.matrixWorld.decompose(center, rotation, size)
     const restart =

@@ -143,7 +143,23 @@ export const bind = {
   // Swing from the weapon. The hero moves both to where it carries them.
   charm: DANGLE,
   lamp: DANGLE,
+  // Bends inside a rigid piece. Each shares its parent's origin, so anything
+  // measured from the chest, elbow or neck stays where it was. See `hinges`.
+  ribs: [0, 330, 0],
+  fistL: [162, 357, 8],
+  fistR: [-162, 357, 8],
+  prop: [-162, 357, 8],
+  crest: [0, 509, 0],
 }
+// Where each of those bends turns, relative to the origin it shares.
+export const hinges = {
+  ribs: { of: 'chest', at: new Vector3(0, 62, 0).divideScalar(375) },
+  fistL: { of: 'handL', at: new Vector3(24, -32, 0).divideScalar(375) },
+  fistR: { of: 'handR', at: new Vector3(-24, -32, 0).divideScalar(375) },
+  prop: { of: 'handR', at: new Vector3(-60, -80, 0).divideScalar(375) },
+  crest: { of: 'head', at: new Vector3(0, 118, 0).divideScalar(375) },
+} as const
+export type Hinge = keyof typeof hinges
 export const seams = { coat: 'chest', sleeveL: 'armL', sleeveR: 'armR' } as const
 export type Joint = keyof typeof bind
 export const joints = Object.keys(bind) as Joint[]
@@ -246,10 +262,43 @@ export function needsHeroRoster(look: HeroLook): boolean {
 // The two weapons modeled with the fighter. Their paint moves to the weapon
 // slots, and the ranger's tanks stay on whichever launcher is in hand.
 const fitted: Record<string, string> = { warrior: 'Brushblade', ranger: 'Paint rail' }
+// Everything carved for the fist, apart from the gloves themselves.
+const arms = new Set(
+  Object.values(WEAPONS).flatMap((rack) => rack.map(({ name }) => name).filter((name) => name !== 'Gloves')),
+)
 const weaponSlots: Record<number, number | undefined> = { 1: TINT, 2: TRIM, 8: GLOW }
 
 // Bare gloves are a weapon too, so they come in a second print that takes the
 // weapon's paint. Everyone else keeps the suit's.
+// Ears and fins that flop. Horns, hoops and hoods stay stiff.
+const floppy = new Set(['Pulse', 'Rook', 'Jinx', 'Pip'])
+// Straps and tanks ride the upper back in one piece.
+const strapped = new Set(['ranger', 'Flightsuit'])
+const ramp = (from: number, to: number, x: number) => {
+  const k = Math.max(0, Math.min(1, (x - from) / (to - from)))
+  return k * k * (3 - 2 * k)
+}
+// Which bend a piece takes, and how far along it each vertex follows. A
+// creature has its own anatomy and keeps its pieces whole.
+function flex(joint: Joint, filter: string, armed: boolean) {
+  if (filter in creatures) return
+  if (joint === 'chest')
+    return {
+      to: 'ribs',
+      by: (_: number, y: number) => (strapped.has(filter) ? 1 : ramp(338, 428, y)),
+    } as const
+  if (joint === 'head' && floppy.has(filter))
+    return { to: 'crest', by: (_: number, y: number) => 0.9 * ramp(628, 760, y) } as const
+  if (joint === 'handR' && armed) return { to: 'prop', by: () => 1 } as const
+  if (joint === 'handL' || joint === 'handR') {
+    const to = joint === 'handL' ? 'fistL' : 'fistR'
+    // Distance down the forearm, past the end of the cuff.
+    return {
+      to,
+      by: (x: number, y: number) => ramp(34, 48, 0.6 * (Math.abs(x) - 162) - 0.8 * (y - 357)),
+    } as const
+  }
+}
 const isHand = (run: FighterRun) => run.filter === 'base' && joints[run.joint].startsWith('hand')
 function gloves(model: DecodedFighter): DecodedFighter {
   const kept = model.runs.filter(isHand)
@@ -313,7 +362,12 @@ function commit(models: DecodedFighter[]) {
         indices = []
         triangles.set(part, indices)
       }
-      const anchor = jointName in seams ? joints.indexOf(seams[jointName as keyof typeof seams]) : -1
+      const anchor =
+        jointName in seams
+          ? joints.indexOf(jointName === 'coat' ? 'ribs' : seams[jointName as keyof typeof seams])
+          : -1
+      const bend = flex(jointName, run.filter, !!weapon || arms.has(run.filter))
+      const bendId = bend ? joints.indexOf(bend.to) : 0
       const baseVert = chunkOffset + run.vertOffset
       for (let i = 0; i < run.vertCount; i++) {
         const srcV = run.vertOffset + i
@@ -326,6 +380,13 @@ function commit(models: DecodedFighter[]) {
         if (anchor < 0) {
           bones[v4] = jointId
           weights[v4] = 1
+          const k = bend ? bend.by(375 * positions[v3], 375 * positions[v3 + 1]) : 0
+          if (k >= 1) bones[v4] = bendId
+          else if (k > 0) {
+            bones[v4 + 1] = bendId
+            weights[v4] = 1 - k
+            weights[v4 + 1] = k
+          }
         } else {
           // Ease from the sewn neckline/shoulder to the moving hem/cuff.
           const y = 375 * positions[v3 + 1]
@@ -636,7 +697,7 @@ export function inkMaterial(core: number, cloth: number, glow: number) {
         `
       #include <begin_vertex>
       rest = position;
-      fitted=step(.5,skinIndex.y);
+      fitted=step(${joints.indexOf('coat') - 0.5},skinIndex.y)*step(skinIndex.y,${joints.indexOf('sleeveR') + 0.5});
       int slot = int(art.x+0.5);
       paint = palette[slot];
       printData = art;

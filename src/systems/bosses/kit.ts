@@ -53,7 +53,7 @@ export type BossModule<K extends Gimmick> = {
   // world.destroy only: the seam flushes after the pass.
   tick(game: Game, boss: Boss<K>, dt: number): void
   // True while the gimmick holds the boss's turn. Ordinary AI then skips it,
-  // so tick must walk it (walk(boss, 0, 0, 0, dt) to stand still).
+  // so tick must walk it (walk(game, boss, 0, 0, 0, dt) to stand still).
   busy?(boss: Boss<K>): boolean
   // Horde damage to the boss or one of its props, after affinity and before
   // plating. Change hit.power in place. May change state, crack (combat's crack) and emit.

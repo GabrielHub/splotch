@@ -59,6 +59,7 @@ import {
   WEAK_BOOST,
   type Matchup,
 } from './systems/rules.ts'
+import { answer, climateOf, echo, isAnswer, WEATHER } from './systems/climate.ts'
 import { WORKS, WORK_UNIT, workSpots, type Blow, type Work } from './works.ts'
 import { bossSealed, bossWard, type Hit } from './systems/bosses/index.ts'
 import { contents, FALL, falling, filled } from './systems/props.ts'
@@ -962,6 +963,7 @@ type ImpactCtx = {
   baseLiftVy: number
   baseLiftStun: number
   frostStun: number
+  freezes: boolean
   launchUntil: number
   // A strip pushes along itself, and vines pull toward the caster.
   wash?: ReturnType<typeof form>
@@ -1026,6 +1028,10 @@ function strikeActor(
   }
   if (ctx.isWater) {
     force *= ctx.isTidal ? 2 : 1.4
+    // Water sets hard on a dry body. One already soaked stays loose, so a
+    // steady stream never holds a monster still.
+    if (ctx.freezes && warded && !wet && !isBoss(target.kind) && !(target as Actor).prop)
+      target.stun = Math.max(target.stun, WEATHER.freeze.seconds * resist)
     target.slow = Math.max(target.slow, 1.7)
     target.burn = 0
   }
@@ -1266,6 +1272,7 @@ function context(game: Game, world: CombatWorld, map: Layout, strike: Strike, is
     baseLiftVy: (eruption ? 6.2 : 2.5) + 4 * charge,
     baseLiftStun: 0.13 + 0.16 * charge,
     frostStun: 0.52 + charge * 0.36,
+    freezes: element === 'water' && !strike.reaction && climateOf(game) === 'freeze',
     launchUntil: game.time + (eruption ? 0.9 : 0.58),
   }
 }
@@ -1301,7 +1308,7 @@ function land(
   const map = layout(game)
   const { owner, spell, power, heavy, charge, dx, dz, hazard } = strike
   const ctx = context(game, world, map, strike, !!primer)
-  const { source, pvp, ownerAllied, ownerIsWarrior, electric, eruption } = ctx
+  const { source, pvp, ownerAllied, ownerIsWarrior, electric, eruption, element } = ctx
   const structural = power * (eruption ? 2.2 : 1)
   const paintRadius = Math.max(splash, pool(spell) ? 2 : heavy ? 1.75 : reagent(spell) ? 1.45 : 0.95)
   const center = sweep ? { x: p.x + dx * splash * 0.57, z: p.z + dz * splash * 0.57 } : p
@@ -1406,6 +1413,7 @@ function land(
       const nx = gap > 0.01 ? (target.x - to.x) / gap : dx,
         nz = gap > 0.01 ? (target.z - to.z) / gap : dz
       const isOpposed = target.id !== owner && (pvp || ownerAllied !== (target.kind === 'player'))
+      if (!isOpposed && strike.spare) continue
       if (strikeActor(game, ctx, target, nx, nz, 0.55, isOpposed)) origin ??= target
       touched!.add(target)
       hit = true
@@ -1445,6 +1453,9 @@ function land(
   if (blow && !blow.lay && !blow.loud) return
   const stain = paint(game, owner, center, spell, sweep ? paintRadius * 0.67 : paintRadius, turn)
   if (!primer) placeField(game, stain, ctx.horde && !!strike.reaction)
+  if (element === 'spark' && !hazard && !strike.reaction) answer(game, center, owner, power, dx, dz)
+  if (!primer && (strike.reaction || (!sweep && splash >= WEATHER.echo.least)))
+    echo(game, center, strike, splash)
   const floorLimit = paintRadius + 0.7
   const floorLimit2 = floorLimit * floorLimit
   const floorPower = structural * (heavy ? 1.1 : 0.65)
@@ -1943,6 +1954,52 @@ export function plannedSummon(game: Game, a: Actor): Hazard[] {
   return hazards
 }
 
+// An echo strikes whoever is still standing in it and does nothing else. It
+// never rings one of Hush's notes, which must answer to a player's own cast.
+function resound(game: Game, h: Hazard) {
+  const world = ecs(game)
+  const map = layout(game)
+  const source = world.fighter(h.owner)
+  const sourceBody = source ?? world.body(h.owner)
+  const ownerAllied = sourceBody ? sourceBody.kind === 'player' : !h.owner.startsWith('mob-')
+  const mark = { x: h.x, z: h.z, r: h.r, spell: h.spell, turn: Math.atan2(h.dx, h.dz) }
+  for (const target of world.bodies) {
+    const { kind } = target
+    if (target.hp <= 0 || target.invuln > 0 || target.dash > 0 || ownerAllied === (kind === 'player'))
+      continue
+    const species = kind === 'player' || kind === 'roach' ? undefined : enemies[kind]
+    if ((species && 'note' in species) || !covers(mark, target, radius(target))) continue
+    const d = distance(h, target)
+    const nx = d > 0.01 ? (target.x - h.x) / d : h.dx,
+      nz = d > 0.01 ? (target.z - h.z) / d : h.dz
+    const strength = 1 - 0.5 * Math.min(1, d / h.r)
+    const give = kind === 'roach' ? roach.knockback : (species?.knockback ?? 1)
+    target.vx += nx * WEATHER.echo.push * strength * give
+    target.vz += nz * WEATHER.echo.push * strength * give
+    hurtFast(
+      game,
+      world,
+      map,
+      source,
+      ownerAllied,
+      false,
+      h.owner,
+      target,
+      h.power * strength,
+      h.spell,
+      nx,
+      nz,
+    )
+  }
+  emit(game, 'impact', h.owner, h, h.spell, {
+    r: h.r,
+    dx: h.dx,
+    dz: h.dz,
+    y: ground(game, h),
+    hazard: 'echo',
+  })
+  blasts()
+}
 // Where a work stands right now. A followed caster takes it along and turns it.
 export function workFrame(game: Game, h: Hazard, w: Work) {
   if (w.from !== 'follow') return h
@@ -2070,7 +2127,9 @@ function detonate(game: Game, h: Hazard, dt: number) {
   if (w) return perform(game, h, w, dt)
   h.life = Math.max(0, h.life - dt)
   if (h.life === 0) {
-    impact(game, h, { ...h, hazard: h.kind }, h.r)
+    if (h.kind === 'echo') return resound(game, h)
+    // Nobody aims the weather, so its bolt spares the caster's team.
+    impact(game, h, { ...h, hazard: h.kind, spare: isAnswer(h) }, h.r)
     return
   }
   if (h.kind === 'vortex' || h.kind === 'nova') haul(game, h, h, dt)

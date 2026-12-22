@@ -1,7 +1,6 @@
 import {
   Bone,
   Color,
-  Euler,
   Group,
   Quaternion,
   Skeleton,
@@ -15,20 +14,26 @@ import {
 import {
   bind,
   creatures,
+  hinges,
   joints,
   rivals,
   seams,
   fighterArt,
   clothName,
   heldBy,
+  type Hinge,
   type Joint,
   type Kit,
 } from './fighterArt.ts'
 import { mounts } from './arsenal.ts'
 import { poseArms } from './arms.ts'
+import { bend, plant } from './limbs.ts'
+import { Performer } from './emotes/performer.ts'
+import { duration, type Hit, type Move } from './emotes/pose.ts'
 import { Tumble } from './tumble.ts'
 import { shockPrint } from './shockPrint.ts'
 import { Cloth } from './cloth.ts'
+import { Crest } from './crest.ts'
 import { Dangle } from './dangle.ts'
 import { markSilhouette, outline, outlineKey } from './outline.ts'
 import { LOCAL_INK } from './layers.ts'
@@ -62,6 +67,10 @@ export type Pose = {
   compression?: number
   menu?: boolean
   mood?: Mood
+  // Beats a second, for a dance to follow the soundtrack.
+  tempo?: number
+  // Which beat the soundtrack is on, so a dance can land with it.
+  pulse?: number
   // A replicated 0..1 meter the model shows: a pod's ripeness.
   gauge?: number
 }
@@ -92,59 +101,32 @@ function throughCover(color: number) {
 const behind = { local: throughCover(0xffe300), team: throughCover(0xf4ecdd) }
 const parents: Partial<Record<Joint, Joint>> = {
   ...seams,
-  head: 'chest',
-  armL: 'chest',
-  armR: 'chest',
+  ribs: 'chest',
+  head: 'ribs',
+  crest: 'head',
+  armL: 'ribs',
+  armR: 'ribs',
   handL: 'armL',
   handR: 'armR',
   shinL: 'thighL',
   shinR: 'thighR',
   footL: 'shinL',
   footR: 'shinR',
-  tail: 'chest',
-  charm: 'handR',
-  lamp: 'handR',
+  fistL: 'handL',
+  fistR: 'handR',
+  prop: 'fistR',
+  tail: 'ribs',
+  charm: 'prop',
+  lamp: 'prop',
 }
 const holds: Record<string, Hold> = { warrior: 'blade', ranger: 'level' }
 const axisY = new Vector3(0, 1, 0)
-const wrist = new Quaternion(),
-  pivot = new Quaternion(),
-  turn = new Quaternion(),
+const turn = new Quaternion(),
   slope = new Quaternion(),
-  yaw = new Euler(),
   offset = new Vector3(),
   goal = new Vector3(),
-  pole = new Vector3(),
-  knee = new Vector3()
+  pole = new Vector3()
 
-// Solve a two-link leg against an ankle target in model space. The knee
-// tries to face the toe and the sole can roll without affecting the hip.
-function plant(thigh: Bone, shin: Bone, foot: Bone, angle: number, pitch: number) {
-  const a = shin.position.length()
-  const b = foot.position.length()
-  const maxHeight = Math.sqrt(
-    Math.max(0, (a + b - 1e-5) ** 2 - (goal.x - thigh.position.x) ** 2 - (goal.z - thigh.position.z) ** 2),
-  )
-  thigh.position.y = Math.min(thigh.position.y, goal.y + maxHeight)
-  goal.sub(thigh.position)
-  const d = Math.min(a + b - 1e-5, Math.max(a - b + 1e-5, goal.length()))
-  goal.normalize()
-  pole.set(Math.sin(angle), 0, Math.cos(angle))
-  pole.addScaledVector(goal, -pole.dot(goal)).normalize()
-  const along = (d * d + a * a - b * b) / (2 * d)
-  knee
-    .copy(goal)
-    .multiplyScalar(along)
-    .addScaledVector(pole, Math.sqrt(Math.max(0, a * a - along * along)))
-  goal.multiplyScalar(d).sub(knee)
-  thigh.quaternion.setFromUnitVectors(offset.copy(shin.position).normalize(), knee.normalize())
-  pivot.setFromUnitVectors(offset.copy(foot.position).normalize(), goal.normalize())
-  shin.quaternion.copy(wrist.copy(thigh.quaternion).invert()).multiply(pivot)
-  foot.quaternion
-    .setFromEuler(yaw.set(pitch, angle, 0, 'YXZ'))
-    .premultiply(slope)
-    .premultiply(pivot.invert())
-}
 export class Hero {
   readonly root = new Group()
   private readonly rig = {} as Record<Joint, Bone>
@@ -175,6 +157,10 @@ export class Hero {
   private readonly hold: Hold
   private readonly held?: string
   private readonly swings: Dangle[] = []
+  private performer?: Performer
+  private readonly crest?: Crest
+  // A move puts something down hard: a boot, a body or a weapon.
+  onHit?: (hit: Hit) => void
 
   constructor({
     role,
@@ -220,19 +206,18 @@ export class Hero {
     this.body.castShadow = this.body.receiveShadow = true
     this.root.add(this.body)
     const pivots = creatures[kind] ?? bind
+    const pivot = (name: Joint) => pivots[name in hinges ? hinges[name as Hinge].of : name]
     for (const name of joints) {
-      const joint = new Bone()
-      joint.name = name
-      joint.position.fromArray(pivots[name]).multiplyScalar(1 / 375)
+      this.rig[name] = new Bone()
+      this.rig[name].name = name
+    }
+    for (const name of joints) {
+      const joint = this.rig[name]
       const parent = parents[name]
-      if (parent) {
-        const [x, y, z] = pivots[parent]
-        joint.position.x -= x / 375
-        joint.position.y -= y / 375
-        joint.position.z -= z / 375
-      }
+      joint.position.fromArray(pivot(name))
+      if (parent) joint.position.sub(offset.fromArray(pivot(parent)))
+      joint.position.multiplyScalar(1 / 375)
       ;(parent ? this.rig[parent] : this.body).add(joint)
-      this.rig[name] = joint
     }
     this.body.bind(new Skeleton(joints.map((name) => this.rig[name])))
     if (kind === 'player' && this.held) {
@@ -240,6 +225,7 @@ export class Hero {
       if (lamp) this.swings.push(new Dangle(this.rig.lamp, lamp, 0.3))
       if (kit.charm && CHARMS[kit.charm]) this.swings.push(new Dangle(this.rig.charm, charm, 0.2))
     }
+    if (kind === 'player') this.crest = new Crest(this.rig)
     if (!(kind in creatures)) {
       this.cloth = new Cloth(
         kind === 'player' ? clothName(gear, accessory) : kind in rivals ? rivals[kind].hem : 'Jacket',
@@ -268,6 +254,8 @@ export class Hero {
       compression = 0,
       menu = false,
       mood,
+      tempo = 1.8,
+      pulse,
       gauge = 0,
     }: Pose = {},
   ) {
@@ -296,6 +284,7 @@ export class Hero {
     fx.power.value = Math.max(own, glow)
     if (this.tumble) {
       this.tumble.update(dt)
+      this.crest?.update(dt)
       this.cloth?.update(dt, this.rig, { ground: this.fallGround, heat: fx.heat.value })
       for (const swing of this.swings) swing.update(dt)
       return
@@ -366,6 +355,8 @@ export class Hero {
       0.041 * windup -
       0.052 * cheer -
       (mood === 'lose' ? 0.06 : 0)
+    // The spine takes a share of every lean and twist, so the hips lead and
+    // the shoulders follow.
     const twist =
       0.16 * swing + 0.18 * this.beside + (blade ? 0.55 : 0.34) * strike - 0.28 * windup - 0.13 * idle
     const { chest, head, thighL, thighR, shinL, shinR } = this.rig
@@ -397,6 +388,16 @@ export class Hero {
       head.rotation.x += 0.42
       head.rotation.y += 0.1 * sway
     }
+    const { x: pitch, y: yaw, z: roll } = chest.rotation
+    chest.rotation.set(pitch * 0.62, yaw * 0.6, roll * 0.5)
+    bend(
+      this.rig,
+      'ribs',
+      pitch * 0.38 + 0.02 * breath,
+      yaw * 0.4 - 0.13 * swing,
+      roll * 0.5 + 0.05 * kick * this.forward,
+    )
+    head.rotation.y += 0.13 * swing * 0.77
     poseArms(this.rig, this.hold, {
       mood,
       cheer,
@@ -443,12 +444,23 @@ export class Hero {
       thigh.position.set((side * 48) / 375 + 0.021 * kick, 325 / 375 + lift, 0)
       const gradeHeight = side * width * gradeX - reach * gradeZ
       goal.set(side * width, (121 / 375) * sole + gradeHeight + step * 0.105 + 0.22 * Math.abs(pitch), -reach)
-      plant(thigh, shin, foot, angle, pitch)
+      plant(thigh, shin, foot, goal, angle, pitch, slope)
       if (spinning) {
         thigh.position.applyQuaternion(turn)
         thigh.quaternion.premultiply(turn)
       }
     }
+    if (this.performer?.move) {
+      const { move, time } = this.performer
+      let step = dt
+      if (move.loop !== undefined) {
+        // Lean toward the nearest beat rather than jump to it.
+        const off = pulse === undefined ? 0 : pulse - time - Math.round(pulse - time)
+        step = Math.max(0, dt * tempo + off * (1 - Math.exp(-4 * dt)))
+      }
+      for (const hit of this.performer.update(step, dt)) this.onHit?.(hit)
+    }
+    this.crest?.update(dt)
     this.cloth?.update(dt, this.rig, { ground, heat, slow, fields })
     for (const swing of this.swings) swing.update(dt)
     if (this.kind === 'player' && ground && speed > 1.35 && air < 0.3 && !spinning && !dodge) {
@@ -583,6 +595,24 @@ export class Hero {
     this.contours.push(outline(this.body, key, this.foe))
     if (this.cloth?.mesh) this.contours.push(outline(this.cloth.mesh, key, this.foe))
   }
+  // Play a move over the idle stance. An entrance starts mid-air, so it cuts.
+  perform(move: Move | undefined, cut = false) {
+    if (!move) return this.performer?.stop()
+    this.performer ??= new Performer(this.body, this.rig, this.body.geometry, this.hold, this.held)
+    this.performer.start(move, cut)
+  }
+  get performing() {
+    return this.performer?.move
+  }
+  // Whether a dance has been through once already.
+  get repeating() {
+    const { performer } = this
+    return !!performer?.move && performer.time > duration(performer.move)
+  }
+  // Where the figure is against its own root while it jumps about.
+  get offset() {
+    return this.body.position
+  }
   attack(heavy: boolean) {
     this.heavy = heavy
     this.elapsed = 0
@@ -599,6 +629,13 @@ export class Hero {
   }
   fall(vx: number, vz: number, vy = 4.8, ground?: (x: number, z: number) => number) {
     this.fallGround = ground
+    this.performer?.stop()
+    // The ragdoll throws the chest about in one piece. Hand it the lean of the
+    // shoulders, so the head and arms start from where they were.
+    const { chest, ribs } = this.rig
+    chest.position.add(offset.copy(ribs.position).applyQuaternion(chest.quaternion))
+    chest.quaternion.multiply(ribs.quaternion)
+    bend(this.rig, 'ribs', 0, 0, 0)
     for (const c of this.contours) c.visible = false
     this.tumble ??= new Tumble(
       this.root,
@@ -613,6 +650,7 @@ export class Hero {
     )
   }
   reset() {
+    this.performer?.stop()
     this.tumble = undefined
     this.fallGround = undefined
     for (const c of this.contours) c.visible = true

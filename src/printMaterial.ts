@@ -3,6 +3,7 @@ import { courtShader, SHORE, type Pigment } from './pigment.ts'
 import { CRATER } from './collision.ts'
 import { penWeight } from './resolution.ts'
 import { FIELD, sunlight, sunlightShader, sunlightUniforms } from './sunlight.ts'
+import { weather, weatheredShader } from './weather.ts'
 import { worldColorShader, type worldColor } from './worldColor.ts'
 
 // The stock filter trades its banding for noise. A pen shadow needs a
@@ -61,6 +62,7 @@ export function printMaterial(
   mat.onBeforeCompile = (shader) => {
     Object.assign(shader.uniforms, {
       seconds: time,
+      weather,
       drained,
       pen: penWeight,
       level: { value: paint.depth },
@@ -130,6 +132,7 @@ export function printMaterial(
       uniform vec3 spot;
       uniform float seconds, pen, wane, tide, drained;
       ${courtShader}
+      ${weatheredShader}
       ${worldColorShader}
       ${sunlightShader}
       uniform vec3 keyTint, inkTint;
@@ -245,6 +248,8 @@ export function printMaterial(
           albedo*=mix(vec3(1.),tone,alive*(1.-inks.r+inks.g));
         }
         albedo*=1.-.37*smoothstep(.03,1.2,-worldP.y);
+        float sheen=0.;
+        if(style==1.) albedo=weathered(albedo,worldP.xz,1.-max(abs(localP.x),abs(localP.z)),seconds,sheen);
         float pool=0.;
         if(tint.a>.02){
           vec4 cut=thin(cutPaint(field,wash));
@@ -269,7 +274,7 @@ export function printMaterial(
         albedo*=mix(.948,1.03,tile);
         contactShade=1.-ao;
         albedo*=1.-.62*smoothstep(1.35,4.4,-worldP.y);
-        soaked=pool*ao;
+        soaked=max(pool,sheen)*ao;
         if(state.a>.025){
           float angle=6.28*tile;
           mat2 rotate=mat2(cos(angle),sin(angle),-sin(angle),cos(angle));
