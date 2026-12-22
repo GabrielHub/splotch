@@ -50,7 +50,10 @@ try {
     await Promise.all([
       logo.decode(),
       document.fonts.ready,
-      ...document.getAnimations().map((a) => a.finished),
+      ...document
+        .getAnimations()
+        .filter((a) => a.effect.getComputedTiming().endTime < Infinity)
+        .map((a) => a.finished.catch(() => {})),
     ])
   })
   await snap(a, 'menu')
@@ -251,7 +254,14 @@ try {
   await phone.locator('[data-act=learn]').tap()
   await phone.locator('[data-act=tutorial]').tap()
   await phone.locator('.voice').first().waitFor()
-  await phone.evaluate(() => Promise.all(document.getAnimations().map((a) => a.finished)))
+  await phone.evaluate(() =>
+    Promise.all(
+      document
+        .getAnimations()
+        .filter((a) => a.effect.getComputedTiming().endTime < Infinity)
+        .map((a) => a.finished.catch(() => {})),
+    ),
+  )
   await snap(phone, 'touch-radio')
   await phone.locator('[data-act=continue]').tap()
   await phone.locator('[data-stage=move]').filter({ hasText: 'Drag' }).waitFor()

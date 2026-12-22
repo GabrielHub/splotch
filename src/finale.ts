@@ -90,12 +90,15 @@ function board(f: Finale, order: Actor[]) {
   const pvp = f.game.mode === 'pvp'
   const row = (a: Actor, i: number) => {
     const color = f.couch ? tags[Number(a.id.slice(1)) - 1] : hue(a)[0]
-    const pips = Array.from({ length: PVP_KILLS }, (_, n) => `<i class="${n < a.kills ? 'on' : ''}"></i>`)
+    const pips = Array.from(
+      { length: PVP_KILLS },
+      (_, n) => `<i class="${n < a.kills ? 'on' : ''}" style="--n:${n}"></i>`,
+    )
     const lead = pvp ? a.id === f.game.winner : i === 0
     return `<tr class="${lead ? 'lead' : ''}" style="--tint:${color};--i:${i}">
       <th scope="row"><b>${a.name}</b><small>${!f.couch && a.id === f.self ? 'You · ' : !pvp && lead && a.kills ? 'MVP · ' : ''}${a.role}</small></th>
       <td class="kos">${pvp ? `<span class="pips" aria-hidden="true">${pips.join('')}</span>` : ''}<b>${a.kills}</b></td>
-      <td>${a.deaths}</td><td>${Math.round(a.damage)}</td>${pvp ? `<td class="won">${f.series.won(a.id)}</td>` : ''}</tr>`
+      <td>${a.deaths}</td><td><span data-count>${Math.round(a.damage)}</span></td>${pvp ? `<td class="won">${f.series.won(a.id)}</td>` : ''}</tr>`
   }
   return `<table class="board"><thead><tr><th scope="col">Fighter</th><th scope="col">KOs</th><th scope="col">Falls</th><th scope="col">Damage</th>${pvp ? '<th scope="col">Rounds</th>' : ''}</tr></thead>
     <tbody>${order.map(row).join('')}</tbody></table>`
