@@ -359,8 +359,8 @@ function batch(
 }
 export class SpellSurfaces {
   private elevation = { value: null as T.Texture | null }
-  private fronts
-  private clouds = batch(
+  readonly fronts
+  readonly clouds = batch(
     new T.IcosahedronGeometry(1.072, 1),
     volumeVertex,
     volumeFragment,

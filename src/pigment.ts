@@ -1,13 +1,30 @@
-import { CanvasTexture, DataTexture, RedFormat, LinearFilter, SRGBColorSpace } from 'three'
+import {
+  Box2,
+  CanvasTexture,
+  Color,
+  DataTexture,
+  LinearFilter,
+  NoColorSpace,
+  RedFormat,
+  RGFormat,
+  SRGBColorSpace,
+  Texture,
+  Vector2,
+  type WebGLRenderer,
+} from 'three'
 import { RECIPES, type Block, type Paint } from './model.ts'
 import { reagent } from './alchemy.ts'
-import { outline } from './footprint.ts'
+import { outline, REACH } from './footprint.ts'
 import { floorCards } from './floorCards'
 
 const TAU = Math.PI * 2
 export const FIELD = 50
 const MAX_STAMPS_PER_FRAME = 3
 const UPLOAD_INTERVAL = 1 / 20
+
+// Ink on the paving should stay as crisp as the hatching drawn over it.
+// Phones and tablets keep the smaller sheets to save memory.
+const roomy = () => !matchMedia('(pointer: coarse)').matches
 
 function surface(size: number, mips = false) {
   const canvas = document.createElement('canvas')
@@ -23,12 +40,6 @@ function surface(size: number, mips = false) {
   return { ctx, map }
 }
 
-function disc(ctx: CanvasRenderingContext2D, x: number, y: number, radius: number) {
-  ctx.beginPath()
-  ctx.arc(x, y, radius, 0, TAU)
-  ctx.fill()
-}
-
 function poly(ctx: CanvasRenderingContext2D, points: number[], fill: string) {
   ctx.fillStyle = fill
   ctx.beginPath()
@@ -38,6 +49,7 @@ function poly(ctx: CanvasRenderingContext2D, points: number[], fill: string) {
 }
 
 // Reusable scratch buffers for batched Canvas2D path submission in stamp() / residue().
+const corner = new Vector2()
 const bufA: number[] = []
 const bufB: number[] = []
 const bufC: number[] = []
@@ -161,12 +173,25 @@ export function insignia() {
   return map
 }
 
+// Read the court print. Two channels hold a grey drawing with one spot color:
+// their difference is the coverage of the seal and the rest is the drawing.
+export const courtShader = /* glsl */ `
+vec3 courtPrint(vec2 ink,vec3 spot){
+  float cover=ink.r-ink.g;
+  float grey=ink.g/max(.01,1.-cover);
+  return mix(vec3(pow(grey,2.2)),spot,cover);
+}
+`
+
 // Baked silkscreen print on the slab tops. Keep the spawn area low contrast.
-export function court() {
-  const { ctx, map } = surface(2048, true)
+export function court(size = roomy() ? 4096 : 2048) {
+  const { ctx, map } = surface(size, true)
+  map.format = RGFormat
+  map.colorSpace = NoColorSpace
   const random = noise(0.403)
-  const scale = 2048 / FIELD
-  ctx.translate(1024, 1024)
+  const scale = size / FIELD
+  const middle = size / 2
+  ctx.translate(middle, middle)
   ctx.scale(scale, scale)
   ctx.fillStyle = '#efefef'
   ctx.fillRect(-25, -25, 50, 50)
@@ -377,34 +402,39 @@ export function court() {
   }
   if (count) ctx.fill()
 
-  map.anisotropy = 4
+  map.anisotropy = 8
   // Retain just the blank centre. A new floor changes the seal without
   // rebuilding the entire pen drawing or allocating another GPU texture.
   const blank = document.createElement('canvas')
-  blank.width = blank.height = 320
-  blank.getContext('2d')!.drawImage(ctx.canvas, -864, -864)
+  const span = (size * 5) / 32
+  const corner = middle - span / 2
+  blank.width = blank.height = span
+  blank.getContext('2d')!.drawImage(ctx.canvas, -corner, -corner)
   let last = -1
   return {
     map,
+    spot: new Color(),
     stamp(floor: number) {
       if (last === floor) return
       last = floor
       ctx.save()
       ctx.resetTransform()
-      ctx.drawImage(blank, 864, 864)
-      ctx.translate(1024, 1024)
+      ctx.drawImage(blank, corner, corner)
+      ctx.translate(middle, middle)
       if (floor) {
         const { seal, color } = floorCards[floor - 1]
-        ctx.scale(10, 10)
+        this.spot.set(color)
+        ctx.scale(size / 204.8, size / 204.8)
         ctx.rotate(-0.09)
         ctx.translate(-12, -12)
         ctx.lineJoin = ctx.lineCap = 'round'
         ctx.lineWidth = 3
-        ctx.strokeStyle = '#66636b'
+        ctx.strokeStyle = '#646464'
         ctx.stroke(new Path2D(seal))
         ctx.translate(-0.2, -0.36)
         ctx.lineWidth = 2.2
-        ctx.strokeStyle = color
+        // Pure red separates the spot color from the grey plate.
+        ctx.strokeStyle = '#f00'
         ctx.stroke(new Path2D(seal))
       } else {
         ctx.scale(3.08 * scale, 3.08 * scale)
@@ -444,18 +474,33 @@ export function fractures() {
 
 // These are baked with the original hit, underneath the animated surface.
 // Keep the sharp, continuous outer keyline exclusive to live fields.
-function residue(ctx: CanvasRenderingContext2D, { spell, death }: Paint, random: () => number) {
+function residue(ctx: CanvasRenderingContext2D, { spell, death, r }: Paint, random: () => number) {
   const element = reagent(spell)
   const school = RECIPES[spell].school
   if (death) ctx.scale(1.26, 1.26)
   if (element === 'fire') {
-    const soot = ctx.createRadialGradient(0, 0, 0.08, 0, 0, 0.76)
-    soot.addColorStop(0, '#140f18')
-    soot.addColorStop(0.46, '#2b1a21ee')
-    soot.addColorStop(0.7, '#65231988')
-    soot.addColorStop(1, '#7a271300')
-    ctx.fillStyle = soot
-    disc(ctx, 0, 0, 0.76)
+    // Print the scorch like the flame above it: a flat charcoal plate with a
+    // ragged edge, then a screen of dots that thins out into the dye.
+    bufA.length = 0
+    for (let i = 0; i < 40; i++) {
+      const a = (i * TAU) / 40
+      const d = (i % 2 ? 0.31 : 0.43) + random() * 0.09
+      bufA.push(Math.cos(a) * d, Math.sin(a) * d)
+    }
+    fillPolys(ctx, bufA, 80, '#1a121d')
+    bufC.length = 0
+    // Hold the screen near one size on the stone, whatever the spell.
+    const pitch = Math.max(0.05, 0.17 / Math.max(1, r))
+    const n = Math.ceil(0.82 / pitch)
+    for (let j = -n; j <= n; j++)
+      for (let i = -n; i <= n; i++) {
+        const x = (i + 0.5 * (j & 1)) * pitch,
+          y = j * pitch * 0.87
+        const d = Math.hypot(x, y)
+        const size = pitch * 0.46 * (1 - (d - 0.3) / 0.34)
+        if (d > 0.3 && size > 0.008) bufC.push(x, y, size)
+      }
+    fillDiscs(ctx, bufC, '#35152a')
     // Bursts of carbon radiate out past the colored edge. Batch all 56 rays into 5 color passes.
     bufA.length = bufB.length = bufC.length = bufD.length = bufE.length = 0
     let ang = 0
@@ -473,11 +518,11 @@ function residue(ctx: CanvasRenderingContext2D, { spell, death }: Paint, random:
       const a = 0.04 + random() * 0.36
       pushRotPoly3(i % 5 ? bufD : bufE, cs, sn, a, -w, a + 0.05, -w + 0.022, a + 0.14, -w - 0.036)
     }
-    fillPolys(ctx, bufA, 8, '#171320c4')
-    fillPolys(ctx, bufB, 8, '#743a2aa0')
-    fillDiscs(ctx, bufC, '#231c23bc')
-    fillPolys(ctx, bufD, 6, '#c8a89c44')
-    fillPolys(ctx, bufE, 6, '#ede4d986')
+    fillPolys(ctx, bufA, 8, '#1a121d')
+    fillPolys(ctx, bufB, 8, '#5e231f')
+    fillDiscs(ctx, bufC, '#1a121d')
+    fillPolys(ctx, bufD, 6, '#d5694a90')
+    fillPolys(ctx, bufE, 6, '#f6dcc0c0')
   } else if (element === 'spark' || school === 'bolt' || school === 'frost') {
     // Forked channels burned into the stone, with a hairline of exposed
     // paper where the discharge split the ink.
@@ -586,11 +631,15 @@ function residue(ctx: CanvasRenderingContext2D, { spell, death }: Paint, random:
 }
 
 export class Pigment {
-  readonly field = surface(1024)
+  readonly field = surface(roomy() ? 2048 : 1024)
+  // The same canvas again, for sending just the part under a fresh splash.
+  private readonly patch = new Texture(this.field.ctx.canvas)
+  private readonly region = new Box2()
+  private sending = false
   readonly occlusion = surface(512)
   private readonly samples = new Uint8Array(25 * 25)
   readonly depth = new DataTexture(this.samples, 25, 25, RedFormat)
-  private dirty = false
+  private faded = false
   private drained = 0
   private nextUpload = 0
   private pending: Paint[] = []
@@ -606,7 +655,7 @@ export class Pigment {
     ctx.clearRect(0, 0, ctx.canvas.width, ctx.canvas.height)
     this.pending.length = 0
     this.pendingHead = 0
-    this.dirty = true
+    this.faded = true
     this.nextUpload = this.drained = 0
     this.samples.fill(0)
     this.depth.minFilter = this.depth.magFilter = LinearFilter
@@ -619,18 +668,18 @@ export class Pigment {
   // to the precision of the canvas.
   ebb(dt: number) {
     this.drained += dt
-    if (this.drained < 0.2) return
+    if (this.drained < 0.4) return
     this.drained = 0
     const { ctx } = this.field
     ctx.save()
     ctx.globalCompositeOperation = 'destination-out'
-    ctx.fillStyle = 'rgba(0,0,0,.08)'
+    ctx.fillStyle = 'rgba(0,0,0,.16)'
     ctx.fillRect(0, 0, ctx.canvas.width, ctx.canvas.height)
     ctx.restore()
-    this.dirty = true
+    this.faded = true
   }
 
-  // Budget stamps across frames so multi-kill clears never hitch, and throttle 4 MB uploads to 20 Hz.
+  // Budget stamps across frames so multi-kill clears never hitch, and gather uploads at 20 Hz.
   flush(dt: number) {
     let drawn = 0
     while (this.pendingHead < this.pending.length && drawn < MAX_STAMPS_PER_FRAME) {
@@ -645,11 +694,24 @@ export class Pigment {
       this.pendingHead = 0
     }
     this.nextUpload -= dt
-    if (this.dirty && this.nextUpload <= 0) {
+    if (this.nextUpload > 0) return
+    if (this.faded) {
+      // A wash touches every texel. Three sends the whole canvas on next use.
       this.field.map.needsUpdate = true
-      this.nextUpload = UPLOAD_INTERVAL
-      this.dirty = false
-    }
+      this.region.makeEmpty()
+      this.faded = false
+    } else if (this.region.isEmpty()) return
+    else this.sending = true
+    this.nextUpload = UPLOAD_INTERVAL
+  }
+
+  // Send the bounds of the latest splashes instead of the whole court.
+  upload(renderer: WebGLRenderer) {
+    if (!this.sending) return
+    this.sending = false
+    if (this.region.isEmpty()) return
+    renderer.copyTextureToTexture(this.patch, this.field.map, this.region, this.region.min)
+    this.region.makeEmpty()
   }
 
   contacts(props: Block[], gone: Set<Block>) {
@@ -691,6 +753,7 @@ export class Pigment {
     ctx.translate(ctx.canvas.width * 0.5 + x * unit, ctx.canvas.height * 0.5 + z * unit)
     ctx.scale(pixels, pixels)
     const start = random() * TAU
+    let reach: number = REACH.max
     ctx.rotate(start)
     // Pool the pigment at the lip of the splash. Batch body, lobes and discs into one wash fill.
     const wash = ctx.createRadialGradient(-0.17, -0.23, 0.02, 0, 0, 1.08)
@@ -758,6 +821,7 @@ export class Pigment {
       ctx.arc(dcx, dcy, dr, 0, TAU)
       if (i % 3 === 0) {
         const tail = l + 0.23 + random() * 0.34
+        reach = Math.max(reach, (tail + 0.2) * stretch)
         pushRotPoly4(bufA, sc, ss, 0.3, -w, 0.73, bend - w * 0.47, tail, bend - 0.13, 0.64, bend + w * 0.72)
         pushRotPoly3(bufB, sc, ss, 0.68, bend - 0.1, tail - 0.14, bend - 0.17, 0.81, bend - 0.1)
       }
@@ -765,6 +829,7 @@ export class Pigment {
         const s = 0.012 + 0.056 * random() ** 2
         const u = l + 0.13 + random() * (death ? 0.57 : 0.39)
         const v = bend + (random() - 0.5) * 0.36
+        reach = Math.max(reach, (u + 0.3) * stretch)
         const rx = s * (1 + random() * 1.6) * stretch
         const ry = s * stretch
         const rot = ang + 0.07
@@ -810,30 +875,14 @@ export class Pigment {
     fillPolys(ctx, bufB, 8, '#ffffff88')
     residue(ctx, p, random)
     ctx.restore()
-    this.dirty = true
+    const size = ctx.canvas.width
+    const span = Math.ceil(reach * pixels) + 2
+    const cx = Math.round(size * 0.5 + x * unit),
+      cy = Math.round(size * 0.5 + z * unit)
+    corner.set(Math.max(0, cx - span), Math.max(0, cy - span))
+    if (corner.x >= size || corner.y >= size) return
+    this.region.expandByPoint(corner)
+    corner.set(Math.min(size, cx + span), Math.min(size, cy + span))
+    this.region.expandByPoint(corner)
   }
-}
-
-// Tileable layers of drifting cloud far below the stonework. Generate once
-// when entering a match so the sky costs one texture lookup per fragment.
-export function mist() {
-  const raster = surface(512, true),
-    ctx = raster.ctx
-  const rand = noise(0.7444)
-  ctx.fillStyle = '#181818'
-  ctx.fillRect(0, 0, 512, 512)
-  for (const cells of [4, 8, 16, 32, 64]) {
-    const layer = surface(cells + 2)
-    const grid = Array.from({ length: cells * cells }, () => Math.floor(rand() * 200))
-    for (let j = 0; j < cells + 2; j++)
-      for (let i = 0; i < cells + 2; i++) {
-        const lum = grid[((i + cells - 1) % cells) + cells * ((j + cells - 1) % cells)]
-        layer.ctx.fillStyle = `rgb(${lum},${lum},${lum})`
-        layer.ctx.fillRect(i, j, 1, 1)
-      }
-    ctx.globalAlpha = 1.62 / Math.sqrt(cells)
-    ctx.drawImage(layer.ctx.canvas, 1, 1, cells, cells, 0, 0, 512, 512)
-    layer.map.dispose()
-  }
-  return raster.map
 }

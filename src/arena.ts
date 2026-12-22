@@ -9,17 +9,16 @@ import {
   InstancedBufferAttribute,
   InstancedMesh,
   MeshBasicMaterial,
-  Mesh,
-  PlaneGeometry,
-  RepeatWrapping,
   MeshLambertMaterial,
   Object3D,
   Vector3,
+  type WebGLRenderer,
 } from 'three'
 import { broken, type Block, type Game, type Paint } from './model.ts'
 import { clamp, contact, ground, subsidence } from './collision.ts'
-import { court, fractures, insignia, Pigment, noise, mist } from './pigment.ts'
+import { court, fractures, insignia, Pigment, noise } from './pigment.ts'
 import { printMaterial } from './printMaterial.ts'
+import { makeClouds } from './clouds'
 import { makeLift } from './lift'
 import { floorCards } from './floorCards'
 import { floorOf } from './systems/tower'
@@ -107,7 +106,7 @@ export class Arena {
   private enamel?: Color
   private readonly seal = insignia()
   private readonly cracks = fractures()
-  private readonly material = printMaterial(this.pigment, this.print, this.seal, this.cracks, this.time)
+  private readonly material = printMaterial(this.pigment, this.court, this.seal, this.cracks, this.time)
   private readonly paving = batch(slab(false), 0, 512, this.material)
   private readonly rubble = batch(slab(true), 0, 512, this.material)
   private readonly props = batch(bumper(), 1, 8, this.material)
@@ -116,10 +115,7 @@ export class Arena {
   private readonly spires = batch(tower(), 4, 16, this.material)
   private readonly wheels = batch(flywheel(), 4, 16, this.material)
   private readonly gears = batch(orrery(), 4, 8, this.material)
-  private readonly clouds = new Mesh(
-    new PlaneGeometry(180, 180),
-    new MeshBasicMaterial({ map: mist(), fog: false, color: 0x939393 }),
-  )
+  private readonly clouds = makeClouds()
   private readonly rocks = batch(skerry(), 4, 128, this.material)
   private readonly batches = [
     this.paving,
@@ -165,12 +161,13 @@ export class Arena {
     this.chips.instanceColor!.setUsage(DynamicDrawUsage)
     this.outline.frustumCulled = false
     this.outline.instanceMatrix = this.props.mesh.instanceMatrix
-    this.clouds.rotation.x = -Math.PI / 2
-    this.clouds.position.y = -31
-    const cloud = this.clouds.material.map!
-    cloud.wrapS = cloud.wrapT = RepeatWrapping
-    cloud.repeat.set(3.5, 3.5)
-    this.root.add(this.clouds, ...this.batches.map((b) => b.mesh), this.outline, this.chips, this.lift.group)
+    this.root.add(
+      this.clouds.mesh,
+      ...this.batches.map((b) => b.mesh),
+      this.outline,
+      this.chips,
+      this.lift.group,
+    )
     this.reset()
   }
 
@@ -192,6 +189,10 @@ export class Arena {
       batch.mesh.count = 0
       batch.mesh.visible = false
     }
+  }
+
+  upload(renderer: WebGLRenderer) {
+    this.pigment.upload(renderer)
   }
 
   ebb(dt: number) {
@@ -224,7 +225,7 @@ export class Arena {
       this.floor = floor
       this.court.stamp(this.floor)
       this.enamel = this.floor ? new Color(floorCards[this.floor - 1].color) : undefined
-      this.clouds.material.color.set(this.enamel ?? 0x939393)
+      this.clouds.tint(this.enamel)
       this.skyline(game)
     }
     this.lift.update(game, map.lift, dt, calm)
@@ -240,7 +241,7 @@ export class Arena {
     }
     this.splashes.length = 0
     this.time.value += dt
-    this.clouds.material.map!.offset.set(this.time.value * 0.006, this.time.value * 0.002)
+    this.clouds.time.value = this.time.value
     let repave = !this.started || this.collapsing.size > 0,
       contacts = !this.started
     for (let i = 0; i < map.blocks.length; i++) {
@@ -572,9 +573,7 @@ export class Arena {
     this.pigment.field.map.dispose()
     this.pigment.occlusion.map.dispose()
     this.pigment.depth.dispose()
-    this.clouds.geometry.dispose()
-    this.clouds.material.map!.dispose()
-    this.clouds.material.dispose()
+    this.clouds.dispose()
     this.root.clear()
   }
 }

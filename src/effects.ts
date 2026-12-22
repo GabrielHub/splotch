@@ -42,6 +42,7 @@ export class Effects {
   private draw: EffectDraw
   readonly root: T.Group
   readonly mirror: EffectDraw['magic']['mirror']
+  readonly emitters: EffectDraw['magic']['emitters']
   readonly lighting: EffectDraw['magic']['lighting']
   private sparks: Spark[] = []
   private bursts: Burst[] = []
@@ -51,6 +52,7 @@ export class Effects {
     this.draw = new EffectDraw(lights)
     this.root = this.draw.root
     this.mirror = this.draw.magic.mirror
+    this.emitters = this.draw.magic.emitters
     this.lighting = this.draw.magic.lighting
   }
   prepareRehearsal() {

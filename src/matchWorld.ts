@@ -8,6 +8,7 @@ import { Effects } from './effects'
 import { isBoss } from './enemies'
 import { Footwork } from './footfalls'
 import { Hero } from './hero'
+import { Glow } from './glow'
 import { Guardian, arrival } from './guardian'
 import { CameraKick, ImpactFrames } from './impactFrames'
 import { Impacts } from './impacts'
@@ -134,6 +135,7 @@ export class MatchWorld {
   private air!: Atmosphere
   private damage!: Impacts
   private impact!: ImpactFrames
+  private glow = new Glow()
   private kick = new CameraKick()
   private blobs!: T.InstancedMesh
   private cast = new Map<string, Puppet>()
@@ -216,6 +218,7 @@ export class MatchWorld {
       this.arena.root,
       this.blobs,
       this.effects.root,
+      this.glow.root,
       this.swarm.root,
       this.impact.root,
       this.damage.root,
@@ -255,6 +258,7 @@ export class MatchWorld {
       this.arena.root,
       this.blobs,
       this.effects.root,
+      this.glow.root,
       this.swarm.root,
       this.impact.root,
       this.damage.root,
@@ -368,6 +372,8 @@ export class MatchWorld {
         compilePromises.push(
           this.effects.mirror.compileSliced(renderer, warmScene, warmCam, () => host.yieldFrame(), 2),
         )
+        compilePromises.push(this.glow.compile(renderer, warmScene, warmCam, this.effects.emitters))
+        await host.yieldFrame()
         for (let i = 0; i < textures.length; i += 3) {
           for (let j = i; j < Math.min(i + 3, textures.length); j++) renderer.initTexture(textures[j])
           await host.yieldFrame()
@@ -519,6 +525,7 @@ export class MatchWorld {
     if (!this.attached) return
     this.arena.root.visible = false
     this.effects.root.visible = false
+    this.glow.root.visible = false
     this.swarm.root.visible = false
     this.blobs.count = 0
     this.blobs.visible = false
@@ -873,6 +880,7 @@ export class MatchWorld {
     this.changeFloor(game)
     if (host.resolution.measure(dt)) host.resize()
     const high = this.stageFrame(dt, game, self, online, couch, host.scene, host.camera, host.sun, host.sky)
+    this.arena.upload(host.renderer)
     host.scene.updateMatrixWorld()
     const autoUpdate = host.scene.matrixWorldAutoUpdate
     host.scene.matrixWorldAutoUpdate = false
@@ -897,6 +905,7 @@ export class MatchWorld {
         const shadowReach = 0.65 * (Math.max(0, root.position.y) + 2.5 * root.scale.x)
         if (root.visible && !inView(this.view, p, shadowReach)) root.visible = false
       }
+      this.glow.render(host.renderer, host.scene, host.camera, this.effects.emitters, high)
       host.renderer.render(host.scene, host.camera)
     } finally {
       host.scene.matrixWorldAutoUpdate = autoUpdate
