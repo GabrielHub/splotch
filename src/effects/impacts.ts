@@ -1,6 +1,7 @@
 import { RECIPES, type Game } from '../model'
 import { reagent } from '../alchemy'
 import { ground } from '../collision'
+import { isIcy } from '../weather'
 import { steams } from '../footprint'
 import {
   type EffectDraw,
@@ -65,8 +66,9 @@ function impactFrame(frame: BurstFrame): ImpactFrame {
     y,
     f,
   } = frame
-  const family = element(spell)
-  const big = !!hazard || !!heavy
+  const school = element(spell)
+  const family = school === 'tide' && isIcy() ? 'frost' : school
+  const big = (!!hazard && hazard !== 'echo') || !!heavy
   const water = family === 'tide',
     fire = family === 'meteor' || family === 'flame'
   scratchImpact.burst = frame

@@ -159,6 +159,12 @@ function cast(play: Play, spell: Spell, heavy: boolean, owner?: Actor) {
 function impact(play: Play, e: GameEvent) {
   const { spell, hazard } = e
   const { school, field } = RECIPES[spell]
+  if (hazard === 'echo') {
+    // The same blow from the far end of a hall: no edge, only the tail.
+    play('sine', 175, 58, 0.42, 0.12)
+    play('noise', 620, 140, 0.6, 0.08, 0.02, 0.05)
+    return
+  }
   const big = !!hazard || e.heavy
   const material = hazard === 'work' ? school : (hazard ?? school)
   if (big) weight(play, 0.168, 114, 0.36)

@@ -51,6 +51,19 @@
 #ui.overlay:not(.same) nav > * {
   --from: -14vw;
 }
+/* Loading is often over in a second, so its bar and Cancel land at once. */
+#ui.loading:not(.same) nav > * {
+  --from: -16vw;
+  animation-duration: 0.2s;
+  animation-delay: calc(var(--i, 0) * 0.04s);
+}
+#ui.loading:not(.same) h1 {
+  --from: -16vw;
+  animation-duration: 0.2s;
+}
+#ui.loading:not(.same) h1::after {
+  animation-delay: 0.08s;
+}
 #ui:not(.same, .finale) h1 {
   animation: slab-in 0.36s var(--spring) backwards;
 }
