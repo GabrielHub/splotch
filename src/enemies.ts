@@ -26,15 +26,15 @@ export const horde = {
     charge: 0.48,
   },
   hard: {
-    pack: 1.11,
-    hp: 1.03,
+    pack: 1.05,
+    hp: 1,
     glance: 0.4,
     speed: 1.1,
     windup: 0.9,
     spawn: 0.9,
-    recovery: 0.1,
-    damage: 1.12,
-    charge: 0.83,
+    recovery: 0.16,
+    damage: 0.97,
+    charge: 0.7,
   },
 }
 
