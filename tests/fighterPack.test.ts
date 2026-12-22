@@ -260,7 +260,7 @@ test('core-only load constructs default roles and upgrades in place when roster 
   await loadHeroCore(toArrayBuffer(core))
   assert.equal(hasHeroRoster(), false)
   for (const name of FACES) assert.ok(eyeGlyphs.get(name), 'core must include glyph ' + name)
-  assert.ok(equipmentTips.get('warrior') && equipmentTips.get('ranger'))
+  assert.ok(equipmentTips.get('Brushblade') && equipmentTips.get('Paint rail'))
 
   // Default mage, warrior, ranger all build and animate from core alone.
   const coreHeroes = ['mage', 'warrior', 'ranger'].map((role) => {

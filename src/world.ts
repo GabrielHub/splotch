@@ -16,7 +16,7 @@ import {
   type BufferGeometry,
   type Material,
 } from 'three'
-import { Closet } from './closet/scene'
+import { Closet, facing } from './closet/scene'
 import type { Look, Part } from './closet/parts'
 import { Hero, loadHeroRoster, type Mood } from './hero'
 import { REFLECTED } from './layers'
@@ -124,6 +124,7 @@ export class World {
   private intro = 0
   spin = 0
   private rear = false
+  private facing = 0
   private turn = 0
   private detail = false
   playing = false
@@ -385,12 +386,12 @@ export class World {
   preview(player: Player, detail = false, rear = false, force = false) {
     if (this.rear !== rear) this.spin = 0
     this.rear = rear
+    this.facing = rear ? Math.PI : 0
     this.studio(detail)
     this.getShadow()
     if (this.blob) this.blob.visible = true
-    const key = [player.role, player.skin, player.face, player.avatar, player.gear, player.accessory].join(
-      '-',
-    )
+    const { role, weapon, skin, face, avatar, gear, accessory, tint, finish, charm } = player
+    const key = [role, weapon ?? 0, skin, face, avatar, gear, accessory, tint, finish, charm].join('-')
     if (force || key !== this.look) {
       this.portrait?.dispose()
       this.portrait = new Hero(player)
@@ -411,9 +412,10 @@ export class World {
     if (rear !== this.rear) this.spin = 0
     this.closet = undefined
     const spin = this.spin
-    const armed = closet && this.look.split('-')[0] !== player.role
+    const armed = closet && !this.look.startsWith(`${player.role}-${player.weapon}-`)
     this.preview(player, true, rear)
     this.spin = spin
+    this.facing = facing(part)
     this.closet = closet ?? new Closet()
     this.closet.enter(this.scene)
     this.closet.show(player, part, this.portrait!, xp)
@@ -488,7 +490,7 @@ export class World {
       return
     }
     const still = this.reducedMotion.matches
-    this.turn += ((this.rear ? Math.PI : 0) - this.turn) * (still ? 1 : 1 - Math.exp(-11 * dt))
+    this.turn += (this.facing - this.turn) * (still ? 1 : 1 - Math.exp(-11 * dt))
     const sway = still ? 0 : Math.sin(this.intro * 0.78) * 0.075 + Math.exp(-12 * this.intro) * 0.58
     this.portrait.root.rotation.y = -0.23 + this.turn + this.spin + sway
     this.portrait.animate(still ? 0 : dt, { menu: true })

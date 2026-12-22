@@ -90,6 +90,10 @@ test('four clients see the same outfits, queued runes, Supernova and terrain del
     gear: [8, 5, 0, 7][i],
     accessory: i,
     face: 8 - i,
+    weapon: i,
+    tint: 7 - i,
+    finish: 4 - i,
+    charm: i + 1,
   }))
   const host = await join('pvp', 'Nova', undefined, { ...looks[0], role: 'mage' })
   const {
@@ -98,7 +102,16 @@ test('four clients see the same outfits, queued runes, Supernova and terrain del
   } = await host.next('lobby')
   const clients = [host]
   for (let i = 1; i < 4; i++) clients.push(await join('pvp', 'Rival ' + i, code, looks[i]))
-  const outfit = ({ avatar, gear, accessory, face }: Player) => ({ avatar, gear, accessory, face })
+  const outfit = ({ avatar, gear, accessory, face, weapon, tint, finish, charm }: Player) => ({
+    avatar,
+    gear,
+    accessory,
+    face,
+    weapon,
+    tint,
+    finish,
+    charm,
+  })
   for (const client of clients) {
     const lobby = await client.next('lobby', (m) => m.data.players.length === 4)
     assert.deepEqual(lobby.data.players.map(outfit), looks)
