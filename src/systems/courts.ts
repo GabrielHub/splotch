@@ -30,6 +30,8 @@ export type Court = {
   clear: number
   // Ground its boss needs. No cover touches it.
   free?: (x: number, z: number) => boolean
+  // Its props roll when they are hit.
+  rolls?: boolean
   // Its boss fight has no props.
   bare?: boolean
 }
@@ -88,10 +90,14 @@ export const COURTS: readonly Court[] = [
     clear: 5.6,
   },
   // Skittle Alley: a long floor with bumpers at angles, set for bank shots.
-  // A placeholder until its rolling casks are in.
+  // Its casks roll.
   {
-    sizes: [[6, 7]],
-    cuts: [1, 2],
+    sizes: [
+      [6, 7],
+      [7, 7],
+      [7, 6],
+    ],
+    cuts: [1, 2, 3],
     bites: 2,
     cover: { least: 4, most: 4, w: 3.4, d: 1.5, h: 1.3, turn: (pick) => (pick(2) ? 1 : -1) * QUARTER },
     holds: ['water', 'fire', 'spark', 'growth'],
@@ -99,6 +105,7 @@ export const COURTS: readonly Court[] = [
     // Kingpin falls full length beside any of its three posts, and its balls
     // never roll further out than 13.4.
     free: (x, z) => Math.hypot(x, z) > 13.9 || KINGPIN_POSTS.some((p) => Math.hypot(x - p.x, z - p.z) < 5),
+    rolls: true,
     bare: true,
   },
   // Type Foundry: tall racks of type squared to the walls. They topple.

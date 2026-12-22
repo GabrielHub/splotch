@@ -62,6 +62,7 @@ import {
 import { answer, climateOf, echo, isAnswer, skids, WEATHER } from './systems/climate.ts'
 import { WORKS, WORK_UNIT, workSpots, type Blow, type Work } from './works.ts'
 import { bossSealed, bossWard, type Hit } from './systems/bosses/index.ts'
+import { CASK, tumble } from './systems/casks.ts'
 import { contents, FALL, falling, filled } from './systems/props.ts'
 import {
   ground,
@@ -169,6 +170,7 @@ export function fracture(
     return
   }
   if (b.weak && b.weak === landed) amount *= 2.5
+  if (b.rolls && held && !reaction && amount >= CASK.least) return bowl(game, b, held, owner, dx, dz)
   game.damage[b.id] = reaction ? b.hp : Math.min((game.damage[b.id] ?? 0) + Math.ceil(amount), b.hp)
   noteSubsidence(game, b)
   if (!broken(game, b)) return
@@ -184,6 +186,33 @@ export function fracture(
   if (held) later(() => spill(game, b, held, owner, reaction, dx, dz))
   else if (b.kind !== 'floor') paint(game, owner, b, spell, Math.max(1, b.w * 0.36), Math.atan2(dx, dz))
   if (b.falls) topple(game, b, owner, dx, dz)
+}
+
+// Send a cask off along the blow.
+function bowl(game: Game, b: Block, held: Reagent, owner: string, dx: number, dz: number) {
+  const d = Math.hypot(dx, dz)
+  // A blow from straight above rolls it towards the open middle.
+  const out = Math.hypot(b.x, b.z)
+  const way = d > 0.01 ? { dx: dx / d, dz: dz / d } : { dx: -b.x / out, dz: -b.z / out }
+  const spell = RAW[held]
+  game.damage[b.id] = b.hp + 1
+  emit(game, 'bowl', owner, b, spell, { ...way, r: 0.8, y: b.h / 2, charge: 0.6, value: 9 })
+  ecs(game).spawnMark({
+    x: b.x,
+    z: b.z,
+    ...way,
+    id: ++game.seq,
+    owner,
+    kind: 'cask',
+    spell,
+    color: RECIPES[spell].color,
+    r: CASK.r,
+    life: CASK.life,
+    duration: CASK.life,
+    power: CASK.power,
+    heavy: false,
+    charge: 0.3,
+  })
 }
 
 // Tall cover comes down across its long side. Whoever broke it owns the
@@ -2135,6 +2164,22 @@ export const MINE_FUSE = 0.16
 function detonate(game: Game, h: Hazard, dt: number) {
   const w = h.kind === 'work' && WORKS[h.spell]
   if (w) return perform(game, h, w, dt)
+  if (h.kind === 'cask') {
+    const { blocks } = layout(game)
+    const done = tumble(
+      game,
+      h,
+      dt,
+      (a) => a.invuln <= 0 && opposed(game, h.owner, a),
+      // It knocks the next one on, then bursts against it.
+      (id) => fracture(game, blocks[id], h.owner, 'ink', CASK.least, h.dx, h.dz),
+    )
+    if (!done) return
+    h.life = 0
+    emit(game, 'break', h.owner, h, h.spell, { dx: h.dx, dz: h.dz, r: 0.6, y: 0.6 })
+    land(game, h, { ...h, spare: true }, h.r)
+    return
+  }
   h.life = Math.max(0, h.life - dt)
   if (h.life === 0) {
     if (h.kind === 'echo') return resound(game, h)

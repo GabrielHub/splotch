@@ -1,3 +1,4 @@
+import { pace } from '../systems/casks'
 import {
   aimRange,
   mortarTime,
@@ -73,6 +74,37 @@ export function drawHazard(fx: EffectDraw, g: Game, h: Hazard) {
   // Something heavy is coming down. Fill the ground under it, whoever's it is.
   const falls = kind === 'quake' && h.spell === 'ink'
   const quiet = falls ? 1 : fx.quiet(g, h.owner)
+  if (kind === 'cask') {
+    // A ring rolls with it and a dash of color points where it is headed.
+    const v = pace({ life, duration: h.duration })
+    const cx = x + h.dx * v * fx.age,
+      cz = z + h.dz * v * fx.age
+    m.circle(cx, cz, 0.62, 0.95, danger, 0.9, 1)
+    for (let i = 1; i <= 3; i++)
+      fx.line(
+        cx + h.dx * (0.5 + i * 0.75),
+        y,
+        cz + h.dz * (0.5 + i * 0.75),
+        h.dx * 0.42,
+        0,
+        h.dz * 0.42,
+        0.16 - i * 0.03,
+        danger,
+      )
+    for (const s of [-1, 1])
+      fx.line(
+        cx - h.dx * 1.2 - h.dz * s * 0.4,
+        y + 0.3,
+        cz - h.dz * 1.2 + h.dx * s * 0.4,
+        -h.dx * 1.3,
+        0,
+        -h.dz * 1.3,
+        0.07,
+        c,
+      )
+    fx.light(cx, y + 1, cz, c, 9)
+    return
+  }
   if (kind === 'work') {
     const elapsed = h.duration - life
     // Once it is running, the body shows where it is. Keep the ground clear.

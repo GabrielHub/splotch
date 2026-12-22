@@ -274,6 +274,24 @@ const VESSELS: Record<string, (m: Sculpt) => void> = {
       [1.24, 0.4, 255, Face.dye],
     ])
   },
+  // A cask bound with iron, sealed at both ends so it can roll.
+  'Skittle Alley'(m) {
+    turned(m, 0, 0, [
+      [0, 0.46, 255, Face.dye],
+      [0.03, 0.48, 24],
+      [0.13, 0.5, 236],
+      [0.36, 0.57, 24],
+      [0.44, 0.59, 255, Face.dye],
+      [0.91, 0.59, 24],
+      [0.99, 0.57, 236],
+      [1.22, 0.5, 24],
+      [1.32, 0.48, 210],
+      [1.35, 0.44, 40],
+      [1.35, 0.38, 255, Face.dye],
+    ])
+    m.face(round(0, 0, 0, 0.46).reverse(), 255, Face.dye)
+    m.brick(0, 0.6, 0.55, 0.22, 0.22, 0.1, 30, 0.06)
+  },
   // A pump motor: coils between two iron caps, and a terminal on top.
   Spillway(m) {
     m.brick(0, 0, 0, 1.16, 0.18, 1.16, 58, 0.16)

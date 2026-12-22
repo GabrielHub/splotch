@@ -172,6 +172,7 @@ function generate(seed: number, floor: number) {
     for (const p of stage.covers) Object.assign(put(p, 62), { weak, falls })
     stage.sockets.forEach((p, i) => {
       const block = put(p, VESSEL_HP)
+      block.rolls = court.rolls
       if (court.holds === 'blank') block.blank = true
       else block.holds = court.holds[i % court.holds.length]
       vessels.push(block)
