@@ -2,7 +2,7 @@ import { test } from 'vite-plus/test'
 import assert from 'node:assert/strict'
 import { covers, family, outline, REACH, SHAPES, type Footprint } from '../src/footprint.ts'
 import { GroundFields } from '../src/groundFields.ts'
-import { FIELD } from '../src/pigment.ts'
+import { FIELD } from '../src/sunlight.ts'
 import { RECIPES, type Field, type Spell } from '../src/model.ts'
 
 const spells = Object.keys(RECIPES) as Spell[]

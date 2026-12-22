@@ -3,6 +3,7 @@ import { hz } from './band'
 import { climbed, rush } from './ascent'
 import type { Foley } from './foley'
 import type { Play } from './synth'
+import type { Sole } from './ambience'
 import { reagent } from './alchemy'
 import { steams } from './footprint'
 import { POUR } from './systems/rules'
@@ -110,12 +111,33 @@ export function hoist(play: Play, previous: number | undefined, elapsed: number)
   play('triangle', hum, hum * 0.93, interval + 0.18, 0.068, 0, 0.044, 0, interval - 0.07)
 }
 
-export function footfall(play: Play, { surface, kind }: Footfall) {
+export function footfall(play: Play, { surface, kind }: Footfall, sole: Sole = 'stone') {
   if (kind === 'land') weight(play, 0.095, 128, 0.17)
   if (surface === 'water')
     touch(play, 'splash', kind === 'dash' ? 0.18 : 0.083, kind === 'step' ? 1.62 : 1.06)
   else if (surface === 'growth') touch(play, 'leaves', 0.084, 1.6)
-  else touch(play, 'slap', 0.083, 1.7)
+  else if (sole === 'metal') {
+    touch(play, 'slap', 0.052, 1.9)
+    // A plate over a gap: one short note that the boot stops.
+    play('triangle', 410, 372, 0.075, 0.026)
+    play('sine', 1130, 1090, 0.05, 0.011)
+  } else if (sole === 'wood') {
+    touch(play, 'wood', 0.045, 0.62)
+    touch(play, 'slap', 0.042, 1.25)
+  } else if (sole === 'snow') {
+    touch(play, 'leaves', 0.05, 0.86)
+    play('noise', 1700, 520, 0.09, 0.05, 0.012, 0.018)
+  } else if (sole === 'tile') {
+    touch(play, 'slap', 0.066, 2.15)
+    play('sine', 1720, 1650, 0.028, 0.012)
+  } else touch(play, 'slap', 0.083, 1.7)
+}
+
+// Close to a knockout the player hears their own pulse.
+export function pulse(play: Play, danger: number) {
+  const level = 0.09 + 0.09 * danger
+  play('sine', 62, 41, 0.17, level, 0, 0.012)
+  play('sine', 56, 38, 0.19, level * 0.7, 0.24, 0.014)
 }
 
 const colors: Record<Element, [midi: number, texture: Foley]> = {

@@ -1,7 +1,8 @@
 import { MeshPhongMaterial, type Color, type Texture } from 'three'
-import { courtShader, FIELD, SHORE, type Pigment } from './pigment.ts'
+import { courtShader, SHORE, type Pigment } from './pigment.ts'
 import { CRATER } from './collision.ts'
 import { penWeight } from './resolution.ts'
+import { FIELD, sunlight, sunlightShader, sunlightUniforms } from './sunlight.ts'
 import { weather, weatheredShader } from './weather.ts'
 import { worldColorShader, type worldColor } from './worldColor.ts'
 
@@ -76,6 +77,9 @@ export function printMaterial(
       tones: world.tones,
       motif: world.motif,
       contact: { value: paint.occlusion.map },
+      ...sunlightUniforms,
+      keyTint: sunlight.keyTint,
+      inkTint: sunlight.inkTint,
     })
     const shared = /* glsl */ `
       varying vec3 worldP;
@@ -130,6 +134,8 @@ export function printMaterial(
       ${courtShader}
       ${weatheredShader}
       ${worldColorShader}
+      ${sunlightShader}
+      uniform vec3 keyTint, inkTint;
 
       // The live paint layer has a few texels per hand's width. Find the
       // direction of the strongest edge, read the flat color on either side
@@ -401,7 +407,8 @@ export function printMaterial(
       float penumbra=smoothstep(.21,.76,visibility);
       float shadow=max(1.-penumbra, smoothstep(.25,.64,contactShade));
       float darkness=max(1.-shadeBand,shadow);
-      float exposure=clamp(directionalLights[0].color.r/1.512,.48,1.);
+      vec3 beam=directionalLights[0].color;
+      float exposure=clamp(max(beam.r,max(beam.g,beam.b))/1.512,.48,1.);
       float light=mix(.24,1.,shadeBand)*mix(1.,.4,shadow);
       if(darkness>.001){
         vec2 paper=faceInfo.z>.6 ? worldP.xz : vec2(faceInfo.x>.55 ? localP.z : localP.x,localP.y);
@@ -415,8 +422,20 @@ export function printMaterial(
       light*=1.-.73*contactShade;
       // A hairline at the terminator makes even a cast shadow read as ink.
       light*=1.-.69*(1.-smoothstep(.03,.245,abs(visibility-.47)));
-      // Print on the menu's warm paper and mix the shadows from indigo ink.
-      vec3 fill=mix(vec3(1.,.987,.957),vec3(.8,.83,1.16),darkness);
+      // What hangs over the court shades it in a flat wash with a dotted edge
+      // and no pen strokes. Hatching stays the mark of something solid.
+      float filtered=surfaceData.z<3.5 ? (1.-sunlight(worldP))*(1.-.8*darkness) : 0.;
+      if(filtered>.001){
+        float soft=min(1.,filtered/veil);
+        float edge=dots((faceInfo.z>.6 ? worldP.xz : vec2(worldP.x+worldP.z,worldP.y))*.32,.72*soft);
+        filtered=mix(filtered,veil*edge,2.4*soft*(1.-soft));
+        light*=1.-filtered;
+      }
+      // Print in the color of the light and mix the shadows from its ink.
+      vec3 fill=mix(keyTint,inkTint*vec3(.86,.86,1.16),max(darkness,1.9*filtered));
+      // The stone throws its own color back at whatever stands on it.
+      if(surfaceData.z>.5 && surfaceData.z<3.5 && faceInfo.z<.6)
+        fill*=mix(vec3(1.),tones[0]*1.12,.5*(1.-smoothstep(0.,2.6,localP.y)));
       // Pick up pigment from the paving just outside a gate or bumper.
       // Tint the fill low on the face, leaving its black linework intact.
       if(surfaceData.z>.5 && surfaceData.z<2.5 && faceInfo.z<.5 && localP.y<1.6){

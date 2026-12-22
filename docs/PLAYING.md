@@ -45,7 +45,11 @@ Use a browser with WebGL 2. For controllers, open the game on localhost or HTTPS
 
 Open **Settings** from the main menu or Pause to adjust effects and music volume or rebind either keyboard layout. Select an action and press a key. Assigned keys swap places. Escape cancels.
 
-Big hits briefly freeze the image in black, white and the spell’s color. Combat keeps moving. Turn off **Settings → Shake & impact frames** to disable both effects. The system’s reduced motion preference also disables camera shake and impact frames.
+Big hits briefly freeze the image in black, white and the spell’s color. Combat keeps moving. A blow to you knocks the colors out of register for a moment, and a struck body holds its pose for a beat before it reacts. Low on health, the edge of the screen beats like a heart.
+
+Gamepads tell the elements apart in the hand, strain while you hold a spell and carry nearby blasts. Phones that allow it buzz when you are hit.
+
+Turn off **Settings → Shake & impact frames** to disable these screen effects, the pause on a struck body and the phone’s buzz. The system’s reduced motion preference also disables camera shake and impact frames.
 
 ### Audio
 

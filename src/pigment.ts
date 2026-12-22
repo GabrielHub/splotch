@@ -32,9 +32,9 @@ import { RECIPES, type Block, type Paint } from './model.ts'
 import { reagent } from './alchemy.ts'
 import { outline, REACH } from './footprint.ts'
 import { floorCards } from './floorCards'
+import { FIELD } from './sunlight.ts'
 
 const TAU = Math.PI * 2
-export const FIELD = 50
 const MAX_STAMPS_PER_FRAME = 3
 const UPLOAD_INTERVAL = 1 / 20
 
