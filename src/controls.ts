@@ -184,6 +184,11 @@ export class Controls {
   connected(d: Device) {
     return !d.startsWith('pad') || !!this.players.get(d)?.pad
   }
+  // Sideways push on the right stick, for turning the fighter in the menu.
+  get twist() {
+    const pad = this.players.get(this.device)?.pad
+    return pad ? stick(pad.axes[2], pad.axes[3])[0] : 0
+  }
   poll() {
     const screen = this.generation
     const list = this.gamepads.read()

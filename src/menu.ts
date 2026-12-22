@@ -2,8 +2,10 @@ import { label, movement, bindings, guestMix, altMix, type Binding } from './bin
 import { padPanel, windowsHost } from './gamepads'
 import { touchActive, touchBall } from './touch'
 import { deviceName, tags, type Couch } from './couch'
-import { SKINS, FACES, AVATARS, GEAR, ACCESSORIES, eyeGlyphs } from './hero'
-import { data, costs, faceCosts, abilities, save } from './profile'
+import { SKINS, FACES, AVATARS, GEAR, ACCESSORIES } from './hero'
+import { WEAPONS } from './wardrobe'
+import { data, save } from './profile'
+import { PARTS, label as partLabel, nameOf, price, worn, type Look, type Part } from './closet/parts'
 import { icon, sigil, type Icon } from './icons'
 import { BEATS } from './systems/rules'
 import { RUN_WAVES, floorOf, waveInFloor } from './systems/tower'
@@ -95,7 +97,6 @@ const guestHelp = () =>
   `<p>${label('guestUp')}${label('guestLeft')}${label('guestDown')}${label('guestRight')} move · ${ELEMENTS.map((k) => label(guestMix[k])).join(' ')} mix · ${label('light')} / ${label('heavy')} cast · ${label('guestDash')} dash · ${label('guestClear')} clear</p>`
 const square = (action: string, symbol: Icon, label: string) =>
   `<button class="square" data-act="${action}" aria-label="${label}" title="${label}">${icon(symbol)}</button>`
-const hex = (color: number) => '#' + color.toString(16).padStart(6, '0')
 // A setting that belongs to the choices above it, kept smaller than they are.
 const difficulty = (word = 'Difficulty') =>
   `<div class="quiet">${btn('difficulty', word, undefined, data.difficulty)}</div>`
@@ -177,7 +178,7 @@ function local(c: Couch, looks: boolean) {
   return (
     btn('localStart', 'Start match', 'play', c.seats.length + ' / 4') +
     `<div class="seats">${c.seats.map(({ device, fighter }, i) => `<button class="${c.selected === i ? 'chosen' : ''}" data-act="seat${i}" style="--tag:${tags[i]}"><b>P${i + 1}</b><span>${deviceName(device)}</span>${fighter.role}</button>`).join('')}</div>
- <div class="closet">${pick('role', 'Class', f.role)}<button data-act="looks" aria-expanded="${looks}"><small>Look</small>${looks ? 'Hide' : 'Change'} ${icon(looks ? 'left' : 'right')}</button>${looks ? outfit(f) + pick('skin', 'Color', SKINS[f.skin].name) + pick('face', 'Eyes', FACES[f.face ?? 0]) : ''}</div>
+ <div class="closet">${pick('role', 'Class', f.role)}<button data-act="looks" aria-expanded="${looks}"><small>Look</small>${looks ? 'Hide' : 'Change'} ${icon(looks ? 'left' : 'right')}</button>${looks ? pick('weapon', 'Weapon', WEAPONS[f.role][f.weapon ?? 0].name) + outfit(f) + pick('skin', 'Color', SKINS[f.skin].name) + pick('face', 'Eyes', FACES[f.face ?? 0]) : ''}</div>
  <div class="joins">${open ? (c.find('keys') < 0 ? '<button data-act="addKeys">+ Keyboard 1</button>' : '') + (c.find('arrows') < 0 ? '<button data-act="addGuest">+ Keyboard 2</button>' : '') : ''}${c.seats.length > 1 ? '<button data-act="drop">Remove P' + (c.selected + 1) + '</button>' : ''}</div>
  <div class="bindings">${open ? 'Press A on a controller to join.' : ''}${c.find('arrows') < 0 ? '' : guestHelp()}</div>` +
     btn('mode', 'Mode', 'friends', c.mode === 'pvp' ? 'Versus' : 'Horde') +
@@ -196,15 +197,14 @@ type Info = {
   looks: boolean
   finale?: Finale
   wins: (id: string) => number
-  skin: number
-  face: number
+  look: Look
+  part: Part
   radio?: (g: Game) => string
   deck?: (g: Game) => string
   report?: (f: Finale, actions: string) => string
 }
 function content(page: Page, info: Info): [string, string] {
-  const { pad, id, lobby, game: g, skin, face } = info
-  const ability = abilities[data.role]
+  const { pad, id, lobby, game: g } = info
   switch (page) {
     case 'home':
       return [
@@ -246,20 +246,20 @@ function content(page: Page, info: Info): [string, string] {
           btn('guide', 'How to play', 'book'),
       ]
     case 'style': {
-      const locked = costs[skin] > data.xp
+      const { look, part } = info
+      const i = worn(look, part)
+      const cost = price(part, i)
+      const locked = cost > data.xp
       return [
-        'Fighter',
-        `<div class="field">Name<input maxlength="14" spellcheck="false" id="nickname" aria-label="Fighter name" value="${data.name}"></div>
-       <div class="equipment"><strong>${data.role}</strong> ${ability[0]} / ${ability[1]}</div>
-       <div class="closet">${outfit({ ...data, id: 'preview' })}</div><div class="swatches">${SKINS.map((s, i) => `<button data-act="skin${i}" class="${i === skin ? 'chosen' : ''}" title="${s.name}" aria-label="${s.name}" style="--p:${hex(s.primary)};--s:${hex(s.secondary)}">${data.xp < costs[i] ? icon('lock') : i === data.skin ? icon('check') : ''}</button>`).join('')}</div>
-       <div class="item"><strong>${SKINS[skin].name}</strong>${locked ? data.xp + ' / ' + costs[skin] + ' XP' : 'Equipped'}</div>
-       <div class="faces" role="group" aria-label="Eyes">${FACES.map((name, i) => {
-         const price = faceCosts[i] > data.xp ? faceCosts[i] : 0
-         const label = price ? name + ' · ' + price + ' XP' : name
-         return `<button data-act="face${i}" aria-label="${label}" title="${label}" aria-pressed="${i === data.face}" class="${i === face ? 'chosen' : ''}">
-           <svg aria-hidden="true" viewBox="-106 -53 212 106"><path fill="currentColor" d="${eyeGlyphs.get(name)}"/></svg>${price ? icon('lock') : ''}</button>`
-       }).join('')}</div>
-       <div class="face-label">Eyes · ${FACES[face]}<span>${faceCosts[face] > data.xp ? data.xp + ' / ' + faceCosts[face] + ' XP' : 'Equipped'}</span></div>${btn('back', 'Done', 'check')}`,
+        '',
+        `<input maxlength="14" spellcheck="false" id="nickname" aria-label="Fighter name" value="${data.name}">
+       <div class="worn" role="group" aria-label="${partLabel(part)}">
+         ${square('swap-1', 'left', 'Previous')}
+         <button data-act="part1" title="Next part" aria-live="polite"><small>${partLabel(part)}${part === 'weapon' ? ' · ' + data.role : ''}</small>${nameOf(part, i)}${locked ? `<em>${icon('lock')}${data.xp} / ${cost} XP</em>` : ''}</button>
+         ${square('swap1', 'right', 'Next')}
+       </div>
+       <div class="unseen">${PARTS.map((p) => `<button data-act="part:${p}" aria-pressed="${p === part}">${partLabel(p)}: ${nameOf(p, worn(look, p))}</button>`).join('')}</div>
+       <p class="hint">${pad ? 'Up / down: part · Left / right: change' : 'Pick a part of your fighter'}</p>`,
       ]
     }
     case 'couch':
@@ -414,8 +414,8 @@ function climbed() {
   return best ? `Best <b>Floor ${floorOf(best)} · Wave ${waveInFloor(best)}</b>` : 'Tower <b>unclimbed</b>'
 }
 
-// Menus that dress the fighter or start a match with it.
-const classPages = new Set<Page>(['home', 'play', 'host', 'rooms', 'learn', 'style'])
+// Menus that start a match with the chosen class.
+const classPages = new Set<Page>(['home', 'play', 'host', 'rooms', 'learn'])
 
 export class Menu {
   page: Page = 'home'
@@ -470,7 +470,7 @@ export class Menu {
     ui.innerHTML = finale
       ? body
       : `${page === 'home' ? iconBar() : ''}
-      <section>${page === 'home' ? '<img class="logo" src="/splotch.svg" alt="Splotch">' : '<h1>' + title + '</h1>'}
+      <section>${page === 'home' ? '<img class="logo" src="/splotch.svg" alt="Splotch">' : title ? '<h1>' + title + '</h1>' : ''}
       <nav>${body}</nav></section>
       ${!match && classPages.has(page) ? rolePicker() : ''}
       <footer>${
@@ -482,8 +482,7 @@ export class Menu {
             '</button>'
       }</footer>`
     this.buttons = [...ui.querySelectorAll<HTMLElement>('nav button, nav label')]
-    const fallback =
-      page === 'style' ? 3 + info.skin : page === 'lobby' && info.lobby?.host === info.id ? 1 : 0
+    const fallback = page === 'lobby' && info.lobby?.host === info.id ? 1 : 0
     this.highlight(
       page === 'keypad' && info.code.length === 5
         ? ROOM_KEYS.length + 1
@@ -514,6 +513,13 @@ export class Menu {
       }
       return
     }
+    if (this.page === 'style') {
+      if (k === 'ok') this.act('back')
+      else if (k === 'up' || k === 'down') this.act(k === 'up' ? 'part-1' : 'part1')
+      else if (k === 'left' || k === 'right') this.act(k === 'left' ? 'swap-1' : 'swap1')
+      else this.act(k)
+      return
+    }
     if (k === 'ok') {
       this.buttons[this.selected]?.click()
       return
@@ -530,10 +536,7 @@ export class Menu {
       this.highlight(target)
       return
     }
-    if (
-      this.page !== 'results' &&
-      (k === 'next' || k === 'prev' || (this.page !== 'style' && (k === 'left' || k === 'right')))
-    ) {
+    if (this.page !== 'results' && (k === 'next' || k === 'prev' || k === 'left' || k === 'right')) {
       if (classPages.has(this.page)) this.act(k === 'right' || k === 'next' ? 'next' : 'prev')
       return
     }
@@ -542,8 +545,6 @@ export class Menu {
       this.highlight((this.selected + step + n) % n)
       if (this.page === 'results' || this.page === 'bindings' || this.page === 'options')
         this.buttons[this.selected].scrollIntoView({ block: 'nearest' })
-      if (this.page === 'style' && this.selected >= 3 && this.selected < 3 + SKINS.length + FACES.length)
-        this.buttons[this.selected].click()
     }
   }
 }
