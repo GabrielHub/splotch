@@ -23,6 +23,7 @@ import { BEATS, rivals, rand } from './rules.ts'
 import { covers, REACH } from '../footprint.ts'
 import { walk, look, movePlayer } from './motion.ts'
 import { botPlan, busy } from './bosses/index.ts'
+import { onDeck } from './tower.ts'
 
 const IDLE: Input = Object.freeze({
   mx: 0,
@@ -158,7 +159,9 @@ function control(
   first: boolean,
   preTarget?: Combatant,
 ) {
-  if (game.phase === 'exit') {
+  if (game.phase === 'exit' || game.phase === 'ascend') {
+    // A straggler is in the air until the lift sets them down.
+    if (game.phase === 'ascend' && !onDeck(a)) return
     look(a, input.mx, input.mz)
     movePlayer(game.time, a, input, dt, first, false)
     return
@@ -573,7 +576,14 @@ export function playerActions(game: Game, inputs: Record<string, Input>, dt: num
   const bots = world.rivals
   for (let i = 0; i < bots.length; i++) {
     const a = bots[i]
-    if (a.hp > 0) bot(game, world, map, a, dt)
+    if (a.hp <= 0) continue
+    if (game.phase !== 'exit' && game.phase !== 'ascend') bot(game, world, map, a, dt)
+    else {
+      // Wait for the humans on the lift, clear of its middle.
+      const far = Math.hypot(a.x, a.z) > 2.8
+      const input = far ? { ...IDLE, mx: -a.x, mz: -a.z } : IDLE
+      control(game, world, map, a, input, dt, first)
+    }
   }
 }
 export function enemyActions(game: Game, dt: number) {

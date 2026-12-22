@@ -230,6 +230,19 @@ export function printMaterial(
               hard=.23;
             }
           }
+          if(style>11.5) {
+            // Long broken strokes slide along a sheet of moving liquid.
+            vec2 run=faceInfo.z>.6 ? worldP.xz : vec2(dot(worldP.xz,vec2(.8,.6)),worldP.y);
+            float lane=floor(run.x*2.6);
+            float grain=fract(sin(lane*12.9898)*43758.5453);
+            float pull=(style>12.5 ? -1. : 1.)*seconds*(.34+.3*grain);
+            float stroke=abs(fract(run.y*.085+pull+grain*7.)-.5)*2.;
+            float nib=abs(fract(run.x*2.6)-.5)*2.;
+            float line=smoothstep(.42,.5,stroke-nib*.45);
+            vec3 body=(dyed ? dye : vec3(.5))*shade;
+            albedo=mix(body*.42,body*1.35+.12*shade,line)*(1.-.5*fog);
+            hard=.34;
+          }
           if(style==8.) {
             hard=.73;
             if(dyed) albedo+=dye*shade*1.54;

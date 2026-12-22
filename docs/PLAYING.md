@@ -126,9 +126,9 @@ Break a lock to raise a district. Neighboring districts can open shortcut bridge
 
 ## Horde
 
-In **Horde**, climb five floors from the Floodgate to the Crown Press. Each floor opens with a view of your place in the tower. Fight four waves and a boss on the same court. Cover you break stays broken until you leave that floor. Between waves the team catches its breath and fallen teammates revive.
+In **Horde**, climb five floors from the Floodgate to the Crown Press. A run opens with a view of the tower. After that each floor is built around you as you arrive. Fight four waves and a boss on the same court. Cover you break stays broken until you leave that floor. Between waves the team catches its breath and fallen teammates revive.
 
-Clear the boss and every last creature to open the north gate and recover extra health. Follow the yellow arrows and **walk through the lift** at the top of the screen when you're ready. Any player can bring the whole team up. The next floor has a fresh layout and intact cover. Clear the Crown Press to finish the run.
+Clear the boss and every last creature to recover extra health and ready the lift. **Stand on the ring in the middle of the court** when you're ready. It leaves sooner with everyone aboard, and stepping off cancels it. Any player can bring the whole team up, and stragglers are tossed aboard. You can walk and dash on the deck while the tower goes by. The next floor has a fresh layout and intact cover. Clear the Crown Press to finish the run.
 
 New creatures arrive one at a time, each on a gentle wave of its own, then mix into the packs on later floors. Dash out of the Pouncer's landing zone or root it before it lands. Slip between the Arcwing's three sparks. Close in on the Sower as it backs away to lob rooting spores.
 

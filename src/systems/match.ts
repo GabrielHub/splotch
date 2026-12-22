@@ -15,11 +15,23 @@ import {
 import { ecs } from '../ecs/world.ts'
 import { ground, hasContactMeta, distance, confine } from '../collision.ts'
 import { activeIn, layout } from '../terrain.ts'
-import { emit, fracture } from '../combat.ts'
+import { emit } from '../combat.ts'
 import { MANA, rivals, rand } from './rules.ts'
 import { equipBrood } from './swarm.ts'
 import { equipBoss } from './bosses/index.ts'
-import { RUN_WAVES, floorOf, floorSeed, introSeconds, isBossWave, waveInFloor } from './tower.ts'
+import {
+  BOARDING,
+  LIFT_READY,
+  LIFT_WAIT,
+  RIDE,
+  RUN_WAVES,
+  onDeck,
+  floorOf,
+  floorSeed,
+  introSeconds,
+  isBossWave,
+  waveInFloor,
+} from './tower.ts'
 
 const HP = { mage: 112, ranger: 128, warrior: 180 }
 const PI2 = Math.PI * 2
@@ -71,7 +83,7 @@ export function actor(player: Player, p: Point, kind: Kind = 'player', hp = HP[p
 function safest(game: Game, r: number, guardian = false): Point {
   let p: Point = { x: 0, z: 0 },
     best = -Infinity
-  const { floors, structMeta, blocks, lift } = layout(game)
+  const { floors, structMeta, blocks, walls } = layout(game)
   const damage = game.damage
   const solid = ecs(game).solid
   const start = Math.floor(rand(game) * floors.length)
@@ -101,7 +113,8 @@ function safest(game: Game, r: number, guardian = false): Point {
       if (weighted < gap) gap = weighted
     }
     // Prefer a clear landing just inside the gate, away from the party.
-    const score = (gap < 14 ? gap : 14) + rand(game) * 3 - (guardian ? distance(candidate, lift) * 0.87 : 0)
+    const score =
+      (gap < 14 ? gap : 14) + rand(game) * 3 - (guardian ? distance(candidate, walls[2]) * 0.87 : 0)
     if (score > best) {
       best = score
       p = { x: candidate.x, z: candidate.z }
@@ -225,17 +238,76 @@ function waveSize(wave: number, players: number, difficulty: Difficulty) {
     : Math.round((6 + 2 * waveInFloor(wave) + 2 * (f - 1)) * scale)
 }
 
+const seat = (i: number, count: number) => polar((i * PI2) / count, 2)
+
+function waitForParty(game: Game, dt: number, inputs: Record<string, Input>) {
+  let standing = 0,
+    aboard = 0,
+    stepped = false
+  for (const a of ecs(game).humans) {
+    if (a.hp <= 0) continue
+    standing++
+    if (!onDeck(a)) continue
+    aboard++
+    const input = inputs[a.id]
+    if (a.dash || (input && (input.mx || input.mz))) stepped = true
+  }
+  // Someone left standing on the deck since the fight cannot start a floor.
+  if (!aboard || (game.timer >= LIFT_WAIT && !stepped)) {
+    game.timer = LIFT_WAIT
+    return
+  }
+  game.timer = Math.min(game.timer, aboard === standing ? LIFT_READY : LIFT_WAIT) - dt
+  if (game.timer > 0) return
+  game.phase = 'ascend'
+  game.timer = RIDE
+  emit(game, 'impact', '', { x: 0, z: 0 }, 'ink', { heavy: true, r: 2.6, charge: 0.5 })
+}
+
+function ride(game: Game, dt: number) {
+  const team = ecs(game).team
+  game.timer -= dt
+  const left = game.timer - (RIDE - BOARDING)
+  // Everything here follows from the position and the clock, so a room, a
+  // restored snapshot and a replay carry a straggler along the same arc.
+  for (let i = 0; i < team.length; i++) {
+    const a = team[i]
+    if (onDeck(a)) continue
+    const to = seat(i, team.length)
+    const k = left > 0 ? dt / (left + dt) : 1
+    const p = Math.min(1, 1 - left / BOARDING)
+    a.x += (to.x - a.x) * k
+    a.z += (to.z - a.z) * k
+    a.y = Math.max(a.y, 14 * p * (1 - p))
+    a.vx = a.vz = a.vy = a.dash = 0
+  }
+  // The deck mends itself before it docks.
+  for (const tile of layout(game).floors) {
+    const lost = game.damage[tile.id]
+    if (lost && Math.hypot(tile.x, tile.z) < 5) game.damage[tile.id] = Math.max(0, lost - tile.hp * dt)
+  }
+  if (game.timer <= 0) newWave(game)
+}
+
 function newWave(game: Game) {
   game.wave++
   const world = ecs(game)
   const count = world.team.length
   const seed = floorSeed(game.runSeed, floorOf(game.wave))
   if (game.layout !== seed) {
+    const riding = game.phase === 'ascend'
     game.layout = seed
     game.damage = {}
     game.paint = []
     world.clearSpells()
-    world.team.forEach((a, i) => place(game, a, polar((i * PI2) / count, 2), a.hp))
+    world.team.forEach((a, i) => {
+      // The deck is the same stone on both floors. Whoever rode it up stays
+      // where they stand while the rest of the floor is built around them.
+      const { x, z, dx, dz } = a
+      place(game, a, riding ? { x, z } : seat(i, count), a.hp)
+      if (riding) Object.assign(a, { dx, dz })
+    })
+    if (riding) emit(game, 'impact', '', { x: 0, z: 0 }, 'ink', { heavy: true, r: 3.5, charge: 1 })
   }
   const intro = !game.practiceBoss && (isBossWave(game.wave) || waveInFloor(game.wave) === 1)
   game.phase = intro ? 'intro' : 'playing'
@@ -381,17 +453,9 @@ export function objectives(game: Game, dt: number, inputs: Record<string, Input>
       game.remaining = 0
     if (!anyAlive) game.phase = 'over'
     else if (game.phase === 'exit') {
-      const { lift } = layout(game)
-      // A single human leads the party through. A waiting bot or a player
-      // standing still on the landing cannot start a floor.
-      for (const a of world.humans) {
-        const input = inputs[a.id]
-        if (!input || a.hp <= 0 || !(input.mx || input.mz || a.dash)) continue
-        if (Math.abs(a.x - lift.x) <= 2.25 && Math.abs(a.z - lift.z) <= 0.95) {
-          newWave(game)
-          return
-        }
-      }
+      waitForParty(game, dt, inputs)
+    } else if (game.phase === 'ascend') {
+      ride(game, dt)
     } else if (game.phase === 'playing' && game.remaining === 0) {
       // Monsters and roaches hold the wave. A boss's props do not.
       let foeAlive = false
@@ -406,12 +470,8 @@ export function objectives(game: Game, dt: number, inputs: Record<string, Input>
         }
         const cleared = isBossWave(game.wave)
         game.phase = cleared ? 'exit' : 'break'
-        game.timer = cleared ? 0 : BREAK.seconds
+        game.timer = cleared ? LIFT_WAIT : BREAK.seconds
         world.clearSpells()
-        if (cleared) {
-          const gate = layout(game).walls[2]
-          fracture(game, gate, '', 'ink', gate.hp, 0, -1)
-        }
         for (let i = 0; i < team.length; i++) {
           const a = team[i]
           if (a.hp <= 0) respawn(game, a)

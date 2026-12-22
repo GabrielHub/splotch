@@ -31,7 +31,7 @@ import {
 
 export const ROOM_KEYS = 'ABCDEFGHJKLMNPQRSTUVWXYZ23456789'
 // A tab left open across a deploy must reload before reading new delta rules.
-export const ROOM_PROTOCOL = 2
+export const ROOM_PROTOCOL = 3
 export const REJOIN_MS = { lobby: 5000, match: 15000 }
 export type RoomMode = Exclude<Mode, 'training'>
 export type Lobby = { code: string; mode: RoomMode; difficulty: Difficulty; host: string; players: Player[] }
@@ -92,7 +92,7 @@ const NOMINAL_DT = 0.05
 
 const MODES: readonly Mode[] = ['horde', 'pvp', 'training']
 const DIFFS: readonly Difficulty[] = ['easy', 'normal', 'hard']
-const PHASES: readonly Game['phase'][] = ['playing', 'break', 'over', 'intro', 'exit']
+const PHASES: readonly Game['phase'][] = ['playing', 'break', 'over', 'intro', 'exit', 'ascend']
 const ROLES: readonly Role[] = ['mage', 'ranger', 'warrior']
 // Append only. Each actor sends its kind as a whole byte.
 const KINDS = [

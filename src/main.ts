@@ -192,7 +192,7 @@ async function start() {
       }
     },
     (key) => {
-      if (game?.phase !== 'intro' && game?.phase !== 'exit') audio.mix(key)
+      if (game?.phase !== 'intro' && game?.phase !== 'exit' && game?.phase !== 'ascend') audio.mix(key)
     },
     () => audio.enable(),
     () => !!couch,

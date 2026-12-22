@@ -1,9 +1,9 @@
 import type { Element, Game, GameEvent } from './model'
 import { isBoss } from './enemies'
-import { openingLayout } from './systems/tower'
+import { RIDE, openingLayout } from './systems/tower'
 import type { Profile } from './profile'
 import { intensity, score, songs, arrangements, type Energy, type Song } from './music'
-import { chime, effect, footfall, mix } from './sfx'
+import { chime, effect, footfall, hoist, mix } from './sfx'
 import type { Footfall } from './footfalls'
 import { Synth } from './synth'
 
@@ -239,6 +239,9 @@ export class Sound {
     if (game.phase === 'exit' && this.phase !== 'exit') {
       const play = this.cue()
       if (play) chime(play, [330, 440, 554, 660, 880, 1108], 0, 0.13)
+    } else if (game.phase === 'ascend' && this.phase === 'exit') {
+      const play = this.cue()
+      if (play) hoist(play, RIDE)
     } else if ((game.phase === 'break' && this.phase !== 'break') || (stage && stage !== this.lesson)) {
       const play = this.cue()
       if (play) chime(play, [392, 494, 587, 784])

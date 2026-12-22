@@ -291,7 +291,7 @@ export type Game = {
   tutorial?: import('./tutorial.ts').Tutorial
   mode: Mode
   difficulty: Difficulty
-  phase: 'playing' | 'break' | 'over' | 'intro' | 'exit'
+  phase: 'playing' | 'break' | 'over' | 'intro' | 'exit' | 'ascend'
   time: number
   timer: number
   wave: number

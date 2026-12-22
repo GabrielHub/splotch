@@ -19,7 +19,7 @@ import { ball, keyOf } from './menu'
 import { icon, sigil } from './icons'
 import { KILN } from './systems/bosses/kiln'
 import { COUNTERS, DASH_COOLDOWN, MANA, MARK_SECONDS } from './systems/rules'
-import { FLOORS, FLOOR_WAVES, floorOf, isBossWave, waveInFloor } from './systems/tower'
+import { FLOORS, FLOOR_WAVES, LIFT_WAIT, floorOf, isBossWave, waveInFloor } from './systems/tower'
 import { available } from './tutorial'
 import { lessonMarkup } from './lessonHud'
 import './tutorial.css'
@@ -265,6 +265,7 @@ export class Hud {
   private chargeShow?: boolean
   private miscast = false
   private phaseText = ''
+  private ascentText = ''
   private floorVal = -1
   private countText = ''
   private bossNameText = ''
@@ -311,6 +312,7 @@ export class Hud {
     this.chargeShow = undefined
     this.miscast = false
     this.phaseText =
+      this.ascentText =
       this.countText =
       this.bossNameText =
       this.swarmText =
@@ -573,12 +575,18 @@ export class Hud {
     const timer = Math.max(0, Math.ceil(g.timer))
     const pvp = g.mode === 'pvp'
     const bugs = g.swarm.length
-    const exit = g.phase === 'exit'
+    const exit = g.phase === 'exit' || g.phase === 'ascend'
     const statusHidden = g.mode === 'training' || exit
-    if (exit === el.ascent.hidden) {
+    const ascentText = !exit
+      ? ''
+      : g.phase === 'ascend'
+        ? `<b>Going up</b>${chapter(g.wave + 1).name}`
+        : `<b>Floor ${floorOf(g.wave)} clear</b>` +
+          (g.timer < LIFT_WAIT ? 'Going up in ' + timer : 'Stand on the lift in the middle')
+    if (this.ascentText !== ascentText) {
+      this.ascentText = ascentText
       el.ascent.hidden = !exit
-      if (exit)
-        el.ascent.innerHTML = `<b>Floor ${floorOf(g.wave)} clear</b>Walk through the lift to ${chapter(g.wave + 1).name}`
+      el.ascent.innerHTML = ascentText
     }
     if (this.statusHidden !== statusHidden) {
       this.statusHidden = statusHidden
