@@ -1,9 +1,12 @@
-import { Group, MathUtils, Mesh, Raycaster, Vector2, type PerspectiveCamera, type Scene } from 'three'
+import { Color, Group, MathUtils, Mesh, Raycaster, Vector2, type PerspectiveCamera, type Scene } from 'three'
 import type { MeshBasicMaterial } from 'three'
+import type { Doorman } from '../emotes/casting.ts'
+import { CHANGED, WINS } from '../emotes/moves.ts'
 import { Hero } from '../hero.ts'
 import type { Player } from '../model.ts'
 import type { Look, Part } from './parts.ts'
-import { eraseTrace, facing, flat, partAt, splash, tracePart, type Trace } from './scene.ts'
+import { eraseTrace, facing, flat, partAt, tracePart, type Trace } from './scene.ts'
+import { splash } from './shapes.ts'
 
 export type Spot = {
   color: string
@@ -47,8 +50,20 @@ export class Lineup {
   private stands: Stand[] = []
   private ray = new Raycaster()
 
-  constructor(scene: Scene) {
+  private readonly doorman: Doorman
+  private readonly calm: { matches: boolean }
+  private readonly listen: (hero: Hero, colors: readonly number[]) => void
+
+  constructor(
+    scene: Scene,
+    doorman: Doorman,
+    calm: { matches: boolean },
+    listen: (hero: Hero, colors: readonly number[]) => void,
+  ) {
     this.scene = scene
+    this.doorman = doorman
+    this.calm = calm
+    this.listen = listen
   }
 
   show(spots: readonly Spot[]) {
@@ -67,7 +82,16 @@ export class Lineup {
         if (!fighter || before === 'empty') stand.spin = stand.entered = 0
         // Try out a new weapon with a swing.
         else if (before.split('-', 2).join() !== key.split('-', 2).join()) stand.hero.attack(false)
+        if (fighter) {
+          this.listen(stand.hero, [new Color(spot.color).getHex(), INK])
+          if (!this.calm.matches) this.enter(stand.hero, before, key)
+        }
       }
+      // Whoever is ready dances until the match starts.
+      if (spot.seat?.ready) {
+        if (!stand.hero.performing?.loop && !this.calm.matches)
+          stand.hero.perform(WINS[(i * 2 + 1) % WINS.length])
+      } else if (stand.hero.performing?.loop) stand.hero.perform(undefined)
       if (spot.seat?.part !== stand.spot.seat?.part) stand.spin = 0
       stand.spot = spot
       const color = fighter ? spot.color : EMPTY
@@ -80,6 +104,14 @@ export class Lineup {
       const inked = spot.seat?.part === 'skin' && !spot.seat.ready
       stand.rim.scale.setScalar(inked ? 0.86 : 0.8)
     })
+  }
+
+  // Drop in to take a spot or a new class. Turn once in a new outfit.
+  private enter(hero: Hero, before: string, key: string) {
+    const [role, , , , , avatar, , gear, , skin] = key.split('-')
+    const [oldRole, , , , , oldAvatar, , oldGear, , oldSkin] = before.split('-')
+    if (role !== oldRole) hero.perform(this.doorman.next(role, true), true)
+    else if (avatar !== oldAvatar || gear !== oldGear || skin !== oldSkin) hero.perform(CHANGED, true)
   }
 
   private raise(i: number, spot: Spot): Stand {
@@ -102,7 +134,7 @@ export class Lineup {
     return { root, puddle, rim, burst, hero, key: 'empty', spot, turn: 0, spin: 0, entered: 0 }
   }
 
-  update(dt: number, camera: PerspectiveCamera, still: boolean) {
+  update(dt: number, camera: PerspectiveCamera, still: boolean, beat?: { pulse: number; tempo: number }) {
     // Step back on a narrow page until everyone fits.
     const slope = Math.tan(MathUtils.degToRad(camera.fov / 2))
     const distance = Math.max(DISTANCE, NARROWEST / (2 * SHARE * camera.aspect * slope))
@@ -125,7 +157,11 @@ export class Lineup {
       const square = Math.atan2(stand.root.position.x, distance)
       stand.hero.root.rotation.y = -0.16 - square + stand.turn + stand.spin + sway + arrive * 0.9
       stand.burst.scale.setScalar(1 - 0.6 * arrive)
-      stand.hero.animate(still || !seat ? 0 : dt, { menu: true, mood: seat?.ready ? 'win' : undefined })
+      stand.hero.animate(still || !seat ? 0 : dt, {
+        menu: true,
+        mood: seat?.ready && !stand.hero.performing ? 'win' : undefined,
+        ...beat,
+      })
     })
   }
 
