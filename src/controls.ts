@@ -2,7 +2,7 @@ import { Gamepads, type Pad } from './gamepads'
 import { keys, guestMix, altMix } from './bindings'
 import { ELEMENTS, type Element as Hue } from './recipes'
 import type { Input } from './model'
-import { weight, type Buzz } from './haptics'
+import { Buzzer, Motors, type Feel, type Level, type Strength } from './motors'
 import { Touch, touchActive } from './touch'
 import { seatKey } from './couch'
 
@@ -49,8 +49,8 @@ function stick(x = 0, z = 0) {
   const scale = length <= 0.15 ? 0 : Math.min(1, (length - 0.15) / 0.81) / length
   return [x * scale, z * scale]
 }
-type Controller = { input: Input; held: boolean[]; pad?: Pad; locked: boolean }
-const blank = (): Controller => ({ input: idle(), held: [], locked: false })
+type Controller = { input: Input; held: boolean[]; fresh: number[]; pad?: Pad; locked: boolean }
+const blank = (): Controller => ({ input: idle(), held: [], fresh: [], locked: false })
 
 export class Controls {
   readonly gamepads = new Gamepads()
@@ -64,8 +64,16 @@ export class Controls {
   split?: () => boolean | undefined
   private keys = new Set<string>()
   private players = new Map<Device, Controller>()
-  private buzzing = new Map<Device, { until: number; weight: number }>()
-  shake = true
+  private motors = new Map<Device, Motors>()
+  private buzzer = new Buzzer(navigator.vibrate?.bind(navigator))
+  private level: Strength = 'full'
+  get strength() {
+    return this.level
+  }
+  set strength(level: Strength) {
+    this.level = level
+    this.gamepads.felt = level !== 'off'
+  }
   private touch: Touch
   private onNav: (k: Nav, d: Device) => void
   private playing: () => boolean
@@ -176,7 +184,10 @@ export class Controls {
       this.keys.add('Mouse' + e.button)
     })
     addEventListener('mouseup', (e) => this.keys.delete('Mouse' + e.button))
-    addEventListener('blur', () => this.reset())
+    addEventListener('blur', () => {
+      this.reset()
+      this.still()
+    })
   }
   reset() {
     this.generation++
@@ -222,6 +233,7 @@ export class Controls {
       const last = p.held
       const edge = (i: number) => held[i] && !last[i]
       p.held = held
+      p.fresh = held.flatMap((on, i) => (on && !last[i] ? [i] : []))
       // A simultaneous press on the next pad belongs to the screen that
       // started this poll. It must never click through a new pause menu.
       if (screen !== this.generation || !this.assigned(d)) {
@@ -315,20 +327,48 @@ export class Controls {
       if (p.input.press.length || p.input.dash || p.input.clear || p.input.light || p.input.heavy)
         p.input = idle()
   }
-  // A pad plays one effect at a time. Let a light one wait out a heavy one.
-  rumble(b: Buzz, d: Device = this.device) {
+  // Something a player should feel, on whatever they hold.
+  feel(f: Feel, d: Device = this.device) {
+    if (this.strength === 'off') return
     const now = performance.now()
-    const player = this.players.get(d)
-    const playing = this.buzzing.get(d)
-    if (playing && now < playing.until - 20 && weight(b) < playing.weight + 0.03) return
-    const pad = player?.pad?.vibrationActuator
-    // A phone in the hand has one motor and no strength, so it only marks blows.
-    if (!pad && !(d === 'keys' && touchActive() && this.shake && weight(b) > 0.42)) return
-    this.buzzing.set(d, { until: now + b.ms, weight: weight(b) })
-    if (!pad) navigator.vibrate?.(Math.min(60, b.ms * 0.4))
-    else
-      pad
-        .playEffect?.('dual-rumble', { duration: b.ms, strongMagnitude: b.low, weakMagnitude: b.high })
-        .catch(() => {})
+    if (this.players.get(d)?.pad) this.motorsOf(d).play(f, now)
+    else if (this.phone(d)) this.buzzer.play(f, now, this.strength)
+  }
+  // A steady pull. Renew it every frame. Phones have no use for one.
+  hold(level: Level, d: Device = this.device) {
+    if (this.strength !== 'off' && this.players.get(d)?.pad) this.motorsOf(d).hold(level, performance.now())
+  }
+  // Pass on what this frame added up to.
+  drive() {
+    const now = performance.now()
+    for (const [d, motors] of this.motors) {
+      const pad = this.players.get(d)?.pad
+      if (!pad) this.motors.delete(d)
+      else if (pad.vibrationActuator) motors.drive(pad.vibrationActuator, now, this.strength)
+    }
+  }
+  // Nothing may go on shaking behind a pause or in another tab.
+  still() {
+    for (const [d, motors] of this.motors) motors.clear(this.players.get(d)?.pad?.vibrationActuator)
+    this.buzzer.clear(performance.now())
+  }
+  // Whether anything here can vibrate at all.
+  get vibrates() {
+    for (const { pad } of this.players.values()) if (pad?.vibrationActuator) return true
+    return this.phone('keys')
+  }
+  private phone(d: Device) {
+    return d === 'keys' && touchActive() && this.buzzer.works
+  }
+  private motorsOf(d: Device) {
+    let motors = this.motors.get(d)
+    if (!motors) this.motors.set(d, (motors = new Motors()))
+    return motors
+  }
+  // Buttons that went down this frame and how far the triggers are pulled, for
+  // the controller test.
+  *pressed(): Generator<[Device, number[], number, number]> {
+    for (const [d, p] of this.players)
+      if (p.pad && !p.locked) yield [d, p.fresh, p.pad.buttons[6]?.value ?? 0, p.pad.buttons[7]?.value ?? 0]
   }
 }

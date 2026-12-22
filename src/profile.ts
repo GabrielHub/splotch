@@ -2,6 +2,7 @@ import { keys, restoreKeys } from './bindings'
 import type { Player, Role, Game, Difficulty } from './model'
 import { cleanName } from './roomMeta'
 import { tracks, type Track } from './trackMeta'
+import { STRENGTHS, type Strength } from './motors'
 import { QUALITIES, type Quality } from './resolution'
 import { ACCESSORIES, AVATARS, GEAR, KIT, KIT_KEYS, faceCosts } from './wardrobe.ts'
 import { RUN_WAVES } from './systems/tower.ts'
@@ -34,6 +35,7 @@ export type Profile = Omit<Player, 'id' | 'bot'> & {
   musicVolume: number
   effectsVolume: number
   shake: boolean
+  vibration: Strength
   quality: Quality
 }
 export const data: Profile = {
@@ -58,6 +60,7 @@ export const data: Profile = {
   musicVolume: 70,
   effectsVolume: 90,
   shake: true,
+  vibration: 'full',
   quality: 'auto',
 }
 // A first visit gets a name and a look of its own, so two new players in a
@@ -104,6 +107,7 @@ try {
     if (costs[saved.skin] <= data.xp && Number.isInteger(saved.skin)) data.skin = saved.skin
     if (['easy', 'normal', 'hard'].includes(saved.difficulty)) data.difficulty = saved.difficulty
     for (const k of ['numbers', 'sound', 'shake'] as const) data[k] = saved[k] !== false
+    if (STRENGTHS.includes(saved.vibration)) data.vibration = saved.vibration
     if (tracks.includes(saved.track)) data.track = saved.track
     if (saved.music === false) data.musicVolume = 0
     for (const key of ['musicVolume', 'effectsVolume'] as const) {

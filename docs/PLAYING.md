@@ -47,9 +47,11 @@ Open **Settings** from the main menu or Pause to adjust effects and music volume
 
 Big hits briefly freeze the image in black, white and the spell’s color. Combat keeps moving. A blow to you knocks the colors out of register for a moment, and a struck body holds its pose for a beat before it reacts. Low on health, the edge of the screen beats like a heart.
 
-Gamepads tell the elements apart in the hand, strain while you hold a spell and carry nearby blasts. Phones that allow it buzz when you are hit.
+Gamepads tell the elements apart in the hand, and a mix plays its parts one after the other. A held spell strains against the grip, and against the trigger on pads with motors there, then clicks when it is full. Blasts and bosses carry through the floor. Near a knockout you feel your own pulse. Android phones answer each tap and mark the big moments. iPhones have no vibration on the web.
 
-Turn off **Settings → Screen shake** to disable these screen effects, the pause on a struck body and the phone’s buzz. The system’s reduced motion preference also disables camera shake and impact frames.
+**Settings → Vibration** sets it to Full, Light or Off when a controller or phone that can vibrate is in use. Every button in **Settings → Controller test** plays a sample.
+
+Turn off **Settings → Screen shake** to disable these screen effects and the pause on a struck body. The system’s reduced motion preference also disables camera shake and impact frames.
 
 ### Audio
 
@@ -65,7 +67,7 @@ Each color has a note as you mix. A high chime marks full charge. On release, li
 
 **Connect pad** on the main menu and **Controller test** in Settings show live sticks, triggers and button presses. Press Menu or click Done to return. If the browser or embedded preview never shows the controller, select **Use Windows Xbox input** in that panel.
 
-Run Splotch directly on Windows via HTTP on localhost or 127.0.0.1 for that option. It reads up to four controllers via the Windows XInput library. Its PowerShell helper runs while connected and stops when you switch back or close the game. Raw pad input stays on this computer. Reloading restores browser input. Rumble is available only through compatible browser drivers.
+Run Splotch directly on Windows via HTTP on localhost or 127.0.0.1 for that option. It reads up to four controllers via the Windows XInput library. Its PowerShell helper runs while connected and stops when you switch back or close the game. Raw pad input stays on this computer. Reloading restores browser input. Vibration needs browser input. Chrome, Edge and Safari support it. Firefox does not.
 
 ## Casting
 

@@ -26,6 +26,8 @@ function label(id: string, text: string) {
   if (el && el.textContent !== text) el.textContent = text
 }
 export class Gamepads {
+  // Whether the player wants vibration.
+  felt = true
   private events = new Map<number, Gamepad>()
   private source?: WebSocket
   private latest: Pad[] = []
@@ -169,6 +171,11 @@ export class Gamepads {
               ' · ' +
               (device.id || 'Gamepad') +
               (device.mapping === 'standard' ? '' : ' · Raw layout') +
+              (!device.vibrationActuator
+                ? ' · No vibration here'
+                : this.felt
+                  ? ' · Press a button to feel it'
+                  : ' · Vibration is off') +
               ' · Menu to exit'
           : hint,
       )
