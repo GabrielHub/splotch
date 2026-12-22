@@ -192,10 +192,11 @@ function prepare(g: Game, stage: Lesson) {
   ecs(g).remove(g.actors.slice(1))
   if (briefing || stage === 'dodge') {
     const { id, name, role, skin, avatar, gear, accessory, face, kills, damage, casts } = me
+    const { weapon, tint, finish, charm } = me
     Object.assign(
       me,
       actor(
-        { id, name, role, skin, avatar, gear, accessory, face },
+        { id, name, role, skin, avatar, gear, accessory, face, weapon, tint, finish, charm },
         { x: 0, z: role === 'warrior' ? 0.5 : 3.1 },
       ),
       { kills, damage, casts, launch: undefined, range: undefined, lock: undefined },

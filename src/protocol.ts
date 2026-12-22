@@ -607,6 +607,10 @@ type ActorMeta = {
   avatar: number
   gear: number
   accessory: number
+  weapon: number
+  tint: number
+  finish: number
+  charm: number
   bot: boolean
   scale: number
   maxHp: number
@@ -734,7 +738,11 @@ function isDefaultMonster(a: Actor) {
     !a.face &&
     !a.avatar &&
     !a.gear &&
-    !a.accessory
+    !a.accessory &&
+    !a.weapon &&
+    !a.tint &&
+    !a.finish &&
+    !a.charm
   )
 }
 function extractMeta(a: Actor): ActorMeta {
@@ -747,6 +755,10 @@ function extractMeta(a: Actor): ActorMeta {
     avatar: a.avatar ?? 0,
     gear: a.gear ?? 0,
     accessory: a.accessory ?? 0,
+    weapon: a.weapon ?? 0,
+    tint: a.tint ?? 0,
+    finish: a.finish ?? 0,
+    charm: a.charm ?? 0,
     bot: !!a.bot,
     scale: a.scale,
     maxHp: Math.max(1, Math.round(a.maxHp)),
@@ -762,6 +774,10 @@ function sameMeta(a: ActorMeta, b: ActorMeta) {
     a.avatar === b.avatar &&
     a.gear === b.gear &&
     a.accessory === b.accessory &&
+    a.weapon === b.weapon &&
+    a.tint === b.tint &&
+    a.finish === b.finish &&
+    a.charm === b.charm &&
     a.bot === b.bot &&
     Math.abs(a.scale - b.scale) < 1e-4 &&
     a.maxHp === b.maxHp
@@ -874,6 +890,10 @@ function materializeActor(c: CachedActor): Actor {
     out.avatar = meta.avatar
     out.gear = meta.gear
     out.accessory = meta.accessory
+    out.weapon = meta.weapon
+    out.tint = meta.tint
+    out.finish = meta.finish
+    out.charm = meta.charm
   } else {
     if (meta.face) out.face = meta.face
     if (meta.avatar) out.avatar = meta.avatar
@@ -905,6 +925,11 @@ function writeActorMeta(w: Writer, meta: ActorMeta, isDefaultMon: boolean) {
   w.u8(b0)
   w.u8(b1)
   w.u8(b2)
+  // Only a player carries a weapon of their own.
+  if (meta.kind === 'player') {
+    w.u8((meta.weapon & 15) | ((meta.tint & 15) << 4))
+    w.u8((meta.finish & 15) | ((meta.charm & 15) << 4))
+  }
   if (customScale) w.u16(qRad(meta.scale))
 }
 function readActorMeta(r: Reader, kind: Kind, isDefaultMon: boolean): ActorMeta {
@@ -920,6 +945,10 @@ function readActorMeta(r: Reader, kind: Kind, isDefaultMon: boolean): ActorMeta 
       avatar: 0,
       gear: 0,
       accessory: 0,
+      weapon: 0,
+      tint: 0,
+      finish: 0,
+      charm: 0,
       bot: true,
       scale: def.scale,
       maxHp,
@@ -938,9 +967,27 @@ function readActorMeta(r: Reader, kind: Kind, isDefaultMon: boolean): ActorMeta 
   const gear = (b1 >> 4) & 15
   const accessory = b2 & 7
   const face = (b2 >> 3) & 15
+  const b3 = kind === 'player' ? r.u8() : 0
+  const b4 = kind === 'player' ? r.u8() : 0
   const defaultScale = kind === 'player' ? 1 : enemies[kind].scale
   const scale = customScale ? r.u16() / RAD_SCALE : defaultScale
-  return { kind, name, role, skin, face, avatar, gear, accessory, bot, scale, maxHp }
+  return {
+    kind,
+    name,
+    role,
+    skin,
+    face,
+    avatar,
+    gear,
+    accessory,
+    weapon: b3 & 15,
+    tint: b3 >> 4,
+    finish: b4 & 15,
+    charm: b4 >> 4,
+    bot,
+    scale,
+    maxHp,
+  }
 }
 
 // ---------------------------------------------------------------------------

@@ -3,6 +3,7 @@ import { padPanel, windowsHost } from './gamepads'
 import { touchActive, touchBall } from './touch'
 import { deviceName, tags, type Couch } from './couch'
 import { SKINS, FACES, AVATARS, GEAR, ACCESSORIES } from './hero'
+import { WEAPONS } from './wardrobe'
 import { data, save } from './profile'
 import { PARTS, label as partLabel, nameOf, price, worn, type Look, type Part } from './closet/parts'
 import { icon, sigil, type Icon } from './icons'
@@ -183,7 +184,7 @@ function local(c: Couch, looks: boolean) {
   return (
     btn('localStart', 'Start match', 'play', c.seats.length + ' / 4') +
     `<div class="seats">${c.seats.map(({ device, fighter }, i) => `<button class="${c.selected === i ? 'chosen' : ''}" data-act="seat${i}" style="--tag:${tags[i]}"><b>P${i + 1}</b><span>${deviceName(device)}</span>${fighter.role}</button>`).join('')}</div>
- <div class="closet">${pick('role', 'Class', f.role)}<button data-act="looks" aria-expanded="${looks}"><small>Look</small>${looks ? 'Hide' : 'Change'} ${icon(looks ? 'left' : 'right')}</button>${looks ? outfit(f) + pick('skin', 'Color', SKINS[f.skin].name) + pick('face', 'Eyes', FACES[f.face ?? 0]) : ''}</div>
+ <div class="closet">${pick('role', 'Class', f.role)}<button data-act="looks" aria-expanded="${looks}"><small>Look</small>${looks ? 'Hide' : 'Change'} ${icon(looks ? 'left' : 'right')}</button>${looks ? pick('weapon', 'Weapon', WEAPONS[f.role][f.weapon ?? 0].name) + outfit(f) + pick('skin', 'Color', SKINS[f.skin].name) + pick('face', 'Eyes', FACES[f.face ?? 0]) : ''}</div>
  <div class="joins">${open ? (c.find('keys') < 0 ? '<button data-act="addKeys">+ Keyboard 1</button>' : '') + (c.find('arrows') < 0 ? '<button data-act="addGuest">+ Keyboard 2</button>' : '') : ''}${c.seats.length > 1 ? '<button data-act="drop">Remove P' + (c.selected + 1) + '</button>' : ''}</div>
  <div class="bindings">${open ? 'Press A on a controller to join.' : ''}${c.find('arrows') < 0 ? '' : guestHelp()}</div>` +
     btn('mode', 'Mode', 'friends', c.mode === 'pvp' ? 'Versus' : 'Horde') +
@@ -260,7 +261,7 @@ function content(page: Page, info: Info): [string, string] {
         `<input maxlength="14" spellcheck="false" id="nickname" aria-label="Fighter name" value="${data.name}">
        <div class="worn" role="group" aria-label="${partLabel(part)}">
          ${square('swap-1', 'left', 'Previous')}
-         <button data-act="part1" title="Next part" aria-live="polite"><small>${partLabel(part)}${part === 'role' ? ' · ' + data.role : ''}</small>${nameOf(part, i)}${locked ? `<em>${icon('lock')}${data.xp} / ${cost} XP</em>` : ''}</button>
+         <button data-act="part1" title="Next part" aria-live="polite"><small>${partLabel(part)}${part === 'weapon' ? ' · ' + data.role : ''}</small>${nameOf(part, i)}${locked ? `<em>${icon('lock')}${data.xp} / ${cost} XP</em>` : ''}</button>
          ${square('swap1', 'right', 'Next')}
        </div>
        <div class="unseen">${PARTS.map((p) => `<button data-act="part:${p}" aria-pressed="${p === part}">${partLabel(p)}: ${nameOf(p, worn(look, p))}</button>`).join('')}</div>
