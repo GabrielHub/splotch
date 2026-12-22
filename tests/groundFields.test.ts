@@ -35,22 +35,24 @@ test('boot contacts follow spreading, overlapping and disappearing fields', () =
   assert.equal(underfoot([]), 'stone')
 })
 
-test('ripples are bounded, retire with the water, and leave a settled mask alone', () => {
+test('a barrage cannot overrun the queue of ripples, and touching water leaves its mask alone', () => {
   const fields = new GroundFields()
+  assert.equal(fields.flooded, false)
   fields.update([water], 0, () => {})
+  assert.ok(fields.flooded)
   const version = fields.texture.version
-  const { wakeCount, wakes } = fields.ripples
-  for (let i = 0; i < 40; i++) fields.disturb(i / 100, 0, 1)
-  assert.equal(wakeCount.value, wakes.value.length)
-  assert.equal(wakes.value[0].x, 0.39)
-  fields.advanceRipples(0.4)
-  fields.disturb(0, 0, 1)
-  fields.advanceRipples(0.3)
-  assert.equal(wakeCount.value, 1)
+  for (let i = 0; i < 400; i++) fields.disturb(i / 100, 0, 1)
+  assert.equal(fields.waves.pending, 96)
   assert.equal(fields.texture.version, version)
-  fields.update([], 0, () => {})
-  fields.advanceRipples(0.01)
-  assert.equal(wakeCount.value, 0)
+  fields.waves.reset()
+  assert.equal(fields.waves.pending, 0)
+  // A body at rest makes no wake.
+  fields.waves.wade(0, 0, 0.4, 0, 0.1, 1 / 60)
+  assert.equal(fields.waves.pending, 0)
+  fields.waves.wade(0, 0, 0.4, 5, 0, 1 / 60)
+  assert.equal(fields.waves.pending, 1)
+  fields.update([{ ...water, kind: 'fire' }], 0, () => {})
+  assert.equal(fields.flooded, false)
 })
 
 test('overlapping casts share coverage without adding brightness or redrawing stable masks', () => {

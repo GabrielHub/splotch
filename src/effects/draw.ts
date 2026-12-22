@@ -5,6 +5,7 @@ import { school, RECIPES, type Spell } from '../model'
 
 import { leafMaterial, sprig } from '../sprig'
 import { Magic } from '../magic'
+import { waterLight, waterShader } from '../water'
 
 export const tau = Math.PI * 2
 export const up = new T.Vector3(0, 1, 0),
@@ -106,6 +107,35 @@ export class EffectDraw {
   fan = new Batch(wedge, flat)
   ring = new Batch(band(0.05), flat)
   core = new Batch(new T.IcosahedronGeometry(1, 1), new T.MeshBasicMaterial(), 680)
+  // Beads of water. Each bends the court behind it and carries one highlight.
+  drops = new Batch(
+    new T.IcosahedronGeometry(1, 2),
+    new T.ShaderMaterial({
+      transparent: true,
+      uniforms: { ...this.magic.backdrop.uniforms, ...waterLight },
+      vertexShader: /* glsl */ `
+      varying vec3 world,shade,facing;
+      void main(){
+        shade=sqrt(instanceColor);
+        vec4 p=instanceMatrix*vec4(position,1.);
+        world=p.xyz;
+        facing=mat3(instanceMatrix)*(position/vec3(
+          dot(instanceMatrix[0].xyz,instanceMatrix[0].xyz),
+          dot(instanceMatrix[1].xyz,instanceMatrix[1].xyz),
+          dot(instanceMatrix[2].xyz,instanceMatrix[2].xyz)));
+        gl_Position=projectionMatrix*viewMatrix*p;
+      }`,
+      fragmentShader: /* glsl */ `
+      varying vec3 world,shade,facing;
+      ${waterShader}
+      void main(){
+        float shine;
+        vec4 water=airborne(normalize(facing),normalize(cameraPosition-world),shade,.5,0.,shine);
+        gl_FragColor=vec4(water.rgb,1.);
+      }`,
+    }),
+    680,
+  )
   star = new Batch(new T.OctahedronGeometry(1), flat, 2400)
   chip = new Batch(new T.DodecahedronGeometry(1), new T.MeshLambertMaterial({ flatShading: true }), 380)
   // Blocks of metal type, thrown up by the Hellbox.
@@ -165,6 +195,7 @@ export class EffectDraw {
     this.fan,
     this.ring,
     this.core,
+    this.drops,
     this.star,
     this.beam,
     this.chip,
@@ -182,6 +213,9 @@ export class EffectDraw {
     this.lights = lights ?? Array.from({ length: 3 }, () => new T.PointLight(0xffffff, 0, 10, 1.62))
     this.root.add(...this.all)
     for (const b of this.all) b.renderOrder = 4
+    // Opaque things draw first, so beads wait for the court behind them.
+    this.drops.renderOrder = 9.5
+    this.drops.onBeforeRender = this.magic.backdrop.before
     Object.values(this.sheet).forEach((b, i) => (b.renderOrder = 13 + i * 0.1))
   }
 

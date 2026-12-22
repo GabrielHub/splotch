@@ -161,8 +161,24 @@ function hoop(
   c: string,
   alpha: number,
   brush: 'wave' | 'fire' | 'leaf',
+  inward = false,
 ) {
   const { fx, g } = s
+  if (brush === 'wave') {
+    const way = inward ? -1 : 1
+    for (let half = 0; half < 2; half++)
+      fx.magic.breakers.wave(c, width * Math.min(1, r * 0.6), (u, crest) => {
+        const a = (u + half) * Math.PI
+        crest.dx = Math.cos(a) * way
+        crest.dz = Math.sin(a) * way
+        crest.x = s.x + Math.cos(a) * r
+        crest.z = s.z + Math.sin(a) * r
+        crest.y = floorAt(g, crest.x, crest.z) + 0.04
+        crest.height = height * (0.85 + 0.15 * Math.sin(a * 9 + fx.clock * 8))
+        return alpha
+      })
+    return
+  }
   for (let half = 0; half < 2; half++) {
     ribbon(path, path.length, (u, p) => {
       const a = (u + half) * Math.PI
@@ -176,25 +192,34 @@ function hoop(
 // A wall of water across the heading.
 function breaker(s: Stage, f: number, half: number, height: number, c: string, crest: string, alpha: number) {
   const { fx } = s
-  for (let row = 0; row < 3; row++) {
-    ribbon(path, path.length, (u, v) => {
+  for (let row = 0; row < 2; row++)
+    fx.magic.breakers.wave(row ? c : crest, (row ? 0.85 : 1.15) * s.k, (u, v) => {
       const q = u * 2 - 1
-      const p = place(s, f + (1 - q * q) * 0.6 - row * 0.6, q * half)
-      v.set(
-        p.x,
-        p.y +
-          height * (1 - row * 0.26) * (0.6 + 0.4 * Math.cos(q * 1.35)) +
-          0.07 * Math.sin(q * 11 + fx.clock * 16),
-        p.z,
-      )
+      // The heading turns outward along the crest, so the ends curl away.
+      const turn = q * 0.42,
+        cos = Math.cos(turn),
+        sin = Math.sin(turn)
+      v.dx = s.dx * cos - s.dz * sin
+      v.dz = s.dz * cos + s.dx * sin
+      const p = place(s, f + (1 - q * q) * 0.6 - row * 1.3, q * half)
+      v.x = p.x
+      v.y = p.y + 0.04
+      v.z = p.z
+      v.height = height * (row ? 0.6 : 1) * Math.sqrt(1.02 - q * q) + 0.06 * Math.sin(q * 11 + fx.clock * 16)
+      return saturate((1 - Math.abs(q)) * 6) * alpha
     })
-    fx.magic.strip(path, (1.35 - row * 0.15) * s.k, row ? c : crest, alpha * (1 - row * 0.18), false, 'wave')
-    if (!row) fx.magic.strip(path, 0.3, pale, alpha * 0.9, false, 'wave')
-  }
   for (let i = 0; i < (fx.high ? 14 : 7); i++) {
     const p = place(s, f + 0.5 + hash(i + 3) * 0.7, (hash(i) * 2 - 1) * half)
     const d = 0.05 + 0.06 * hash(i + 5)
-    fx.core.put(p.x, p.y + height * (0.6 + 0.6 * hash(i + Math.floor(fx.clock * 12))), p.z, d, d, d, pale)
+    fx.drops.put(
+      p.x,
+      p.y + height * (0.6 + 0.6 * hash(i + Math.floor(fx.clock * 12))),
+      p.z,
+      d,
+      d,
+      d,
+      '#dff6ff',
+    )
   }
 }
 function cloud(s: Stage, f: number, side: number, r: number, height: number, c: string, alpha: number) {
@@ -361,7 +386,7 @@ function inward(s: Stage, r: number, alpha: number) {
 const BODIES: Partial<Record<Spell, (s: Stage) => void>> = {
   xxx(s) {
     const f = 1.2 + (s.now < 0 ? 0 : pace(s, 0.11, 9) * 1.15 + 0.5)
-    breaker(s, f, 2.1, (0.5 + 1.9 * s.grow) * s.k * s.out, s.c, '#4fd6ff', 1)
+    breaker(s, f, 2.1, (0.5 + 1.9 * s.grow) * s.k * s.out, '#1fb4f5', '#35cbff', 1)
   },
   xxb(s) {
     // Boils between eruptions, so the next one never comes as a surprise.
@@ -657,7 +682,7 @@ const BODIES: Partial<Record<Spell, (s: Stage) => void>> = {
   xxxa(s) {
     const back = s.now > 1.05
     const r = back ? 6.6 - (s.now - 1.05) / 0.11 : 1.4 + Math.min(5.4, Math.max(0, s.now) / 0.11)
-    hoop(s, r * s.k, 1.15 * s.k * s.grow, 1.2, back ? '#4dffb8' : '#25b9f0', 1, 'wave')
+    hoop(s, r * s.k, 1.15 * s.k * s.grow, 1.2, back ? '#4dffb8' : '#25b9f0', 1, 'wave', back)
     hoop(
       s,
       Math.max(0.3, r - (back ? -0.5 : 0.5)) * s.k,
@@ -666,6 +691,7 @@ const BODIES: Partial<Record<Spell, (s: Stage) => void>> = {
       back ? '#c9ffe3' : s.c,
       0.75,
       'wave',
+      back,
     )
   },
   bbbb(s) {

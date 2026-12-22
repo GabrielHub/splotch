@@ -7,6 +7,8 @@ import { SpellSurfaces } from './spellSurfaces'
 import { GLOWING } from './layers'
 import { FIELD } from './sunlight.ts'
 import { SURFACE_HEIGHT, WaterMirror } from './waterMirror'
+import { Breakers } from './breakers'
+import { Backdrop, waterLight, waterShader } from './water'
 import { SpellLights } from './spellLights'
 import { weather } from './weather'
 
@@ -568,6 +570,7 @@ export class Magic {
   readonly fields = new GroundFields()
   readonly lighting = new SpellLights()
   readonly mirror = new WaterMirror()
+  readonly backdrop = new Backdrop()
   private uniforms: {
     elevation: { value: T.Texture | null }
     flow: { value: T.DataTexture }
@@ -583,6 +586,7 @@ export class Magic {
   private cuts = new T.InstancedBufferAttribute(new Float32Array(244 * 4), 4).setUsage(T.DynamicDrawUsage)
   private camera = new T.Quaternion()
   private ribbons: Ribbons
+  readonly breakers: Breakers
   readonly surfaces: SpellSurfaces
   readonly emitters: readonly T.Object3D[]
   private stone: T.InstancedMesh
@@ -598,7 +602,9 @@ export class Magic {
     const surfaceUniforms = {
       ...this.mirror.uniforms,
       ...this.lighting.uniforms,
-      ...this.fields.ripples,
+      ...this.fields.waves.uniforms,
+      ...this.backdrop.uniforms,
+      ...waterLight,
       footprints: { value: this.fields.texture },
       garden: { value: this.fields.garden },
       elevation: this.uniforms.elevation,
@@ -622,6 +628,7 @@ export class Magic {
     this.ground.renderOrder = 6
     this.ground.frustumCulled = false
     this.ground.visible = false
+    this.ground.onBeforeRender = this.backdrop.before
     const decalMaterial = new T.ShaderMaterial({
       vertexShader: vertex,
       fragmentShader: fragment,
@@ -632,8 +639,9 @@ export class Magic {
     })
     this.mesh = new T.InstancedMesh(plane.clone(), decalMaterial, capacity)
     this.decals = new T.InstancedMesh(new T.PlaneGeometry(2, 2, 8, 8), decalMaterial, 244)
-    this.ribbons = new Ribbons(this.uniforms)
-    this.surfaces = new SpellSurfaces(root, flow)
+    this.ribbons = new Ribbons({ ...this.uniforms, ...this.backdrop.uniforms, ...waterLight }, this.backdrop)
+    this.breakers = new Breakers(this.uniforms, this.backdrop)
+    this.surfaces = new SpellSurfaces(root, flow, this.backdrop)
     this.stone = new T.InstancedMesh(
       new T.IcosahedronGeometry(1, 3),
       new T.ShaderMaterial({
@@ -674,10 +682,18 @@ export class Magic {
     this.decals.frustumCulled = false
     this.mesh.renderOrder = 10
     this.mesh.frustumCulled = this.stone.frustumCulled = false
-    root.add(this.ground, this.mesh, this.decals, this.ribbons.mesh, this.stone)
+    root.add(this.ground, this.mesh, this.decals, this.ribbons.mesh, this.stone, this.breakers.mesh)
     const { fronts, clouds } = this.surfaces
     // Warnings and seat marks stay flat ink. Everything else here gives light.
-    this.emitters = [this.ground, this.mesh, this.ribbons.mesh, this.stone, fronts.mesh, clouds.mesh]
+    this.emitters = [
+      this.ground,
+      this.mesh,
+      this.ribbons.mesh,
+      this.stone,
+      fronts.mesh,
+      clouds.mesh,
+      this.breakers.mesh,
+    ]
     for (const mesh of this.emitters) mesh.layers.enable(GLOWING)
     this.reset()
   }
@@ -685,6 +701,7 @@ export class Magic {
     this.ground.count = this.mesh.count = this.stone.count = this.decals.count = 0
     this.ground.visible = this.mesh.visible = this.stone.visible = this.decals.visible = false
     this.ribbons.reset()
+    this.breakers.reset()
   }
   begin(t: number, camera: T.Camera, elevation: T.Texture) {
     this.uniforms.elevation.value = elevation
@@ -825,6 +842,7 @@ export class Magic {
       this.stone.instanceMatrix.needsUpdate = true
     }
     this.ribbons.end()
+    this.breakers.end()
     this.surfaces.end()
   }
 }
@@ -841,7 +859,7 @@ class Ribbons {
   private data = new T.InterleavedBuffer(new Float32Array(24576 * 10), 10).setUsage(T.DynamicDrawUsage)
   private indices = new T.BufferAttribute(new Uint16Array(24576 * 3), 1).setUsage(T.DynamicDrawUsage)
   mesh: T.Mesh
-  constructor(uniforms: Record<string, T.IUniform>) {
+  constructor(uniforms: Record<string, T.IUniform>, backdrop: Backdrop) {
     this.mesh = new T.Mesh(
       this.geometry,
       new T.ShaderMaterial({
@@ -853,8 +871,9 @@ class Ribbons {
         uniforms,
         vertexShader: /* glsl */ `
       attribute vec4 shade; attribute float brush;
-      varying vec4 col; varying vec2 coord; varying float style;
+      varying vec4 col; varying vec2 coord; varying float style; varying vec3 world;
       void main(){
+        world=position;
         col=shade;
         coord=uv;
         style=brush;
@@ -863,8 +882,9 @@ class Ribbons {
         fragmentShader: /* glsl */ `
       uniform sampler2D flow;
       uniform float clock;
-      varying vec4 col;varying vec2 coord;varying float style;
+      varying vec4 col;varying vec2 coord;varying float style;varying vec3 world;
       ${fireShader}
+      ${waterShader}
       void main(){
         float d=coord.y;
         float edge=abs(d);
@@ -904,12 +924,28 @@ class Ribbons {
             gl_FragColor=vec4(flame,1.)*cover*smoothstep(0.,.3,col.a);
             return;
           }else if(style<2.5){
-            float foam=pow(a.g,3.)*.75+pow(b.g,2.)*.42;
-            float lip=exp(-abs(ridge-.43)*19.);
-            float highlight=pow(max(0.,1.-abs(d+.36+turb)),16.);
-            c=mix(col.rgb*(.39+.48*a.r),vec3(.78,.99,1.06),min(1.,lip+.11+foam*.67+highlight));
-            alpha=mask*clamp(foam+glow+lip*.89+.15,0.,1.);
-            c*=alpha;
+            // A rope of water, rounded across its width and pulled along it.
+            vec2 across=vec2(dFdx(d),dFdy(d));
+            across*=inversesqrt(dot(across,across)+1e-9);
+            vec2 run=coord*vec2(.5,.085)-vec2(clock*.9,.04*clock);
+            a=texture2D(flow,run);
+            b=texture2D(flow,run*vec2(2.1,1.7)+.02*a.r);
+            float torn=.7+.3*a.r;
+            float body=edge/torn;
+            float cut=max(fwidth(body)*.8,.02);
+            float cover=1.-smoothstep(1.-cut,1.,body);
+            if(cover<=0.) discard;
+            float round_=clamp(d/torn,-.96,.96);
+            vec2 chop; vec3 unused;
+            swell(vec2(coord.x*5.-clock*6.,d*.8),0.,clock*2.,chop,unused);
+            chop*=2.2;
+            vec3 n=normalize(vec3(across*round_*.9+chop,sqrt(1.-round_*round_)+.18))*mat3(viewMatrix);
+            float white=smoothstep(.52,.8,b.r*.6+a.r*.4+.22*body)*.8;
+            white=mix(white,1.,smoothstep(.75,1.,min(col.r,min(col.g,col.b)))*.5);
+            float shine;
+            vec4 water=airborne(n,normalize(cameraPosition-world),col.rgb,.6+1.05*sqrt(1.-round_*round_),white*.85,shine);
+            gl_FragColor=vec4(water.rgb,1.)*water.a*cover*col.a*smoothstep(0.,.1,coord.x);
+            return;
           }else if(style<3.5){
             float filament2=exp(-abs(d-turb*1.4)*17.);
             float plasma=glow*(.46+a.r*.7)+filament*.39+filament2*.44;
@@ -944,6 +980,7 @@ class Ribbons {
     this.geometry.setAttribute('brush', new T.InterleavedBufferAttribute(this.data, 1, 9))
     this.mesh.frustumCulled = false
     this.mesh.renderOrder = 11
+    this.mesh.onBeforeRender = backdrop.before
   }
   reset() {
     this.count = this.indexCount = 0
