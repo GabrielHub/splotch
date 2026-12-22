@@ -248,3 +248,23 @@ test('switching over and over keeps few fighters around', () => {
   wings.clear()
   assert.equal(wings.leavers.length, 0)
 })
+
+test('a sword comes up in front after a landing, however fast the screen is', () => {
+  const [hammerfall] = ENTRANCES.warrior
+  for (const gear of [0, 5])
+    for (const rate of [30, 60, 144, 240]) {
+      const hero = new Hero({ role: 'warrior', skin: 0, gear })
+      const prop = (hero.root.children[0] as SkinnedMesh).skeleton.getBoneByName('prop')!
+      const grip = palm.handR.clone().divideScalar(375)
+      const tip = equipmentTips.get(WEAPONS.warrior[0].name)!
+      hero.perform(hammerfall, true)
+      for (let t = 0; t < duration(hammerfall) + 0.1; t += 1 / rate) {
+        hero.animate(1 / rate, { menu: true })
+        if (t < 1.1) continue
+        hero.root.updateMatrixWorld(true)
+        const rise = prop.localToWorld(tip.clone()).y - prop.localToWorld(grip.clone()).y
+        assert.ok(rise > 0, `outfit ${gear} at ${rate} Hz points down at ${t.toFixed(2)}`)
+      }
+      hero.dispose()
+    }
+})
