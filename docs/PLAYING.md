@@ -89,7 +89,7 @@ Horde creatures react to a [mark](#mark-and-detonate) from the last hit, not to 
 
 **Watch the outline.** Every element spreads in its own shape. A warning, the hit and the patch it leaves all reach exactly as far as the line around them. Fresh patches can react with spells. Fire weakens as it cools, but the coals can still react. Steam puts out nearby fires.
 
-When the outline disappears, the paint, tide lines, char, lightning scars and leaf prints are harmless. A knockout leaves a larger splash without adding a hazard. Shock briefly reveals a skeleton, soaked fighters drip, vines wrap rooted fighters and scorched armor cools to soot.
+When the outline disappears, the paint, tide lines, char, lightning scars and leaf prints are harmless. They dry away and leave the arena’s own colors behind. A knockout leaves a larger splash without adding a hazard. Shock briefly reveals a skeleton, soaked fighters drip, vines wrap rooted fighters and scorched armor cools to soot.
 
 | Try           | Xbox    | Keys    | Result                                   |
 | ------------- | ------- | ------- | ---------------------------------------- |
