@@ -367,7 +367,11 @@ vec4 pool(vec2 p,vec2 mask){
   vec2 rim=min(mirrored,1.-mirrored);
   float solid=mirror.a*smoothstep(0.,.014,min(rim.x,rim.y));
   vec3 image=mix(skyLight(sky,flow),mirror.rgb,solid);
-  color=mix(color,image,clamp(fresnel*1.9+.1+.42*solid,0.,1.));
+  float gloss=clamp(fresnel*1.9+.1+.42*solid,0.,1.);
+  // Dark walls and banners only shade the pool. A full reflection of them
+  // from a low camera reads as a hole in the court.
+  float gloom=solid*(1.-smoothstep(.02,.3,dot(mirror.rgb,vec3(.21,.72,.07))));
+  color=mix(color,image,mix(gloss,min(gloss,.3),gloom));
 
   float facing=max(0.,dot(sky,lamp()));
   float sun=3.4*glintPeak(tilt,facing,620.)+.16*pow(facing,26.);
