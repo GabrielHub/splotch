@@ -115,6 +115,7 @@ export function clear(game: Game) {
   if (!game.practiceBoss) game.wave = Math.max(game.wave, RUN_WAVES)
   game.remaining = 0
   game.phase = 'playing'
+  game.timer = 0
   game.draft = undefined
   return cull(game, 'all')
 }

@@ -5,7 +5,7 @@ import { BOSSES, bossFor, enemies, isBoss, type EnemyKind } from '../src/enemies
 import type { Game, Player } from '../src/model.ts'
 import { createBossPractice, createGame, step } from '../src/sim.ts'
 import { STAGES } from '../src/systems/stages.ts'
-import { settleDraft, walkToLift } from './climb.ts'
+import { settleDraft, walkToLift, watchFall } from './climb.ts'
 import { FLOORS, FLOOR_WAVES, RUN_WAVES, floorOf, isBossWave, waveInFloor } from '../src/systems/tower.ts'
 
 const player: Player = { id: 'p', name: 'Kit', skin: 0, role: 'warrior' }
@@ -25,6 +25,7 @@ function climb(game: Game) {
   w.remove(game.actors.filter((a) => a.kind !== 'player'))
   w.remove([...w.swarm])
   step(game, {}, 1 / 60)
+  if (isBossWave(game.wave)) watchFall(game)
   if (game.phase === 'break') step(game, {}, game.timer + 0.02)
   else if (game.phase === 'draft') {
     settleDraft(game)

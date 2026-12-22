@@ -11,8 +11,8 @@ import { actor, createGame, predictMotion, step } from '../src/sim.ts'
 import { CARDS, CARD_IDS, DRAFT, mods, offerFor, openDraft, type CardId } from '../src/systems/cards.ts'
 import { takeCard } from '../src/systems/match.ts'
 import { DASH_COOLDOWN, EXPOSED_SECONDS, MARK_SECONDS } from '../src/systems/rules.ts'
-import { FLOORS } from '../src/systems/tower.ts'
-import { settleDraft } from './climb.ts'
+import { bossFall, FLOORS } from '../src/systems/tower.ts'
+import { settleDraft, watchFall } from './climb.ts'
 
 const player: Player = { id: 'p1', name: 'Kit', role: 'mage', skin: 0 }
 const roster = (n: number) => Array.from({ length: n }, (_, i) => ({ ...player, id: 'p' + (i + 1) }))
@@ -58,6 +58,7 @@ function drafting(team: Player[], floor = 1, seed = 9) {
   game.remaining = 0
   cull(game)
   step(game, {}, dt)
+  watchFall(game)
   return game
 }
 
@@ -93,6 +94,25 @@ test('each boss but the last opens a draft, and solo one press settles it', () =
   assert.equal(drafting([player], FLOORS).phase, 'over')
 })
 
+test('a felled boss gets its moment before the cards, and nothing can undo the win', () => {
+  const game = createGame('horde', roster(2), 9)
+  jump(game, 5)
+  step(game, {}, dt)
+  step(game, {}, game.timer)
+  const [hero] = game.actors
+  Object.assign(hero, { hp: 1, burn: 3 })
+  game.remaining = 0
+  cull(game)
+  step(game, {}, dt)
+  assert.equal(game.phase, 'playing')
+  const x = hero.x
+  step(game, { [hero.id]: { ...press('x'), mx: 1 } }, bossFall(5) / 2)
+  assert.equal(game.phase, 'playing')
+  assert.ok(hero.hp > 0 && hero.x > x)
+  step(game, {}, bossFall(5) / 2 + 0.05)
+  assert.equal(game.phase, 'draft')
+})
+
 test('a majority wins, a vote can change, and silence or a tie goes to the seed', () => {
   const vote = (game: Game, keys: (Element | undefined)[]) =>
     step(game, Object.fromEntries(keys.flatMap((k, i) => (k ? [['p' + (i + 1), press(k)]] : []))), dt)
@@ -116,7 +136,12 @@ test('a majority wins, a vote can change, and silence or a tie goes to the seed'
     step(tie, {}, DRAFT.settle)
     vote(tie, ['x', 'b'])
     const replay = structuredClone(tie)
-    for (const g of [tie, replay]) step(g, {}, DRAFT.linger + dt)
+    // Long enough for someone to notice and switch.
+    for (const g of [tie, replay]) {
+      step(g, {}, DRAFT.linger + dt)
+      assert.equal(g.phase, 'draft')
+      step(g, {}, DRAFT.tie - DRAFT.linger)
+    }
     assert.deepEqual(tie, replay)
     outcomes.add(sides.indexOf(tie.cards[0]))
   }

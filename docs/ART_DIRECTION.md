@@ -33,6 +33,8 @@ Every element leaves its own outline on the ground. Water pools in soft lobes, F
 
 When the energy fades, let the illustration take over again. The world had colors of its own before they were washed away, and a fight brings them back wherever it lands. Splatter arrives in the color of the spell, then dries away within seconds and leaves the planned colors of that place. What stays on the ground is one picture, whoever fought there and with whatever. Keep [its tones](../src/worldColor.ts) paler and duller than any spell, so full color on the ground means something is live. Don’t draw rings or red shapes into the floor, because those are warnings. Scorched stone is printed like the flame above it, in flat charcoal with a screen of dots at the rim.
 
+The place answers small things too. Boots leave prints, a blast bends the plants and lifts a coat, and broken stone rolls out a little grit. Prints only darken the stone and sit under every spell and warning. Keep all of it quieter than anything a player has to react to.
+
 ## What can a player see?
 
 Enemies come first. A bright contour holds a dark body apart from scorched ground and flames. Warnings about an enemy stay vivid while a player’s own marks step back. Splatter records the hit in front of you, then dries. The color it brings back stays until the party leaves the floor.

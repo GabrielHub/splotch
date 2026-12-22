@@ -12,6 +12,7 @@ import type { fighterArt, Joint } from './fighterArt.ts'
 import { clothMaterial } from './clothMaterial.ts'
 import { fireHeat } from './alchemy.ts'
 import { covers, REACH } from './footprint.ts'
+import { draught } from './gusts.ts'
 import type { Field } from './model.ts'
 
 type Link = { a: number; b: number; rest: number; stiffness: number }
@@ -176,6 +177,7 @@ const origin = new Vector3(),
   turn = new Quaternion()
 const nearFields: Field[] = []
 const probe2D = { x: 0, z: 0 }
+const air = { x: 0, z: 0 }
 
 // A fitted piece only has a few millimetres of slack. Integrate the
 // weighted end separately from the arm or torso it's sewn to.
@@ -560,6 +562,9 @@ export class Cloth {
     const fieldCeiling = 0.85 * s
     const hhS = hh * s
     const breezeScale = this.scarf ? 4 : 1.9
+    draught(center.x, center.z, air)
+    const gustX = hhS * 120 * air.x,
+      gustZ = hhS * 120 * air.z
     const memoryBase = this.scarf ? 38 : 82
     const wasWet = this.wetAny
     let anyWet = false
@@ -629,9 +634,9 @@ export class Cloth {
       prev[i3 + 2] = pz
       let dx = (vx + (mx - vx) * drag) * damp
       let dy = (vy + (my - vy) * drag) * damp
-      const dz = (vz + (mz - vz) * drag) * damp
+      const dz = (vz + (mz - vz) * drag) * damp + gustZ * (1 - 0.6 * water) * v
       const breeze = Math.sin(6 * elapsed + rx * 7 - v * 4)
-      dx += hhS * (1 - water) * breeze * breezeScale
+      dx += hhS * (1 - water) * breeze * breezeScale + gustX * (1 - 0.6 * water) * v
       dy -= hhS * (9.8 - 3 * (1 - water) * Math.sin(elapsed * 8 + patU[i] + v * 5))
       const mem = hh * memoryBase * (1 - 0.65 * water) * (1 - 0.36 * fabricArr[i2 + 1])
       px += dx

@@ -2,6 +2,7 @@ import { type Actor, type Game, type Field } from '../model'
 import { Quaternion } from 'three'
 import { fireHeat } from '../alchemy'
 import { ground } from '../collision'
+import { draught } from '../gusts'
 import { outline, REACH } from '../footprint'
 import { isIcy } from '../weather'
 import { type EffectDraw, axis, up, rot, hash, saturate, tau, element, pale } from './draw'
@@ -36,7 +37,8 @@ type FieldCache = {
 const fieldCache = new Map<number, FieldCache>()
 const liveFieldIds = new Set<number>()
 const nearActors: Actor[] = []
-const pt = { x: 0, z: 0 }
+const pt = { x: 0, z: 0 },
+  air = { x: 0, z: 0 }
 const lean = new Quaternion()
 
 export function clearFieldCache() {
@@ -251,7 +253,11 @@ export function drawField(fx: EffectDraw, g: Game, p: Field) {
       // feet still flatten the tufts, including their moving shadows.
       const sway = Math.sin(fx.clock * 2.9 + e.px - e.pz) * 0.14
       const plant = e.flower ? fx.flowers : fx.grasses
-      lean.setFromUnitVectors(up, axis.set(e.bendX + sway, 1, e.bendZ - sway * 0.6).normalize())
+      draught(e.px, e.pz, air)
+      lean.setFromUnitVectors(
+        up,
+        axis.set(e.bendX + sway + 3.6 * air.x, 1, e.bendZ - sway * 0.6 + 3.6 * air.z).normalize(),
+      )
       pt.x = e.px
       pt.z = e.pz
       plant.put(

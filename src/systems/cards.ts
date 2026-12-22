@@ -161,7 +161,8 @@ export function mods(game: Pick<Game, 'mode' | 'cards'>): Mods {
 
 // `settle` ignores the casts still in hand as the boss falls. `linger` holds
 // the screen once everyone has chosen, long enough to see it or switch.
-export const DRAFT = { seconds: 15, settle: 0.8, linger: 0.7 }
+// A tie holds longer, so the team can see it and break it.
+export const DRAFT = { seconds: 15, settle: 0.8, linger: 0.7, tie: 2 }
 // Water and Fire sit left and right on a pad and lead both keyboard layouts.
 export const VOTE_KEYS = ['x', 'b'] as const
 
@@ -178,6 +179,11 @@ const lead = (votes: Record<string, number>, team: readonly Actor[]) => {
     if (votes[a.id] === 0) left++
     else if (votes[a.id] === 1) right++
   return left === right ? undefined : left > right ? 0 : 1
+}
+
+// Everyone has chosen and no card leads. The seed picks unless someone moves.
+export function tied(votes: Record<string, number>, team: readonly Actor[]) {
+  return team.some((a) => votes[a.id] !== undefined) && lead(votes, team) === undefined
 }
 
 // One tick of the vote. Returns the card once the team has settled on it.
@@ -201,7 +207,8 @@ export function vote(
     for (const a of bots)
       if (favorite === undefined) delete votes[a.id]
       else votes[a.id] = favorite
-    if (humans.every((a) => votes[a.id] !== undefined)) game.timer = Math.min(game.timer, DRAFT.linger)
+    if (humans.every((a) => votes[a.id] !== undefined))
+      game.timer = Math.min(game.timer, tied(votes, [...humans, ...bots]) ? DRAFT.tie : DRAFT.linger)
   }
   if (game.timer > 0) return
   // A vote leaves with its player. A tie, or silence, goes to the seed.

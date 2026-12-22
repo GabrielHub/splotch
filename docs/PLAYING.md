@@ -49,7 +49,7 @@ Big hits briefly freeze the image in black, white and the spell’s color. Comba
 
 Gamepads tell the elements apart in the hand, strain while you hold a spell and carry nearby blasts. Phones that allow it buzz when you are hit.
 
-Turn off **Settings → Shake & impact frames** to disable these screen effects, the pause on a struck body and the phone’s buzz. The system’s reduced motion preference also disables camera shake and impact frames.
+Turn off **Settings → Screen shake** to disable these screen effects, the pause on a struck body and the phone’s buzz. The system’s reduced motion preference also disables camera shake and impact frames.
 
 ### Audio
 

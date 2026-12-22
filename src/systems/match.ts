@@ -24,6 +24,7 @@ import { STAGES, debut } from './stages.ts'
 import { CARD_IDS, mods, openDraft, vote, type CardId } from './cards.ts'
 import {
   BOARDING,
+  bossFall,
   LIFT_READY,
   LIFT_WAIT,
   RIDE,
@@ -533,6 +534,22 @@ export function objectives(game: Game, dt: number, inputs: Record<string, Input>
       for (const foes of [world.monsters, world.swarm])
         for (let i = 0; i < foes.length && !foeAlive; i++) foeAlive = foes[i].hp > 0
       if (!foeAlive) {
+        // Nobody is asked anything until the boss has finished falling.
+        if (isBossWave(game.wave) && !game.practiceBoss) {
+          if (!game.timer) {
+            game.timer = bossFall(game.wave)
+            world.clearSpells()
+            // The run is safe from here. A lingering burn can't take it back.
+            for (const a of team) {
+              a.burn = 0
+              a.fieldHeat = undefined
+              a.invuln = Math.max(a.invuln, game.timer)
+            }
+            return
+          }
+          game.timer = Math.max(0, game.timer - dt)
+          if (game.timer) return
+        }
         // Clearing the top floor, like finishing practice, reads as a win.
         if (game.practiceBoss || game.wave >= RUN_WAVES) {
           game.phase = 'over'
