@@ -1,17 +1,19 @@
 import assert from 'node:assert/strict'
 import { readFile } from 'node:fs/promises'
-import { Vector3, type SkinnedMesh } from 'three'
+import { PerspectiveCamera, Vector3, type SkinnedMesh } from 'three'
 import { beforeAll, test } from 'vite-plus/test'
-import { cast, Doorman } from '../src/emotes/casting.ts'
-import { CHANGED, ENTRANCES, LOSSES, WINS } from '../src/emotes/moves.ts'
+import { cast, Doorman, handover } from '../src/emotes/casting.ts'
+import { CHANGED, ENTRANCES, EXITS, LOSSES, WINS } from '../src/emotes/moves.ts'
 import { CHANNELS, blank, duration, landed, sample, type Channel } from '../src/emotes/pose.ts'
+import { offstage, Wings } from '../src/emotes/wings.ts'
 import { equipmentTips, palm } from '../src/fighterArt.ts'
 import { Hero, loadHero } from '../src/hero.ts'
 import { KIT, WEAPONS } from '../src/wardrobe.ts'
 
 const dances = [...WINS, ...LOSSES]
 const entrances = Object.values(ENTRANCES).flat()
-const all = [...dances, ...entrances, CHANGED]
+const exits = Object.values(EXITS).flatMap(({ up, side }) => [up, side])
+const all = [...dances, ...entrances, ...exits, CHANGED]
 
 beforeAll(async () => {
   const glb = await readFile(new URL('../public/fighter.glb', import.meta.url))
@@ -169,4 +171,80 @@ test('each class alternates its entrances and always has one for a narrow lane',
     assert.notEqual(door.next(role), door.next(role))
     assert.ok(door.next(role, true).above)
   }
+})
+
+test('hands, helmets and boots stay out of each other in every outfit', { timeout: 60000 }, () => {
+  const point = new Vector3()
+  for (const [avatar, gear] of [
+    [0, 0],
+    [1, 5],
+    [7, 8],
+  ]) {
+    const hero = new Hero({ role: 'ranger', skin: 0, weapon: 1, avatar, gear })
+    const body = hero.root.children[0] as SkinnedMesh
+    const bone = (name: string) => body.skeleton.getBoneByName(name)!
+    // The middle of a mitt against the solid middle of a helmet and a chest.
+    const cores = [
+      { name: 'head', at: new Vector3(0, 95, 10).divideScalar(375), reach: 0.3 },
+      { name: 'ribs', at: new Vector3(0, 40, 0).divideScalar(375), reach: 0.24 },
+    ]
+    for (const move of all) {
+      hero.perform(move, true)
+      for (let t = 0; t < duration(move) - 0.05; t += 1 / 30) {
+        hero.animate(1 / 30, { menu: true, tempo: 1 })
+        hero.root.updateMatrixWorld(true)
+        for (const side of ['L', 'R'] as const)
+          for (const { name, at, reach } of cores) {
+            bone(`hand${side}`).localToWorld(point.copy(palm[`hand${side}`]).divideScalar(375))
+            const gap = bone(name).worldToLocal(point).distanceTo(at)
+            assert.ok(gap > reach, `${move.name} puts hand${side} in the ${name} at ${t.toFixed(2)}: ${gap}`)
+          }
+      }
+      hero.perform(undefined)
+    }
+    hero.dispose()
+  }
+})
+
+test('one fighter leaves for good as another comes in', () => {
+  const camera = new PerspectiveCamera(32, 16 / 9, 0.1, 100)
+  camera.position.set(0, 1.59, 5.98)
+  camera.lookAt(0, 1.13, 0)
+  camera.updateProjectionMatrix()
+  const room = offstage(camera, 0, 0)
+  for (const [role, ways] of Object.entries(ENTRANCES))
+    for (const enter of [...ways, undefined]) {
+      const { exit, wait } = handover(role, enter)
+      assert.ok(wait > 0 && wait < duration(exit), 'they overlap')
+      if (enter) assert.notEqual(!!enter.above, sample(exit, 9, blank()).travel[1] > 1, 'they never cross')
+      const hero = new Hero({ role, skin: 0 })
+      // Even someone caught in the middle of their own entrance carries on from there.
+      hero.perform(ways[0], true)
+      for (let t = 0; t < 0.6; t += 1 / 60) hero.animate(1 / 60, { menu: true })
+      const from = hero.offset.clone()
+      const wings = new Wings()
+      wings.send(hero, exit, 0, room)
+      wings.update(1 / 60)
+      assert.ok(hero.offset.distanceTo(from) < 0.12, `${exit.name} starts with a jump`)
+      let last = hero.offset.clone()
+      for (let t = 0; wings.leavers.length; t += 1 / 60) {
+        assert.ok(t < 1, `${exit.name} never ends`)
+        last = hero.offset.clone()
+        wings.update(1 / 60)
+      }
+      const end = last
+        .clone()
+        .setY(last.y + (last.y > 1 ? 0 : 1))
+        .project(camera)
+      assert.ok(end.x > 1 || end.y > 1, `${exit.name} ends in sight`)
+    }
+})
+
+test('switching over and over keeps few fighters around', () => {
+  const wings = new Wings()
+  const made = Array.from({ length: 5 }, () => new Hero({ role: 'mage', skin: 0 }))
+  for (const hero of made) wings.send(hero, handover('mage').exit, 0, { side: 3, up: 3 })
+  assert.equal(wings.leavers.length, 2)
+  wings.clear()
+  assert.equal(wings.leavers.length, 0)
 })

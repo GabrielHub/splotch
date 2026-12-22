@@ -3,7 +3,8 @@ import { left, right } from '../arms.ts'
 import { joints, palm, type Joint } from '../fighterArt.ts'
 import { bend, plant, settle } from '../limbs.ts'
 import type { Hold } from '../wardrobe.ts'
-import { PLANT, blank, duration, landed, sample, type Hit, type Move, type Pose } from './pose.ts'
+import { Clearance } from './clear.ts'
+import { PLANT, blank, channels, duration, landed, sample, type Hit, type Move, type Pose } from './pose.ts'
 
 type Rig = Record<Joint, Bone>
 const PX = 1 / 375
@@ -22,7 +23,6 @@ const moving: Joint[] = [
   'handR',
   'fistL',
   'fistR',
-  'prop',
   'thighL',
   'thighR',
   'shinL',
@@ -30,6 +30,7 @@ const moving: Joint[] = [
   'footL',
   'footR',
 ]
+const neck = new Vector3(0, 179, 0).multiplyScalar(PX)
 const grip = palm.handR.clone().multiplyScalar(PX)
 const shoulders = { armL: new Vector3(103, 92, 0), armR: new Vector3(-103, 92, 0) }
 const elbows = { armL: new Vector3(59, -65, 8), armR: new Vector3(-59, -65, 8) }
@@ -115,7 +116,7 @@ function standing(geometry: BufferGeometry, hold: Hold, name: string): Stand {
     const along = p.fromBufferAttribute(position, n).sub(elbow).sub(grip).dot(axis)
     low = Math.max(low, down ? along : -along)
   }
-  const sink = hold === 'blade' ? 0.16 : name === 'Slingshot' ? 0.1 : 0.01
+  const sink = hold === 'blade' || name === 'Slingshot' ? 0.05 : 0.01
   made = {
     turn: basis(new Vector3(0.1, down ? -1 : 1, 0).normalize(), new Vector3(0, 0, 1)).multiply(own),
     height: low - sink,
@@ -125,11 +126,25 @@ function standing(geometry: BufferGeometry, hold: Hold, name: string): Stand {
   return made
 }
 
+// How far a fighter has to go to be out of sight, to their left and upwards.
+export type Room = { side: number; up: number }
+// The same, as the moves have it.
+const OFFSTAGE: Room = { side: 2.7, up: 3.3 }
+const further = (v: number, usual: number, room: number) =>
+  v * (1 + (Math.max(0, room / usual - 1) * Math.abs(v)) / usual)
+
 export class Performer {
   move?: Move
   // Where the move has got to: beats for a dance, seconds for an entrance.
   time = 0
   private weight = 0
+  // The pose another move was in when this one took over, and how much is left of it.
+  private readonly last: Pose = blank()
+  private trace = 0
+  private planting = false
+  private readonly wasWorn = new Quaternion()
+  private readonly wasStood = new Quaternion()
+  private room = OFFSTAGE
   private readonly pose: Pose = blank()
   private readonly before = moving.map(() => ({ at: new Vector3(), turn: new Quaternion() }))
   private readonly figure: Object3D
@@ -137,6 +152,7 @@ export class Performer {
   private readonly geometry: BufferGeometry
   private readonly hold: Hold
   private readonly weapon?: string
+  private readonly clearance: Clearance
 
   constructor(figure: Object3D, rig: Rig, geometry: BufferGeometry, hold: Hold, weapon?: string) {
     this.figure = figure
@@ -144,21 +160,35 @@ export class Performer {
     this.geometry = geometry
     this.hold = hold
     this.weapon = weapon === 'Gloves' ? undefined : weapon
+    this.clearance = new Clearance(rig, figure, geometry)
   }
 
   // An entrance owns the first frame. A dance eases in from the idle stance.
-  start(move: Move, cut = false) {
+  // A move that takes over from another carries on from wherever that one was.
+  // `at` skips ahead, or waits when it is below zero.
+  start(move: Move, cut = false, at = 0, room = OFFSTAGE) {
+    this.trace = this.move && !cut ? 1 : 0
+    if (this.trace) for (const name of channels) this.last[name] = [...this.pose[name]]
+    else {
+      this.weight = cut ? 1 : 0
+      this.clearance.reset()
+    }
     this.move = move
-    this.time = 0
-    this.weight = cut ? 1 : 0
+    this.time = at
+    this.room = room
+  }
+  // Out of sight for good.
+  get gone() {
+    return !!this.move?.exit && this.time >= duration(this.move)
   }
   stop() {
     this.move = undefined
-    this.weight = 0
+    this.weight = this.trace = 0
     this.figure.position.set(0, 0, 0)
     this.figure.quaternion.identity()
     for (const name of ['ribs', 'fistL', 'fistR', 'prop'] as const) bend(this.rig, name, 0, 0, 0)
     this.rig.head.scale.setScalar(1)
+    this.rig.head.position.copy(neck)
     this.rig.armL.position.copy(shoulders.armL)
     this.rig.armR.position.copy(shoulders.armR)
     this.rig.handL.position.copy(elbows.armL)
@@ -168,18 +198,18 @@ export class Performer {
   // Lay the move over whatever pose the rig already has. `step` is how far the
   // move advances and `dt` is real time, which paces the blends.
   update(step: number, dt: number): Hit[] {
-    const { move, rig } = this
+    const { move, rig, figure } = this
     if (!move) return []
     const from = this.time
     this.time += step
     const end = duration(move)
-    if (move.loop === undefined && this.time >= end) {
+    if (move.loop === undefined && !move.exit && this.time >= end) {
       this.stop()
       return landed(move, from, this.time)
     }
     this.weight = Math.min(1, this.weight + dt * 4)
     // Hand an entrance back to the idle stance over its last moments.
-    const leave = move.loop === undefined ? Math.min(1, (end - this.time) / 0.3) : 1
+    const leave = move.loop === undefined && !move.exit ? Math.min(1, (end - this.time) / 0.3) : 1
     const mix = Math.min(this.weight, leave)
     const k = mix * mix * (3 - 2 * mix)
     moving.forEach((name, i) => {
@@ -187,6 +217,7 @@ export class Performer {
       this.before[i].turn.copy(rig[name].quaternion)
     })
     const pose = sample(move, this.time, this.pose)
+    if (this.trace) this.follow(dt)
     this.apply(pose, k)
     if (k < 1)
       moving.forEach((name, i) => {
@@ -195,7 +226,26 @@ export class Performer {
         bone.position.lerpVectors(at, v.copy(bone.position), k)
         bone.quaternion.copy(q.copy(turn).slerp(worn.copy(bone.quaternion), k))
       })
+    figure.position.y += this.clearance.sunk() * k
+    this.clearance.arms(k, dt)
+    this.carry(pose)
+    const { stand, sling, toss } = pose
+    const gripped = Math.max(0, 1 - Math.max(4 * stand[0], 4 * sling[0], 8 * toss[0]))
+    this.clearance.wrist(k * Math.max(0, 1 - Math.max(stand[0], sling[0]) ** 3), gripped)
     return landed(move, from, this.time)
+  }
+
+  // Ease out of the last move. Whole turns don't count.
+  private follow(dt: number) {
+    this.trace = Math.max(0, this.trace - dt * 4.5)
+    const k = this.trace * this.trace * (3 - 2 * this.trace)
+    for (const name of channels) {
+      const round = name === 'turn' ? TAU : name === 'whirl' ? 1 : 0
+      this.pose[name].forEach((v, i) => {
+        const gap = this.last[name][i] - v
+        this.pose[name][i] = v + k * (round ? gap - Math.round(gap / round) * round : gap)
+      })
+    }
   }
 
   private apply(pose: Pose, k: number) {
@@ -206,14 +256,19 @@ export class Performer {
     figure.quaternion.setFromEuler(euler.set(flip * k, about * k, tilt * k, 'YZX'))
     v.set(0, pivot[0], 0)
     figure.position.copy(v).sub(rest.copy(v).applyQuaternion(figure.quaternion))
-    figure.position.x += travel[0] * k
-    figure.position.y += travel[1] * k
+    figure.position.x += further(travel[0], OFFSTAGE.side, this.room.side) * k
+    figure.position.y += further(travel[1], OFFSTAGE.up, this.room.up) * k
     figure.position.z += travel[2] * k
 
     rig.chest.position.set(hip[0], HIP + hip[1], hip[2])
     rig.chest.quaternion.setFromEuler(euler.set(body[0], body[1], body[2], 'YXZ'))
     bend(rig, 'ribs', ribs[0], ribs[1], ribs[2])
     rig.head.quaternion.setFromEuler(euler.set(head[0], head[1], head[2], 'YXZ'))
+    // A nodding helmet rides up on the collar instead of sinking into it.
+    const nod = Math.abs(head[0]),
+      loll = Math.abs(head[2])
+    rig.head.position.copy(neck)
+    rig.head.position.y += k * (0.2 * nod + 0.2 * loll + 0.1 * Math.max(0, pose.squash[0]))
     const s = squash[0] * k
     rig.head.scale.set(1 + s * 0.45, 1 - s, 1 + s * 0.45)
     reach(rig, 'L', pose.armL, pose.fistL)
@@ -232,7 +287,27 @@ export class Performer {
       goal.set(sign * (STANCE + out), ANKLE + high + 0.22 * Math.abs(toe), ahead)
       plant(thigh, rig[`shin${tag}`], rig[`foot${tag}`], goal, sign * (0.062 + open), toe)
     }
-    this.carry(pose)
+  }
+
+  // Turn from one way to another by the same side every frame. The shortest side
+  // changes when the two are nearly opposite and the hand is still moving.
+  private swing(from: Quaternion, to: Quaternion, k: number) {
+    if (this.planting && from.dot(this.wasWorn) < 0) from.set(-from.x, -from.y, -from.z, -from.w)
+    this.wasWorn.copy(from)
+    if (this.planting ? to.dot(this.wasStood) < 0 : to.dot(from) < 0) to.set(-to.x, -to.y, -to.z, -to.w)
+    this.wasStood.copy(to)
+    this.planting = true
+    const angle = Math.acos(Math.max(-1, Math.min(1, from.dot(to))))
+    const s = Math.sin(angle)
+    if (s < 1e-3) return from.copy(to)
+    const a = Math.sin((1 - k) * angle) / s,
+      b = Math.sin(k * angle) / s
+    return from.set(
+      a * from.x + b * to.x,
+      a * from.y + b * to.y,
+      a * from.z + b * to.z,
+      a * from.w + b * to.w,
+    )
   }
 
   // Place the weapon in the fighter's own space, then express that in the
@@ -241,6 +316,7 @@ export class Performer {
     const { rig, figure, weapon } = this
     rig.prop.position.set(0, 0, 0)
     rig.prop.quaternion.identity()
+    if (!stand[0]) this.planting = false
     if (!weapon || !(stand[0] || sling[0] || toss[0] || whirl[0])) return
     for (const name of ['chest', 'ribs', 'armR', 'handR', 'fistR'] as const) rig[name].updateMatrix()
     torso.multiplyMatrices(rig.chest.matrix, rig.ribs.matrix)
@@ -250,7 +326,7 @@ export class Performer {
     const own = standing(this.geometry, this.hold, weapon)
     if (sling[0]) {
       const k = Math.min(1, sling[0])
-      held.lerp(v.set(-0.3, 0.02, 0.36).applyMatrix4(torso), k)
+      held.lerp(v.set(-0.3, 0.08, 0.04 + this.clearance.belly + this.clearance.thick).applyMatrix4(torso), k)
       worn.slerp(q.setFromRotationMatrix(torso).multiply(own.strap), k)
     }
     if (stand[0]) {
@@ -258,9 +334,13 @@ export class Performer {
       // It stays where it was planted while the fighter spins or falls over.
       q.copy(figure.quaternion).invert()
       held.lerp(v.set(PLANT.x, own.height, PLANT.z).sub(figure.position).applyQuaternion(q), k)
-      worn.slerp(q.multiply(own.turn), k)
+      this.swing(worn, q.multiply(own.turn), k)
     }
-    held.y += toss[0]
+    // Carry it round the outside of the helmet on the way.
+    const away = Math.min(1, 5 * Math.max(0, toss[0])) + Math.sin(Math.PI * Math.min(1, stand[0]))
+    held.x -= 0.3 * away
+    held.y += toss[0] + 0.2 * Math.sin(Math.PI * Math.min(1, stand[0]))
+    held.z += 0.25 * away
     worn.premultiply(spin.setFromAxisAngle(v.set(0, 0, 1), whirl[0] * Math.PI * 2))
     // Undo the wrist: prop = wrist⁻¹ · (held, worn) · grip⁻¹.
     q.setFromRotationMatrix(wrist).invert()

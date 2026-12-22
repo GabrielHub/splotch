@@ -78,7 +78,7 @@ test('four fighters fit side by side and a click finds the right one', { timeout
   }))
   for (const aspect of [16 / 9, 4 / 3, 0.5]) {
     const camera = new PerspectiveCamera(30, aspect, 0.1, 100)
-    lineup.show(spots)
+    lineup.show(spots, camera)
     lineup.update(1, camera, true)
     camera.updateProjectionMatrix()
     scene.updateMatrixWorld(true)

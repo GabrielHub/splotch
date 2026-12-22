@@ -1,5 +1,5 @@
 import type { Mood } from '../hero.ts'
-import { ENTRANCES, LOSSES, WINS } from './moves.ts'
+import { ENTRANCES, EXITS, LOSSES, WINS } from './moves.ts'
 import type { Move } from './pose.ts'
 
 const draw = (list: readonly Move[], used: ReadonlySet<Move>, random: () => number) => {
@@ -48,4 +48,14 @@ export class Doorman {
     this.turns.set(role, turn + 1)
     return pair[turn % pair.length]
   }
+}
+
+// One fighter makes way for another. They never cross: whoever comes in from
+// the side finds the last one gone up, and the other way round. In a lane too
+// narrow for that, with no `enter` given, both use the sky one after the other.
+// `wait` is how long the new one holds back.
+export function handover(role: string, enter?: Move): { exit: Move; wait: number } {
+  const { up, side } = EXITS[role] ?? EXITS.mage
+  if (!enter) return { exit: up, wait: 0.36 }
+  return enter.above ? { exit: side, wait: 0.15 } : { exit: up, wait: 0.2 }
 }

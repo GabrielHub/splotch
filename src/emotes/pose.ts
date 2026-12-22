@@ -34,7 +34,7 @@ export const CHANNELS = {
 } as const satisfies Record<string, readonly number[]>
 export type Channel = keyof typeof CHANNELS
 export type Pose = Record<Channel, number[]>
-const names = Object.keys(CHANNELS) as Channel[]
+export const channels = Object.keys(CHANNELS) as Channel[]
 
 const eases = {
   // Settle in and out.
@@ -63,6 +63,8 @@ export type Move = {
   loop?: number
   // Drops straight in, so it fits a narrow lane.
   above?: true
+  // Goes out of sight, and stays there.
+  exit?: true
   // Ends up sitting (1) or lying (2), so it needs a clear view of the floor.
   low?: 1 | 2
   // Moments that land: they splash ink and make a sound.
@@ -77,9 +79,9 @@ function track(move: Move) {
   let made = tracks.get(move)
   if (made) return made
   made = { times: [], poses: [], eases: [] }
-  let pose = names.map((name) => [...CHANNELS[name]] as number[])
+  let pose = channels.map((name) => [...CHANNELS[name]] as number[])
   for (const [at, change, ease = 'soft'] of move.keys) {
-    pose = names.map((name, i) => {
+    pose = channels.map((name, i) => {
       const next = change[name]
       return next ? pose[i].map((was, k) => next[k] ?? was) : pose[i]
     })
@@ -99,7 +101,7 @@ export const wrap = (move: Move, t: number) => {
   return move.loop + ((t - move.loop) % (end - move.loop))
 }
 
-export const blank = () => Object.fromEntries(names.map((name) => [name, [...CHANNELS[name]]])) as Pose
+export const blank = () => Object.fromEntries(channels.map((name) => [name, [...CHANNELS[name]]])) as Pose
 export function sample(move: Move, time: number, out: Pose) {
   const t = wrap(move, Math.max(0, time))
   const { times, poses, eases } = track(move)
@@ -108,7 +110,7 @@ export function sample(move: Move, time: number, out: Pose) {
   const from = Math.max(0, i - 1)
   const span = times[i] - times[from]
   const k = span > 0 ? eases[i](Math.min(1, Math.max(0, (t - times[from]) / span))) : 1
-  names.forEach((name, n) => {
+  channels.forEach((name, n) => {
     const a = poses[from][n],
       b = poses[i][n]
     const to = out[name]

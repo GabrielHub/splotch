@@ -1,7 +1,9 @@
 import { Color, Group, MathUtils, Mesh, Raycaster, Vector2, type PerspectiveCamera, type Scene } from 'three'
 import type { MeshBasicMaterial } from 'three'
-import type { Doorman } from '../emotes/casting.ts'
+import { handover, type Doorman } from '../emotes/casting.ts'
 import { CHANGED, WINS } from '../emotes/moves.ts'
+import type { Room } from '../emotes/performer.ts'
+import { offstage, Wings } from '../emotes/wings.ts'
 import { Hero } from '../hero.ts'
 import type { Player } from '../model.ts'
 import type { Look, Part } from './parts.ts'
@@ -39,6 +41,7 @@ type Stand = {
   turn: number
   spin: number
   entered: number
+  wings: Wings
 }
 
 const nobody = { role: 'mage', skin: 0 }
@@ -67,7 +70,8 @@ export class Lineup {
     this.listen = listen
   }
 
-  show(spots: readonly Spot[]) {
+  show(spots: readonly Spot[], camera: PerspectiveCamera) {
+    this.aim(camera)
     spots.forEach((spot, i) => {
       const fighter = spot.seat?.fighter
       const key = fighter ? outfit(fighter) : 'empty'
@@ -75,7 +79,8 @@ export class Lineup {
       const before = stand.key
       if (key !== before) {
         this.erase(stand)
-        stand.hero.dispose()
+        const last = stand.hero
+        const room = offstage(camera, stand.root.position.x, 0)
         stand.hero = new Hero(fighter ?? nobody)
         if (!fighter) stand.hero.sketch()
         stand.root.add(stand.hero.root)
@@ -85,8 +90,9 @@ export class Lineup {
         else if (before.split('-', 2).join() !== key.split('-', 2).join()) stand.hero.attack(false)
         if (fighter) {
           this.listen(stand.hero, [new Color(spot.color).getHex(), PALE])
-          if (!this.calm.matches) this.enter(stand.hero, before, key)
+          if (!this.calm.matches) this.enter(stand, before, key, room)
         }
+        this.part(stand, last, before, key, room)
       }
       // Whoever is ready dances until the match starts.
       if (spot.seat?.ready) {
@@ -108,11 +114,21 @@ export class Lineup {
   }
 
   // Drop in to take a spot or a new class. Turn once in a new outfit.
-  private enter(hero: Hero, before: string, key: string) {
+  private enter(stand: Stand, before: string, key: string, room: Room) {
     const [role, , , , , avatar, , gear, , skin] = key.split('-')
     const [oldRole, , , , , oldAvatar, , oldGear, , oldSkin] = before.split('-')
-    if (role !== oldRole) hero.perform(this.doorman.next(role, true), true)
-    else if (avatar !== oldAvatar || gear !== oldGear || skin !== oldSkin) hero.perform(CHANGED, true)
+    if (role !== oldRole) {
+      const wait = before === 'empty' ? 0 : handover(oldRole).wait
+      stand.hero.perform(this.doorman.next(role, true), true, -wait, room)
+    } else if (avatar !== oldAvatar || gear !== oldGear || skin !== oldSkin) stand.hero.perform(CHANGED, true)
+  }
+
+  // Whoever stood there jumps clear for someone new, or when the seat empties.
+  private part(stand: Stand, last: Hero, before: string, key: string, room: Room) {
+    const [role] = before.split('-')
+    if (this.calm.matches || before === 'empty' || role === key.split('-')[0] || !last.root.visible)
+      return last.dispose()
+    stand.wings.send(last, handover(role).exit, last.root.rotation.y, room)
   }
 
   private raise(i: number, spot: Spot): Stand {
@@ -132,10 +148,23 @@ export class Lineup {
     hero.sketch()
     root.add(burst, rim, puddle, hero.root)
     this.scene.add(root)
-    return { root, puddle, rim, burst, hero, key: 'empty', spot, turn: 0, spin: 0, entered: 0 }
+    return {
+      root,
+      puddle,
+      rim,
+      burst,
+      hero,
+      key: 'empty',
+      spot,
+      turn: 0,
+      spin: 0,
+      entered: 0,
+      wings: new Wings(),
+    }
   }
 
-  update(dt: number, camera: PerspectiveCamera, still: boolean, beat?: { pulse: number; tempo: number }) {
+  // Place the camera, and return how far apart everyone stands.
+  private aim(camera: PerspectiveCamera) {
     // Step back on a narrow page until everyone fits.
     const slope = Math.tan(MathUtils.degToRad(camera.fov / 2))
     const distance = Math.max(DISTANCE, NARROWEST / (2 * SHARE * camera.aspect * slope))
@@ -144,6 +173,11 @@ export class Lineup {
     camera.position.set(0, look + 0.32, distance)
     camera.lookAt(0, look, 0)
     camera.updateMatrixWorld()
+    return { lane, distance }
+  }
+
+  update(dt: number, camera: PerspectiveCamera, still: boolean, beat?: { pulse: number; tempo: number }) {
+    const { lane, distance } = this.aim(camera)
     this.stands.forEach((stand, i) => {
       const { seat } = stand.spot
       stand.entered += dt
@@ -163,6 +197,8 @@ export class Lineup {
         mood: seat?.ready && !stand.hero.performing ? 'win' : undefined,
         ...beat,
       })
+      stand.hero.root.visible = stand.hero.performed >= 0
+      stand.wings.update(dt)
     })
   }
 
@@ -191,6 +227,7 @@ export class Lineup {
   leave() {
     for (const stand of this.stands) {
       this.erase(stand)
+      stand.wings.clear()
       stand.hero.dispose()
       stand.root.removeFromParent()
       stand.puddle.geometry.dispose()

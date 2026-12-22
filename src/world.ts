@@ -20,10 +20,12 @@ import {
 import { Closet, facing } from './closet/scene'
 import { Lineup, type Spot } from './closet/lineup'
 import type { Look, Part } from './closet/parts'
-import { cast as castMoves, Doorman } from './emotes/casting'
+import { cast as castMoves, Doorman, handover } from './emotes/casting'
 import { CHANGED } from './emotes/moves'
 import { Splatter } from './emotes/splat'
-import type { Hit } from './emotes/pose'
+import { offstage, Wings } from './emotes/wings'
+import type { Hit, Move } from './emotes/pose'
+import type { Room } from './emotes/performer'
 import { Hero, loadHeroRoster, type Mood } from './hero'
 import { SKINS } from './wardrobe'
 import { lit } from './layers'
@@ -83,6 +85,8 @@ const inks = (skin: number) => {
 }
 export type Standee = { player: Player; mood?: Mood }
 // The front fighter leads. Everyone else lines up over their shoulders.
+// The way a fighter stands on the start screen.
+const HOME = -0.23
 const marks = [
   [0, 0, -0.2],
   [-1.34, -2.2, 0.3],
@@ -143,6 +147,9 @@ export class World {
   // shaders away with their last user, and building them again stops the page.
   private leaving: Hero[] = []
   private held = 0
+  private wings = new Wings()
+  // Soft shadows for whoever is on the way out.
+  private trails: Mesh[] = []
   private lineup: { hero: Hero; mood?: Mood; yaw: number }[] = []
   private look = ''
   private role = ''
@@ -226,7 +233,12 @@ export class World {
   // but not for someone who keeps changing fighters. The rest goes on, so that
   // choosing a class doesn't put off the match.
   private get holding() {
-    return !this.urgent && !this.playing && !!this.portrait?.entering && this.held < 5000
+    return (
+      !this.urgent &&
+      !this.playing &&
+      (!!this.portrait?.entering || this.wings.leavers.length > 0) &&
+      this.held < 5000
+    )
   }
 
   private async calm() {
@@ -466,26 +478,34 @@ export class World {
     this.stage = undefined
     this.studio(true)
     this.getShadow()
-    if (this.portrait) this.portrait.root.visible = false
+    this.vacate()
     if (this.blob) this.blob.visible = false
     this.stage =
       stage ??
       new Lineup(this.scene, this.doorman, this.reducedMotion, (hero, colors) => this.listen(hero, colors))
-    this.stage.show(spots)
-    if (stage) return
-    this.spread(5.4)
-    this.resize()
+    if (!stage) {
+      this.spread(5.4)
+      this.resize()
+    }
+    this.stage.show(spots, this.camera)
   }
   // The part of a fighter under the pointer, and whose it is.
   reach(x: number, y: number) {
     return this.stage?.pick((x / innerWidth) * 2 - 1, 1 - (y / innerHeight) * 2, this.camera)
   }
 
+  // Clear the start screen's fighters away.
+  private vacate() {
+    this.wings.clear()
+    for (const trail of this.trails) trail.visible = false
+    if (this.portrait) this.portrait.root.visible = false
+  }
+
   // Pose the finished match's fighters on the menu stage.
   finale(cast: Standee[], together: boolean) {
     this.studio(true)
     this.getShadow()
-    if (this.portrait) this.portrait.root.visible = false
+    this.vacate()
     this.intro = this.spin = 0
     this.splatter.clear()
     const moves = this.reducedMotion.matches
@@ -525,16 +545,21 @@ export class World {
     const key = [role, weapon ?? 0, skin, face, avatar, gear, accessory, tint, finish, charm].join('-')
     if (force || key !== this.look) {
       // The rest of the models can arrive while a fighter is still landing.
-      const landing = force ? this.portrait?.performing : undefined
-      if (this.portrait) {
-        this.portrait.root.removeFromParent()
-        this.leaving.push(this.portrait)
-      }
+      const before = this.portrait
+      const landing = force ? before?.performing : undefined
       const portrait = (this.portrait = new Hero(player))
       this.scene.add(portrait.root)
       this.listen(portrait, inks(skin))
-      if (landing) portrait.perform(landing, true)
-      else this.enter(key)
+      const room = offstage(this.camera, 0, 0)
+      let exit: Move | undefined
+      if (landing) portrait.perform(landing, true, before!.performed, room)
+      else exit = this.enter(key, room)
+      // Nobody waves off a fighter who never made it on.
+      if (before && exit && before.root.visible) this.wings.send(before, exit, HOME, room)
+      else if (before) {
+        before.root.removeFromParent()
+        this.leaving.push(before)
+      }
       this.look = key
       this.role = role
       if (!force) {
@@ -542,17 +567,23 @@ export class World {
         this.spin = 0
       }
     }
-    this.portrait!.root.visible = true
+    this.portrait!.root.visible = this.portrait!.performed >= 0
   }
 
   // Make an entrance for a new class, or a quick turn for a new outfit. A
   // fighter first seen on loading or on the way back from a match just stands.
-  private enter(key: string) {
+  // Returns how the last one leaves, if there is somebody new.
+  private enter(key: string, room: Room): Move | undefined {
     if (!this.look || this.playing || this.lineup.length || this.reducedMotion.matches) return
     const [role, , skin, , avatar, gear] = key.split('-')
     const [, , oldSkin, , oldAvatar, oldGear] = this.look.split('-')
-    if (role !== this.role) this.portrait!.perform(this.doorman.next(role, this.dressing), true)
-    else if (this.dressing && (skin !== oldSkin || avatar !== oldAvatar || gear !== oldGear))
+    if (role !== this.role) {
+      const move = this.doorman.next(role, this.dressing)
+      const { exit, wait } = handover(this.role, this.dressing ? undefined : move)
+      this.portrait!.perform(move, true, -wait, room)
+      return exit
+    }
+    if (this.dressing && (skin !== oldSkin || avatar !== oldAvatar || gear !== oldGear))
       this.portrait!.perform(CHANGED, true)
   }
 
@@ -652,8 +683,10 @@ export class World {
     }
     this.turn += (this.facing - this.turn) * (still ? 1 : 1 - Math.exp(-11 * dt))
     const sway = still ? 0 : Math.sin(this.intro * 0.78) * 0.075 + Math.exp(-12 * this.intro) * 0.58
-    this.portrait.root.rotation.y = -0.23 + this.turn + this.spin + sway
+    this.wings.update(dt)
+    this.portrait.root.rotation.y = HOME + this.turn + this.spin + sway
     this.portrait.animate(still ? 0 : dt, { menu: true })
+    this.portrait.root.visible = this.portrait.performed >= 0
     this.ground(this.portrait)
     if (this.closet) {
       if (this.pointer) {
@@ -675,22 +708,32 @@ export class World {
     for (const hero of this.leaving.splice(0)) hero.dispose()
   }
 
-  // Keep the soft shadow under a fighter who leaves the ground.
-  private ground({ offset, root }: Hero) {
+  // Keep the soft shadow under a fighter who leaves the ground, and under
+  // anyone on the way out.
+  private ground(hero: Hero) {
+    const { leavers } = this.wings
+    this.trails.forEach((trail, i) => (trail.visible = !!this.blob?.visible && i < leavers.length))
     if (!this.blob?.visible) return
+    this.shade(this.blob, hero, hero.root.visible ? 1 : 0)
+    leavers.forEach(({ hero, length }, i) => {
+      if (!this.trails[i]) this.scene.add((this.trails[i] = this.blob!.clone()))
+      this.shade(this.trails[i], hero, 1 - (hero.performed / length) ** 2)
+    })
+  }
+  private shade(blob: Mesh, { offset, root }: Hero, size: number) {
     const { x, y, z } = offset
     const c = Math.cos(root.rotation.y),
       s = Math.sin(root.rotation.y)
-    const near = 1 / (1 + 0.8 * Math.max(0, y))
-    this.blob.position.set(root.position.x + x * c + z * s, 0.013, root.position.z - x * s + z * c)
-    this.blob.scale.set(2.8 * near, 1, 1.42 * near)
+    const near = Math.max(1e-3, size / (1 + 0.8 * Math.max(0, y)))
+    blob.position.set(root.position.x + x * c + z * s, 0.013, root.position.z - x * s + z * c)
+    blob.scale.set(2.8 * near, 1, 1.42 * near)
   }
 
   begin() {
     this.release()
     this.splatter.clear()
     this.studio(false)
-    if (this.portrait) this.portrait.root.visible = false
+    this.vacate()
     this.resolution.begin()
     this.match!.begin()
     this.lighting(true)

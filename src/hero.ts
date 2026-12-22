@@ -28,7 +28,7 @@ import {
 import { mounts } from './arsenal.ts'
 import { poseArms } from './arms.ts'
 import { bend, plant } from './limbs.ts'
-import { Performer } from './emotes/performer.ts'
+import { Performer, type Room } from './emotes/performer.ts'
 import { duration, type Hit, type Move } from './emotes/pose.ts'
 import { Tumble } from './tumble.ts'
 import { shockPrint } from './shockPrint.ts'
@@ -596,13 +596,22 @@ export class Hero {
     if (this.cloth?.mesh) this.contours.push(outline(this.cloth.mesh, key, this.foe))
   }
   // Play a move over the idle stance. An entrance starts mid-air, so it cuts.
-  perform(move: Move | undefined, cut = false) {
+  // `at` starts part of the way in, or waits when it is below zero.
+  perform(move: Move | undefined, cut = false, at = 0, room?: Room) {
     if (!move) return this.performer?.stop()
     this.performer ??= new Performer(this.body, this.rig, this.body.geometry, this.hold, this.held)
-    this.performer.start(move, cut)
+    this.performer.start(move, cut, at, room)
   }
   get performing() {
     return this.performer?.move
+  }
+  // Seconds, or beats, into the move.
+  get performed() {
+    return this.performer?.time ?? 0
+  }
+  // Has left for good.
+  get gone() {
+    return !!this.performer?.gone
   }
   // Whether a move is on its first time through.
   get entering() {
