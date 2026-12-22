@@ -136,7 +136,7 @@ Smudges and roaches fall to anything. The creatures that arrive later reward a p
 
 ### Read the element
 
-A creature that attacks with an element belongs to it. Smudges, Blots, Shellacs, Misprints, Monolith and Knell have none. Each element beats the next around the wheel.
+A creature that attacks with an element belongs to it. Smudges, Blots, Shellacs, Misprints, Monolith and Hellbox have none. Each element beats the next around the wheel.
 
 You don't have to remember the wheel in a fight. The arrow-shaped badge beside a creature's health bar shows the element it is weak to, in the color of that button on your bar. How to play and the Mix book show the whole wheel.
 
@@ -178,7 +178,7 @@ Each of these creatures asks a different question, and each shows its move befor
 
 ### Bosses
 
-A boss guards the last wave of every floor: Monolith, Undertow, Thicket, Knell and the Maker, in that order. No two are fought the same way. Watch for **Boss approaching** after the fourth wave. The name and a combat tip fill the screen while the boss makes its entrance, and combat resumes after it lands. Watch the warning under its health bar and the red marks on the floor. At half health the boss enters **Phase II** for the rest of the fight.
+A boss guards the last wave of every floor: Monolith, Undertow, Thicket, Hellbox and the Maker, in that order. No two are fought the same way. Watch for **Boss approaching** after the fourth wave. The name and a combat tip fill the screen while the boss makes its entrance, and combat resumes after it lands. Watch the warning under its health bar and the red marks on the floor. At half health the boss enters **Phase II** for the rest of the fight.
 
 **Monolith** sends out ink roaches. When it draws a red fan, dash sideways or drop a blast across its path. Waves of tiny roaches rush out and circle back toward the nearest living player. Survivors stack up between volleys and keep biting after the boss falls. Try a Warrior heavy spin, a Mage heavy mortar or the Ranger's double Fire. Mix Water and Fire for a wide Steam blast. Hit the open jaws with Steam to stop the remaining ranks and stagger Monolith. Dodge the two claw strikes after each full volley. In Phase II the claws can strike first. Get out of the middle before they close.
 
@@ -186,7 +186,7 @@ A boss guards the last wave of every floor: Monolith, Undertow, Thicket, Knell a
 
 **Thicket** is rooted in the middle and never takes a step. Long vines turn around it like the hands of a clock. Run with them, dash through them or stand behind cover, and watch for the pause before they turn back. Meanwhile it plants pods. A ripe pod blooms, healing Thicket and rooting anyone close by. Fire kills pods fastest. Burn the whole crop and the vines drop and Thicket goes limp. Phase II adds a vine.
 
-**Knell** is a bell on legs. It leaps onto a marked spot and tolls, and each toll sends a ring rolling over the court. Dash through the ring or put cover between you and the bell. Hits ring off cold bronze. Heat it with Fire until it glows, then hit it with Water to crack it open. Water on a cold bell only cools it further. After three leaps it stops to hum, which is the time to work on it. In Phase II every landing tolls twice.
+**Hellbox** is an iron furnace crate heaped with broken metal type. It leaps onto a marked spot and stamps, and each landing drives a wave of type out across the court. Dash through the wave or put cover between you and the crate. Hits glance off cold metal. Heat it with Fire until it glows, then hit it with Water to crack it open. Water on cold metal only cools it further. After three leaps it settles for a while, which is the time to work on it. In Phase II every landing stamps twice.
 
 **The Maker** stands off the page and reaches in with four hands, each gloved in one element. A hand slams down on a marked spot or drags across a whole row. It then lies flat for a moment, and that is when the element that beats its glove can pin it. Pin all four and the Maker leans in over the edge, the only time it can be hurt. In Phase II the hands come two at a time.
 

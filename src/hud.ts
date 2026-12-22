@@ -17,7 +17,7 @@ import {
 } from './model'
 import { ball, keyOf } from './menu'
 import { icon, sigil } from './icons'
-import { KNELL } from './systems/bosses/knell'
+import { HELLBOX } from './systems/bosses/hellbox'
 import type { Boss } from './systems/bosses/kit'
 import { DOWN, stateOf } from './systems/bosses/maker'
 import { AIM, BEACHED, UNDER } from './systems/bosses/undertow'
@@ -91,10 +91,10 @@ function gimmickLine(boss: Actor, actors: readonly Actor[]) {
     if (state === AIM) return set('Charge · step off the lane', 'danger', -1, clock)
     return set('Hit the glowing tail · ' + coils + ' left', '')
   }
-  if (boss.knell) {
-    const { heat, open } = boss.knell
+  if (boss.hellbox) {
+    const { heat, open } = boss.hellbox
     if (open > 0) return set('Cracked · attack now', 'open', -1, open)
-    if (heat >= KNELL.hot) return set('Glowing · hit it with Water', 'hot', heat)
+    if (heat >= HELLBOX.hot) return set('Glowing · hit it with Water', 'hot', heat)
     return set('Heat it with Fire', '', heat)
   }
   if (boss.maker) {

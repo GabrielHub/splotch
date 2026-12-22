@@ -9,7 +9,7 @@ import '../src/lab/bosses.ts'
 import type { LabApi } from '../src/lab/index.ts'
 import { labEntriesFor } from '../src/lab/registry.ts'
 import { BEACHED } from '../src/systems/bosses/undertow.ts'
-import { KNELL } from '../src/systems/bosses/knell.ts'
+import { HELLBOX } from '../src/systems/bosses/hellbox.ts'
 import { bossRun } from './bossRun.ts'
 import { walkToLift } from './climb.ts'
 
@@ -62,7 +62,7 @@ test('a lab jump starts the wave a climb reaches, with its boss, sightings and s
   const game = createGame('horde', [player], 41)
   step(game, {}, 1 / 60)
   assert.equal(foes(game)[0].kind, 'grunt')
-  const other = 'knell'
+  const other = 'hellbox'
   jump(game, bossWave(other))
   step(game, {}, 1 / 60)
   assert.equal(foes(game)[0].kind, other)
@@ -125,20 +125,20 @@ test('boss entries show while their boss lives and act through its own rules', (
       .run({ act: <T>(fn: (g: Game) => T) => fn(game) } as LabApi, [])
   assert.ok(!KINDS.some((k) => k === 'coil' || k === 'pod'), 'props are not spawned alone')
 
-  const knell = bossRun('knell', [player])
-  knell.actors[0].invuln = 1e4
+  const hellbox = bossRun('hellbox', [player])
+  hellbox.actors[0].invuln = 1e4
   assert.deepEqual(
-    shown(knell).map((e) => e.id),
-    ['knell.phase2', 'knell.heat', 'knell.leap'],
+    shown(hellbox).map((e) => e.id),
+    ['hellbox.phase2', 'hellbox.heat', 'hellbox.leap'],
   )
-  const bell = ecs(knell).gimmicks.knell[0]
-  run(knell, 'knell.heat')
-  run(knell, 'knell.leap')
-  tick(knell)
-  assert.ok(bell.knell.heat >= KNELL.hot && bell.knell.leap > 0)
-  cull(knell, 'all')
-  tick(knell)
-  assert.equal(shown(knell).length, 0)
+  const crate = ecs(hellbox).gimmicks.hellbox[0]
+  run(hellbox, 'hellbox.heat')
+  run(hellbox, 'hellbox.leap')
+  tick(hellbox)
+  assert.ok(crate.hellbox.heat >= HELLBOX.hot && crate.hellbox.leap > 0)
+  cull(hellbox, 'all')
+  tick(hellbox)
+  assert.equal(shown(hellbox).length, 0)
 
   const undertow = bossRun('undertow', [player])
   undertow.actors[0].invuln = 1e4

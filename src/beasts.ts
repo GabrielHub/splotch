@@ -20,6 +20,38 @@ export const ink = 0,
   white = 7,
   light = 8
 
+// Capitals built from bars, in a square one unit across.
+const GLYPHS: Record<string, [number, number, number, number][]> = {
+  E: [
+    [-0.42, -0.5, -0.18, 0.5],
+    [-0.18, 0.28, 0.42, 0.5],
+    [-0.18, -0.11, 0.28, 0.11],
+    [-0.18, -0.5, 0.42, -0.28],
+  ],
+  H: [
+    [-0.45, -0.5, -0.2, 0.5],
+    [0.2, -0.5, 0.45, 0.5],
+    [-0.2, -0.11, 0.2, 0.11],
+  ],
+  T: [
+    [-0.46, 0.26, 0.46, 0.5],
+    [-0.13, -0.5, 0.13, 0.26],
+  ],
+  L: [
+    [-0.4, -0.5, -0.14, 0.5],
+    [-0.14, -0.5, 0.4, -0.26],
+  ],
+  F: [
+    [-0.4, -0.5, -0.15, 0.5],
+    [-0.15, 0.27, 0.42, 0.5],
+    [-0.15, -0.09, 0.28, 0.13],
+  ],
+  U: [
+    [-0.45, -0.5, -0.2, 0.5],
+    [0.2, -0.5, 0.45, 0.5],
+    [-0.2, -0.5, 0.2, -0.27],
+  ],
+}
 export class Carving {
   readonly pivots: Record<string, V> = {}
   private positions: number[] = []
@@ -69,6 +101,57 @@ export class Carving {
     this.band(slot, front, cap)
     this.face(slot, cap, 1.12)
     this.face(slot, back.reverse(), 0.65)
+  }
+  // A squared block with a chamfered face, rolled, tipped back by pitch and turned by yaw.
+  // `letter` raises that glyph on its +Z face, the way type is cast.
+  block(slot: number, at: V, size: V, yaw = 0, roll = 0, letter?: string, pitch = 0) {
+    const [w, h, d] = size.map((n) => n / 2)
+    const put = (x: number, y: number, z: number): V => {
+      const u = x * Math.cos(roll) - y * Math.sin(roll),
+        v = x * Math.sin(roll) + y * Math.cos(roll)
+      const t = v * Math.cos(pitch) + z * Math.sin(pitch)
+      z = z * Math.cos(pitch) - v * Math.sin(pitch)
+      return [
+        at[0] + u * Math.cos(yaw) + z * Math.sin(yaw),
+        at[1] + t,
+        at[2] - u * Math.sin(yaw) + z * Math.cos(yaw),
+      ]
+    }
+    const c = Math.min(w, h, d) * 0.16
+    const ring = (a: number, b: number, z: number) => [
+      put(-a, -b, z),
+      put(a, -b, z),
+      put(a, b, z),
+      put(-a, b, z),
+    ]
+    const back = ring(w - c, h - c, -d),
+      rear = ring(w, h, c - d),
+      front = ring(w, h, d - c),
+      cap = ring(w - c, h - c, d)
+    this.band(slot, back, rear, 0.6)
+    this.band(slot, rear, front, 0.86)
+    this.band(slot, front, cap, 1.05)
+    this.face(slot, cap, 1.1)
+    this.face(slot, back.reverse(), 0.6)
+    if (!letter) return
+    for (const [x0, y0, x1, y1] of GLYPHS[letter]) {
+      const k = Math.min(w, h) * 1.36
+      const near = [
+        put(x0 * k, y0 * k, d),
+        put(x1 * k, y0 * k, d),
+        put(x1 * k, y1 * k, d),
+        put(x0 * k, y1 * k, d),
+      ]
+      const z = d + Math.min(w, h) * 0.16
+      const far = [
+        put(x0 * k, y0 * k, z),
+        put(x1 * k, y0 * k, z),
+        put(x1 * k, y1 * k, z),
+        put(x0 * k, y1 * k, z),
+      ]
+      this.band(ink, near, far)
+      this.face(fang, far, 1.15)
+    }
   }
   // Growing ridges, tendons and curved horns. Parallel transport prevents
   // adjacent polygon rings twisting as a spine bends around a corner.
