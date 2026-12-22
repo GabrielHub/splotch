@@ -84,12 +84,14 @@ export function makeLift() {
   arrow.rotation.x = -0.6
   group.visible = false
   let elapsed = 0
+  let clear = 1
   return {
     group,
     update(g: Game, dt: number, calm: boolean) {
       group.visible = g.phase === 'exit'
       if (!group.visible) {
         elapsed = 0
+        clear = 1
         return
       }
       elapsed += dt
@@ -103,7 +105,11 @@ export function makeLift() {
       plate.position.y = 0.075
       plate.scale.setScalar(Math.max(0.01, ready))
       arrow.position.set(0, y + 3.5 + 0.18 * beat, 0)
-      ring.material.opacity = arrow.material.opacity = rise
+      // It points the way in. It steps aside for whoever is already under it.
+      const under = g.actors.some((a) => a.kind === 'player' && a.hp > 0 && Math.hypot(a.x, a.z) < 3)
+      clear += ((under ? 0.22 : 1) - clear) * (1 - Math.exp(-dt * 9))
+      ring.material.opacity = rise
+      arrow.material.opacity = rise * clear
     },
     dispose() {
       for (const mesh of [ring, plate, arrow]) {

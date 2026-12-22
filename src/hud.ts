@@ -291,6 +291,8 @@ export class Hud {
   private frame = 0
   private markMs = 0
   private draft = new DraftHud()
+  private pageWidth = 0
+  private panels: { node: HTMLElement; box?: DOMRect; over: boolean; hold: number; glass: boolean }[] = []
   private downed = false
   private wait = ''
   // Whoever landed the knockout on the local fighter.
@@ -430,6 +432,12 @@ export class Hud {
       training: get('training'),
       thumbs: get('thumbs'),
     }
+    this.panels = [this.el.vitals, get('load'), get('help')].map((node) => ({
+      node,
+      over: false,
+      hold: 0,
+      glass: false,
+    }))
   }
 
   events(events: GameEvent[], self: string) {
@@ -1033,6 +1041,11 @@ export class Hud {
     const edge = Math.max(17, vh * 0.016)
     const maxY = vh - edge * 1.4
     const frame = ++this.frame
+    if (frame % 30 === 1 || this.pageWidth !== vw) {
+      this.pageWidth = vw
+      for (const p of this.panels) p.box = p.node.getBoundingClientRect()
+    }
+    for (const p of this.panels) p.over = false
     for (let i = 0; i < g.actors.length; i++) {
       const actor = g.actors[i]
       if (actor.hp <= 0) continue
@@ -1047,6 +1060,16 @@ export class Hud {
       const mine = !couch && actor.id === id
       const local = couch && actor.kind === 'player'
       const anchor = world.tag(actor)
+      // A body hangs below its tag. Whatever panel it walks behind turns to glass.
+      for (const p of this.panels)
+        if (
+          p.box &&
+          anchor.x > p.box.left - 14 &&
+          anchor.x < p.box.right + 14 &&
+          anchor.y < p.box.bottom &&
+          anchor.y + vh * 0.09 > p.box.top
+        )
+          p.over = true
       const off = anchor.x < 20 || anchor.x > vw - 20 || anchor.y < 18 || anchor.y > vh - 24
       let mark = this.marks.get(actor.id)
       if (!mark) {
@@ -1120,6 +1143,14 @@ export class Hud {
         }
       }
       if (mark.foe) this.ward(mark, actor, frame)
+    }
+    for (const p of this.panels) {
+      // It stays glass a moment longer, so a passing crowd can't make it flicker.
+      p.hold = p.over ? 0.5 : Math.max(0, p.hold - dt)
+      const glass = p.hold > 0
+      if (p.glass === glass) continue
+      p.glass = glass
+      p.node.classList.toggle('glass', glass)
     }
     for (const [k, mark] of this.marks) {
       if (mark.seen !== frame) {
