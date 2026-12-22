@@ -255,6 +255,7 @@ function newWave(game: Game) {
     game.layout = seed
     game.damage = {}
     game.paint = []
+    game.events = []
     world.clearSpells()
     world.team.forEach((a, i) => place(game, a, polar((i * PI2) / count, 2), a.hp))
   }

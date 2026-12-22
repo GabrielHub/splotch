@@ -316,7 +316,7 @@ export const enemies = {
   thicket: { ...guardian, name: 'Thicket', hp: 2250, armor: 210, affinity: 'growth', free: true },
   // `free` bodies are placed by their boss's module, not by physics.
   undertow: { ...guardian, name: 'Undertow', hp: 1900, scale: 2.1, affinity: 'water', free: true },
-  knell: { ...guardian, name: 'Knell', hp: 2100, free: true },
+  hellbox: { ...guardian, name: 'Hellbox', hp: 2100, free: true },
   maker: { ...guardian, name: 'Maker', hp: 2100, scale: 3.4, free: true },
   pod: { ...prop, name: 'Pod', hp: 36, scale: 0.8, affinity: 'growth' },
   // One stretch of Undertow. Only the last one in the line is soft.

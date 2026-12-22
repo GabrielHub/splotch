@@ -361,7 +361,7 @@ test('stateful delta swarm maintains <0.002 precision through spawns, kills, kno
   assert.equal(ecs(cleared).swarm.length, 0)
 })
 
-test('delta codec handles projectile deflection, actor wipe/respawn, Knell boss, dummies, and custom colors', () => {
+test('delta codec handles projectile deflection, actor wipe/respawn, Hellbox boss, dummies, and custom colors', () => {
   const enc = createStateEncoder()
   const dec = createStateDecoder()
   const g = createGame('training', [{ id: 'p1', name: 'Hero', role: 'warrior', skin: 0 }], 7)
@@ -421,20 +421,20 @@ test('delta codec handles projectile deflection, actor wipe/respawn, Knell boss,
   assert.equal(res.data.projectiles[0].lob, undefined)
   assert.ok(Math.abs(res.data.projectiles[0].vx - 20) < 0.02)
 
-  // Knell name derivation from its kind & removing all actors then adding one back
+  // Hellbox name derivation from its kind & removing all actors then adding one back
   const emptyActorsGame: Game = { ...g, time: g.time + 0.05, wave: 10, actors: [], projectiles: [] }
   res = dec.decode(enc.encode({ type: 'state', first: false, ack: {}, data: emptyActorsGame }))
   assert.equal(res.type, 'state')
   assert.equal(res.data.actors.length, 0)
   assert.equal(res.data.projectiles.length, 0)
 
-  const knell = {
+  const hellbox = {
     ...g.actors[0],
     id: 'mob-777',
-    kind: 'knell' as const,
-    name: enemies.knell.name,
-    role: enemies.knell.role,
-    scale: enemies.knell.scale,
+    kind: 'hellbox' as const,
+    name: enemies.hellbox.name,
+    role: enemies.hellbox.role,
+    scale: enemies.hellbox.scale,
     skin: 0,
     bot: true,
     face: 0,
@@ -444,12 +444,12 @@ test('delta codec handles projectile deflection, actor wipe/respawn, Knell boss,
     maxHp: 480,
     hp: 480,
   }
-  const withBoss: Game = { ...emptyActorsGame, time: emptyActorsGame.time + 0.05, actors: [knell] }
+  const withBoss: Game = { ...emptyActorsGame, time: emptyActorsGame.time + 0.05, actors: [hellbox] }
   res = dec.decode(enc.encode({ type: 'state', first: false, ack: {}, data: withBoss }))
   assert.equal(res.type, 'state')
-  assert.equal(res.data.actors[0].name, 'Knell')
-  assert.equal(res.data.actors[0].kind, 'knell')
-  assert.equal(res.data.actors[0].scale, enemies.knell.scale)
+  assert.equal(res.data.actors[0].name, 'Hellbox')
+  assert.equal(res.data.actors[0].kind, 'hellbox')
+  assert.equal(res.data.actors[0].scale, enemies.hellbox.scale)
 })
 
 test('binary protocol reduces wire bytes by >70% raw and post-deflate across PvP, Horde, 3072-bug Swarm, Reconnect, and inputs', () => {

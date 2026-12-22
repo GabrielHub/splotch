@@ -131,6 +131,7 @@ section nav {
   gap: 0.55em;
 }
 .row em {
+  white-space: nowrap;
   font:
     800 calc(1.74 * var(--unit))/1 Barlow,
     sans-serif;
@@ -175,6 +176,33 @@ section nav {
 }
 .row:has(em).active > .icon {
   opacity: 0;
+}
+/* One decision per screen, at the size of the home menu. */
+:is(.play, .friends, .host, .learn) .row {
+  font-size: calc(5.15 * var(--unit));
+  min-height: calc(9.4 * var(--unit));
+}
+.quiet {
+  margin-top: calc(2.4 * var(--unit));
+}
+#ui .quiet .row {
+  font-size: calc(3.1 * var(--unit));
+  min-height: calc(6 * var(--unit));
+}
+.tipList {
+  display: grid;
+  grid-template-columns: auto 1fr;
+  gap: 0.75em 1em;
+  margin: 0 0 1em;
+  line-height: 1.35;
+}
+.tipList dt {
+  font: var(--head);
+  font-size: 1.2em;
+  text-transform: uppercase;
+}
+.tipList dd {
+  margin: 0;
 }
 .audio .row {
   min-height: calc(6.1 * var(--unit));
@@ -358,9 +386,6 @@ p {
   margin: 0.3em 0;
   line-height: 1.35;
 }
-.tip {
-  margin-top: 1.3em;
-}
 strong,
 .divider,
 .equipment,
@@ -376,7 +401,6 @@ strong,
 .field {
   text-transform: uppercase;
 }
-.tip strong,
 .equipment strong {
   display: block;
   font: var(--head);
@@ -850,10 +874,10 @@ kbd {
   .faces button {
     font-size: 0.98em;
   }
-  body:has(.recipes, .guide, #ui.bindings, .options, .audio) #ui:not(.overlay) {
+  body:has(.recipes, .guide, .tips, #ui.bindings, .options, .audio) #ui:not(.overlay) {
     background: #f6f2ebfa;
   }
-  body:has(.recipes, .guide, #ui.bindings, .options, .audio) section,
+  body:has(.recipes, .guide, .tips, #ui.bindings, .options, .audio) section,
   .overlay section {
     top: 47%;
   }

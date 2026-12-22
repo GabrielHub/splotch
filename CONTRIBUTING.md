@@ -43,7 +43,7 @@ The dev server includes a lab for reaching any point of a match quickly. A produ
 
 - **Home menu.** Choose **Lab** to fill in a scenario and start it. Backquote (`` ` ``) opens the same form from the menus.
 - **In a local match.** Backquote toggles the lab panel. It jumps to a wave or floor, starts a boss wave, forces a clear or a wipe, restarts with the same seed, spawns any enemy kind or boss, kills monsters with credited damage, switches god mode, heals and revives the team, pauses, steps one tick and changes the speed.
-- **URL.** `lab`, `wave` or `boss` starts a scenario directly, for example `/?lab&mode=horde&wave=10` or `/?boss=knell&seed=7&god=1`.
+- **URL.** `lab`, `wave` or `boss` starts a scenario directly, for example `/?lab&mode=horde&wave=10` or `/?boss=hellbox&seed=7&god=1`.
 
 | Parameter    | Values                                                                                     |
 | ------------ | ------------------------------------------------------------------------------------------ |
@@ -85,8 +85,8 @@ While a boss with a gimmick lives, the panel adds a **Bosses** group. Each entry
 | `thicket.ripen`  | Thicket: ripen all pods        | Every pod blooms on the next tick, healing Thicket and rooting nearby |
 | `kingpin.clear`  | Kingpin: clear its pins        | Every pin falls. The next ball puts it over                           |
 | `kingpin.bowl`   | Kingpin: bowl now              | The next bowl falls due                                               |
-| `knell.heat`     | Knell: heat it through         | Hot enough for a Water quench                                         |
-| `knell.leap`     | Knell: leap now                | The next leap falls due                                               |
+| `hellbox.heat`   | Hellbox: heat it through       | Hot enough for a Water quench                                         |
+| `hellbox.leap`   | Hellbox: leap now              | The next leap falls due                                               |
 | `maker.drop`     | Maker: lay the free hands down | Free hands lie flat where they hang, ready for their counter          |
 | `maker.lean`     | Maker: lean in                 | Counts as four pins. The next tick leans it in                        |
 

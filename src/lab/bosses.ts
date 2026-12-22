@@ -5,7 +5,7 @@ import { ecs } from '../ecs/world.ts'
 import { GIMMICKS, type Game, type Gimmick } from '../model.ts'
 import { propsOf, type Boss } from '../systems/bosses/index.ts'
 import { standing } from '../systems/bosses/kingpin.ts'
-import { KNELL } from '../systems/bosses/knell.ts'
+import { HELLBOX } from '../systems/bosses/hellbox.ts'
 import { AWAY, DOWN, MAKER } from '../systems/bosses/maker.ts'
 import { SWIM } from '../systems/bosses/undertow.ts'
 import type { LabApi } from './index.ts'
@@ -80,13 +80,13 @@ registerLab(
     return 1
   }),
   // The heat a Water strike quenches.
-  entry('knell', 'heat', 'Knell: heat it through', (_game, boss) => {
-    if (boss.knell.open > 0) return 0
-    boss.knell.heat = Math.max(boss.knell.heat, (1 + KNELL.hot) / 2)
+  entry('hellbox', 'heat', 'Hellbox: heat it through', (_game, boss) => {
+    if (boss.hellbox.open > 0) return 0
+    boss.hellbox.heat = Math.max(boss.hellbox.heat, (1 + HELLBOX.hot) / 2)
     return 1
   }),
-  entry('knell', 'leap', 'Knell: leap now', (game, boss) => {
-    boss.knell.next = game.time
+  entry('hellbox', 'leap', 'Hellbox: leap now', (game, boss) => {
+    boss.hellbox.next = game.time
     return 1
   }),
   // Each hand lands flat where it hangs, ready for its counter.

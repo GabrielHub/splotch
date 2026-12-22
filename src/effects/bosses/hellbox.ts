@@ -1,10 +1,13 @@
-// Knell: the mark it will land on with its shadow closing in, the rings that
-// roll out of each toll, and the heat that has to be put into it.
+// Hellbox: the mark it will land on with its shadow closing in, the wave of
+// type that each landing drives through the floor, and the heat that has to
+// be put into it.
+import { Quaternion, Vector3 } from 'three'
 import { ground } from '../../collision'
 import type { Footprint } from '../../footprint'
-import { KNELL, ringRadius } from '../../systems/bosses/knell'
+import { HELLBOX, ringRadius } from '../../systems/bosses/hellbox'
 import { paced } from '../../systems/bosses/kit'
-import { alert, hash, pale, saturate } from '../draw'
+import type { Game } from '../../model'
+import { alert, hash, pale, saturate, type EffectDraw } from '../draw'
 import type { BossLook } from './index'
 import { impact, opened } from './parts'
 
@@ -13,38 +16,65 @@ const brass = '#ffb347'
 const hot = '#ff6a1f'
 const cold = '#6fe6ff'
 const steam = '#8b9aab'
+const lead = '#dfe5f2'
 
-export const knellLook = {
+const up = new Vector3(0, 1, 0)
+const facing = new Quaternion()
+// Rows of type stand up out of the slabs as the ring reaches them and drop
+// back behind it. A row keeps its place, so the wave moves and the blocks don't.
+function rows(fx: EffectDraw, g: Game, x: number, z: number, r: number, heat: number) {
+  for (let ring = Math.max(2, Math.round(r) - 1); ring <= Math.round(r) + 1; ring++) {
+    const lift = 1 - Math.abs(ring - r) / 1.1
+    if (lift <= 0) continue
+    const n = Math.floor((Math.PI * 2 * ring) / 1.45)
+    for (let i = 0; i < n; i++) {
+      const a = ((i + (ring % 2) * 0.5) / n) * Math.PI * 2
+      shape.x = x + Math.cos(a) * ring
+      shape.z = z + Math.sin(a) * ring
+      if (Math.hypot(shape.x, shape.z) > 15) continue
+      const wide = 0.52 + 0.22 * hash(ring * 31 + i)
+      const h = lift * (0.62 + 0.5 * hash(ring * 17 + i))
+      const y = ground(g, shape)
+      facing.setFromAxisAngle(up, -a + (hash(i + ring) - 0.5) * 0.5)
+      fx.type.put(shape.x, y + h / 2, shape.z, wide, h, wide, '#3a3d50', facing)
+      fx.type.put(
+        shape.x,
+        y + h,
+        shape.z,
+        wide * 0.78,
+        0.1,
+        wide * 0.78,
+        heat > 0.4 ? '#ff8b33' : lead,
+        facing,
+      )
+    }
+  }
+}
+
+export const hellboxLook = {
   draw(fx, g, boss) {
     const m = fx.magic
     const t = fx.clock
-    const k = boss.knell
+    const k = boss.hellbox
     if (k.leap > 0) {
-      const f = saturate(1 - k.leap / paced(g, KNELL.leap))
-      m.circle(k.x, k.z, 0, KNELL.slam.r, alert, 0.5 + 0.5 * f, f)
+      const f = saturate(1 - k.leap / paced(g, HELLBOX.leap))
+      m.circle(k.x, k.z, 0, HELLBOX.slam.r, alert, 0.5 + 0.5 * f, f)
     }
     for (const age of [k.near, k.far]) {
       if (!age) continue
       const r = ringRadius(age)
-      const fade = saturate((KNELL.ring.reach - r) / 4)
+      const fade = saturate((HELLBOX.ring.reach - r) / 4)
       // The band drawn is the band that hurts.
       m.circle(
         k.ox,
         k.oz,
-        Math.max(0, r - KNELL.ring.width),
-        r + KNELL.ring.width,
+        Math.max(0, r - HELLBOX.ring.width),
+        r + HELLBOX.ring.width,
         alert,
         0.35 + 0.65 * fade,
         1,
       )
-      const n = 26
-      for (let i = 0; i < n; i++) {
-        const a = (i / n) * Math.PI * 2 + age
-        shape.x = k.ox + Math.cos(a) * r
-        shape.z = k.oz + Math.sin(a) * r
-        if (Math.hypot(shape.x, shape.z) > 15) continue
-        m.stamp('glow', shape.x, ground(g, shape) + 0.45, shape.z, 0.62, brass, 0.6 * fade)
-      }
+      rows(fx, g, k.ox, k.oz, r, k.heat)
     }
     const s = boss.scale
     if (k.open > 0) {
@@ -68,7 +98,7 @@ export const knellLook = {
       return
     }
     if (k.heat < 0.08) return
-    const ready = k.heat >= KNELL.hot
+    const ready = k.heat >= HELLBOX.hot
     const throb = 0.8 + 0.2 * Math.sin(t * (ready ? 13 : 5))
     m.stamp(
       'glow',
@@ -101,20 +131,12 @@ export const knellLook = {
       m.circle(boss.x, boss.z, s * 1.2, s * (1.45 + 0.3 * beat), cold, 1 - beat * 0.6, 1)
     }
   },
-  bursts: { toll: 0.85, quench: 1.4 },
+  bursts: { stamp: 0.85, quench: 1.4 },
   burst(fx, g, e, f) {
     const m = fx.magic
     const fade = 1 - f
-    if (e.kind === 'toll') {
+    if (e.kind === 'stamp') {
       if (e.heavy) impact(fx, g, e, f, brass, 11)
-      const y = ground(g, e) + 1.6
-      // The note itself, a pair of thin circles lifting off the bell.
-      for (const d of [0, 0.22]) {
-        const q = saturate(f * 1.3 - d)
-        if (!q) continue
-        const r = 1.4 + q * 3.4
-        fx.ring.put(e.x, y + q * 2.4, e.z, r, 1, r, q > 0.6 ? hot : pale)
-      }
       return
     }
     for (let i = 0; i < 10; i++) {
@@ -140,4 +162,4 @@ export const knellLook = {
     m.stamp('flash', e.x, e.y, e.z, 4 * e.r, pale, saturate(1 - f * 5), f, e.id, 0.4)
     if (f < 0.4) fx.light(e.x, e.y + 1, e.z, cold, 40 * (1 - f / 0.4))
   },
-} satisfies BossLook<'knell', 'toll' | 'quench'>
+} satisfies BossLook<'hellbox', 'stamp' | 'quench'>

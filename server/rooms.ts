@@ -180,7 +180,11 @@ function tick(room: Room) {
     }
     inputs[p.player.id] = p.input
   }
+  const floor = g.layout
   step(g, inputs, 1 / 60)
+  // Events wait up to three ticks for a broadcast. Those from the floor just
+  // left would play at their old positions, and name its blocks, on the new one.
+  if (g.layout !== floor) room.events.length = 0
   room.events.push(...g.events)
   if (++room.frame % 3 === 0 || room.game?.phase === 'over') snapshot(room)
 }

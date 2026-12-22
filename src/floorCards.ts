@@ -29,9 +29,9 @@ export const floorCards = [
     reply: 'Jinx · Save some cover for the boss!',
   },
   {
-    name: 'Bell Foundry',
+    name: 'Type Foundry',
     color: '#ff9853',
-    seal: 'M3 18L6 14V10Q6 4 12 4T18 10V14L21 18ZM10 21H14M12 4V2M2 8L4 4M22 8L20 4M9 13V10L10 8',
+    seal: 'M3 21V8H16V21ZM3 8L8 3H21L16 8M21 3V16L16 21M6 18L9.5 11L13 18M7.5 15.5H11.5',
     voice: 'Jinx',
     line: 'Watch the floor. A well-timed dash can slip through a hit.',
     reply: 'Rook · Almost there. One floor left above us.',
@@ -50,7 +50,7 @@ export const chapter = (wave: number) => floorCards[floorOf(wave) - 1]
 export const guardians: Record<BossKind, { color: string; tip: string }> = {
   monolith: { color: '#ff553c', tip: 'Dodge across the swarm. Cast Steam into its jaws.' },
   undertow: { color: '#4d8dff', tip: 'Only the tail is soft. Chase it round, and get off the red.' },
-  knell: { color: '#ffa04a', tip: 'Heat the bell with Fire. When it glows, hit it with Water.' },
+  hellbox: { color: '#ffa04a', tip: 'Heat the metal with Fire. When it glows, hit it with Water.' },
   maker: { color: '#ffd84a', tip: 'Pin each fallen hand with the element that beats its glove.' },
   kingpin: { color: '#ff4d5e', tip: 'Knock the ink balls into its pins, then bowl it over.' },
   thicket: { color: '#7be986', tip: 'Run with the vines. Burn the pods before they bloom.' },

@@ -147,7 +147,7 @@ test('gimmick state and props cross full frames, deltas and keyframes', () => {
     if (boss.monolith) Object.assign(boss.monolith, { fury: 1, rake: 1.2, beat: 2 })
     if (boss.thicket) Object.assign(boss.thicket, { next: game.time, turn: 5.9, warn: 0, vines: 2 })
     if (boss.undertow) Object.assign(boss.undertow, { state: 3, clock: 1.7, x: -5.211, z: 4.793 })
-    if (boss.knell) Object.assign(boss.knell, { heat: 0.81, near: 0.4, ox: 3.127, oz: -2.5 })
+    if (boss.hellbox) Object.assign(boss.hellbox, { heat: 0.81, near: 0.4, ox: 3.127, oz: -2.5 })
     if (boss.kingpin) Object.assign(boss.kingpin, { state: 1, clock: 1.2, ball: 2, x: 3.11, z: -4.2 })
     if (boss.maker) Object.assign(boss.maker, { s0: 2, t0: 3.2, s2: 4, t2: 1.1, pins: 1 })
     run(game, 0.6)
@@ -161,7 +161,7 @@ test('gimmick state and props cross full frames, deltas and keyframes', () => {
 })
 
 test('the reserved boss events cross the wire with their payloads', () => {
-  const { game, boss } = arena('knell')
+  const { game, boss } = arena('hellbox')
   const enc = createStateEncoder()
   const dec = createStateDecoder()
   dec.decode(enc.encode({ type: 'state', first: true, ack: {}, data: game }))
@@ -173,7 +173,7 @@ test('the reserved boss events cross the wire with their payloads', () => {
     'lash',
     'shed',
     'erupt',
-    'toll',
+    'stamp',
     'quench',
     'slam',
     'pin',
