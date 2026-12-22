@@ -113,7 +113,7 @@ export const shots = {
     warm: 1.5,
     bars: 3,
     hud: true,
-    keys: ['avatar', 'gear', 'skin', 'weapon', 'accessory'].flatMap((part, i) => [
+    keys: ['avatar', 'gear', 'weapon'].flatMap((part, i) => [
       [i * BAR * 0.6, `[data-act="part:${part}"]`],
       ...[1, 2, 3].map((n) => [(i + n * 0.25) * BAR * 0.6, 'ArrowRight']),
     ]),
@@ -163,12 +163,13 @@ export const shots = {
   }),
   hellbox: boss('hellbox', 9, {
     from: [
-      [4.5, 2.4, 9],
-      [-4, 3.2, 9],
+      // High enough to look over the team's heads.
+      [4.5, 6.2, 10.5],
+      [-4, 7, 10.5],
     ],
     at: [
-      [0, 2.4, 0],
-      [0, 2.2, 0],
+      [0, 2, 0],
+      [0, 1.8, 0],
     ],
     lag: 0.12,
   }),
@@ -223,7 +224,8 @@ export const shots = {
     warm: 0.6,
     bars: 3,
     hud: true,
-    hide: 'aside, footer, .role, .home nav',
+    // #echo is the menu on its way out.
+    hide: 'aside, footer, .role, .home nav, #echo',
     keys: [[0, 'Escape']],
   },
 }

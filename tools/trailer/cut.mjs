@@ -36,13 +36,13 @@ const EDIT = [
   ['monolith', 0.6, 1],
   ['undertow', 0.6, 1],
   ['thicket', 0.6, 1],
-  ['kingpin', 0.6, 1],
+  ['kingpin', 2.1, 1],
   ['hellbox', 0.6, 1],
   ['hush', 0.6, 1],
   ['maker', 0.6, 1],
   ['crowd', 0.6, 1],
-  ['versus', 0.6, 1],
-  ['winners', 1.2, 1, 'crop=iw*0.6:ih*0.6:iw*0.4:ih*0.24'],
+  ['versus', 0, 1],
+  ['winners', 1.2, 1, 'crop=iw*0.64:ih*0.64:iw*0.36:ih*0.06'],
   ['logo', 0, 2],
 ]
 const starts = EDIT.map((_, i) => EDIT.slice(0, i).reduce((sum, [, , bars]) => sum + bars, 0))
@@ -211,19 +211,29 @@ ffmpeg(
 )
 if (draft) ffmpeg('-i', master, ...flags('-c:v copy -c:a aac -b:a 160k -movflags +faststart'), out)
 else {
+  // About 24 MB each. Screens that can't decode AV1 get a smaller picture.
   const web = `-pix_fmt yuv420p -g ${fps * 2} -movflags +faststart`
   ffmpeg(
     '-i',
     master,
+    '-vf',
+    'scale=-2:720:flags=lanczos',
     ...flags(
-      `-c:v libx264 -preset slow -profile:v high -crf 24 -maxrate 6M -bufsize 12M ${web} -c:a aac -b:a 160k`,
+      `-c:v libx264 -preset slower -profile:v high -crf 22 -maxrate 3.1M -bufsize 9M ${web} -c:a aac -b:a 160k`,
     ),
     out,
   )
+  // Not every build of ffmpeg has the software encoder.
+  const soft = execFileSync('ffmpeg', ['-v', 'error', '-encoders']).includes('libsvtav1')
   ffmpeg(
     '-i',
     master,
-    ...flags(`-c:v libsvtav1 -preset 5 -crf 38 ${web} -c:a libopus -b:a 128k`),
+    ...flags(
+      (soft
+        ? '-c:v libsvtav1 -preset 4 -b:v 3.1M'
+        : '-c:v av1_nvenc -preset p7 -tune hq -multipass fullres -rc vbr -b:v 3.1M -maxrate 8M -bufsize 12M -spatial-aq 1 -temporal-aq 1 -rc-lookahead 32') +
+        ` ${web} -c:a libopus -b:a 128k`,
+    ),
     out.replace(/\.mp4$/, '-av1.mp4'),
   )
 }
