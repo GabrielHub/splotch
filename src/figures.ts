@@ -815,7 +815,7 @@ export class Figure extends Carved {
     const over = this.grip
     // Everything rides on one body, so tip the skin about its base.
     this.skin.rotation.set(-1.42 * over, 0, sway * (1 - over) + 0.12 * over * Math.sin(t * 7))
-    this.skin.position.y = 0.66 * over
+    this.skin.position.y = 0.58 * over
     // The actor lies at its middle, the carving pivots at its feet.
     this.skin.position.z = (KINGPIN.waist / (this.root.scale.x || 1)) * over
     this.skin.scale.set(1 + 0.2 * hop, 1 - 0.24 * hop, 1 + 0.2 * hop)
