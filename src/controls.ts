@@ -2,6 +2,7 @@ import { Gamepads, type Pad } from './gamepads'
 import { keys, guestMix, altMix } from './bindings'
 import { ELEMENTS, type Element as Hue } from './recipes'
 import type { Input } from './model'
+import { weight, type Buzz } from './haptics'
 import { Touch, touchActive } from './touch'
 import { seatKey } from './couch'
 
@@ -63,6 +64,8 @@ export class Controls {
   split?: () => boolean | undefined
   private keys = new Set<string>()
   private players = new Map<Device, Controller>()
+  private buzzing = new Map<Device, { until: number; weight: number }>()
+  shake = true
   private touch: Touch
   private onNav: (k: Nav, d: Device) => void
   private playing: () => boolean
@@ -312,14 +315,20 @@ export class Controls {
       if (p.input.press.length || p.input.dash || p.input.clear || p.input.light || p.input.heavy)
         p.input = idle()
   }
-  rumble(strong: boolean, d: Device = this.device) {
-    this.players
-      .get(d)
-      ?.pad?.vibrationActuator?.playEffect?.('dual-rumble', {
-        duration: strong ? 150 : 62,
-        weakMagnitude: 0.27,
-        strongMagnitude: strong ? 0.56 : 0.14,
-      })
-      .catch(() => {})
+  // A pad plays one effect at a time. Let a light one wait out a heavy one.
+  rumble(b: Buzz, d: Device = this.device) {
+    const now = performance.now()
+    const player = this.players.get(d)
+    const playing = this.buzzing.get(d)
+    if (playing && now < playing.until - 20 && weight(b) < playing.weight + 0.03) return
+    const pad = player?.pad?.vibrationActuator
+    // A phone in the hand has one motor and no strength, so it only marks blows.
+    if (!pad && !(d === 'keys' && touchActive() && this.shake && weight(b) > 0.42)) return
+    this.buzzing.set(d, { until: now + b.ms, weight: weight(b) })
+    if (!pad) navigator.vibrate?.(Math.min(60, b.ms * 0.4))
+    else
+      pad
+        .playEffect?.('dual-rumble', { duration: b.ms, strongMagnitude: b.low, weakMagnitude: b.high })
+        .catch(() => {})
   }
 }

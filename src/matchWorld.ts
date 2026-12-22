@@ -16,6 +16,7 @@ import { puppet as body } from './puppets'
 import type { Carved } from './carved'
 import { CameraKick, ImpactFrames } from './impactFrames'
 import { Impacts } from './impacts'
+import { HitHold } from './hitHold'
 import { lit, REFLECTED } from './layers'
 import { warmMagicTextures } from './magic'
 import { recipe, RECIPES, type Actor, type Field, type Game, type GameEvent, type Player } from './model'
@@ -129,7 +130,22 @@ type Puppet = {
   dead: number
   hit: number
   armor: number
+  hold: HitHold
+  // Where the match had the body on the last frame.
+  x: number
+  z: number
 }
+
+// How far a blow can stop a body. A boss doesn't budge.
+const give = ({ hero }: Puppet) => (hero instanceof Hero ? T.MathUtils.clamp(2 - hero.root.scale.x, 0, 1) : 0)
+const melee = (game: Game, e: GameEvent) =>
+  game.actors.some(
+    (a) =>
+      a.id === e.owner &&
+      a.kind === 'player' &&
+      a.role === 'warrior' &&
+      (a.x - e.x) ** 2 + (a.z - e.z) ** 2 < 16,
+  )
 
 // What the shared camera keeps in view of a boss fight. A body in the air,
 // below the floor or off the rim is framed by where it matters on the court.
@@ -168,6 +184,8 @@ export class MatchWorld {
   private spotlight?: Pick<Actor, 'id' | 'x' | 'y' | 'z' | 'vx' | 'vz'>
   private lingering = 0
   private focus = new T.Vector3()
+  // Room ahead of a lone player, towards where they run and aim.
+  private lead = new T.Vector2()
   private distance = 22
   private packet = -1
   private drift = 0
@@ -545,6 +563,7 @@ export class MatchWorld {
     this.packet = -1
     this.drift = 0
     this.focus.set(0, 0.4, 0)
+    this.lead.set(0, 0)
     this.intro = 0
     this.intensity = 0.72
   }
@@ -619,6 +638,7 @@ export class MatchWorld {
     this.changeFloor(game)
     this.impact.events(events)
     const showNumbers = this.host.numbers()
+    const calm = this.host.reducedMotion.matches || !this.host.shake()
     for (const e of events) {
       this.effects.event(e, game.actors)
       if (e.small) continue
@@ -636,9 +656,17 @@ export class MatchWorld {
       if (e.kind === 'hit') {
         puppet.hit = 1
         if (e.shock) puppet.hero.shock()
+        if (e.target === self) this.impact.jar(e)
+        // The local fighter answers the controls at once, so only its pose waits.
+        if (!calm) puppet.hold.hit(e.value ?? 0, e.dx, e.dz, puppet.local ? 0 : give(puppet))
+        // A blade that bites stops with what it struck.
+        const striker = this.cast.get(e.owner)
+        if (!calm && striker && striker !== puppet && !e.hazard && melee(game, e))
+          striker.hold.hit((e.value ?? 0) * 0.6, e.dx, e.dz, 0)
       }
       if (e.kind === 'death' && puppet.dead === 0) {
         puppet.dead = 0.001
+        if (!calm) puppet.hold.hit(0, e.dx, e.dz, 0, true)
         if (reagent(e.spell) === 'fire') puppet.hero.scorch()
         const victim = game.actors.find((a) => a.id === e.target)
         // A prop does not tumble. It goes with its ink burst.
@@ -715,6 +743,13 @@ export class MatchWorld {
       midZ = (front + back) * 0.5
     const depth = group ? 0.85 + (front - back) * 0.068 : this.spotlight ? -1.9 : -0.48
     const focus = vector.set(midX * (group ? 1 : 0.91), 0.46, midZ * (group ? 1 : 0.92) + depth)
+    const lead = group || this.spotlight || calm || !me?.hp ? undefined : me
+    const eager = lead ? 0.7 + 1.1 * Math.min(1, lead.charge) : 0
+    const steady = 1 - Math.exp(-dt * 2.4)
+    this.lead.x += ((lead ? lead.vx * 0.13 + lead.dx * eager : 0) - this.lead.x) * steady
+    this.lead.y += ((lead ? lead.vz * 0.11 + lead.dz * eager * 0.8 : 0) - this.lead.y) * steady
+    focus.x += this.lead.x
+    focus.z += this.lead.y
     this.focus.lerp(focus, this.intro > 0 ? 1 - Math.exp(-dt * (group ? 5.6 : 8.5)) : 1)
     const slope = Math.tan((camera.fov * Math.PI) / 360)
     // Look across the shaft while it goes by, and down again as the court lands.
@@ -809,6 +844,9 @@ export class MatchWorld {
           dead: 0,
           hit: 0,
           armor: 0,
+          hold: new HitHold(),
+          x: a.x,
+          z: a.z,
         }
         p.hero.root.traverse((part) => part.layers.enable(REFLECTED))
         this.cast.set(a.id, p)
@@ -836,6 +874,7 @@ export class MatchWorld {
       p.armor = a.armor ?? 0
       const model = p.hero.root
       if (p.dead === 0) {
+        p.hold.restore(model.position)
         const drift = a.id === self ? 0 : this.drift
         model.position.lerp(
           vector.set(a.x + a.vx * drift, a.y + a.vy * drift, a.z + a.vz * drift),
@@ -901,8 +940,14 @@ export class MatchWorld {
       p.hero.root.visible = p.dead < 2.45 && p.hero.root.position.y > -24
       p.hit = Math.max(0, p.hit - dt * 6)
       const compression = p.feet.compression(dt)
+      const pace = p.hold.update(dt, a ? a.x - p.x : 0, a ? a.z - p.z : 0)
+      if (a) {
+        p.x = a.x
+        p.z = a.z
+        if (!p.dead) p.hold.place(p.hero.root.position)
+      }
       const foot = p.hero.animate(
-        dt,
+        dt * pace,
         a
           ? {
               speed: Math.hypot(a.vx, a.vz),

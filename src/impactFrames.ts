@@ -60,18 +60,27 @@ export class CameraKick {
     const pull = this.strength * Math.cos(this.age * 53) * (shared ? 0.62 : 1)
     camera.position.x -= pull * this.direction.x
     camera.position.z -= pull * this.direction.y
+    // A blow from the side tips the frame, and any strong one bumps the lens in.
+    camera.rotateZ(pull * this.direction.x * 0.07)
+    if (this.strength > 0.09) camera.translateZ(-0.9 * this.strength * Math.exp(-this.age * 9))
     this.age += dt
     this.strength *= Math.exp(-dt * 16)
     if (this.age >= 0.23) this.clear()
   }
 }
 
+// Seconds a contact print stays up.
+const HELD = 0.094
+
 // Hold one print of the actual contact pose beneath the damage numbers.
 // The simulation and input keep running while the print dissolves.
 export class ImpactFrames {
   private pending: { hit: GameEvent; point: GameEvent; damage: number }[] = []
   private elapsed = Infinity
+  private slip = 0
+  private readonly toward = new T.Vector2(1, 0)
   private uniforms = {
+    slip: { value: new T.Vector2() },
     frame: { value: new T.FramebufferTexture(1, 1) },
     center: { value: new T.Vector2() },
     accent: { value: new T.Color() },
@@ -94,7 +103,7 @@ export class ImpactFrames {
       uniform sampler2D frame;
       uniform vec3 accent;
       uniform float elapsed;
-      uniform vec2 center;
+      uniform vec2 center, slip;
       varying vec2 st;
 
       // Each group of rays shares a point but has a different taper.
@@ -107,6 +116,12 @@ export class ImpactFrames {
       }
       void main(){
         vec2 size=vec2(textureSize(frame,0));
+        // A blow to the player knocks the color plates out of register.
+        if(dot(slip,slip)>0.){
+          vec2 off=slip*size.y/size;
+          gl_FragColor=vec4(texture2D(frame,st+off).r,texture2D(frame,st).g,texture2D(frame,st-off).b,1.);
+          return;
+        }
         vec2 delta=(st-center)*size/min(size.x,size.y);
         float r=length(delta);
         float a=atan(delta.y,delta.x)*.159155+.5;
@@ -136,7 +151,7 @@ export class ImpactFrames {
     this.root.renderOrder = 16
     this.root.visible = this.root.frustumCulled = false
     this.root.onBeforeRender = (renderer) => {
-      if (this.elapsed !== 0) return
+      if (this.elapsed < HELD ? this.elapsed !== 0 : !this.slip) return
       const { width, height } = renderer.domElement
       const frame = this.uniforms.frame
       if (frame.value.image.width !== width || frame.value.image.height !== height) {
@@ -149,8 +164,18 @@ export class ImpactFrames {
 
   clear() {
     this.elapsed = Infinity
-    this.pending.length = 0
+    this.slip = this.pending.length = 0
     this.root.visible = false
+  }
+
+  // Print the next frames out of register, further apart for a harder blow.
+  jar(e: GameEvent) {
+    const value = e.value ?? 0
+    if (value < 9) return
+    this.slip = Math.max(this.slip, 0.35 + 0.65 * Math.min(1, value / 45))
+    this.toward.set(e.dx, -e.dz * 0.6)
+    if (this.toward.lengthSq() < 0.01) this.toward.x = 1
+    this.toward.normalize()
   }
 
   events(events: GameEvent[]) {
@@ -176,7 +201,11 @@ export class ImpactFrames {
       this.elapsed = 0
     }
     this.pending.length = 0
-    this.root.visible = this.elapsed < 0.094
+    // A captured contact print goes first. The plates are still sliding after it.
+    const printing = this.elapsed < HELD
+    this.slip = this.slip < 0.05 ? 0 : this.slip * Math.exp(-dt * 13)
+    this.uniforms.slip.value.copy(this.toward).multiplyScalar(printing ? 0 : this.slip * 0.0055)
+    this.root.visible = printing || this.slip > 0
     this.uniforms.elapsed.value = this.elapsed
   }
 }

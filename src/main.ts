@@ -9,6 +9,7 @@ import type { Finale } from './finale'
 import type { Hud } from './hud'
 import type { Lab } from './lab/index.ts'
 import type { Element, Mode, Game, Player, GameEvent } from './model'
+import { buzz, strain } from './haptics'
 import type { Prediction } from './prediction'
 import type { Lobby, RoomMode } from './protocol'
 import type { RoomClient } from './roomClient'
@@ -239,7 +240,7 @@ async function start() {
     if ((page === 'style' || page === 'couch') && !hasHeroRoster()) void loadHeroRoster()
     if (page === 'audio') void loadAudio()
     if (menu.page !== page) ctrl.reset()
-    world.shake = data.shake
+    world.shake = ctrl.shake = data.shake
     world.numbers = data.numbers
     if (world.resolution.quality !== data.quality) {
       world.resolution.quality = data.quality
@@ -842,6 +843,16 @@ async function start() {
     if (socket) pending.length = 0
     if (document.hidden) pauseLocal()
   })
+  // Everyone playing on this device, with what they hold.
+  const hands = (): [string, Device | undefined][] =>
+    couch ? couch.seats.map(({ device }, i) => ['p' + (i + 1), device]) : [[self, undefined]]
+  function feel(events: GameEvent[]) {
+    for (const [id, device] of hands())
+      for (const e of events) {
+        const b = buzz(e, id, game!)
+        if (b) ctrl.rumble(b, device)
+      }
+  }
   let last = performance.now()
   function frame(now: number) {
     const dt = Math.max(0.001, Math.min(0.09, (now - last) * 0.001))
@@ -884,14 +895,16 @@ async function start() {
         if (game.phase === 'playing' && pending.some((e) => e.kind === 'wave')) m.announce(m.waveCall(game))
         hud!.events(pending, self)
         for (const e of pending) {
-          const id = e.kind === 'hit' ? e.target : e.owner
-          const seat = couch?.seats[Number(id?.slice(1)) - 1]
           if (menu.page === 'fight') audio.event(e, game, world.focusX)
-          if ((seat || id === self) && (e.kind === 'hit' || (e.kind === 'cast' && e.heavy)))
-            ctrl.rumble(e.kind === 'hit', seat?.device)
         }
+        if (menu.page === 'fight') feel(pending)
         pending.length = 0
       }
+      if (fight())
+        for (const [id, device] of hands()) {
+          const { charge = 0, hp = 0 } = game.actors.find((a) => a.id === id) ?? {}
+          if (charge > 0.06 && hp > 0) ctrl.rumble(strain(charge), device)
+        }
       if (fight() || socket || game.phase === 'over') {
         const hidden = menu.page === 'fight' && m.updateBanner(dt, game, world.renderer)
         const contacts = world.draw(dt, game, self, !!socket, !!couch, hidden)
@@ -921,7 +934,7 @@ async function start() {
 
   // Render the first 3D menu hero frame before exposing .home nav, then warm
   // the match runtime, arena/effects shaders and audio in idle background slices.
-  world.shake = data.shake
+  world.shake = ctrl.shake = data.shake
   world.numbers = data.numbers
   if (world.resolution.quality !== data.quality) {
     world.resolution.quality = data.quality
