@@ -31,7 +31,7 @@ When the energy fades, let the illustration take over again. The world had color
 
 ## What can a player see?
 
-Enemies come first. A bright contour holds a dark body apart from scorched ground and flames. Warnings about an enemy stay vivid while a player’s own marks step back. Paint records the fight in front of you, then ebbs between waves.
+Enemies come first. A bright contour holds a dark body apart from scorched ground and flames. Warnings about an enemy stay vivid while a player’s own marks step back. Splatter records the hit in front of you, then dries. The color it brings back stays until the party leaves the floor.
 
 ![Four players sharing a court beneath overlapping fire and growth effects](images/crossfire.jpg)
 

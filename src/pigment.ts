@@ -657,6 +657,8 @@ const SOAK = 2.6
 const MAX_SOAKS = 96
 // Metres of distance held by the restored layer on either side of its edge.
 export const SHORE = 2.5
+// A tide this far out leaves no color, not even the dots along a shore.
+export const EBBED = SHORE + 1.3
 
 const sheetVertex = /* glsl */ `
 uniform vec4 region;
@@ -691,6 +693,8 @@ export class Pigment {
   readonly wane = { value: 1 }
   // Distance into restored ground, .5 at the edge.
   readonly ground = this.restored.texture
+  // Metres the restored ground has drawn back from its shores.
+  readonly tide = { value: 0 }
   private readonly soaks: { x: number; z: number; r: number; age: number }[] = []
   private readonly plane = new PlaneGeometry(2, 2)
   private readonly press = new ShaderMaterial({

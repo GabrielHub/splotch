@@ -1,76 +1,25 @@
 import assert from 'node:assert/strict'
 import { once } from 'node:events'
-import { createServer } from 'node:http'
-import { test, type TestContext } from 'vite-plus/test'
+import { test, vi } from 'vite-plus/test'
 import { WebSocket } from 'ws'
-import { serveRooms } from '../server/rooms.ts'
-import { idle, type Element, type Player, type Difficulty } from '../src/model.ts'
-import { tileAt } from '../src/terrain.ts'
+import { cull, jump } from '../src/lab/sim.ts'
+import { idle, type Element, type Game, type Player } from '../src/model.ts'
+import { ROOM_PROTOCOL, type ClientMessage } from '../src/protocol.ts'
+import { DRAFT } from '../src/systems/cards.ts'
 import { MANA } from '../src/systems/rules.ts'
-import {
-  createStateDecoder,
-  ROOM_PROTOCOL,
-  send as sendMessage,
-  type ClientMessage,
-  type RoomMode,
-  type ServerMessage,
-} from '../src/protocol.ts'
+import { tileAt } from '../src/terrain.ts'
+import { roomServer, type Packet } from './roomServer.ts'
 
-type Packet<T> = Extract<ServerMessage, { type: T }>
-
-async function roomServer(t: TestContext) {
-  const server = createServer()
-  const rooms = serveRooms(server)
-  server.listen(0, '127.0.0.1')
-  await once(server, 'listening')
-  const addr = server.address()
-  assert.ok(addr && typeof addr === 'object')
-  const url = 'ws://127.0.0.1:' + addr.port + '/play'
-  t.onTestFinished(async () => {
-    for (const socket of rooms.clients) socket.terminate()
-    await new Promise<void>((resolve) => server.close(() => resolve()))
-  })
-  return async (
-    mode: RoomMode,
-    name: string,
-    code?: string,
-    outfit: Partial<Player> = {},
-    difficulty?: Difficulty,
-    { token, perMessageDeflate = true }: { token?: string; perMessageDeflate?: boolean } = {},
-  ) => {
-    const ws = new WebSocket(url, { perMessageDeflate })
-    const inbox: ServerMessage[] = []
-    const decoder = createStateDecoder()
-    ws.on('message', (bytes) => inbox.push(decoder.decode(bytes as Buffer)))
-    const send = (packet: ClientMessage) => sendMessage(ws, packet)
-    await once(ws, 'open')
-    send({
-      type: 'join',
-      mode,
-      code,
-      difficulty,
-      token,
-      player: { name, id: 'local', role: 'warrior', skin: 2, ...outfit },
-    })
-    return {
-      ws,
-      send,
-      inbox,
-      async next<T extends ServerMessage['type']>(
-        type: T,
-        check?: (msg: Packet<T>) => boolean,
-      ): Promise<Packet<T>> {
-        const signal = AbortSignal.timeout(4000)
-        while (true) {
-          if (!inbox.length) await once(ws, 'message', { signal })
-          const packet = inbox.shift()!
-          if (packet.type === type && (!check || check(packet as Packet<T>))) return packet as Packet<T>
-          if (packet.type === 'error') throw Error(packet.reason)
-        }
-      },
-    }
+// The match the room last started, so a test can put it at a late wave. The
+// room still owns every tick, vote and packet.
+const live = vi.hoisted(() => ({}) as { game: Game })
+vi.mock('../src/sim.ts', async (original) => {
+  const sim = await original<typeof import('../src/sim.ts')>()
+  return {
+    ...sim,
+    createGame: (...args: Parameters<typeof sim.createGame>) => (live.game = sim.createGame(...args)),
   }
-}
+})
 
 test('private PvP requires a rival and the host, replicates a quick tap, declares the survivor and supports replay', async (t) => {
   const join = await roomServer(t)
@@ -235,6 +184,39 @@ test('horde caps a private lobby at four, migrates host, and continues co-op com
   assert.ok(friendly && friendly.owner !== friendly.target)
   assert.ok(team.some((a) => a.id === friendly.target && a.hp < a.maxHp && a.hp >= a.maxHp - 16))
   assert.ok(team.some((a) => a.id === friendly.owner && a.hp === a.maxHp))
+})
+
+test('a room drafts by vote, and a player who drops mid-vote comes back to it', async (t) => {
+  const join = await roomServer(t)
+  const host = await join('horde', 'Host')
+  const { self, token, data } = await host.next('lobby')
+  const guest = await join('horde', 'Guest', data.code)
+  const other = (await guest.next('lobby')).self
+  host.send({ type: 'start' })
+  await guest.next('state')
+  jump(live.game, 5)
+  await guest.next('state', (m) => m.data.phase === 'intro' && m.data.wave === 5)
+  live.game.timer = 0.05
+  await guest.next('state', (m) => m.data.phase === 'playing' && m.data.wave === 5)
+  live.game.remaining = 0
+  cull(live.game)
+  const opened = await guest.next('state', (m) => m.data.phase === 'draft')
+  const { offer } = opened.data.draft!
+  await guest.next('state', (m) => m.data.timer < DRAFT.seconds - DRAFT.settle)
+  guest.send({ type: 'input', seq: 1, data: { ...idle(), press: ['b'] } })
+  await guest.next('state', (m) => m.data.draft?.votes[other] === 1)
+  host.ws.terminate()
+  const back = await join('horde', 'Host', data.code, {}, undefined, { token })
+  const resumed = await back.next('state')
+  assert.ok(resumed.first)
+  assert.deepEqual(resumed.data.draft, { offer, votes: { [other]: 1 } })
+  back.send({ type: 'input', seq: 1, data: { ...idle(), press: ['b'] } })
+  await back.next('state', (m) => m.data.draft?.votes[self] === 1)
+  for (const peer of [back, guest]) {
+    const settled = await peer.next('state', (m) => m.data.phase === 'exit')
+    assert.deepEqual(settled.data.cards, [offer[1]])
+    assert.equal(settled.data.draft, undefined)
+  }
 })
 
 test('a dropped host reclaims its lobby seat and can start with the original roster', async (t) => {

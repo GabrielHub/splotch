@@ -1,73 +1,92 @@
 import { CanvasTexture, Group, Mesh, MeshBasicMaterial, PlaneGeometry, SRGBColorSpace } from 'three'
 import { ground } from './collision'
-import type { Game, Point } from './model'
+import type { Game } from './model'
+import { DECK, LIFT_WAIT } from './systems/tower'
 
-// A pair of inked cutouts: the arch stands on the newly raised bridge,
-// with a moving trail of chevrons on the approach. Both share one atlas.
+const ORIGIN = { x: 0, z: 0 }
+const SIZE = 2 * DECK + 1.6
+
+// The head of the lift, inked onto the middle of a cleared court: a ring to
+// stand in, chevrons that lead to it, and a plate that fills as it readies.
 export function makeLift() {
   const canvas = document.createElement('canvas')
-  canvas.width = 512
-  canvas.height = 1024
+  canvas.width = 1536
+  canvas.height = 512
   const ctx = canvas.getContext('2d')!
   const ink = '#14101c'
   const gold = '#ffe000'
-  const path = (d: string, color: string, width = 0) => {
+  const paint = (d: string, width: number) => {
     const shape = new Path2D(d)
-    if (width) {
-      ctx.strokeStyle = ink
-      ctx.lineWidth = width
-      ctx.stroke(shape)
-    }
-    ctx.fillStyle = color
+    ctx.lineJoin = 'round'
+    ctx.strokeStyle = ink
+    ctx.lineWidth = width
+    ctx.stroke(shape)
+    ctx.fillStyle = gold
     ctx.fill(shape)
   }
-  const glow = ctx.createLinearGradient(0, 95, 0, 490)
-  glow.addColorStop(0, '#ffc400')
-  glow.addColorStop(0.84, '#fff780')
-  glow.addColorStop(1, '#ffffff')
-  ctx.fillStyle = glow
-  ctx.fill(new Path2D('M70 465V184L256 37L442 184V465Z'))
-  for (const side of [1, -1]) {
-    ctx.save()
-    ctx.translate(256, 0)
-    ctx.scale(side, 1)
-    path('M-3 12L212 154V404H165V184L-3 68Z', gold, 22)
-    path('M154 476V338L212 296L202 333L236 313V476Z', '#fffaf3', 22)
-    path('M-1 100L129 201V307L-1 211Z', ink)
-    path('M-1 247L97 318V373L-1 301Z', ink)
-    path('M-2 112L115 204V270L-2 192Z', '#fffdf0')
-    for (let i = 0; i < 5; i++) ctx.fillRect(28 + i * 28, 410 - (i % 3) * 24, 6, 70)
-    ctx.restore()
+  // The ring, broken by four gaps, with a chevron pointing in through each.
+  ctx.save()
+  ctx.translate(256, 256)
+  for (let i = 0; i < 4; i++) {
+    ctx.rotate(Math.PI / 2)
+    for (const [width, color] of [
+      [22, ink],
+      [12, gold],
+    ] as const) {
+      ctx.beginPath()
+      ctx.arc(0, 0, 208, -1.14, -0.43)
+      ctx.lineWidth = width
+      ctx.strokeStyle = color
+      ctx.stroke()
+    }
+    paint('M-30 -250H-4L0 -244L4 -250H30L0 -204Z', 9)
+    paint('M-24 -204H-4L0 -198L4 -204H24L0 -166Z', 8)
   }
-  path('M16 463H496L478 501H34Z', gold, 18)
-  for (let i = 0; i < 3; i++) {
-    ctx.save()
-    ctx.translate(256, 540 + i * 160)
-    ctx.scale(1 - i * 0.13, 1)
-    path('M-185 68L0 0L185 68V120L0 62L-185 120Z', gold, 26)
-    ctx.restore()
-  }
+  ctx.restore()
+  // The plate.
+  ctx.save()
+  ctx.translate(768, 256)
+  ctx.beginPath()
+  ctx.arc(0, 0, 236, 0, Math.PI * 2)
+  ctx.fillStyle = gold
+  ctx.globalAlpha = 0.5
+  ctx.fill()
+  ctx.globalAlpha = 1
+  ctx.lineWidth = 9
+  ctx.strokeStyle = '#fffae0'
+  ctx.stroke()
+  ctx.restore()
+  // The arrow that hangs over it.
+  ctx.save()
+  ctx.translate(1024, 0)
+  paint('M256 40L436 236H342V318H170V236H76Z', 40)
+  paint('M170 352H342V404H170Z', 34)
+  paint('M170 436H342V466H170Z', 28)
+  ctx.restore()
   const map = new CanvasTexture(canvas)
   map.colorSpace = SRGBColorSpace
-  const mat = new MeshBasicMaterial({ map, transparent: true, depthWrite: false, fog: false })
   const group = new Group()
-  const panel = (w: number, h: number, offset: number) => {
-    const geo = new PlaneGeometry(w, h)
+  const panel = (size: number, column: number) => {
+    const geo = new PlaneGeometry(size, size)
     const uv = geo.attributes.uv
-    for (let i = 0; i < uv.count; i++) uv.setY(i, uv.getY(i) * 0.5 + offset)
-    const mesh = new Mesh(geo, mat)
+    for (let i = 0; i < uv.count; i++) uv.setX(i, (uv.getX(i) + column) / 3)
+    const mesh = new Mesh(
+      geo,
+      new MeshBasicMaterial({ map, transparent: true, depthWrite: false, fog: false }),
+    )
     group.add(mesh)
     return mesh
   }
-  const arch = panel(5.6, 5.6, 0.5)
-  arch.rotation.x = -0.5
-  const steps = panel(4.1, 4.4, 0)
-  steps.rotation.x = -Math.PI / 2
+  const ring = panel(SIZE, 0)
+  const plate = panel(SIZE * 0.82, 1)
+  const arrow = panel(1.9, 2)
+  ring.rotation.x = plate.rotation.x = -Math.PI / 2
+  arrow.rotation.x = -0.6
   group.visible = false
   let elapsed = 0
   return {
     group,
-    update(g: Game, lift: Point, dt: number, calm: boolean) {
+    update(g: Game, dt: number, calm: boolean) {
       group.visible = g.phase === 'exit'
       if (!group.visible) {
         elapsed = 0
@@ -75,16 +94,22 @@ export function makeLift() {
       }
       elapsed += dt
       const rise = calm ? 1 : Math.min(1, elapsed * 2)
-      group.position.set(lift.x, 0, lift.z)
-      arch.position.set(0, ground(g, lift) + 2.45 * rise, -1.25)
-      arch.scale.y = rise
-      steps.position.set(0, 0.09, 3.15 + (calm ? 0 : Math.cos(elapsed * 5) * 0.21))
-      mat.opacity = rise
+      const beat = calm ? 0 : Math.sin(elapsed * 4.2)
+      const ready = Math.max(0, 1 - g.timer / LIFT_WAIT)
+      const y = ground(g, ORIGIN)
+      ring.position.y = 0.09
+      ring.scale.setScalar((calm ? 1 : 1.5 - 0.5 * rise) + 0.018 * beat)
+      plate.visible = ready > 0
+      plate.position.y = 0.075
+      plate.scale.setScalar(Math.max(0.01, ready))
+      arrow.position.set(0, y + 3.5 + 0.18 * beat, 0)
+      ring.material.opacity = arrow.material.opacity = rise
     },
     dispose() {
-      arch.geometry.dispose()
-      steps.geometry.dispose()
-      mat.dispose()
+      for (const mesh of [ring, plate, arrow]) {
+        mesh.geometry.dispose()
+        mesh.material.dispose()
+      }
       map.dispose()
     },
   }

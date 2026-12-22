@@ -1,4 +1,4 @@
-import type { Input } from './model.ts'
+import type { Game, Input } from './model.ts'
 import { REJOIN_MS, createStateDecoder, send, type ClientMessage, type ServerMessage } from './protocol.ts'
 
 type Join = Extract<ClientMessage, { type: 'join' }>
@@ -10,6 +10,20 @@ type Hooks = {
 
 const RETRY_MS = 450
 const STALL_MS = 3000
+const CHECK_MS = 500
+// A gap this long between checks or updates means the page itself froze.
+const FROZEN_MS = 1000
+
+// Room updates carry only new paint and damage. Keep both across updates on
+// one floor and start clean on the next, whatever carried the party there.
+export function advance(game: Game, update: Game): Game {
+  const same = game.layout === update.layout
+  const damage = same ? Object.assign(game.damage, update.damage) : update.damage
+  const paint = same ? game.paint : []
+  paint.push(...update.paint)
+  if (paint.length > 600) paint.splice(0, paint.length - 600)
+  return { ...update, paint, damage }
+}
 
 // Compare at movement wire precision. Tiny camera shifts also move a stationary
 // pointer in world space, even when the player hasn't changed their aim.
@@ -74,6 +88,8 @@ export class RoomClient {
     let joined = false
     let self = ''
     let lastState = started
+    let checked = started
+    let deferred = false
     let lastAck = 0
     const dropped = (reason: string) => {
       if (this.ws !== ws) return
@@ -91,10 +107,19 @@ export class RoomClient {
     }
     const check = () => {
       const now = Date.now()
+      // Building a floor can freeze a slow device for seconds. This timer
+      // then runs ahead of the updates that queued up meanwhile. Let them in
+      // before judging the connection, once, since hidden tabs are always late.
+      deferred = !deferred && now - checked > CHECK_MS + FROZEN_MS
+      checked = now
+      if (deferred && !(this.deadline && now >= this.deadline)) {
+        this.timer = setTimeout(check, CHECK_MS)
+        return
+      }
       const expired = this.deadline && (now >= this.deadline || now - started >= 3500)
       if (expired || (!joined && now - started >= 9000)) return dropped('Connection timed out')
       if (this.playing && !this.deadline && now - lastState >= STALL_MS) return dropped('Connection stalled')
-      this.timer = setTimeout(check, 500)
+      this.timer = setTimeout(check, CHECK_MS)
     }
     check()
     ws.onopen = () => {
@@ -125,7 +150,10 @@ export class RoomClient {
         }
         this.playing = msg.data.phase !== 'over'
         if (!this.playing) this.join.token = undefined
-        lastState = Date.now()
+        const now = Date.now()
+        // Inputs sent before a freeze are acknowledged behind older updates.
+        if (this.unackedSince && now - lastState > FROZEN_MS) this.unackedSince = now
+        lastState = now
         const ack = msg.ack[self].seq
         if (msg.first || ack !== lastAck) this.unackedSince = 0
         lastAck = ack

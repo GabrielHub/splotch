@@ -3,6 +3,7 @@ import { chapter } from './floorCards'
 import { FACES, SKINS } from './hero'
 import { costs, data, faceCosts, type reward } from './profile'
 import { PVP_KILLS, RECIPES, type Actor, type Element, type Game, type Player, type Spell } from './model'
+import { deckList } from './draft'
 import { ending, progress, reached, standings, type Recap, type Series } from './results'
 import { isBoss } from './enemies'
 import { FLOOR_WAVES, RUN_WAVES, floorOf, isBossWave, waveInFloor } from './systems/tower'
@@ -185,6 +186,7 @@ export function report(f: Finale, actions: string) {
               ? `<p class="best">${data.cleared ? `Tower cleared <b>${data.cleared}×</b>` : `Your best is <b>${reached(Math.min(data.best, RUN_WAVES))}</b>`}</p>`
               : ''
     }
+    ${deckList(g)}
     ${practice ? '' : experience(result)}
     <nav>${actions}</nav></section>${plate(f)}`
 }

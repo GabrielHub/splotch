@@ -67,6 +67,7 @@ export function printMaterial(
       cracks: { value: cracks },
       wet: { value: paint.splatter },
       wane: paint.wane,
+      tide: paint.tide,
       restored: { value: paint.ground },
       tones: world.tones,
       motif: world.motif,
@@ -121,7 +122,7 @@ export function printMaterial(
       /* glsl */ `
       uniform sampler2D art, seal, cracks, wet, contact, restored;
       uniform vec3 spot;
-      uniform float seconds, pen, wane;
+      uniform float seconds, pen, wane, tide;
       ${courtShader}
       ${worldColorShader}
 
@@ -166,7 +167,7 @@ export function printMaterial(
       // How far the world's own color has come back. It arrives as a broken,
       // inked shore with a screen of dots running ahead of it.
       float revived(vec2 p){
-        float d=(texture2D(restored,p/float(${FIELD})+.5).r-.5)*float(${2 * SHORE});
+        float d=(texture2D(restored,p/float(${FIELD})+.5).r-.5)*float(${2 * SHORE})-tide;
         if(d<-1.2) return 0.;
         d+=.2*sin(p.x*1.9+1.3*sin(p.y*1.1))+.16*sin(p.y*2.7+1.7*sin(p.x*1.6));
         float w=max(.02,fwidth(d));
@@ -323,6 +324,19 @@ export function printMaterial(
               albedo+=dye*(.032+.37*track*charge+.17*collar);
               hard=.23;
             }
+          }
+          if(style>11.5) {
+            // Long broken strokes slide along a sheet of moving liquid.
+            vec2 run=faceInfo.z>.6 ? worldP.xz : vec2(dot(worldP.xz,vec2(.8,.6)),worldP.y);
+            float lane=floor(run.x*2.6);
+            float grain=fract(sin(lane*12.9898)*43758.5453);
+            float pull=(style>12.5 ? -1. : 1.)*seconds*(.34+.3*grain);
+            float stroke=abs(fract(run.y*.085+pull+grain*7.)-.5)*2.;
+            float nib=abs(fract(run.x*2.6)-.5)*2.;
+            float line=smoothstep(.42,.5,stroke-nib*.45);
+            vec3 body=(dyed ? dye : vec3(.5))*shade;
+            albedo=mix(body*.42,body*1.35+.12*shade,line)*(1.-.5*fog);
+            hard=.34;
           }
           if(style==8.) {
             hard=.73;
