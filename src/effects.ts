@@ -1,7 +1,7 @@
 import * as T from 'three'
 import { type Game, type GameEvent, type Actor } from './model'
 import { family as footprintFamily } from './footprint'
-import { FROST, isIcy } from './weather'
+import { FROST, isIcy, rainfall } from './weather'
 import { ground } from './collision'
 import { isBoss } from './enemies'
 import { tags } from './couch'
@@ -77,6 +77,13 @@ export class Effects {
     path[0].set(-0.3, 0.2, 0)
     path[1].set(0.3, 0.2, 0)
     m.strip(path.slice(0, 2), 0.1, pale)
+    m.breakers.wave(pale, 0.1, (u, crest) => {
+      crest.x = u * 0.1
+      crest.z = 0
+      crest.y = crest.height = 0.1
+      crest.girth = 1
+      return 1
+    })
     m.surfaces.plume(0, 0.5, 0, 0.4, 0.4, pale, 0.2, 1, 0.5, 1)
     m.surfaces.sheet({ x: 0, z: 0, r: 1, spell: 'x' }, 1, 0.5, pale, 0.2, true, 0.5, 1)
     m.end()
@@ -85,7 +92,7 @@ export class Effects {
   }
   reset() {
     this.contacts.length = 0
-    this.draw.magic.fields.ripples.wakeCount.value = 0
+    this.draw.magic.fields.waves.reset()
     this.sparks.length = 0
     this.bursts.length = 0
     this.draw.age = 0
@@ -141,7 +148,7 @@ export class Effects {
     const big = !!hazard || !!heavy
     // A blow that lands in a pool rocks it.
     const { fields } = this.draw.magic
-    if (impact && fields.surfaceAt(x, z) === 'water') fields.disturb(x, z, big ? 2.4 : 1.3)
+    if (impact && fields.surfaceAt(x, z) === 'water') fields.disturb(x, z, big ? 4 : 1.6)
     const family = element(spell)
     const fire = family === 'meteor' || family === 'flame'
     let actor: Actor | undefined
@@ -215,6 +222,7 @@ export class Effects {
     const t = this.draw.clock,
       m = this.draw.magic
     m.begin(t, cam, elevation)
+    m.backdrop.begin(high)
     m.fields.update(g.fields, this.draw.age, (x, z, size) => m.stamp('surface', x, 0, z, size, pale))
     const decay = Math.exp(-dt * 9.8)
     for (let i = 0; i < this.draw.lights.length; i++) this.draw.lights[i].intensity *= decay
@@ -242,7 +250,8 @@ export class Effects {
     this.updateSparks(g, dt)
     blow(dt)
     this.tracks.update(dt)
-    this.footfalls(g, dt)
+    this.footfalls(g)
+    this.stir(g, dt)
     const live = this.liveProjectiles
     live.clear()
     for (let i = 0; i < g.projectiles.length; i++) live.add(g.projectiles[i].id)
@@ -263,9 +272,40 @@ export class Effects {
     m.end()
   }
 
-  private footfalls(g: Game, dt: number) {
+  // Run the waves once, so the first pool of a match needs no new program.
+  warm(renderer: T.WebGLRenderer) {
+    this.draw.magic.fields.waves.warm(renderer)
+  }
+
+  // Move the water on by a frame. Needs the pools of this frame's update.
+  flow(renderer: T.WebGLRenderer, dt: number) {
+    const { fields } = this.draw.magic
+    fields.waves.update(renderer, dt, fields.flooded)
+  }
+
+  // Bodies shove the water as they cross it, and it falls from above on the
+  // flooded floor and in the storm.
+  private stir(g: Game, dt: number) {
+    const { fields } = this.draw.magic
+    if (!fields.flooded) return
+    for (const a of g.actors)
+      if (a.hp > 0 && a.y < 0.5 && fields.surfaceAt(a.x, a.z) === 'water')
+        fields.waves.wade(a.x, a.z, isBoss(a.kind) ? 1.1 : 0.42, a.vx, a.vz, dt)
+    for (const p of g.projectiles)
+      if (p.y < 1.6 && fields.surfaceAt(p.x, p.z) === 'water')
+        fields.waves.wade(p.x, p.z, 0.34, p.vx * 0.4, p.vz * 0.4, dt)
+    const rain = rainfall()
+    if (!rain) return
+    for (const p of g.fields)
+      if ((p.kind === 'water' || p.kind === 'storm') && rand() < rain * p.r * p.r * dt) {
+        const a = rand() * tau,
+          d = p.r * Math.sqrt(rand())
+        fields.waves.drop(p.x + d * Math.sin(a), p.z + d * Math.cos(a), 0.14, 0.05)
+      }
+  }
+
+  private footfalls(g: Game) {
     const fields = this.draw.magic.fields
-    fields.advanceRipples(dt)
     for (const a of g.actors)
       if (a.kind === 'player' && a.hp > 0 && a.vy === 0)
         this.soles.wade(a.id, fields.burning(a.x, a.z) ? 'fire' : fields.surfaceAt(a.x, a.z))
@@ -330,7 +370,7 @@ export class Effects {
       const s = d.size * saturate(d.life * 5)
       const speed = axis.set(d.u, d.v, d.w).length()
       const q = rot.setFromUnitVectors(up, axis.divideScalar(speed || 1))
-      if (d.drop) this.draw.core.put(d.x, d.y, d.z, s, s * (1 + speed * 0.18), s, d.color, q)
+      if (d.drop) this.draw.drops.put(d.x, d.y, d.z, s, s * (1 + speed * 0.18), s, d.color, q)
       else if (d.dust) this.draw.chip.put(d.x, d.y, d.z, s * 0.8, s, s * 0.54, d.color, q)
       else {
         this.draw.star.put(d.x, d.y, d.z, s, s * (1 + speed * 0.58), s, d.color, q)

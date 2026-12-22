@@ -2,7 +2,7 @@ import { form, lane, recipe, type Actor, type Game, type GameEvent } from '../mo
 import { traceLane, washPlan } from '../combat'
 import { family } from '../footprint'
 import { ground } from '../collision'
-import { type EffectDraw, hash, ink, pale, path, saturate, segment, tau, up, rot } from './draw'
+import { type EffectDraw, hash, ink, path, saturate, segment, tau, up, rot } from './draw'
 
 // The strips a Mage sends out in front: a pouring stream, a rolling surge, a
 // cone of fire and vines along the floor. Each keeps one plain silhouette, so
@@ -40,21 +40,20 @@ export function drawStream(fx: EffectDraw, g: Game, a: Actor) {
     }
     m.strip(path, j ? wide * 0.9 : wide * 1.7, j ? c : '#0a8fe6', 1, false, 'wave')
   }
-  m.strip(path, wide * 0.24, pale, 0.9, false, 'beam')
   // Drops tear off along the way and the far end boils into foam.
   for (let i = 0; i < 14; i++) {
     const u = (hash(i) + t * 2.6) % 1,
       d = 0.6 + (length - 0.6) * u,
       side = (hash(i + 31) - 0.5) * 2.2 * wide * (0.4 + u)
     const s = 0.035 + 0.05 * hash(i + 7)
-    fx.core.put(
+    fx.drops.put(
       x + dx * d + dz * side,
       y + 1.25 + drop * u * u + Math.sin(u * Math.PI) * 0.35 * hash(i + 3),
       z + dz * d - dx * side,
       s,
       s,
       s * 1.6,
-      i % 3 ? '#9beaff' : pale,
+      i % 3 ? '#9beaff' : '#e4f8ff',
     )
   }
   mark.x = x + dx * length
@@ -133,22 +132,27 @@ function surge(fx: EffectDraw, g: Game, e: GameEvent, f: number) {
   const run = saturate(f * 1.35)
   const d = 0.8 + (r - 0.8) * (1 - (1 - run) ** 1.7)
   const height = (1.25 + 0.75 * (e.charge ?? 0)) * Math.sin(Math.PI * saturate(0.16 + run * 0.84)) ** 0.6
-  // A wall of water: rows stacked behind the crest, tallest at the front.
-  for (let row = 0; row < 4; row++) {
-    const back = d - row * 0.62
+  const spent = saturate((f - 0.72) / 0.28)
+  // The main wave, with a lower one running behind it.
+  for (let row = 0; row < 2; row++) {
+    const back = d - row * 1.35
     if (back < 0.3) continue
     const half = strip.half + strip.spread * back
-    for (let i = 0; i < path.length; i++) {
-      const q = (i / 24) * 2 - 1,
-        bow = (1 - q * q) * 0.75,
-        ahead = Math.min(r, back + bow - 0.4)
-      const px = x + dx * ahead + dz * q * half,
-        pz = z + dz * ahead - dx * q * half
-      const lift = height * (1 - row * 0.23) * (0.62 + 0.38 * Math.cos(q * 1.35))
-      path[i].set(px, floorAt(g, px, pz) + lift + 0.08 * Math.sin(q * 11 + id + f * 20), pz)
-    }
-    m.strip(path, 1.15 - row * 0.12, row ? c : '#5fe0ff', 1 - row * 0.16, false, 'wave')
-    if (!row) m.strip(path, 0.3, pale, 0.95, false, 'wave')
+    m.breakers.wave(c, row ? 0.8 : 1.15, (u, crest) => {
+      const q = Math.sin((u - 0.5) * Math.PI),
+        ahead = Math.min(r, back + (1 - q * q) * 0.75 - 0.4)
+      crest.x = x + dx * ahead + dz * q * half
+      crest.z = z + dz * ahead - dx * q * half
+      crest.y = floorAt(g, crest.x, crest.z) + 0.04
+      // The ends trail behind and curl outward.
+      const turn = q * 0.42
+      crest.dx = dx * Math.cos(turn) + dz * Math.sin(turn)
+      crest.dz = dz * Math.cos(turn) - dx * Math.sin(turn)
+      crest.girth = Math.sqrt(1 - q * q)
+      crest.height =
+        height * (row ? 0.55 : 1) * (1 - q * q) ** 0.7 + 0.07 * crest.girth * Math.sin(q * 11 + id + f * 20)
+      return saturate(crest.girth * 3) * (1 - spent)
+    })
   }
   for (let i = 0; i < (fx.high ? 20 : 10); i++) {
     const q = hash(id + i) * 2 - 1,
@@ -157,14 +161,14 @@ function surge(fx: EffectDraw, g: Game, e: GameEvent, f: number) {
     const s = 0.05 + 0.07 * hash(i + 4)
     const px = x + dx * ahead + dz * q * half,
       pz = z + dz * ahead - dx * q * half
-    fx.core.put(
+    fx.drops.put(
       px,
       floorAt(g, px, pz) + height * (0.7 + 0.7 * hash(i + 17)),
       pz,
       s,
       s,
       s,
-      i % 3 ? '#a4ecff' : pale,
+      i % 3 ? '#a4ecff' : '#e4f8ff',
     )
   }
   mark.x = x + dx * d

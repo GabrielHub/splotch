@@ -127,6 +127,14 @@ export class Air {
   }
 }
 
+// Drops falling on each square metre of water in a second.
+export const rainfall = () =>
+  weather.value === CLIMATES.indexOf('flood') + 1
+    ? 0.5
+    : weather.value === CLIMATES.indexOf('storm') + 1
+      ? 2.2
+      : 0
+
 // What the weather does to bare paving. Quiet and grayed, because full color
 // on the ground means live magic. `seam` is 0 at the joint between two slabs.
 export const weatheredShader = /* glsl */ `
@@ -148,21 +156,31 @@ vec3 weathered(vec3 stone,vec2 p,float seam,float clock,inout float sheen){
   float fine=patches(p*3.7)*.6+patches(p*9.1)*.4;
   float px=max(.004,fwidth(p.x)+fwidth(p.y));
   if(IS_FLOOD || IS_STORM){
-    // Standing water. It lies in the low places and in the joints.
+    // Standing water. It lies in the low places and in the joints, darkens the
+    // stone around it and holds a picture of the sky.
     float level=broad+.1*(1.-smoothstep(0.,.16,seam))-(IS_FLOOD?.53:.6);
-    float w=max(.008,px*.3);
-    float puddle=smoothstep(-w,w,level);
-    float lip=1.-smoothstep(w,w*2.2+.008,abs(level));
+    float damp=smoothstep(-.07,.0,level);
+    float puddle=smoothstep(-.004,max(.02,px*.6),level);
+    if(damp<=0.) return stone*(IS_FLOOD?.96:.9);
     vec2 cell=p*1.3, id=floor(cell);
     float beat=fract(clock*(IS_FLOOD?.55:1.25)+grit(id)*9.);
     vec2 drop=fract(cell)-.5+.5*(vec2(grit(id+3.),grit(id+5.))-.5);
-    float ring=abs(length(drop)-.36*beat);
-    float splash=(1.-smoothstep(.012,.012+px*1.3,ring))*(1.-beat)*puddle;
-    vec3 wet=stone*(IS_FLOOD?vec3(.64,.69,.74):vec3(.58,.58,.65));
-    wet+=vec3(.12,.15,.17)*smoothstep(.62,.7,patches(p*vec2(.7,2.3)+clock*.12));
-    vec3 color=mix(stone*(IS_FLOOD?.96:.88),wet,puddle*.86);
+    float from=length(drop), wave=from-.4*beat;
+    vec2 tilt=drop/max(from,.01)*sin(wave*62.)*exp(-abs(wave)*17.)*(1.-beat)*.42;
+    tilt+=.13*(vec2(patches(p*2.3+clock*.45),patches(p*2.3+vec2(9.,4.)-clock*.4))-.5);
+    // The brim is rounded, so it catches the light all the way around.
+    tilt+=.5*(1.-smoothstep(0.,.03,level))*vec2(dFdx(level),-dFdy(level))/px;
+    vec3 eye=normalize(cameraPosition-vec3(p.x,0.,p.y));
+    vec3 n=normalize(vec3(-tilt.x,1.,-tilt.y)), sky=reflect(-eye,n);
+    vec2 up=sky.xz/(.3+max(0.,sky.y))*2.4;
+    float cloud=smoothstep(.36,.68,patches(up)*.65+patches(up*2.7+3.)*.35);
+    vec3 image=IS_FLOOD?mix(vec3(.33,.5,.66),vec3(.9,.94,.97),cloud):mix(vec3(.25,.27,.38),vec3(.8,.8,.92),cloud);
+    float mirrored=.27+.73*pow(1.-clamp(dot(eye,n),0.,1.),3.);
+    float glint=pow(max(0.,dot(sky,normalize(vec3(-.25,.8,-.56)))),260.);
+    vec3 soaked=stone*(IS_FLOOD?vec3(.74,.78,.82):vec3(.66,.66,.73));
+    vec3 wet=mix(soaked*.86,image,mirrored)+glint*.5;
     sheen=max(sheen,puddle*.5);
-    return mix(color,vec3(.09,.08,.15),lip*.62)+splash*.3;
+    return mix(mix(stone*(IS_FLOOD?.96:.9),soaked,damp),wet,puddle);
   }
   if(IS_FREEZE){
     // Rime grows in from the joints in needles, thicker where the air pools.

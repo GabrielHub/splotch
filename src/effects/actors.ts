@@ -87,8 +87,7 @@ function drawStatus(fx: EffectDraw, a: Actor) {
       const dz = 0.48 * Math.sin(angle) * a.scale
       const s = 0.043 * saturate(a.slow * 4) * Math.sin(f * Math.PI) * a.scale
       const py = y + a.scale * (1.61 - 1.56 * f * f)
-      fx.core.put(x + dx, py, z + dz, s, s * (1 + 2 * f), s, '#37ceff')
-      fx.core.put(x + dx, py + s, z + dz + s * 0.48, s * 0.67, s, s * 0.67, pale)
+      fx.drops.put(x + dx, py, z + dz, s * 1.15, s * 1.15 * (1 + 2 * f), s * 1.15, '#37ceff')
     }
   }
   if (a.root > 0 || a.slow > 0) {
