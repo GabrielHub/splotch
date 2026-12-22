@@ -45,7 +45,9 @@ export class HitFlash {
       this.rest = 0
     }
     this.last = hit
-    return Math.max(this.level, Math.min(hit, 0.14))
+    // Anything stronger than the shiver is a blow fading, which the level already
+    // shows. Holding it would lay a gray film over dark ink.
+    return Math.max(this.level, hit > 0.14 ? 0 : hit)
   }
 }
 

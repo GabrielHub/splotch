@@ -29,8 +29,15 @@ test('a lone hit prints bright and clears', () => {
 test('a boss under constant fire keeps its colors, and each blow still shows', () => {
   for (const gap of [0.03, 0.06, 0.1, 0.2]) {
     const steady = under(gap).slice(60)
-    assert.ok(mean(steady) < 0.2, `${gap}: ${mean(steady)}`)
+    assert.ok(mean(steady) < 0.1, `${gap}: ${mean(steady)}`)
+    // It clears fully between glints, with no film left over dark ink.
+    assert.ok(steady.filter((v) => v < 0.02).length > steady.length / 2, `${gap}: film`)
     assert.ok(Math.max(...steady) < 0.45, `${gap}: ${Math.max(...steady)}`)
     assert.ok(Math.max(...steady) > 0.2, `${gap}: ${Math.max(...steady)}`)
   }
+})
+
+test('an opened boss still shivers', () => {
+  const flash = new HitFlash()
+  assert.equal(flash.update(1 / 60, 0.12), 0.12)
 })
