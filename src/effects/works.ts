@@ -623,11 +623,12 @@ const BODIES: Partial<Record<Spell, (s: Stage) => void>> = {
           [f, side] = eel(i, Math.max(-1.2, step))
         const wag = Math.sin(q * 7 - fx.clock * 15 + i) * 0.24 * q
         const p = place(s, f, side + wag)
-        v.set(p.x, p.y + 0.42 + 0.2 * Math.sin(step * 3 + i), p.z)
+        // They leap like dolphins, so a back always shows above a thick crowd.
+        v.set(p.x, p.y + 0.45 + 2.3 * Math.max(0, Math.sin(step * 1.7 + 0.5 + i * 0.7)), p.z)
       }
       ribbon(path, path.length, at)
       const { x, y, z } = path[0]
-      const size = 0.36 * s.k * s.grow * s.out
+      const size = 0.44 * s.k * s.grow * s.out
       // Fat at the head and thin at the tail, on a dark underside.
       for (let n = path.length - 1; n >= 0; n -= fx.high ? 1 : 2) {
         const v = path[n],

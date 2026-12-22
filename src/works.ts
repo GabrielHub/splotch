@@ -83,9 +83,9 @@ function work(from: Work['from'], wind: number, blows: Blow[], extra: Partial<Wo
 // eight across the target, so it comes back through the middle of a crowd.
 export const TWISTER = { blows: 22, every: 0.13 } as const
 export const twister = (u: number) =>
-  [1.7 * Math.sin(u * Math.PI * 4), 2.9 * Math.sin(u * Math.PI * 2)] as const
+  [3 * Math.sin(u * Math.PI * 4), 3.4 * Math.sin(u * Math.PI * 2)] as const
 // Three eels fan out from the caster and weave as they swim.
-export const EELS = { count: 3, steps: 8, every: 0.17 } as const
+export const EELS = { count: 3, steps: 8, every: 0.24 } as const
 export function eel(i: number, step: number) {
   const d = 1.7 + step * 1.05,
     a = (i - 1) * 0.42 + 0.16 * Math.sin(step * 1.5 + i * 2)
@@ -109,7 +109,7 @@ export const WORKS: Partial<Record<Spell, Work>> = {
   xxb: work(
     'target',
     0.45,
-    each(5, (i) => blow(i * 0.62, 0, 0, 1.75, 0.62, { kind: 'quake', push: 0.25, lift: 0.95, lay: i === 4 })),
+    each(5, (i) => blow(i * 0.62, 0, 0, 1.9, 0.95, { kind: 'quake', push: 0.25, lift: 0.95, lay: i === 4 })),
   ),
   xxy: work('caster', 0.25, [
     ...each(4, (i) =>
@@ -127,10 +127,10 @@ export const WORKS: Partial<Record<Spell, Work>> = {
     'target',
     0.4,
     each(30, (i) =>
-      blow(Math.floor(i / 5) * 0.5, 0, ((i % 5) - 2) * 1.75, 1.15, 0.36, { push: 0.4, quiet: i > 4 }),
+      blow(Math.floor(i / 5) * 0.5, 0, ((i % 5) - 2) * 1.75, 1.15, 0.52, { push: 0.4, quiet: i > 4 }),
     ),
   ),
-  xbb: work('target', 1, [blow(0, 0, 0, 3.7, 1.3, { kind: 'quake', push: 1.7, loud: true, lay: true })]),
+  xbb: work('target', 1, [blow(0, 0, 0, 3.7, 1.12, { kind: 'quake', push: 1.7, loud: true, lay: true })]),
   bba: work('target', 0.35, [blow(9, 0, 0, 1.75, 0.72, { kind: 'quake', push: 0.7, loud: true })], {
     mines: {
       r: 1.05,
@@ -149,7 +149,7 @@ export const WORKS: Partial<Record<Spell, Work>> = {
     0.4,
     each(TWISTER.blows, (i) => {
       const [f, s] = twister(i / (TWISTER.blows - 1))
-      return blow(i * TWISTER.every, f, s, 1.35, 0.44, { kind: 'quake', push: -0.3, lift: 0.6, quiet: true })
+      return blow(i * TWISTER.every, f, s, 1.1, 0.36, { kind: 'quake', push: -0.3, lift: 0.6, quiet: true })
     }),
   ),
   xyy: work(
@@ -198,7 +198,7 @@ export const WORKS: Partial<Record<Spell, Work>> = {
   ]),
   baa: work('caster', 0.2, [
     ...each(3, (i) =>
-      blow(i * 0.07, 3 + i, (i - 1) * 2, 0.95, 0.42, {
+      blow(i * 0.07, 3 + i, (i - 1) * 2, 0.95, 0.32, {
         as: 'aa',
         kind: 'bloom',
         seek: i,
@@ -208,7 +208,7 @@ export const WORKS: Partial<Record<Spell, Work>> = {
       }),
     ),
     ...each(3, (i) =>
-      blow(0.75 + i * 0.07, 3 + i, (i - 1) * 2, 1.35, 0.62, {
+      blow(0.75 + i * 0.07, 3 + i, (i - 1) * 2, 1.05, 0.26, {
         as: 'b',
         seek: i,
         within: 9,
@@ -330,14 +330,14 @@ export const WORKS: Partial<Record<Spell, Work>> = {
     }),
   ),
   yyyy: work('target', 0.95, [
-    blow(0, 0, 0, 2.3, 1.6, { kind: 'bolt', stun: 1.4, loud: true, lay: true }),
+    blow(0, 0, 0, 2.3, 1.45, { kind: 'bolt', stun: 1.4, loud: true, lay: true }),
     blow(0.05, 0, 0, 6.8, 0.16, { kind: 'bolt', hollow: 2.3, stun: 1.4, push: 0.5, quiet: true }),
   ]),
   xyyy: work(
     'target',
     0.3,
     each(8, (i) =>
-      blow(i * 0.13, i * 0.8, i % 2 ? 0.8 : -0.8, 0.8, 0.62 * 0.92 ** i, {
+      blow(i * 0.13, i * 0.8, i % 2 ? 0.8 : -0.8, 0.8, 0.5 * 0.92 ** i, {
         kind: 'bolt',
         hop: i,
         within: 5.5,
@@ -368,7 +368,7 @@ export const WORKS: Partial<Record<Spell, Work>> = {
         a[0] + (b[0] - a[0]) * q,
         a[1] + (b[1] - a[1]) * q,
         1,
-        0.17,
+        0.12,
         {
           kind: 'bolt',
           stun: 0.35,
@@ -380,7 +380,7 @@ export const WORKS: Partial<Record<Spell, Work>> = {
     { pull: { r: 4.6, spans: [[0, 0.4]] } },
   ),
   aaaa: work('target', 0.65, [
-    blow(0, 0, 0, 4.8, 1.05, { kind: 'bloom', push: 0, lay: true }),
+    blow(0, 0, 0, 4.8, 0.93, { kind: 'bloom', push: 0, lay: true }),
     ...each(5, (i) => blow(0.7 + i * 0.7, 0, 0, 4.8, 0.06, { as: 'xa', mend: 0.32, push: 0, quiet: true })),
   ]),
   xaaa: work(
@@ -408,11 +408,11 @@ export const WORKS: Partial<Record<Spell, Work>> = {
   yaaa: work('caster', 0.25, [
     ...each(15, (i) => {
       const [f, s] = polar(((i % 3) - 1) * 0.42, 1.8 + Math.floor(i / 3) * 1.45)
-      return blow(Math.floor(i / 3) * 0.07, f, s, 0.85, 0.32, { stun: 0.7, push: 0, quiet: true })
+      return blow(Math.floor(i / 3) * 0.07, f, s, 0.85, 0.27, { stun: 0.7, push: 0, quiet: true })
     }),
     ...each(12, (i) => {
       const [f, s] = polar(((i % 3) - 1) * 0.42, 3.2 + Math.floor(i / 3) * 1.45)
-      return blow(0.62, f, s, 0.95, 0.4, { way: 'back', push: 0.75, stun: 0.3, quiet: true })
+      return blow(0.62, f, s, 0.95, 0.33, { way: 'back', push: 0.75, stun: 0.3, quiet: true })
     }),
   ]),
 
@@ -460,13 +460,13 @@ export const WORKS: Partial<Record<Spell, Work>> = {
     0.35,
     each(6, (i) => {
       const r = 1.4 + i * 0.95
-      return blow(i * 0.42, 0, 0, r, 0.4, { hollow: r - 1.7, push: 0.3, quiet: true, lay: i === 0 })
+      return blow(i * 0.42, 0, 0, r, 0.26, { hollow: r - 1.7, push: 0.3, quiet: true, lay: i === 0 })
     }),
   ),
   yyaa: work(
     'target',
     0.3,
-    each(3, (i) => blow(0.36 + i * 0.6, 0, 0, 2.3, 0.45, { kind: 'bloom', push: 0, stun: 0.35 })),
+    each(3, (i) => blow(0.36 + i * 0.6, 0, 0, 2.3, 0.4, { kind: 'bloom', push: 0, stun: 0.35 })),
     {
       pull: {
         r: 4.8,
