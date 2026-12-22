@@ -122,6 +122,8 @@ export type MatchHost = {
   resize: () => void
   yieldFrame: () => Promise<void>
   yieldPace: (ms: number) => Promise<void>
+  // Resolves once no fighter is making an entrance, or a player is waiting.
+  calm: () => Promise<void>
   // How far along the loading is, from 0 to 1.
   progress: (amount: number) => void
   runPreMenu: (fn: (renderer: T.WebGLRenderer) => void) => Promise<void>
@@ -432,8 +434,7 @@ export class MatchWorld {
         compilePromises.push(this.glow.compile(renderer, warmScene, warmCam, this.effects.emitters))
         compilePromises.push(warmPortraits(renderer))
         await host.yieldFrame()
-        rehearseSpread()
-        await host.yieldFrame()
+        void host.calm().then(rehearseSpread)
         // Drawing with a shader that is still compiling freezes the page.
         compilePromises.push(...this.arena.compile(renderer))
         await host.yieldFrame()
@@ -450,7 +451,7 @@ export class MatchWorld {
           )
         await Promise.all(compilePromises)
         this.arena.warm(renderer)
-        await host.yieldFrame()
+        await host.yieldPace(0)
       } finally {
         shadowTarget.dispose()
       }

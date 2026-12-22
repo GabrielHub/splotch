@@ -217,22 +217,22 @@ export class World {
     )
   }
 
-  // Loading a match stops the screen a few times. Wait out an entrance first,
-  // but not for someone who keeps changing fighters.
+  // A few steps of loading a match stop the screen. Those wait out an entrance,
+  // but not for someone who keeps changing fighters. The rest goes on, so that
+  // choosing a class doesn't put off the match.
   private get holding() {
     return !this.urgent && !this.playing && !!this.portrait?.entering && this.held < 5000
   }
 
-  private async yieldFrame() {
-    await this.nextFrame()
+  private async calm() {
     while (this.holding) {
       const from = performance.now()
-      await this.nextFrame()
+      await this.yieldFrame()
       this.held += performance.now() - from
     }
   }
 
-  private nextFrame() {
+  private yieldFrame() {
     if (this.urgent) return Promise.resolve()
     return new Promise<void>((resolve) => {
       let done = false
@@ -261,7 +261,7 @@ export class World {
       this.wakeYield = finish
       const timer = window.setTimeout(() => requestAnimationFrame(finish), ms)
     })
-    if (this.holding) await this.yieldFrame()
+    await this.calm()
   }
 
   private runPreMenu(run: (renderer: WebGLRenderer) => void) {
@@ -303,6 +303,7 @@ export class World {
           resize: () => this.resize(),
           yieldFrame: () => this.yieldFrame(),
           yieldPace: (ms) => this.yieldPace(ms),
+          calm: () => this.calm(),
           runPreMenu: (fn) => this.runPreMenu(fn),
           progress: (amount) => {
             this.progress = amount
