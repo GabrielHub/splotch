@@ -1,5 +1,5 @@
-import { mkdir, readFile, rm, writeFile } from 'node:fs/promises'
-import { pathToFileURL } from 'node:url'
+import { createHash } from 'node:crypto'
+import { readFile, rm } from 'node:fs/promises'
 import { CORE_FILTERS, SPLF_MAGIC, SPLF_VERSION, decodeGlb } from '../src/fighterCodec.ts'
 
 function encodeOct(nx, ny, nz) {
@@ -204,17 +204,34 @@ export function packFighter(glbBuffer) {
   }
 }
 
-if (process.argv[1] && import.meta.url === pathToFileURL(process.argv[1]).href) {
-  const raw = await readFile('public/fighter.glb')
-  const glb = raw.buffer.slice(raw.byteOffset, raw.byteOffset + raw.byteLength)
-  const { core, roster } = packFighter(glb)
-  await mkdir('dist', { recursive: true })
-  await writeFile('dist/fighter-core.bin', core)
-  await writeFile('dist/fighter-roster.bin', roster)
-  await rm('dist/fighter.glb', { force: true })
-  await rm('dist/fighter.glb.br', { force: true })
-  await rm('dist/fighter.glb.gz', { force: true })
-  console.log(
-    `Packed fighter assets: fighter-core.bin (${(core.byteLength / 1024).toFixed(1)} kB) + fighter-roster.bin (${(roster.byteLength / 1024).toFixed(1)} kB)`,
-  )
+// Ship the packed fighters under names that follow their content, so a browser
+// can keep them for good and still never pair old models with new code.
+export function fighterFiles() {
+  let files
+  const rename = (text) => {
+    for (const { from, name } of files) text = text.replaceAll(from, '/' + name)
+    return text
+  }
+  return {
+    name: 'fighter-files',
+    apply: 'build',
+    async buildStart() {
+      const raw = await readFile('public/fighter.glb')
+      const packed = packFighter(raw.buffer.slice(raw.byteOffset, raw.byteOffset + raw.byteLength))
+      files = Object.entries(packed).map(([part, source]) => {
+        const hash = createHash('sha256').update(source).digest('base64url').slice(0, 8)
+        return { from: `/fighter-${part}.bin`, name: `assets/fighter-${part}-${hash}.bin`, source }
+      })
+    },
+    transform(code, id) {
+      if (id.endsWith('/src/fighterArt.ts')) return { code: rename(code), map: null }
+    },
+    transformIndexHtml: rename,
+    generateBundle() {
+      for (const { name, source } of files) this.emitFile({ type: 'asset', fileName: name, source })
+    },
+    async closeBundle() {
+      await rm('dist/fighter.glb', { force: true })
+    },
+  }
 }

@@ -115,6 +115,10 @@ docker build -t splotch .
 docker run --rm -p 5173:5173 splotch
 ```
 
+The build also bundles the server into `dist-server/start.js`, which production runs because it needs less memory than the TypeScript source. `vp run start` runs the source.
+
+Built files under `/assets/` carry a hash of their content and are cached for good. Import a new asset from `src` so that it gets one. Files in `public` keep their name and can be a day old in a returning player's browser.
+
 The Node process simulates matches and sends updates with paint and damage deltas. It holds private rooms in memory. A server restart ends active matches. Keep a single replica unless room routing or external state is added. A standalone static upload will not host rooms.
 
 ## Fighter assets
