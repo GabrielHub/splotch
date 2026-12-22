@@ -4,6 +4,7 @@ import { CRATER } from './collision'
 import { family, REACH, type Footprint } from './footprint'
 import { contourShader, FAMILIES, fireShader } from './inkShaders'
 import { SpellSurfaces } from './spellSurfaces'
+import { GLOWING } from './layers'
 import { FIELD } from './pigment'
 import { SURFACE_HEIGHT, WaterMirror } from './waterMirror'
 import { SpellLights } from './spellLights'
@@ -582,6 +583,7 @@ export class Magic {
   private camera = new T.Quaternion()
   private ribbons: Ribbons
   readonly surfaces: SpellSurfaces
+  readonly emitters: readonly T.Object3D[]
   private stone: T.InstancedMesh
   constructor(root: T.Group) {
     const flow = (noise ??= flowTexture())
@@ -671,6 +673,10 @@ export class Magic {
     this.mesh.renderOrder = 10
     this.mesh.frustumCulled = this.stone.frustumCulled = false
     root.add(this.ground, this.mesh, this.decals, this.ribbons.mesh, this.stone)
+    const { fronts, clouds } = this.surfaces
+    // Warnings and seat marks stay flat ink. Everything else here gives light.
+    this.emitters = [this.ground, this.mesh, this.ribbons.mesh, this.stone, fronts.mesh, clouds.mesh]
+    for (const mesh of this.emitters) mesh.layers.enable(GLOWING)
     this.reset()
   }
   reset() {

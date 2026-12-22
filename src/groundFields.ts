@@ -338,7 +338,7 @@ vec4 pool(vec2 p, vec2 mask){
   // silhouette above it. Light is absorbed more strongly at the deep center.
   float depth=smoothstep(-.08,.85,shore);
   vec2 bed=p+refract(-eye,n,.751).xz*(.18+.65*depth)+tilt*.16;
-  float paper=texture2D(paving,bed/float(${FIELD})+.5).r;
+  float paper=pow(texture2D(paving,bed/float(${FIELD})+.5).r,2.2);
   vec3 transmission=exp(-vec3(4.6,1.32,.74)*(.25+depth));
   vec3 water=vec3(.014,.22,.39)+transmission*(.24+.57*paper+.45*focus);
   water+=vec3(.05,.41,.48)*focus*(.45+depth);
