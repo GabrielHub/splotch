@@ -156,7 +156,6 @@ export class Glow {
   compile(renderer: T.WebGLRenderer, scene: T.Scene, camera: T.Camera, emitters: readonly T.Object3D[]) {
     const previous = renderer.getRenderTarget()
     const layers = camera.layers.mask
-    // Programs are keyed by light count, and no light reaches this layer.
     camera.layers.set(GLOWING)
     renderer.setRenderTarget(this.source)
     try {
