@@ -570,7 +570,7 @@ export class Figure extends Carved {
     const fx = this.art.effects
     const hit = pose.hit ?? 0
     const fall = this.dead >= 0 ? ease((this.dead += dt) / 1.45) : 0
-    fx.hitFlash.value = Math.max(hit, entry?.land ? entry.land * 0.3 : 0)
+    fx.hitFlash.value = Math.max(this.flash.update(dt, hit), entry?.land ? entry.land * 0.3 : 0)
     fx.shock.value = Math.min(1, Math.max(0, (this.shockTime -= dt)) * 8)
     fx.scorch.value = Math.max(pose.heat ?? 0, fx.scorch.value - dt * 1.15)
     fx.heat.value = pose.heat ?? 0
@@ -597,7 +597,7 @@ export class Figure extends Carved {
         this.face(t, pose, actor, entry)
         break
       case 'hush':
-        this.choirmaster(dt, t, pose, actor, entry)
+        this.choirmaster(dt, t, pose, actor)
         break
       case 'tidenote':
       case 'embernote':
@@ -702,7 +702,7 @@ export class Figure extends Carved {
         leg.rotation.x = -sz * air * 0.5
       }
   }
-  private choirmaster(dt: number, t: number, pose: Pose, actor?: Actor, entry?: Entrance) {
+  private choirmaster(dt: number, t: number, pose: Pose, actor?: Actor) {
     const h = actor?.hush
     const open = h?.state === OPEN ? 1 : 0
     const playing = h?.state === PLAYING ? 1 : 0
@@ -730,8 +730,6 @@ export class Figure extends Carved {
     for (let i = 0; i < 6; i++) this.bone['pipe' + i].rotation.z = loud * Math.sin(t * (19 + i * 3) + i)
     this.art.effects.power.value = low * (0.12 + 0.1 * Math.sin(t * 11))
     this.art.effects.pigment.value.set(0xfff0c2)
-    if (entry) this.skin.rotation.y = (1 - entry.leap) * 2.4
-    else this.skin.rotation.y = 0
   }
   private face(t: number, pose: Pose, actor?: Actor, entry?: Entrance) {
     const m = actor?.maker
