@@ -134,6 +134,10 @@ export class World {
   // every match share them.
   private emitters = Array.from({ length: 3 }, () => new PointLight(0xffffff, 0, 10, 1.62))
   private portrait?: Hero
+  // Replaced fighters, kept until the next one has been drawn. Three throws
+  // shaders away with their last user, and building them again stops the page.
+  private leaving: Hero[] = []
+  private held = 0
   private lineup: { hero: Hero; mood?: Mood; yaw: number }[] = []
   private look = ''
   private role = ''
@@ -213,7 +217,22 @@ export class World {
     )
   }
 
-  private yieldFrame() {
+  // Loading a match stops the screen a few times. Wait out an entrance first,
+  // but not for someone who keeps changing fighters.
+  private get holding() {
+    return !this.urgent && !this.playing && !!this.portrait?.entering && this.held < 5000
+  }
+
+  private async yieldFrame() {
+    await this.nextFrame()
+    while (this.holding) {
+      const from = performance.now()
+      await this.nextFrame()
+      this.held += performance.now() - from
+    }
+  }
+
+  private nextFrame() {
     if (this.urgent) return Promise.resolve()
     return new Promise<void>((resolve) => {
       let done = false
@@ -228,9 +247,9 @@ export class World {
     })
   }
 
-  private yieldPace(ms: number) {
-    if (this.urgent) return Promise.resolve()
-    return new Promise<void>((resolve) => {
+  private async yieldPace(ms: number) {
+    if (this.urgent) return
+    await new Promise<void>((resolve) => {
       let done = false
       const finish = () => {
         if (done) return
@@ -242,6 +261,7 @@ export class World {
       this.wakeYield = finish
       const timer = window.setTimeout(() => requestAnimationFrame(finish), ms)
     })
+    if (this.holding) await this.yieldFrame()
   }
 
   private runPreMenu(run: (renderer: WebGLRenderer) => void) {
@@ -500,7 +520,10 @@ export class World {
     if (force || key !== this.look) {
       // The rest of the models can arrive while a fighter is still landing.
       const landing = force ? this.portrait?.performing : undefined
-      this.portrait?.dispose()
+      if (this.portrait) {
+        this.portrait.root.removeFromParent()
+        this.leaving.push(this.portrait)
+      }
       const portrait = (this.portrait = new Hero(player))
       this.scene.add(portrait.root)
       this.listen(portrait, inks(skin))
@@ -612,13 +635,13 @@ export class World {
         hero.animate(still ? 0 : dt, { menu: true, mood: hero.performing ? undefined : mood, ...beat })
       })
       this.ground(this.lineup[0].hero)
-      this.renderer.render(this.scene, this.camera)
+      this.show()
       return
     }
     const still = this.reducedMotion.matches
     if (this.stage) {
       this.stage.update(dt, this.camera, still, beat)
-      this.renderer.render(this.scene, this.camera)
+      this.show()
       return
     }
     this.turn += (this.facing - this.turn) * (still ? 1 : 1 - Math.exp(-11 * dt))
@@ -634,7 +657,16 @@ export class World {
       }
       this.closet.update(dt, this.camera, still)
     }
+    this.show()
+  }
+
+  private show() {
     this.renderer.render(this.scene, this.camera)
+    this.release()
+  }
+
+  private release() {
+    for (const hero of this.leaving.splice(0)) hero.dispose()
   }
 
   // Keep the soft shadow under a fighter who leaves the ground.
@@ -649,6 +681,7 @@ export class World {
   }
 
   begin() {
+    this.release()
     this.splatter.clear()
     this.studio(false)
     if (this.portrait) this.portrait.root.visible = false

@@ -431,7 +431,9 @@ export class MatchWorld {
         )
         compilePromises.push(this.glow.compile(renderer, warmScene, warmCam, this.effects.emitters))
         compilePromises.push(warmPortraits(renderer))
+        await host.yieldFrame()
         rehearseSpread()
+        await host.yieldFrame()
         // Drawing with a shader that is still compiling freezes the page.
         compilePromises.push(...this.arena.compile(renderer))
         await host.yieldFrame()

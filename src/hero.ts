@@ -604,6 +604,10 @@ export class Hero {
   get performing() {
     return this.performer?.move
   }
+  // Whether a move is on its first time through.
+  get entering() {
+    return !!this.performing && !this.repeating
+  }
   // Whether a dance has been through once already.
   get repeating() {
     const { performer } = this

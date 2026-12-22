@@ -42,10 +42,13 @@ const UPLOAD_INTERVAL = 1 / 20
 // Phones and tablets keep the smaller sheets to save memory.
 const roomy = () => !matchMedia('(pointer: coarse)').matches
 
-function surface(size: number, mips = false) {
+// A sheet that is drawn once can stay in main memory, with `once`. Handing a
+// large one back from the graphics chip stops the screen for a third of a second
+// on a weak one.
+function surface(size: number, mips = false, once = false) {
   const canvas = document.createElement('canvas')
   canvas.width = canvas.height = size
-  const ctx = canvas.getContext('2d')!
+  const ctx = canvas.getContext('2d', { willReadFrequently: once })!
   const map = new CanvasTexture(canvas)
   map.colorSpace = SRGBColorSpace
   map.flipY = false
@@ -202,7 +205,7 @@ vec3 courtPrint(vec2 ink,vec3 spot){
 
 // Baked silkscreen print on the slab tops. Keep the spawn area low contrast.
 export function court(size = roomy() ? 4096 : 2048) {
-  const { ctx, map } = surface(size, true)
+  const { ctx, map } = surface(size, true, true)
   map.format = RGFormat
   map.colorSpace = NoColorSpace
   const random = noise(0.403)
