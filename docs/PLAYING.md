@@ -65,7 +65,7 @@ Each color has a note as you mix. A high chime marks full charge. On release, li
 
 ### Xbox on Windows
 
-**Trailer** on the main menu plays a one-minute film of the game. Space pauses it, M mutes it and Escape returns to the menu.
+**Trailer** on the main menu plays a one-minute film of the game. Space pauses it and Escape returns to the menu. On a controller, X opens it from the main menu.
 
 **Connect pad** on the main menu and **Controller test** in Settings show live sticks, triggers and button presses. Press Menu or click Done to return. If the browser or embedded preview never shows the controller, select **Use Windows Xbox input** in that panel.
 
