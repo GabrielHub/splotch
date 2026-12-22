@@ -7,6 +7,7 @@ import { isNote } from './systems/bosses/hush'
 import {
   type Element as Rune,
   MAX_MIX,
+  PVP_TIME,
   form,
   type Actor,
   type Element as Hue,
@@ -221,6 +222,9 @@ type HudRefs = {
   gimmick: HTMLElement
   gimmickText: HTMLElement
   gimmickBar: HTMLElement
+  out: HTMLElement
+  outBy: HTMLElement
+  outWait: HTMLElement
   hp: HTMLElement
   vitals: HTMLElement
   hpbar: HTMLElement
@@ -296,6 +300,12 @@ export class Hud {
   private frame = 0
   private markMs = 0
   private draft = new DraftHud()
+  private pageWidth = 0
+  private panels: { node: HTMLElement; box?: DOMRect; over: boolean; hold: number; glass: boolean }[] = []
+  private downed = false
+  private wait = ''
+  // Whoever landed the knockout on the local fighter.
+  private killer?: string
   private pad?: boolean
   private touch = false
   private shared?: boolean
@@ -387,6 +397,7 @@ export class Hud {
     <div id="vitals"><header><strong id="hp"></strong>${dashRing()}</header><div class="life"><u class="lag"></u><i id="hpbar"></i></div>${manaBar()}</div>
     <div id="party"></div>
     <div id="load"><div id="palette"></div><div id="formula"><div class="slots" id="slots"></div><div class="delivery"><div id="mix"></div><small id="delivery"></small></div></div><div id="charge"><i id="power"></i></div></div>
+    <div id="out" role="status" hidden><strong>Knocked out</strong><span></span><b></b></div>
     <div id="help"></div><div id="training" role="status"></div>
     <button id="stop" aria-label="Pause">${icon('pause')}</button>${touchMarkup}`
     this.draft.begin()
@@ -409,6 +420,9 @@ export class Hud {
       gimmick: get('gimmick'),
       gimmickText: get('gimmick').firstElementChild as HTMLElement,
       gimmickBar: get('gimmick').querySelector('i')!,
+      out: get('out'),
+      outBy: get('out').querySelector('span')!,
+      outWait: get('out').querySelector('b')!,
       hp: get('hp'),
       vitals: get('vitals'),
       hpbar: get('hpbar'),
@@ -427,6 +441,12 @@ export class Hud {
       training: get('training'),
       thumbs: get('thumbs'),
     }
+    this.panels = [this.el.vitals, get('load'), get('help')].map((node) => ({
+      node,
+      over: false,
+      hold: 0,
+      glass: false,
+    }))
   }
 
   events(events: GameEvent[], self: string) {
@@ -436,6 +456,7 @@ export class Hud {
       // An arc announces its target just before it lands there.
       if (e.kind === 'chain') linked = e.target
       if (e.kind === 'cast' || e.kind === 'dud') this.fired.add(e.owner)
+      if (e.kind === 'death' && e.target === self) this.killer = e.owner
       if (e.kind === 'hit') {
         const mark = e.target && this.marks.get(e.target)
         if (mark) {
@@ -461,6 +482,37 @@ export class Hud {
         }
       }
     }
+  }
+
+  // Knocked out, the spell bar has nothing to offer. In its place goes who did
+  // it, whose fight is on screen and when it is time to get up again.
+  private fallen(g: Game, me: Actor, couch?: Couch) {
+    const down = !couch && me.hp <= 0 && g.phase === 'playing' && g.mode !== 'training'
+    const el = this.el
+    if (this.downed !== down) {
+      this.downed = down
+      el.out.hidden = !down
+      view.classList.toggle('downed', down)
+      if (down) {
+        const by = g.actors.find((a) => a.id === this.killer && a !== me)
+        el.outBy.textContent = by ? 'by ' + by.name : ''
+        stamp(el.out, 1.4, 260)
+      }
+      this.killer = undefined
+      this.wait = ''
+    }
+    if (!down) return
+    // The camera frames every teammate still standing.
+    const up = g.actors.filter((a) => a.kind === 'player' && !a.bot && a.hp > 0)
+    const seen = up.length > 1 ? 'your team' : up[0]?.name
+    const wait =
+      g.mode === 'pvp'
+        ? 'Back in ' + Math.ceil(me.respawn)
+        : 'Back when the wave is clear' + (seen ? ' · Watching ' + seen : '')
+    if (this.wait === wait) return
+    if (this.wait && g.mode === 'pvp') stamp(el.outWait, 1.2, 200)
+    this.wait = wait
+    el.outWait.textContent = wait
   }
 
   // Each color names the reaction it would set off on the foe in front, or on
@@ -757,8 +809,9 @@ export class Hud {
           this.paletteItems[i].classList.toggle('locked', i >= unlocked)
       }
     }
-    const timer = Math.max(0, Math.ceil(g.timer))
     const pvp = g.mode === 'pvp'
+    // Before the round is called the clock already shows what it will start from.
+    const timer = pvp && !staged ? PVP_TIME : Math.max(0, Math.ceil(g.timer))
     const bugs = g.swarm.length
     const exit = g.phase === 'exit' || g.phase === 'ascend'
     const statusHidden = g.mode === 'training' || exit || g.phase === 'draft'
@@ -919,8 +972,8 @@ export class Hud {
         if (gimmickVal >= 0) el.gimmickBar.style.transform = 'scaleX(' + gimmickVal + ')'
       }
     }
-    const hpText =
-      me.hp > 0 ? Math.ceil(me.hp) + ' HP' : g.mode === 'pvp' ? 'Back in ' + Math.ceil(me.respawn) : 'Down'
+    this.fallen(g, me, couch)
+    const hpText = me.hp > 0 ? Math.ceil(me.hp) + ' HP' : 'Down'
     if (this.hpText !== hpText) {
       this.hpText = hpText
       el.hp.textContent = hpText
@@ -997,9 +1050,16 @@ export class Hud {
     const edge = Math.max(17, vh * 0.016)
     const maxY = vh - edge * 1.4
     const frame = ++this.frame
+    if (frame % 30 === 1 || this.pageWidth !== vw) {
+      this.pageWidth = vw
+      for (const p of this.panels) p.box = p.node.getBoundingClientRect()
+    }
+    for (const p of this.panels) p.over = false
     for (let i = 0; i < g.actors.length; i++) {
       const actor = g.actors[i]
       if (actor.hp <= 0) continue
+      // Creatures are still rising into place while a floor is introduced.
+      if (!staged && actor.kind !== 'player') continue
       if (actor === boss && isBoss(actor.kind) && !affinity(actor.kind) && !actor.mark) continue
       if (actor.kind === 'inkball' || actor.kind === 'pin') continue
       // Only the coil that can be hurt is worth a badge.
@@ -1010,6 +1070,16 @@ export class Hud {
       const mine = !couch && actor.id === id
       const local = couch && actor.kind === 'player'
       const anchor = world.tag(actor)
+      // A body hangs below its tag. Whatever panel it walks behind turns to glass.
+      for (const p of this.panels)
+        if (
+          p.box &&
+          anchor.x > p.box.left - 14 &&
+          anchor.x < p.box.right + 14 &&
+          anchor.y < p.box.bottom &&
+          anchor.y + vh * 0.09 > p.box.top
+        )
+          p.over = true
       const off = anchor.x < 20 || anchor.x > vw - 20 || anchor.y < 18 || anchor.y > vh - 24
       let mark = this.marks.get(actor.id)
       if (!mark) {
@@ -1083,6 +1153,14 @@ export class Hud {
         }
       }
       if (mark.foe) this.ward(mark, actor, frame)
+    }
+    for (const p of this.panels) {
+      // It stays glass a moment longer, so a passing crowd can't make it flicker.
+      p.hold = p.over ? 0.5 : Math.max(0, p.hold - dt)
+      const glass = p.hold > 0
+      if (p.glass === glass) continue
+      p.glass = glass
+      p.node.classList.toggle('glass', glass)
     }
     for (const [k, mark] of this.marks) {
       if (mark.seen !== frame) {

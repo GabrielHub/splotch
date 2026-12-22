@@ -25,6 +25,16 @@
   transform: skew(-8deg);
   padding: 0.22em;
 }
+/* Someone is standing behind it. */
+:is(#vitals, #load, #help) {
+  transition: opacity 0.18s;
+}
+:is(#vitals, #load, #help).glass {
+  opacity: 0.5;
+}
+#vitals.glass {
+  opacity: 0.62;
+}
 #vitals header {
   display: flex;
   align-items: center;
@@ -326,6 +336,37 @@
 #hud:has(#draft:not([hidden])) :is(#load, #help, #thumbs, #labels),
 :root:has(.call.arrival) #hud :is(#load, #help, #attacks button:not([data-touch='dash'])) {
   visibility: hidden;
+}
+#hud.downed :is(#load, #help, #attacks) {
+  visibility: hidden;
+}
+#out {
+  position: absolute;
+  left: 50%;
+  bottom: 6%;
+  display: grid;
+  justify-items: center;
+  gap: 0.2em;
+  width: max-content;
+  max-width: 78%;
+  padding: 0.5em 1.4em 0.6em;
+  transform: translateX(-50%) skew(-9deg);
+  font: var(--head);
+  font-size: clamp(17px, 2.6vmin, 32px);
+  text-align: center;
+  background: var(--black);
+  box-shadow: 0.16em 0.16em var(--pink);
+}
+#out[hidden],
+#out span:empty {
+  display: none;
+}
+#out strong {
+  font-size: 1.7em;
+  line-height: 1;
+}
+#out b {
+  color: var(--yellow);
 }
 #ascent {
   position: absolute;

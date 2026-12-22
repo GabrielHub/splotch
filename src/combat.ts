@@ -1801,8 +1801,8 @@ export const REACTION_BOOST = 1.18
 // Horde's payoff sits on top of the bonus every reaction already carries.
 const PAYOFF = DETONATION_BOOST / REACTION_BOOST
 export const PAIR_BOOST = 1.21
-export const FOUR_BOOST = 1.22
-export const SUMMON_DAMAGE = {
+const FOUR_BOOST = 1.22
+const SUMMON_DAMAGE = {
   warrior: { light: [25, 19], heavy: [38, 34] },
   ranger: { light: [23, 15], heavy: [34, 24] },
   mage: { light: [30, 24], heavy: [58, 52] },

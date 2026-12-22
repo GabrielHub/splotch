@@ -42,10 +42,13 @@ const UPLOAD_INTERVAL = 1 / 20
 // Phones and tablets keep the smaller sheets to save memory.
 const roomy = () => !matchMedia('(pointer: coarse)').matches
 
-function surface(size: number, mips = false) {
+// A sheet that is drawn once can stay in main memory, with `once`. Handing a
+// large one back from the graphics chip stops the screen for a third of a second
+// on a weak one.
+function surface(size: number, mips = false, once = false) {
   const canvas = document.createElement('canvas')
   canvas.width = canvas.height = size
-  const ctx = canvas.getContext('2d')!
+  const ctx = canvas.getContext('2d', { willReadFrequently: once })!
   const map = new CanvasTexture(canvas)
   map.colorSpace = SRGBColorSpace
   map.flipY = false
@@ -202,7 +205,7 @@ vec3 courtPrint(vec2 ink,vec3 spot){
 
 // Baked silkscreen print on the slab tops. Keep the spawn area low contrast.
 export function court(size = roomy() ? 4096 : 2048) {
-  const { ctx, map } = surface(size, true)
+  const { ctx, map } = surface(size, true, true)
   map.format = RGFormat
   map.colorSpace = NoColorSpace
   const random = noise(0.403)
@@ -902,16 +905,21 @@ export class Pigment {
 
   // Link the three small programs before the match instead of on the first hit.
   // Compile against a sheet, because the screen's programs encode color differently.
-  warm(renderer: WebGLRenderer) {
+  compile(renderer: WebGLRenderer) {
     const previous = renderer.getRenderTarget()
     renderer.setRenderTarget(this.wet)
-    this.quad.material = this.press
-    renderer.compile(this.quad, this.lens)
-    this.quad.material = this.wash
-    renderer.compile(this.quad, this.lens)
-    renderer.compile(this.pools, this.lens)
+    const pending = [this.press, this.wash].map((material) => {
+      this.quad.material = material
+      return renderer.compileAsync(this.quad, this.lens)
+    })
+    pending.push(renderer.compileAsync(this.pools, this.lens))
     renderer.setRenderTarget(previous)
     renderer.initTexture(this.sheet.map)
+    return Promise.all(pending)
+  }
+
+  // Draws, so wait for compile() first.
+  warm(renderer: WebGLRenderer) {
     this.upload(renderer)
   }
 

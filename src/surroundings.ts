@@ -588,8 +588,11 @@ const stages: Record<(typeof floorCards)[number]['name'], Piece[]> = {
       lay(put, random) {
         for (let i = 0; i < 18; i++) {
           const a = (i / 18) * TAU + 0.17
-          const near = Math.cos(a) > 0.2
-          around(put, a, 27 + (i % 3) * 4.5, near ? -13 : -1 - random() * 3, 1 + random() * 0.35)
+          // Beside the court they stop short, or they stand in front of the
+          // camera when a fighter goes out to that edge.
+          const near = Math.cos(a)
+          const top = near > 0.2 ? -13 : (near > -0.6 ? -8 : -1) - random() * 3
+          around(put, a, 27 + (i % 3) * 4.5, top, 1 + random() * 0.35)
         }
       },
     },

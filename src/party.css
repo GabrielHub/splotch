@@ -366,6 +366,31 @@ body:has(#ui:is(.couch, .lobby)) .wash {
 .lane.ready .piece {
   visibility: hidden;
 }
+#ui.couch .modes {
+  display: flex;
+  align-items: center;
+  gap: 0.35em;
+  padding: 0.3em 0.7em;
+  font-size: calc(2.9 * var(--unit));
+}
+#ui.couch .modes small {
+  font-size: 0.55em;
+  padding: 0 0.3em;
+}
+.modes button {
+  padding: 0.12em 0.45em 0.16em;
+  background: none;
+  color: #a7a1b3;
+  font: inherit;
+  text-transform: inherit;
+}
+.modes button:hover {
+  color: white;
+}
+.modes button[aria-pressed='true'] {
+  background: var(--yellow);
+  color: var(--black);
+}
 .mode .icon {
   display: inline-block;
   font-size: 0.7em;

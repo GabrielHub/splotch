@@ -245,7 +245,8 @@ const prof = async (cdp, fn) => {
   const { profile } = await cdp.send('Profiler.stop')
   return [r, profile]
 }
-if (only.includes('intro'))
+// A fight starts from its intro, so asking for either plays both.
+if (only.includes('intro') || only.includes('fight'))
   for (const boss of bosses) {
     const { b, p, cdp } = await fresh()
     const wave = FLOOR_WAVES * (1 + STAGES.findIndex((s) => s.boss === boss))
