@@ -174,6 +174,7 @@ function hoop(
         crest.x = s.x + Math.cos(a) * r
         crest.z = s.z + Math.sin(a) * r
         crest.y = floorAt(g, crest.x, crest.z) + 0.04
+        crest.girth = 1
         crest.height = height * (0.85 + 0.15 * Math.sin(a * 9 + fx.clock * 8))
         return alpha
       })
@@ -194,7 +195,7 @@ function breaker(s: Stage, f: number, half: number, height: number, c: string, c
   const { fx } = s
   for (let row = 0; row < 2; row++)
     fx.magic.breakers.wave(row ? c : crest, (row ? 0.85 : 1.15) * s.k, (u, v) => {
-      const q = u * 2 - 1
+      const q = Math.sin((u - 0.5) * Math.PI)
       // The heading turns outward along the crest, so the ends curl away.
       const turn = q * 0.42,
         cos = Math.cos(turn),
@@ -205,9 +206,10 @@ function breaker(s: Stage, f: number, half: number, height: number, c: string, c
       v.x = p.x
       v.y = p.y + 0.04
       v.z = p.z
+      v.girth = Math.sqrt(1 - q * q)
       v.height =
-        height * (row ? 0.6 : 1) * Math.max(0, 1 - q * q) ** 0.8 + 0.06 * Math.sin(q * 11 + fx.clock * 16)
-      return saturate((1 - Math.abs(q)) * 3.5) * alpha
+        height * (row ? 0.6 : 1) * (1 - q * q) ** 0.7 + 0.06 * v.girth * Math.sin(q * 11 + fx.clock * 16)
+      return saturate(v.girth * 3) * alpha
     })
   for (let i = 0; i < (fx.high ? 14 : 7); i++) {
     const p = place(s, f + 0.5 + hash(i + 3) * 0.7, (hash(i) * 2 - 1) * half)

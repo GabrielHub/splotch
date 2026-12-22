@@ -81,6 +81,7 @@ export class Effects {
       crest.x = u * 0.1
       crest.z = 0
       crest.y = crest.height = 0.1
+      crest.girth = 1
       return 1
     })
     m.surfaces.plume(0, 0.5, 0, 0.4, 0.4, pale, 0.2, 1, 0.5, 1)

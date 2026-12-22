@@ -31,8 +31,18 @@ export type Crest = {
   dx: number
   dz: number
   height: number
+  // How much of its full depth, front to back, the wave has here.
+  girth: number
 }
-const crests: Crest[] = Array.from({ length: COLUMNS }, () => ({ x: 0, y: 0, z: 0, dx: 0, dz: 1, height: 1 }))
+const crests: Crest[] = Array.from({ length: COLUMNS }, () => ({
+  x: 0,
+  y: 0,
+  z: 0,
+  dx: 0,
+  dz: 1,
+  height: 1,
+  girth: 1,
+}))
 const tint = new T.Color()
 
 export class Breakers {
@@ -139,13 +149,12 @@ export class Breakers {
       const crest = crests[c]
       const alpha = shape(c / (COLUMNS - 1), crest)
       if (c) along += Math.hypot(crest.x - crests[c - 1].x, crest.z - crests[c - 1].z)
-      const { x, y, z, dx, dz, height } = crest
+      const { x, y, z, dx, dz, height, girth } = crest
       for (let r = 0; r < ROWS; r++) {
         const [ahead, lift, froth] = PROFILE[r],
           before = PROFILE[Math.max(0, r - 1)],
           after = PROFILE[Math.min(ROWS - 1, r + 1)]
-        // A low end is also a narrow one, so the wave closes to a point.
-        const reach = width * Math.min(1, 0.06 + height * 0.95)
+        const reach = width * girth * Math.min(1, 0.4 + height * 0.5)
         // Turn the profile's own direction a quarter to face out of the wave.
         const rise = (after[1] - before[1]) * height,
           go = (after[0] - before[0]) * reach

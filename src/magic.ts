@@ -405,13 +405,14 @@ void main(){
       c=dye*(.31+1.13*scatter)+vec3(1.,.53,.24)*max(0.,1.-age*3.)*(1.-r);
       alpha=(1.-exp(-3.1*max(.0,.77-radius)))*smoothstep(.18,.65,f);
     }else if(mode<5.5){
-      float edge=radius-.78;
-      float foam=texture2D(flow,p*.87+bend*.23+seed).g;
-      float veins=pow(foam,3.)*.45+smoothstep(.48,.75,detail)*.44;
-      float swell=exp(-abs(edge)*19.);
-      c=mix(dye*.44,vec3(.83,1.,1.),clamp(veins+swell,0.,1.));
-      alpha=(1.-smoothstep(.77,.945,radius))*clamp(veins+swell+.28,0.,1.);
-      light=alpha*(.16+veins*.51+swell*.64);
+      // White water: bubbles in soft rafts, thickest where it lands and torn
+      // open at the rim. It is lit, but gives no light of its own.
+      vec2 raft=p*.21+vec2(seed*.37,-time*.12);
+      float lace=texture2D(flow,raft).r*.55+texture2D(flow,raft*2.9+.3).r*.45;
+      float body=1.-smoothstep(.35,.95,radius);
+      float froth=smoothstep(.68-.34*body,.92-.3*body,lace);
+      c=mix(dye*.62,vec3(.86,.95,.98),.35+.65*froth);
+      alpha=(1.-smoothstep(.62,.95,radius))*(.22+.72*froth);
     }else if(mode<6.5){
       float edge=abs(r+(f-.5)*.23-.83);
       float wave=exp(-edge*39.)+.33*exp(-abs(edge-.056)*57.)*smoothstep(.3,.64,n);
