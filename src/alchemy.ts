@@ -41,7 +41,7 @@ export function mix(a?: Element, b?: Element): Reaction | undefined {
   return 'ba'
 }
 
-const INGREDIENTS: Record<Reaction, readonly [Element, Element]> = {
+export const INGREDIENTS: Record<Reaction, readonly [Element, Element]> = {
   xb: ['water', 'fire'],
   xy: ['water', 'spark'],
   xa: ['water', 'growth'],

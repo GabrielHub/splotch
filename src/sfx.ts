@@ -246,6 +246,11 @@ export function effect(play: Play, e: GameEvent, owner: Actor | undefined, mine:
       }
       play('triangle', 82, 55, 0.66, 0.21)
       return chime(play, [220, 330, 440], 0, 0.14)
+    // A card slaps down and rings.
+    case 'draft':
+      play('noise', 5200, 210, 0.2, 0.3)
+      play('triangle', 150, 52, 0.36, 0.24)
+      return chime(play, [392, 587, 784, 1175], 0.05, 0.12)
     // Boss moments, one voice each from the existing palette.
     case 'quench':
       // Water on white-hot glaze: a long hiss, a dull thunk and the glaze ringing as it crazes.

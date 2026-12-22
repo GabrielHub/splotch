@@ -23,7 +23,7 @@ export const floorSeed = (seed: number, floor: number) => (seed + floorOffset(fl
 export const openingLayout = (game: Game) =>
   game.mode === 'horde' ? (game.layout - floorOffset(floorOf(game.wave))) >>> 0 : game.layout
 
-function shuffled<T>(seed: number, lap: number, roster: readonly T[]) {
+export function shuffled<T>(seed: number, lap: number, roster: readonly T[]) {
   let s = (Math.imul(seed ^ 0x5bd1e995, 0x9e3779b1) + Math.imul(lap + 1, 0x85ebca6b)) >>> 0
   const order = [...roster]
   for (let i = order.length - 1; i > 0; i--) {

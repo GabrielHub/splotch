@@ -193,7 +193,9 @@ async function start() {
       }
     },
     (key) => {
-      if (game?.phase !== 'intro' && game?.phase !== 'exit') audio.mix(key)
+      if (game?.phase === 'draft') {
+        if (key === 'x' || key === 'b') audio.select('equip')
+      } else if (game?.phase !== 'intro' && game?.phase !== 'exit') audio.mix(key)
     },
     () => audio.enable(),
     () => !!couch,
@@ -284,6 +286,7 @@ async function start() {
       looks,
       book,
       radio: rt?.radio,
+      deck: rt?.deckList,
       report: rt?.report,
     })
   }

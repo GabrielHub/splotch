@@ -154,6 +154,9 @@ export class Controls {
     addEventListener('mousedown', (e) => {
       enable()
       this.device = 'keys'
+      // A click on a drafted card is a press of the element it answers to.
+      const card = e.target instanceof Element && e.target.closest<HTMLElement>('#draft [data-k]')
+      if (playing() && card) this.press(primary, card.dataset.k as Hue)
       if (!playing() || !(e.target instanceof HTMLCanvasElement)) return
       this.touch.disable()
       this.mouse = [e.clientX, e.clientY]
