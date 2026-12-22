@@ -69,21 +69,22 @@ test('a ball through the rack is a strike and puts Kingpin down', () => {
     clean ||= game.events.some((e) => e.kind === 'strike' && !!e.heavy)
     return boss.kingpin.state === FLAT
   })
-  assert.ok(boss.kingpin.pins < 6, 'pins fell')
-  // Whatever is left takes a second ball, then a third for the boss.
-  if (!clean) {
-    boss.kingpin.pins = 0
-    for (const p of propsOf(game, boss)) if (standing(p)) p.prop.fill = 0.01
-    run(game, 2)
-    send(balls[1], boss.x, boss.z + 5, 0, -14)
-    run(game, 2, () => boss.kingpin.state === FLAT)
-  }
+  assert.ok(clean)
   assert.equal(boss.kingpin.state, FLAT)
   const hp = boss.hp
   hurt(game, me.id, boss, 40, 'b', 0, -1)
   assert.ok(hp - boss.hp > 20)
   run(game, 14, () => boss.kingpin.state === GUARD)
   assert.equal(propsOf(game, boss).filter(standing).length, 6)
+})
+
+test('a slow roll into the rack leaves some of it standing', () => {
+  const { game, boss, balls, pins } = alley()
+  send(balls[0], 0, 2, 0, -9)
+  run(game, 3)
+  assert.equal(boss.kingpin.state, GUARD)
+  const left = pins.filter(standing).length
+  assert.ok(left > 0 && left < 6, `${left} left`)
 })
 
 test('two balls trade momentum, and none ever leaves the court', () => {

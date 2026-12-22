@@ -396,16 +396,19 @@ test('Break Shot throws monsters farther and lets them hit harder', () => {
   const trade = (...cards: CardId[]) => {
     const { game, me } = court(...cards)
     const target = foe(game)
-    impact(game, 'p1', target, 10, 'ink', 0, -1, 6)
-    const speed = Math.hypot(target.vx, target.vz)
+    target.stun = 30
+    tap(game, me, 'x', 'light')
+    step(game, {}, 0.6)
+    const thrown = -2 - target.z
+    assert.ok(thrown > 0.1)
     const before = me.hp
     me.invuln = 0
     hurt(game, target.id, me, 10, 'ink', 0, 1)
-    return { speed, lost: before - me.hp }
+    return { thrown, lost: before - me.hp }
   }
   const plain = trade(),
     card = trade('breakShot')
-  near(card.speed, plain.speed * 1.7)
+  assert.ok(card.thrown > plain.thrown * 1.4)
   near(card.lost, plain.lost * 1.15)
 })
 

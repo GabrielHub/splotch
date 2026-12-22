@@ -12,15 +12,15 @@ Nobody they meet on the way is a villain. Each boss does a job in the tower, or 
 
 ## The stages
 
-| Floor | Stage            | What the place is                                              | Who lives there                         | Boss     |
-| ----- | ---------------- | -------------------------------------------------------------- | --------------------------------------- | -------- |
-| 1     | **Floodgate**    | The foot of the tower, where washed-off pages collect          | Smudge, Pouncer, Blot                   | Monolith |
-| 2     | **Spillway**     | The pump hall. Black ink is drawn up through the pipes         | Pouncer, Arcwing, Drip                  | Undertow |
-| 3     | **Glasshouse**   | A garden grown around one house saved from an earlier printing | Sower, Binder, Arcwing, Smudge          | Thicket  |
-| 4     | **Skittle Alley** | Where the press crew played between printings, until they were washed off too | Smudge, Drip, Blot, Binder, Pouncer | Kingpin |
-| 5     | **Type Foundry** | Where the letters that print the town are cast and melted down | Spit, Wick, Shellac, Blot, Pouncer      | Hellbox  |
-| 6     | **Choir Loft**   | The room every sound in the town was put away in               | Arcwing, Pouncer, Spit, Binder, Shellac | Hush     |
-| 7     | **Crown Press**  | The press bed at the top. The court is the page being printed  | Misprint, with the hardest of the climb | Maker    |
+| Floor | Stage             | What the place is                                                             | Who lives there                         | Boss     |
+| ----- | ----------------- | ----------------------------------------------------------------------------- | --------------------------------------- | -------- |
+| 1     | **Floodgate**     | The foot of the tower, where washed-off pages collect                         | Smudge, Pouncer, Blot                   | Monolith |
+| 2     | **Spillway**      | The pump hall. Black ink is drawn up through the pipes                        | Pouncer, Arcwing, Drip                  | Undertow |
+| 3     | **Glasshouse**    | A garden grown around one house saved from an earlier printing                | Sower, Binder, Arcwing, Smudge          | Thicket  |
+| 4     | **Skittle Alley** | Where the press crew played between printings, until they were washed off too | Smudge, Drip, Blot, Binder, Pouncer     | Kingpin  |
+| 5     | **Type Foundry**  | Where the letters that print the town are cast and melted down                | Spit, Wick, Shellac, Blot, Pouncer      | Hellbox  |
+| 6     | **Choir Loft**    | The room every sound in the town was put away in                              | Arcwing, Pouncer, Spit, Binder, Shellac | Hush     |
+| 7     | **Crown Press**   | The press bed at the top. The court is the page being printed                 | Misprint, with the hardest of the climb | Maker    |
 
 The order is fixed, because it is the story. A run varies through its courts, its packs and what the team brings.
 

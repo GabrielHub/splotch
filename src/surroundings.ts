@@ -317,7 +317,12 @@ function turned(m: Sculpt, at: (across: number, along: number, angle: number) =>
     Array.from({ length: sides }, (_, i) => at(r, y, (i * TAU) / sides))
   for (let i = 1; i < outline.length; i++) {
     const band = i === 5 || i === 7
-    m.join(loop(outline[i - 1]), loop(outline[i]), band ? 236 : i < 2 ? 60 : 226, band && dyed ? Face.dye : Face.stone)
+    m.join(
+      loop(outline[i - 1]),
+      loop(outline[i]),
+      band ? 236 : i < 2 ? 60 : 226,
+      band && dyed ? Face.dye : Face.stone,
+    )
   }
   m.face(loop(outline.at(-1)!), 240)
 }

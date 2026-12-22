@@ -3,6 +3,7 @@ import { test } from 'vite-plus/test'
 import { hurt } from '../src/combat.ts'
 import { ecs } from '../src/ecs/world.ts'
 import { bossFor } from '../src/enemies.ts'
+import { FLOORS } from '../src/systems/tower.ts'
 import { HushClock, TICK, hushScore, pitch } from '../src/hushScore.ts'
 import type { Element, Game, Player } from '../src/model.ts'
 import { step } from '../src/sim.ts'
@@ -42,8 +43,8 @@ const run = (game: Game, seconds: number, until?: () => boolean) => {
 const wrong = (kind: NoteKind) => (['x', 'b', 'y', 'a'] as Element[]).find((e) => e !== RUNE[voiceOf(kind)])!
 
 test('Hush keeps the floor before the Maker', () => {
-  assert.equal(bossFor(5), 'hush')
-  assert.equal(bossFor(6), 'maker')
+  assert.equal(bossFor(FLOORS - 1), 'hush')
+  assert.equal(bossFor(FLOORS), 'maker')
 })
 
 test('three stolen notes answer only to their own color, and the chord opens Hush', () => {
