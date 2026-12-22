@@ -32,6 +32,7 @@ import { FLOORS, FLOOR_WAVES, LIFT_WAIT, floorOf, isBossWave, waveInFloor } from
 import { available } from './tutorial'
 import { lessonMarkup } from './lessonHud'
 import { data } from './profile'
+import { arrive, calm, fling, jolt, play, shove, stamp } from './motion'
 import './tutorial.css'
 import { touchActive, touchMarkup, touchPalette } from './touch'
 import type { World } from './world'
@@ -39,7 +40,6 @@ import type { World } from './world'
 const view = document.querySelector<HTMLElement>('#hud')!
 const get = (id: string) => document.getElementById(id)!
 const qBar = (v: number) => Math.round(v * 1000) / 1000
-const calm = matchMedia('(prefers-reduced-motion: reduce)')
 // A mark's timer stays with the match. The pip runs its own from the hit
 // that set it, which is close enough to tell a player to hurry.
 const fuse = [
@@ -146,12 +146,17 @@ function gimmickLine(boss: Actor, actors: readonly Actor[]) {
   return set('', '')
 }
 
+// Slots filled by this press drop in. The ones already loaded hold still.
+const filled = (el: HTMLElement) => el.querySelectorAll(':scope > b:not(:empty)').length
 function renderSlots(el: HTMLElement, queue: Hue[], pad: boolean, arrows = false) {
   let html = ''
+  const held = filled(el)
   for (let i = 0; i < MAX_MIX; i++) {
     const k = queue[i]
     html += k
-      ? '<b style="--color:' +
+      ? '<b' +
+        (i >= held ? ' class="fresh"' : '') +
+        ' style="--color:' +
         RECIPES[k].color +
         '">' +
         (arrows ? label(guestMix[k]) : !pad && touchActive() ? ball(k, false) : keyOf(k, pad)) +
@@ -197,7 +202,9 @@ type HudRefs = {
   count: HTMLElement
   boss: HTMLElement
   bossName: HTMLElement
+  bossLife: HTMLElement
   bossHp: HTMLElement
+  bossLag: HTMLElement
   bossArmor: HTMLElement
   bossWard: HTMLElement
   swarm: HTMLElement
@@ -205,7 +212,9 @@ type HudRefs = {
   gimmickText: HTMLElement
   gimmickBar: HTMLElement
   hp: HTMLElement
+  vitals: HTMLElement
   hpbar: HTMLElement
+  lag: HTMLElement
   gauges: ReturnType<typeof gauges>
   party: HTMLElement
   load: HTMLElement
@@ -227,6 +236,7 @@ type SeatRefs = {
   spell: HTMLElement
   method: HTMLElement
   life: HTMLElement
+  lag: HTMLElement
   gauges: ReturnType<typeof gauges>
   force: HTMLElement
   queue: HTMLElement
@@ -309,6 +319,9 @@ export class Hud {
   private gimmickVal = -2
   private gimmickPeak = 0
   private hpVal = -1
+  private fired = new Set<string>()
+  private staged = false
+  private felling?: Animation
   private powerVal = -1
   private linkBarVal = -1
   private lastUnlocked = -1
@@ -329,6 +342,9 @@ export class Hud {
     this.touch = false
     this.shared = undefined
     this.goal = this.lastMix = ''
+    this.staged = false
+    this.felling = undefined
+    this.fired.clear()
     this.hit = 0
     this.lastHurt = 0
     this.damageHidden = true
@@ -357,8 +373,8 @@ export class Hud {
     view.innerHTML = `<div class="damage" hidden></div><div id="labels"></div>
     <div id="ascent" role="status" hidden></div>
     <div id="deck" hidden></div><div id="draft" hidden></div>
-    <div id="status"><div id="phase"></div><div id="floors" hidden>${'<i></i>'.repeat(FLOORS)}</div><div id="count"></div></div><div id="boss" hidden><b id="bossName"></b><em id="bossWard"></em><i id="bossArmor" hidden></i><i id="bossHp"></i><div id="swarm"></div><div id="gimmick" hidden><span></span><s><i></i></s></div></div>
-    <div id="vitals"><header><strong id="hp"></strong>${dashRing()}</header><div class="life"><i id="hpbar"></i></div>${manaBar()}</div>
+    <div id="status"><div id="phase"></div><div id="floors" hidden>${'<i></i>'.repeat(FLOORS)}</div><div id="count"></div></div><div id="boss" hidden><b id="bossName"></b><em id="bossWard"></em><i id="bossArmor" hidden></i><div id="bossLife"><u class="lag"></u><i id="bossHp"></i></div><div id="swarm"></div><div id="gimmick" hidden><span></span><s><i></i></s></div></div>
+    <div id="vitals"><header><strong id="hp"></strong>${dashRing()}</header><div class="life"><u class="lag"></u><i id="hpbar"></i></div>${manaBar()}</div>
     <div id="party"></div>
     <div id="load"><div id="palette"></div><div id="formula"><div class="slots" id="slots"></div><div class="delivery"><div id="mix"></div><small id="delivery"></small></div></div><div id="charge"><i id="power"></i></div></div>
     <div id="help"></div><div id="training" role="status"></div>
@@ -374,7 +390,9 @@ export class Hud {
       count: get('count'),
       boss: get('boss'),
       bossName: get('bossName'),
+      bossLife: get('bossLife'),
       bossHp: get('bossHp'),
+      bossLag: get('bossLife').firstElementChild as HTMLElement,
       bossArmor: get('bossArmor'),
       bossWard: get('bossWard'),
       swarm: get('swarm'),
@@ -382,7 +400,9 @@ export class Hud {
       gimmickText: get('gimmick').firstElementChild as HTMLElement,
       gimmickBar: get('gimmick').querySelector('i')!,
       hp: get('hp'),
+      vitals: get('vitals'),
       hpbar: get('hpbar'),
+      lag: get('hpbar').previousElementSibling as HTMLElement,
       gauges: gauges(),
       party: get('party'),
       load: get('load'),
@@ -405,6 +425,7 @@ export class Hud {
       const e = events[i]
       // An arc announces its target just before it lands there.
       if (e.kind === 'chain') linked = e.target
+      if (e.kind === 'cast' || e.kind === 'dud') this.fired.add(e.owner)
       if (e.kind === 'hit') {
         const mark = e.target && this.marks.get(e.target)
         if (mark) {
@@ -477,7 +498,7 @@ export class Hud {
       el.innerHTML = couch.seats
         .map(
           (_, i) =>
-            `<div style="--tag:${tags[i]}" class="seat"><header><b>P${i + 1}</b><span id="hp${i}"></span>${dashRing(String(i))}<em id="spell${i}"></em></header><div class="stamina"><i id="life${i}"></i></div>${manaBar(String(i))}<div class="hand"><div class="slots" id="queue${i}"></div><small id="method${i}"></small></div><div class="force"><i id="force${i}"></i></div></div>`,
+            `<div style="--tag:${tags[i]}" class="seat"><header><b>P${i + 1}</b><span id="hp${i}"></span>${dashRing(String(i))}<em id="spell${i}"></em></header><div class="stamina"><u class="lag"></u><i id="life${i}"></i></div>${manaBar(String(i))}<div class="hand"><div class="slots" id="queue${i}"></div><small id="method${i}"></small></div><div class="force"><i id="force${i}"></i></div></div>`,
         )
         .join('')
       for (let i = 0; i < couch.seats.length; i++) {
@@ -487,6 +508,7 @@ export class Hud {
           spell: get('spell' + i),
           method: get('method' + i),
           life: get('life' + i),
+          lag: get('life' + i).previousElementSibling as HTMLElement,
           gauges: gauges(String(i)),
           force: get('force' + i),
           queue: get('queue' + i),
@@ -538,8 +560,13 @@ export class Hud {
       }
       const lifeVal = qBar(Math.max(0, a.hp / a.maxHp))
       if (seat.lifeVal !== lifeVal) {
+        const lost = seat.lifeVal - lifeVal
+        if (lost > 0.015) jolt(seat.seat, Math.min(1, lost * 2.6))
+        else if (seat.lifeVal >= 0 && lost < -0.04) stamp(seat.hp, 1.3)
         seat.lifeVal = lifeVal
-        seat.life.style.transform = 'scaleX(' + lifeVal + ')'
+        seat.life.style.transform = seat.lag.style.transform = 'scaleX(' + lifeVal + ')'
+        seat.seat.classList.toggle('low', lifeVal > 0 && lifeVal < 0.3)
+        seat.seat.classList.toggle('down', lifeVal <= 0)
       }
       updateGauges(seat.gauges, a, mods(g).dash)
       const forceVal = qBar(a.charge)
@@ -556,8 +583,62 @@ export class Hud {
       const sig = (arrows ? 'g' : pad ? 'p' : touchActive() ? 't' : 'k') + a.queue.join('')
       if (seat.queueSig !== sig) {
         seat.queueSig = sig
+        if (!a.queue.length) {
+          if (filled(seat.queue)) fling(seat.queue, this.fired.has(pid))
+        } else stamp(seat.spell, 1.2, 180)
         renderSlots(seat.queue, a.queue, pad, arrows)
       }
+    }
+  }
+
+  // The panels come in from their own edges once the introduction is over.
+  private enter() {
+    const { status, vitals, load, help, party, training } = this.el
+    arrive(status, '-40vw', '0')
+    arrive(vitals, '-32vw', '0', 60)
+    arrive(load, '0', '30vh', 110)
+    arrive(help, '30vw', '0', 160)
+    arrive(party, '0', '30vh', 60)
+    arrive(training, '0', '-20vh')
+    arrive(get('stop'), '16vw', '0')
+    arrive(get('deck'), '-40vw', '0', 40)
+  }
+  // The boss bar fills as it drops in, and tips off its nail when the boss goes.
+  private boss(hidden: boolean) {
+    const { boss, bossLife, bossHp, bossLag } = this.el
+    this.felling?.cancel()
+    this.felling = undefined
+    if (!hidden) {
+      boss.hidden = false
+      arrive(boss, '0', '-24vh', 80)
+      play(bossLife, [{ clipPath: 'inset(0 100% 0 0)' }, { clipPath: 'inset(0 0 0 0)' }], {
+        duration: 620,
+        delay: 300,
+        easing: 'cubic-bezier(0.3, 0, 0.2, 1)',
+        fill: 'backwards',
+      })
+      return
+    }
+    bossHp.style.transform = bossLag.style.transform = 'scaleX(0)'
+    this.bossHpVal = 0
+    const fall = play(
+      boss,
+      [
+        { translate: '0 0', rotate: '0deg' },
+        { translate: '0 0.5em', rotate: '4deg', offset: 0.22 },
+        { translate: '0 0.3em', rotate: '3deg', offset: 0.45, easing: 'ease-in' },
+        { translate: '0 115vh', rotate: '19deg' },
+      ],
+      { duration: 680 },
+    )
+    if (!fall) {
+      boss.hidden = true
+      return
+    }
+    this.felling = fall
+    fall.onfinish = () => {
+      boss.hidden = true
+      this.felling = undefined
     }
   }
 
@@ -576,6 +657,11 @@ export class Hud {
     }
     if (!me) return
     const el = this.el
+    const staged = g.phase !== 'intro'
+    if (this.staged !== staged) {
+      this.staged = staged
+      if (staged) this.enter()
+    }
     if (this.hit > 0) this.hit = Math.max(0, this.hit - dt)
     const hurt = couch ? 0 : this.hit
     if (hurt !== this.lastHurt) {
@@ -625,7 +711,22 @@ export class Hud {
       const markup = lessonMarkup(g, pad, touch)
       if (this.goal !== markup) {
         this.goal = markup
+        const step = () => {
+          const brief = el.training.firstElementChild as HTMLElement | null
+          return (
+            brief &&
+            brief.dataset.stage + (brief.querySelector('.task')!.textContent === 'Complete' ? '!' : '')
+          )
+        }
+        const last = step()
+        const count = (el.training.firstElementChild as HTMLElement | null)?.dataset.count
         el.training.innerHTML = markup
+        const brief = el.training.firstElementChild as HTMLElement
+        const now = step()!
+        // A new lesson drops in. Finishing one, or a step of one, is stamped.
+        if (now.endsWith('!') && now !== last) stamp(brief.querySelector('.task'), 1.9, 300)
+        else if (now !== last) brief.classList.add('fresh')
+        else if (brief.dataset.count !== count) stamp(brief.querySelector('strong'), 1.16, 180)
         this.linkBar = document.getElementById('linkBar')
         this.linkBarVal = -1
       }
@@ -658,6 +759,8 @@ export class Hud {
           (g.timer < LIFT_WAIT ? 'Going up in ' + timer : 'Stand on the lift in the middle')
     if (this.ascentText !== ascentText) {
       this.ascentText = ascentText
+      if (el.ascent.hidden && exit) arrive(el.ascent, '0', '-20vh')
+      else if (exit) shove(el.ascent, 0, 0.18, 160)
       el.ascent.hidden = !exit
       el.ascent.innerHTML = ascentText
     }
@@ -681,6 +784,9 @@ export class Hud {
               : 'Wave ' + waveInFloor(g.wave) + '/' + FLOOR_WAVES)
           : 'Wave ' + String(g.wave).padStart(2, '0')
     if (this.phaseText !== phaseText) {
+      if (this.phaseText && !pvp) stamp(el.phase, 1.28, 280)
+      // The last seconds of a round are counted out loud.
+      else if (this.phaseText && timer <= 10) stamp(el.phase, 1.2, 200)
       this.phaseText = phaseText
       el.phase.textContent = phaseText
     }
@@ -712,13 +818,16 @@ export class Hud {
             : aliveEnemies + g.remaining + bugs + ' left'
     }
     if (this.countText !== countText) {
+      if (g.phase === 'break') stamp(el.count, timer <= 3 ? 1.4 : 1.16, 200)
+      else if (pvp) stamp(el.count, 1.3)
+      else shove(el.count, 0, -0.2, 140)
       this.countText = countText
       el.count.textContent = countText
     }
     const bossHidden = !boss && !bugs
     if (this.bossHidden !== bossHidden) {
       this.bossHidden = bossHidden
-      el.boss.hidden = bossHidden
+      this.boss(bossHidden)
     }
     if (!bossHidden) {
       el.boss.classList.toggle('fury', !!boss && enraged(boss))
@@ -732,13 +841,15 @@ export class Hud {
       const bossHpHidden = !boss
       if (this.bossHpHidden !== bossHpHidden) {
         this.bossHpHidden = bossHpHidden
-        el.bossHp.hidden = bossHpHidden
+        el.bossLife.hidden = bossHpHidden
       }
       if (boss) {
         const bossHpVal = qBar(boss.hp / boss.maxHp)
         if (this.bossHpVal !== bossHpVal) {
+          const lost = this.bossHpVal - bossHpVal
+          if (lost > 0.012) jolt(el.boss, Math.min(1, lost * 7))
           this.bossHpVal = bossHpVal
-          el.bossHp.style.transform = 'scaleX(' + bossHpVal + ')'
+          el.bossHp.style.transform = el.bossLag.style.transform = 'scaleX(' + bossHpVal + ')'
         }
       }
       const ward = boss ? warded(boss) : 0
@@ -776,6 +887,7 @@ export class Hud {
         this.gimmickPeak = 0
         this.gimmickText = gim.text
         el.gimmickText.textContent = gim.text
+        shove(el.gimmickText, 0.5, 0, 220)
         el.gimmick.hidden = !gim.text
       }
       if (this.gimmickMode !== gim.mode) {
@@ -800,20 +912,28 @@ export class Hud {
     }
     const hpVal = qBar(Math.max(0, me.hp / me.maxHp))
     if (this.hpVal !== hpVal) {
+      const lost = this.hpVal - hpVal
+      if (lost > 0.015) jolt(el.vitals, Math.min(1, lost * 2.6))
+      else if (this.hpVal >= 0 && lost < -0.04) stamp(el.hp, 1.35)
       this.hpVal = hpVal
-      el.hpbar.style.transform = 'scaleX(' + hpVal + ')'
+      el.hpbar.style.transform = el.lag.style.transform = 'scaleX(' + hpVal + ')'
+      el.vitals.classList.toggle('low', hpVal > 0 && hpVal < 0.3)
+      el.vitals.classList.toggle('down', hpVal <= 0)
     }
     if (!shared) updateGauges(el.gauges, me, mods(g).dash)
     const key = me.queue.join('')
     const selected = recipe(me.queue)
     const spell = RECIPES[selected]
     if (key !== this.lastMix) {
+      const added = key.length > this.lastMix.length ? key.at(-1) : undefined
       this.lastMix = key
+      if (added) stamp(el.mix, 1.12 + key.length * 0.07, 210)
       for (let i = 0; i < this.paletteItems.length; i++) {
         const btn = this.paletteItems[i]
         const k = btn.dataset.k!
         btn.classList.toggle('loaded', key.includes(k))
         btn.classList.toggle('double', key === k + k)
+        if (k === added) stamp(btn.querySelector('.ball'), 0.62, 200)
       }
       const miscast = !!spell.dud
       if (this.miscast !== miscast) {
@@ -823,6 +943,7 @@ export class Hud {
       const sig = (pad ? 'p' : touch ? 't' : 'k') + key
       if (this.slotsSig !== sig) {
         this.slotsSig = sig
+        if (!key && filled(el.slots)) fling(el.slots, this.fired.has(me.id))
         renderSlots(el.slots, me.queue, pad)
       }
       el.load.style.setProperty('--pigment', spell.color)
@@ -851,8 +972,10 @@ export class Hud {
     const powerVal = qBar(me.charge)
     if (this.powerVal !== powerVal) {
       this.powerVal = powerVal
+      el.charge.classList.toggle('full', powerVal >= 1)
       el.power.style.transform = 'scaleX(' + powerVal + ')'
     }
+    this.fired.clear()
 
     const vw = innerWidth
     const vh = innerHeight

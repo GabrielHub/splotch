@@ -6,6 +6,7 @@ import { cardColor, cardGlyph } from './cardArt'
 import { tags, type Couch } from './couch'
 import { ball } from './menu'
 import { RECIPES, type Game } from './model'
+import { calm, play, splat, stamp } from './motion'
 import { CARDS, DRAFT, VOTE_KEYS, type CardId } from './systems/cards'
 
 const get = (id: string) => document.getElementById(id)!
@@ -36,8 +37,66 @@ export class DraftHud {
   private shown = ''
   private tally = ''
   private held = ''
+  private offer: CardId[] = []
   begin() {
     this.shown = this.tally = this.held = ''
+    this.offer = []
+  }
+  // The team's card is held up, then flies into the row of cards in play. The
+  // other one falls off the table.
+  private settle(el: HTMLElement, won: number) {
+    const cards = [...el.querySelectorAll<HTMLElement>('.offer button')]
+    const chip = get('deck').lastElementChild
+    const card = cards[won]
+    if (!card || !chip) return false
+    el.classList.add('settled')
+    const from = card.getBoundingClientRect()
+    const to = chip.getBoundingClientRect()
+    const x = to.x + to.width / 2 - from.x - from.width / 2
+    const y = to.y + to.height / 2 - from.y - from.height / 2
+    splat(from.x + from.width / 2, from.y + from.height * 0.3, 'var(--yellow)', 34)
+    play(
+      cards[1 - won],
+      [
+        { translate: '0 0', rotate: '0deg' },
+        { translate: '0 105vh', rotate: '22deg' },
+      ],
+      {
+        duration: 300,
+        easing: 'ease-in',
+        fill: 'forwards',
+      },
+    )
+    play(
+      chip,
+      [{ scale: '0' }, { scale: '0', offset: 0.88 }, { scale: '1.7', offset: 0.89 }, { scale: '1' }],
+      {
+        duration: 780,
+      },
+    )
+    const flight = play(
+      card,
+      [
+        { translate: '0 0', scale: '1', rotate: '0deg' },
+        { translate: '0 -2vh', scale: '1.14', rotate: '-2deg', offset: 0.16 },
+        {
+          translate: '0 -1.5vh',
+          scale: '1.1',
+          rotate: '-1deg',
+          offset: 0.58,
+          easing: 'cubic-bezier(0.6, 0, 0.8, 0.5)',
+        },
+        { translate: `${x}px ${y}px`, scale: String(to.width / from.width), rotate: '-14deg' },
+      ],
+      { duration: 690, fill: 'forwards' },
+    )
+    flight!.onfinish = () => {
+      // Another draft may already be on the table.
+      if (this.shown) return
+      el.hidden = true
+      el.innerHTML = ''
+    }
+    return true
   }
   update(g: Game, self: string, pad: boolean, touch: boolean, couch?: Couch) {
     const held = g.cards.join()
@@ -59,20 +118,28 @@ export class DraftHud {
     if (this.shown !== shown) {
       this.shown = shown
       this.tally = ''
+      const won = draft ? -1 : this.offer.indexOf(g.cards.at(-1)!)
+      this.offer = draft ? [...draft.offer] : []
+      if (won >= 0 && !calm.matches && this.settle(el, won)) return
+      el.classList.remove('settled')
       el.hidden = !draft
       el.innerHTML = draft
         ? `<h2>${touch ? 'Tap a card' : 'Pick a card'}</h2><div class="clock"><i></i></div><div class="offer">${draft.offer.map((id, side) => card(id, side, keys[side])).join('')}</div>`
         : ''
     }
     if (!draft) return
-    el.querySelector<HTMLElement>('.clock i')!.style.transform = `scaleX(${g.timer / DRAFT.seconds})`
+    const clock = el.querySelector<HTMLElement>('.clock')!
+    clock.classList.toggle('last', g.timer < 3)
+    clock.querySelector('i')!.style.transform = `scaleX(${g.timer / DRAFT.seconds})`
     const team = g.actors.filter((a) => a.kind === 'player')
     const tally = team.map((a) => a.id + draft.votes[a.id]).join()
     if (this.tally === tally) return
     this.tally = tally
     el.querySelectorAll<HTMLElement>('.offer button').forEach((node, side) => {
       const backers = team.filter((a) => draft.votes[a.id] === side)
-      node.classList.toggle('mine', !couch && backers.some((a) => a.id === self))
+      const mine = !couch && backers.some((a) => a.id === self)
+      if (mine && !node.classList.contains('mine')) stamp(node.querySelector('.art'), 1.12)
+      node.classList.toggle('mine', mine)
       node.classList.toggle('backed', backers.length > 0)
       // Names came from other players, so they are set as text.
       node.querySelector('.votes')!.replaceChildren(

@@ -244,8 +244,38 @@ section nav {
   width: 53%;
   height: 100%;
   cursor: pointer;
-  accent-color: var(--pink);
   outline-offset: -0.3em;
+  appearance: none;
+  background: linear-gradient(90deg, var(--pink) var(--fill, 0%), #0000 0) center / 100% 34% no-repeat;
+  box-shadow: none;
+  transform: skew(-12deg);
+}
+.audio input::-webkit-slider-runnable-track {
+  height: 0.34em;
+  border: 0.05em solid;
+}
+.audio input::-moz-range-track {
+  height: 0.34em;
+  border: 0.05em solid;
+}
+.audio input::-webkit-slider-thumb {
+  appearance: none;
+  width: 0.36em;
+  height: 0.78em;
+  margin-top: -0.27em;
+  background: var(--black);
+  border: 0.06em solid white;
+  transition: scale 0.2s var(--spring);
+}
+.audio input::-moz-range-thumb {
+  width: 0.36em;
+  height: 0.78em;
+  border-radius: 0;
+  background: var(--black);
+  border: 0.06em solid white;
+}
+.audio input:active::-webkit-slider-thumb {
+  scale: 1.35 1.2;
 }
 .home .row {
   width: 79%;
@@ -534,8 +564,7 @@ kbd {
   font-size: 0.95em;
 }
 #ui.overlay {
-  background: #15121ac2;
-  backdrop-filter: blur(5px);
+  background: #15121a8f;
   pointer-events: auto;
   color: white;
   cursor: auto;
@@ -567,16 +596,22 @@ kbd {
   background: var(--black);
   color: white;
   padding: 0.55em 1.2em;
-  transform: translate(-50%, -12px);
-  opacity: 0;
+  font: var(--head);
+  font-size: calc(3.1 * var(--unit));
+  text-transform: uppercase;
+  border-left: 0.4em solid var(--yellow);
+  box-shadow: 0.16em 0.18em var(--pink);
+  transform: translate(-50%, -320%) skew(-10deg);
+  visibility: hidden;
   transition:
-    opacity 0.21s,
-    transform 0.21s;
+    transform 0.16s cubic-bezier(0.55, 0, 0.95, 0.5),
+    visibility 0s 0.16s;
   pointer-events: none;
 }
 #notice.show {
-  opacity: 1;
-  transform: translate(-50%, 0);
+  visibility: visible;
+  transform: translate(-50%, 0) skew(-10deg);
+  transition: transform 0.38s var(--spring);
 }
 .loader {
   position: absolute;
@@ -611,19 +646,9 @@ kbd {
     transform: scaleX(0.18);
   }
 }
-#ui:not(.same) nav,
-#ui:not(.same) h1,
-#ui:not(.same) .logo {
-  /* Never fill forwards here. When the arena warms up behind the menu, Chrome
-     can lose the layer of an animation that is still held at its end. */
-  animation: in 0.29s cubic-bezier(0.17, 0.9, 0.32, 1.14) backwards;
-}
-#ui:not(.same) nav {
-  animation-delay: 0.05s;
-}
 .wash {
   transform-origin: 70% 50%;
-  animation: ink 0.48s ease-out both;
+  animation: ink 0.42s cubic-bezier(0.16, 0.9, 0.3, 1.25) backwards;
 }
 .splash {
   fill: var(--splash, #ffe000);
@@ -660,16 +685,10 @@ kbd {
 #padMini:hover {
   color: var(--yellow);
 }
-@keyframes in {
-  from {
-    opacity: 0;
-    translate: -40px 6px;
-  }
-}
 @keyframes ink {
   from {
-    scale: 0.64;
-    opacity: 0;
+    scale: 0.4;
+    rotate: -7deg;
   }
 }
 /* The fighter is the menu. Type stays at the edges of the page. */
@@ -684,8 +703,6 @@ body:has(#ui.style) .wash {
 #ui.style nav {
   display: block;
   width: auto;
-  /* A moving nav would carry the type at the page's edges along with it. */
-  animation: none;
 }
 #nickname {
   position: absolute;

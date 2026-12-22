@@ -132,7 +132,7 @@
   justify-items: center;
   gap: 0.44em;
   min-width: 2.9em;
-  transition: transform 0.15s;
+  transition: transform 0.24s var(--spring);
 }
 #palette .ball {
   font-size: 1.2em;
@@ -281,10 +281,11 @@
   width: 18em;
   font-size: 0.92em;
 }
+#bossLife {
+  height: 0.55em;
+}
 #hud #bossHp {
   background: var(--pink);
-  height: 0.55em;
-  margin: 0.2em 0;
 }
 #boss.guardian-bar {
   border-top: 0.22em solid var(--boss-ink);
@@ -315,8 +316,10 @@
     }
   }
 }
-#hud .guardian-bar #bossHp {
+#hud .guardian-bar #bossLife {
   height: 0.74em;
+}
+#hud .guardian-bar #bossHp {
   background: var(--boss-ink);
 }
 #hud:has(#ascent:not([hidden])) :is(#load, #help, #attacks button:not([data-touch='dash'])),

@@ -17,6 +17,7 @@ import type { Recap, Series } from './results'
 import { poster } from './poster'
 import { World } from './world'
 import { Menu, notify, type Page } from './menu'
+import { uncover, wipe, wiping } from './motion'
 import { Controls, type Device, type Nav } from './controls'
 import { ensureTouchCss, touchActive } from './touch'
 import { Couch, deviceName, tags } from './couch'
@@ -75,6 +76,9 @@ async function start() {
   }
 
   const linkRuntime = code ? loadMatchRuntime() : undefined
+  // Show the loader first. Starting the graphics can block for over a second
+  // in a browser that has only just opened.
+  await painted()
   const world = new World()
   world.onProgress = (amount) => menu.progress(amount)
 
@@ -251,6 +255,7 @@ async function start() {
     if ((page === 'style' || page === 'couch') && !hasHeroRoster()) void loadHeroRoster()
     if (page === 'audio') void loadAudio()
     if (menu.page !== page) ctrl.reset()
+    menu.leave(page)
     world.shake = data.shake
     world.numbers = data.numbers
     if (world.resolution.quality !== data.quality) {
@@ -429,7 +434,7 @@ async function start() {
   }
   function whenReady(run: () => void) {
     if (matchIsReady()) {
-      run()
+      wipe(run)
       return
     }
     const gen = ++launchSeq
@@ -441,7 +446,7 @@ async function start() {
       .then(() => (launchSeq === gen ? ensureMatch() : undefined))
       .then(
         () => {
-          if (launchSeq === gen) run()
+          if (launchSeq === gen) wipe(run)
         },
         (e) => {
           console.error(e)
@@ -492,9 +497,16 @@ async function start() {
     if (import.meta.env.DEV && lab?.touched(g)) return { xp: 0, unlocks: [], faces: [], record: false }
     return reward(g, self, !!couch)
   }
+  // Banks a Horde run that is being left. It counts even if the page closes
+  // before the curtain does.
+  function bank() {
+    if (game?.mode !== 'horde' || finished >= 0) return
+    earn(game)
+    finished = performance.now()
+  }
   function leave(page: Page) {
     launchSeq++
-    if (game?.mode === 'horde' && finished < 0) earn(game)
+    bank()
     if (page !== 'couch') couch = undefined
     couch?.seats.forEach((seat) => (seat.ready = false))
     const old = socket
@@ -556,6 +568,7 @@ async function start() {
                 prediction = new m.Prediction()
                 prediction.reconcile(msg.data, self, msg.ack[self])
                 begin(msg.data)
+                uncover()
                 return
               }
               if (!game) return
@@ -613,6 +626,7 @@ async function start() {
     show('style')
   }
   function action(cmd: string) {
+    if (wiping()) return
     const page = menu.page
     const input = document.querySelector<HTMLInputElement>('#code')
     if (input) code = input.value
@@ -803,8 +817,10 @@ async function start() {
         .catch(() => notify('Room ' + lobby!.code))
       if (!navigator.clipboard) notify('Room ' + lobby!.code)
     } else if (cmd === 'leave') leave('friends')
-    else if (cmd === 'quit') leave('home')
-    else if (cmd === 'return') {
+    else if (cmd === 'quit') {
+      bank()
+      wipe(() => leave('home'))
+    } else if (cmd === 'return') {
       waitingForLobby = true
       socket!.send('lobby')
     } else if (cmd === 'again') {
@@ -936,11 +952,16 @@ async function start() {
       if (game.phase === 'over') {
         finish()
         const elapsed = now - finished
-        if (finale && elapsed > 1900) m.sweep()
-        if (elapsed > (finale ? 2250 : 1150) && menu.page !== 'results') {
-          m.clearBanner()
-          show('results')
-          if (finale) audio.finish(game, !!(finale.result.unlocks.length || finale.result.faces.length))
+        if (elapsed > (finale ? 2000 : 1150) && menu.page !== 'results') {
+          const results = () => {
+            // The room may have moved on while the curtain closed.
+            if (game?.phase !== 'over' || menu.page === 'results') return
+            m.clearBanner()
+            show('results')
+            if (finale) audio.finish(game, !!(finale.result.unlocks.length || finale.result.faces.length))
+          }
+          if (finale) wipe(results)
+          else results()
         }
       }
     }
