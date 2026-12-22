@@ -5,7 +5,10 @@ import { ecs } from '../src/ecs/world.ts'
 import { bossFor } from '../src/enemies.ts'
 import { FLOORS } from '../src/systems/tower.ts'
 import { HushClock, TICK, hushScore, pitch } from '../src/hushScore.ts'
-import type { Element, Game, Player } from '../src/model.ts'
+import { CombatMix } from '../src/audio.ts'
+import type { Element, Game, GameEvent, Player } from '../src/model.ts'
+import { score, thin } from '../src/music.ts'
+import { mix } from '../src/sfx.ts'
 import { step } from '../src/sim.ts'
 import { HUSH, NOTES, RUNE, voiceOf, type NoteKind } from '../src/systems/bosses/hush.ts'
 import { propsOf, type Boss } from '../src/systems/bosses/kit.ts'
@@ -162,12 +165,14 @@ test('the score sounds every written note when it lands, and gains a part at a t
   assert.ok(at(2).has('snare') && !at(2).has('piano'))
   assert.ok(at(3).has('piano') && !at(3).has('sax'))
   assert.ok(heard(undefined, 0, 64).has('sax'))
-  // The scale only ever brightens, and ends on the elements' own chord.
+  // The scale only ever brightens, and ends on the band's F minor, with every element in it.
   for (let v = 1; v <= 4; v++) for (let s = 0; s < 7; s++) assert.ok(pitch(s, v) >= pitch(s, v - 1))
-  assert.deepEqual(
-    [0, 2, 4, 6].map((s) => pitch(s, 4) % 12),
-    [4, 8, 11, 3],
-  )
+  const home = [0, 2, 4, 6].map((s) => pitch(s, 4) % 12)
+  assert.deepEqual(home, [5, 8, 0, 3])
+  for (const color of ['x', 'b', 'y', 'a'] as const)
+    mix((wave, f) => {
+      if (wave === 'keys') assert.ok(home.includes(Math.round(69 + 12 * Math.log2(f / 440)) % 12), color)
+    }, color)
 })
 
 test('the score follows the fight through jitter and picks up again after a jump', () => {
@@ -193,4 +198,33 @@ test('the score follows the fight through jitter and picks up again after a jump
 
 test('the stolen notes cover all four elements', () => {
   assert.deepEqual(NOTES.map(voiceOf).toSorted(), ['fire', 'growth', 'spark', 'water'])
+})
+
+test('two notes rung by one reaction both sound, over the rest of the fight', () => {
+  const mix = new CombatMix()
+  const { game, boss } = duel()
+  hurt(game, me.id, boss, 1, 'y', 0, 1)
+  const ring: GameEvent = { ...game.events.at(-1)!, kind: 'ring' }
+  for (const id of [1, 2]) {
+    const lane = mix.admit({ ...ring, id }, 1, false, false, false)
+    assert.ok(lane?.priority && !lane.distant)
+  }
+})
+
+test('the band loses its parts in the order Hush gives them back, reversed', () => {
+  for (const song of ['rush', 'tide', 'print', 'classic'] as const) {
+    const left = [4, 3, 2, 1, 0].map((parts) => {
+      const voices = new Set<string>()
+      const play = thin((wave) => void voices.add(wave), parts)
+      for (let i = 0; i < 512; i++) score(play, song, i, 2, 1)
+      return voices
+    })
+    for (let i = 1; i < 5; i++) for (const voice of left[i]) assert.ok(left[i - 1].has(voice))
+    assert.equal(left[4].size, 0)
+    if (song === 'classic') continue
+    assert.ok(left[0].has('sax') && !left[1].has('sax'))
+    assert.ok(left[1].has('piano') && !left[2].has('piano'))
+    assert.ok(left[2].has('snare') || left[2].has('rim'))
+    assert.deepEqual([...left[3]].toSorted(), ['bass', 'sine'])
+  }
 })

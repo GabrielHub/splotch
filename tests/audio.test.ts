@@ -1,11 +1,12 @@
 import assert from 'node:assert/strict'
 import { test } from 'vite-plus/test'
 import { Footwork } from '../src/footfalls.ts'
-import { ScoreClock } from '../src/audio.ts'
+import { CombatMix, ScoreClock } from '../src/audio.ts'
 import { BOSSES } from '../src/enemies.ts'
 import { PVP_KILLS, RECIPES, type GameEvent, type Spell } from '../src/model.ts'
 import { arrangements, intensity, score, tracks, type Energy, type Song } from '../src/music.ts'
-import { effect, footfall } from '../src/sfx.ts'
+import { effect, footfall, hoist } from '../src/sfx.ts'
+import { RIDE } from '../src/systems/tower.ts'
 import { createGame, step } from '../src/sim.ts'
 import type { Play } from '../src/synth.ts'
 
@@ -81,8 +82,7 @@ test('the opening call survives a change of arrangement, match seed or combat in
     for (let step = 0; step < 16; step++) {
       score(
         (voice, _, pitch) => {
-          // The piano may also be comping below the lead.
-          if ((voice === 'grand' || voice === 'sax') && pitch >= 440) notes.push([step, pitch])
+          if (voice === 'grand' || voice === 'sax' || voice === 'brass') notes.push([step, pitch])
         },
         song,
         step,
@@ -145,7 +145,25 @@ test('stone, water and growth have distinct footsteps and a heavier landing', ()
   assert.equal(tones.size, 3)
 })
 
-test('tracks build from a quiet break to full combat and vary the next phrase', () => {
+test('the lift stays quiet while paused and rings only as the next floor arrives', () => {
+  const notes: Parameters<Play>[] = []
+  const play: Play = (...args) => notes.push(args)
+  hoist(play, undefined, 0)
+  hoist(play, 0, RIDE / 2)
+  assert.ok(notes.some(([wave]) => wave === 'wood'))
+  assert.ok(!notes.some(([wave]) => wave === 'keys'))
+  notes.length = 0
+  hoist(play, RIDE / 2, RIDE / 2)
+  assert.equal(notes.length, 0)
+  hoist(play, RIDE / 2, RIDE + 0.02)
+  assert.ok(notes.some(([wave]) => wave === 'keys'))
+  assert.ok(!notes.some(([wave]) => wave === 'wood'))
+  notes.length = 0
+  hoist(play, RIDE + 0.02, RIDE + 0.05)
+  assert.equal(notes.length, 0)
+})
+
+test('peak combat leaves space in the lead without interrupting the bass groove', () => {
   function bars(song: Song, energy: Energy, start: number) {
     return voices((play) => {
       for (let step = start; step < start + 128; step++) score(play, song, step, energy, 11)
@@ -156,14 +174,109 @@ test('tracks build from a quiet break to full combat and vary the next phrase', 
     const normal = bars(song, 1, 0)
     const busy = bars(song, 2, 0)
     const peak = bars(song, 3, 0)
-    assert.ok(quiet.length < normal.length && normal.length < busy.length && busy.length < peak.length)
-    if (song !== 'classic') assert.notDeepEqual(peak, bars(song, 3, 128))
+    assert.ok(quiet.length < normal.length && normal.length < busy.length)
+    if (song === 'classic') continue
+    const lead = ([voice]: Parameters<Play>) => voice === 'grand' || voice === 'sax' || voice === 'brass'
+    const bass = ([voice]: Parameters<Play>) => voice === 'bass'
+    assert.ok(peak.filter(lead).length < busy.filter(lead).length)
+    assert.ok(busy.some(bass))
+    assert.deepEqual(peak.filter(bass), busy.filter(bass))
+    assert.notDeepEqual(peak, bars(song, 3, 128))
+  }
+})
+
+test('a burst of remote events leaves room for couch releases, incoming hits and boss warnings', () => {
+  const mix = new CombatMix()
+  const remote: GameEvent = {
+    id: 1,
+    kind: 'impact',
+    owner: 'enemy',
+    spell: 'ink',
+    color: '',
+    x: 0,
+    y: 0,
+    z: 0,
+    dx: 0,
+    dz: 1,
+    r: 1,
+  }
+  const burst = (['cast', 'impact', 'spawn', 'break', 'death'] as const).map((kind) =>
+    mix.admit({ ...remote, kind }, 1, false, false, false),
+  )
+  assert.ok(burst.some((cue) => cue?.distant) && burst.some((cue) => !cue))
+  assert.equal(mix.admit(remote, 1, false, false, false), undefined)
+  for (const owner of ['p1', 'p2']) {
+    const cast = { ...remote, kind: 'cast' as const, owner }
+    assert.equal(mix.admit(cast, 1, true, false, false)?.distant, false)
+    assert.equal(mix.admit(cast, 1, true, false, false), undefined)
+  }
+  const hit = { ...remote, kind: 'hit' as const }
+  assert.ok(mix.admit(hit, 1, true, false, false))
+  assert.ok(mix.admit(hit, 1, false, true, false))
+  assert.ok(mix.admit({ ...remote, kind: 'stamp' }, 1, false, false, true)?.priority)
+  assert.ok(mix.admit({ ...remote, kind: 'death' }, 1, false, true, false)?.priority)
+  assert.ok(mix.admit(remote, 1.5, false, false, false)?.distant)
+})
+
+test('secondary blows carry their element and leave room for the main impact', () => {
+  const mix = new CombatMix()
+  const wave: GameEvent = {
+    kind: 'impact',
+    id: 1,
+    owner: player.id,
+    spell: 'xxx',
+    hazard: 'work',
+    small: true,
+    color: '',
+    x: 0,
+    y: 0,
+    z: 0,
+    dx: 0,
+    dz: 1,
+    r: 1,
+  }
+  assert.ok(mix.admit(wave, 1, true, false, false))
+  const notes = voices((play) => effect(play, wave, undefined, true, false))
+  assert.ok(notes.some(([wave]) => wave === 'splash'))
+  assert.equal(mix.admit(wave, 1, true, false, false), undefined)
+  assert.ok(mix.admit({ ...wave, small: false }, 1, true, false, false))
+})
+
+test('a chained Storm has one electrical attack per caster and keeps the hit and landing', () => {
+  const mix = new CombatMix()
+  const owner = createGame('training', [player]).actors[0]
+  function storm(id: string, now: number) {
+    return voices((play) => {
+      for (const kind of ['cast', 'reaction', 'hit', 'chain', 'impact', 'beam'] as const) {
+        const e: GameEvent = {
+          id: 1,
+          kind,
+          owner: id,
+          spell: 'xy',
+          shock: true,
+          color: '',
+          x: 0,
+          y: 0,
+          z: 0,
+          dx: 0,
+          dz: 1,
+          r: 1,
+        }
+        effect(mix.stroke(play, kind, id, now), e, owner, true, false)
+      }
+    }).map(([wave]) => wave)
+  }
+  for (const sounds of [storm('p1', 1), storm('p2', 1), storm('p1', 1.5)]) {
+    assert.equal(sounds.filter((wave) => wave === 'arc').length, 1)
+    assert.equal(sounds.filter((wave) => wave === 'splash').length, 1)
+    assert.ok(sounds.includes('wood') && sounds.includes('slap'))
   }
 })
 
 test('each playable recipe has a distinct release and each summon family its own impact', () => {
   const g = createGame('training', [player])
   const signatures = new Set<string>()
+  const failures = new Map<string, string>()
   const hazards = new Map<string, string>()
   for (const spell of Object.keys(RECIPES) as Spell[]) {
     const { dud, summon } = RECIPES[spell]
@@ -185,10 +298,15 @@ test('each playable recipe has a distinct release and each summon family its own
       return JSON.stringify(voices((play) => effect(play, event, g.actors[0], true, false)))
     }
     const release = sound(dud ? 'dud' : 'cast')
-    if (dud) continue
+    if (dud) {
+      failures.set(dud, release)
+      continue
+    }
+    assert.ok(!release.includes('"keys"'), 'releases must not replay the ingredient notes')
     assert.ok(!signatures.has(release), spell)
     signatures.add(release)
     if (summon && !hazards.has(summon.kind)) hazards.set(summon.kind, sound('impact'))
   }
   assert.equal(new Set(hazards.values()).size, hazards.size)
+  assert.equal(new Set(failures.values()).size, failures.size)
 })

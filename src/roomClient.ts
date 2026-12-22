@@ -1,5 +1,6 @@
 import type { Game, Input } from './model.ts'
 import { REJOIN_MS, createStateDecoder, send, type ClientMessage, type ServerMessage } from './protocol.ts'
+import type { Seat } from './seat.ts'
 
 type Join = Extract<ClientMessage, { type: 'join' }>
 type Hooks = {
@@ -73,10 +74,15 @@ export class RoomClient {
   private inputs = new InputStream()
   private unackedSince = 0
 
-  constructor(url: string, join: Join, hooks: Hooks) {
+  // With a seat, a fresh page resumes the way a dropped connection does.
+  constructor(url: string, join: Join, hooks: Hooks, seat?: Seat) {
     this.url = url
-    this.join = join
+    this.join = seat ? { ...join, code: seat.code, token: seat.token } : join
     this.hooks = hooks
+    if (seat) {
+      this.playing = seat.match
+      this.deadline = seat.until
+    }
     this.open()
   }
 
@@ -99,7 +105,7 @@ export class RoomClient {
       if (ws.readyState < WebSocket.CLOSING) ws.close(4000)
       if (!this.join.token) return this.hooks.lost(reason)
       if (!this.deadline) {
-        this.deadline = Date.now() + (this.playing ? REJOIN_MS.match : REJOIN_MS.lobby) - 500
+        this.deadline = this.held()
         this.hooks.retrying()
       }
       if (Date.now() + RETRY_MS >= this.deadline) return this.hooks.lost('Connection lost')
@@ -139,9 +145,10 @@ export class RoomClient {
         self = msg.self
         this.join = { ...this.join, token: msg.token, code: msg.data.code, mode: msg.data.mode }
         joined = true
-        if (msg.resuming) return
-        this.playing = false
-        this.deadline = 0
+        if (!msg.resuming) {
+          this.playing = false
+          this.deadline = 0
+        }
       } else if (msg.type === 'state') {
         if (!msg.ack[self]) return dropped('Missing player acknowledgement')
         if (msg.first) {
@@ -167,6 +174,15 @@ export class RoomClient {
       }
       this.hooks.message(msg)
     }
+  }
+  // When the room would give this seat away if the connection ended now.
+  private held() {
+    return Date.now() + (this.playing ? REJOIN_MS.match : REJOIN_MS.lobby) - 500
+  }
+  seat(): Seat | undefined {
+    const { code, token, mode } = this.join
+    if (!code || !token) return
+    return { code, token, mode, match: this.playing, until: this.deadline || this.held() }
   }
   send(type: 'start' | 'lobby') {
     if (this.ws?.readyState === WebSocket.OPEN) send(this.ws, { type })

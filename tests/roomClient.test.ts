@@ -4,6 +4,7 @@ import { idle, type Game } from '../src/model.ts'
 import { snapshotAge } from '../src/prediction.ts'
 import { createStateEncoder, decodeClientInput, type ServerMessage } from '../src/protocol.ts'
 import { InputStream, RoomClient, advance } from '../src/roomClient.ts'
+import { keepSeat, takeSeat } from '../src/seat.ts'
 import { createGame } from '../src/sim.ts'
 
 test('remote motion stays continuous through uneven delivery and stops extrapolating on a stall', () => {
@@ -127,7 +128,7 @@ test('silent sockets retry without a close event, ignore late data and resume on
   state(old, false)
   assert.deepEqual(
     messages.map((msg) => msg.type),
-    ['lobby', 'state'],
+    ['lobby', 'state', 'lobby'],
   )
   state(resumed, true)
   client.input({ ...idle(), dash: true }, 1, 100)
@@ -136,7 +137,7 @@ test('silent sockets retry without a close event, ignore late data and resume on
   state(resumed, false, 1)
   assert.deepEqual(
     messages.map((msg) => msg.type),
-    ['lobby', 'state', 'state', 'state'],
+    ['lobby', 'state', 'lobby', 'state', 'state'],
   )
   assert.ok(!lost.mock.calls.length)
   client.close()
@@ -199,4 +200,45 @@ test('updates build up paint and damage on one floor and start clean on the next
     game.paint.map((p) => p.id),
     [3],
   )
+})
+
+test('a reloaded page takes its seat back once, and only while the room holds it', (t) => {
+  const { client, sockets, join, state } = session(t)
+  const store = new Map<string, string>()
+  vi.stubGlobal('sessionStorage', {
+    getItem: (k: string) => store.get(k) ?? null,
+    setItem: (k: string, v: string) => store.set(k, v),
+    removeItem: (k: string) => store.delete(k),
+  })
+  keepSeat(client.seat())
+  const seat = takeSeat()
+  assert.ok(seat?.match)
+  assert.equal(takeSeat(), undefined, 'a second page cannot use the same pass')
+
+  // The new page has no memory of the match, so the lobby reply names its fighter.
+  const messages: ServerMessage[] = []
+  const lost = vi.fn()
+  const player = { id: 'p', name: 'Host', role: 'mage' as const, skin: 0 }
+  const page = new RoomClient(
+    'ws://localhost/play',
+    { type: 'join', mode: seat.mode, player },
+    { message: (msg) => messages.push(msg), lost, retrying: vi.fn() },
+    seat,
+  )
+  join(sockets[1], true)
+  const request = JSON.parse(sockets[1].sent[0] as string)
+  assert.deepEqual([request.code, request.token], ['TESTS', 'seat'])
+  assert.ok(messages[0].type === 'lobby' && messages[0].self === 'p' && messages[0].resuming)
+  state(sockets[1], true)
+  assert.ok(messages[1].type === 'state' && messages[1].first)
+  page.input(idle(), 1, 0)
+  assert.equal(sockets[1].sent.length, 2)
+  page.close()
+
+  keepSeat(seat)
+  vi.advanceTimersByTime(15000)
+  assert.equal(takeSeat(), undefined)
+  store.set('splotch-seat', '{')
+  assert.equal(takeSeat(), undefined)
+  assert.equal(lost.mock.calls.length, 0)
 })

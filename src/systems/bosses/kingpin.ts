@@ -69,6 +69,8 @@ export const KINGPIN = {
   // How much of a ball's line comes from the caster's aim, not from where
   // the blast caught it, once the two roughly agree.
   cue: 0.8,
+  // Growth's vines haul a ball back to the caster at least this fast.
+  haul: 9,
   // Shares of its health lost to each pin, a rolling hit and going over.
   toll: { pin: 0.007, rock: 0.012, flat: 0.05 },
 }
@@ -496,11 +498,16 @@ export const kingpin: BossModule<'kingpin'> = {
     const { px = 0, pz = 0 } = ball.prop
     const ix = ball.vx - px,
       iz = ball.vz - pz
-    const push = Math.hypot(ix, iz)
+    let push = Math.hypot(ix, iz)
+    const element = reagent(hit.spell)
+    const from = ecs(game).fighter(hit.owner)
+    const hauled =
+      !!from && element === 'growth' && push > 0.1 && ix * (from.x - ball.x) + iz * (from.z - ball.z) > 0
+    if (hauled) push = Math.max(push, KINGPIN.haul)
     if (push > 1.5) {
-      let ux = ix / push,
-        uz = iz / push
-      const from = ecs(game).fighter(hit.owner)
+      const met = Math.hypot(ix, iz)
+      let ux = ix / met,
+        uz = iz / met
       if (from && ux * from.dx + uz * from.dz > 0.7) {
         ux += (from.dx - ux) * KINGPIN.cue
         uz += (from.dz - uz) * KINGPIN.cue
@@ -515,7 +522,6 @@ export const kingpin: BossModule<'kingpin'> = {
     ball.prop.px = ball.vx
     ball.prop.pz = ball.vz
     ball.lastHit = hit.owner
-    const element = reagent(hit.spell)
     dye(ball, element ? DYES.indexOf(element) + 1 : PLAIN)
   },
   sealed: (boss, target) => !rolled && (target !== boss || boss.kingpin.state !== FLAT),

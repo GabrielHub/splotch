@@ -6,6 +6,7 @@ import { inkMaterial } from './fighterArt'
 import type { Pose } from './hero'
 import type { Actor } from './model'
 import { outline, outlineKey } from './outline'
+import { LOCAL_INK } from './layers'
 
 export type Inks = [number, number, number]
 const up = new Vector3(0, 1, 0),
@@ -36,6 +37,7 @@ export abstract class Carved {
   protected readonly pivots
   protected readonly art
   protected contour?: Mesh
+  private key = 0
   protected clock = 0
   protected attackTime = 1
   protected shockTime = 0
@@ -61,7 +63,15 @@ export abstract class Carved {
   }
   abstract animate(dt: number, pose?: Pose, actor?: Actor, entry?: Entrance, owner?: Actor): void
   standOut() {
-    this.contour = outline(this.skin, outlineKey(), true)
+    this.key = outlineKey()
+    this.contour = outline(this.skin, this.key, true)
+  }
+  // Clouds of flame and soot leave this body's pixels alone while it is bared,
+  // as they do the local fighter's.
+  protected bare(on: boolean) {
+    if (!this.contour) return
+    const key = on ? LOCAL_INK : this.key
+    for (const mesh of [this.skin, this.contour]) (mesh.material as Material).stencilRef = key
   }
   attack(heavy: boolean) {
     this.heavy = heavy

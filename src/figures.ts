@@ -809,6 +809,8 @@ export class Figure extends Carved {
   private king(dt: number, t: number, pose: Pose, actor?: Actor, entry?: Entrance) {
     const k = actor?.kingpin
     const flat = k?.state === FLAT
+    // Its time on the floor is the time to hit it, so no blast may hide it.
+    this.bare(flat)
     this.grip += ((flat ? 1 : 0) - this.grip) * (1 - Math.exp(-(flat ? 9 : 5) * dt))
     const aim = k?.state === BOWLING ? 1 : 0
     this.gauge = pose.hit ?? 0

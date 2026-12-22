@@ -49,13 +49,13 @@ Big hits briefly freeze the image in black, white and the spell’s color. Comba
 
 ### Audio
 
-Open **Settings → Audio** from the main menu or Pause to hear the Splotch theme. **Shuffle** picks one of three arrangements per match. In **Ink Rush**, the sax rides a funk bass line. **High Tide** slows things down for a conversation between piano and tenor sax. **Overprint** brings in swinging brass and walking bass. Pick **Classic** for the original drum and bass groove.
+Open **Settings → Audio** from the main menu or Pause to hear the Splotch theme. **Shuffle** picks one of three arrangements per match. **Ink Rush** opens with sax over a syncopated bass line. **High Tide** lets the piano lead at a slower tempo. **Overprint** picks up the pace with short brass accents. **Classic** strips the tune down to synth bass and drums.
 
-The band builds as you trade hits, face a boss, run low on health or approach the end of a Versus match. Between waves, the piano carries the tune alone.
+As you trade hits, the piano and sax trade phrases. When the fight gets crowded, the band leaves gaps in the melody so you can hear your casts and incoming hits. Listen for the boss warnings as the rest of the arena quiets down. Between waves, the keys play alone.
 
 Drag the Music and SFX sliders or select a slider and press left or right. Set either to 0% to silence it. Master sound mutes both without changing your levels. The browser saves your choices.
 
-Listen for each color’s note as you mix. A high chime marks full charge. On release, the spell plays its ingredients in a quick sequence.
+Each color has a note as you mix. A high chime marks full charge. On release, listen for the splash of Water, crackle of Fire, snap of Spark and woody knock of Growth.
 
 ### Xbox on Windows
 
@@ -89,7 +89,7 @@ Horde creatures react to a [mark](#mark-and-detonate) from the last hit, not to 
 
 **Watch the outline.** Every element spreads in its own shape. A warning, the hit and the patch it leaves all reach exactly as far as the line around them. Fresh patches can react with spells. Fire weakens as it cools, but the coals can still react. Steam puts out nearby fires.
 
-When the outline disappears, the paint, tide lines, char, lightning scars and leaf prints are harmless. A knockout leaves a larger splash without adding a hazard. Shock briefly reveals a skeleton, soaked fighters drip, vines wrap rooted fighters and scorched armor cools to soot.
+When the outline disappears, the paint, tide lines, char, lightning scars and leaf prints are harmless. They dry away and leave the arena’s own colors behind. A knockout leaves a larger splash without adding a hazard. Shock briefly reveals a skeleton, soaked fighters drip, vines wrap rooted fighters and scorched armor cools to soot.
 
 | Try           | Xbox    | Keys    | Result                                   |
 | ------------- | ------- | ------- | ---------------------------------------- |
