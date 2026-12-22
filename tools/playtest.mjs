@@ -97,7 +97,17 @@ try {
   await key(a, 'ArrowUp')
   await choose(a, 'swap-1')
   assert.match(await worn.textContent(), /HeadBeat/)
+  // The weapon keeps its class. Its paint, finish and charm follow it.
   for (let i = 0; i < 3; i++) await key(a, 'ArrowDown')
+  await key(a, 'ArrowRight')
+  assert.match(await worn.textContent(), /Weapon paintTangerine/)
+  await key(a, 'ArrowDown')
+  await key(a, 'ArrowRight')
+  assert.match(await worn.textContent(), /FinishDripping/)
+  await key(a, 'ArrowDown')
+  await key(a, 'ArrowRight')
+  assert.match(await worn.textContent(), /CharmInk drop/)
+  await key(a, 'ArrowDown')
   await key(a, 'ArrowLeft')
   assert.match(await worn.textContent(), /OutfitKnight/)
   await key(a, 'ArrowDown')
@@ -160,6 +170,9 @@ try {
     ['avatar', /Beat/],
     ['gear', /Knight/],
     ['accessory', /Bolt cape/],
+    ['tint', /Tangerine/],
+    ['finish', /Dripping/],
+    ['charm', /Ink drop/],
   ])
     assert.match(await a.locator(`[data-act="part:${part}"]`).textContent(), name)
   await a.screenshot({ animations: 'disabled', path: 'output/playwright/fighter.png' })

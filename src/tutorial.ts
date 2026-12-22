@@ -2,9 +2,18 @@ import { enemies } from './enemies.ts'
 import { ecs } from './ecs/world.ts'
 import { FIELD_SECONDS } from './alchemy.ts'
 import { actor, createGame, step } from './sim.ts'
-import { emit } from './combat.ts'
-import { distance, ground } from './collision.ts'
-import { ELEMENTS, RECIPES, recipe, type Game, type Input, type Player, type Spell } from './model.ts'
+import { emit, pouring } from './combat.ts'
+import { confine, distance, ground, obstacle } from './collision.ts'
+import {
+  ELEMENTS,
+  RECIPES,
+  recipe,
+  type Actor,
+  type Game,
+  type Input,
+  type Player,
+  type Spell,
+} from './model.ts'
 
 export const chapters = [
   { title: 'First Whiteout', stages: ['move', 'dash', 'water'], colors: 1 },
@@ -114,6 +123,30 @@ function spawn(g: Game, kind: Enemy, trial = false) {
   emit(g, 'spawn', foe.id, foe, 'ink', { target: foe.id, r: foe.scale })
 }
 
+// How far each lesson's cast carries. The Mage's light streams, cones and
+// vines are much shorter than everything else thrown at range.
+export function lessonReach(role: Actor['role'], stage: Lesson) {
+  if (role === 'warrior') return 3
+  return role === 'mage' && (stage === 'water' || isChain(stage)) ? 5.5 : 11
+}
+
+// Bring a stranded Sentinel to the player, with nothing standing between them.
+function approach(g: Game, foe: Actor) {
+  const me = g.actors[0]
+  const clear = () => !obstacle(g, me, foe)
+  if (distance(me, foe) <= lessonReach(me.role, g.tutorial!.stage) && clear()) return
+  const gap = me.role === 'warrior' ? 2.1 : 3.6
+  const heading = Math.atan2(foe.x - me.x, foe.z - me.z)
+  for (const turn of [0, 0.6, -0.6, 1.2, -1.2, 1.8, -1.8, 2.4, -2.4, Math.PI]) {
+    foe.x = me.x + Math.sin(heading + turn) * gap
+    foe.z = me.z + Math.cos(heading + turn) * gap
+    confine(g, foe)
+    if (distance(me, foe) > gap - 0.5 && clear()) break
+  }
+  foe.y = ground(g, foe)
+  emit(g, 'spawn', foe.id, foe, 'ink', { target: foe.id, r: foe.scale })
+}
+
 function targets(g: Game) {
   const stage = g.tutorial!.stage
   const spots = [{ x: 0, z: -1.6 }]
@@ -128,6 +161,7 @@ function targets(g: Game) {
     )
     foe.y = ground(g, p)
     ecs(g).spawnFighter(foe)
+    if (spots.length === 1) approach(g, foe)
   }
 }
 
@@ -154,14 +188,15 @@ function prepare(g: Game, stage: Lesson) {
   me.queue = []
   me.attack = null
   me.charge = 0
-  if (stage === 'counter' || stage === 'dash' || stage === 'water') return
+  if (stage === 'counter' || stage === 'dash') return
   ecs(g).remove(g.actors.slice(1))
   if (briefing || stage === 'dodge') {
     const { id, name, role, skin, avatar, gear, accessory, face, kills, damage, casts } = me
+    const { weapon, tint, finish, charm } = me
     Object.assign(
       me,
       actor(
-        { id, name, role, skin, avatar, gear, accessory, face },
+        { id, name, role, skin, avatar, gear, accessory, face, weapon, tint, finish, charm },
         { x: 0, z: role === 'warrior' ? 0.5 : 3.1 },
       ),
       { kills, damage, casts, launch: undefined, range: undefined, lock: undefined },
@@ -266,7 +301,9 @@ export function stepTutorial(g: Game, input: Input, dt: number) {
     return
   }
   if (stage === 'dash') {
-    if (events.some((e) => e.kind === 'dash') && ++t.count >= 2) next(g)
+    if (events.some((e) => e.kind === 'dash')) t.count++
+    // Let the last dash finish, so the Sentinel steps up to where it ends.
+    if (t.count >= 2 && me.dash <= 0) next(g)
     return
   }
   if (stage === 'dodge') {
@@ -303,6 +340,8 @@ export function stepTutorial(g: Game, input: Input, dt: number) {
       continue
     }
     if (e.kind !== 'hit' || e.castSpell !== expected || !!e.heavy !== heavy) continue
+    // A held stream lands many beats. Each cast is still one try.
+    if (stage === 'water' && !t.pending) continue
     if (heavy && (e.hazard !== 'meteor' || e.charge !== 1)) continue
     if (stage === 'nova' && e.hazard !== 'nova') continue
     if (isChain(stage)) {
@@ -330,7 +369,7 @@ export function stepTutorial(g: Game, input: Input, dt: number) {
     return
   }
   if (stage === 'bloom' && me.hp === me.maxHp) me.hp -= 1
-  if (t.pending && !g.projectiles.length && !g.hazards.length) {
+  if (t.pending && !pouring(me) && !g.projectiles.length && !g.hazards.length) {
     t.pending = false
     t.feedback = 'miss'
   }

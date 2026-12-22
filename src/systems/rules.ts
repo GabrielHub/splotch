@@ -2,6 +2,11 @@ import type { Game, Reagent } from '../model.ts'
 
 // Cost is per release, regardless of mix, charge or number of projectiles.
 export const MANA = { max: 100, light: 8, heavy: 12, perSecond: 96 }
+// A Mage's held stream: seconds between beats, their cost and damage, how
+// long a tap still runs, the climb to full pressure and the pause after.
+export const POUR = { beat: 0.15, mana: 3, power: 8.5, least: 0.4, rise: 0.9, rest: 0.22 }
+// How long any landed blow breaks a monster's stride.
+export const STAGGER = 0.1
 export const DASH_COOLDOWN = 1.4
 
 export const rivals = {

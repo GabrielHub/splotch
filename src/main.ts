@@ -12,15 +12,16 @@ import type { Element, Mode, Game, Player, GameEvent } from './model'
 import type { Prediction } from './prediction'
 import type { Lobby, RoomMode } from './protocol'
 import type { RoomClient } from './roomClient'
+import { keepSeat, takeSeat, type Seat } from './seat'
 import type { Recap, Series } from './results'
 import { poster } from './poster'
 import { World } from './world'
 import { Menu, notify, type Page } from './menu'
-import { Controls, type Device } from './controls'
+import { Controls, type Device, type Nav } from './controls'
 import { ensureTouchCss, touchActive } from './touch'
-import { Couch, cycle, deviceName, type Field } from './couch'
+import { Couch, deviceName, tags } from './couch'
 import { roles, data, player, reward, save } from './profile'
-import { PARTS, lookOf, nextPart, price, swap, wear, worn, type Part } from './closet/parts'
+import { PARTS, armory, lookOf, nextPart, price, swap, wear, worn, type Part } from './closet/parts'
 import { nextQuality } from './resolution'
 
 type MatchRuntime = typeof import('./matchRuntime')
@@ -133,7 +134,7 @@ async function start() {
   let game: Game | undefined
   let self = 'p1',
     look = lookOf(data),
-    part: Part = 'role'
+    part: Part = 'weapon'
   let finale: Finale | undefined,
     recap: Recap | undefined,
     resting = false,
@@ -146,7 +147,6 @@ async function start() {
   let lab: Lab | undefined
   let couch: Couch | undefined
   let book = 0
-  let looks = false
   let padReturn: Page = 'home'
   const menu = new Menu(action)
   const pending: GameEvent[] = []
@@ -160,30 +160,13 @@ async function start() {
       }
       if (couch && menu.page === 'couch') {
         const n = couch.find(d)
-        if (n < 0 && (k === 'ok' || k === 'join')) {
-          join(d)
-          return
-        }
-        if (n < 0 && d.startsWith('pad')) return
-        if (n >= 0 && (k === 'next' || k === 'prev' || k === 'look')) {
-          couch.selected = n
-          cycle(couch.active.fighter, k === 'look' ? 'avatar' : 'role', k === 'prev' ? -1 : 1)
-          show('couch')
-          return
-        }
-        if (n > 0 && d.startsWith('pad') && k === 'back') {
-          couch.remove(n)
-          show('couch')
-          return
-        }
-        if (k === 'pause') {
-          action('localStart')
-          return
-        }
-        if (k === 'left' || k === 'right') {
-          action('mode')
-          return
-        }
+        if (n < 0) {
+          if (k === 'ok' || k === 'join') join(d)
+          else if (k === 'back' && !d.startsWith('pad')) action('back')
+        } else if (k === 'pause') action('localStart')
+        else if (k === 'look') action('mode')
+        else if (k !== 'join') seat(n, k)
+        return
       }
       if (k === 'join' || k === 'look') return
       if (fight()) {
@@ -207,6 +190,7 @@ async function start() {
       notify(deviceName(d) + ' disconnected')
     },
   )
+  ctrl.split = () => (couch && menu.page === 'couch' ? couch.find('arrows') >= 0 : undefined)
   const root = document.getElementById('hud')!
   root.onclick = (e) => {
     if ((e.target as HTMLElement).closest('#stop') && fight()) show('pause')
@@ -246,13 +230,20 @@ async function start() {
     audio.configure()
     // Trying on a locked piece never outlasts the visit.
     if (page !== 'style') look = lookOf(data)
-    if (!game) {
-      const previewed = couch?.active.fighter ?? { ...player(), ...look }
+    if (!game && page === 'couch' && couch) {
+      if (!hasHeroRoster()) void loadHeroRoster().then(() => menu.page === 'couch' && !game && show('couch'))
+      world.gather(
+        Array.from({ length: 4 }, (_, i) => {
+          const seat = couch!.seats[i]
+          return { color: tags[i], seat: seat && { ...seat, twist: () => ctrl.twist(seat.device) } }
+        }),
+      )
+    } else if (!game) {
+      const previewed = { ...player(), ...look }
       if (needsHeroRoster(previewed) && !hasHeroRoster()) {
         void loadHeroRoster().then(() => {
           if (!game && menu.page === 'style') show('style')
-          else if (!game)
-            world.preview(couch?.active.fighter ?? { ...player(), ...look }, menu.page !== 'home', rear, true)
+          else if (!game) world.preview({ ...player(), ...look }, menu.page !== 'home', rear, true)
         })
       }
       if (page === 'style' && hasHeroRoster()) world.dress({ ...player(), ...look }, part, data.xp)
@@ -279,7 +270,6 @@ async function start() {
       look,
       part,
       couch,
-      looks,
       book,
       radio: rt?.radio,
       deck: rt?.deckList,
@@ -298,7 +288,7 @@ async function start() {
     const fresh = series!.begin(g)
     if (fresh || !recap) recap = new m.Recap(g)
     m.clearBanner()
-    if (fresh && g.mode === 'pvp')
+    if (fresh && g.mode === 'pvp' && !g.time)
       m.announce({ title: 'Round ' + series!.round, seconds: 1 }, { title: 'Fight!', seconds: 0.75 })
     pending.length = 0
     if (!socket || !document.hidden) pending.push(...g.events)
@@ -318,16 +308,38 @@ async function start() {
     if (!couch.join(device)) notify('Four players already joined')
     show('couch')
   }
+  // One seat's own controls. Nobody waits for a turn to dress.
+  function seat(n: number, k: Nav): void {
+    const s = couch?.seats[n]
+    if (!s) return
+    if (k === 'ok') {
+      s.ready = !s.ready
+      audio.select(s.ready ? 'confirm' : 'back')
+      if (s.ready && couch!.allReady && !local()) s.ready = false
+    } else if (k === 'back') {
+      if (!s.ready && !n) return action('back')
+      audio.select('back')
+      if (s.ready) s.ready = false
+      else couch!.remove(n)
+    } else {
+      const step = k === 'up' || k === 'left' || k === 'prev' ? -1 : 1
+      const what = k === 'up' || k === 'down' ? 'part' : k === 'left' || k === 'right' ? 'swap' : 'class'
+      couch!.dress(n, what, step)
+      if (what === 'part') audio.tick()
+      else audio.select('equip')
+    }
+    if (menu.page === 'couch') show('couch')
+  }
   function local() {
-    if (!couch) return
+    if (!couch) return false
     if (couch.mode === 'pvp' && couch.seats.length < 2) {
       notify('Join a second player for Versus')
-      return
+      return false
     }
     const missing = couch.seats.find((s) => !ctrl.connected(s.device))
     if (missing) {
       notify('Reconnect ' + deviceName(missing.device))
-      return
+      return false
     }
     whenReady(() => {
       if (!couch) return
@@ -336,6 +348,7 @@ async function start() {
         rt!.createGame(couch.mode, couch.roster(), Math.floor(Math.random() * 0xffffffff), data.difficulty),
       )
     })
+    return true
   }
   function whenReady(run: () => void) {
     if (matchIsReady()) {
@@ -392,6 +405,7 @@ async function start() {
     launchSeq++
     if (game?.mode === 'horde' && finished < 0) earn(game)
     if (page !== 'couch') couch = undefined
+    couch?.seats.forEach((seat) => (seat.ready = false))
     const old = socket
     socket = lobby = game = undefined
     finale = recap = undefined
@@ -404,12 +418,19 @@ async function start() {
     self = 'p1'
     show(page)
   }
-  function connect(mode: RoomMode, invite?: string) {
+  function connect(mode: RoomMode, invite?: string, seat?: Seat) {
     show('joining')
     const gen = ++launchSeq
+    // A lobby may still have room after it gives the seat away. A match doesn't.
+    const missed = (reason = 'Reconnect expired') => {
+      if (seat && !seat.match) return connect(mode, seat.code)
+      leave('friends')
+      notify(reason)
+    }
     const open = () => {
       if (launchSeq !== gen) return
       const m = rt!
+      if (seat && seat.until <= Date.now()) return missed()
       socket = new m.RoomClient(
         (location.protocol === 'https:' ? 'wss:' : 'ws:') + '//' + location.host + '/play',
         { type: 'join', mode, difficulty: data.difficulty, player: player(), code: invite },
@@ -420,6 +441,7 @@ async function start() {
             notify('Reconnecting…')
           },
           lost(reason) {
+            if (seat && !lobby) return missed(reason)
             leave('friends')
             notify(reason)
           },
@@ -433,6 +455,7 @@ async function start() {
             } else if (msg.type === 'lobby') {
               self = msg.self
               lobby = msg.data
+              if (msg.resuming) return
               if (game?.phase === 'over' && !waitingForLobby) return
               game = undefined
               show('lobby')
@@ -453,6 +476,7 @@ async function start() {
             }
           },
         },
+        seat,
       )
     }
     if (matchIsReady()) open()
@@ -482,14 +506,16 @@ async function start() {
       part = cmd[4] === ':' ? (cmd.slice(5) as Part) : nextPart(part, Number(cmd.slice(4)))
       audio.tick()
     } else {
-      if (cmd === 'prev' || cmd === 'next') look = swap(look, 'role', cmd === 'next' ? 1 : -1)
+      if (cmd === 'prev' || cmd === 'next') look = swap(look, 'weapon', cmd === 'next' ? armory : -armory)
       else if (cmd.startsWith('swap')) look = swap(look, part, Number(cmd.slice(4)))
       else look = wear(look, part, Number(cmd.slice(4)))
       const owned = (p: Part) => price(p, worn(look, p)) <= data.xp
-      const changed = cmd === 'prev' || cmd === 'next' ? 'role' : part
+      const changed = cmd === 'prev' || cmd === 'next' ? 'weapon' : part
       audio.select(owned(changed) ? 'equip' : 'locked')
       // A locked piece is only tried on. The rest of the outfit still counts.
-      for (const p of PARTS) if (owned(p)) Object.assign(data, { [p]: look[p] })
+      for (const p of PARTS)
+        if (owned(p))
+          Object.assign(data, p === 'weapon' ? { role: look.role, weapon: look.weapon } : { [p]: look[p] })
       save()
     }
     show('style')
@@ -602,30 +628,27 @@ async function start() {
     }
     if (cmd === 'couch') {
       couch = new Couch()
-      looks = false
       join(ctrl.device)
       if (touchActive() && !ctrl.pad) notify('Couch play uses keyboards or controllers')
     } else if (cmd === 'localStart') local()
     else if (cmd === 'lineup') leave('couch')
     else if (cmd === 'mode' && couch) {
-      couch.mode = couch.mode === 'pvp' ? 'horde' : 'pvp'
-      show('couch')
-    } else if (cmd === 'looks') {
-      looks = !looks
+      // One control walks the Horde difficulties, then Versus.
+      if (couch.mode === 'pvp') {
+        couch.mode = 'horde'
+        data.difficulty = 'easy'
+      } else if (data.difficulty === 'hard') couch.mode = 'pvp'
+      else data.difficulty = data.difficulty === 'easy' ? 'normal' : 'hard'
+      save()
       show('couch')
     } else if (cmd === 'addKeys') join('keys')
     else if (cmd === 'addGuest') join('arrows')
     else if (cmd.startsWith('seat') && couch) {
-      couch.selected = Number(cmd.slice(4))
+      const [, n, what, name] = cmd.match(/^seat(\d)(up|down|left|right|ok|drop|:)(.*)$/)!
+      if (what === ':') couch.focus(Number(n), name as Part)
+      else if (what === 'drop') couch.remove(Number(n))
+      else return seat(Number(n), what as Nav)
       show('couch')
-    } else if (cmd === 'drop' && couch) {
-      couch.remove(couch.selected)
-      show('couch')
-    } else if (cmd.startsWith('pick')) {
-      const field = cmd.slice(4) as Field
-      cycle(couch?.active.fighter ?? data, field)
-      if (!couch) save()
-      show(page, field === 'accessory')
     } else if (cmd === 'recipes' || cmd.startsWith('book')) {
       book = cmd === 'recipes' ? 0 : Math.max(0, Number(cmd.slice(4)))
       show('recipes')
@@ -713,6 +736,10 @@ async function start() {
   canvas.onpointerleave = () => world.point()
   // A tap picks a part or a choice. A drag turns the fighter.
   canvas.onpointerup = () => {
+    if (pressed && couch && menu.page === 'couch') {
+      const hit = world.reach(...pressed)
+      if (hit) action('seat' + hit.index + ':' + hit.part)
+    }
     if (!pressed || menu.page !== 'style') return
     const hit = world.touch(...pressed)
     if (hit) action('part' in hit ? 'part:' + hit.part : 'wear' + hit.choice)
@@ -744,7 +771,7 @@ async function start() {
     const dt = Math.max(0.001, Math.min(0.09, (now - last) * 0.001))
     last = now
     ctrl.poll()
-    if (menu.page === 'style') world.spin += ctrl.twist * dt * 3.4
+    if (menu.page === 'style') world.spin += ctrl.twist() * dt * 3.4
     if (!game || (finale && menu.page === 'results')) world.menu(dt)
     else {
       const m = rt!
@@ -825,7 +852,16 @@ async function start() {
     world.resize()
   }
   await world.primeMenu(player(), !!code)
-  show(code ? 'rooms' : 'home')
+  addEventListener('pagehide', () => keepSeat(socket?.seat()))
+  addEventListener('pageshow', (e) => {
+    if (e.persisted) keepSeat()
+  })
+  // An invite opened in this tab outranks the room it left, but a reload
+  // of a page that began as an invite does not follow it again.
+  const kept = takeSeat()
+  const [visit] = performance.getEntriesByType('navigation') as PerformanceNavigationTiming[]
+  if (kept && (!code || code === kept.code || visit?.type === 'reload')) connect(kept.mode, undefined, kept)
+  else show(code ? 'rooms' : 'home')
   requestAnimationFrame(frame)
   if (import.meta.env.DEV)
     void import('./lab/index.ts').then(({ install }) => {

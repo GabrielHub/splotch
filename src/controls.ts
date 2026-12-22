@@ -3,6 +3,7 @@ import { keys, guestMix, altMix } from './bindings'
 import { ELEMENTS, type Element as Hue } from './recipes'
 import type { Input } from './model'
 import { Touch, touchActive } from './touch'
+import { seatKey } from './couch'
 
 const idle = (): Input => ({
   mx: 0,
@@ -57,6 +58,9 @@ export class Controls {
     return this.device.startsWith('pad')
   }
   mouse?: [number, number]
+  // While a couch dresses, the keyboard splits between its two seats. Set to
+  // whether the second one is taken.
+  split?: () => boolean | undefined
   private keys = new Set<string>()
   private players = new Map<Device, Controller>()
   private touch: Touch
@@ -131,7 +135,11 @@ export class Controls {
         }
         this.keys.add(k)
         e.preventDefault()
-      } else if (menuKeys[k]) {
+      } else {
+        const guest = this.split?.()
+        const seat = guest === undefined ? undefined : seatKey(k, guest)
+        const [move, device]: [Nav?, Device?] = seat ?? [menuKeys[k], k === 'KeyK' ? 'arrows' : 'keys']
+        if (!move) return
         e.preventDefault()
         if (
           (k === 'Enter' || k === 'Space') &&
@@ -139,7 +147,7 @@ export class Controls {
           e.target.matches(':focus-visible')
         )
           e.target.click()
-        else nav(menuKeys[k], k === 'KeyK' ? 'arrows' : 'keys')
+        else nav(move, device!)
       }
     })
     addEventListener('keyup', (e) => this.keys.delete(e.code))
@@ -185,8 +193,8 @@ export class Controls {
     return !d.startsWith('pad') || !!this.players.get(d)?.pad
   }
   // Sideways push on the right stick, for turning the fighter in the menu.
-  get twist() {
-    const pad = this.players.get(this.device)?.pad
+  twist(d: Device = this.device) {
+    const pad = this.players.get(d)?.pad
     return pad ? stick(pad.axes[2], pad.axes[3])[0] : 0
   }
   poll() {

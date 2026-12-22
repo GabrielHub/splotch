@@ -1,5 +1,7 @@
 import { recipe, RECIPES, type Actor, type Game } from '../model'
+import { pouring } from '../combat'
 import { isBoss } from '../enemies'
+import { STAGGER } from '../systems/rules'
 import {
   type EffectDraw,
   axis,
@@ -19,13 +21,15 @@ import {
 
 import { type Footprint } from '../footprint'
 import { drawAim, drawWindup } from './warnings'
+import { drawStream } from './washes'
 
 const actorShape: Footprint = { x: 0, z: 0, r: 1, spell: 'x', turn: 0 }
 export function drawActor(fx: EffectDraw, g: Game, a: Actor, tag?: string) {
   if (tag) drawAim(fx, g, a, tag)
   if (a.windup > 0) drawWindup(fx, g, a)
 
-  if (a.burn > 0 || a.slow > 0 || a.root > 0 || a.stun > 0) drawStatus(fx, a)
+  if (a.burn > 0 || a.slow > 0 || a.root > 0 || a.stun > STAGGER) drawStatus(fx, a)
+  if (a.kind === 'player') drawStream(fx, g, a)
   if (a.maxArmor) drawPlating(fx, a)
   if (a.kind === 'player' || isBoss(a.kind)) drawCharge(fx, g, a)
 }
@@ -74,7 +78,7 @@ function drawStatus(fx: EffectDraw, a: Actor) {
     actorShape.x = x
     actorShape.z = z
     actorShape.r = 1.12
-    actorShape.spell = a.root > 0 ? 'a' : 'xxy'
+    actorShape.spell = a.root > 0 ? 'a' : 'x'
     actorShape.turn = 0
     m.mark(
       a.root > 0 ? 'roots' : 'rime',
@@ -98,12 +102,12 @@ function drawStatus(fx: EffectDraw, a: Actor) {
       m.strip(path, 0.135 * a.scale, '#75ed37', growth, true, 'leaf')
     }
   }
-  const color = a.stun > 0 ? '#ffef24' : a.root > 0 ? '#76fa3f' : a.burn > 0 ? '#ff365f' : '#00cfff'
+  const color = a.stun > STAGGER ? '#ffef24' : a.root > 0 ? '#76fa3f' : a.burn > 0 ? '#ff365f' : '#00cfff'
   for (let i = 0; i < 6; i++) {
     const angle = (i * tau) / 6 + t * 4
     fx.star.put(
       x + Math.sin(angle) * 0.57,
-      y + (a.stun > 0 ? 2.18 : 0.4 + 0.2 * Math.sin(angle * 3)),
+      y + (a.stun > STAGGER ? 2.18 : 0.4 + 0.2 * Math.sin(angle * 3)),
       z + Math.cos(angle) * 0.57,
       0.09,
       0.22,
@@ -153,7 +157,8 @@ function drawCharge(fx: EffectDraw, g: Game, a: Actor) {
   const turn = Math.atan2(dx, dz)
   const quiet = fx.quiet(g, a.id)
   const error = RECIPES[spell].dud
-  if (error) fx.misfire(x, y + 0.22, z, 1.1 + 0.1 * Math.sin(t * 24), 0.84)
+  const bites = error === 'burst' || error === 'shock'
+  if (bites) fx.misfire(x, y + 0.22, z, 1.1 + 0.1 * Math.sin(t * 24), 0.84)
   if (!a.attack) {
     for (let i = 0; i < a.queue.length; i++) {
       const angle = t * (error ? -7 : 3) + (i * tau) / a.queue.length
@@ -161,6 +166,8 @@ function drawCharge(fx: EffectDraw, g: Game, a: Actor) {
     }
     return
   }
+  // A pouring stream is its own cue.
+  if (pouring(a)) return
   const heavy = a.attack === 'heavy',
     px = x + dx,
     py = y + 1.31,

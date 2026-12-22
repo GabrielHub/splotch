@@ -134,7 +134,7 @@ type Puppet = {
 type Subject = Pick<Actor, 'id' | 'x' | 'y' | 'z' | 'vx' | 'vz'>
 function bossFrame(game: Game, boss: Actor): Subject[] {
   const still = { vx: 0, vz: 0, y: 0 }
-  if (boss.maker) return [{ ...still, id: '', x: 0, z: -10.5 }]
+  if (boss.maker) return [{ ...still, id: '', x: 0, z: boss.maker.lean ? -16 : -10.5 }]
   // The whole page, held still so it can be read. Its near edge clears the HUD.
   if (boss.hush)
     return [
@@ -403,6 +403,7 @@ export class MatchWorld {
           this.effects.mirror.compileSliced(renderer, warmScene, warmCam, () => host.yieldFrame(), 2),
         )
         compilePromises.push(this.glow.compile(renderer, warmScene, warmCam, this.effects.emitters))
+        this.arena.warm(renderer)
         await host.yieldFrame()
         for (let i = 0; i < textures.length; i += 3) {
           for (let j = i; j < Math.min(i + 3, textures.length); j++) renderer.initTexture(textures[j])
@@ -652,9 +653,9 @@ export class MatchWorld {
         if (victim?.prop) puppet.dead = 2.45
         else
           puppet.hero.fall(
-            e.dx * 5 + (victim?.vx ?? 0) * 0.27,
-            e.dz * 5 + (victim?.vz ?? 0) * 0.27,
-            5.4 + Math.max(0, victim?.vy ?? 0) * 0.32,
+            e.dx * (5 + (e.value ?? 0) * 0.27),
+            e.dz * (5 + (e.value ?? 0) * 0.27),
+            5.4 + Math.min(3, (e.value ?? 0) * 0.1),
             (x, z) => ground(game, { x, z }),
           )
       }
@@ -783,7 +784,7 @@ export class MatchWorld {
     const fog = scene.fog as T.Fog
     fog.near = dist + 8 + (front - back) * 0.35
     fog.far = fog.near + 32
-    const dim = game.hazards.length
+    const dim = game.hazards.some((h) => h.kind !== 'work' || h.spell === 'yyyy')
       ? 0.42
       : game.actors.some((a) => a.kind === 'player' && a.charge > 0.48)
         ? 0.57
@@ -793,13 +794,14 @@ export class MatchWorld {
     this.intensity += (dim - this.intensity) * (1 - Math.exp(-dt * 6))
     sun.intensity = this.intensity * 2.1 * (1 - dark)
     sky.intensity = this.intensity * 1.4 * (1 - dark)
+    // Anything already on the court when this player arrives has dried.
+    const joining = this.inkId < 0
     for (const p of game.paint) {
       if (p.id <= this.inkId) continue
-      this.arena.paint(p)
+      this.arena.paint(p, joining ? Infinity : game.time - p.time)
       this.inkId = p.id
     }
-    if (game.mode === 'horde' && (game.phase === 'break' || game.phase === 'draft' || exit))
-      this.arena.ebb(game.phase === 'ascend' ? dt * 4 : dt)
+    if (joining) this.inkId = Math.max(0, this.inkId)
     this.arena.update(dt, game, camera, this.host.reducedMotion.matches)
     this.swarm.update(game, this.drift)
     let blobCount = 0
@@ -818,6 +820,9 @@ export class MatchWorld {
         p.hero.root.traverse((part) => part.layers.enable(REFLECTED))
         this.cast.set(a.id, p)
         if (local && p.hero instanceof Hero) p.hero.trackThroughCover()
+        // A big boss must not swallow a teammate.
+        else if (a.kind === 'player' && game.mode === 'horde' && p.hero instanceof Hero)
+          p.hero.trackThroughCover(true)
         // Everyone on a shared couch is somebody's friend.
         else if (a.kind !== 'player' || (game.mode === 'pvp' && !couch)) p.hero.standOut()
         p.hero.root.scale.setScalar(a.scale)

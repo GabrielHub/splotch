@@ -1,20 +1,10 @@
-.closet,
 .tiers,
-.seats,
-.joins,
 .pager,
 .scoreboard > div {
   display: flex;
   gap: 0.45em;
   align-items: center;
 }
-.closet {
-  display: grid;
-  grid-template-columns: repeat(3, minmax(0, 1fr));
-}
-.closet button,
-.seats button,
-.joins button,
 .tiers button {
   text-transform: uppercase;
   text-align: left;
@@ -25,75 +15,10 @@
   border-bottom: 2px solid;
   position: relative;
 }
-.closet small,
-.seats span {
-  display: block;
-  font: 800 0.56em Barlow;
-  letter-spacing: 0.04em;
-  opacity: 0.75;
-  margin-bottom: 0.25em;
-}
-.closet .icon {
-  position: absolute;
-  right: 0.24em;
-  top: 0.42em;
-  font-size: 0.6em;
-}
-.closet button.active,
-.seats button.active,
 .tiers button.active,
-.joins button.active,
 .pager .active {
   background: var(--yellow);
   color: var(--black);
-}
-.couch section {
-  width: min(42vw, 69vh);
-}
-.couch .row {
-  width: 100%;
-  min-height: 6.8vh;
-}
-.couch .row em {
-  font-size: 0.48em;
-}
-.couch h1 {
-  margin-bottom: calc(2.7 * var(--unit));
-  font-size: calc(8 * var(--unit));
-}
-.seats,
-.joins {
-  margin: 0.55em 0;
-}
-.seats button {
-  flex: 1;
-  font-size: 1.14em;
-  min-height: 4.25em;
-}
-.seats b {
-  background: var(--tag);
-  color: var(--black);
-  padding: 0.11em 0.38em;
-  display: inline-block;
-  margin-bottom: 0.25em;
-}
-.seats button.chosen {
-  border-bottom-color: var(--pink);
-  box-shadow: 0 2px var(--pink);
-}
-.seats button:not(.active).chosen {
-  background: var(--black);
-  color: white;
-}
-.joins:empty {
-  display: none;
-}
-.joins button {
-  font-size: 0.94em;
-}
-.couch .bindings {
-  font-size: 0.82em;
-  margin: 0 0 0.66em;
 }
 .scoreboard > div,
 .pager {
@@ -298,9 +223,6 @@
   bottom: 105%;
 }
 @media (max-aspect-ratio: 1.3/1) {
-  .couch section {
-    width: 46vw;
-  }
   .spells span {
     display: block;
   }
@@ -313,25 +235,11 @@
   }
 }
 @media (max-aspect-ratio: 0.88/1) {
-  .couch section {
-    width: 81%;
-    top: 66%;
-  }
-  .couch .row {
-    min-height: 4.8vh;
-  }
-  .seats,
-  .joins {
-    margin: 0.1em 0;
-  }
   .spells > div {
     min-height: 3.25em;
   }
   .recipes nav {
     font-size: 1.13em;
-  }
-  .couch footer {
-    bottom: 1%;
   }
   #hud:not(.touch) #load {
     font-size: 2.94vw;
@@ -355,5 +263,184 @@
 @media (prefers-reduced-motion: reduce) {
   .slots > b:not(:empty) {
     animation: none;
+  }
+}
+/* Everyone on the couch dresses at once. A lane under each fighter lines up
+   with its spot in src/closet/lineup.ts. */
+body:has(#ui.couch) .wash {
+  display: none;
+}
+#ui.couch section {
+  inset: 0;
+  width: auto;
+  transform: none;
+}
+#ui.couch nav {
+  display: block;
+  width: auto;
+  animation: none;
+}
+.couch .mode {
+  position: absolute;
+  top: max(5%, env(safe-area-inset-top));
+  left: 50%;
+  transform: translateX(-50%) skew(-9deg);
+  height: auto;
+  padding: 0.3em 1.1em 0.36em;
+  background: var(--black);
+  color: white;
+  font: var(--head);
+  font-size: calc(3.7 * var(--unit));
+  text-transform: uppercase;
+  white-space: nowrap;
+}
+.couch .mode small,
+.piece small {
+  display: block;
+  font: 800 0.42em/1.4 Barlow;
+  letter-spacing: 0.08em;
+  color: var(--yellow);
+}
+.lineup {
+  position: absolute;
+  top: 71.5%;
+  left: 50%;
+  transform: translateX(-50%);
+  display: grid;
+  grid-template-columns: repeat(4, min(23vw, 51.1vh));
+}
+.lane {
+  --type: min(calc(2.7 * var(--unit)), 1.62vw);
+  font-size: var(--type);
+  display: flex;
+  flex-direction: column;
+  align-items: center;
+  gap: 0.34em;
+  padding: 0 4%;
+  min-width: 0;
+}
+.lane header {
+  display: flex;
+  align-items: center;
+  gap: 0.5em;
+  font: 800 0.86em Barlow;
+  white-space: nowrap;
+}
+.lane header b {
+  background: var(--tag);
+  color: var(--black);
+  font: var(--head);
+  font-size: 1.5em;
+  padding: 0 0.42em 0.06em;
+  transform: skew(-9deg);
+}
+.lane header button {
+  height: auto;
+  padding: 0 0.3em 0.1em;
+  font-size: 1.3em;
+}
+.piece {
+  display: grid;
+  grid-template-columns: 1.9em minmax(0, 1fr) 1.9em;
+  gap: 0.2em;
+  width: 100%;
+}
+.piece button,
+.lane .set {
+  height: auto;
+  background: var(--black);
+  color: white;
+  transform: skew(-9deg);
+}
+.piece button {
+  display: grid;
+  place-content: center;
+}
+.piece button:nth-child(2) {
+  display: block;
+  padding: 0.28em 0.2em 0.36em;
+  font: var(--head);
+  font-size: 1.36em;
+  line-height: 1.1;
+  text-align: center;
+  text-transform: uppercase;
+  white-space: nowrap;
+  overflow: hidden;
+}
+.lane .set {
+  padding: 0.1em 1em 0.18em;
+  background: none;
+  color: var(--black);
+  border-bottom: 0.13em solid var(--tag);
+  font: var(--head);
+  font-size: 1.14em;
+  text-transform: uppercase;
+}
+.lane.ready .set {
+  background: var(--tag);
+  font-size: 1.5em;
+}
+.lane.ready .piece {
+  visibility: hidden;
+}
+.lane.open {
+  text-transform: uppercase;
+  font: 800 var(--type) Barlow;
+  color: #6b6269;
+}
+.lane.open button {
+  height: auto;
+  padding: 0.35em 0.7em;
+  background: #1813190c;
+  border-bottom: 2px solid;
+  font: 800 1em Barlow;
+}
+.couch .hint {
+  position: absolute;
+  bottom: 2.4%;
+  left: 50%;
+  transform: translateX(-50%);
+  white-space: nowrap;
+  font-size: 0.86em;
+}
+@media (max-aspect-ratio: 0.88/1) {
+  #ui.couch section {
+    top: 0;
+    width: auto;
+  }
+  .couch .mode {
+    top: 16%;
+  }
+  .lineup {
+    top: 57%;
+  }
+  .lane {
+    --type: 2.9vw;
+    padding: 0 2%;
+  }
+  .lane header {
+    flex-wrap: wrap;
+    justify-content: center;
+    white-space: normal;
+    text-align: center;
+  }
+  .piece {
+    grid-template-columns: 1fr 1fr;
+  }
+  .piece button:nth-child(2) {
+    grid-row: 1;
+    grid-column: 1 / -1;
+    white-space: normal;
+    font-size: 1.2em;
+    min-height: 3.3em;
+  }
+  .piece button:not(:nth-child(2)) {
+    padding: 0.7em 0;
+  }
+  .couch .hint {
+    bottom: 9%;
+    white-space: normal;
+    width: 86%;
+    text-align: center;
   }
 }

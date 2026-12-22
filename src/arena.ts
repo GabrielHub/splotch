@@ -14,16 +14,17 @@ import {
 } from 'three'
 import { broken, type Block, type Game, type Paint } from './model.ts'
 import { clamp, contact, ground, subsidence } from './collision.ts'
-import { court, fractures, insignia, Pigment } from './pigment.ts'
+import { court, DRY, EBBED, fractures, insignia, Pigment } from './pigment.ts'
 import { printMaterial } from './printMaterial.ts'
 import { makeClouds } from './clouds'
+import { COVER, worldColor } from './worldColor.ts'
 import { makeLift } from './lift'
 import { floorCards } from './floorCards'
 import { floorOf, floorSeed, RIDE } from './systems/tower'
 import { REFLECTED } from './waterMirror'
 import { gate, bumper, chapterCover, slab, parapet } from './stands.ts'
 import { batch, Surroundings } from './surroundings'
-import { CLIMB, LAID, SHAFT, climbed, falling, laying, rideTime } from './ascent'
+import { CLIMB, LAID, SHAFT, climbed, ease, falling, laying, rideTime } from './ascent'
 
 import { active, CARDINAL, key, layout, tileAt, type Layout } from './terrain.ts'
 const shardLimit = 240
@@ -73,11 +74,15 @@ export class Arena {
   private readonly lift = makeLift()
   private floor = 0
   private enamel?: Color
+  // What a crate or a gate looks like once a fight has reached it.
+  private readonly restored = new Color(COVER)
+  private readonly world = worldColor()
   private readonly seal = insignia()
   private readonly cracks = fractures()
   private readonly material = printMaterial(
     this.pigment,
     this.court,
+    this.world,
     this.seal,
     this.cracks,
     this.time,
@@ -108,7 +113,7 @@ export class Arena {
   private readonly gone = new Set<Block>()
   private readonly collapsing = new Map<Block, number>()
   private readonly cutaway = new Map<Block, number>()
-  private readonly splashes: { x: number; z: number; r: number; dye: Color }[] = []
+  private readonly splashes: { x: number; z: number; r: number }[] = []
   private damage = new Float32Array(512)
   private map?: Layout
   private started = false
@@ -160,12 +165,14 @@ export class Arena {
   }
 
   upload(renderer: WebGLRenderer) {
+    this.court.upload(renderer)
     this.pigment.upload(renderer)
   }
 
-  ebb(dt: number) {
-    this.pigment.ebb(dt)
+  warm(renderer: WebGLRenderer) {
+    this.pigment.warm(renderer)
   }
+
   prepareRehearsal() {
     scratch.position.set(0, 0.2, 0)
     scratch.rotation.set(0, 0, 0)
@@ -178,9 +185,10 @@ export class Arena {
     this.chips.count = 1
     this.chips.visible = true
   }
-  paint(p: Paint) {
-    this.pigment.stamp(p)
-    this.splashes.push({ x: p.x, z: p.z, r: p.death ? p.r * 1.25 : p.r, dye: new Color(p.color) })
+  // `age` is how long ago the splash landed.
+  paint(p: Paint, age = 0) {
+    this.pigment.stamp(p, age > DRY)
+    this.splashes.push({ x: p.x, z: p.z, r: p.death ? p.r * 1.25 : p.r })
   }
 
   update(dt: number, game: Game, camera: Camera, calm = false) {
@@ -193,6 +201,8 @@ export class Arena {
       this.floor = floor
       this.court.stamp(this.floor)
       this.enamel = this.floor ? new Color(floorCards[this.floor - 1].color) : undefined
+      this.restored.set(this.enamel ?? COVER)
+      this.world.set(this.floor ? floorCards[this.floor - 1].name : undefined)
     }
     this.shift(game, calm)
     this.lift.update(game, dt, calm)
@@ -201,7 +211,7 @@ export class Arena {
       for (let j = 0; j < map.structures.length; j++) {
         const b = map.structures[j]
         if (!this.gone.has(b) && active(game, b) && contact(hit, hit.r, b)) {
-          this.dyes.set(b, hit.dye)
+          this.dyes.set(b, this.restored)
           this.sceneryDirty = true
         }
       }
@@ -261,6 +271,8 @@ export class Arena {
     this.shifting = moving || this.ride !== undefined
     this.sceneryDirty ||= this.shifting
     this.ride = moving && t < RIDE + LAID ? t : undefined
+    // The deck gives its color back before the next floor's page arrives.
+    this.pigment.tide.value = moving && t < RIDE ? EBBED * ease((t - 0.8) / (RIDE - 1.3)) : 0
     const floor = this.floor
     const paper = scratchColor.set(0x939393)
     const from = floor ? inks[floor - 1] : paper
@@ -425,15 +437,15 @@ export class Arena {
     const hit = game.events.find((e) => e.kind === 'break' && e.block === b.id)
     const color = new Color(hit?.color ?? this.dyes.get(b) ?? 0x686868)
     if (b.kind === 'wall') {
-      this.dyes.set(b, color)
+      this.dyes.set(b, this.restored)
       const walls = this.map!.walls
       const side = walls.indexOf(b)
-      this.around.gear(side * 2, color)
+      this.around.gear(side * 2, this.restored)
       for (const corner of [side, (side + 3) % 4]) {
         // Power the spindle between these districts once both are open.
         if (this.gone.has(walls[corner]) && this.gone.has(walls[(corner + 1) % 4])) {
-          this.around.gear(2 * corner + 1, color)
-          this.around.spire([3, 1, 0, 2][corner], color)
+          this.around.gear(2 * corner + 1, this.restored)
+          this.around.spire([3, 1, 0, 2][corner], this.restored)
         }
       }
     }
@@ -545,12 +557,10 @@ export class Arena {
     this.outline.material.dispose()
     this.outline.dispose()
     this.material.dispose()
-    this.print.dispose()
+    this.court.dispose()
     this.seal.dispose()
     this.cracks.dispose()
-    this.pigment.field.map.dispose()
-    this.pigment.occlusion.map.dispose()
-    this.pigment.depth.dispose()
+    this.pigment.dispose()
     this.clouds.dispose()
     this.root.clear()
   }

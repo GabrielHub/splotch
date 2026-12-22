@@ -1,9 +1,11 @@
-import { type Game, type GameEvent, type Spell } from '../model'
+import { RECIPES, type Game, type GameEvent, type Spell } from '../model'
 import { ground } from '../collision'
-import { type Footprint } from '../footprint'
+import { family, type Footprint } from '../footprint'
 import { type EffectDraw, hash, saturate, tau, ink, brush, pale, exposed, path } from './draw'
 
 import { drawImpact } from './impacts'
+import { drawWash } from './washes'
+import { drawBlow } from './works'
 import { BOSS_LIFESPAN, drawBossBurst } from './bosses'
 export type Burst = { e: GameEvent; t: number; life: number; slash: boolean }
 export type BurstFrame = {
@@ -41,6 +43,7 @@ export const lifespan: Record<GameEvent['kind'], number> = {
   break: 0,
   wave: 0,
   crack: 0.72,
+  wash: 0.5,
   draft: 0,
   ...BOSS_LIFESPAN,
 }
@@ -175,6 +178,7 @@ function burstFrame(b: Burst, g: Game): BurstFrame {
 
 export function drawBurst(fx: EffectDraw, b: Burst, g: Game) {
   if (b.e.kind === 'beam') return lance(fx, b, g)
+  if (b.e.kind === 'wash') return drawWash(fx, g, b.e, b.t / b.life)
   if (drawBossBurst(fx, g, b.e, b.t / b.life)) return
   const frame = burstFrame(b, g)
   const { kind, x, y, z, shape, f, fade, r, dx, dz, id, c } = frame
@@ -183,6 +187,8 @@ export function drawBurst(fx: EffectDraw, b: Burst, g: Game) {
   if (kind === 'crack') return crack(fx, frame)
   if (kind === 'dud') return dud(fx, frame)
   if (kind === 'chain') {
+    const kin = family(b.e.spell)
+    if (kin === 'growth' || kin === 'fire') return creep(fx, frame)
     fx.bolt(x, y, z, dx * r, 0, dz * r, c, id, fade)
     return
   }
@@ -214,6 +220,7 @@ export function drawBurst(fx: EffectDraw, b: Burst, g: Game) {
     return
   }
 
+  if (b.e.small) return drawBlow(fx, frame)
   drawImpact(fx, frame, g)
 }
 
@@ -263,10 +270,20 @@ function dud(fx: EffectDraw, frame: BurstFrame) {
   for (let j = 0; j < 4; j++) {
     const a = (j * tau) / 4 + t * 6
     const d = 1.57 * fade * fade
-    m.stamp('glow', x + Math.cos(a) * d, y + 0.54, z + Math.sin(a) * d, 0.39, ink(spell[j] as Spell), fade)
+    m.stamp(
+      'glow',
+      x + Math.cos(a) * d,
+      y + 0.54,
+      z + Math.sin(a) * d,
+      0.39,
+      ink(spell[j % spell.length] as Spell),
+      fade,
+    )
   }
   const k = 1 - saturate(f * 1.55)
-  fx.misfire(x, y + 0.69, z, 0.18 + k * 1.31, fade)
+  // Only a whiff that hurts the caster wears the red cross.
+  const kind = RECIPES[spell].dud
+  if (kind === 'burst' || kind === 'shock') fx.misfire(x, y + 0.69, z, 0.18 + k * 1.31, fade)
   for (let i = 0; i < 4; i++)
     fx.spiral(
       x,
@@ -275,11 +292,11 @@ function dud(fx: EffectDraw, frame: BurstFrame) {
       0.16 + k * 1.44,
       k * 0.75,
       id - t * 9 + i * tau * 0.25,
-      i % 2 ? c : '#57103c',
+      i % 2 ? c : ink(spell[i % spell.length] as Spell),
       fade,
       2.9,
     )
-  m.stamp('smoke', x, y + 0.35 + f, z, 1.1 + f * 0.7, '#392c41', fade, f, id)
+  m.stamp('smoke', x, y + 0.35 + f, z, 1.1 + f * 0.7, kind === 'burst' ? '#392c41' : c, fade, f, id)
   m.stamp('flash', x, y + 0.41, z, 2, c, saturate(1 - t * 8), f, id, 0.7)
 }
 
@@ -340,4 +357,20 @@ function hit(fx: EffectDraw, frame: BurstFrame) {
   )
   m.stamp('glow', x, y, z, 1.04, tint, 1 - flash)
   if (e.friendly) m.stamp('flash', x, y, z, 2.42, tint, fade, f, id, -0.83)
+}
+
+// What links two bodies is a vine for Growth and a fuse of flame for Fire.
+function creep(fx: EffectDraw, { x, y, z, dx, dz, r, id, f, fade, spell }: BurstFrame) {
+  const grow = saturate(f * 5)
+  for (let i = 0; i < path.length; i++) {
+    const u = (i / 24) * grow,
+      sway = Math.sin(u * 13 + id) * 0.26 * Math.sin(u * Math.PI)
+    path[i].set(
+      x + dx * r * u + dz * sway,
+      y - 0.62 + 0.3 * Math.abs(Math.sin(u * 10 + id)),
+      z + dz * r * u - dx * sway,
+    )
+  }
+  const fire = family(spell) === 'fire'
+  fx.magic.strip(path, fire ? 0.85 : 0.6, fire ? '#ff6a1c' : '#5fce32', fade, true, fire ? 'fire' : 'leaf')
 }
