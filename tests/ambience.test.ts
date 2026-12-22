@@ -1,6 +1,6 @@
 import assert from 'node:assert/strict'
 import { test } from 'vite-plus/test'
-import { PLACES } from '../src/ambience.ts'
+import { PLACES, presence } from '../src/ambience.ts'
 import { danger, whereabouts } from '../src/audio.ts'
 import { floorCards } from '../src/floorCards.ts'
 import { LOW } from '../src/heartbeat.ts'
@@ -15,6 +15,18 @@ test('every stage in the tower has air and walls of its own', () => {
   const missing = floorCards.filter((c) => !PLACES[c.name]).map((c) => c.name)
   assert.deepEqual(missing, [])
   assert.equal(new Set(floorCards.map((c) => PLACES[c.name].room.seconds)).size, floorCards.length)
+})
+
+test('a place steps back once it is familiar, and further during a wave', () => {
+  assert.equal(presence(0, false), 1)
+  assert.ok(presence(60, false) < 0.6)
+  assert.ok(presence(60, true) < presence(60, false))
+  assert.ok(presence(3600, true) > 0.2)
+})
+
+test('no place repeats a sound on a beat or every few seconds', () => {
+  for (const [name, { calls = [] }] of Object.entries(PLACES))
+    for (const { every } of calls) assert.ok(every[0] >= 5 && every[1] >= every[0] * 2, name)
 })
 
 test('the next stage is heard halfway up the ride, and Versus belongs to none', () => {
