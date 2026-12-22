@@ -25,11 +25,8 @@ const app = dev
           res.setHeader('Cache-Control', 'public, max-age=31536000, immutable')
         else if (pathname === '/' || pathname === '/index.html') res.setHeader('Cache-Control', 'no-cache')
         else if (
-          pathname === '/fighter-core.bin' ||
-          pathname === '/fighter-roster.bin' ||
           pathname === '/splotch.svg' ||
           pathname === '/mark.svg' ||
-          pathname === '/band.mp3' ||
           pathname === '/trailer.mp4' ||
           pathname === '/trailer-av1.mp4'
         )

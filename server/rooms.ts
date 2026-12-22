@@ -373,6 +373,7 @@ export function serveRooms(server: HTTPServer) {
             encoder: createStateEncoder(),
           }
           rooms.set(code, room)
+          wake()
         }
         if (!room) return error('Room not found')
         if (room.game) return error('Match already in progress')
@@ -455,8 +456,20 @@ export function serveRooms(server: HTTPServer) {
       for (const q of r.peers) q.socket.terminate()
     }
   }
-  let last = performance.now()
-  const loop = setInterval(() => {
+  let last = 0
+  let loop: ReturnType<typeof setInterval> | undefined
+  // Ticking an empty server would keep a processor busy all month.
+  function wake() {
+    if (loop) return
+    last = performance.now()
+    loop = setInterval(beat, 8)
+  }
+  function beat() {
+    if (!rooms.size) {
+      clearInterval(loop)
+      loop = undefined
+      return
+    }
     const now = performance.now()
     last = Math.max(last, now - 100)
     while (now - last >= 1000 / 60) {
@@ -470,7 +483,7 @@ export function serveRooms(server: HTTPServer) {
         }
       }
     }
-  }, 8)
+  }
   const replenish = setInterval(() => {
     for (const p of peers) p.budget = 180
   }, 1000)
