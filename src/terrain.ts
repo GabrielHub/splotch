@@ -1,4 +1,5 @@
 import type { Game, Block, Point } from './model.ts'
+import { COURTS, plan, type Piece } from './systems/courts.ts'
 import { floorOf } from './systems/tower.ts'
 
 // Two-metre stones. A single seed plus sparse damage is enough to reconstruct
@@ -28,18 +29,12 @@ export const CARDINAL = [
   [-1, 0],
 ] as const
 
-// Each chapter has a different footprint and sight lines. Leave the middle
-// clear on every map, so the lift can carry a team from one to the next.
-const courts = [
-  { width: 7, depth: 5, cut: 1, x: 6, z: 4, yaw: 2, span: 5, height: 1.6 },
-  { width: 6, depth: 6, cut: 4, x: 4.7, z: 4.7, yaw: 1, span: 4, height: 2.1 },
-  { width: 5, depth: 7, cut: 2, x: 5.6, z: 6.5, yaw: 0, span: 5, height: 3 },
-  { width: 7, depth: 6, cut: 3, x: 5, z: 7.4, yaw: 0, span: 4, height: 1.7 },
-  { width: 7, depth: 7, cut: 5, x: 7, z: 7, yaw: -1, span: 4.5, height: 2.5 },
-]
+// A prop shrugs off a stray blast. Hitting it with the right element is the point.
+const VESSEL_HP = 60
 
 function generate(seed: number, floor: number) {
-  const court = courts[floor - 2]
+  // Versus, training and boss practice share a court outside the tower.
+  const court = COURTS[floor - 1]
   function pick(n: number) {
     seed = (seed + 0x9e3779b9) | 0
     let hash = Math.imul(seed ^ (seed >>> 16), 0x21f0aaad)
@@ -77,15 +72,19 @@ function generate(seed: number, floor: number) {
     return block
   }
   const tile = (x: number, z: number, gate?: number) => add('floor', x, z, 2, 2, 0.3, 0, 96, gate)
+  const stage = court && plan(court, pick)
   const wide = pick(2),
-    width = court?.width ?? 5 + wide,
-    depth = court?.depth ?? 6 - wide
-  const corners = [pick(3), pick(3), pick(3), pick(3)]
-  for (let i = -width; i <= width; i++)
-    for (let j = -depth; j <= depth; j++) {
-      const corner = court?.cut ?? corners[(i > 0 ? 2 : 0) + (j > 0 ? 1 : 0)]
-      if (Math.abs(i) + Math.abs(j) <= width + depth - corner) tile(2 * i, 2 * j)
-    }
+    width = stage?.width ?? 5 + wide,
+    depth = stage?.depth ?? 6 - wide
+  if (stage) for (const { i, j } of stage.tiles) tile(2 * i, 2 * j)
+  else {
+    const corners = [pick(3), pick(3), pick(3), pick(3)]
+    for (let i = -width; i <= width; i++)
+      for (let j = -depth; j <= depth; j++) {
+        const corner = corners[(i > 0 ? 2 : 0) + (j > 0 ? 1 : 0)]
+        if (Math.abs(i) + Math.abs(j) <= width + depth - corner) tile(2 * i, 2 * j)
+      }
+  }
   // Offset bridge throats lead into differently shaped expansion districts.
   // The first locked row matches its gate exactly, then fans out or doglegs.
   const pattern = pick(4)
@@ -166,26 +165,25 @@ function generate(seed: number, floor: number) {
   }
   // Preserve the four axial spawn lanes, diagonal three-player starts and
   // training targets. Keep the middle open for crossfire.
-  for (const sx of [-1, 1])
-    for (const sz of [-1, 1]) {
-      if (court) {
-        add(
-          'cover',
-          sx * court.x,
-          sz * court.z,
-          court.span,
-          1.5,
-          court.height,
-          (sx * sz * court.yaw * Math.PI) / 4,
-          62,
-        )
-      } else {
+  const vessels: Block[] = []
+  if (stage) {
+    const put = (p: Piece, hp: number) => add('cover', p.x, p.z, p.w, p.d, p.h, p.yaw, hp)
+    const { weak, falls } = court.cover
+    for (const p of stage.covers) Object.assign(put(p, 62), { weak, falls })
+    stage.sockets.forEach((p, i) => {
+      const block = put(p, VESSEL_HP)
+      if (court.holds === 'blank') block.blank = true
+      else block.holds = court.holds[i % court.holds.length]
+      vessels.push(block)
+    })
+  } else
+    for (const sx of [-1, 1])
+      for (const sz of [-1, 1]) {
         const x = sx * (4.5 + pick(4) * 0.65)
         const z = sz * (sz < 0 ? 7 + pick(3) * 0.7 : 4.8 + pick(4) * 0.9)
         const yaw = ((pick(3) - 1) * Math.PI) / 4
         add('cover', x, z, 3.5, 1.5, 2.35, yaw, 62)
       }
-    }
   const structures = [...walls, ...covers]
   const structMeta: StructMeta[] = []
   const metaById = Array.from<StructMeta | undefined>({ length: blocks.length })
@@ -211,7 +209,19 @@ function generate(seed: number, floor: number) {
     structMeta.push(meta)
     metaById[b.id] = meta
   }
-  return { blocks, tiles, tileGrid, nearGrid, floors, walls, covers, structures, structMeta, metaById }
+  return {
+    blocks,
+    tiles,
+    tileGrid,
+    nearGrid,
+    floors,
+    walls,
+    covers,
+    vessels,
+    structures,
+    structMeta,
+    metaById,
+  }
 }
 export type Layout = ReturnType<typeof generate>
 const cache = new Map<number, Layout>()
@@ -219,7 +229,7 @@ const cache = new Map<number, Layout>()
 // evicts this layout from the shared cache.
 const pinned = new WeakMap<Game, { key: number; map: Layout }>()
 export function layout(game: Game) {
-  const floor = game.mode === 'horde' && !game.practiceBoss ? floorOf(game.wave) : 1
+  const floor = game.mode === 'horde' && !game.practiceBoss ? floorOf(game.wave) : 0
   const key = floor * 2 ** 32 + game.layout
   const pin = pinned.get(game)
   if (pin?.key === key) return pin.map

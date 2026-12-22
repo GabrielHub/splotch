@@ -196,7 +196,9 @@ test('delta motion, countdowns and held inputs match fresh keyframes through cor
   p.dashCd = 1.5
   game.events = []
   function check(first: boolean) {
-    const msg = { type: 'state' as const, data: game, first, ack }
+    // Rooms send only the damage that changed.
+    const data = { ...game, damage: first ? game.damage : {} }
+    const msg = { type: 'state' as const, data, first, ack }
     const packet = enc.encode(msg)
     const out = dec.decode(packet)
     assert.deepEqual(out, decodeMessage(encodeState(msg)))
