@@ -196,7 +196,8 @@ const length = frame(BARS) / fps
 graph.push(
   `[noise]volume=2.4[fx]`,
   `[fx][${song}:a]amix=inputs=2:normalize=0:duration=first,loudnorm=I=-15:TP=-1.5:LRA=11,aresample=48000,afade=out:st=${length - 0.5}:d=0.5[mix]`,
-  `[${last}]format=yuv420p[film]`,
+  // The clips are JPEG colors. Browsers are surest of plain video ones.
+  `[${last}]scale=out_range=tv:out_color_matrix=bt709,format=yuv420p,setparams=range=tv:colorspace=bt709:color_primaries=bt709:color_trc=bt709[film]`,
 )
 const master = path.join(work, 'master.mkv')
 const flags = (text) => text.split(' ')
