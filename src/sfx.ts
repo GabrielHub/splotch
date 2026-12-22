@@ -318,6 +318,23 @@ export function effect(play: Play, e: GameEvent, owner: Actor | undefined, mine:
     case 'pin':
       for (let i = 0; i < 4; i++) play('buzz', 720 - i * 60, 180, 0.07, 0.13, i * 0.045)
       return chime(play, [392, 523, 784], 0.2, 0.07)
+    // Wood on ink, ink on ink. Harder is brighter and louder.
+    case 'bowl': {
+      const hard = 0.3 + 0.7 * (e.charge ?? 0.5)
+      const wood = (e.value ?? 9) < 6
+      play('triangle', wood ? 720 : 330, wood ? 240 : 95, 0.09, 0.3 * hard)
+      play('noise', wood ? 5200 : 2300, 400, 0.06, 0.26 * hard)
+      if (wood) play('reed', 940, 380, 0.08, 0.12 * hard, 0.035)
+      else play('sine', 120, 44, 0.24, 0.24 * hard)
+      return
+    }
+    // The whole rack goes over. A clean strike gets the fanfare.
+    case 'strike':
+      play('triangle', 128, 24, 0.9, 0.42)
+      play('noise', 4200, 90, 0.6, 0.36)
+      for (let i = 0; i < 6; i++) play('reed', 860 - i * 70, 240, 0.07, 0.12, 0.05 + i * 0.055)
+      if (e.heavy) chime(play, [523, 659, 784, 1047], 0.25, 0.08)
+      return
     // A pod bursts: a woody pop, a rush of leaves and reeds swelling open.
     case 'bloom':
       play('triangle', 120, 310, 0.24, 0.22)

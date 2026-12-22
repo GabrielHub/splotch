@@ -20,6 +20,7 @@ import { icon, sigil } from './icons'
 import { KNELL } from './systems/bosses/knell'
 import type { Boss } from './systems/bosses/kit'
 import { DOWN, stateOf } from './systems/bosses/maker'
+import { AIM as BOWLING, FLAT, SET } from './systems/bosses/kingpin'
 import { AIM, BEACHED, UNDER } from './systems/bosses/undertow'
 import { COUNTERS, DASH_COOLDOWN, MANA, MARK_SECONDS } from './systems/rules'
 import { FLOORS, FLOOR_WAVES, floorOf, isBossWave, waveInFloor } from './systems/tower'
@@ -96,6 +97,14 @@ function gimmickLine(boss: Actor, actors: readonly Actor[]) {
     if (open > 0) return set('Cracked · attack now', 'open', -1, open)
     if (heat >= KNELL.hot) return set('Glowing · hit it with Water', 'hot', heat)
     return set('Heat it with Fire', '', heat)
+  }
+  if (boss.kingpin) {
+    const { state, clock, pins } = boss.kingpin
+    if (state === FLAT) return set('Down · attack now', 'open', -1, clock)
+    if (state === SET) return set('Setting up again', '')
+    if (state === BOWLING) return set('Bowling · hit the red ball first', 'danger', -1, clock)
+    if (!pins) return set('Now bowl it over', 'hot')
+    return set('Knock a ball into the pins · ' + pins + ' left', '')
   }
   if (boss.maker) {
     const { lean, pins } = boss.maker
@@ -790,6 +799,7 @@ export class Hud {
       const actor = g.actors[i]
       if (actor.hp <= 0) continue
       if (actor === boss && isBoss(actor.kind) && !affinity(actor.kind) && !actor.mark) continue
+      if (actor.kind === 'inkball' || actor.kind === 'pin') continue
       // Only the coil that can be hurt is worth a badge.
       if (actor.kind === 'coil' && (!actor.prop?.fill || actor.y < -1)) continue
       if (actor.undertow && actor.undertow.state !== BEACHED) continue

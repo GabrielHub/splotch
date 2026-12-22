@@ -27,7 +27,7 @@ test('a guardian opens on the boss wave of its own stage, and arrives equipped h
   for (const kind of BOSSES) {
     const { game, boss } = arena(kind)
     assert.ok(boss && isBoss(boss.kind), kind)
-    assert.ok(isBossWave(game.wave) && bossFor(floorOf(game.wave)) === kind, kind)
+    assert.ok(isBossWave(game.wave) && (bossFor(floorOf(game.wave)) === kind || game.guest === kind), kind)
   }
   // The dev lab spawns through the spawner's own stats and equipment.
   for (const kind of GIMMICKS) {
@@ -148,6 +148,7 @@ test('gimmick state and props cross full frames, deltas and keyframes', () => {
     if (boss.thicket) Object.assign(boss.thicket, { next: game.time, turn: 5.9, warn: 0, vines: 2 })
     if (boss.undertow) Object.assign(boss.undertow, { state: 3, clock: 1.7, x: -5.211, z: 4.793 })
     if (boss.knell) Object.assign(boss.knell, { heat: 0.81, near: 0.4, ox: 3.127, oz: -2.5 })
+    if (boss.kingpin) Object.assign(boss.kingpin, { state: 1, clock: 1.2, ball: 2, x: 3.11, z: -4.2 })
     if (boss.maker) Object.assign(boss.maker, { s0: 2, t0: 3.2, s2: 4, t2: 1.1, pins: 1 })
     run(game, 0.6)
     const seen = sync().actors.find((a) => a.id === boss.id)!
@@ -176,6 +177,8 @@ test('the reserved boss events cross the wire with their payloads', () => {
     'quench',
     'slam',
     'pin',
+    'bowl',
+    'strike',
     'crack',
     'hit',
   ]

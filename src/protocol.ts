@@ -119,6 +119,9 @@ const KINDS = [
   'roothand',
   'drip',
   'misprint',
+  'kingpin',
+  'pin',
+  'inkball',
 ] as const satisfies readonly Kind[]
 const HAZARDS: readonly HazardKind[] = ['meteor', 'bolt', 'quake', 'vortex', 'bloom', 'frost', 'nova']
 const FIELD_KINDS: readonly Field['kind'][] = ['water', 'fire', 'heal', 'growth', 'storm', 'steam']
@@ -148,6 +151,8 @@ const EVENT_KINDS: readonly EventKind[] = [
   'quench',
   'slam',
   'pin',
+  'bowl',
+  'strike',
 ]
 const REAGENTS: readonly Reagent[] = ['water', 'fire', 'spark', 'growth']
 const SPELLS = Object.keys(RECIPES) as Spell[]

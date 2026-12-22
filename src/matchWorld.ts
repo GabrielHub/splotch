@@ -136,6 +136,14 @@ function bossFrame(game: Game, boss: Actor): Subject[] {
   if (boss.maker) return [{ ...still, id: '', x: 0, z: -10.5 }]
   if (boss.knell) return [{ ...still, id: boss.id, x: boss.x, z: boss.z }]
   const parts = game.actors.filter((a) => a.prop?.owner === boss.id && a.hp > 0)
+  // The balls matter wherever they roll. The pins stand beside the boss.
+  if (boss.kingpin)
+    return [boss, ...parts.filter((a) => a.kind === 'inkball')].map((a) => ({
+      ...still,
+      id: a.id,
+      x: a.x,
+      z: a.z,
+    }))
   if (!boss.undertow) return [boss, ...parts]
   // The head and the soft end. What lies between follows.
   return [boss, ...parts.slice(-1)].map((a) => ({ ...still, id: a.id, x: a.x, z: a.z }))

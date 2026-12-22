@@ -52,5 +52,6 @@ export const guardians: Record<BossKind, { color: string; tip: string }> = {
   undertow: { color: '#4d8dff', tip: 'Only the tail is soft. Chase it round, and get off the red.' },
   knell: { color: '#ffa04a', tip: 'Heat the bell with Fire. When it glows, hit it with Water.' },
   maker: { color: '#ffd84a', tip: 'Pin each fallen hand with the element that beats its glove.' },
+  kingpin: { color: '#ff4d5e', tip: 'Knock the ink balls into its pins, then bowl it over.' },
   thicket: { color: '#7be986', tip: 'Run with the vines. Burn the pods before they bloom.' },
 }

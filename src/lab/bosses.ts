@@ -4,6 +4,7 @@
 import { ecs } from '../ecs/world.ts'
 import { GIMMICKS, type Game, type Gimmick } from '../model.ts'
 import { propsOf, type Boss } from '../systems/bosses/index.ts'
+import { standing } from '../systems/bosses/kingpin.ts'
 import { KNELL } from '../systems/bosses/knell.ts'
 import { AWAY, DOWN, MAKER } from '../systems/bosses/maker.ts'
 import { SWIM } from '../systems/bosses/undertow.ts'
@@ -65,6 +66,17 @@ registerLab(
   entry('undertow', 'dive', 'Undertow: dive now', (game, boss) => {
     if (boss.undertow.state !== SWIM) return 0
     boss.undertow.sound = game.time
+    return 1
+  }),
+  // Every pin counts as down. The next ball puts it over.
+  entry('kingpin', 'clear', 'Kingpin: clear its pins', (game, boss) => {
+    const pins = propsOf(game, boss).filter(standing)
+    for (const p of pins) p.prop.fill = 0.01
+    boss.kingpin.pins = 0
+    return pins.length
+  }),
+  entry('kingpin', 'bowl', 'Kingpin: bowl now', (game, boss) => {
+    boss.kingpin.next = game.time
     return 1
   }),
   // The heat a Water strike quenches.

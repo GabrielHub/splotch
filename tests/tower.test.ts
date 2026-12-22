@@ -30,6 +30,9 @@ function climb(game: Game) {
   return sent
 }
 
+// Kingpin has no floor yet. The dev lab stands it in on the fourth.
+const housed = BOSSES.filter((k) => k !== 'kingpin')
+
 test('a run is five floors of five waves and the fifth wave of each floor is the boss', () => {
   assert.equal(RUN_WAVES, FLOORS * FLOOR_WAVES)
   const waves = Array.from({ length: RUN_WAVES }, (_, i) => i + 1)
@@ -71,7 +74,7 @@ test('bosses guard waves 5, 10, 15, 20 and 25 only, one to a stage, and clearing
   assert.equal(game.phase, 'over')
   assert.equal(game.winner, me.id)
   assert.equal(game.wave, RUN_WAVES)
-  assert.deepEqual(bosses.toSorted(), BOSSES.toSorted())
+  assert.deepEqual(bosses.toSorted(), housed.toSorted())
 
   // A clone taken mid-run keeps the same guardians even after its
   // generator has drawn differently.
@@ -87,7 +90,7 @@ test('bosses guard waves 5, 10, 15, 20 and 25 only, one to a stage, and clearing
 test('every stage sends only its own residents, debuts each on its wave and keeps its own boss', () => {
   const game = createGame('horde', [player, { ...player, id: 'q' }], 3, 'hard')
   for (const a of game.actors) a.invuln = 1e4
-  assert.deepEqual(STAGES.map((s) => s.boss).toSorted(), BOSSES.toSorted())
+  assert.deepEqual(STAGES.map((s) => s.boss).toSorted(), housed.toSorted())
   for (const [floor, stage] of STAGES.entries()) {
     const debuts = new Map<string, number>()
     for (let at = 1; at <= FLOOR_WAVES; at++) {

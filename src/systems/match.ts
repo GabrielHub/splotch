@@ -157,7 +157,7 @@ function spawn(game: Game, openingSlot?: number) {
   const at = waveInFloor(wave)
   let kind: EnemyKind = stage.lead
   if (openingSlot === 0 && game.practiceBoss) kind = 'monolith'
-  else if (openingSlot === 0 && isBossWave(wave)) kind = stage.boss
+  else if (openingSlot === 0 && isBossWave(wave)) kind = game.guest ?? stage.boss
   else if (openingSlot === 0 && at === 1) kind = stage.lead
   else if (openingSlot === 1 && !isBossWave(wave) && debut(stage, at)) kind = debut(stage, at)!
   else {
@@ -247,6 +247,7 @@ function waveSize(wave: number, players: number, difficulty: Difficulty) {
 
 function newWave(game: Game) {
   game.wave++
+  if (waveInFloor(game.wave) === 1) game.guest = undefined
   const world = ecs(game)
   const count = world.team.length
   const seed = floorSeed(game.runSeed, floorOf(game.wave))

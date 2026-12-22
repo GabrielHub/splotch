@@ -11,7 +11,7 @@ import {
 } from '../collision.ts'
 import { GRID_CELLS, GRID_HALF, GRID_SIZE, activeIn, layout, type Layout } from '../terrain.ts'
 import { ecs } from '../ecs/world.ts'
-import { isFree } from '../enemies.ts'
+import { isFree, isRolling } from '../enemies.ts'
 import { tickDash, tickConditions, tickCooldowns } from './status.ts'
 import { DASH_COOLDOWN } from './rules.ts'
 
@@ -233,9 +233,9 @@ export function movement(game: Game, dt: number) {
   const map = layout(game)
   const sub = syncSubsidence(game, map)
   separate(world.solid)
-  // Props are rooted. Pulls and shoves never carry them off.
+  // Props are rooted, except the ones that roll. Pulls and shoves never carry the rest off.
   const props = world.props
-  for (let i = 0; i < props.length; i++) props[i].vx = props[i].vz = 0
+  for (let i = 0; i < props.length; i++) if (!isRolling(props[i].kind)) props[i].vx = props[i].vz = 0
   const bodies = world.bodies
   for (let i = 0; i < bodies.length; i++) {
     const a = bodies[i]

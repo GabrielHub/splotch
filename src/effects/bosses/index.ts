@@ -4,6 +4,7 @@ import type { PropRow } from '../../ecs/world'
 import { GIMMICKS, type EventKind, type Game, type GameEvent, type Gimmick } from '../../model'
 import type { Boss } from '../../systems/bosses/kit'
 import type { EffectDraw } from '../draw'
+import { kingpinLook } from './kingpin'
 import { knellLook } from './knell'
 import { makerLook } from './maker'
 import { thicketLook } from './thicket'
@@ -20,7 +21,19 @@ export type BossLook<K extends Gimmick, E extends EventKind = never> = {
   // Each frame of one of those events. `f` runs from 0 to 1 over its life.
   burst(fx: EffectDraw, g: Game, e: GameEvent, f: number): void
 }
-type BossEvent = 'rake' | 'bloom' | 'lash' | 'shed' | 'erupt' | 'toll' | 'quench' | 'slam' | 'pin' | 'fury'
+type BossEvent =
+  | 'rake'
+  | 'bloom'
+  | 'lash'
+  | 'shed'
+  | 'erupt'
+  | 'toll'
+  | 'quench'
+  | 'slam'
+  | 'pin'
+  | 'bowl'
+  | 'strike'
+  | 'fury'
 
 const LOOKS = {
   monolith: monolithLook,
@@ -28,6 +41,7 @@ const LOOKS = {
   undertow: undertowLook,
   knell: knellLook,
   maker: makerLook,
+  kingpin: kingpinLook,
 } satisfies {
   [K in Gimmick]: BossLook<K>
 }
@@ -37,6 +51,7 @@ export const BOSS_LIFESPAN: Record<BossEvent, number> = {
   ...undertowLook.bursts,
   ...knellLook.bursts,
   ...makerLook.bursts,
+  ...kingpinLook.bursts,
   fury: 0.92,
 }
 const byEvent = new Map<EventKind, BossLook<Gimmick, BossEvent>['burst']>()

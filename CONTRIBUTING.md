@@ -83,6 +83,8 @@ While a boss with a gimmick lives, the panel adds a **Bosses** group. Each entry
 | `undertow.dive`  | Undertow: dive now             | The next dive falls due                                               |
 | `thicket.plant`  | Thicket: plant now             | The next planting falls due, up to the live cap                       |
 | `thicket.ripen`  | Thicket: ripen all pods        | Every pod blooms on the next tick, healing Thicket and rooting nearby |
+| `kingpin.clear`  | Kingpin: clear its pins        | Every pin falls. The next ball puts it over                           |
+| `kingpin.bowl`   | Kingpin: bowl now              | The next bowl falls due                                               |
 | `knell.heat`     | Knell: heat it through         | Hot enough for a Water quench                                         |
 | `knell.leap`     | Knell: leap now                | The next leap falls due                                               |
 | `maker.drop`     | Maker: lay the free hands down | Free hands lie flat where they hang, ready for their counter          |

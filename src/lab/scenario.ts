@@ -101,7 +101,7 @@ export function build(s: Scenario, me: Player): Game {
   if (s.mode !== 'horde' || (!s.wave && !s.boss)) return game
   const wave = s.boss ? bossWave(asBoss(s.boss)) : s.wave!
   if (wave === 1 && !s.boss) return game
-  jump(game, wave)
+  jump(game, wave, s.boss ? asBoss(s.boss) : undefined)
   game.events = []
   return game
 }
