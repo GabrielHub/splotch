@@ -166,6 +166,8 @@ vec3 weathered(vec3 stone,vec2 p,float seam,float clock,inout float sheen){
     float rime=smoothstep(-.07,.07,reach*(.42+needle)-seam);
     float edge=rime*(1.-rime)*4.;
     vec3 frost=mix(vec3(.69,.8,.9),vec3(.94,.97,1.),smoothstep(.3,.62,needle));
+    // Frost lies thin enough for the floor's own color to show through whole.
+    frost*=mix(vec3(1.),stone/max(.15,dot(stone,vec3(.3,.59,.11))),.75);
     sheen=max(sheen,.22*rime);
     return mix(mix(stone*vec3(.86,.92,1.),frost,rime*.68),vec3(.27,.36,.52),edge*.2);
   }
