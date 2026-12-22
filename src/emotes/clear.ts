@@ -147,7 +147,9 @@ const swing = new Quaternion(),
   parent = new Quaternion(),
   own = new Quaternion(),
   twist = new Quaternion(),
+  direct = new Quaternion(),
   none = new Quaternion()
+const turn = (q: Quaternion) => 2 * Math.acos(Math.min(1, Math.abs(q.w)))
 const torso = new Matrix4(),
   held = new Matrix4()
 
@@ -370,9 +372,41 @@ export class Clearance {
     hand.quaternion.copy(upper.quaternion).invert().multiply(parent).multiply(own)
   }
 
+  // Turn a weapon about its grip until all of it is out of the way. False if
+  // there was no room.
+  private clear(turned: Quaternion, pivot: Vector3) {
+    const side = -1
+    for (let i = 0; i < 10; i++) {
+      let worst = 0
+      axis.set(0, 0, 0)
+      for (const { at, radius } of this.shape.weapon) {
+        const arm = at.length()
+        if (arm < 0.12) continue
+        bent.copy(at).applyQuaternion(own).applyQuaternion(turned)
+        const spot = was.copy(bent).add(pivot)
+        total.set(0, 0, 0)
+        if (!this.out(spot, radius, body, side, total)) total.set(0, 0, 0)
+        const drop = radius * 0.4 + this.level - spot.dot(this.floor)
+        if (drop > 0) total.addScaledVector(this.floor, drop)
+        const gap = near.copy(spot).sub(this.mitts.L)
+        const d = gap.length()
+        if (d < radius + this.shape.mitt)
+          total.addScaledVector(gap, (radius + this.shape.mitt - d) / Math.max(d, 1e-3))
+        const cost = total.length()
+        if (cost <= worst) continue
+        worst = cost
+        axis.crossVectors(bent, total).divideScalar(arm * arm)
+      }
+      const angle = axis.length()
+      if (angle < 1e-3) return true
+      turned.premultiply(parent.clone().setFromAxisAngle(axis.divideScalar(angle), Math.min(0.5, angle)))
+    }
+    return false
+  }
+
   // Turn the wrist until the weapon clears the body and the floor.
   wrist(strength: number, gripped: number) {
-    const { rig, shape, mitts } = this
+    const { rig, shape } = this
     if (strength <= 0 || !shape.weapon.length) return
     const { armR, handR, fistR, prop } = rig
     for (const bone of [armR, handR, fistR, prop]) bone.updateMatrix()
@@ -382,31 +416,11 @@ export class Clearance {
     const pivot = lever.copy(grip).applyMatrix4(held)
     own.setFromRotationMatrix(held)
     const turned = swing.identity().slerp(this.tilt, this.fade)
-    const side = -1
-    for (let i = 0; i < 10; i++) {
-      let worst = 0
-      axis.set(0, 0, 0)
-      for (const { at, radius } of shape.weapon) {
-        const arm = at.length()
-        if (arm < 0.12) continue
-        bent.copy(at).applyQuaternion(own).applyQuaternion(turned)
-        const spot = was.copy(bent).add(pivot)
-        total.set(0, 0, 0)
-        if (!this.out(spot, radius, body, side, total)) total.set(0, 0, 0)
-        const drop = radius * 0.4 + this.level - spot.dot(this.floor)
-        if (drop > 0) total.addScaledVector(this.floor, drop)
-        const gap = near.copy(spot).sub(mitts.L)
-        const d = gap.length()
-        if (d < radius + shape.mitt) total.addScaledVector(gap, (radius + shape.mitt - d) / Math.max(d, 1e-3))
-        const cost = total.length()
-        if (cost <= worst) continue
-        worst = cost
-        axis.crossVectors(bent, total).divideScalar(arm * arm)
-      }
-      const angle = axis.length()
-      if (angle < 1e-3) break
-      turned.premultiply(parent.clone().setFromAxisAngle(axis.divideScalar(angle), Math.min(0.5, angle)))
-    }
+    this.clear(turned, pivot)
+    // Going on from the last frame can lead a long way round. Come back once
+    // there is a much shorter way.
+    if (turn(turned) > 0.4 && this.clear(direct.identity(), pivot) && turn(direct) < turn(turned) - 0.4)
+      turned.copy(direct)
     turned.copy(this.tilt.slerp(turned, this.follow)).slerp(own.identity(), 1 - strength)
     // The mitt turns with it while it has hold of the grip. Out of the hand,
     // the weapon turns alone.
