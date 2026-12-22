@@ -10,6 +10,7 @@ import { Footwork } from './footfalls'
 import { Hero } from './hero'
 import { Glow } from './glow'
 import { arrival } from './guardian'
+import { warmPortraits } from './portraits'
 import { puppet as body } from './puppets'
 import type { Carved } from './carved'
 import { CameraKick, ImpactFrames } from './impactFrames'
@@ -389,6 +390,7 @@ export class MatchWorld {
           this.effects.mirror.compileSliced(renderer, warmScene, warmCam, () => host.yieldFrame(), 2),
         )
         compilePromises.push(this.glow.compile(renderer, warmScene, warmCam, this.effects.emitters))
+        compilePromises.push(warmPortraits(renderer))
         this.arena.warm(renderer)
         await host.yieldFrame()
         for (let i = 0; i < textures.length; i += 3) {

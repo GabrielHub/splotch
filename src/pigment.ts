@@ -901,12 +901,16 @@ export class Pigment {
   }
 
   // Link the three small programs before the match instead of on the first hit.
+  // Compile against a sheet, because the screen's programs encode color differently.
   warm(renderer: WebGLRenderer) {
+    const previous = renderer.getRenderTarget()
+    renderer.setRenderTarget(this.wet)
     this.quad.material = this.press
     renderer.compile(this.quad, this.lens)
     this.quad.material = this.wash
     renderer.compile(this.quad, this.lens)
     renderer.compile(this.pools, this.lens)
+    renderer.setRenderTarget(previous)
     renderer.initTexture(this.sheet.map)
     this.upload(renderer)
   }

@@ -1,6 +1,6 @@
 import type { WebGLRenderer } from 'three'
 import type { Game } from './model'
-import { introduction } from './chapterArt'
+import { introduce } from './chapterArt'
 import { chapter } from './floorCards'
 import { floorOf, introSeconds, isBossWave, VAULT } from './systems/tower'
 import './floorCards.css'
@@ -55,7 +55,7 @@ export function updateBanner(dt: number, game: Game, renderer: WebGLRenderer) {
       const stage = chapter(game.wave)
       if (floorOf(game.wave) > 1 && !isBossWave(game.wave))
         put(stage.name, stage.line, 'arrival', stage.color)
-      else banner.innerHTML = introduction(game, renderer)
+      else introduce(banner, game, renderer)
     }
     const entry = isBossWave(game.wave) ? VAULT : 0
     const remaining = Math.max(0, game.timer - entry)

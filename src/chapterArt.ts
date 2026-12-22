@@ -9,7 +9,7 @@ import spillway from './chapters/spillway.avif'
 import { enemies, isBoss } from './enemies'
 import { icon } from './icons'
 import type { Game } from './model'
-import { portrait } from './radio'
+import { face, portrait } from './portraits'
 import { FLOORS, FLOOR_WAVES, floorOf, isBossWave } from './systems/tower'
 
 // Keep the action inside the torn edge when the frame crops a print.
@@ -49,7 +49,7 @@ function burst() {
   return `<svg class="cut" viewBox="-400 -400 800 800" aria-hidden="true"><polygon points="${points.join(' ')}"/></svg>`
 }
 
-export function introduction(g: Game, renderer: WebGLRenderer) {
+export function introduce(root: HTMLElement, g: Game, renderer: WebGLRenderer) {
   const floor = floorOf(g.wave)
   const stage = chapter(g.wave)
   const kind = g.actors.find((a) => isBoss(a.kind))?.kind
@@ -58,11 +58,9 @@ export function introduction(g: Game, renderer: WebGLRenderer) {
   const color = boss ? guardians[boss].color : stage.color
   const label = boss ? (floor === FLOORS ? 'Final boss' : 'Boss battle') : 'Floor 0' + floor
   const kicker = boss ? 'Floor ' + floor + ' · ' + stage.name : 'Horde · ' + FLOOR_WAVES + ' waves'
-  return `<div class="chapter-art ${boss ? 'showdown' : ''}" style="--signal:${color}">
+  root.innerHTML = `<div class="chapter-art ${boss ? 'showdown' : ''}" style="--signal:${color}">
     <div class="illustration">${
-      boss
-        ? burst() + '<img class="guardian" src="' + portrait(renderer, boss) + '" alt="">'
-        : landscape(stage)
+      boss ? burst() + '<canvas class="guardian"></canvas>' : landscape(stage)
     }</div>
     <div class="chapter-copy">
       <div class="series-name">${kicker}</div>
@@ -71,9 +69,14 @@ export function introduction(g: Game, renderer: WebGLRenderer) {
       <div class="transcript">${
         boss
           ? guardians[boss].tip
-          : `<img src="${portrait(renderer, stage.voice)}" alt=""><div><strong>${stage.voice}</strong>${stage.line}</div>`
+          : `<img src="${face(renderer, stage.voice)}" alt=""><div><strong>${stage.voice}</strong>${stage.line}</div>`
       }</div>
     </div>
     <div class="reveal-time"></div>
   </div>`
+  if (!boss) return
+  // Show the drawing itself. Encoding it as an image would stall the entrance.
+  const drawing = portrait(renderer, boss)
+  drawing.className = 'guardian'
+  root.querySelector('.guardian')!.replaceWith(drawing)
 }
