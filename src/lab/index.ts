@@ -162,7 +162,7 @@ export class Lab {
     if (s) return this.start(s)
     const roster: Player[] = game.actors
       .filter((a) => a.kind === 'player')
-      .map(({ id, name, role, skin, face, avatar, gear, accessory, bot }) => ({
+      .map(({ id, name, role, skin, face, avatar, gear, accessory, weapon, tint, finish, charm, bot }) => ({
         id,
         name,
         role,
@@ -171,6 +171,10 @@ export class Lab {
         avatar,
         gear,
         accessory,
+        weapon,
+        tint,
+        finish,
+        charm,
         bot,
       }))
     const { god, rate } = this

@@ -12,16 +12,30 @@ import {
   type Material,
   type Mesh,
 } from 'three'
-import { bind, creatures, joints, rivals, seams, fighterArt, clothName, type Joint } from './fighterArt.ts'
+import {
+  bind,
+  creatures,
+  joints,
+  rivals,
+  seams,
+  fighterArt,
+  clothName,
+  heldBy,
+  type Joint,
+  type Kit,
+} from './fighterArt.ts'
+import { mounts } from './arsenal.ts'
 import { poseArms } from './arms.ts'
 import { Tumble } from './tumble.ts'
 import { shockPrint } from './shockPrint.ts'
 import { Cloth } from './cloth.ts'
+import { Dangle } from './dangle.ts'
 import { markSilhouette, outline, outlineKey } from './outline.ts'
 import { LOCAL_INK } from './layers.ts'
 import { penWeight } from './resolution.ts'
 import { plantedSide } from './footfalls.ts'
 import type { Field } from './model.ts'
+import { CHARMS, type Hold } from './wardrobe.ts'
 
 export { ACCESSORIES, AVATARS, GEAR, FACES, SKINS } from './wardrobe.ts'
 export {
@@ -57,20 +71,25 @@ const meters: Record<string, readonly [number, number]> = {
   pod: [0xff8fc8, 0xfff0f8],
 }
 const lamp = new Color()
-// A dim, striped print is visible only for the local fighter behind tall scenery.
-const throughCover = new MeshBasicMaterial({ color: 0xffe300, depthFunc: GreaterDepth, depthWrite: false })
-throughCover.onBeforeCompile = (shader) => {
-  shader.uniforms.pen = penWeight
-  shader.fragmentShader =
-    'uniform float pen;\n' +
-    shader.fragmentShader.replace(
-      '#include <opaque_fragment>',
-      `
+// A dim, striped print shows the local fighter, and teammates in Horde,
+// behind tall scenery and big bosses.
+function throughCover(color: number) {
+  const material = new MeshBasicMaterial({ color, depthFunc: GreaterDepth, depthWrite: false })
+  material.onBeforeCompile = (shader) => {
+    shader.uniforms.pen = penWeight
+    shader.fragmentShader =
+      'uniform float pen;\n' +
+      shader.fragmentShader.replace(
+        '#include <opaque_fragment>',
+        `
     if(mod((gl_FragCoord.x+gl_FragCoord.y)/pen,5.)>2.)discard;
     #include <opaque_fragment>
   `,
-    )
+      )
+  }
+  return material
 }
+const behind = { local: throughCover(0xffe300), team: throughCover(0xf4ecdd) }
 const parents: Partial<Record<Joint, Joint>> = {
   ...seams,
   head: 'chest',
@@ -83,7 +102,10 @@ const parents: Partial<Record<Joint, Joint>> = {
   footL: 'shinL',
   footR: 'shinR',
   tail: 'chest',
+  charm: 'handR',
+  lamp: 'handR',
 }
+const holds: Record<string, Hold> = { warrior: 'blade', ranger: 'level' }
 const axisY = new Vector3(0, 1, 0)
 const wrist = new Quaternion(),
   pivot = new Quaternion(),
@@ -150,6 +172,9 @@ export class Hero {
   private bones?: ReturnType<typeof shockPrint>
   private shockLeft = 0
   private contours: Mesh[] = []
+  private readonly hold: Hold
+  private readonly held?: string
+  private readonly swings: Dangle[] = []
 
   constructor({
     role,
@@ -159,6 +184,7 @@ export class Hero {
     avatar = 0,
     gear = 0,
     accessory = 0,
+    ...kit
   }: {
     role: string
     skin: number
@@ -167,14 +193,22 @@ export class Hero {
     avatar?: number
     gear?: number
     accessory?: number
-  }) {
+  } & Kit) {
     this.foe = kind !== 'player'
     const print = kind
-    // A Misprint wears its original's outfit, cloth and stance.
+    // A Misprint wears its original's outfit, cloth, weapon and stance.
     if (kind === 'misprint') kind = 'player'
     this.kind = kind
     this.role = kind === 'player' ? role : (rivals[kind]?.pose ?? 'fighter')
-    const { geometry, material, effects } = fighterArt(role, skin, print, face, avatar, gear, accessory)
+    const { geometry, material, effects } = fighterArt(role, skin, print, face, avatar, gear, accessory, kit)
+    if (kind === 'player') {
+      const { name, hold } = heldBy(role, kit.weapon)
+      this.held = name
+      this.hold = hold
+    } else {
+      this.held = this.role === 'warrior' ? 'Brushblade' : this.role === 'ranger' ? 'Paint rail' : undefined
+      this.hold = holds[this.role] ?? 'open'
+    }
     this.effects = effects
     this.body = new SkinnedMesh(geometry, material)
     // Sorting only needs a centre. Three would otherwise pose every vertex on
@@ -201,6 +235,11 @@ export class Hero {
       this.rig[name] = joint
     }
     this.body.bind(new Skeleton(joints.map((name) => this.rig[name])))
+    if (kind === 'player' && this.held) {
+      const { charm, lamp } = mounts[this.held]
+      if (lamp) this.swings.push(new Dangle(this.rig.lamp, lamp, 0.3))
+      if (kit.charm && CHARMS[kit.charm]) this.swings.push(new Dangle(this.rig.charm, charm, 0.2))
+    }
     if (!(kind in creatures)) {
       this.cloth = new Cloth(
         kind === 'player' ? clothName(gear, accessory) : kind in rivals ? rivals[kind].hem : 'Jacket',
@@ -258,6 +297,7 @@ export class Hero {
     if (this.tumble) {
       this.tumble.update(dt)
       this.cloth?.update(dt, this.rig, { ground: this.fallGround, heat: fx.heat.value })
+      for (const swing of this.swings) swing.update(dt)
       return
     }
     this.clock += dt
@@ -357,7 +397,7 @@ export class Hero {
       head.rotation.x += 0.42
       head.rotation.y += 0.1 * sway
     }
-    poseArms(this.rig, this.role, {
+    poseArms(this.rig, this.hold, {
       mood,
       cheer,
       idle,
@@ -410,6 +450,7 @@ export class Hero {
       }
     }
     this.cloth?.update(dt, this.rig, { ground, heat, slow, fields })
+    for (const swing of this.swings) swing.update(dt)
     if (this.kind === 'player' && ground && speed > 1.35 && air < 0.3 && !spinning && !dodge) {
       const side = plantedSide(lastStride, this.stride)
       if (side) return side === 1 ? this.rig.footL : this.rig.footR
@@ -524,10 +565,12 @@ export class Hero {
     )
   }
 
-  trackThroughCover() {
-    markSilhouette(this.body, LOCAL_INK)
-    if (this.cloth?.mesh) markSilhouette(this.cloth.mesh, LOCAL_INK)
-    const silhouette = new SkinnedMesh(this.body.geometry, throughCover)
+  trackThroughCover(teammate = false) {
+    if (!teammate) {
+      markSilhouette(this.body, LOCAL_INK)
+      if (this.cloth?.mesh) markSilhouette(this.cloth.mesh, LOCAL_INK)
+    }
+    const silhouette = new SkinnedMesh(this.body.geometry, teammate ? behind.team : behind.local)
     silhouette.boundingSphere = this.body.boundingSphere
     silhouette.bind(this.body.skeleton, this.body.bindMatrix)
     silhouette.renderOrder = 1
@@ -563,7 +606,7 @@ export class Hero {
       vx,
       vy,
       vz,
-      this.role,
+      this.held,
       ground,
       this.cloth?.scarf,
       this.kind,
@@ -587,6 +630,7 @@ export class Hero {
       this.gradeZ =
         0
     this.body.skeleton.pose()
+    for (const swing of this.swings) swing.hang()
     this.animate(0)
   }
   dispose() {

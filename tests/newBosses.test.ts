@@ -3,6 +3,7 @@ import { test } from 'vite-plus/test'
 import { hurt } from '../src/combat.ts'
 import { ecs } from '../src/ecs/world.ts'
 import type { Element, Game, Player } from '../src/model.ts'
+import { createStateDecoder, encodeState } from '../src/protocol.ts'
 import { step } from '../src/sim.ts'
 import { HELLBOX } from '../src/systems/bosses/hellbox.ts'
 import { propsOf, type Boss } from '../src/systems/bosses/kit.ts'
@@ -175,9 +176,15 @@ test('a Drip splashes into Smudges, unless a reaction boils it', () => {
   assert.equal(left(true), 0)
 })
 
-test('a Misprint wears the look of somebody on the team', () => {
+test('a Misprint wears the look of somebody on the team, online too', () => {
   const { game, world } = duel('maker')
+  for (const a of world.team) Object.assign(a, { weapon: 2, tint: 5, finish: 3, charm: 1 })
   const copy = spawnFoe(game, 'misprint', { x: 4, z: 4 }, 1)
   assert.ok(world.team.some((p) => p.role === copy.role && p.skin === copy.skin))
   assert.equal(copy.kind, 'misprint')
+  const buf = encodeState({ type: 'state', first: true, ack: {}, data: game })
+  const seen = createStateDecoder().decode(buf.buffer.slice(buf.byteOffset, buf.byteOffset + buf.byteLength))
+  assert.equal(seen.type, 'state')
+  const { weapon, tint, finish, charm } = seen.data.actors.find((a) => a.id === copy.id)!
+  assert.deepEqual([weapon, tint, finish, charm], [2, 5, 3, 1])
 })

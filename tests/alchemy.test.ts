@@ -2,6 +2,7 @@ import { ecs } from '../src/ecs/world.ts'
 import assert from 'node:assert/strict'
 import { test } from 'vite-plus/test'
 import { cast, hurt, plannedSummon, preview } from '../src/combat.ts'
+import { placeField } from '../src/alchemy.ts'
 import { distance, ground } from '../src/collision.ts'
 import {
   idle,
@@ -38,6 +39,10 @@ function aim(a: Actor, spell: Spell, attack: Attack = 'light', range = 8, charge
   a.charge = charge
   a.range = range
 }
+function puddle(game: Game, a: Actor, x: number, z: number) {
+  const { color } = RECIPES.x
+  placeField(game, { id: ++game.seq, x, z, r: 2.65, owner: a.id, spell: 'x', color, time: game.time })
+}
 function release(game: Game, a: Actor, spell: Spell, attack: Attack = 'light', range = 8, charge = 0.5) {
   aim(a, spell, attack, range, charge)
   cast(game, a, attack)
@@ -45,7 +50,7 @@ function release(game: Game, a: Actor, spell: Spell, attack: Attack = 'light', r
 
 test('crossing fire and water shots consume each other in one steam burst between the casters', () => {
   for (const first of ['b', 'x'] as const) {
-    const { game, a, b } = arena()
+    const { game, a, b } = arena('pvp', 'ranger')
     release(game, a, first)
     release(game, b, first === 'b' ? 'x' : 'b')
     step(game, {}, 0.5)
@@ -121,7 +126,7 @@ test('overlapping flames cool without stacking and a late Water cast puts them o
   b.z = -9
   for (let i = 0; i < 2; i++) release(game, a, 'b', 'heavy', 4)
   step(game, {}, 0.9)
-  assert.equal(game.fields.length, 2)
+  assert.equal(game.fields.length, 1, 'fresh fire takes over the spot')
   const [patch] = game.fields
   b.x = patch.x
   b.z = patch.z
@@ -169,11 +174,7 @@ test('a beam counter intercepts a flying water shot, but cannot pass through int
 test('touching puddles carry Storm across empty ground without double-hitting a shared target', () => {
   const { game, a, b, c } = arena()
   Object.assign(c, { x: -3, z: 6 })
-  release(game, a, 'x', 'heavy', 4)
-  step(game, {}, 0.9)
-  Object.assign(a, { dx: Math.SQRT1_2, dz: -Math.SQRT1_2 })
-  release(game, a, 'x', 'heavy', Math.sqrt(32))
-  step(game, {}, 0.9)
+  for (const x of [0, 4]) puddle(game, a, x, 0)
   assert.equal(game.fields.filter((f) => f.kind === 'water').length, 2)
   Object.assign(a, { dx: 0, dz: -1 })
   Object.assign(c, { x: 6, z: 0 })
@@ -200,6 +201,7 @@ test('active statuses still react when a target moves off its original stain', (
     const { game, a, b } = arena()
     b[status] = 1.5
     b.burnBy = a.id
+    b.z = 1
     release(game, a, input)
     if (game.projectiles.length) step(game, {}, 0.45)
     assert.ok(
@@ -294,7 +296,7 @@ test('summon previews match every committed strike while older marks stay live',
   for (const role of ['mage', 'ranger', 'warrior'] as const) {
     const { game, a, b } = arena('horde', role)
     release(game, b, 'bby', 'heavy', 4)
-    for (const spell of ['bbby', 'xxa', 'xby', 'byy', 'xxby', 'xbya'] as const) {
+    for (const spell of ['bbby', 'xxa', 'xyy', 'byy', 'xxxy', 'xbya'] as const) {
       aim(a, spell, 'heavy', 4, 1)
       const before = structuredClone(game)
       const marks = plannedSummon(game, a)
@@ -347,22 +349,28 @@ test('a death paints a large inert stain even for spells that normally leave dam
   assert.equal(game.fields.length, 0)
 })
 
-test('every two-pair dud costs a cast, recovery and nonlethal recoil for every class', () => {
-  const duds = Object.keys(RECIPES).filter((key) => RECIPES[key as Spell].dud) as Spell[]
-  assert.equal(duds.length, 6)
+test('a failed mix does to its caster what those colors would, and never touches anyone else', () => {
+  const duds = (Object.keys(RECIPES) as Spell[]).filter((key) => RECIPES[key].dud)
+  // Two colors that react as a pair still work in any amounts.
+  for (const spell of Object.keys(RECIPES) as Spell[])
+    assert.equal(!!RECIPES[spell].dud, new Set(spell).size === 3 && spell !== 'ink', spell)
   for (const role of ['mage', 'warrior', 'ranger'] as const)
     for (const dud of duds) {
-      const { game, a } = arena('horde', role)
-      const press = Array.from(dud).reverse() as Element[]
+      const { game, a, b } = arena('horde', role)
+      b.z = 2.5
       a.hp = 4
-      step(game, { p: { ...idle(), press, heavy: true } }, 0.2)
-      assert.equal(a.hp, 4)
+      step(game, { p: { ...idle(), press: Array.from(dud).reverse() as Element[], heavy: true } }, 0.2)
       step(game, {}, 0.02)
       assert.ok(game.events.some((e) => e.kind === 'dud'))
-      assert.equal(a.hp, 1)
+      const kind = RECIPES[dud].dud
+      const hurts = kind === 'burst' || kind === 'shock'
+      assert.equal(a.hp, hurts ? 1 : 4, dud)
+      assert.equal(a.stun > 0, hurts, dud)
+      assert.equal(a.root > 0, kind === 'snare', dud)
       assert.equal(a.queue.length, 0)
-      assert.ok(a.cooldown > 0.5 && a.stun > 0 && a.vy > 0)
+      assert.ok(a.cooldown > 0.3)
+      assert.equal(b.hp, b.maxHp)
       assert.equal(game.projectiles.length + game.hazards.length + game.paint.length, 0)
-      assert.equal(a.damage + a.kills, 0)
+      assert.equal(Object.keys(game.damage).length, 0)
     }
 })

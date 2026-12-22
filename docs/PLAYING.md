@@ -18,7 +18,7 @@ Try the bridge for crowds or the pump for heavy Blots in the final defense. The 
 
 - **For speed**, circle the target and tap light Storm (Water + Spark). The instant beam or close Warrior sweep can stun. Keep your dash for the enemy’s landing mark.
 - **For power**, load Meteor (Fire + Fire + Spark) before the leap. Dash sideways, then charge heavy while the Pouncer recovers. Aim at the center of the landing area or stay close as a Warrior. In regular matches, ranged splash can hurt you too.
-- **Two pairs? Clear!** After a double, stop at three inputs or choose a third color. Even alternating the colors makes two pairs.
+- **Three colors? Clear!** Any two colors blend, however many of each you load. A third spoils the mix.
 
 These sequences carry into Horde, where your first cast leaves a [mark](#mark-and-detonate) for the follow-up to set off. Some Horde creatures also have an element or armor of their own.
 
@@ -69,9 +69,21 @@ The blue bar under your health shows **mana**. Fire off a burst, then pause or c
 
 **Dash** uses its own timer. When the circle beside your HP fills yellow, you can dash again even with an empty mana bar.
 
-The four mix slots keep your most recent elements. The mix depends on how many of each element you queued. You can change it while charging. Casting with empty slots fires Pulse. Two different pairs cause Backfire. Clear the warning or replace a slot to avoid recoil and a brief stun.
+The four mix slots keep your most recent elements. The mix depends on how many of each element you queued. You can change it while charging. Casting with empty slots fires Pulse.
 
-Spells can also combine in flight, on a fighter, or on fresh ground. Soak an enemy with Water, then hit them with Fire to erupt in Steam. Spark striking water creates a Storm that can travel through four touching pools. Solid cover stops conduction. Water and Growth produce Bloom, Fire and Growth produce Wildfire, Spark and Fire produce Flare, and Spark and Growth produce Magnet.
+**Building a mix** follows a few rules, so you can guess one before you try it:
+
+- One color does what it sounds like. More of the same makes it bigger.
+- Two colors react: Fire and Water make Steam, Water and Spark make a Storm, Fire and Spark make an Explosion.
+- With three or four slots, every mix is a spell of its own. The color you use most sets what it is: Water rolls and floods, Fire stands and bursts, Spark hunts, and Growth holds and heals. The other color adds its trick. Three Fire is a wall of flame, three Water is a wave that carries a pack away, and Water, Water, Growth is a healing cloud that follows you.
+- An even split lets the pair’s own reaction loose. Two Water and two Fire is a rolling cloud of steam.
+- All four colors together make Supernova.
+
+**Three colors fail**, and each trio fails the way those colors would. Water, Fire and Spark short out and shock you. Wet leaves will not burn, so Water, Fire and Growth only splutter. Water, Spark and Growth send the spark to ground and root you for a moment. Fire, Spark and Growth blow up in your hands. Press Clear, replace a slot, or add the fourth color to avoid it.
+
+Spells can also combine in flight, on a fighter, or on fresh ground. Soak an enemy with Water, then hit them with Fire to erupt in Steam. Spark striking water creates a Storm that can travel through four touching pools. Solid cover stops conduction. Water and Growth produce Bloom, Fire and Growth produce Wildfire, Spark and Fire produce an Explosion, and Spark and Growth produce Live vines, which haul foes together.
+
+The color buttons show this before you cast. When the foe in front of you, or the ground under it, would react to a color, that button lights up with the reaction's name. The name also pops up over the spot when it goes off.
 
 Horde creatures react to a [mark](#mark-and-detonate) from the last hit, not to being wet, burning or rooted. Either element can come first. Monolith's roaches are the exception: a wet or burning roach still reacts the usual way.
 
@@ -84,18 +96,24 @@ When the outline disappears, the paint, tide lines, char, lightning scars and le
 | Tsunami       | X X X   | 1 1 1   | Launch targets along a rolling wave      |
 | Meteor        | B B Y   | 2 2 3   | Drop one burning rock                    |
 | Meteor shower | B B B Y | 2 2 2 3 | Call down a staggered barrage            |
-| Glacier       | X X Y   | 1 1 3   | Freeze foes in a line                    |
+| Storm surge   | X X Y   | 1 1 3   | Roll an electric wave through a line     |
 | Supernova     | X B Y A | 1 2 3 4 | Pull fighters together before detonation |
 
 Short mixes are quick to deliver. Longer mixes add delayed effects that give opponents time to dodge. Watch the marks on the ground. A Mage can place a heavy summon directly. A Ranger adds a smaller summon to a volley. A Warrior empowers a close swing.
 
 | Class   | Light             | Heavy                                               |
 | ------- | ----------------- | --------------------------------------------------- |
-| Mage    | Arc bolt          | Arcing mortar with a splash preview                 |
+| Mage    | Depends on color  | A bigger version of the same shape                  |
 | Ranger  | Fast dart         | Fan of three, growing to five when charged          |
 | Warrior | Directional sweep | Lunging spin. Both swings can return incoming shots |
 
-The mix changes delivery for Mage and Ranger. Spark, Lightning and Storm fire instant beams. Double Fire and double Growth arc over cover. Projectiles burst on the first fighter or obstacle, including teammates. Dash to dodge. Bloom fires a direct healing shot on light and a lob on heavy. Use the mouse or partial stick tilt to set its landing point, or release the stick to assist an injured ally. Without an injured ally it blooms under you.
+A Mage's single and double colors each move their own way:
+
+- **Water** pours for as long as you hold light. It does little damage but shoves everything back, and it runs until you let go or run out of mana. Heavy sends one big wave.
+- **Fire** bursts out in a short cone. Get close.
+- **Growth** lashes the first foe in line and drags it to you. Heavy roots a whole line in place.
+
+The mix changes delivery for Mage and Ranger. Spark, Lightning and Storm fire instant beams. A Ranger's double Fire and double Growth arc over cover. Projectiles burst on the first fighter or obstacle, including teammates. Dash to dodge. Bloom fires a direct healing shot on light and a lob on heavy. Use the mouse or partial stick tilt to set its landing point, or release the stick to assist an injured ally. Without an injured ally it blooms under you.
 
 **Friendly fire is on.** Watch for a crossed red target. A stray shot can knock out a teammate and ranged splash can catch the caster. Allies can safely stand in healing fields.
 
@@ -109,7 +127,7 @@ In Horde the numbers also read the [matchup](#read-the-element). A gold number b
 
 Choose **Play → Friends → Same screen** with the first player's device. Additional players press **A** on their own controller. A keyboard player can join with Enter or the first keyboard button. Use **+ Keyboard 2** or **K** to assign a second keyboard layout. Combine keyboard layouts and controllers for up to four players. A controller or keyboard is needed for each local seat. Touch controls are available in the other modes.
 
-Select a player to change their class. Open **Look** for their head, outfit, back cloth, color and eyes. Each pad can use LB / RB for its class and X for its head. Switch **Mode** between Horde and Versus with left / right. Select **Start match** or press Menu. One camera follows the team. Each player's tag color matches their HUD and spells have independent queues. A disconnected pad pauses the match. Reconnect it to resume, or choose **Change players** to set up a new match.
+Everyone stands side by side and dresses their own fighter at the same time. Up / down picks a part and left / right changes it. LB / RB changes class and the right stick turns the fighter. Press **A** when ready. The match starts once everyone is ready, or straight away with Menu. **B** takes back ready, then leaves. On a shared keyboard, the first player uses the movement keys and Space, the second uses the arrow keys and Enter. A click on a fighter's part picks it too. X or the **Mode** button steps through the Horde difficulties and Versus. One camera follows the team. Each player's tag color matches their HUD and spells have independent queues. A disconnected pad pauses the match. Reconnect it to resume, or choose **Change players** to set up a new match.
 
 | Second keyboard layout        | Keys                           |
 | ----------------------------- | ------------------------------ |
@@ -157,7 +175,7 @@ A hit that delivers an element marks a creature for a moment. A diamond pip over
 
 The follow-up hits creatures much harder than it would alone. Teammates caught in it take no more than from any other reaction. A reaction is never resisted, and it's WEAK when either ingredient beats the creature. The blast uses up the mark on every creature it catches, so set a fresh mark before the next one. Repeating one element only renews the pip.
 
-A mixed spell marks with the element it lands as. Storm lands as Spark. Flare and Wildfire land as Fire. Steam, Bloom and Magnet carry no single element, so they neither mark nor set one off. Casting into a fresh patch of another element under a creature pays off like a detonated mark. The fire or storm a reaction leaves behind still hurts to stand in, but it is spent and won't react again.
+A mixed spell marks with the element it lands as. Storm lands as Spark. Explosion and Wildfire land as Fire. Steam, Bloom and Live vines carry no single element, so they neither mark nor set one off. Casting into a fresh patch of another element under a creature pays off like a detonated mark. The fire or storm a reaction leaves behind still hurts to stand in, but it is spent and won't react again.
 
 ### Crack the armor
 
@@ -205,4 +223,4 @@ Choose **Training → Swarm practice** to face Monolith alone on the selected di
 - **Horde** is a solo or cooperative climb through a six-floor tower, with a boss at the end of every floor. Clear waves to revive fallen teammates. Beat the top boss to clear the run. A team wipe ends it.
 - **Versus** is a free-for-all against bots, on the couch or in a private room. Race to the knockout target before time runs out. Rematches between the same fighters count as rounds, and the result screen keeps the score. Changing the players or leaving starts a new count.
 - **Play → Friends** covers both the couch and online rooms. **Host online** opens a room and **Join online** takes its code. Use the room code or the copy button to invite friends on the same server. Choose a class and cosmetics before joining. The host starts the match. Each person uses a separate browser client. The world keeps running when someone opens their menu online.
-- **Fighter** is where you dress up. Click or tap a part of your fighter and everything that fits there hangs in the air beside it. Click one to put it on, scroll, or use left / right. Up / down moves between head, eyes, weapon, outfit, back and paint. The weapon you hold sets your class. Click the splash under the boots for paint. Drag, or push the right stick, to turn around. A piece drawn only in ink is still locked. You can try it on and see its XP price. Any eye design fits any head. Click your name to change it. Finish matches to earn XP from damage, KOs, cleared waves and victories. Training is for practice. Leaving Horde early keeps earned XP and the highest floor and wave you reached. Local matches pause when the window loses focus. Online matches keep running. Progress lives in local storage for the current browser and origin. It is suitable for friends and casual play. There is no account sync or ranked economy.
+- **Fighter** is where you dress up. Click or tap a part of your fighter and everything that fits there hangs in the air beside it. Click one to put it on, scroll, or use left / right. Up / down moves between head, eyes, weapon, weapon paint, finish, charm, outfit, back and suit paint. The weapon you hold sets your class. Each class has four weapons, and they only change your looks: every one fights exactly like the others in its class. Click the weapon again to step through its paint, its finish and the charm that swings from it. Click the splash under the boots for paint. Drag, or push the right stick, to turn around. A piece drawn only in ink is still locked. You can try it on and see its XP price. Any eye design fits any head. Click your name to change it. Finish matches to earn XP from damage, KOs, cleared waves and victories. Training is for practice. Leaving Horde early keeps earned XP and the highest floor and wave you reached. Local matches pause when the window loses focus. Online matches keep running. Progress lives in local storage for the current browser and origin. It is suitable for friends and casual play. There is no account sync or ranked economy.

@@ -160,6 +160,7 @@ export class Arena {
   }
 
   upload(renderer: WebGLRenderer) {
+    this.court.upload(renderer)
     this.pigment.upload(renderer)
   }
 
@@ -543,7 +544,7 @@ export class Arena {
     this.outline.material.dispose()
     this.outline.dispose()
     this.material.dispose()
-    this.print.dispose()
+    this.court.dispose()
     this.seal.dispose()
     this.cracks.dispose()
     this.pigment.field.map.dispose()

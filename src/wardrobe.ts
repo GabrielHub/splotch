@@ -33,3 +33,48 @@ export const SKINS = [
   { name: 'Daydream', primary: 0xba77ff, secondary: 0x23febb },
   { name: 'Eclipse', primary: 0x34303f, secondary: 0xffc300 },
 ]
+// How a weapon sits in the hand: swung, aimed level, planted upright or
+// carried in an open palm.
+export type Hold = 'blade' | 'level' | 'pole' | 'open'
+// Each class swaps between its own weapons. They all fight the same way.
+export const WEAPONS: Record<'mage' | 'ranger' | 'warrior', readonly { name: string; hold: Hold }[]> = {
+  mage: [
+    { name: 'Gloves', hold: 'open' },
+    { name: 'Brush staff', hold: 'pole' },
+    { name: 'Ink lantern', hold: 'pole' },
+    { name: 'Stamp seal', hold: 'open' },
+  ],
+  ranger: [
+    { name: 'Paint rail', hold: 'level' },
+    { name: 'Spray can', hold: 'level' },
+    { name: 'Slingshot', hold: 'level' },
+    { name: 'Fat marker', hold: 'level' },
+  ],
+  warrior: [
+    { name: 'Brushblade', hold: 'blade' },
+    { name: 'Palette knife', hold: 'blade' },
+    { name: 'Pen spear', hold: 'blade' },
+    { name: 'Paint roller', hold: 'blade' },
+  ],
+}
+// The first one takes the suit's own paint.
+export const TINTS: readonly { name: string; paint?: number; trim?: number }[] = [
+  { name: 'Match suit' },
+  { name: 'Tangerine', paint: 0xff6a1a, trim: 0xffe14a },
+  { name: 'Lagoon', paint: 0x12c9b4, trim: 0x0d4b8c },
+  { name: 'Orchid', paint: 0xb04dff, trim: 0xffc7f0 },
+  { name: 'Moss', paint: 0x5dab2c, trim: 0xf6e45c },
+  { name: 'Bubblegum', paint: 0xff8cc4, trim: 0x5f2bd6 },
+  { name: 'Bone', paint: 0xfff0dc, trim: 0xff3b3b },
+  { name: 'Midnight', paint: 0x2b2740, trim: 0x2ce2ff },
+]
+export const FINISHES = ['Clean', 'Dripping', 'Halftone', 'Checkered', 'Cracked gold']
+export const CHARMS = ['None', 'Ink drop', 'Bolt', 'Star', 'Die']
+// How many choices each weapon index has, wherever one arrives from outside.
+export const KIT = {
+  weapon: WEAPONS.mage.length,
+  tint: TINTS.length,
+  finish: FINISHES.length,
+  charm: CHARMS.length,
+}
+export const KIT_KEYS = ['weapon', 'tint', 'finish', 'charm'] as const

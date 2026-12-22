@@ -69,13 +69,15 @@ test('breaking a lock with directed casts raises a walkable district and catches
   step(g, { 0: move }, 0.6)
   assert.ok(me.z > gate.z && !tileAt(g, beyond))
   assert.ok(tileAt(g, clampTarget(g, beyond)))
+  let snapped = false
   for (let i = 0; i < 3 && !broken(g, gate); i++) {
     step(g, { 0: { ...idle(), light: true, press: ['x', 'x'], az: -1 } }, 0.7)
+    snapped ||= g.events.some((e) => e.kind === 'break' && e.block === gate.id)
     step(g, { 0: { ...idle(), az: -1 } }, 0.43)
     if (i === 0) assert.ok(!broken(g, gate) && g.damage[gate.id] > 0)
   }
   assert.ok(broken(g, gate) && tileAt(g, beyond))
-  assert.ok(g.events.some((e) => e.kind === 'break' && e.block === gate.id))
+  assert.ok(snapped)
   assert.ok(g.paint.some((p) => p.z < gate.z + 1))
   step(g, { 0: move }, 0.49)
   assert.ok(me.z < gate.z - 1)

@@ -10,7 +10,8 @@ const around = Array.from({ length: 360 }, (_, i) => (i * Math.PI) / 180)
 const places = Array.from({ length: 40 }, (_, i) => ({ x: (i * 7.3) % 20, z: (i * 3.9) % 20, r: 2, turn: i }))
 
 test('every element has its own uneven outline without changing the reach of a spell overall', () => {
-  assert.deepEqual(new Set(spells.map(family)), new Set(Object.keys(SHAPES)))
+  // Ice has no recipe. Only a cold stage makes it.
+  assert.deepEqual(new Set([...spells.map(family), 'frost']), new Set(Object.keys(SHAPES)))
   for (const spell of spells)
     for (const place of places) {
       const edge = around.map((a) => outline({ ...place, spell }, a))

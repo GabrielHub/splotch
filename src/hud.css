@@ -148,6 +148,27 @@
 #palette .loaded {
   transform: translateY(-0.56em) scale(1.1);
 }
+/* This color would set off a reaction right now. */
+#palette .opens small {
+  color: var(--black);
+  background: var(--opens);
+  white-space: nowrap;
+}
+#palette .opens .ball {
+  outline-color: var(--opens);
+  animation: opens 0.5s steps(2) infinite;
+}
+@keyframes opens {
+  50% {
+    outline-width: 0.2em;
+  }
+}
+@media (prefers-reduced-motion: reduce) {
+  #palette .opens .ball {
+    animation: none;
+    outline-width: 0.2em;
+  }
+}
 #palette .double .ball {
   outline: 0.16em double white;
 }
