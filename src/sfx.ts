@@ -3,7 +3,7 @@ import type { Play } from './synth'
 import type { Footfall } from './footfalls'
 import { isBoss } from './enemies'
 import { STAGES } from './systems/stages.ts'
-import { floorOf, isBossWave, waveInFloor } from './systems/tower.ts'
+import { FLOORS, floorOf, isBossWave, waveInFloor } from './systems/tower.ts'
 
 export function footfall(play: Play, { surface, kind }: Footfall) {
   const land = kind === 'land'
@@ -277,10 +277,10 @@ export function effect(play: Play, e: GameEvent, owner: Actor | undefined, mine:
         return
       }
       // Somewhere above, the press comes down once as each floor opens.
-      // On the fifth nothing carries, and the sixth is the press.
+      // In the Choir Loft nothing carries, and the last is the press.
       if (waveInFloor(e.value ?? 0) === 1 && (e.value ?? 0) > 1) {
         const near = floorOf(e.value!)
-        if (near < 5) impression(play, 0.05 + 0.05 * near)
+        if (near < FLOORS - 1) impression(play, 0.05 + 0.05 * near)
       }
       play('triangle', 82, 55, 0.66, 0.21)
       return chime(play, [220, 330, 440], 0, 0.14)

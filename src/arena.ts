@@ -312,7 +312,10 @@ export class Arena {
               ? x === 4 && z <= 12
               : this.floor === 5
                 ? z === 6 || z === 12
-                : Math.abs(Math.hypot(x, z) - 8) < 1
+                : this.floor === 6
+                  ? // Five lines across the court, ruled for music.
+                    z % 4 === 0 && z <= 8 && x >= 4
+                  : Math.abs(Math.hypot(x, z) - 8) < 1
     return stripe ? this.enamel : undefined
   }
 

@@ -308,6 +308,20 @@ export function chapterCover(floor: number) {
             240,
           )
     }
+  } else if (floor === 6) {
+    // A low rank of organ pipes, tallest at the ends.
+    m.brick(0, 0.46, 0, 3.3, 0.3, 1.3, 40, 0.09)
+    for (let i = 0; i < 6; i++) {
+      const x = (i - 2.5) * 0.55
+      const h = 1.72 + 0.2 * Math.abs(i - 2.5)
+      const top = m.ring(x, h + 0.35, 0, 0.52, 0.94, 0.17)
+      m.join(m.ring(x, 0.76, 0, 0.52, 0.94, 0.17), top, i % 2 ? 232 : 186, Face.foot)
+      m.face(m.ring(x, h + 0.34, 0, 0.5, 0.9, 0.17), 14)
+      for (const s of [-1, 1]) {
+        m.brick(x, 0.95, s * 0.47, 0.28, 0.5, 0.05, 14)
+        m.brick(x, h + 0.02, s * 0.48, 0.53, 0.14, 0.04, 214, 0, Face.dye)
+      }
+    }
   } else {
     // At the press, bright sheets feed out under the ink drum.
     m.brick(0, 0.46, 0, 3.26, 0.65, 1.28, 34, 0.08)
