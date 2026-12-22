@@ -75,7 +75,8 @@ The four mix slots keep your most recent elements. The mix depends on how many o
 
 - One color does what it sounds like. More of the same makes it bigger.
 - Two colors react: Fire and Water make Steam, Water and Spark make a Storm, Fire and Spark make an Explosion.
-- With three or four slots, the color you use most sets the shape. Water rolls forward, Fire falls and bursts, Spark strikes and Growth springs up. The other color adds its trick, so Water, Water, Spark is an electric wave. An even split keeps the pair’s own reaction and makes it larger: two Water and two Fire is a wall of steam.
+- With three or four slots, every mix is a spell of its own. The color you use most sets what it is: Water rolls and floods, Fire stands and bursts, Spark hunts, and Growth holds and heals. The other color adds its trick. Three Fire is a wall of flame, three Water is a wave that carries a pack away, and Water, Water, Growth is a healing cloud that follows you.
+- An even split lets the pair’s own reaction loose. Two Water and two Fire is a rolling cloud of steam.
 - All four colors together make Supernova.
 
 **Three colors fail**, and each trio fails the way those colors would. Water, Fire and Spark short out and shock you. Wet leaves will not burn, so Water, Fire and Growth only splutter. Water, Spark and Growth send the spark to ground and root you for a moment. Fire, Spark and Growth blow up in your hands. Press Clear, replace a slot, or add the fourth color to avoid it.

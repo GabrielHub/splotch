@@ -329,10 +329,11 @@ export function form(spell: Spell, role: Role, attack: Attack | null) {
     if (spell === 'x' || spell === 'xx') return heavy ? 'surge' : 'stream'
     if (spell === 'b' || spell === 'bb') return 'cone'
     if (spell === 'a' || spell === 'aa') return 'vines'
+    if (RECIPES[spell].summon) return 'summon'
   }
   if (spell === 'y' || spell === 'yy' || spell === 'xy') return 'beam'
   if (spell === 'bb' || spell === 'aa' || (spell === 'xa' && heavy)) return 'mortar'
-  if (heavy && role === 'mage') return RECIPES[spell].summon ? 'summon' : 'mortar'
+  if (heavy && role === 'mage') return 'mortar'
   return role === 'ranger' && heavy ? 'fan' : 'projectile'
 }
 
@@ -382,6 +383,11 @@ export function summonRadius(spell: Spell, role: Role, heavy: boolean, charge: n
   const scale = role === 'warrior' ? 0.73 : role === 'ranger' ? 0.86 : 1
   const size = summon.pattern === 'burst' ? 1 : summon.pattern === 'echo' ? 0.81 : 0.66
   return (radius + (summon.kind === 'nova' ? 1 : 0)) * scale * size
+}
+// A work's scale: WORK_UNIT is full size. See works.ts.
+export function workSize(spell: Spell, role: Role, heavy: boolean, charge: number) {
+  const scale = role === 'warrior' ? 0.84 : role === 'ranger' ? 0.92 : 1
+  return ((heavy ? 2.75 : 2.1) + 0.5 * charge) * scale * (spell.length === 4 ? 1.08 : 1)
 }
 export function attackRange(a: Actor) {
   if (isBoss(a.kind) && a.attack === 'heavy') return enemies[a.kind].heavy.reach

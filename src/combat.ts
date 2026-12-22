@@ -10,6 +10,7 @@ import {
   shotSpeed,
   splashRadius,
   summonRadius,
+  workSize,
   broken,
   pool,
   recipe,
@@ -23,6 +24,7 @@ import {
   type Hazard,
   type HazardKind,
   type Lane,
+  type Facing,
   type Field,
   type Point,
   type Projectile,
@@ -53,6 +55,7 @@ import {
   WEAK_BOOST,
   type Matchup,
 } from './systems/rules.ts'
+import { WORKS, WORK_UNIT, workSpots, type Blow, type Work } from './works.ts'
 import { bossSealed, bossWard, type Hit } from './systems/bosses/index.ts'
 import {
   ground,
@@ -718,6 +721,10 @@ type Strike = {
   surface?: Field
   // Nobody aimed it, so it never strays into the owner's team.
   spare?: boolean
+  // One blow of a big mix. See works.ts.
+  blow?: Blow
+  // Where a blow that hauls bodies back brings them.
+  home?: Point
 }
 function playerStrike(a: Actor, attack = a.attack): Strike {
   return {
@@ -851,7 +858,13 @@ function strikeActor(
     if (ctx.isSteam || reagent(spell) === 'water') target.burn = 0
     if (ctx.isHeal) {
       if (spell === 'xa')
-        restore(game, target, (9 + 8 * charge + (heavy ? 3 : 0)) * strength, false, strike.castSpell ?? spell)
+        restore(
+          game,
+          target,
+          (9 + 8 * charge + (heavy ? 3 : 0)) * strength * (strike.blow?.mend ?? 1),
+          false,
+          strike.castSpell ?? spell,
+        )
       return false
     }
     if (target.kind !== 'player' || (owner === target.id && ownerIsWarrior)) return false
@@ -915,6 +928,8 @@ function strikeActor(
   }
   if (ctx.isSoftHazard) force *= 0.32
   if (ctx.eruption) force = Math.min(36, force * 1.55 + 6 * resist)
+  const blow = strike.blow
+  if (blow?.push !== undefined) force *= blow.push
   if (ctx.isPull) force = -Math.abs(force) * 1.35
   if (ctx.wash === 'vines') force *= heavy ? -0.25 : -1
   if (Math.abs(force) > 7.6 && ctx.wash !== 'stream' && !(isRoach && damage >= target.hp)) {
@@ -925,9 +940,10 @@ function strikeActor(
   target.vx += dx * force
   target.vz += dz * force
   if (ctx.lifts) {
-    target.vy = Math.max(target.vy, ctx.baseLiftVy * resist)
+    target.vy = Math.max(target.vy, ctx.baseLiftVy * resist * (blow?.lift ?? 1))
     target.stun = Math.max(target.stun, ctx.baseLiftStun * resist)
   }
+  if (blow?.stun) target.stun = Math.max(target.stun, blow.stun * resist)
   // Every blow that lands knocks a monster off its stride. A stream only
   // shoves, or holding it would freeze whatever it touched.
   if (!isRoach && target.kind !== 'player' && ctx.wash !== 'stream' && !ctx.primer)
@@ -1175,6 +1191,12 @@ function land(
     if (touched) touched.add(primary)
     hit = true
   }
+  // One blow of a big mix may spare the middle, carry bodies one way, or
+  // leave the floor alone.
+  const blow = strike.reaction ? undefined : strike.blow
+  const hollow = blow?.hollow ? (blow.hollow * splash) / blow.r : 0
+  const ahead = blow?.way === 'ahead'
+  const home = blow?.way === 'back' ? strike.home : undefined
   const bodies = world.bodies
   const px = p.x,
     pz = p.z
@@ -1219,9 +1241,18 @@ function land(
     const nx = d > 0.01 ? tdx / d : dx,
       nz = d > 0.01 ? tdz / d : dz
     if (sweep && nx * dx + nz * dz < 0.23) continue
+    if (hollow && d + tr < hollow) continue
     if (checkObs && obstacle(game, p, target, map)) continue
     const intensity = 1 - falloff * (d < splash ? d * invSplash : 1)
-    if (strikeActor(game, ctx, target, nx, nz, intensity, isOpposed)) origin ??= target
+    if (
+      home
+        ? // The far end of a vine pulls hardest, so nobody flies past the caster.
+          strikeActor(game, ctx, target, (home.x - target.x) / 8, (home.z - target.z) / 8, 1, isOpposed)
+        : ahead
+          ? strikeActor(game, ctx, target, dx, dz, intensity, isOpposed)
+          : strikeActor(game, ctx, target, nx, nz, intensity, isOpposed)
+    )
+      origin ??= target
     if (touched) touched.add(target)
     hit = true
   }
@@ -1262,13 +1293,25 @@ function land(
     const b = m.block
     if (b === block || (damageMap[b.id] ?? 0) >= b.hp || !hasContactMeta(p, splash, m)) continue
     if (sweep && (b.x - px) * dx + (b.z - pz) * dz < 0) continue
+    if (hollow && distance(b, p) < hollow) continue
     fracture(game, b, owner, spell, structural, dx, dz)
     hit = true
   }
   // A missed swipe cuts through air. Slams, lobs and delayed strikes hit
   // terrain even when everyone has dodged.
   if (sweep && !hit) return
-  emit(game, 'impact', owner, center, spell, { r: splash, dx, dz, y, heavy, charge, hazard })
+  if (!blow?.quiet)
+    emit(game, 'impact', owner, center, spell, {
+      r: splash,
+      dx,
+      dz,
+      y,
+      heavy,
+      charge,
+      hazard,
+      small: blow && !blow.loud ? true : undefined,
+    })
+  if (blow && !blow.lay && !blow.loud) return
   const stain = paint(game, owner, center, spell, sweep ? paintRadius * 0.67 : paintRadius, turn)
   if (!primer) placeField(game, stain, ctx.horde && !!strike.reaction)
   const floorLimit = paintRadius + 0.7
@@ -1584,12 +1627,46 @@ export const SUMMON_DAMAGE = {
   mage: { light: [30, 24], heavy: [58, 52] },
 } as const
 
+function begin(game: Game, a: Actor, strike: Strike, range: number, w: Work, preview?: Hazard[]) {
+  const { owner, spell, heavy, charge, dx, dz } = strike
+  const reach = w.from !== 'target' ? 0 : a.role === 'warrior' ? (heavy ? 0.6 : range * 0.64) : range
+  const center = { x: a.x + dx * reach, z: a.z + dz * reach }
+  const r = workSize(spell, a.role, heavy, charge)
+  const [base, bonus] = SUMMON_DAMAGE[a.role][heavy ? 'heavy' : 'light']
+  const power = (base + bonus * charge) * (spell.length === 4 ? FOUR_BOOST : 1)
+  const duration = w.wind + w.last
+  for (const [f, s] of workSpots(w)) {
+    const k = r / WORK_UNIT
+    const mark: Hazard = {
+      ...clampTarget(game, { x: center.x + (dx * f - dz * s) * k, z: center.z + (dz * f + dx * s) * k }),
+      id: preview ? game.seq + 2 + preview.length : ++game.seq,
+      owner,
+      spell,
+      kind: 'work',
+      dx,
+      dz,
+      heavy,
+      charge,
+      color: RECIPES[spell].color,
+      duration,
+      life: duration,
+      r,
+      power,
+    }
+    if (preview) preview.push(mark)
+    else ecs(game).spawnMark(mark)
+  }
+}
+
 // Commit the entire pattern on release so every player sees the same safe
 // gaps. Secondary strikes are smaller, and never track a dodging target.
 function summon(game: Game, a: Actor, strike: Strike, range: number, preview?: Hazard[]) {
   const { owner, spell, heavy, charge, dx, dz } = strike
   const magic = RECIPES[spell].summon
   if (!magic) return
+  // Players cast the full work. Bosses keep their plain, readable patterns.
+  const script = a.kind === 'player' ? WORKS[spell] : undefined
+  if (script) return begin(game, a, strike, range, script, preview)
   const { kind, pattern } = magic
   const boss = isBoss(a.kind) ? enemies[a.kind] : undefined
   const melee = a.role === 'warrior' && !boss
@@ -1705,23 +1782,150 @@ export function plannedSummon(game: Game, a: Actor): Hazard[] {
   return hazards
 }
 
+// Where a work stands right now. A followed caster takes it along and turns it.
+export function workFrame(game: Game, h: Hazard, w: Work) {
+  if (w.from !== 'follow') return h
+  const source = ecs(game).fighter(h.owner)
+  return source && source.hp > 0 ? source : undefined
+}
+export function blowSpot(game: Game, h: Hazard, at: Facing & Point, b: Blow) {
+  const k = h.r / WORK_UNIT
+  return clampTarget(game, {
+    x: at.x + (at.dx * b.f - at.dz * b.s) * k,
+    z: at.z + (at.dz * b.f + at.dx * b.s) * k,
+  })
+}
+// The foes a hunting blow picks from, nearest first. A chain always measures
+// from the last body it jumped to.
+function quarry(game: Game, h: Hazard, at: Point, b: Blow) {
+  const k = h.r / WORK_UNIT,
+    within = (b.within ?? 5) * k
+  const foes = ecs(game).bodies.filter((t) => t.hp > 0 && t.invuln <= 0 && opposed(game, h.owner, t))
+  let from = at,
+    found: Combatant | undefined
+  for (let i = 0; i <= (b.hop ?? b.seek ?? 0); i++) {
+    let best = within
+    let next = -1
+    for (let j = 0; j < foes.length; j++) {
+      const d = distance(foes[j], from) - radius(foes[j])
+      if (d < best) {
+        best = d
+        next = j
+      }
+    }
+    if (next < 0) return b.hop === undefined ? { target: found, from } : { target: undefined, from }
+    const last = found
+    ;[found] = foes.splice(next, 1)
+    if (b.hop !== undefined) from = last ?? at
+    if (b.hop !== undefined && i < b.hop) from = found
+  }
+  return { target: found, from }
+}
+function deliver(game: Game, h: Hazard, at: Facing & Point, b: Blow) {
+  const k = h.r / WORK_UNIT
+  let p: Point = blowSpot(game, h, at, b)
+  const hunts = b.seek !== undefined || b.hop !== undefined
+  if (hunts) {
+    const { target, from } = quarry(game, h, b.near ? p : at, b)
+    if (target) p = { x: target.x, z: target.z }
+    // A chain needs a next body, and an arc needs something to reach.
+    else if (b.arc || b.hop) return
+    const d = distance(from, p)
+    if (b.arc && d > 0.01)
+      emit(game, 'chain', h.owner, from, b.as ?? h.spell, {
+        dx: (p.x - from.x) / d,
+        dz: (p.z - from.z) / d,
+        r: d,
+        y: ground(game, from) + 0.7,
+      })
+  }
+  const spell = b.as ?? h.spell
+  impact(
+    game,
+    p,
+    {
+      owner: h.owner,
+      spell,
+      castSpell: h.spell,
+      heavy: h.heavy,
+      charge: h.charge,
+      power: h.power * b.share,
+      dx: at.dx,
+      dz: at.dz,
+      hazard: b.kind,
+      blow: b,
+      home: at,
+      spare: !b.loud && pool(spell) !== 'heal',
+    },
+    b.r * k,
+  )
+}
+// Whether a body standing here is about to be struck. For bots that dodge.
+export function looms(game: Game, h: Hazard, p: Point, soon: number) {
+  const turn = Math.atan2(h.dx, h.dz)
+  const w = h.kind === 'work' && WORKS[h.spell]
+  if (!w) return h.life < soon && covers({ x: h.x, z: h.z, r: h.r, spell: h.spell, turn }, p)
+  const at = workFrame(game, h, w)
+  if (!at) return false
+  const k = h.r / WORK_UNIT,
+    now = h.duration - h.life - w.wind
+  return w.blows.some((b) => {
+    if (b.t <= now || b.t > now + soon) return false
+    if (w.mines && h.life > soon) return false
+    const spot = b.seek === undefined && b.hop === undefined ? blowSpot(game, h, at, b) : at
+    const r = (b.seek === undefined && b.hop === undefined ? b.r : (b.within ?? 5)) * k
+    return distance(spot, p) < r && distance(spot, p) > (b.hollow ?? 0) * k
+  })
+}
+function perform(game: Game, h: Hazard, w: Work, dt: number) {
+  const before = h.duration - h.life - w.wind
+  h.life = Math.max(0, h.life - dt)
+  const at = workFrame(game, h, w)
+  if (!at) {
+    h.life = 0
+    return
+  }
+  if (w.mines) {
+    // Armed, it waits for a foe to come close. Untouched, it goes off at the end.
+    const reach = (w.mines.r * h.r) / WORK_UNIT
+    if (
+      before > 0 &&
+      h.life > MINE_FUSE &&
+      ecs(game).bodies.some((t) => opposed(game, h.owner, t) && distance(t, h) < reach + radius(t))
+    )
+      h.life = MINE_FUSE
+    if (h.life === 0) deliver(game, h, at, w.blows[0])
+    return
+  }
+  const now = h.life === 0 ? Infinity : h.duration - h.life - w.wind
+  if (w.pull?.spans.some(([from, to]) => now > from && now <= to))
+    haul(game, h, { x: at.x, z: at.z, r: (w.pull.r * h.r) / WORK_UNIT }, dt)
+  for (const b of w.blows) if (b.t > before && b.t <= now) deliver(game, h, at, b)
+}
+export const MINE_FUSE = 0.16
+
 function detonate(game: Game, h: Hazard, dt: number) {
+  const w = h.kind === 'work' && WORKS[h.spell]
+  if (w) return perform(game, h, w, dt)
   h.life = Math.max(0, h.life - dt)
   if (h.life === 0) {
     impact(game, h, { ...h, hazard: h.kind }, h.r)
     return
   }
-  if (h.kind === 'vortex' || h.kind === 'nova') {
+  if (h.kind === 'vortex' || h.kind === 'nova') haul(game, h, h, dt)
+}
+function haul(game: Game, h: Hazard, at: Point & { r: number }, dt: number) {
+  {
     const world = ecs(game)
     const bodies = world.bodies
     const pvp = game.mode === 'pvp'
     const source = pvp ? undefined : world.body(h.owner)
     const ownerAllied = source ? source.kind === 'player' : !h.owner.startsWith('mob-')
-    const mark = { x: h.x, z: h.z, r: h.r, spell: h.spell, turn: Math.atan2(h.dx, h.dz) }
-    const hx = h.x,
-      hz = h.z
-    const maxR = h.r * REACH.max
-    const minR = h.r * REACH.min
+    const mark = { x: at.x, z: at.z, r: at.r, spell: h.spell, turn: Math.atan2(h.dx, h.dz) }
+    const hx = at.x,
+      hz = at.z
+    const maxR = at.r * REACH.max
+    const minR = at.r * REACH.min
     for (let i = 0; i < bodies.length; i++) {
       const a = bodies[i]
       if (a.hp <= 0 || a.invuln > 0 || a.id === h.owner) continue
@@ -1734,7 +1938,7 @@ function detonate(game: Game, h: Hazard, dt: number) {
       if (d2 > lim * lim) continue
       const d = Math.sqrt(d2)
       const minLim = minR + ar
-      if (d > minLim && d - ar > h.r * outline(mark, Math.atan2(adx, adz))) continue
+      if (d > minLim && d - ar > at.r * outline(mark, Math.atan2(adx, adz))) continue
       const pull = (dt * (isBoss(a.kind) ? enemies[a.kind].pull : 105)) / (d > 1 ? d : 1)
       a.vx += (hx - a.x) * pull
       a.vz += (hz - a.z) * pull
@@ -1853,7 +2057,7 @@ export function cast(game: Game, a: Actor, attack: Attack) {
   } else {
     a.cooldown = heavy ? 0.78 : 0.31
     strike.power = (20 + 18 * c) * boost
-    if (!heavy) enqueue(game, playerShot(game, a, strike, range))
+    if (delivery !== 'summon') enqueue(game, playerShot(game, a, strike, range))
   }
   if (advanced) a.cooldown += spell.length === 4 ? 0.55 : 0.34
 }

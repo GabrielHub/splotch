@@ -76,6 +76,9 @@ type Pop = {
   high?: boolean
   // A callout rides this far above its target when the screen has the room.
   lift?: number
+  // Whom a number is about, and how much it shows so far.
+  who?: string
+  value?: number
   label: string
   color: number
   size: number
@@ -87,6 +90,7 @@ const tint = new T.Color()
 const outline = new T.MeshBasicMaterial({ transparent: true, color: 0x170c22, depthWrite: false, fog: false })
 const front = new T.MeshBasicMaterial({ transparent: true, depthWrite: false, fog: false })
 const capacity = 160
+const TALLY = 0.45
 
 export class Impacts {
   readonly root = new T.Group()
@@ -164,11 +168,16 @@ export class Impacts {
       return
     }
     if ((e.kind !== 'hit' && e.kind !== 'heal') || !e.value || e.value < 0.5) return
-    const heal = e.kind === 'heal',
-      heavy = e.value >= 30,
+    const heal = e.kind === 'heal'
+    // Quick hits on one body add up in a single number instead of a pile.
+    const who = [e.target, e.kind, e.weak, e.resist, e.friendly].join()
+    const running = this.live.findIndex((p) => p.who === who && p.age < TALLY)
+    const [last] = running < 0 ? [] : this.live.splice(running, 1)
+    const value = e.value + (last?.value ?? 0)
+    const heavy = value >= 30,
       dull = !e.weak && (e.resist || glance)
     const label =
-      (heal ? '+' : e.weak ? '^' : e.resist ? 'v' : '') + Math.round(e.value) + (e.friendly ? '!' : '')
+      (heal ? '+' : e.weak ? '^' : e.resist ? 'v' : '') + Math.round(value) + (e.friendly ? '!' : '')
     const color = heal
       ? 0x7cffb4
       : e.friendly
@@ -193,14 +202,17 @@ export class Impacts {
     }
     // Throw the number against the impulse so the fighter and its tag
     // travel away from the digits. Alternate sides on successive hits.
-    const side = previous ? -previous.side : e.dx > 0 ? -1 : 1
+    const side = last ? last.side : previous ? -previous.side : e.dx > 0 ? -1 : 1
     if (this.live.length >= 32) this.live.shift()
     this.live.push({
       x: e.x,
       y: e.y,
       z: e.z,
-      age: 0,
+      // A running total only ticks over. It does not pop in again.
+      age: last ? 0.06 : 0,
       side,
+      who,
+      value,
       label,
       color,
       size: dull
@@ -213,7 +225,7 @@ export class Impacts {
             : 1.28
           : heavy
             ? 1.16
-            : e.value < 8
+            : value < 8
               ? 0.77
               : 0.97,
       life: 0.83,

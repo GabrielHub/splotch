@@ -114,7 +114,7 @@ const KINDS = [
   'pylon',
   'pod',
 ] as const satisfies readonly Kind[]
-const HAZARDS: readonly HazardKind[] = ['meteor', 'bolt', 'quake', 'vortex', 'bloom', 'frost', 'nova']
+const HAZARDS: readonly HazardKind[] = ['meteor', 'bolt', 'quake', 'vortex', 'bloom', 'frost', 'nova', 'work']
 const FIELD_KINDS: readonly Field['kind'][] = ['water', 'fire', 'heal', 'growth', 'storm', 'steam']
 const EVENT_KINDS: readonly EventKind[] = [
   'cast',

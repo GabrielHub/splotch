@@ -16,12 +16,11 @@ import {
   type Reagent,
 } from '../model.ts'
 import { reagent } from '../alchemy.ts'
-import { cast, emit, endPour, monsterCast, opposed, pour, pouring } from '../combat.ts'
+import { cast, emit, endPour, monsterCast, looms, opposed, pour, pouring } from '../combat.ts'
 import { hasContactMeta, distance, ground, obstacle, radius, route } from '../collision.ts'
 import { activeIn, layout, type Layout } from '../terrain.ts'
 import { ecs, type CombatWorld } from '../ecs/world.ts'
 import { BEATS, rivals, rand } from './rules.ts'
-import { covers, REACH } from '../footprint.ts'
 import { walk, look, movePlayer } from './motion.ts'
 import { botPlan, busy } from './bosses/index.ts'
 
@@ -384,12 +383,10 @@ function bot(game: Game, world: CombatWorld, map: Layout, a: Actor, dt: number) 
       const hazards = game.hazards
       for (let i = 0; i < hazards.length; i++) {
         const h = hazards[i]
-        if (h.life >= 0.24 || !opposed(game, h.owner, a)) continue
-        const dx = a.x - h.x,
-          dz = a.z - h.z
-        const maxR = h.r * REACH.max
-        if (dx * dx + dz * dz > maxR * maxR) continue
-        if (covers({ x: h.x, z: h.z, r: h.r, spell: h.spell, turn: Math.atan2(h.dx, h.dz) }, a)) {
+        if (!opposed(game, h.owner, a)) continue
+        if (looms(game, h, a, 0.24)) {
+          const dx = a.x - h.x,
+            dz = a.z - h.z
           t.dash = true
           t.mx = dx
           t.mz = dz

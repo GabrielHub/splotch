@@ -10,6 +10,7 @@ function contact(hit: GameEvent, events: GameEvent[]) {
   const blast = events.find(
     (e) =>
       e.kind === 'impact' &&
+      !e.small &&
       e.id > hit.id &&
       e.owner === hit.owner &&
       e.spell === hit.spell &&
