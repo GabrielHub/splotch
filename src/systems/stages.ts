@@ -46,6 +46,18 @@ export const STAGES: readonly Stage[] = [
     ],
   },
   {
+    // Mostly small and close together, like something set up to be bowled at.
+    boss: 'kingpin',
+    lead: 'grunt',
+    residents: [
+      { kind: 'grunt', weight: 5, from: 1 },
+      { kind: 'drip', weight: 3, from: 1, fewer: 1 },
+      { kind: 'brute', weight: 2, from: 2, fewer: 1 },
+      { kind: 'binder', weight: 2, from: 3, fewer: 1 },
+      { kind: 'pouncer', weight: 2, from: 4 },
+    ],
+  },
+  {
     boss: 'hellbox',
     lead: 'brute',
     residents: [
@@ -54,6 +66,17 @@ export const STAGES: readonly Stage[] = [
       { kind: 'brute', weight: 3, from: 1, fewer: 1 },
       { kind: 'wick', weight: 2, from: 2, fewer: 1 },
       { kind: 'shellac', weight: 2, from: 3, fewer: 1 },
+    ],
+  },
+  {
+    boss: 'hush',
+    lead: 'arcwing',
+    residents: [
+      { kind: 'pouncer', weight: 3, from: 1 },
+      { kind: 'arcwing', weight: 4, from: 1 },
+      { kind: 'gunner', weight: 3, from: 2, fewer: 1 },
+      { kind: 'binder', weight: 2, from: 3, fewer: 1 },
+      { kind: 'shellac', weight: 2, from: 4, fewer: 1 },
     ],
   },
   {

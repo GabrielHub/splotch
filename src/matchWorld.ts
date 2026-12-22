@@ -2,7 +2,7 @@ import * as T from 'three'
 import { reagent } from './alchemy'
 import { Arena } from './arena'
 import { Atmosphere } from './atmosphere'
-import { ground } from './collision'
+import { ground, radius } from './collision'
 import { ecs } from './ecs/world'
 import { Effects } from './effects'
 import { isBoss } from './enemies'
@@ -135,6 +135,12 @@ type Subject = Pick<Actor, 'id' | 'x' | 'y' | 'z' | 'vx' | 'vz'>
 function bossFrame(game: Game, boss: Actor): Subject[] {
   const still = { vx: 0, vz: 0, y: 0 }
   if (boss.maker) return [{ ...still, id: '', x: 0, z: -10.5 }]
+  // The whole page, held still so it can be read. Its near edge clears the HUD.
+  if (boss.hush)
+    return [
+      { ...still, id: '', x: -11.8, z: -7.5 },
+      { ...still, id: '', x: 11.8, z: 8 },
+    ]
   if (boss.hellbox) return [{ ...still, id: boss.id, x: boss.x, z: boss.z }]
   const parts = game.actors.filter((a) => a.prop?.owner === boss.id && a.hp > 0)
   // The balls matter wherever they roll. The pins stand beside the boss.
@@ -569,6 +575,12 @@ export class MatchWorld {
 
   aim(game: Game, x: number, y: number) {
     ray.setFromCamera(pointer.set((2 * x) / innerWidth - 1, 1 - (2 * y) / innerHeight), this.host.camera)
+    // An ink ball stands well above the floor behind it. Aim at the ball.
+    for (const a of game.actors) {
+      if (a.kind !== 'inkball') continue
+      const r = radius(a)
+      if (ray.ray.distanceSqToPoint(vector.set(a.x, a.y + r, a.z)) < r * r) return vector
+    }
     floor.constant = 0
     // Refine the ground intersection as the pointer passes over depressions.
     for (let i = 0; i < 4; i++) {

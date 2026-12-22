@@ -295,6 +295,69 @@ function homestead() {
   return m.geometry()
 }
 
+// Skittle Alley. Pins as tall as houses, standing about in the dark below
+// the court, and the racks their ink balls come home to.
+function turned(m: Sculpt, at: (across: number, along: number, angle: number) => V, dyed: boolean) {
+  const outline: [number, number][] = [
+    [0, 1.7],
+    [0.5, 2.1],
+    [5.2, 3.5],
+    [8, 3.3],
+    [12, 1.75],
+    [13.4, 1.55],
+    [14.2, 1.55],
+    [15, 1.6],
+    [15.8, 1.75],
+    [17.6, 2],
+    [19.4, 1.5],
+    [20.2, 0.6],
+  ]
+  const sides = 14
+  const loop = ([y, r]: [number, number]) =>
+    Array.from({ length: sides }, (_, i) => at(r, y, (i * TAU) / sides))
+  for (let i = 1; i < outline.length; i++) {
+    const band = i === 5 || i === 7
+    m.join(loop(outline[i - 1]), loop(outline[i]), band ? 236 : i < 2 ? 60 : 226, band && dyed ? Face.dye : Face.stone)
+  }
+  m.face(loop(outline.at(-1)!), 240)
+}
+function giant() {
+  const m = new Sculpt()
+  turned(m, (r, y, a) => [r * Math.sin(a), y - 20, r * Math.cos(a)], true)
+  return m.geometry()
+}
+function toppled() {
+  const m = new Sculpt()
+  turned(m, (r, y, a) => [y - 10, r * Math.cos(a), r * Math.sin(a)], true)
+  return m.geometry()
+}
+function ballrack() {
+  const m = new Sculpt()
+  for (const s of [-1, 1]) {
+    m.brick(s * 6.2, -16, 0, 0.8, 17.4, 3.4, 70, 0.2)
+    m.brick(s * 6.2, 1.4, 0, 1.2, 0.5, 3.9, 214, 0.2)
+  }
+  for (const y of [-2.6, -7.6]) {
+    for (const z of [-0.95, 0.95]) m.brick(0, y, z, 12, 0.36, 0.4, 150)
+    for (let i = 0; i < 4; i++) {
+      // One place is always empty.
+      if (y < -5 && i === 2) continue
+      const x = -4.5 + i * 3
+      const loop = (k: number) => {
+        const a = -Math.PI / 2 + (k * Math.PI) / 8
+        return Array.from({ length: 12 }, (_, j): V => {
+          const t = (j * TAU) / 12
+          const r = 1.38 * Math.cos(a) + 0.01
+          return [x + r * Math.sin(t), y + 1.55 + 1.38 * Math.sin(a), r * Math.cos(t)]
+        })
+      }
+      for (let k = 0; k < 8; k++)
+        m.join(loop(k), loop(k + 1), k === 4 ? 235 : 34, k === 4 ? Face.dye : Face.stone)
+    }
+  }
+  return m.geometry()
+}
+
 // Type Foundry. A forme taller than the court, its letters locked in rows
 // between two posts, and the crucible that feeds it.
 function forme() {
@@ -509,6 +572,43 @@ const stages: Piece[][] = [
     },
     { geometry: homestead, limit: 1, lay: (put) => put(-21, -0.5, -24, 0.72, 1.15) },
     rocks(24),
+  ],
+  [
+    {
+      geometry: giant,
+      limit: 13,
+      lay(put, random) {
+        for (let i = 0; i < 13; i++) {
+          const a = 1.3 + (i / 12) * 3.68
+          around(put, a, 27 + (i % 3) * 6, (i % 3) * 2.5 - 3 - random() * 2, 0.8 + random() * 0.35)
+        }
+      },
+    },
+    {
+      geometry: ballrack,
+      limit: 5,
+      lay(put) {
+        for (const a of [1.75, 2.6, 3.68, 4.53]) around(put, a, 23, -2)
+      },
+    },
+    {
+      geometry: toppled,
+      under: true,
+      limit: 12,
+      lay(put, random) {
+        for (let i = 0; i < 12; i++) {
+          const r = 9 + i * 1.9
+          put(
+            Math.sin(i * 2.4) * r,
+            -19 - random() * 4,
+            Math.cos(i * 2.4) * r,
+            random() * TAU,
+            0.75 + random() * 0.4,
+          )
+        }
+      },
+    },
+    rocks(26),
   ],
   [
     {

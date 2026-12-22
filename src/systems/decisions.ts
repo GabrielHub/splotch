@@ -24,7 +24,7 @@ import { mods } from './cards.ts'
 import { covers, REACH } from '../footprint.ts'
 import { walk, look, movePlayer } from './motion.ts'
 import { botPlan, busy } from './bosses/index.ts'
-import { onDeck } from './tower.ts'
+import { grade, onDeck } from './tower.ts'
 
 const IDLE: Input = Object.freeze({
   mx: 0,
@@ -571,7 +571,7 @@ function monster(game: Game, world: CombatWorld, map: Layout, a: Actor, dt: numb
       : 'mimic' in species
         ? Math.sin(game.time * 1.4 + a.id.length + a.skin) * species.strafe
         : 0
-  const speed = species.speed * tier.speed * Math.min(1.5, 1 + 0.024 * (game.wave - 1))
+  const speed = species.speed * tier.speed * Math.min(1.5, 1 + 0.024 * (grade(game.wave) - 1))
   if (next !== target) {
     look(a, next.x - a.x, next.z - a.z)
     return walk(a, a.dx, a.dz, speed, dt)

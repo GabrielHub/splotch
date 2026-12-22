@@ -33,7 +33,8 @@ export const KINGPIN = {
   // How far out it stands, and how its pins stand in front of it.
   post: 6.6,
   rack: { near: 2.25, row: 1.3, gap: 1.42 },
-  ball: { drag: 0.32, brake: 1.1, top: 25, bounce: 0.86, smash: 7, gentle: 6, pen: 13.4 } satisfies Roll,
+  // Cover is a cushion to a ball, never something to break.
+  ball: { drag: 0.32, brake: 1.1, top: 25, bounce: 0.86, smash: 0, gentle: 99, pen: 13.4 } satisfies Roll,
   pin: { drag: 5, brake: 5, top: 16, bounce: 0.5, smash: 0, gentle: 99, pen: 13.8 } satisfies Roll,
   // Masses. A ball loses a little to each pin and nothing to the crowd.
   mass: { ball: 1, pin: 0.2, foe: 0.12 },

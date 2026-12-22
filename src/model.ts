@@ -201,6 +201,21 @@ export const GIMMICK_FIELDS = {
     last: 'local',
     turn: 'local',
   },
+  // state: 0 resting, 1 writing a bar, 2 playing it, 3 open. left: seconds of
+  // it left. song: seconds since the fight began, which is the beat everything
+  // keeps. bar: how many bars it has written. z: the middle line of the staff.
+  // rung: notes of the chord struck so far. voices: parts of the music back, 0 to 4.
+  hush: {
+    fury: 'count',
+    state: 'count',
+    left: 'timer',
+    song: 'timer',
+    bar: 'count',
+    z: 'coord',
+    rung: 'count',
+    voices: 'count',
+    set: 'local',
+  },
   // state: 0 guarding, 1 aiming a ball, 2 flat on its back, 3 moving its rack.
   // clock: seconds left of it. pins: how many stand. turn: the rack's bearing.
   // ball: which ball it is aiming. x, z: where that goes, or where it is moving to.
@@ -330,6 +345,9 @@ export type EventKind =
   | 'pin'
   // The team settled on a card. `value` is its place in CARD_IDS.
   | 'draft'
+  | 'ring'
+  | 'chord'
+  | 'voice'
   | 'bowl'
   | 'strike'
 export type GameEvent = Point & {
@@ -371,8 +389,6 @@ export type Game = {
   // whole on each pick, and the open draft while the phase is 'draft'.
   cards: readonly CardId[]
   draft?: Draft
-  // A boss standing in for this floor's own. Only the authority reads it.
-  guest?: import('./enemies.ts').BossKind
   readonly actors: readonly Actor[]
   readonly swarm: readonly Roach[]
   readonly projectiles: readonly Projectile[]

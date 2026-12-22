@@ -237,8 +237,7 @@ function scriptApi(lab: Lab) {
     floor: (floor: number) => lab.act((g) => jump(g, floorWave(floor))),
     next: () => lab.act((g) => jump(g, g.wave + 1)),
     // This floor's boss wave, or with a kind the wave that kind guards.
-    boss: (kind?: string) =>
-      lab.act((g) => (kind ? jump(g, bossWave(asBoss(kind)), asBoss(kind)) : jump(g, bossWaveOf(g.wave)))),
+    boss: (kind?: string) => lab.act((g) => jump(g, kind ? bossWave(asBoss(kind)) : bossWaveOf(g.wave))),
     spawn: (kind: string, count = 1, where?: string) =>
       lab.act((g) => {
         if (isProp(kind)) throw new Error(kind + ' is a prop. Its boss raises it')

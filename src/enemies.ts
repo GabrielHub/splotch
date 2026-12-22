@@ -1,5 +1,6 @@
 import type { Actor, Attack, Element, Health, Reagent, Role } from './model.ts'
 import { STAGES } from './systems/stages.ts'
+import { grade } from './systems/tower.ts'
 
 // `glance` is the share of a plain hit that gets through plating.
 export const horde = {
@@ -123,6 +124,8 @@ const prop = {
   prop: true,
 } as const
 const glove = { ...prop, name: 'Hand', hp: 100, scale: 2.2, free: true } as const
+// A sound Hush took. It has no affinity: it answers to its own color.
+const note = { ...prop, name: 'Note', hp: 100, scale: 1.4, free: true } as const
 
 export const enemies = {
   grunt: {
@@ -325,6 +328,12 @@ export const enemies = {
   emberhand: { ...glove, affinity: 'fire' },
   sparkhand: { ...glove, affinity: 'spark' },
   roothand: { ...glove, affinity: 'growth' },
+  // It hovers at the head of the staff it writes. See systems/bosses/hush.ts.
+  hush: { ...guardian, name: 'Hush', hp: 2000, free: true },
+  tidenote: { ...note, note: 'water' },
+  embernote: { ...note, note: 'fire' },
+  sparknote: { ...note, note: 'spark' },
+  rootnote: { ...note, note: 'growth' },
   drip: {
     name: 'Drip',
     role: 'warrior',
@@ -396,9 +405,9 @@ export const bossFor = (floor: number): BossKind => STAGES[floor - 1].boss
 export const DRILL = 0.45
 
 export function enemyHp(kind: EnemyKind, wave: number, players: number) {
-  if (!isBoss(kind)) return Math.round(enemies[kind].hp * (1 + 0.055 * (wave - 1)))
+  if (!isBoss(kind)) return Math.round(enemies[kind].hp * (1 + 0.055 * (grade(wave) - 1)))
   const { hp, hpPerWave, hpPerAlly } = enemies[kind]
-  return Math.round((hp + wave * hpPerWave) * (1 + hpPerAlly * (players - 1)))
+  return Math.round((hp + grade(wave) * hpPerWave) * (1 + hpPerAlly * (players - 1)))
 }
 
 // Plating keeps pace with the body it protects.

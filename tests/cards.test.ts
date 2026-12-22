@@ -68,7 +68,7 @@ test('the offer is a pure function of seed and floor, and no card comes round tw
       run,
       Array.from({ length: FLOORS - 1 }, (_, i) => offerFor(seed, i + 1)),
     )
-    assert.equal(new Set(run.flat()).size, 8)
+    assert.equal(new Set(run.flat()).size, 2 * (FLOORS - 1))
     assert.ok(run.flat().filter((id) => id.startsWith('surge')).length <= 1)
     for (const id of run.flat()) seen.add(id)
   }
@@ -390,6 +390,23 @@ test('Featherweight halves the dash timer and doubles the knockback a hit deals'
   near(plain.dashCd, DASH_COOLDOWN)
   near(light.dashCd, DASH_COOLDOWN / 2)
   assert.ok(light.speed > plain.speed * 1.7)
+})
+
+test('Break Shot throws monsters farther and lets them hit harder', () => {
+  const trade = (...cards: CardId[]) => {
+    const { game, me } = court(...cards)
+    const target = foe(game)
+    impact(game, 'p1', target, 10, 'ink', 0, -1, 6)
+    const speed = Math.hypot(target.vx, target.vz)
+    const before = me.hp
+    me.invuln = 0
+    hurt(game, target.id, me, 10, 'ink', 0, 1)
+    return { speed, lost: before - me.hp }
+  }
+  const plain = trade(),
+    card = trade('breakShot')
+  near(card.speed, plain.speed * 1.7)
+  near(card.lost, plain.lost * 1.15)
 })
 
 test('Surge heats one element and cools the one that beats it, reactions included', () => {

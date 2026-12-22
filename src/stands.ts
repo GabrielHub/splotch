@@ -257,6 +257,17 @@ export function chapterCover(floor: number) {
       }
     }
   } else if (floor === 4) {
+    // A table's rail: a timber body, a fat cushion on both sides and brass
+    // sights let into the top.
+    m.brick(0, 0.46, 0, 3.3, 1.5, 0.98, 74, 0.08, Face.foot)
+    for (const side of [-1, 1]) {
+      m.brick(0, 1.02, side * 0.52, 3.36, 0.62, 0.42, 232, 0.12, Face.brim)
+      m.brick(0, 0.62, side * 0.52, 3.2, 0.2, 0.2, 24)
+    }
+    m.brick(0, 1.96, 0, 3.5, 0.34, 1.24, 148, 0.12, Face.foot)
+    for (const x of [-1.2, -0.4, 0.4, 1.2]) m.brick(x, 2.3, 0, 0.17, 0.05, 0.17, 252, 0.07)
+    for (const x of [-1.52, 1.52]) m.brick(x, 0.46, 0, 0.4, 1.9, 1.42, 44, 0.1)
+  } else if (floor === 5) {
     // Poster type locked upright in an iron frame, faces to both sides.
     for (const x of [-1.56, 1.56]) m.brick(x, 0.46, 0, 0.26, 1.42, 1.29, 69, 0.05)
     m.brick(0, 0.46, 0, 3.3, 0.24, 1.33, 56, 0.06)

@@ -2,6 +2,7 @@ import type { WebGLRenderer } from 'three'
 import { floorCards, chapter, guardians } from './floorCards'
 import { chapterMotion } from './chapterMotion'
 import typeFoundry from './chapters/type-foundry.avif'
+import choirLoft from './chapters/choir-loft.avif'
 import crownPress from './chapters/crown-press.avif'
 import floodgate from './chapters/floodgate.avif'
 import glasshouse from './chapters/glasshouse.avif'
@@ -18,17 +19,25 @@ const scenes = {
   Spillway: { src: spillway, x: 24, y: 17, portrait: 55 },
   Glasshouse: { src: glasshouse, x: 49, y: 52, portrait: 34 },
   'Type Foundry': { src: typeFoundry, x: 56, y: 47, portrait: 48 },
+  'Choir Loft': { src: choirLoft, x: 50, y: 22, portrait: 50 },
   'Crown Press': { src: crownPress, x: 52, y: 0, portrait: 51 },
 }
 
+type Stage = (typeof floorCards)[number]
+const printed = (stage: Stage): stage is Stage & { name: keyof typeof scenes } => stage.name in scenes
+
 // Fetch the opening print while the player is choosing a mode.
 export function preloadChapter(floor: number) {
+  const stage = floorCards[floor - 1]
+  if (!printed(stage)) return
   const image = new Image()
   image.fetchPriority = 'low'
-  image.src = scenes[floorCards[floor - 1].name].src
+  image.src = scenes[stage.name].src
 }
 
-function landscape(stage: (typeof floorCards)[number]) {
+// Only the foot of the tower opens on its print. Skittle Alley has none.
+function landscape(stage: Stage) {
+  if (!printed(stage)) return ''
   const { src, x, y, portrait } = scenes[stage.name]
   return `<div class="chapter-scene" aria-hidden="true">
     <svg viewBox="0 0 24 24"><path d="${stage.seal}"/></svg>

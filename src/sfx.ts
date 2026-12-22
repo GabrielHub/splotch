@@ -2,6 +2,7 @@ import { RECIPES, type Actor, type Element, type GameEvent, type Spell } from '.
 import type { Play } from './synth'
 import type { Footfall } from './footfalls'
 import { isBoss } from './enemies'
+import { STAGES } from './systems/stages.ts'
 import { floorOf, isBossWave, waveInFloor } from './systems/tower.ts'
 
 export function footfall(play: Play, { surface, kind }: Footfall) {
@@ -261,6 +262,12 @@ export function effect(play: Play, e: GameEvent, owner: Actor | undefined, mine:
     case 'heal':
       return chime(play, [523, 659, 784], 0, 0.055)
     case 'wave':
+      // Where the other bosses are drummed in, the air goes out of the room.
+      if (isBossWave(e.value ?? 0) && STAGES[floorOf(e.value!) - 1]?.boss === 'hush') {
+        play('noise', 7800, 70, 1.9, 0.24, 0, 0.5)
+        play('sine', 220, 30, 1.7, 0.16, 0.1, 0.3)
+        return
+      }
       if (isBossWave(e.value ?? 0)) {
         play('noise', 140, 4200, 0.75, 0.22, 0, 0.17)
         for (const t of [0, 0.26, 0.74]) {
@@ -270,6 +277,7 @@ export function effect(play: Play, e: GameEvent, owner: Actor | undefined, mine:
         return
       }
       // Somewhere above, the press comes down once as each floor opens.
+      // On the fifth nothing carries, and the sixth is the press.
       if (waveInFloor(e.value ?? 0) === 1 && (e.value ?? 0) > 1) {
         const near = floorOf(e.value!)
         if (near < 5) impression(play, 0.05 + 0.05 * near)
@@ -337,6 +345,36 @@ export function effect(play: Play, e: GameEvent, owner: Actor | undefined, mine:
     case 'pin':
       for (let i = 0; i < 4; i++) play('buzz', 720 - i * 60, 180, 0.07, 0.13, i * 0.045)
       return chime(play, [392, 523, 784], 0.2, 0.07)
+    // A stolen note struck in its own color. Its pitch is its element's.
+    case 'ring': {
+      const f = notes[e.spell as Element] ?? 440
+      for (const [partial, level, seconds] of [
+        [1, 0.2, 1.5],
+        [2, 0.11, 1],
+        [3, 0.05, 0.6],
+      ])
+        play('sine', f * partial, f * partial, seconds, level)
+      play('keys', f, f, 0.8, 0.14)
+      play('noise', 9000, 2400, 0.09, 0.12)
+      return
+    }
+    // All of them at once, and the silence splits.
+    case 'chord':
+      play('triangle', 82.4, 82.4, 1.6, 0.26)
+      for (const [i, f] of Object.values(notes)
+        .sort((a, b) => a - b)
+        .entries()) {
+        play('keys', f, f, 1.3, 0.12, i * 0.045)
+        play('sine', f * 2, f * 2, 1.6, 0.06, i * 0.045)
+      }
+      play('noise', 8200, 300, 0.7, 0.22)
+      return
+    // A part of the music comes home: a rush of air, then its note over the fifth.
+    case 'voice':
+      play('noise', 260, 9000, 0.9, 0.2, 0, 0.6)
+      for (const f of [165, 247, 330, (e.value ?? 1) > 2 ? 415 : 392])
+        play('reed', f, f, 1.5, 0.07, 0.25, 0.2)
+      return
     // Wood on ink, ink on ink. Harder is brighter and louder.
     case 'bowl': {
       const hard = 0.3 + 0.7 * (e.charge ?? 0.5)

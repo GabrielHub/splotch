@@ -7,6 +7,7 @@ const drop = `<path fill="#100d15" stroke="#fffaf0" stroke-width="1" d="M-24 0Q-
 const leaf = `<path fill="#baff27" stroke="#12120c" stroke-width="2" d="M-23 0Q-9-19 28-6Q2 19-23 0Z"/>
   <path fill="#38870a" d="M-22 0L26-6Q2 17-22 0"/>
   <path fill="none" stroke="#151319" stroke-width="1.6" d="M-32 5Q-10-5 27-6"/>`
+const quaver = `<path fill="#110e1b" stroke="#fbf7ee" stroke-width="3" stroke-linejoin="round" d="M-15 8A11 8-20 1 1 6 3V-42Q19-33 18-17Q14-26 10-27V5"/>`
 const spark = `<path fill="#ff7924" d="M-50 0L0-5L15 0L0 5Z"/><path fill="#fffdeb" d="M-28 0L2-3L12 0L2 3Z"/>`
 
 // Time and duration are fractions of the chapter reveal, independent of its length.
@@ -16,7 +17,8 @@ function arc(path: string, at: number, span: number, size: number) {
   </g>`
 }
 
-function details(name: (typeof floorCards)[number]['name']) {
+type Printed = Exclude<(typeof floorCards)[number]['name'], 'Skittle Alley'>
+function details(name: Printed) {
   switch (name) {
     case 'Floodgate':
       return [
@@ -63,6 +65,16 @@ function details(name: (typeof floorCards)[number]['name']) {
           }),
         ),
       ]
+    case 'Choir Loft':
+      // Loose notes run up the staff and vanish into the fermata's eye.
+      return [
+        quaver,
+        arc('M60 850C250 1000 330 600 400 330', 0.02, 0.5, 1.3),
+        arc('M150 900C330 800 520 600 400 330', 0.16, 0.46, 0.8),
+        arc('M760 520C700 760 480 560 400 330', 0.3, 0.46, 1.1),
+        arc('M640 660C560 600 470 480 400 330', 0.46, 0.38, 0.7),
+        arc('M20 760C160 560 300 420 400 330', 0.55, 0.42, 1),
+      ]
     case 'Crown Press':
       // Fresh ink flung off the roller beneath the crown.
       return [
@@ -76,7 +88,7 @@ function details(name: (typeof floorCards)[number]['name']) {
   }
 }
 
-export function chapterMotion(name: (typeof floorCards)[number]['name']) {
+export function chapterMotion(name: Printed) {
   const [shape, ...paths] = details(name)
   return `<svg viewBox="0 0 800 1000"><defs><g id="fleck">${shape}</g></defs>${paths.join('')}</svg>`
 }

@@ -1,4 +1,5 @@
 import { bossVolley, enemies, horde, isBoss, lacquerTargets, roach, type EnemyKind } from './enemies.ts'
+import { grade } from './systems/tower.ts'
 import { ecs, type CombatWorld } from './ecs/world.ts'
 import {
   RECIPES,
@@ -282,6 +283,7 @@ function hurtFast(
   }
   const warded = kind !== 'roach' && kind !== 'player' && game.mode === 'horde'
   if (warded) power = ward(game, owner, target, kind, power, spell, dx, dz, reaction, !silent)
+  else if (fighter && !friendly) power *= mods(game).harm
   const value = Math.min(target.hp, power)
   target.hp -= value
   if (!friendly) {
@@ -954,7 +956,7 @@ function strikeActor(
   if (ctx.isSoftHazard) force *= 0.32
   if (ctx.eruption) force = Math.min(36, force * 1.55 + 6 * resist)
   if (ctx.isPull) force = -Math.abs(force) * 1.35
-  if (target.kind === 'player') force *= ctx.mods.shove
+  force *= target.kind === 'player' ? ctx.mods.shove : ctx.mods.drive
   if (Math.abs(force) > 7.6 && !(isRoach && damage >= target.hp)) {
     target.launch = { owner, spell, until: ctx.launchUntil }
     // A wall slam belongs to the blast that threw the body.
@@ -1710,7 +1712,7 @@ export function monsterCast(game: Game, a: Actor) {
   const species = enemies[a.kind]
   const damage = heavy && 'heavy' in species ? species.heavy.damage : species.damage
   const tier = horde[game.difficulty]
-  const power = damage * (1 + 0.035 * (game.wave - 1)) * tier.damage
+  const power = damage * (1 + 0.035 * (grade(game.wave) - 1)) * tier.damage
   // Let beginners recover sooner from a swoop or an ambush. Keep the
   // telegraph's normalized progress separate from the actual impulse.
   const wild = a.kind === 'pouncer' || a.kind === 'arcwing' || 'seed' in species || 'burst' in species
@@ -1718,7 +1720,7 @@ export function monsterCast(game: Game, a: Actor) {
   const strike: Strike = { owner: a.id, spell, heavy, charge, power, dx, dz }
   const area = attackRange(a)
   // Support casts grow with the wave and the tier like the bodies they shore up.
-  const growth = (1 + 0.055 * (game.wave - 1)) * tier.hp
+  const growth = (1 + 0.055 * (grade(game.wave) - 1)) * tier.hp
   emit(game, 'cast', a.id, a, spell, { heavy, charge: a.charge, dx, dz, y: a.y + 1, r: aimRange(a) })
   if ('mend' in species && !heavy) {
     const mate = a.lock === undefined ? undefined : ecs(game).fighter(a.lock)

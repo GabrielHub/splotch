@@ -24,9 +24,8 @@ function horde(game: Game) {
 // Leave the current wave as a break that is already over, so the next tick
 // starts `wave` through the same call a break makes. The boss, the first
 // sightings, the pack size and the health scaling are the real ones.
-export function jump(game: Game, wave: number, boss?: BossKind) {
+export function jump(game: Game, wave: number) {
   horde(game)
-  game.guest = boss && !homeOf(boss) ? boss : undefined
   wave = Math.min(RUN_WAVES, Math.max(1, Math.round(wave)))
   const w = ecs(game)
   for (const a of w.monsters) w.destroy(a)
@@ -46,14 +45,10 @@ export const floorWave = (floor: number) =>
   (Math.min(FLOORS, Math.max(1, Math.round(floor))) - 1) * FLOOR_WAVES + 1
 export const bossWaveOf = (wave: number) => floorOf(Math.max(1, wave)) * FLOOR_WAVES
 
-// The floor a kind keeps, or 0 for a boss that has no floor of its own yet.
-const homeOf = (kind: BossKind) => {
-  for (let floor = 1; floor <= FLOORS; floor++) if (bossFor(floor) === kind) return floor
-  return 0
-}
-// The boss wave a kind guards. One without a floor stands in on the fourth.
+// The boss wave a kind guards. Every run climbs the same stages.
 export function bossWave(kind: BossKind) {
-  return (homeOf(kind) || 4) * FLOOR_WAVES
+  for (let floor = 1; floor <= FLOORS; floor++) if (bossFor(floor) === kind) return floor * FLOOR_WAVES
+  throw new Error('No floor has ' + kind)
 }
 
 export function asBoss(kind: string): BossKind {

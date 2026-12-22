@@ -126,7 +126,7 @@ Break a lock to raise a district. Neighboring districts can open shortcut bridge
 
 ## Horde
 
-In **Horde**, climb five floors from the Floodgate to the Crown Press. A run opens with a view of the tower. After that each floor is built around you as you arrive. Fight four waves and a boss on the same court. Cover you break stays broken until you leave that floor. Between waves the team catches its breath and fallen teammates revive.
+In **Horde**, climb seven floors from the Floodgate to the Crown Press. A run opens with a view of the tower. After that each floor is built around you as you arrive. Fight four waves and a boss on the same court. Cover you break stays broken until you leave that floor. Between waves the team catches its breath and fallen teammates revive.
 
 Clear the boss and every last creature and the team picks one of two cards. It lasts for the rest of the run, and each has an upside and a price. Press the Water button for the left card or the Fire button for the right one, or tap a card. The card with more votes wins, and chance settles a tie. The cards you hold sit under the wave counter, and the pause screen names them.
 
@@ -138,7 +138,7 @@ Smudges and roaches fall to anything. The creatures that arrive later reward a p
 
 ### Read the element
 
-A creature that attacks with an element belongs to it. Smudges, Blots, Shellacs, Misprints, Monolith and Hellbox have none. Each element beats the next around the wheel.
+A creature that attacks with an element belongs to it. Smudges, Blots, Shellacs, Misprints, Monolith, Kingpin, Hellbox and Hush have none. Each element beats the next around the wheel.
 
 You don't have to remember the wheel in a fight. The arrow-shaped badge beside a creature's health bar shows the element it is weak to, in the color of that button on your bar. **How to play → Tips** shows the whole wheel.
 
@@ -180,7 +180,7 @@ Each of these creatures asks a different question, and each shows its move befor
 
 ### Bosses
 
-A boss guards the last wave of every floor: Monolith, Undertow, Thicket, Hellbox and the Maker, in that order. No two are fought the same way. Watch for **Boss approaching** after the fourth wave. The name and a combat tip fill the screen while the boss makes its entrance, and combat resumes after it lands. Watch the warning under its health bar and the red marks on the floor. At half health the boss enters **Phase II** for the rest of the fight.
+A boss guards the last wave of every floor: Monolith, Undertow, Thicket, Kingpin, Hellbox, Hush and the Maker, in that order. No two are fought the same way. Watch for **Boss approaching** after the fourth wave. The name and a combat tip fill the screen while the boss makes its entrance, and combat resumes after it lands. Watch the warning under its health bar and the red marks on the floor. At half health the boss enters **Phase II** for the rest of the fight.
 
 **Monolith** sends out ink roaches. When it draws a red fan, dash sideways or drop a blast across its path. Waves of tiny roaches rush out and circle back toward the nearest living player. Survivors stack up between volleys and keep biting after the boss falls. Try a Warrior heavy spin, a Mage heavy mortar or the Ranger's double Fire. Mix Water and Fire for a wide Steam blast. Hit the open jaws with Steam to stop the remaining ranks and stagger Monolith. Dodge the two claw strikes after each full volley. In Phase II the claws can strike first. Get out of the middle before they close.
 
@@ -188,11 +188,15 @@ A boss guards the last wave of every floor: Monolith, Undertow, Thicket, Hellbox
 
 **Thicket** is rooted in the middle and never takes a step. Long vines turn around it like the hands of a clock. Run with them, dash through them or stand behind cover, and watch for the pause before they turn back. Meanwhile it plants pods. A ripe pod blooms, healing Thicket and rooting anyone close by. Fire kills pods fastest. Burn the whole crop and the vines drop and Thicket goes limp. Phase II adds a vine.
 
+**Kingpin** hides behind six pins, and spells glance off all of them. Spells do shove the three ink balls on its court, and so does a dash. Aim at a ball to send it that way, and bank it off the bumpers if the straight line is blocked. A ball that hits a pin fast enough knocks it down, and pins knock each other down. With the pins gone, roll a ball into Kingpin and it falls flat, which is when spells hurt it most. Drop all six at once for a strike and it goes down with them. It bowls back: a red ball with a red line ahead of it is coming at someone. Step aside, or hit the ball to return it. In Phase II it bowls twice and stands pins back up.
+
 **Hellbox** is an iron furnace crate heaped with broken metal type. It leaps onto a marked spot and stamps, and each landing drives a wave of type out across the court. Dash through the wave or put cover between you and the crate. Hits glance off cold metal. Heat it with Fire until it glows, then hit it with Water to crack it open. Water on cold metal only cools it further. After three leaps it settles for a while, which is the time to work on it. In Phase II every landing stamps twice.
+
+**Hush** takes the sound and the color out of the room. It writes a bar of music on the floor, then a bright line sweeps along it and every note strikes the circle drawn under it. Move off the circles before the line reaches them. Between bars three stolen notes hang in the air. Hit each with its own color, alone or in a reaction. When all three have rung, Hush is stunned and takes full damage for a few seconds. At any other time it shrugs most hits off. Every quarter of its health brings back one part of the music. In Phase II a second voice follows two beats behind the first, mirrored. The whole fight can be played with the sound off.
 
 **The Maker** stands off the page and reaches in with four hands, each gloved in one element. A hand slams down on a marked spot or drags across a whole row. It then lies flat for a moment, and that is when the element that beats its glove can pin it. Pin all four and the Maker leans in over the edge, the only time it can be hurt. In Phase II the hands come two at a time.
 
-Undertow's coils, Thicket's pods and the Maker's hands never count toward the foes left, and they fall with their boss.
+Undertow's coils, Thicket's pods, Kingpin's pins and ink balls, Hush's notes and the Maker's hands never count toward the foes left, and they fall with their boss.
 
 Choose **Training → Swarm practice** to face Monolith alone on the selected difficulty. Practice keeps the uninterrupted swarms and leaves out the Steam counter and claw strikes. You can practice cracking its armor between volleys. Clear the boss and every last roach to win. Practice awards no XP or Horde records.
 
@@ -200,7 +204,7 @@ Choose **Training → Swarm practice** to face Monolith alone on the selected di
 
 **Play → Difficulty** cycles through Easy, Normal and Hard for Versus bots and Horde. Easy is the starting setting with more time to dodge and recover. In a private Horde room the host selects the difficulty before creating the room. It stays with the room even when the host leaves.
 
-- **Horde** is a solo or cooperative climb through a five-floor tower, with a boss at the end of every floor. Clear waves to revive fallen teammates. Beat the top boss to clear the run. A team wipe ends it.
+- **Horde** is a solo or cooperative climb through a seven-floor tower, with a boss at the end of every floor. Clear waves to revive fallen teammates. Beat the top boss to clear the run. A team wipe ends it.
 - **Versus** is a free-for-all against bots, on the couch or in a private room. Race to the knockout target before time runs out. Rematches between the same fighters count as rounds, and the result screen keeps the score. Changing the players or leaving starts a new count.
 - **Play → Friends** covers both the couch and online rooms. **Host online** opens a room and **Join online** takes its code. Use the room code or the copy button to invite friends on the same server. Choose a class and cosmetics before joining. The host starts the match. Each person uses a separate browser client. The world keeps running when someone opens their menu online.
 - **Fighter** is where you dress up. Click or tap a part of your fighter and everything that fits there hangs in the air beside it. Click one to put it on, scroll, or use left / right. Up / down moves between head, eyes, weapon, outfit, back and paint. The weapon you hold sets your class. Click the splash under the boots for paint. Drag, or push the right stick, to turn around. A piece drawn only in ink is still locked. You can try it on and see its XP price. Any eye design fits any head. Click your name to change it. Finish matches to earn XP from damage, KOs, cleared waves and victories. Training is for practice. Leaving Horde early keeps earned XP and the highest floor and wave you reached. Local matches pause when the window loses focus. Online matches keep running. Progress lives in local storage for the current browser and origin. It is suitable for friends and casual play. There is no account sync or ranked economy.

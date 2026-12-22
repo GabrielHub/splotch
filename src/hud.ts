@@ -3,6 +3,7 @@ import { chapter, guardians } from './floorCards'
 import { FIELD_SECONDS, reagent } from './alchemy'
 import { tags, type Couch } from './couch'
 import { affinity, isBoss, enraged } from './enemies'
+import { isNote } from './systems/bosses/hush'
 import {
   MAX_MIX,
   form,
@@ -19,6 +20,8 @@ import { ball, keyOf } from './menu'
 import { icon, sigil } from './icons'
 import { HELLBOX } from './systems/bosses/hellbox'
 import type { Boss } from './systems/bosses/kit'
+import { HUSH } from './systems/bosses/hush'
+import { OPEN, PLAYING, WRITING } from './systems/bosses/staff'
 import { DOWN, stateOf } from './systems/bosses/maker'
 import { AIM as BOWLING, FLAT, SET } from './systems/bosses/kingpin'
 import { AIM, BEACHED, UNDER } from './systems/bosses/undertow'
@@ -119,6 +122,15 @@ function gimmickLine(boss: Actor, actors: readonly Actor[]) {
       down ? 'hot' : '',
       pins / 4,
     )
+  }
+  if (boss.hush) {
+    const { state, left, rung } = boss.hush
+    if (state === OPEN) return set('Silence broken · attack', 'open', -1, left)
+    let hanging = 0
+    for (let i = 0; i < actors.length; i++) if (actors[i].prop && actors[i].hp > 0) hanging++
+    if (hanging) return set('Ring each note with its color', 'hot', rung / HUSH.chord)
+    if (state === WRITING) return set('Writing · find the gaps', 'danger', -1, left)
+    return set(state === PLAYING ? 'Playing · stay in the gaps' : 'Silence · hits barely land', '')
   }
   if (boss.thicket) {
     if (boss.stun && boss.exposed) return set('Limp · attack now', 'open', -1, boss.stun)
@@ -822,6 +834,8 @@ export class Hud {
       // Only the coil that can be hurt is worth a badge.
       if (actor.kind === 'coil' && (!actor.prop?.fill || actor.y < -1)) continue
       if (actor.undertow && actor.undertow.state !== BEACHED) continue
+      // A stolen note has no health to wear down. It rings or it doesn't.
+      if (isNote(actor.kind)) continue
       const mine = !couch && actor.id === id
       const local = couch && actor.kind === 'player'
       const anchor = world.tag(actor)
