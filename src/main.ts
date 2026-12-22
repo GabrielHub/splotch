@@ -951,12 +951,13 @@ async function start() {
           const { charge = 0, hp = 0 } = game.actors.find((a) => a.id === id) ?? {}
           if (charge > 0.06 && hp > 0) ctrl.rumble(strain(charge), device)
         }
-      if (fight() || socket || game.phase === 'over') {
+      const live = fight() || !!socket || game.phase === 'over'
+      if (live || world.stale) {
         const hidden = menu.page === 'fight' && m.updateBanner(dt, game, world.renderer)
-        const contacts = world.draw(dt, game, self, !!socket, !!couch, hidden)
+        const contacts = world.draw(live ? dt : 0.001, game, self, !!socket, !!couch, hidden)
         if (contacts?.length && fight()) sound?.footfalls(contacts, world.focusX)
         if (game.tutorial?.briefing && fight()) show('radio')
-        if (!root.hidden) hud!.update(game, self, ctrl.pad, world, dt, couch)
+        if (live && !root.hidden) hud!.update(game, self, ctrl.pad, world, dt, couch)
       }
       if (game.mode === 'horde' && resting !== (game.phase === 'break')) {
         resting = !resting

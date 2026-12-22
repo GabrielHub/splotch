@@ -1,5 +1,5 @@
 import type { WebGLRenderer } from 'three'
-import { FOUR_BOOST, PAIR_BOOST, REACTION_BOOST, SUMMON_DAMAGE } from './combat'
+import { FOUR_BOOST, SUMMON_DAMAGE } from './combat'
 import { face, speakers, type Speaker } from './portraits'
 import { chapterOf, chapters, defenses } from './tutorial'
 import type { Game } from './model'
@@ -15,7 +15,6 @@ type Exchange = { lines: [Speaker, string][]; tip: string }
 function exchange(g: Game): Exchange {
   const t = g.tutorial!
   const [base, bonus] = SUMMON_DAMAGE[g.actors[0].role].heavy
-  const pair = Math.round(100 * (PAIR_BOOST - 1))
   const fourth = Math.round(100 * (FOUR_BOOST - 1))
   switch (chapters[chapterOf(t.stage)].stages[0]) {
     case 'move':
@@ -41,7 +40,7 @@ function exchange(g: Game): Exchange {
             'That’s Fire. Nobody gets two colors. Try them together. If the pump rattles, stand clear.',
           ],
         ],
-        tip: `Mix Water and Fire before casting for wide Steam. Two slots give this hit +${pair}% base damage. Then cast Water and Fire separately to boil a wet target.`,
+        tip: 'Mix Water and Fire before casting for wide Steam. Two colors hit harder than one. Then cast Water and Fire separately to boil a wet target.',
       }
     case 'crossing':
       return {
@@ -52,7 +51,7 @@ function exchange(g: Game): Exchange {
           ],
           ['Pulse', 'I’ll keep the Smudges busy. You get those people onto the bridge.'],
         ],
-        tip: `When two rush together, use Steam. Against one, push it away with Water, then tap Fire while it’s wet. Reactions add ${Math.round(100 * (REACTION_BOOST - 1))}% to the second hit. Clear the survivors after the clock runs out.`,
+        tip: 'When two rush together, use Steam. Against one, push it away with Water, then tap Fire while it’s wet. A reaction makes the second hit stronger. Clear the survivors after the clock runs out.',
       }
     case 'storm':
       return {
