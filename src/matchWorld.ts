@@ -654,7 +654,7 @@ export class MatchWorld {
     const showNumbers = this.host.numbers()
     const calm = this.host.reducedMotion.matches || !this.host.shake()
     for (const e of events) {
-      this.effects.event(e, game.actors)
+      this.effects.event(e, game.actors, this.host.reducedMotion.matches)
       if (e.small) continue
       const puppet = this.cast.get(e.target ?? e.owner)
       this.kick.event(e, !!puppet?.local, this.host.camera)
