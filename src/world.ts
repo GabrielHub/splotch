@@ -12,6 +12,7 @@ import {
   PointLight,
   Scene,
   ShadowMaterial,
+  Vector3,
   WebGLRenderer,
   type BufferGeometry,
   type Material,
@@ -19,7 +20,12 @@ import {
 import { Closet, facing } from './closet/scene'
 import { Lineup, type Spot } from './closet/lineup'
 import type { Look, Part } from './closet/parts'
+import { cast as castMoves, Doorman } from './emotes/casting'
+import { CHANGED } from './emotes/moves'
+import { Splatter } from './emotes/splat'
+import type { Hit } from './emotes/pose'
 import { Hero, loadHeroRoster, type Mood } from './hero'
+import { SKINS } from './wardrobe'
 import { lit } from './layers'
 import type { MatchWorld } from './matchWorld'
 import type { Actor, Game, GameEvent, Player } from './model'
@@ -71,6 +77,10 @@ function stageShadow() {
   return material
 }
 
+const inks = (skin: number) => {
+  const { primary, secondary } = SKINS[skin] ?? SKINS[0]
+  return [primary, secondary]
+}
 export type Standee = { player: Player; mood?: Mood }
 // The front fighter leads. Everyone else lines up over their shoulders.
 const marks = [
@@ -81,10 +91,10 @@ const marks = [
 ]
 // A team shares the front, with the other two filling the gaps.
 const ranks = [
-  [-0.75, -1.2, 0.14],
-  [1.02, -1.2, -0.3],
-  [0.15, -3.2, 0],
-  [-1.75, -3.4, 0.3],
+  [-0.75, -1.7, 0.14],
+  [1.05, -1.7, -0.3],
+  [0.5, -4, 0],
+  [-1.95, -4, 0.3],
 ]
 
 export class World {
@@ -119,6 +129,9 @@ export class World {
   private portrait?: Hero
   private lineup: { hero: Hero; mood?: Mood; yaw: number }[] = []
   private look = ''
+  private role = ''
+  private splatter = new Splatter()
+  private doorman = new Doorman()
   private closet?: Closet
   private stage?: Lineup
   private pointer?: [number, number]
@@ -131,9 +144,13 @@ export class World {
   private facing = 0
   private turn = 0
   private detail = false
+  // The closet is open, and leaves no room at the sides.
+  private dressing = false
   playing = false
   readonly resolution = new Resolution()
   shake = true
+  // Something lands hard on the menu stage, for the sound of it.
+  onLand?: (kind: Hit['kind']) => void
 
   get focusX() {
     return this.match?.focusX ?? 0
@@ -157,7 +174,7 @@ export class World {
     for (const light of [this.sun, rim, this.sky, ...this.emitters]) lit(light)
     this.plane.receiveShadow = true
     this.plane.rotation.x = -Math.PI / 2
-    this.scene.add(this.plane, this.sun, this.sun.target, rim, this.sky, ...this.emitters)
+    this.scene.add(this.splatter.root, this.plane, this.sun, this.sun.target, rim, this.sky, ...this.emitters)
     window.addEventListener('resize', () => this.resize())
     this.resize()
     this.getShadow()
@@ -320,10 +337,11 @@ export class World {
         cam.updateProjectionMatrix()
         return
       }
+      // Results stand further over, so a planted weapon clears the scoreboard.
       cam.setViewOffset(
         w,
         h,
-        small ? 0 : -w * 0.218,
+        small ? 0 : -w * (this.lineup.length ? 0.25 : 0.218),
         small ? h * (this.detail ? 0.285 : 0.23) : h * 0.034,
         w,
         h,
@@ -351,6 +369,20 @@ export class World {
     this.resize()
   }
 
+  // Splash and sound whatever a fighter's move puts down. A dance goes quiet
+  // once it starts to repeat.
+  private listen(hero: Hero, colors: readonly number[]) {
+    hero.onHit = ({ kind, x = 0, z = 0 }) => {
+      const { rotation } = hero.root
+      // The couch lineup moves each fighter's stand, not the fighter.
+      const position = hero.root.getWorldPosition(new Vector3())
+      const c = Math.cos(rotation.y),
+        s = Math.sin(rotation.y)
+      this.splatter.burst(position.x + x * c + z * s, position.z - x * s + z * c, kind, colors)
+      if (!hero.repeating) this.onLand?.(kind)
+    }
+  }
+
   private studio(detail: boolean) {
     if (this.stage) {
       this.stage.leave()
@@ -365,8 +397,11 @@ export class World {
       this.renderer.domElement.style.cursor = ''
       this.resize()
     }
-    for (const { hero } of this.lineup) hero.dispose()
-    this.lineup = []
+    if (this.lineup.length) {
+      for (const { hero } of this.lineup) hero.dispose()
+      this.lineup = []
+      this.resize()
+    }
     if (this.detail !== detail) {
       this.detail = detail
       this.resize()
@@ -393,7 +428,9 @@ export class World {
     this.getShadow()
     if (this.portrait) this.portrait.root.visible = false
     if (this.blob) this.blob.visible = false
-    this.stage = stage ?? new Lineup(this.scene)
+    this.stage =
+      stage ??
+      new Lineup(this.scene, this.doorman, this.reducedMotion, (hero, colors) => this.listen(hero, colors))
     this.stage.show(spots)
     if (stage) return
     this.spread(5.4)
@@ -410,13 +447,23 @@ export class World {
     this.getShadow()
     if (this.portrait) this.portrait.root.visible = false
     this.intro = this.spin = 0
+    this.splatter.clear()
+    const moves = this.reducedMotion.matches
+      ? []
+      : castMoves(
+          cast.map(({ mood }) => mood),
+          together,
+        )
     this.lineup = cast.slice(0, marks.length).map(({ player, mood }, i) => {
       const hero = new Hero(player)
+      hero.perform(moves[i])
+      this.listen(hero, inks(player.skin))
       const [x, z, yaw] = (together && cast.length > 1 ? ranks : marks)[i]
       hero.root.position.set(x, 0, z)
       this.scene.add(hero.root)
       return { hero, mood, yaw }
     })
+    this.resize()
     if (this.blob) this.blob.visible = !together || cast.length === 1
   }
 
@@ -435,16 +482,33 @@ export class World {
     const { role, weapon, skin, face, avatar, gear, accessory, tint, finish, charm } = player
     const key = [role, weapon ?? 0, skin, face, avatar, gear, accessory, tint, finish, charm].join('-')
     if (force || key !== this.look) {
+      // The rest of the models can arrive while a fighter is still landing.
+      const landing = force ? this.portrait?.performing : undefined
       this.portrait?.dispose()
-      this.portrait = new Hero(player)
-      this.scene.add(this.portrait.root)
+      const portrait = (this.portrait = new Hero(player))
+      this.scene.add(portrait.root)
+      this.listen(portrait, inks(skin))
+      if (landing) portrait.perform(landing, true)
+      else this.enter(key)
       this.look = key
+      this.role = role
       if (!force) {
         this.intro = 0
         this.spin = 0
       }
     }
     this.portrait!.root.visible = true
+  }
+
+  // Make an entrance for a new class, or a quick turn for a new outfit. A
+  // fighter first seen on loading or on the way back from a match just stands.
+  private enter(key: string) {
+    if (!this.look || this.playing || this.lineup.length || this.reducedMotion.matches) return
+    const [role, , skin, , avatar, gear] = key.split('-')
+    const [, , oldSkin, , oldAvatar, oldGear] = this.look.split('-')
+    if (role !== this.role) this.portrait!.perform(this.doorman.next(role, this.dressing), true)
+    else if (this.dressing && (skin !== oldSkin || avatar !== oldAvatar || gear !== oldGear))
+      this.portrait!.perform(CHANGED, true)
   }
 
   // Hang everything the fighter could put on in that place around them.
@@ -455,14 +519,16 @@ export class World {
     this.closet = undefined
     const spin = this.spin
     const armed = closet && !this.look.startsWith(`${player.role}-${player.weapon}-`)
+    this.dressing = !!closet
     this.preview(player, true, rear)
+    this.dressing = false
     this.spin = spin
     this.facing = facing(part)
     this.closet = closet ?? new Closet()
     this.closet.enter(this.scene)
     this.closet.show(player, part, this.portrait!, xp)
     if (this.blob) this.blob.visible = false
-    if (armed) this.portrait!.attack(false)
+    if (armed && !this.portrait!.performing) this.portrait!.attack(false)
     if (!closet) this.resize()
   }
   // Follow the pointer, or let go of it. Coordinates are in page pixels.
@@ -508,8 +574,9 @@ export class World {
     this.menu(0)
   }
 
-  menu(dt: number) {
+  menu(dt: number, beat?: { pulse: number; tempo: number }) {
     if (!this.portrait) return
+    this.splatter.update(dt)
     if (this.pendingDraw) {
       const pending = this.pendingDraw
       this.pendingDraw = undefined
@@ -526,14 +593,15 @@ export class World {
       this.lineup.forEach(({ hero, mood, yaw }, i) => {
         const enter = still ? 0 : Math.exp(-7 * Math.max(0, this.intro - 0.09 * i))
         hero.root.rotation.y = yaw + (still ? 0 : Math.sin(this.intro * 0.7 + i) * 0.05) + enter * 1.1
-        hero.animate(still ? 0 : dt, { menu: true, mood })
+        hero.animate(still ? 0 : dt, { menu: true, mood: hero.performing ? undefined : mood, ...beat })
       })
+      this.ground(this.lineup[0].hero)
       this.renderer.render(this.scene, this.camera)
       return
     }
     const still = this.reducedMotion.matches
     if (this.stage) {
-      this.stage.update(dt, this.camera, still)
+      this.stage.update(dt, this.camera, still, beat)
       this.renderer.render(this.scene, this.camera)
       return
     }
@@ -541,6 +609,7 @@ export class World {
     const sway = still ? 0 : Math.sin(this.intro * 0.78) * 0.075 + Math.exp(-12 * this.intro) * 0.58
     this.portrait.root.rotation.y = -0.23 + this.turn + this.spin + sway
     this.portrait.animate(still ? 0 : dt, { menu: true })
+    this.ground(this.portrait)
     if (this.closet) {
       if (this.pointer) {
         this.closet.hovered = this.touch(...this.pointer)
@@ -552,7 +621,19 @@ export class World {
     this.renderer.render(this.scene, this.camera)
   }
 
+  // Keep the soft shadow under a fighter who leaves the ground.
+  private ground({ offset, root }: Hero) {
+    if (!this.blob?.visible) return
+    const { x, y, z } = offset
+    const c = Math.cos(root.rotation.y),
+      s = Math.sin(root.rotation.y)
+    const near = 1 / (1 + 0.8 * Math.max(0, y))
+    this.blob.position.set(root.position.x + x * c + z * s, 0.013, root.position.z - x * s + z * c)
+    this.blob.scale.set(2.8 * near, 1, 1.42 * near)
+  }
+
   begin() {
+    this.splatter.clear()
     this.studio(false)
     if (this.portrait) this.portrait.root.visible = false
     this.resolution.begin()

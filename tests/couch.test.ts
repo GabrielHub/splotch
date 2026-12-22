@@ -4,6 +4,7 @@ import { beforeEach, test } from 'vite-plus/test'
 import { PerspectiveCamera, Scene, Vector3 } from 'three'
 import { PARTS, price, worn } from '../src/closet/parts.ts'
 import { Lineup } from '../src/closet/lineup.ts'
+import { Doorman } from '../src/emotes/casting.ts'
 import { Couch, seatKey, tags } from '../src/couch.ts'
 import { loadHero } from '../src/hero.ts'
 import { data } from '../src/profile.ts'
@@ -70,7 +71,7 @@ test('everyone has to be ready, and changing something takes it back', () => {
 
 test('four fighters fit side by side and a click finds the right one', { timeout: 20000 }, () => {
   const scene = new Scene()
-  const lineup = new Lineup(scene)
+  const lineup = new Lineup(scene, new Doorman(), { matches: true }, () => {})
   const spots = tags.map((color, i) => ({
     color,
     seat: i < 3 ? { ...couch.seats[i], twist: () => 0 } : undefined,

@@ -26,7 +26,8 @@ test('each creature ships distinct geometry and keeps its spine orientation when
     for (const ix of triangles.array) occupied.add(ix)
     hero.animate(0.1, { speed: 3, charge: 0.55, ground: (x, z) => x * 0.3 + z * 0.15 })
     const spine = body.skeleton.getBoneByName('chest')!
-    const before = spine.getWorldQuaternion(new Quaternion())
+    // The shoulders carry the whole lean. The hips only take a share of it.
+    const before = body.skeleton.getBoneByName('ribs')!.getWorldQuaternion(new Quaternion())
     hero.fall(2, 1)
     hero.animate(0)
     assert.ok(before.angleTo(spine.getWorldQuaternion(new Quaternion())) < 1e-5)

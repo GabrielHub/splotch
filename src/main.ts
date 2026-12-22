@@ -110,6 +110,7 @@ async function start() {
       return s
     }))
   }
+  world.onLand = (kind) => sound?.stage(kind)
   const audio = {
     enable() {
       audioEnabled = true
@@ -880,7 +881,7 @@ async function start() {
     last = now
     ctrl.poll()
     if (menu.page === 'style') world.spin += ctrl.twist() * dt * 3.4
-    if (!game || (finale && menu.page === 'results')) world.menu(dt)
+    if (!game || (finale && menu.page === 'results')) world.menu(dt, sound?.beat)
     else {
       const m = rt!
       const target = ctrl.mouse ? world.aim(game, ...ctrl.mouse) : null

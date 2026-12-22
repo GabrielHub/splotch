@@ -136,3 +136,5 @@ Run `node tools/render.mjs` to compare rendering cost on the same machine before
 Run `node tools/measure.mjs <label>` to time every boss intro and fight at the display's own pace. `--amd` picks the low-power GPU, `--phone` a phone-sized screen, and `--bosses` and `--only` narrow the run. Close other browsers first, and alternate runs from before and after a change, because a busy machine skews the result.
 
 Run `node tools/loading.mjs <label>` after `vp run build` to time a first visit: the first picture, a usable menu, and how long play takes to start when pressed at once or after the warm-up. `--slow` imitates a phone on slow 4G.
+
+Run `node tools/emotes.mjs` to film the entrances, dances and sulks on the start screen, in the closet, on the couch and after a match. Add `--stills` for screenshots.
