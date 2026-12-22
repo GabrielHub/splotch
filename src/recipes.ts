@@ -4,10 +4,20 @@ export type Element = (typeof ELEMENTS)[number]
 export const MAX_MIX = 4
 
 type School = 'force' | 'tide' | 'flame' | 'bolt' | 'vine' | 'meteor' | 'vortex' | 'quake' | 'prism' | 'frost'
-export type HazardKind = 'meteor' | 'bolt' | 'quake' | 'vortex' | 'bloom' | 'frost' | 'nova' | 'work' | 'echo'
+export type HazardKind =
+  | 'meteor'
+  | 'bolt'
+  | 'quake'
+  | 'vortex'
+  | 'bloom'
+  | 'frost'
+  | 'nova'
+  | 'work'
+  | 'echo'
+  | 'cask'
 // No recipe marks the floor with these: works play their own blows, and the
-// Choir Loft makes its own echoes.
-type Summoned = Exclude<HazardKind, 'work' | 'echo'>
+// Choir Loft makes its own echoes. A cask is a prop on the move.
+type Summoned = Exclude<HazardKind, 'work' | 'echo' | 'cask'>
 type Pattern = 'burst' | 'line' | 'fan' | 'echo' | 'hunt' | 'rain' | 'ring' | 'spiral' | 'cross'
 type Field = 'burn' | 'heal'
 export type Whiff = 'fizzle' | 'shock' | 'burst' | 'snare'

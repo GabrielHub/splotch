@@ -518,6 +518,8 @@ export type Block = Point & {
   hp: number
   // The element inside a stage prop. See src/systems/props.ts.
   holds?: Reagent
+  // A prop that rolls away from a blow. See src/systems/casks.ts.
+  rolls?: boolean
   // A prop that starts empty and takes the first element to reach it.
   blank?: boolean
   // Cover this element wrecks faster.

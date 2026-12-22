@@ -32,7 +32,7 @@ import { CARD_IDS, type CardId, type Draft } from './systems/cards.ts'
 
 export const ROOM_KEYS = 'ABCDEFGHJKLMNPQRSTUVWXYZ23456789'
 // A tab left open across a deploy must reload before reading new delta rules.
-export const ROOM_PROTOCOL = 13
+export const ROOM_PROTOCOL = 14
 export const REJOIN_MS = { lobby: 5000, match: 15000 }
 export type RoomMode = Exclude<Mode, 'training'>
 export type Lobby = {
@@ -148,6 +148,7 @@ const HAZARDS: readonly HazardKind[] = [
   'nova',
   'work',
   'echo',
+  'cask',
 ]
 const FIELD_KINDS: readonly Field['kind'][] = ['water', 'fire', 'heal', 'growth', 'storm', 'steam']
 const EVENT_KINDS: readonly EventKind[] = [

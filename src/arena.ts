@@ -9,6 +9,7 @@ import {
   MeshBasicMaterial,
   MeshLambertMaterial,
   Object3D,
+  Quaternion,
   Vector3,
   type WebGLRenderer,
 } from 'three'
@@ -24,6 +25,8 @@ import { floorOf, floorSeed, RIDE } from './systems/tower'
 import { REFLECTED } from './waterMirror'
 import { gate, bumper, slab, parapet } from './stands.ts'
 import { chapterCover, COVER_UNIT, tipped, vessel } from './stageProps.ts'
+import { pace } from './systems/casks.ts'
+import { VESSEL } from './systems/courts.ts'
 import { contents, FALL, falling as topples } from './systems/props.ts'
 import { daylight, StageLight } from './stageLight.ts'
 import { batch, Surroundings } from './surroundings'
@@ -44,6 +47,11 @@ const holding = {
 // Seconds a prop takes to come up through the floor.
 const STAND = 0.55
 const inks = floorCards.map((c) => new Color(c.color))
+const up = new Vector3(0, 1, 0),
+  axle = new Vector3(),
+  lie = new Quaternion()
+// How high a cask's axle rides.
+const LYING = VESSEL.w / 2
 const actorTop = new Vector3(),
   prop = new Vector3()
 
@@ -106,7 +114,7 @@ export class Arena {
   private readonly paving = batch(slab(false), 0, 512, this.material)
   private readonly rubble = batch(slab(true), 0, 512, this.material)
   private readonly props = batch(bumper(), 1, 8, this.material)
-  private readonly vessels = batch(vessel(), 2.75, 12, this.material)
+  private readonly vessels = batch(vessel(), 2.75, 20, this.material)
   private readonly locks = batch(gate(), 2, 4, this.material)
   private readonly edges = batch(parapet(), 3, 512, this.material)
   private readonly around = new Surroundings(this.material)
@@ -131,6 +139,11 @@ export class Arena {
   private readonly collapsing = new Map<Block, number>()
   private readonly toppling = new Map<Block, { start: number; side: number }>()
   private readonly standing = new Map<Block, number>()
+  // Casks on the move, where each is drawn and how far it has turned.
+  private readonly rolling = new Map<
+    number,
+    { x: number; z: number; turn: number; seen: number; color: Color }
+  >()
   private readonly cutaway = new Map<Block, number>()
   private readonly splashes: { x: number; z: number; r: number }[] = []
   private damage = new Float32Array(512)
@@ -167,6 +180,7 @@ export class Arena {
     this.collapsing.clear()
     this.toppling.clear()
     this.standing.clear()
+    this.rolling.clear()
     this.cutaway.clear()
     this.dyes.clear()
     this.ride = undefined
@@ -403,7 +417,11 @@ export class Arena {
   private scenery(game: Game, camera: Camera, dt: number) {
     const structures = this.map!.structures
     let dirty =
-      this.sceneryDirty || this.collapsing.size > 0 || this.toppling.size > 0 || this.standing.size > 0
+      this.sceneryDirty ||
+      this.collapsing.size > 0 ||
+      this.toppling.size > 0 ||
+      this.standing.size > 0 ||
+      this.rolling.size > 0
     const blend = 1 - Math.exp(-dt * 21)
     for (let i = 0; i < structures.length; i++) {
       const b = structures[i]
@@ -451,6 +469,7 @@ export class Arena {
         dirty = true
       }
     }
+    dirty ||= game.hazards.some((h) => h.kind === 'cask')
     if (!dirty) return
     this.sceneryDirty = false
     this.props.mesh.count = this.vessels.mesh.count = this.locks.mesh.count = 0
@@ -492,11 +511,45 @@ export class Arena {
       const targetBatch = wall ? this.locks : this.props
       targetBatch.put(scratch, this.dyes.get(b) ?? this.enamel, this.damage[b.id] / b.hp)
     }
+    this.casks(game, dt)
     this.props.flush()
     this.vessels.flush()
     this.locks.flush()
     this.outline.count = this.props.mesh.count
     this.outline.visible = this.floor === 0 && this.outline.count > 0
+  }
+
+  // A cask lies on its side and turns by the ground it covers. Online its
+  // place arrives a few times a second, so it is carried on in between.
+  private casks(game: Game, dt: number) {
+    const frame = this.time.value
+    for (const h of game.hazards) {
+      if (h.kind !== 'cask' || h.life <= 0) continue
+      let at = this.rolling.get(h.id)
+      if (!at) this.rolling.set(h.id, (at = { x: h.x, z: h.z, turn: 0, seen: 0, color: new Color(h.color) }))
+      const v = pace(h) * dt
+      const pull = 1 - Math.exp(-14 * dt)
+      at.x += h.dx * v
+      at.z += h.dz * v
+      at.x += (h.x - at.x) * pull
+      at.z += (h.z - at.z) * pull
+      at.turn += v / LYING
+      at.seen = frame
+      // Its axle lies across the way it is going.
+      axle.set(h.dz, 0, -h.dx)
+      scratch.quaternion.setFromAxisAngle(axle, at.turn).multiply(lie.setFromUnitVectors(up, axle))
+      scratch.position.copy(axle).multiplyScalar(-VESSEL.h / 2)
+      scratch.position.x += at.x
+      scratch.position.z += at.z
+      scratch.position.y = ground(game, at) + LYING
+      scratch.scale.setScalar(1)
+      this.vessels.put(scratch, at.color)
+    }
+    for (const [id, at] of this.rolling) {
+      if (at.seen === frame) continue
+      this.rolling.delete(id)
+      this.crumble({ ...VESSEL, x: at.x, z: at.z, yaw: 0, kind: 'cover' }, at.color)
+    }
   }
 
   private breakBlock(b: Block, game: Game) {
@@ -519,6 +572,8 @@ export class Arena {
         }
       }
     }
+    // It rolled away whole.
+    if (b.rolls && !hit) return
     if (b.falls) {
       const { side } = topples(b, hit?.dx ?? 0, hit?.dz ?? 0)
       this.toppling.set(b, { start: this.time.value, side })
@@ -529,7 +584,12 @@ export class Arena {
 
   // Shards fly from where the block stood, or from along the ground where it
   // came down.
-  private crumble(b: Block, color?: Color, fell = 0, hit?: { dx: number; dz: number }) {
+  private crumble(
+    b: Pick<Block, 'x' | 'z' | 'w' | 'd' | 'h' | 'yaw' | 'kind'>,
+    color?: Color,
+    fell = 0,
+    hit?: { dx: number; dz: number },
+  ) {
     const count = b.kind === 'wall' ? 46 : b.kind === 'cover' ? 28 : 11
     const scale = b.kind === 'wall' ? 0.39 : b.kind === 'cover' ? 0.32 : 0.19
     const c = Math.cos(b.yaw),
