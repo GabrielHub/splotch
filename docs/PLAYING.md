@@ -18,7 +18,7 @@ Try the bridge for crowds or the pump for heavy Blots in the final defense. The 
 
 - **For speed**, circle the target and tap light Storm (Water + Spark). The instant beam or close Warrior sweep can stun. Keep your dash for the enemy’s landing mark.
 - **For power**, load Meteor (Fire + Fire + Spark) before the leap. Dash sideways, then charge heavy while the Pouncer recovers. Aim at the center of the landing area or stay close as a Warrior. In regular matches, ranged splash can hurt you too.
-- **Two pairs? Clear!** After a double, stop at three inputs or choose a third color. Even alternating the colors makes two pairs.
+- **Three colors? Clear!** Any two colors blend, however many of each you load. A third spoils the mix.
 
 These sequences carry into Horde, where your first cast leaves a [mark](#mark-and-detonate) for the follow-up to set off. Some Horde creatures also have an element or armor of their own.
 
@@ -75,10 +75,10 @@ The four mix slots keep your most recent elements. The mix depends on how many o
 
 - One color does what it sounds like. More of the same makes it bigger.
 - Two colors react: Fire and Water make Steam, Water and Spark make a Storm, Fire and Spark make an Explosion.
-- With three or four slots, the color you use most sets the shape. Water rolls forward, Fire falls and bursts, Spark strikes and Growth springs up. The other color adds its trick, so Water, Water, Spark is an electric wave.
+- With three or four slots, the color you use most sets the shape. Water rolls forward, Fire falls and bursts, Spark strikes and Growth springs up. The other color adds its trick, so Water, Water, Spark is an electric wave. An even split keeps the pair’s own reaction and makes it larger: two Water and two Fire is a wall of steam.
 - All four colors together make Supernova.
 
-**Some mixes fail**, and each fails the way its colors would. Water and Water with Fire and Fire is Doused, a harmless puff. Two Spark with two Water shocks you. Two Fire with two Spark blows up in your hands. Too much Water with Growth soaks you, Growth with Spark roots you for a moment, and Fire burns Growth to ash. Any three colors make Mud, which only wastes the cast. Press Clear or replace a slot to avoid it.
+**Three colors fail**, and each trio fails the way those colors would. Water, Fire and Spark short out and shock you. Wet leaves will not burn, so Water, Fire and Growth only splutter. Water, Spark and Growth send the spark to ground and root you for a moment. Fire, Spark and Growth blow up in your hands. Press Clear, replace a slot, or add the fourth color to avoid it.
 
 Spells can also combine in flight, on a fighter, or on fresh ground. Soak an enemy with Water, then hit them with Fire to erupt in Steam. Spark striking water creates a Storm that can travel through four touching pools. Solid cover stops conduction. Water and Growth produce Bloom, Fire and Growth produce Wildfire, Spark and Fire produce an Explosion, and Spark and Growth produce Live vines, which haul foes together.
 

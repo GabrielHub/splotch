@@ -60,7 +60,7 @@ for (const role of ['mage', 'ranger', 'warrior'] as const) {
         continue
       }
       if (s === 'backfire') {
-        act(g, 0.05, { press: ['y', 'a', 'y', 'a'] })
+        act(g, 0.05, { press: ['y', 'a', 'b'] })
         assert.equal(act(g, 0.05, { clear: true }), 'nova')
         continue
       }
@@ -148,14 +148,14 @@ test('Meteor requires a fully charged rock to land', () => {
 
 test('Backfire must be cleared even after a training misfire', () => {
   const g = chapter('backfire')
-  act(g, 0.05, { press: ['x', 'b', 'b', 'x'], heavy: true })
+  act(g, 0.05, { press: ['x', 'b', 'y'], heavy: true })
   assert.equal(act(g, 0.1), 'backfire')
   assert.equal(g.tutorial!.feedback, 'dud')
   assert.equal(g.actors[0].hp, g.actors[0].maxHp)
   act(g, 1)
   act(g, 0.1, { press: ['a', 'x', 'b', 'y'] })
   assert.equal(act(g, 0.05, { clear: true }), 'backfire')
-  act(g, 0.1, { press: ['a', 'a', 'b', 'b'], light: true })
+  act(g, 0.1, { press: ['a', 'y', 'b'], light: true })
   assert.equal(act(g, 0.05, { clear: true, light: true }), 'nova')
   assert.equal(g.actors[0].attack, null)
 })

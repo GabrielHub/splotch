@@ -247,7 +247,7 @@ export function effect(play: Play, e: GameEvent, owner: Actor | undefined, mine:
       else play('sine', 96, 320, 0.26, 0.15)
       return
     case 'dud':
-      // Mud and doused fire only splutter. The rest bite back.
+      // Damp wood only splutters. The rest bite back.
       if (RECIPES[e.spell].dud === 'fizzle') {
         play('noise', 2600, 300, 0.24, 0.17)
         play('sine', 240, 90, 0.2, 0.12, 0.05)

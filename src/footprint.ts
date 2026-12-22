@@ -54,7 +54,7 @@ export const REACH = { min: 0.62, max: 1.42 }
 // Centers a folded cosine so a cut edge keeps the area of the plain circle.
 export const FOLD = 4 / Math.PI
 
-export const steams = (spell: Spell) => /^x+b+$/.test(spell) && !RECIPES[spell].dud
+export const steams = (spell: Spell) => /^x+b+$/.test(spell)
 
 function computeFamily(spell: Spell): Family {
   const { field, school, summon } = RECIPES[spell]

@@ -7,7 +7,7 @@ type School = 'force' | 'tide' | 'flame' | 'bolt' | 'vine' | 'meteor' | 'vortex'
 export type HazardKind = 'meteor' | 'bolt' | 'quake' | 'vortex' | 'bloom' | 'frost' | 'nova'
 type Pattern = 'burst' | 'line' | 'fan' | 'echo' | 'hunt' | 'rain' | 'ring' | 'spiral' | 'cross'
 type Field = 'burn' | 'heal'
-export type Whiff = 'fizzle' | 'shock' | 'soak' | 'burst' | 'snare'
+export type Whiff = 'fizzle' | 'shock' | 'burst' | 'snare'
 type Recipe = {
   name: string
   color: string
@@ -19,12 +19,15 @@ type Recipe = {
   summon?: { kind: HazardKind; pattern: Pattern }
 }
 
-// Two pairs never blend. What happens is what the two colors do to each other.
+// Any two colors blend, in any amounts. A third gets in the way, and the whiff
+// is what those three would really do to each other.
 function whiff(name: string, color: string, effect: string, dud: Whiff): Recipe {
   return { name, color, effect, school: 'force', dud }
 }
-// Three colors at once are just mud, like any paint box. It costs only the cast.
-const mud = () => whiff('Mud', '#9A7B62', 'Three colors turn to mud', 'fizzle')
+const short = () => whiff('Short circuit', '#8FE4FF', 'Steam and sparks. You get the shock', 'shock')
+const damp = () => whiff('Damp wood', '#9A7B62', 'Wet leaves will not burn', 'fizzle')
+const grounded = () => whiff('Grounded', '#A7B55E', 'Wet roots soak up the spark and hold you', 'snare')
+const overheat = () => whiff('Overheat', '#FF6D5E', 'Dry leaves catch. It blows up in your hands', 'burst')
 
 function mix(name: string, color: string, effect: string, school: School, field?: Field): Recipe {
   return { name, color, effect, school, field }
@@ -79,10 +82,10 @@ export const RECIPES = {
   xaa: summon('Oasis', '#00F794', 'Root foes and heal in waves', 'bloom', 'echo', 'heal'),
   baa: summon('Firethorn', '#F76C59', 'Burning thorns find each foe', 'bloom', 'hunt'),
   yaa: summon('Stormvine', '#B3F221', 'An electric wall of roots', 'bloom', 'line'),
-  xby: mud(),
-  xba: mud(),
-  xya: mud(),
-  bya: mud(),
+  xby: short(),
+  xba: damp(),
+  xya: grounded(),
+  bya: overheat(),
 
   xxxx: summon('Deluge', '#00A2FF', 'Waves crash in a wide ring', 'quake', 'ring', undefined, 'tide'),
   xxxb: summon('Geyser field', '#7559FF', 'A ring of steam eruptions', 'quake', 'ring'),
@@ -100,26 +103,26 @@ export const RECIPES = {
   xaaa: summon('Elder grove', '#27F575', 'Healing thorn cross', 'bloom', 'cross', 'heal'),
   baaa: summon('Ashwood', '#FF527F', 'Burning snares again and again', 'bloom', 'echo'),
   yaaa: summon('Verdant arc', '#97F42E', 'Fork of electric roots', 'bloom', 'fan'),
+  xxbb: summon('Steam wall', '#A78BFF', 'Steam bursts along a path', 'quake', 'line'),
+  xxyy: summon('Thunderstorm', '#56D8FF', 'Lightning rains on a wide area', 'bolt', 'rain'),
+  xxaa: summon('Full bloom', '#17EFA6', 'Healing flowers rain down', 'bloom', 'rain', 'heal'),
+  bbyy: summon('Chain explosion', '#FF9A1F', 'Blasts run along a path', 'meteor', 'line', 'burn'),
+  bbaa: summon('Forest fire', '#FF5A5F', 'Burning vines spread in a ring', 'bloom', 'ring', 'burn'),
+  yyaa: summon('Live net', '#C6FF4A', 'Drag foes in again and again', 'vortex', 'echo'),
   xbya: summon('Supernova', '#FFF1B0', 'All four: draw in, detonate', 'nova', 'burst'),
 
-  xxbb: whiff('Doused', '#A9B4C2', 'Water puts the fire out', 'fizzle'),
-  xxyy: whiff('Short circuit', '#8FE4FF', 'Wet hands. You get the shock', 'shock'),
-  xxaa: whiff('Waterlogged', '#5F9DA8', 'Too much water. You get soaked', 'soak'),
-  bbyy: whiff('Overheat', '#FF6D5E', 'It blows up in your hands', 'burst'),
-  bbaa: whiff('Burnt out', '#8D8088', 'The fire eats the vines', 'fizzle'),
-  yyaa: whiff('Grounded', '#A7B55E', 'Roots hold you to the floor', 'snare'),
-  xxby: mud(),
-  xxba: mud(),
-  xxya: mud(),
-  xbby: mud(),
-  xbba: mud(),
-  xbyy: mud(),
-  xbaa: mud(),
-  xyya: mud(),
-  xyaa: mud(),
-  bbya: mud(),
-  byya: mud(),
-  byaa: mud(),
+  xxby: short(),
+  xxba: damp(),
+  xxya: grounded(),
+  xbby: short(),
+  xbba: damp(),
+  xbyy: short(),
+  xbaa: damp(),
+  xyya: grounded(),
+  xyaa: grounded(),
+  bbya: overheat(),
+  byya: overheat(),
+  byaa: overheat(),
 }
 export type Spell = keyof typeof RECIPES
 const RECIPE_TABLE: Spell[] = []

@@ -351,10 +351,9 @@ test('a death paints a large inert stain even for spells that normally leave dam
 
 test('a failed mix does to its caster what those colors would, and never touches anyone else', () => {
   const duds = (Object.keys(RECIPES) as Spell[]).filter((key) => RECIPES[key].dud)
-  for (const spell of duds) {
-    const counts = Array.from(new Set(spell), (c) => spell.split(c).length - 1)
-    assert.ok(counts.length === 3 || (counts.length === 2 && counts.every((n) => n === 2)), spell)
-  }
+  // Two colors that react as a pair still work in any amounts.
+  for (const spell of Object.keys(RECIPES) as Spell[])
+    assert.equal(!!RECIPES[spell].dud, new Set(spell).size === 3 && spell !== 'ink', spell)
   for (const role of ['mage', 'warrior', 'ranger'] as const)
     for (const dud of duds) {
       const { game, a, b } = arena('horde', role)
@@ -367,7 +366,6 @@ test('a failed mix does to its caster what those colors would, and never touches
       const hurts = kind === 'burst' || kind === 'shock'
       assert.equal(a.hp, hurts ? 1 : 4, dud)
       assert.equal(a.stun > 0, hurts, dud)
-      assert.equal(a.slow > 0, kind === 'soak', dud)
       assert.equal(a.root > 0, kind === 'snare', dud)
       assert.equal(a.queue.length, 0)
       assert.ok(a.cooldown > 0.3)

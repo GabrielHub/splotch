@@ -1760,7 +1760,6 @@ function backfire(game: Game, a: Actor, { spell, heavy, charge: c, dx, dz }: Str
   if (kind === 'burst') a.vy = Math.max(a.vy, 3)
   if (kind === 'burst') a.stun = Math.max(a.stun, 0.28)
   if (kind === 'shock') a.stun = Math.max(a.stun, 0.6)
-  if (kind === 'soak') a.slow = Math.max(a.slow, 2)
   if (kind === 'snare') a.root = Math.max(a.root, 0.9)
   emit(game, 'dud', a.id, a, spell, { heavy, charge: c, dx, dz, y: a.y + 1, r: 1.4 })
   if (cost)
