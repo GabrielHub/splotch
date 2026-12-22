@@ -1,3 +1,12 @@
+.rehearsal {
+  position: absolute;
+  inset: 0;
+  overflow: hidden;
+  pointer-events: none;
+  opacity: 0.005;
+  --reveal: 1;
+  --remaining: 1;
+}
 /* A single ink spread, revealed over the frozen court. */
 .chapter-art {
   --paper: #fffaf0;

@@ -73,6 +73,54 @@ function cutOut(drawing: HTMLCanvasElement) {
   return drawing
 }
 
+function spread(o: {
+  boss: boolean
+  color: string
+  kicker: string
+  label: string
+  title: string
+  art: string
+  words: string
+}) {
+  return `<div class="chapter-art ${o.boss ? 'showdown' : ''}" style="--signal:${o.color}">
+    <div class="illustration">${o.art}</div>
+    <div class="chapter-copy">
+      <div class="series-name">${o.kicker}</div>
+      <div class="chapter-label">${o.boss ? icon('horde') : ''}${o.label}</div>
+      <b class="chapter-title" style="--letters:${Math.max(o.title.length, 7)}">${o.title}</b>
+      <div class="transcript">${o.words}</div>
+    </div>
+    <div class="reveal-time"></div>
+  </div>`
+}
+
+const splash = () => burst() + '<canvas class="guardian"></canvas>'
+
+// Browsers build the shaders for a page's masks, cuts and outlines when they
+// first draw them. Show a boss spread too faintly to see, long enough for its
+// entrance to play, so the first real one doesn't stall.
+let rehearsed = false
+export function rehearseSpread() {
+  if (rehearsed) return
+  rehearsed = true
+  const root = document.createElement('div')
+  root.ariaHidden = 'true'
+  root.className = 'rehearsal'
+  root.innerHTML = spread({
+    boss: true,
+    color: guardians.monolith.color,
+    kicker: 'Floor 1',
+    label: 'Boss battle',
+    title: enemies.monolith.name,
+    art: splash(),
+    words: guardians.monolith.tip,
+  })
+  // An untouched canvas has nothing to draw.
+  root.querySelector('canvas')!.getContext('2d')!.fillRect(0, 0, 99, 99)
+  document.body.append(root)
+  setTimeout(() => root.remove(), 600)
+}
+
 export function introduce(root: HTMLElement, g: Game, renderer: WebGLRenderer) {
   const floor = floorOf(g.wave)
   const stage = chapter(g.wave)
@@ -82,22 +130,17 @@ export function introduce(root: HTMLElement, g: Game, renderer: WebGLRenderer) {
   const color = boss ? guardians[boss].color : stage.color
   const label = boss ? (floor === FLOORS ? 'Final boss' : 'Boss battle') : 'Floor 0' + floor
   const kicker = boss ? 'Floor ' + floor + ' · ' + stage.name : 'Horde · ' + FLOOR_WAVES + ' waves'
-  root.innerHTML = `<div class="chapter-art ${boss ? 'showdown' : ''}" style="--signal:${color}">
-    <div class="illustration">${
-      boss ? burst() + '<canvas class="guardian"></canvas>' : landscape(stage)
-    }</div>
-    <div class="chapter-copy">
-      <div class="series-name">${kicker}</div>
-      <div class="chapter-label">${boss ? icon('horde') : ''}${label}</div>
-      <b class="chapter-title" style="--letters:${Math.max(title.length, 7)}">${title}</b>
-      <div class="transcript">${
-        boss
-          ? guardians[boss].tip
-          : `<img src="${face(renderer, stage.voice)}" alt=""><div><strong>${stage.voice}</strong>${stage.line}</div>`
-      }</div>
-    </div>
-    <div class="reveal-time"></div>
-  </div>`
+  root.innerHTML = spread({
+    boss: !!boss,
+    color,
+    kicker,
+    label,
+    title,
+    art: boss ? splash() : landscape(stage),
+    words: boss
+      ? guardians[boss].tip
+      : `<img src="${face(renderer, stage.voice)}" alt=""><div><strong>${stage.voice}</strong>${stage.line}</div>`,
+  })
   if (!boss) return
   // Show the drawing itself. Encoding it as an image would stall the entrance.
   const drawing = cutOut(portrait(renderer, boss))
