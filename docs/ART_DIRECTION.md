@@ -27,11 +27,11 @@ Keep the elemental hues recognizable. Water starts cyan, Fire hot pink, Spark ye
 
 Every element leaves its own outline on the ground. Water pools in soft lobes, Fire throws out tongues and Growth opens like leaves. Avoid a plain circle. Wherever a spell lands, the line a player sees is the line that counts.
 
-When the energy fades, let the illustration take over again. A stain keeps its hue and its crisp edge but dries a step paler than the spell that left it. Full color on the ground means something is live. Scorched stone is printed like the flame above it, in flat charcoal with a screen of dots at the rim.
+When the energy fades, let the illustration take over again. The world had colors of its own before they were washed away, and a fight brings them back wherever it lands. Splatter arrives in the color of the spell, then dries away within seconds and leaves the planned colors of that place. What stays on the ground is one picture, whoever fought there and with whatever. Keep [its tones](../src/worldColor.ts) paler and duller than any spell, so full color on the ground means something is live. Don’t draw rings or red shapes into the floor, because those are warnings. Scorched stone is printed like the flame above it, in flat charcoal with a screen of dots at the rim.
 
 ## What can a player see?
 
-Enemies come first. A bright contour holds a dark body apart from scorched ground and flames. Warnings about an enemy stay vivid while a player’s own marks step back. Paint records the fight in front of you, then ebbs between waves.
+Enemies come first. A bright contour holds a dark body apart from scorched ground and flames. Warnings about an enemy stay vivid while a player’s own marks step back. Splatter records the hit in front of you, then dries. The color it brings back stays until the party leaves the floor.
 
 ![Four players sharing a court beneath overlapping fire and growth effects](images/crossfire.jpg)
 
