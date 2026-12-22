@@ -117,12 +117,16 @@ function sung(game: Game, boss: Boss<'hush'>, p: Point, ahead: number) {
   return false
 }
 
+// Every variation of the theme, over and over. Fits the wire's count.
+const BARS = 240
 const plan: BotPlan = {}
 const spot = { x: 0, z: 0 }
 export const hush: BossModule<'hush'> = {
   equip(game, boss) {
     const h = attach(game, boss, 'hush')
     h.left = 2 * BEAT
+    // The next bar is the first of the tune.
+    h.bar = BARS - 1
     h.set = game.runSeed % NOTES.length
     Object.assign(boss, clampTarget(game, { x: -HUSH.stand, z: 0 }), { dx: 1, dz: 0 })
   },
@@ -156,7 +160,7 @@ export const hush: BossModule<'hush'> = {
       if (!propsOf(game, boss).length) hang(game, boss)
       enter(boss, RESTING, h.fury ? pace.late : pace.rest)
     } else {
-      h.bar = (h.bar + 1) % 240
+      h.bar = (h.bar + 1) % BARS
       const prey = nearest(ecs(game).team, boss)
       h.z = Math.max(-HUSH.sway, Math.min(HUSH.sway, prey?.z ?? 0))
       enter(boss, WRITING, pace.write)

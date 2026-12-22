@@ -46,7 +46,7 @@ export const STAGES: readonly Stage[] = [
     ],
   },
   {
-    boss: 'knell',
+    boss: 'hellbox',
     lead: 'brute',
     residents: [
       { kind: 'pouncer', weight: 3, from: 1 },

@@ -35,17 +35,12 @@ export function mix(play: Play, color: Element) {
   if (color === 'a') play('reed', 190, 135, 0.076, 0.12)
 }
 
-// Hum, prime, minor third, fifth and octave: what makes a bell a bell.
-function bell(play: Play, prime: number, level: number) {
-  for (const [ratio, amount, seconds] of [
-    [0.5, 0.8, 2.6],
-    [1, 1, 2],
-    [1.2, 0.7, 1.5],
-    [1.5, 0.42, 1.1],
-    [2, 0.6, 1.2],
-    [2.67, 0.24, 0.6],
-  ])
-    play('sine', prime * ratio, prime * ratio * 0.998, seconds, level * amount)
+// The press comes down: a plate falling, a frame taking the weight.
+function impression(play: Play, level: number) {
+  play('triangle', 74, 26, 1.1, level * 1.5)
+  play('buzz', 52, 31, 0.34, level * 0.6)
+  play('noise', 420, 60, 0.7, level)
+  play('noise', 2600, 500, 0.12, level * 0.4, 0.05)
 }
 
 export function chime(play: Play, pitches: number[], delay = 0, spacing = 0.085) {
@@ -264,16 +259,17 @@ export function effect(play: Play, e: GameEvent, owner: Actor | undefined, mine:
         }
         return
       }
-      // A bell somewhere above opens each new floor, closer every time.
+      // Somewhere above, the press comes down once as each floor opens.
+      // On the fifth nothing carries, and the sixth is the press.
       if (waveInFloor(e.value ?? 0) === 1 && (e.value ?? 0) > 1) {
         const near = floorOf(e.value!)
-        if (near < 5) bell(play, 98, 0.05 + 0.055 * near)
+        if (near < 5) impression(play, 0.05 + 0.05 * near)
       }
       play('triangle', 82, 55, 0.66, 0.21)
       return chime(play, [220, 330, 440], 0, 0.14)
     // Boss moments, one voice each from the existing palette.
     case 'quench':
-      // Water on hot bronze: a long hiss, a dull thunk and the metal ringing as it splits.
+      // Water on hot metal: a long hiss, a dull thunk and the metal ringing as it splits.
       play('noise', 9400, 700, 1.3, 0.32, 0, 0.04)
       play('triangle', 160, 40, 0.42, 0.26)
       for (const [i, f] of [2349, 1760, 2637, 1397].entries())
@@ -289,12 +285,14 @@ export function effect(play: Play, e: GameEvent, owner: Actor | undefined, mine:
       play('noise', 7800, 170, 0.45, 0.13)
       play('triangle', 150, 35, 0.27, 0.14, 0.04)
       return
-    // A great bell, struck. The second toll of a pair is the higher one.
-    case 'toll':
-      bell(play, e.heavy ? 98 : 131, 0.3)
-      if (e.heavy) {
-        play('triangle', 120, 27, 0.7, 0.36)
-        play('noise', 2100, 90, 0.5, 0.3)
+    // A crate of loose type lands. The load jumps and rattles down after it.
+    case 'stamp':
+      play('triangle', e.heavy ? 104 : 138, 27, 0.62, 0.38)
+      play('noise', 1900, 80, 0.42, 0.32)
+      play('buzz', 61, 34, 0.3, 0.16)
+      for (let i = 0; i < 7; i++) {
+        const f = 1150 + 260 * ((i * 5) % 7)
+        play('keys', f, f * 0.96, 0.07, 0.055 - i * 0.005, 0.09 + i * 0.047)
       }
       return
     // A vine catches somebody: a whip crack over a wet slap.

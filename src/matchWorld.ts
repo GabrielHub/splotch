@@ -136,7 +136,7 @@ function bossFrame(game: Game, boss: Actor): Subject[] {
   if (boss.maker) return [{ ...still, id: '', x: 0, z: -10.5 }]
   // It paces behind a staff that never moves. Hold still so the page can be read.
   if (boss.hush) return [{ ...still, id: boss.id, x: 0, z: -9.6 }]
-  if (boss.knell) return [{ ...still, id: boss.id, x: boss.x, z: boss.z }]
+  if (boss.hellbox) return [{ ...still, id: boss.id, x: boss.x, z: boss.z }]
   const parts = game.actors.filter((a) => a.prop?.owner === boss.id && a.hp > 0)
   if (!boss.undertow) return [boss, ...parts]
   // The head and the soft end. What lies between follows.
@@ -607,7 +607,7 @@ export class MatchWorld {
         this.damage.event(e, self, held)
       }
       if (!puppet) continue
-      if (e.kind === 'cast' || e.kind === 'rake' || e.kind === 'toll' || e.kind === 'fury')
+      if (e.kind === 'cast' || e.kind === 'rake' || e.kind === 'stamp' || e.kind === 'fury')
         puppet.hero.attack(!!e.heavy)
       if (e.kind === 'crack') puppet.hit = 1
       if (e.kind === 'hit') {

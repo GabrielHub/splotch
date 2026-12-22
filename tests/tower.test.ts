@@ -30,7 +30,7 @@ function climb(game: Game) {
   return sent
 }
 
-test('a run is five floors of five waves and the fifth wave of each floor is the boss', () => {
+test('a run is six floors of five waves and the fifth wave of each floor is the boss', () => {
   assert.equal(RUN_WAVES, FLOORS * FLOOR_WAVES)
   const waves = Array.from({ length: RUN_WAVES }, (_, i) => i + 1)
   assert.deepEqual(
@@ -42,7 +42,7 @@ test('a run is five floors of five waves and the fifth wave of each floor is the
   assert.equal(floorOf(RUN_WAVES), FLOORS)
 })
 
-test('bosses guard waves 5, 10, 15, 20 and 25 only, one to a stage, and clearing 25 wins', () => {
+test('bosses guard the fifth wave of every floor, one to a stage, and clearing the last wins', () => {
   const game = createGame('horde', [player], 7)
   const me = game.actors[0]
   me.invuln = 1e4

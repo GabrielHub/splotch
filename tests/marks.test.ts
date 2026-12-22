@@ -118,7 +118,9 @@ const BEAM = 17 + 14 * 0.5
 test('the counter wheel halves a matching element, boosts the one that beats it and flags both hits', () => {
   assert.deepEqual(BEATS, { water: 'fire', fire: 'growth', growth: 'spark', spark: 'water' })
   assert.deepEqual(
-    (['grunt', 'brute', 'gunner', 'pouncer', 'arcwing', 'sower', 'monolith', 'knell'] as const).map(affinity),
+    (['grunt', 'brute', 'gunner', 'pouncer', 'arcwing', 'sower', 'monolith', 'hellbox'] as const).map(
+      affinity,
+    ),
     [undefined, undefined, 'fire', 'water', 'spark', 'growth', undefined, undefined],
   )
   let weak = 0,

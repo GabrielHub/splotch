@@ -47,8 +47,8 @@ function details(name: (typeof floorCards)[number]['name']) {
         arc('M495 42C776 206 447 284 699 525S445 833 504 1040', 0.03, 1.12, 1.36),
         arc('M693 241C449 437 858 501 675 662S422 920 647 1029', 0.29, 0.97, 0.51),
       ]
-    case 'Bell Foundry':
-      // Two strikes at the clapper, throwing hot shards into the gears.
+    case 'Type Foundry':
+      // Type falls onto the gears twice, throwing hot shards.
       return [
         spark,
         ...[0.12, 0.61].flatMap((at) =>

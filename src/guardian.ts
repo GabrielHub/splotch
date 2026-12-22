@@ -45,8 +45,8 @@ export function arrival(game: Game, boss: Actor): Entrance {
       // A bulb shoulders up through the slabs and opens.
       at.y += -6 + lift * 2.6 + leap * 3.4
       return at
-    case 'knell':
-      // Its shadow comes first. The bell drops from the top of the tower.
+    case 'hellbox':
+      // Its shadow comes first. The crate drops from the top of the tower.
       at.y += 17 * (1 - leap * leap)
       at.top = 1.5
       return at
