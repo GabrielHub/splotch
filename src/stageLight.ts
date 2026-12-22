@@ -29,6 +29,9 @@ export type Daylight = {
   ink: string
   haze: string
   pattern: number
+  // How much of the sun the pattern takes where it is darkest. Go lighter where
+  // the weather already draws on the stone.
+  shade: number
 }
 const COURT: Daylight = {
   sun: [-0.42, 0.84, 0.34],
@@ -36,6 +39,7 @@ const COURT: Daylight = {
   ink: '#e6e9ff',
   haze: '#8f939e',
   pattern: 0,
+  shade: 0.2,
 }
 // Looked up by the name on the stage's card, like its colors.
 export const DAYLIGHT: Readonly<Record<string, Daylight>> = {
@@ -45,6 +49,7 @@ export const DAYLIGHT: Readonly<Record<string, Daylight>> = {
     ink: '#c9ecff',
     haze: '#7f9ca6',
     pattern: 1,
+    shade: 0.13,
   },
   Spillway: {
     sun: [-0.62, 0.74, 0.26],
@@ -52,6 +57,7 @@ export const DAYLIGHT: Readonly<Record<string, Daylight>> = {
     ink: '#cfd2ff',
     haze: '#9a9dbd',
     pattern: 2,
+    shade: 0.2,
   },
   Glasshouse: {
     sun: [0.28, 0.9, 0.33],
@@ -59,6 +65,7 @@ export const DAYLIGHT: Readonly<Record<string, Daylight>> = {
     ink: '#cdeedd',
     haze: '#8ea386',
     pattern: 3,
+    shade: 0.14,
   },
   'Type Foundry': {
     sun: [-0.5, 0.78, 0.38],
@@ -66,6 +73,7 @@ export const DAYLIGHT: Readonly<Record<string, Daylight>> = {
     ink: '#e9d3f2',
     haze: '#9b7c74',
     pattern: 4,
+    shade: 0.16,
   },
   'Skittle Alley': {
     sun: [-0.2, 0.93, 0.3],
@@ -73,6 +81,7 @@ export const DAYLIGHT: Readonly<Record<string, Daylight>> = {
     ink: '#e8d5ff',
     haze: '#97838c',
     pattern: 6,
+    shade: 0.2,
   },
   'Choir Loft': {
     sun: [0.52, 0.76, 0.39],
@@ -80,6 +89,7 @@ export const DAYLIGHT: Readonly<Record<string, Daylight>> = {
     ink: '#d3d6ff',
     haze: '#7b7da2',
     pattern: 7,
+    shade: 0.16,
   },
   'Crown Press': {
     sun: [0.6, 0.75, 0.28],
@@ -87,12 +97,11 @@ export const DAYLIGHT: Readonly<Record<string, Daylight>> = {
     ink: '#cdcfff',
     haze: '#83839f',
     pattern: 5,
+    shade: 0.2,
   },
 }
 export const daylight = (stage?: string) => (stage && DAYLIGHT[stage]) || COURT
 
-// How much of the sun the pattern takes away where it is darkest.
-const VEIL = 0.2
 const SIZE = 512
 
 const pattern = /* glsl */ `
@@ -222,10 +231,11 @@ export class StageLight {
     this.haze.set(from.haze).lerp(scratch.set(to.haze), k)
     const { toSun, shape } = this.own
     toSun.value.set(this.sun.x, this.sun.z).normalize()
-    shape.value = (k < 0.5 ? from : to).pattern
+    const near = k < 0.5 ? from : to
+    shape.value = near.pattern
     // One pattern goes before the other comes. The walls of the shaft are
     // solid, so nothing falls through them halfway.
-    uniforms.veil.value = VEIL * Math.min(1, Math.abs(2 * k - 1) * 1.6)
+    uniforms.veil.value = near.shade * Math.min(1, Math.abs(2 * k - 1) * 1.6)
     uniforms.slant.value.set(-this.sun.x, -this.sun.z).divideScalar(this.sun.y)
     uniforms.keyTint.value.copy(this.key)
     uniforms.inkTint.value.copy(this.ink)

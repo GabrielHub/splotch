@@ -26,13 +26,12 @@ test('one shadow pattern leaves before the next arrives', () => {
   const from = daylight('Floodgate'),
     to = daylight('Spillway')
   light.set(from, to, 0)
-  const full = sunlight.veil.value
-  assert.ok(full > 0)
+  assert.ok(sunlight.veil.value > 0)
   const first = light.toSun.clone()
   light.set(from, to, 0.5)
   assert.equal(sunlight.veil.value, 0)
   light.set(from, to, 1)
-  assert.equal(sunlight.veil.value, full)
+  assert.ok(sunlight.veil.value > 0)
   assert.ok(light.toSun.distanceTo(first) > 0.1)
   light.leave()
   assert.equal(sunlight.veil.value, 0)
