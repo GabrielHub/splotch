@@ -3,7 +3,7 @@ import type { Server as HTTPServer } from 'node:http'
 import { randomInt, randomUUID } from 'node:crypto'
 import { WebSocketServer, WebSocket, type RawData } from 'ws'
 import { createGame, step } from '../src/sim.ts'
-import { ACCESSORIES, AVATARS, FACES, GEAR, SKINS } from '../src/wardrobe.ts'
+import { ACCESSORIES, AVATARS, FACES, GEAR, KIT, SKINS } from '../src/wardrobe.ts'
 import {
   idle,
   ELEMENTS,
@@ -348,7 +348,7 @@ export function serveRooms(server: HTTPServer) {
         if (!room) return error('Room not found')
         if (room.game) return error('Match already in progress')
         if (room.peers.length >= 4) return error('Room full')
-        const { role, skin, face, name, avatar, gear, accessory } = msg.player
+        const { role, skin, face, name, avatar, gear, accessory, weapon, tint, finish, charm } = msg.player
         const option = (n: number | undefined, count: number) =>
           n && Number.isInteger(n) && n > 0 && n < count ? n : 0
         p.player = {
@@ -357,6 +357,10 @@ export function serveRooms(server: HTTPServer) {
           avatar: option(avatar, AVATARS.length),
           gear: option(gear, GEAR.length),
           accessory: option(accessory, ACCESSORIES.length),
+          weapon: option(weapon, KIT.weapon),
+          tint: option(tint, KIT.tint),
+          finish: option(finish, KIT.finish),
+          charm: option(charm, KIT.charm),
           role: role === 'warrior' || role === 'ranger' ? role : 'mage',
           face: option(face, FACES.length),
           skin: option(skin, SKINS.length),

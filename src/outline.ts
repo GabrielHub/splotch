@@ -22,8 +22,9 @@ const COPIES = 6
 // Width of the contour as a fraction of the picture's height.
 const WIDTH = 0.0026
 const nudge = { value: new Vector2() }
-export function frameOutlines(aspect: number) {
-  nudge.value.set((2 * WIDTH) / aspect, 2 * WIDTH)
+export function frameOutlines(aspect: number, weight = 1) {
+  const width = 2 * WIDTH * weight
+  nudge.value.set(width / aspect, width)
 }
 
 // Fighters share their geometry, and so do the copies. Disposing of one would

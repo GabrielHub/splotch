@@ -2,18 +2,24 @@ import { movement } from './bindings'
 import type { Device } from './controls'
 import { player, roles, costs, faceCosts, data } from './profile'
 import type { Player } from './model'
-import { ACCESSORIES, AVATARS, GEAR } from './wardrobe.ts'
+import { ACCESSORIES, AVATARS, GEAR, KIT } from './wardrobe.ts'
 
 export const tags = ['#ffe000', '#29dbff', '#ff669f', '#91f760']
 export const deviceName = (d: Device) =>
   d === 'keys' ? movement() + ' + mouse' : d === 'arrows' ? 'Keyboard 2' : 'Pad ' + (Number(d.slice(3)) + 1)
 type Seat = { device: Device; fighter: Player }
-export type Field = 'role' | 'avatar' | 'gear' | 'accessory' | 'skin' | 'face'
+export type Field = 'role' | 'avatar' | 'gear' | 'accessory' | 'skin' | 'face' | 'weapon'
 export function cycle(f: Pick<Player, Field>, field: Field, direction = 1) {
   if (field === 'role') f.role = roles[(roles.indexOf(f.role) + direction + roles.length) % roles.length]
   else {
-    const size = { avatar: AVATARS, gear: GEAR, accessory: ACCESSORIES, skin: costs, face: faceCosts }[field]
-      .length
+    const size = {
+      avatar: AVATARS,
+      gear: GEAR,
+      accessory: ACCESSORIES,
+      skin: costs,
+      face: faceCosts,
+      weapon: { length: KIT.weapon },
+    }[field].length
     const prices = field === 'face' ? faceCosts : field === 'skin' ? costs : undefined
     let next = f[field] ?? 0
     do {

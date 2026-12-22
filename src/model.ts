@@ -22,6 +22,11 @@ export type Player = {
   avatar?: number
   gear?: number
   accessory?: number
+  // Looks of the weapon in hand. The role alone decides how it fights.
+  weapon?: number
+  tint?: number
+  finish?: number
+  charm?: number
   bot?: boolean
 }
 export type Input = {

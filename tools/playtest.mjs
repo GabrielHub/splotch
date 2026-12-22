@@ -88,12 +88,33 @@ try {
   await a.reload()
   await a.locator('.personal').filter({ hasText: 'Floor 1 · Wave 1' }).waitFor()
   await choose(a, 'style')
-  await choose(a, 'skin1')
-  for (let i = 0; i < 7; i++) await choose(a, 'pickavatar')
-  for (let i = 0; i < 8; i++) await choose(a, 'pickgear')
-  await choose(a, 'face8')
-  await choose(a, 'pickaccessory')
-  await choose(a, 'pickaccessory')
+  // Up and down walk the fighter's parts, left and right swap what is worn.
+  const worn = a.locator('.worn [data-act=part1]')
+  assert.match(await worn.textContent(), /Weapon/)
+  await key(a, 'ArrowUp')
+  await key(a, 'ArrowLeft')
+  assert.match(await worn.textContent(), /EyesLevels/)
+  await key(a, 'ArrowUp')
+  await choose(a, 'swap-1')
+  assert.match(await worn.textContent(), /HeadBeat/)
+  // The weapon keeps its class. Its paint, finish and charm follow it.
+  for (let i = 0; i < 3; i++) await key(a, 'ArrowDown')
+  await key(a, 'ArrowRight')
+  assert.match(await worn.textContent(), /Weapon paintTangerine/)
+  await key(a, 'ArrowDown')
+  await key(a, 'ArrowRight')
+  assert.match(await worn.textContent(), /FinishDripping/)
+  await key(a, 'ArrowDown')
+  await key(a, 'ArrowRight')
+  assert.match(await worn.textContent(), /CharmInk drop/)
+  await key(a, 'ArrowDown')
+  await key(a, 'ArrowLeft')
+  assert.match(await worn.textContent(), /OutfitKnight/)
+  await key(a, 'ArrowDown')
+  for (let i = 0; i < 2; i++) await key(a, 'ArrowRight')
+  await key(a, 'ArrowDown')
+  await key(a, 'ArrowRight')
+  assert.match(await worn.textContent(), /PaintAfterglow/)
   await choose(a, 'back')
   await choose(a, 'play')
   assert.equal(await a.locator('[data-act=difficulty] em').textContent(), 'easy')
@@ -143,11 +164,17 @@ try {
   await choose(a, 'difficulty')
   await choose(a, 'back')
   await choose(a, 'style')
-  assert.equal(await a.locator('.item strong').textContent(), 'Afterglow')
-  assert.match(await a.locator('.face-label').textContent(), /Levels/)
-  assert.match(await a.locator('[data-act=pickavatar]').textContent(), /Beat/)
-  assert.match(await a.locator('[data-act=pickgear]').textContent(), /Knight/)
-  assert.match(await a.locator('[data-act=pickaccessory]').textContent(), /Bolt cape/)
+  for (const [part, name] of [
+    ['skin', /Afterglow/],
+    ['face', /Levels/],
+    ['avatar', /Beat/],
+    ['gear', /Knight/],
+    ['accessory', /Bolt cape/],
+    ['tint', /Tangerine/],
+    ['finish', /Dripping/],
+    ['charm', /Ink drop/],
+  ])
+    assert.match(await a.locator(`[data-act="part:${part}"]`).textContent(), name)
   await a.screenshot({ animations: 'disabled', path: 'output/playwright/fighter.png' })
   await choose(a, 'back')
   await choose(a, 'learn')
