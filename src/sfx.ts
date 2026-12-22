@@ -48,6 +48,23 @@ export function chime(play: Play, pitches: number[], delay = 0, spacing = 0.085)
   )
 }
 
+// The lift: a jolt, the winch running up and down, the rack clicking past
+// and a bell as the deck docks.
+export function hoist(play: Play, seconds: number) {
+  play('triangle', 96, 30, 0.7, 0.3)
+  play('noise', 1900, 120, 0.5, 0.26, 0.05)
+  play('buzz', 34, 88, seconds * 0.55, 0.1, 0.45, 0.4)
+  play('buzz', 88, 36, seconds * 0.45, 0.1, 0.45 + seconds * 0.5, 0.2)
+  play('noise', 240, 1500, seconds * 0.8, 0.12, 0.5, 0.9)
+  for (let t = 0.8, i = 0; t < seconds - 0.4; i++) {
+    play('reed', i % 2 ? 210 : 176, 88, 0.07, 0.07, t)
+    // Quickest halfway up.
+    t += 0.13 + 0.3 * Math.abs(t / seconds - 0.5) * 2
+  }
+  play('keys', 196, 194, 1.6, 0.13, seconds)
+  play('keys', 392, 389, 1.3, 0.07, seconds + 0.02)
+}
+
 function cast(play: Play, spell: Spell, heavy: boolean, owner?: Actor) {
   if (owner && isBoss(owner.kind)) {
     play('buzz', 87, 32, 0.63, 0.24)
@@ -259,6 +276,11 @@ export function effect(play: Play, e: GameEvent, owner: Actor | undefined, mine:
       }
       play('triangle', 82, 55, 0.66, 0.21)
       return chime(play, [220, 330, 440], 0, 0.14)
+    // A card slaps down and rings.
+    case 'draft':
+      play('noise', 5200, 210, 0.2, 0.3)
+      play('triangle', 150, 52, 0.36, 0.24)
+      return chime(play, [392, 587, 784, 1175], 0.05, 0.12)
     // Boss moments, one voice each from the existing palette.
     case 'quench':
       // Water on hot metal: a long hiss, a dull thunk and the metal ringing as it splits.

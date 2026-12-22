@@ -20,9 +20,11 @@ import { hasContactMeta, distance, ground, obstacle, radius, route } from '../co
 import { activeIn, layout, type Layout } from '../terrain.ts'
 import { ecs, type CombatWorld } from '../ecs/world.ts'
 import { BEATS, rivals, rand } from './rules.ts'
+import { mods } from './cards.ts'
 import { covers, REACH } from '../footprint.ts'
 import { walk, look, movePlayer } from './motion.ts'
 import { botPlan, busy } from './bosses/index.ts'
+import { onDeck } from './tower.ts'
 
 const IDLE: Input = Object.freeze({
   mx: 0,
@@ -160,9 +162,11 @@ function control(
   first: boolean,
   preTarget?: Combatant,
 ) {
-  if (game.phase === 'exit') {
+  if (game.phase === 'exit' || game.phase === 'draft' || game.phase === 'ascend') {
+    // A straggler is in the air until the lift sets them down.
+    if (game.phase === 'ascend' && !onDeck(a)) return
     look(a, input.mx, input.mz)
-    movePlayer(game.time, a, input, dt, first, false)
+    movePlayer(game.time, a, input, dt, first, false, mods(game).dash)
     return
   }
   if (input.clear || (a.tap && game.time > a.tap.until)) a.tap = undefined
@@ -233,13 +237,17 @@ function control(
       a.cancelled = input.light || input.heavy
     }
   }
-  const dash = movePlayer(game.time, a, input, dt, first, !!attacking)
+  const dash = movePlayer(game.time, a, input, dt, first, !!attacking, mods(game).dash)
   if (dash) emit(game, 'dash', a.id, a, recipe(a.queue), { ...dash, r: 1.2 })
   if (!input.light && !input.heavy) a.cancelled = false
   if (a.stun > 0 || a.cancelled) return
   if (!a.attack) a.attack = input.heavy ? 'heavy' : input.light ? 'light' : null
   if (!a.attack) return
-  if (input[a.attack]) a.charge = Math.min(1, a.charge + dt / (a.attack === 'heavy' ? 1.05 : 0.66))
+  if (input[a.attack])
+    a.charge = Math.min(
+      1,
+      a.charge + (a.attack === 'heavy' ? (dt * mods(game).heavyCharge) / 1.05 : dt / 0.66),
+    )
   else if (a.cooldown <= 0) cast(game, a, a.attack)
 }
 
@@ -582,7 +590,14 @@ export function playerActions(game: Game, inputs: Record<string, Input>, dt: num
   const bots = world.rivals
   for (let i = 0; i < bots.length; i++) {
     const a = bots[i]
-    if (a.hp > 0) bot(game, world, map, a, dt)
+    if (a.hp <= 0) continue
+    if (game.phase !== 'exit' && game.phase !== 'ascend') bot(game, world, map, a, dt)
+    else {
+      // Wait for the humans on the lift, clear of its middle.
+      const far = Math.hypot(a.x, a.z) > 2.8
+      const input = far ? { ...IDLE, mx: -a.x, mz: -a.z } : IDLE
+      control(game, world, map, a, input, dt, first)
+    }
   }
 }
 export function enemyActions(game: Game, dt: number) {

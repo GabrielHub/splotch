@@ -1,5 +1,6 @@
 import type { Reaction } from './alchemy.ts'
 import { enemies, isBoss, type EnemyKind } from './enemies.ts'
+import type { CardId, Draft } from './systems/cards.ts'
 // The browser and the room server share this protocol. Times are in seconds.
 import { RECIPES, recipe, type Element, type HazardKind, type Spell } from './recipes.ts'
 export * from './recipes.ts'
@@ -119,6 +120,8 @@ export type Fighter = Player & {
   backlashUntil?: number
   // Felled by a reaction, so a body that splits leaves nothing behind.
   boiled?: boolean
+  // A Bounty elite. Only the authority needs this. Its name and size travel.
+  elite?: boolean
 }
 // A spawner can be equipped independently of the host's normal attacks.
 export type Brood = {
@@ -325,6 +328,8 @@ export type EventKind =
   | 'quench'
   | 'slam'
   | 'pin'
+  // The team settled on a card. `value` is its place in CARD_IDS.
+  | 'draft'
   | 'bowl'
   | 'strike'
 export type GameEvent = Point & {
@@ -356,12 +361,16 @@ export type Game = {
   tutorial?: import('./tutorial.ts').Tutorial
   mode: Mode
   difficulty: Difficulty
-  phase: 'playing' | 'break' | 'over' | 'intro' | 'exit'
+  phase: 'playing' | 'break' | 'over' | 'intro' | 'exit' | 'draft' | 'ascend'
   time: number
   timer: number
   wave: number
   winner: string | null
   practiceBoss?: boolean
+  // Horde only. The run's cards in the order they were picked, replaced as a
+  // whole on each pick, and the open draft while the phase is 'draft'.
+  cards: readonly CardId[]
+  draft?: Draft
   // A boss standing in for this floor's own. Only the authority reads it.
   guest?: import('./enemies.ts').BossKind
   readonly actors: readonly Actor[]
