@@ -2,13 +2,13 @@ import assert from 'node:assert/strict'
 import { idle, type Element, type Game } from '../src/model.ts'
 import { step } from '../src/sim.ts'
 import { DRAFT, VOTE_KEYS } from '../src/systems/cards.ts'
-import { BOSS_FALL, RIDE } from '../src/systems/tower.ts'
+import { bossFall, RIDE } from '../src/systems/tower.ts'
 
 // Wait for a felled boss to finish falling.
 export function watchFall(game: Game) {
   assert.equal(game.phase, 'playing')
   assert.ok(game.timer > 0)
-  step(game, {}, BOSS_FALL + 0.05)
+  step(game, {}, bossFall(game.wave) + 0.05)
 }
 
 // Everyone backs the left or right card, using real input.

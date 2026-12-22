@@ -10,7 +10,7 @@ import { actor, createGame, predictMotion, step } from '../src/sim.ts'
 import { CARDS, CARD_IDS, DRAFT, mods, offerFor, openDraft, type CardId } from '../src/systems/cards.ts'
 import { takeCard } from '../src/systems/match.ts'
 import { DASH_COOLDOWN, EXPOSED_SECONDS, MARK_SECONDS } from '../src/systems/rules.ts'
-import { BOSS_FALL, FLOORS } from '../src/systems/tower.ts'
+import { bossFall, FLOORS } from '../src/systems/tower.ts'
 import { settleDraft, watchFall } from './climb.ts'
 
 const player: Player = { id: 'p1', name: 'Kit', role: 'mage', skin: 0 }
@@ -105,10 +105,10 @@ test('a felled boss gets its moment before the cards, and nothing can undo the w
   step(game, {}, dt)
   assert.equal(game.phase, 'playing')
   const x = hero.x
-  step(game, { [hero.id]: { ...press('x'), mx: 1 } }, BOSS_FALL / 2)
+  step(game, { [hero.id]: { ...press('x'), mx: 1 } }, bossFall(5) / 2)
   assert.equal(game.phase, 'playing')
   assert.ok(hero.hp > 0 && hero.x > x)
-  step(game, {}, BOSS_FALL / 2 + 0.05)
+  step(game, {}, bossFall(5) / 2 + 0.05)
   assert.equal(game.phase, 'draft')
 })
 

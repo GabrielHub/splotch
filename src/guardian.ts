@@ -51,6 +51,9 @@ export function arrival(game: Game, boss: Actor): Entrance {
     case 'thicket':
       // A bulb shoulders up through the slabs and opens.
       at.y += -6 + lift * 2.6 + leap * 3.4
+      // Look low enough at first to catch the face as it comes up.
+      at.top = -1.9 * (1 - leap)
+      at.back = 1.2
       return at
     case 'hellbox':
       // Its shadow comes first. The crate drops from the top of the tower.

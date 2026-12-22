@@ -24,7 +24,7 @@ import { STAGES, debut } from './stages.ts'
 import { CARD_IDS, mods, openDraft, vote, type CardId } from './cards.ts'
 import {
   BOARDING,
-  BOSS_FALL,
+  bossFall,
   LIFT_READY,
   LIFT_WAIT,
   RIDE,
@@ -537,13 +537,13 @@ export function objectives(game: Game, dt: number, inputs: Record<string, Input>
         // Nobody is asked anything until the boss has finished falling.
         if (isBossWave(game.wave) && !game.practiceBoss) {
           if (!game.timer) {
-            game.timer = BOSS_FALL
+            game.timer = bossFall(game.wave)
             world.clearSpells()
             // The run is safe from here. A lingering burn can't take it back.
             for (const a of team) {
               a.burn = 0
               a.fieldHeat = undefined
-              a.invuln = Math.max(a.invuln, BOSS_FALL)
+              a.invuln = Math.max(a.invuln, game.timer)
             }
             return
           }

@@ -6,6 +6,7 @@ import { ground } from './collision'
 import { ecs } from './ecs/world'
 import { Effects } from './effects'
 import { isBoss } from './enemies'
+import { Figure } from './figures'
 import { Footwork } from './footfalls'
 import { Hero } from './hero'
 import { Glow } from './glow'
@@ -28,7 +29,7 @@ import { compileShadowAsync } from './shadowWarm'
 import { SwarmArt } from './swarmArt'
 import { Air } from './weather'
 import { lean, rideTime, rush } from './ascent'
-import { BOSS_FALL, RIDE } from './systems/tower'
+import { bossFall, RIDE } from './systems/tower'
 import { veilAround } from './veil'
 
 const vector = new T.Vector3()
@@ -189,6 +190,8 @@ export class MatchWorld {
   // Where the last boss stood, and how long ago it fell.
   private fallen: Subject[] = []
   private felled = Infinity
+  // How steeply the camera looks down, eased between one fighter and a group.
+  private pitch = 0.99
   private spotlight?: Pick<Actor, 'id' | 'x' | 'y' | 'z' | 'vx' | 'vz'>
   private lingering = 0
   private focus = new T.Vector3()
@@ -727,7 +730,7 @@ export class MatchWorld {
       this.fallen = bossFrame(game, boss).map((a) => ({ ...a }))
       this.felled = 0
     } else this.felled += dt
-    const falling = !boss && game.phase === 'playing' && this.felled < BOSS_FALL
+    const falling = !boss && game.phase === 'playing' && this.felled < bossFall(game.wave)
     const exit = game.phase === 'exit' || game.phase === 'ascend'
     const ride = rideTime(game)
     const tilt = ride === undefined || calm ? 0 : lean(ride)
@@ -780,7 +783,9 @@ export class MatchWorld {
     this.focus.lerp(focus, this.intro > 0 ? 1 - Math.exp(-dt * (group ? 5.6 : 8.5)) : 1)
     const slope = Math.tan((camera.fov * Math.PI) / 360)
     // Look across the shaft while it goes by, and down again as the court lands.
-    const angle = T.MathUtils.lerp(group ? 1.04 : 0.99, 0.5, tilt),
+    const level = group ? 1.04 : 0.99
+    this.pitch = this.intro > 0 ? T.MathUtils.damp(this.pitch, level, 3, dt) : level
+    const angle = T.MathUtils.lerp(this.pitch, 0.5, tilt),
       c = Math.cos(angle),
       s = Math.sin(angle)
     let target = this.spotlight ? 13.5 : Math.max(20.2, 5.95 / (slope * camera.aspect))
@@ -809,7 +814,7 @@ export class MatchWorld {
     const k = tilt || target > this.distance ? 8.4 : 2.15
     this.distance =
       this.intro > 0
-        ? Math.max(this.distance + (target - this.distance) * (1 - Math.exp(-dt * k)), target * 0.94)
+        ? Math.max(this.distance + (target - this.distance) * (1 - Math.exp(-dt * k)), target * 0.7)
         : target
     this.intro += dt
     const dist = this.distance + (calm ? 0 : Math.exp(-this.intro * 3) * 4)
@@ -956,6 +961,11 @@ export class MatchWorld {
     const actors = this.effects.indexActors(game)
     for (const [id, p] of this.cast) {
       const a = actors.get(id)
+      // A serpent's body goes down with its head.
+      if (!a && !p.dead && !boss && this.felled < 0.2 && p.hero instanceof Figure && p.hero.kind === 'coil') {
+        p.hero.fall()
+        p.dead = 0.001
+      }
       if (!a && !p.dead) {
         p.hero.dispose()
         this.cast.delete(id)
