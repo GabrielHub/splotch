@@ -467,7 +467,7 @@ export class Sound {
     this.sole = here.sole
     // Hush has taken even the wind.
     s.enter(here, inLoft(game) && isBossWave(game.wave))
-    s.live()
+    s.live(game.phase === 'playing')
     const risk = danger(game, this.locals)
     const beat = Math.floor(game.time / BEAT)
     if (risk && beat !== this.throb) pulse(s.voice(s.effects), risk)
