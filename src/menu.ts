@@ -356,7 +356,7 @@ function content(page: Page, info: Info): [string, string] {
     case 'bindings':
       return [
         'Keyboard',
-        '<p>Select an action and press a key. Used keys swap. Esc cancels.</p><strong>Keyboard 1 + mouse</strong>' +
+        '<p>Pick an action, then press its new key. Esc cancels.</p><strong>Keyboard 1 + mouse</strong>' +
           keyGrid(false) +
           '<strong>Keyboard 2 · Couch</strong>' +
           keyGrid(true) +

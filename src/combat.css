@@ -186,7 +186,7 @@
   width: 100%;
   min-height: calc(3.8 * var(--unit));
   font-size: calc(2.35 * var(--unit));
-  background: #17141c12;
+  background: #e9e5e1;
 }
 #ui.bindings.overlay .row {
   background: #ffffff1f;
