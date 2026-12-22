@@ -259,6 +259,8 @@ type Info = {
   ready: boolean
   game?: Game
   online: boolean
+  // Whether a controller or phone here can vibrate.
+  vibrates: boolean
   book: number
   couch?: Couch
   finale?: Finale
@@ -368,6 +370,14 @@ function content(page: Page, info: Info): [string, string] {
         audio() +
           btn('bindings', 'Keyboard controls') +
           btn('shake', 'Screen shake', undefined, data.shake ? 'On' : 'Off') +
+          (info.vibrates
+            ? btn(
+                'vibration',
+                'Vibration',
+                undefined,
+                { full: 'Full', light: 'Light', off: 'Off' }[data.vibration],
+              )
+            : '') +
           btn(
             'quality',
             'Resolution',

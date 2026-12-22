@@ -9,7 +9,8 @@ import type { Finale } from './finale'
 import type { Hud } from './hud'
 import type { Lab } from './lab/index.ts'
 import type { Element, Mode, Game, Player, GameEvent } from './model'
-import { buzz, strain } from './haptics'
+import { Pulsebeat, buzz, cue, sample, strain, type Cue } from './haptics'
+import { STRENGTHS } from './motors'
 import type { Prediction } from './prediction'
 import type { Lobby, RoomMode } from './protocol'
 import type { RoomClient } from './roomClient'
@@ -112,7 +113,13 @@ async function start() {
       return s
     }))
   }
-  world.onLand = (kind) => sound?.stage(kind)
+  // A cue is heard and felt. It reaches the hand that pressed, never one that
+  // has been put down.
+  const touch = (name: Cue) => ctrl.feel(cue(name))
+  world.onLand = (kind) => {
+    sound?.stage(kind)
+    if (!couch) touch(kind)
+  }
   const audio = {
     enable() {
       audioEnabled = true
@@ -130,16 +137,21 @@ async function start() {
       }
     },
     tick() {
+      touch('tick')
       sound?.tick()
     },
     select(action: 'back' | 'equip' | 'locked' | 'start' | 'confirm') {
+      touch(action)
       if (sound) sound.select(action)
       else void loadAudio().then((s) => s.select(action))
     },
     mix(key: Element) {
+      // A real button already clicks. Glass doesn't.
+      if (!ctrl.pad) touch('mix')
       sound?.mix(key)
     },
     clear() {
+      touch('clear')
       sound?.clear()
     },
     slam() {
@@ -256,8 +268,10 @@ async function start() {
     if ((page === 'style' || page === 'couch') && !hasHeroRoster()) void loadHeroRoster()
     if (page === 'audio') void loadAudio()
     if (menu.page !== page) ctrl.reset()
+    if (menu.page === 'fight' && page !== 'fight') ctrl.still()
     menu.leave(page)
-    world.shake = ctrl.shake = data.shake
+    world.shake = data.shake
+    ctrl.strength = data.vibration
     world.numbers = data.numbers
     if (world.resolution.quality !== data.quality) {
       world.resolution.quality = data.quality
@@ -323,6 +337,7 @@ async function start() {
       ready,
       game,
       online: !!socket,
+      vibrates: ctrl.vibrates,
       finale,
       wins: (id) => series?.won(id) ?? 0,
       look,
@@ -346,6 +361,7 @@ async function start() {
     const fresh = series!.begin(g)
     if (fresh || !recap) recap = new m.Recap(g)
     m.clearBanner()
+    beats.clear()
     if (fresh && g.mode === 'pvp' && !g.time)
       m.announce(
         { title: 'Round ' + series!.round, seconds: Math.max(0.6, g.timer) },
@@ -610,6 +626,7 @@ async function start() {
     const { title, note, color, focus } = m.finishCall(game, recap)
     m.stamp(title, note, color)
     audio.slam()
+    for (const [, device] of hands()) ctrl.feel(cue('slam'), device)
     if (focus) world.linger(focus)
   }
   // Every way of changing the fighter in the closet: move to another part,
@@ -798,6 +815,12 @@ async function start() {
       data.quality = nextQuality(data.quality)
       save()
       show(page)
+    } else if (cmd === 'vibration') {
+      data.vibration = STRENGTHS[(STRENGTHS.indexOf(data.vibration) + 1) % STRENGTHS.length]
+      save()
+      show(page)
+      // Show the new strength in the hand that chose it.
+      touch('slam')
     } else if (cmd === 'sound' || cmd === 'shake' || cmd === 'numbers') {
       data[cmd] = !data[cmd]
       save()
@@ -900,17 +923,19 @@ async function start() {
   addEventListener('blur', pauseLocal)
   document.addEventListener('visibilitychange', () => {
     audio.configure()
+    if (document.hidden) ctrl.still()
     if (socket) pending.length = 0
     if (document.hidden) pauseLocal()
   })
   // Everyone playing on this device, with what they hold.
   const hands = (): [string, Device | undefined][] =>
     couch ? couch.seats.map(({ device }, i) => ['p' + (i + 1), device]) : [[self, undefined]]
+  const beats = new Map<string, Pulsebeat>()
   function feel(events: GameEvent[]) {
     for (const [id, device] of hands())
       for (const e of events) {
         const b = buzz(e, id, game!)
-        if (b) ctrl.rumble(b, device)
+        if (b) ctrl.feel(b, device)
       }
   }
   let last = performance.now()
@@ -962,8 +987,11 @@ async function start() {
       }
       if (fight())
         for (const [id, device] of hands()) {
-          const { charge = 0, hp = 0 } = game.actors.find((a) => a.id === id) ?? {}
-          if (charge > 0.06 && hp > 0) ctrl.rumble(strain(charge), device)
+          let beat = beats.get(id)
+          if (!beat) beats.set(id, (beat = new Pulsebeat()))
+          const { hold, feels } = beat.update(game, id)
+          if (hold) ctrl.hold(hold, device)
+          for (const f of feels) ctrl.feel(f, device)
         }
       const live = fight() || !!socket || game.phase === 'over'
       if (live || world.stale) {
@@ -986,6 +1014,12 @@ async function start() {
             if (game?.phase !== 'over' || menu.page === 'results') return
             m.clearBanner()
             show('results')
+            if (finale)
+              for (const [id, device] of hands()) {
+                // Only Versus has a loser among winners. A draw is just over.
+                const won = game.mode === 'pvp' ? game.winner === id : !!game.winner
+                if (won || game.mode !== 'pvp' || game.winner) ctrl.feel(cue(won ? 'win' : 'loss'), device)
+              }
             if (finale) audio.finish(game, !!(finale.result.unlocks.length || finale.result.faces.length))
           }
           if (finale) wipe(results)
@@ -994,13 +1028,23 @@ async function start() {
       }
     }
     audio.track(fight() ? game : undefined, menu.page === 'audio')
+    if (menu.page === 'pads')
+      for (const [device, buttons, light, heavy] of ctrl.pressed()) {
+        for (const i of buttons) {
+          const f = sample(i)
+          if (f) ctrl.feel(f, device)
+        }
+        if (Math.max(light, heavy) > 0.06) ctrl.hold(strain(Math.max(light, heavy), heavy > light), device)
+      }
+    ctrl.drive()
     ctrl.endFrame()
     requestAnimationFrame(frame)
   }
 
   // Render the first 3D menu hero frame before exposing .home nav, then warm
   // the match runtime, arena/effects shaders and audio in idle background slices.
-  world.shake = ctrl.shake = data.shake
+  world.shake = data.shake
+  ctrl.strength = data.vibration
   world.numbers = data.numbers
   if (world.resolution.quality !== data.quality) {
     world.resolution.quality = data.quality
