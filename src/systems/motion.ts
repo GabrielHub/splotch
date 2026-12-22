@@ -13,6 +13,7 @@ import { GRID_CELLS, GRID_HALF, GRID_SIZE, activeIn, layout, type Layout } from 
 import { ecs } from '../ecs/world.ts'
 import { tickDash, tickConditions, tickCooldowns } from './status.ts'
 import { DASH_COOLDOWN } from './rules.ts'
+import { mods } from './cards.ts'
 
 export function look(a: Combatant, dx: number, dz: number) {
   const d2 = dx * dx + dz * dz
@@ -71,6 +72,7 @@ export function movePlayer(
   dt: number,
   first: boolean,
   attacking: boolean,
+  dashCooldown = DASH_COOLDOWN,
 ) {
   const { mx, mz } = input
   if (first && input.dash) a.dashRequest = { until: time + 0.15, mx, mz }
@@ -83,7 +85,7 @@ export function movePlayer(
       dz = d > 0.1 ? mz / d : a.dz
     a.dash = 0.145
     a.launch = undefined
-    a.dashCd = DASH_COOLDOWN
+    a.dashCd = dashCooldown
     a.invuln = Math.max(0.2, a.invuln)
     const speed = a.role === 'warrior' ? 22 : 20
     a.vx = dx * speed
@@ -245,6 +247,8 @@ export function movement(game: Game, dt: number) {
 // scenery and deal damage on impact, so leave those to the room.
 export function predictMotion(game: Game, a: Actor, input: Input, seconds: number, time: number) {
   if (a.hp <= 0 || a.launch || game.phase === 'over' || game.phase === 'intro') return
+  // Nobody walks while the team is choosing a card.
+  if (game.phase === 'draft') input = { ...input, mx: 0, mz: 0, dash: false }
   const map = layout(game)
   const sub = syncSubsidence(game, map)
   const n = Math.ceil(seconds * 60)
@@ -261,6 +265,7 @@ export function predictMotion(game: Game, a: Actor, input: Input, seconds: numbe
       dt,
       i === 0,
       game.phase !== 'exit' && !!(a.attack || input.light || input.heavy),
+      mods(game).dash,
     )
     physics(game, a, dt, map, sub)
   }

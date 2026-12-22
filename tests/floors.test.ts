@@ -10,7 +10,7 @@ import { Series } from '../src/results.ts'
 import { createGame, predictMotion, step } from '../src/sim.ts'
 import { FLOORS, FLOOR_WAVES, floorSeed } from '../src/systems/tower.ts'
 import { active, layout, tileAt } from '../src/terrain.ts'
-import { walkToLift } from './climb.ts'
+import { settleDraft, walkToLift } from './climb.ts'
 
 const lead = { id: 'p1', role: 'mage', name: 'Kit', skin: 1, gear: 2 } as const
 const dt = 1 / 60
@@ -96,7 +96,7 @@ test('a cleared floor waits for a human to take the lift and regroups the whole 
   assert.equal(world.props.length, 0)
   cull(game, 'all', p2.id)
   step(game, {}, dt)
-  assert.equal(game.phase, 'exit')
+  settleDraft(game)
   assert.equal(p1.hp, p1.maxHp)
   assert.ok(p2.hp < p2.maxHp && p2.hp > p2.maxHp / 2)
   assert.ok(broken(game, map.walls[2]))
@@ -166,7 +166,7 @@ test('each floor has a distinct, stable court with safe starts and an accessible
       game.remaining = 0
       cull(game)
       step(game, {}, dt)
-      assert.equal(game.phase, 'exit')
+      settleDraft(game)
       walkToLift(game)
     }
     assert.equal(courts.size, FLOORS)

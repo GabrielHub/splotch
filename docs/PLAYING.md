@@ -4,7 +4,7 @@
 
 ## First match
 
-Choose a class and open **Play → Tutorial** for _First Whiteout_. Follow Pulse, Rook and Jinx through the Waterworks. Combat pauses during radio conversations. Use **Pause → Radio log** to reread a chapter or **Retry chapter** to repeat a drill.
+Choose a class and open **Training → Tutorial** for _First Whiteout_. Follow Pulse, Rook and Jinx through the Waterworks. Combat pauses during radio conversations. Use **Pause → Radio log** to reread a chapter or **Retry chapter** to repeat a drill.
 
 Learn to move, dash and aim, then practice these two-cast sequences. Land each cast with Light before loading the next spell. Time slows for the first follow-up in each drill. Repeat at battle speed while the patch is fresh.
 
@@ -22,7 +22,7 @@ Try the bridge for crowds or the pump for heavy Blots in the final defense. The 
 
 These sequences carry into Horde, where your first cast leaves a [mark](#mark-and-detonate) for the follow-up to set off. Some Horde creatures also have an element or armor of their own.
 
-Switch to **Free practice** to experiment on respawning targets. Open **How to play → Mix book** for recipes and unstable mixes.
+Switch to **Free practice** to experiment on respawning targets. Open **Training → How to play → Mix book** for recipes and unstable mixes.
 
 ## Controls
 
@@ -125,9 +125,9 @@ In Horde the numbers also read the [matchup](#read-the-element). A gold number b
 
 ## Couch play
 
-Choose **Play → Couch play** with the first player's device. Additional players press **A** on their own controller. A keyboard player can join with Enter or the first keyboard button. Use **+ Keyboard 2** or **K** to assign a second keyboard layout. Combine keyboard layouts and controllers for up to four players. A controller or keyboard is needed for each local seat. Touch controls are available in the other modes.
+Choose **Play → Friends → Same screen** with the first player's device. Additional players press **A** on their own controller. A keyboard player can join with Enter or the first keyboard button. Use **+ Keyboard 2** or **K** to assign a second keyboard layout. Combine keyboard layouts and controllers for up to four players. A controller or keyboard is needed for each local seat. Touch controls are available in the other modes.
 
-Select a player to customize their class, head, outfit, back cloth, color and eyes. Each pad can use LB / RB for its class and X for its head. Switch **Mode** between Horde and Versus with left / right. Select **Start match** or press Menu. One camera follows the team. Each player's tag color matches their HUD and spells have independent queues. A disconnected pad pauses the match. Reconnect it to resume, or choose **Change players** to set up a new match.
+Select a player to change their class. Open **Look** for their head, outfit, back cloth, color and eyes. Each pad can use LB / RB for its class and X for its head. Switch **Mode** between Horde and Versus with left / right. Select **Start match** or press Menu. One camera follows the team. Each player's tag color matches their HUD and spells have independent queues. A disconnected pad pauses the match. Reconnect it to resume, or choose **Change players** to set up a new match.
 
 | Second keyboard layout        | Keys                           |
 | ----------------------------- | ------------------------------ |
@@ -146,7 +146,9 @@ Break a lock to raise a district. Neighboring districts can open shortcut bridge
 
 In **Horde**, climb five floors from the Floodgate to the Crown Press. Each floor opens with a view of your place in the tower. Fight four waves and a boss on the same court. Cover you break stays broken until you leave that floor. Between waves the team catches its breath and fallen teammates revive.
 
-Clear the boss and every last creature to open the north gate and recover extra health. Follow the yellow arrows and **walk through the lift** at the top of the screen when you're ready. Any player can bring the whole team up. The next floor has a fresh layout and intact cover. Clear the Crown Press to finish the run.
+Clear the boss and every last creature and the team picks one of two cards. It lasts for the rest of the run, and each has an upside and a price. Press the Water button for the left card or the Fire button for the right one, or tap a card. The card with more votes wins, and chance settles a tie. The cards you hold sit under the wave counter, and the pause screen names them.
+
+Then the north gate opens and you recover extra health. Follow the yellow arrows and **walk through the lift** at the top of the screen when you're ready. Any player can bring the whole team up. The next floor has a fresh layout and intact cover. Clear the Crown Press to finish the run.
 
 New creatures arrive one at a time, each on a gentle wave of its own, then mix into the packs on later floors. Dash out of the Pouncer's landing zone or root it before it lands. Slip between the Arcwing's three sparks. Close in on the Sower as it backs away to lob rooting spores.
 
@@ -156,7 +158,7 @@ Smudges and roaches fall to anything. The creatures that arrive later reward a p
 
 A creature that attacks with an element belongs to it. Smudges, Blots, Shellacs, Monolith and Overprint have none. Each element beats the next around the wheel.
 
-You don't have to remember the wheel in a fight. The arrow-shaped badge beside a creature's health bar shows the element it is weak to, in the color of that button on your bar. How to play and the Mix book show the whole wheel.
+You don't have to remember the wheel in a fight. The arrow-shaped badge beside a creature's health bar shows the element it is weak to, in the color of that button on your bar. **How to play → Tips** shows the whole wheel.
 
 | Your cast | Beats  | Use it on                           |
 | --------- | ------ | ----------------------------------- |
@@ -205,7 +207,7 @@ Kiln, Dynamo and Thicket each ask one question, and hammering one attack is the 
 
 **Thicket** is a three-headed carnivorous flower. Every so often it plants pods that fill as they ripen. A ripe pod blooms, healing Thicket and rooting anyone close by. Break a pod before it blooms and it heals nothing. Fire kills pods fastest, and a burn left where they grow keeps the garden down. Destroy the whole crop to stagger Thicket. In Phase II, a ripe pod can root you anywhere along the red line back to the boss.
 
-Choose **Play → Swarm practice** to face Monolith alone on the selected difficulty. Practice keeps the uninterrupted swarms and leaves out the Steam counter and claw strikes. You can practice cracking its armor between volleys. Clear the boss and every last roach to win. Practice awards no XP or Horde records.
+Choose **Training → Swarm practice** to face Monolith alone on the selected difficulty. Practice keeps the uninterrupted swarms and leaves out the Steam counter and claw strikes. You can practice cracking its armor between volleys. Clear the boss and every last roach to win. Practice awards no XP or Horde records.
 
 ## Play modes
 
@@ -213,5 +215,5 @@ Choose **Play → Swarm practice** to face Monolith alone on the selected diffic
 
 - **Horde** is a solo or cooperative climb through a five-floor tower, with a boss at the end of every floor. Clear waves to revive fallen teammates. Beat the top boss to clear the run. A team wipe ends it.
 - **Versus** is a free-for-all against bots, on the couch or in a private room. Race to the knockout target before time runs out. Rematches between the same fighters count as rounds, and the result screen keeps the score. Changing the players or leaving starts a new count.
-- **Multiplayer** lets one person host a room. Use the room code or the copy button to invite friends on the same server. Choose a class and cosmetics before joining. The host starts the match. Each person uses a separate browser client. The world keeps running when someone opens their menu online.
+- **Play → Friends** covers both the couch and online rooms. **Host online** opens a room and **Join online** takes its code. Use the room code or the copy button to invite friends on the same server. Choose a class and cosmetics before joining. The host starts the match. Each person uses a separate browser client. The world keeps running when someone opens their menu online.
 - **Fighter** saves your name, class, head, outfit, back cloth, colorway and eyes. Choose **Back cloth** to try on a scarf or cape. Drag the fighter to turn it. Any eye design fits any head. Finish matches to earn XP from damage, KOs, cleared waves and victories. Training is for practice. Leaving Horde early keeps earned XP and the highest floor and wave you reached. Local matches pause when the window loses focus. Online matches keep running. Progress lives in local storage for the current browser and origin. It is suitable for friends and casual play. There is no account sync or ranked economy.

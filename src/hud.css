@@ -319,7 +319,8 @@
   height: 0.74em;
   background: var(--boss-ink);
 }
-#hud:has(#ascent:not([hidden])) :is(#load, #help, #attacks button:not([data-touch='dash'])) {
+#hud:has(#ascent:not([hidden])) :is(#load, #help, #attacks button:not([data-touch='dash'])),
+#hud:has(#draft:not([hidden])) :is(#load, #help, #thumbs, #labels) {
   visibility: hidden;
 }
 #ascent {

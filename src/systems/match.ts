@@ -19,6 +19,7 @@ import { emit, fracture } from '../combat.ts'
 import { MANA, rivals, rand } from './rules.ts'
 import { equipBrood } from './swarm.ts'
 import { equipBoss } from './bosses/index.ts'
+import { CARD_IDS, mods, openDraft, vote, type CardId } from './cards.ts'
 import { RUN_WAVES, floorOf, floorSeed, introSeconds, isBossWave, waveInFloor } from './tower.ts'
 
 const HP = { mage: 112, ranger: 128, warrior: 180 }
@@ -199,15 +200,16 @@ export function spawnFoe(game: Game, kind: EnemyKind, p: Point, cooldown: number
   const species = enemies[kind]
   const count = ecs(game).team.length
   const scale = horde[game.difficulty].hp
+  const { bossHp, plating } = mods(game)
   const foe = actor(
     { id: 'mob-' + ++game.seq, role: species.role, bot: true, name: species.name, skin: 0 },
     p,
     kind,
-    Math.round(enemyHp(kind, game.wave, count) * scale),
+    Math.round(enemyHp(kind, game.wave, count) * scale * (isBoss(kind) ? bossHp : 1)),
   )
   if (isBoss(kind)) confine(game, foe)
   foe.y = ground(game, foe)
-  foe.armor = foe.maxArmor = Math.round(enemyArmor(kind, game.wave, count) * scale)
+  foe.armor = foe.maxArmor = Math.round(enemyArmor(kind, game.wave, count) * scale + plating * foe.maxHp)
   foe.cooldown = isBoss(kind) ? 0 : cooldown
   ecs(game).spawnFighter(foe)
   if ('brood' in species) equipBrood(game, foe)
@@ -216,13 +218,26 @@ export function spawnFoe(game: Game, kind: EnemyKind, p: Point, cooldown: number
   return foe
 }
 
+// Bounty: one armored elite a wave, on top of the wave's own count. It walks
+// in with the opening pack as a kind the team has already met.
+const ELITES: readonly EnemyKind[] = ['brute', 'pouncer', 'gunner']
+const ELITE = { hp: 1.8, armor: 0.5, scale: 1.25 }
+function spawnElite(game: Game) {
+  const foe = spawnFoe(game, ELITES[game.wave % ELITES.length], safest(game, 13.8), 1)
+  foe.elite = true
+  foe.name = 'Bounty ' + foe.name
+  foe.scale *= ELITE.scale
+  foe.hp = foe.maxHp = Math.round(foe.maxHp * ELITE.hp)
+  foe.armor = foe.maxArmor = Math.max(foe.maxArmor ?? 0, Math.round(foe.maxHp * ELITE.armor))
+}
+
 // Waves grow along a floor and from floor to floor. A boss brings an escort.
-function waveSize(wave: number, players: number, difficulty: Difficulty) {
+function waveSize(wave: number, players: number, difficulty: Difficulty, pack: number) {
   const f = floorOf(wave)
   const scale = (1 + 0.57 * (players - 1)) * horde[difficulty].pack
   return isBossWave(wave)
     ? 1 + Math.max(2, Math.round((1.5 + 0.42 * f) * scale))
-    : Math.round((6 + 2 * waveInFloor(wave) + 2 * (f - 1)) * scale)
+    : Math.round((6 + 2 * waveInFloor(wave) + 2 * (f - 1)) * scale * pack)
 }
 
 function newWave(game: Game) {
@@ -234,6 +249,7 @@ function newWave(game: Game) {
     game.layout = seed
     game.damage = {}
     game.paint = []
+    game.events = []
     world.clearSpells()
     world.team.forEach((a, i) => place(game, a, polar((i * PI2) / count, 2), a.hp))
   }
@@ -242,10 +258,11 @@ function newWave(game: Game) {
   game.timer = intro ? introSeconds(game.wave) : 0
   const boss = isBossWave(game.wave) || !!game.practiceBoss
   const tier = horde[game.difficulty]
-  game.remaining = game.practiceBoss ? 1 : waveSize(game.wave, count, game.difficulty)
+  game.remaining = game.practiceBoss ? 1 : waveSize(game.wave, count, game.difficulty, mods(game).pack)
   emit(game, 'wave', '', { x: 0, z: 0 }, 'ink', { value: game.wave })
   const pack = Math.min(game.remaining, boss ? 2 : game.difficulty === 'easy' ? count + 1 : count + 2)
   for (let i = 0; i < pack; i++) spawn(game, i)
+  if (mods(game).bounty && !game.practiceBoss) spawnElite(game)
   game.nextSpawn = game.time + 1.6 * tier.spawn
   return intro
 }
@@ -266,6 +283,7 @@ function start(
     wave: practiceBoss ? 2 : 0,
     practiceBoss,
     winner: null,
+    cards: [],
     actors: [],
     swarm: [],
     projectiles: [],
@@ -344,6 +362,22 @@ export function reinforcements(game: Game, dt: number) {
 
 const BREAK = { seconds: 3.5, heal: 0.27 }
 const FLOOR_HEAL = 0.6
+// Without a rest between waves the fallen still get up, at this much health.
+const RALLY = 0.5
+
+// The team takes a card for the rest of the run. Maximum health follows at
+// once, keeping each fighter's share of it. The lab grants through here too.
+export function takeCard(game: Game, card: CardId) {
+  if (game.cards.includes(card)) return
+  game.cards = [...game.cards, card]
+  const { health } = mods(game)
+  for (const a of ecs(game).team) {
+    const share = a.hp / a.maxHp
+    a.maxHp = Math.round(HP[a.role] * health)
+    a.hp = share > 0 ? Math.max(1, share * a.maxHp) : 0
+  }
+  emit(game, 'draft', '', { x: 0, z: 0 }, 'ink', { value: CARD_IDS.indexOf(card) })
+}
 
 export function objectives(game: Game, dt: number, inputs: Record<string, Input>) {
   const world = ecs(game)
@@ -380,7 +414,13 @@ export function objectives(game: Game, dt: number, inputs: Record<string, Input>
     )
       game.remaining = 0
     if (!anyAlive) game.phase = 'over'
-    else if (game.phase === 'exit') {
+    else if (game.phase === 'draft') {
+      const card = vote(game, world.humans, world.rivals, inputs, dt)
+      if (!card) return
+      takeCard(game, card)
+      game.draft = undefined
+      game.phase = 'exit'
+    } else if (game.phase === 'exit') {
       const { lift } = layout(game)
       // A single human leads the party through. A waiting bot or a player
       // standing still on the landing cannot start a floor.
@@ -405,8 +445,12 @@ export function objectives(game: Game, dt: number, inputs: Record<string, Input>
           return
         }
         const cleared = isBossWave(game.wave)
-        game.phase = cleared ? 'exit' : 'break'
-        game.timer = cleared ? 0 : BREAK.seconds
+        if (cleared) openDraft(game)
+        else {
+          game.phase = 'break'
+          game.timer = BREAK.seconds
+        }
+        const { rest } = mods(game)
         world.clearSpells()
         if (cleared) {
           const gate = layout(game).walls[2]
@@ -414,8 +458,10 @@ export function objectives(game: Game, dt: number, inputs: Record<string, Input>
         }
         for (let i = 0; i < team.length; i++) {
           const a = team[i]
-          if (a.hp <= 0) respawn(game, a)
-          else a.hp = Math.min(a.maxHp, a.hp + (cleared ? FLOOR_HEAL : BREAK.heal) * a.maxHp)
+          if (a.hp <= 0) {
+            respawn(game, a)
+            if (!cleared && !rest) a.hp = RALLY * a.maxHp
+          } else a.hp = Math.min(a.maxHp, a.hp + (cleared ? FLOOR_HEAL : BREAK.heal * rest) * a.maxHp)
           a.mana = MANA.max
           a.burn = 0
           a.fieldHeat = undefined

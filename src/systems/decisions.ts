@@ -21,6 +21,7 @@ import { hasContactMeta, distance, ground, obstacle, radius, route } from '../co
 import { activeIn, layout, type Layout } from '../terrain.ts'
 import { ecs, type CombatWorld } from '../ecs/world.ts'
 import { BEATS, rivals, rand } from './rules.ts'
+import { mods } from './cards.ts'
 import { walk, look, movePlayer } from './motion.ts'
 import { botPlan, busy } from './bosses/index.ts'
 
@@ -158,9 +159,9 @@ function control(
   first: boolean,
   preTarget?: Combatant,
 ) {
-  if (game.phase === 'exit') {
+  if (game.phase === 'exit' || game.phase === 'draft') {
     look(a, input.mx, input.mz)
-    movePlayer(game.time, a, input, dt, first, false)
+    movePlayer(game.time, a, input, dt, first, false, mods(game).dash)
     return
   }
   if (input.clear || (a.tap && game.time > a.tap.until)) a.tap = undefined
@@ -233,7 +234,7 @@ function control(
       a.cancelled = input.light || input.heavy
     }
   }
-  const dash = movePlayer(game.time, a, input, dt, first, !!attacking)
+  const dash = movePlayer(game.time, a, input, dt, first, !!attacking, mods(game).dash)
   if (dash) emit(game, 'dash', a.id, a, recipe(a.queue), { ...dash, r: 1.2 })
   if (!input.light && !input.heavy) a.cancelled = false
   if (a.stun > 0 || a.cancelled) return
@@ -243,7 +244,11 @@ function control(
     pour(game, a, dt, input.light)
     // Out of mana. Wait for a fresh press instead of charging a Pulse.
     if (!a.attack && input.light) a.cancelled = true
-  } else if (input[a.attack]) a.charge = Math.min(1, a.charge + dt / (a.attack === 'heavy' ? 1.05 : 0.66))
+  } else if (input[a.attack])
+    a.charge = Math.min(
+      1,
+      a.charge + (a.attack === 'heavy' ? (dt * mods(game).heavyCharge) / 1.05 : dt / 0.66),
+    )
   else if (a.cooldown <= 0) cast(game, a, a.attack)
 }
 

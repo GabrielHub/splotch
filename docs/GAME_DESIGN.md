@@ -22,6 +22,8 @@ Give the boss the screen before it can strike. Let everyone see its face and rea
 
 A boss is the floor’s exam, so give each one a single question the team answers with the elements. Show the state it hinges on, on the model and under its health bar, before it matters: a meter that fills, a shield tied to something breakable, a pod that visibly ripens. The answer should be a choice, such as when to spend the Water you held back or who breaks the pylons while the others dodge, and the payoff an opening the whole couch can see and spend. Make one repeated attack the slow or losing way through. A boss that only hits harder asks nothing new.
 
+A card should change how the team plays and cost something it will notice. If the choice between two cards is obvious, rework one. Keep each to a line for the gain and a line for the price, so a couch can read both and argue about it before the clock runs out.
+
 Versus and the tutorial keep the direct rule, where a wet, burning or rooted fighter reacts.
 
 ## Let the arena participate

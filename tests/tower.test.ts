@@ -4,7 +4,7 @@ import { ecs } from '../src/ecs/world.ts'
 import { BOSSES, bossFor, enemies, isBoss, type EnemyKind } from '../src/enemies.ts'
 import type { Game, Player } from '../src/model.ts'
 import { createBossPractice, createGame, step } from '../src/sim.ts'
-import { walkToLift } from './climb.ts'
+import { settleDraft, walkToLift } from './climb.ts'
 import {
   FLOORS,
   FLOOR_WAVES,
@@ -33,7 +33,12 @@ function climb(game: Game) {
   w.remove([...w.swarm])
   step(game, {}, 1 / 60)
   if (game.phase === 'break') step(game, {}, game.timer + 0.02)
-  else if (game.phase === 'exit') walkToLift(game)
+  else if (game.phase === 'draft') {
+    settleDraft(game)
+    // The tower alone is under test here.
+    game.cards = []
+    walkToLift(game)
+  }
   return sent
 }
 
