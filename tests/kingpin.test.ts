@@ -78,6 +78,23 @@ test('a ball through the rack is a strike and puts Kingpin down', () => {
   assert.equal(propsOf(game, boss).filter(standing).length, 6)
 })
 
+test('vines haul a ball back to a mage, as hard on a heavy cast as a light one', () => {
+  for (const attack of ['light', 'heavy'] as const) {
+    const { game, world, balls } = alley()
+    const [ball] = balls
+    Object.assign(ball, { x: 0, z: 4 })
+    Object.assign(world.fighter(me.id)!, { x: 0, z: 8, dx: 0, dz: -1 })
+    const input = { ...idle(), az: -1, aimDistance: 4 }
+    step(game, { p: { ...input, press: ['a'] } }, 1 / 60)
+    let pace = 0
+    for (let t = 0; t < 120; t++) {
+      step(game, { p: { ...input, [attack]: t < (attack === 'heavy' ? 50 : 8) } }, 1 / 60)
+      pace = Math.max(pace, ball.vz)
+    }
+    assert.ok(pace > 8, `${attack}: ${pace}`)
+  }
+})
+
 test('a slow roll into the rack leaves some of it standing', () => {
   const { game, boss, balls, pins } = alley()
   send(balls[0], 0, 2, 0, -9)

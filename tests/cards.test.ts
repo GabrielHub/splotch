@@ -1,5 +1,6 @@
 import assert from 'node:assert/strict'
 import { test } from 'vite-plus/test'
+import { cardGlyph } from '../src/cardArt.ts'
 import { cast, crack, hurt } from '../src/combat.ts'
 import { ecs } from '../src/ecs/world.ts'
 import { enemies, enemyHp, horde, type EnemyKind } from '../src/enemies.ts'
@@ -444,4 +445,8 @@ test('a run with every card replays exactly and finishes its waves with bots at 
   openDraft(game)
   step(game, {}, DRAFT.settle + DRAFT.linger + 0.1)
   assert.notEqual(game.phase, 'draft')
+})
+
+test('every card has a drawing', () => {
+  for (const id of CARD_IDS) assert.match(cardGlyph(id), /d="M[^"]+"/, id)
 })
