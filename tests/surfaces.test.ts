@@ -41,6 +41,7 @@ test('a blast pushes outward, reaches further things later, and dies away', () =
 
 test('small shots stir nothing, and a barrage keeps its strongest gusts', () => {
   gust({ ...blast, heavy: false, r: 1 })
+  gust({ ...blast, kind: 'wash', heavy: false })
   assert.ok(gusts.value.every((g) => g.w === 0))
   gust(blast)
   for (let i = 0; i < 9; i++) gust({ ...blast, heavy: false, r: 2.4, x: i })

@@ -60,7 +60,7 @@ export class Air {
         vec3 corner=focus-vec3(.5*box.x,.5,.5*box.z);
         p=corner+mod(p-corner,box);
         // A blast scatters what drifts and only nudges what falls hard.
-        p+=blown(p.xz)*exp(-.22*p.y)*(IS_STORM || IS_FLOOD ? .3 : 1.);
+        p+=blown(p.xz)*exp(-.1*p.y)*(IS_STORM || IS_FLOOD ? .3 : 1.);
         // Ease in and out at the walls of the box, so nothing pops.
         vec3 wall=min(p-corner,corner+box-p);
         fade=smoothstep(0.,2.,min(wall.x,wall.z))*smoothstep(0.,1.2,wall.y);

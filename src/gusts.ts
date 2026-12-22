@@ -20,9 +20,13 @@ export function stillAir() {
 }
 
 export function gust(e: GameEvent) {
-  if (e.kind !== 'impact' || e.small || e.hazard === 'echo') return
-  if (!e.heavy && !e.hazard && e.r < 2.2) return
-  const power = Math.min(1, e.r * (e.heavy || e.hazard ? 0.24 : 0.16))
+  if (e.small || e.hazard === 'echo') return
+  let power = 0
+  if (e.kind === 'impact' && (e.heavy || e.hazard || e.r >= 2.2))
+    power = Math.min(1, e.r * (e.heavy || e.hazard ? 0.24 : 0.16))
+  // A surge, a cone of fire or a run of vines leaves the hand with a shove.
+  if (e.kind === 'wash' && e.heavy) power = 0.45 + 0.4 * (e.charge ?? 0)
+  if (!power) return
   // Give up the one with the least left in it.
   let spent = gusts.value[0]
   const left = (g: Vector4) => g.w * (1 - g.z / LIFE)
@@ -65,7 +69,7 @@ vec3 blown(vec2 p){
     float d=length(away), near=1.-d/(4.+5.*g.w), t=g.z-d/${FRONT.toFixed(1)};
     if(near<=0. || t<=0.) continue;
     float carry=g.w*near*(1.-exp(-9.*t))*(1.-smoothstep(.25,1.,g.z/${LIFE.toFixed(1)}));
-    at+=carry*vec3(3.6*away/max(d,.3),1.5).xzy;
+    at+=carry*vec3(6.*away/max(d,.3),1.5).xzy;
   }
   return at;
 }

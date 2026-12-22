@@ -52,7 +52,7 @@ export class Soles {
     }
     const climate = CLIMATES[weather.value - 1]
     if (climate === 'freeze') return { track: 'rime', strength: 1 }
-    if (climate === 'overgrowth') return { track: 'moss', strength: 0.8 }
+    if (climate === 'overgrowth') return { track: 'moss', strength: 1 }
     if (climate === 'echo') return { track: 'dust', strength: 1 }
   }
 }
@@ -117,7 +117,7 @@ export class Tracks {
           float amount=body*.75+lip*.3;
           if(soot){ ink=vec3(.2,.17,.2); amount=body*(.35+.5*tread); }
           else if(!wet){
-            ink=look.x<2.5 ? vec3(.52,.6,.76) : look.x<3.5 ? vec3(.55,.56,.5) : vec3(.58,.57,.64);
+            ink=look.x<2.5 ? vec3(.52,.6,.76) : look.x<3.5 ? vec3(.33,.36,.27) : vec3(.58,.57,.64);
             amount=body*.32*tread+lip*.62;
           }
           amount*=look.z*(1.-smoothstep(.55,1.,age));
