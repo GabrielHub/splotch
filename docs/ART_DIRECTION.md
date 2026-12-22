@@ -22,7 +22,7 @@ Type and panels move like the ink they’re printed in. A slab falls onto the pa
 
 Keep the elemental hues recognizable. Water starts cyan, Fire hot pink, Spark yellow and Growth green. Let intensity, reflection and distance change how they appear. The clearest sign of a convincing effect is what happens to the surfaces around it.
 
-- **Water** reflects the drawn tower above it. Ripples break up the reflection and refract the ink lines below.
+- **Water** is the exception to the drawing. It is lit, bent and moved like the real thing, with no key line and no flat plates. Pools carry waves from whatever touches them, refract the ink lines below, gather light on the stone and reflect the tower. A wave or a jet is the same water in the air. Its edge must still show exactly where the pool ends.
 - **Electricity** branches in sharp, brilliant pulses. A wet floor catches the flash and nearby relief throws a momentary shadow.
 - **Fire** is printed in a few flat colors, from crimson to a pale core, with halftone between them and a broken ink edge. Its motion and the light it throws stay real. Light flickers across a fighter’s coat and falls away across the stone.
 - **Growth** pushes up through the paving. Leaves catch light along thin edges and cast small moving shadows.

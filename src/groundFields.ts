@@ -3,7 +3,7 @@ import type { Field } from './model'
 import { outline, REACH } from './footprint.ts'
 import { FIELD } from './sunlight.ts'
 import { spellLightShader } from './spellLights.ts'
-import { glintShader } from './waterMirror.ts'
+import { WaterWaves, waterShader } from './water.ts'
 import { isIcy } from './weather.ts'
 
 // Rasterize live footprints independently of the permanent pigment. A maximum
@@ -12,7 +12,6 @@ const size = 384
 const tiles = 8
 const unit = size / FIELD
 const tileWidth = FIELD / tiles
-const maxRipples = 8
 // The mask encodes two texels outside the edge so the shader can antialias it.
 const depthScale = 23
 const shoreline = 2 * depthScale
@@ -103,12 +102,10 @@ export class GroundFields {
   private occupiedGarden = new Uint8Array(tiles * tiles)
   private dirtyMain = emptyRect()
   private dirtyGarden = emptyRect()
+  private wet = false
   private previousMain = ''
   private previousGarden = ''
-  readonly ripples = {
-    wakes: { value: Array.from({ length: maxRipples }, () => new T.Vector4()) },
-    wakeCount: { value: 0 },
-  }
+  readonly waves = new WaterWaves(this.texture)
 
   constructor() {
     for (const map of [this.texture, this.garden]) {
@@ -145,25 +142,15 @@ export class GroundFields {
     return this.bytes[i + 2] >= shoreline && this.bytes[i + 3] >= 64
   }
 
-  // Keep the most recent boot prints in uniforms. Movement never requires
-  // re-rasterizing a pool or uploading a displacement texture.
+  // Boots, bodies and blasts push on the water. The waves are worked out on
+  // the graphics card, so none of this redraws a pool.
   disturb(x: number, z: number, strength: number) {
-    const { wakes, wakeCount } = this.ripples
-    const n = Math.min(maxRipples - 1, wakeCount.value)
-    for (let i = n; i > 0; i--) wakes.value[i].copy(wakes.value[i - 1])
-    wakes.value[0].set(x, z, 0, strength)
-    wakeCount.value = n + 1
+    this.waves.drop(x, z, 0.24 + 0.13 * strength, 0.05 * strength, 0.1 * strength)
   }
 
-  advanceRipples(dt: number) {
-    const { wakes, wakeCount } = this.ripples
-    let n = 0
-    for (let i = 0; i < wakeCount.value; i++) {
-      const wave = wakes.value[i]
-      wave.z += dt / 0.62
-      if (wave.z < 1 && this.surfaceAt(wave.x, wave.y) === 'water') wakes.value[n++].copy(wave)
-    }
-    wakeCount.value = n
+  // Whether any water shows, for the passes that only serve it.
+  get flooded() {
+    return this.wet
   }
 
   update(fields: readonly Field[], age: number, draw: (x: number, z: number, radius: number) => void) {
@@ -171,9 +158,11 @@ export class GroundFields {
     // the texture's precision, including between network snapshots.
     let mainKey = '',
       gardenKey = ''
+    this.wet = false
     for (const p of fields) {
       const fade = opacity(p, age)
       if (fade <= 0) continue
+      this.wet ||= p.kind === 'water' || p.kind === 'storm'
       const entry = `${p.kind},${p.x},${p.z},${p.r},${p.spell},${p.turn},${fade},${shore(p, age, fade)};`
       if (p.kind === 'heal' || p.kind === 'growth') gardenKey += entry
       else mainKey += entry
@@ -272,8 +261,9 @@ uniform float weather;
 varying vec3 world;
 ${screenInkShader}
 ${spellLightShader}
-uniform int wakeCount;
-uniform vec4 wakes[${maxRipples}];
+uniform sampler2D waves;
+uniform float between;
+${waterShader}
 
 // Reflect the source in the moving normal. Widen and dim the sharp lobe
 // when a single pixel spans several slopes, to avoid sparkling at a distance.
@@ -294,7 +284,6 @@ vec3 spellReflection(vec3 sky,vec3 n){
   }
   return energy/(1.+max(energy.r,max(energy.g,energy.b)));
 }
-${glintShader}
 
 // A broken inner highlight and a single dark keyline surround the union.
 // Both follow the same fade as the field, including during its final frames.
@@ -309,71 +298,101 @@ vec4 printEdge(vec3 surfaceColor,vec3 accent,vec2 mask,float opacity,float grain
   return vec4(color,1.)*coverage;
 }
 
-// The two moving slope fields have different directions and wavelengths.
-// Their reflections stay registered to the arena as the camera moves.
-vec4 pool(vec2 p, vec2 mask){
-  vec2 t=clock*vec2(.032,-.021);
-  vec4 a=texture2D(flow,p*.091+t);
-  vec4 b=texture2D(flow,p*.167-t.yx+a.ba*.025);
-  vec2 slope=(a.ba-.5)*.57+(b.ba-.5)*.31;
-  // Small secondary impacts send a pair of rings through the reflected light.
-  vec2 cell=p*.61;
-  vec2 jitter=texture2D(flow,(floor(cell)+.5)/32.).ba-.5;
-  vec2 drop=fract(cell)-.5+jitter*.25;
-  float age=fract(clock*.78+jitter.x*3.7);
-  float radius=length(drop);
-  float wave=radius-.34*age;
-  slope+=drop/max(radius,.001)*sin(89.*wave)*exp(-abs(wave)*24.)*.23*sin(age*3.14159);
-  float froth=0.;
-  for(int i=0;i<${maxRipples};i++){
-    if(i>=wakeCount) break;
-    vec2 delta=p-wakes[i].xy;
-    float age=wakes[i].z;
-    float radius=length(delta);
-    float wave=radius-(.12+age*(2.35-.48*age));
-    if(abs(wave)>.47) continue;
-    float swell=wakes[i].w*(1.-age)*(1.-age)*exp(-abs(wave)*7.);
-    slope+=delta/max(radius,.001)*sin(wave*31.)*.61*swell;
-    froth+=swell*(.24+.7*b.r)*exp(-abs(wave)*9.);
-  }
-  float shore=mask.x-.18+(a.r+b.r-1.)*.17;
-  float swell=sin(shore*24.-clock*4.+a.r*4.);
-  // Follow the merged shoreline. With the fixed camera yaw, screen up
-  // points toward -Z. A flat interior contributes no extra tilt.
-  vec2 inland=vec2(dFdx(mask.x),-dFdy(mask.x));
-  vec2 tilt=slope+inland*inversesqrt(dot(inland,inland)+.00001)*.105*swell*exp(-abs(shore)*4.);
-  vec3 n=normalize(vec3(tilt.x,1.,tilt.y));
+// Real water, set down on the drawing. The court shows through it bent by the
+// surface, the tower stands in it upside down and the light gathers below.
+vec4 pool(vec2 p,vec2 mask){
+  vec2 at=p/float(${FIELD})+.5;
+  float metres=${(255 / depthScale / unit).toFixed(4)};
+  // Metres in from the drawn edge, and the way there.
+  float shore=(mask.x-${(shoreline / 255).toFixed(4)})*metres;
+  const vec2 texel=vec2(1.2/${size}.,0.);
+  vec2 inland=vec2(
+    texture2D(footprints,at+texel.xy).r-texture2D(footprints,at-texel.xy).r,
+    texture2D(footprints,at+texel.yx).r-texture2D(footprints,at-texel.yx).r);
+  inland*=inversesqrt(dot(inland,inland)+.0009);
+  float inside=max(shore,0.);
+  float depth=(.04+.7*(1.-exp(-inside*1.5)))*mask.y;
+
+  float pixel=length(fwidth(p));
+  const vec2 e=vec2(1./512.,0.);
+  vec4 c=texture2D(waves,at);
+  vec4 l=texture2D(waves,at-e.xy), r=texture2D(waves,at+e.xy);
+  vec4 d=texture2D(waves,at-e.yx), u=texture2D(waves,at+e.yx);
+  vec2 k=vec2(between,1.-between);
+  float h=dot(c.rg,k), hl=dot(l.rg,k), hr=dot(r.rg,k), hd=dot(d.rg,k), hu=dot(u.rg,k);
+  const float cell=float(${FIELD})/512.;
+  vec2 ripple=vec2(hr-hl,hu-hd)/(2.*cell);
+  vec2 bend=vec2(hr+hl-2.*h,hu+hd-2.*h)/(cell*cell);
+
+  vec2 slope; vec3 curve;
+  swell(p,pixel,clock,slope,curve);
+  slope=slope*(.35+.65*smoothstep(0.,.5,inside))+ripple;
+  // Surface tension rounds the water over where it meets dry stone.
+  float brim=exp(-inside*13.);
+  vec2 tilt=slope+inland*brim*.95;
+  vec3 n=normalize(vec3(-tilt.x,1.,-tilt.y));
   vec3 eye=normalize(cameraPosition-world);
+
+  // Follow the bent line of sight down to the stone.
+  vec3 ray=refract(-eye,n,.75), flat_=refract(-eye,vec3(0.,1.,0.),.75);
+  vec2 lead=(ray.xz/max(.3,-ray.y)-flat_.xz/max(.3,-flat_.y))*depth;
+  vec2 bed=p+lead;
+  vec3 stone;
+  if(clear>.5){
+    vec4 view=eyeView*vec4(bed.x,world.y,bed.y,1.);
+    vec2 through=view.xy/view.w*.5+.5;
+    // Red bends a little less than blue.
+    vec2 split=(through-gl_FragCoord.xy/screen)*.09;
+    stone=vec3(texture2D(behind,through-split).r,texture2D(behind,through).g,texture2D(behind,through+split).b);
+  }else{
+    stone=vec3(.3+.7*texture2D(paving,bed/float(${FIELD})+.5).r);
+  }
+  stone=toLight(stone);
+
+  vec2 unused; vec3 focus;
+  swell(bed,pixel,clock,unused,focus);
+  float net=caustic(focus*1.+vec3(bend,0.)*.6,.3+2.1*depth);
+  float sunny=mix(1.,.34+.62*net,smoothstep(.02,.35,depth));
+  // Red goes first, then green. What is left scatters back turquoise.
+  float path=depth*(1./max(.4,-ray.y)+1.);
+  vec3 kept=exp(-vec3(2.7,.66,.3)*path);
+  vec3 color=stone*kept*sunny*.94;
+  color+=vec3(.0,.055,.13)*(1.-exp(-path*1.5))*(.8+.3*net);
+
   vec3 sky=reflect(-eye,n);
-  float glint=max(0.,dot(sky,normalize(vec3(-.36,.73,-.58))));
-  float sun=1.35*glintPeak(slope,glint,380.)+.27*pow(glint,39.);
-  float fresnel=.02+.98*pow(1.-clamp(dot(eye,n),0.,1.),5.);
-  float focus=pow(a.g*b.g,1.2)+(.08+.29*a.r)*pow(b.g,4.);
-  float foam=exp(-abs(shore-.042)*15.)*(.16+b.g*.71+.16*swell)+froth;
-  float lip=exp(-abs(shore)*49.);
-  // The rippled normal bends both the view into the court and the reflected
-  // silhouette above it. Light is absorbed more strongly at the deep center.
-  float depth=smoothstep(-.08,.85,shore);
-  vec2 bed=p+refract(-eye,n,.751).xz*(.18+.65*depth)+tilt*.16;
-  float paper=pow(texture2D(paving,bed/float(${FIELD})+.5).r,2.2);
-  vec3 transmission=exp(-vec3(4.6,1.32,.74)*(.25+depth));
-  vec3 water=vec3(.014,.22,.39)+transmission*(.24+.57*paper+.45*focus);
-  water+=vec3(.05,.41,.48)*focus*(.45+depth);
+  float fresnel=.045+.955*pow(1.-clamp(dot(eye,n),0.,1.),4.);
   vec4 clip=reflectedView*vec4(world,1.);
-  vec2 uv=clip.xy/max(.001,clip.w)*.5+.5;
-  vec2 reflectedUV=uv+clamp(tilt,-1.,1.)*vec2(.064,-.082);
-  vec4 mirror=texture2D(reflection,reflectedUV);
-  vec2 edges=min(reflectedUV,1.-reflectedUV);
-  mirror.a*=smoothstep(0.,.014,min(edges.x,edges.y));
-  float horizon=smoothstep(.25,.88,sky.y-.22*sky.x);
-  vec3 skylight=mix(vec3(.035,.105,.21),vec3(.75,.95,1.),horizon);
-  vec3 reflected=mix(skylight,sqrt(mirror.rgb),mirror.a);
-  water=mix(water,reflected,clamp(.14+fresnel+.52*mirror.a+.22*(1.-horizon),0.,1.));
-  water+=spellReflection(sky,n)*(1.-.68*water);
-  water+=vec3(.92,.99,1.)*(sun+lip*(.13+.64*b.r));
-  water=mix(water,vec3(.89,.99,1.),clamp(foam,0.,1.));
-  float opacity=mask.y*smoothstep(-.075,.013,shore)*min(.99,.86+sun+foam+.08*depth);
-  return printEdge(water,vec3(.84,1.,1.),mask,opacity,b.r);
+  vec2 mirrored=clip.xy/max(.001,clip.w)*.5+.5+clamp(tilt,-.8,.8)*vec2(-.055,.09);
+  vec4 mirror=texture2D(reflection,mirrored);
+  vec2 rim=min(mirrored,1.-mirrored);
+  float solid=mirror.a*smoothstep(0.,.014,min(rim.x,rim.y));
+  vec3 image=mix(skyLight(sky,flow),mirror.rgb,solid);
+  color=mix(color,image,clamp(fresnel*1.9+.1+.42*solid,0.,1.));
+
+  float facing=max(0.,dot(sky,lamp()));
+  float sun=3.4*glintPeak(tilt,facing,620.)+.16*pow(facing,26.);
+  vec3 spark=spellReflection(sky,n)*.9;
+  color+=vec3(1.,.97,.9)*sun+spark*spark;
+
+  // Bubbles pack into rafts and thin out as they burst.
+  float froth=clamp(c.b,0.,1.);
+  if(froth>.01){
+    vec2 drift=p-slope*.3;
+    vec4 raft=texture2D(flow,drift*.42), fizz=texture2D(flow,drift*1.35+.02*raft.r);
+    float lace=.46*raft.r+.34*fizz.r+.2*fizz.g;
+    float cover=smoothstep(.74-.5*froth,.9-.42*froth,lace);
+    color=mix(color,vec3(.8,.87,.9)*(.72+.4*fizz.r),cover*.86);
+  }
+
+  float aa=max(.012,pixel*.7);
+  float edge=smoothstep(-aa,aa,shore);
+  // The brim turns the light away and the stone beside it is damp. Together
+  // they mark the exact edge without a drawn line.
+  color*=1.-.7*(1.-smoothstep(0.,.07+pixel,inside));
+  float damp=.5*mask.y*smoothstep(-.09,0.,shore);
+  if(clear<-.5) return vec4(min(vec3(1.2),vec3(sun)*.7+spark),1.)*edge*mask.y;
+  float cover=edge*smoothstep(0.,.3,mask.y)*(clear>.5?1.:.9);
+  return vec4(toPaper(color)*cover,cover+damp*(1.-cover));
 }
 
 // Water that set where it fell. Hard facets hold still under the light, white

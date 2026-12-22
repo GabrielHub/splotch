@@ -5,7 +5,7 @@ import { contourShader, FAMILIES, fireShader } from './inkShaders'
 import { FIELD } from './sunlight.ts'
 import { penWeight } from './resolution'
 import { LOCAL_INK } from './layers'
-import { glintShader } from './waterMirror'
+import { type Backdrop, waterLight, waterShader } from './water'
 
 // A small, tileable volume shared by all plumes. Packing octaves here keeps
 // the cost of sampling smoke independent of the number of noise layers.
@@ -230,7 +230,7 @@ void main(){
 }`
 
 const sheetFragment = /* glsl */ `
-${glintShader}
+${waterShader}
 uniform sampler2D flow;
 varying vec3 world,dye;
 varying vec4 phase;
@@ -251,17 +251,19 @@ void main(){
   vec3 c;
   float alpha;
   if(phase.y>.5){
-    vec2 slope=(sampleA.ba-.5)*.82+(sampleB.ba-.5)*.41;
-    vec3 sky=reflect(-view,normalize(n+vec3(slope.x,slope.y,-slope.x*.51)));
-    float sun=max(0.,dot(sky,normalize(vec3(-.36,.73,-.58))));
-    float white=clamp(foam*(.32+v)+.78*crest+.32*rim,0.,1.);
-    vec3 glass=mix(dye*vec3(.19,.38,.64),dye*.92,smoothstep(-.34,.75,sky.y));
-    c=mix(glass,vec3(.87,1.,1.),white);
-    c+=vec3(.82,.97,1.)*(1.9*glintPeak(slope,sun,137.)+.43*pow(sun,11.)+foam*crest);
-    float outline=smoothstep(.89,.94,v)*(1.-smoothstep(.95,.99,v));
-    c=mix(c,vec3(.054,.072,.2),outline*.84);
-    alpha=smoothstep(.0,.14,v)*mix(.36,.97,white)*mix(.74,1.,holes);
+    vec2 slope; vec3 unused;
+    swell(vec2(world.x+world.z*.4,world.y*1.6-age*5.),0.,age*4.,slope,unused);
+    slope*=1.8;
+    if(dot(n,view)<0.) n=-n;
+    n=normalize(n+vec3(slope.x,slope.y*.6,-slope.x*.51));
+    // Solid at the foot, then sheets with holes, then nothing but spray.
+    float white=clamp(foam*(.18+.7*v)+.62*crest*holes+.12*rim,0.,1.);
+    float shine;
+    vec4 water=airborne(n,view,dye,.95-.62*v,white,shine);
+    c=water.rgb;
+    alpha=water.a*smoothstep(.0,.1,v)*mix(1.,holes,smoothstep(.3,.75,v));
     alpha*=1.-smoothstep(.57,.99,v)*(1.-holes);
+    alpha*=1.-smoothstep(.93,1.,v);
   }else{
     float lip=pow(max(0.,1.-abs(v-.8)),18.);
     c=mix(dye,vec3(1.),.28+lip*.53);
@@ -367,15 +369,16 @@ export class SpellSurfaces {
     { volume: { value: densityMap() }, pen: penWeight },
     24,
   )
-  constructor(root: T.Group, flow: T.Texture) {
+  constructor(root: T.Group, flow: T.Texture, backdrop: Backdrop) {
     this.fronts = batch(
       new T.PlaneGeometry(1, 1, 64, 8),
       sheetVertex,
       sheetFragment,
-      { flow: { value: flow }, elevation: this.elevation },
+      { flow: { value: flow }, elevation: this.elevation, ...backdrop.uniforms, ...waterLight },
       48,
       true,
     )
+    this.fronts.mesh.onBeforeRender = backdrop.before
     root.add(this.fronts.mesh, this.clouds.mesh)
   }
   begin(elevation: T.Texture) {

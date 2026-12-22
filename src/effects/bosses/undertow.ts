@@ -36,7 +36,7 @@ export const undertowLook = {
       for (let i = 0; i < 6; i++) {
         const a = i * 2.4 + Math.floor(t * 3),
           d = UNDERTOW.erupt.r * hash(i + Math.floor(t * 3)) * f
-        fx.core.put(
+        fx.drops.put(
           u.x + d * Math.cos(a),
           y + 0.4 * f * ((t * 3) % 1),
           u.z + d * Math.sin(a),
@@ -78,7 +78,8 @@ export const undertowLook = {
       const d = e.r * (0.3 + 0.9 * f),
         h = 9 * f * (0.8 - f) * (0.7 + 0.6 * hash(i + e.id))
       const s = 0.28 * fade * (0.6 + hash(i * 5 + e.id))
-      fx.core.put(
+      const beads = e.kind === 'shed' ? fx.core : fx.drops
+      beads.put(
         e.x + d * Math.cos(a),
         y + Math.max(0.05, h),
         e.z + d * Math.sin(a),
