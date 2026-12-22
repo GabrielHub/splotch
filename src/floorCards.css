@@ -188,7 +188,6 @@
 }
 .guardian {
   width: min(54vw, 88vh);
-  filter: drop-shadow(0.55vmin 0.7vmin var(--paper)) drop-shadow(-0.3vmin -0.3vmin var(--paper));
 }
 @media (prefers-reduced-motion: no-preference) {
   .chapter-label,

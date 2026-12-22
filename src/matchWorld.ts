@@ -169,6 +169,7 @@ export class MatchWorld {
   private inkId = -1
   private layoutSeed?: number
   private riding = false
+  private unseen = 0
   private attached = false
   ready = false
 
@@ -930,12 +931,18 @@ export class MatchWorld {
     return high
   }
 
-  draw(dt: number, game: Game, self: string, online: boolean, couch = false) {
+  // While a title spread is `hidden` over the court, draw just the first frames,
+  // which send the new wave's models to the graphics card.
+  draw(dt: number, game: Game, self: string, online: boolean, couch = false, hidden = false) {
     const { host } = this
     this.changeFloor(game)
-    if (host.resolution.measure(dt)) host.resize()
+    this.unseen = hidden ? this.unseen + 1 : 0
+    const skip = this.unseen > 4
+    // Frames that draw nothing say nothing about the graphics card's pace.
+    if (!skip && host.resolution.measure(dt)) host.resize()
     const high = this.stageFrame(dt, game, self, online, couch, host.scene, host.camera, host.sun, host.sky)
     this.arena.upload(host.renderer)
+    if (skip) return this.effects.contacts
     host.scene.updateMatrixWorld()
     const autoUpdate = host.scene.matrixWorldAutoUpdate
     host.scene.matrixWorldAutoUpdate = false

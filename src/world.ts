@@ -565,7 +565,7 @@ export class World {
     this.match?.events(events, game, self)
   }
 
-  draw(dt: number, game: Game, self: string, online: boolean, couch = false) {
-    return this.match?.draw(dt, game, self, online, couch)
+  draw(dt: number, game: Game, self: string, online: boolean, couch = false, hidden = false) {
+    return this.match?.draw(dt, game, self, online, couch, hidden)
   }
 }

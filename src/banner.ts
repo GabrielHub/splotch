@@ -22,6 +22,7 @@ type Call = { title: string; note?: string; seconds: number }
 let calls: Call[] = []
 let left = 0
 let introWave = 0
+let spread = false
 
 export function clearBanner() {
   calls = []
@@ -44,7 +45,8 @@ export function announce(...lines: Call[]) {
   calls = lines
   next()
 }
-// Calls wait out a pause and the long first frame of a match.
+// Calls wait out a pause and the long first frame of a match. Returns whether
+// an opaque spread hides the whole court.
 export function updateBanner(dt: number, game: Game, renderer: WebGLRenderer) {
   if (game.phase === 'intro') {
     if (introWave !== game.wave) {
@@ -53,18 +55,19 @@ export function updateBanner(dt: number, game: Game, renderer: WebGLRenderer) {
       // Upstairs the court is being laid around the party. Name the floor
       // and leave the view open.
       const stage = chapter(game.wave)
-      if (floorOf(game.wave) > 1 && !isBossWave(game.wave))
-        put(stage.name, stage.line, 'arrival', stage.color)
+      spread = floorOf(game.wave) === 1 || isBossWave(game.wave)
+      if (!spread) put(stage.name, stage.line, 'arrival', stage.color)
       else introduce(banner, game, renderer)
     }
     const entry = isBossWave(game.wave) ? VAULT : 0
     const remaining = Math.max(0, game.timer - entry)
     banner.style.setProperty('--remaining', String(remaining / (introSeconds(game.wave) - entry)))
     banner.style.setProperty('--reveal', String(Math.min(1, remaining / 0.32)))
-    return
+    return spread && remaining > 0.4
   }
   if (introWave) clearBanner()
   if (left > 0 && (left -= dt) <= 0) next()
+  return false
 }
 // Stays up until the result screen replaces it.
 export function stamp(title: string, note: string, color: string) {

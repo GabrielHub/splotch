@@ -49,6 +49,28 @@ function burst() {
   return `<svg class="cut" viewBox="-400 -400 800 800" aria-hidden="true"><polygon points="${points.join(' ')}"/></svg>`
 }
 
+// Leave a paper edge around the boss, as if cut out with scissors. A CSS
+// filter would redraw it on every frame of the entrance.
+function cutOut(drawing: HTMLCanvasElement) {
+  const { width } = drawing
+  const shown = Math.min(innerWidth * 0.54, innerHeight * 0.88)
+  const vmin = (Math.min(innerWidth, innerHeight) / 100) * (width / shown)
+  for (const [x, y] of [
+    [0.55, 0.7],
+    [-0.3, -0.3],
+  ]) {
+    const sheet = document.createElement('canvas')
+    sheet.width = sheet.height = width
+    const ctx = sheet.getContext('2d')!
+    ctx.shadowColor = '#fffaf0'
+    ctx.shadowOffsetX = x * vmin
+    ctx.shadowOffsetY = y * vmin
+    ctx.drawImage(drawing, 0, 0)
+    drawing = sheet
+  }
+  return drawing
+}
+
 export function introduce(root: HTMLElement, g: Game, renderer: WebGLRenderer) {
   const floor = floorOf(g.wave)
   const stage = chapter(g.wave)
@@ -76,7 +98,7 @@ export function introduce(root: HTMLElement, g: Game, renderer: WebGLRenderer) {
   </div>`
   if (!boss) return
   // Show the drawing itself. Encoding it as an image would stall the entrance.
-  const drawing = portrait(renderer, boss)
+  const drawing = cutOut(portrait(renderer, boss))
   drawing.className = 'guardian'
   root.querySelector('.guardian')!.replaceWith(drawing)
 }
