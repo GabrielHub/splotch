@@ -35,7 +35,14 @@ export const ROOM_KEYS = 'ABCDEFGHJKLMNPQRSTUVWXYZ23456789'
 export const ROOM_PROTOCOL = 10
 export const REJOIN_MS = { lobby: 5000, match: 15000 }
 export type RoomMode = Exclude<Mode, 'training'>
-export type Lobby = { code: string; mode: RoomMode; difficulty: Difficulty; host: string; players: Player[] }
+export type Lobby = {
+  code: string
+  mode: RoomMode
+  difficulty: Difficulty
+  host: string
+  players: Player[]
+  ready: string[]
+}
 export type ClientMessage =
   | {
       type: 'join'
@@ -47,6 +54,8 @@ export type ClientMessage =
       protocol?: number
     }
   | { type: 'input'; data: Input; seq?: number }
+  // What a player waiting in the lobby wears now, and whether they are done.
+  | { type: 'dress'; player: Player; ready: boolean }
   | { type: 'start' | 'lobby' }
 export type ServerMessage =
   | { type: 'lobby'; data: Lobby; self: string; token: string; resuming?: boolean }

@@ -120,9 +120,12 @@ function gimmickLine(boss: Actor, actors: readonly Actor[]) {
     if (state === OPEN) return set('Silence broken · attack', 'open', -1, left)
     let hanging = 0
     for (let i = 0; i < actors.length; i++) if (actors[i].prop && actors[i].hp > 0) hanging++
-    if (hanging) return set('Ring each note with its color', 'hot', rung / HUSH.chord)
-    if (state === WRITING) return set('Writing · find the gaps', 'danger', -1, left)
-    return set(state === PLAYING ? 'Playing · stay in the gaps' : 'Silence · hits barely land', '')
+    const chord = hanging ? rung / HUSH.chord : -1
+    // The bar comes first. Notes can still be hanging when the next one starts.
+    if (state === WRITING) return set('Writing · find the gaps', 'danger', chord, left)
+    if (state === PLAYING) return set('Playing · stay in the gaps', 'danger', chord)
+    if (hanging) return set('Ring each note with its color', 'hot', chord)
+    return set('Silence · hits barely land', '')
   }
   if (boss.thicket) {
     if (boss.stun && boss.exposed) return set('Limp · attack now', 'open', -1, boss.stun)
