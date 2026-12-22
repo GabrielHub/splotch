@@ -30,6 +30,8 @@ Versus and the tutorial keep the direct rule, where a wet, burning or rooted fig
 
 A crater rim can stop a low shot. A rising district can create an escape route. Changes like these reward looking up from the spell queue. Color returning to the court shows players where they have fought. The active outline tells them whether the ground can still react.
 
+A Horde stage changes one thing about spells, and the place itself is the explanation. If a player has to read about it, change the picture. Give the change a use and a cost, such as ice that holds a pack and also carries you past your dodge.
+
 A prop is a spell waiting for someone to cast it. It holds one element, wears that color and follows the same mixes as everything else, so a player who knows Fire and Water already knows what a rain barrel does. Keep solid element color for things with an element inside. Anything that helps the team when they set it off should hurt them when a monster does.
 
 ## Teach through play

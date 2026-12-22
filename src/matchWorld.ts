@@ -25,6 +25,7 @@ import type { Resolution } from './resolution'
 import { createGame } from './sim'
 import { compileShadowAsync } from './shadowWarm'
 import { SwarmArt } from './swarmArt'
+import { Air } from './weather'
 import { lean, rideTime, rush } from './ascent'
 import { RIDE } from './systems/tower'
 
@@ -156,6 +157,7 @@ export class MatchWorld {
   private swarm!: SwarmArt
   private arena!: Arena
   private air!: Atmosphere
+  private sky!: Air
   private damage!: Impacts
   private impact!: ImpactFrames
   private glow = new Glow()
@@ -219,7 +221,8 @@ export class MatchWorld {
 
     // Slice 3: volumetric atmosphere 3D noise.
     this.air = new Atmosphere(this.effects.lighting)
-    this.arena.root.add(this.air.root)
+    this.sky = new Air()
+    this.arena.root.add(this.air.root, this.sky.mesh)
     await host.yieldFrame()
 
     if (!host.software()) {
@@ -793,6 +796,7 @@ export class MatchWorld {
       this.inkId = p.id
     }
     if (joining) this.inkId = Math.max(0, this.inkId)
+    this.sky.update(dt, game, this.focus, high, calm)
     this.arena.update(dt, game, camera, this.host.reducedMotion.matches)
     this.swarm.update(game, this.drift)
     let blobCount = 0

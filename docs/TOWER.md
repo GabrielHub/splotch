@@ -23,6 +23,19 @@ Nobody they meet on the way is a villain. Each boss does a job in the tower, or 
 
 The order is fixed, because it is the story. A run varies through its courts, its packs and what the team brings. Each floor keeps its proportions and its way of setting cover, and rolls the rest: [courts.ts](../src/systems/courts.ts) has a row per floor.
 
+## The weather
+
+Each place does one thing to a spell, usually to one element, and looks like it does before anyone casts. It acts after a spell lands and never changes what two elements make. Friend, foe and boss meet the same weather.
+
+| Stage        | What it looks like              | What it does                                                                                   |
+| ------------ | ------------------------------- | ---------------------------------------------------------------------------------------------- |
+| Floodgate    | Standing water, drips           | Water pools spread wide and stay. Ground fire gutters out                                      |
+| Spillway     | Rime in the joints, snow        | Water sets as slippery ice and freezes a dry monster. It is still wet                          |
+| Glasshouse   | Moss, drifting seed             | Growth creeps outward and drags at whoever it was not planted for                              |
+| Type Foundry | Hot joints, soot, rising cinder | Ground fire keeps burning. Water boils off into mist                                           |
+| Choir Loft   | Still dust, shaken into figures | A big blast echoes once, smaller, a beat later. Hush swallows echoes until its parts come back |
+| Crown Press  | Dark wet stone, driving rain    | The sky answers each Spark with a second bolt on the same spot                                 |
+
 ## The bosses
 
 Each boss moves, threatens and opens in a way no other does.
