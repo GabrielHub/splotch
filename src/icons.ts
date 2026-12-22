@@ -26,6 +26,8 @@ const paths = {
   pause: 'M7 4V20M17 4V20',
   copy: 'M9 9H21V21H9ZM15 6V3H3V15H6',
   check: 'M3 12 9 18 21 5',
+  close: 'M4 4 20 20M20 4 4 20',
+  film: 'M2 4H22V20H2ZM10 8.5V15.5L16 12Z',
 }
 export type Icon = keyof typeof paths
 export const icon = (name: Icon) =>

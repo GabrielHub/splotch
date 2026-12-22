@@ -114,7 +114,7 @@ function track(key: Track) {
     <em>${song ? song.bpm + ' BPM' : 'Per match'}</em></button>`
 }
 const iconBar = () =>
-  `<aside><button data-act="pads" id="padMini">Connect pad</button>${square('sound', data.sound ? 'sound' : 'mute', data.sound ? 'Mute' : 'Unmute')}${square('screen', 'screen', 'Full screen')}</aside>`
+  `<aside><button data-act="pads" id="padMini">Connect pad</button><button data-act="trailer" class="chip" aria-label="Trailer" title="Trailer">${icon('film')}<kbd>X</kbd><span>Trailer</span></button>${square('sound', data.sound ? 'sound' : 'mute', data.sound ? 'Mute' : 'Unmute')}${square('screen', 'screen', 'Full screen')}</aside>`
 const rolePicker = () =>
   `<div class="role">${square('prev', 'left', 'Previous class')}<button data-act="next" title="Change class">${data.role}</button>${square('next', 'right', 'Next class')}</div>`
 // Horde's counter wheel, walked from Water until it comes back around.

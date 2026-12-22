@@ -655,7 +655,8 @@ kbd {
 .line {
   fill: #16151a;
 }
-#padMini {
+#padMini,
+.chip {
   background: var(--black);
   color: white;
   transform: skew(-9deg);
@@ -678,8 +679,25 @@ kbd {
 #padMini.online:before {
   background: #8ef25d;
 }
-#padMini:hover {
+#padMini:hover,
+.chip:hover {
   color: var(--yellow);
+}
+.chip {
+  display: flex;
+  align-items: center;
+  gap: 0.5em;
+}
+.chip .icon {
+  transform: skew(9deg);
+}
+/* X opens the trailer from a controller, so say so once one is there. */
+.chip kbd,
+#padMini.online + .chip .icon {
+  display: none;
+}
+#padMini.online + .chip kbd {
+  display: block;
 }
 @keyframes ink {
   from {
@@ -853,8 +871,13 @@ body:has(#ui.style) .wash {
   .options .role {
     display: none;
   }
-  #padMini {
+  #padMini,
+  .chip {
     font-size: 0.92em;
+  }
+  /* The logo needs the corner. */
+  .chip span {
+    display: none;
   }
 }
 @media (prefers-reduced-motion: reduce) {
