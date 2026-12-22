@@ -5,6 +5,7 @@ import {
   MathUtils,
   Mesh,
   MeshBasicMaterial,
+  Path,
   Raycaster,
   Shape,
   ShapeGeometry,
@@ -19,15 +20,19 @@ import { joints, type Joint } from '../fighterArt.ts'
 import { Hero } from '../hero.ts'
 import { outline } from '../outline.ts'
 import { SKINS } from '../wardrobe.ts'
-import { count, hang, price, wear, worn, type Look, type Part } from './parts.ts'
+import { WEAPON_PARTS, count, hang, price, wear, worn, type Look, type Part } from './parts.ts'
 
 const torso: Joint[] = ['chest', 'coat', 'sleeveL', 'sleeveR', 'armL', 'armR', 'thighL', 'thighR', 'tail']
+const hand: Joint[] = ['handR', 'lamp', 'charm']
 // The joints cut out of a fighter to hang each kind of choice. Paint shows
 // the whole fighter.
 const cuts: Record<Part, readonly Joint[]> = {
   avatar: ['head'],
   face: ['head'],
-  role: ['handR'],
+  weapon: hand,
+  tint: hand,
+  finish: hand,
+  charm: ['charm'],
   gear: torso,
   accessory: torso,
   skin: joints,
@@ -36,11 +41,18 @@ const cuts: Record<Part, readonly Joint[]> = {
 const views: Record<Part, { y: number; distance: number; size: number }> = {
   avatar: { y: 1.24, distance: 6.6, size: 0.98 },
   face: { y: 1.24, distance: 6.4, size: 0.86 },
-  role: { y: 1.16, distance: 6.7, size: 1.25 },
+  weapon: { y: 1.16, distance: 6.7, size: 1.25 },
+  tint: { y: 1.16, distance: 6.1, size: 1.2 },
+  finish: { y: 1.16, distance: 6.1, size: 1.2 },
+  charm: { y: 1.12, distance: 6.1, size: 0.66 },
   gear: { y: 1.1, distance: 6.3, size: 1.05 },
   accessory: { y: 1.1, distance: 6.3, size: 1.05 },
   skin: { y: 1.02, distance: 7, size: 1.35 },
 }
+// Which way the fighter and the choices turn to show a part. A blade or a
+// barrel is thin from the front.
+export const facing = (part: Part) =>
+  part === 'accessory' ? Math.PI : part !== 'charm' && WEAPON_PARTS.includes(part) ? -0.5 : 0
 const VISOR = 5,
   NEON = 8
 const KEY = 200 // stencil value of the traced part
@@ -96,6 +108,16 @@ function splash(radius: number, seed: number) {
   }
   return new ShapeGeometry(shape)
 }
+// Hangs where taking nothing is a choice.
+function crossedOut() {
+  const ring = new Shape().absarc(0, 0, 0.3, 0, Math.PI * 2)
+  for (const s of [-1, 1]) {
+    // Two half moons leave the slash between them.
+    const [a, b] = [-0.12, Math.PI - 0.72].map((r) => r + (s < 0 ? Math.PI : 0) + 0.78)
+    ring.holes.push(new Path().absarc(0, 0, 0.215, a, b))
+  }
+  return new ShapeGeometry(ring, 24)
+}
 const flat = (color: number) =>
   new MeshBasicMaterial({ color, side: DoubleSide, toneMapped: false, depthWrite: false })
 
@@ -105,7 +127,7 @@ export type Hit = { part: Part } | { choice: number }
 // Everything that can be put on hangs in the air around the fighter.
 export class Closet {
   readonly root = new Group()
-  part: Part = 'role'
+  part: Part = 'weapon'
   hovered?: Hit
   private look!: Look
   private choices: Choice[] = []
@@ -116,6 +138,7 @@ export class Closet {
   private burst = new Mesh(splash(1.42, 2.3), flat(0xffffff))
   private drip = new Mesh(splash(0.5, 3.1), flat(0xffffff))
   private rim = new Mesh(this.puddle.geometry, flat(0x151319))
+  private blank = new Mesh(crossedOut(), flat(0x151319))
   private ray = new Raycaster()
   private at = { y: 1.1, distance: 6.6 }
   private entered = 0
@@ -165,13 +188,21 @@ export class Closet {
       if (this.part !== 'skin') hero.model.geometry = cutout(hero.model.geometry, this.part)
       if (hero.loose) hero.loose.visible = cuts[this.part].includes('chest')
       hero.root.updateMatrixWorld(true)
-      bounds(hero.model, low, high)
+      const bare = !hero.model.geometry.index!.count
+      if (bare) {
+        low.set(-0.5, -0.5, 0)
+        high.set(0.5, 0.5, 0)
+      } else bounds(hero.model, low, high)
       hero.root.position.copy(low).add(high).multiplyScalar(-0.5)
       const holder = new Group()
       holder.add(hero.root)
+      if (bare) holder.add(this.blank)
       this.root.add(holder)
       // A bare glove shouldn't hang as big as a sword.
-      const scale = Math.min(1.3, size / Math.max(high.y - low.y, high.x - low.x))
+      const scale = Math.min(
+        this.part === 'charm' ? 2.2 : 1.3,
+        size / Math.max(high.y - low.y, high.x - low.x),
+      )
       const at = hang(index, this.current, n)
       this.choices.push({ hero, holder, index, at, scale })
     }
@@ -188,7 +219,10 @@ export class Closet {
       stamp = new Mesh(loose.geometry, blank)
       loose.add(stamp)
     } else {
-      const skin = new SkinnedMesh(cutout(model.geometry, part, part === 'face'), blank)
+      const skin = new SkinnedMesh(
+        cutout(model.geometry, part === 'charm' && !this.look.charm ? 'weapon' : part, part === 'face'),
+        blank,
+      )
       skin.bind(model.skeleton, model.bindMatrix)
       skin.boundingSphere = model.boundingSphere
       model.parent!.add(skin)
@@ -217,9 +251,11 @@ export class Closet {
     camera.updateMatrixWorld()
     const halfHeight = Math.tan(MathUtils.degToRad(camera.fov / 2)) * this.at.distance
     const halfWidth = halfHeight * camera.aspect
+    // A long weapon needs elbow room beside the one in hand.
+    const reach = WEAPON_PARTS.includes(this.part) ? 1.24 : 1
     // Keep the neighbors near the fighter on a very wide screen.
-    const first = tall ? 0.36 * halfWidth : Math.min(0.46 * halfWidth, 1.75)
-    const second = tall ? 0.8 * halfWidth : Math.min(0.81 * halfWidth, 3.05)
+    const first = tall ? 0.36 * halfWidth : Math.min(0.46 * halfWidth, 1.75) * reach
+    const second = tall ? 0.8 * halfWidth : Math.min(0.81 * halfWidth, 3.05) * (reach > 1 ? 1.08 : 1)
     const n = this.choices.length
     for (const choice of this.choices) {
       const { holder, index } = choice
@@ -238,8 +274,8 @@ export class Closet {
       const lit = this.hovered && 'choice' in this.hovered && this.hovered.choice === index
       const bob = still ? 0 : 0.025 * Math.sin(this.entered * 1.6 + index * 2.1)
       holder.position.set(side * x, (tall ? -0.62 : this.at.y + 0.02) + bob, tall ? 0.9 : -0.25 * away)
-      const rear = this.part === 'accessory' ? Math.PI : 0
-      holder.rotation.y = rear - side * 0.3 + (still ? 0 : 0.07 * Math.sin(this.entered + index))
+      const turn = facing(this.part) * (WEAPON_PARTS.includes(this.part) ? 1.7 : 1)
+      holder.rotation.y = turn - side * 0.3 + (still ? 0 : 0.07 * Math.sin(this.entered + index))
       holder.scale.setScalar(
         choice.scale * shown * pop * (away > 1.5 ? 0.86 : 1) * (tall ? 0.72 : 1) * (lit ? 1.13 : 1),
       )
@@ -284,7 +320,12 @@ export class Closet {
       const slot = art.getX(hit.face!.a)
       return { part: slot === VISOR || slot === NEON ? 'face' : 'avatar' }
     }
-    if (joint.startsWith('hand')) return { part: 'role' }
+    if (joint === 'charm') return { part: 'charm' }
+    // Tapping the weapon again moves on to its paint, then its finish.
+    if (joint.startsWith('hand') || joint === 'lamp') {
+      const next = WEAPON_PARTS.indexOf(this.part) + 1
+      return { part: WEAPON_PARTS[next % WEAPON_PARTS.length] }
+    }
     if (joint.startsWith('foot') || joint.startsWith('shin')) return { part: 'skin' }
     // Turn the fighter around to reach what hangs from the shoulders.
     const facing = Math.cos(this.hero!.root.rotation.y)

@@ -3,17 +3,18 @@ import { readFile } from 'node:fs/promises'
 import { test } from 'vite-plus/test'
 import { SkinnedMesh, Vector3 } from 'three'
 import { ACCESSORIES, AVATARS, FACES, GEAR, Hero, eyeGlyphs, loadHero } from '../src/hero.ts'
-import { equipmentTips, palm } from '../src/fighterArt.ts'
+import { KIT } from '../src/wardrobe.ts'
+import { equipmentTips, heldBy, palm } from '../src/fighterArt.ts'
 
 const glb = await readFile(new URL('../public/fighter.glb', import.meta.url))
 await loadHero(glb.buffer.slice(glb.byteOffset, glb.byteOffset + glb.byteLength))
 
-function equipped(role: string, kind = 'player') {
-  const hero = new Hero({ role, kind, skin: 0 })
+function equipped(role: string, kind = 'player', weapon = 0) {
+  const hero = new Hero({ role, kind, skin: 0, weapon })
   const rig = (hero.root.children[0] as SkinnedMesh).skeleton
   const arm = rig.getBoneByName('handR')!
   const fist = () => arm.localToWorld(palm.handR.clone().divideScalar(375))
-  const tip = () => arm.localToWorld(equipmentTips.get(role)!.clone())
+  const tip = () => arm.localToWorld(equipmentTips.get(heldBy(role, weapon).name)!.clone())
   return { hero, rig, fist, tip }
 }
 
@@ -47,15 +48,18 @@ test('each stride reports the planted boot, then a landing sinks the hips withou
 })
 
 test('the equipped victory poses present the held item forward throughout the cheer', () => {
-  for (const role of ['warrior', 'ranger']) {
-    const { hero, fist, tip } = equipped(role)
-    for (let frame = 0; frame < 60; frame++) {
-      hero.animate(1 / 60, { menu: true, mood: 'win' })
-      const direction = tip().sub(fist()).normalize()
-      assert.ok(direction.z > 0.5 && direction.y > 0, role + ' must clear the fist toward the viewer')
+  for (const role of ['warrior', 'ranger'])
+    for (let weapon = 0; weapon < KIT.weapon; weapon++) {
+      const { hero, fist, tip } = equipped(role, 'player', weapon)
+      for (let frame = 0; frame < 60; frame++) {
+        hero.animate(1 / 60, { menu: true, mood: 'win' })
+        const direction = tip().sub(fist()).normalize()
+        // A slingshot stands up from the fist. The rest point ahead.
+        const ahead = heldBy(role, weapon).name === 'Slingshot' ? -0.5 : 0.5
+        assert.ok(direction.z > ahead && direction.y > 0, heldBy(role, weapon).name + ' must clear the fist')
+      }
+      hero.dispose()
     }
-    hero.dispose()
-  }
 })
 
 test('ranger and gunner keep the knuckles on aim through a moving release', () => {
