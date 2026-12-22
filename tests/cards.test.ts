@@ -232,6 +232,20 @@ test('Volatile Ink spreads a detonation to marks out of its reach, and marks fad
   assert.ok(target.mark && target.markTime! < MARK_SECONDS)
 })
 
+test('Volatile Ink ends when a marked body cannot be touched', () => {
+  const { game, me } = court('volatile')
+  const near = foe(game, 'grunt', 0, -2)
+  // Undertow under the floor and Hellbox in the air keep the mark they had.
+  const out = foe(game, 'undertow', 0, -6)
+  const dodging = foe(game, 'pouncer', 2, -5)
+  near.mark = out.mark = dodging.mark = 'water'
+  out.invuln = dodging.dash = 9
+  tap(game, me, 'y')
+  assert.equal(near.mark, undefined)
+  assert.equal(out.mark, 'water')
+  assert.equal(out.hp, out.maxHp)
+})
+
 test('Glass Cannon trades health for damage, and keeps the trade across a revive', () => {
   const { game, me } = court()
   const full = me.maxHp

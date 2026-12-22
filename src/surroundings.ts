@@ -295,32 +295,36 @@ function homestead() {
   return m.geometry()
 }
 
-// Bell Foundry. A cast bell on its beam, and the crucible that feeds it.
-function bell() {
+// Type Foundry. A forme taller than the court, its letters locked in rows
+// between two posts, and the crucible that feeds it.
+function forme() {
   const m = new Sculpt()
-  const rim = (y: number, r: number) =>
-    Array.from({ length: 14 }, (_, i): V => {
-      const a = (i * TAU) / 14
-      return [Math.sin(a) * r, y, Math.cos(a) * r]
-    })
-  const steps: [number, number, number][] = [
-    [-5.5, 3.5, 96],
-    [-4.9, 3.2, 232],
-    [-4.3, 2.75, 128],
-    [-2.6, 2.25, 176],
-    [-1, 2, 208],
-    [-0.2, 1.4, 238],
-    [0.2, 0.4, 238],
-  ]
-  for (let i = 0; i + 1 < steps.length; i++)
-    m.join(rim(steps[i][0], steps[i][1]), rim(steps[i + 1][0], steps[i + 1][1]), steps[i][2])
-  drum(m, [0, -1.7, 0], 2.17, 0.3, 'y', 220, Face.dye, 14)
-  drum(m, [0, -5.9, 0], 0.7, 1.2, 'y', 40, Face.stone, 8)
-  m.brick(0, 0.1, 0, 0.7, 1.4, 0.7, 54)
-  m.brick(0, 1.4, 0, 9.4, 1, 1.4, 88, 0.14)
+  const random = noise(0.427)
   for (const s of [-1, 1]) {
-    m.brick(s * 4.5, -27, 0, 1.3, 30, 1.7, 66, 0.2)
-    m.brick(s * 4.5, 2.4, 0, 1.8, 0.5, 2.2, 214, 0.2)
+    m.brick(s * 4.5, -27, 0, 1.3, 31.4, 1.7, 66, 0.2)
+    m.brick(s * 4.5, 4.4, 0, 1.8, 0.5, 2.2, 214, 0.2)
+  }
+  m.brick(0, -8.2, 0, 7.8, 13, 0.5, 34)
+  for (const y of [-8.7, 4]) m.brick(0, y, 0, 8.4, 0.6, 1.3, 128, 0.1)
+  for (let row = 0; row < 4; row++) {
+    const y = -7.9 + row * 3
+    m.brick(0, y - 0.24, 0.2, 7.7, 0.16, 0.9, 222)
+    // Sorts of uneven width fill each line, and one or two never came back.
+    for (let x = -3.8; x < 3;) {
+      const w = Math.min(3.8 - x, 1.2 + random() * 0.9)
+      const at = x + w / 2
+      x += w
+      if (random() < 0.14) continue
+      const out = 0.5 + random() * 0.5
+      m.brick(at, y, out / 2, w - 0.12, 2.6, out + 0.5, 108 + random() * 70, 0.06)
+      // The face of the letter stands proud: a stem, then a bar or a bowl.
+      const z = out + 0.27
+      const ink = random() < 0.3 ? Face.dye : Face.stone
+      const stem = random() < 0.5 ? -1 : 1
+      m.brick(at + stem * w * 0.24, y + 0.35, z, w * 0.2, 1.9, 0.16, 244, 0, ink)
+      for (const h of random() < 0.5 ? [0.35, 1.1, 1.95] : [1.95, 0.35])
+        m.brick(at, y + h, z, w * 0.66, 0.3, 0.16, 244, 0, ink)
+    }
   }
   return m.geometry()
 }
@@ -508,7 +512,7 @@ const stages: Piece[][] = [
   ],
   [
     {
-      geometry: bell,
+      geometry: forme,
       limit: 9,
       lay(put, random) {
         for (let i = 0; i < 9; i++) {

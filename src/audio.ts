@@ -47,15 +47,14 @@ export class ScoreClock {
 }
 
 const warnings = new Set<GameEvent['kind']>([
-  'firing',
-  'iris',
   'quench',
-  'overload',
   'fury',
-  'zap',
   'rake',
-  'vent',
   'bloom',
+  'erupt',
+  'stamp',
+  'slam',
+  'pin',
 ])
 const spacing: Partial<Record<GameEvent['kind'], number>> = {
   heal: 0.66,
@@ -94,7 +93,7 @@ export class CombatMix {
     const distant = !priority && !mine && !incoming && !boss && kind !== 'wave' && kind !== 'draft'
     const release = mine && (kind === 'cast' || kind === 'dash' || kind === 'dud')
     const source = release ? e.owner : incoming ? 'incoming' : mine ? 'local' : boss ? 'boss' : 'arena'
-    const accent = !!e.heavy || !!e.hazard || (kind === 'firing' && !!e.charge)
+    const accent = !!e.heavy || !!e.hazard
     // Secondary blows can't take the place of the next full impact.
     const key = [kind, source, e.small ? 'small' : accent].join('/')
     if (now < (this.next.get(key) ?? 0)) return
@@ -264,7 +263,7 @@ export class Sound {
     // Move the crowd back for a warning. Keep the groove steady on
     // routine hits, and keep the player's volume controls independent.
     if (lane.priority) {
-      const release = now + (e.kind === 'firing' && !e.charge ? 1.1 : 0.18)
+      const release = now + 0.18
       if (release > this.quietUntil) {
         const bed = s.background.gain
         bed.cancelScheduledValues(now)

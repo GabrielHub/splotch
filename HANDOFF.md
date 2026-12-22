@@ -6,6 +6,8 @@ Written 2026-12-17, checked against `main` at `3848f21` on 2026-12-22. Delete th
 
 The original goal was to turn Horde from an endless list of similar waves into a repeatable roguelite run: a tower of five floors, a boss with its own gimmick every fifth wave, a choice of two rule-changing cards after each boss, more enemy and boss models, an arena that changes as you climb, and combat where elemental reactions and planning beat spamming one attack.
 
+**Since #45**, each floor has a fixed boss: Monolith, Undertow, Thicket, Hellbox and the Maker. Overprint, Kiln and Dynamo are gone, so what follows about them is history. [docs/TOWER.md](docs/TOWER.md) has the stages, the story behind them and the current fights.
+
 ## Where it stands
 
 | Step                                                               | State                                          | Where                                                |
@@ -93,7 +95,7 @@ Done. The pool, the offer and the vote are in `src/systems/cards.ts`, the screen
 | Move to a new arena after the boss               | Done, as the `exit` and `intro` phases instead of one `ascend` phase              | `src/systems/match.ts`, `src/lift.ts`                                                               |
 | Layout per floor from the run seed and the floor | Done                                                                              | `floorSeed` in `src/systems/tower.ts`, `courts` in `src/terrain.ts`                                 |
 | Reset damage, fields, shots and paint on arrival | Done, in the match, the room, the client and the renderer                         | `newWave` in `src/systems/match.ts`, `snapshot` in `server/rooms.ts`, `src/main.ts`, `src/arena.ts` |
-| Five themes                                      | Done, under new names: Floodgate, Spillway, Glasshouse, Bell Foundry, Crown Press | `src/floorCards.ts`, `src/stands.ts`                                                                |
+| Five themes                                      | Done, under new names: Floodgate, Spillway, Glasshouse, Type Foundry, Crown Press | `src/floorCards.ts`, `src/stands.ts`                                                                |
 | One pre-placed hazard per floor                  | Not built, to be settled in the stage redesign                                    | below                                                                                               |
 | Arena repaired before each boss wave             | Not built, to be settled in the stage redesign                                    | below                                                                                               |
 | Lab: jump to a floor's theme                     | Done. Changing floor also clears paint and damage                                 | `run.floor` in `src/lab/entries.ts`                                                                 |

@@ -5,6 +5,8 @@ import { test } from 'vite-plus/test'
 import { Quaternion, SkinnedMesh } from 'three'
 import { distance } from '../src/collision.ts'
 import { Hero, loadHero } from '../src/hero.ts'
+import type { EnemyKind } from '../src/enemies.ts'
+import { spawn } from '../src/lab/sim.ts'
 import { createGame, step } from '../src/sim.ts'
 import { idle, type Difficulty, type Player } from '../src/model.ts'
 
@@ -15,17 +17,7 @@ test('each creature ships distinct geometry and keeps its spine orientation when
   const asset = await readFile(new URL('../public/fighter.glb', import.meta.url))
   await loadHero(asset.buffer.slice(asset.byteOffset, asset.byteOffset + asset.byteLength))
   const occupied = new Set<number>()
-  for (const kind of [
-    'pouncer',
-    'arcwing',
-    'sower',
-    'wick',
-    'binder',
-    'shellac',
-    'kiln',
-    'dynamo',
-    'thicket',
-  ]) {
+  for (const kind of ['pouncer', 'arcwing', 'sower', 'wick', 'binder', 'shellac', 'thicket']) {
     const hero = new Hero({ ...player, kind })
     const body = hero.root.children[0] as SkinnedMesh
     const triangles = body.geometry.index!
@@ -42,18 +34,13 @@ test('each creature ships distinct geometry and keeps its spine orientation when
   }
 })
 
-// Reach the real opening pack of a wave, then isolate its newcomer in
+// Open the first wave and isolate its newcomer, or one of another kind, in
 // clear space so another attacker cannot accidentally satisfy an assertion.
-function encounter(wave: number, difficulty: Difficulty = 'normal') {
+function encounter(kind?: EnemyKind, difficulty: Difficulty = 'normal') {
   const game = createGame('horde', [player], 42, difficulty)
   step(game, {}, game.timer)
   const me = game.actors[0]
-  for (let i = 1; i < wave; i++) {
-    ecs(game).remove(game.actors.slice(1))
-    game.remaining = 0
-    step(game, {}, 3.56)
-  }
-  const foe = game.actors[2]
+  const foe = kind ? spawn(game, kind)[0] : game.actors[2]
   const count = game.remaining + game.actors.length - 1
   game.remaining = 0
   ecs(game).remove(game.actors.filter((a) => a !== me && a !== foe))
@@ -63,7 +50,7 @@ function encounter(wave: number, difficulty: Difficulty = 'normal') {
 }
 
 test('Pouncer commits to the warning, wets a stationary victim, and can be sidestepped or interrupted', () => {
-  const { game, me, foe } = encounter(1)
+  const { game, me, foe } = encounter()
   assert.equal(foe.kind, 'pouncer')
   const landing = { x: foe.x + foe.dx * foe.range!, z: foe.z + foe.dz * foe.range! }
   step(game, {}, foe.windup - 0.24)
@@ -71,11 +58,11 @@ test('Pouncer commits to the warning, wets a stationary victim, and can be sides
   step(game, {}, 0.27)
   assert.ok(distance(landing, foe) < 0.22)
   assert.ok(me.slow > 0 && me.hp < me.maxHp)
-  const dodge = encounter(1)
+  const dodge = encounter()
   step(dodge.game, { p: { ...idle(), mx: 1 } }, dodge.foe.windup + 0.03)
   assert.equal(dodge.me.hp, dodge.me.maxHp)
   assert.ok(distance(dodge.foe, landing) < 0.22)
-  const interrupt = encounter(1)
+  const interrupt = encounter()
   interrupt.foe.root = 0.5
   step(interrupt.game, {}, 0.3)
   assert.equal(interrupt.foe.attack, null)
@@ -83,7 +70,7 @@ test('Pouncer commits to the warning, wets a stationary victim, and can be sides
 })
 
 test('Arcwing fires a spreading spark fan and banks away, while Sower arcs a rooting seed', () => {
-  const moth = encounter(2)
+  const moth = encounter('arcwing')
   assert.equal(moth.foe.kind, 'arcwing')
   step(moth.game, {}, moth.foe.windup + 0.1)
   const shots = moth.game.projectiles
@@ -92,7 +79,7 @@ test('Arcwing fires a spreading spark fan and banks away, while Sower arcs a roo
   assert.ok(shots.some((p) => p.vx > 0) && shots.some((p) => p.vx < 0))
   assert.ok(Math.abs(moth.foe.vx) > 1)
 
-  const { game, foe, me } = encounter(3)
+  const { game, foe, me } = encounter('sower')
   assert.equal(foe.kind, 'sower')
   step(game, {}, foe.windup + 0.1)
   const [seed] = game.projectiles
@@ -103,7 +90,7 @@ test('Arcwing fires a spreading spark fan and banks away, while Sower arcs a roo
 })
 
 test('Horde difficulty changes the size, strength and warning time of the first pack', () => {
-  const packs = tiers.map((tier) => encounter(1, tier))
+  const packs = tiers.map((tier) => encounter(undefined, tier))
   const [easy, normal, hard] = packs
   assert.ok(easy.count < normal.count && normal.count < hard.count)
   assert.ok(easy.foe.windup > normal.foe.windup && normal.foe.windup > hard.foe.windup)
@@ -133,7 +120,7 @@ test('Versus tiers preserve human stats and change how long a bot tracks a sides
 })
 
 test('an element pressed on release changes targeting from an offensive shot to neutral-stick Bloom', () => {
-  const { game, me } = encounter(1)
+  const { game, me } = encounter()
   me.hp = 50
   step(game, { p: { ...idle(), light: true, press: ['a'] } }, 0.15)
   assert.ok(me.lock)

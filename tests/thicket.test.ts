@@ -6,9 +6,10 @@ import { ecs } from '../src/ecs/world.ts'
 import { roach } from '../src/enemies.ts'
 import { RECIPES, roachSide, vitality, type Difficulty, type Game, type Player } from '../src/model.ts'
 import { createGame, step } from '../src/sim.ts'
+import { layout } from '../src/terrain.ts'
 import { bossRun } from './bossRun.ts'
-import { botPlan } from '../src/systems/bosses/index.ts'
-import { THICKET, rootTime } from '../src/systems/bosses/thicket.ts'
+import { bosses, botPlan } from '../src/systems/bosses/index.ts'
+import { THICKET, rootTime, vineTip } from '../src/systems/bosses/thicket.ts'
 
 const me: Player = { id: 'p', name: 'Kit', skin: 0, role: 'mage' }
 // A second human, so no bot plays the garden unless a test asks.
@@ -16,12 +17,14 @@ const ally: Player = { id: 'q', name: 'Ash', skin: 0, role: 'ranger' }
 const third: Player = { id: 'r', name: 'Tok', skin: 0, role: 'warrior', bot: true }
 
 // Thicket with its first planting in, players spared and escorts held still.
-function garden(roster = [me, ally], difficulty: Difficulty = 'normal', wave?: number) {
-  const game = bossRun('thicket', roster, 3, difficulty, wave)
+function garden(roster = [me, ally], difficulty: Difficulty = 'normal') {
+  const game = bossRun('thicket', roster, 3, difficulty)
   const world = ecs(game)
   for (const a of world.team) a.invuln = 1e4
-  for (const a of world.monsters) a.stun = 1e4
   const boss = world.gimmicks.thicket[0]
+  for (const a of world.monsters) if (a !== boss) a.stun = 1e4
+  // Bare of vines unless a test raises them.
+  boss.thicket!.until = 1e4
   boss.thicket!.next = game.time
   step(game, {}, 1 / 60)
   boss.thicket!.next = game.time + 1e3
@@ -121,8 +124,8 @@ test('a pod felled first heals nothing, and fire fells it fastest', () => {
   assert.equal(boss.hp, boss.maxHp / 2)
 })
 
-test('burning ground chars a pod before it ripens, even on a late floor', () => {
-  const { game, world, pods } = garden([me, ally], 'normal', 20)
+test('burning ground chars a pod before it ripens', () => {
+  const { game, world, pods } = garden()
   const [pod] = pods
   placeField(game, {
     id: ++game.seq,
@@ -149,7 +152,7 @@ test('plantings keep under the live cap, grow with the team and ripen on Easy as
   assert.equal(boss.thicket!.pods, THICKET.cap)
   // Pods stand away from Thicket and apart from each other, well inside the rim.
   for (const p of world.props)
-    assert.ok(Math.hypot(p.x - boss.x, p.z - boss.z) > 3 && Math.hypot(p.x, p.z) <= 7.5)
+    assert.ok(Math.hypot(p.x - boss.x, p.z - boss.z) > 3 && Math.hypot(p.x, p.z) <= 9.5)
   const four = garden([me, ally, third, { ...third, id: 's' }])
   assert.equal(four.pods.length, THICKET.plant + 1)
   // Easy asks the question as soon as Normal and Hard sooner. Only the root is gentler.
@@ -183,6 +186,53 @@ test('a team bot burns the ripest pod nearest it, after a monster on it and neve
   hurt(game, me.id, far, 1e4, 'b', 0, 1)
   step(game, {}, 1 / 60)
   assert.equal(botPlan(game, bot, boss), undefined)
+})
+
+test('vines warn, sweep every player they pass, spare a dash and cover, and turn back', () => {
+  const { game, world, boss } = garden()
+  const t = boss.thicket!
+  const hero = world.fighter(me.id)!
+  const at = (bearing: number, d = 5) =>
+    Object.assign(hero, { x: Math.sin(bearing) * d, z: Math.cos(bearing) * d, invuln: 0, dash: 0 })
+  world.fighter(ally.id)!.invuln = 1e4
+  Object.assign(t, { vines: 2, turn: 0, way: 1, warn: 0.5, until: game.time + 50 })
+  game.damage = Object.fromEntries(layout(game).covers.map((b) => [b.id, b.hp]))
+  // Standing under a vine that has not moved yet is safe.
+  at(0)
+  bosses(game, 0.25)
+  assert.equal(t.turn, 0)
+  assert.equal(hero.hp, hero.maxHp)
+  t.warn = 0
+  at(0.1)
+  hero.dash = 0.2
+  bosses(game, 0.2)
+  assert.equal(hero.hp, hero.maxHp)
+  hero.dash = 0
+  bosses(game, 0.02)
+  assert.ok(hero.hp < hero.maxHp && hero.vx > 0)
+  assert.ok(game.events.some((e) => e.kind === 'lash' && e.target === hero.id))
+  // Stone in the way ends the vine there.
+  const open = Math.hypot(vineTip(game, boss, 0).x, vineTip(game, boss, 0).z)
+  assert.equal(Math.round(open * 10), THICKET.reach * 10)
+  game.damage = {}
+  const [stone] = layout(game).covers.filter((b) => b.gate === undefined)
+  const end = vineTip(game, boss, Math.atan2(stone.x, stone.z))
+  assert.ok(Math.hypot(end.x, end.z) < Math.hypot(stone.x, stone.z))
+  t.until = game.time
+  bosses(game, 0.02)
+  assert.ok(t.way === 2 && t.warn > 1)
+})
+
+test('burning the whole crop drops the vines and leaves Thicket open', () => {
+  const { game, boss, pods } = garden()
+  for (const p of pods) hurt(game, me.id, p, 1e4, 'b', 0, 1)
+  step(game, {}, 1 / 60)
+  assert.ok(boss.stun > 3 && boss.exposed! > 3 && !boss.thicket!.vines)
+  run(game, boss.stun + 1)
+  assert.equal(boss.thicket!.vines, 2)
+  boss.hp = boss.maxHp / 2
+  run(game, 0.1)
+  assert.equal(boss.thicket!.vines, 3)
 })
 
 test('the garden stays out of Versus and training', () => {

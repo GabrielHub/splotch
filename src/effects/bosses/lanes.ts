@@ -1,5 +1,5 @@
 import { alert, pale, path, saturate, type EffectDraw } from '../draw'
-import { lanes, jet, sweep } from '../../systems/bosses/lanes'
+import { lanes, sweep } from '../../systems/bosses/lanes'
 import { paced } from '../../systems/bosses/kit'
 import { ground } from '../../collision'
 import type { Actor, Game, GameEvent } from '../../model'
@@ -25,30 +25,25 @@ export function telegraph(
 }
 
 export function drawLanes(fx: EffectDraw, g: Game, boss: Actor, left: number) {
-  const duration = boss.kiln ? jet.windup : sweep.windup * (boss.monolith?.beat === 2 ? 0.78 : 1)
+  const duration = sweep.windup * (boss.monolith?.beat === 2 ? 0.78 : 1)
   const f = saturate(1 - left / paced(g, duration))
   lanes(boss, (a, b, width) => telegraph(fx, a.x, ground(g, a), a.z, b.x, ground(g, b), b.z, f, width))
 }
 export function laneBurst(fx: EffectDraw, e: GameEvent, f: number) {
-  const fire = e.kind === 'vent'
-  const c = fire ? '#ff822b' : '#ff2641'
-  const width = fire ? jet.width : sweep.width
+  const c = '#ff2641'
   const fade = 1 - f
   for (let i = 0; i < path.length; i++) {
     const u = i / (path.length - 1)
     const x = e.x + e.dx * u * e.r,
       z = e.z + e.dz * u * e.r
     path[i].set(x, e.y + 0.12, z)
-    if (i % 2 === 0) {
-      const life = saturate((1 - f) * 1.5 - u * 0.5)
-      if (fire) fx.magic.stamp('flame', x, e.y + 0.4 + f, z, 1.9 * life, c, life)
-      else
-        for (const s of [-1, 0, 1]) {
-          const side = width * s * 0.64
-          fx.line(x + e.dz * side, e.y + 0.18, z - e.dx * side, e.dx * 1.52, 0, e.dz * 1.52, 0.1 * life, pale)
-        }
+    if (i % 2) continue
+    const life = saturate((1 - f) * 1.5 - u * 0.5)
+    for (const s of [-1, 0, 1]) {
+      const side = sweep.width * s * 0.64
+      fx.line(x + e.dz * side, e.y + 0.18, z - e.dx * side, e.dx * 1.52, 0, e.dz * 1.52, 0.1 * life, pale)
     }
   }
-  fx.magic.strip(path, width, c, fade, false, 'beam')
+  fx.magic.strip(path, sweep.width, c, fade, false, 'beam')
   fx.light(e.x + e.dx * 5, e.y + 1, e.z + e.dz * 5, c, 22 * fade)
 }

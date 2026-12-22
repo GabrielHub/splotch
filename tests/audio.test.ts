@@ -213,7 +213,7 @@ test('a burst of remote events leaves room for couch releases, incoming hits and
   const hit = { ...remote, kind: 'hit' as const }
   assert.ok(mix.admit(hit, 1, true, false, false))
   assert.ok(mix.admit(hit, 1, false, true, false))
-  assert.ok(mix.admit({ ...remote, kind: 'firing' }, 1, false, false, true)?.priority)
+  assert.ok(mix.admit({ ...remote, kind: 'stamp' }, 1, false, false, true)?.priority)
   assert.ok(mix.admit({ ...remote, kind: 'death' }, 1, false, true, false)?.priority)
   assert.ok(mix.admit(remote, 1.5, false, false, false)?.distant)
 })

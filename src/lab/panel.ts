@@ -179,7 +179,7 @@ function summary(s: ReturnType<Lab['state']>) {
     .join('\n')
 }
 
-// One live boss's gimmick, as `kiln heat 0.8 white-hot · firing 2.1s`.
+// One live boss's gimmick, as `hellbox heat 0.8 · leap 2.1s`.
 function gimmick({ kind, id, whiteHot, ...state }: Record<string, string | number | boolean>) {
   const parts = Object.entries(state).map(([k, v]) => k + ' ' + v)
   return `${kind} ${id}${whiteHot ? ' · WHITE-HOT' : ''} · ${parts.join(' · ')}`

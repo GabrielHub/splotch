@@ -9,7 +9,9 @@ import { isBoss } from './enemies'
 import { Footwork } from './footfalls'
 import { Hero } from './hero'
 import { Glow } from './glow'
-import { Guardian, arrival } from './guardian'
+import { arrival } from './guardian'
+import { puppet as body } from './puppets'
+import type { Carved } from './carved'
 import { CameraKick, ImpactFrames } from './impactFrames'
 import { Impacts } from './impacts'
 import { REFLECTED } from './layers'
@@ -23,7 +25,6 @@ import { compileShadowAsync } from './shadowWarm'
 import { SwarmArt } from './swarmArt'
 import { lean, rideTime, rush } from './ascent'
 import { RIDE } from './systems/tower'
-import { KILN } from './systems/bosses/kiln'
 
 const vector = new T.Vector3()
 const pointer = new T.Vector2()
@@ -120,12 +121,25 @@ export type MatchHost = {
 
 // `armor` is the plating last drawn, so a hit that left it whole reads as a glance.
 type Puppet = {
-  hero: Hero | Guardian
+  hero: Hero | Carved
   local: boolean
   feet: Footwork
   dead: number
   hit: number
   armor: number
+}
+
+// What the shared camera keeps in view of a boss fight. A body in the air,
+// below the floor or off the rim is framed by where it matters on the court.
+type Subject = Pick<Actor, 'id' | 'x' | 'y' | 'z' | 'vx' | 'vz'>
+function bossFrame(game: Game, boss: Actor): Subject[] {
+  const still = { vx: 0, vz: 0, y: 0 }
+  if (boss.maker) return [{ ...still, id: '', x: 0, z: boss.maker.lean ? -16 : -10.5 }]
+  if (boss.hellbox) return [{ ...still, id: boss.id, x: boss.x, z: boss.z }]
+  const parts = game.actors.filter((a) => a.prop?.owner === boss.id && a.hp > 0)
+  if (!boss.undertow) return [boss, ...parts]
+  // The head and the soft end. What lies between follows.
+  return [boss, ...parts.slice(-1)].map((a) => ({ ...still, id: a.id, x: a.x, z: a.z }))
 }
 
 export class MatchWorld {
@@ -604,13 +618,7 @@ export class MatchWorld {
         this.damage.event(e, self, held)
       }
       if (!puppet) continue
-      if (
-        e.kind === 'cast' ||
-        e.kind === 'rake' ||
-        e.kind === 'vent' ||
-        e.kind === 'iris' ||
-        e.kind === 'fury'
-      )
+      if (e.kind === 'cast' || e.kind === 'rake' || e.kind === 'stamp' || e.kind === 'fury')
         puppet.hero.attack(!!e.heavy)
       if (e.kind === 'crack') puppet.hit = 1
       if (e.kind === 'hit') {
@@ -673,7 +681,7 @@ export class MatchWorld {
     const subjects = this.spotlight
       ? [this.spotlight]
       : boss
-        ? [...party, boss, ...game.actors.filter((a) => a.prop?.owner === boss.id && a.hp > 0)]
+        ? [...party, ...bossFrame(game, boss)]
         : exit
           ? [...party, { x: 0, z: 0, id: '', vx: 0, vz: 0, y: 1.8 }]
           : party
@@ -707,14 +715,14 @@ export class MatchWorld {
         // Project head and feet independently. The near plane consumes more room.
         const z = a.z - this.focus.z,
           x = Math.abs(a.x - this.focus.x)
-        for (const h of [a.y - 0.6, a.y + (a === boss ? 6.6 : 3.15)]) {
+        for (const h of [a.y - 0.6, a.y + (a.id === boss?.id ? 6.6 : 3.15)]) {
           const offset = c * z + s * (h - this.focus.y)
           const v = s * z - c * (h - this.focus.y)
           target = Math.max(
             target,
             offset +
               Math.max(
-                (x + (a === boss ? 4.8 : 1.8)) / (0.92 * slope * camera.aspect),
+                (x + (a.id === boss?.id ? 4.8 : 1.8)) / (0.92 * slope * camera.aspect),
                 (Math.abs(v) + 1.25) / ((v > 0 ? 0.64 : 0.75) * slope),
               ),
           )
@@ -782,7 +790,7 @@ export class MatchWorld {
       if (!p) {
         const local = a.id === self || (couch && a.kind === 'player')
         p = {
-          hero: isBoss(a.kind) ? new Guardian(a.kind) : new Hero(a),
+          hero: body(a),
           local,
           feet: new Footwork(),
           dead: 0,
@@ -792,6 +800,9 @@ export class MatchWorld {
         p.hero.root.traverse((part) => part.layers.enable(REFLECTED))
         this.cast.set(a.id, p)
         if (local && p.hero instanceof Hero) p.hero.trackThroughCover()
+        // A big boss must not swallow a teammate.
+        else if (a.kind === 'player' && game.mode === 'horde' && p.hero instanceof Hero)
+          p.hero.trackThroughCover(true)
         // Everyone on a shared couch is somebody's friend.
         else if (a.kind !== 'player' || (game.mode === 'pvp' && !couch)) p.hero.standOut()
         p.hero.root.scale.setScalar(a.scale)
@@ -825,6 +836,8 @@ export class MatchWorld {
           model.rotation.y = entry.yaw
           if (entry.leap < 0.86) continue
         }
+        // Its parts come up, or down, with it.
+        if (entry && a.prop?.owner === boss!.id) model.position.y += entry.y - boss!.y
         // Creatures come up on the stone they stand on.
         const shift = a.kind === 'player' ? 0 : this.arena.offset(a.x, a.z)
         if (shift) {
@@ -895,12 +908,12 @@ export class MatchWorld {
               tint: colorHex(RECIPES[recipe(a.queue)].color),
               dash: Math.min(1, a.dash * 7),
               compression: calm ? 0 : Math.max(compression, jolt),
-              gauge: a.kiln?.heat ?? a.prop?.fill,
-              glare: !!a.kiln && a.kiln.heat >= KILN.white,
+              gauge: a.prop?.fill,
             }
           : {},
         a,
         a === boss ? entry : undefined,
+        a?.prop && actors.get(a.prop.owner),
       )
       if (a && moving && !p.dead && !this.spotlight) {
         const contact = p.feet.contact(a, foot?.getWorldPosition(vector))

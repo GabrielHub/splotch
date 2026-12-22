@@ -1,4 +1,4 @@
-import { bossFor, enemies, enemyArmor, enemyHp, horde, isBoss, type EnemyKind } from '../enemies.ts'
+import { DRILL, enemies, enemyArmor, enemyHp, horde, isBoss, type EnemyKind } from '../enemies.ts'
 import {
   PVP_TIME,
   PVP_KILLS,
@@ -14,11 +14,12 @@ import {
 } from '../model.ts'
 import { ecs } from '../ecs/world.ts'
 import { ground, hasContactMeta, distance, confine } from '../collision.ts'
-import { activeIn, layout } from '../terrain.ts'
+import { activeIn, clampTarget, layout } from '../terrain.ts'
 import { emit } from '../combat.ts'
 import { MANA, rivals, rand } from './rules.ts'
-import { equipBrood } from './swarm.ts'
+import { equipBrood, strays } from './swarm.ts'
 import { equipBoss } from './bosses/index.ts'
+import { STAGES, debut } from './stages.ts'
 import { CARD_IDS, mods, openDraft, vote, type CardId } from './cards.ts'
 import {
   BOARDING,
@@ -159,30 +160,6 @@ function place(game: Game, a: Actor, pos: Point, hp: number) {
   })
 }
 
-// Each newcomer is guaranteed a gentle first sighting in the opening pack.
-const sightings: Record<number, EnemyKind> = {
-  1: 'pouncer',
-  2: 'arcwing',
-  3: 'sower',
-  4: 'brute',
-  6: 'wick',
-  7: 'binder',
-  11: 'shellac',
-}
-// Rolled in order from one draw. A kind joins the roll on the wave of its
-// first sighting, and a full one falls through to the next band.
-const roll: readonly { kind: EnemyKind; below: number; from: number; fewer?: number }[] = [
-  { kind: 'sower', below: 0.13, from: 3, fewer: 1 },
-  { kind: 'arcwing', below: 0.28, from: 2 },
-  { kind: 'gunner', below: 0.43, from: 2 },
-  { kind: 'brute', below: 0.58, from: 4 },
-  { kind: 'wick', below: 0.65, from: 6 },
-  { kind: 'binder', below: 0.7, from: 7, fewer: 1 },
-  { kind: 'shellac', below: 0.75, from: 11, fewer: 1 },
-  { kind: 'grunt', below: 0.8, from: 1 },
-  { kind: 'pouncer', below: 1, from: 1 },
-]
-
 function spawn(game: Game, openingSlot?: number) {
   const wave = game.wave
   const n = rand(game)
@@ -190,17 +167,29 @@ function spawn(game: Game, openingSlot?: number) {
   const pack = ecs(game).monsters.filter((a) => a.hp > 0)
   const cap = game.difficulty === 'hard' ? 3 : 2
   const can = (kind: Kind, n: number) => pack.filter((p) => p.kind === kind).length < n
-  let kind: EnemyKind = 'grunt'
+  const stage = STAGES[floorOf(wave) - 1]
+  const at = waveInFloor(wave)
+  let kind: EnemyKind = stage.lead
   if (openingSlot === 0 && game.practiceBoss) kind = 'monolith'
-  else if (openingSlot === 0 && isBossWave(wave)) kind = bossFor(game.runSeed, floorOf(wave))
-  else if (openingSlot === 0 && waveInFloor(wave) === 1) kind = wave === 1 ? 'grunt' : 'brute'
-  else if (openingSlot === 1 && sightings[wave]) kind = sightings[wave]
-  else
-    for (const r of roll)
-      if (wave >= r.from && n < r.below && (r.kind === 'grunt' || can(r.kind, cap - (r.fewer ?? 0)))) {
-        kind = r.kind
+  else if (openingSlot === 0 && isBossWave(wave)) kind = stage.boss
+  else if (openingSlot === 0 && at === 1) kind = stage.lead
+  else if (openingSlot === 1 && !isBossWave(wave) && debut(stage, at)) kind = debut(stage, at)!
+  else {
+    // The plainest resident has no cap, so a full court always has a next arrival.
+    const [plain] = stage.residents
+    let total = 0
+    for (const r of stage.residents) if (at >= r.from) total += r.weight
+    let pick = n * total
+    kind = plain.kind
+    for (const r of stage.residents) {
+      if (at < r.from) continue
+      pick -= r.weight
+      if (pick < 0) {
+        if (r === plain || can(r.kind, cap - (r.fewer ?? 0))) kind = r.kind
         break
       }
+    }
+  }
   const p = game.practiceBoss ? { x: 0, z: -6.5 } : safest(game, 13.8, isBoss(kind))
   spawnFoe(game, kind, p, 0.32 + 0.18 * pack.length)
   game.remaining--
@@ -212,10 +201,25 @@ function spawn(game: Game, openingSlot?: number) {
 export function spawnFoe(game: Game, kind: EnemyKind, p: Point, cooldown: number) {
   const species = enemies[kind]
   const count = ecs(game).team.length
-  const scale = horde[game.difficulty].hp
+  const scale = horde[game.difficulty].hp * (game.practiceBoss ? DRILL : 1)
+  // A Misprint is a bad copy of somebody on the team.
+  const team = ecs(game).team
+  const twin = 'mimic' in species ? team[(game.seq + 1) % team.length] : undefined
+  const look = twin && {
+    role: twin.role,
+    skin: twin.skin,
+    face: twin.face,
+    avatar: twin.avatar,
+    gear: twin.gear,
+    accessory: twin.accessory,
+    weapon: twin.weapon,
+    tint: twin.tint,
+    finish: twin.finish,
+    charm: twin.charm,
+  }
   const { bossHp, plating } = mods(game)
   const foe = actor(
-    { id: 'mob-' + ++game.seq, role: species.role, bot: true, name: species.name, skin: 0 },
+    { id: 'mob-' + ++game.seq, role: species.role, skin: 0, ...look, bot: true, name: species.name },
     p,
     kind,
     Math.round(enemyHp(kind, game.wave, count) * scale * (isBoss(kind) ? bossHp : 1)),
@@ -229,6 +233,26 @@ export function spawnFoe(game: Game, kind: EnemyKind, p: Point, cooldown: number
   equipBoss(game, foe)
   emit(game, 'spawn', foe.id, foe, 'ink', { target: foe.id, r: foe.scale })
   return foe
+}
+
+// A Drip finished plainly splashes into Smudges before the wave is counted.
+// A reaction boils it away whole.
+export function spills(game: Game) {
+  const monsters = ecs(game).monsters
+  for (let i = monsters.length - 1; i >= 0; i--) {
+    const a = monsters[i]
+    if (a.hp > 0 || a.boiled) continue
+    const species = enemies[a.kind as EnemyKind]
+    if (!('splits' in species)) continue
+    a.boiled = true
+    const { count, hp } = species.splits
+    for (let j = 0; j < count; j++) {
+      const side = (j - (count - 1) / 2) * 1.3
+      const p = clampTarget(game, { x: a.x + a.dz * side, z: a.z - a.dx * side })
+      const bead = spawnFoe(game, 'grunt', p, 0.7)
+      bead.hp = bead.maxHp = Math.max(1, Math.round(bead.maxHp * hp))
+    }
+  }
 }
 
 // Bounty: one armored elite a wave, on top of the wave's own count. It walks
@@ -250,7 +274,7 @@ function waveSize(wave: number, players: number, difficulty: Difficulty, pack: n
   const scale = (1 + 0.57 * (players - 1)) * horde[difficulty].pack
   return isBossWave(wave)
     ? 1 + Math.max(2, Math.round((1.5 + 0.42 * f) * scale))
-    : Math.round((6 + 2 * waveInFloor(wave) + 2 * (f - 1)) * scale * pack)
+    : Math.round((8 + 2 * waveInFloor(wave) + 1.5 * (f - 1)) * scale * pack)
 }
 
 const seat = (i: number, count: number) => polar((i * PI2) / count, 2)
@@ -334,6 +358,9 @@ function newWave(game: Game) {
   emit(game, 'wave', '', { x: 0, z: 0 }, 'ink', { value: game.wave })
   const pack = Math.min(game.remaining, boss ? 2 : game.difficulty === 'easy' ? count + 1 : count + 2)
   for (let i = 0; i < pack; i++) spawn(game, i)
+  const loose = STAGES[floorOf(game.wave) - 1].strays
+  if (loose && !boss && waveInFloor(game.wave) >= loose.from)
+    strays(game, Math.round(loose.count * tier.pack))
   if (mods(game).bounty && !game.practiceBoss) spawnElite(game)
   game.nextSpawn = game.time + 1.6 * tier.spawn
   return intro

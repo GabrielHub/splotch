@@ -103,6 +103,8 @@ export class EffectDraw {
   core = new Batch(new T.IcosahedronGeometry(1, 1), new T.MeshBasicMaterial(), 680)
   star = new Batch(new T.OctahedronGeometry(1), flat, 2400)
   chip = new Batch(new T.DodecahedronGeometry(1), new T.MeshLambertMaterial({ flatShading: true }), 380)
+  // Blocks of metal type, thrown up by the Hellbox.
+  type = new Batch(new T.BoxGeometry(), new T.MeshLambertMaterial({ flatShading: true }), 560)
   // Frost facets use view-dependent highlights without blowing out under
   // the point lights that accompany a simultaneous group of impacts.
   ice = new Batch(
@@ -151,6 +153,7 @@ export class EffectDraw {
     this.star,
     this.beam,
     this.chip,
+    this.type,
     this.ice,
     this.crystal,
     this.grasses,

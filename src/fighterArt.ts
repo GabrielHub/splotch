@@ -105,16 +105,9 @@ export const rivals: Record<string, Rival> = {
     parts: ['base', 'brute', 'enemy', 'Classic', 'Jacket'],
     hem: 'Jacket',
   },
-  // Bosses share the crowned helm. Monolith is plated, Overprint carries a rail.
   monolith: {
     inks: [0xff331a, 0x2c202e],
     parts: ['base', 'monolith', 'enemy', 'Classic', 'Jacket', 'boss', 'brute'],
-    hem: 'Jacket',
-  },
-  // The same inks swapped, so the two bosses differ at a glance.
-  overprint: {
-    inks: [0x2c202e, 0xff331a, 0x69fdff],
-    parts: ['base', 'overprint', 'enemy', 'Classic', 'Jacket', 'boss', 'ranger', 'Paint rail'],
     hem: 'Jacket',
   },
   // A lit lantern on a short suit, a hooded mender and a shelled bruiser.
@@ -124,13 +117,7 @@ export const rivals: Record<string, Rival> = {
   pouncer: { inks: [0x36415e, 0x26b9ec, 0x69fdff], parts: ['pouncer'] },
   arcwing: { inks: [0xffde2c, 0x6541a0, 0xffff69], parts: ['arcwing'] },
   sower: { inks: [0x17935f, 0xdbc4a4, 0xb4ff42], parts: ['sower'] },
-  // A brick furnace and a bark stump walk on their own squat pivots. Dynamo
-  // keeps the fighter's limbs under a coil head and a capacitor pack.
-  kiln: { inks: [0x9c3f2c, 0x4a3c38, 0xff9a3d], parts: ['kiln'] },
-  dynamo: { inks: [0x2f3f63, 0xd0753a, 0xffe94a], parts: ['base', 'dynamo'] },
   thicket: { inks: [0x6b4a30, 0x2f7a45, 0xff8fc8], parts: ['thicket'] },
-  // Boss props. Each glow ink matches its boss so the pair reads together.
-  pylon: { inks: [0xe6dfcc, 0xd0753a, 0xffe94a], parts: ['pylon'], still: true },
   pod: { inks: [0x7fd14a, 0x2f6a45, 0xff8fc8], parts: ['pod'], still: true },
 }
 
@@ -203,22 +190,6 @@ export const creatures: Record<string, typeof bind> = {
     shinL: [92, 113, 12],
     footL: [96, 57, 0],
   },
-  kiln: {
-    ...bind,
-    chest: [0, 250, 0],
-    head: [0, 470, 0],
-    tail: [0, 300, -170],
-    armR: [-168, 404, 0],
-    handR: [-232, 272, 24],
-    armL: [168, 404, 0],
-    handL: [232, 272, 24],
-    thighR: [-88, 170, 0],
-    shinR: [-92, 134, 4],
-    footR: [-100, 52, 4],
-    thighL: [88, 170, 0],
-    shinL: [92, 134, 4],
-    footL: [100, 52, 4],
-  },
   thicket: {
     ...bind,
     chest: [0, 250, 0],
@@ -235,8 +206,7 @@ export const creatures: Record<string, typeof bind> = {
     shinL: [82, 146, 6],
     footL: [92, 58, 6],
   },
-  // Props pivot at the floor. The pylon's cap and the pod's bulb ride the head.
-  pylon: { ...bind, chest: [0, 0, 0], head: [0, 572, 0] },
+  // A prop pivots at the floor. The pod's bulb rides the head.
   pod: { ...bind, chest: [0, 0, 0], head: [0, 167, 0] },
 }
 const source = new BufferGeometry()
@@ -541,6 +511,7 @@ export function loadHero(data?: ArrayBuffer): Promise<void> {
   return task
 }
 
+const MISPRINT: [number, number, number] = [0xd9d4cf, 0x6b6670, 0xffffff]
 export type Kit = { weapon?: number; tint?: number; finish?: number; charm?: number }
 export const heldBy = (role: string, weapon = 0) => {
   const rack = WEAPONS[role as keyof typeof WEAPONS] ?? WEAPONS.mage
@@ -557,14 +528,16 @@ export function fighterArt(
   accessory: number,
   { weapon = 0, tint = 0, finish = 0, charm = 0 }: Kit = {},
 ) {
+  // A Misprint is a teammate run through the press with the color missing.
+  const bleached = kind === 'misprint'
   const variant = kind in rivals ? kind : role
   const held = heldBy(role, weapon).name
   const geometry = outfit(variant, face, avatar, gear, accessory, held, charm)
   const { primary, secondary } = SKINS[skin] ?? SKINS[0]
-  const [core, cloth, glow] = rivals[variant]?.inks ?? [primary, secondary]
+  const [core, cloth, glow] = rivals[variant]?.inks ?? (bleached ? MISPRINT : [primary, secondary])
   const art = inkMaterial(core, cloth, glow ?? (variant in rivals ? 0xff1540 : secondary))
   if (!(variant in rivals)) {
-    const { paint, trim } = TINTS[tint] ?? TINTS[0]
+    const { paint, trim } = TINTS[bleached ? 0 : tint] ?? TINTS[0]
     if (paint !== undefined) art.effects.palette.value[TINT].setHex(paint)
     if (trim !== undefined) for (const slot of [TRIM, GLOW]) art.effects.palette.value[slot].setHex(trim)
     art.effects.finish.value = finish

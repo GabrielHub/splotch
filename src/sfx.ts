@@ -8,7 +8,7 @@ import { steams } from './footprint'
 import { POUR } from './systems/rules'
 import type { Footfall } from './footfalls'
 import { isBoss } from './enemies'
-import { isBossWave, RIDE } from './systems/tower.ts'
+import { FLOORS, floorOf, isBossWave, RIDE, waveInFloor } from './systems/tower.ts'
 
 // A contact, the weight behind it, and sometimes a trail. Let each
 // one-shot decay on its own. The synth varies playback slightly per hit.
@@ -18,6 +18,13 @@ function touch(play: Play, material: Foley, gain: number, rate = 1, delay = 0) {
 
 function weight(play: Play, gain: number, pitch = 124, duration = 0.23, delay = 0) {
   play('sine', pitch, pitch * 0.39, duration, gain, delay, 0.006)
+}
+
+// The press comes down: a plate falling, a frame taking the weight.
+function impression(play: Play, level: number) {
+  weight(play, level * 1.2, 74, 1.1)
+  touch(play, 'rubble', level * 0.8, 0.5)
+  touch(play, 'slap', level * 0.6, 0.55, 0.04)
 }
 
 // The interface and charge ladder share the band's F minor pentatonic
@@ -306,39 +313,52 @@ export function effect(play: Play, e: GameEvent, owner: Actor | undefined, mine:
         }
         return
       }
+      // Somewhere above, the press comes down once as each floor opens.
+      if (waveInFloor(e.value ?? 0) === 1 && (e.value ?? 0) > 1) {
+        const near = floorOf(e.value!)
+        if (near < FLOORS) impression(play, 0.04 + 0.04 * near)
+      }
       return chime(play, [53, 60, 65], 0, 0.117)
     case 'quench':
       play('noise', 5800, 700, 1.15, 0.215, 0, 0.044)
       touch(play, 'splash', 0.177, 0.8)
       return touch(play, 'glass', 0.171, 1.17, 0.12)
-    case 'firing':
-      if (!e.charge) {
-        play('noise', 200, 1800, 1.6, 0.204, 0, 1.1)
-        return play('triangle', 48, 90, 1.7, 0.103, 0, 1.2)
-      }
-      weight(play, 0.237, 99, 0.98)
-      touch(play, 'flame', 0.26, 0.55)
-      return touch(play, 'rubble', 0.166, 0.6, 0.1)
-    case 'zap':
-      touch(play, 'arc', 0.22, 0.85)
-      return touch(play, 'arc', 0.14, 1.3, 0.084)
-    case 'overload':
-      weight(play, 0.21, 127, 0.6)
-      for (const [i, rate] of [1.25, 1, 0.78, 0.48].entries())
-        touch(play, 'arc', 0.21 - i * 0.027, rate, i * i * 0.052)
-      return
     case 'fury':
       weight(play, 0.24, 115, 0.81)
       touch(play, 'rubble', 0.184, 0.69)
       return play('triangle', 49, 98, 0.52, 0.094, 0.035, 0.23)
-    case 'iris':
-      touch(play, 'brush', 0.209, e.heavy ? 0.65 : 1.21)
-      touch(play, 'wood', 0.181, e.heavy ? 0.73 : 1.37)
-      return weight(play, 0.176)
     case 'rake':
-    case 'vent':
-      touch(play, e.kind === 'rake' ? 'leaves' : 'flame', 0.185)
+      touch(play, 'leaves', 0.185)
       return touch(play, 'brush', 0.156, 0.74)
+    // A crate of loose type lands. The load jumps and rattles down after it.
+    case 'stamp':
+      weight(play, 0.24, e.heavy ? 98 : 122, 0.62)
+      touch(play, 'rubble', 0.205, 0.62)
+      for (let i = 0; i < 4; i++)
+        touch(play, 'wood', 0.12 - i * 0.02, 1.7 + 0.2 * ((i * 3) % 4), 0.09 + i * 0.06)
+      return
+    // A vine catches somebody: a whip crack over a wet slap.
+    case 'lash':
+      touch(play, 'slap', 0.2, 1.35)
+      return touch(play, 'leaves', 0.18, 0.9, 0.05)
+    // A stretch of the serpent bursts into ink.
+    case 'shed':
+      touch(play, 'splash', 0.215, 0.72)
+      return weight(play, 0.16, 150, 0.36)
+    // It comes up through the floor under a column of water.
+    case 'erupt':
+      weight(play, 0.24, 96, 0.9)
+      touch(play, 'rubble', 0.19, 0.55)
+      return touch(play, 'splash', 0.22, 0.5, 0.12)
+    // A palm the size of a cart comes down.
+    case 'slam':
+      weight(play, 0.26, 108, 0.85)
+      touch(play, 'slap', 0.23, 0.5)
+      return touch(play, 'rubble', 0.165, 0.7, 0.07)
+    // Four spikes go home, then a latch.
+    case 'pin':
+      for (let i = 0; i < 4; i++) touch(play, 'wood', 0.13, 1.5 - i * 0.1, i * 0.05)
+      return chime(play, [60, 65, 72], 0.22, 0.07)
     case 'bloom':
       touch(play, 'wood', 0.165, 0.69)
       touch(play, 'leaves', 0.212, 0.61)

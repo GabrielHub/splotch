@@ -350,6 +350,7 @@ function hurtFast(
     fighter.attack = null
     fighter.charge = 0
     fighter.windup = 0
+    if (reaction) fighter.boiled = true
   }
   // A prop has no fighter row, so felling one scores no kill.
   if (source && !friendly && fighter) source.kills++
@@ -1596,9 +1597,9 @@ function cascade(game: Game, world: CombatWorld, p: Point, strike: Strike) {
   const power = (strike.power / REACTION_BOOST) * CASCADE.share
   const pair = INGREDIENTS[reaction!]
   for (const at of world.roster) {
-    if (!at.mark || at.hp <= 0 || distance(p, at) > CASCADE.reach) continue
+    if (!at.mark || at.hp <= 0 || at.invuln > 0 || distance(p, at) > CASCADE.reach) continue
     later(() => {
-      if (!at.mark || at.hp <= 0) return
+      if (!at.mark || at.hp <= 0 || at.invuln > 0) return
       const spell = mix(at.mark === pair[0] ? pair[1] : pair[0], at.mark)!
       const { dx, dz } = strike
       land(
@@ -1608,6 +1609,9 @@ function cascade(game: Game, world: CombatWorld, p: Point, strike: Strike) {
         CASCADE.r,
         at,
       )
+      // A blow that never landed leaves the mark. Spend it, or two bodies
+      // that nothing can touch set each other off forever.
+      at.mark = undefined
     })
   }
 }
@@ -1748,7 +1752,7 @@ function summon(game: Game, a: Actor, strike: Strike, range: number, preview?: H
   const script = a.kind === 'player' ? WORKS[spell] : undefined
   if (script) return begin(game, a, strike, range, script, preview)
   const { kind, pattern } = magic
-  const boss = isBoss(a.kind) ? enemies[a.kind] : undefined
+  const boss = a.kind === 'monolith' ? enemies.monolith : undefined
   const melee = a.role === 'warrior' && !boss
   const full = heavy && charge >= 0.85
   const reach = melee ? (heavy ? 0 : range * 0.64) : range
@@ -2179,22 +2183,11 @@ export function monsterCast(game: Game, a: Actor) {
     const range = a.range ?? species.seed.range
     const duration = species.seed.flight(range)
     launch(game, a, strike, 0, range / duration, area, duration, species.seed.radius, true)
-  } else if (isBoss(a.kind) && !heavy) {
-    const { count, ring, second } = bossVolley(a.kind, a)
+  } else if (a.kind === 'monolith' && !heavy) {
+    const { count, ring } = bossVolley(a)
     for (let i = 0; i < count; i++) {
       const angle = (i * 2 * Math.PI) / count
       launch(game, a, strike, angle, ring.speed, ring.splash, ring.life, ring.radius)
-      if (second)
-        launch(
-          game,
-          a,
-          strike,
-          angle + Math.PI / count,
-          second.speed,
-          second.splash,
-          second.life,
-          second.radius,
-        )
     }
   } else {
     impact(game, a, strike, area, undefined, undefined, !heavy)

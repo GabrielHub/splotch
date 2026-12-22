@@ -4,11 +4,12 @@ import type { PropRow } from '../../ecs/world'
 import { GIMMICKS, type EventKind, type Game, type GameEvent, type Gimmick } from '../../model'
 import type { Boss } from '../../systems/bosses/kit'
 import type { EffectDraw } from '../draw'
-import { dynamoLook } from './dynamo'
-import { kilnLook } from './kiln'
+import { hellboxLook } from './hellbox'
+import { makerLook } from './maker'
 import { thicketLook } from './thicket'
 import { monolithLook } from './monolith'
-import { overprintLook } from './overprint'
+import { undertowLook } from './undertow'
+import { FLOORS, floorOf } from '../../systems/tower'
 import { tau } from '../draw'
 
 export type BossLook<K extends Gimmick, E extends EventKind = never> = {
@@ -19,23 +20,23 @@ export type BossLook<K extends Gimmick, E extends EventKind = never> = {
   // Each frame of one of those events. `f` runs from 0 to 1 over its life.
   burst(fx: EffectDraw, g: Game, e: GameEvent, f: number): void
 }
-type BossEvent = 'quench' | 'firing' | 'zap' | 'overload' | 'bloom' | 'rake' | 'iris' | 'vent' | 'fury'
+type BossEvent = 'rake' | 'bloom' | 'lash' | 'shed' | 'erupt' | 'stamp' | 'quench' | 'slam' | 'pin' | 'fury'
 
 const LOOKS = {
-  kiln: kilnLook,
-  dynamo: dynamoLook,
-  thicket: thicketLook,
   monolith: monolithLook,
-  overprint: overprintLook,
+  thicket: thicketLook,
+  undertow: undertowLook,
+  hellbox: hellboxLook,
+  maker: makerLook,
 } satisfies {
   [K in Gimmick]: BossLook<K>
 }
 export const BOSS_LIFESPAN: Record<BossEvent, number> = {
-  ...kilnLook.bursts,
-  ...dynamoLook.bursts,
-  ...thicketLook.bursts,
-  ...overprintLook.bursts,
   ...monolithLook.bursts,
+  ...thicketLook.bursts,
+  ...undertowLook.bursts,
+  ...hellboxLook.bursts,
+  ...makerLook.bursts,
   fury: 0.92,
 }
 const byEvent = new Map<EventKind, BossLook<Gimmick, BossEvent>['burst']>()
@@ -54,8 +55,33 @@ byEvent.set('fury', (fx, _g, e, f) => {
 for (const look of Object.values(LOOKS))
   for (const kind in look.bursts) byEvent.set(kind as EventKind, look.burst)
 
+// As each keeper falls, the shadow of a hand passes over the court and is
+// gone. Nobody mentions it, and nothing is there until the last floor.
+const shade = { x: 0, z: 0, r: 1, spell: 'ink' as const, turn: 0 }
+const fell = { wave: 0, at: 0 }
+function omen(fx: EffectDraw, g: Game) {
+  if (floorOf(g.wave) >= FLOORS) return
+  if (fell.wave !== g.wave) Object.assign(fell, { wave: g.wave, at: fx.clock })
+  const f = (fx.clock - fell.at) / 3.4
+  if (f < 0 || f >= 1) return
+  const x = -17 + 34 * f,
+    z = 2.5 - 5 * f
+  const spot = (dx: number, dz: number, r: number) => {
+    shade.x = x + dx
+    shade.z = z + dz
+    shade.r = r
+    if (Math.hypot(shade.x, shade.z) < 15) fx.magic.mark('wave', shade, 1, '#0d0814', 0.8)
+  }
+  spot(0, 0, 2.3)
+  for (let i = 0; i < 4; i++)
+    for (let j = 0; j < 3; j++) spot(1.9 + j * 0.85, (i - 1.5) * (1.05 + j * 0.16), 0.62 - j * 0.09)
+  for (let j = 0; j < 3; j++) spot(0.4 + j * 0.6, 2 + j * 0.55, 0.62 - j * 0.09)
+}
+
 const props: PropRow[] = []
 export function drawBosses(fx: EffectDraw, g: Game) {
+  if (g.phase === 'exit') omen(fx, g)
+  else fell.wave = 0
   for (let i = 0; i < g.actors.length; i++) {
     const boss = g.actors[i]
     if (boss.hp <= 0) continue

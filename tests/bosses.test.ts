@@ -2,13 +2,13 @@ import assert from 'node:assert/strict'
 import { test } from 'vite-plus/test'
 import { ecs } from '../src/ecs/world.ts'
 import { emit, hurt } from '../src/combat.ts'
-import { BOSSES, bossFor, enemies, isBoss } from '../src/enemies.ts'
+import { BOSSES, bossFor, isBoss } from '../src/enemies.ts'
 import { GIMMICK_FIELDS, GIMMICKS, type Actor, type EventKind, type Game, type Player } from '../src/model.ts'
 import { createStateDecoder, createStateEncoder, decodeMessage, encodeState } from '../src/protocol.ts'
 import { createGame, step } from '../src/sim.ts'
 import { spawn } from '../src/lab/sim.ts'
 import { bossRun } from './bossRun.ts'
-import { FLOOR_WAVES, RUN_WAVES, floorOf, isBossWave } from '../src/systems/tower.ts'
+import { floorOf, isBossWave } from '../src/systems/tower.ts'
 
 const me: Player = { id: 'p', name: 'Kit', skin: 0, role: 'mage' }
 const ally: Player = { id: 'b', name: 'Bot', skin: 0, role: 'warrior', bot: true }
@@ -23,13 +23,11 @@ const run = (game: Game, seconds: number) => {
   for (let t = 0; t < seconds; t += 1 / 30) step(game, {}, 1 / 30)
 }
 
-test('a guardian opens on a boss wave its run deals it, and arrives equipped however it spawns', () => {
+test('a guardian opens on the boss wave of its own stage, and arrives equipped however it spawns', () => {
   for (const kind of BOSSES) {
     const { game, boss } = arena(kind)
     assert.ok(boss && isBoss(boss.kind), kind)
-    assert.ok(isBossWave(game.wave) && bossFor(game.runSeed, floorOf(game.wave)) === kind, kind)
-    // Only an opener guards the first floor.
-    assert.ok('opener' in enemies[kind] || game.wave > FLOOR_WAVES, kind)
+    assert.ok(isBossWave(game.wave) && bossFor(floorOf(game.wave)) === kind, kind)
   }
   // The dev lab spawns through the spawner's own stats and equipment.
   for (const kind of GIMMICKS) {
@@ -40,29 +38,31 @@ test('a guardian opens on a boss wave its run deals it, and arrives equipped how
 })
 
 test('props are solid bodies that never act, count or earn a kill, and leave with their boss', () => {
-  const { game, boss, world } = arena('dynamo', [me, ally])
+  const { game, boss, world } = arena('thicket', [me, { ...ally, bot: false }])
+  boss.thicket!.next = game.time
+  step(game, {}, 1 / 30)
   const props = [...world.props]
-  assert.ok(props.length >= 3)
-  assert.equal(boss.dynamo!.pylons, props.length)
+  assert.ok(props.length >= 2)
+  assert.equal(boss.thicket!.pods, props.length)
   for (const p of props) {
     assert.equal(p.prop.owner, boss.id)
     assert.ok(world.bodies.includes(p) && world.solid.includes(p) && game.actors.includes(p))
     assert.ok(!world.actors.includes(p) && !world.monsters.includes(p) && !world.team.includes(p))
   }
   const hero = world.fighter(me.id)!
-  // A hero leaning on a pylon does not push it.
-  const [pylon, other] = props
-  Object.assign(hero, { x: pylon.x + 0.3, z: pylon.z })
-  const at = { x: pylon.x, z: pylon.z }
+  // A hero leaning on a pod does not push it.
+  const [pod, other] = props
+  Object.assign(hero, { x: pod.x + 0.3, z: pod.z })
+  const at = { x: pod.x, z: pod.z }
   run(game, 0.5)
-  assert.deepEqual({ x: pylon.x, z: pylon.z }, at)
-  // A felled pylon is gone, earns no kill and the boss counts one fewer.
-  hurt(game, me.id, pylon, 1e4, 'x', 0, 1)
+  assert.deepEqual({ x: pod.x, z: pod.z }, at)
+  // A felled pod is gone, earns no kill and the boss counts one fewer.
+  hurt(game, me.id, pod, 1e4, 'x', 0, 1)
   step(game, {}, 1 / 30)
   assert.equal(hero.kills, 0)
-  assert.ok(!game.actors.includes(pylon))
-  assert.equal(boss.dynamo!.pylons, props.length - 1)
-  // The rest go with Dynamo.
+  assert.ok(!game.actors.includes(pod))
+  assert.equal(boss.thicket!.pods, props.length - 1)
+  // The rest go with Thicket.
   hurt(game, me.id, boss, 1e6, 'x', 0, 1)
   step(game, {}, 1 / 30)
   assert.ok(!game.actors.includes(other) && world.props.length === 0)
@@ -70,11 +70,14 @@ test('props are solid bodies that never act, count or earn a kill, and leave wit
 })
 
 test('a guardian felled by the blow that clears the run takes its props with it', () => {
-  const game = bossRun('dynamo', [me], 3, 'normal', RUN_WAVES)
+  const game = bossRun('maker', [me])
   const world = ecs(game)
-  const boss = world.gimmicks.dynamo[0]
+  const boss = world.gimmicks.maker[0]
   world.remove(world.monsters.filter((a) => a !== boss))
   game.remaining = 0
+  // Only a Maker leaning in can be felled at all.
+  boss.maker.pins = 4
+  run(game, 1.5)
   boss.hp = 1
   assert.ok(world.props.length > 0)
   // A meteor lands after the gimmicks have run this tick.
@@ -116,8 +119,8 @@ test('gimmick state and props cross full frames, deltas and keyframes', () => {
       else if (wire === 'local') assert.equal(got, 0, name)
       else
         assert.ok(
-          Math.abs(got! - v) <=
-            (wire === 'timer' ? 1 / 64 : wire === 'unit' ? 1 / 255 : wire === 'coord' ? 1 / 512 : 0),
+          (wire === 'angle' ? Math.abs(Math.sin((got! - v) / 2)) : Math.abs(got! - v)) <=
+            { timer: 1 / 64, unit: 1 / 255, coord: 1 / 512, angle: 1e-4, count: 0 }[wire],
           name,
         )
     }
@@ -141,37 +144,38 @@ test('gimmick state and props cross full frames, deltas and keyframes', () => {
       return out.data
     }
     sync(true)
-    if (boss.overprint) Object.assign(boss.overprint, { fury: 1, x: -5.211, z: 4.793, pulse: 1.7, beat: 3 })
     if (boss.monolith) Object.assign(boss.monolith, { fury: 1, rake: 1.2, beat: 2 })
-    if (boss.kiln) Object.assign(boss.kiln, { heat: 0.81, firing: 2.3 })
-    if (boss.dynamo) boss.dynamo.overload = 4.2
-    if (boss.thicket) boss.thicket.next = game.time
+    if (boss.thicket) Object.assign(boss.thicket, { next: game.time, turn: 5.9, warn: 0, vines: 2 })
+    if (boss.undertow) Object.assign(boss.undertow, { state: 3, clock: 1.7, x: -5.211, z: 4.793 })
+    if (boss.hellbox) Object.assign(boss.hellbox, { heat: 0.81, near: 0.4, ox: 3.127, oz: -2.5 })
+    if (boss.maker) Object.assign(boss.maker, { s0: 2, t0: 3.2, s2: 4, t2: 1.1, pins: 1 })
     run(game, 0.6)
     const seen = sync().actors.find((a) => a.id === boss.id)!
     assert.ok(seen[kind], kind)
     if (kind === 'thicket') assert.ok(boss.thicket!.pods > 0 && game.actors.some((a) => a.prop?.fill))
-    if (kind === 'dynamo') assert.ok(game.actors.some((a) => a.prop))
+    if (kind === 'undertow' || kind === 'maker') assert.ok(game.actors.some((a) => a.prop))
     run(game, 0.3)
     sync()
   }
 })
 
 test('the reserved boss events cross the wire with their payloads', () => {
-  const { game, boss } = arena('kiln')
+  const { game, boss } = arena('hellbox')
   const enc = createStateEncoder()
   const dec = createStateDecoder()
   dec.decode(enc.encode({ type: 'state', first: true, ack: {}, data: game }))
   game.events = []
   const kinds: EventKind[] = [
-    'quench',
-    'firing',
-    'zap',
-    'overload',
-    'bloom',
     'rake',
-    'iris',
-    'vent',
     'fury',
+    'bloom',
+    'lash',
+    'shed',
+    'erupt',
+    'stamp',
+    'quench',
+    'slam',
+    'pin',
     'crack',
     'hit',
   ]
@@ -186,21 +190,18 @@ test('the reserved boss events cross the wire with their payloads', () => {
   assert.deepEqual(view(keyframe.data), view(game))
 })
 
-test('a match with a boss and its props replays exactly from a clone', () => {
-  const { game, boss } = arena('thicket', [me, ally])
-  boss.thicket!.next = game.time
-  run(game, 2)
-  assert.ok(ecs(game).props.length > 0)
-  const resumed = structuredClone(game)
-  assert.deepEqual(
-    ecs(resumed).bodies.map((a) => a.id),
-    ecs(game).bodies.map((a) => a.id),
-  )
-  assert.deepEqual(
-    ecs(resumed).props.map((a) => a.id),
-    ecs(game).props.map((a) => a.id),
-  )
-  run(game, 3)
-  run(resumed, 3)
-  assert.deepEqual(resumed, game)
+test('every boss fight replays exactly from a clone taken in the middle of it', () => {
+  for (const kind of GIMMICKS) {
+    const { game } = arena(kind, [me, ally])
+    run(game, 4)
+    const resumed = structuredClone(game)
+    for (const list of ['bodies', 'props'] as const)
+      assert.deepEqual(
+        ecs(resumed)[list].map((a) => a.id),
+        ecs(game)[list].map((a) => a.id),
+      )
+    run(game, 5)
+    run(resumed, 5)
+    assert.deepEqual(resumed, game, kind)
+  }
 })

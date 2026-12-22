@@ -43,17 +43,3 @@ export function shuffled<T>(seed: number, lap: number, roster: readonly T[]) {
   }
   return order
 }
-
-// The nth draw from laps of a seeded shuffle: nothing repeats until the
-// roster is exhausted, the first draw satisfies `opens`, and a lap never
-// starts with the guardian that ended the previous one.
-export function deal<T>(seed: number, n: number, roster: readonly T[], opens: (t: T) => boolean): T {
-  const lap = Math.floor(n / roster.length)
-  const order = shuffled(seed, lap, roster)
-  if (lap === 0) {
-    const first = order.findIndex(opens)
-    if (first > 0) [order[0], order[first]] = [order[first], order[0]]
-  } else if (order.length > 1 && order[0] === deal(seed, lap * roster.length - 1, roster, opens))
-    [order[0], order[1]] = [order[1], order[0]]
-  return order[n % roster.length]
-}

@@ -4,7 +4,7 @@ import { versus } from '../src/alchemy.ts'
 import { radius } from '../src/collision.ts'
 import { cast, hurt, preview, REACTION_BOOST } from '../src/combat.ts'
 import { ecs } from '../src/ecs/world.ts'
-import { affinity, enemies, enemyArmor, horde, roach, type EnemyKind } from '../src/enemies.ts'
+import { DRILL, affinity, enemies, enemyArmor, horde, roach, type EnemyKind } from '../src/enemies.ts'
 import {
   roachSide,
   vitality,
@@ -129,7 +129,7 @@ const BEAM = 17 + 14 * 0.5
 test('the counter wheel halves a matching element, boosts the one that beats it and flags both hits', () => {
   assert.deepEqual(BEATS, { water: 'fire', fire: 'growth', growth: 'spark', spark: 'water' })
   assert.deepEqual(
-    (['grunt', 'brute', 'gunner', 'pouncer', 'arcwing', 'sower', 'monolith', 'overprint'] as const).map(
+    (['grunt', 'brute', 'gunner', 'pouncer', 'arcwing', 'sower', 'monolith', 'hellbox'] as const).map(
       affinity,
     ),
     [undefined, undefined, 'fire', 'water', 'spark', 'growth', undefined, undefined],
@@ -505,8 +505,8 @@ test('each link of a chain meets its own target: resisted, weak, or turned by pl
 test('the practice Monolith spawns plated, cracks under detonations amid its brood and re-arms', () => {
   const game = createBossPractice({ id: 'p', name: 'p', role: 'warrior', skin: 0 }, 42)
   const [me, boss] = game.actors
-  const plate = Math.round(enemyArmor('monolith', 3, 1) * horde.normal.hp)
-  assert.ok(plate > Math.round(enemies.monolith.armor * horde.normal.hp))
+  const plate = Math.round(enemyArmor('monolith', 3, 1) * horde.normal.hp * DRILL)
+  assert.ok(plate > Math.round(enemies.monolith.armor * horde.normal.hp * DRILL))
   assert.deepEqual([boss.armor, boss.maxArmor], [plate, plate])
   assert.deepEqual([me.armor, me.maxArmor], [0, 0])
   me.invuln = 60
@@ -553,6 +553,7 @@ test('a real fourth wave arms its Blots by tier and leaves every other body bare
     const world = ecs(game)
     for (let wave = 1; wave < 4; wave++) {
       world.remove(game.actors.slice(1))
+      world.remove([...world.swarm])
       game.remaining = 0
       step(game, {}, 3.56)
     }

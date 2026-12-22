@@ -71,6 +71,8 @@ function targetFor(game: Game, world: CombatWorld, map: Layout, a: Actor, ax = 0
     if (other.hp <= 0 || other.id === aid) continue
     if (!pvp && isPlayer === (other.kind === 'player')) continue
     if (props && other.prop) continue
+    // A hand in the air or a serpent under the floor cannot be aimed at.
+    if (isPlayer && !pvp && other.invuln > 0) continue
     const dx = other.x - ax0,
       dz = other.z - az0
     const d2 = dx * dx + dz * dz
@@ -330,6 +332,7 @@ function bot(game: Game, world: CombatWorld, map: Layout, a: Actor, dt: number) 
     const far = distance(a, goal)
     t.mx = far > 0.3 ? ((goal.x - a.x) / far) * skill.pace : 0
     t.mz = far > 0.3 ? ((goal.z - a.z) / far) * skill.pace : 0
+    if (plan.dash && a.dashCd <= 0) t.dash = true
   }
   if (
     !plan?.hold &&
@@ -565,18 +568,22 @@ function monster(game: Game, world: CombatWorld, map: Layout, a: Actor, dt: numb
     a.windup = duration
     a.attack = boss && a.casts % 2 === 1 ? 'heavy' : species.attack
     a.queue = [...species.queue]
+    // A Misprint throws back whatever color its target last loaded.
+    if ('mimic' in species) {
+      const mix = (target as Actor).queue
+      a.queue = [mix[mix.length - 1] ?? ELEMENTS[a.casts % 4]]
+    }
     if (pouncer || moth || lob) {
       a.range = moth ? species.reach : Math.min(range, distance(a, next))
       if (pouncer) a.range = pounceRange(game, world, map, a, a.range)
       // Lock the telegraphed firing point before takeoff or release.
       a.vx = a.vz = 0
-    } else if (isBoss(a.kind)) {
-      const pattern = enemies[a.kind]
+    } else if (a.kind === 'monolith') {
+      const pattern = enemies.monolith
       if (a.casts % 4 === 0) {
         a.range = d
         a.queue = [...pattern.queue]
-      } else if ('heavyQueue' in pattern && a.attack === 'heavy') a.queue = [...pattern.heavyQueue]
-      else a.queue = [pattern.palette[a.casts % 4]]
+      } else a.queue = [pattern.palette[a.casts % 4]]
     }
     return
   }
@@ -585,7 +592,9 @@ function monster(game: Game, world: CombatWorld, map: Layout, a: Actor, dt: numb
     ? (a.casts % 2 === 0 ? 1 : -1) * enemies.arcwing.strafe
     : gun
       ? Math.sin(game.time * enemies.gunner.frequency) * enemies.gunner.strafe
-      : 0
+      : 'mimic' in species
+        ? Math.sin(game.time * 1.4 + a.id.length + a.skin) * species.strafe
+        : 0
   const speed = species.speed * tier.speed * Math.min(1.5, 1 + 0.024 * (game.wave - 1))
   if (next !== target) {
     look(a, next.x - a.x, next.z - a.z)

@@ -8,7 +8,8 @@ import {
 } from 'three'
 import { Hero } from './hero'
 import { isBoss, type BossKind } from './enemies'
-import { Guardian } from './guardian'
+import { Carved } from './carved'
+import { carved } from './puppets'
 import { FOUR_BOOST, PAIR_BOOST, REACTION_BOOST, SUMMON_DAMAGE } from './combat'
 import { chapterOf, chapters, defenses } from './tutorial'
 import type { Game } from './model'
@@ -44,9 +45,9 @@ export function portrait(renderer: WebGLRenderer, name: Speaker | BossKind) {
       Math.min(boss ? 960 : 256, renderer.domElement.width, renderer.domElement.height))
   const old = renderer.getViewport(new Vector4())
   renderer.setViewport(0, 0, size / renderer.getPixelRatio(), size / renderer.getPixelRatio())
-  const hero = boss ? new Guardian(name) : new Hero(crew[name])
+  const hero = boss ? carved(name)! : new Hero(crew[name])
   try {
-    if (hero instanceof Guardian) hero.portrait()
+    if (hero instanceof Carved) hero.portrait()
     else {
       hero.root.rotation.y = name === 'Pulse' ? -0.26 : 0.34
       hero.animate(0.05, { menu: true })

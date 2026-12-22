@@ -32,7 +32,7 @@ import { CARD_IDS, type CardId, type Draft } from './systems/cards.ts'
 
 export const ROOM_KEYS = 'ABCDEFGHJKLMNPQRSTUVWXYZ23456789'
 // A tab left open across a deploy must reload before reading new delta rules.
-export const ROOM_PROTOCOL = 7
+export const ROOM_PROTOCOL = 8
 export const REJOIN_MS = { lobby: 5000, match: 15000 }
 export type RoomMode = Exclude<Mode, 'training'>
 export type Lobby = { code: string; mode: RoomMode; difficulty: Difficulty; host: string; players: Player[] }
@@ -105,15 +105,21 @@ const KINDS = [
   'arcwing',
   'sower',
   'monolith',
-  'overprint',
   'wick',
   'binder',
   'shellac',
-  'kiln',
-  'dynamo',
   'thicket',
-  'pylon',
   'pod',
+  'undertow',
+  'coil',
+  'hellbox',
+  'maker',
+  'tidehand',
+  'emberhand',
+  'sparkhand',
+  'roothand',
+  'drip',
+  'misprint',
 ] as const satisfies readonly Kind[]
 const HAZARDS: readonly HazardKind[] = ['meteor', 'bolt', 'quake', 'vortex', 'bloom', 'frost', 'nova', 'work']
 const FIELD_KINDS: readonly Field['kind'][] = ['water', 'fire', 'heal', 'growth', 'storm', 'steam']
@@ -133,15 +139,16 @@ const EVENT_KINDS: readonly EventKind[] = [
   'dud',
   'crack',
   // Index 15 and up spill into a second byte.
-  'quench',
-  'firing',
-  'zap',
-  'overload',
-  'bloom',
   'rake',
-  'iris',
-  'vent',
   'fury',
+  'bloom',
+  'lash',
+  'shed',
+  'erupt',
+  'stamp',
+  'quench',
+  'slam',
+  'pin',
   'wash',
   'draft',
 ]
@@ -668,11 +675,21 @@ const PROP_WIRE: [string, Wire][] = [['fill', 'unit']]
 const qWire = (v: number, wire: Wire) =>
   wire === 'coord'
     ? qPos(v)
-    : wire === 'timer'
-      ? qTimer(v)
-      : clamp(Math.round(wire === 'unit' ? v * 255 : v), 0, 255)
+    : wire === 'angle'
+      ? qTurn(v)
+      : wire === 'timer'
+        ? qTimer(v)
+        : clamp(Math.round(wire === 'unit' ? v * 255 : v), 0, 255)
 const unWire = (q: number, wire: Wire) =>
-  wire === 'coord' ? q / POS_SCALE : wire === 'timer' ? q / TIMER_SCALE : wire === 'unit' ? q / 255 : q
+  wire === 'coord'
+    ? q / POS_SCALE
+    : wire === 'angle'
+      ? q / ANGLE_SCALE
+      : wire === 'timer'
+        ? q / TIMER_SCALE
+        : wire === 'unit'
+          ? q / 255
+          : q
 const wireOf = (gim: number) => (gim ? GIMMICK_WIRE[gim - 1] : PROP_WIRE)
 
 function quantizeGimmick(a: Actor, c: Pick<CachedActor, 'gim' | 'gv' | 'gOwner'>) {
@@ -702,7 +719,7 @@ function writeGimmick(w: Writer, c: Life, ids: IdCodec) {
   const wire = wireOf(c.gim)
   for (let i = 0; i < wire.length; i++) {
     if (wire[i][1] === 'timer') w.varuint(c.gv[i])
-    else if (wire[i][1] === 'coord') w.i16(c.gv[i])
+    else if (wire[i][1] === 'coord' || wire[i][1] === 'angle') w.i16(c.gv[i])
     else w.u8(c.gv[i])
   }
 }
@@ -711,7 +728,9 @@ function readGimmick(r: Reader, c: Pick<CachedActor, 'gim' | 'gv' | 'gOwner'>, i
   c.gOwner = c.gim === 0 ? ids.read(r) : ''
   const wire = wireOf(c.gim)
   if (!wire) throw RangeError('Unknown gimmick ' + c.gim)
-  c.gv = wire.map(([, kind]) => (kind === 'coord' ? r.i16() : kind === 'timer' ? r.varuint() : r.u8()))
+  c.gv = wire.map(([, kind]) =>
+    kind === 'coord' || kind === 'angle' ? r.i16() : kind === 'timer' ? r.varuint() : r.u8(),
+  )
 }
 function materializeGimmick(c: CachedActor, out: Actor) {
   if (c.gim < 0) return
@@ -899,6 +918,10 @@ function materializeActor(c: CachedActor): Actor {
     if (meta.avatar) out.avatar = meta.avatar
     if (meta.gear) out.gear = meta.gear
     if (meta.accessory) out.accessory = meta.accessory
+    if (meta.weapon) out.weapon = meta.weapon
+    if (meta.tint) out.tint = meta.tint
+    if (meta.finish) out.finish = meta.finish
+    if (meta.charm) out.charm = meta.charm
   }
   if (meta.bot) out.bot = true
   if (c.qRange >= 0) out.range = c.qRange / 1000
@@ -909,6 +932,8 @@ function materializeActor(c: CachedActor): Actor {
   return out
 }
 
+// Only a player, and the Misprint that copies one, carries a weapon of their own.
+const armed = (kind: Kind) => kind === 'player' || kind === 'misprint'
 function writeActorMeta(w: Writer, meta: ActorMeta, isDefaultMon: boolean) {
   if (isDefaultMon) {
     w.varuint(meta.maxHp)
@@ -925,8 +950,7 @@ function writeActorMeta(w: Writer, meta: ActorMeta, isDefaultMon: boolean) {
   w.u8(b0)
   w.u8(b1)
   w.u8(b2)
-  // Only a player carries a weapon of their own.
-  if (meta.kind === 'player') {
+  if (armed(meta.kind)) {
     w.u8((meta.weapon & 15) | ((meta.tint & 15) << 4))
     w.u8((meta.finish & 15) | ((meta.charm & 15) << 4))
   }
@@ -967,8 +991,8 @@ function readActorMeta(r: Reader, kind: Kind, isDefaultMon: boolean): ActorMeta 
   const gear = (b1 >> 4) & 15
   const accessory = b2 & 7
   const face = (b2 >> 3) & 15
-  const b3 = kind === 'player' ? r.u8() : 0
-  const b4 = kind === 'player' ? r.u8() : 0
+  const b3 = armed(kind) ? r.u8() : 0
+  const b4 = armed(kind) ? r.u8() : 0
   const defaultScale = kind === 'player' ? 1 : enemies[kind].scale
   const scale = customScale ? r.u16() / RAD_SCALE : defaultScale
   return {

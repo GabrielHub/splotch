@@ -1,0 +1,52 @@
+# The tower and its story
+
+A Horde run climbs five stages. Each stage is five waves in one place: four waves of the creatures that live there, then the one that keeps it. This page holds the story we tell ourselves so every stage, creature and boss agrees with it. **The game never states it.** Players get places, shapes and behavior. If a line of dialogue has to explain the plot, change the stage instead.
+
+## What is going on
+
+The tower is a printing press, and the town at its feet is what it prints. Someone at the top, the Maker, has never been happy with a page. When a printing disappoints, the press stops, the floodgate opens and the whole town is washed off. The ink runs down, is pumped back up and becomes the next one.
+
+The fighters are ink that didn't wash off. They still have their colors in a town that is drawn in black and white. They climb because the press has started again.
+
+Nobody they meet on the way is a villain. Each boss does a job in the tower, or is hiding something from it. The only one that wants the page blank is the last, and all they ever see of it is its hands.
+
+## The stages
+
+| Floor | Stage            | What the place is                                              | Who lives there                         | Boss     |
+| ----- | ---------------- | -------------------------------------------------------------- | --------------------------------------- | -------- |
+| 1     | **Floodgate**    | The foot of the tower, where washed-off pages collect          | Smudge, Pouncer, Blot                   | Monolith |
+| 2     | **Spillway**     | The pump hall. Black ink is drawn up through the pipes         | Pouncer, Arcwing, Drip                  | Undertow |
+| 3     | **Glasshouse**   | A garden grown around one house saved from an earlier printing | Sower, Binder, Arcwing, Smudge          | Thicket  |
+| 4     | **Type Foundry** | Where the letters that print the town are cast and melted down | Spit, Wick, Shellac, Blot, Pouncer      | Hellbox  |
+| 5     | **Crown Press**  | The press bed at the top. The court is the page being printed  | Misprint, with the hardest of the climb | Maker    |
+
+The order is fixed, because it is the story. A run varies through its courts, its packs and what the team brings.
+
+## The bosses
+
+Each boss moves, threatens and opens in a way no other does.
+
+**Monolith: the swarm.** A beetle grown fat on discarded pages. It floods the court with roaches and rakes the lanes behind them. _Question: where do you stand, and when do you spend Steam?_ Story: this is what happens to a town nobody keeps.
+
+**Undertow: the chase.** A serpent of drained ink trying to swim back down to the town. The body is the wall and the hazard, its plates turn every hit, and only the glowing tail is soft. Each lost tail makes it shorter and faster. It dives and comes up under someone. When there is no tail left the head beaches. _Question: can you get behind it?_ Drawn from Moldorm in Zelda and the segmented worms of Terraria.
+
+**Thicket: the garden.** It never leaves its spot, because it is wrapped around the house. Long vines sweep the court like clock hands while pods ripen between them. Burn the crop and the vines drop and it goes limp. _Question: can you garden while you dodge?_ Drawn from Cuphead's rooted flower.
+
+**Hellbox: the furnace.** In a print shop, the hellbox is the bin where broken type waits to be melted. This one got up and walked. It is an iron crate on legs of stacked type, heaped with letters. It leaps, stamps down on a marked spot, and each landing drives a wave of type out through the floor. Hits glance off cold metal. Heat it with Fire until it glows, then shock it with Water and it cracks. _Question: who heats it, who quenches it, and can you keep your footing meanwhile?_ Story: every name in every washed-off town has been through it.
+
+**Maker: the hands.** It is too big for the court and stands off the page. Four inked hands reach over the edge, each gloved in one element. They slam down on a marked spot or drag across a whole row. Either leaves a hand flat on the page for a moment, and the element that beats its glove pins it there. Pin all four and the Maker leans in to look. That is the only time it can be hurt. _Question: which hand is that, and who has its answer?_ Drawn from Bongo Bongo in Ocarina of Time and Master Hand in Smash.
+
+## New creatures
+
+- **Drip** (Spillway). A fat bead of ink that splits into two Smudges when it bursts. A reaction boils it away whole. It asks: with what do you finish it?
+- **Misprint** (Crown Press). A colorless copy of a fighter on the team, throwing back whatever color its target last loaded. It is the last printing's attempt at you.
+
+## What a player can notice
+
+Hints are for the second or third run. None of them stops play.
+
+- A huge hand's shadow passes over the court each time one of the first four bosses falls. On the last floor the hands arrive.
+- The press comes down once, somewhere above, as each stage begins. It is a little louder every floor. The last floor is the press.
+- The Glasshouse is the only stage with a home in it, and its boss is the only one that never comes to meet you.
+- Misprints wear the team's own heads and outfits without their color.
+- Beaten, the Maker's hands let go of the page instead of bleeding ink.

@@ -18,7 +18,10 @@ import {
 } from './model'
 import { ball, keyOf } from './menu'
 import { icon, sigil } from './icons'
-import { KILN } from './systems/bosses/kiln'
+import { HELLBOX } from './systems/bosses/hellbox'
+import type { Boss } from './systems/bosses/kit'
+import { DOWN, stateOf } from './systems/bosses/maker'
+import { AIM, BEACHED, UNDER } from './systems/bosses/undertow'
 import { COUNTERS, MANA } from './systems/rules'
 import { mods } from './systems/cards'
 import { DraftHud } from './draft'
@@ -85,37 +88,39 @@ function gimmickLine(boss: Actor, actors: readonly Actor[]) {
         boss.monolith.rake,
       )
   }
-  if (boss.overprint?.pulse) {
-    const { beat, pulse } = boss.overprint
-    return set(beat === 2 ? 'Iris · dash out' : 'Iris · move inside', 'danger', -1, pulse)
+  if (boss.undertow) {
+    const { state, clock, coils } = boss.undertow
+    if (state === BEACHED) return set('Beached · attack the head', 'open', -1, clock)
+    if (state === UNDER) return set('Under · leave the ring', 'danger', -1, clock)
+    if (state === AIM) return set('Charge · step off the lane', 'danger', -1, clock)
+    return set('Hit the glowing tail · ' + coils + ' left', '')
   }
-  if (boss.kiln) {
-    const { heat, firing } = boss.kiln
-    if (boss.kiln.vent) return set('Fire jets · quench with Water', 'danger', -1, boss.kiln.vent)
-    if (boss.kiln.shock) return set('Quenched · attack', 'open', -1, boss.kiln.shock)
-    if (firing > 0) return set('Firing · stand in Water', 'danger', -1, firing)
-    if (heat >= KILN.white) return set('White-hot · quench with Water', 'hot', heat)
-    return set('Heat', '', heat)
+  if (boss.hellbox) {
+    const { heat, open } = boss.hellbox
+    if (open > 0) return set('Cracked · attack now', 'open', -1, open)
+    if (heat >= HELLBOX.hot) return set('Glowing · hit it with Water', 'hot', heat)
+    return set('Heat it with Fire', '', heat)
   }
-  if (boss.dynamo) {
-    const { pylons, overload } = boss.dynamo
-    if (overload > 0) return set('Overload · burst it', 'open', -1, overload)
-    if (boss.dynamo.beam)
-      return set(
-        boss.dynamo.spokes ? 'Spokes · dodge the rays' : 'Pylons · dodge the beams',
-        'danger',
-        -1,
-        boss.dynamo.beam,
-      )
-    return set(pylons > 0 ? plural(pylons, 'pylon') + ' · Shielded' : '', 'shield')
+  if (boss.maker) {
+    const { lean, pins } = boss.maker
+    if (lean > 0) return set('Leaning in · attack', 'open', -1, lean)
+    let down = false
+    for (let i = 0; i < 4; i++) down ||= stateOf(boss as Boss<'maker'>, i) === DOWN
+    return set(
+      down ? 'Hand down · hit it with its counter' : 'Pin the hands · ' + pins + ' of 4',
+      down ? 'hot' : '',
+      pins / 4,
+    )
   }
-  if (boss.thicket?.pods) {
-    if (boss.thicket.thorns === 2) return set('Vines · leave the red lines', 'danger')
+  if (boss.thicket) {
+    if (boss.stun && boss.exposed) return set('Limp · attack now', 'open', -1, boss.stun)
+    if (boss.thicket.warn > 0) return set('Vines · run with them', 'danger', -1, boss.thicket.warn)
     let ripest = 0
     for (let i = 0; i < actors.length; i++) {
       const a = actors[i]
       if (a.prop?.owner === boss.id && a.hp > 0 && a.prop.fill > ripest) ripest = a.prop.fill
     }
+    if (!boss.thicket.pods) return set('', '')
     return set(
       plural(boss.thicket.pods, 'pod') + ' ripening · burn them',
       ripest >= 0.75 ? 'danger' : 'grow',
@@ -843,6 +848,9 @@ export class Hud {
       const actor = g.actors[i]
       if (actor.hp <= 0) continue
       if (actor === boss && isBoss(actor.kind) && !affinity(actor.kind) && !actor.mark) continue
+      // Only the coil that can be hurt is worth a badge.
+      if (actor.kind === 'coil' && (!actor.prop?.fill || actor.y < -1)) continue
+      if (actor.undertow && actor.undertow.state !== BEACHED) continue
       const mine = !couch && actor.id === id
       const local = couch && actor.kind === 'player'
       const anchor = world.tag(actor)

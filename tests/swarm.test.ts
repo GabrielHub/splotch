@@ -45,6 +45,7 @@ test('the first boss wave locks its aim, releases individual bodies and keeps sp
   const w = ecs(game)
   for (let n = 0; n < 4; n++) {
     w.remove(w.monsters)
+    w.remove([...w.swarm])
     game.remaining = 0
     step(game, {}, 3.56)
   }
