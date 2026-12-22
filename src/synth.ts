@@ -1,5 +1,6 @@
 import { type Instrument, instruments, sample } from './band'
 import { makeFoley, type Foley } from './foley'
+import { Bed, impulse, type Place } from './ambience'
 
 // All times are in AudioContext seconds. A voice is one envelope, including
 // any pitch or filter sweep. Sources stop themselves even if rendering stalls.
@@ -35,6 +36,11 @@ export class Synth {
   private noise: AudioBuffer
   private waves: Record<'reed' | 'keys' | 'buzz', PeriodicWave>
   private room?: AudioBuffer
+  // The fight's echoes. The band keeps its own small studio.
+  private readonly walls: ConvolverNode[] = []
+  private bed?: Bed
+  private at?: Place
+  private still = false
   private band?: AudioBuffer
   private requested = false
   private loadingUntil = 0
@@ -53,9 +59,9 @@ export class Synth {
     this.veils = [veil(), veil()]
     this.music = this.bus(this.veils[0])
     this.effects = this.bus(this.veils[1])
-    this.close = this.space(this.effects, 0.65)
+    this.close = this.space(this.effects, 0.65, true)
     this.clear = this.bus(this.master)
-    this.ringing = this.space(this.clear, 0.65)
+    this.ringing = this.space(this.clear, 0.65, true)
     // Roll the edges off distant action. Leave the bottom octave to
     // the bass, kick and close impacts, even when a whole pack attacks.
     const high = ctx.createBiquadFilter()
@@ -74,7 +80,7 @@ export class Synth {
     compressor.release.value = 0.16
     this.master.connect(compressor).connect(ctx.destination)
 
-    this.noise = ctx.createBuffer(1, ctx.sampleRate * 2, ctx.sampleRate)
+    this.noise = ctx.createBuffer(1, ctx.sampleRate * 4, ctx.sampleRate)
     const samples = this.noise.getChannelData(0)
     for (let i = 0; i < samples.length; i++) samples[i] = Math.random() * 2 - 1
     const wave = (...partials: number[]) =>
@@ -91,6 +97,25 @@ export class Synth {
     const now = this.ctx.currentTime
     this.veils[0].frequency.setTargetAtTime(score, now, 0.25)
     this.veils[1].frequency.setTargetAtTime(world, now, 0.25)
+  }
+
+  // Move the fight into another place, or out of all of them.
+  // A `still` place keeps its echo and loses its air.
+  enter(place: Place | undefined, still = false) {
+    if (place === this.at && still === this.still) return
+    const moved = place !== this.at
+    this.at = place
+    this.still = still
+    this.bed?.leave()
+    this.bed = place && !still ? new Bed(this.ctx, place, this.noise, this.effects) : undefined
+    if (!place || !moved) return
+    const walls = impulse(this.ctx, place.room)
+    for (const wall of this.walls) wall.buffer = walls
+  }
+
+  // Sounds that a place makes by itself come round on their own time.
+  live() {
+    this.bed?.update((bus) => this.voice(bus))
   }
 
   async loadBand() {
@@ -118,7 +143,7 @@ export class Synth {
 
   // The band and the fight share the same short stereo reflections but
   // have separate returns. Each volume control silences its own tails.
-  private space(output: GainNode, level: number) {
+  private space(output: GainNode, level: number, inside = false) {
     const c = this.ctx
     if (!this.room) {
       this.room = c.createBuffer(2, c.sampleRate * 0.68, c.sampleRate)
@@ -132,6 +157,7 @@ export class Synth {
     const input = this.bus(output)
     const room = c.createConvolver()
     room.buffer = this.room
+    if (inside) this.walls.push(room)
     const highpass = c.createBiquadFilter()
     highpass.type = 'highpass'
     highpass.frequency.value = 300

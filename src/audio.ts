@@ -5,7 +5,10 @@ import { FLOORS, RIDE, floorOf, isBossWave, openingLayout, waveInFloor } from '.
 import { HushClock, hushScore } from './hushScore'
 import type { Profile } from './profile'
 import { intensity, score, songs, thin, arrangements, type Energy, type Song } from './music'
-import { chime, effect, footfall, hoist, menuCue, mix, tone } from './sfx'
+import { chime, effect, footfall, hoist, menuCue, mix, pulse, tone } from './sfx'
+import { place } from './ambience'
+import { floorCards } from './floorCards'
+import { BEAT, LOW } from './heartbeat'
 import type { Footfall } from './footfalls'
 import { OPEN_AIR, Synth, type Play } from './synth'
 
@@ -62,6 +65,21 @@ const inLoft = (game?: Game) =>
   !game.practiceBoss &&
   floorOf(game.wave) <= FLOORS &&
   bossFor(floorOf(game.wave)) === 'hush'
+
+// The name of the stage whose walls stand around the party. The next stage
+// takes over halfway up the ride.
+export function whereabouts(game: Game) {
+  if (game.mode !== 'horde' || game.practiceBoss) return
+  const ride = game.phase === 'ascend' ? (rideTime(game) ?? 0) : 0
+  return floorCards[floorOf(game.wave) - (ride > RIDE / 2 ? 0 : 1)]?.name
+}
+
+// How close the one player this screen follows is to a knockout, 0 to 1.
+export function danger(game: Game, locals: ReadonlySet<string>) {
+  if (game.phase !== 'playing' || locals.size !== 1) return 0
+  const me = game.actors.find((a) => locals.has(a.id))
+  return me && me.hp > 0 ? Math.max(0, 1 - me.hp / (me.maxHp * LOW)) : 0
+}
 
 const warnings = new Set<GameEvent['kind']>([
   'quench',
@@ -156,6 +174,8 @@ export class Sound {
   private phase?: Game['phase']
   private ride?: number
   private lesson?: string
+  private sole = place().sole
+  private beat = -1
 
   constructor(settings: Settings) {
     this.settings = settings
@@ -280,10 +300,21 @@ export class Sound {
     if (!lane) return
     const pan =
       e.kind === 'wave' || e.kind === 'draft' ? 0 : Math.max(-0.78, Math.min(0.78, (e.x - focusX) / 16))
-    const scale = (e.small ? 0.5 : 1) * (lane.distant ? 0.27 : 1) * (1 + (e.charge ?? 0) * 0.12)
+    // Blows past the edge of the screen lose their weight, then their edge.
+    const me = mine || incoming ? undefined : game.actors.find((a) => this.locals.has(a.id))
+    const away = me ? Math.max(0, Math.hypot(e.x - me.x, e.z - me.z) - 8) : 0
+    const scale =
+      (e.small ? 0.5 : 1) *
+      (lane.distant ? 0.27 : 1) *
+      (1 + (e.charge ?? 0) * 0.12) *
+      (1 / (1 + away * 0.055))
     // What the team wins back from Hush isn't muffled with the rest.
     const won = e.kind === 'ring' || e.kind === 'chord' || e.kind === 'voice'
-    const voice = s.voice(won ? s.ringing : s.effectBus(pan, lane.distant), now, scale)
+    const voice = s.voice(
+      won ? s.ringing : s.effectBus(pan, lane.distant || (away > 9 && !lane.priority)),
+      now,
+      scale,
+    )
     const play = this.scene.stroke(voice, e.kind, mine ? e.owner : boss ? 'boss' : 'arena', now)
     effect(play, e, owner, mine, incoming)
 
@@ -319,7 +350,7 @@ export class Sound {
       if (now < (this.cooldown.get(key) ?? 0)) continue
       this.cooldown.set(key, now + (step.kind === 'dash' ? 0.2 : 0.085))
       const pan = Math.max(-0.65, Math.min(0.65, (step.x - focusX) / 16))
-      footfall(s.voice(s.effectBus(pan), now, step.weight), step)
+      footfall(s.voice(s.effectBus(pan), now, step.weight), step, this.sole)
     }
   }
 
@@ -376,8 +407,11 @@ export class Sound {
         if (boss) world = HUSHED[boss.hush!.voices]
       } else [score, world] = FADING[waveInFloor(game!.wave) - 1]
     }
-    if (world === this.hushed || !this.synth) return
-    this.hushed = world
+    // The band steps back to make room for a pulse.
+    if (game && danger(game, this.locals)) score = Math.min(score, 1700)
+    const key = score * 1e5 + world
+    if (key === this.hushed || !this.synth) return
+    this.hushed = key
     this.synth.muffle(score, world)
   }
 
@@ -403,8 +437,24 @@ export class Sound {
     this.hush.schedule(now, (tick, time) => hushScore(s.voice(input, time), boss?.hush, tick))
   }
 
+  // The air of the place, and the pulse of a player in trouble.
+  private surround(game: Game | undefined) {
+    const s = this.effects()
+    if (!game || !s || game.phase === 'over') return this.synth?.enter(undefined)
+    const here = place(whereabouts(game))
+    this.sole = here.sole
+    // Hush has taken even the wind.
+    s.enter(here, inLoft(game) && isBossWave(game.wave))
+    s.live()
+    const risk = danger(game, this.locals)
+    const beat = Math.floor(game.time / BEAT)
+    if (risk && beat !== this.beat) pulse(s.voice(s.effects), risk)
+    this.beat = beat
+  }
+
   track(game: Game | undefined, preview: boolean) {
     if (game) this.progress(game)
+    this.surround(game)
     this.muffle(game)
     const s = this.synth
     if (
