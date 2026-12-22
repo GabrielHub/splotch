@@ -937,11 +937,16 @@ async function start() {
       if (game.phase === 'over') {
         finish()
         const elapsed = now - finished
-        if (finale && elapsed > 1900) m.sweep()
-        if (elapsed > (finale ? 2250 : 1150) && menu.page !== 'results') {
-          m.clearBanner()
-          show('results')
-          if (finale) audio.finish(game, !!(finale.result.unlocks.length || finale.result.faces.length))
+        if (elapsed > (finale ? 2000 : 1150) && menu.page !== 'results') {
+          const results = () => {
+            // The room may have moved on while the curtain closed.
+            if (game?.phase !== 'over' || menu.page === 'results') return
+            m.clearBanner()
+            show('results')
+            if (finale) audio.finish(game, !!(finale.result.unlocks.length || finale.result.faces.length))
+          }
+          if (finale) wipe(results)
+          else results()
         }
       }
     }

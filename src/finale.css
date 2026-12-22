@@ -89,9 +89,6 @@ body:not(.playing) #banner {
   outline: 3vw solid var(--yellow);
   transform: translateX(-135%) skew(-14deg);
 }
-#curtain.sweep {
-  animation: sweep 0.8s both;
-}
 /* Falls onto the page, flattens on contact and springs back. */
 @keyframes slam {
   0% {
@@ -135,20 +132,6 @@ body:not(.playing) #banner {
     opacity: 0;
     scale: 0.3;
     rotate: -24deg;
-  }
-}
-@keyframes sweep {
-  from {
-    transform: translateX(-135%) skew(-14deg);
-    animation-timing-function: cubic-bezier(0.3, 0.7, 0.4, 1);
-  }
-  42%,
-  58% {
-    transform: translateX(0) skew(-14deg);
-    animation-timing-function: cubic-bezier(0.6, 0, 0.8, 0.4);
-  }
-  to {
-    transform: translateX(135%) skew(-14deg);
   }
 }
 

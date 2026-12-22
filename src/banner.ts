@@ -10,7 +10,6 @@ import './floorCards.css'
 // replicated phase and clock, including on reconnect and lab jumps.
 type Tone = 'call' | 'finish' | 'arrival'
 const banner = document.querySelector<HTMLElement>('#banner')!
-const curtain = document.querySelector<HTMLElement>('#curtain')!
 const rays = Array.from({ length: 22 }, (_, i) => {
   const angle = (i / 22) * Math.PI * 2 + Math.sin(i * 12.9) * 0.11
   const reach = 0.72 + 0.28 * Math.abs(Math.sin(i * 7.3))
@@ -100,8 +99,3 @@ export function stamp(title: string, note: string, color: string) {
   clearBanner()
   put(title, note, 'finish', color)
 }
-// The panel covers the screen while the arena and the result stage trade places.
-export function sweep() {
-  curtain.classList.add('sweep')
-}
-curtain.addEventListener('animationend', () => curtain.classList.remove('sweep'))

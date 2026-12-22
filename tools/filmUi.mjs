@@ -142,8 +142,9 @@ async function run(p, mark) {
   await lab('killAll')
   await phase('draft')
   await wait(p, 1500)
-  await p.keyboard.press('1')
-  await wait(p, 2200)
+  await p.keyboard.press('1', { delay: 80 })
+  await p.waitForFunction(() => window.__lab.game?.phase !== 'draft')
+  await wait(p, 1500)
   await lab('god', false)
   await p.evaluate(() =>
     window.__lab.act((g) => {

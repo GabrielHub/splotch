@@ -5,7 +5,7 @@ import './party.css'
 import './combat.css'
 import './finale.css'
 
-export { announce, clearBanner, stamp, sweep, updateBanner } from './banner'
+export { announce, clearBanner, stamp, updateBanner } from './banner'
 export { preloadChapter } from './chapterArt'
 export { deckList } from './draft'
 export { finishCall, report, restCall, staging, waveCall } from './finale'
