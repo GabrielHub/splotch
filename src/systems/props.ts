@@ -30,10 +30,10 @@ export function falling(b: Block, dx: number, dz: number) {
   return { side, x: nx * side, z: nz * side }
 }
 
-// Which empty places fill up is drawn from the layout and the wave, not from
+// Which empty places fill up is drawn from the layout and the time, not from
 // the fight's own generator, so a run's spawns don't depend on it.
-function order(game: Game, b: Block) {
-  let n = Math.imul(game.layout ^ Math.imul(game.wave, 0x9e3779b9) ^ Math.imul(b.id, 0x85ebca6b), 0x21f0aaad)
+function order(game: Game, b: Block, turn: number) {
+  let n = Math.imul(game.layout ^ Math.imul(turn, 0x9e3779b9) ^ Math.imul(b.id, 0x85ebca6b), 0x21f0aaad)
   n = Math.imul(n ^ (n >>> 15), 0x735a2d97)
   return (n ^ (n >>> 15)) >>> 0
 }
@@ -49,9 +49,15 @@ export function restock(game: Game, stock = STOCK) {
   if (bare) return
   const bodies = ecs(game).bodies
   let standing = vessels.filter((b) => !broken(game, b)).length
-  for (const b of vessels.toSorted((p, q) => order(game, p) - order(game, q))) {
+  // A place where one just broke waits for the next turn, or the new prop
+  // looks like the old one surviving.
+  const turn = game.wave * 1000 + Math.floor(game.time / REFILL)
+  const places = vessels
+    .filter((b) => game.damage[b.id] === b.hp)
+    .toSorted((p, q) => order(game, p, turn) - order(game, q, turn))
+  for (const b of vessels) if (broken(game, b)) game.damage[b.id] = b.hp
+  for (const b of places) {
     if (standing >= stock) return
-    if (!broken(game, b)) continue
     if (bodies.some((a) => a.hp > 0 && distance(a, b) < b.w * 0.71 + radius(a) + 0.3)) continue
     game.damage[b.id] = 0
     standing++

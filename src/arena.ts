@@ -443,8 +443,10 @@ export class Arena {
       const t = start === undefined ? 0 : (this.time.value - start) * 2.1
       const base = this.height(b) + this.offset(b.x, b.z)
       if (base < -29) continue
-      // A falling rack is a warning, so it keeps its full height.
-      const fade = fall ? 0 : (this.cutaway.get(b) ?? 0)
+      // Cover cut away to show a pack gets its height back as it falls, so it
+      // never hides who it is about to land on.
+      const left = fall ? Math.max(0, 1 - (this.time.value - fall.start) / FALL) : 1
+      const fade = (this.cutaway.get(b) ?? 0) * left
       scratch.position.set(b.x, base - t * t * 8, b.z)
       scratch.rotation.set(t * 0.56, b.yaw, t * 0.08, 'YXZ')
       if (b.holds || b.blank) {

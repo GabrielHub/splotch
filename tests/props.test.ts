@@ -252,3 +252,15 @@ test('another prop comes up every few seconds of a wave, and none once it is ove
   step(game, {}, REFILL * 0.99)
   if (game.phase === 'break') assert.equal(standing(game).length, 2)
 })
+
+test('a new prop never comes straight back up where one just broke', () => {
+  for (let seed = 0; seed < 20; seed++) {
+    const game = on(1, seed)
+    for (const a of ecs(game).monsters) a.stun = 99
+    const [b] = standing(game)
+    fracture(game, b, 'p1', 'x', b.hp, 0, 1)
+    const turn = Math.floor(game.time / REFILL)
+    while (Math.floor(game.time / REFILL) === turn) step(game, {}, dt)
+    assert.ok(broken(game, b))
+  }
+})

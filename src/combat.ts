@@ -171,6 +171,8 @@ export function fracture(
   game.damage[b.id] = reaction ? b.hp : Math.min((game.damage[b.id] ?? 0) + Math.ceil(amount), b.hp)
   noteSubsidence(game, b)
   if (!broken(game, b)) return
+  // One past broken: its place stays empty for a while. See restock.
+  if (held) game.damage[b.id] = b.hp + 1
   emit(game, 'break', owner, b, spell, {
     block: b.id,
     dx,
