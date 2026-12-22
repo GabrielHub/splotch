@@ -8,14 +8,16 @@ import { mkdirSync, writeFileSync } from 'node:fs'
 import path from 'node:path'
 import { chromium } from 'playwright'
 import { createServer } from 'vite-plus'
+import { STAGES } from '../src/systems/stages.ts'
+import { FLOOR_WAVES } from '../src/systems/tower.ts'
 
 const args = process.argv.slice(2),
   label = args.find((a) => !a.startsWith('--')) ?? 'run'
 const flag = (n) => args.includes('--' + n),
   val = (n, d) => args.find((a) => a.startsWith(`--${n}=`))?.split('=')[1] ?? d
-const only = val('only', 'load,intro,fight').split(','),
+const only = val('only', 'intro,fight').split(','),
   out = val('out', 'output/perf')
-const bosses = val('bosses', 'monolith,undertow,thicket,hellbox,maker').split(',')
+const bosses = val('bosses', STAGES.map((s) => s.boss).join()).split(',')
 mkdirSync(out, { recursive: true })
 const server = await createServer({ server: { host: '127.0.0.1', port: 0, hmr: false }, logLevel: 'error' })
 await server.listen()
@@ -246,7 +248,7 @@ const prof = async (cdp, fn) => {
 if (only.includes('intro'))
   for (const boss of bosses) {
     const { b, p, cdp } = await fresh()
-    const wave = 5 * { monolith: 1, undertow: 2, thicket: 3, hellbox: 4, maker: 5 }[boss]
+    const wave = FLOOR_WAVES * (1 + STAGES.findIndex((s) => s.boss === boss))
     await enter(p, 'wave=' + (wave - 1))
     const gpu = await p.evaluate(() => {
       const g = document.querySelector('#scene').getContext('webgl2')
