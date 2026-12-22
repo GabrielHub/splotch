@@ -170,8 +170,6 @@ export class Clearance {
   private readonly turns = new Map<Joint, Quaternion>()
   private readonly floor = new Vector3()
   private level = 0
-  // How far the weapon sticks out from its own middle.
-  readonly thick: number
   // How far the coat sticks out in front.
   readonly belly: number = 0
   private readonly mitts = { L: new Vector3(), R: new Vector3() }
@@ -190,7 +188,6 @@ export class Clearance {
     this.shape = measure(geometry)
     for (const name of ['chest', 'ribs'] as const)
       for (const { high } of this.shape.solids.get(name) ?? []) this.belly = Math.max(this.belly, high.z)
-    this.thick = Math.max(0, ...this.shape.weapon.map(({ radius }) => radius))
     for (const name of this.shape.solids.keys()) {
       this.to.set(name, new Matrix4())
       this.from.set(name, new Matrix4())

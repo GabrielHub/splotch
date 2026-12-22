@@ -3,6 +3,7 @@ import { reagent } from './alchemy'
 import { Arena } from './arena'
 import { Atmosphere } from './atmosphere'
 import { ground, radius } from './collision'
+import { pouring } from './combat'
 import { ecs } from './ecs/world'
 import { Effects } from './effects'
 import { isBoss } from './enemies'
@@ -1026,6 +1027,7 @@ export class MatchWorld {
               slow: p.dead ? 0 : a.slow,
               fields: game.fields,
               charge: a.charge,
+              pouring: a.kind === 'player' && pouring(a),
               tint: colorHex(RECIPES[recipe(a.queue)].color),
               dash: Math.min(1, a.dash * 7),
               compression: calm ? 0 : Math.max(compression, jolt),

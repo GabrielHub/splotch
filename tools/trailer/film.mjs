@@ -1,6 +1,6 @@
 // Film the trailer's shots, one frame at a time.
 //
-//   node tools/trailer/film.mjs [--out=dir] [--only=steam,ride] [--fps=60]
+//   node tools/trailer/film.mjs [--out=dir] [--only=first,duel] [--fps=60]
 //     [--size=1920x1080] [--seed=7] [--port=5173]
 //
 // Needs the dev server on that port. The page's clock moves by exactly one
@@ -12,7 +12,7 @@ import { execFileSync } from 'node:child_process'
 import { mkdirSync, rmSync, writeFileSync } from 'node:fs'
 import path from 'node:path'
 import { chromium } from 'playwright'
-import { BAR, LOOK, shots } from './shots.mjs'
+import { BAR, INTRO, LOOK, shots } from './shots.mjs'
 
 const val = (n, d) => process.argv.find((a) => a.startsWith(`--${n}=`))?.split('=')[1] ?? d
 const out = val('out', 'output/trailer'),
@@ -23,7 +23,7 @@ const out = val('out', 'output/trailer'),
   root = `http://127.0.0.1:${val('port', 5173)}/`
 
 // Runs in the page before the game does.
-function takeover({ length, look }) {
+function takeover({ length, look, match }) {
   localStorage.setItem(
     'splotch.v1',
     JSON.stringify({
@@ -48,7 +48,20 @@ function takeover({ length, look }) {
     timers = new Map(),
     next = 1e9
   performance.now = () => (on ? base + t : now())
-  window.requestAnimationFrame = (f) => (on ? frames.push(f) : raf((x) => (on ? frames.push(f) : f(x))))
+  // Freeze the lab before the first simulation tick. Shader compilation and
+  // the speed of the machine must never change the opening positions.
+  let ready = false
+  window.requestAnimationFrame = (f) =>
+    on
+      ? frames.push(f)
+      : raf((x) => {
+          if (match && !ready && window.__lab?.game) {
+            ready = true
+            window.__lab.pause(true)
+          }
+          if (on) frames.push(f)
+          else f(x)
+        })
   window.setTimeout = (f, ms = 0, ...a) => {
     if (!on) return later(f, ms, ...a)
     timers.set(++next, { at: t + ms, run: () => f(...a) })
@@ -133,25 +146,26 @@ async function lens() {
           game?.actors.find(
             (a) => (cam.on === 'me' ? a.id === 'p1' : a.kind === cam.on || a.id === cam.on) && a.hp > 0,
           )
-        if (subject) film.subject = { x: subject.x, z: subject.z }
+        // Let the caster dash out of the shot without dragging the blast along.
+        if (subject && k < (cam.lock ?? Infinity)) film.subject = { x: subject.x, z: subject.z }
         if (cam.on && film.subject) {
           // Ride along beside the subject, a little behind its moves.
           const at = new T.Vector3(film.subject.x, 0, film.subject.z)
           if (!film.eye) film.eye = eye.copy(at)
           eye.lerp(at, cam.lag ?? 0.06)
-          this.position.copy(mixed(...cam.from, ease(k))).add(eye)
-          this.lookAt(
-            mixed(
-              ...(cam.at ?? [
-                [0, 1.5, 0],
-                [0, 1.5, 0],
-              ]),
-              ease(k),
-            ).add(eye),
-          )
-        } else if (cam.pos) {
-          this.position.copy(mixed(...cam.pos, ease(k)))
-          this.lookAt(mixed(...cam.look, ease(k)))
+          if (k < 0) {
+            // Pull back from the visor in an arc, arriving over the shoulder
+            // without cutting away or passing through the fighter.
+            const u = ease(Math.max(0, 1 + k))
+            const [x, y, z] = cam.from[0]
+            const angle = Math.PI + (Math.atan2(x, z) - Math.PI) * u
+            const r = 1.95 + (Math.hypot(x, z) - 1.95) * u
+            this.position.set(Math.sin(angle) * r, 1.66 + (y - 1.66) * u, Math.cos(angle) * r).add(eye)
+            this.lookAt(mixed([0, 1.58, 0], cam.at, u).add(eye))
+          } else {
+            this.position.copy(mixed(...cam.from, ease(k))).add(eye)
+            this.lookAt(new T.Vector3(...cam.at).add(eye))
+          }
         } else if (cam.dolly) {
           const ahead = this.getWorldDirection(new T.Vector3())
           const far = (this.position.y - 1) / -ahead.y
@@ -167,19 +181,83 @@ async function lens() {
   }
 }
 
+// Stamp the game's own masthead on the title-screen paper. Sweep it off
+// on the fourth beat to reveal the first fight already in motion.
+async function cover(bar) {
+  const paper = document.getElementById('poster')
+  paper.style.cssText =
+    'display:block!important;z-index:100;overflow:hidden;background:radial-gradient(ellipse at 42% 34%,#fffdf5,#f4efe9 82%)'
+  const logo = new Image()
+  logo.src = '/splotch.svg'
+  logo.style.cssText = 'position:absolute;left:50%;top:49%;translate:-50% -50%;width:58%'
+  await logo.decode()
+  paper.append(logo)
+  const wash = paper.querySelector('.wash')
+  wash.style.cssText = 'animation:none;transform-origin:100% 50%'
+  wash.animate([{ scale: '0.01 0.15' }, { scale: '1.74 1.39', offset: 0.5 }, { scale: '1.59 1.29' }], {
+    duration: bar * 250,
+    fill: 'both',
+    easing: 'ease-out',
+  })
+  logo.animate(
+    [
+      { scale: 1.85, opacity: 0 },
+      { scale: 0.92, opacity: 1, offset: 0.12 },
+      { scale: 1.035, offset: 0.2 },
+      { scale: 1, offset: 0.31 },
+      { scale: 1.045 },
+    ],
+    { delay: bar * 125, duration: bar * 800, fill: 'both' },
+  )
+  // Drag the torn ink edge off ahead of the camera move.
+  const edge = (x) =>
+    `polygon(0 0,${x + 16}% 0,${x + 6}% 39%,${x + 12}% 33%,${x + 3}% 66%,${x + 8}% 61%,${x}% 100%,0 100%)`
+  paper.animate([{ clipPath: edge(100) }, { clipPath: edge(-16) }], {
+    delay: bar * 815,
+    duration: bar * 185,
+    fill: 'both',
+    easing: 'ease-in-out',
+  })
+  logo.animate([{ translate: '-50% -50%' }, { translate: '-190% -50%' }], {
+    delay: bar * 790,
+    duration: bar * 195,
+    fill: 'both',
+    easing: 'ease-in',
+  })
+}
+
+function callout({ caption, bar }) {
+  const strip = document.createElement('div')
+  strip.textContent = caption
+  strip.style.cssText =
+    'position:absolute;top:6%;left:4%;font:var(--head);font-size:5vh;text-transform:uppercase;color:var(--black);background:var(--yellow);padding:.15em .4em .18em;transform:rotate(-4deg) skew(-6deg);box-shadow:-.09em .1em var(--black),-.16em .18em var(--pink)'
+  document.body.append(strip)
+  strip.animate(
+    [
+      { translate: '-140% 0' },
+      { translate: '4% 0', offset: 0.06 },
+      { translate: '0 0', offset: 0.11 },
+      { translate: '0 0', offset: 0.9 },
+      { translate: '-140% 0' },
+    ],
+    { duration: bar * 1125, fill: 'both' },
+  )
+}
+
 // One frame: aim, press what is due, then let the game run.
-function step({ ms, press, aim, cam, progress }) {
+function step({ ms, press, cam, progress }) {
   const film = window.__film
   Object.assign(film, { cam, progress })
   const canvas = document.getElementById('scene')
   const g = window.__lab?.game
-  if (aim && g && film.camera) {
+  if (g?.phase === 'playing' && film.camera) {
     const me = g.actors.find((a) => a.id === 'p1')
     const near = (a) => Math.hypot(a.x - me.x, a.z - me.z)
-    const foe = g.actors
-      .filter((a) => a.kind !== 'player' && a.hp > 0 && !a.prop)
-      .sort((a, b) => near(a) - near(b))
-    const at = Array.isArray(aim) ? { x: aim[0], z: aim[1] } : foe[Math.min(foe.length - 1, 1)]
+    const at = g.actors
+      .filter(
+        (a) => (g.mode === 'pvp' ? a.id !== me.id : a.kind !== 'player') && a.hp > 0 && !a.prop && !a.invuln,
+      )
+      .sort((a, b) => near(a) - near(b))[0]
     if (at) film.point = film.project(at)
     if (film.point) {
       const [clientX, clientY] = film.point
@@ -206,7 +284,6 @@ function step({ ms, press, aim, cam, progress }) {
           bubbles: true,
         }),
       )
-    else if (p.startsWith('[')) document.querySelector(p)?.click()
     else {
       const code = p.replace(/^[+-]/, '')
       const send = (type) =>
@@ -216,7 +293,7 @@ function step({ ms, press, aim, cam, progress }) {
     }
   }
   film.tick(ms)
-  return g ? [g.phase, Math.round(g.time * 10) / 10, g.actors.filter((a) => a.hp > 0).length] : []
+  return g ? [g.phase, g.time.toFixed(2), g.actors[0].casts, g.actors[0].kills] : []
 }
 
 async function render() {
@@ -242,13 +319,21 @@ const browser = await chromium.launch({
 async function film(name) {
   const shot = shots[name]
   const seconds = shot.bars * BAR
+  const intro = name === 'first' ? INTRO * BAR : 0
   const dir = path.join(out, name + (seed && '-' + seed))
   rmSync(dir, { recursive: true, force: true })
   mkdirSync(dir, { recursive: true })
   const began = Date.now()
   const page = await browser.newPage({ viewport: { width, height }, deviceScaleFactor: shot.scale ?? 1 })
-  page.on('pageerror', (e) => console.log(name, 'ERROR', e.message))
-  await page.addInitScript(takeover, { length: shot.warm + seconds, look: { ...LOOK, ...shot.look } })
+  page.on('pageerror', (e) => {
+    console.error(name, 'ERROR', e.message)
+    process.exitCode = 1
+  })
+  await page.addInitScript(takeover, {
+    match: !!shot.url && !shot.end,
+    length: shot.warm + seconds,
+    look: { ...LOOK, ...shot.look },
+  })
   const url = seed ? shot.url.replace(/seed=\d+/, 'seed=' + seed) : shot.url
   await page.goto(root + url)
   if (url)
@@ -261,77 +346,62 @@ async function film(name) {
     content:
       (shot.hud ? '' : '#hud,#banner,#ui.fight,#notice,#ui.results,') +
       '.lab,#lab{display:none!important}' +
-      (shot.hide ? shot.hide + '{visibility:hidden!important}' : ''),
+      (shot.hide ? shot.hide + '{visibility:hidden!important}' : '') +
+      (shot.caption ? '#hud #load{font-size:3.2vh;bottom:4%}' : '') +
+      (shot.page
+        ? '.home nav{display:none!important}.home section{top:51%;width:40vw;left:8vw}.home .logo{max-height:none;margin:0}'
+        : ''),
   })
   // Wake the sound up, and let the first draws compile what they need.
-  await page.mouse.click(5, height - 5)
-  if (url)
-    await page.waitForFunction(
-      () => !['intro', 'break'].includes(window.__lab.game?.phase) || window.__lab.game.wave % 5 === 0,
-    )
+  await page.keyboard.press('Shift')
   if (shot.page) await page.evaluate((act) => document.querySelector(`[data-act=${act}]`).click(), shot.page)
   await page.waitForTimeout(1200)
-  if (shot.set) await page.evaluate(`window.__lab.act(${shot.set})`)
-  if (shot.play)
-    await page.evaluate(() =>
-      window.__lab.act((g) => {
-        // The camera still has to take this fighter for a person.
-        Object.defineProperty(g.actors[0], 'bot', {
-          configurable: true,
-          enumerable: true,
-          set() {},
-          get: () => !/matchWorld/.test(new Error().stack),
-        })
-      }),
-    )
-  if (shot.ride) {
-    // Fell the boss, take a card, then walk everyone onto the lift.
-    const phase = (name) =>
-      page.waitForFunction((name) => window.__lab.game.phase === name, name, { timeout: 60000 })
-    await phase('playing')
-    await page.evaluate(() => window.__lab.killAll())
-    await phase('draft')
-    await page.keyboard.press('Digit1')
-    await phase('exit')
-    const stand = (r) =>
-      page.evaluate(
-        (r) =>
-          window.__lab.act((g) =>
-            g.actors.forEach((a, i) =>
-              Object.assign(a, { x: Math.cos(i * 1.6) * r, z: Math.sin(i * 1.6) * r }),
-            ),
-          ),
-        r,
-      )
-    await stand(6)
-    await page.waitForTimeout(400)
-    await stand(1.2)
-    // Standing there since the fight doesn't count. Take a step.
-    await page.keyboard.down('KeyD')
-    await page.waitForTimeout(300)
-    await page.keyboard.up('KeyD')
-    await phase('ascend')
-  }
   if (shot.end) {
-    await page.evaluate((end) => window.__lab[end](), shot.end)
+    await page.evaluate(
+      async ({ end, tempo }) => {
+        // The score is rendered separately. Give the performers its beat
+        // during this take so each downstroke meets the same click.
+        const loaded = (path) =>
+          import(performance.getEntriesByType('resource').find((r) => r.name.includes(path)).name)
+        const { Sound } = await loaded('/src/audio.ts')
+        Object.defineProperty(Sound.prototype, 'beat', {
+          get: () => ({ pulse: window.__film.seconds * tempo, tempo }),
+        })
+        const { WINS } = await loaded('/src/emotes/moves.ts')
+        const riff = WINS.find((move) => move.name === 'Encore')
+        if (!riff) throw new Error('Missing victory dance')
+        WINS.fill(riff)
+        window.__lab[end]()
+      },
+      { end: shot.end, tempo: 4 / BAR },
+    )
     await page.waitForSelector('#ui.results', { state: 'attached', timeout: 60000 })
   }
   await page.evaluate(() => window.__film.start())
   await page.waitForTimeout(100)
-  const total = Math.round((shot.warm + seconds) * fps),
-    skip = Math.round(shot.warm * fps),
+  if (intro) await page.evaluate(cover, BAR)
+  if (url && !shot.end)
+    await page.evaluate(() => {
+      window.__film.tick(0)
+      window.__lab.pause(false)
+    })
+  const skip = intro ? 0 : Math.round(shot.warm * fps),
+    total = skip + Math.ceil(seconds * fps) + 1,
     keys = [...(shot.keys ?? [])].sort((a, b) => a[0] - b[0])
   let state
   for (let i = 0; i < total; i++) {
-    const at = (i - skip) / fps
+    const t = (i - skip) / fps - intro
+    if (i === skip && shot.caption) await page.evaluate(callout, { caption: shot.caption, bar: BAR })
+    if (intro && (i === 0 || i === Math.round(intro * fps)))
+      await page.evaluate((speed) => window.__lab.speed(speed), i ? 1 : shot.warm / intro)
+    const at = !intro ? i / fps : t < 0 ? ((i / fps) * shot.warm) / intro : shot.warm + t
     const press = []
     while (keys.length && keys[0][0] <= at) press.push(keys.shift()[1])
     state = await page.evaluate(step, {
       ms: 1000 / fps,
       press,
-      aim: shot.aim,
       cam: shot.cam,
-      progress: Math.max(0, at / seconds),
+      progress: intro && t < 0 ? t / BAR : Math.min(1, Math.max(0, t / (seconds - intro))),
     })
     if (i >= skip)
       await page.screenshot({
@@ -343,7 +413,7 @@ async function film(name) {
   const sound = path.join(dir, 'sound.pcm')
   const pcm = Buffer.from(await page.evaluate(render), 'base64')
   // 48 kHz, 16 bit, two channels.
-  writeFileSync(sound, pcm.subarray(Math.round(shot.warm * 48000) * 4))
+  writeFileSync(sound, pcm.subarray(Math.round((skip / fps) * 48000) * 4))
   const flags = (text) => text.split(' ')
   execFileSync('ffmpeg', [
     ...flags(`-v error -y -framerate ${fps} -i`),
@@ -351,7 +421,7 @@ async function film(name) {
     ...flags('-f s16le -ar 48000 -ac 2 -i'),
     sound,
     ...flags(
-      `-t ${(total - skip) / fps} -c:v libx264 -preset veryfast -crf 10 -pix_fmt yuv420p -c:a pcm_s16le`,
+      `-t ${(total - skip) / fps + 0.2} -c:v libx264 -preset veryfast -crf 10 -pix_fmt yuv420p -c:a pcm_s16le`,
     ),
     dir + '.mkv',
   ])
@@ -360,5 +430,8 @@ async function film(name) {
   await page.close()
 }
 const names = only.length ? only : Object.keys(shots)
-for (const name of names) await film(name).catch((e) => console.log(name, 'FAILED', e.message.split('\n')[0]))
-await browser.close()
+try {
+  for (const name of names) await film(name)
+} finally {
+  await browser.close()
+}

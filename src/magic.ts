@@ -793,7 +793,7 @@ export class Magic {
     attr.setXYZW(i, layer, age, opacity, seed % 431)
     batch.count++
   }
-  strip(path: T.Vector3[], width: number, c: string, amount = 1, taper = true, style: Brush = 'arc') {
+  strip(path: T.Vector3[], width: number, c: string, amount = 1, taper: Taper = true, style: Brush = 'arc') {
     this.ribbons.strip(path, width, c, amount, taper, style)
   }
   end() {
@@ -850,6 +850,7 @@ export class Magic {
 
 const brushes = { arc: 0, fire: 1, wave: 2, beam: 3, leaf: 4, discharge: 5 }
 type Brush = keyof typeof brushes
+type Taper = boolean | 'jet' | 'beam' | 'slash'
 // A strip shares its two vertices at every joint. Preserve the pen width
 // around bends even when a strand travels almost directly into the camera.
 class Ribbons {
@@ -919,7 +920,7 @@ class Ribbons {
             float lick=.29*(texture2D(flow,st*vec2(.88,4.)+turb).g-.46);
             float heat=clamp(.74-ridge+1.15*turb+.29*core+lick,0.,1.);
             // Burn away at the edges instead of turning transparent.
-            heat=heat*mask-.45*(1.-col.a);
+            heat=heat*mask-(.38+.22*b.g)*(1.-col.a);
             float cover=plateEdge(heat);
             vec3 flame=plates(heat,halftone(vec2(coord.x*9.,d*2.)));
             gl_FragColor=vec4(flame,1.)*cover*smoothstep(0.,.3,col.a);
@@ -987,7 +988,7 @@ class Ribbons {
     this.count = this.indexCount = 0
     this.mesh.visible = false
   }
-  strip(path: T.Vector3[], width: number, c: string, amount: number, taper: boolean, style: Brush) {
+  strip(path: T.Vector3[], width: number, c: string, amount: number, taper: Taper, style: Brush) {
     const n = path.length
     if (this.count + 2 * n > this.data.count || amount < 0.01 || width <= 0.001) return
     const col = srgbColor(c)
@@ -1009,11 +1010,28 @@ class Ribbons {
       let sx = ey * tz - ez * ty,
         sy = ez * tx - ex * tz,
         sz = ex * ty - ey * tx
-      const reach = (width * (taper ? 1 - u * 0.89 : 1)) / (Math.sqrt(sx * sx + sy * sy + sz * sz) || 1)
+      // The grip end of a cast must fit the fist, even seen side-on.
+      // Let a jet fan out as it travels. A lance reaches full bore immediately.
+      let radius = 1,
+        alpha = amount
+      if (taper === 'jet' || taper === 'beam') {
+        const span = taper === 'jet' ? 0.55 : 0.1
+        const mouth = Math.min(1, u / span)
+        const tip = Math.min(1, (1 - u) / (taper === 'jet' ? 0.38 : span))
+        radius = (0.05 + 0.95 * mouth * (1.5 - 0.5 * mouth)) * Math.sqrt(tip)
+        alpha *= Math.min(1, u * 25, (1 - u) * 5)
+      } else if (taper === 'slash') {
+        // Close the cutting edge to a point and trail a thin crescent behind it.
+        radius = Math.min(1, u * 6) * (1 - u)
+        alpha *= 1 - u * u
+      } else if (taper) {
+        radius = 1 - u * 0.89
+        alpha *= 1 - u * u
+      }
+      const reach = (width * radius) / (Math.sqrt(sx * sx + sy * sy + sz * sz) || 1)
       sx *= reach
       sy *= reach
       sz *= reach
-      const alpha = amount * (taper ? 1 - u * u : 1)
       const t = this.count
       for (let b = -1; b <= 1; b += 2) {
         const k = this.count++ * 10

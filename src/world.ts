@@ -385,6 +385,14 @@ export class World {
         cam.updateProjectionMatrix()
         return
       }
+      // Fit the front row's outstretched arms and instruments in the half
+      // beside the scoreboard, or the full width above it on a narrow screen.
+      if (this.lineup.length > 1) {
+        const distance = 5.98 - winners[0][1]
+        const span = small ? 0.94 : 0.46
+        const angle = Math.atan(2.2 / (distance * cam.aspect * span))
+        cam.fov = Math.max(cam.fov, (360 / Math.PI) * angle)
+      }
       // Results stand further over, so a planted weapon clears the scoreboard.
       cam.setViewOffset(
         w,

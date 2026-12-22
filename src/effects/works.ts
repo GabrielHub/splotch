@@ -756,38 +756,44 @@ const BODIES: Partial<Record<Spell, (s: Stage) => void>> = {
     s.w.blows.forEach((b, i) => rockfall(s, b, i))
   },
   bbba(s) {
-    if (s.now < 0) {
-      s.fx.magic.stamp('glow', s.x + s.dx * 0.6, s.y + 1.2, s.z + s.dz * 0.6, 1.1 * s.grow, '#ffb63d', s.grow)
-      return
-    }
     const angle = -0.75 + (pace(s, 0.18, 8) * 1.5) / 7
     const { fx } = s
+    const hand = place(s, 0.6, 0)
+    if (s.now < 0) {
+      fx.magic.stamp('glow', hand.x, s.y + 1.2, hand.z, 1.1 * s.grow, '#ffb63d', s.grow)
+      return
+    }
+    // The tip travels out of the charge. Keep the root fixed as the fan swings.
+    const reach = ease(s.now / 0.095)
+    const heat = saturate((s.w.last - s.now) / 0.15)
+    fx.magic.stamp('glow', hand.x, s.y + 1.2, hand.z, 1.1, '#ffb63d', heat * (1 - reach * 0.5))
     for (let j = 0; j < 4; j++) {
       ribbon(path, path.length, (u, v) => {
-        const d = 0.6 + 6.1 * u,
+        const d = 6.1 * u * reach,
           a = angle + (j - 1.5) * 0.1 * u + Math.sin(u * 7 - fx.clock * 22 + j) * 0.05
-        const p = place(s, d * Math.cos(a), d * Math.sin(a))
+        const p = place(s, 0.6 + d * Math.cos(a), d * Math.sin(a))
         v.set(p.x, p.y + 1.15 - 0.55 * u + 0.35 * u * u, p.z)
       })
-      fx.magic.strip(path, 1.05 * s.k, j % 2 ? '#ff4a12' : '#ffa21c', s.out, false, 'fire')
+      fx.magic.strip(path, 0.95 * s.k * reach, j % 2 ? '#ff4a12' : '#ffa21c', heat, 'jet', 'fire')
     }
     for (let i = 0; i < 8; i++) {
       const u = (hash(i) + fx.clock * 1.9) % 1,
-        p = place(s, (1 + 5.6 * u) * Math.cos(angle), (1 + 5.6 * u) * Math.sin(angle))
+        d = (0.4 + 5.6 * u) * reach,
+        p = place(s, 0.6 + d * Math.cos(angle), d * Math.sin(angle))
       fx.magic.stamp(
         'flame',
         p.x,
         p.y + 0.8 + 0.5 * u,
         p.z,
-        0.5 + 1.1 * u,
+        (0.5 + 1.1 * u) * reach,
         i % 2 ? '#ff5a1c' : '#ffb63d',
-        0.75,
+        0.75 * heat * Math.sin(Math.PI * u),
         u,
         i,
       )
     }
-    const p = place(s, 3.5 * Math.cos(angle), 3.5 * Math.sin(angle))
-    fx.light(p.x, p.y + 1.2, p.z, '#ff7a26', 55)
+    const p = place(s, 0.6 + 3 * reach * Math.cos(angle), 3 * reach * Math.sin(angle))
+    fx.light(p.x, p.y + 1.2, p.z, '#ff7a26', 55 * heat * reach)
   },
   yyyy(s) {
     // The air holds its breath. Leaders feel their way down, then it hits.

@@ -279,8 +279,12 @@ export function drawField(fx: EffectDraw, g: Game, p: Field) {
   const detail = fire && fx.high && g.fields.length <= 16
   for (let i = 0; i < main.length; i++) {
     const e = main[i]
+    // The emitters spiral out from the point of impact. Let the advancing
+    // ground fire reach each one before its flame stands up.
+    const rise = fire ? saturate((elapsed - i * 0.024) / 0.15) : 1
+    if (!rise) continue
     const f = (elapsed * rate + i * 0.31) % 1
-    const s = Math.sin(Math.PI * f) * sizeCap
+    const s = Math.sin(Math.PI * f) * sizeCap * rise
     pt.x = e.px
     pt.z = e.pz
     const base = ground(g, pt) + 0.09
@@ -300,7 +304,7 @@ export function drawField(fx: EffectDraw, g: Game, p: Field) {
       )
     }
     if (fire) {
-      const h = e.hBase * (1 + 0.09 * Math.sin(elapsed * 7 + i)) * sqrtHeat
+      const h = e.hBase * (1 + 0.09 * Math.sin(elapsed * 7 + i)) * sqrtHeat * rise
       const clearance = actorClearance(e.px, e.pz)
       const flame = fade * clearance
       m.stamp('ember', e.px, base + h * 0.44, e.pz, h * 1.29, c, flame * 0.82, f, id + i * 0.13)

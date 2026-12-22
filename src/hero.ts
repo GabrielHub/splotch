@@ -58,6 +58,7 @@ export type Pose = {
   vz?: number
   ground?: (x: number, z: number) => number
   charge?: number
+  pouring?: boolean
   tint?: number
   hit?: number
   heat?: number
@@ -245,6 +246,7 @@ export class Hero {
       ground,
       speed = Math.hypot(vx ?? 0, vz ?? 0),
       charge = 0,
+      pouring = false,
       tint = 0xffffff,
       hit = 0,
       heat = 0,
@@ -291,6 +293,12 @@ export class Hero {
     }
     this.clock += dt
     this.elapsed += dt
+    // Hold the forward stroke under pressure, then play its recovery as
+    // the last of the water leaves the glove.
+    if (pouring) {
+      this.heavy = false
+      this.elapsed = Math.min(this.elapsed, 0.12)
+    }
     // The player aims independently of travel. Resolve the travel vector into
     // this pose's frame and blend across an aim reversal without flipping legs.
     const yawAngle = this.root.rotation.y
@@ -304,7 +312,7 @@ export class Hero {
     this.beside += (((vx ?? 0) * cs - (vz ?? 0) * sn) * normalize - this.beside) * blend
     this.lunge += (dodge - this.lunge) * (1 - Math.exp(-26 * dt))
     this.flinch += (hit - this.flinch) * (1 - Math.exp(-26 * dt))
-    this.coil += (charge - this.coil) * blend
+    this.coil += ((pouring ? 0 : charge) - this.coil) * blend
     const dash = this.lunge
     this.moving += (pace - this.moving) * blend
     const lastStride = this.stride
