@@ -7,7 +7,7 @@ import { tags, type Couch } from './couch'
 import { ball, keyOf } from './menu'
 import type { Game } from './model'
 import { calm, play, splat, stamp } from './motion'
-import { CARDS, DRAFT, VOTE_KEYS, type CardId } from './systems/cards'
+import { CARDS, DRAFT, VOTE_KEYS, tied, type CardId } from './systems/cards'
 
 const get = (id: string) => document.getElementById(id)!
 
@@ -136,6 +136,13 @@ export class DraftHud {
     const tally = team.map((a) => a.id + draft.votes[a.id]).join()
     if (this.tally === tally) return
     this.tally = tally
+    const title = el.querySelector('h2')!
+    const split = team.every((a) => a.bot || draft.votes[a.id] !== undefined) && tied(draft.votes, team)
+    const ask = split ? 'A tie! Luck decides' : touch ? 'Tap a card' : 'Pick a card'
+    if (title.textContent !== ask) {
+      title.textContent = ask
+      if (split) stamp(title, 1.3)
+    }
     el.querySelectorAll<HTMLElement>('.offer button').forEach((node, side) => {
       const backers = team.filter((a) => draft.votes[a.id] === side)
       const mine = !couch && backers.some((a) => a.id === self)

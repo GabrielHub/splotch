@@ -17,6 +17,8 @@ export const isBossWave = (wave: number) => wave > 0 && wave % FLOOR_WAVES === 0
 export const VAULT = 2.8
 export const TOUCHDOWN = 0.48
 export const introSeconds = (wave: number) => (isBossWave(wave) ? 3.2 + VAULT : 3.6)
+// How long the court stays quiet after a boss falls, before the cards.
+export const BOSS_FALL = 2.3
 // The centre of every court is the head of the lift. Once a floor is clear,
 // a human who steps onto it starts the countdown. The wait is shorter when
 // everyone is aboard, and stepping off again resets it.

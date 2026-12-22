@@ -8,6 +8,7 @@ import { createStateDecoder, createStateEncoder, decodeMessage, encodeState } fr
 import { createGame, step } from '../src/sim.ts'
 import { spawn } from '../src/lab/sim.ts'
 import { bossRun } from './bossRun.ts'
+import { watchFall } from './climb.ts'
 import { floorOf, isBossWave } from '../src/systems/tower.ts'
 
 const me: Player = { id: 'p', name: 'Kit', skin: 0, role: 'mage' }
@@ -99,8 +100,10 @@ test('a guardian felled by the blow that clears the run takes its props with it'
     z: boss.z,
   })
   step(game, {}, 1 / 60)
-  assert.ok(boss.hp <= 0 && game.phase === 'over')
+  assert.ok(boss.hp <= 0)
   assert.equal(world.props.length, 0)
+  watchFall(game)
+  assert.equal(game.phase, 'over')
 })
 
 test('gimmick state and props cross full frames, deltas and keyframes', () => {

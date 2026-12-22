@@ -30,6 +30,9 @@ export function arrival(game: Game, boss: Actor): Entrance {
     leap,
     land,
     top: 0,
+    cut: [1.12, 2.76] as [number, number],
+    back: 1,
+    pitch: 0.47,
     gate: { x: boss.x, z: boss.z },
     x: boss.x,
     y: boss.y,
@@ -38,8 +41,12 @@ export function arrival(game: Game, boss: Actor): Entrance {
   }
   switch (boss.kind) {
     case 'undertow':
-      // Something moves below the floor, then breaches.
-      at.y += -5.2 + lift * 1.1 + leap * 4.1 + arc * 2.6
+      // Its back rolls past the edge, then the head breaches at the camera.
+      at.y += -5.2 + lift * 3.1 + leap * 2.1 + arc * 3
+      at.top = lift * 1.4
+      at.cut = [2.05, 2.78]
+      at.back = 1.25
+      at.pitch = 0.34
       return at
     case 'thicket':
       // A bulb shoulders up through the slabs and opens.
@@ -48,7 +55,11 @@ export function arrival(game: Game, boss: Actor): Entrance {
     case 'hellbox':
       // Its shadow comes first. The crate drops from the top of the tower.
       at.y += 17 * (1 - leap * leap)
-      at.top = 1.5
+      // The camera looks up to meet it and rides it down.
+      at.top = Math.max(1, at.y * 0.96)
+      at.cut = [2.34, 2.79]
+      at.back = 1.3
+      at.pitch = 0.4 - 0.22 * (1 - leap)
       return at
     case 'hush':
       // No crash and no leap. It drifts down facing the team, then turns to its staff.
@@ -57,10 +68,13 @@ export function arrival(game: Game, boss: Actor): Entrance {
       at.top = 3.4
       return at
     case 'maker':
-      // It rises behind the rim and stays there.
-      at.y += -7 + lift * 4 + leap * 3
-      at.gate = { x: 0, z: -15 }
-      at.top = 1.2
+      // It rises over the rim, looks the team over and ducks back off the page.
+      at.y += -4 + lift * 11 - leap * 7
+      at.gate = { x: 0, z: -18 }
+      at.top = 3.2 * lift
+      at.cut = [1.75, 2.78]
+      at.back = 1.5
+      at.pitch = 0.2
       return at
   }
   // Both claws grip the actual gate until the vault.
