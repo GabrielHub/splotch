@@ -213,9 +213,6 @@
   margin: 0.28em -0.67em -0.24em;
   padding: 0.15em;
 }
-#hud #bossHp[hidden] {
-  display: none;
-}
 @media (max-aspect-ratio: 1/1), (max-width: 640px) {
   #hud:not(.touch):has(#boss:not([hidden])) #status {
     max-width: 75vw;

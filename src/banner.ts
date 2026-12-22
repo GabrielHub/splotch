@@ -3,6 +3,7 @@ import type { Game } from './model'
 import { introduce } from './chapterArt'
 import { chapter } from './floorCards'
 import { floorOf, introSeconds, isBossWave, VAULT } from './systems/tower'
+import { play } from './motion'
 import './floorCards.css'
 
 // Calls run over live play. The full-screen introductions follow the
@@ -23,6 +24,8 @@ let calls: Call[] = []
 let left = 0
 let introWave = 0
 let spread = false
+// How long a call takes to leave. It comes out of the time it is up.
+const OUT = 0.19
 
 export function clearBanner() {
   calls = []
@@ -33,6 +36,21 @@ export function clearBanner() {
 function put(title: string, note = '', tone: Tone = 'call', color = '') {
   banner.innerHTML = `<div class="call ${tone}">${tone === 'finish' ? burst : ''}<b>${title}</b>${note ? '<span>' + note + '</span>' : ''}</div>`
   banner.style.setProperty('--splash', color)
+}
+// Whips the call off the court, then clears up behind it.
+function dismiss() {
+  const call = banner.firstElementChild
+  const out = play(
+    call,
+    [{ translate: '0.9vw 0' }, { translate: '-2vw 0', offset: 0.25 }, { translate: '105vw 0' }],
+    {
+      duration: OUT * 1000,
+      easing: 'ease-in',
+      fill: 'forwards',
+    },
+  )
+  if (out) out.onfinish = () => call!.remove()
+  else call?.remove()
 }
 function next() {
   const call = calls.shift()
@@ -65,8 +83,16 @@ export function updateBanner(dt: number, game: Game, renderer: WebGLRenderer) {
     banner.style.setProperty('--reveal', String(Math.min(1, remaining / 0.32)))
     return spread && remaining > 0.4
   }
-  if (introWave) clearBanner()
-  if (left > 0 && (left -= dt) <= 0) next()
+  if (introWave) {
+    if (spread) clearBanner()
+    else dismiss()
+    introWave = 0
+  }
+  if (left > 0) {
+    const staying = left > OUT
+    if ((left -= dt) <= 0) next()
+    else if (staying && left <= OUT) dismiss()
+  }
   return false
 }
 // Stays up until the result screen replaces it.

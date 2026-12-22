@@ -17,6 +17,7 @@ import type { Recap, Series } from './results'
 import { poster } from './poster'
 import { World } from './world'
 import { Menu, notify, type Page } from './menu'
+import { uncover, wipe, wiping } from './motion'
 import { Controls, type Device, type Nav } from './controls'
 import { ensureTouchCss, touchActive } from './touch'
 import { Couch, deviceName, tags } from './couch'
@@ -241,6 +242,7 @@ async function start() {
     if ((page === 'style' || page === 'couch') && !hasHeroRoster()) void loadHeroRoster()
     if (page === 'audio') void loadAudio()
     if (menu.page !== page) ctrl.reset()
+    menu.leave(page)
     world.shake = data.shake
     world.numbers = data.numbers
     if (world.resolution.quality !== data.quality) {
@@ -419,7 +421,7 @@ async function start() {
   }
   function whenReady(run: () => void) {
     if (matchIsReady()) {
-      run()
+      wipe(run)
       return
     }
     const gen = ++launchSeq
@@ -429,7 +431,7 @@ async function start() {
     menu.progress(world.progress)
     ensureMatch().then(
       () => {
-        if (launchSeq === gen) run()
+        if (launchSeq === gen) wipe(run)
       },
       (e) => {
         console.error(e)
@@ -480,9 +482,16 @@ async function start() {
     if (import.meta.env.DEV && lab?.touched(g)) return { xp: 0, unlocks: [], faces: [], record: false }
     return reward(g, self, !!couch)
   }
+  // Banks a Horde run that is being left. It counts even if the page closes
+  // before the curtain does.
+  function bank() {
+    if (game?.mode !== 'horde' || finished >= 0) return
+    earn(game)
+    finished = performance.now()
+  }
   function leave(page: Page) {
     launchSeq++
-    if (game?.mode === 'horde' && finished < 0) earn(game)
+    bank()
     if (page !== 'couch') couch = undefined
     couch?.seats.forEach((seat) => (seat.ready = false))
     const old = socket
@@ -544,6 +553,7 @@ async function start() {
                 prediction = new m.Prediction()
                 prediction.reconcile(msg.data, self, msg.ack[self])
                 begin(msg.data)
+                uncover()
                 return
               }
               if (!game) return
@@ -601,6 +611,7 @@ async function start() {
     show('style')
   }
   function action(cmd: string) {
+    if (wiping()) return
     const page = menu.page
     const input = document.querySelector<HTMLInputElement>('#code')
     if (input) code = input.value
@@ -791,8 +802,10 @@ async function start() {
         .catch(() => notify('Room ' + lobby!.code))
       if (!navigator.clipboard) notify('Room ' + lobby!.code)
     } else if (cmd === 'leave') leave('friends')
-    else if (cmd === 'quit') leave('home')
-    else if (cmd === 'return') {
+    else if (cmd === 'quit') {
+      bank()
+      wipe(() => leave('home'))
+    } else if (cmd === 'return') {
       waitingForLobby = true
       socket!.send('lobby')
     } else if (cmd === 'again') {

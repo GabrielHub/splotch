@@ -16,7 +16,6 @@
   overflow: hidden;
   color: var(--paper);
   background: var(--panel);
-  opacity: var(--reveal);
   isolation: isolate;
 }
 .call:not(.finish) span {
@@ -198,7 +197,16 @@
 .guardian {
   width: min(54vw, 88vh);
 }
+@media (prefers-reduced-motion: reduce) {
+  .chapter-art {
+    opacity: var(--reveal);
+  }
+}
 @media (prefers-reduced-motion: no-preference) {
+  /* The page is cut away along the slant of the type and the court is there. */
+  .chapter-art {
+    clip-path: polygon(0 0, calc(var(--reveal) * 130%) 0, calc(var(--reveal) * 130% - 30%) 100%, -30% 100%);
+  }
   .chapter-label,
   .chapter-title {
     animation: ink-title 0.32s cubic-bezier(0.12, 0.76, 0.28, 1.25) both;
