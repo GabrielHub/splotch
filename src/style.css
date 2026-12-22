@@ -614,7 +614,9 @@ kbd {
 #ui:not(.same) nav,
 #ui:not(.same) h1,
 #ui:not(.same) .logo {
-  animation: in 0.29s cubic-bezier(0.17, 0.9, 0.32, 1.14) both;
+  /* Never fill forwards here. When the arena warms up behind the menu, Chrome
+     can lose the layer of an animation that is still held at its end. */
+  animation: in 0.29s cubic-bezier(0.17, 0.9, 0.32, 1.14) backwards;
 }
 #ui:not(.same) nav {
   animation-delay: 0.05s;
