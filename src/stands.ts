@@ -3,7 +3,7 @@ import { noise } from './pigment.ts'
 
 // Per-face finish controls the screen-printed marks, the parts of a prop
 // that take dye, and the moving counterweights and lift machinery.
-const Face = {
+export const Face = {
   stone: 0,
   floor: 1,
   bolt: 2,
@@ -16,12 +16,15 @@ const Face = {
   ore: 9,
   orrery: 10,
   rim: 11,
+  // Water, ink and metal in motion. One runs down, the other is drawn up.
+  pour: 12,
+  draw: 13,
 }
-type V = [number, number, number]
+export type V = [number, number, number]
 
 // Build an entire section in one geometry for instancing. Vertices are split
 // at the edges so the bevels and cut stone catch highlights individually.
-class Sculpt {
+export class Sculpt {
   pos: number[] = []
   finish: number[] = []
   uv: number[] = []
@@ -254,6 +257,17 @@ export function chapterCover(floor: number) {
       }
     }
   } else if (floor === 4) {
+    // A table's rail: a timber body, a fat cushion on both sides and brass
+    // sights let into the top.
+    m.brick(0, 0.46, 0, 3.3, 1.5, 0.98, 74, 0.08, Face.foot)
+    for (const side of [-1, 1]) {
+      m.brick(0, 1.02, side * 0.52, 3.36, 0.62, 0.42, 232, 0.12, Face.brim)
+      m.brick(0, 0.62, side * 0.52, 3.2, 0.2, 0.2, 24)
+    }
+    m.brick(0, 1.96, 0, 3.5, 0.34, 1.24, 148, 0.12, Face.foot)
+    for (const x of [-1.2, -0.4, 0.4, 1.2]) m.brick(x, 2.3, 0, 0.17, 0.05, 0.17, 252, 0.07)
+    for (const x of [-1.52, 1.52]) m.brick(x, 0.46, 0, 0.4, 1.9, 1.42, 44, 0.1)
+  } else if (floor === 5) {
     // Poster type locked upright in an iron frame, faces to both sides.
     for (const x of [-1.56, 1.56]) m.brick(x, 0.46, 0, 0.26, 1.42, 1.29, 69, 0.05)
     m.brick(0, 0.46, 0, 3.3, 0.24, 1.33, 56, 0.06)
@@ -293,6 +307,20 @@ export function chapterCover(floor: number) {
             0.13,
             240,
           )
+    }
+  } else if (floor === 6) {
+    // A low rank of organ pipes, tallest at the ends.
+    m.brick(0, 0.46, 0, 3.3, 0.3, 1.3, 40, 0.09)
+    for (let i = 0; i < 6; i++) {
+      const x = (i - 2.5) * 0.55
+      const h = 1.72 + 0.2 * Math.abs(i - 2.5)
+      const top = m.ring(x, h + 0.35, 0, 0.52, 0.94, 0.17)
+      m.join(m.ring(x, 0.76, 0, 0.52, 0.94, 0.17), top, i % 2 ? 232 : 186, Face.foot)
+      m.face(m.ring(x, h + 0.34, 0, 0.5, 0.9, 0.17), 14)
+      for (const s of [-1, 1]) {
+        m.brick(x, 0.95, s * 0.47, 0.28, 0.5, 0.05, 14)
+        m.brick(x, h + 0.02, s * 0.48, 0.53, 0.14, 0.04, 214, 0, Face.dye)
+      }
     }
   } else {
     // At the press, bright sheets feed out under the ink drum.

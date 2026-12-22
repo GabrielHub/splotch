@@ -5,9 +5,11 @@ import { ecs } from '../src/ecs/world.ts'
 import { idle, RECIPES, type Game, type Hazard, type Input, type Mode, type Spell } from '../src/model.ts'
 import { StateDecoder, StateEncoder } from '../src/protocol.ts'
 import { createGame, predictMotion, step } from '../src/sim.ts'
-import { CLIMATES, WEATHER, climateOf, isAnswer, type Climate } from '../src/systems/climate.ts'
+import { CLIMATES, WEATHER, climateOf, isAnswer, skids, type Climate } from '../src/systems/climate.ts'
 import { RUNE, voiceOf, type NoteKind } from '../src/systems/bosses/hush.ts'
 import { propsOf, type Boss } from '../src/systems/bosses/kit.ts'
+import { STAGES } from '../src/systems/stages.ts'
+import type { BossKind } from '../src/enemies.ts'
 import { spawnFoe } from '../src/systems/match.ts'
 import { FLOORS, FLOOR_WAVES, RUN_WAVES } from '../src/systems/tower.ts'
 import { bossRun } from './bossRun.ts'
@@ -44,6 +46,7 @@ function shoot(game: Game, press: Input['press']) {
   step(game, { p1: { ...idle(), ...aim, light: true } }, 1 / 60)
   for (let i = 0; i < 24; i++) step(game, { p1: { ...idle(), ...aim } }, 1 / 60)
 }
+const bossWave = (boss: BossKind) => (STAGES.findIndex((s) => s.boss === boss) + 1) * FLOOR_WAVES
 
 describe('stage weather', () => {
   test('each floor has its own, and only in a Horde run', () => {
@@ -52,6 +55,9 @@ describe('stage weather', () => {
     expect(new Set(seen).size).toBe(FLOORS)
     expect(CLIMATES.length).toBe(FLOORS)
     expect(seen.slice(5, 10)).toEqual(Array(5).fill('freeze'))
+    expect(climateOf({ ...game, wave: bossWave('kingpin') })).toBe('lane')
+    expect(climateOf({ ...game, wave: bossWave('hush') })).toBe('echo')
+    expect(climateOf({ ...game, wave: bossWave('maker') })).toBe('storm')
     expect(climateOf(court(undefined, 'pvp').game)).toBeUndefined()
     expect(climateOf(court(undefined, 'training').game)).toBeUndefined()
   })
@@ -292,6 +298,41 @@ describe('stage weather', () => {
     if (message.type !== 'state') throw new Error('Expected a state')
     expect(message.data.hazards.map((h) => h.kind)).toEqual(game.hazards.map((h) => h.kind))
     expect(echoes(message.data).length).toBe(1)
+  })
+
+  // A monster thrown east by a player's hit, with another in its way.
+  const shove = (climate: Climate, mark: Partial<Hazard> = {}) => {
+    const { game, hero } = court(climate)
+    const a = foe(game, 0, 5),
+      b = foe(game, 4, 5)
+    strike(game, { x: -1.6, z: 5, dx: 1, dz: 0, spell: 'b', kind: 'quake', r: 2.4, power: 20, ...mark })
+    let bowled = 0
+    for (let i = 0; i < 120; i++) {
+      step(game, { p1: idle() }, 1 / 60)
+      bowled = Math.max(bowled, b.stun)
+    }
+    return { game, hero, a, b, bowled }
+  }
+
+  test('a shoved monster slides down the lane and bowls over the next one', () => {
+    const lane = shove('lane'),
+      dry = shove('storm')
+    expect(lane.a.x + lane.b.x).toBeGreaterThan(dry.a.x + dry.b.x + 2)
+    expect(lane.bowled).toBeGreaterThan(0)
+    expect(lane.b.hp).toBeLessThan(lane.b.maxHp)
+    expect(dry.bowled).toBe(0)
+    expect(lane.a.launch).toBeUndefined()
+    expect(lane.b.launch).toBeUndefined()
+  })
+
+  test('fighters, balls, pins and Kingpin keep their feet on the lane', () => {
+    const game = bossRun('kingpin', [me])
+    expect(climateOf(game)).toBe('lane')
+    const world = ecs(game)
+    expect(world.props.length).toBeGreaterThan(0)
+    for (const a of [world.fighter('p1')!, world.gimmicks.kingpin[0], ...world.props])
+      expect(skids(game, a)).toBe(false)
+    expect(skids(game, foe(game, 0, 5))).toBe(true)
   })
 
   test.each(CLIMATES)('a %s replica decodes the same ground and predicts the same steps', (climate) => {

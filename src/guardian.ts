@@ -46,6 +46,7 @@ export function arrival(game: Game, boss: Actor): Entrance {
       at.y += -6 + lift * 2.6 + leap * 3.4
       return at
     case 'hellbox':
+    case 'kingpin':
       // Its shadow comes first. The crate drops from the top of the tower.
       at.y += 17 * (1 - leap * leap)
       at.top = 1.5

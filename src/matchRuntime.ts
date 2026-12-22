@@ -7,6 +7,7 @@ import './finale.css'
 
 export { announce, clearBanner, stamp, sweep, updateBanner } from './banner'
 export { preloadChapter } from './chapterArt'
+export { deckList } from './draft'
 export { finishCall, report, restCall, staging, waveCall } from './finale'
 export { Hud } from './hud'
 export { idle } from './model'

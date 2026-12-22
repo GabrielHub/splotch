@@ -75,7 +75,7 @@ function enter(boss: Boss<'hush'>, state: number, beats: number) {
 function hang(game: Game, boss: Boss<'hush'>) {
   const h = boss.hush
   h.rung = 0
-  const spots = propSpots(game, HUSH.chord, 3, 9, 1)
+  const spots = propSpots(game, HUSH.chord, 3, 8.2, 2)
   for (const [i, p] of spots.entries()) spawnProp(game, boss, NOTES[(h.set + i) % NOTES.length], p, 100)
   h.set++
 }

@@ -6,7 +6,10 @@ import { CLIMATES, climateOf } from './systems/climate.ts'
 // its index in CLIMATES. The paving, the live water and the air share it, so
 // a cold stage can't snow over wet pools.
 export const weather: IUniform<number> = { value: 0 }
-export const isIcy = () => weather.value === 2
+const ICY = CLIMATES.indexOf('freeze') + 1
+export const isIcy = () => weather.value === ICY
+// Lets a shader ask for a climate by name, as in `if(IS_STORM)`.
+const names = CLIMATES.map((c, i) => `#define IS_${c.toUpperCase()} (abs(weather-${i + 1}.)<.5)`).join('\n')
 
 const COUNT = 260
 // Everything in the air wraps through this box around the camera's focus.
@@ -29,6 +32,7 @@ export class Air {
       depthWrite: false,
       vertexShader: /* glsl */ `
       uniform float weather, clock;
+      ${names}
       uniform vec3 focus, box;
       varying vec2 at;
       varying float fade, pick;
@@ -41,11 +45,11 @@ export class Air {
         vec3 drift=vec3(.2,-1.,.1)*9.;
         vec2 size=vec2(.034,.36);
         float sway=0., share=.5;
-        if(weather>5.5){ drift=vec3(-5.5,-21.,2.); size=vec2(.034,.62); share=1.; }
-        else if(weather>4.5){ drift=vec3(.07,-.05,.05); size=vec2(.028+.022*pick); sway=.16; share=.7; }
-        else if(weather>3.5){ drift=vec3(.5,1.5+pick,-.3); size=vec2(.055+.05*pick); sway=.45; share=.55; }
-        else if(weather>2.5){ drift=vec3(.7,-.34-.3*pick,.36); size=vec2(.05+.035*pick,.09+.05*pick); sway=.8; share=.42; }
-        else if(weather>1.5){ drift=vec3(-1.3,-1.25-pick,.5); size=vec2(.075+.075*pick); sway=.5; share=1.; }
+        if(IS_STORM){ drift=vec3(-5.5,-21.,2.); size=vec2(.034,.62); share=1.; }
+        else if(IS_ECHO || IS_LANE){ drift=vec3(.07,-.05,.05); size=vec2(.028+.022*pick); sway=.16; share=IS_ECHO?.7:.2; }
+        else if(IS_FURNACE){ drift=vec3(.5,1.5+pick,-.3); size=vec2(.055+.05*pick); sway=.45; share=.55; }
+        else if(IS_OVERGROWTH){ drift=vec3(.7,-.34-.3*pick,.36); size=vec2(.05+.035*pick,.09+.05*pick); sway=.8; share=.42; }
+        else if(IS_FREEZE){ drift=vec3(-1.3,-1.25-pick,.5); size=vec2(.075+.075*pick); sway=.5; share=1.; }
         vec3 p=seed*box+drift*clock;
         p.x+=sway*sin(clock*1.3+id);
         p.z+=sway*cos(clock*1.1+id*1.7);
@@ -58,7 +62,7 @@ export class Air {
         vec3 right=vec3(viewMatrix[0][0],viewMatrix[1][0],viewMatrix[2][0]);
         vec3 top=vec3(viewMatrix[0][1],viewMatrix[1][1],viewMatrix[2][1]);
         vec2 q=position.xy;
-        if(weather>1.5 && weather<5.5){
+        if(!IS_FLOOD && !IS_STORM){
           float a=clock*(pick-.5)*3.+id;
           q=mat2(cos(a),sin(a),-sin(a),cos(a))*(q*size);
           p+=right*q.x+top*q.y;
@@ -67,23 +71,24 @@ export class Air {
       }`,
       fragmentShader: /* glsl */ `
       uniform float weather;
+      ${names}
       varying vec2 at;
       varying float fade, pick;
       void main(){
         float r=length(at), alpha;
         vec3 c;
-        if(weather>5.5){ c=vec3(.3,.33,.52); alpha=.6*(1.-abs(at.x))*(1.-at.y*at.y); }
-        else if(weather>4.5){ c=mix(vec3(.5,.5,.6),vec3(.93,.92,.96),step(.4,pick)); alpha=.7*(1.-smoothstep(.55,1.,r)); }
-        else if(weather>3.5){
+        if(IS_STORM){ c=vec3(.3,.33,.52); alpha=.6*(1.-abs(at.x))*(1.-at.y*at.y); }
+        else if(IS_ECHO || IS_LANE){ c=mix(vec3(.5,.5,.6),vec3(.93,.92,.96),step(.4,pick)); alpha=.7*(1.-smoothstep(.55,1.,r)); }
+        else if(IS_FURNACE){
           float d=abs(at.x)+abs(at.y);
           c=mix(vec3(.93,.42,.2),vec3(.2,.13,.16),step(.55,pick));
           alpha=.85*(1.-smoothstep(.8,.95,d));
-        }else if(weather>2.5){
+        }else if(IS_OVERGROWTH){
           float d=length(vec2(at.x*(1.5+at.y*.7),at.y));
           c=mix(vec3(.66,.72,.4),vec3(.88,.86,.66),step(.6,pick));
           c*=1.-.45*(1.-smoothstep(.05,.14,abs(at.x)));
           alpha=.8*(1.-smoothstep(.82,.96,d));
-        }else if(weather>1.5){
+        }else if(IS_FREEZE){
           float a=mod(atan(at.y,at.x)+.5236,1.0472)-.5236;
           float arm=abs(r*sin(a));
           float flake=max(1.-smoothstep(.09,.17,arm),1.-smoothstep(.2,.3,r));
@@ -118,6 +123,7 @@ export class Air {
 // on the ground means live magic. `seam` is 0 at the joint between two slabs.
 export const weatheredShader = /* glsl */ `
 uniform float weather;
+${names}
 float grit(vec2 p){
   vec3 q=fract(vec3(p.xyx)*.1031);
   q+=dot(q,q.yzx+33.33);
@@ -133,24 +139,24 @@ vec3 weathered(vec3 stone,vec2 p,float seam,float clock,inout float sheen){
   float broad=patches(p*.31)*.7+patches(p*.93+7.)*.3;
   float fine=patches(p*3.7)*.6+patches(p*9.1)*.4;
   float px=max(.004,fwidth(p.x)+fwidth(p.y));
-  if(weather<1.5 || weather>5.5){
+  if(IS_FLOOD || IS_STORM){
     // Standing water. It lies in the low places and in the joints.
-    float level=broad+.1*(1.-smoothstep(0.,.16,seam))-(weather<1.5?.53:.6);
+    float level=broad+.1*(1.-smoothstep(0.,.16,seam))-(IS_FLOOD?.53:.6);
     float w=max(.008,px*.3);
     float puddle=smoothstep(-w,w,level);
     float lip=1.-smoothstep(w,w*2.2+.008,abs(level));
     vec2 cell=p*1.3, id=floor(cell);
-    float beat=fract(clock*(weather<1.5?.55:1.25)+grit(id)*9.);
+    float beat=fract(clock*(IS_FLOOD?.55:1.25)+grit(id)*9.);
     vec2 drop=fract(cell)-.5+.5*(vec2(grit(id+3.),grit(id+5.))-.5);
     float ring=abs(length(drop)-.36*beat);
     float splash=(1.-smoothstep(.012,.012+px*1.3,ring))*(1.-beat)*puddle;
-    vec3 wet=stone*(weather<1.5?vec3(.64,.69,.74):vec3(.58,.58,.65));
+    vec3 wet=stone*(IS_FLOOD?vec3(.64,.69,.74):vec3(.58,.58,.65));
     wet+=vec3(.12,.15,.17)*smoothstep(.62,.7,patches(p*vec2(.7,2.3)+clock*.12));
-    vec3 color=mix(stone*(weather<1.5?.96:.88),wet,puddle*.86);
+    vec3 color=mix(stone*(IS_FLOOD?.96:.88),wet,puddle*.86);
     sheen=max(sheen,puddle*.5);
     return mix(color,vec3(.09,.08,.15),lip*.62)+splash*.3;
   }
-  if(weather<2.5){
+  if(IS_FREEZE){
     // Rime grows in from the joints in needles, thicker where the air pools.
     float reach=.1+.62*smoothstep(.34,.74,broad);
     float needle=patches(vec2((p.x+p.y)*7.,(p.x-p.y)*2.1))*.55+fine*.45;
@@ -160,7 +166,7 @@ vec3 weathered(vec3 stone,vec2 p,float seam,float clock,inout float sheen){
     sheen=max(sheen,.22*rime);
     return mix(mix(stone*vec3(.86,.92,1.),frost,rime*.8),vec3(.27,.36,.52),edge*.34);
   }
-  if(weather<3.5){
+  if(IS_OVERGROWTH){
     // Moss keeps to the joints and spreads where it is damp.
     float reach=.02+.62*smoothstep(.5,.8,broad);
     float edge=reach*(.35+1.1*fine)-seam;
@@ -174,7 +180,22 @@ vec3 weathered(vec3 stone,vec2 p,float seam,float clock,inout float sheen){
     float rim=1.-smoothstep(.0,.03,abs(edge));
     return mix(mix(stone,green,moss*.8),vec3(.1,.12,.11),rim*.5*step(.06,reach));
   }
-  if(weather>4.5){
+  if(IS_LANE){
+    // Long boards under wax. Broken streaks of light lie along them, and the
+    // odd scuff shows which way things slide.
+    float board=p.x*1.9, plank=floor(board), across=fract(board);
+    float length_=p.y*.21+grit(vec2(plank,3.))*7.;
+    float gap=min(min(across,1.-across)/1.9,min(fract(length_),1.-fract(length_))/.21);
+    float grain=patches(vec2(p.x*17.,p.y*.9+plank*5.))*.6+patches(vec2(p.x*41.,p.y*2.1))*.4;
+    vec3 wood=stone*mix(vec3(.8,.76,.71),vec3(.99,.95,.9),grit(vec2(plank,floor(length_))));
+    wood*=.9+.16*grain;
+    float gloss=smoothstep(.5,.72,patches(vec2(p.x*.9+p.y*.12,p.y*.13+2.)));
+    float scuff=smoothstep(.74,.8,patches(vec2(p.x*6.,p.y*.35+9.)))*step(.5,broad);
+    sheen=max(sheen,.28+.4*gloss);
+    wood=mix(wood,vec3(1.,.98,.94),gloss*.3+scuff*.16);
+    return mix(wood,vec3(.2,.16,.16),(1.-smoothstep(.012,.03+px*.6,gap))*.6);
+  }
+  if(IS_ECHO){
     // Dust that a note once shook into lines, a figure to every few slabs.
     // It stays grayer than any warning and never closes into a ring of color.
     vec2 cell=p/5.6, id=floor(cell), q=(fract(cell)-.5)*3.14159*2.;

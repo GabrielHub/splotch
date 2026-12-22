@@ -125,7 +125,7 @@ const prop = {
 } as const
 const glove = { ...prop, name: 'Hand', hp: 100, scale: 2.2, free: true } as const
 // A sound Hush took. It has no affinity: it answers to its own color.
-const note = { ...prop, name: 'Note', hp: 100, scale: 1.15, free: true } as const
+const note = { ...prop, name: 'Note', hp: 100, scale: 1.4, free: true } as const
 
 export const enemies = {
   grunt: {
@@ -373,6 +373,11 @@ export const enemies = {
     // Copies a fighter's looks, and throws the color its target has loaded.
     mimic: true,
   },
+  // Spells barely scratch it. See systems/bosses/kingpin.ts.
+  kingpin: { ...guardian, name: 'Kingpin', hp: 2100, scale: 2.3, free: true },
+  pin: { ...prop, name: 'Pin', hp: 100, scale: 1.2, free: true, rolls: true },
+  // `rolls` keeps the speed a strike gives it, where other props stand still.
+  inkball: { ...prop, name: 'Ink ball', hp: 100, scale: 2, knockback: 1.2, free: true, rolls: true },
 } as const satisfies Record<string, EnemyStats & Record<string, unknown>>
 
 export type EnemyKind = keyof typeof enemies
@@ -389,6 +394,8 @@ export const enraged = (a: Actor) => isBoss(a.kind) && !!a[a.kind]?.fury
 
 // Bodies their boss moves itself. Physics and shoves leave them alone.
 const FREE = new Set((Object.keys(enemies) as EnemyKind[]).filter((k) => 'free' in enemies[k]))
+const ROLLS = new Set((Object.keys(enemies) as EnemyKind[]).filter((k) => 'rolls' in enemies[k]))
+export const isRolling = (kind: string) => ROLLS.has(kind as EnemyKind)
 export const isFree = (kind: string) => FREE.has(kind as EnemyKind)
 
 // Each stage has its own keeper. The order tells the story, so it never changes.

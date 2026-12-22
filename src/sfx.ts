@@ -3,7 +3,7 @@ import type { Play } from './synth'
 import type { Footfall } from './footfalls'
 import { isBoss } from './enemies'
 import { STAGES } from './systems/stages.ts'
-import { floorOf, isBossWave, waveInFloor } from './systems/tower.ts'
+import { FLOORS, floorOf, isBossWave, waveInFloor } from './systems/tower.ts'
 
 export function footfall(play: Play, { surface, kind }: Footfall) {
   const land = kind === 'land'
@@ -47,6 +47,23 @@ export function chime(play: Play, pitches: number[], delay = 0, spacing = 0.085)
   pitches.forEach((f, i) =>
     play('keys', f, f, i === pitches.length - 1 ? 0.65 : 0.36, 0.12, delay + spacing * i),
   )
+}
+
+// The lift: a jolt, the winch running up and down, the rack clicking past
+// and a bell as the deck docks.
+export function hoist(play: Play, seconds: number) {
+  play('triangle', 96, 30, 0.7, 0.3)
+  play('noise', 1900, 120, 0.5, 0.26, 0.05)
+  play('buzz', 34, 88, seconds * 0.55, 0.1, 0.45, 0.4)
+  play('buzz', 88, 36, seconds * 0.45, 0.1, 0.45 + seconds * 0.5, 0.2)
+  play('noise', 240, 1500, seconds * 0.8, 0.12, 0.5, 0.9)
+  for (let t = 0.8, i = 0; t < seconds - 0.4; i++) {
+    play('reed', i % 2 ? 210 : 176, 88, 0.07, 0.07, t)
+    // Quickest halfway up.
+    t += 0.13 + 0.3 * Math.abs(t / seconds - 0.5) * 2
+  }
+  play('keys', 196, 194, 1.6, 0.13, seconds)
+  play('keys', 392, 389, 1.3, 0.07, seconds + 0.02)
 }
 
 function cast(play: Play, spell: Spell, heavy: boolean, owner?: Actor) {
@@ -266,13 +283,18 @@ export function effect(play: Play, e: GameEvent, owner: Actor | undefined, mine:
         return
       }
       // Somewhere above, the press comes down once as each floor opens.
-      // On the fifth nothing carries, and the sixth is the press.
+      // In the Choir Loft nothing carries, and the last is the press.
       if (waveInFloor(e.value ?? 0) === 1 && (e.value ?? 0) > 1) {
         const near = floorOf(e.value!)
-        if (near < 5) impression(play, 0.05 + 0.05 * near)
+        if (near < FLOORS - 1) impression(play, 0.05 + 0.05 * near)
       }
       play('triangle', 82, 55, 0.66, 0.21)
       return chime(play, [220, 330, 440], 0, 0.14)
+    // A card slaps down and rings.
+    case 'draft':
+      play('noise', 5200, 210, 0.2, 0.3)
+      play('triangle', 150, 52, 0.36, 0.24)
+      return chime(play, [392, 587, 784, 1175], 0.05, 0.12)
     // Boss moments, one voice each from the existing palette.
     case 'quench':
       // Water on hot metal: a long hiss, a dull thunk and the metal ringing as it splits.
@@ -358,6 +380,23 @@ export function effect(play: Play, e: GameEvent, owner: Actor | undefined, mine:
       play('noise', 260, 9000, 0.9, 0.2, 0, 0.6)
       for (const f of [165, 247, 330, (e.value ?? 1) > 2 ? 415 : 392])
         play('reed', f, f, 1.5, 0.07, 0.25, 0.2)
+      return
+    // Wood on ink, ink on ink. Harder is brighter and louder.
+    case 'bowl': {
+      const hard = 0.3 + 0.7 * (e.charge ?? 0.5)
+      const wood = (e.value ?? 9) < 6
+      play('triangle', wood ? 720 : 330, wood ? 240 : 95, 0.09, 0.3 * hard)
+      play('noise', wood ? 5200 : 2300, 400, 0.06, 0.26 * hard)
+      if (wood) play('reed', 940, 380, 0.08, 0.12 * hard, 0.035)
+      else play('sine', 120, 44, 0.24, 0.24 * hard)
+      return
+    }
+    // The whole rack goes over. A clean strike gets the fanfare.
+    case 'strike':
+      play('triangle', 128, 24, 0.9, 0.42)
+      play('noise', 4200, 90, 0.6, 0.36)
+      for (let i = 0; i < 6; i++) play('reed', 860 - i * 70, 240, 0.07, 0.12, 0.05 + i * 0.055)
+      if (e.heavy) chime(play, [523, 659, 784, 1047], 0.25, 0.08)
       return
     // A pod bursts: a woody pop, a rush of leaves and reeds swelling open.
     case 'bloom':

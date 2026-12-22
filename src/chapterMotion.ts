@@ -17,7 +17,8 @@ function arc(path: string, at: number, span: number, size: number) {
   </g>`
 }
 
-function details(name: (typeof floorCards)[number]['name']) {
+type Printed = Exclude<(typeof floorCards)[number]['name'], 'Skittle Alley'>
+function details(name: Printed) {
   switch (name) {
     case 'Floodgate':
       return [
@@ -68,11 +69,11 @@ function details(name: (typeof floorCards)[number]['name']) {
       // Loose notes run up the staff and vanish into the fermata's eye.
       return [
         quaver,
-        arc('M60 850C250 1000 330 600 400 330', 0.02, 0.5, 1.3),
-        arc('M150 900C330 800 520 600 400 330', 0.16, 0.46, 0.8),
-        arc('M760 520C700 760 480 560 400 330', 0.3, 0.46, 1.1),
-        arc('M640 660C560 600 470 480 400 330', 0.46, 0.38, 0.7),
-        arc('M20 760C160 560 300 420 400 330', 0.55, 0.42, 1),
+        arc('M290 900C60 860 60 560 425 296', 0.02, 0.5, 1.3),
+        arc('M640 930C420 780 640 520 425 296', 0.16, 0.46, 0.8),
+        arc('M760 520C700 640 520 520 425 296', 0.3, 0.46, 1.1),
+        arc('M560 610C480 560 470 420 425 296', 0.46, 0.38, 0.7),
+        arc('M40 690C120 480 300 420 425 296', 0.55, 0.42, 1),
       ]
     case 'Crown Press':
       // Fresh ink flung off the roller beneath the crown.
@@ -87,7 +88,7 @@ function details(name: (typeof floorCards)[number]['name']) {
   }
 }
 
-export function chapterMotion(name: (typeof floorCards)[number]['name']) {
+export function chapterMotion(name: Printed) {
   const [shape, ...paths] = details(name)
   return `<svg viewBox="0 0 800 1000"><defs><g id="fleck">${shape}</g></defs>${paths.join('')}</svg>`
 }

@@ -19,18 +19,25 @@ const scenes = {
   Spillway: { src: spillway, x: 24, y: 17, portrait: 55 },
   Glasshouse: { src: glasshouse, x: 49, y: 52, portrait: 34 },
   'Type Foundry': { src: typeFoundry, x: 56, y: 47, portrait: 48 },
-  'Choir Loft': { src: choirLoft, x: 50, y: 22, portrait: 50 },
+  'Choir Loft': { src: choirLoft, x: 50, y: 34, portrait: 48 },
   'Crown Press': { src: crownPress, x: 52, y: 0, portrait: 51 },
 }
 
-// Fetch one print ahead, while choosing a mode or facing the previous boss.
+type Stage = (typeof floorCards)[number]
+const printed = (stage: Stage): stage is Stage & { name: keyof typeof scenes } => stage.name in scenes
+
+// Fetch the opening print while the player is choosing a mode.
 export function preloadChapter(floor: number) {
+  const stage = floorCards[floor - 1]
+  if (!printed(stage)) return
   const image = new Image()
   image.fetchPriority = 'low'
-  image.src = scenes[floorCards[floor - 1].name].src
+  image.src = scenes[stage.name].src
 }
 
-function landscape(stage: (typeof floorCards)[number]) {
+// Only the foot of the tower opens on its print. Skittle Alley has none.
+function landscape(stage: Stage) {
+  if (!printed(stage)) return ''
   const { src, x, y, portrait } = scenes[stage.name]
   return `<div class="chapter-scene" aria-hidden="true">
     <svg viewBox="0 0 24 24"><path d="${stage.seal}"/></svg>
@@ -60,7 +67,6 @@ export function introduction(g: Game, renderer: WebGLRenderer) {
   const color = boss ? guardians[boss].color : stage.color
   const label = boss ? (floor === FLOORS ? 'Final boss' : 'Boss battle') : 'Floor 0' + floor
   const kicker = boss ? 'Floor ' + floor + ' · ' + stage.name : 'Horde · ' + FLOOR_WAVES + ' waves'
-  if (boss && floor < FLOORS) preloadChapter(floor + 1)
   return `<div class="chapter-art ${boss ? 'showdown' : ''}" style="--signal:${color}">
     <div class="illustration">${
       boss

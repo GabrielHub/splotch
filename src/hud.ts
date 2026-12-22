@@ -3,6 +3,7 @@ import { chapter, guardians } from './floorCards'
 import { FIELD_SECONDS, reagent } from './alchemy'
 import { tags, type Couch } from './couch'
 import { affinity, isBoss, enraged } from './enemies'
+import { isNote } from './systems/bosses/hush'
 import {
   MAX_MIX,
   form,
@@ -22,9 +23,12 @@ import type { Boss } from './systems/bosses/kit'
 import { HUSH } from './systems/bosses/hush'
 import { OPEN, PLAYING, WRITING } from './systems/bosses/staff'
 import { DOWN, stateOf } from './systems/bosses/maker'
+import { AIM as BOWLING, FLAT, SET } from './systems/bosses/kingpin'
 import { AIM, BEACHED, UNDER } from './systems/bosses/undertow'
-import { COUNTERS, DASH_COOLDOWN, MANA, MARK_SECONDS } from './systems/rules'
-import { FLOORS, FLOOR_WAVES, floorOf, isBossWave, waveInFloor } from './systems/tower'
+import { COUNTERS, MANA } from './systems/rules'
+import { mods } from './systems/cards'
+import { DraftHud } from './draft'
+import { FLOORS, FLOOR_WAVES, LIFT_WAIT, floorOf, isBossWave, waveInFloor } from './systems/tower'
 import { available } from './tutorial'
 import { lessonMarkup } from './lessonHud'
 import { data } from './profile'
@@ -100,6 +104,14 @@ function gimmickLine(boss: Actor, actors: readonly Actor[]) {
     if (heat >= HELLBOX.hot) return set('Glowing · hit it with Water', 'hot', heat)
     return set('Heat it with Fire', '', heat)
   }
+  if (boss.kingpin) {
+    const { state, clock, pins } = boss.kingpin
+    if (state === FLAT) return set('Down · attack now', 'open', -1, clock)
+    if (state === SET) return set('Setting up again', '')
+    if (state === BOWLING) return set('Bowling · hit the red ball first', 'danger', -1, clock)
+    if (!pins) return set('Now bowl it over', 'hot')
+    return set('Knock a ball into the pins · ' + pins + ' left', '')
+  }
   if (boss.maker) {
     const { lean, pins } = boss.maker
     if (lean > 0) return set('Leaning in · attack', 'open', -1, lean)
@@ -163,7 +175,7 @@ function gauges(id = '') {
   return { mana, meter: mana.parentElement!, dash: get('dash' + id), manaVal: -1, dashVal: -1 }
 }
 
-function updateGauges(el: ReturnType<typeof gauges>, a: Actor) {
+function updateGauges(el: ReturnType<typeof gauges>, a: Actor, cooldown: number) {
   const mana = Math.floor(a.mana)
   if (el.manaVal !== mana) {
     el.manaVal = mana
@@ -171,7 +183,7 @@ function updateGauges(el: ReturnType<typeof gauges>, a: Actor) {
     el.meter.setAttribute('aria-valuenow', String(mana))
     el.meter.classList.toggle('low', mana < MANA.light)
   }
-  const dash = a.hp > 0 ? Math.max(0, 100 - Math.ceil((100 * a.dashCd) / DASH_COOLDOWN)) : 0
+  const dash = a.hp > 0 ? Math.max(0, 100 - Math.ceil((100 * a.dashCd) / cooldown)) : 0
   if (el.dashVal !== dash) {
     el.dashVal = dash
     el.dash.style.setProperty('--progress', dash + '%')
@@ -267,6 +279,8 @@ export class Hud {
   private seats: SeatRefs[] = []
   private marks = new Map<string, Mark>()
   private frame = 0
+  private markMs = 0
+  private draft = new DraftHud()
   private pad?: boolean
   private touch = false
   private shared?: boolean
@@ -282,6 +296,7 @@ export class Hud {
   private chargeShow?: boolean
   private miscast = false
   private phaseText = ''
+  private ascentText = ''
   private floorVal = -1
   private countText = ''
   private bossNameText = ''
@@ -328,6 +343,7 @@ export class Hud {
     this.chargeShow = undefined
     this.miscast = false
     this.phaseText =
+      this.ascentText =
       this.countText =
       this.bossNameText =
       this.swarmText =
@@ -344,12 +360,14 @@ export class Hud {
     this.lastUnlocked = -1
     view.innerHTML = `<div class="damage" hidden></div><div id="labels"></div>
     <div id="ascent" role="status" hidden></div>
+    <div id="deck" hidden></div><div id="draft" hidden></div>
     <div id="status"><div id="phase"></div><div id="floors" hidden>${'<i></i>'.repeat(FLOORS)}</div><div id="count"></div></div><div id="boss" hidden><b id="bossName"></b><em id="bossWard"></em><i id="bossArmor" hidden></i><i id="bossHp"></i><div id="swarm"></div><div id="gimmick" hidden><span></span><s><i></i></s></div></div>
     <div id="vitals"><header><strong id="hp"></strong>${dashRing()}</header><div class="life"><i id="hpbar"></i></div>${manaBar()}</div>
     <div id="party"></div>
     <div id="load"><div id="palette"></div><div id="formula"><div class="slots" id="slots"></div><div class="delivery"><div id="mix"></div><small id="delivery"></small></div></div><div id="charge"><i id="power"></i></div></div>
     <div id="help"></div><div id="training" role="status"></div>
     <button id="stop" aria-label="Pause">${icon('pause')}</button>${touchMarkup}`
+    this.draft.begin()
     this.el = {
       damage: view.firstElementChild as HTMLElement,
       labels: get('labels'),
@@ -488,7 +506,7 @@ export class Hud {
         seat.lifeVal = lifeVal
         seat.life.style.transform = 'scaleX(' + lifeVal + ')'
       }
-      updateGauges(seat.gauges, a)
+      updateGauges(seat.gauges, a, mods(g).dash)
       const forceVal = qBar(a.charge)
       if (seat.forceVal !== forceVal) {
         seat.forceVal = forceVal
@@ -592,12 +610,20 @@ export class Hud {
     const timer = Math.max(0, Math.ceil(g.timer))
     const pvp = g.mode === 'pvp'
     const bugs = g.swarm.length
-    const exit = g.phase === 'exit'
-    const statusHidden = g.mode === 'training' || exit
-    if (exit === el.ascent.hidden) {
+    const exit = g.phase === 'exit' || g.phase === 'ascend'
+    const statusHidden = g.mode === 'training' || exit || g.phase === 'draft'
+    this.markMs = mods(g).mark * 1000
+    this.draft.update(g, id, pad, touch, couch)
+    const ascentText = !exit
+      ? ''
+      : g.phase === 'ascend'
+        ? `<b>Going up</b>${chapter(g.wave + 1).name}`
+        : `<b>Floor ${floorOf(g.wave)} clear</b>` +
+          (g.timer < LIFT_WAIT ? 'Going up in ' + timer : 'Stand on the lift in the middle')
+    if (this.ascentText !== ascentText) {
+      this.ascentText = ascentText
       el.ascent.hidden = !exit
-      if (exit)
-        el.ascent.innerHTML = `<b>Floor ${floorOf(g.wave)} clear</b>Walk through the lift to ${chapter(g.wave + 1).name}`
+      el.ascent.innerHTML = ascentText
     }
     if (this.statusHidden !== statusHidden) {
       this.statusHidden = statusHidden
@@ -741,7 +767,7 @@ export class Hud {
       this.hpVal = hpVal
       el.hpbar.style.transform = 'scaleX(' + hpVal + ')'
     }
-    if (!shared) updateGauges(el.gauges, me)
+    if (!shared) updateGauges(el.gauges, me, mods(g).dash)
     const key = me.queue.join('')
     const selected = recipe(me.queue)
     const spell = RECIPES[selected]
@@ -804,9 +830,12 @@ export class Hud {
       const actor = g.actors[i]
       if (actor.hp <= 0) continue
       if (actor === boss && isBoss(actor.kind) && !affinity(actor.kind) && !actor.mark) continue
+      if (actor.kind === 'inkball' || actor.kind === 'pin') continue
       // Only the coil that can be hurt is worth a badge.
       if (actor.kind === 'coil' && (!actor.prop?.fill || actor.y < -1)) continue
       if (actor.undertow && actor.undertow.state !== BEACHED) continue
+      // A stolen note has no health to wear down. It rings or it doesn't.
+      if (isNote(actor.kind)) continue
       const mine = !couch && actor.id === id
       const local = couch && actor.kind === 'player'
       const anchor = world.tag(actor)
@@ -925,7 +954,7 @@ export class Hud {
       mark.lit = false
       mark.fuse?.cancel()
       if (element && !calm.matches)
-        mark.fuse = mark.pip!.animate(fuse, { duration: MARK_SECONDS * 1000, fill: 'forwards' })
+        mark.fuse = mark.pip!.animate(fuse, { duration: this.markMs, fill: 'forwards' })
     }
     if (mark.turned) {
       mark.turned = false

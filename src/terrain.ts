@@ -29,10 +29,13 @@ export const CARDINAL = [
 ] as const
 
 // Each chapter has a different footprint and sight lines. Leave the middle
-// and a straight walk up to the north lift clear on every map.
+// clear on every map, so the lift can carry a team from one to the next.
 const courts = [
   { width: 7, depth: 5, cut: 1, x: 6, z: 4, yaw: 2, span: 5, height: 1.6 },
   { width: 6, depth: 6, cut: 4, x: 4.7, z: 4.7, yaw: 1, span: 4, height: 2.1 },
+  // Skittle Alley, long and low, with bumpers set for bank shots. Kingpin
+  // needs 5 metres clear around each of its three posts.
+  { width: 5, depth: 7, cut: 1, x: 7.2, z: 9.5, yaw: 1, span: 4, height: 1.3 },
   { width: 5, depth: 7, cut: 2, x: 5.6, z: 6.5, yaw: 0, span: 5, height: 3 },
   { width: 7, depth: 6, cut: 3, x: 5, z: 7.4, yaw: 0, span: 4, height: 1.7 },
   { width: 7, depth: 7, cut: 5, x: 7, z: 7, yaw: -1, span: 4.5, height: 2.5 },
@@ -211,9 +214,7 @@ function generate(seed: number, floor: number) {
     structMeta.push(meta)
     metaById[b.id] = meta
   }
-  // The first slab beyond the north lock is always centred on the opening.
-  const lift = { x: walls[2].x, z: walls[2].z - 1.5 }
-  return { blocks, tiles, tileGrid, nearGrid, floors, walls, covers, structures, structMeta, metaById, lift }
+  return { blocks, tiles, tileGrid, nearGrid, floors, walls, covers, structures, structMeta, metaById }
 }
 export type Layout = ReturnType<typeof generate>
 const cache = new Map<number, Layout>()

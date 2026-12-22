@@ -47,17 +47,6 @@
   background: var(--yellow);
   color: var(--black);
 }
-.style .item,
-.style .field,
-.style .equipment {
-  padding: 0.36em 0;
-}
-.style .swatches {
-  padding: 0.6em 0;
-}
-.style .face-label {
-  margin: 0.1em 0 0.55em;
-}
 .couch section {
   width: min(42vw, 69vh);
 }
@@ -68,8 +57,7 @@
 .couch .row em {
   font-size: 0.48em;
 }
-.couch h1,
-.style h1 {
+.couch h1 {
   margin-bottom: calc(2.7 * var(--unit));
   font-size: calc(8 * var(--unit));
 }
@@ -329,12 +317,6 @@
     width: 81%;
     top: 66%;
   }
-  .style section {
-    top: 65%;
-  }
-  .style .field input {
-    padding: 0.3em 0.45em;
-  }
   .couch .row {
     min-height: 4.8vh;
   }
@@ -342,16 +324,12 @@
   .joins {
     margin: 0.1em 0;
   }
-  .style .swatches button {
-    max-height: 5vh;
-  }
   .spells > div {
     min-height: 3.25em;
   }
   .recipes nav {
     font-size: 1.13em;
   }
-  .style footer,
   .couch footer {
     bottom: 1%;
   }

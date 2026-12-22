@@ -1,6 +1,6 @@
 # The tower and its story
 
-A Horde run climbs six stages. Each stage is five waves in one place: four waves of the creatures that live there, then the one that keeps it. This page holds the story we tell ourselves so every stage, creature and boss agrees with it. **The game never states it.** Players get places, shapes and behavior. If a line of dialogue has to explain the plot, change the stage instead.
+A Horde run climbs seven stages. Each stage is five waves in one place: four waves of the creatures that live there, then the one that keeps it. This page holds the story we tell ourselves so every stage, creature and boss agrees with it. **The game never states it.** Players get places, shapes and behavior. If a line of dialogue has to explain the plot, change the stage instead.
 
 ## What is going on
 
@@ -12,29 +12,31 @@ Nobody they meet on the way is a villain. Each boss does a job in the tower, or 
 
 ## The stages
 
-| Floor | Stage            | What the place is                                              | Who lives there                         | Boss     |
-| ----- | ---------------- | -------------------------------------------------------------- | --------------------------------------- | -------- |
-| 1     | **Floodgate**    | The foot of the tower, where washed-off pages collect          | Smudge, Pouncer, Blot                   | Monolith |
-| 2     | **Spillway**     | The pump hall. Black ink is drawn up through the pipes         | Pouncer, Arcwing, Drip                  | Undertow |
-| 3     | **Glasshouse**   | A garden grown around one house saved from an earlier printing | Sower, Binder, Arcwing, Smudge          | Thicket  |
-| 4     | **Type Foundry** | Where the letters that print the town are cast and melted down | Spit, Wick, Shellac, Blot, Pouncer      | Hellbox  |
-| 5     | **Choir Loft**   | The room every sound in the town was put away in               | Arcwing, Pouncer, Spit, Binder, Shellac | Hush     |
-| 6     | **Crown Press**  | The press bed at the top. The court is the page being printed  | Misprint, with the hardest of the climb | Maker    |
+| Floor | Stage             | What the place is                                                             | Who lives there                         | Boss     |
+| ----- | ----------------- | ----------------------------------------------------------------------------- | --------------------------------------- | -------- |
+| 1     | **Floodgate**     | The foot of the tower, where washed-off pages collect                         | Smudge, Pouncer, Blot                   | Monolith |
+| 2     | **Spillway**      | The pump hall. Black ink is drawn up through the pipes                        | Pouncer, Arcwing, Drip                  | Undertow |
+| 3     | **Glasshouse**    | A garden grown around one house saved from an earlier printing                | Sower, Binder, Arcwing, Smudge          | Thicket  |
+| 4     | **Skittle Alley** | Where the press crew played between printings, until they were washed off too | Smudge, Drip, Blot, Binder, Pouncer     | Kingpin  |
+| 5     | **Type Foundry**  | Where the letters that print the town are cast and melted down                | Spit, Wick, Shellac, Blot, Pouncer      | Hellbox  |
+| 6     | **Choir Loft**    | The room every sound in the town was put away in                              | Arcwing, Pouncer, Spit, Binder, Shellac | Hush     |
+| 7     | **Crown Press**   | The press bed at the top. The court is the page being printed                 | Misprint, with the hardest of the climb | Maker    |
 
 The order is fixed, because it is the story. A run varies through its courts, its packs and what the team brings.
 
 ## The weather
 
-Each place does one thing to a spell, usually to one element, and looks like it does before anyone casts. It acts after a spell lands and never changes what two elements make. Friend, foe and boss meet the same weather.
+Each place does one thing to a spell, usually to one element, and looks like it does before anyone casts. It acts after a spell lands and never changes what two elements make. Friend, foe and boss meet the same weather, except that only ordinary monsters lose their feet on the waxed lane.
 
-| Stage        | What it looks like              | What it does                                                                                   |
-| ------------ | ------------------------------- | ---------------------------------------------------------------------------------------------- |
-| Floodgate    | Standing water, drips           | Water pools spread wide and stay. Ground fire gutters out                                      |
-| Spillway     | Rime in the joints, snow        | Water sets as slippery ice and freezes a dry monster. It is still wet                          |
-| Glasshouse   | Moss, drifting seed             | Growth creeps outward and drags at whoever it was not planted for                              |
-| Type Foundry | Hot joints, soot, rising cinder | Ground fire keeps burning. Water boils off into mist                                           |
-| Choir Loft   | Still dust, shaken into figures | A big blast echoes once, smaller, a beat later. Hush swallows echoes until its parts come back |
-| Crown Press  | Dark wet stone, driving rain    | The sky answers each Spark with a second bolt on the same spot                                 |
+| Stage         | What it looks like              | What it does                                                                                   |
+| ------------- | ------------------------------- | ---------------------------------------------------------------------------------------------- |
+| Floodgate     | Standing water, drips           | Water pools spread wide and stay. Ground fire gutters out                                      |
+| Spillway      | Rime in the joints, snow        | Water sets as slippery ice and freezes a dry monster. It is still wet                          |
+| Glasshouse    | Moss, drifting seed             | Growth creeps outward and drags at whoever it was not planted for                              |
+| Skittle Alley | Long waxed boards               | A shoved monster slides and bowls over whatever monster it hits                                |
+| Type Foundry  | Hot joints, soot, rising cinder | Ground fire keeps burning. Water boils off into mist                                           |
+| Choir Loft    | Still dust, shaken into figures | A big blast echoes once, smaller, a beat later. Hush swallows echoes until its parts come back |
+| Crown Press   | Dark wet stone, driving rain    | The sky answers each Spark with a second bolt on the same spot                                 |
 
 ## The bosses
 
@@ -45,6 +47,8 @@ Each boss moves, threatens and opens in a way no other does.
 **Undertow: the chase.** A serpent of drained ink trying to swim back down to the town. The body is the wall and the hazard, its plates turn every hit, and only the glowing tail is soft. Each lost tail makes it shorter and faster. It dives and comes up under someone. When there is no tail left the head beaches. _Question: can you get behind it?_ Drawn from Moldorm in Zelda and the segmented worms of Terraria.
 
 **Thicket: the garden.** It never leaves its spot, because it is wrapped around the house. Long vines sweep the court like clock hands while pods ripen between them. Burn the crop and the vines drop and it goes limp. _Question: can you garden while you dodge?_ Drawn from Cuphead's rooted flower.
+
+**Kingpin: the alley.** The crew that ran the press bowled here with their ink balls, the round leather pads that type is inked with. Nobody has come up for a game since they were washed off. The biggest pin still sets the rack, still takes its turn, and will not let anyone leave before the game is over. Spells glance off it and its pins but shove the ink balls. Clear the pins, roll a ball into it and it falls flat. It bowls back. _Question: what can you knock into what?_ Drawn from pool, bowling and the volleys of Ganon in Zelda.
 
 **Hellbox: the furnace.** In a print shop, the hellbox is the bin where broken type waits to be melted. This one got up and walked. It is an iron crate on legs of stacked type, heaped with letters. It leaps, stamps down on a marked spot, and each landing drives a wave of type out through the floor. Hits glance off cold metal. Heat it with Fire until it glows, then shock it with Water and it cracks. _Question: who heats it, who quenches it, and can you keep your footing meanwhile?_ Story: every name in every washed-off town has been through it.
 
@@ -63,7 +67,7 @@ The music is the health bar. Every quarter Hush loses gives one part back: bass,
 
 Hints are for the second or third run. None of them stops play.
 
-- A huge hand's shadow passes over the court each time one of the first five bosses falls. On the last floor the hands arrive.
+- A huge hand's shadow passes over the court each time one of the first six bosses falls. On the last floor the hands arrive.
 - The press comes down once, somewhere above, as each stage begins. It is a little louder every floor, until the Choir Loft, where it can't be heard. The last floor is the press.
 - The Glasshouse is the only stage with a home in it, and its boss is the only one that never comes to meet you.
 - The music thins with every wave in the Choir Loft and stops when Hush arrives. The tune it attacks with is the one that plays when it is gone.
