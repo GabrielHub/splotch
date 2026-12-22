@@ -145,6 +145,7 @@ async function start() {
   let lab: Lab | undefined
   let couch: Couch | undefined
   let book = 0
+  let looks = false
   let padReturn: Page = 'home'
   const menu = new Menu(action)
   const pending: GameEvent[] = []
@@ -280,6 +281,7 @@ async function start() {
       skin,
       face,
       couch,
+      looks,
       book,
       radio: rt?.radio,
       report: rt?.report,
@@ -419,7 +421,7 @@ async function start() {
             notify('Reconnecting…')
           },
           lost(reason) {
-            leave('rooms')
+            leave('friends')
             notify(reason)
           },
           message(msg) {
@@ -443,17 +445,10 @@ async function start() {
                 return
               }
               if (!game) return
-              if (game.layout !== msg.data.layout) {
-                game.damage = {}
-                game.paint = []
-                pending.length = 0
-              }
-              Object.assign(game.damage, msg.data.damage)
-              game.paint.push(...msg.data.paint)
-              if (game.paint.length > 600) game.paint.splice(0, game.paint.length - 600)
+              if (game.layout !== msg.data.layout) pending.length = 0
               if (!document.hidden) pending.push(...msg.data.events)
               recap?.record(msg.data.events, msg.data.winner)
-              game = { ...msg.data, paint: game.paint, damage: game.damage }
+              game = m.advance(game, msg.data)
               prediction!.reconcile(game, self, msg.ack[self])
               if (game.phase === 'over') finish()
             }
@@ -573,24 +568,30 @@ async function start() {
       if (game) {
         if (page === 'radio') show('pause')
         else if (page === 'pause') action('resume')
-        else if (page === 'recipes') show('guide')
+        else if (page === 'recipes' || page === 'tips') show('guide')
         else if (page === 'guide' || page === 'options') show('pause')
         else if (page === 'results') leave('home')
-      } else if (socket) leave('rooms')
+      } else if (socket) leave('friends')
       else if (page === 'keypad') show('rooms')
-      else if (page === 'rooms' || page === 'couch') leave('play')
-      else if (page === 'recipes') show('guide')
+      else if (page === 'rooms' || page === 'host' || page === 'couch') leave('friends')
+      else if (page === 'friends') show('play')
+      else if (page === 'guide') show('learn')
+      else if (page === 'recipes' || page === 'tips') show('guide')
       else if (page !== 'home') show('home')
       return
     }
     if (cmd === 'couch') {
       couch = new Couch()
+      looks = false
       join(ctrl.device)
       if (touchActive() && !ctrl.pad) notify('Couch play uses keyboards or controllers')
     } else if (cmd === 'localStart') local()
     else if (cmd === 'lineup') leave('couch')
     else if (cmd === 'mode' && couch) {
       couch.mode = couch.mode === 'pvp' ? 'horde' : 'pvp'
+      show('couch')
+    } else if (cmd === 'looks') {
+      looks = !looks
       show('couch')
     } else if (cmd === 'addKeys') join('keys')
     else if (cmd === 'addGuest') join('arrows')
@@ -670,7 +671,7 @@ async function start() {
         .then(() => notify('Invite link copied'))
         .catch(() => notify('Room ' + lobby!.code))
       if (!navigator.clipboard) notify('Room ' + lobby!.code)
-    } else if (cmd === 'leave') leave('rooms')
+    } else if (cmd === 'leave') leave('friends')
     else if (cmd === 'quit') leave('home')
     else if (cmd === 'return') {
       waitingForLobby = true

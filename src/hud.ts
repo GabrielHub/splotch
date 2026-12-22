@@ -17,7 +17,7 @@ import {
 } from './model'
 import { ball, keyOf } from './menu'
 import { icon, sigil } from './icons'
-import { KNELL } from './systems/bosses/knell'
+import { HELLBOX } from './systems/bosses/hellbox'
 import type { Boss } from './systems/bosses/kit'
 import { DOWN, stateOf } from './systems/bosses/maker'
 import { AIM, BEACHED, UNDER } from './systems/bosses/undertow'
@@ -25,6 +25,7 @@ import { COUNTERS, DASH_COOLDOWN, MANA, MARK_SECONDS } from './systems/rules'
 import { FLOORS, FLOOR_WAVES, floorOf, isBossWave, waveInFloor } from './systems/tower'
 import { available } from './tutorial'
 import { lessonMarkup } from './lessonHud'
+import { data } from './profile'
 import './tutorial.css'
 import { touchActive, touchMarkup, touchPalette } from './touch'
 import type { World } from './world'
@@ -91,10 +92,10 @@ function gimmickLine(boss: Actor, actors: readonly Actor[]) {
     if (state === AIM) return set('Charge · step off the lane', 'danger', -1, clock)
     return set('Hit the glowing tail · ' + coils + ' left', '')
   }
-  if (boss.knell) {
-    const { heat, open } = boss.knell
+  if (boss.hellbox) {
+    const { heat, open } = boss.hellbox
     if (open > 0) return set('Cracked · attack now', 'open', -1, open)
-    if (heat >= KNELL.hot) return set('Glowing · hit it with Water', 'hot', heat)
+    if (heat >= HELLBOX.hot) return set('Glowing · hit it with Water', 'hot', heat)
     return set('Heat it with Fire', '', heat)
   }
   if (boss.maker) {
@@ -544,6 +545,8 @@ export class Hud {
       for (let i = 0; i < el.palette.children.length; i++)
         this.paletteItems.push(el.palette.children[i] as HTMLElement)
       this.lastUnlocked = -1
+      // The key legend is for the first few matches. After that it lives under Pause → Controls.
+      el.help.hidden = data.xp >= 100 && g.mode !== 'training'
       el.help.innerHTML = pad
         ? '<b>LT</b> Light &nbsp; <b>RT</b> Heavy <br><b>RB</b> Dash &nbsp; <b>LB</b> Clear'
         : '<b>LMB</b> Light &nbsp; <b>RMB</b> Heavy <br><b>' +

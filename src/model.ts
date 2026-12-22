@@ -162,7 +162,7 @@ export const GIMMICK_FIELDS = {
   // heat: 0 cold to 1 full. open: seconds left cracked. leap: seconds left of
   // the marked jump. x, z: where it lands. ox, oz: where the rings started.
   // near, far: seconds each ring has been rolling, 0 for none.
-  knell: {
+  hellbox: {
     fury: 'count',
     heat: 'unit',
     open: 'timer',
@@ -300,7 +300,7 @@ export type EventKind =
   | 'lash'
   | 'shed'
   | 'erupt'
-  | 'toll'
+  | 'stamp'
   | 'quench'
   | 'slam'
   | 'pin'

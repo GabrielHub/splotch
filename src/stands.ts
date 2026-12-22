@@ -254,21 +254,45 @@ export function chapterCover(floor: number) {
       }
     }
   } else if (floor === 4) {
-    // A pair of cast bells hung in a dark iron frame.
-    for (const x of [-1.56, 1.56]) {
-      m.brick(x, 0.46, 0, 0.26, 1.77, 1.29, 69, 0.05)
-      m.brick(x, 2.23, 0, 0.36, 0.22, 1.42, 161, 0.05, Face.foot)
-    }
-    m.brick(0, 2.23, 0, 3.5, 0.22, 0.64, 56, 0.08)
-    for (const x of [-0.7, 0.7]) {
-      const lip = m.ring(x, 0.86, 0, 1.36, 1.36, 0.4)
-      const waist = m.ring(x, 1.27, 0, 0.88, 0.88, 0.26)
-      const top = m.ring(x, 1.9, 0, 0.75, 0.75, 0.22)
-      m.brick(x, 0.48, 0, 0.35, 1.76, 0.35, 181, 0.08, Face.foot)
-      m.brick(x, 0.73, 0, 1.4, 0.13, 1.4, 53, 0.4)
-      m.join(lip, waist, 193, Face.foot)
-      m.join(waist, top, 232, Face.foot)
-      m.join(top, m.ring(x, 2.1, 0, 0.41, 0.41, 0.12), 160, Face.foot)
+    // Poster type locked upright in an iron frame, faces to both sides.
+    for (const x of [-1.56, 1.56]) m.brick(x, 0.46, 0, 0.26, 1.42, 1.29, 69, 0.05)
+    m.brick(0, 0.46, 0, 3.3, 0.24, 1.33, 56, 0.06)
+    // Each bar is x, y, width and height on a face one unit across.
+    const letters: [number, number, number, number[][]][] = [
+      [
+        -0.88,
+        1.12,
+        1.58,
+        [
+          [-0.32, 0, 0.24, 1],
+          [0.32, 0, 0.24, 1],
+          [0, 0.4, 0.42, 0.2],
+        ],
+      ],
+      [0.06, 0.72, 1.3, [[0, 0, 0.36, 1]]],
+      [
+        0.94,
+        1,
+        1.66,
+        [
+          [0, 0, 0.26, 0.8],
+          [0, 0.78, 0.92, 0.22],
+        ],
+      ],
+    ]
+    for (const [x, w, h, bars] of letters) {
+      m.brick(x, 0.7, 0, w, h, 1.02, 176, 0.05, Face.foot)
+      for (const side of [-1, 1])
+        for (const [bx, by, bw, bh] of bars)
+          m.brick(
+            x + bx * w * 0.8 * side,
+            0.7 + h * 0.16 + by * h * 0.68,
+            side * 0.55,
+            bw * w * 0.8,
+            bh * h * 0.68,
+            0.13,
+            240,
+          )
     }
   } else {
     // At the press, bright sheets feed out under the ink drum.

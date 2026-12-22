@@ -4,7 +4,7 @@ import { hurt } from '../src/combat.ts'
 import { ecs } from '../src/ecs/world.ts'
 import type { Element, Game, Player } from '../src/model.ts'
 import { step } from '../src/sim.ts'
-import { KNELL } from '../src/systems/bosses/knell.ts'
+import { HELLBOX } from '../src/systems/bosses/hellbox.ts'
 import { propsOf, type Boss } from '../src/systems/bosses/kit.ts'
 import {
   DOWN,
@@ -24,7 +24,7 @@ const me: Player = { id: 'p', name: 'Kit', skin: 2, role: 'mage' }
 const ally: Player = { id: 'q', name: 'Ash', skin: 0, role: 'ranger' }
 
 // A boss alone with two humans who stand still, so nothing else can land.
-function duel<K extends 'undertow' | 'knell' | 'maker'>(kind: K, spare = true) {
+function duel<K extends 'undertow' | 'hellbox' | 'maker'>(kind: K, spare = true) {
   const game = bossRun(kind, [me, ally])
   const world = ecs(game)
   const boss = world.gimmicks[kind][0] as unknown as Boss<K>
@@ -72,33 +72,33 @@ test('Undertow answers only at the tail, and losing the last coil beaches it', (
   assert.equal(propsOf(game, boss).length, UNDERTOW.regrow)
 })
 
-test('Knell must be heated and then doused before it can be hurt', () => {
-  const { game, boss } = duel('knell')
-  boss.knell.next = 1e4
+test('Hellbox must be heated and then doused before it can be hurt', () => {
+  const { game, boss } = duel('hellbox')
+  boss.hellbox.next = 1e4
   const hit = (spell: Element) => lost(boss, () => hurt(game, me.id, boss, 10, spell, 0, 1))
   const cold = hit('x')
-  assert.equal(boss.knell.open, 0, 'Water on cold bronze does nothing')
-  for (let i = 0; i < 20 && boss.knell.heat < KNELL.hot; i++) hit('b')
-  assert.ok(boss.knell.heat >= KNELL.hot)
+  assert.equal(boss.hellbox.open, 0, 'Water on cold metal does nothing')
+  for (let i = 0; i < 20 && boss.hellbox.heat < HELLBOX.hot; i++) hit('b')
+  assert.ok(boss.hellbox.heat >= HELLBOX.hot)
   hit('x')
-  assert.ok(boss.knell.open > 0 && boss.exposed! > 0)
-  assert.equal(boss.knell.heat, 0)
+  assert.ok(boss.hellbox.open > 0 && boss.exposed! > 0)
+  assert.equal(boss.hellbox.heat, 0)
   assert.ok(hit('y') > cold * 4)
-  run(game, 15, () => !boss.knell.open)
+  run(game, 15, () => !boss.hellbox.open)
   assert.ok(hit('y') < 3, 'the crack closes')
 })
 
-test('a toll rolls over whoever stands still, and a dash slips it', () => {
+test('a stamp rolls over whoever stands still, and a dash slips it', () => {
   const caught = (setup: (p: { x: number; z: number; dash: number }, game: Game) => void) => {
-    const { game, world, boss } = duel('knell', false)
-    boss.knell.next = 1e4
+    const { game, world, boss } = duel('hellbox', false)
+    boss.hellbox.next = 1e4
     boss.x = boss.z = 0
     const [p, q] = world.team
     q.invuln = 1e4
     Object.assign(p, { x: 0, z: 5, y: 0, invuln: 0 })
     setup(p, game)
-    boss.knell.ox = boss.knell.oz = 0
-    boss.knell.near = 0.01
+    boss.hellbox.ox = boss.hellbox.oz = 0
+    boss.hellbox.near = 0.01
     const hp = p.hp
     for (let i = 0; i < 40; i++) {
       if (p.dash > 0) p.dash = 0.2
