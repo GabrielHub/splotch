@@ -1,7 +1,4 @@
-import { hurt } from '../combat.ts'
-import { ecs, type PropRow } from '../ecs/world.ts'
-import { isBoss } from '../enemies.ts'
-import { knock, meeting } from './rolling.ts'
+import { ecs } from '../ecs/world.ts'
 import { covers, REACH } from '../footprint.ts'
 import { distance, obstacle } from '../collision.ts'
 import { layout, tileAtXY } from '../terrain.ts'
@@ -11,17 +8,9 @@ import { floorOf } from './tower.ts'
 // What each Horde stage does to a spell once it has landed. A climate never changes what two elements make. It acts on fields and impacts, so a
 // boss, a prop and a fighter all meet the same weather. Both sides derive it
 // from the wave, so none of it travels.
-export type Climate = 'flood' | 'freeze' | 'overgrowth' | 'lane' | 'furnace' | 'echo' | 'storm'
+export type Climate = 'flood' | 'freeze' | 'overgrowth' | 'furnace' | 'echo' | 'storm'
 // One for each floor, from the foot of the tower up.
-export const CLIMATES: readonly Climate[] = [
-  'flood',
-  'freeze',
-  'overgrowth',
-  'lane',
-  'furnace',
-  'echo',
-  'storm',
-]
+export const CLIMATES: readonly Climate[] = ['flood', 'freeze', 'overgrowth', 'furnace', 'echo', 'storm']
 
 // Parts of the music Hush can give back before it falls.
 const VOICES = 3
@@ -34,9 +23,6 @@ export const WEATHER = {
   // Every `every` seconds a patch puts out a smaller one, until they are too
   // small to root or the court holds `limit` of them. Vines drag at a foe.
   overgrowth: { every: 1.1, shoots: 3, shrink: 0.76, least: 0.85, limit: 18, drag: 0.62 },
-  // Whatever a spell shoves harder than `least` slides for `seconds`. It bowls
-  // over a monster it meets faster than `strike`, which slides on in turn.
-  lane: { least: 3.6, seconds: 1.15, drag: 1.5, strike: 3.5, power: 1.6, stun: 0.6, bounce: 0.55 },
   // Fire keeps. Water boils off early in a cloud of steam.
   furnace: { fire: 1.7, water: 0.42 },
   // A blast of radius `least` or more is heard again on the same spot. `r` and
@@ -163,38 +149,10 @@ export const isWeather = (h: Pick<Hazard, 'kind' | 'spell'>) => h.kind === 'echo
 // The slow half of the weather: shoots creep and warm pools boil away.
 const GOLDEN = Math.PI * (3 - Math.sqrt(5))
 export function climates(game: Game, dt: number) {
-  const climate = climateOf(game)
-  if (climate === 'lane') bowl(game)
   if (!game.fields.length) return
+  const climate = climateOf(game)
   if (climate === 'overgrowth') creep(game, dt)
   else if (climate === 'furnace') boil(game, dt)
-}
-
-// Only a monster loses its feet. A fighter keeps the stick, and a boss, its
-// props and the balls it plays with have rules of their own.
-export const skids = (game: Game, a: Combatant) =>
-  climateOf(game) === 'lane' &&
-  a.kind !== 'player' &&
-  a.kind !== 'roach' &&
-  !isBoss(a.kind) &&
-  (a as Partial<PropRow>).prop === undefined
-
-function bowl(game: Game) {
-  const { strike, seconds, power, stun, bounce } = WEATHER.lane
-  const { monsters } = ecs(game)
-  for (const a of monsters) {
-    if (!a.launch || a.hp <= 0 || !skids(game, a)) continue
-    for (const b of monsters) {
-      if (a === b || b.hp <= 0 || b.invuln > 0 || !skids(game, b)) continue
-      const met = knock(a, b, a.scale, b.scale, bounce)
-      if (met < strike) continue
-      const { owner, spell } = a.launch
-      b.launch = { owner, spell, until: game.time + seconds }
-      b.stun = Math.max(b.stun, stun)
-      hurt(game, owner, b, met * power, spell, meeting.x, meeting.z)
-      if (!a.launch || a.hp <= 0) break
-    }
-  }
 }
 
 function creep(game: Game, dt: number) {

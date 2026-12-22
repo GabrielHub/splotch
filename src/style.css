@@ -533,31 +533,6 @@ kbd {
   margin-left: auto;
   font-size: 0.95em;
 }
-.copy {
-  display: flex;
-  align-items: center;
-  justify-content: space-between;
-  font: var(--head);
-  font-size: 2.3em;
-}
-.copy .icon,
-.copy small {
-  font-size: 0.52em;
-}
-.copy:hover,
-.copy.active {
-  color: #d71153;
-}
-.roster {
-  margin: 1em 0;
-}
-.roster > div {
-  display: flex;
-  justify-content: space-between;
-  border-top: 2px solid;
-  padding: 0.5em 0;
-  text-transform: uppercase;
-}
 #ui.overlay {
   background: #15121ac2;
   backdrop-filter: blur(5px);

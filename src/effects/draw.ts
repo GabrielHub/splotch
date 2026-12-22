@@ -84,6 +84,9 @@ class Batch extends T.InstancedMesh {
 const flat = new T.MeshBasicMaterial({ side: T.DoubleSide, depthWrite: false })
 const printed = (opacity = 1) =>
   new T.MeshBasicMaterial({ side: T.DoubleSide, transparent: true, opacity, depthWrite: false, fog: false })
+// Drawn only where something stands in front of it.
+const through = printed(0.6)
+through.depthFunc = T.GreaterDepth
 export const fanAngle = Math.acos(0.23)
 const wedge = new T.RingGeometry(0.974, 1, 48, 1, Math.PI / 2 - fanAngle, fanAngle * 2).rotateX(Math.PI / 2)
 const band = (w: number) => new T.RingGeometry(1 - w, 1, 80).rotateX(Math.PI / 2)
@@ -156,6 +159,7 @@ export class EffectDraw {
     ring: new Batch(band(0.11), printed(), 64),
     head: new Batch(new T.IcosahedronGeometry(1, 2), printed(), 64),
     rule: new Batch(new T.BoxGeometry(), printed(), 160),
+    hidden: new Batch(band(0.11), through, 32),
   }
   all = [
     this.fan,
@@ -334,6 +338,11 @@ export class EffectDraw {
     ring.put(x, y, z, r, 1, r, color)
     const inner = r * due
     if (inner > 0.1) ring.put(x, y, z, inner, 1, inner, color)
+  }
+
+  // The rim of a target again, over whoever is standing in the way of it.
+  behind(x: number, y: number, z: number, r: number, color: string) {
+    this.sheet.hidden.put(x, y, z, r, 1, r, color)
   }
 
   // Friendly marks step back so that enemies and their warnings stand out.

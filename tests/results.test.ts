@@ -43,7 +43,7 @@ describe('match endings', () => {
       'Floor 1 · Wave 1/5',
       'Floor 1 · Wave 5/5',
       'Floor 2 · Wave 1/5',
-      'Floor 7 · Wave 5/5',
+      'Floor 6 · Wave 5/5',
     ])
   })
   it('recognizes a cleared boss practice', () => {

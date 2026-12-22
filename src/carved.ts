@@ -6,7 +6,6 @@ import { inkMaterial } from './fighterArt'
 import type { Pose } from './hero'
 import type { Actor } from './model'
 import { outline, outlineKey } from './outline'
-import { LOCAL_INK } from './layers'
 
 export type Inks = [number, number, number]
 const up = new Vector3(0, 1, 0),
@@ -30,6 +29,30 @@ export type Entrance = {
   yaw: number
 }
 
+// How white a hit prints a big body. The first blow after a lull is bright.
+// Blows that follow it closely are only a glint, so a boss under constant
+// fire keeps its own colors. An opened body's faint shiver passes through.
+export class HitFlash {
+  private level = 0
+  private rest = 1
+  private last = 0
+  private quiet = 1
+  update(dt: number, hit: number) {
+    this.level = Math.max(0, this.level - dt * 7)
+    this.rest += dt
+    // A fresh blow either raises the hit or, landing every frame, holds it up.
+    if ((hit > this.last + 0.2 || hit > 0.75) && this.rest > 0.14) {
+      this.level = Math.max(this.level, 0.2 + 0.55 * Math.min(1, this.rest / 0.9))
+      this.rest = 0
+    }
+    this.last = hit
+    // A blow on its way out passes through the shiver's range. Wait until it
+    // is gone, or every hit would blink twice.
+    this.quiet = hit > 0.14 ? 0 : this.quiet + dt
+    return Math.max(this.level, this.quiet > 0.05 ? hit : 0)
+  }
+}
+
 export abstract class Carved {
   readonly root = new Group()
   protected readonly skin: SkinnedMesh
@@ -37,12 +60,12 @@ export abstract class Carved {
   protected readonly pivots
   protected readonly art
   protected contour?: Mesh
-  private key = 0
   protected clock = 0
   protected attackTime = 1
   protected shockTime = 0
   protected dead = -1
   protected heavy = false
+  protected readonly flash = new HitFlash()
   constructor(inks: Inks, { geometry, pivots }: ReturnType<Carving['finish']>) {
     this.art = inkMaterial(...inks)
     this.pivots = pivots
@@ -63,15 +86,7 @@ export abstract class Carved {
   }
   abstract animate(dt: number, pose?: Pose, actor?: Actor, entry?: Entrance, owner?: Actor): void
   standOut() {
-    this.key = outlineKey()
-    this.contour = outline(this.skin, this.key, true)
-  }
-  // Clouds of flame and soot leave this body's pixels alone while it is bared,
-  // as they do the local fighter's.
-  protected bare(on: boolean) {
-    if (!this.contour) return
-    const key = on ? LOCAL_INK : this.key
-    for (const mesh of [this.skin, this.contour]) (mesh.material as Material).stencilRef = key
+    this.contour = outline(this.skin, outlineKey(), true)
   }
   attack(heavy: boolean) {
     this.heavy = heavy

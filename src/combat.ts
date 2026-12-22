@@ -59,7 +59,7 @@ import {
   WEAK_BOOST,
   type Matchup,
 } from './systems/rules.ts'
-import { answer, climateOf, echo, isAnswer, skids, WEATHER } from './systems/climate.ts'
+import { answer, climateOf, echo, isAnswer, WEATHER } from './systems/climate.ts'
 import { WORKS, WORK_UNIT, workSpots, type Blow, type Work } from './works.ts'
 import { bossSealed, bossWard, type Hit } from './systems/bosses/index.ts'
 import {
@@ -291,7 +291,6 @@ function hurtFast(
   }
   const warded = kind !== 'roach' && kind !== 'player' && game.mode === 'horde'
   if (warded) power = ward(game, owner, target, kind, power, spell, dx, dz, reaction, !silent)
-  else if (fighter && !friendly) power *= mods(game).harm
   const value = Math.min(target.hp, power)
   target.hp -= value
   if (!friendly) {
@@ -889,7 +888,6 @@ type ImpactCtx = {
   baseLiftStun: number
   frostStun: number
   freezes: boolean
-  waxed: boolean
   launchUntil: number
   // A strip pushes along itself, and vines pull toward the caster.
   wash?: ReturnType<typeof form>
@@ -989,15 +987,9 @@ function strikeActor(
   if (blow?.push !== undefined) force *= blow.push
   if (ctx.isPull) force = -Math.abs(force) * 1.35
   if (ctx.wash === 'vines') force *= heavy ? -0.25 : -1
-  force *= target.kind === 'player' ? ctx.mods.shove : ctx.mods.drive
-  const slides = ctx.waxed && skids(game, target)
-  if (
-    Math.abs(force) > (slides ? WEATHER.lane.least : 7.6) &&
-    ctx.wash !== 'stream' &&
-    !(isRoach && damage >= target.hp)
-  ) {
-    const until = slides ? game.time + WEATHER.lane.seconds : ctx.launchUntil
-    target.launch = { owner, spell, until }
+  if (target.kind === 'player') force *= ctx.mods.shove
+  if (Math.abs(force) > 7.6 && ctx.wash !== 'stream' && !(isRoach && damage >= target.hp)) {
+    target.launch = { owner, spell, until: ctx.launchUntil }
     // A wall slam belongs to the blast that threw the body.
     if (ctx.horde && strike.reaction) target.launch.reaction = strike.reaction
   }
@@ -1172,7 +1164,6 @@ function context(game: Game, world: CombatWorld, map: Layout, strike: Strike, is
     (!strike.reaction &&
       (hazard === 'bolt' || ((hazard === 'bloom' || hazard === 'vortex') && spell.includes('y'))))
   const eruption = hazard === 'quake' || hazard === 'meteor' || hazard === 'nova'
-  const climate = climateOf(game)
   return {
     world,
     map,
@@ -1205,8 +1196,7 @@ function context(game: Game, world: CombatWorld, map: Layout, strike: Strike, is
     baseLiftVy: (eruption ? 6.2 : 2.5) + 4 * charge,
     baseLiftStun: 0.13 + 0.16 * charge,
     frostStun: 0.52 + charge * 0.36,
-    freezes: element === 'water' && !strike.reaction && climate === 'freeze',
-    waxed: climate === 'lane',
+    freezes: element === 'water' && !strike.reaction && climateOf(game) === 'freeze',
     launchUntil: game.time + (eruption ? 0.9 : 0.58),
   }
 }

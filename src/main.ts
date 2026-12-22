@@ -21,7 +21,19 @@ import { Controls, type Device, type Nav } from './controls'
 import { ensureTouchCss, touchActive } from './touch'
 import { Couch, deviceName, tags } from './couch'
 import { roles, data, player, reward, save } from './profile'
-import { PARTS, armory, lookOf, nextPart, price, swap, wear, worn, type Part } from './closet/parts'
+import {
+  change,
+  PARTS,
+  armory,
+  lookOf,
+  nextPart,
+  price,
+  swap,
+  wear,
+  worn,
+  type Look,
+  type Part,
+} from './closet/parts'
 import { nextQuality } from './resolution'
 
 type MatchRuntime = typeof import('./matchRuntime')
@@ -141,7 +153,8 @@ async function start() {
     finished = -1
   let socket: RoomClient | undefined,
     lobby: Lobby | undefined,
-    waitingForLobby = false
+    waitingForLobby = false,
+    ready = false
   let launchSeq = 0
   // Development only. The lab never loads in a production build.
   let lab: Lab | undefined
@@ -166,6 +179,11 @@ async function start() {
         } else if (k === 'pause') action('localStart')
         else if (k === 'look') action('mode')
         else if (k !== 'join') seat(n, k)
+        return
+      }
+      if (menu.page === 'lobby' && k !== 'join') {
+        if (k === 'look') action('copy')
+        else wait(k)
         return
       }
       if (k === 'join' || k === 'look') return
@@ -238,6 +256,27 @@ async function start() {
           return { color: tags[i], seat: seat && { ...seat, twist: () => ctrl.twist(seat.device) } }
         }),
       )
+    } else if (!game && page === 'lobby' && lobby) {
+      const { players } = lobby
+      world.gather(
+        tags.map((color, i) => {
+          const fighter = players[i]
+          if (!fighter) return { color }
+          // Your own changes show at once, before the room confirms them.
+          if (fighter.id === self)
+            return {
+              color,
+              seat: { fighter: { ...fighter, ...lookOf(data) }, part, ready, twist: () => ctrl.twist() },
+            }
+          return {
+            color,
+            seat: {
+              fighter: fighter as Player & Look,
+              ready: lobby!.ready.includes(fighter.id),
+            },
+          }
+        }),
+      )
     } else if (!game) {
       const previewed = { ...player(), ...look }
       if (needsHeroRoster(previewed) && !hasHeroRoster()) {
@@ -263,6 +302,7 @@ async function start() {
       id: self,
       code,
       lobby,
+      ready,
       game,
       online: !!socket,
       finale,
@@ -329,6 +369,31 @@ async function start() {
       else audio.select('equip')
     }
     if (menu.page === 'couch') show('couch')
+  }
+  // Your own fighter in an online lobby. The host starts the match and the
+  // others mark themselves ready.
+  function wait(k: Nav): void {
+    if (!lobby || !socket) return
+    if (k === 'pause' || (k === 'back' && !ready)) return action('back')
+    if (k === 'ok' && lobby.host === self) return action('launch')
+    if (k === 'ok' || k === 'back') {
+      ready = k === 'ok' && !ready
+      audio.select(ready ? 'confirm' : 'back')
+    } else {
+      const step = k === 'up' || k === 'left' || k === 'prev' ? -1 : 1
+      const what = k === 'up' || k === 'down' ? 'part' : k === 'left' || k === 'right' ? 'swap' : 'class'
+      let look
+      ;[look, part] = change(lookOf(data), part, what, step, data.xp)
+      Object.assign(data, look)
+      if (what === 'part') audio.tick()
+      else {
+        audio.select('equip')
+        save()
+      }
+      ready = false
+    }
+    socket.dress(player(), ready)
+    show('lobby')
   }
   function local() {
     if (!couch) return false
@@ -457,6 +522,7 @@ async function start() {
               lobby = msg.data
               if (msg.resuming) return
               if (game?.phase === 'over' && !waitingForLobby) return
+              if (menu.page !== 'lobby') ready = lobby.ready.includes(self)
               game = undefined
               show('lobby')
             } else if (msg.type === 'state') {
@@ -537,6 +603,12 @@ async function start() {
         if (key === 'effectsVolume') audio.tick()
         save()
       }
+      return
+    }
+    if (page === 'lobby' && cmd.startsWith('mine')) {
+      if (cmd[4] !== ':') return wait(cmd.slice(4) as Nav)
+      part = cmd.slice(5) as Part
+      show('lobby')
       return
     }
     if (page === 'style' && /^(part|swap|wear|prev|next)/.test(cmd)) {
@@ -739,6 +811,10 @@ async function start() {
     if (pressed && couch && menu.page === 'couch') {
       const hit = world.reach(...pressed)
       if (hit) action('seat' + hit.index + ':' + hit.part)
+    }
+    if (pressed && menu.page === 'lobby') {
+      const hit = world.reach(...pressed)
+      if (hit && lobby?.players[hit.index].id === self) action('mine:' + hit.part)
     }
     if (!pressed || menu.page !== 'style') return
     const hit = world.touch(...pressed)

@@ -5,10 +5,7 @@ import { elementPaths, rune } from './icons'
 import { RECIPES } from './recipes'
 import { CARDS, type CardId } from './systems/cards'
 
-// A Surge borrows its element's rune. Every other card needs a drawing here.
-type SurgeId = Extract<CardId, `surge${string}`>
-type Drawn = Exclude<CardId, SurgeId>
-const drawings: Record<Drawn, readonly [color: string, path: string]> = {
+const drawings: Partial<Record<CardId, readonly [color: string, path: string]>> = {
   volatile: [
     '#ff5fa2',
     'M12 8 13.6 10.6 16 12 13.6 13.4 12 16 10.4 13.4 8 12 10.4 10.6ZM12 5V2M12 22V19M5 12H2M22 12H19M6 6 4 4M20 20 18 18M18 6 20 4M4 20 6 18',
@@ -31,15 +28,12 @@ const drawings: Record<Drawn, readonly [color: string, path: string]> = {
   tithe: ['#c79bff', 'M12 3V21M7 21H17M4 6H20M4 6 1 14H7ZM20 6 17 11H23Z'],
   heavy: ['#a9a3ff', 'M12 2C16 8 19 11 19 15A7 7 0 0 1 5 15C5 11 8 8 12 2ZM12 11V18M9 15 12 18 15 15'],
   feather: ['#7dffc9', 'M3 21 14 10M6 18C5 9 12 3 21 3 21 12 15 19 6 18ZM10 14H15M13 11V7'],
-  breakShot: [
-    '#ff8fc4',
-    'M8.5 18A3.5 3.5 0 1 1 1.5 18A3.5 3.5 0 1 1 8.5 18ZM8 14 11 11M14.5 9A2.5 2.5 0 1 1 9.5 9A2.5 2.5 0 1 1 14.5 9ZM20 6A2.5 2.5 0 1 1 15 6A2.5 2.5 0 1 1 20 6ZM19 13A2.5 2.5 0 1 1 14 13A2.5 2.5 0 1 1 19 13ZM12 3V1M21 2 22 1M22 14 23 15',
-  ],
 }
 
 function art(id: CardId) {
-  if (id in drawings) return drawings[id as Drawn]
-  const element: Reagent = CARDS[id as SurgeId].mods.surge!
+  const drawn = drawings[id]
+  if (drawn) return drawn
+  const element = (CARDS[id].mods as { surge: Reagent }).surge
   return [RECIPES[rune[element]].color, elementPaths[rune[element]]] as const
 }
 export const cardColor = (id: CardId) => art(id)[0]

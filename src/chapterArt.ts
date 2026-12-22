@@ -23,21 +23,14 @@ const scenes = {
   'Crown Press': { src: crownPress, x: 52, y: 0, portrait: 51 },
 }
 
-type Stage = (typeof floorCards)[number]
-const printed = (stage: Stage): stage is Stage & { name: keyof typeof scenes } => stage.name in scenes
-
 // Fetch the opening print while the player is choosing a mode.
 export function preloadChapter(floor: number) {
-  const stage = floorCards[floor - 1]
-  if (!printed(stage)) return
   const image = new Image()
   image.fetchPriority = 'low'
-  image.src = scenes[stage.name].src
+  image.src = scenes[floorCards[floor - 1].name].src
 }
 
-// Only the foot of the tower opens on its print. Skittle Alley has none.
-function landscape(stage: Stage) {
-  if (!printed(stage)) return ''
+function landscape(stage: (typeof floorCards)[number]) {
   const { src, x, y, portrait } = scenes[stage.name]
   return `<div class="chapter-scene" aria-hidden="true">
     <svg viewBox="0 0 24 24"><path d="${stage.seal}"/></svg>

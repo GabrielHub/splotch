@@ -24,7 +24,6 @@ import type { Boss } from './systems/bosses/kit'
 import { HUSH } from './systems/bosses/hush'
 import { OPEN, PLAYING, WRITING } from './systems/bosses/staff'
 import { DOWN, stateOf } from './systems/bosses/maker'
-import { AIM as BOWLING, FLAT, SET } from './systems/bosses/kingpin'
 import { AIM, BEACHED, UNDER } from './systems/bosses/undertow'
 import { COUNTERS, MANA } from './systems/rules'
 import { mods } from './systems/cards'
@@ -105,14 +104,6 @@ function gimmickLine(boss: Actor, actors: readonly Actor[]) {
     if (heat >= HELLBOX.hot) return set('Glowing · hit it with Water', 'hot', heat)
     return set('Heat it with Fire', '', heat)
   }
-  if (boss.kingpin) {
-    const { state, clock, pins } = boss.kingpin
-    if (state === FLAT) return set('Down · attack now', 'open', -1, clock)
-    if (state === SET) return set('Setting up again', '')
-    if (state === BOWLING) return set('Bowling · hit the red ball first', 'danger', -1, clock)
-    if (!pins) return set('Now bowl it over', 'hot')
-    return set('Knock a ball into the pins · ' + pins + ' left', '')
-  }
   if (boss.maker) {
     const { lean, pins } = boss.maker
     if (lean > 0) return set('Leaning in · attack', 'open', -1, lean)
@@ -129,9 +120,12 @@ function gimmickLine(boss: Actor, actors: readonly Actor[]) {
     if (state === OPEN) return set('Silence broken · attack', 'open', -1, left)
     let hanging = 0
     for (let i = 0; i < actors.length; i++) if (actors[i].prop && actors[i].hp > 0) hanging++
-    if (hanging) return set('Ring each note with its color', 'hot', rung / HUSH.chord)
-    if (state === WRITING) return set('Writing · find the gaps', 'danger', -1, left)
-    return set(state === PLAYING ? 'Playing · stay in the gaps' : 'Silence · hits barely land', '')
+    const chord = hanging ? rung / HUSH.chord : -1
+    // The bar comes first. Notes can still be hanging when the next one starts.
+    if (state === WRITING) return set('Writing · find the gaps', 'danger', chord, left)
+    if (state === PLAYING) return set('Playing · stay in the gaps', 'danger', chord)
+    if (hanging) return set('Ring each note with its color', 'hot', chord)
+    return set('Silence · hits barely land', '')
   }
   if (boss.thicket) {
     if (boss.stun && boss.exposed) return set('Limp · attack now', 'open', -1, boss.stun)
@@ -869,7 +863,6 @@ export class Hud {
       const actor = g.actors[i]
       if (actor.hp <= 0) continue
       if (actor === boss && isBoss(actor.kind) && !affinity(actor.kind) && !actor.mark) continue
-      if (actor.kind === 'inkball' || actor.kind === 'pin') continue
       // Only the coil that can be hurt is worth a badge.
       if (actor.kind === 'coil' && (!actor.prop?.fill || actor.y < -1)) continue
       if (actor.undertow && actor.undertow.state !== BEACHED) continue

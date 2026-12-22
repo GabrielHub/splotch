@@ -35,7 +35,7 @@ function climb(game: Game) {
   return sent
 }
 
-test('a run is seven floors of five waves and the fifth wave of each floor is the boss', () => {
+test('a run is six floors of five waves and the fifth wave of each floor is the boss', () => {
   assert.equal(RUN_WAVES, FLOORS * FLOOR_WAVES)
   const waves = Array.from({ length: RUN_WAVES }, (_, i) => i + 1)
   assert.deepEqual(

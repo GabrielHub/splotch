@@ -30,6 +30,7 @@ import {
 type Peer = {
   socket: WebSocket
   player: Player
+  ready?: boolean
   room?: Room
   alive: boolean
   input: Input
@@ -80,6 +81,26 @@ function filterInput(data: Input): Input {
     clear: !!data.clear,
   }
 }
+// Client fields are untrusted JSON. Keep only looks that exist.
+function fighter(wanted: Player, id: string, name: string): Player {
+  const option = (n: number | undefined, count: number) =>
+    n && Number.isInteger(n) && n > 0 && n < count ? n : 0
+  const { role } = wanted
+  return {
+    id,
+    name,
+    role: role === 'warrior' || role === 'ranger' ? role : 'mage',
+    skin: option(wanted.skin, SKINS.length),
+    face: option(wanted.face, FACES.length),
+    avatar: option(wanted.avatar, AVATARS.length),
+    gear: option(wanted.gear, GEAR.length),
+    accessory: option(wanted.accessory, ACCESSORIES.length),
+    weapon: option(wanted.weapon, KIT.weapon),
+    tint: option(wanted.tint, KIT.tint),
+    finish: option(wanted.finish, KIT.finish),
+    charm: option(wanted.charm, KIT.charm),
+  }
+}
 function send(peer: Peer, message: ServerMessage) {
   if (peer.expires || peer.socket.readyState !== WebSocket.OPEN) return
   // Keep private reconnect tokens in lobby messages out of compressed frames.
@@ -93,6 +114,7 @@ function lobby(room: Room, recipients = room.peers) {
     difficulty: room.difficulty,
     host: room.peers[0].player.id,
     players: room.peers.map((p) => p.player),
+    ready: room.peers.filter((p) => p.ready).map((p) => p.player.id),
   }
   for (const p of recipients)
     send(p, { type: 'lobby', data, self: p.player.id, token: p.token, resuming: !!room.game })
@@ -312,6 +334,7 @@ export function serveRooms(server: HTTPServer) {
           p.room = room
           p.player = old.player
           p.token = old.token
+          p.ready = old.ready
           room.peers[room.peers.indexOf(old)] = p
           lobby(room, [p])
           if (!room.game) return
@@ -348,23 +371,7 @@ export function serveRooms(server: HTTPServer) {
         if (!room) return error('Room not found')
         if (room.game) return error('Match already in progress')
         if (room.peers.length >= 4) return error('Room full')
-        const { role, skin, face, name, avatar, gear, accessory, weapon, tint, finish, charm } = msg.player
-        const option = (n: number | undefined, count: number) =>
-          n && Number.isInteger(n) && n > 0 && n < count ? n : 0
-        p.player = {
-          id: p.player.id,
-          name: cleanName(name),
-          avatar: option(avatar, AVATARS.length),
-          gear: option(gear, GEAR.length),
-          accessory: option(accessory, ACCESSORIES.length),
-          weapon: option(weapon, KIT.weapon),
-          tint: option(tint, KIT.tint),
-          finish: option(finish, KIT.finish),
-          charm: option(charm, KIT.charm),
-          role: role === 'warrior' || role === 'ranger' ? role : 'mage',
-          face: option(face, FACES.length),
-          skin: option(skin, SKINS.length),
-        }
+        p.player = fighter(msg.player, p.player.id, cleanName(msg.player.name))
         p.room = room
         room.peers.push(p)
         lobby(room)
@@ -390,8 +397,15 @@ export function serveRooms(server: HTTPServer) {
         )
         r.events.push(...r.game.events)
         snapshot(r, true)
+      } else if (msg.type === 'dress' && !r.game && msg.player && typeof msg.player === 'object') {
+        p.player = fighter(msg.player, p.player.id, p.player.name)
+        p.ready = !!msg.ready
+        lobby(r)
       } else if (msg.type === 'lobby' && (!r.game || r.game.phase === 'over')) {
-        if (r.game) r.peers = r.peers.filter((q) => !q.expires)
+        if (r.game) {
+          r.peers = r.peers.filter((q) => !q.expires)
+          for (const q of r.peers) q.ready = false
+        }
         r.game = undefined
         r.encoder.reset()
         lobby(r)

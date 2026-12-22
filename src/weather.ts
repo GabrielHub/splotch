@@ -47,7 +47,7 @@ export class Air {
         vec2 size=vec2(.034,.36);
         float sway=0., share=.5;
         if(IS_STORM){ drift=vec3(-5.5,-21.,2.); size=vec2(.034,.62); share=1.; }
-        else if(IS_ECHO || IS_LANE){ drift=vec3(.07,-.05,.05); size=vec2(.028+.022*pick); sway=.16; share=IS_ECHO?.7:.2; }
+        else if(IS_ECHO){ drift=vec3(.07,-.05,.05); size=vec2(.028+.022*pick); sway=.16; share=.7; }
         else if(IS_FURNACE){ drift=vec3(.5,1.5+pick,-.3); size=vec2(.055+.05*pick); sway=.45; share=.55; }
         else if(IS_OVERGROWTH){ drift=vec3(.7,-.34-.3*pick,.36); size=vec2(.05+.035*pick,.09+.05*pick); sway=.8; share=.42; }
         else if(IS_FREEZE){ drift=vec3(-1.3,-1.25-pick,.5); size=vec2(.075+.075*pick); sway=.5; share=1.; }
@@ -79,7 +79,7 @@ export class Air {
         float r=length(at), alpha;
         vec3 c;
         if(IS_STORM){ c=vec3(.3,.33,.52); alpha=.6*(1.-abs(at.x))*(1.-at.y*at.y); }
-        else if(IS_ECHO || IS_LANE){ c=mix(vec3(.5,.5,.6),vec3(.93,.92,.96),step(.4,pick)); alpha=.7*(1.-smoothstep(.55,1.,r)); }
+        else if(IS_ECHO){ c=mix(vec3(.5,.5,.6),vec3(.93,.92,.96),step(.4,pick)); alpha=.7*(1.-smoothstep(.55,1.,r)); }
         else if(IS_FURNACE){
           float d=abs(at.x)+abs(at.y);
           c=mix(vec3(.93,.42,.2),vec3(.2,.13,.16),step(.55,pick));
@@ -180,21 +180,6 @@ vec3 weathered(vec3 stone,vec2 p,float seam,float clock,inout float sheen){
     vec3 green=mix(vec3(.3,.35,.27),vec3(.55,.6,.44),lit);
     float rim=1.-smoothstep(.0,.03,abs(edge));
     return mix(mix(stone,green,moss*.8),vec3(.1,.12,.11),rim*.5*step(.06,reach));
-  }
-  if(IS_LANE){
-    // Long boards under wax. Broken streaks of light lie along them, and the
-    // odd scuff shows which way things slide.
-    float board=p.x*1.9, plank=floor(board), across=fract(board);
-    float length_=p.y*.21+grit(vec2(plank,3.))*7.;
-    float gap=min(min(across,1.-across)/1.9,min(fract(length_),1.-fract(length_))/.21);
-    float grain=patches(vec2(p.x*17.,p.y*.9+plank*5.))*.6+patches(vec2(p.x*41.,p.y*2.1))*.4;
-    vec3 wood=stone*mix(vec3(.8,.76,.71),vec3(.99,.95,.9),grit(vec2(plank,floor(length_))));
-    wood*=.9+.16*grain;
-    float gloss=smoothstep(.5,.72,patches(vec2(p.x*.9+p.y*.12,p.y*.13+2.)));
-    float scuff=smoothstep(.74,.8,patches(vec2(p.x*6.,p.y*.35+9.)))*step(.5,broad);
-    sheen=max(sheen,.28+.4*gloss);
-    wood=mix(wood,vec3(1.,.98,.94),gloss*.3+scuff*.16);
-    return mix(wood,vec3(.2,.16,.16),(1.-smoothstep(.012,.03+px*.6,gap))*.6);
   }
   if(IS_ECHO){
     // Dust that a note once shook into lines, a figure to every few slabs.

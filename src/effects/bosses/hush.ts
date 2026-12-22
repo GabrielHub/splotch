@@ -30,6 +30,15 @@ const floorAt = (g: Game, x: number, z: number) => {
   spot.z = z
   return ground(g, spot)
 }
+// The highest floor under a circle, so broken paving can't cut into it.
+const clearOf = (g: Game, x: number, z: number, r: number) => {
+  let y = floorAt(g, x, z)
+  for (let i = 0; i < 8; i++) {
+    const a = (i * tau) / 8
+    y = Math.max(y, floorAt(g, x + r * Math.cos(a), z + r * Math.sin(a)))
+  }
+  return y
+}
 // The colors the parts come back in, in the order they return.
 export const PARTS = ['x', 'b', 'a', 'y'] as const
 
@@ -61,13 +70,14 @@ export const hushLook = {
         const x = noteX(n),
           z = noteZ(n, h.z)
         const wait = n.at - now
-        const y = floorAt(g, x, z)
+        const y = clearOf(g, x, z, STAFF.r + 0.4)
         if (wait > 0) {
           // It appears as the pen passes, and hangs until its moment.
           const pen = saturate((ruled * width - Math.abs(x - start)) * 0.8)
           if (!pen) continue
           const due = saturate(1 - wait / full)
           fx.target(x, y + 0.2, z, STAFF.r * pen, alert, due)
+          fx.behind(x, y + 0.2, z, STAFF.r * pen, alert)
           const drop = saturate(1 - wait / 0.16)
           const high = 2.3 + 0.12 * Math.sin(t * 3 + i)
           fx.note(
@@ -108,9 +118,10 @@ export const hushLook = {
           const column = (now * 2) / BEAT - late
           if (column < -0.4 || column > 7.6) continue
           const x = way > 0 ? STAFF.left + column * STAFF.step : STAFF.left + (7 - column) * STAFF.step
-          const top = h.z - STAFF.row * 5,
-            y = floorAt(g, x, h.z)
-          fx.rule(x, y + 0.12, top, 0, 0, STAFF.row * 10, 0.14, gold)
+          const top = h.z - STAFF.row * 5
+          let y = floorAt(g, x, top)
+          for (let i = 1; i <= 10; i++) y = Math.max(y, floorAt(g, x, top + i * STAFF.row))
+          fx.rule(x, y + 0.26, top, 0, 0, STAFF.row * 10, 0.14, gold)
           for (const z of [top, top + STAFF.row * 10]) m.stamp('glow', x, y + 0.4, z, 0.8, gold, 0.9)
         }
       }
@@ -119,7 +130,7 @@ export const hushLook = {
       if (!isNote(p.kind)) continue
       const c = ink(RUNE[voiceOf(p.kind)])
       const pulse = 0.5 + 0.5 * Math.sin((h.song * tau) / BEAT)
-      fx.target(p.x, floorAt(g, p.x, p.z) + 0.2, p.z, 1.24 + 0.12 * pulse, c, 0)
+      fx.target(p.x, clearOf(g, p.x, p.z, 1.6) + 0.2, p.z, 1.24 + 0.12 * pulse, c, 0)
       m.stamp('glow', p.x, p.y + 1.5, p.z, 1.3 + 0.25 * pulse, c, 0.4)
       // A thread back to whoever took it.
       if (h.state !== OPEN)

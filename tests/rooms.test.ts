@@ -152,6 +152,41 @@ test('four clients see the same outfits, queued runes, Supernova and terrain del
   assert.equal(delta.layout, first.layout)
 })
 
+test('a waiting player changes their look and ready mark for everyone in the room', async (t) => {
+  const join = await roomServer(t)
+  const host = await join('pvp', 'Host')
+  const { data } = await host.next('lobby')
+  const guest = await join('pvp', 'Guest', data.code)
+  const { self } = await guest.next('lobby')
+  const player = {
+    id: 'p9',
+    name: 'Impostor',
+    role: 'warrior' as const,
+    skin: 2,
+    weapon: 3,
+    tint: 1,
+    gear: 999,
+  }
+  guest.send({ type: 'dress', player, ready: true })
+  const seen = await host.next('lobby', (m) => m.data.ready.length > 0)
+  assert.deepEqual(seen.data.ready, [self])
+  const { id, name, role, skin, weapon, tint, gear } = seen.data.players[1]
+  // Only the look changes, and only to pieces that exist.
+  assert.deepEqual(
+    { id, name, role, skin, weapon, tint, gear },
+    { id: self, name: 'Guest', role: 'warrior', skin: 2, weapon: 3, tint: 1, gear: 0 },
+  )
+  host.send({ type: 'start' })
+  const first = await host.next('state')
+  assert.equal(first.data.actors.find((a) => a.id === self)!.weapon, 3)
+  // A match keeps the looks it started with.
+  guest.send({ type: 'dress', player: { ...player, weapon: 1 }, ready: false })
+  guest.ws.ping()
+  await once(guest.ws, 'pong')
+  const later = await host.next('state')
+  assert.equal(later.data.actors.find((a) => a.id === self)?.weapon ?? 3, 3)
+})
+
 test('horde caps a private lobby at four, migrates host, and continues co-op combat after a departure', async (t) => {
   const join = await roomServer(t)
   const host = await join('horde', 'Host', undefined, {}, 'easy')
