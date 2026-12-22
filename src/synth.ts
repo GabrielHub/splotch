@@ -114,8 +114,8 @@ export class Synth {
   }
 
   // Sounds that a place makes by itself come round on their own time.
-  live() {
-    this.bed?.update((bus) => this.voice(bus))
+  live(fighting: boolean) {
+    this.bed?.update((bus) => this.voice(bus), fighting)
   }
 
   async loadBand() {

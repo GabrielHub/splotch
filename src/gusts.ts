@@ -4,7 +4,7 @@ import type { GameEvent, Point } from './model.ts'
 // The air a big blow shoves outward. Whatever is loose on the court leans on
 // it: flakes and seeds, tufts, scarves and coats. Nothing in the match reads
 // it, so a gust can't move a fighter or a spell.
-const MOST = 4
+const MOST = 8
 const LIFE = 1.7
 // Metres a second the front travels.
 const FRONT = 24
@@ -27,11 +27,9 @@ export function gust(e: GameEvent) {
   // A surge, a cone of fire or a run of vines leaves the hand with a shove.
   if (e.kind === 'wash' && e.heavy) power = 0.45 + 0.4 * (e.charge ?? 0)
   if (!power) return
-  // Give up the one with the least left in it.
-  let spent = gusts.value[0]
-  const left = (g: Vector4) => g.w * (1 - g.z / LIFE)
-  for (const g of gusts.value) if (left(g) < left(spent)) spent = g
-  if (left(spent) < power) spent.set(e.x, e.z, 0, power)
+  // Never cut one short. The flakes it still carries would jump home at once.
+  // In a barrage that fills every slot, one more shove goes unnoticed.
+  gusts.value.find((g) => !g.w)?.set(e.x, e.z, 0, power)
 }
 
 export function blow(dt: number) {
