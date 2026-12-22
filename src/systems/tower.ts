@@ -14,6 +14,16 @@ export const isBossWave = (wave: number) => wave > 0 && wave % FLOOR_WAVES === 0
 export const VAULT = 2.8
 export const TOUCHDOWN = 0.48
 export const introSeconds = (wave: number) => (isBossWave(wave) ? 3.2 + VAULT : 3.6)
+// The centre of every court is the head of the lift. Once a floor is clear,
+// a human who steps onto it starts the countdown. The wait is shorter when
+// everyone is aboard, and stepping off again resets it.
+export const DECK = 3.8
+export const LIFT_WAIT = 6
+export const LIFT_READY = 2.4
+// The ride opens with a toss that carries stragglers onto the deck.
+export const RIDE = 5
+export const BOARDING = 0.95
+export const onDeck = (p: { x: number; z: number }) => p.x * p.x + p.z * p.z <= DECK * DECK
 // Draw terrain independently of combat RNG. Keep the original court at the foot of the tower.
 const floorOffset = (floor: number) => Math.imul(floor - 1, 0x9e3779b9)
 export const floorSeed = (seed: number, floor: number) => (seed + floorOffset(floor)) >>> 0
