@@ -25,6 +25,16 @@
   transform: skew(-8deg);
   padding: 0.22em;
 }
+/* Someone is standing behind it. */
+:is(#vitals, #load, #help) {
+  transition: opacity 0.18s;
+}
+:is(#vitals, #load, #help).glass {
+  opacity: 0.5;
+}
+#vitals.glass {
+  opacity: 0.62;
+}
 #vitals header {
   display: flex;
   align-items: center;

@@ -18,7 +18,11 @@
   background: var(--panel);
   isolation: isolate;
 }
+.call:not(.finish) {
+  width: max-content;
+}
 .call:not(.finish) span {
+  text-wrap: balance;
   max-width: 86vw;
   white-space: normal;
 }

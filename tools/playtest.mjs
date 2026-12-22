@@ -214,6 +214,8 @@ try {
   await snap(a, 'lobby')
   await choose(a, 'launch')
   await Promise.all([a, b].map((p) => p.locator('#hp').waitFor()))
+  // Nobody can act until the round is called.
+  await a.locator('.call').filter({ hasText: 'Fight!' }).waitFor()
   await key(a, '1')
   await key(a, '3')
   await a.locator('#mix').filter({ hasText: 'Storm' }).waitFor()
