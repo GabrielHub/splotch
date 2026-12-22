@@ -12,6 +12,7 @@ import {
   SkinnedMesh,
   Vector2,
   Vector3,
+  type Intersection,
   type Object3D,
   type PerspectiveCamera,
   type Scene,
@@ -96,7 +97,7 @@ function bounds(body: SkinnedMesh, low: Vector3, high: Vector3) {
   }
 }
 
-function splash(radius: number, seed: number) {
+export function splash(radius: number, seed: number) {
   const shape = new Shape()
   const spokes = 64
   for (let i = 0; i < spokes; i++) {
@@ -118,8 +119,56 @@ function crossedOut() {
   }
   return new ShapeGeometry(ring, 24)
 }
-const flat = (color: number) =>
+export const flat = (color: number) =>
   new MeshBasicMaterial({ color, side: DoubleSide, toneMapped: false, depthWrite: false })
+
+export type Trace = { stamp: SkinnedMesh | Mesh; line: Mesh }
+// Trace a part with a loose pen line. Its own pixels stay clear of ink.
+export function tracePart({ model, loose }: Hero, look: Look, part: Part): Trace {
+  let stamp: SkinnedMesh | Mesh
+  const blank = new MeshBasicMaterial({ colorWrite: false, depthWrite: false, depthTest: false })
+  if (part === 'accessory' && loose && look.accessory) {
+    stamp = new Mesh(loose.geometry, blank)
+    loose.add(stamp)
+  } else {
+    const skin = new SkinnedMesh(
+      cutout(model.geometry, part === 'charm' && !look.charm ? 'weapon' : part, part === 'face'),
+      blank,
+    )
+    skin.bind(model.skeleton, model.bindMatrix)
+    skin.boundingSphere = model.boundingSphere
+    model.parent!.add(skin)
+    stamp = skin
+  }
+  stamp.frustumCulled = false
+  const line = outline(stamp, KEY, true)
+  stamp.renderOrder = 4
+  line.renderOrder = 5
+  return { stamp, line }
+}
+export function eraseTrace({ stamp, line }: Trace) {
+  for (const mesh of [stamp, line]) {
+    mesh.removeFromParent()
+    ;(mesh.material as MeshBasicMaterial).dispose()
+  }
+}
+// The part of a fighter under the pointer.
+export function partAt(hit: Intersection, hero: Hero, look: Look, current: Part): Part {
+  if (hit.object === hero.loose) return look.accessory ? 'accessory' : 'gear'
+  const { skinIndex, art } = hero.model.geometry.attributes
+  const joint = joints[skinIndex.getX(hit.face!.a)]
+  if (joint === 'head') {
+    const slot = art.getX(hit.face!.a)
+    return slot === VISOR || slot === NEON ? 'face' : 'avatar'
+  }
+  if (joint === 'charm') return 'charm'
+  // Tapping the weapon again moves on to its paint, then its finish.
+  if (joint.startsWith('hand') || joint === 'lamp')
+    return WEAPON_PARTS[(WEAPON_PARTS.indexOf(current) + 1) % WEAPON_PARTS.length]
+  if (joint.startsWith('foot') || joint.startsWith('shin')) return 'skin'
+  // Turn the fighter around to reach what hangs from the shoulders.
+  return Math.cos(hero.root.rotation.y) < -0.2 ? 'accessory' : 'gear'
+}
 
 type Choice = { hero: Hero; holder: Group; index: number; at: number; scale: number }
 export type Hit = { part: Part } | { choice: number }
@@ -133,7 +182,7 @@ export class Closet {
   private choices: Choice[] = []
   private current = 0
   private hero?: Hero
-  private traces = new Map<Part, { stamp: SkinnedMesh | Mesh; line: Mesh }>()
+  private traces = new Map<Part, Trace>()
   private puddle = new Mesh(splash(1.02, 1.7), flat(0xffffff))
   private burst = new Mesh(splash(1.42, 2.3), flat(0xffffff))
   private drip = new Mesh(splash(0.5, 3.1), flat(0xffffff))
@@ -208,33 +257,10 @@ export class Closet {
     }
   }
 
-  // Trace a part with a loose pen line. Its own pixels stay clear of ink.
   private trace(part: Part) {
-    let trace = this.traces.get(part)
-    if (trace) return trace
-    let stamp: SkinnedMesh | Mesh
-    const blank = new MeshBasicMaterial({ colorWrite: false, depthWrite: false, depthTest: false })
-    const { model, loose } = this.hero!
-    if (part === 'accessory' && loose && this.look.accessory) {
-      stamp = new Mesh(loose.geometry, blank)
-      loose.add(stamp)
-    } else {
-      const skin = new SkinnedMesh(
-        cutout(model.geometry, part === 'charm' && !this.look.charm ? 'weapon' : part, part === 'face'),
-        blank,
-      )
-      skin.bind(model.skeleton, model.bindMatrix)
-      skin.boundingSphere = model.boundingSphere
-      model.parent!.add(skin)
-      stamp = skin
-    }
-    stamp.frustumCulled = false
-    const line = outline(stamp, KEY, true)
-    stamp.renderOrder = 4
-    line.renderOrder = 5
-    trace = { stamp, line }
-    this.traces.set(part, trace)
-    return trace
+    let made = this.traces.get(part)
+    if (!made) this.traces.set(part, (made = tracePart(this.hero!, this.look, part)))
+    return made
   }
 
   update(dt: number, camera: PerspectiveCamera, still: boolean) {
@@ -312,33 +338,11 @@ export class Closet {
     const targets: Object3D[] = loose ? [model, loose, this.puddle] : [model, this.puddle]
     const hit = this.ray.intersectObjects(targets, false)[0]
     if (!hit) return
-    if (hit.object === this.puddle) return { part: 'skin' }
-    if (hit.object === loose) return { part: this.look.accessory ? 'accessory' : 'gear' }
-    const { skinIndex, art } = model.geometry.attributes
-    const joint = joints[skinIndex.getX(hit.face!.a)]
-    if (joint === 'head') {
-      const slot = art.getX(hit.face!.a)
-      return { part: slot === VISOR || slot === NEON ? 'face' : 'avatar' }
-    }
-    if (joint === 'charm') return { part: 'charm' }
-    // Tapping the weapon again moves on to its paint, then its finish.
-    if (joint.startsWith('hand') || joint === 'lamp') {
-      const next = WEAPON_PARTS.indexOf(this.part) + 1
-      return { part: WEAPON_PARTS[next % WEAPON_PARTS.length] }
-    }
-    if (joint.startsWith('foot') || joint.startsWith('shin')) return { part: 'skin' }
-    // Turn the fighter around to reach what hangs from the shoulders.
-    const facing = Math.cos(this.hero!.root.rotation.y)
-    return { part: facing < -0.2 ? 'accessory' : 'gear' }
+    return { part: hit.object === this.puddle ? 'skin' : partAt(hit, this.hero!, this.look, this.part) }
   }
 
   private clearTraces() {
-    for (const { stamp, line } of this.traces.values()) {
-      stamp.removeFromParent()
-      line.removeFromParent()
-      ;(stamp.material as MeshBasicMaterial).dispose()
-      ;(line.material as MeshBasicMaterial).dispose()
-    }
+    for (const made of this.traces.values()) eraseTrace(made)
     this.traces.clear()
   }
   private empty() {

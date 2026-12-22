@@ -8,6 +8,7 @@ import {
   chapters,
   lessons,
   retryChapter,
+  lessonReach,
   tutorialSpeed,
   type Tutorial,
 } from '../src/tutorial.ts'
@@ -60,7 +61,7 @@ for (const role of ['mage', 'ranger', 'warrior'] as const) {
         continue
       }
       if (s === 'backfire') {
-        act(g, 0.05, { press: ['y', 'a', 'y', 'a'] })
+        act(g, 0.05, { press: ['y', 'a', 'b'] })
         assert.equal(act(g, 0.05, { clear: true }), 'nova')
         continue
       }
@@ -148,14 +149,14 @@ test('Meteor requires a fully charged rock to land', () => {
 
 test('Backfire must be cleared even after a training misfire', () => {
   const g = chapter('backfire')
-  act(g, 0.05, { press: ['x', 'b', 'b', 'x'], heavy: true })
+  act(g, 0.05, { press: ['x', 'b', 'y'], heavy: true })
   assert.equal(act(g, 0.1), 'backfire')
   assert.equal(g.tutorial!.feedback, 'dud')
   assert.equal(g.actors[0].hp, g.actors[0].maxHp)
   act(g, 1)
   act(g, 0.1, { press: ['a', 'x', 'b', 'y'] })
   assert.equal(act(g, 0.05, { clear: true }), 'backfire')
-  act(g, 0.1, { press: ['a', 'a', 'b', 'b'], light: true })
+  act(g, 0.1, { press: ['a', 'y', 'b'], light: true })
   assert.equal(act(g, 0.05, { clear: true, light: true }), 'nova')
   assert.equal(g.actors[0].attack, null)
 })
@@ -189,3 +190,26 @@ test('the gate holds at 1 HP, dead enemies stay dead and the player must finish 
   act(g, 0.1)
   assert.equal(g.phase, 'over')
 })
+
+for (const role of ['mage', 'ranger', 'warrior'] as const)
+  test(`${role} can hit the Sentinel from wherever the footwork lessons end`, () => {
+    for (let i = 0; i < 16; i++) {
+      const g = createTutorial({ id: 'me', name: 'Me', role, skin: 0 }, i + 1)
+      const t = g.tutorial!
+      const [me] = g.actors
+      t.briefing = false
+      const run = { mx: Math.sin((i * Math.PI) / 8), mz: Math.cos((i * Math.PI) / 8) }
+      const back = { mx: -run.mx, mz: -run.mz }
+      // Pace out and back until the distance is covered, ending on the way out.
+      for (let j = 0; j < 600 && t.stage === 'move'; j++) act(g, 1 / 30, j % 90 < 60 ? run : back)
+      for (let j = 0; j < 400 && t.stage === 'dash'; j++) act(g, 1 / 30, { ...run, dash: !me.dashCd })
+      assert.equal(t.stage, 'water')
+      assert.ok(distance(me, g.actors[1]) <= lessonReach(role, 'water'))
+      for (let shot = 0; shot < 2; shot++) {
+        act(g, 1 / 30, { press: ['x'], light: true })
+        for (let j = 0; j < 45 && !t.completeFor; j++) act(g, 1 / 30)
+        if (!shot) assert.equal(t.count, 1, `first cast, heading ${i}`)
+      }
+      assert.ok(t.completeFor, `second cast, heading ${i}`)
+    }
+  })
