@@ -51,6 +51,15 @@ body:not(.playing) #banner {
   font-size: calc(5.4 * var(--unit));
   margin-top: -0.2em;
 }
+.call.arrival {
+  top: 21%;
+}
+.call.arrival b {
+  filter: drop-shadow(0.05em 0.06em var(--splash));
+}
+.call.arrival span {
+  background: var(--splash);
+}
 .call svg {
   position: absolute;
   z-index: -1;
