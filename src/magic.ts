@@ -829,9 +829,6 @@ export class Magic {
   }
 }
 
-const tangent = new T.Vector3(),
-  side = new T.Vector3()
-
 const brushes = { arc: 0, fire: 1, wave: 2, beam: 3, leaf: 4, discharge: 5 }
 type Brush = keyof typeof brushes
 // A strip shares its two vertices at every joint. Preserve the pen width
@@ -956,30 +953,42 @@ class Ribbons {
     const n = path.length
     if (this.count + 2 * n > this.data.count || amount < 0.01 || width <= 0.001) return
     const col = srgbColor(c)
+    const { eye } = this
+    const brush = brushes[style]
     const v = this.data.array,
       tri = this.indices.array
     for (let i = 0; i < n; i++) {
       const p = path[i],
+        from = path[i ? i - 1 : 0],
+        to = path[i < n - 1 ? i + 1 : i],
         u = i / (n - 1)
-      tangent.subVectors(path[Math.min(n - 1, i + 1)], path[Math.max(0, i - 1)])
-      side
-        .subVectors(this.eye, p)
-        .cross(tangent)
-        .normalize()
-        .multiplyScalar(width * (taper ? 1 - u * 0.89 : 1))
+      const tx = to.x - from.x,
+        ty = to.y - from.y,
+        tz = to.z - from.z
+      const ex = eye.x - p.x,
+        ey = eye.y - p.y,
+        ez = eye.z - p.z
+      let sx = ey * tz - ez * ty,
+        sy = ez * tx - ex * tz,
+        sz = ex * ty - ey * tx
+      const reach = (width * (taper ? 1 - u * 0.89 : 1)) / (Math.sqrt(sx * sx + sy * sy + sz * sz) || 1)
+      sx *= reach
+      sy *= reach
+      sz *= reach
+      const alpha = amount * (taper ? 1 - u * u : 1)
       const t = this.count
       for (let b = -1; b <= 1; b += 2) {
         const k = this.count++ * 10
-        v[k] = p.x + side.x * b
-        v[k + 1] = p.y + side.y * b
-        v[k + 2] = p.z + side.z * b
+        v[k] = p.x + sx * b
+        v[k + 1] = p.y + sy * b
+        v[k + 2] = p.z + sz * b
         v[k + 3] = u
         v[k + 4] = b
         v[k + 5] = col.r
         v[k + 6] = col.g
         v[k + 7] = col.b
-        v[k + 8] = amount * (taper ? 1 - u * u : 1)
-        v[k + 9] = brushes[style]
+        v[k + 8] = alpha
+        v[k + 9] = brush
       }
       if (i) {
         tri[this.indexCount++] = t - 2

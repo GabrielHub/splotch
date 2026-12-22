@@ -28,7 +28,7 @@ test('Auto and Ultra draw every pixel of the display while Low keeps a fixed bud
   assert.ok(Math.abs(r.fit(3840, 2160, 2) - 1) < 1e-9)
 })
 
-test('Auto steps down for sustained slow frames and never below its floor', () => {
+test('Auto steps down for sustained slow frames and sheds detail before it goes soft', () => {
   const r = new Resolution()
   r.fit(3840, 2160, 1)
   r.begin()
@@ -40,7 +40,9 @@ test('Auto steps down for sustained slow frames and never below its floor', () =
   assert.equal(play(r, 10, 1 / 60), 0)
   assert.equal(r.pixels, once)
   play(r, 20, 0.12)
-  assert.equal(r.pixels, 2450000)
+  assert.equal(r.fullEffects, false)
+  assert.equal(r.pixels, 1200000)
+  assert.equal(play(r, 20, 0.12), 0)
   r.begin()
   assert.ok(r.pixels > 2450000)
 })
@@ -68,7 +70,11 @@ test('steps larger than the display are skipped', () => {
   assert.equal(r.pixels, 2450000)
   const small = new Resolution()
   small.fit(1920, 1080, 1)
-  assert.equal(play(small, 5, 1 / 20), 0)
+  assert.equal(play(small, 1, 1 / 20), 0)
+  const phone = new Resolution()
+  phone.fit(390, 844, 2)
+  assert.equal(play(phone, 10, 1 / 20), 1)
+  assert.equal(phone.pixels, 1200000)
 })
 
 test('at the pixel floor Auto can shed detail without resizing or changing fixed presets', () => {
@@ -78,8 +84,11 @@ test('at the pixel floor Auto can shed detail without resizing or changing fixed
   play(r, 3, 1 / 60)
   r.measure(0.09)
   assert.equal(r.fullEffects, true)
-  assert.equal(play(r, 2, 1 / 30), 0)
+  assert.equal(play(r, 0.8, 1 / 30), 0)
   assert.equal(r.fullEffects, false)
+  assert.equal(r.pixels, 1920 * 1080)
+  // Keeping pace from here leaves the picture sharp.
+  assert.equal(play(r, 10, 1 / 60), 0)
   assert.equal(r.pixels, 1920 * 1080)
   r.quality = 'ultra'
   play(r, 3, 1 / 30)

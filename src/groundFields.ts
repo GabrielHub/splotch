@@ -227,8 +227,11 @@ export class GroundFields {
         if (depth <= -2) continue
         const i = (y * size + x) * 4 + channel
         // Each pair stores distance into the patch and remaining opacity.
-        data[i] = Math.max(data[i], Math.min(255, (depth + 2) * depthScale))
-        data[i + 1] = Math.max(data[i + 1], fade * Math.min(1, (depth + 2) * 0.5))
+        const inside = depth + 2
+        const distance = inside * depthScale
+        if (distance > data[i]) data[i] = distance > 255 ? 255 : distance
+        const cover = inside >= 2 ? fade : fade * inside * 0.5
+        if (cover > data[i + 1]) data[i + 1] = cover
       }
     }
     for (let y = Math.floor((top * tiles) / size); y <= Math.floor((bottom * tiles) / size); y++)

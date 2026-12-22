@@ -97,6 +97,7 @@ async function start() {
       return s
     }))
   }
+  world.onLand = (kind) => sound?.stage(kind)
   const audio = {
     enable() {
       audioEnabled = true
@@ -848,7 +849,7 @@ async function start() {
     last = now
     ctrl.poll()
     if (menu.page === 'style') world.spin += ctrl.twist() * dt * 3.4
-    if (!game || (finale && menu.page === 'results')) world.menu(dt)
+    if (!game || (finale && menu.page === 'results')) world.menu(dt, sound?.beat)
     else {
       const m = rt!
       const target = ctrl.mouse ? world.aim(game, ...ctrl.mouse) : null
@@ -893,8 +894,8 @@ async function start() {
         pending.length = 0
       }
       if (fight() || socket || game.phase === 'over') {
-        if (menu.page === 'fight') m.updateBanner(dt, game, world.renderer)
-        const contacts = world.draw(dt, game, self, !!socket, !!couch)
+        const hidden = menu.page === 'fight' && m.updateBanner(dt, game, world.renderer)
+        const contacts = world.draw(dt, game, self, !!socket, !!couch, hidden)
         if (contacts?.length && fight()) sound?.footfalls(contacts, world.focusX)
         if (game.tutorial?.briefing && fight()) show('radio')
         if (!root.hidden) hud!.update(game, self, ctrl.pad, world, dt, couch)
