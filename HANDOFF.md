@@ -2,24 +2,42 @@
 
 Written 2026-12-17, checked against `main` at `3848f21` on 2026-12-22. Delete this file when the work below is finished.
 
-The goal is to turn Horde from an endless list of similar waves into a repeatable roguelite run: a tower of five floors, a boss with its own gimmick every fifth wave, a choice of two rule-changing cards after each boss, more enemy and boss models, an arena that changes as you climb, and combat where elemental reactions and planning beat spamming one attack.
+**The direction changed on 2026-12-22.** Read "New direction" below first. Where an older plan in this file differs, the new direction wins.
+
+The original goal was to turn Horde from an endless list of similar waves into a repeatable roguelite run: a tower of five floors, a boss with its own gimmick every fifth wave, a choice of two rule-changing cards after each boss, more enemy and boss models, an arena that changes as you climb, and combat where elemental reactions and planning beat spamming one attack.
 
 ## Where it stands
 
-| Step                                                               | State                       | Where                                                |
-| ------------------------------------------------------------------ | --------------------------- | ---------------------------------------------------- |
-| Combat: affinities, armor, mark-and-detonate                       | Merged                      | [#33](https://github.com/GabrielHub/splotch/pull/33) |
-| Tower run: 5 floors of 5 waves, boss roster, Wick, Binder, Shellac | Merged                      | [#34](https://github.com/GabrielHub/splotch/pull/34) |
-| Dev lab                                                            | Merged                      | [#35](https://github.com/GabrielHub/splotch/pull/35) |
-| Bosses: Kiln, Dynamo, Thicket                                      | Merged                      | [#36](https://github.com/GabrielHub/splotch/pull/36) |
-| Tower arenas: a layout per floor, floor resets, the lift           | Merged                      | [#37](https://github.com/GabrielHub/splotch/pull/37) |
-| Boss entrances, second phases, Monolith and Overprint gimmicks     | Merged                      | [#37](https://github.com/GabrielHub/splotch/pull/37) |
-| Preset hazards and pre-boss repairs                                | Not built, needs a decision | "Tower arenas" below                                 |
-| Lab action to reset the current floor's paint and damage           | Not started                 | "Tower arenas" below                                 |
-| Card draft after each boss                                         | Not started                 | design below                                         |
-| Full run play-through, online included                             | Not started                 | checklist below                                      |
+| Step                                                               | State                                          | Where                                                |
+| ------------------------------------------------------------------ | ---------------------------------------------- | ---------------------------------------------------- |
+| Combat: affinities, armor, mark-and-detonate                       | Merged                                         | [#33](https://github.com/GabrielHub/splotch/pull/33) |
+| Tower run: 5 floors of 5 waves, boss roster, Wick, Binder, Shellac | Merged                                         | [#34](https://github.com/GabrielHub/splotch/pull/34) |
+| Dev lab                                                            | Merged                                         | [#35](https://github.com/GabrielHub/splotch/pull/35) |
+| Bosses: Kiln, Dynamo, Thicket                                      | Merged                                         | [#36](https://github.com/GabrielHub/splotch/pull/36) |
+| Tower arenas: a layout per floor, floor resets, the lift           | Merged                                         | [#37](https://github.com/GabrielHub/splotch/pull/37) |
+| Boss entrances, second phases, Monolith and Overprint gimmicks     | Merged                                         | [#37](https://github.com/GabrielHub/splotch/pull/37) |
+| Stage redesign: enemies per stage, story, new bosses               | Not started                                    | "New direction" below                                |
+| In-scene tower shift between stages                                | Not started                                    | "New direction" below                                |
+| Simpler game screen and menus                                      | Not started                                    | "New direction" below                                |
+| Preset hazards and pre-boss repairs                                | Not built, to be settled in the stage redesign | "Tower arenas" below                                 |
+| Lab action to reset the current floor's paint and damage           | Not started                                    | "Tower arenas" below                                 |
+| Card draft after each boss                                         | Not started                                    | design below                                         |
+| Full run play-through, online included                             | Not started                                    | checklist below                                      |
 
 Also done along the way: GitHub Actions CI removed ([#30](https://github.com/GabrielHub/splotch/pull/30)), Dependabot removed ([#32](https://github.com/GabrielHub/splotch/pull/32)), required status checks dropped from `main`'s branch protection, Dependabot security updates turned off.
+
+## New direction
+
+Gabe reviewed Horde on 2026-12-22: it is unfinished and did not go the way it was planned. This is the planned direction. None of the redesign has started, and the merged work above is what it starts from.
+
+- **Stages.** Every five waves is a stage that ends in a boss. Beating the boss leads to the next stage, with different enemies or variants, at a harder difficulty, up to another boss fight. Today the floors share one enemy pool that new kinds join as the waves climb.
+- **Story.** The stages weave together a small story. It is never told to the player directly, but we should have one in mind. It is not written yet.
+- **Bosses and enemies.** Gabe is not happy with the current ones. Each boss should be completely different, with designs drawn from popular games. The boss that sends out swarms of bugs is a good example of a unique mechanic. Another idea of Gabe's is a boss off the stage with many hands, each weak to an element the team has to trigger, whose arms slam down on the stage.
+- **The climb.** No loading screen or portal. Moving on should feel like going up or down a tower: the whole place shifts into a different environment inside the 3D scene, changing under the players' feet. Today the team walks through the lift and the next layout replaces the old one at once, behind a floor card.
+- **Multiplayer.** Horde should work in multiplayer. Rooms can already host it, but there is no record of a boss or a floor change played in a real one.
+- **Simpler screens.** The UI, the game screen most of all, shows too many options, modes and text at once. Cut the choice paralysis.
+
+The new direction does not mention the card draft. Its plan is kept below, to be checked against the stage redesign before anyone builds it.
 
 ## How to work in this repo
 
@@ -62,7 +80,7 @@ Known soft spots, none blocking. The play notes date from #36 and nobody has rec
 - **Second phases.** Every boss enters Phase II at half health and stays there. Monolith gained claw strikes and a Steam counter, Overprint a ring to dodge in and out of, Kiln three fire jets and Thicket a stagger when its whole crop is cleared.
 - **Room client.** `src/roomClient.ts` handles stalls and reconnects. A new layout makes the room send a keyframe with fresh damage and paint.
 
-## Next: card draft after each boss
+## Earlier plan: card draft after each boss
 
 After the boss of floors 1 to 4 the team chooses one of two cards. A card must change how the run plays, not add a few percent.
 
@@ -105,7 +123,7 @@ After the boss of floors 1 to 4 the team chooses one of two cards. A card must c
 - One behavior test per card pinning its rule and its cost.
 - Draft state and cards round-trip in full and delta frames.
 
-## Tower arenas: built, with two open decisions
+## Tower arenas: the first version
 
 [#37](https://github.com/GabrielHub/splotch/pull/37) built the climb. Each item of the original plan, checked against the code:
 
@@ -115,15 +133,15 @@ After the boss of floors 1 to 4 the team chooses one of two cards. A card must c
 | Layout per floor from the run seed and the floor | Done                                                                              | `floorSeed` in `src/systems/tower.ts`, `courts` in `src/terrain.ts`                                 |
 | Reset damage, fields, shots and paint on arrival | Done, in the match, the room, the client and the renderer                         | `newWave` in `src/systems/match.ts`, `snapshot` in `server/rooms.ts`, `src/main.ts`, `src/arena.ts` |
 | Five themes                                      | Done, under new names: Floodgate, Spillway, Glasshouse, Bell Foundry, Crown Press | `src/floorCards.ts`, `src/stands.ts`                                                                |
-| One pre-placed hazard per floor                  | Not built, **needs a decision**                                                   | below                                                                                               |
-| Arena repaired before each boss wave             | Not built, **needs a decision**                                                   | below                                                                                               |
+| One pre-placed hazard per floor                  | Not built, to be settled in the stage redesign                                    | below                                                                                               |
+| Arena repaired before each boss wave             | Not built, to be settled in the stage redesign                                    | below                                                                                               |
 | Lab: jump to a floor's theme                     | Done. Changing floor also clears paint and damage                                 | `run.floor` in `src/lab/entries.ts`                                                                 |
 | Lab: reset the current floor's paint and damage  | Not started. Restarting the run or changing floor are the only ways               | `src/lab/`                                                                                          |
 
-**Decisions for Gabe**, keep or drop:
+**To be settled in the stage redesign:**
 
 - **Preset hazards.** The plan gave each theme one, such as standing Water, burn pools or growth. No floor starts with any today.
-- **Pre-boss repairs.** The plan repaired the arena so the boss fight starts clean. The game now says the opposite: the [player guide](docs/PLAYING.md) says cover you break stays broken until you leave the floor, and the Glasshouse floor card says to save some cover for the boss. Keeping repairs means changing both.
+- **Pre-boss repairs.** The plan repaired the arena so the boss fight starts clean. The game now says the opposite: the [player guide](docs/PLAYING.md) says cover you break stays broken until you leave the floor, and the Glasshouse floor card says to save some cover for the boss. Adding repairs would mean changing both.
 
 ## Last: play the whole thing
 
