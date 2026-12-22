@@ -3,7 +3,7 @@ import { isBoss } from './enemies'
 import { RIDE, openingLayout } from './systems/tower'
 import type { Profile } from './profile'
 import { intensity, score, songs, arrangements, type Energy, type Song } from './music'
-import { chime, effect, footfall, hoist, mix } from './sfx'
+import { chime, effect, footfall, hoist, menuCue, mix, tone } from './sfx'
 import type { Footfall } from './footfalls'
 import { Synth } from './synth'
 
@@ -45,12 +45,65 @@ export class ScoreClock {
   }
 }
 
+const warnings = new Set<GameEvent['kind']>([
+  'firing',
+  'iris',
+  'quench',
+  'overload',
+  'fury',
+  'zap',
+  'rake',
+  'vent',
+  'bloom',
+])
+const spacing: Partial<Record<GameEvent['kind'], number>> = {
+  heal: 0.66,
+  spawn: 0.28,
+  break: 0.28,
+  death: 0.21,
+  crack: 0.32,
+}
+
+// A shared allowance for the rest of the arena. Separate cooldowns keep
+// a volley from taking the place of a warning or a local player's input.
+export class CombatMix {
+  private next = new Map<string, number>()
+  private refill = 0
+  private available = 2
+
+  admit(e: GameEvent, now: number, mine: boolean, incoming: boolean, boss: boolean) {
+    const kind = e.kind
+    if (e.small || (!mine && !incoming && (kind === 'hit' || kind === 'heal'))) return
+    const priority = warnings.has(kind) || kind === 'crack' || (kind === 'death' && (incoming || !!e.heavy))
+    const distant = !priority && !mine && !incoming && !boss && kind !== 'wave' && kind !== 'draft'
+    const release = mine && (kind === 'cast' || kind === 'dash' || kind === 'dud')
+    const source = release ? e.owner : incoming ? 'incoming' : mine ? 'local' : boss ? 'boss' : 'arena'
+    const accent = !!e.heavy || !!e.hazard || (kind === 'firing' && !!e.charge)
+    const key = [kind, source, accent].join('/')
+    if (now < (this.next.get(key) ?? 0)) return
+    if (distant) {
+      // A remote spell already has a release and a landing. Let only
+      // the local player hear its internal chains and transformations.
+      if (kind === 'chain' || kind === 'reaction' || kind === 'dash') return
+      this.available = Math.min(2, this.available + (now - this.refill) * 7)
+      this.refill = now
+      if (this.available < 1) return
+      this.available--
+    }
+    const gap = spacing[kind] ?? (release ? 0.035 : distant ? 0.14 : 0.086)
+    this.next.set(key, now + gap)
+    return { distant, priority }
+  }
+}
+
 export class Sound {
   private synth?: Synth
   private settings: Settings
   private locals = new Set<string>()
   private charge = new Map<string, number>()
   private duckUntil = 0
+  private quietUntil = 0
+  private scene = new CombatMix()
   private cooldown = new Map<string, number>()
   private activeUntil = 0
   private lastTick = -1
@@ -84,8 +137,10 @@ export class Sound {
     const now = s.ctx.currentTime
     const audible = sound && !document.hidden
     s.master.gain.setTargetAtTime(audible ? 0.68 : 0, now, 0.009)
-    s.music.gain.setTargetAtTime(musicVolume / 100, now, 0.012)
-    s.effects.gain.setTargetAtTime(effectsVolume / 100, now, 0.012)
+    // Calibrate the two stems before the master. At the saved defaults
+    // the band carries the average level and close hits supply the peaks.
+    s.music.gain.setTargetAtTime((musicVolume / 100) * 1.22, now, 0.012)
+    s.effects.gain.setTargetAtTime((effectsVolume / 100) * 0.59, now, 0.012)
     if (!audible || !musicVolume) this.stop()
   }
 
@@ -93,6 +148,13 @@ export class Sound {
     this.locals = new Set(
       couch ? game.actors.filter((a) => a.kind === 'player' && !a.bot).map((a) => a.id) : [self],
     )
+    this.scene = new CombatMix()
+    if (this.synth && this.quietUntil) {
+      const now = this.synth.ctx.currentTime
+      this.synth.background.gain.cancelScheduledValues(now)
+      this.synth.background.gain.setTargetAtTime(1, now, 0.012)
+      this.quietUntil = 0
+    }
     this.cooldown.clear()
     this.charge.clear()
     this.activeUntil = 0
@@ -115,37 +177,20 @@ export class Sound {
 
   private cue() {
     const s = this.effects()
-    return s?.voice(s.effects)
+    return s?.voice(s.close)
   }
 
   tick() {
     const now = this.synth?.ctx.currentTime
     if (now === undefined || now - this.lastTick < 0.055) return
     this.lastTick = now
-    this.cue()?.('keys', 720, 410, 0.07, 0.086)
+    const play = this.cue()
+    if (play) menuCue(play, 'tick')
   }
 
   select(action: 'back' | 'equip' | 'locked' | 'start' | 'confirm') {
     const play = this.cue()
-    if (!play) return
-    if (action === 'locked') {
-      play('buzz', 154, 115, 0.09, 0.11)
-      play('buzz', 154, 115, 0.09, 0.11, 0.095)
-      return
-    }
-    if (action === 'equip') {
-      play('noise', 6600, 280, 0.1, 0.15)
-      play('keys', 440, 660, 0.2, 0.105, 0.035)
-      return
-    }
-    if (action === 'start') {
-      play('noise', 420, 5300, 0.36, 0.21, 0, 0.12)
-      play('triangle', 92, 360, 0.29, 0.14)
-      return
-    }
-    const back = action === 'back'
-    play('triangle', back ? 490 : 240, back ? 170 : 690, 0.105, 0.115)
-    play('noise', 3800, 1100, 0.06, 0.08)
+    if (play) menuCue(play, action)
   }
 
   mix(key: Element) {
@@ -154,16 +199,14 @@ export class Sound {
   }
 
   clear() {
-    this.cue()?.('keys', 740, 115, 0.22, 0.13)
+    const play = this.cue()
+    if (play) menuCue(play, 'clear')
   }
 
   slam() {
     this.stop()
     const play = this.cue()
-    if (!play) return
-    play('triangle', 128, 31, 0.85, 0.34)
-    play('noise', 2600, 90, 0.5, 0.26)
-    play('buzz', 74, 38, 0.36, 0.12, 0.03)
+    if (play) menuCue(play, 'slam')
   }
 
   finish(game: Game, unlocked: boolean) {
@@ -174,8 +217,8 @@ export class Sound {
     const pvp = game.mode === 'pvp'
     const win = pvp ? !!game.winner && this.locals.has(game.winner) : !!game.winner
     const draw = pvp && !game.winner
-    chime(play, win ? [330, 415, 495, 660, 990] : draw ? [392, 440, 392] : [330, 294, 247, 165], 0.22, 0.135)
-    if (unlocked) chime(play, [660, 830, 990, 1320], 1.15, 0.067)
+    chime(play, win ? [53, 60, 63, 68, 72, 77] : draw ? [65, 68, 65] : [65, 63, 60, 56, 53], 0.22, 0.135)
+    if (unlocked) chime(play, [68, 72, 75, 80], 1.15, 0.067)
   }
 
   event(e: GameEvent, game: Game, focusX: number) {
@@ -185,37 +228,35 @@ export class Sound {
     if ((mine && e.kind === 'cast') || (e.kind === 'hit' && (incoming || mine)))
       this.activeUntil = game.time + 3
     const s = this.effects()
-    if (!s || (!mine && !incoming && e.kind === 'hit')) return
+    if (!s) return
     const owner = game.actors.find((a) => a.id === e.owner)
     const boss = !!owner && isBoss(owner.kind)
-    const local = incoming || mine || e.kind === 'wave' || e.kind === 'draft' || e.kind === 'crack' || boss
-    // Coalesce simultaneous fan shots, rubble, crowd hits and network
-    // batches. Keep separate slots for local releases and incoming damage.
-    const key = [e.kind, incoming, mine, boss, !!e.hazard, !!e.weak, !!e.resist].join('/')
     const now = s.ctx.currentTime
-    if (now < (this.cooldown.get(key) ?? 0)) return
-    const gap = e.kind === 'spawn' ? 0.16 : e.kind === 'impact' ? 0.055 : 0.045
-    if (!(mine && (e.kind === 'cast' || e.kind === 'dash'))) this.cooldown.set(key, now + gap)
+    const lane = this.scene.admit(e, now, mine, incoming, boss)
+    if (!lane) return
     const pan =
       e.kind === 'wave' || e.kind === 'draft' ? 0 : Math.max(-0.78, Math.min(0.78, (e.x - focusX) / 16))
-    const scale = (local ? 0.93 : 0.43) * (1 + (e.charge ?? 0) * 0.16)
-    const play = s.voice(s.effectBus(pan), now, scale)
+    const scale = (lane.distant ? 0.27 : 1) * (1 + (e.charge ?? 0) * 0.12)
+    const play = s.voice(s.effectBus(pan, lane.distant), now, scale)
     effect(play, e, owner, mine, incoming)
-    // Give boss cues, breaking armor and local knockouts a moment above
-    // the score. The stage gain is independent of the user's music slider.
-    const priority =
-      e.kind === 'crack' ||
-      (incoming && e.kind === 'death') ||
-      e.kind === 'firing' ||
-      e.kind === 'quench' ||
-      e.kind === 'overload'
-    if (priority && this.transport && now >= this.duckUntil) {
-      const gain = this.transport.output.gain
-      // Kiln draws breath before its warning peaks.
+
+    // Move the crowd back for a warning. Keep the groove steady on
+    // routine hits, and keep the player's volume controls independent.
+    if (lane.priority) {
       const release = now + (e.kind === 'firing' && !e.charge ? 1.1 : 0.18)
-      gain.setTargetAtTime(0.72, now, 0.008)
-      gain.setTargetAtTime(1, release, 0.13)
-      this.duckUntil = release + 0.27
+      if (release > this.quietUntil) {
+        const bed = s.background.gain
+        bed.cancelScheduledValues(now)
+        bed.setTargetAtTime(0.32, now, 0.009)
+        bed.setTargetAtTime(1, release, 0.17)
+        this.quietUntil = release
+      }
+      if (this.transport && now >= this.duckUntil) {
+        const gain = this.transport.output.gain
+        gain.setTargetAtTime(0.81, now, 0.012)
+        gain.setTargetAtTime(1, release, 0.17)
+        this.duckUntil = release + 0.35
+      }
     }
   }
 
@@ -239,13 +280,13 @@ export class Sound {
     const stage = game.tutorial?.stage
     if (game.phase === 'exit' && this.phase !== 'exit') {
       const play = this.cue()
-      if (play) chime(play, [330, 440, 554, 660, 880, 1108], 0, 0.13)
+      if (play) chime(play, [53, 60, 65, 68, 72], 0, 0.13)
     } else if (game.phase === 'ascend' && this.phase === 'exit') {
       const play = this.cue()
       if (play) hoist(play, RIDE)
     } else if ((game.phase === 'break' && this.phase !== 'break') || (stage && stage !== this.lesson)) {
       const play = this.cue()
-      if (play) chime(play, [392, 494, 587, 784])
+      if (play) chime(play, [60, 63, 68, 72])
     }
     this.phase = game.phase
     this.lesson = stage
@@ -255,9 +296,8 @@ export class Sound {
       if (level > (this.charge.get(a.id) ?? 0)) {
         const play = this.cue()
         if (play) {
-          const f = [0, 220, 330, 440, 660][level]
-          play('triangle', f * 0.84, f, 0.17, 0.096)
-          if (level === 4) play('keys', 990, 990, 0.38, 0.068, 0.045)
+          tone(play, [0, 53, 60, 65, 72][level], level === 4 ? 0.103 : 0.054)
+          if (level === 4) tone(play, 77, 0.068, 0.042, 0.43)
         }
       }
       this.charge.set(a.id, level)
@@ -293,7 +333,10 @@ export class Sound {
     const changed = this.playing !== song
     if (changed) this.stop()
     if (!this.transport) {
-      if (song !== 'classic') void s.loadBand()
+      if (song !== 'classic') {
+        void s.loadBand()
+        if (s.warmingUp) return
+      }
       this.playing = song
       this.transport = s.stage(song === 'classic')
       this.clock.start(now, changed)
