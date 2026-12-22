@@ -44,11 +44,11 @@ export class Air {
         pick=hash(id+7.);
         at=position.xy;
         vec3 drift=vec3(.2,-1.,.1)*9.;
-        vec2 size=vec2(.034,.36);
+        vec2 size=vec2(.044,.4);
         float sway=0., share=.5;
-        if(IS_STORM){ drift=vec3(-5.5,-21.,2.); size=vec2(.034,.62); share=1.; }
+        if(IS_STORM){ drift=vec3(-5.5,-21.,2.); size=vec2(.044,.7); share=1.; }
         else if(IS_ECHO){ drift=vec3(.07,-.05,.05); size=vec2(.028+.022*pick); sway=.16; share=.7; }
-        else if(IS_FURNACE){ drift=vec3(.5,1.5+pick,-.3); size=vec2(.055+.05*pick); sway=.45; share=.55; }
+        else if(IS_FURNACE){ drift=vec3(.5,1.5+pick,-.3); size=vec2(.13+.07*pick); sway=.45; share=.55; }
         else if(IS_OVERGROWTH){ drift=vec3(.7,-.34-.3*pick,.36); size=vec2(.05+.035*pick,.09+.05*pick); sway=.8; share=.42; }
         else if(IS_FREEZE){ drift=vec3(-1.3,-1.25-pick,.5); size=vec2(.075+.075*pick); sway=.5; share=1.; }
         vec3 p=seed*box+drift*clock;
@@ -67,7 +67,7 @@ export class Air {
           float a=clock*(pick-.5)*3.+id;
           q=mat2(cos(a),sin(a),-sin(a),cos(a))*(q*size);
           p+=right*q.x+top*q.y;
-        }else p+=right*q.x*size.x+normalize(drift)*q.y*size.y;
+        }else p+=right*q.x*size.x-normalize(drift)*q.y*size.y; // A streak pointing down would show its back.
         gl_Position=fade>0. ? projectionMatrix*viewMatrix*vec4(p,1.) : vec4(2.,2.,2.,1.);
       }`,
       fragmentShader: /* glsl */ `
@@ -78,12 +78,14 @@ export class Air {
       void main(){
         float r=length(at), alpha;
         vec3 c;
-        if(IS_STORM){ c=vec3(.3,.33,.52); alpha=.6*(1.-abs(at.x))*(1.-at.y*at.y); }
+        if(IS_STORM){ c=vec3(.2,.24,.46); alpha=.8*(1.-abs(at.x))*(1.-at.y*at.y); }
         else if(IS_ECHO){ c=mix(vec3(.5,.5,.6),vec3(.93,.92,.96),step(.4,pick)); alpha=.7*(1.-smoothstep(.55,1.,r)); }
         else if(IS_FURNACE){
-          float d=abs(at.x)+abs(at.y);
-          c=mix(vec3(.93,.42,.2),vec3(.2,.13,.16),step(.55,pick));
-          alpha=.85*(1.-smoothstep(.8,.95,d));
+          // A hot heart in a soft glow, and a few dead flakes of soot.
+          float dead=step(.78,pick);
+          float heart=1.-smoothstep(.2,.42,r);
+          c=mix(mix(vec3(1.,.38,.1),vec3(1.,.9,.55),heart),vec3(.2,.13,.16),dead);
+          alpha=mix(max(heart,.5*pow(max(0.,1.-r),1.5)),.8*(1.-smoothstep(.4,.5,r)),dead);
         }else if(IS_OVERGROWTH){
           float d=length(vec2(at.x*(1.5+at.y*.7),at.y));
           c=mix(vec3(.66,.72,.4),vec3(.88,.86,.66),step(.6,pick));
@@ -95,7 +97,7 @@ export class Air {
           float flake=max(1.-smoothstep(.09,.17,arm),1.-smoothstep(.2,.3,r));
           c=mix(vec3(.42,.55,.74),vec3(.97,.99,1.),1.-smoothstep(.55,.8,r)*.8);
           alpha=.92*(1.-smoothstep(.85,.98,r))*mix(1.,flake,step(.45,pick));
-        }else{ c=vec3(.3,.45,.6); alpha=.5*(1.-abs(at.x))*(1.-at.y*at.y); }
+        }else{ c=vec3(.18,.4,.6); alpha=.75*(1.-abs(at.x))*(1.-at.y*at.y); }
         gl_FragColor=vec4(c,alpha*fade);
       }`,
     }),
@@ -159,13 +161,13 @@ vec3 weathered(vec3 stone,vec2 p,float seam,float clock,inout float sheen){
   }
   if(IS_FREEZE){
     // Rime grows in from the joints in needles, thicker where the air pools.
-    float reach=.1+.62*smoothstep(.34,.74,broad);
+    float reach=.08+.46*smoothstep(.4,.8,broad);
     float needle=patches(vec2((p.x+p.y)*7.,(p.x-p.y)*2.1))*.55+fine*.45;
     float rime=smoothstep(-.07,.07,reach*(.42+needle)-seam);
     float edge=rime*(1.-rime)*4.;
     vec3 frost=mix(vec3(.69,.8,.9),vec3(.94,.97,1.),smoothstep(.3,.62,needle));
     sheen=max(sheen,.22*rime);
-    return mix(mix(stone*vec3(.86,.92,1.),frost,rime*.8),vec3(.27,.36,.52),edge*.34);
+    return mix(mix(stone*vec3(.86,.92,1.),frost,rime*.68),vec3(.27,.36,.52),edge*.2);
   }
   if(IS_OVERGROWTH){
     // Moss keeps to the joints and spreads where it is damp.
@@ -189,16 +191,22 @@ vec3 weathered(vec3 stone,vec2 p,float seam,float clock,inout float sheen){
     float wave=cos(n*q.x)*cos(m*q.y)-cos(m*q.x)*cos(n*q.y);
     float line=abs(wave)/max(.35,length(vec2(dFdx(wave),dFdy(wave)))/max(px,.0001));
     float dust=1.-smoothstep(.02+.05*fine,.07+.09*fine+px,line);
-    dust*=smoothstep(.3,.52,broad);
+    // Each figure thins out before the next one starts, which has other lines.
+    vec2 rim=.5-abs(fract(cell)-.5);
+    dust*=smoothstep(.3,.52,broad)*smoothstep(.02,.15,min(rim.x,rim.y)+.05*(fine-.5));
     float settled=(1.-smoothstep(0.,.2,seam))*fine*.5;
     vec3 quiet=mix(stone,vec3(dot(stone,vec3(.3,.59,.11)))*vec3(.94,.95,1.03),.6)*.8;
     return mix(quiet,vec3(.86,.86,.9),max(dust*.85,settled*.5));
   }
   // Heat shows in the joints, and soot settles away from them.
-  float pulse=.55+.45*sin(clock*1.1+broad*11.);
-  float joint=1.-smoothstep(.02+.07*broad,.05+.12*broad,seam);
+  float pulse=.6+.4*sin(clock*1.1+broad*11.);
+  float hot=smoothstep(.36,.58,broad);
+  float joint=1.-smoothstep(.03+.09*hot,.05+.13*hot,seam);
+  float heart=(1.-smoothstep(.02,.06+.07*hot,seam))*hot*pulse;
+  float glow=(1.-smoothstep(.03,.34,seam))*hot*pulse;
   float soot=smoothstep(.46,.72,broad)*.36;
   vec3 color=stone*mix(vec3(1.),vec3(.52,.47,.47),soot)*vec3(1.,.98,.95);
-  return mix(color,mix(vec3(.31,.1,.09),vec3(.83,.36,.15),pulse*fine*1.5),joint*.85);
+  color+=vec3(.34,.1,.015)*glow;
+  return mix(color,mix(vec3(.42,.08,.05),vec3(1.9,.95,.22),heart),joint*.9);
 }
 `
