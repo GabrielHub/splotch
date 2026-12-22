@@ -21,7 +21,7 @@ The original goal was to turn Horde from an endless list of similar waves into a
 | Simpler game screen and menus                                      | Merged                                         | [#42](https://github.com/GabrielHub/splotch/pull/42) |
 | Preset hazards and pre-boss repairs                                | Not built, to be settled in the stage redesign | "Tower arenas" below                                 |
 | Lab action to reset the current floor's paint and damage           | Not started                                    | "Tower arenas" below                                 |
-| Card draft after each boss                                         | Not started                                    | design below                                         |
+| Card draft after each boss                                         | Done                                           | `src/systems/cards.ts`                               |
 | Full run play-through, online included                             | Not started                                    | checklist below                                      |
 
 Also done along the way: GitHub Actions CI removed ([#30](https://github.com/GabrielHub/splotch/pull/30)), Dependabot removed ([#32](https://github.com/GabrielHub/splotch/pull/32)), required status checks dropped from `main`'s branch protection, Dependabot security updates turned off.
@@ -37,7 +37,7 @@ Gabe reviewed Horde on 2026-12-22: it is unfinished and did not go the way it wa
 - **Multiplayer.** Horde should work in multiplayer. Rooms can already host it, but there is no record of a boss or a floor change played in a real one.
 - **Simpler screens.** The UI, the game screen most of all, shows too many options, modes and text at once. Cut the choice paralysis.
 
-The new direction does not mention the card draft. Its plan is kept below, to be checked against the stage redesign before anyone builds it.
+The new direction does not mention the card draft, which is built. Check its cards against the stage redesign.
 
 ## How to work in this repo
 
@@ -80,48 +80,9 @@ Known soft spots, none blocking. The play notes date from #36 and nobody has rec
 - **Second phases.** Every boss enters Phase II at half health and stays there. Monolith gained claw strikes and a Steam counter, Overprint a ring to dodge in and out of, Kiln three fire jets and Thicket a stagger when its whole crop is cleared.
 - **Room client.** `src/roomClient.ts` handles stalls and reconnects. A new layout makes the room send a keyframe with fresh damage and paint.
 
-## Earlier plan: card draft after each boss
+## Card draft
 
-After the boss of floors 1 to 4 the team chooses one of two cards. A card must change how the run plays, not add a few percent.
-
-**Flow**
-
-- New game phase `draft` (the phase field on the wire has room; append it). It starts when a boss wave is cleared and ends in `exit`, so the team votes and then walks to the lift. This plan was written before #37, when a timed break followed the boss.
-- Two cards are offered, drawn without repeats from the pool by a pure function of the run seed and the floor, like `bossFor`. `game.runSeed` is not on the wire, so the offer itself must be replicated game state.
-- Each player votes for one card. Majority wins, a tie is broken by seeded `rand(game)`, and a timer (about 15 seconds) resolves a missing vote. Everyone voting ends it early. Bots vote by a fixed rule. The vote needs a one-time input edge through the input codec.
-- `game.cards` holds the chosen cards for the run and is replicated.
-
-**Effects**
-
-- Derive one `mods` struct from `game.cards`, cached per game, and read it at the few sites that need it (combat, statuses, match spawning). Do not scatter card-name checks.
-- Cards do nothing in Versus, training or the tutorial.
-
-**Starter pool** (aim for ten to twelve; each is a boon with a cost or a rule twist)
-
-- **Volatile Ink:** a detonation also detonates nearby marked enemies; marks fade faster.
-- **Glass Cannon:** the team deals much more damage and has less health.
-- **Leech:** detonations heal the detonator; breaks between waves no longer heal.
-- **Conductor:** Spark chains to an extra target; electrified Water also hurts players.
-- **Wildfire:** burning enemies burst when they die, like a Wick; enemy deaths leave burn pools that hurt players.
-- **Crack Shot:** cracked enemies stay exposed twice as long; every enemy has more armor.
-- **Bounty:** each wave adds one armored elite; killing it heals the team.
-- **Tithe:** bosses have less health; ordinary waves are larger.
-- **Heavy Ink:** heavy casts charge faster; light casts hit softer.
-- **Featherweight:** dash recharges twice as fast; knockback taken is doubled.
-- **Surge:** one element, shown on the card, is stronger for the rest of the run and its counter is weaker.
-
-**Presentation**
-
-- A draft screen readable on a shared screen and a phone: two large cards, each player's vote, the timer.
-- A strip of active cards in the HUD, and the cards listed on the results screen.
-- Lab actions: grant a card, open a draft.
-
-**Tests**
-
-- The offer is a pure function of seed and floor and survives a snapshot.
-- Vote resolution: majority, tie, timeout, a player who leaves.
-- One behavior test per card pinning its rule and its cost.
-- Draft state and cards round-trip in full and delta frames.
+Done. The pool, the offer and the vote are in `src/systems/cards.ts`, the screen is `src/draft.ts`, the lab entries are in `src/lab/cards.ts` and the tests are in `tests/cards.test.ts`. The numbers on the cards are first guesses. Scripted players with bot allies have cleared full 25-wave runs with a deck in a browser. Nobody has played one by hand yet.
 
 ## Tower arenas: the first version
 
@@ -145,8 +106,8 @@ After the boss of floors 1 to 4 the team chooses one of two cards. A card must c
 
 ## Last: play the whole thing
 
-- A full 25-wave run by hand on Normal and on Easy, with the climb, and the draft once it exists.
-- Two clients in an online room through a boss, a draft and the lift, including a reconnect. Boss, floor change and reconnects are covered in a real room by `tests/roomTower.test.ts`. The draft is not built yet.
+- A full 25-wave run by hand on Normal and on Easy, with the draft and the climb.
+- Two clients in an online room through a boss, a draft and the lift, including a reconnect. Boss, floor change and reconnects are covered in a real room by `tests/roomTower.test.ts`. `tests/rooms.test.ts` takes a draft through a real room with a reconnect, and two scripted browsers have played one.
 - Touch and gamepad layouts for the draft screen and the boss bar. The boss bar has touch styles in `src/touch.css`, but no record of a check on a real phone.
 - Listen to the boss sounds.
 

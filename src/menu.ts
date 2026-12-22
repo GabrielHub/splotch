@@ -199,6 +199,7 @@ type Info = {
   skin: number
   face: number
   radio?: (g: Game) => string
+  deck?: (g: Game) => string
   report?: (f: Finale, actions: string) => string
 }
 function content(page: Page, info: Info): [string, string] {
@@ -346,7 +347,8 @@ function content(page: Page, info: Info): [string, string] {
     case 'pause':
       return [
         info.online ? 'Live match' : 'Paused',
-        btn('resume', 'Resume', 'play') +
+        (info.deck?.(g!) ?? '') +
+          btn('resume', 'Resume', 'play') +
           (g!.mode === 'training' || g!.practiceBoss
             ? btn('again', g!.tutorial ? 'Restart tutorial' : 'Restart', 'target')
             : '') +

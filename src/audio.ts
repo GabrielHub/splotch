@@ -188,7 +188,7 @@ export class Sound {
     if (!s || (!mine && !incoming && e.kind === 'hit')) return
     const owner = game.actors.find((a) => a.id === e.owner)
     const boss = !!owner && isBoss(owner.kind)
-    const local = incoming || mine || e.kind === 'wave' || e.kind === 'crack' || boss
+    const local = incoming || mine || e.kind === 'wave' || e.kind === 'draft' || e.kind === 'crack' || boss
     // Coalesce simultaneous fan shots, rubble, crowd hits and network
     // batches. Keep separate slots for local releases and incoming damage.
     const key = [e.kind, incoming, mine, boss, !!e.hazard, !!e.weak, !!e.resist].join('/')
@@ -196,7 +196,8 @@ export class Sound {
     if (now < (this.cooldown.get(key) ?? 0)) return
     const gap = e.kind === 'spawn' ? 0.16 : e.kind === 'impact' ? 0.055 : 0.045
     if (!(mine && (e.kind === 'cast' || e.kind === 'dash'))) this.cooldown.set(key, now + gap)
-    const pan = e.kind === 'wave' ? 0 : Math.max(-0.78, Math.min(0.78, (e.x - focusX) / 16))
+    const pan =
+      e.kind === 'wave' || e.kind === 'draft' ? 0 : Math.max(-0.78, Math.min(0.78, (e.x - focusX) / 16))
     const scale = (local ? 0.93 : 0.43) * (1 + (e.charge ?? 0) * 0.16)
     const play = s.voice(s.effectBus(pan), now, scale)
     effect(play, e, owner, mine, incoming)

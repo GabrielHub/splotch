@@ -10,7 +10,7 @@ import type { LabApi } from '../src/lab/index.ts'
 import { labEntriesFor } from '../src/lab/registry.ts'
 import { KILN } from '../src/systems/bosses/kiln.ts'
 import { bossRun } from './bossRun.ts'
-import { walkToLift } from './climb.ts'
+import { settleDraft, walkToLift } from './climb.ts'
 
 const player: Player = { id: 'p1', name: 'Kit', skin: 0, role: 'warrior' }
 const foes = (game: Game) => game.actors.filter((a) => a.kind !== 'player')
@@ -29,7 +29,11 @@ function climbTo(game: Game, wave: number) {
     w.remove([...w.swarm])
     step(game, {}, 1 / 60)
     if (game.phase === 'break') step(game, {}, game.timer + 0.02)
-    else if (game.phase === 'exit') walkToLift(game)
+    else if (game.phase === 'draft') {
+      settleDraft(game)
+      game.cards = []
+      walkToLift(game)
+    }
   }
 }
 

@@ -41,6 +41,7 @@ export const lifespan: Record<GameEvent['kind'], number> = {
   break: 0,
   wave: 0,
   crack: 0.72,
+  draft: 0,
   ...BOSS_LIFESPAN,
 }
 
