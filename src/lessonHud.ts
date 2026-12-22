@@ -64,7 +64,7 @@ export function lessonMarkup(g: Game, pad: boolean, touch: boolean) {
     return strip(
       'Overheat',
       `${clear} to clear before casting`,
-      'Three colors get in each other’s way. This one costs 5–8 HP and stuns you. Clear it, or add the fourth.',
+      'Three colors get in each other’s way. This one hurts and stuns you. Clear it, or add the fourth.',
       mix,
       true,
     )

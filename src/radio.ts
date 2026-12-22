@@ -1,5 +1,4 @@
 import type { WebGLRenderer } from 'three'
-import { FOUR_BOOST, SUMMON_DAMAGE } from './combat'
 import { face, speakers, type Speaker } from './portraits'
 import { chapterOf, chapters, defenses } from './tutorial'
 import type { Game } from './model'
@@ -14,8 +13,6 @@ export function radioPortraits(renderer: WebGLRenderer) {
 type Exchange = { lines: [Speaker, string][]; tip: string }
 function exchange(g: Game): Exchange {
   const t = g.tutorial!
-  const [base, bonus] = SUMMON_DAMAGE[g.actors[0].role].heavy
-  const fourth = Math.round(100 * (FOUR_BOOST - 1))
   switch (chapters[chapterOf(t.stage)].stages[0]) {
     case 'move':
       return {
@@ -91,7 +88,7 @@ function exchange(g: Game): Exchange {
             'Then load them before it jumps. Watch the mark, dash out, and charge while it catches its breath.',
           ],
         ],
-        tip: `For power, load Fire + Fire + Spark for Meteor. A full heavy charge raises your rock’s base damage from ${base} to ${base + bonus}. Edges hit softer.${g.actors[0].role === 'warrior' ? '' : ' In regular battles, stay clear of your own blast.'} Practice twice, dodge two leaps, then fight back.`,
+        tip: `For power, load Fire + Fire + Spark for Meteor. A full heavy charge makes the rock hit far harder, most of all in the middle.${g.actors[0].role === 'warrior' ? '' : ' In regular battles, stay clear of your own blast.'} Practice twice, dodge two leaps, then fight back.`,
       }
     case 'backfire':
       return {
@@ -103,7 +100,7 @@ function exchange(g: Game): Exchange {
           ['Pulse', 'How do you know?'],
           ['Jinx', 'That’s where the wall ends. Try loading it here. Just keep your finger off the trigger.'],
         ],
-        tip: `Any two colors blend, in any amounts. A third spoils the mix: Fire, Spark and Growth blow up, and wet hands get the shock. Only all four together work: Supernova pulls a pack in. Four slots add ${fourth}% base summon power and a longer cooldown.`,
+        tip: `Any two colors blend, in any amounts. A third spoils the mix: Fire, Spark and Growth blow up, and wet hands get the shock. Only all four together work: Supernova pulls a pack in.`,
       }
     case 'duel':
       return {
