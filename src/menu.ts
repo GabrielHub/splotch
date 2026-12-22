@@ -14,11 +14,13 @@ import type { Lobby } from './protocol'
 import type { Nav } from './controls'
 import { RECIPES, ELEMENTS, type Element as Hue, type Spell } from './recipes'
 import type { Game, Reagent } from './model'
+import { calm, count, depart, flip, play, shove, splat, stamp, wiping } from './motion'
 const ui = document.querySelector<HTMLElement>('#ui')!
 const notice = document.querySelector<HTMLElement>('#notice')!
 let timeout = 0
 export function notify(message: string) {
   clearTimeout(timeout)
+  if (notice.classList.contains('show')) shove(notice, 0, 0.5)
   notice.textContent = message
   notice.classList.add('show')
   timeout = window.setTimeout(() => notice.classList.remove('show'), 2400)
@@ -42,6 +44,7 @@ export type Page =
   | 'keypad'
   | 'lobby'
   | 'joining'
+  | 'loading'
   | 'fight'
   | 'radio'
   | 'pause'
@@ -101,7 +104,7 @@ const difficulty = (word = 'Difficulty') =>
 const numbers = () => btn('numbers', 'Damage numbers', undefined, data.numbers ? 'On' : 'Off')
 const audio = () => btn('audio', 'Audio', data.sound ? 'sound' : 'mute', data.sound ? '' : 'Muted')
 function volume(key: 'musicVolume' | 'effectsVolume', label: string) {
-  return `<label class="row"><span>${label}</span><input type="range" aria-label="${label}" id="${key}" min="0" max="100" step="5" value="${data[key]}"><em>${data[key]}%</em></label>`
+  return `<label class="row"><span>${label}</span><input type="range" aria-label="${label}" id="${key}" min="0" max="100" step="5" value="${data[key]}" style="--fill:${data[key]}%"><em>${data[key]}%</em></label>`
 }
 function track(key: Track) {
   const song = key === 'shuffle' ? undefined : songs[key]
@@ -386,6 +389,12 @@ function content(page: Page, info: Info): [string, string] {
       ]
     case 'joining':
       return ['Connecting…', btn('leave', 'Cancel', 'back')]
+    case 'loading':
+      return [
+        'Setting the stage',
+        '<div class="progress" role="progressbar" aria-label="Loading"><i></i></div>' +
+          btn('back', 'Cancel', 'back'),
+      ]
     case 'lobby':
       return ['', waiting(info)]
     case 'radio':
@@ -470,29 +479,77 @@ function climbed() {
 // Menus that start a match with the chosen class.
 const classPages = new Set<Page>(['home', 'play', 'host', 'rooms', 'learn'])
 
+// How far a page is from the fight or the title, so leaving one knows whether
+// it goes deeper or backs out.
+const depth: Partial<Record<Page, number>> = {
+  home: 0,
+  friends: 2,
+  guide: 2,
+  audio: 2,
+  bindings: 2,
+  pads: 2,
+  host: 3,
+  couch: 3,
+  rooms: 3,
+  recipes: 3,
+  tips: 3,
+  keypad: 4,
+  joining: 5,
+  loading: 5,
+  lobby: 5,
+}
+// Which way a control turns the value beside it.
+const turn = (act: string) => (/(prev|left|-1|up)$/.test(act) ? -1 : 1)
+// What each control says now, to spot the ones a press just changed.
+const readout = () =>
+  new Map([...ui.querySelectorAll<HTMLElement>('[data-act]')].map((el) => [el.dataset.act!, el.textContent]))
+
 export class Menu {
   page: Page = 'home'
   private selected = 0
   private buttons: HTMLElement[] = []
   private ready = 0
+  private pressed = ''
   private act: (action: string) => void
   constructor(act: (action: string) => void) {
     this.act = act
     ui.addEventListener('click', (e) => {
       const btn = (e.target as HTMLElement).closest<HTMLButtonElement>('[data-act]')
-      if (btn) this.act(btn.dataset.act!)
+      if (!btn) return
+      this.pressed = btn.dataset.act!
+      if (btn.classList.contains('row')) {
+        const box = btn.getBoundingClientRect()
+        // A key or a pad presses the middle of the row.
+        const aimed = e.detail > 0
+        splat(
+          aimed ? e.clientX : box.x + box.width * 0.82,
+          aimed ? e.clientY : box.y + box.height / 2,
+          'var(--pink)',
+        )
+      }
+      this.act(this.pressed)
+      this.pressed = ''
     })
     ui.addEventListener('input', (e) => {
       const input = e.target
       if (!(input instanceof HTMLInputElement) || input.type !== 'range') return
       input.nextElementSibling!.textContent = input.value + '%'
+      input.style.setProperty('--fill', input.value + '%')
       this.act('volume:' + input.id + ':' + input.value)
     })
     const highlight = (e: Event) => {
       const i = this.buttons.indexOf((e.target as HTMLElement).closest<HTMLElement>('button,label')!)
       if (i >= 0) this.highlight(i)
     }
-    ui.addEventListener('pointerover', highlight)
+    // Rows slide in under a mouse that is resting. Only one that moves picks.
+    let rest = ''
+    ui.addEventListener('pointerover', (e) => {
+      const at = e.clientX + ',' + e.clientY
+      if (at === rest) return
+      rest = at
+      highlight(e)
+    })
+    addEventListener('pointermove', (e) => (rest = e.clientX + ',' + e.clientY), { capture: true })
     ui.addEventListener('focusin', highlight)
     ui.addEventListener('focusout', (e) => {
       if (e.target instanceof HTMLInputElement && e.target.id === 'nickname') {
@@ -502,15 +559,65 @@ export class Menu {
       }
     })
   }
-  private highlight(i: number) {
+  private highlight(i: number, moved = true) {
+    const last = this.buttons[this.selected]
+    const from = moved && this.selected !== i && last?.classList.contains('active') ? last : undefined
     this.selected = i
     this.buttons.forEach((b, index) => b.classList.toggle('active', index === i))
+    const to = this.buttons[i]
+    if (!from || !to?.classList.contains('row') || !from.classList.contains('row')) return
+    // One slab of ink jumps from row to row, stretched by the speed.
+    const a = from.getBoundingClientRect()
+    const b = to.getBoundingClientRect()
+    const dx = a.x - b.x
+    const dy = a.y - b.y
+    const stretch = Math.min(0.9, (Math.abs(dy) / b.height) * 0.45)
+    for (const pseudoElement of ['::before', '::after'])
+      play(
+        to,
+        [
+          { translate: `${dx}px ${dy}px`, scale: '1' },
+          { translate: `${dx * 0.4}px ${dy * 0.4}px`, scale: `0.98 ${1 + stretch}`, offset: 0.3 },
+          { translate: `0 ${-dy * 0.07}px`, scale: '1.015 0.9', offset: 0.62 },
+          { translate: '0 0', scale: '1' },
+        ],
+        { duration: 170, pseudoElement },
+      )
+  }
+  // Called while the old page is still up, before anything about it changes.
+  leave(next: Page) {
+    const over = ui.classList.contains('overlay')
+    // The curtain covers every way out of the results.
+    if (next === this.page || this.page === 'fight' || wiping() || ui.classList.contains('finale')) return
+    const level = (page: Page) => depth[page] ?? 1
+    depart(ui, next === 'fight' && over ? 'resume' : level(next) < level(this.page) ? 'back' : 'in')
+  }
+  // Answers a press on the page that stays: the value that changed turns over
+  // and a fighter who joins or gets ready lands.
+  private react(before: Map<string, string | null>, lanes: string[]) {
+    for (const el of ui.querySelectorAll<HTMLElement>('[data-act]')) {
+      const act = el.dataset.act!
+      const old = before.get(act)
+      if (act === this.pressed && !el.classList.contains('row') && el.querySelector('.icon'))
+        shove(el, turn(act) * 0.28)
+      if (old === undefined || old === el.textContent) continue
+      flip(el.querySelector(':scope > em') ?? el, turn(this.pressed))
+    }
+    ui.querySelectorAll('.lane').forEach((lane, i) => {
+      const old = lanes[i] ?? ''
+      if (old === lane.className) return
+      if (lane.classList.contains('ready')) stamp(lane.querySelector('.set'), 1.8, 280)
+      else if (old.includes('open')) stamp(lane, 1.25, 280)
+    })
   }
   render(page: Page, info: Info) {
     const scroll = ui.querySelector('nav')?.scrollTop ?? 0
     const same = this.page === page && ui.classList.contains(page)
     this.page = page
     const finale = page === 'results' && !!info.finale
+    const before = same ? readout() : undefined
+    const lanes = same ? [...ui.querySelectorAll('.lane')].map((lane) => lane.className) : []
+    const typed = ui.querySelector('.padcode')?.textContent
     const match = !!info.game && !finale
     ui.className = page + (match ? ' overlay' : '') + (finale ? ' finale' : '') + (same ? ' same' : '')
     // Buttons mashed in the last exchange shouldn't answer the result screen.
@@ -527,12 +634,14 @@ export class Menu {
       <nav>${body}</nav></section>
       ${!match && classPages.has(page) ? rolePicker() : ''}
       <footer>${
-        page === 'home'
-          ? `<span class="points">${icon('bolt')}${data.xp} XP</span><span class="personal">${climbed()}</span>`
-          : '<button data-act="back">' +
-            icon('back') +
-            (page === 'pause' ? 'Resume' : page === 'radio' ? 'Pause' : 'Back') +
-            '</button>'
+        page === 'loading'
+          ? ''
+          : page === 'home'
+            ? `<span class="points">${icon('bolt')}${data.xp} XP</span><span class="personal">${climbed()}</span>`
+            : '<button data-act="back">' +
+              icon('back') +
+              (page === 'pause' ? 'Resume' : page === 'radio' ? 'Pause' : 'Back') +
+              '</button>'
       }</footer>`
     this.buttons = [...ui.querySelectorAll<HTMLElement>('nav button, nav label')]
     this.highlight(
@@ -543,13 +652,44 @@ export class Menu {
           : same
             ? Math.min(this.selected, this.buttons.length - 1)
             : 0,
+      false,
     )
+    if (before) this.react(before, lanes)
+    else {
+      ui.querySelectorAll<HTMLElement>('nav > *').forEach((el, i) => el.style.setProperty('--i', String(i)))
+      if (finale) this.tally()
+    }
+    const letters = ui.querySelector('.padcode')
+    if (same && letters?.textContent !== typed) stamp(letters, 1.12, 180)
     if (same && page === 'bindings') ui.querySelector('nav')!.scrollTop = scroll
     const code = ui.querySelector<HTMLInputElement>('#code')
     if (code)
       code.oninput = () => {
         code.value = code.value.toUpperCase().replace(/[^A-Z0-9]/g, '')
       }
+  }
+  // How far the match has loaded, from 0 to 1.
+  progress(amount: number) {
+    const bar = this.page === 'loading' && ui.querySelector<HTMLElement>('.progress')
+    if (!bar) return
+    bar.style.setProperty('--done', String(amount))
+    bar.ariaValueNow = String(Math.round(amount * 100))
+  }
+  // The result screen adds itself up, then the headline takes a splash.
+  private tally() {
+    ui.querySelectorAll<HTMLElement>('.tally dd').forEach((el, i) => count(el, 620, 420 + i * 110))
+    ui.querySelectorAll<HTMLElement>('.board [data-count]').forEach((el, i) => count(el, 560, 480 + i * 70))
+    const xp = ui.querySelector<HTMLElement>('.xp b')
+    if (xp) count(xp, 900, 700)
+    if (calm.matches) return
+    const word = ui.querySelector<HTMLElement>('h1 em') ?? ui.querySelector<HTMLElement>('h1 span')
+    setTimeout(() => {
+      if (!word?.isConnected) return
+      const box = word.getBoundingClientRect()
+      // It may still be flattened by its landing, so go by its resting width.
+      const right = box.x + (box.width + word.offsetWidth) / 2
+      splat(right, box.y + box.height * 0.25, 'var(--splash, var(--yellow))', 15)
+    }, 330)
   }
   nav(k: Nav) {
     const n = this.buttons.length
@@ -568,10 +708,12 @@ export class Menu {
       return
     }
     if (this.page === 'style') {
+      this.pressed = { left: 'swap-1', right: 'swap1', up: 'part-1', down: 'part1' }[k as string] ?? k
       if (k === 'ok') this.act('back')
       else if (k === 'up' || k === 'down') this.act(k === 'up' ? 'part-1' : 'part1')
       else if (k === 'left' || k === 'right') this.act(k === 'left' ? 'swap-1' : 'swap1')
       else this.act(k)
+      this.pressed = ''
       return
     }
     if (k === 'ok') {
@@ -591,7 +733,11 @@ export class Menu {
       return
     }
     if (this.page !== 'results' && (k === 'next' || k === 'prev' || k === 'left' || k === 'right')) {
-      if (classPages.has(this.page)) this.act(k === 'right' || k === 'next' ? 'next' : 'prev')
+      if (classPages.has(this.page)) {
+        this.pressed = k === 'right' || k === 'next' ? 'next' : 'prev'
+        this.act(this.pressed)
+        this.pressed = ''
+      }
       return
     }
     if (n) {

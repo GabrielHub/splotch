@@ -120,6 +120,8 @@ export type MatchHost = {
   resize: () => void
   yieldFrame: () => Promise<void>
   yieldPace: (ms: number) => Promise<void>
+  // How far along the loading is, from 0 to 1.
+  progress: (amount: number) => void
   runPreMenu: (fn: (renderer: T.WebGLRenderer) => void) => Promise<void>
 }
 
@@ -235,6 +237,7 @@ export class MatchWorld {
 
     // Slice 2: arena geometry, stands and procedural court/crack/mist textures.
     this.arena = new Arena()
+    host.progress(0.1)
     await host.yieldFrame()
 
     // Slice 3: volumetric atmosphere 3D noise.
@@ -352,6 +355,7 @@ export class MatchWorld {
       // Slice 5: submit shader compilations in small batches per frame so ANGLE's
       // GLSL->HLSL translator never stalls the menu animation loop, including
       // shadow-depth variants, then upload textures while shaders compile off-thread.
+      host.progress(0.18)
       warmScene.updateMatrixWorld()
       const mainMeshes: T.Mesh[] = []
       const shadowMeshes: T.Mesh[] = []
@@ -427,6 +431,13 @@ export class MatchWorld {
           for (let j = i; j < Math.min(i + 3, textures.length); j++) renderer.initTexture(textures[j])
           await host.yieldFrame()
         }
+        // Shaders are most of the wait, so they fill most of the bar.
+        let compiled = 0
+        for (const p of compilePromises)
+          void p.then(
+            () => host.progress(0.2 + (0.72 * ++compiled) / compilePromises.length),
+            () => {},
+          )
         await Promise.all(compilePromises)
       } finally {
         shadowTarget.dispose()

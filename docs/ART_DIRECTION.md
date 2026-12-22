@@ -14,6 +14,8 @@ The visor, large gloves and boots give the fighter a silhouette that survives th
 
 Use warm, pale stone, dark edges, broken pen strokes, halftones and hatched shadows in indigo ink. The sky under the court belongs to the page too: flat banks of cloud, always darker than the stone. Leave room for paint. A landmark or a change in elevation should read from its shape before it needs color.
 
+Type and panels move like the ink they’re printed in. A slab falls onto the page, flattens and springs back, then whips away when it’s done. Something always answers a press or a blow, in the direction it came from. Keep every move short enough to finish before the next decision, never fade where something could land, and let the page hold still between moves. The current choice is the exception: its outline is redrawn a few times a second, like a held drawing in a film. The [shared moves](../src/motion.ts) keep one timing across menus and fights, and people who ask for reduced motion get none of it.
+
 ## The light
 
 ![A fighter charges Meteor beside a jagged pool of inked fire on a painted court](images/charged.jpg)

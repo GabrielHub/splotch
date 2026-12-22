@@ -10,7 +10,14 @@ export function waitForStride(p) {
 export async function whiteout(p, choose, snap) {
   const radio = async (name) => {
     await p.locator('.radio .voice').first().waitFor()
-    await p.evaluate(() => Promise.all(document.getAnimations().map((a) => a.finished)))
+    await p.evaluate(() =>
+      Promise.all(
+        document
+          .getAnimations()
+          .filter((a) => a.effect.getComputedTiming().endTime < Infinity)
+          .map((a) => a.finished.catch(() => {})),
+      ),
+    )
     await snap(p, 'radio-' + name)
     await choose(p, name === 'gate' ? 'crowd' : 'continue')
   }
@@ -169,7 +176,14 @@ export async function whiteout(p, choose, snap) {
     ['recap-wide', 844, 390],
   ]) {
     await p.setViewportSize({ width, height })
-    await p.evaluate(() => Promise.all(document.getAnimations().map((a) => a.finished)))
+    await p.evaluate(() =>
+      Promise.all(
+        document
+          .getAnimations()
+          .filter((a) => a.effect.getComputedTiming().endTime < Infinity)
+          .map((a) => a.finished.catch(() => {})),
+      ),
+    )
     assert.ok(await p.locator('.results section').evaluate((s) => s.scrollWidth <= s.clientWidth + 1))
     await snap(p, name)
   }

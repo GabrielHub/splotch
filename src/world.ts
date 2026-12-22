@@ -117,6 +117,8 @@ export class World {
   private match?: MatchWorld
   private preparing?: Promise<MatchWorld>
   private urgent = false
+  progress = 0
+  onProgress?: (amount: number) => void
   private wakeYield?: () => void
   private pendingDraw?: {
     run: (renderer: WebGLRenderer) => void
@@ -282,9 +284,16 @@ export class World {
           yieldFrame: () => this.yieldFrame(),
           yieldPace: (ms) => this.yieldPace(ms),
           runPreMenu: (fn) => this.runPreMenu(fn),
+          progress: (amount) => {
+            this.progress = amount
+            this.onProgress?.(amount)
+          },
         })
         this.match = match
         await match.init(players)
+        // Hurried draws wipe the fighter off the canvas. Put them back until the
+        // match takes over.
+        if (this.urgent && !this.playing) this.menu(0)
         return match
       })
       .catch((error) => {
