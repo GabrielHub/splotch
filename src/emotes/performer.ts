@@ -3,7 +3,7 @@ import { left, right } from '../arms.ts'
 import { joints, palm, type Joint } from '../fighterArt.ts'
 import { bend, plant, settle } from '../limbs.ts'
 import type { Hold } from '../wardrobe.ts'
-import { blank, duration, landed, sample, type Hit, type Move, type Pose } from './pose.ts'
+import { PLANT, blank, duration, landed, sample, type Hit, type Move, type Pose } from './pose.ts'
 
 type Rig = Record<Joint, Bone>
 const PX = 1 / 375
@@ -257,7 +257,7 @@ export class Performer {
       const k = Math.min(1, stand[0])
       // It stays where it was planted while the fighter spins or falls over.
       q.copy(figure.quaternion).invert()
-      held.lerp(v.set(-0.98, own.height, -0.12).sub(figure.position).applyQuaternion(q), k)
+      held.lerp(v.set(PLANT.x, own.height, PLANT.z).sub(figure.position).applyQuaternion(q), k)
       worn.slerp(q.multiply(own.turn), k)
     }
     held.y += toss[0]

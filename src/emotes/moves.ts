@@ -1,4 +1,4 @@
-import type { Key, Move } from './pose.ts'
+import { PLANT, type Key, type Move } from './pose.ts'
 
 // Dances count in beats and follow the soundtrack. Entrances and flourishes
 // count in seconds. All of them are our own steps.
@@ -46,7 +46,7 @@ const plantIt: readonly Key[] = [
   [0.85, { toss: [0.5], whirl: [0.6], stand: [0.6] }, 'rise'],
   [1.1, { toss: [0], whirl: [1], stand: [1], head: [0.05, -0.3, 0] }, 'fall'],
 ]
-const planted = { at: 1.1, kind: 'land', x: -0.98, z: -0.12 } as const
+const planted = { at: 1.1, kind: 'land', ...PLANT } as const
 
 // --- Wins ------------------------------------------------------------------
 
@@ -514,7 +514,7 @@ const letGo: readonly Key[] = [
   ],
   [0.9, { ribs: [0.2, 0, 0], head: [0.26, 0, 0], armR: LIMP, stand: [1] }, 'fall'],
 ]
-const dropped = { at: 0.9, kind: 'step', x: -0.98, z: -0.12 } as const
+const dropped = { at: 0.9, kind: 'step', ...PLANT } as const
 
 // Drop straight onto the seat of the shorts and have a moment.
 const SAT = [0.2, 0, 0.26, -0.55, 0.75]

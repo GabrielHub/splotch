@@ -156,6 +156,8 @@ Then you recover extra health and the lift is ready. **Stand on the ring in the 
 
 Every floor has its own residents, and they get tougher as you climb. A newcomer leads the wave that introduces it. Dash out of the Pouncer's landing zone or root it before it lands. Slip between the Arcwing's three sparks. Close in on the Sower as it backs away to lob rooting spores.
 
+Look at the floor as you arrive, because each stage changes how spells behave. Water spreads on the flooded first floor and freezes on the snowy second. Vines creep in the Glasshouse, fires keep burning in the Foundry, big blasts echo a beat later in the Choir Loft and lightning strikes twice in the storm at the top. Hush swallows the echoes, and each part of the music you win back makes them stronger. Mixes still make what they always make.
+
 Smudges and roaches fall to anything. The creatures that arrive later reward a plan. Read the creature's element, mark it, detonate the mark and crack armor before you spend a big mix. These rules belong to Horde. Versus, the tutorial and Free practice keep the rules from [Casting](#casting).
 
 ### Read the element

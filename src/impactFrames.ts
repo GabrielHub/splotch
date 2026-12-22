@@ -42,7 +42,8 @@ export class CameraKick {
     let force = 0
     if (e.kind === 'hit' && incoming) force = Math.min(0.18, (e.value ?? 0) * 0.004)
     if (e.kind === 'death' || e.kind === 'crack') force = 0.14
-    if (e.kind === 'impact' && (e.heavy || e.hazard)) force = e.hazard ? 0.18 : 0.045 + 0.06 * (e.charge ?? 0)
+    if (e.kind === 'impact' && (e.heavy || e.hazard))
+      force = e.hazard && e.hazard !== 'echo' ? 0.18 : 0.045 + 0.06 * (e.charge ?? 0)
     if (e.kind === 'wash' && e.heavy) force = 0.05 + 0.08 * (e.charge ?? 0)
     if (force <= this.strength) return
     const p = project(e, camera)

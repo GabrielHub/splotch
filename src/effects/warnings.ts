@@ -13,6 +13,7 @@ import {
 import { preview, plannedSummon, opposed } from '../combat'
 import { ground, radius as bodyRadius } from '../collision'
 import { clampTarget } from '../terrain'
+import { isWeather } from '../systems/climate'
 import { enemies, bossVolley, isBoss, lacquerTargets, roach } from '../enemies'
 import { type Footprint, covers } from '../footprint'
 import {
@@ -67,7 +68,7 @@ export function drawHazard(fx: EffectDraw, g: Game, h: Hazard) {
   warnShape.r = r
   warnShape.spell = h.spell
   warnShape.turn = Math.atan2(h.dx, h.dz)
-  const risk = !enemy && dangerToTeam(g, h.owner, h.spell, warnShape)
+  const risk = !enemy && !isWeather(h) && dangerToTeam(g, h.owner, h.spell, warnShape)
   const danger = enemy || risk ? '#ff1450' : c
   // Something heavy is coming down. Fill the ground under it, whoever's it is.
   const falls = kind === 'quake' && h.spell === 'ink'
@@ -90,6 +91,11 @@ export function drawHazard(fx: EffectDraw, g: Game, h: Hazard) {
     f,
     id,
   )
+  if (kind === 'echo') {
+    // The sound comes back in from the walls and lands as the rings meet.
+    m.mark('danger', warnShape, 1 + (1 - f) * 0.6, danger, 0.45 * quiet, f, id)
+    return
+  }
   if (risk) fx.misfire(x, y + 0.085, z, Math.min(0.95, r * 0.44), 0.8)
   if (falls) {
     m.stamp('surface', x, y, z, r * (0.35 + 0.65 * f), '#17121f', 0.55 + 0.3 * f)

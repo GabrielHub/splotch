@@ -1,0 +1,219 @@
+import { InstancedMesh, Matrix4, PlaneGeometry, ShaderMaterial, Vector3, type IUniform } from 'three'
+import type { Game } from './model.ts'
+import { CLIMATES, climateOf } from './systems/climate.ts'
+
+// The stage's weather as the shaders read it: 0 for none, then one more than
+// its index in CLIMATES. The paving, the live water and the air share it, so
+// a cold stage can't snow over wet pools.
+export const weather: IUniform<number> = { value: 0 }
+const ICY = CLIMATES.indexOf('freeze') + 1
+export const isIcy = () => weather.value === ICY
+export const FROST = '#9be9ff'
+// Lets a shader ask for a climate by name, as in `if(IS_STORM)`.
+const names = CLIMATES.map((c, i) => `#define IS_${c.toUpperCase()} (abs(weather-${i + 1}.)<.5)`).join('\n')
+
+const COUNT = 260
+// Everything in the air wraps through this box around the camera's focus.
+const BOX = new Vector3(44, 13, 38)
+
+// Flat scraps of ink on the wind: drips, flakes, seeds, cinders and rain. All
+// of it moves on the graphics card. None of it glows, because only magic does.
+export class Air {
+  private uniforms = {
+    weather,
+    clock: { value: 0 },
+    focus: { value: new Vector3() },
+    box: { value: BOX },
+  }
+  readonly mesh = new InstancedMesh(
+    new PlaneGeometry(2, 2),
+    new ShaderMaterial({
+      uniforms: this.uniforms,
+      transparent: true,
+      depthWrite: false,
+      vertexShader: /* glsl */ `
+      uniform float weather, clock;
+      ${names}
+      uniform vec3 focus, box;
+      varying vec2 at;
+      varying float fade, pick;
+      float hash(float n){ return fract(sin(n*12.9898)*43758.5453); }
+      void main(){
+        float id=float(gl_InstanceID);
+        vec3 seed=vec3(hash(id+1.),hash(id+41.),hash(id+97.));
+        pick=hash(id+7.);
+        at=position.xy;
+        vec3 drift=vec3(.2,-1.,.1)*9.;
+        vec2 size=vec2(.044,.4);
+        float sway=0., share=.5;
+        if(IS_STORM){ drift=vec3(-5.5,-21.,2.); size=vec2(.044,.7); share=1.; }
+        else if(IS_ECHO){ drift=vec3(.07,-.05,.05); size=vec2(.028+.022*pick); sway=.16; share=.7; }
+        else if(IS_FURNACE){ drift=vec3(.5,1.5+pick,-.3); size=vec2(.13+.07*pick); sway=.45; share=.55; }
+        else if(IS_OVERGROWTH){ drift=vec3(.7,-.34-.3*pick,.36); size=vec2(.05+.035*pick,.09+.05*pick); sway=.8; share=.42; }
+        else if(IS_FREEZE){ drift=vec3(-1.3,-1.25-pick,.5); size=vec2(.075+.075*pick); sway=.5; share=1.; }
+        vec3 p=seed*box+drift*clock;
+        p.x+=sway*sin(clock*1.3+id);
+        p.z+=sway*cos(clock*1.1+id*1.7);
+        vec3 corner=focus-vec3(.5*box.x,.5,.5*box.z);
+        p=corner+mod(p-corner,box);
+        // Ease in and out at the walls of the box, so nothing pops.
+        vec3 wall=min(p-corner,corner+box-p);
+        fade=smoothstep(0.,2.,min(wall.x,wall.z))*smoothstep(0.,1.2,wall.y);
+        if(hash(id+13.)>share || weather<.5) fade=0.;
+        vec3 right=vec3(viewMatrix[0][0],viewMatrix[1][0],viewMatrix[2][0]);
+        vec3 top=vec3(viewMatrix[0][1],viewMatrix[1][1],viewMatrix[2][1]);
+        vec2 q=position.xy;
+        if(!IS_FLOOD && !IS_STORM){
+          float a=clock*(pick-.5)*3.+id;
+          q=mat2(cos(a),sin(a),-sin(a),cos(a))*(q*size);
+          p+=right*q.x+top*q.y;
+        }else p+=right*q.x*size.x-normalize(drift)*q.y*size.y; // A streak pointing down would show its back.
+        gl_Position=fade>0. ? projectionMatrix*viewMatrix*vec4(p,1.) : vec4(2.,2.,2.,1.);
+      }`,
+      fragmentShader: /* glsl */ `
+      uniform float weather;
+      ${names}
+      varying vec2 at;
+      varying float fade, pick;
+      void main(){
+        float r=length(at), alpha;
+        vec3 c;
+        if(IS_STORM){ c=vec3(.2,.24,.46); alpha=.8*(1.-abs(at.x))*(1.-at.y*at.y); }
+        else if(IS_ECHO){ c=mix(vec3(.5,.5,.6),vec3(.93,.92,.96),step(.4,pick)); alpha=.7*(1.-smoothstep(.55,1.,r)); }
+        else if(IS_FURNACE){
+          // A hot heart in a soft glow, and a few dead flakes of soot.
+          float dead=step(.78,pick);
+          float heart=1.-smoothstep(.2,.42,r);
+          c=mix(mix(vec3(1.,.38,.1),vec3(1.,.9,.55),heart),vec3(.2,.13,.16),dead);
+          alpha=mix(max(heart,.5*pow(max(0.,1.-r),1.5)),.8*(1.-smoothstep(.4,.5,r)),dead);
+        }else if(IS_OVERGROWTH){
+          float d=length(vec2(at.x*(1.5+at.y*.7),at.y));
+          c=mix(vec3(.66,.72,.4),vec3(.88,.86,.66),step(.6,pick));
+          c*=1.-.45*(1.-smoothstep(.05,.14,abs(at.x)));
+          alpha=.8*(1.-smoothstep(.82,.96,d));
+        }else if(IS_FREEZE){
+          float a=mod(atan(at.y,at.x)+.5236,1.0472)-.5236;
+          float arm=abs(r*sin(a));
+          float flake=max(1.-smoothstep(.09,.17,arm),1.-smoothstep(.2,.3,r));
+          c=mix(vec3(.42,.55,.74),vec3(.97,.99,1.),1.-smoothstep(.55,.8,r)*.8);
+          alpha=.92*(1.-smoothstep(.85,.98,r))*mix(1.,flake,step(.45,pick));
+        }else{ c=vec3(.18,.4,.6); alpha=.75*(1.-abs(at.x))*(1.-at.y*at.y); }
+        gl_FragColor=vec4(c,alpha*fade);
+      }`,
+    }),
+    COUNT,
+  )
+
+  constructor() {
+    const still = new Matrix4()
+    for (let i = 0; i < COUNT; i++) this.mesh.setMatrixAt(i, still)
+    this.mesh.frustumCulled = false
+    // Under the warnings and the seat marks, which must stay clean.
+    this.mesh.renderOrder = 5.5
+  }
+
+  update(dt: number, game: Game, focus: Vector3, high: boolean, calm: boolean) {
+    const climate = climateOf(game)
+    weather.value = climate ? CLIMATES.indexOf(climate) + 1 : 0
+    this.mesh.visible = weather.value > 0
+    this.mesh.count = high && !calm ? COUNT : COUNT >> 2
+    this.uniforms.clock.value += dt * (calm ? 0.25 : 1)
+    this.uniforms.focus.value.copy(focus)
+  }
+}
+
+// What the weather does to bare paving. Quiet and grayed, because full color
+// on the ground means live magic. `seam` is 0 at the joint between two slabs.
+export const weatheredShader = /* glsl */ `
+uniform float weather;
+${names}
+float grit(vec2 p){
+  vec3 q=fract(vec3(p.xyx)*.1031);
+  q+=dot(q,q.yzx+33.33);
+  return fract((q.x+q.y)*q.z);
+}
+float patches(vec2 p){
+  vec2 i=floor(p), f=fract(p);
+  f=f*f*(3.-2.*f);
+  return mix(mix(grit(i),grit(i+vec2(1.,0.)),f.x),mix(grit(i+vec2(0.,1.)),grit(i+1.),f.x),f.y);
+}
+vec3 weathered(vec3 stone,vec2 p,float seam,float clock,inout float sheen){
+  if(weather<.5) return stone;
+  float broad=patches(p*.31)*.7+patches(p*.93+7.)*.3;
+  float fine=patches(p*3.7)*.6+patches(p*9.1)*.4;
+  float px=max(.004,fwidth(p.x)+fwidth(p.y));
+  if(IS_FLOOD || IS_STORM){
+    // Standing water. It lies in the low places and in the joints.
+    float level=broad+.1*(1.-smoothstep(0.,.16,seam))-(IS_FLOOD?.53:.6);
+    float w=max(.008,px*.3);
+    float puddle=smoothstep(-w,w,level);
+    float lip=1.-smoothstep(w,w*2.2+.008,abs(level));
+    vec2 cell=p*1.3, id=floor(cell);
+    float beat=fract(clock*(IS_FLOOD?.55:1.25)+grit(id)*9.);
+    vec2 drop=fract(cell)-.5+.5*(vec2(grit(id+3.),grit(id+5.))-.5);
+    float ring=abs(length(drop)-.36*beat);
+    float splash=(1.-smoothstep(.012,.012+px*1.3,ring))*(1.-beat)*puddle;
+    vec3 wet=stone*(IS_FLOOD?vec3(.64,.69,.74):vec3(.58,.58,.65));
+    wet+=vec3(.12,.15,.17)*smoothstep(.62,.7,patches(p*vec2(.7,2.3)+clock*.12));
+    vec3 color=mix(stone*(IS_FLOOD?.96:.88),wet,puddle*.86);
+    sheen=max(sheen,puddle*.5);
+    return mix(color,vec3(.09,.08,.15),lip*.62)+splash*.3;
+  }
+  if(IS_FREEZE){
+    // Rime grows in from the joints in needles, thicker where the air pools.
+    float reach=.08+.46*smoothstep(.4,.8,broad);
+    float needle=patches(vec2((p.x+p.y)*7.,(p.x-p.y)*2.1))*.55+fine*.45;
+    float rime=smoothstep(-.07,.07,reach*(.42+needle)-seam);
+    float edge=rime*(1.-rime)*4.;
+    vec3 frost=mix(vec3(.69,.8,.9),vec3(.94,.97,1.),smoothstep(.3,.62,needle));
+    // Where the floor has its color back, frost thins and takes that color, so
+    // a colored band still reads as one shape across the slabs.
+    float high=max(stone.r,max(stone.g,stone.b)), low=min(stone.r,min(stone.g,stone.b));
+    float hue=smoothstep(.05,.2,(high-low)/max(.05,high));
+    frost*=mix(vec3(1.),stone/max(.15,dot(stone,vec3(.3,.59,.11))),.75);
+    rime*=1.-.7*hue;
+    edge*=1.-.7*hue;
+    sheen=max(sheen,.22*rime);
+    return mix(mix(stone*vec3(.86,.92,1.),frost,rime*.68),vec3(.27,.36,.52),edge*.2);
+  }
+  if(IS_OVERGROWTH){
+    // Moss keeps to the joints and spreads where it is damp.
+    float reach=.02+.62*smoothstep(.5,.8,broad);
+    float edge=reach*(.35+1.1*fine)-seam;
+    float moss=smoothstep(-.015,.02,edge);
+    // Round tufts, lit from the same side as the stone.
+    vec2 tuft=p*4.3+vec2(fine,broad)*1.4;
+    vec2 at=fract(tuft)-.5+.4*(vec2(grit(floor(tuft)),grit(floor(tuft)+9.))-.5);
+    float crown=1.-smoothstep(.2,.42,length(at));
+    float lit=smoothstep(.0,.3,crown*.5-.7*(at.x+at.y));
+    vec3 green=mix(vec3(.3,.35,.27),vec3(.55,.6,.44),lit);
+    float rim=1.-smoothstep(.0,.03,abs(edge));
+    return mix(mix(stone,green,moss*.8),vec3(.1,.12,.11),rim*.5*step(.06,reach));
+  }
+  if(IS_ECHO){
+    // Dust that a note once shook into lines, a figure to every few slabs.
+    // It stays grayer than any warning and never closes into a ring of color.
+    vec2 cell=p/5.6, id=floor(cell), q=(fract(cell)-.5)*3.14159*2.;
+    float n=1.+floor(grit(id)*2.), m=n+1.+floor(grit(id+5.)*2.);
+    float wave=cos(n*q.x)*cos(m*q.y)-cos(m*q.x)*cos(n*q.y);
+    float line=abs(wave)/max(.35,length(vec2(dFdx(wave),dFdy(wave)))/max(px,.0001));
+    float dust=1.-smoothstep(.02+.05*fine,.07+.09*fine+px,line);
+    // Each figure thins out before the next one starts, which has other lines.
+    vec2 rim=.5-abs(fract(cell)-.5);
+    dust*=smoothstep(.3,.52,broad)*smoothstep(.02,.15,min(rim.x,rim.y)+.05*(fine-.5));
+    float settled=(1.-smoothstep(0.,.2,seam))*fine*.5;
+    vec3 quiet=mix(stone,vec3(dot(stone,vec3(.3,.59,.11)))*vec3(.94,.95,1.03),.6)*.8;
+    return mix(quiet,vec3(.86,.86,.9),max(dust*.85,settled*.5));
+  }
+  // Heat shows in the joints, and soot settles away from them.
+  float pulse=.6+.4*sin(clock*1.1+broad*11.);
+  float hot=smoothstep(.36,.58,broad);
+  float joint=1.-smoothstep(.03+.09*hot,.05+.13*hot,seam);
+  float heart=(1.-smoothstep(.02,.06+.07*hot,seam))*hot*pulse;
+  float glow=(1.-smoothstep(.03,.34,seam))*hot*pulse;
+  float soot=smoothstep(.46,.72,broad)*.36;
+  vec3 color=stone*mix(vec3(1.),vec3(.52,.47,.47),soot)*vec3(1.,.98,.95);
+  color+=vec3(.34,.1,.015)*glow;
+  return mix(color,mix(vec3(.42,.08,.05),vec3(1.9,.95,.22),heart),joint*.9);
+}
+`

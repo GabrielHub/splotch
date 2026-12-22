@@ -89,9 +89,16 @@ const marks = [
   [1.45, -2.3, -0.42],
   [-0.96, -4, 0.1],
 ]
-// A team shares the front, with the other two filling the gaps.
-const ranks = [
-  [-0.75, -1.7, 0.14],
+// A team shares the front, with the other two filling the gaps. Winners leave a
+// gap beside each planted weapon, and losers one behind whoever is lying down.
+const winners = [
+  [-0.92, -1.7, -0.22],
+  [1.15, -1.7, -0.3],
+  [-0.08, -4, 0],
+  [-2.15, -4, 0.3],
+]
+const losers = [
+  [-0.75, -1.7, -0.22],
   [1.05, -1.7, -0.3],
   [0.5, -4, 0],
   [-1.95, -4, 0.3],
@@ -454,11 +461,13 @@ export class World {
           cast.map(({ mood }) => mood),
           together,
         )
+    const team = cast[0].mood === 'lose' ? losers : winners
+    const places = together && cast.length > 1 ? team : marks
     this.lineup = cast.slice(0, marks.length).map(({ player, mood }, i) => {
       const hero = new Hero(player)
       hero.perform(moves[i])
       this.listen(hero, inks(player.skin))
-      const [x, z, yaw] = (together && cast.length > 1 ? ranks : marks)[i]
+      const [x, z, yaw] = places[i]
       hero.root.position.set(x, 0, z)
       this.scene.add(hero.root)
       return { hero, mood, yaw }
