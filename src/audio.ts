@@ -75,6 +75,8 @@ const warnings = new Set<GameEvent['kind']>([
   'ring',
   'chord',
   'voice',
+  'bowl',
+  'strike',
 ])
 const spacing: Partial<Record<GameEvent['kind'], number>> = {
   heal: 0.66,
@@ -84,6 +86,8 @@ const spacing: Partial<Record<GameEvent['kind'], number>> = {
   crack: 0.32,
   // One reaction can ring two of Hush's notes at once. Sound both.
   ring: 0,
+  // A rack goes over pin by pin.
+  bowl: 0.04,
 }
 
 // A shared allowance for the rest of the arena. Separate cooldowns keep
