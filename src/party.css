@@ -265,22 +265,22 @@
     animation: none;
   }
 }
-/* Everyone on the couch dresses at once. A lane under each fighter lines up
+/* Everyone on the couch, or in an online room, dresses at once. A lane under each fighter lines up
    with its spot in src/closet/lineup.ts. */
-body:has(#ui.couch) .wash {
+body:has(#ui:is(.couch, .lobby)) .wash {
   display: none;
 }
-#ui.couch section {
+#ui:is(.couch, .lobby) section {
   inset: 0;
   width: auto;
   transform: none;
 }
-#ui.couch nav {
+#ui:is(.couch, .lobby) nav {
   display: block;
   width: auto;
   animation: none;
 }
-.couch .mode {
+:is(.couch, .lobby) .mode {
   position: absolute;
   top: max(5%, env(safe-area-inset-top));
   left: 50%;
@@ -294,7 +294,7 @@ body:has(#ui.couch) .wash {
   text-transform: uppercase;
   white-space: nowrap;
 }
-.couch .mode small,
+:is(.couch, .lobby) .mode small,
 .piece small {
   display: block;
   font: 800 0.42em/1.4 Barlow;
@@ -383,7 +383,31 @@ body:has(#ui.couch) .wash {
 .lane.ready .piece {
   visibility: hidden;
 }
+.mode .icon {
+  display: inline-block;
+  font-size: 0.7em;
+}
+.lane header em {
+  margin-left: 0.5em;
+  font-style: normal;
+  color: #d71153;
+}
+.lane .class {
+  margin: 0.2em 0;
+  font: var(--head);
+  font-size: 1.36em;
+  text-transform: uppercase;
+}
+p.set {
+  margin: 0;
+  transform: skew(-9deg);
+}
+.lane .set.go {
+  background: var(--tag);
+  font-size: 1.5em;
+}
 .lane.open {
+  text-align: center;
   text-transform: uppercase;
   font: 800 var(--type) Barlow;
   color: #6b6269;
@@ -395,7 +419,7 @@ body:has(#ui.couch) .wash {
   border-bottom: 2px solid;
   font: 800 1em Barlow;
 }
-.couch .hint {
+:is(.couch, .lobby) .hint {
   position: absolute;
   bottom: 2.4%;
   left: 50%;
@@ -404,11 +428,11 @@ body:has(#ui.couch) .wash {
   font-size: 0.86em;
 }
 @media (max-aspect-ratio: 0.88/1) {
-  #ui.couch section {
+  #ui:is(.couch, .lobby) section {
     top: 0;
     width: auto;
   }
-  .couch .mode {
+  :is(.couch, .lobby) .mode {
     top: 16%;
   }
   .lineup {
@@ -437,7 +461,7 @@ body:has(#ui.couch) .wash {
   .piece button:not(:nth-child(2)) {
     padding: 0.7em 0;
   }
-  .couch .hint {
+  :is(.couch, .lobby) .hint {
     bottom: 9%;
     white-space: normal;
     width: 86%;

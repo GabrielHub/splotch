@@ -404,12 +404,6 @@ body:has(.finale) #scene {
   font-size: 1.7em;
   color: var(--color);
 }
-.roster em {
-  margin-left: auto;
-  margin-right: 1em;
-  font-style: normal;
-  color: #d71153;
-}
 @keyframes row {
   from {
     opacity: 0;
