@@ -1,0 +1,264 @@
+import { hurt } from '../combat.ts'
+import { ecs, type PropRow } from '../ecs/world.ts'
+import { isBoss } from '../enemies.ts'
+import { knock, meeting } from './rolling.ts'
+import { covers, REACH } from '../footprint.ts'
+import { distance, obstacle } from '../collision.ts'
+import { layout, tileAtXY } from '../terrain.ts'
+import { RECIPES, type Combatant, type Field, type Game, type Hazard, type Point } from '../model.ts'
+import { floorOf } from './tower.ts'
+
+// What each Horde stage does to a spell once it has landed. A climate never changes what two elements make. It acts on fields and impacts, so a
+// boss, a prop and a fighter all meet the same weather. Both sides derive it
+// from the wave, so none of it travels.
+export type Climate = 'flood' | 'freeze' | 'overgrowth' | 'lane' | 'furnace' | 'echo' | 'storm'
+// One for each floor, from the foot of the tower up.
+export const CLIMATES: readonly Climate[] = [
+  'flood',
+  'freeze',
+  'overgrowth',
+  'lane',
+  'furnace',
+  'echo',
+  'storm',
+]
+
+// Parts of the music Hush can give back before it falls.
+const VOICES = 3
+
+export const WEATHER = {
+  // Water runs wide and stays. Flames on wet stone gutter out.
+  flood: { spread: 1.35, water: 1.7, fire: 0.6 },
+  // Seconds a dry monster is frozen by Water, and how well boots hold on ice.
+  freeze: { seconds: 0.85, grip: 0.13 },
+  // Every `every` seconds a patch puts out a smaller one, until they are too
+  // small to root or the court holds `limit` of them. Vines drag at a foe.
+  overgrowth: { every: 1.1, shoots: 3, shrink: 0.76, least: 0.85, limit: 18, drag: 0.62 },
+  // Whatever a spell shoves harder than `least` slides for `seconds`. It bowls
+  // over a monster it meets faster than `strike`, which slides on in turn.
+  lane: { least: 3.6, seconds: 1.15, drag: 1.5, strike: 3.5, power: 1.6, stun: 0.6, bounce: 0.55 },
+  // Fire keeps. Water boils off early in a cloud of steam.
+  furnace: { fire: 1.7, water: 0.42 },
+  // A blast of radius `least` or more is heard again on the same spot. `r` and
+  // `power` are shares of the first. `apart` keeps a barrage to one echo a spot.
+  echo: { delay: 0.6, r: 0.75, power: 0.35, least: 1.8, apart: 1.6, push: 5 },
+  // The sky answers a Spark on the spot it struck.
+  storm: { delay: 0.62, r: 1.7, power: 0.6, apart: 2.4 },
+}
+
+export function climateOf(game: Pick<Game, 'mode' | 'practiceBoss' | 'wave'>): Climate | undefined {
+  return game.mode === 'horde' && !game.practiceBoss ? CLIMATES[floorOf(game.wave) - 1] : undefined
+}
+
+// A field as it settles on this stage.
+export function settle(game: Game, field: Field) {
+  const climate = climateOf(game)
+  let life = 1
+  if (climate === 'flood') {
+    if (field.kind === 'water') {
+      field.r *= WEATHER.flood.spread
+      life = WEATHER.flood.water
+    } else if (field.kind === 'fire') life = WEATHER.flood.fire
+  } else if (climate === 'furnace') {
+    if (field.kind === 'fire') life = WEATHER.furnace.fire
+    else if (field.kind === 'water') life = WEATHER.furnace.water
+  }
+  field.life *= life
+  field.duration *= life
+  return field
+}
+
+// How the ground under a body takes its steps. Roaches have the legs for it.
+const SURE = { grip: 1, pace: 1 }
+const ICE = { grip: WEATHER.freeze.grip, pace: 1 }
+const VINES = { grip: 1, pace: WEATHER.overgrowth.drag }
+export function footing(game: Game, a: Combatant) {
+  const fields = game.fields
+  if (!fields.length || a.kind === 'roach' || a.y > 0.6) return SURE
+  const climate = climateOf(game)
+  if (climate !== 'freeze' && climate !== 'overgrowth') return SURE
+  const kind = climate === 'freeze' ? 'water' : 'growth'
+  for (let i = 0; i < fields.length; i++) {
+    const f = fields[i]
+    if (f.kind !== kind || game.time - f.time >= f.duration || !covers(f, a)) continue
+    if (kind === 'water') return ICE
+    // Vines know their gardener's side. A slain monster's patch stays hostile.
+    if (f.owner.startsWith('mob-') === (a.kind === 'player')) return VINES
+  }
+  return SURE
+}
+
+// The bolt that follows a Spark down. One at a time for each spot, so a fan
+// or a held spell calls a single bolt.
+export function answer(game: Game, at: Point, owner: string, power: number, dx: number, dz: number) {
+  if (climateOf(game) !== 'storm') return
+  const { delay, r, apart, power: share } = WEATHER.storm
+  for (const h of game.hazards)
+    if (isAnswer(h) && h.owner === owner && h.life > 0 && distance(h, at) < apart) return
+  ecs(game).spawnMark({
+    x: at.x,
+    z: at.z,
+    id: ++game.seq,
+    owner,
+    spell: 'y',
+    kind: 'bolt',
+    color: RECIPES.y.color,
+    dx,
+    dz,
+    heavy: false,
+    charge: 0.4,
+    duration: delay,
+    life: delay,
+    r,
+    power: power * share,
+  })
+}
+// Every summoned bolt comes from a mix of three or more, so a plain Spark
+// falling from the sky can only be the storm.
+export const isAnswer = (h: Pick<Hazard, 'kind' | 'spell'>) => h.kind === 'bolt' && h.spell === 'y'
+
+// How loud the room is, 0 to 1. Hush swallows every echo until the parts of
+// the music it stole come back.
+function resonance(game: Game) {
+  if (climateOf(game) !== 'echo') return 0
+  for (const a of game.actors) if (a.hush && a.hp > 0) return a.hush.voices / VOICES
+  return 1
+}
+
+// The room gives a blast back. An echo only strikes: it leaves no patch, sets
+// off no reaction and is never heard twice. See `resound` in combat.ts.
+export function echo(
+  game: Game,
+  at: Point,
+  blast: Pick<Hazard, 'owner' | 'spell' | 'power' | 'dx' | 'dz' | 'charge'>,
+  r: number,
+) {
+  const loud = resonance(game)
+  if (!loud || RECIPES[blast.spell].field === 'heal') return
+  const { delay, r: size, power, apart } = WEATHER.echo
+  for (const h of game.hazards)
+    if (h.kind === 'echo' && h.owner === blast.owner && h.life > 0 && distance(h, at) < apart) return
+  ecs(game).spawnMark({
+    x: at.x,
+    z: at.z,
+    id: ++game.seq,
+    owner: blast.owner,
+    spell: blast.spell,
+    kind: 'echo',
+    color: RECIPES[blast.spell].color,
+    dx: blast.dx,
+    dz: blast.dz,
+    heavy: false,
+    charge: blast.charge,
+    duration: delay,
+    life: delay,
+    r: r * size,
+    power: blast.power * power * loud,
+  })
+}
+
+// Nobody aims the weather, so neither of these touches the caster's team.
+export const isWeather = (h: Pick<Hazard, 'kind' | 'spell'>) => h.kind === 'echo' || isAnswer(h)
+
+// The slow half of the weather: shoots creep and warm pools boil away.
+const GOLDEN = Math.PI * (3 - Math.sqrt(5))
+export function climates(game: Game, dt: number) {
+  const climate = climateOf(game)
+  if (climate === 'lane') bowl(game)
+  if (!game.fields.length) return
+  if (climate === 'overgrowth') creep(game, dt)
+  else if (climate === 'furnace') boil(game, dt)
+}
+
+// Only a monster loses its feet. A fighter keeps the stick, and a boss, its
+// props and the balls it plays with have rules of their own.
+export const skids = (game: Game, a: Combatant) =>
+  climateOf(game) === 'lane' &&
+  a.kind !== 'player' &&
+  a.kind !== 'roach' &&
+  !isBoss(a.kind) &&
+  (a as Partial<PropRow>).prop === undefined
+
+function bowl(game: Game) {
+  const { strike, seconds, power, stun, bounce } = WEATHER.lane
+  const { monsters } = ecs(game)
+  for (const a of monsters) {
+    if (!a.launch || a.hp <= 0 || !skids(game, a)) continue
+    for (const b of monsters) {
+      if (a === b || b.hp <= 0 || b.invuln > 0 || !skids(game, b)) continue
+      const met = knock(a, b, a.scale, b.scale, bounce)
+      if (met < strike) continue
+      const { owner, spell } = a.launch
+      b.launch = { owner, spell, until: game.time + seconds }
+      b.stun = Math.max(b.stun, stun)
+      hurt(game, owner, b, met * power, spell, meeting.x, meeting.z)
+      if (!a.launch || a.hp <= 0) break
+    }
+  }
+}
+
+function creep(game: Game, dt: number) {
+  const { every, shoots, shrink, least, limit } = WEATHER.overgrowth
+  const world = ecs(game)
+  const fields = world.fields
+  const count = fields.length
+  let grown = 0
+  for (let i = 0; i < count; i++) if (fields[i].kind === 'growth') grown++
+  // Shoots join the end of the view, so this pass never visits its own.
+  for (let i = 0; i < count && grown < limit; i++) {
+    const f = fields[i]
+    const r = f.r * shrink
+    if (f.kind !== 'growth' || r < least) continue
+    const age = game.time - f.time
+    const beat = Math.floor(age / every)
+    if (beat < 1 || beat > shoots || Math.floor((age - dt) / every) === beat) continue
+    const p = shoot(game, f, r, beat)
+    if (!p) continue
+    world.spawnField({
+      ...f,
+      ...p,
+      id: ++game.seq,
+      r,
+      time: game.time,
+      life: f.duration,
+    })
+    grown++
+  }
+}
+
+// The nearest open ground at the edge of a patch, starting from a bearing
+// of its own so a garden never grows in rows.
+function shoot(game: Game, f: Field, r: number, beat: number): Point | undefined {
+  const map = layout(game)
+  const reach = f.r * 0.9 + r * 0.35
+  for (let i = 0; i < 6; i++) {
+    const angle = f.id * GOLDEN + beat * 2.1 + i * 1.05
+    const p = { x: f.x + Math.sin(angle) * reach, z: f.z + Math.cos(angle) * reach }
+    if (!tileAtXY(game, map, p.x, p.z) || obstacle(game, f, p, map)) continue
+    if (game.fields.some((o) => o !== f && o.kind === 'growth' && distance(o, p) < o.r * REACH.min)) continue
+    return p
+  }
+}
+
+function boil(game: Game, dt: number) {
+  const world = ecs(game)
+  const fields = world.fields
+  const count = fields.length
+  for (let i = 0; i < count; i++) {
+    const f = fields[i]
+    const left = f.duration - (game.time - f.time)
+    if (f.kind !== 'water' || left > 0 || left <= -dt) continue
+    // Mist only. A reaction's steam douses fires, and this must not.
+    world.spawnField({
+      ...f,
+      id: ++game.seq,
+      spell: 'xb',
+      color: RECIPES.xb.color,
+      kind: 'steam',
+      time: game.time,
+      life: 0.95,
+      duration: 0.95,
+      spent: true,
+    })
+  }
+}

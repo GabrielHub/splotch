@@ -12,6 +12,7 @@ import {
 import { GRID_CELLS, GRID_HALF, GRID_SIZE, activeIn, layout, type Layout } from '../terrain.ts'
 import { ecs } from '../ecs/world.ts'
 import { isFree, isRolling } from '../enemies.ts'
+import { footing, skids, WEATHER } from './climate.ts'
 import { tickDash, tickConditions, tickCooldowns } from './status.ts'
 import { DECK, onDeck } from './tower.ts'
 import { DASH_COOLDOWN } from './rules.ts'
@@ -45,9 +46,16 @@ function syncWalkDt(dt: number) {
   gain22 = 1 - Math.exp(-22 * dt)
 }
 
-export function walk(a: Combatant, mx: number, mz: number, speed: number, dt: number) {
+export function walk(game: Game, a: Combatant, mx: number, mz: number, speed: number, dt: number) {
   if (a.dash > 0) return
   if (dt !== lastDt) syncWalkDt(dt)
+  // Shoved across a waxed lane, a monster can't find its feet.
+  if (a.launch && skids(game, a)) {
+    const keep = Math.exp(-WEATHER.lane.drag * dt)
+    a.vx *= keep
+    a.vz *= keep
+    return
+  }
   // Airborne knockback is ballistic. Opposing the hit with the stick must
   // not let a fighter steer out of a wall slam before touching down.
   if (launched(a)) {
@@ -58,16 +66,19 @@ export function walk(a: Combatant, mx: number, mz: number, speed: number, dt: nu
   if (a.stun > 0 || a.root > 0) speed = 0
   if (a.slow > 0) speed *= 0.6
   if (a.y < 0) speed *= 1 + a.y * 0.25
+  const { grip, pace } = footing(game, a)
+  speed *= pace
   const m2 = mx * mx + mz * mz
   const factor = m2 > 1 ? speed / Math.sqrt(m2) : speed
   const braking = a.vx * mx + a.vz * mz <= 0
-  const gain = a.launch ? gain7 : a.stun > 0 ? gain4 : braking ? gain22 : gain16
+  const gain = grip * (a.launch ? gain7 : a.stun > 0 ? gain4 : braking ? gain22 : gain16)
   a.vx += (mx * factor - a.vx) * gain
   a.vz += (mz * factor - a.vz) * gain
 }
 
 const SPEED = { mage: 6.8, ranger: 7.7, warrior: 7.4 }
 export function movePlayer(
+  game: Game,
   time: number,
   a: Actor,
   input: Input,
@@ -95,7 +106,7 @@ export function movePlayer(
     return { dx, dz }
   }
   const mobility = a.role === 'warrior' ? 0.92 : 0.82
-  walk(a, mx, mz, SPEED[a.role] * (attacking ? mobility : 1), dt)
+  walk(game, a, mx, mz, SPEED[a.role] * (attacking ? mobility : 1), dt)
 }
 
 function collide(game: Game, a: Combatant, block: Block, nx: number, nz: number, depth: number) {
@@ -277,6 +288,7 @@ export function predictMotion(game: Game, a: Actor, input: Input, seconds: numbe
     tickCooldowns(a, dt)
     time += dt
     movePlayer(
+      game,
       time,
       a,
       input,

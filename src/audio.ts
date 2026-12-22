@@ -5,7 +5,7 @@ import { FLOORS, RIDE, floorOf, isBossWave, openingLayout, waveInFloor } from '.
 import { HushClock, hushScore } from './hushScore'
 import type { Profile } from './profile'
 import { intensity, score, songs, thin, arrangements, type Energy, type Song } from './music'
-import { chime, effect, footfall, hoist, menuCue, mix, tone } from './sfx'
+import { chime, effect, footfall, hoist, menuCue, mix, stageCue, tone } from './sfx'
 import type { Footfall } from './footfalls'
 import { OPEN_AIR, Synth, type Play } from './synth'
 
@@ -23,6 +23,11 @@ export class ScoreClock {
     this.step = restart ? 0 : this.step - (this.step % 4)
     this.lastFrame = now
     this.lookahead = 0.75
+  }
+
+  // Beats since the song began, as heard rather than as queued.
+  beat(now: number, bpm: number) {
+    return (this.step - (this.next - now) / (15 / bpm)) / 4
   }
 
   schedule(song: Song, now: number, emit: (step: number, time: number) => void) {
@@ -248,6 +253,19 @@ export class Sound {
   clear() {
     const play = this.cue()
     if (play) menuCue(play, 'clear')
+  }
+
+  stage(kind: 'land' | 'step' | 'catch') {
+    const play = this.cue()
+    if (play) stageCue(play, kind)
+  }
+
+  // The beat the soundtrack is on and how many pass each second.
+  get beat() {
+    const now = this.synth?.ctx.currentTime
+    if (!this.transport || now === undefined || !this.playing || this.playing === 'hush') return
+    const { bpm } = songs[this.playing]
+    return { pulse: this.clock.beat(now, bpm), tempo: bpm / 60 }
   }
 
   slam() {

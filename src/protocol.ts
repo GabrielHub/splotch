@@ -32,7 +32,7 @@ import { CARD_IDS, type CardId, type Draft } from './systems/cards.ts'
 
 export const ROOM_KEYS = 'ABCDEFGHJKLMNPQRSTUVWXYZ23456789'
 // A tab left open across a deploy must reload before reading new delta rules.
-export const ROOM_PROTOCOL = 12
+export const ROOM_PROTOCOL = 13
 export const REJOIN_MS = { lobby: 5000, match: 15000 }
 export type RoomMode = Exclude<Mode, 'training'>
 export type Lobby = {
@@ -138,7 +138,17 @@ const KINDS = [
   'pin',
   'inkball',
 ] as const satisfies readonly Kind[]
-const HAZARDS: readonly HazardKind[] = ['meteor', 'bolt', 'quake', 'vortex', 'bloom', 'frost', 'nova', 'work']
+const HAZARDS: readonly HazardKind[] = [
+  'meteor',
+  'bolt',
+  'quake',
+  'vortex',
+  'bloom',
+  'frost',
+  'nova',
+  'work',
+  'echo',
+]
 const FIELD_KINDS: readonly Field['kind'][] = ['water', 'fire', 'heal', 'growth', 'storm', 'steam']
 const EVENT_KINDS: readonly EventKind[] = [
   'cast',
@@ -1726,7 +1736,10 @@ function writeHazard(w: Writer, h: Hazard, prevId: number, ids: IdCodec): Hazard
   const spellIdx = SPELL_IDX.get(h.spell) ?? 0
   const customColor = h.color !== RECIPES[h.spell].color
   const hasCharge = h.charge > 0
-  w.u8(kindIdx | (h.heavy ? 8 : 0) | (hasCharge ? 16 : 0) | (customColor ? 32 : 0))
+  // The kind's fourth bit rides above the flags.
+  w.u8(
+    (kindIdx & 7) | ((kindIdx & 8) << 3) | (h.heavy ? 8 : 0) | (hasCharge ? 16 : 0) | (customColor ? 32 : 0),
+  )
   w.u8(spellIdx)
   if (customColor) w.str(h.color)
   const qx = qPos(h.x)
@@ -1767,7 +1780,7 @@ function readHazard(r: Reader, prevId: number, ids: IdCodec): Hazard {
   const id = prevId + r.varint()
   const owner = ids.read(r)
   const flags = r.u8()
-  const kind = HAZARDS[flags & 7] ?? 'meteor'
+  const kind = HAZARDS[(flags & 7) | ((flags >> 3) & 8)] ?? 'meteor'
   const spell = SPELLS[r.u8()] ?? 'ink'
   const color = flags & 32 ? r.str() : RECIPES[spell].color
   const x = r.i16() / POS_SCALE

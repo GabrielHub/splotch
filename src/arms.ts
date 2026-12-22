@@ -11,7 +11,7 @@ function gloveFrame(offset: Vector3) {
     .setFromRotationMatrix(new Matrix4().makeBasis(new Vector3().crossVectors(up, forward), up, forward))
     .invert()
 }
-const left = gloveFrame(palm.handL),
+export const left = gloveFrame(palm.handL),
   right = gloveFrame(palm.handR)
 const axis = new Vector3(),
   rest = new Vector3()
@@ -56,7 +56,7 @@ type Motion = {
   heavy: boolean
 }
 export function poseArms(rig: Record<Joint, Bone>, hold: Hold, motion: Motion) {
-  const { armL, handL, armR, handR, chest } = rig
+  const { armL, handL, armR, handR, chest, ribs } = rig
   const { mood, cheer, idle, breath, swing, sidestep, dash, windup, extension, t, heavy } = motion
   const blade = hold === 'blade'
   const level = hold === 'level'
@@ -118,7 +118,7 @@ export function poseArms(rig: Record<Joint, Bone>, hold: Hold, motion: Motion) {
     )
     // Keep the rail on the fighter's aim even when the torso leans or
     // twists. Blend the entire forearm, including the fist, into alignment.
-    inverse.copy(chest.quaternion).multiply(armR.quaternion).invert()
+    inverse.copy(chest.quaternion).multiply(ribs.quaternion).multiply(armR.quaternion).invert()
     aim.copy(right).premultiply(inverse)
     handR.quaternion.slerp(aim, steady)
   } else if (pole) {

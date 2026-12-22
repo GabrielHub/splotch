@@ -81,6 +81,10 @@ A monster whose kind carries a `burst`, felled by fire or a reaction, goes off f
 
 A field left by a reaction in Horde is flagged `spent`. It still burns or shocks, but `surfaceMix` skips it, so one primer cannot feed a chain of blasts. The flag travels with the field so the aim preview agrees.
 
+## Stage weather
+
+`climateOf(game)` in `src/systems/climate.ts` derives a Horde stage's weather from the wave, so nothing about it travels. It acts on fields and impacts and never on who cast them. `placeField` settles each new patch, `walk` asks `footing` for grip and pace, a landed Spark calls `answer`, a big blast calls `echo`, and the `climates` system grows shoots, boils pools and lets sliding monsters bowl each other over. Ice is an ordinary water field on a cold stage, so it reacts and conducts as water. Put a new patch down through `placeField` and it gets the weather for free. Prediction runs the same `footing` on the replica's fields. `src/weather.ts` shares one uniform between the paving, the live water and the air.
+
 ## Verification
 
 Run `vp run verify` and play the path you changed. For a repeatable stress run use `node tools/swarm.mjs`. It keeps a stationary Warrior invulnerable while actual volleys fill the court, samples 300 simulation ticks including a room packet every third tick, then releases Steam. Compare timings on the same machine with the browser test stopped. The script measures simulation and serialization only.

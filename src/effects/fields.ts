@@ -3,6 +3,7 @@ import { Quaternion } from 'three'
 import { fireHeat } from '../alchemy'
 import { ground } from '../collision'
 import { outline, REACH } from '../footprint'
+import { isIcy } from '../weather'
 import { type EffectDraw, axis, up, rot, hash, saturate, tau, element, pale } from './draw'
 
 type FrostEmitter = { a: number; dx: number; dz: number; size: number }
@@ -65,7 +66,7 @@ function emittersFor(p: Field, high: boolean): FieldCache {
   }
   const { x, z, r, id, kind, spell } = p
   cached = { high, x, z, r, kind, spell }
-  if (element(spell) === 'frost') {
+  if (element(spell) === 'frost' || (kind === 'water' && isIcy())) {
     const n = high ? 6 : 3
     const frost: FrostEmitter[] = []
     for (let i = 0; i < n; i++) {

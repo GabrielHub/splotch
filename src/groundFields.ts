@@ -4,6 +4,7 @@ import { outline, REACH } from './footprint.ts'
 import { FIELD } from './pigment.ts'
 import { spellLightShader } from './spellLights.ts'
 import { glintShader } from './waterMirror.ts'
+import { isIcy } from './weather.ts'
 
 // Rasterize live footprints independently of the permanent pigment. A maximum
 // across hits keeps the shoreline and brightness continuous through a fan.
@@ -129,7 +130,7 @@ export class GroundFields {
       (this.foliage[i + 2] >= shoreline && this.foliage[i + 3] >= 64)
     )
       return 'growth'
-    return this.bytes[i] >= shoreline && this.bytes[i + 1] >= 64 ? 'water' : 'stone'
+    return this.bytes[i] >= shoreline && this.bytes[i + 1] >= 64 && !isIcy() ? 'water' : 'stone'
   }
 
   // Keep the most recent boot prints in uniforms. Movement never requires
@@ -226,8 +227,11 @@ export class GroundFields {
         if (depth <= -2) continue
         const i = (y * size + x) * 4 + channel
         // Each pair stores distance into the patch and remaining opacity.
-        data[i] = Math.max(data[i], Math.min(255, (depth + 2) * depthScale))
-        data[i + 1] = Math.max(data[i + 1], fade * Math.min(1, (depth + 2) * 0.5))
+        const inside = depth + 2
+        const distance = inside * depthScale
+        if (distance > data[i]) data[i] = distance > 255 ? 255 : distance
+        const cover = inside >= 2 ? fade : fade * inside * 0.5
+        if (cover > data[i + 1]) data[i + 1] = cover
       }
     }
     for (let y = Math.floor((top * tiles) / size); y <= Math.floor((bottom * tiles) / size); y++)
@@ -252,6 +256,7 @@ export const fieldShader = /* glsl */ `
 uniform sampler2D footprints, garden;
 uniform sampler2D reflection, paving;
 uniform mat4 reflectedView;
+uniform float weather;
 varying vec3 world;
 ${screenInkShader}
 ${spellLightShader}
@@ -359,6 +364,32 @@ vec4 pool(vec2 p, vec2 mask){
   return printEdge(water,vec3(.84,1.,1.),mask,opacity,b.r);
 }
 
+// Water that set where it fell. Hard facets hold still under the light, white
+// fractures run between them and the drawn tower shows faintly in the glaze.
+vec4 ice(vec2 p,vec2 mask){
+  vec4 broad=texture2D(flow,p*.071);
+  vec4 cells=texture2D(flow,p*.112+broad.ba*.02);
+  vec4 fine=texture2D(flow,p*.37);
+  float edge=mask.x-.18+(cells.r-.5)*.13;
+  float crack=smoothstep(.8,.93,cells.g)+.5*smoothstep(.86,.97,fine.g);
+  float facet=step(.5,broad.r)*.4+step(.5,cells.r)*.35+step(.55,fine.r)*.25;
+  vec3 n=normalize(vec3((cells.b-.5)*.24,1.,(cells.a-.5)*.24));
+  vec3 eye=normalize(cameraPosition-world);
+  vec3 sky=reflect(-eye,n);
+  vec3 color=mix(vec3(.18,.6,.86),vec3(.66,.93,1.),facet);
+  vec4 clip=reflectedView*vec4(world,1.);
+  vec2 uv=clip.xy/max(.001,clip.w)*.5+.5+n.xz*.05;
+  vec4 mirror=texture2D(reflection,uv);
+  vec2 rim=min(uv,1.-uv);
+  mirror.a*=smoothstep(0.,.014,min(rim.x,rim.y));
+  color=mix(color,sqrt(mirror.rgb),.34*mirror.a);
+  float shine=step(.965,dot(sky,normalize(vec3(-.36,.73,-.58))));
+  color=mix(color,vec3(1.),clamp(crack*.85+.4*shine+.8*exp(-abs(edge)*21.),0.,1.));
+  color+=spellReflection(sky,n)*(1.-.7*color);
+  float opacity=mask.y*smoothstep(-.05,.02,edge)*.93;
+  return printEdge(color,vec3(1.),mask,opacity,fine.r);
+}
+
 // Cooling crust with flat, stepped melt showing through the cracks.
 vec4 coals(vec2 p,vec2 mask){
   vec4 base=texture2D(flow,p*.126);
@@ -400,7 +431,7 @@ vec4 surface(){
   vec4 plants=texture2D(garden,uv);
   if(mask.y+mask.w+plants.y+plants.w==0.)discard;
   vec4 wet=vec4(0.),hot=vec4(0.);
-  if(mask.y>0.)wet=pool(world.xz,mask.xy);
+  if(mask.y>0.)wet=weather==2. ? ice(world.xz,mask.xy) : pool(world.xz,mask.xy);
   if(mask.w>0.)hot=coals(world.xz,mask.zw);
   vec4 result=wet;
   if(plants.y>0.){

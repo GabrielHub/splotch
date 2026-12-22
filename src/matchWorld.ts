@@ -10,6 +10,7 @@ import { Footwork } from './footfalls'
 import { Hero } from './hero'
 import { Glow } from './glow'
 import { arrival } from './guardian'
+import { rehearseSpread } from './chapterArt'
 import { warmPortraits } from './portraits'
 import { puppet as body } from './puppets'
 import type { Carved } from './carved'
@@ -24,6 +25,7 @@ import type { Resolution } from './resolution'
 import { createGame } from './sim'
 import { compileShadowAsync } from './shadowWarm'
 import { SwarmArt } from './swarmArt'
+import { Air } from './weather'
 import { lean, rideTime, rush } from './ascent'
 import { RIDE } from './systems/tower'
 
@@ -163,6 +165,7 @@ export class MatchWorld {
   private swarm!: SwarmArt
   private arena!: Arena
   private air!: Atmosphere
+  private sky!: Air
   private damage!: Impacts
   private impact!: ImpactFrames
   private glow = new Glow()
@@ -226,7 +229,8 @@ export class MatchWorld {
 
     // Slice 3: volumetric atmosphere 3D noise.
     this.air = new Atmosphere(this.effects.lighting)
-    this.arena.root.add(this.air.root)
+    this.sky = new Air()
+    this.arena.root.add(this.air.root, this.sky.mesh)
     await host.yieldFrame()
 
     if (!host.software()) {
@@ -406,6 +410,7 @@ export class MatchWorld {
         )
         compilePromises.push(this.glow.compile(renderer, warmScene, warmCam, this.effects.emitters))
         compilePromises.push(warmPortraits(renderer))
+        rehearseSpread()
         this.arena.warm(renderer)
         await host.yieldFrame()
         for (let i = 0; i < textures.length; i += 3) {
@@ -805,6 +810,7 @@ export class MatchWorld {
       this.inkId = p.id
     }
     if (joining) this.inkId = Math.max(0, this.inkId)
+    this.sky.update(dt, game, this.focus, high, calm)
     this.arena.update(dt, game, camera, this.host.reducedMotion.matches)
     this.swarm.update(game, this.drift)
     let blobCount = 0
