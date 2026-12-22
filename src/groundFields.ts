@@ -349,9 +349,8 @@ vec4 pool(vec2 p,vec2 mask){
   }
   stone=toLight(stone);
 
-  vec2 unused; vec3 focus;
-  swell(bed,pixel,clock,unused,focus);
-  float net=caustic(focus*1.+vec3(bend,0.)*.6,.3+2.1*depth);
+  // The bed lies a hand below, where the swell is all but the same.
+  float net=caustic(curve+vec3(bend,0.)*.6,.3+2.1*depth);
   float sunny=mix(1.,.34+.62*net,smoothstep(.02,.35,depth));
   // Red goes first, then green. What is left scatters back turquoise.
   float path=depth*(1./max(.4,-ray.y)+1.);

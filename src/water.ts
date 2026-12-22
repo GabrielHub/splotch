@@ -273,13 +273,25 @@ const trains = Array.from({ length: 10 }, (_, i) => {
     turn = 0.7 + i * 2.399
   // Deep water: short waves travel slower than long ones.
   return {
-    x: k * Math.cos(turn),
-    z: k * Math.sin(turn),
+    k,
+    x: Math.cos(turn),
+    z: Math.sin(turn),
     speed: 0.62 * Math.sqrt(9.8 * k),
     slope: 0.054 * 0.88 ** i,
   }
 })
-const real = (n: number) => n.toFixed(4)
+const real = (n: number) => n.toFixed(5)
+// Written out one after another. A loop would look every number up again for
+// each pixel of water.
+const swells = trains
+  .map(
+    ({ k, x, z, speed, slope }, i) => /* glsl */ `
+  a=dot(vec2(${real(k * x)},${real(k * z)}),p+slope*.55)+${real(speed)}*t+${real(i * 1.7)};
+  amp=${real(slope)}*exp(${real(-0.35 * k * k)}*blur);
+  slope+=vec2(${real(x)},${real(z)})*(amp*cos(a));
+  curve-=vec3(${real(k * x * x)},${real(k * z * z)},${real(k * x * z)})*(amp*sin(a));`,
+  )
+  .join('')
 
 export const waterShader = /* glsl */ `
 uniform sampler2D behind;
@@ -288,7 +300,6 @@ uniform vec2 screen, slant;
 uniform mat4 eyeView;
 uniform vec3 mist, keyTint;
 ${glintShader}
-const vec4 TRAINS[10]=vec4[](${trains.map((w) => `vec4(${[w.x, w.z, w.speed, w.slope].map(real)})`)});
 
 vec3 toLight(vec3 c){ return pow(max(c,0.),vec3(2.2)); }
 // Roll bright light off instead of clipping it, then back to display values.
@@ -301,14 +312,7 @@ vec3 toPaper(vec3 c){
 // out before they can shimmer.
 void swell(vec2 p,float pixel,float t,out vec2 slope,out vec3 curve){
   slope=vec2(0.); curve=vec3(0.);
-  for(int i=0;i<10;i++){
-    vec4 w=TRAINS[i];
-    float k=length(w.xy);
-    float a=dot(w.xy,p+slope*.55)+w.z*t+float(i)*1.7;
-    float amp=w.w*exp(-k*k*pixel*pixel*.35);
-    slope+=w.xy/k*amp*cos(a);
-    curve-=vec3(w.x*w.x,w.y*w.y,w.x*w.y)/k*amp*sin(a);
-  }
+  float a, amp, blur=pixel*pixel;${swells}
 }
 
 // Sunlight bent by a curved surface crowds together below it. The area a small
