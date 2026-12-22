@@ -19,7 +19,7 @@ const scenes = {
   Spillway: { src: spillway, x: 24, y: 17, portrait: 55 },
   Glasshouse: { src: glasshouse, x: 49, y: 52, portrait: 34 },
   'Type Foundry': { src: typeFoundry, x: 56, y: 47, portrait: 48 },
-  'Choir Loft': { src: choirLoft, x: 50, y: 22, portrait: 50 },
+  'Choir Loft': { src: choirLoft, x: 50, y: 34, portrait: 48 },
   'Crown Press': { src: crownPress, x: 52, y: 0, portrait: 51 },
 }
 
