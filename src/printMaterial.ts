@@ -433,6 +433,9 @@ export function printMaterial(
       }
       // Print in the color of the light and mix the shadows from its ink.
       vec3 fill=mix(keyTint,inkTint*vec3(.86,.86,1.16),max(darkness,1.9*filtered));
+      // The stone throws its own color back at whatever stands on it.
+      if(surfaceData.z>.5 && surfaceData.z<3.5 && faceInfo.z<.6)
+        fill*=mix(vec3(1.),tones[0]*1.12,.5*(1.-smoothstep(0.,2.6,localP.y)));
       // Pick up pigment from the paving just outside a gate or bumper.
       // Tint the fill low on the face, leaving its black linework intact.
       if(surfaceData.z>.5 && surfaceData.z<2.5 && faceInfo.z<.5 && localP.y<1.6){

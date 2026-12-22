@@ -1,6 +1,6 @@
 import { DoubleSide, MeshDepthMaterial, MeshLambertMaterial, RGBADepthPacking } from 'three'
 import type { fighterArt } from './fighterArt.ts'
-import { sunlightHere, sunlightShader, sunlightUniforms } from './sunlight.ts'
+import { sunlightHere, sunlightShader, sunlightUniforms, sunwardHere } from './sunlight.ts'
 
 // Use the same cutout in the shadow pass. The coordinates stay attached
 // to the original weave even when the hem folds over itself.
@@ -56,7 +56,7 @@ export function clothMaterial(outfit: string, effects: ReturnType<typeof fighter
         float edge=min(st.x,1.-st.x);
         float border=min(edge,tear*1.5);
         float aa=clamp(fwidth(border)*.55,.002,.05);
-        float fold=dot(normal,normalize(vec3(-.45,.81,.39)));
+        float fold=dot(normal,${sunwardHere});
         float bands=.49+.31*smoothstep(-.18,-.11,fold)+.26*smoothstep(.44,.49,fold);
         vec3 col=dye;
         vec3 ink=vec3(.012,.008,.02);

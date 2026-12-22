@@ -75,6 +75,9 @@ export class Arena {
   get contactMap() {
     return this.pigment.occlusion.map
   }
+  get groundTone() {
+    return this.world.tones.value[0]
+  }
   get elevation() {
     return this.pigment.depth
   }

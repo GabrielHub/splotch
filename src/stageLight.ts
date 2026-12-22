@@ -234,12 +234,13 @@ export class StageLight {
     display(uniforms.shaft.value, this.key, 0.29)
   }
 
-  // Whatever is lit from here on stands in this place's light.
-  shine(scene: Scene, sun: DirectionalLight, sky: HemisphereLight) {
+  // Whatever is lit from here on stands in this place's light. `ground` is the
+  // color the stone sends back up.
+  shine(scene: Scene, sun: DirectionalLight, sky: HemisphereLight, ground: Color) {
     sun.position.copy(this.sun).multiplyScalar(45)
     sun.color.copy(this.key)
-    sky.color.setScalar(1).lerp(this.ink, 0.45)
-    sky.groundColor.set(0xe8dbe6).lerp(this.haze, 0.35)
+    sky.color.setScalar(1).lerp(this.ink, 0.6)
+    sky.groundColor.set(0xe8dbe6).lerp(ground, 0.7)
     ;(scene.fog as Fog).color.copy(this.haze).multiplyScalar(0.72)
     if (scene.background instanceof Color) scene.background.copy(this.haze).multiplyScalar(0.18)
   }

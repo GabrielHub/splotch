@@ -29,6 +29,10 @@ float sunlight(vec3 p){
   return 1.-veil*(1.-texture2D(gobo,(p.xz+slant*p.y)/float(${FIELD})+.5).r);
 }
 `
+// Towards the sun, in the world and as the camera sees it.
+const sunward = 'normalize(vec3(-slant.x,1.,-slant.y))'
+export const sunwardShader = `uniform vec2 slant;\nvec3 sunward(){return ${sunward};}\n`
+export const sunwardHere = `(mat3(viewMatrix)*${sunward})`
 // The same for a fragment of any lit three.js material.
 export const sunlightHere = 'sunlight(cameraPosition-vViewPosition*mat3(viewMatrix))'
 export const sunlightUniforms = { gobo: sunlight.gobo, veil: sunlight.veil, slant: sunlight.slant }
