@@ -7,6 +7,7 @@ import { enemies, enemyArmor, horde, lacquerTargets, roach, type EnemyKind } fro
 import { aimRange, roachSide, vitality, type Actor, type Element, type Game } from '../src/model.ts'
 import { decodeMessage, encodeState } from '../src/protocol.ts'
 import { actor, createGame, step } from '../src/sim.ts'
+import { grade } from '../src/systems/tower.ts'
 
 // Two mages in the open centre of a real map with the spawner parked, so
 // every monster and insect in a case is placed on purpose.
@@ -177,7 +178,9 @@ test('Shellac coats the two nearest unplated packmates, who then glance plain hi
     [near.id, next.id],
   )
   until(game, () => shellac.windup === 0, 120)
-  const coat = Math.round(enemies.shellac.lacquer.armor * (1 + 0.055 * 10) * horde.normal.hp)
+  const coat = Math.round(
+    enemies.shellac.lacquer.armor * (1 + 0.055 * (grade(game.wave) - 1)) * horde.normal.hp,
+  )
   for (const a of [near, next]) assert.deepEqual([a.armor, a.maxArmor], [coat, coat])
   assert.equal(far.armor, 0)
   assert.equal(plated.armor, plated.maxArmor)

@@ -3,12 +3,15 @@ import type { Game } from '../model.ts'
 // A Horde run climbs FLOORS floors. Each floor is FLOOR_WAVES waves and the
 // last of them is the boss. Floor and position are derived from game.wave.
 // This stays free of the enemy table so the menu can read it at boot.
-export const FLOORS = 5
+export const FLOORS = 6
 export const FLOOR_WAVES = 5
 export const RUN_WAVES = FLOORS * FLOOR_WAVES
 
 export const floorOf = (wave: number) => Math.max(1, Math.ceil(wave / FLOOR_WAVES))
 export const waveInFloor = (wave: number) => ((Math.max(1, wave) - 1) % FLOOR_WAVES) + 1
+// How far enemies have grown, on the scale of a 25-wave climb. The top of the
+// tower is as hard however many floors lead to it.
+export const grade = (wave: number) => 1 + ((wave - 1) * 24) / (RUN_WAVES - 1)
 export const isBossWave = (wave: number) => wave > 0 && wave % FLOOR_WAVES === 0
 
 export const VAULT = 2.8

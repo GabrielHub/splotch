@@ -1,4 +1,5 @@
 import { bossVolley, enemies, horde, isBoss, lacquerTargets, roach, type EnemyKind } from './enemies.ts'
+import { grade } from './systems/tower.ts'
 import { ecs, type CombatWorld } from './ecs/world.ts'
 import {
   RECIPES,
@@ -2155,7 +2156,7 @@ export function monsterCast(game: Game, a: Actor) {
   const species = enemies[a.kind]
   const damage = heavy && 'heavy' in species ? species.heavy.damage : species.damage
   const tier = horde[game.difficulty]
-  const power = damage * (1 + 0.035 * (game.wave - 1)) * tier.damage
+  const power = damage * (1 + 0.035 * (grade(game.wave) - 1)) * tier.damage
   // Let beginners recover sooner from a swoop or an ambush. Keep the
   // telegraph's normalized progress separate from the actual impulse.
   const wild = a.kind === 'pouncer' || a.kind === 'arcwing' || 'seed' in species || 'burst' in species
@@ -2163,7 +2164,7 @@ export function monsterCast(game: Game, a: Actor) {
   const strike: Strike = { owner: a.id, spell, heavy, charge, power, dx, dz }
   const area = attackRange(a)
   // Support casts grow with the wave and the tier like the bodies they shore up.
-  const growth = (1 + 0.055 * (game.wave - 1)) * tier.hp
+  const growth = (1 + 0.055 * (grade(game.wave) - 1)) * tier.hp
   emit(game, 'cast', a.id, a, spell, { heavy, charge: a.charge, dx, dz, y: a.y + 1, r: aimRange(a) })
   if ('mend' in species && !heavy) {
     const mate = a.lock === undefined ? undefined : ecs(game).fighter(a.lock)
