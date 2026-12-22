@@ -6,6 +6,7 @@ import { bossFor } from '../src/enemies.ts'
 import { HushClock, TICK, hushScore, pitch } from '../src/hushScore.ts'
 import { CombatMix } from '../src/audio.ts'
 import type { Element, Game, GameEvent, Player } from '../src/model.ts'
+import { score, thin } from '../src/music.ts'
 import { mix } from '../src/sfx.ts'
 import { step } from '../src/sim.ts'
 import { HUSH, NOTES, RUNE, voiceOf, type NoteKind } from '../src/systems/bosses/hush.ts'
@@ -206,5 +207,23 @@ test('two notes rung by one reaction both sound, over the rest of the fight', ()
   for (const id of [1, 2]) {
     const lane = mix.admit({ ...ring, id }, 1, false, false, false)
     assert.ok(lane?.priority && !lane.distant)
+  }
+})
+
+test('the band loses its parts in the order Hush gives them back, reversed', () => {
+  for (const song of ['rush', 'tide', 'print', 'classic'] as const) {
+    const left = [4, 3, 2, 1, 0].map((parts) => {
+      const voices = new Set<string>()
+      const play = thin((wave) => void voices.add(wave), parts)
+      for (let i = 0; i < 512; i++) score(play, song, i, 2, 1)
+      return voices
+    })
+    for (let i = 1; i < 5; i++) for (const voice of left[i]) assert.ok(left[i - 1].has(voice))
+    assert.equal(left[4].size, 0)
+    if (song === 'classic') continue
+    assert.ok(left[0].has('sax') && !left[1].has('sax'))
+    assert.ok(left[1].has('piano') && !left[2].has('piano'))
+    assert.ok(left[2].has('snare') || left[2].has('rim'))
+    assert.deepEqual([...left[3]].toSorted(), ['bass', 'sine'])
   }
 })

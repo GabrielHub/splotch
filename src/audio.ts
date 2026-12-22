@@ -4,7 +4,7 @@ import { bossFor, isBoss } from './enemies'
 import { FLOORS, RIDE, floorOf, isBossWave, openingLayout, waveInFloor } from './systems/tower'
 import { HushClock, hushScore } from './hushScore'
 import type { Profile } from './profile'
-import { intensity, score, songs, arrangements, type Energy, type Song } from './music'
+import { intensity, score, songs, thin, arrangements, type Energy, type Song } from './music'
 import { chime, effect, footfall, hoist, menuCue, mix, tone } from './sfx'
 import type { Footfall } from './footfalls'
 import { OPEN_AIR, Synth, type Play } from './synth'
@@ -48,7 +48,8 @@ export class ScoreClock {
 }
 
 // How far the air has closed over the score and over everything else, in Hz.
-// Choir Loft goes quiet wave by wave, and Hush holds the rest until it is won back.
+// The band also loses a part with each wave of Choir Loft after the first. Hush
+// holds the rest until it is won back.
 const FADING = [
   [5200, 9000],
   [2400, 6000],
@@ -432,9 +433,10 @@ export class Sound {
       this.clock.start(now, changed)
     }
     const { input } = this.transport
+    const parts = inLoft(game) && game!.phase !== 'over' ? 5 - waveInFloor(game!.wave) : 4
     this.clock.schedule(song, now, (step, time) => {
       if (step % 4 === 0) this.energy = game ? intensity(game, this.locals, game.time < this.activeUntil) : 2
-      score(s.voice(input, time), song, step, this.energy, this.seed)
+      score(thin(s.voice(input, time), parts), song, step, this.energy, this.seed)
     })
   }
 }

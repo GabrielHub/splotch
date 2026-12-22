@@ -127,6 +127,20 @@ function note(
   play(voice, hz(midi - scoop), hz(midi), length + release, level, delay, attack, pan, length - attack)
 }
 
+// How many parts are left. They go the way Hush gives them back, in reverse:
+// the melody first, then the chords, the drums and at last the bass.
+export function thin(play: Play, parts: number): Play {
+  if (parts >= 4) return play
+  return (voice, from, to, ...rest) => {
+    let part = 2
+    if (voice === 'grand' || voice === 'sax' || voice === 'brass') part = 4
+    else if (voice === 'piano' || voice === 'mute') part = 3
+    // The bass holds its pitch. A sine that falls is the body of the kick.
+    else if (voice === 'bass' || voice === 'keys' || (voice === 'sine' && from === to)) part = 1
+    if (part <= parts) play(voice, from, to, ...rest)
+  }
+}
+
 export function drums(play: Play, song: Arrangement, i: number, energy: Energy, bar: number, take: number) {
   const soft = song === 'tide' || energy === 1
   const beat = i % 4 === 0
