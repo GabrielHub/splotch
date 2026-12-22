@@ -14,7 +14,6 @@ export const SCHEMES: Readonly<Record<string, Scheme>> = {
   Floodgate: { motif: 1, ground: '#cbe3e0', second: '#a9c2d8', accent: '#f8f0d8' },
   Spillway: { motif: 2, ground: '#dfe9f8', second: '#c8bde6', accent: '#fbf5ff' },
   Glasshouse: { motif: 3, ground: '#cdd9ab', second: '#f7ecce', accent: '#ecc0bc' },
-  'Bell Foundry': FOUNDRY,
   'Type Foundry': FOUNDRY,
   'Crown Press': { motif: 5, ground: '#b7b9da', second: '#e4d29c', accent: '#f7f1e2' },
   'Skittle Alley': { motif: 6, ground: '#f6dfc0', second: '#f0cad7', accent: '#cfe6df' },
@@ -75,8 +74,8 @@ vec3 worldColor(vec2 p){
     second=max(1.-path,.5-abs(r-petal));
     accent=min(petal-1.6-r,r-3.1);
   } else if(motif<4.5){
-    // Bell Foundry: molten channels stepping between the moulds. Rings are
-    // the bell's own warning, so the floor has none.
+    // Type Foundry: molten channels stepping between the moulds. Hellbox
+    // warns in rings and squares, so the floor has none.
     float bend=clamp(abs(mod(p.x,12.)-6.)-1.5,0.,3.);
     float channel=abs(mod(p.y+1.6*bend,8.)-4.);
     second=channel-2.4;

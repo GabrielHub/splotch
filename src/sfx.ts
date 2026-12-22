@@ -10,7 +10,7 @@ import type { Footfall } from './footfalls'
 import { isBoss } from './enemies'
 import { pitch } from './hushScore'
 import { STAGES } from './systems/stages.ts'
-import { RIDE, floorOf, isBossWave, waveInFloor } from './systems/tower.ts'
+import { FLOORS, floorOf, isBossWave, RIDE, waveInFloor } from './systems/tower.ts'
 
 // A contact, the weight behind it, and sometimes a trail. Let each
 // one-shot decay on its own. The synth varies playback slightly per hit.
@@ -24,9 +24,9 @@ function weight(play: Play, gain: number, pitch = 124, duration = 0.23, delay = 
 
 // The press comes down: a plate falling, a frame taking the weight.
 function impression(play: Play, level: number) {
-  weight(play, level, 74, 1.1)
-  touch(play, 'slap', level * 0.9, 0.55)
-  touch(play, 'rubble', level * 0.6, 0.6, 0.03)
+  weight(play, level * 1.2, 74, 1.1)
+  touch(play, 'rubble', level * 0.8, 0.5)
+  touch(play, 'slap', level * 0.6, 0.55, 0.04)
 }
 
 // The interface and charge ladder share the band's F minor pentatonic
@@ -322,10 +322,10 @@ export function effect(play: Play, e: GameEvent, owner: Actor | undefined, mine:
         return
       }
       // Somewhere above, the press comes down once as each floor opens.
-      // On the fifth nothing carries, and the sixth is the press.
+      // Nothing carries in Choir Loft, and the last floor is the press.
       if (waveInFloor(e.value ?? 0) === 1 && (e.value ?? 0) > 1) {
         const near = floorOf(e.value!)
-        if (near < 5) impression(play, 0.05 + 0.035 * near)
+        if (near < FLOORS && STAGES[near - 1].boss !== 'hush') impression(play, 0.04 + 0.04 * near)
       }
       return chime(play, [53, 60, 65], 0, 0.117)
     case 'quench':
@@ -341,35 +341,33 @@ export function effect(play: Play, e: GameEvent, owner: Actor | undefined, mine:
       return touch(play, 'brush', 0.156, 0.74)
     // A crate of loose type lands. The load jumps and rattles down after it.
     case 'stamp':
-      weight(play, 0.23, e.heavy ? 92 : 118, 0.6)
-      touch(play, 'slap', 0.2, 0.68)
-      for (const [i, rate] of [1.3, 1.62, 1.18, 1.5].entries())
-        touch(play, 'wood', 0.09 - i * 0.014, rate, 0.09 + i * 0.061)
+      weight(play, 0.24, e.heavy ? 98 : 122, 0.62)
+      touch(play, 'rubble', 0.205, 0.62)
+      for (let i = 0; i < 4; i++)
+        touch(play, 'wood', 0.12 - i * 0.02, 1.7 + 0.2 * ((i * 3) % 4), 0.09 + i * 0.06)
       return
     // A vine catches somebody: a whip crack over a wet slap.
     case 'lash':
-      touch(play, 'arc', 0.12, 1.5)
-      touch(play, 'slap', 0.19, 1.05, 0.05)
-      return touch(play, 'leaves', 0.15, 0.9, 0.05)
+      touch(play, 'slap', 0.2, 1.35)
+      return touch(play, 'leaves', 0.18, 0.9, 0.05)
     // A stretch of the serpent bursts into ink.
     case 'shed':
-      touch(play, 'splash', 0.22, 0.62)
-      return weight(play, 0.16, 190, 0.34)
+      touch(play, 'splash', 0.215, 0.72)
+      return weight(play, 0.16, 150, 0.36)
     // It comes up through the floor under a column of water.
     case 'erupt':
-      weight(play, 0.23, 96, 0.9)
-      touch(play, 'rubble', 0.17, 0.66)
-      touch(play, 'splash', 0.23, 0.56, 0.05)
-      return play('noise', 420, 4800, 0.4, 0.12, 0, 0.13)
+      weight(play, 0.24, 96, 0.9)
+      touch(play, 'rubble', 0.19, 0.55)
+      return touch(play, 'splash', 0.22, 0.5, 0.12)
     // A palm the size of a cart comes down.
     case 'slam':
-      weight(play, 0.25, 118, 0.85)
-      touch(play, 'slap', 0.24, 0.6)
-      return touch(play, 'rubble', 0.16, 0.74, 0.07)
+      weight(play, 0.26, 108, 0.85)
+      touch(play, 'slap', 0.23, 0.5)
+      return touch(play, 'rubble', 0.165, 0.7, 0.07)
     // Four spikes go home, then a latch.
     case 'pin':
-      for (let i = 0; i < 4; i++) touch(play, 'wood', 0.16, 1.5 - i * 0.12, i * 0.045)
-      return chime(play, [60, 65, 72], 0.2, 0.07)
+      for (let i = 0; i < 4; i++) touch(play, 'wood', 0.13, 1.5 - i * 0.1, i * 0.05)
+      return chime(play, [60, 65, 72], 0.22, 0.07)
     // A stolen note struck in its own color, at the pitch that color mixes to.
     case 'ring': {
       const [key, material] = colors[e.spell as Element] ?? colors.x
