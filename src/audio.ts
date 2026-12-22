@@ -1,11 +1,12 @@
 import type { Element, Game, GameEvent } from './model'
+import { rideTime } from './ascent'
 import { isBoss } from './enemies'
 import { RIDE, openingLayout } from './systems/tower'
 import type { Profile } from './profile'
 import { intensity, score, songs, arrangements, type Energy, type Song } from './music'
 import { chime, effect, footfall, hoist, menuCue, mix, tone } from './sfx'
 import type { Footfall } from './footfalls'
-import { Synth } from './synth'
+import { Synth, type Play } from './synth'
 
 type Settings = Pick<Profile, 'sound' | 'musicVolume' | 'effectsVolume' | 'track'>
 
@@ -71,6 +72,21 @@ export class CombatMix {
   private refill = 0
   private available = 2
 
+  // One instant strike can report a release, reaction, several hits,
+  // chains, a landing and a beam. Keep one of each shared texture. A
+  // second couch player gets their own stroke even in the same frame.
+  stroke(play: Play, kind: GameEvent['kind'], source: string, now: number): Play {
+    if (kind !== 'cast' && kind !== 'reaction' && kind !== 'impact') return play
+    return (wave, ...args) => {
+      if (wave === 'arc' || wave === 'brush' || wave === 'splash' || wave === 'flame') {
+        const key = source + '/' + wave
+        if (kind !== 'cast' && now < (this.next.get(key) ?? 0)) return
+        this.next.set(key, now + 0.055)
+      }
+      play(wave, ...args)
+    }
+  }
+
   admit(e: GameEvent, now: number, mine: boolean, incoming: boolean, boss: boolean) {
     const kind = e.kind
     if (e.small || (!mine && !incoming && (kind === 'hit' || kind === 'heal'))) return
@@ -114,6 +130,7 @@ export class Sound {
   private clock = new ScoreClock()
   private energy: Energy = 1
   private phase?: Game['phase']
+  private ride?: number
   private lesson?: string
 
   constructor(settings: Settings) {
@@ -159,6 +176,7 @@ export class Sound {
     this.charge.clear()
     this.activeUntil = 0
     this.phase = game.phase
+    this.ride = rideTime(game)
     this.lesson = game.tutorial?.stage
     this.seed = openingLayout(game)
     this.shuffled = arrangements[this.seed % arrangements.length]
@@ -237,7 +255,8 @@ export class Sound {
     const pan =
       e.kind === 'wave' || e.kind === 'draft' ? 0 : Math.max(-0.78, Math.min(0.78, (e.x - focusX) / 16))
     const scale = (lane.distant ? 0.27 : 1) * (1 + (e.charge ?? 0) * 0.12)
-    const play = s.voice(s.effectBus(pan, lane.distant), now, scale)
+    const voice = s.voice(s.effectBus(pan, lane.distant), now, scale)
+    const play = this.scene.stroke(voice, e.kind, mine ? e.owner : boss ? 'boss' : 'arena', now)
     effect(play, e, owner, mine, incoming)
 
     // Move the crowd back for a warning. Keep the groove steady on
@@ -278,12 +297,15 @@ export class Sound {
 
   private progress(game: Game) {
     const stage = game.tutorial?.stage
+    const ride = rideTime(game)
+    if (ride !== undefined && (ride < RIDE || this.phase === 'ascend')) {
+      const play = this.cue()
+      if (play) hoist(play, this.ride, ride)
+    }
+    this.ride = ride
     if (game.phase === 'exit' && this.phase !== 'exit') {
       const play = this.cue()
       if (play) chime(play, [53, 60, 65, 68, 72], 0, 0.13)
-    } else if (game.phase === 'ascend' && this.phase === 'exit') {
-      const play = this.cue()
-      if (play) hoist(play, RIDE)
     } else if ((game.phase === 'break' && this.phase !== 'break') || (stage && stage !== this.lesson)) {
       const play = this.cue()
       if (play) chime(play, [60, 63, 68, 72])

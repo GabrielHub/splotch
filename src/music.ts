@@ -34,6 +34,7 @@ const c7 = [36, 52, 58, 61, 65]
 const gb = [30, 53, 56, 58, 61]
 const ebm = [39, 54, 58, 61, 65]
 const ab7 = [32, 54, 58, 60, 65]
+const minor = new Set([fm, cm, bbm, ebm, halfDim])
 const head = [fm, db, cm, bbm, fm, db, halfDim, c7]
 const lift = [db, eb, cm, fm, bbm, eb, ab, ab7]
 const bridge = [db, cm, ebm, ab7, db, gb, halfDim, c7]
@@ -85,22 +86,30 @@ const last: Line[] = [
 const melody = [...hook, ...refrain, ...solo, ...last]
 
 type Arrangement = Exclude<Song, 'classic'>
-// The line is relative to the root. -1 is a chromatic pickup to the
-// following bar. Bass anticipations and kick accents share a grid.
+type Groove = { kick: number[]; bass: Line; keys: number[] }
+// The bass answers the first bar against the drummer's second kick
+// pattern. Intervals are relative to the root, with -1 leading into
+// the next chord and 3 taking the current chord's major or minor third.
 // prettier-ignore
-const grooves: Record<Arrangement, {kick: number[], bass: Line, keys: number[]}> = {
-  rush: {
-    kick: [0, 3, 9, 14], keys: [0, 6, 11],
-    bass: [[0,0,2.5],[3,12,0.9],[6,7,1.6],[9,0,3.4],[14,12,0.8],[15,-1,0.8]],
-  },
-  tide: {
-    kick: [0, 7, 10], keys: [0, 10],
-    bass: [[0,0,5.6],[7,7,1.4],[10,12,2.7],[14,-1,1.4]],
-  },
-  print: {
-    kick: [0, 6, 8, 11], keys: [2, 6, 13],
-    bass: [[0,0,3.5],[5,7,0.8],[6,12,1.4],[8,0,2.6],[11,7,1.4],[14,-1,1.6]],
-  },
+const grooves: Record<Arrangement, [Groove, Groove]> = {
+  rush: [
+    { kick: [0,3,9,14], keys: [0,6,11],
+      bass: [[0,0,2.5],[3,12,0.9],[6,7,1.6],[9,0,3.4],[14,12,0.8]] },
+    { kick: [0,6,10,13], keys: [0,7,10],
+      bass: [[0,0,4.1],[5,3,0.8],[6,7,1.6],[10,12,1.6],[13,7,1],[15,-1,0.8]] },
+  ],
+  tide: [
+    { kick: [0,7,10], keys: [0,10],
+      bass: [[0,0,5.6],[7,7,1.4],[10,12,2.7]] },
+    { kick: [0,6,11], keys: [0,10],
+      bass: [[0,0,4.7],[6,3,2.6],[11,7,1.7],[14,-1,1.4]] },
+  ],
+  print: [
+    { kick: [0,6,8,11], keys: [2,6,13],
+      bass: [[0,0,3.5],[5,7,0.8],[6,12,1.4],[8,0,2.6],[11,7,1.4]] },
+    { kick: [0,3,8,14], keys: [0,7,10],
+      bass: [[0,0,2.4],[3,7,1.2],[6,3,1.6],[8,0,3.5],[14,-1,1.6]] },
+  ],
 }
 
 function note(
@@ -122,7 +131,7 @@ function drums(play: Play, song: Arrangement, i: number, energy: Energy, bar: nu
   const soft = song === 'tide' || energy === 1
   const beat = i % 4 === 0
   const fill = bar % 8 === 7 && i >= 12
-  const kicks = bar % 2 ? (song === 'tide' ? [0, 6, 11] : [0, 6, 10, 13]) : grooves[song].kick
+  const kicks = grooves[song][bar % 2].kick
   if (!fill && (kicks.includes(i) || (energy === 3 && i === 8))) {
     const gain = beat ? 1 : 0.76
     note(play, 'kick', 35, 0.25, 0.32 * gain)
@@ -146,7 +155,7 @@ function drums(play: Play, song: Arrangement, i: number, energy: Energy, bar: nu
       beat ? 'tip' : 'hat',
       beat ? 70 : 72,
       0.09,
-      beat ? 0.136 : soft ? 0.135 : 0.162,
+      (beat ? 0.136 : soft ? 0.135 : 0.162) * (i % 8 < 4 ? 1 : 0.78),
       0.34,
       beat ? 0 : 0.006,
     )
@@ -160,20 +169,23 @@ function rhythm(play: Play, song: Arrangement, bar: number, i: number, energy: E
   const chord = form[bar]
   const root = chord[0]
   const next = form[(bar + 1) % form.length][0]
-  const groove = grooves[song]
+  const groove = grooves[song][bar % 2]
   const answer = bar % 2 === 1
   for (const [onset, interval, length] of groove.bass) {
-    if (onset !== i || (interval === -1 && !answer)) continue
-    const fifth = chord === halfDim ? 6 : 7
-    const pickup = next + (take & 1 ? 1 : -1)
-    const pitch = interval === -1 ? pickup : root + (interval === 7 ? fifth : interval)
+    if (onset !== i) continue
+    // Let the toms finish the phrase.
+    if (bar % 8 === 7 && i >= 13) continue
+    let pitch = root + interval
+    if (interval === -1) pitch = next + (take & 1 ? 1 : -1)
+    if (interval === 3 && !minor.has(chord)) pitch++
+    if (interval === 7 && chord === halfDim) pitch--
     const level = (interval ? 0.135 : 0.195) * (pitch < 33 ? 1.18 : 1)
     note(play, 'bass', pitch, tick * length, level, 0, 0.004, !i && answer ? 0.4 : 0)
     if (!interval)
       play('sine', hz(root), hz(root), tick * length + 0.19, 0.057, 0.006, 0.03, 0, tick * length * 0.6)
   }
   if (energy === 3 && i === 4) note(play, 'mute', 37, 0.07, 0.11)
-  const comp = answer && song !== 'tide' ? [0, 7, 10] : groove.keys
+  const comp = groove.keys
   if (comp.includes(i) && !(energy === 3 && i > 8 && !answer)) {
     const long = i === comp[0]
     const length = long ? (song === 'tide' ? 9 : 5.2) : song === 'tide' ? 4.2 : 1.45

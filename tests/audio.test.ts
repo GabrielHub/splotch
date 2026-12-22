@@ -5,7 +5,8 @@ import { CombatMix, ScoreClock } from '../src/audio.ts'
 import { BOSSES } from '../src/enemies.ts'
 import { PVP_KILLS, RECIPES, type GameEvent, type Spell } from '../src/model.ts'
 import { arrangements, intensity, score, tracks, type Energy, type Song } from '../src/music.ts'
-import { effect, footfall } from '../src/sfx.ts'
+import { effect, footfall, hoist } from '../src/sfx.ts'
+import { RIDE } from '../src/systems/tower.ts'
 import { createGame, step } from '../src/sim.ts'
 import type { Play } from '../src/synth.ts'
 
@@ -144,6 +145,24 @@ test('stone, water and growth have distinct footsteps and a heavier landing', ()
   assert.equal(tones.size, 3)
 })
 
+test('the lift stays quiet while paused and rings only as the next floor arrives', () => {
+  const notes: Parameters<Play>[] = []
+  const play: Play = (...args) => notes.push(args)
+  hoist(play, undefined, 0)
+  hoist(play, 0, RIDE / 2)
+  assert.ok(notes.some(([wave]) => wave === 'wood'))
+  assert.ok(!notes.some(([wave]) => wave === 'keys'))
+  notes.length = 0
+  hoist(play, RIDE / 2, RIDE / 2)
+  assert.equal(notes.length, 0)
+  hoist(play, RIDE / 2, RIDE + 0.02)
+  assert.ok(notes.some(([wave]) => wave === 'keys'))
+  assert.ok(!notes.some(([wave]) => wave === 'wood'))
+  notes.length = 0
+  hoist(play, RIDE + 0.02, RIDE + 0.05)
+  assert.equal(notes.length, 0)
+})
+
 test('peak combat leaves space in the lead without interrupting the bass groove', () => {
   function bars(song: Song, energy: Energy, start: number) {
     return voices((play) => {
@@ -197,6 +216,37 @@ test('a burst of remote events leaves room for couch releases, incoming hits and
   assert.ok(mix.admit({ ...remote, kind: 'firing' }, 1, false, false, true)?.priority)
   assert.ok(mix.admit({ ...remote, kind: 'death' }, 1, false, true, false)?.priority)
   assert.ok(mix.admit(remote, 1.5, false, false, false)?.distant)
+})
+
+test('a chained Storm has one electrical attack per caster and keeps the hit and landing', () => {
+  const mix = new CombatMix()
+  const owner = createGame('training', [player]).actors[0]
+  function storm(id: string, now: number) {
+    return voices((play) => {
+      for (const kind of ['cast', 'reaction', 'hit', 'chain', 'impact', 'beam'] as const) {
+        const e: GameEvent = {
+          id: 1,
+          kind,
+          owner: id,
+          spell: 'xy',
+          shock: true,
+          color: '',
+          x: 0,
+          y: 0,
+          z: 0,
+          dx: 0,
+          dz: 1,
+          r: 1,
+        }
+        effect(mix.stroke(play, kind, id, now), e, owner, true, false)
+      }
+    }).map(([wave]) => wave)
+  }
+  for (const sounds of [storm('p1', 1), storm('p2', 1), storm('p1', 1.5)]) {
+    assert.equal(sounds.filter((wave) => wave === 'arc').length, 1)
+    assert.equal(sounds.filter((wave) => wave === 'splash').length, 1)
+    assert.ok(sounds.includes('wood') && sounds.includes('slap'))
+  }
 })
 
 test('each playable recipe has a distinct release and each summon family its own impact', () => {

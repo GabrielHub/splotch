@@ -1,10 +1,11 @@
 import { RECIPES, type Actor, type Element, type GameEvent, type Spell } from './model'
 import { hz } from './band'
+import { climbed, rush } from './ascent'
 import type { Foley } from './foley'
 import type { Play } from './synth'
 import type { Footfall } from './footfalls'
 import { isBoss } from './enemies'
-import { isBossWave } from './systems/tower.ts'
+import { isBossWave, RIDE } from './systems/tower.ts'
 
 // A contact, the weight behind it, and sometimes a trail. Let each
 // one-shot decay on its own. The synth varies playback slightly per hit.
@@ -60,20 +61,29 @@ export function menuCue(
   }
 }
 
-// Rack teeth pass faster halfway up the shaft. Keep the bell on arrival.
-export function hoist(play: Play, seconds: number) {
-  touch(play, 'slap', 0.19, 0.67)
-  weight(play, 0.21, 93, 0.54)
-  play('triangle', 36, 74, seconds * 0.55, 0.085, 0.33, 0.39)
-  play('triangle', 74, 38, seconds * 0.45, 0.08, seconds * 0.5, 0.28)
-  play('noise', 240, 1100, seconds * 0.8, 0.14, 0.5, 0.9)
-  for (let t = 0.8, i = 0; t < seconds - 0.4; i++) {
-    touch(play, 'wood', i % 2 ? 0.068 : 0.087, i % 2 ? 0.53 : 0.47, t)
-    t += 0.13 + 0.6 * Math.abs(t / seconds - 0.5)
+// Follow the same clock as the deck. Never queue the bell ahead of a
+// pause or play a backlog of teeth after a slow room update.
+export function hoist(play: Play, previous: number | undefined, elapsed: number) {
+  if (previous === undefined) {
+    if (elapsed < 0.25) {
+      touch(play, 'slap', 0.19, 0.67)
+      weight(play, 0.21, 93, 0.54)
+    }
+    return
   }
-  touch(play, 'slap', 0.16, 0.69, seconds - 0.085)
-  tone(play, 65, 0.116, seconds, 1.42)
-  tone(play, 77, 0.061, seconds + 0.016, 0.93)
+  if (elapsed <= previous || previous >= RIDE) return
+  if (elapsed >= RIDE) {
+    touch(play, 'slap', 0.16, 0.69)
+    tone(play, 65, 0.116, 0.035, 1.42)
+    return tone(play, 77, 0.061, 0.051, 0.93)
+  }
+  const tooth = Math.floor(climbed(elapsed) / 5)
+  if (tooth === Math.floor(climbed(previous) / 5)) return
+  touch(play, 'wood', tooth % 2 ? 0.068 : 0.087, tooth % 2 ? 0.53 : 0.47)
+  const speed = rush(elapsed)
+  const hum = 40 + 34 * speed
+  const interval = 0.36 - 0.23 * speed
+  play('triangle', hum, hum * 0.93, interval + 0.18, 0.068, 0, 0.044, 0, interval - 0.07)
 }
 
 export function footfall(play: Play, { surface, kind }: Footfall) {
@@ -117,7 +127,8 @@ function cast(play: Play, spell: Spell, heavy: boolean, owner?: Actor) {
   // color deepens that material without retriggering its selection note.
   for (const color of new Set(spell)) {
     const count = spell.split(color).length - 1
-    touch(play, colors[color as Element][1], 0.115 + 0.02 * count, (heavy ? 1 : 1.32) - count * 0.115, 0.03)
+    const gain = color === 'y' ? 0.167 : 0.115
+    touch(play, colors[color as Element][1], gain + 0.02 * count, (heavy ? 1 : 1.32) - count * 0.115, 0.03)
   }
 }
 
@@ -181,10 +192,10 @@ export function effect(play: Play, e: GameEvent, owner: Actor | undefined, mine:
     case 'impact':
       return impact(play, e)
     case 'beam':
-      touch(play, 'arc', 0.15, e.spell === 'yy' ? 1.3 : 0.88)
-      return touch(play, 'brush', 0.141, 1.14)
+      // The cast already supplies the snap. Leave a short trail behind it.
+      return play('noise', e.spell === 'yy' ? 3900 : 2600, 670, 0.23, 0.085, 0.018, 0.035)
     case 'chain':
-      return touch(play, 'arc', 0.101, 1.36)
+      return play('noise', 1350, 4600, 0.118, 0.071, 0.065, 0.031)
     case 'reaction':
       switch (e.spell) {
         case 'xb':
@@ -211,7 +222,7 @@ export function effect(play: Play, e: GameEvent, owner: Actor | undefined, mine:
         touch(play, 'slap', 0.235, 0.89)
         weight(play, 0.191, 149, 0.255)
         if (e.friendly) tone(play, 53, 0.097, 0.068)
-      } else touch(play, e.shock ? 'arc' : 'wood', 0.139, e.resist ? 0.56 : 1.09)
+      } else touch(play, 'wood', 0.139, e.resist ? 0.56 : e.shock ? 1.53 : 1.09)
       if (e.weak) touch(play, 'glass', 0.086, 1.11, 0.014)
       if (e.resist) touch(play, 'slap', 0.12, 0.73)
       return
