@@ -32,6 +32,8 @@ A crater rim can stop a low shot. A rising district can create an escape route. 
 
 A Horde stage changes one thing about spells, and the place itself is the explanation. If a player has to read about it, change the picture. Give the change a use and a cost, such as ice that holds a pack and also carries you past your dodge.
 
+A prop is a spell waiting for someone to cast it. It holds one element, wears that color and follows the same mixes as everything else, so a player who knows Fire and Water already knows what a rain barrel does. Keep solid element color for things with an element inside. Anything that helps the team when they set it off should hurt them when a monster does.
+
 ## Teach through play
 
 Give a newcomer an early success they can repeat, then a situation where they can discover a second use for it. An enemy’s windup can teach the timing of a dash. A teammate’s mistake can set up a rescue. Keep failure quick to understand and recovery worth attempting.

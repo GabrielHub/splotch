@@ -2,16 +2,27 @@ import { describe, expect, test } from 'vite-plus/test'
 import { placeField } from '../src/alchemy.ts'
 import { hurt } from '../src/combat.ts'
 import { ecs } from '../src/ecs/world.ts'
-import { idle, RECIPES, type Game, type Hazard, type Input, type Mode, type Spell } from '../src/model.ts'
+import {
+  broken,
+  idle,
+  RECIPES,
+  type Game,
+  type Hazard,
+  type Input,
+  type Mode,
+  type Spell,
+} from '../src/model.ts'
 import { StateDecoder, StateEncoder } from '../src/protocol.ts'
 import { createGame, predictMotion, step } from '../src/sim.ts'
-import { CLIMATES, WEATHER, climateOf, isAnswer, type Climate } from '../src/systems/climate.ts'
+import { CLIMATES, WEATHER, climateOf, echo, isAnswer, type Climate } from '../src/systems/climate.ts'
 import { RUNE, voiceOf, type NoteKind } from '../src/systems/bosses/hush.ts'
 import { propsOf, type Boss } from '../src/systems/bosses/kit.ts'
+import { contents } from '../src/systems/props.ts'
 import { STAGES } from '../src/systems/stages.ts'
 import type { BossKind } from '../src/enemies.ts'
 import { spawnFoe } from '../src/systems/match.ts'
 import { FLOORS, FLOOR_WAVES, RUN_WAVES } from '../src/systems/tower.ts'
+import { layout } from '../src/terrain.ts'
 import { bossRun } from './bossRun.ts'
 
 const me = { id: 'p1', name: 'P', role: 'ranger', skin: 0 } as const
@@ -306,6 +317,17 @@ describe('stage weather', () => {
     step(game, {}, 1 / 60)
     expect(boss.hush.rung).toBe(rung)
     expect(note.hp).toBe(note.maxHp)
+  })
+
+  test('an echo leaves a blank fork blank', () => {
+    const { game } = court('echo')
+    const fork = layout(game).vessels.find((b) => b.blank && !broken(game, b))!
+    const strike = { owner: 'p1', spell: 'x', power: 60, dx: 0, dz: 1, charge: 1 } as const
+    echo(game, fork, strike, 3)
+    expect(echoes(game).length).toBe(1)
+    run(game, WEATHER.echo.delay + 0.2)
+    expect(echoes(game).length).toBe(0)
+    expect(contents(game, fork)).toBeUndefined()
   })
 
   test('an echo reaches a replica as an echo', () => {

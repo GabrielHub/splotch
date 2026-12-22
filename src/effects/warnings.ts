@@ -70,7 +70,9 @@ export function drawHazard(fx: EffectDraw, g: Game, h: Hazard) {
   warnShape.turn = Math.atan2(h.dx, h.dz)
   const risk = !enemy && !isWeather(h) && dangerToTeam(g, h.owner, h.spell, warnShape)
   const danger = enemy || risk ? '#ff1450' : c
-  const quiet = fx.quiet(g, h.owner)
+  // Something heavy is coming down. Fill the ground under it, whoever's it is.
+  const falls = kind === 'quake' && h.spell === 'ink'
+  const quiet = falls ? 1 : fx.quiet(g, h.owner)
   if (kind === 'work') {
     const elapsed = h.duration - life
     // Once it is running, the body shows where it is. Keep the ground clear.
@@ -95,7 +97,11 @@ export function drawHazard(fx: EffectDraw, g: Game, h: Hazard) {
     return
   }
   if (risk) fx.misfire(x, y + 0.085, z, Math.min(0.95, r * 0.44), 0.8)
-  if (g.hazards.length <= 4 || kind === 'meteor')
+  if (falls) {
+    m.stamp('surface', x, y, z, r * (0.35 + 0.65 * f), '#17121f', 0.55 + 0.3 * f)
+    m.mark('danger', warnShape, 0.25 + 0.75 * f, danger, 1, f, id)
+  }
+  if (falls || g.hazards.length <= 4 || kind === 'meteor')
     m.mark('glyph', warnShape, 0.87, c, bright * 0.72 * quiet, f, id, t * 0.78)
   if (kind === 'meteor' && life < 0.65) {
     const p = life / 0.65,

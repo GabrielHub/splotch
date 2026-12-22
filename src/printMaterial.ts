@@ -321,7 +321,8 @@ export function printMaterial(
           albedo=mix(albedo,dye*1.65*shade,.93);
           hard=.41;
         }
-        if(surfaceData.z<3.5 && style!=6.) {
+        // Props (2.75) keep their own color. It says what is inside.
+        if(surfaceData.z<3.5 && style!=6. && abs(surfaceData.z-2.75)>.1) {
           albedo=mix(albedo,tint.rgb*max(shade*1.34,.18),tint.a*.56);
           albedo*=.74+.26*smoothstep(.0,1.2,localP.y);
         }

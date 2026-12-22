@@ -11,6 +11,7 @@ import { createGame, predictMotion, step } from '../src/sim.ts'
 import { DECK, FLOORS, FLOOR_WAVES, LIFT_READY, LIFT_WAIT, RIDE, floorSeed } from '../src/systems/tower.ts'
 import { active, layout, tileAt } from '../src/terrain.ts'
 import { settleDraft, walkToLift } from './climb.ts'
+import { onlyProps } from './stageProps.ts'
 
 const lead = { id: 'p1', role: 'mage', name: 'Kit', skin: 1, gear: 2 } as const
 const dt = 1 / 60
@@ -120,7 +121,7 @@ test('a cleared floor waits for a human to take the lift and regroups the whole 
   assert.equal(world.team[1], p2)
   assert.deepEqual({ hp: p2.hp, damage: p2.damage, kills: p2.kills, gear: p2.gear }, before)
   assert.notEqual(game.damage, oldDamage)
-  assert.deepEqual(game.damage, {})
+  onlyProps(game)
   assert.deepEqual(game.paint, [])
   assert.equal(world.timed.length, 0)
   assert.equal(game.layout, floorSeed(game.runSeed, 3))
@@ -252,6 +253,6 @@ test('the ride carries stragglers aboard, holds everyone on the deck and arrives
   assert.deepEqual(game, replay)
   assert.equal(game.wave, FLOOR_WAVES + 1)
   assert.equal(game.phase, 'intro')
-  assert.deepEqual(game.damage, {})
+  onlyProps(game)
   assert.ok(Math.hypot(a.x, a.z) > DECK - 0.5)
 })
