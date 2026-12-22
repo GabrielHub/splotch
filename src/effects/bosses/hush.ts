@@ -17,7 +17,7 @@ import {
   written,
 } from '../../systems/bosses/staff'
 import { HUSH, RUNE, isNote, voiceOf } from '../../systems/bosses/hush'
-import { alert, hash, ink, pale, saturate, tau, type EffectDraw } from '../draw'
+import { alert, hash, ink, pale, saturate, tau } from '../draw'
 import type { BossLook } from './index'
 import { opened } from './parts'
 
