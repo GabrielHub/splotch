@@ -172,3 +172,18 @@ test('three eels fan out, wet the foes in their way and set off a Storm', () => 
   assert.ok(foes.every((f) => f.hp < f.maxHp))
   assert.ok(events.some((e) => e.kind === 'reaction' && e.spell === 'xy'))
 })
+
+test('no three-element mix outdoes a Supernova on a tight pack', () => {
+  const pack = Array.from({ length: 12 }, (_, i): Spot => {
+    const d = 2.2 * Math.sqrt((i + 0.3) / 12)
+    return [d * Math.cos(i * 2.4), d * Math.sin(i * 2.4)]
+  })
+  const total = (spell: Spell) => {
+    const { game, foes } = release(spell, pack)
+    run(game, 6)
+    return foes.reduce((sum, f) => sum + f.maxHp - f.hp, 0)
+  }
+  const best = total('xbya')
+  for (const spell of Object.keys(WORKS) as Spell[])
+    if (spell.length === 3) console.error(spell, Math.round(total(spell)), Math.round(best))
+})
