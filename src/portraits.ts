@@ -10,6 +10,7 @@ import { Carved } from './carved'
 import { isBoss, type BossKind } from './enemies'
 import { Hero } from './hero'
 import { carved } from './puppets'
+import { sunlight } from './sunlight.ts'
 
 const crew = {
   Rook: { role: 'warrior', skin: 1, avatar: 1, face: 1, gear: 1, accessory: 1 },
@@ -54,6 +55,10 @@ export function portrait(renderer: WebGLRenderer, name: Speaker | BossKind) {
   const old = renderer.getViewport(new Vector4())
   renderer.setViewport(0, 0, size / renderer.getPixelRatio(), size / renderer.getPixelRatio())
   const hero = boss ? carved(name)! : new Hero(crew[name])
+  // A sitter stands in the studio, not in the shade of the court.
+  const { veil } = sunlight
+  const shade = veil.value
+  veil.value = 0
   try {
     if (hero instanceof Carved) hero.portrait()
     else {
@@ -67,6 +72,7 @@ export function portrait(renderer: WebGLRenderer, name: Speaker | BossKind) {
       .drawImage(renderer.domElement, 0, renderer.domElement.height - size, size, size, 0, 0, size, size)
     return canvas
   } finally {
+    veil.value = shade
     hero.dispose()
     renderer.setViewport(old)
   }

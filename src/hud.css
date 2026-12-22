@@ -627,7 +627,11 @@
 }
 .damage {
   inset: 0;
+  background:
+    radial-gradient(circle, #ff1458 32%, transparent 36%) 0 0 / 1.3vh 1.3vh,
+    radial-gradient(circle, #ff1458 32%, transparent 36%) 0.65vh 0.65vh / 1.3vh 1.3vh;
   box-shadow: inset 0 0 14vh #ff1458;
+  mask: radial-gradient(farthest-side, transparent 78%, #000 118%);
   opacity: 0;
 }
 @media (max-aspect-ratio: 0.88/1) {

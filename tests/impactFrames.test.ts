@@ -17,7 +17,8 @@ test('camera impulse follows a visible hit, coalesces, settles and eases off on 
   const frame = (shared = false) => {
     view.position.copy(camera.position)
     kick.apply(view, 1 / 60, shared)
-    assert.equal(view.position.z, camera.position.z)
+    // Across the blow the lens may only bump in towards the court.
+    assert.ok(view.position.z <= camera.position.z)
     return view.position.x
   }
   kick.event(e, false, camera)

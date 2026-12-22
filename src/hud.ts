@@ -34,6 +34,7 @@ import { lessonMarkup } from './lessonHud'
 import { data } from './profile'
 import { arrive, calm, fling, jolt, play, shove, stamp } from './motion'
 import './tutorial.css'
+import { heartbeat, LOW } from './heartbeat'
 import { touchActive, touchMarkup, touchPalette } from './touch'
 import type { World } from './world'
 
@@ -663,7 +664,10 @@ export class Hud {
       if (staged) this.enter()
     }
     if (this.hit > 0) this.hit = Math.max(0, this.hit - dt)
-    const hurt = couch ? 0 : this.hit
+    // Close to a knockout the rim of the page stays inked and beats like a heart.
+    const danger = me.hp > 0 && g.phase === 'playing' ? Math.max(0, 1 - me.hp / (me.maxHp * LOW)) : 0
+    const beat = calm.matches ? 0.5 : heartbeat(g.time)
+    const hurt = couch ? 0 : Math.max(this.hit, danger && (0.36 + 0.34 * danger) * (0.62 + 0.38 * beat))
     if (hurt !== this.lastHurt) {
       this.lastHurt = hurt
       const hide = hurt <= 0
