@@ -455,7 +455,7 @@ export class Figure extends Carved {
         this.face(t, pose, actor, entry)
         break
       case 'hush':
-        this.choirmaster(dt, t, pose, actor, entry)
+        this.choirmaster(dt, t, pose, actor)
         break
       case 'tidenote':
       case 'embernote':
@@ -551,7 +551,7 @@ export class Figure extends Carved {
         leg.rotation.x = -sz * air * 0.5
       }
   }
-  private choirmaster(dt: number, t: number, pose: Pose, actor?: Actor, entry?: Entrance) {
+  private choirmaster(dt: number, t: number, pose: Pose, actor?: Actor) {
     const h = actor?.hush
     const open = h?.state === OPEN ? 1 : 0
     const playing = h?.state === PLAYING ? 1 : 0
@@ -579,8 +579,6 @@ export class Figure extends Carved {
     for (let i = 0; i < 6; i++) this.bone['pipe' + i].rotation.z = loud * Math.sin(t * (19 + i * 3) + i)
     this.art.effects.power.value = low * (0.12 + 0.1 * Math.sin(t * 11))
     this.art.effects.pigment.value.set(0xfff0c2)
-    if (entry) this.skin.rotation.y = (1 - entry.leap) * 2.4
-    else this.skin.rotation.y = 0
   }
   private face(t: number, pose: Pose, actor?: Actor, entry?: Entrance) {
     const m = actor?.maker
