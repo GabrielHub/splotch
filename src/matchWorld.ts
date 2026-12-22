@@ -737,7 +737,8 @@ export class MatchWorld {
       this.arena.paint(p)
       this.inkId = p.id
     }
-    if (game.mode === 'horde' && (game.phase === 'break' || exit)) this.arena.ebb(dt)
+    if (game.mode === 'horde' && (game.phase === 'break' || game.phase === 'draft' || exit))
+      this.arena.ebb(dt)
     this.arena.update(dt, game, camera, this.host.reducedMotion.matches)
     this.swarm.update(game, this.drift)
     let blobCount = 0

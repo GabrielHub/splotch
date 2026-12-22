@@ -767,7 +767,7 @@ test('kinds past the first eight and every phase survive full and delta frames',
   // A live actor that changes kind travels in the delta meta byte.
   const { name, role, scale } = enemies.shellac
   Object.assign(g.actors[1], { kind: 'shellac', name, role, scale })
-  for (const phase of ['break', 'over', 'playing', 'intro', 'exit'] as const) {
+  for (const phase of ['break', 'over', 'playing', 'intro', 'exit', 'draft'] as const) {
     g.phase = phase
     const delta = sync(false)
     assert.equal(delta.frame, 0x02)

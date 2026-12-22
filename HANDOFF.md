@@ -12,7 +12,7 @@ The goal is to turn Horde from an endless list of similar waves into a repeatabl
 | Tower run: 5 floors of 5 waves, boss roster, Wick, Binder, Shellac | Merged      | [#34](https://github.com/GabrielHub/splotch/pull/34) |
 | Dev lab                                                            | Merged      | [#35](https://github.com/GabrielHub/splotch/pull/35) |
 | Bosses: Kiln, Dynamo, Thicket                                      | Merged      | [#36](https://github.com/GabrielHub/splotch/pull/36) |
-| Card draft after each boss                                         | Not started | design below                                         |
+| Card draft after each boss                                         | Done        | `src/systems/cards.ts`                               |
 | Tower arenas and floor resets                                      | Not started | design below                                         |
 | Full run play-through, online included                             | Not started | checklist below                                      |
 
@@ -51,48 +51,9 @@ Known soft spots, none blocking:
 - Boss sounds were written but not listened to.
 - Dynamo's beams pass through cover. Solo Dynamo has no beam once one of its two pylons is down.
 
-## Next: card draft after each boss
+## Card draft
 
-After the boss of floors 1 to 4 the team chooses one of two cards. A card must change how the run plays, not add a few percent.
-
-**Flow**
-
-- New game phase `draft` (the phase field on the wire has room; append it). It starts when a boss wave is cleared, in place of the long boss break, and ends in the normal break before the next floor.
-- Two cards are offered, drawn without repeats from the pool by a pure function of the run seed and the floor, like `bossFor`. `game.runSeed` is not on the wire, so the offer itself must be replicated game state.
-- Each player votes for one card. Majority wins, a tie is broken by seeded `rand(game)`, and a timer (about 15 seconds) resolves a missing vote. Everyone voting ends it early. Bots vote by a fixed rule. The vote needs a one-time input edge through the input codec.
-- `game.cards` holds the chosen cards for the run and is replicated.
-
-**Effects**
-
-- Derive one `mods` struct from `game.cards`, cached per game, and read it at the few sites that need it (combat, statuses, match spawning). Do not scatter card-name checks.
-- Cards do nothing in Versus, training or the tutorial.
-
-**Starter pool** (aim for ten to twelve; each is a boon with a cost or a rule twist)
-
-- **Volatile Ink:** a detonation also detonates nearby marked enemies; marks fade faster.
-- **Glass Cannon:** the team deals much more damage and has less health.
-- **Leech:** detonations heal the detonator; breaks between waves no longer heal.
-- **Conductor:** Spark chains to an extra target; electrified Water also hurts players.
-- **Wildfire:** burning enemies burst when they die, like a Wick; enemy deaths leave burn pools that hurt players.
-- **Crack Shot:** cracked enemies stay exposed twice as long; every enemy has more armor.
-- **Bounty:** each wave adds one armored elite; killing it heals the team.
-- **Tithe:** bosses have less health; ordinary waves are larger.
-- **Heavy Ink:** heavy casts charge faster; light casts hit softer.
-- **Featherweight:** dash recharges twice as fast; knockback taken is doubled.
-- **Surge:** one element, shown on the card, is stronger for the rest of the run and its counter is weaker.
-
-**Presentation**
-
-- A draft screen readable on a shared screen and a phone: two large cards, each player's vote, the timer.
-- A strip of active cards in the HUD, and the cards listed on the results screen.
-- Lab actions: grant a card, open a draft.
-
-**Tests**
-
-- The offer is a pure function of seed and floor and survives a snapshot.
-- Vote resolution: majority, tie, timeout, a player who leaves.
-- One behavior test per card pinning its rule and its cost.
-- Draft state and cards round-trip in full and delta frames.
+Done. The pool, the offer and the vote are in `src/systems/cards.ts`, the screen is `src/draft.ts`, the lab entries are in `src/lab/cards.ts` and the tests are in `tests/cards.test.ts`. The numbers on the cards are first guesses. Nobody has played a full run with a deck yet.
 
 ## Then: tower arenas
 
@@ -108,8 +69,8 @@ The run should feel like climbing. Today every floor is the same arena with the 
 ## Last: play the whole thing
 
 - A full 25-wave run by hand on Normal and on Easy, with the draft and the climb.
-- Two clients in an online room through a boss, a draft and an ascend, including a reconnect. Nothing since #33 has been exercised in a real room; only protocol round-trip tests cover it.
-- Touch and gamepad layouts for the draft screen and the boss bar.
+- Two clients in an online room through a boss, a draft and an ascend, including a reconnect. `tests/rooms.test.ts` takes a draft through a real room with a reconnect, but nobody has played one in two browsers.
+- Touch and gamepad layouts for the boss bar.
 - Listen to the boss sounds.
 
 ## Small open items
