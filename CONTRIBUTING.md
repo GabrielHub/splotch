@@ -147,4 +147,4 @@ Run `node tools/loading.mjs <label>` after `vp run build` to time a first visit:
 
 Run `node tools/emotes.mjs` to film the entrances, dances and sulks on the start screen, in the closet, on the couch and after a match. Add `--stills` for screenshots.
 
-The main screen's trailer is filmed from the game. With the dev server running, `node tools/trailer/film.mjs` films every shot in [shots.mjs](tools/trailer/shots.mjs), and `--only=` picks a few. `node tools/trailer/cut.mjs` then cuts them to the music. Copy both files from `output/trailer` to `public`. Refilm when the look of the game changes.
+The main screen's trailer is filmed from the game. With the dev server running, `node tools/trailer/film.mjs` films every shot in [shots.mjs](tools/trailer/shots.mjs), and `--only=` picks a few. `node tools/trailer/cut.mjs` then cuts them to the music. Copy both files from `output/trailer` to `src`. Refilm when the look of the game changes.
