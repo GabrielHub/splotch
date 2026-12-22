@@ -1,12 +1,13 @@
 import type { Element, Game, GameEvent } from './model'
 import { rideTime } from './ascent'
-import { isBoss } from './enemies'
-import { RIDE, openingLayout } from './systems/tower'
+import { bossFor, isBoss } from './enemies'
+import { FLOORS, RIDE, floorOf, isBossWave, openingLayout, waveInFloor } from './systems/tower'
+import { HushClock, hushScore } from './hushScore'
 import type { Profile } from './profile'
-import { intensity, score, songs, arrangements, type Energy, type Song } from './music'
+import { intensity, score, songs, thin, arrangements, type Energy, type Song } from './music'
 import { chime, effect, footfall, hoist, menuCue, mix, tone } from './sfx'
 import type { Footfall } from './footfalls'
-import { Synth, type Play } from './synth'
+import { OPEN_AIR, Synth, type Play } from './synth'
 
 type Settings = Pick<Profile, 'sound' | 'musicVolume' | 'effectsVolume' | 'track'>
 
@@ -46,6 +47,22 @@ export class ScoreClock {
   }
 }
 
+// How far the air has closed over the score and over everything else, in Hz.
+// The band also loses a part with each wave of Choir Loft after the first. Hush
+// holds the rest until it is won back.
+const FADING = [
+  [5200, 9000],
+  [2400, 6000],
+  [1100, 3800],
+  [480, 2400],
+]
+const HUSHED = [520, 1100, 2600, 7000, OPEN_AIR]
+const inLoft = (game?: Game) =>
+  game?.mode === 'horde' &&
+  !game.practiceBoss &&
+  floorOf(game.wave) <= FLOORS &&
+  bossFor(floorOf(game.wave)) === 'hush'
+
 const warnings = new Set<GameEvent['kind']>([
   'quench',
   'fury',
@@ -55,6 +72,9 @@ const warnings = new Set<GameEvent['kind']>([
   'stamp',
   'slam',
   'pin',
+  'ring',
+  'chord',
+  'voice',
 ])
 const spacing: Partial<Record<GameEvent['kind'], number>> = {
   heal: 0.66,
@@ -62,6 +82,8 @@ const spacing: Partial<Record<GameEvent['kind'], number>> = {
   break: 0.28,
   death: 0.21,
   crack: 0.32,
+  // One reaction can ring two of Hush's notes at once. Sound both.
+  ring: 0,
 }
 
 // A shared allowance for the rest of the arena. Separate cooldowns keep
@@ -125,7 +147,9 @@ export class Sound {
   private lastTick = -1
   private seed = 0
   private shuffled = arrangements[0]
-  private playing?: Song
+  private playing?: Song | 'hush'
+  private hush = new HushClock()
+  private hushed = NaN
   private transport?: ReturnType<Synth['stage']>
   private clock = new ScoreClock()
   private energy: Energy = 1
@@ -158,6 +182,7 @@ export class Sound {
     // the band carries the average level and close hits supply the peaks.
     s.music.gain.setTargetAtTime((musicVolume / 100) * 1.22, now, 0.012)
     s.effects.gain.setTargetAtTime((effectsVolume / 100) * 0.59, now, 0.012)
+    s.clear.gain.setTargetAtTime((effectsVolume / 100) * 0.59, now, 0.012)
     if (!audible || !musicVolume) this.stop()
   }
 
@@ -256,7 +281,9 @@ export class Sound {
     const pan =
       e.kind === 'wave' || e.kind === 'draft' ? 0 : Math.max(-0.78, Math.min(0.78, (e.x - focusX) / 16))
     const scale = (e.small ? 0.5 : 1) * (lane.distant ? 0.27 : 1) * (1 + (e.charge ?? 0) * 0.12)
-    const voice = s.voice(s.effectBus(pan, lane.distant), now, scale)
+    // What the team wins back from Hush isn't muffled with the rest.
+    const won = e.kind === 'ring' || e.kind === 'chord' || e.kind === 'voice'
+    const voice = s.voice(won ? s.ringing : s.effectBus(pan, lane.distant), now, scale)
     const play = this.scene.stroke(voice, e.kind, mine ? e.owner : boss ? 'boss' : 'arena', now)
     effect(play, e, owner, mine, incoming)
 
@@ -339,8 +366,46 @@ export class Sound {
     this.transport = undefined
   }
 
+  // Silence is a filter, so nothing the settings control moves.
+  private muffle(game: Game | undefined) {
+    let score = OPEN_AIR,
+      world = OPEN_AIR
+    if (inLoft(game) && game!.phase !== 'over' && game!.phase !== 'exit') {
+      if (isBossWave(game!.wave)) {
+        const boss = game!.actors.find((a) => a.hush && a.hp > 0)
+        if (boss) world = HUSHED[boss.hush!.voices]
+      } else [score, world] = FADING[waveInFloor(game!.wave) - 1]
+    }
+    if (world === this.hushed || !this.synth) return
+    this.hushed = world
+    this.synth.muffle(score, world)
+  }
+
+  // Hush's fight has its own score, played on the fight's clock.
+  private quiet(game: Game, s: Synth) {
+    const now = s.ctx.currentTime
+    if (this.playing !== 'hush') {
+      this.stop()
+      this.hush.reset()
+      this.playing = 'hush'
+    }
+    if (game.phase === 'intro') return
+    const boss = game.actors.find((a) => a.hush && a.hp > 0)
+    if (boss) this.hush.follow(boss.hush!.song, now)
+    // Nothing but the last escorts is left, or a player joined after the end.
+    else if (!this.hush.started) this.hush.follow(0, now)
+    if (!this.transport) {
+      void s.loadBand()
+      if (s.warmingUp) return
+      this.transport = s.stage()
+    }
+    const { input } = this.transport
+    this.hush.schedule(now, (tick, time) => hushScore(s.voice(input, time), boss?.hush, tick))
+  }
+
   track(game: Game | undefined, preview: boolean) {
     if (game) this.progress(game)
+    this.muffle(game)
     const s = this.synth
     if (
       !s ||
@@ -351,6 +416,7 @@ export class Sound {
       (!game && !preview)
     )
       return this.stop()
+    if (game && inLoft(game) && isBossWave(game.wave) && game.phase !== 'over') return this.quiet(game, s)
     const song = this.settings.track === 'shuffle' ? this.shuffled : this.settings.track
     const now = s.ctx.currentTime
     const changed = this.playing !== song
@@ -365,9 +431,10 @@ export class Sound {
       this.clock.start(now, changed)
     }
     const { input } = this.transport
+    const parts = inLoft(game) && game!.phase !== 'over' ? 5 - waveInFloor(game!.wave) : 4
     this.clock.schedule(song, now, (step, time) => {
       if (step % 4 === 0) this.energy = game ? intensity(game, this.locals, game.time < this.activeUntil) : 2
-      score(s.voice(input, time), song, step, this.energy, this.seed)
+      score(thin(s.voice(input, time), parts), song, step, this.energy, this.seed)
     })
   }
 }

@@ -34,7 +34,15 @@ export const floorCards = [
     seal: 'M3 21V8H16V21ZM3 8L8 3H21L16 8M21 3V16L16 21M6 18L9.5 11L13 18M7.5 15.5H11.5',
     voice: 'Jinx',
     line: 'Watch the floor. A well-timed dash can slip through a hit.',
-    reply: 'Rook · Almost there. One floor left above us.',
+    reply: 'Rook · Almost there. Two floors left above us.',
+  },
+  {
+    name: 'Choir Loft',
+    color: '#8f9bff',
+    seal: 'M3 17Q3 5 12 5T21 17H18Q18 8 12 8T6 17ZM12 13A2.4 2.4 0 1 1 11.9 13M8 21H16',
+    voice: 'Rook',
+    line: 'Jinx? Say something. I can’t hear my own boots.',
+    reply: 'Jinx · You’re going quiet, Rook. Watch the floor.',
   },
   {
     name: 'Crown Press',
@@ -52,5 +60,9 @@ export const guardians: Record<BossKind, { color: string; tip: string }> = {
   undertow: { color: '#4d8dff', tip: 'Only the tail is soft. Chase it round, and get off the red.' },
   hellbox: { color: '#ffa04a', tip: 'Heat the metal with Fire. When it glows, hit it with Water.' },
   maker: { color: '#ffd84a', tip: 'Pin each fallen hand with the element that beats its glove.' },
+  hush: {
+    color: '#aab2ff',
+    tip: 'Read the notes before they drop. Ring the colored ones with their own color.',
+  },
   thicket: { color: '#7be986', tip: 'Run with the vines. Burn the pods before they bloom.' },
 }

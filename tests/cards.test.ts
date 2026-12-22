@@ -68,7 +68,7 @@ test('the offer is a pure function of seed and floor, and no card comes round tw
       run,
       Array.from({ length: FLOORS - 1 }, (_, i) => offerFor(seed, i + 1)),
     )
-    assert.equal(new Set(run.flat()).size, 8)
+    assert.equal(new Set(run.flat()).size, 2 * (FLOORS - 1))
     assert.ok(run.flat().filter((id) => id.startsWith('surge')).length <= 1)
     for (const id of run.flat()) seen.add(id)
   }

@@ -50,6 +50,12 @@ export function arrival(game: Game, boss: Actor): Entrance {
       at.y += 17 * (1 - leap * leap)
       at.top = 1.5
       return at
+    case 'hush':
+      // No crash and no leap. It drifts down facing the team, then turns to its staff.
+      at.y += 5 * (1 - lift) + 0.9 * (1 - leap)
+      at.yaw *= leap
+      at.top = 3.4
+      return at
     case 'maker':
       // It rises behind the rim and stays there.
       at.y += -7 + lift * 4 + leap * 3
@@ -101,7 +107,7 @@ export class Guardian extends Carved {
     const collapse = (entry?.land ?? 0) * 0.32 + open * 0.26
     const bob = 0.029 * breathe + 0.053 * run * Math.sin(2 * stride) - collapse
     const fx = this.art.effects
-    fx.hitFlash.value = Math.max(hit, entry?.land ? entry.land * 0.3 : 0)
+    fx.hitFlash.value = Math.max(this.flash.update(dt, hit), entry?.land ? entry.land * 0.3 : 0)
     fx.shock.value = Math.min(1, Math.max(0, (this.shockTime -= dt)) * 8)
     fx.scorch.value = Math.max(pose.heat ?? 0, fx.scorch.value - dt * 1.15)
     fx.heat.value = pose.heat ?? 0

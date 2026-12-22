@@ -49,6 +49,14 @@ type Shard = {
   color: Color
 }
 
+function drain(game: Game) {
+  for (let i = 0; i < game.actors.length; i++) {
+    const { hush, hp } = game.actors[i]
+    if (hush && hp > 0) return 0.92 * (1 - hush.voices / 4)
+  }
+  return 0
+}
+
 export class Arena {
   readonly root = new Group()
   private readonly pigment = new Pigment()
@@ -59,6 +67,8 @@ export class Arena {
     return this.pigment.depth
   }
   private readonly time = { value: 0 }
+  // How much of its color the place has lost to Hush, 0 to 1.
+  private readonly drained = { value: 0 }
   private readonly court = court()
   readonly print = this.court.map
   private readonly lift = makeLift()
@@ -76,6 +86,7 @@ export class Arena {
     this.seal,
     this.cracks,
     this.time,
+    this.drained,
   )
   private readonly paving = batch(slab(false), 0, 512, this.material)
   private readonly rubble = batch(slab(true), 0, 512, this.material)
@@ -207,6 +218,7 @@ export class Arena {
     }
     this.splashes.length = 0
     this.time.value += dt
+    this.drained.value += (drain(game) - this.drained.value) * (1 - Math.exp(-2.4 * dt))
     this.clouds.time.value = this.time.value
     let repave = !this.started || this.collapsing.size > 0 || this.shifting,
       contacts = !this.started
@@ -310,7 +322,10 @@ export class Arena {
             ? x + z === 10
             : this.floor === 4
               ? z === 6 || z === 12
-              : Math.abs(Math.hypot(x, z) - 8) < 1
+              : this.floor === 5
+                ? // Five lines across the court, ruled for music.
+                  z % 4 === 0 && z <= 8 && x >= 4
+                : Math.abs(Math.hypot(x, z) - 8) < 1
     return stripe ? this.enamel : undefined
   }
 

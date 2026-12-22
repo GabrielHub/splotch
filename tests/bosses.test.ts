@@ -148,6 +148,8 @@ test('gimmick state and props cross full frames, deltas and keyframes', () => {
     if (boss.thicket) Object.assign(boss.thicket, { next: game.time, turn: 5.9, warn: 0, vines: 2 })
     if (boss.undertow) Object.assign(boss.undertow, { state: 3, clock: 1.7, x: -5.211, z: 4.793 })
     if (boss.hellbox) Object.assign(boss.hellbox, { heat: 0.81, near: 0.4, ox: 3.127, oz: -2.5 })
+    if (boss.hush)
+      Object.assign(boss.hush, { state: 2, left: 1.1, song: 31.4, bar: 7, z: -2.2, rung: 1, voices: 2 })
     if (boss.maker) Object.assign(boss.maker, { s0: 2, t0: 3.2, s2: 4, t2: 1.1, pins: 1 })
     run(game, 0.6)
     const seen = sync().actors.find((a) => a.id === boss.id)!
@@ -176,6 +178,9 @@ test('the reserved boss events cross the wire with their payloads', () => {
     'quench',
     'slam',
     'pin',
+    'ring',
+    'chord',
+    'voice',
     'crack',
     'hit',
   ]
