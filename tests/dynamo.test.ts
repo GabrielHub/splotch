@@ -278,7 +278,7 @@ test('a Dynamo fight with escorts, bots, beams and an overload replays exactly f
     b.dynamo.next = g.time
     run(g, 2.5)
     fell(g, pylons(g, b))
-    run(g, 9)
+    run(g, 10)
   }
   rest(game)
   rest(resumed)

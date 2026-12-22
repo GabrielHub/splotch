@@ -150,8 +150,8 @@ export async function whiteout(p, choose, snap) {
   await defend('counter')
   await radio('palette')
   await stage('backfire')
-  for (const k of '1212') await p.keyboard.press(k)
-  await p.locator('#mix').filter({ hasText: 'Backfire' }).waitFor()
+  for (const k of '234') await p.keyboard.press(k)
+  await p.locator('#mix').filter({ hasText: 'Overheat' }).waitFor()
   await snap(p, 'misfire')
   await p.keyboard.press('c')
   await stage('nova')
@@ -162,7 +162,7 @@ export async function whiteout(p, choose, snap) {
   await p.evaluate(() => {
     delete navigator.getGamepads
   })
-  assert.equal(await p.locator('.duds span').count(), 6)
+  assert.equal(await p.locator('.duds span').count(), 4)
   for (const [name, width, height] of [
     ['recap', 1280, 800],
     ['recap-mobile', 390, 844],

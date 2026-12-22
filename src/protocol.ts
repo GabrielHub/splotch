@@ -32,7 +32,7 @@ import { CARD_IDS, type CardId, type Draft } from './systems/cards.ts'
 
 export const ROOM_KEYS = 'ABCDEFGHJKLMNPQRSTUVWXYZ23456789'
 // A tab left open across a deploy must reload before reading new delta rules.
-export const ROOM_PROTOCOL = 5
+export const ROOM_PROTOCOL = 7
 export const REJOIN_MS = { lobby: 5000, match: 15000 }
 export type RoomMode = Exclude<Mode, 'training'>
 export type Lobby = { code: string; mode: RoomMode; difficulty: Difficulty; host: string; players: Player[] }
@@ -115,7 +115,7 @@ const KINDS = [
   'pylon',
   'pod',
 ] as const satisfies readonly Kind[]
-const HAZARDS: readonly HazardKind[] = ['meteor', 'bolt', 'quake', 'vortex', 'bloom', 'frost', 'nova']
+const HAZARDS: readonly HazardKind[] = ['meteor', 'bolt', 'quake', 'vortex', 'bloom', 'frost', 'nova', 'work']
 const FIELD_KINDS: readonly Field['kind'][] = ['water', 'fire', 'heal', 'growth', 'storm', 'steam']
 const EVENT_KINDS: readonly EventKind[] = [
   'cast',
@@ -142,6 +142,7 @@ const EVENT_KINDS: readonly EventKind[] = [
   'iris',
   'vent',
   'fury',
+  'wash',
   'draft',
 ]
 const REAGENTS: readonly Reagent[] = ['water', 'fire', 'spark', 'growth']

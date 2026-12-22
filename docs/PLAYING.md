@@ -18,7 +18,7 @@ Try the bridge for crowds or the pump for heavy Blots in the final defense. The 
 
 - **For speed**, circle the target and tap light Storm (Water + Spark). The instant beam or close Warrior sweep can stun. Keep your dash for the enemy’s landing mark.
 - **For power**, load Meteor (Fire + Fire + Spark) before the leap. Dash sideways, then charge heavy while the Pouncer recovers. Aim at the center of the landing area or stay close as a Warrior. In regular matches, ranged splash can hurt you too.
-- **Two pairs? Clear!** After a double, stop at three inputs or choose a third color. Even alternating the colors makes two pairs.
+- **Three colors? Clear!** Any two colors blend, however many of each you load. A third spoils the mix.
 
 These sequences carry into Horde, where your first cast leaves a [mark](#mark-and-detonate) for the follow-up to set off. Some Horde creatures also have an element or armor of their own.
 
@@ -69,9 +69,21 @@ The blue bar under your health shows **mana**. Fire off a burst, then pause or c
 
 **Dash** uses its own timer. When the circle beside your HP fills yellow, you can dash again even with an empty mana bar.
 
-The four mix slots keep your most recent elements. The mix depends on how many of each element you queued. You can change it while charging. Casting with empty slots fires Pulse. Two different pairs cause Backfire. Clear the warning or replace a slot to avoid recoil and a brief stun.
+The four mix slots keep your most recent elements. The mix depends on how many of each element you queued. You can change it while charging. Casting with empty slots fires Pulse.
 
-Spells can also combine in flight, on a fighter, or on fresh ground. Soak an enemy with Water, then hit them with Fire to erupt in Steam. Spark striking water creates a Storm that can travel through four touching pools. Solid cover stops conduction. Water and Growth produce Bloom, Fire and Growth produce Wildfire, Spark and Fire produce Flare, and Spark and Growth produce Magnet.
+**Building a mix** follows a few rules, so you can guess one before you try it:
+
+- One color does what it sounds like. More of the same makes it bigger.
+- Two colors react: Fire and Water make Steam, Water and Spark make a Storm, Fire and Spark make an Explosion.
+- With three or four slots, every mix is a spell of its own. The color you use most sets what it is: Water rolls and floods, Fire stands and bursts, Spark hunts, and Growth holds and heals. The other color adds its trick. Three Fire is a wall of flame, three Water is a wave that carries a pack away, and Water, Water, Growth is a healing cloud that follows you.
+- An even split lets the pair’s own reaction loose. Two Water and two Fire is a rolling cloud of steam.
+- All four colors together make Supernova.
+
+**Three colors fail**, and each trio fails the way those colors would. Water, Fire and Spark short out and shock you. Wet leaves will not burn, so Water, Fire and Growth only splutter. Water, Spark and Growth send the spark to ground and root you for a moment. Fire, Spark and Growth blow up in your hands. Press Clear, replace a slot, or add the fourth color to avoid it.
+
+Spells can also combine in flight, on a fighter, or on fresh ground. Soak an enemy with Water, then hit them with Fire to erupt in Steam. Spark striking water creates a Storm that can travel through four touching pools. Solid cover stops conduction. Water and Growth produce Bloom, Fire and Growth produce Wildfire, Spark and Fire produce an Explosion, and Spark and Growth produce Live vines, which haul foes together.
+
+The color buttons show this before you cast. When the foe in front of you, or the ground under it, would react to a color, that button lights up with the reaction's name. The name also pops up over the spot when it goes off.
 
 Horde creatures react to a [mark](#mark-and-detonate) from the last hit, not to being wet, burning or rooted. Either element can come first. Monolith's roaches are the exception: a wet or burning roach still reacts the usual way.
 
@@ -84,18 +96,24 @@ When the outline disappears, the paint, tide lines, char, lightning scars and le
 | Tsunami       | X X X   | 1 1 1   | Launch targets along a rolling wave      |
 | Meteor        | B B Y   | 2 2 3   | Drop one burning rock                    |
 | Meteor shower | B B B Y | 2 2 2 3 | Call down a staggered barrage            |
-| Glacier       | X X Y   | 1 1 3   | Freeze foes in a line                    |
+| Storm surge   | X X Y   | 1 1 3   | Roll an electric wave through a line     |
 | Supernova     | X B Y A | 1 2 3 4 | Pull fighters together before detonation |
 
 Short mixes are quick to deliver. Longer mixes add delayed effects that give opponents time to dodge. Watch the marks on the ground. A Mage can place a heavy summon directly. A Ranger adds a smaller summon to a volley. A Warrior empowers a close swing.
 
 | Class   | Light             | Heavy                                               |
 | ------- | ----------------- | --------------------------------------------------- |
-| Mage    | Arc bolt          | Arcing mortar with a splash preview                 |
+| Mage    | Depends on color  | A bigger version of the same shape                  |
 | Ranger  | Fast dart         | Fan of three, growing to five when charged          |
 | Warrior | Directional sweep | Lunging spin. Both swings can return incoming shots |
 
-The mix changes delivery for Mage and Ranger. Spark, Lightning and Storm fire instant beams. Double Fire and double Growth arc over cover. Projectiles burst on the first fighter or obstacle, including teammates. Dash to dodge. Bloom fires a direct healing shot on light and a lob on heavy. Use the mouse or partial stick tilt to set its landing point, or release the stick to assist an injured ally. Without an injured ally it blooms under you.
+A Mage's single and double colors each move their own way:
+
+- **Water** pours for as long as you hold light. It does little damage but shoves everything back, and it runs until you let go or run out of mana. Heavy sends one big wave.
+- **Fire** bursts out in a short cone. Get close.
+- **Growth** lashes the first foe in line and drags it to you. Heavy roots a whole line in place.
+
+The mix changes delivery for Mage and Ranger. Spark, Lightning and Storm fire instant beams. A Ranger's double Fire and double Growth arc over cover. Projectiles burst on the first fighter or obstacle, including teammates. Dash to dodge. Bloom fires a direct healing shot on light and a lob on heavy. Use the mouse or partial stick tilt to set its landing point, or release the stick to assist an injured ally. Without an injured ally it blooms under you.
 
 **Friendly fire is on.** Watch for a crossed red target. A stray shot can knock out a teammate and ranged splash can catch the caster. Allies can safely stand in healing fields.
 
@@ -157,7 +175,7 @@ A hit that delivers an element marks a creature for a moment. A diamond pip over
 
 The follow-up hits creatures much harder than it would alone. Teammates caught in it take no more than from any other reaction. A reaction is never resisted, and it's WEAK when either ingredient beats the creature. The blast uses up the mark on every creature it catches, so set a fresh mark before the next one. Repeating one element only renews the pip.
 
-A mixed spell marks with the element it lands as. Storm lands as Spark. Flare and Wildfire land as Fire. Steam, Bloom and Magnet carry no single element, so they neither mark nor set one off. Casting into a fresh patch of another element under a creature pays off like a detonated mark. The fire or storm a reaction leaves behind still hurts to stand in, but it is spent and won't react again.
+A mixed spell marks with the element it lands as. Storm lands as Spark. Explosion and Wildfire land as Fire. Steam, Bloom and Live vines carry no single element, so they neither mark nor set one off. Casting into a fresh patch of another element under a creature pays off like a detonated mark. The fire or storm a reaction leaves behind still hurts to stand in, but it is spent and won't react again.
 
 ### Crack the armor
 

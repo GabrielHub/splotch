@@ -179,7 +179,8 @@ export class Sound {
   }
 
   event(e: GameEvent, game: Game, focusX: number) {
-    if (e.small) return
+    // A roach's splash is silent. A lesser blow of a big mix is only softer.
+    if (e.small && e.kind !== 'impact') return
     const mine = this.locals.has(e.owner)
     const incoming = !!e.target && this.locals.has(e.target)
     if ((mine && e.kind === 'cast') || (e.kind === 'hit' && (incoming || mine)))
@@ -198,7 +199,7 @@ export class Sound {
     if (!(mine && (e.kind === 'cast' || e.kind === 'dash'))) this.cooldown.set(key, now + gap)
     const pan =
       e.kind === 'wave' || e.kind === 'draft' ? 0 : Math.max(-0.78, Math.min(0.78, (e.x - focusX) / 16))
-    const scale = (local ? 0.93 : 0.43) * (1 + (e.charge ?? 0) * 0.16)
+    const scale = (e.small ? 0.5 : 1) * (local ? 0.93 : 0.43) * (1 + (e.charge ?? 0) * 0.16)
     const play = s.voice(s.effectBus(pan), now, scale)
     effect(play, e, owner, mine, incoming)
     // Give boss cues, breaking armor and local knockouts a moment above

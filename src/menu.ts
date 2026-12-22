@@ -140,9 +140,15 @@ function tips(pad: boolean) {
       : ELEMENTS.map((k) => label(altMix[k])).join(' ') + ' also load elements.'
   const list = [
     [pad || touchActive() ? 'Aim' : 'Keys', aim],
-    ['Cast', 'Spark fires a beam. Double Fire arcs over cover. Water + Growth heals on contact.'],
+    [
+      'Cast',
+      'Spark fires a beam. A Mage pours Water while you hold, breathes Fire up close and grabs with Growth. Water + Growth heals on contact.',
+    ],
     ['Combine', 'Hit wet ground with Fire for steam or Spark for a shock.'],
-    ['Careful', 'Two pairs backfire. A red cross warns of friendly fire.'],
+    [
+      'Careful',
+      'Any two colors blend. A third spoils the mix, unless you load all four. A red cross warns of friendly fire.',
+    ],
     ['Move', 'Dash is ready when the circle by your HP is yellow. Break gates or dash across craters.'],
     ['Horde', 'A foe’s badge is its weakness. Mark it, then hit it with another element to crack armor.'],
   ]
@@ -373,7 +379,7 @@ function content(page: Page, info: Info): [string, string] {
     case 'results': {
       if (g!.tutorial) {
         const hits = g!.tutorial.hits
-        const duds = all.filter((k) => RECIPES[k].dud)
+        const duds = all.filter((k) => RECIPES[k].dud && k.length === 3)
         return [
           'District clear',
           `<div class="debrief">
@@ -386,7 +392,7 @@ function content(page: Page, info: Info): [string, string] {
           <p><strong>Speed</strong> Circle and tap light Storm <span>${ball('x', pad)}${ball('y', pad)}</span>. Save dash for the landing mark.</p>
           <p><strong>Power</strong> Load Meteor <span>${ball('b', pad)}${ball('b', pad)}${ball('y', pad)}</span> early. Dodge, then charge heavy as it recovers.</p>
           <p><strong>Chain</strong> Cast Water, then Spark into the pool. Against a runner, cast Bramble, then Fire for Wildfire.</p>
-          <h2>Two pairs? Clear! · All six backfires</h2>
+          <h2>Three colors? Clear! · All four</h2>
           <div class="duds">${duds.map((k) => `<span aria-label="${Array.from(k, (c) => RECIPES[c as Hue].name).join(', ')}">${Array.from(k, (c) => ball(c as Hue, pad)).join('')}</span>`).join('')}</div>
         </div>` +
             btn('training', 'Free practice', 'target') +

@@ -100,6 +100,13 @@ function shoot(game: Game, a: Actor, spell: Spell, attack: Attack = 'light') {
   step(game, {}, 0.45)
   return events.concat(game.events)
 }
+// Double Fire from a Ranger arcs onto the centre line and splashes.
+function lob(game: Game, a: Actor) {
+  a.range = 6
+  const events = [...release(game, a, 'bb')]
+  step(game, {}, 1)
+  return events.concat(game.events)
+}
 // Dry the court so only the mark, never a puddle, can set off the next hit.
 function dry(game: Game) {
   ecs(game).clearSpells()
@@ -113,6 +120,10 @@ const hits = (events: GameEvent[], target: Actor) =>
 const reactions = (events: GameEvent[]) => events.filter((e) => e.kind === 'reaction').map((e) => e.spell)
 // Mage taps at half charge: an orb, or a beam for Spark.
 const ORB = 20 + 18 * 0.5
+// What a Mage's strip of water, fire or vines sets off.
+const BLAST = ORB * 1.45
+// A Ranger's dart keeps one shape for every element.
+const DART = 18 + 16 * 0.5
 const BEAM = 17 + 14 * 0.5
 
 test('the counter wheel halves a matching element, boosts the one that beats it and flags both hits', () => {
@@ -127,7 +138,7 @@ test('the counter wheel halves a matching element, boosts the one that beats it 
     resisted = 0
   for (const kind of ['grunt', 'gunner', 'pouncer', 'arcwing', 'sower'] as const) {
     for (const [rune, element] of RUNES) {
-      const { game, me } = court()
+      const { game, me } = court('horde', 'ranger')
       const target = foe(game, kind)
       const [hit, ...rest] = hits(shoot(game, me, rune), target)
       const own = affinity(kind)
@@ -137,7 +148,7 @@ test('the counter wheel halves a matching element, boosts the one that beats it 
       assert.equal(rest.length, 0)
       near(
         hit.value!,
-        (rune === 'y' ? BEAM : ORB) * (verdict === 'weak' ? WEAK_BOOST : verdict ? RESIST_SCALE : 1),
+        (rune === 'y' ? BEAM * 0.85 : DART) * (verdict === 'weak' ? WEAK_BOOST : verdict ? RESIST_SCALE : 1),
         `${rune} on ${kind}`,
       )
       assert.equal(hit.weak, verdict === 'weak' ? true : undefined)
@@ -157,10 +168,10 @@ test('the counter wheel halves a matching element, boosts the one that beats it 
 
 test('affinity belongs to Horde: the same shot is plain in training', () => {
   for (const kind of ['gunner', 'sower'] as const) {
-    const { game, me } = court('training')
+    const { game, me } = court('training', 'ranger')
     const target = foe(game, kind)
     const [hit] = hits(shoot(game, me, 'b'), target)
-    near(hit.value!, ORB)
+    near(hit.value!, DART)
     assert.equal(hit.weak ?? hit.resist, undefined)
     assert.equal(target.mark, undefined)
   }
@@ -207,33 +218,34 @@ test('a sweep marks the monster beside insects and a teammate, then the mark ref
 })
 
 test('a splash of another element sets off a marked bystander, and an arc leaves a mark alone', () => {
-  const { game, me } = court()
+  const { game, me } = court('horde', 'ranger')
   const marked = foe(game, 'grunt', 0.95, -2)
   me.x = 0.95
-  shoot(game, me, 'b')
-  assert.equal(marked.mark, 'fire')
+  shoot(game, me, 'x')
+  assert.equal(marked.mark, 'water')
   dry(game)
   park(marked, 0.95, -2)
   const struck = foe(game, 'grunt', 0, -2)
   me.x = 0
-  me.queue = ['x']
+  me.queue = ['b', 'b']
+  me.range = 6
   me.attack = 'light'
   const snapshot = structuredClone(game)
   assert.equal(preview(game, me)!.mark.spell, 'xb')
   assert.deepEqual(game, snapshot)
-  const events = shoot(game, me, 'x')
+  const events = lob(game, me)
   assert.deepEqual(reactions(events), ['xb'])
   assert.deepEqual([hits(events, struck).length, hits(events, marked).length], [1, 1])
   assert.deepEqual([struck.mark, marked.mark], [undefined, undefined])
 
   // Beyond the splash the same mark is out of reach, and the orb only primes.
-  const far = court()
-  const distant = foe(far.game, 'grunt', 2.4, -2)
+  const far = court('horde', 'ranger')
+  const distant = foe(far.game, 'grunt', 4.6, -2)
   const hit = foe(far.game, 'grunt', 0, -2)
-  distant.mark = 'fire'
+  distant.mark = 'water'
   distant.markTime = 2
-  assert.deepEqual(reactions(shoot(far.game, far.me, 'x')), [])
-  assert.deepEqual([hit.mark, distant.mark], ['water', 'fire'])
+  assert.deepEqual(reactions(lob(far.game, far.me)), [])
+  assert.deepEqual([hit.mark, distant.mark], ['fire', 'water'])
 
   // A Spark arc is conduction, not a strike. It neither primes nor detonates.
   const arc = court()
@@ -252,7 +264,7 @@ test('Spark then Water and Growth then Fire detonate a marked monster in Horde o
     ['y', 'x', 'xy'],
     ['a', 'b', 'ba'],
   ] as const) {
-    const { game, me } = court()
+    const { game, me } = court('horde', 'ranger')
     const target = foe(game, 'grunt')
     shoot(game, me, first)
     dry(game)
@@ -267,11 +279,11 @@ test('Spark then Water and Growth then Fire detonate a marked monster in Horde o
     assert.deepEqual(game, aimed)
     const events = shoot(game, me, second)
     assert.deepEqual(reactions(events), [result])
-    near(hits(events, target)[0].value!, ORB * DETONATION_BOOST)
+    near(hits(events, target)[0].value!, DART * DETONATION_BOOST)
     assert.equal(target.mark, undefined)
 
     for (const mode of ['pvp', 'training'] as const) {
-      const other = court(mode)
+      const other = court(mode, 'ranger')
       const victim = mode === 'pvp' ? other.ally : foe(other.game, 'grunt')
       if (mode === 'pvp') Object.assign(victim, { x: 0, z: -2, dz: 1 })
       const opening = shoot(other.game, other.me, first)
@@ -279,7 +291,7 @@ test('Spark then Water and Growth then Fire detonate a marked monster in Horde o
       dry(other.game)
       const followUp = shoot(other.game, other.me, second)
       assert.deepEqual(reactions(followUp), [], mode)
-      near(hits(followUp, victim)[0].value!, ORB)
+      near(hits(followUp, victim)[0].value!, DART)
       assert.equal(victim.mark, undefined)
     }
   }
@@ -421,7 +433,7 @@ test('plating turns plain hits, a detonation strips it, and the crack stuns and 
   // One planned reaction outweighs the plate. Its own damage is not glanced.
   const blast = shoot(game, me, 'x')
   assert.deepEqual(reactions(blast), ['xy'])
-  near(hits(blast, brute)[0].value!, ORB * DETONATION_BOOST)
+  near(hits(blast, brute)[0].value!, BLAST * DETONATION_BOOST)
   const cracks = blast.filter((e) => e.kind === 'crack')
   assert.equal(cracks.length, 1)
   assert.deepEqual([cracks[0].target, cracks[0].owner], [brute.id, me.id])
@@ -448,7 +460,7 @@ test('a reaction chips thick plating by its damage and a weak plain hit by half 
   shoot(game, me, 'y')
   const blast = shoot(game, me, 'x')
   const dealt = hits(blast, thick)[0].value!
-  near(dealt, ORB * DETONATION_BOOST)
+  near(dealt, BLAST * DETONATION_BOOST)
   near(thick.armor!, 200 - dealt)
   assert.ok(!blast.some((e) => e.kind === 'crack'))
 
@@ -778,7 +790,7 @@ test('a hazard only detonates a mark its own outline reaches', () => {
 
 test('Growth drinks what the hit dealt, and a slam is judged like the blast that threw the body', () => {
   const sip = (kind: EnemyKind, mode: Mode = 'horde') => {
-    const { game, me } = court(mode)
+    const { game, me } = court(mode, 'ranger')
     const target = foe(game, kind)
     me.hp = 50
     const events = shoot(game, me, 'a')
@@ -786,11 +798,11 @@ test('Growth drinks what the hit dealt, and a slam is judged like the blast that
     near(events.find((e) => e.kind === 'heal')!.value!, dealt * 0.19, kind)
     return dealt
   }
-  near(sip('grunt'), ORB)
-  near(sip('sower'), ORB * RESIST_SCALE)
-  near(sip('arcwing'), ORB * WEAK_BOOST)
-  near(sip('brute'), ORB * GLANCE)
-  near(sip('sower', 'training'), ORB)
+  near(sip('grunt'), DART)
+  near(sip('sower'), DART * RESIST_SCALE)
+  near(sip('arcwing'), DART * WEAK_BOOST)
+  near(sip('brute'), DART * GLANCE)
+  near(sip('sower', 'training'), DART)
 
   // A heavy spin throws a body. Only a blast leaves its name on the launch.
   const blade = court('horde', 'warrior')
@@ -804,7 +816,7 @@ test('Growth drinks what the hit dealt, and a slam is judged like the blast that
   assert.equal(thrown.launch!.reaction, 'by')
 
   // The wall hit of such a launch, as the motion system issues it.
-  const { game, me } = court()
+  const { game, me } = court('horde', 'ranger')
   const spit = foe(game, 'gunner')
   const brute = foe(game, 'brute', 3, -2)
   game.events = []
@@ -818,7 +830,7 @@ test('Growth drinks what the hit dealt, and a slam is judged like the blast that
     ],
   )
   near(brute.armor!, brute.maxArmor! - 10)
-  // The same slam out of a plain Flare from the bar is still a fire hit.
+  // The same slam out of a plain Explosion from the bar is still a fire hit.
   hurt(game, me.id, spit, 10, 'by', 0, -1)
   assert.equal(game.events.at(-1)!.resist, true)
 })
