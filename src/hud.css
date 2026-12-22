@@ -32,6 +32,9 @@
 :is(#vitals, #load, #help).glass {
   opacity: 0.5;
 }
+#vitals.glass {
+  opacity: 0.62;
+}
 #vitals header {
   display: flex;
   align-items: center;

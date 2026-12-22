@@ -292,7 +292,7 @@ export class Hud {
   private markMs = 0
   private draft = new DraftHud()
   private pageWidth = 0
-  private panels: { node: HTMLElement; box?: DOMRect; over: boolean; glass: boolean }[] = []
+  private panels: { node: HTMLElement; box?: DOMRect; over: boolean; hold: number; glass: boolean }[] = []
   private downed = false
   private wait = ''
   // Whoever landed the knockout on the local fighter.
@@ -435,6 +435,7 @@ export class Hud {
     this.panels = [this.el.vitals, get('load'), get('help')].map((node) => ({
       node,
       over: false,
+      hold: 0,
       glass: false,
     }))
   }
@@ -1144,9 +1145,12 @@ export class Hud {
       if (mark.foe) this.ward(mark, actor, frame)
     }
     for (const p of this.panels) {
-      if (p.glass === p.over) continue
-      p.glass = p.over
-      p.node.classList.toggle('glass', p.over)
+      // It stays glass a moment longer, so a passing crowd can't make it flicker.
+      p.hold = p.over ? 0.5 : Math.max(0, p.hold - dt)
+      const glass = p.hold > 0
+      if (p.glass === glass) continue
+      p.glass = glass
+      p.node.classList.toggle('glass', glass)
     }
     for (const [k, mark] of this.marks) {
       if (mark.seen !== frame) {
