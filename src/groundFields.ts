@@ -120,17 +120,29 @@ export class GroundFields {
   // Read the top visible layer at the sole, including the spreading edge and
   // final fade. Old pigment and clouds have no place in the contact mask.
   surfaceAt(x: number, z: number): Surface {
-    const col = Math.floor(x * unit + size / 2)
-    const row = Math.floor(z * unit + size / 2)
-    if (col < 0 || col >= size || row < 0 || row >= size) return 'stone'
-    const i = (row * size + col) * 4
-    if (this.bytes[i + 2] >= shoreline && this.bytes[i + 3] >= 64) return 'stone'
+    const i = this.texel(x, z)
+    if (i < 0 || this.alight(i)) return 'stone'
     if (
       (this.foliage[i] >= shoreline && this.foliage[i + 1] >= 64) ||
       (this.foliage[i + 2] >= shoreline && this.foliage[i + 3] >= 64)
     )
       return 'growth'
     return this.bytes[i] >= shoreline && this.bytes[i + 1] >= 64 && !isIcy() ? 'water' : 'stone'
+  }
+
+  burning(x: number, z: number) {
+    const i = this.texel(x, z)
+    return i >= 0 && this.alight(i)
+  }
+
+  private texel(x: number, z: number) {
+    const col = Math.floor(x * unit + size / 2)
+    const row = Math.floor(z * unit + size / 2)
+    return col < 0 || col >= size || row < 0 || row >= size ? -1 : (row * size + col) * 4
+  }
+
+  private alight(i: number) {
+    return this.bytes[i + 2] >= shoreline && this.bytes[i + 3] >= 64
   }
 
   // Keep the most recent boot prints in uniforms. Movement never requires
