@@ -7,6 +7,8 @@ export const nextQuality = (q: Quality) => QUALITIES[(QUALITIES.indexOf(q) + 1) 
 const UHD = 3840 * 2160
 const LOW = 950000
 const steps = [UHD, 5500000, 3700000, 2450000]
+// A device that still can't keep pace after shedding detail goes softer.
+const soft = [1700000, 1200000]
 // A frame this long is a stall, such as a shader compiling, unless it repeats.
 const STALL = 0.09
 const SLOW = 1 / 48
@@ -24,15 +26,17 @@ export class Resolution {
   private settle = 0
   private last = 0
   private trim = false
+  private depth = 0
 
-  // At 1080p and below Auto is already at its pixel floor. Use the lighter
-  // particle and haze counts there if the device still misses the budget.
+  // At 1080p and below Auto has no sharp step left. Use the lighter particle
+  // and haze counts there if the device still misses the budget.
   get fullEffects() {
     return this.quality === 'ultra' || (this.quality === 'auto' && !this.trim)
   }
 
   get pixels() {
-    return Math.min(this.native, { low: LOW, ultra: UHD, auto: steps[this.step] }[this.quality])
+    const auto = this.depth ? soft[this.depth - 1] : steps[this.step]
+    return Math.min(this.native, { low: LOW, ultra: UHD, auto }[this.quality])
   }
   // Pixel ratio for a window of this size, in CSS pixels.
   fit(width: number, height: number, ratio: number) {
@@ -45,6 +49,7 @@ export class Resolution {
   begin() {
     this.step = Math.max(0, this.step - 1)
     this.trim = false
+    this.depth = 0
     this.last = 0
     this.rest(1.5)
   }
@@ -56,7 +61,7 @@ export class Resolution {
   measure(dt: number) {
     const stalled = dt >= STALL && this.last < STALL
     this.last = dt
-    if (this.quality !== 'auto' || stalled || this.trim) return false
+    if (this.quality !== 'auto' || stalled || this.depth === soft.length) return false
     if (this.settle > 0) {
       this.settle -= dt
       return false
@@ -68,11 +73,18 @@ export class Resolution {
     const before = this.pixels
     this.rest(0)
     if (mean < SLOW) return false
+    if (this.trim) {
+      do this.depth++
+      while (this.depth < soft.length && this.pixels === before)
+      this.rest(0.5)
+      return this.pixels !== before
+    }
     // Skip steps that are larger than the display or still far too slow.
     const afford = Math.min(before * 0.95, (before / mean) * (SLOW * 0.9))
     while (this.step < steps.length - 1 && this.pixels > afford) this.step++
     if (this.pixels === before) {
       this.trim = true
+      this.rest(0.5)
       return false
     }
     this.rest(0.5)

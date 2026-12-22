@@ -134,3 +134,5 @@ The [playtest script](tools/playtest.mjs) drives the production build through pu
 The [hitch script](tools/hitches.mjs) checks for stutter on the local GPU. It opens a visible browser with a cold shader cache, enters a Versus match and casts every mix. It then lists long frames and any shaders compiled after loading. Run it after `vp run build` when you add a material, a render pass or an effect that appears mid-match.
 
 Run `node tools/render.mjs` to compare rendering cost on the same machine before and after a change. The [render benchmark](tools/render.mjs) starts its own dev server and pauses combat in four views. Compare runs at the same pixel count and effect detail. GPU timing depends on browser support.
+
+Run `node tools/measure.mjs <label>` to time every boss intro and fight at the display's own pace. `--amd` picks the low-power GPU, `--phone` a phone-sized screen, and `--bosses` and `--only` narrow the run. Close other browsers first, and alternate runs from before and after a change, because a busy machine skews the result.

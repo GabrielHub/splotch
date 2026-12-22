@@ -10,6 +10,7 @@ import { Footwork } from './footfalls'
 import { Hero } from './hero'
 import { Glow } from './glow'
 import { arrival } from './guardian'
+import { warmPortraits } from './portraits'
 import { puppet as body } from './puppets'
 import type { Carved } from './carved'
 import { CameraKick, ImpactFrames } from './impactFrames'
@@ -182,6 +183,7 @@ export class MatchWorld {
   private inkId = -1
   private layoutSeed?: number
   private riding = false
+  private unseen = 0
   private attached = false
   ready = false
 
@@ -403,6 +405,7 @@ export class MatchWorld {
           this.effects.mirror.compileSliced(renderer, warmScene, warmCam, () => host.yieldFrame(), 2),
         )
         compilePromises.push(this.glow.compile(renderer, warmScene, warmCam, this.effects.emitters))
+        compilePromises.push(warmPortraits(renderer))
         this.arena.warm(renderer)
         await host.yieldFrame()
         for (let i = 0; i < textures.length; i += 3) {
@@ -948,12 +951,18 @@ export class MatchWorld {
     return high
   }
 
-  draw(dt: number, game: Game, self: string, online: boolean, couch = false) {
+  // While a title spread is `hidden` over the court, draw just the first frames,
+  // which send the new wave's models to the graphics card.
+  draw(dt: number, game: Game, self: string, online: boolean, couch = false, hidden = false) {
     const { host } = this
     this.changeFloor(game)
-    if (host.resolution.measure(dt)) host.resize()
+    this.unseen = hidden ? this.unseen + 1 : 0
+    const skip = this.unseen > 4
+    // Frames that draw nothing say nothing about the graphics card's pace.
+    if (!skip && host.resolution.measure(dt)) host.resize()
     const high = this.stageFrame(dt, game, self, online, couch, host.scene, host.camera, host.sun, host.sky)
     this.arena.upload(host.renderer)
+    if (skip) return this.effects.contacts
     host.scene.updateMatrixWorld()
     const autoUpdate = host.scene.matrixWorldAutoUpdate
     host.scene.matrixWorldAutoUpdate = false
