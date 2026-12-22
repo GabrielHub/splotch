@@ -38,7 +38,7 @@ export class Tumble {
     vx: number,
     vy: number,
     vz: number,
-    role: string,
+    held: string | undefined,
     ground?: (x: number, z: number) => number,
     scarf = false,
     kind = 'player',
@@ -59,7 +59,7 @@ export class Tumble {
       .applyQuaternion(root.getWorldQuaternion(anti).invert())
       .divideScalar(scale)
     const level = (this.level = -root.getWorldPosition(delta).y / scale)
-    this.tip = equipmentTips.get(role)
+    this.tip = held ? equipmentTips.get(held) : undefined
     const anchor = (name: Joint, radius: number, x = 0, y = 0, z = 0) => {
       const p = root.worldToLocal(rig[name].localToWorld(new Vector3(x, y, z).divideScalar(375)))
       const spin = p.y - 0.85

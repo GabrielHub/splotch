@@ -20,7 +20,7 @@ import { Controls, type Device } from './controls'
 import { ensureTouchCss, touchActive } from './touch'
 import { Couch, cycle, deviceName, type Field } from './couch'
 import { roles, data, player, reward, save } from './profile'
-import { PARTS, lookOf, nextPart, price, swap, wear, worn, type Part } from './closet/parts'
+import { PARTS, armory, lookOf, nextPart, price, swap, wear, worn, type Part } from './closet/parts'
 import { nextQuality } from './resolution'
 
 type MatchRuntime = typeof import('./matchRuntime')
@@ -133,7 +133,7 @@ async function start() {
   let game: Game | undefined
   let self = 'p1',
     look = lookOf(data),
-    part: Part = 'role'
+    part: Part = 'weapon'
   let finale: Finale | undefined,
     recap: Recap | undefined,
     resting = false,
@@ -482,14 +482,16 @@ async function start() {
       part = cmd[4] === ':' ? (cmd.slice(5) as Part) : nextPart(part, Number(cmd.slice(4)))
       audio.tick()
     } else {
-      if (cmd === 'prev' || cmd === 'next') look = swap(look, 'role', cmd === 'next' ? 1 : -1)
+      if (cmd === 'prev' || cmd === 'next') look = swap(look, 'weapon', cmd === 'next' ? armory : -armory)
       else if (cmd.startsWith('swap')) look = swap(look, part, Number(cmd.slice(4)))
       else look = wear(look, part, Number(cmd.slice(4)))
       const owned = (p: Part) => price(p, worn(look, p)) <= data.xp
-      const changed = cmd === 'prev' || cmd === 'next' ? 'role' : part
+      const changed = cmd === 'prev' || cmd === 'next' ? 'weapon' : part
       audio.select(owned(changed) ? 'equip' : 'locked')
       // A locked piece is only tried on. The rest of the outfit still counts.
-      for (const p of PARTS) if (owned(p)) Object.assign(data, { [p]: look[p] })
+      for (const p of PARTS)
+        if (owned(p))
+          Object.assign(data, p === 'weapon' ? { role: look.role, weapon: look.weapon } : { [p]: look[p] })
       save()
     }
     show('style')

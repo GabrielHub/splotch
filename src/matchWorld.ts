@@ -134,7 +134,7 @@ type Puppet = {
 type Subject = Pick<Actor, 'id' | 'x' | 'y' | 'z' | 'vx' | 'vz'>
 function bossFrame(game: Game, boss: Actor): Subject[] {
   const still = { vx: 0, vz: 0, y: 0 }
-  if (boss.maker) return [{ ...still, id: '', x: 0, z: -10.5 }]
+  if (boss.maker) return [{ ...still, id: '', x: 0, z: boss.maker.lean ? -16 : -10.5 }]
   if (boss.hellbox) return [{ ...still, id: boss.id, x: boss.x, z: boss.z }]
   const parts = game.actors.filter((a) => a.prop?.owner === boss.id && a.hp > 0)
   if (!boss.undertow) return [boss, ...parts]
@@ -798,6 +798,9 @@ export class MatchWorld {
         p.hero.root.traverse((part) => part.layers.enable(REFLECTED))
         this.cast.set(a.id, p)
         if (local && p.hero instanceof Hero) p.hero.trackThroughCover()
+        // A big boss must not swallow a teammate.
+        else if (a.kind === 'player' && game.mode === 'horde' && p.hero instanceof Hero)
+          p.hero.trackThroughCover(true)
         // Everyone on a shared couch is somebody's friend.
         else if (a.kind !== 'player' || (game.mode === 'pvp' && !couch)) p.hero.standOut()
         p.hero.root.scale.setScalar(a.scale)
