@@ -156,7 +156,10 @@ test('a winning team dances as one and a losing one does not', () => {
     assert.equal(mixed[4], undefined)
     const lost = cast(['lose', 'lose', 'lose', 'lose'])
     assert.equal(new Set(lost).size, 4)
-    assert.ok(!lost[3]!.sprawls)
+    assert.ok(!lost[2]!.low && !lost[3]!.low && lost[0]!.low !== 2)
+    const beaten = cast(['win', 'lose', 'lose', 'lose'], false)
+    assert.equal(new Set(beaten).size, 4)
+    assert.ok(!beaten[3]!.low && beaten[1]!.low !== 2)
   }
 })
 

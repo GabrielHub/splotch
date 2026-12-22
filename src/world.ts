@@ -93,7 +93,7 @@ const marks = [
 const ranks = [
   [-0.75, -1.7, 0.14],
   [1.05, -1.7, -0.3],
-  [0.2, -4, 0],
+  [0.5, -4, 0],
   [-1.95, -4, 0.3],
 ]
 
@@ -439,7 +439,12 @@ export class World {
     if (this.portrait) this.portrait.root.visible = false
     this.intro = this.spin = 0
     this.splatter.clear()
-    const moves = this.reducedMotion.matches ? [] : castMoves(cast.map(({ mood }) => mood))
+    const moves = this.reducedMotion.matches
+      ? []
+      : castMoves(
+          cast.map(({ mood }) => mood),
+          together,
+        )
     this.lineup = cast.slice(0, marks.length).map(({ player, mood }, i) => {
       const hero = new Hero(player)
       hero.perform(moves[i])

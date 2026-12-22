@@ -520,6 +520,7 @@ const dropped = { at: 0.9, kind: 'step', x: -0.98, z: -0.12 } as const
 const SAT = [0.2, 0, 0.26, -0.55, 0.75]
 const puddle: Move = {
   name: 'Puddle',
+  low: 1,
   loop: 4,
   keys: [
     ...letGo,
@@ -575,7 +576,7 @@ const puddle: Move = {
 const DOWN = 0.95
 const timber: Move = {
   name: 'Timber',
-  sprawls: true,
+  low: 2,
   loop: 4,
   keys: [
     [0, stance],
@@ -583,12 +584,12 @@ const timber: Move = {
     [1.1, { turn: [-0.12, 0, 0.06], armL: WIDE, armR: WIDE }],
     [1.6, { turn: [0.07, 0, -0.04], armL: HIGH, armR: WIDE }],
     [2, { turn: [-0.16, 0.1, 0], armL: LIMP, armR: WIDE, head: [-0.1, 0, 0] }],
-    [2.6, { turn: [-1.42, DOWN, 0], travel: [0.5, 0.16, 0.4], head: [0.1, 0, 0] }, 'fall'],
+    [2.6, { turn: [-1.42, DOWN, 0], travel: [0.8, 0.16, 0.4], head: [0.1, 0, 0] }, 'fall'],
     [
       2.8,
       {
         turn: [-1.3, DOWN, 0],
-        travel: [0.5, 0.26, 0.4],
+        travel: [0.8, 0.26, 0.4],
         footL: [0, 0.26, 0.12, -0.2, 0],
         footR: [0, 0.3, 0.16, -0.2, 0],
         armL: WIDE,
@@ -599,7 +600,7 @@ const timber: Move = {
       3.1,
       {
         turn: [-1.44, DOWN, 0],
-        travel: [0.5, 0.16, 0.4],
+        travel: [0.8, 0.16, 0.4],
         footL: GROUND,
         footR: [0.02, 0.14, 0.1, 0, 0],
         squash: [0.1],
@@ -618,7 +619,7 @@ const timber: Move = {
     [10, {}],
   ],
   hits: [
-    { at: 2.6, kind: 'land', x: -0.2, z: -0.2 },
+    { at: 2.6, kind: 'land', x: 0.1, z: -0.2 },
     { at: 7.6, kind: 'step', x: -0.7, z: -0.6 },
   ],
   groove(t, p) {

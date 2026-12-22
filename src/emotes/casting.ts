@@ -8,20 +8,32 @@ const draw = (list: readonly Move[], used: ReadonlySet<Move>, random: () => numb
   return from[Math.floor(random() * from.length)]
 }
 
+// How low a fighter in each place may go and still be seen: 0 stays standing,
+// 1 may sit, 2 may lie down. The back of a group is hidden from the waist down,
+// and whoever stands beside the scoreboard has no room to fall over.
+const TEAM = [1, 2, 0, 0],
+  RIVALS = [0, 1, 2, 0]
+
 // Who does what after a match. A winning team dances as one. Everyone who lost
 // takes it their own way.
-export function cast(moods: readonly (Mood | undefined)[], random = Math.random): (Move | undefined)[] {
+export function cast(
+  moods: readonly (Mood | undefined)[],
+  together = true,
+  random = Math.random,
+): (Move | undefined)[] {
   const shared = draw(WINS, new Set(), random)
   const used = new Set<Move>()
-  const moves = moods.map((mood) => {
-    if (!mood) return
-    if (mood === 'win') return shared
-    const move = draw(LOSSES, used, random)
+  const room = moods.map((_, i) => (moods.length === 1 ? 2 : ((together ? TEAM : RIVALS)[i] ?? 0)))
+  const moves = moods.map((mood) => (mood === 'win' ? shared : undefined))
+  // Those with the least room choose first, which leaves the rest a move each.
+  const order = moods.map((_, i) => i).sort((a, b) => room[a] - room[b])
+  for (const i of order) {
+    if (moods[i] !== 'lose') continue
+    const fits = LOSSES.filter(({ low = 0 }) => low <= room[i])
+    const move = draw(fits, used, random)
     used.add(move)
-    return move
-  })
-  // The last place is hard against the scoreboard, with no room to lie down.
-  if (moves[3]?.sprawls && moods[1] === 'lose') [moves[1], moves[3]] = [moves[3], moves[1]]
+    moves[i] = move
+  }
   return moves
 }
 
