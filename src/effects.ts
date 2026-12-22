@@ -6,6 +6,8 @@ import { ground } from './collision'
 import { isBoss } from './enemies'
 import { tags } from './couch'
 import type { Footfall } from './footfalls'
+import { blow, gust, stillAir } from './gusts'
+import { Soles, Tracks } from './tracks'
 import { EffectDraw, axis, path, rot, up, element, pale, plating, saturate, tau } from './effects/draw'
 import { drawActor } from './effects/actors'
 import { drawHazard } from './effects/warnings'
@@ -50,9 +52,12 @@ export class Effects {
   private bursts: Burst[] = []
   private launches = new Map<number, number>()
   private liveProjectiles = new Set<number>()
+  private soles = new Soles()
+  private tracks = new Tracks()
   constructor(lights?: T.PointLight[]) {
     this.draw = new EffectDraw(lights)
     this.root = this.draw.root
+    this.root.add(this.tracks.mesh)
     this.mirror = this.draw.magic.mirror
     this.emitters = this.draw.magic.emitters
     this.lighting = this.draw.magic.lighting
@@ -75,6 +80,8 @@ export class Effects {
     m.surfaces.plume(0, 0.5, 0, 0.4, 0.4, pale, 0.2, 1, 0.5, 1)
     m.surfaces.sheet({ x: 0, z: 0, r: 1, spell: 'x' }, 1, 0.5, pale, 0.2, true, 0.5, 1)
     m.end()
+    const step: Footfall = { id: '', x: 0, z: 0, kind: 'step', weight: 1, surface: 'stone' }
+    this.tracks.put(step, { vx: 0, vz: 1, scale: 1 }, 0, 'wet', 1)
   }
   reset() {
     this.contacts.length = 0
@@ -86,6 +93,9 @@ export class Effects {
     this.liveProjectiles.clear()
     this.draw.actorById.clear()
     clearFieldCache()
+    this.soles.clear()
+    this.tracks.reset()
+    stillAir()
     this.draw.magic.reset()
     for (const b of this.draw.all) {
       b.count = 0
@@ -93,10 +103,11 @@ export class Effects {
     }
     for (const l of this.draw.lights) l.intensity = 0
   }
-  event(e: GameEvent, actors: readonly Actor[]) {
+  event(e: GameEvent, actors: readonly Actor[], calm = false) {
     // Water lands as ice on a cold stage and breaks up like it.
     if (e.kind === 'impact' && isIcy() && footprintFamily(e.spell) === 'water') e = { ...e, color: FROST }
     const { kind, x, y, z, spell, color, heavy, dx, dz, hazard } = e
+    if (!calm) gust(e)
     const impact = kind === 'impact',
       ko = kind === 'death',
       cast = kind === 'cast'
@@ -128,6 +139,9 @@ export class Effects {
       return
     }
     const big = !!hazard || !!heavy
+    // A blow that lands in a pool rocks it.
+    const { fields } = this.draw.magic
+    if (impact && fields.surfaceAt(x, z) === 'water') fields.disturb(x, z, big ? 2.4 : 1.3)
     const family = element(spell)
     const fire = family === 'meteor' || family === 'flame'
     let actor: Actor | undefined
@@ -226,6 +240,8 @@ export class Effects {
     this.bursts.length = nb
 
     this.updateSparks(g, dt)
+    blow(dt)
+    this.tracks.update(dt)
     this.footfalls(g, dt)
     const live = this.liveProjectiles
     live.clear()
@@ -250,17 +266,24 @@ export class Effects {
   private footfalls(g: Game, dt: number) {
     const fields = this.draw.magic.fields
     fields.advanceRipples(dt)
+    for (const a of g.actors)
+      if (a.kind === 'player' && a.hp > 0 && a.vy === 0)
+        this.soles.wade(a.id, fields.burning(a.x, a.z) ? 'fire' : fields.surfaceAt(a.x, a.z))
     for (const step of this.contacts) {
       const { x, z, kind, weight } = step
       step.surface = fields.surfaceAt(x, z)
       const water = step.surface === 'water'
+      const actor = this.draw.actorById.get(step.id)!
+      // A print only shows on bare stone.
+      const bare = step.surface === 'stone' && !fields.burning(x, z)
+      const print = kind !== 'land' && bare && this.soles.step(step.id)
+      if (print) this.tracks.put(step, actor, ground(g, step), print.track, print.strength)
       const landing = kind === 'land'
       if (water) fields.disturb(x, z, (kind === 'step' ? 0.84 : 1.46) * weight)
       else if (!landing || step.surface !== 'stone') continue
 
       // The spray fans out behind a moving boot. A hard landing scatters
       // drops or chips on all sides, with space left in the combat batches.
-      const actor = this.draw.actorById.get(step.id)!
       const floor = ground(g, step)
       const count = (landing ? 13 : kind === 'dash' ? 6 : 4) * weight * (this.draw.high ? 1 : 0.5)
       for (let i = 0; i < count && this.sparks.length < 1600; i++) {

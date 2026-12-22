@@ -1,5 +1,6 @@
 import { InstancedMesh, Matrix4, PlaneGeometry, ShaderMaterial, Vector3, type IUniform } from 'three'
 import type { Game } from './model.ts'
+import { gusts, gustShader } from './gusts.ts'
 import { CLIMATES, climateOf } from './systems/climate.ts'
 
 // The stage's weather as the shaders read it: 0 for none, then one more than
@@ -21,6 +22,7 @@ const BOX = new Vector3(44, 13, 38)
 export class Air {
   private uniforms = {
     weather,
+    gusts,
     clock: { value: 0 },
     focus: { value: new Vector3() },
     box: { value: BOX },
@@ -35,6 +37,7 @@ export class Air {
       uniform float weather, clock;
       ${names}
       uniform vec3 focus, box;
+      ${gustShader}
       varying vec2 at;
       varying float fade, pick;
       float hash(float n){ return fract(sin(n*12.9898)*43758.5453); }
@@ -56,6 +59,8 @@ export class Air {
         p.z+=sway*cos(clock*1.1+id*1.7);
         vec3 corner=focus-vec3(.5*box.x,.5,.5*box.z);
         p=corner+mod(p-corner,box);
+        // A blast scatters what drifts and only nudges what falls hard.
+        p+=blown(p.xz)*exp(-.22*p.y)*(IS_STORM || IS_FLOOD ? .3 : 1.);
         // Ease in and out at the walls of the box, so nothing pops.
         vec3 wall=min(p-corner,corner+box-p);
         fade=smoothstep(0.,2.,min(wall.x,wall.z))*smoothstep(0.,1.2,wall.y);
