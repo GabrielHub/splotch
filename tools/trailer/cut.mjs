@@ -3,14 +3,14 @@
 //   node tools/trailer/cut.mjs [--in=dir] [--out=trailer.mp4] [--fps=60]
 //     [--size=1920x1080] [--port=5173] [--draft]
 //
-// Needs the dev server, for the band and the type, and ffmpeg. --draft encodes
-// quickly at the clips' own size. Without it both of the files the main screen
+// Needs the dev server for the band, and ffmpeg. --draft encodes
+// quickly. Without it both of the files the main screen
 // offers are written beside --out.
 import { execFileSync } from 'node:child_process'
 import { mkdirSync, rmSync, writeFileSync } from 'node:fs'
 import path from 'node:path'
 import { chromium } from 'playwright'
-import { BAR } from './shots.mjs'
+import { BAR, shots } from './shots.mjs'
 
 const val = (n, d) => process.argv.find((a) => a.startsWith(`--${n}=`))?.split('=')[1] ?? d
 const from = val('in', 'output/trailer'),
@@ -21,43 +21,13 @@ const from = val('in', 'output/trailer'),
   root = `http://127.0.0.1:${val('port', 5173)}/`,
   work = path.join(from, 'work')
 
-// Shot, seconds into its clip and length in bars. `look` is an ffmpeg filter.
-const EDIT = [
-  ['open', 0, 4],
-  ['jet', 0.5, 1],
-  ['steam', 0.95, 1],
-  ['storm', 0.95, 1],
-  ['explosion', 0.95, 1],
-  ['tsunami', 1.05, 1],
-  ['shower', 1.35, 1],
-  ['supernova', 1.95, 1],
-  ['fighter', 0, 2],
-  ['ride', 0.4, 3],
-  ['monolith', 0.6, 1],
-  ['undertow', 0.6, 1],
-  ['thicket', 0.6, 1],
-  ['kingpin', 2.1, 1],
-  ['hellbox', 0.6, 1],
-  ['hush', 0.6, 1],
-  ['maker', 0.6, 1],
-  ['crowd', 0.6, 1],
-  ['versus', 0, 1],
-  ['winners', 1.2, 1, 'crop=iw*0.64:ih*0.64:iw*0.36:ih*0.06'],
-  ['logo', 0, 2],
-]
-const starts = EDIT.map((_, i) => EDIT.slice(0, i).reduce((sum, [, , bars]) => sum + bars, 0))
-const bar = (name) => starts[EDIT.findIndex(([shot]) => shot === name)]
-const BARS = 28
-// Words, the bar they land on and how many bars they stay.
-const BOSSES = ['monolith', 'undertow', 'thicket', 'kingpin', 'hellbox', 'hush', 'maker']
-const WORDS = [
-  ['Mix four elements', bar('jet'), 2],
-  ['Make it yours', bar('fighter') + 0.25, 1.75],
-  ['Climb the tower', bar('ride') + 0.5, 2.25],
-  ...BOSSES.map((name) => [name, bar(name), 1]),
-  ['Team up', bar('crowd'), 1],
-  ['Or don’t', bar('versus'), 1],
-]
+let bars = 0
+const edit = Object.entries(shots).map(([name, shot]) => {
+  const start = bars
+  bars += shot.bars
+  return { name, start, end: bars, crop: shot.crop }
+})
+const startOf = (name) => edit.find((shot) => shot.name === name).start
 
 rmSync(work, { recursive: true, force: true })
 mkdirSync(work, { recursive: true })
@@ -67,31 +37,90 @@ const browser = await chromium.launch({
   executablePath: process.env.CHROME_PATH,
 })
 
-// Overprint, played by the game's band. It enters two bars before the top of the
-// tune, so the hook starts with the color and the last chorus with the logo.
-async function band({ BAR, BARS, hush }) {
-  const [{ score }, { Synth }, { songs }] = await Promise.all(
-    ['music', 'synth', 'trackMeta'].map((name) => import(`/src/${name}.ts`)),
+// Overprint. Leave space for the landing, then hit the last downbeat
+// with the title and give the chord room to decay.
+async function band({ BAR, bars, landing, riff, title }) {
+  const [{ score, drums }, { Synth }, { songs }, { hz }] = await Promise.all(
+    ['music', 'synth', 'trackMeta', 'band'].map((name) => import(`/src/${name}.ts`)),
   )
-  const ctx = new OfflineAudioContext(2, 48000 * (BAR * BARS + 0.5), 48000)
+  const ctx = new OfflineAudioContext(2, 48000 * (BAR * bars + 0.5), 48000)
   const synth = new Synth(ctx)
   synth.master.gain.value = 0.9
   await synth.loadBand()
   const { input } = synth.stage()
   const { swing } = songs.print
   const tick = BAR / 16
-  for (let i = 0; i < BARS * 16; i++) {
-    const at = i >> 4
-    // The band stops dead for the boss that steals sound.
-    if (at === hush) continue
-    let energy = at < 2 ? 0 : at >= 14 && at < 26 ? 3 : 2
-    // One last downbeat, then the chord rings out.
-    if (at >= 26 && i > 26 * 16) energy = 0
-    if (at === 27 && i % 16) continue
+  for (let i = 0; i < title * 16; i++) {
+    if (i >= landing * 16 && i < (landing + 0.5) * 16) continue
     const time = i * tick + tick * swing[i % 4]
-    // Six bars are left of the form's thirty-two when the film begins.
-    score(synth.voice(input, time), 'print', i + 30 * 16, energy, 5)
+    const play = synth.voice(input, time)
+    // Leave the last detonation alone, then bring the drummer back with the band.
+    if (i >= riff * 16) drums(play, 'print', (i - riff * 16) % 16, 2, 0, 5)
+    else if (i < (riff - 0.5) * 16) score(play, 'print', i, i < 16 ? 1 : i < 8 * 16 ? 2 : 3, 5)
   }
+  // The falling press and the nova take the place of the kick. Build
+  // into contact, then let the loose pieces settle in the stereo field.
+  const thud = (at, tail) => {
+    const play = synth.voice(input, at)
+    play('triangle', 168, 52, 0.19, 0.14)
+    play('sine', 83, 36, tail, 0.23, 0.028, 0.012)
+    play('noise', 1150, 110, tail, 0.37, 0.01, 0.008, 0, 0.06)
+    play('rubble', 0.67, 0.67, tail, 0.29, 0.04, 0.001, -0.45, tail / 2)
+    play('rubble', 0.91, 0.91, tail, 0.18, 0.13, 0.001, 0.58, tail / 2)
+    return play
+  }
+  const press = thud((landing + 0.25) * BAR, 0.57)
+  press('noise', 340, 2800, 0.38, 0.11, -0.36, 0.33)
+  press('glass', 0.48, 0.48, 0.5, 0.14, 0.02, 0.001, 0.1, 0.25)
+  const nova = thud((riff - 0.5) * BAR - 0.03, 1.04)
+  nova('arc', 0.78, 0.78, 0.22, 0.16, -0.21, 0.012, -0.15, 0.12)
+  nova('noise', 1800, 120, 0.94, 0.16, 0.04, 0.09, 0, 0.13)
+  // Three picked strings through one overdriven amp. The quick strokes,
+  // held bend and jump follow the hand in Encore, starting on beat five.
+  const amp = ctx.createWaveShaper()
+  amp.curve = Float32Array.from({ length: 1025 }, (_, i) => Math.tanh(4 * (i / 512 - 1)))
+  amp.oversample = '2x'
+  const cab = ctx.createBiquadFilter()
+  cab.frequency.value = 3600
+  cab.Q.value = 0.48
+  const level = ctx.createGain()
+  level.gain.value = 0.097
+  amp.connect(cab).connect(level).connect(input)
+  const string = ctx.createPeriodicWave(
+    new Float32Array(15),
+    [0, 1, 0.64, 0.39, 0.14, -0.09, -0.22, -0.17, -0.05, 0.04, 0.1, 0.08, 0.03, -0.02, -0.03],
+  )
+  function strike(beat, root, beats, bend = 0) {
+    for (const [i, interval] of [0, 7, 12].entries()) {
+      const start = riff * BAR + (beat * BAR) / 4 + i * 0.009
+      const end = start + (beats * BAR) / 4
+      const note = ctx.createOscillator()
+      note.setPeriodicWave(string)
+      const f = hz(root + interval)
+      note.frequency.setValueAtTime(f * 1.012, start)
+      note.frequency.exponentialRampToValueAtTime(f, start + 0.035)
+      if (bend) note.frequency.exponentialRampToValueAtTime(hz(root + interval + bend), end - 0.1)
+      const pick = ctx.createGain()
+      pick.gain.setValueAtTime(0, start)
+      pick.gain.linearRampToValueAtTime(0.29, start + 0.002)
+      pick.gain.exponentialRampToValueAtTime(0.065, end - 0.04)
+      pick.gain.linearRampToValueAtTime(0, end)
+      note.connect(pick).connect(amp)
+      note.start(start)
+      note.stop(end)
+    }
+  }
+  strike(0, 41, 0.42)
+  strike(0.5, 41, 0.3)
+  strike(1, 44, 0.42)
+  strike(1.5, 48, 1.32, 3)
+  strike(3, 48, 0.42)
+  strike(3.5, 44, 0.32)
+  strike(4, 41, 0.78)
+  // The title falls for a little under half a beat before it hits the page.
+  const downbeat = synth.voice(input, title * BAR + 0.2)
+  score(downbeat, 'print', 0, 2, 5)
+  score(downbeat, 'print', 0, 0, 5)
   const mixed = await ctx.startRendering()
   const [l, r] = [mixed.getChannelData(0), mixed.getChannelData(1)]
   const pcm = new Int16Array(l.length * 2)
@@ -110,94 +139,42 @@ await studio.goto(root)
 await studio.locator('.home nav').waitFor({ timeout: 90000 })
 writeFileSync(
   path.join(work, 'band.pcm'),
-  Buffer.from(await studio.evaluate(band, { BAR, BARS, hush: bar('hush') }), 'base64'),
+  Buffer.from(
+    await studio.evaluate(band, {
+      BAR,
+      bars,
+      landing: startOf('drop'),
+      riff: startOf('winners'),
+      title: startOf('logo'),
+    }),
+    'base64',
+  ),
 )
-
-// The words are slabs of ink like the game's own calls. They slam in, sit and
-// whip away.
-await studio.evaluate(() => {
-  document.head.insertAdjacentHTML(
-    'beforeend',
-    `<style>html, body { background: none !important }
-    #slab { position: fixed; left: 5.2vw; bottom: 9vh; padding: 0.1em 0.42em 0.14em; font: italic 800 11vh/1 'Barlow Condensed';
-      text-transform: uppercase; letter-spacing: -0.02em; color: white; background: #151319; transform-origin: 0 100%;
-      box-shadow: 0.07em 0.07em 0 #ff1b68 }</style>`,
-  )
-  // Only the words. The menu keeps running with nowhere to draw.
-  for (const el of document.body.children)
-    if (el.tagName !== 'SCRIPT') el.style.setProperty('display', 'none', 'important')
-  document.getElementById('poster').remove()
-  document.getElementById('scene').remove()
-  const slab = document.createElement('div')
-  slab.id = 'slab'
-  document.body.append(slab)
-})
-const words = []
-for (const [i, [text, at, bars]] of WORDS.entries()) {
-  const dir = path.join(work, 'word' + i)
-  mkdirSync(dir)
-  const frames = Math.round(bars * BAR * fps)
-  await studio.evaluate((text) => (document.getElementById('slab').textContent = text), text)
-  let still
-  for (let f = 0; f < frames; f++) {
-    const t = f / fps,
-      left = (frames - 1 - f) / fps
-    // Overshoot, settle, hold and leave.
-    const enter = 1 - Math.exp(-15 * t) * Math.cos(15 * t),
-      leave = Math.max(0, 1 - left / 0.13)
-    const holding = t > 0.6 && !leave
-    if (!holding || !still) {
-      await studio.evaluate(
-        ([enter, leave]) => {
-          const x = (enter - 1) * 75 - leave ** 2 * 110
-          document.getElementById('slab').style.transform =
-            `translateX(${x}vw) rotate(-3deg) skewX(${-8 + (1 - enter) * 22 - leave * 20}deg)`
-        },
-        [t ? enter : 0.35, leave],
-      )
-      const picture = await studio.screenshot({ omitBackground: true, type: 'png' })
-      if (holding) still = picture
-      writeFileSync(path.join(dir, String(f).padStart(4, '0') + '.png'), picture)
-    } else writeFileSync(path.join(dir, String(f).padStart(4, '0') + '.png'), still)
-  }
-  words.push({ dir, at })
-}
 await browser.close()
 
-// Every cut falls on a whole frame, so the picture never drifts from the beat.
+// Round the running total, so individual shots can't drift from the beat.
+// Carry the last fraction of each sound across the cut to let impacts land.
 const frame = (bars) => Math.round(bars * BAR * fps)
 const inputs = [],
   graph = []
-EDIT.forEach(([shot, at, bars, look], i) => {
-  const count = frame(starts[i] + bars) - frame(starts[i])
+const length = frame(bars) / fps
+edit.forEach(({ name, start, end, crop }, i) => {
+  const count = frame(end) - frame(start)
   const seconds = count / fps
-  inputs.push('-ss', at, '-i', path.join(from, shot + '.mkv'))
-  // The world has no color until the first spell lands.
-  const wash = shot === 'open' ? `,hue=s='min(1,max(0,(t-${2 * BAR})*5))'` : ''
+  inputs.push('-i', path.join(from, name + '.mkv'))
   graph.push(
-    `[${i}:v]setpts=PTS-STARTPTS,fps=${fps},trim=end_frame=${count}${look ? ',' + look : ''},scale=${width}:${height}:flags=lanczos,setsar=1${wash}[v${i}]`,
-    `[${i}:a]atrim=duration=${seconds},asetpts=PTS-STARTPTS,apad=whole_dur=${seconds},afade=in:d=0.01,afade=out:st=${seconds - 0.03}:d=0.03[a${i}]`,
+    `[${i}:v]fps=${fps},trim=end_frame=${count},setpts=PTS-STARTPTS${crop ? ',' + crop : ''},scale=${width}:${height}:flags=lanczos:out_range=tv:out_color_matrix=bt709,setsar=1[v${i}]`,
+    `[${i}:a]atrim=duration=${seconds + 0.18},asetpts=PTS-STARTPTS,afade=in:d=0.012,afade=out:st=${seconds}:d=0.18,adelay=${Math.round((frame(start) * 48000) / fps)}S:all=1[a${i}]`,
   )
 })
-graph.push(EDIT.map((_, i) => `[v${i}][a${i}]`).join('') + `concat=n=${EDIT.length}:v=1:a=1[cut][noise]`)
-let last = 'cut'
-words.forEach(({ dir, at }, i) => {
-  const n = EDIT.length + i
-  inputs.push('-framerate', fps, '-i', path.join(dir, '%04d.png'))
-  graph.push(
-    `[${n}:v]setpts=PTS-STARTPTS+${frame(at) / fps}/TB[w${i}]`,
-    `[${last}][w${i}]overlay=eof_action=pass:format=auto[o${i}]`,
-  )
-  last = 'o' + i
-})
-const song = EDIT.length + words.length
 inputs.push('-f', 's16le', '-ar', 48000, '-ac', 2, '-i', path.join(work, 'band.pcm'))
-const length = frame(BARS) / fps
 graph.push(
-  `[noise]volume=2.4[fx]`,
-  `[fx][${song}:a]amix=inputs=2:normalize=0:duration=first,loudnorm=I=-15:TP=-1.5:LRA=11,aresample=48000,afade=out:st=${length - 0.5}:d=0.5[mix]`,
-  // The clips are JPEG colors. Browsers are surest of plain video ones.
-  `[${last}]scale=out_range=tv:out_color_matrix=bt709,format=yuv420p,setparams=range=tv:colorspace=bt709:color_primaries=bt709:color_trc=bt709[film]`,
+  edit.map((_, i) => `[v${i}]`).join('') +
+    `concat=n=${edit.length}:v=1:a=0,format=yuv420p,setparams=range=tv:colorspace=bt709:color_primaries=bt709:color_trc=bt709[film]`,
+  // Tame the repeated slaps around the snare. Keep the low end of the big hits.
+  edit.map((_, i) => `[a${i}]`).join('') +
+    `amix=inputs=${edit.length}:normalize=0,equalizer=f=2600:t=q:w=0.8:g=-3,acompressor=threshold=0.085:ratio=2.5:attack=2:release=90,volume=1.65[fx]`,
+  `[fx][${edit.length}:a]amix=inputs=2:normalize=0,atrim=duration=${length},loudnorm=I=-15:TP=-1.5:LRA=11,aresample=48000,afade=out:st=${length - 0.45}:d=0.45[mix]`,
 )
 const master = path.join(work, 'master.mkv')
 const flags = (text) => text.split(' ')
@@ -212,15 +189,15 @@ ffmpeg(
 )
 if (draft) ffmpeg('-i', master, ...flags('-c:v copy -c:a aac -b:a 160k -movflags +faststart'), out)
 else {
-  // About 24 MB each. Screens that can't decode AV1 get a smaller picture.
-  const web = `-pix_fmt yuv420p -g ${fps * 2} -movflags +faststart`
+  // Screens that can't decode AV1 get a smaller picture.
+  const web = `-r ${fps} -pix_fmt yuv420p -g ${fps * 2} -movflags +faststart`
   ffmpeg(
     '-i',
     master,
     '-vf',
     'scale=-2:720:flags=lanczos',
     ...flags(
-      `-c:v libx264 -preset slower -profile:v high -crf 22 -maxrate 3.1M -bufsize 9M ${web} -c:a aac -b:a 160k`,
+      `-c:v libx264 -preset slower -profile:v high -crf 22 -maxrate 4.2M -bufsize 9M ${web} -c:a aac -b:a 160k`,
     ),
     out,
   )
@@ -231,8 +208,8 @@ else {
     master,
     ...flags(
       (soft
-        ? '-c:v libsvtav1 -preset 4 -b:v 3.1M'
-        : '-c:v av1_nvenc -preset p7 -tune hq -multipass fullres -rc vbr -b:v 3.1M -maxrate 8M -bufsize 12M -spatial-aq 1 -temporal-aq 1 -rc-lookahead 32') +
+        ? '-c:v libsvtav1 -preset 4 -b:v 4.5M'
+        : '-c:v av1_nvenc -preset p7 -tune hq -multipass fullres -rc vbr -b:v 4.5M -maxrate 9M -bufsize 12M -spatial-aq 1 -temporal-aq 1 -rc-lookahead 32') +
         ` ${web} -c:a libopus -b:a 128k`,
     ),
     out.replace(/\.mp4$/, '-av1.mp4'),

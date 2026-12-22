@@ -8,17 +8,26 @@ import { data } from './profile'
 
 const FILM = {
   av1: { src: '/trailer-av1.mp4', type: 'video/mp4; codecs="av01.0.09M.08, opus"' },
-  h264: { src: '/trailer.mp4', type: 'video/mp4; codecs="avc1.64002a, mp4a.40.2"' },
+  h264: { src: '/trailer.mp4', type: 'video/mp4; codecs="avc1.640028, mp4a.40.2"' },
 }
 // How long the buttons stay after the last movement.
 const REST = 2200
 
-// The smaller file is only worth it where the device can decode it with ease.
+// Check the whole file for playback support. The hardware probe expects
+// only the video codec and can reject a combined AV1 + Opus type.
 async function pick() {
-  if (!document.createElement('video').canPlayType(FILM.h264.type)) return FILM.av1
+  const video = document.createElement('video')
+  if (!video.canPlayType(FILM.h264.type)) return FILM.av1
+  if (!video.canPlayType(FILM.av1.type)) return FILM.h264
   const probe = navigator.mediaCapabilities?.decodingInfo({
     type: 'file',
-    video: { contentType: FILM.av1.type, width: 1920, height: 1080, bitrate: 3_000_000, framerate: 60 },
+    video: {
+      contentType: 'video/mp4; codecs="av01.0.09M.08"',
+      width: 1920,
+      height: 1080,
+      bitrate: 4_500_000,
+      framerate: 60,
+    },
   })
   const able = await probe?.catch(() => undefined)
   return able?.supported && able.smooth && able.powerEfficient ? FILM.av1 : FILM.h264

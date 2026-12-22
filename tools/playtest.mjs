@@ -57,6 +57,12 @@ try {
     ])
   })
   await snap(a, 'menu')
+  await choose(a, 'trailer')
+  await a.waitForFunction(() => document.querySelector('#trailer video')?.currentTime > 0.5)
+  await a.locator('[data-film=sound]').click()
+  assert.ok(await a.locator('#trailer video').evaluate((film) => film.muted))
+  await key(a, 'Escape')
+  await a.locator('#trailer').waitFor({ state: 'detached' })
   await choose(a, 'play')
   await choose(a, 'horde')
   await a.locator('#phase').filter({ hasText: 'Wave 1/5' }).waitFor()
@@ -110,14 +116,16 @@ try {
   await key(a, 'ArrowDown')
   await key(a, 'ArrowRight')
   assert.match(await worn.textContent(), /CharmInk drop/)
-  await key(a, 'ArrowDown')
-  await key(a, 'ArrowLeft')
-  assert.match(await worn.textContent(), /OutfitKnight/)
-  await key(a, 'ArrowDown')
-  for (let i = 0; i < 2; i++) await key(a, 'ArrowRight')
-  await key(a, 'ArrowDown')
-  await key(a, 'ArrowRight')
-  assert.match(await worn.textContent(), /PaintAfterglow/)
+  // A first visit randomizes these three parts. Walk each rack once at most.
+  for (const target of ['OutfitKnight', 'BackBolt cape', 'PaintAfterglow']) {
+    await key(a, 'ArrowDown')
+    const seen = new Set()
+    for (let item = await worn.textContent(); item !== target; item = await worn.textContent()) {
+      assert.ok(!seen.has(item), `Couldn't find ${target} before returning to ${item}`)
+      seen.add(item)
+      await key(a, 'ArrowRight')
+    }
+  }
   await choose(a, 'back')
   await choose(a, 'play')
   assert.equal(await a.locator('[data-act=difficulty] em').textContent(), 'easy')
