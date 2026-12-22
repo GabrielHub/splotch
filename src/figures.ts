@@ -428,7 +428,7 @@ export class Figure extends Carved {
     const fx = this.art.effects
     const hit = pose.hit ?? 0
     const fall = this.dead >= 0 ? ease((this.dead += dt) / 1.45) : 0
-    fx.hitFlash.value = Math.max(hit, entry?.land ? entry.land * 0.3 : 0)
+    fx.hitFlash.value = Math.max(this.flash.update(dt, hit), entry?.land ? entry.land * 0.3 : 0)
     fx.shock.value = Math.min(1, Math.max(0, (this.shockTime -= dt)) * 8)
     fx.scorch.value = Math.max(pose.heat ?? 0, fx.scorch.value - dt * 1.15)
     fx.heat.value = pose.heat ?? 0
