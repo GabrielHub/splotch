@@ -2,8 +2,6 @@ import { label, movement, bindings, guestMix, altMix, type Binding } from './bin
 import { padPanel, windowsHost } from './gamepads'
 import { touchActive, touchBall } from './touch'
 import { deviceName, tags, type Couch } from './couch'
-import { SKINS, FACES, AVATARS, GEAR, ACCESSORIES } from './hero'
-import { WEAPONS } from './wardrobe'
 import { data, save } from './profile'
 import { PARTS, label as partLabel, nameOf, price, worn, type Look, type Part } from './closet/parts'
 import { icon, sigil, type Icon } from './icons'
@@ -15,7 +13,7 @@ import { ROOM_KEYS, cleanName } from './roomMeta'
 import type { Lobby } from './protocol'
 import type { Nav } from './controls'
 import { RECIPES, ELEMENTS, type Element as Hue, type Spell } from './recipes'
-import type { Game, Player, Reagent } from './model'
+import type { Game, Reagent } from './model'
 const ui = document.querySelector<HTMLElement>('#ui')!
 const notice = document.querySelector<HTMLElement>('#notice')!
 let timeout = 0
@@ -163,27 +161,38 @@ function recipes(pad: boolean, n: number) {
   <div class="spells">${combos.map((k) => `<div class="${RECIPES[k].dud ? 'conflict' : ''}">${Array.from(k, (c) => ball(c as Hue, pad)).join('')}<span><b>${RECIPES[k].name}</b><small>${RECIPES[k].effect}</small></span></div>`).join('')}</div>
   <div class="pager">${square('book' + ((n + pages.length - 1) % pages.length), 'left', 'Previous page')}<b>${tier} input${tier === 1 ? '' : 's'} · ${group.indexOf(combos) + 1} / ${group.length}</b>${square('book' + ((n + 1) % pages.length), 'right', 'Next page')}</div>`
 }
-const pick = (field: string, label: string, value: string) =>
-  `<button data-act="pick${field}"><small>${label}</small>${value} ${icon('right')}</button>`
-function outfit(f: Player) {
-  return (
-    pick('avatar', 'Head', AVATARS[f.avatar ?? 0]) +
-    pick('gear', 'Outfit', GEAR[f.gear ?? 0]) +
-    pick('accessory', 'Back cloth', ACCESSORIES[f.accessory ?? 0])
-  )
+// What is under each fighter in the lineup: who it is, what they are changing
+// and whether they are done.
+function lane(c: Couch, i: number) {
+  const seat = c.seats[i]
+  if (!seat) {
+    const next = i === c.seats.length
+    const keyboards = next
+      ? (c.find('keys') < 0 ? '<button data-act="addKeys">+ Keyboard 1</button>' : '') +
+        (c.find('arrows') < 0 ? '<button data-act="addGuest">+ Keyboard 2</button>' : '')
+      : ''
+    return `<div class="lane open"><p>${next ? 'Press A to join' : ''}</p>${keyboards}</div>`
+  }
+  const { fighter, part, ready, device } = seat
+  const move = (k: string, symbol: Icon, label: string) =>
+    `<button data-act="seat${i}${k}" aria-label="P${i + 1} ${label}">${icon(symbol)}</button>`
+  return `<div class="lane${ready ? ' ready' : ''}" style="--tag:${tags[i]}" role="group" aria-label="P${i + 1}">
+    <header><b>P${i + 1}</b><span>${deviceName(device)}</span>${i ? `<button data-act="seat${i}drop" aria-label="Remove P${i + 1}">×</button>` : ''}</header>
+    <div class="piece">${move('left', 'left', 'previous')}<button data-act="seat${i}down" title="Next part"><small>${partLabel(part)}${part === 'weapon' ? ' · ' + fighter.role : ''}</small>${nameOf(part, worn(fighter, part))}</button>${move('right', 'right', 'next')}</div>
+    <button class="set" data-act="seat${i}ok" aria-pressed="${ready}">${ready ? 'Ready!' : 'Ready?'}</button>
+  </div>`
 }
-function local(c: Couch, looks: boolean) {
-  const f = c.active.fighter
-  const open = c.seats.length < 4
-  return (
-    btn('localStart', 'Start match', 'play', c.seats.length + ' / 4') +
-    `<div class="seats">${c.seats.map(({ device, fighter }, i) => `<button class="${c.selected === i ? 'chosen' : ''}" data-act="seat${i}" style="--tag:${tags[i]}"><b>P${i + 1}</b><span>${deviceName(device)}</span>${fighter.role}</button>`).join('')}</div>
- <div class="closet">${pick('role', 'Class', f.role)}<button data-act="looks" aria-expanded="${looks}"><small>Look</small>${looks ? 'Hide' : 'Change'} ${icon(looks ? 'left' : 'right')}</button>${looks ? pick('weapon', 'Weapon', WEAPONS[f.role][f.weapon ?? 0].name) + outfit(f) + pick('skin', 'Color', SKINS[f.skin].name) + pick('face', 'Eyes', FACES[f.face ?? 0]) : ''}</div>
- <div class="joins">${open ? (c.find('keys') < 0 ? '<button data-act="addKeys">+ Keyboard 1</button>' : '') + (c.find('arrows') < 0 ? '<button data-act="addGuest">+ Keyboard 2</button>' : '') : ''}${c.seats.length > 1 ? '<button data-act="drop">Remove P' + (c.selected + 1) + '</button>' : ''}</div>
- <div class="bindings">${open ? 'Press A on a controller to join.' : ''}${c.find('arrows') < 0 ? '' : guestHelp()}</div>` +
-    btn('mode', 'Mode', 'friends', c.mode === 'pvp' ? 'Versus' : 'Horde') +
-    (c.mode === 'horde' ? difficulty() : '')
-  )
+function local(c: Couch, pad: boolean) {
+  const shared = c.find('keys') >= 0 && c.find('arrows') >= 0
+  return `<button class="mode" data-act="mode"><small>Mode</small>${c.mode === 'pvp' ? 'Versus' : 'Horde · ' + data.difficulty}</button>
+    <div class="lineup">${[0, 1, 2, 3].map((i) => lane(c, i)).join('')}</div>
+    <p class="hint">${
+      pad
+        ? 'Up / down: part · Left / right: change · A: ready · B: leave · X: mode · Menu: start'
+        : shared
+          ? `P${c.find('keys') + 1}: ${movement()} and Space · P${c.find('arrows') + 1}: arrows and Enter`
+          : 'Up / down: part · Left / right: change · Space: ready'
+    }</p>`
 }
 type Info = {
   pad: boolean
@@ -194,7 +203,6 @@ type Info = {
   online: boolean
   book: number
   couch?: Couch
-  looks: boolean
   finale?: Finale
   wins: (id: string) => number
   look: Look
@@ -263,7 +271,7 @@ function content(page: Page, info: Info): [string, string] {
       ]
     }
     case 'couch':
-      return ['Couch play', local(info.couch!, info.looks)]
+      return ['', local(info.couch!, pad)]
     case 'guide':
       return ['How to play', guide(pad, !!g, info.couch)]
     case 'tips':
@@ -486,9 +494,11 @@ export class Menu {
     this.highlight(
       page === 'keypad' && info.code.length === 5
         ? ROOM_KEYS.length + 1
-        : same
-          ? Math.min(this.selected, this.buttons.length - 1)
-          : fallback,
+        : page === 'couch'
+          ? -1
+          : same
+            ? Math.min(this.selected, this.buttons.length - 1)
+            : fallback,
     )
     if (same && page === 'bindings') ui.querySelector('nav')!.scrollTop = scroll
     const code = ui.querySelector<HTMLInputElement>('#code')
