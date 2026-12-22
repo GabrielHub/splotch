@@ -108,7 +108,7 @@ The run should feel like climbing. Today every floor is the same arena with the 
 ## Last: play the whole thing
 
 - A full 25-wave run by hand on Normal and on Easy, with the draft and the climb.
-- Two clients in an online room through a boss, a draft and an ascend, including a reconnect. Nothing since #33 has been exercised in a real room; only protocol round-trip tests cover it.
+- Two clients in an online room through a boss, a draft and an ascend, including a reconnect. Boss, floor change and reconnects are covered in a real room by `tests/roomTower.test.ts`. The draft and ascend are not built yet.
 - Touch and gamepad layouts for the draft screen and the boss bar.
 - Listen to the boss sounds.
 
