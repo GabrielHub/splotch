@@ -16,6 +16,8 @@ import {
   type BufferGeometry,
   type Material,
 } from 'three'
+import { Closet } from './closet/scene'
+import type { Look, Part } from './closet/parts'
 import { Hero, loadHeroRoster, type Mood } from './hero'
 import { REFLECTED } from './layers'
 import type { MatchWorld } from './matchWorld'
@@ -114,6 +116,8 @@ export class World {
   private portrait?: Hero
   private lineup: { hero: Hero; mood?: Mood; yaw: number }[] = []
   private look = ''
+  private closet?: Closet
+  private pointer?: [number, number]
   private shadowAsset?: { geometry: BufferGeometry; material: Material }
   private blob?: Mesh
   private plane = new Mesh(new PlaneGeometry(42, 42), stageShadow())
@@ -289,7 +293,7 @@ export class World {
     const w = innerWidth,
       h = innerHeight
     this.renderer.setPixelRatio(this.resolution.fit(w, h, devicePixelRatio))
-    frameOutlines(w / h)
+    frameOutlines(w / h, this.closet ? 2 : 1)
     this.renderer.setSize(w, h, false)
     const cam = this.camera
     cam.clearViewOffset()
@@ -298,6 +302,12 @@ export class World {
       const small = w / h < 0.88
       // Leave the controller bar clear of the tallest ears in a full turn.
       cam.fov = small ? (this.detail ? 69 : 56) : w / h < 1.3 ? 34 : 32
+      if (this.closet) {
+        // The fighter takes the middle of the page. The closet moves the camera.
+        cam.fov = small ? 44 : w / h < 1.3 ? 38 : 32
+        cam.updateProjectionMatrix()
+        return
+      }
       cam.setViewOffset(
         w,
         h,
@@ -330,6 +340,13 @@ export class World {
   }
 
   private studio(detail: boolean) {
+    if (this.closet) {
+      this.closet.leave()
+      this.closet = undefined
+      this.pointer = undefined
+      this.renderer.domElement.style.cursor = ''
+      this.resize()
+    }
     for (const { hero } of this.lineup) hero.dispose()
     this.lineup = []
     if (this.detail !== detail) {
@@ -385,6 +402,32 @@ export class World {
       }
     }
     this.portrait!.root.visible = true
+  }
+
+  // Hang everything the fighter could put on in that place around them.
+  dress(player: Player & Look, part: Part, xp: number) {
+    const closet = this.closet
+    const rear = part === 'accessory'
+    if (rear !== this.rear) this.spin = 0
+    this.closet = undefined
+    const spin = this.spin
+    const armed = closet && this.look.split('-')[0] !== player.role
+    this.preview(player, true, rear)
+    this.spin = spin
+    this.closet = closet ?? new Closet()
+    this.closet.enter(this.scene)
+    this.closet.show(player, part, this.portrait!, xp)
+    if (this.blob) this.blob.visible = false
+    if (armed) this.portrait!.attack(false)
+    if (!closet) this.resize()
+  }
+  // Follow the pointer, or let go of it. Coordinates are in page pixels.
+  point(x?: number, y?: number) {
+    this.pointer = x === undefined || y === undefined ? undefined : [x, y]
+    if (this.closet && !this.pointer) this.closet.hovered = undefined
+  }
+  touch(x: number, y: number) {
+    return this.closet?.pick((x / innerWidth) * 2 - 1, 1 - (y / innerHeight) * 2, this.camera)
   }
 
   async primeMenu(player: Player, detail = false) {
@@ -449,6 +492,14 @@ export class World {
     const sway = still ? 0 : Math.sin(this.intro * 0.78) * 0.075 + Math.exp(-12 * this.intro) * 0.58
     this.portrait.root.rotation.y = -0.23 + this.turn + this.spin + sway
     this.portrait.animate(still ? 0 : dt, { menu: true })
+    if (this.closet) {
+      if (this.pointer) {
+        this.closet.hovered = this.touch(...this.pointer)
+        this.renderer.domElement.style.cursor = this.closet.hovered ? 'pointer' : ''
+        this.pointer = undefined
+      }
+      this.closet.update(dt, this.camera, still)
+    }
     this.renderer.render(this.scene, this.camera)
   }
 

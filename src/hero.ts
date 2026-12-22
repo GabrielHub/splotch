@@ -517,6 +517,19 @@ export class Hero {
     }
   }
 
+  get model() {
+    return this.body
+  }
+  get loose() {
+    return this.cloth?.mesh
+  }
+  // Leave only the pen lines, for a piece that isn't unlocked yet.
+  sketch() {
+    this.effects.palette.value = this.effects.palette.value.map(
+      (ink, slot) => new Color(slot === 0 ? ink : slot === 8 ? 0x8d858b : 0xfffdf6),
+    )
+  }
+
   trackThroughCover() {
     markSilhouette(this.body, LOCAL_INK)
     if (this.cloth?.mesh) markSilhouette(this.cloth.mesh, LOCAL_INK)

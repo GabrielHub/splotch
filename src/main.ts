@@ -19,7 +19,8 @@ import { Menu, notify, type Page } from './menu'
 import { Controls, type Device } from './controls'
 import { ensureTouchCss, touchActive } from './touch'
 import { Couch, cycle, deviceName, type Field } from './couch'
-import { roles, data, costs, faceCosts, player, reward, save } from './profile'
+import { roles, data, player, reward, save } from './profile'
+import { PARTS, lookOf, nextPart, price, swap, wear, worn, type Part } from './closet/parts'
 import { nextQuality } from './resolution'
 
 type MatchRuntime = typeof import('./matchRuntime')
@@ -131,8 +132,8 @@ async function start() {
 
   let game: Game | undefined
   let self = 'p1',
-    skin = data.skin,
-    face = data.face
+    look = lookOf(data),
+    part: Part = 'role'
   let finale: Finale | undefined,
     recap: Recap | undefined,
     resting = false,
@@ -243,24 +244,19 @@ async function start() {
       world.resize()
     }
     audio.configure()
-    if (page !== 'style') {
-      skin = data.skin
-      face = data.face
-    }
+    // Trying on a locked piece never outlasts the visit.
+    if (page !== 'style') look = lookOf(data)
     if (!game) {
-      const previewed = couch?.active.fighter ?? { ...player(), skin, face }
+      const previewed = couch?.active.fighter ?? { ...player(), ...look }
       if (needsHeroRoster(previewed) && !hasHeroRoster()) {
         void loadHeroRoster().then(() => {
-          if (!game)
-            world.preview(
-              couch?.active.fighter ?? { ...player(), skin, face },
-              menu.page !== 'home',
-              rear,
-              true,
-            )
+          if (!game && menu.page === 'style') show('style')
+          else if (!game)
+            world.preview(couch?.active.fighter ?? { ...player(), ...look }, menu.page !== 'home', rear, true)
         })
       }
-      world.preview(previewed, page !== 'home', rear)
+      if (page === 'style' && hasHeroRoster()) world.dress({ ...player(), ...look }, part, data.xp)
+      else world.preview(previewed, page !== 'home', rear)
     }
     if (page === 'fight') document.getElementById('notice')!.classList.remove('show')
     root.hidden = page !== 'fight'
@@ -280,8 +276,8 @@ async function start() {
       online: !!socket,
       finale,
       wins: (id) => series?.won(id) ?? 0,
-      skin,
-      face,
+      look,
+      part,
       couch,
       looks,
       book,
@@ -478,6 +474,26 @@ async function start() {
     audio.slam()
     if (focus) world.linger(focus)
   }
+  // Every way of changing the fighter in the closet: move to another part,
+  // step along its choices or take one of them.
+  function dress(cmd: string) {
+    if (cmd.startsWith('part')) {
+      look = lookOf(data)
+      part = cmd[4] === ':' ? (cmd.slice(5) as Part) : nextPart(part, Number(cmd.slice(4)))
+      audio.tick()
+    } else {
+      if (cmd === 'prev' || cmd === 'next') look = swap(look, 'role', cmd === 'next' ? 1 : -1)
+      else if (cmd.startsWith('swap')) look = swap(look, part, Number(cmd.slice(4)))
+      else look = wear(look, part, Number(cmd.slice(4)))
+      const owned = (p: Part) => price(p, worn(look, p)) <= data.xp
+      const changed = cmd === 'prev' || cmd === 'next' ? 'role' : part
+      audio.select(owned(changed) ? 'equip' : 'locked')
+      // A locked piece is only tried on. The rest of the outfit still counts.
+      for (const p of PARTS) if (owned(p)) Object.assign(data, { [p]: look[p] })
+      save()
+    }
+    show('style')
+  }
   function action(cmd: string) {
     const page = menu.page
     const input = document.querySelector<HTMLInputElement>('#code')
@@ -497,10 +513,11 @@ async function start() {
       }
       return
     }
-    if (cmd.startsWith('skin') || cmd.startsWith('face')) {
-      const price = (cmd.startsWith('skin') ? costs : faceCosts)[Number(cmd.slice(4))]
-      audio.select(price <= data.xp ? 'equip' : 'locked')
-    } else if (cmd.startsWith('pick') || cmd === 'prev' || cmd === 'next') audio.select('equip')
+    if (page === 'style' && /^(part|swap|wear|prev|next)/.test(cmd)) {
+      dress(cmd)
+      return
+    }
+    if (cmd.startsWith('pick') || cmd === 'prev' || cmd === 'next') audio.select('equip')
     else if (['launch', 'horde', 'training', 'pvp', 'tutorial', 'localStart', 'again'].includes(cmd))
       audio.select('start')
     else if (['back', 'quit', 'leave'].includes(cmd)) audio.select('back')
@@ -618,20 +635,6 @@ async function start() {
         save()
         show(page)
       }
-    } else if (cmd.startsWith('skin')) {
-      skin = Number(cmd.slice(4))
-      if (costs[skin] <= data.xp) {
-        data.skin = skin
-        save()
-      }
-      show('style')
-    } else if (cmd.startsWith('face')) {
-      face = Number(cmd.slice(4))
-      if (faceCosts[face] <= data.xp) {
-        data.face = face
-        save()
-      }
-      show('style')
     } else if (cmd === 'screen') {
       const promise = document.fullscreenElement
         ? document.exitFullscreen()
@@ -689,21 +692,43 @@ async function start() {
       else show('fight')
     } else show(cmd as Page)
   }
-  let drag: number | undefined
+  let drag: number | undefined, pressed: [number, number] | undefined
   const canvas = world.renderer.domElement
   canvas.onpointerdown = (e) => {
     if (game) return
     drag = e.clientX
+    pressed = [e.clientX, e.clientY]
     canvas.setPointerCapture(e.pointerId)
   }
   canvas.onpointermove = (e) => {
-    if (drag !== undefined) {
+    if (pressed && Math.hypot(e.clientX - pressed[0], e.clientY - pressed[1]) > 8) pressed = undefined
+    if (drag !== undefined && !pressed) {
       world.spin += (e.clientX - drag) * 0.014
       drag = e.clientX
     }
+    if (menu.page === 'style' && e.pointerType === 'mouse')
+      if (drag === undefined) world.point(e.clientX, e.clientY)
+      else world.point()
   }
+  canvas.onpointerleave = () => world.point()
+  // A tap picks a part or a choice. A drag turns the fighter.
+  canvas.onpointerup = () => {
+    if (!pressed || menu.page !== 'style') return
+    const hit = world.touch(...pressed)
+    if (hit) action('part' in hit ? 'part:' + hit.part : 'wear' + hit.choice)
+  }
+  let scrolled = 0
+  canvas.addEventListener(
+    'wheel',
+    (e) => {
+      if (menu.page !== 'style' || Math.abs(e.deltaY) < 4 || e.timeStamp < scrolled) return
+      scrolled = e.timeStamp + 160
+      action(e.deltaY > 0 ? 'swap1' : 'swap-1')
+    },
+    { passive: true },
+  )
   canvas.onlostpointercapture = () => {
-    drag = undefined
+    drag = pressed = undefined
   }
   function pauseLocal() {
     if (fight() && !socket) show('pause')
@@ -719,6 +744,7 @@ async function start() {
     const dt = Math.max(0.001, Math.min(0.09, (now - last) * 0.001))
     last = now
     ctrl.poll()
+    if (menu.page === 'style') world.spin += ctrl.twist * dt * 3.4
     if (!game || (finale && menu.page === 'results')) world.menu(dt)
     else {
       const m = rt!
