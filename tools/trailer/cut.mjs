@@ -10,7 +10,7 @@ import { execFileSync } from 'node:child_process'
 import { mkdirSync, rmSync, writeFileSync } from 'node:fs'
 import path from 'node:path'
 import { chromium } from 'playwright'
-import { BAR, shots } from './shots.mjs'
+import { BAR, INTRO, shots } from './shots.mjs'
 
 const val = (n, d) => process.argv.find((a) => a.startsWith(`--${n}=`))?.split('=')[1] ?? d
 const from = val('in', 'output/trailer'),
@@ -39,8 +39,8 @@ const browser = await chromium.launch({
 
 // Overprint. Leave space for the landing, then hit the last downbeat
 // with the title and give the chord room to decay.
-async function band({ BAR, bars, landing, riff, title }) {
-  const [{ score, drums }, { Synth }, { songs }, { hz }] = await Promise.all(
+async function band({ BAR, bars, intro, mix, resume, landing, riff, title }) {
+  const [{ score, drums, thin }, { Synth }, { songs }, { hz }] = await Promise.all(
     ['music', 'synth', 'trackMeta', 'band'].map((name) => import(`/src/${name}.ts`)),
   )
   const ctx = new OfflineAudioContext(2, 48000 * (BAR * bars + 0.5), 48000)
@@ -50,13 +50,44 @@ async function band({ BAR, bars, landing, riff, title }) {
   const { input } = synth.stage()
   const { swing } = songs.print
   const tick = BAR / 16
+  // Ink strikes the page. A piano pickup and the rhythm section bring us
+  // round the fighter before the whole band kicks in as the fight starts.
+  const ink = synth.voice(input, 0)
+  ink('brush', 0.93, 0.93, 0.43, 0.19, 0, 0.004, -0.35, 0.24)
+  const stamp = synth.voice(input, 3.5 * tick)
+  stamp('slap', 0.64, 0.64, 0.38, 0.16, 0, 0.001, 0, 0.23)
+  stamp('sine', 108, 46, 0.55, 0.21)
+  score(stamp, 'print', 0, 0, 5)
+  for (const [at, pitch] of [
+    [8, 68],
+    [10, 72],
+    [12, 75],
+  ]) {
+    const f = hz(pitch)
+    ink('grand', f, f, 0.57, 0.11, at * tick, 0.002, 0.16, 0.14)
+  }
+  ink('brush', 1.2, 1.2, 0.4, 0.19, 13.7 * tick, 0.003, 0.4, 0.25)
+  // The tray clicks in time with the first three notes. The meteor
+  // lands six beats in, then Water and Spark answer on the next two.
   for (let i = 0; i < title * 16; i++) {
     if (i >= landing * 16 && i < (landing + 0.5) * 16) continue
     const time = i * tick + tick * swing[i % 4]
     const play = synth.voice(input, time)
-    // Leave the last detonation alone, then bring the drummer back with the band.
-    if (i >= riff * 16) drums(play, 'print', (i - riff * 16) % 16, 2, 0, 5)
-    else if (i < (riff - 0.5) * 16) score(play, 'print', i, i < 16 ? 1 : i < 8 * 16 ? 2 : 3, 5)
+    if (i < intro * 16) {
+      if (i >= 16) score(thin(play, 2), 'print', i + 6 * 16, 2, 5)
+    } else if (i >= mix * 16 && i < resume * 16) {
+      const step = i - mix * 16
+      score(thin(play, step < 24 ? 2 : 3), 'print', 3 * 16 + step, 1, 5)
+      if ([2, 6, 10, 28, 32].includes(step)) {
+        const f = hz(step === 28 ? 65 : step === 10 || step === 32 ? 72 : 60)
+        play('grand', f, f, 0.51, 0.15, 0, 0.002, 0, 0.1)
+      }
+    } else if (i >= riff * 16) drums(play, 'print', (i - riff * 16) % 16, 2, 0, 5)
+    else if (i < (riff - 0.5) * 16) {
+      // Resume the original phrase after the spell demonstration.
+      const step = i - (intro + (i >= resume * 16 ? resume - mix : 0)) * 16
+      score(play, 'print', step, step < 16 ? 1 : step < 8 * 16 ? 2 : 3, 5)
+    }
   }
   // The falling press and the nova take the place of the kick. Build
   // into contact, then let the loose pieces settle in the stereo field.
@@ -69,6 +100,7 @@ async function band({ BAR, bars, landing, riff, title }) {
     play('rubble', 0.91, 0.91, tail, 0.18, 0.13, 0.001, 0.58, tail / 2)
     return play
   }
+  thud((mix + 1.5) * BAR, 0.46)
   const press = thud((landing + 0.25) * BAR, 0.57)
   press('noise', 340, 2800, 0.38, 0.11, -0.36, 0.33)
   press('glass', 0.48, 0.48, 0.5, 0.14, 0.02, 0.001, 0.1, 0.25)
@@ -143,6 +175,9 @@ writeFileSync(
     await studio.evaluate(band, {
       BAR,
       bars,
+      intro: INTRO,
+      mix: startOf('mix'),
+      resume: startOf('duel'),
       landing: startOf('drop'),
       riff: startOf('winners'),
       title: startOf('logo'),

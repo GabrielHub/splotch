@@ -1,5 +1,6 @@
 // In edit order. The soundtrack is Overprint, four beats to a bar.
 export const BAR = 240 / 112
+export const INTRO = 2
 export const LOOK = {
   name: 'Splat',
   role: 'mage',
@@ -32,11 +33,12 @@ const fight = (query, warm, bars, keys, cam) => ({
 const track = (from, to, at = [0, 1, -1], on = 'me') => ({ on, from: [from, to], at })
 
 export const shots = {
+  // Stretch the run-up under the title. Reach normal speed at the water cast.
   // A pouncer runs into the stream. Change elements while the floor is wet.
   first: fight(
     'wave=2&seed=3',
     0.88,
-    1.5,
+    INTRO + 1.5,
     [
       ...hold(0.45, 'KeyW', 0.92),
       ...hold(1.44, 'KeyA', 0.65),
@@ -62,6 +64,34 @@ export const shots = {
     ],
     track([5, 5, -9], [-1, 8, -10], [0, 1, 0]),
   ),
+  mix: {
+    ...fight(
+      'wave=3&seed=3',
+      0.4,
+      3,
+      [
+        ...hold(0.16, 'KeyW', 1.23),
+        [0.67, 'Digit2'],
+        [1.2, 'Digit2'],
+        [1.74, 'Digit3'],
+        ...hold(1.35, 'KeyD', 0.84),
+        [1.85, 'heavy+'],
+        [2.81, 'heavy-'],
+        ...hold(2.92, 'KeyS', 1.34),
+        [4.15, 'Digit1'],
+        [4.68, 'Digit3'],
+        ...hold(4.26, 'KeyA', 1.09),
+        [4.83, 'heavy+'],
+        [5.75, 'heavy-'],
+        ...hold(5.81, 'KeyD', 1.25),
+        [5.98, 'Space'],
+      ],
+      { dolly: [0.19, 0.12] },
+    ),
+    hud: true,
+    caption: 'Mix the elements',
+    hide: '#notice, #banner, #stop, #labels, #help, #status, #vitals, #boss',
+  },
   duel: fight(
     'mode=versus&seed=8&role=ranger&bots=2',
     0.86,
