@@ -575,6 +575,7 @@ const puddle: Move = {
 const DOWN = 0.95
 const timber: Move = {
   name: 'Timber',
+  sprawls: true,
   loop: 4,
   keys: [
     [0, stance],

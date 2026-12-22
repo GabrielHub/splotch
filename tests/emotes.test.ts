@@ -126,6 +126,26 @@ test('every weapon survives every move and comes back to the hand', { timeout: 6
     }
 })
 
+test('a planted weapon stays put while its owner spins or falls', () => {
+  const hero = new Hero({ role: 'warrior', skin: 0, weapon: 0 })
+  const prop = (hero.root.children[0] as SkinnedMesh).skeleton.getBoneByName('prop')!
+  const grip = palm.handR.clone().divideScalar(375)
+  for (const move of dances) {
+    hero.perform(move, true)
+    let was: Vector3 | undefined
+    for (let t = 0; t < duration(move); t += 1 / 30) {
+      hero.animate(1 / 30, { menu: true, tempo: 1 })
+      if (sample(move, t + 1 / 30, blank()).stand[0] < 1 || t < 1.2) continue
+      hero.root.updateMatrixWorld(true)
+      const at = prop.localToWorld(grip.clone())
+      if (was) assert.ok(at.distanceTo(was) < 1e-4, `${move.name} drags it at ${t}`)
+      was = at
+    }
+    hero.perform(undefined)
+  }
+  hero.dispose()
+})
+
 test('a winning team dances as one and a losing one does not', () => {
   const won = cast(['win', 'win', 'win'])
   assert.equal(new Set(won).size, 1)
@@ -134,6 +154,9 @@ test('a winning team dances as one and a losing one does not', () => {
     const mixed = cast(['win', 'lose', 'lose', 'lose', undefined])
     assert.equal(new Set(mixed.slice(1, 4)).size, 3)
     assert.equal(mixed[4], undefined)
+    const lost = cast(['lose', 'lose', 'lose', 'lose'])
+    assert.equal(new Set(lost).size, 4)
+    assert.ok(!lost[3]!.sprawls)
   }
 })
 

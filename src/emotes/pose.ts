@@ -59,6 +59,8 @@ export type Move = {
   loop?: number
   // Drops straight in, so it fits a narrow lane.
   above?: true
+  // Ends up flat on the floor, which takes room to one side.
+  sprawls?: true
   // Moments that land: they splash ink and make a sound.
   hits?: readonly Hit[]
   // Continuous motion laid over the keys.

@@ -13,13 +13,16 @@ const draw = (list: readonly Move[], used: ReadonlySet<Move>, random: () => numb
 export function cast(moods: readonly (Mood | undefined)[], random = Math.random): (Move | undefined)[] {
   const shared = draw(WINS, new Set(), random)
   const used = new Set<Move>()
-  return moods.map((mood) => {
+  const moves = moods.map((mood) => {
     if (!mood) return
     if (mood === 'win') return shared
     const move = draw(LOSSES, used, random)
     used.add(move)
     return move
   })
+  // The last place is hard against the scoreboard, with no room to lie down.
+  if (moves[3]?.sprawls && moods[1] === 'lose') [moves[1], moves[3]] = [moves[3], moves[1]]
+  return moves
 }
 
 // Alternate a class's two entrances. `low` keeps to the one that drops in from

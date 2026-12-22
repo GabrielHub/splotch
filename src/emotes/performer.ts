@@ -238,7 +238,7 @@ export class Performer {
   // Place the weapon in the fighter's own space, then express that in the
   // hand it hangs from.
   private carry({ stand, sling, toss, whirl }: Pose) {
-    const { rig, weapon } = this
+    const { rig, figure, weapon } = this
     rig.prop.position.set(0, 0, 0)
     rig.prop.quaternion.identity()
     if (!weapon || !(stand[0] || sling[0] || toss[0] || whirl[0])) return
@@ -255,8 +255,10 @@ export class Performer {
     }
     if (stand[0]) {
       const k = Math.min(1, stand[0])
-      held.lerp(v.set(-0.98, own.height, -0.12), k)
-      worn.slerp(own.turn, k)
+      // It stays where it was planted while the fighter spins or falls over.
+      q.copy(figure.quaternion).invert()
+      held.lerp(v.set(-0.98, own.height, -0.12).sub(figure.position).applyQuaternion(q), k)
+      worn.slerp(q.multiply(own.turn), k)
     }
     held.y += toss[0]
     worn.premultiply(spin.setFromAxisAngle(v.set(0, 0, 1), whirl[0] * Math.PI * 2))

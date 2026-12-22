@@ -12,6 +12,7 @@ import {
   PointLight,
   Scene,
   ShadowMaterial,
+  Vector3,
   WebGLRenderer,
   type BufferGeometry,
   type Material,
@@ -90,10 +91,10 @@ const marks = [
 ]
 // A team shares the front, with the other two filling the gaps.
 const ranks = [
-  [-0.75, -1.2, 0.14],
-  [1.02, -1.2, -0.3],
-  [0.15, -3.2, 0],
-  [-1.75, -3.4, 0.3],
+  [-0.75, -1.7, 0.14],
+  [1.05, -1.7, -0.3],
+  [0.2, -4, 0],
+  [-1.95, -4, 0.3],
 ]
 
 export class World {
@@ -327,10 +328,11 @@ export class World {
         cam.updateProjectionMatrix()
         return
       }
+      // Results stand further over, so a planted weapon clears the scoreboard.
       cam.setViewOffset(
         w,
         h,
-        small ? 0 : -w * 0.218,
+        small ? 0 : -w * (this.lineup.length ? 0.25 : 0.218),
         small ? h * (this.detail ? 0.285 : 0.23) : h * 0.034,
         w,
         h,
@@ -362,7 +364,9 @@ export class World {
   // once it starts to repeat.
   private listen(hero: Hero, colors: readonly number[]) {
     hero.onHit = ({ kind, x = 0, z = 0 }) => {
-      const { position, rotation } = hero.root
+      const { rotation } = hero.root
+      // The couch lineup moves each fighter's stand, not the fighter.
+      const position = hero.root.getWorldPosition(new Vector3())
       const c = Math.cos(rotation.y),
         s = Math.sin(rotation.y)
       this.splatter.burst(position.x + x * c + z * s, position.z - x * s + z * c, kind, colors)
@@ -384,8 +388,11 @@ export class World {
       this.renderer.domElement.style.cursor = ''
       this.resize()
     }
-    for (const { hero } of this.lineup) hero.dispose()
-    this.lineup = []
+    if (this.lineup.length) {
+      for (const { hero } of this.lineup) hero.dispose()
+      this.lineup = []
+      this.resize()
+    }
     if (this.detail !== detail) {
       this.detail = detail
       this.resize()
@@ -442,6 +449,7 @@ export class World {
       this.scene.add(hero.root)
       return { hero, mood, yaw }
     })
+    this.resize()
     if (this.blob) this.blob.visible = !together || cast.length === 1
   }
 

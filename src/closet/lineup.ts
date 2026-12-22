@@ -23,7 +23,8 @@ const DISTANCE = 9.4
 // Weapons reach out to the left, so everyone stands a little to the right.
 const REACH = 0.16
 const EMPTY = 0xcfc8c4,
-  INK = 0x151319
+  INK = 0x151319,
+  PALE = 0xfffaf0
 
 type Stand = {
   root: Group
@@ -83,7 +84,7 @@ export class Lineup {
         // Try out a new weapon with a swing.
         else if (before.split('-', 2).join() !== key.split('-', 2).join()) stand.hero.attack(false)
         if (fighter) {
-          this.listen(stand.hero, [new Color(spot.color).getHex(), INK])
+          this.listen(stand.hero, [new Color(spot.color).getHex(), PALE])
           if (!this.calm.matches) this.enter(stand.hero, before, key)
         }
       }

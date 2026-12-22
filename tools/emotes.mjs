@@ -1,6 +1,6 @@
 // Film the start screen, the closet, the couch lineup and both result screens.
 //
-//   node tools/emotes.mjs [--out=dir] [--stills]
+//   node tools/emotes.mjs [--out=dir] [--stills] [--only=couch,win-team]
 //
 // Uses the local graphics card through BROWSER_CHANNEL and saves WebM clips,
 // or PNG stills with --stills. Prints frame times and page errors.
@@ -11,6 +11,7 @@ import { createServer } from 'vite-plus'
 
 const val = (n, d) => process.argv.find((a) => a.startsWith(`--${n}=`))?.split('=')[1] ?? d
 const out = val('out', 'output/emotes')
+const only = val('only', '')
 const stills = process.argv.includes('--stills')
 mkdirSync(out, { recursive: true })
 const server = await createServer({ server: { host: '127.0.0.1', port: 0, hmr: false }, logLevel: 'error' })
@@ -21,6 +22,7 @@ const size = { width: 1280, height: 720 }
 let failed = false
 
 async function scene(name, query, run) {
+  if (only && !only.split(',').includes(name)) return
   const context = await browser.newContext({
     viewport: size,
     recordVideo: stills ? undefined : { dir: out, size },
