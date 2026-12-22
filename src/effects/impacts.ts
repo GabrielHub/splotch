@@ -65,7 +65,7 @@ function impactFrame(frame: BurstFrame): ImpactFrame {
     f,
   } = frame
   const family = element(spell)
-  const big = !!hazard || !!heavy
+  const big = (!!hazard && hazard !== 'echo') || !!heavy
   const water = family === 'tide',
     fire = family === 'meteor' || family === 'flame'
   scratchImpact.burst = frame

@@ -15,11 +15,16 @@ export type Play = (
   hold?: number,
 ) => void
 
+export const OPEN_AIR = 22000
+
 export class Synth {
   readonly ctx: AudioContext
   readonly master: GainNode
   readonly effects: GainNode
   readonly music: GainNode
+  // What still sounds clear when Hush has muffled the rest.
+  readonly clear: GainNode
+  private readonly veils: [score: BiquadFilterNode, world: BiquadFilterNode]
   private lanes: StereoPannerNode[] = []
   private noise: AudioBuffer
   private waves: Record<'reed' | 'keys' | 'buzz', PeriodicWave>
@@ -30,8 +35,18 @@ export class Synth {
   constructor(ctx: AudioContext) {
     this.ctx = ctx
     this.master = ctx.createGain()
-    this.music = this.bus(this.master)
-    this.effects = this.bus(this.master)
+    const veil = () => {
+      const filter = ctx.createBiquadFilter()
+      filter.type = 'lowpass'
+      filter.Q.value = 0.3
+      filter.frequency.value = OPEN_AIR
+      filter.connect(this.master)
+      return filter
+    }
+    this.veils = [veil(), veil()]
+    this.music = this.bus(this.veils[0])
+    this.effects = this.bus(this.veils[1])
+    this.clear = this.bus(this.master)
     const compressor = ctx.createDynamicsCompressor()
     compressor.threshold.value = -14
     compressor.knee.value = 10
@@ -50,6 +65,13 @@ export class Synth {
       keys: wave(1, 0.35, 0.08, 0.12, 0.02, 0.04),
       buzz: wave(1, 0.61, 0.42, 0.33, 0.24, 0.19, 0.14, 0.09),
     }
+  }
+
+  // Close the air over the score and the world, in Hz.
+  muffle(score: number, world: number) {
+    const now = this.ctx.currentTime
+    this.veils[0].frequency.setTargetAtTime(score, now, 0.25)
+    this.veils[1].frequency.setTargetAtTime(world, now, 0.25)
   }
 
   async loadBand() {

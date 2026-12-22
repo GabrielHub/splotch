@@ -2,12 +2,15 @@ import { describe, expect, test } from 'vite-plus/test'
 import { placeField } from '../src/alchemy.ts'
 import { hurt } from '../src/combat.ts'
 import { ecs } from '../src/ecs/world.ts'
-import { idle, RECIPES, type Game, type Input, type Mode, type Spell } from '../src/model.ts'
+import { idle, RECIPES, type Game, type Hazard, type Input, type Mode, type Spell } from '../src/model.ts'
 import { StateDecoder, StateEncoder } from '../src/protocol.ts'
 import { createGame, predictMotion, step } from '../src/sim.ts'
 import { CLIMATES, WEATHER, climateOf, isAnswer, type Climate } from '../src/systems/climate.ts'
+import { RUNE, voiceOf, type NoteKind } from '../src/systems/bosses/hush.ts'
+import { propsOf, type Boss } from '../src/systems/bosses/kit.ts'
 import { spawnFoe } from '../src/systems/match.ts'
-import { FLOOR_WAVES } from '../src/systems/tower.ts'
+import { FLOORS, FLOOR_WAVES, RUN_WAVES } from '../src/systems/tower.ts'
+import { bossRun } from './bossRun.ts'
 
 const me = { id: 'p1', name: 'P', role: 'ranger', skin: 0 } as const
 function court(climate?: Climate, mode: Mode = 'horde') {
@@ -45,8 +48,9 @@ function shoot(game: Game, press: Input['press']) {
 describe('stage weather', () => {
   test('each floor has its own, and only in a Horde run', () => {
     const { game } = court()
-    const seen = Array.from({ length: 25 }, (_, i) => climateOf({ ...game, wave: i + 1 }))
-    expect(new Set(seen).size).toBe(5)
+    const seen = Array.from({ length: RUN_WAVES }, (_, i) => climateOf({ ...game, wave: i + 1 }))
+    expect(new Set(seen).size).toBe(FLOORS)
+    expect(CLIMATES.length).toBe(FLOORS)
     expect(seen.slice(5, 10)).toEqual(Array(5).fill('freeze'))
     expect(climateOf(court(undefined, 'pvp').game)).toBeUndefined()
     expect(climateOf(court(undefined, 'training').game)).toBeUndefined()
@@ -173,6 +177,121 @@ describe('stage weather', () => {
     expect(hero.hp).toBe(hp)
     hurt(game, 'mob-1', hero, 5, 'y', 0, 1)
     expect(hero.hp).toBeLessThan(hp)
+  })
+
+  // A strike that lands on the next tick, as a mix or a summon would.
+  const strike = (game: Game, mark: Partial<Hazard>) =>
+    ecs(game).spawnMark({
+      id: ++game.seq,
+      owner: 'p1',
+      x: 0,
+      z: 5,
+      spell: 'bbb',
+      kind: 'meteor',
+      color: RECIPES.bbb.color,
+      dx: 0,
+      dz: 1,
+      heavy: false,
+      charge: 0.4,
+      duration: 0.01,
+      life: 0.01,
+      r: 2.4,
+      power: 60,
+      ...mark,
+    })
+  const blast = (game: Game, power = 60, r = 2.4, owner = 'p1') => strike(game, { power, r, owner })
+  const echoes = (game: Game) => game.hazards.filter((h) => h.kind === 'echo')
+
+  test('the loft repeats a big blast once, weaker, and leaves no second patch', () => {
+    const { game } = court('echo')
+    const a = foe(game, 0.4, 5)
+    blast(game)
+    run(game, 0.05)
+    expect(echoes(game).length).toBe(1)
+    expect(echoes(game)[0].r).toBeLessThan(2.4)
+    const first = a.maxHp - a.hp
+    const patches = game.fields.length
+    Object.assign(a, { x: 0.4, z: 5, vx: 0, vz: 0, burn: 0, invuln: 0 })
+    ecs(game).remove([...game.fields])
+    const before = a.hp
+    let heard = 0
+    for (let i = 0; i < 120; i++) {
+      step(game, { p1: idle() }, 1 / 60)
+      heard += game.events.filter((e) => e.kind === 'impact' && e.hazard === 'echo').length
+    }
+    expect(patches).toBeGreaterThan(0)
+    expect(heard).toBe(1)
+    expect(before - a.hp).toBeGreaterThan(0)
+    expect(before - a.hp).toBeLessThan(first)
+    expect(game.fields.length).toBe(0)
+    expect(echoes(game).length).toBe(0)
+  })
+
+  test('small hits stay silent, and no other floor echoes', () => {
+    const { game } = court('echo')
+    blast(game, 20, 1.2)
+    run(game, 0.05)
+    expect(echoes(game).length).toBe(0)
+    const { game: storm } = court('storm')
+    blast(storm)
+    run(storm, 0.05)
+    expect(echoes(storm).length).toBe(0)
+  })
+
+  test('an echo spares the team that cast it and strikes the other', () => {
+    const struck = (owner: string) => {
+      const { game, hero } = court('echo')
+      blast(game, 60, 2.4, owner)
+      run(game, 0.05)
+      Object.assign(hero, { x: 0, z: 5, invuln: 0, burn: 0 })
+      ecs(game).remove([...game.fields])
+      const hp = hero.hp
+      run(game, 0.7)
+      return hp - hero.hp
+    }
+    expect(struck('p1')).toBe(0)
+    expect(struck('mob-9')).toBeGreaterThan(0)
+  })
+
+  test('Hush swallows the echo, gives it back with the music, and its notes never ring to one', () => {
+    const game = bossRun('hush', [me])
+    const world = ecs(game)
+    const boss = world.gimmicks.hush[0] as Boss<'hush'>
+    for (const a of world.monsters) if (a !== boss) a.stun = 1e4
+    for (const a of world.team) a.invuln = 1e4
+    const loud = (voices: number) => {
+      boss.hush.voices = voices
+      for (const h of echoes(game)) world.destroy(h)
+      world.flush()
+      blast(game)
+      step(game, {}, 1 / 60)
+      return echoes(game)[0]?.power ?? 0
+    }
+    expect(loud(0)).toBe(0)
+    const one = loud(1)
+    expect(one).toBeGreaterThan(0)
+    expect(loud(3)).toBeCloseTo(one * 3)
+    for (let i = 0; i < 1200 && !propsOf(game, boss).length; i++) step(game, {}, 1 / 60)
+    const note = propsOf(game, boss)[0]
+    const color = RUNE[voiceOf(note.kind as NoteKind)]
+    boss.hush.voices = 3
+    const rung = boss.hush.rung
+    strike(game, { x: note.x, z: note.z, spell: color, kind: 'echo', r: 2, power: 50 })
+    step(game, {}, 1 / 60)
+    expect(boss.hush.rung).toBe(rung)
+    expect(note.hp).toBe(note.maxHp)
+  })
+
+  test('an echo reaches a replica as an echo', () => {
+    const { game } = court('echo')
+    blast(game)
+    run(game, 0.05)
+    const encoder = new StateEncoder(),
+      decoder = new StateDecoder()
+    const message = decoder.decode(encoder.encode({ type: 'state', data: game, first: false, ack: {} }))
+    if (message.type !== 'state') throw new Error('Expected a state')
+    expect(message.data.hazards.map((h) => h.kind)).toEqual(game.hazards.map((h) => h.kind))
+    expect(echoes(message.data).length).toBe(1)
   })
 
   test.each(CLIMATES)('a %s replica decodes the same ground and predicts the same steps', (climate) => {

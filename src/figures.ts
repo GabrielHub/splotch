@@ -7,6 +7,7 @@ import { Carved, ease, type Entrance, type Inks } from './carved'
 import type { Pose } from './hero'
 import type { Actor } from './model'
 import { DOWN, DRAG, HOVER, PINNED, REACH, handIndex, stateOf } from './systems/bosses/maker'
+import { BEAT, OPEN, PLAYING } from './systems/bosses/staff'
 import { BEACHED, CHARGE } from './systems/bosses/undertow'
 
 const sides = [-1, 1]
@@ -20,6 +21,11 @@ export type FigureKind =
   | 'sparkhand'
   | 'roothand'
   | 'drip'
+  | 'hush'
+  | 'tidenote'
+  | 'embernote'
+  | 'sparknote'
+  | 'rootnote'
 const inks: Record<FigureKind, Inks> = {
   undertow: [0x2f6bff, 0x1d1b4d, 0x7dfff0],
   coil: [0x2f6bff, 0x1d1b4d, 0xff5fd2],
@@ -30,6 +36,11 @@ const inks: Record<FigureKind, Inks> = {
   sparkhand: [0xffd21f, 0x241d33, 0xfff7b0],
   roothand: [0x54c93a, 0x241d33, 0xd8ff9a],
   drip: [0x3fb7ea, 0x2a3f8f, 0xfaffff],
+  hush: [0x3a3566, 0x17122a, 0xfff0c2],
+  tidenote: [0x1fb4f0, 0x241d33, 0xa8f3ff],
+  embernote: [0xff5a2a, 0x241d33, 0xffd08a],
+  sparknote: [0xffd21f, 0x241d33, 0xfff7b0],
+  rootnote: [0x54c93a, 0x241d33, 0xd8ff9a],
 }
 export const isFigure = (kind: string): kind is FigureKind => kind in inks
 
@@ -282,6 +293,91 @@ function drip(m: Carving) {
   m.gem(ink, 0, 0.45, 0.66, 0.2, 0.07, 0.06, 7)
 }
 
+// A choirmaster with no mouth. Its head is a fermata, the mark that tells a
+// player to stop and hold: an arc over a single dot, which is its eye. Organ
+// pipes stand on its back, a long finger is laid where lips would be and the
+// other hand keeps the baton.
+function hush(m: Carving) {
+  m.joint('body', [0, 0.3, 0])
+  m.lathe(
+    shell,
+    [
+      [0, 0.52],
+      [0.06, 0.92],
+      [0.35, 0.8],
+      [0.8, 0.6],
+      [1.15, 0.52],
+      [1.42, 0.46],
+      [1.56, 0.24],
+      [1.6, 0],
+    ],
+    12,
+  )
+  for (let i = 0; i < 12; i++) {
+    // Pleats of the robe, cut to ragged points at the hem.
+    const a = (i * Math.PI) / 6
+    const s = Math.sin(a),
+      c = Math.cos(a)
+    m.blade(
+      i % 2 ? scale : shell,
+      [s * 0.5, 1.3, c * 0.5],
+      [s * 0.86 + c * 0.16, 0.36, c * 0.86 - s * 0.16],
+      [s * 1.02, -0.3 - 0.12 * (i % 3), c * 1.02],
+      [s * 0.86 - c * 0.16, 0.36, c * 0.86 + s * 0.16],
+    )
+  }
+  m.gem(white, 0, 1.44, 0.3, 0.34, 0.09, 0.2, 8)
+  m.blade(white, [-0.16, 1.42, 0.48], [0.16, 1.42, 0.48], [0.1, 0.72, 0.68], [-0.1, 0.72, 0.68])
+  // The pipes, tallest at the outside like wings.
+  for (let i = 0; i < 6; i++) {
+    const side = i < 3 ? -1 : 1
+    const n = i % 3
+    m.joint('pipe' + i, [side * (0.28 + n * 0.26), 1.0, -0.5])
+    const x = side * (0.28 + n * 0.28),
+      top = 2.1 + n * 0.42
+    m.horn(iron, [x, 0.75, -0.46, 0.09], [x, 0.95, -0.5, 0.135], [x * 1.12, top, -0.62, 0.135])
+    m.gem(ink, x * 1.12, top + 0.01, -0.62, 0.11, 0.05, 0.11, 7)
+    m.gem(ink, x, 1.12, -0.38, 0.075, 0.06, 0.03, 4)
+    m.gem(light, x * 1.06, top - 0.24, -0.47, 0.05, 0.13, 0.03, 4)
+  }
+  m.joint('mask', [0, 1.6, 0.05])
+  m.gem(scale, 0, 1.98, -0.06, 0.44, 0.5, 0.34, 12)
+  m.gem(white, 0, 1.94, 0.12, 0.36, 0.43, 0.26, 12)
+  // The arc of the fermata, over the dot.
+  const arc = Array.from({ length: 9 }, (_, i): [number, number, number, number] => {
+    const a = (Math.PI * i) / 8
+    return [-0.74 * Math.cos(a), 2.12 + 0.66 * Math.sin(a), 0.16, 0.035 + 0.1 * Math.sin(a)]
+  })
+  m.horn(ink, ...arc)
+  m.joint('jaw', [0, 2.06, 0.36])
+  m.gem(ink, 0, 2.06, 0.36, 0.16, 0.16, 0.07, 12)
+  m.gem(light, 0, 2.06, 0.41, 0.1, 0.1, 0.05, 10)
+  const arm = (s: number) => {
+    m.horn(shell, [s * 0.4, 1.34, 0.04, 0.17], [s * 0.82, 1.02, 0.24, 0.15], [s * 0.72, 1.12, 0.56, 0.17])
+    m.gem(white, s * 0.7, 1.16, 0.64, 0.12, 0.12, 0.12, 7)
+  }
+  // One finger up, where lips would be.
+  m.joint('shush', [0.4, 1.34, 0.04])
+  m.horn(shell, [0.4, 1.34, 0.04, 0.17], [0.72, 1.12, 0.34, 0.15], [0.3, 1.36, 0.56, 0.15])
+  m.gem(white, 0.2, 1.46, 0.6, 0.13, 0.11, 0.11, 7)
+  m.horn(white, [0.12, 1.5, 0.6, 0.055], [0.04, 1.68, 0.56, 0.05], [0.01, 1.88, 0.5, 0.03])
+  m.joint('baton', [-0.4, 1.34, 0.04])
+  arm(-1)
+  m.horn(fang, [-0.7, 1.16, 0.68, 0.045], [-0.86, 1.7, 1.02, 0.03], [-1, 2.2, 1.32, 0])
+  m.gem(light, -1, 2.18, 1.31, 0.06, 0.06, 0.06, 6)
+}
+
+// A note as tall as a person, cut from the color Hush took.
+function quaver(m: Carving) {
+  m.joint('body', [0, 0.9, 0])
+  m.gem(ink, -0.05, 0.9, -0.03, 0.6, 0.45, 0.26, 12, 0.35)
+  m.gem(shell, -0.05, 0.9, 0.05, 0.52, 0.37, 0.26, 12, 0.35)
+  m.gem(light, -0.16, 0.98, 0.3, 0.2, 0.1, 0.05, 8, 0.35)
+  m.horn(shell, [0.44, 0.98, 0, 0.09], [0.46, 1.7, 0, 0.08], [0.47, 2.5, 0, 0.09])
+  m.blade(shell, [0.44, 2.54, 0], [1.02, 2.0, 0.02], [0.96, 1.36, 0], [0.44, 2.02, 0])
+  m.blade(shell, [0.44, 2.02, 0], [0.96, 1.36, 0], [1.02, 2.0, -0.02], [0.44, 2.54, 0])
+}
+
 const moulds: Record<FigureKind, (m: Carving) => void> = {
   undertow,
   coil,
@@ -292,8 +388,13 @@ const moulds: Record<FigureKind, (m: Carving) => void> = {
   sparkhand: hand,
   roothand: hand,
   drip,
+  hush,
+  tidenote: quaver,
+  embernote: quaver,
+  sparknote: quaver,
+  rootnote: quaver,
 }
-// The four hands share one carving and differ only in ink.
+// The four hands share one carving, as the four notes do, and differ only in ink.
 const carvings = new Map<(m: Carving) => void, ReturnType<Carving['finish']>>()
 function art(kind: FigureKind) {
   const mould = moulds[kind]
@@ -351,6 +452,16 @@ export class Figure extends Carved {
         break
       case 'maker':
         this.face(t, pose, actor, entry)
+        break
+      case 'hush':
+        this.choirmaster(dt, t, pose, actor, entry)
+        break
+      case 'tidenote':
+      case 'embernote':
+      case 'sparknote':
+      case 'rootnote':
+        this.skin.position.y = 0.25 + 0.14 * Math.sin(t * 2.6)
+        this.skin.rotation.z = 0.12 * Math.sin(t * 1.9)
         break
       case 'drip':
         this.drop(t, pose, actor)
@@ -438,6 +549,37 @@ export class Figure extends Carved {
         leg.rotation.z = sx * (air * 0.75 - crouch * 0.2 - (open ? 0.45 : 0))
         leg.rotation.x = -sz * air * 0.5
       }
+  }
+  private choirmaster(dt: number, t: number, pose: Pose, actor?: Actor, entry?: Entrance) {
+    const h = actor?.hush
+    const open = h?.state === OPEN ? 1 : 0
+    const playing = h?.state === PLAYING ? 1 : 0
+    const { body, mask, jaw, shush, baton } = this.bone
+    this.squash += (open - this.squash) * (1 - Math.exp(-9 * dt))
+    const low = this.squash
+    // It floats until the silence breaks, and beats time with its baton.
+    const beat = h ? (h.song / BEAT) * Math.PI : t * 3
+    const bob = playing ? 0.07 * Math.abs(Math.sin(beat)) : 0.08 * Math.sin(t * 1.7)
+    this.skin.position.y = pose.menu ? 0 : (0.42 + bob) * (1 - low) - 0.12 * low
+    this.skin.rotation.x = 0.36 * low
+    body.rotation.y = 0.07 * Math.sin(t * 1.1)
+    mask.rotation.z = jaw.rotation.z = 0.1 * Math.sin(t * 1.3) + 0.24 * low
+    mask.position.y -= 0.1 * low
+    jaw.position.y -= 0.1 * low
+    // The dot of the fermata is its eye. It pinches shut when it is hurt.
+    jaw.scale.set(1, Math.max(0.12, 1 - 0.75 * (pose.hit ?? 0)) * (1 + 0.5 * low), 1)
+    // While it writes the finger stays up. Broken open, both hands cover its ears.
+    shush.rotation.z = low * 1.05
+    shush.rotation.x = -low * 0.7
+    baton.rotation.x = playing ? -0.55 + 0.6 * Math.abs(Math.sin(beat)) : -0.1 + 0.1 * Math.sin(t * 2)
+    baton.rotation.z = -low * 0.8 + playing * 0.25 * Math.sin(beat)
+    // Its pipes tremble with every part that comes back.
+    const loud = (h?.voices ?? 0) * 0.012 + low * 0.03
+    for (let i = 0; i < 6; i++) this.bone['pipe' + i].rotation.z = loud * Math.sin(t * (19 + i * 3) + i)
+    this.art.effects.power.value = low * (0.12 + 0.1 * Math.sin(t * 11))
+    this.art.effects.pigment.value.set(0xfff0c2)
+    if (entry) this.skin.rotation.y = (1 - entry.leap) * 2.4
+    else this.skin.rotation.y = 0
   }
   private face(t: number, pose: Pose, actor?: Actor, entry?: Entrance) {
     const m = actor?.maker

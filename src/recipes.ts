@@ -4,7 +4,9 @@ export type Element = (typeof ELEMENTS)[number]
 export const MAX_MIX = 4
 
 type School = 'force' | 'tide' | 'flame' | 'bolt' | 'vine' | 'meteor' | 'vortex' | 'quake' | 'prism' | 'frost'
-export type HazardKind = 'meteor' | 'bolt' | 'quake' | 'vortex' | 'bloom' | 'frost' | 'nova'
+export type HazardKind = 'meteor' | 'bolt' | 'quake' | 'vortex' | 'bloom' | 'frost' | 'nova' | 'echo'
+// The Choir Loft makes echoes. No recipe does.
+type Summoned = Exclude<HazardKind, 'echo'>
 type Pattern = 'burst' | 'line' | 'fan' | 'echo' | 'hunt' | 'rain' | 'ring' | 'spiral' | 'cross'
 type Field = 'burn' | 'heal'
 type Recipe = {
@@ -14,7 +16,7 @@ type Recipe = {
   school: School
   field?: Field
   dud?: boolean
-  summon?: { kind: HazardKind; pattern: Pattern }
+  summon?: { kind: Summoned; pattern: Pattern }
 }
 
 function backfire(): Recipe {
@@ -28,7 +30,7 @@ function summon(
   name: string,
   color: string,
   effect: string,
-  kind: HazardKind,
+  kind: Summoned,
   pattern: Pattern,
   field?: Field,
 ): Recipe {

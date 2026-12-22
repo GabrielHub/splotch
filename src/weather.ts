@@ -41,7 +41,8 @@ export class Air {
         vec3 drift=vec3(.2,-1.,.1)*9.;
         vec2 size=vec2(.034,.36);
         float sway=0., share=.5;
-        if(weather>4.5){ drift=vec3(-5.5,-21.,2.); size=vec2(.034,.62); share=1.; }
+        if(weather>5.5){ drift=vec3(-5.5,-21.,2.); size=vec2(.034,.62); share=1.; }
+        else if(weather>4.5){ drift=vec3(.07,-.05,.05); size=vec2(.028+.022*pick); sway=.16; share=.7; }
         else if(weather>3.5){ drift=vec3(.5,1.5+pick,-.3); size=vec2(.055+.05*pick); sway=.45; share=.55; }
         else if(weather>2.5){ drift=vec3(.7,-.34-.3*pick,.36); size=vec2(.05+.035*pick,.09+.05*pick); sway=.8; share=.42; }
         else if(weather>1.5){ drift=vec3(-1.3,-1.25-pick,.5); size=vec2(.075+.075*pick); sway=.5; share=1.; }
@@ -57,7 +58,7 @@ export class Air {
         vec3 right=vec3(viewMatrix[0][0],viewMatrix[1][0],viewMatrix[2][0]);
         vec3 top=vec3(viewMatrix[0][1],viewMatrix[1][1],viewMatrix[2][1]);
         vec2 q=position.xy;
-        if(weather>1.5 && weather<4.5){
+        if(weather>1.5 && weather<5.5){
           float a=clock*(pick-.5)*3.+id;
           q=mat2(cos(a),sin(a),-sin(a),cos(a))*(q*size);
           p+=right*q.x+top*q.y;
@@ -71,7 +72,8 @@ export class Air {
       void main(){
         float r=length(at), alpha;
         vec3 c;
-        if(weather>4.5){ c=vec3(.3,.33,.52); alpha=.6*(1.-abs(at.x))*(1.-at.y*at.y); }
+        if(weather>5.5){ c=vec3(.3,.33,.52); alpha=.6*(1.-abs(at.x))*(1.-at.y*at.y); }
+        else if(weather>4.5){ c=mix(vec3(.5,.5,.6),vec3(.93,.92,.96),step(.4,pick)); alpha=.7*(1.-smoothstep(.55,1.,r)); }
         else if(weather>3.5){
           float d=abs(at.x)+abs(at.y);
           c=mix(vec3(.93,.42,.2),vec3(.2,.13,.16),step(.55,pick));
@@ -131,7 +133,7 @@ vec3 weathered(vec3 stone,vec2 p,float seam,float clock,inout float sheen){
   float broad=patches(p*.31)*.7+patches(p*.93+7.)*.3;
   float fine=patches(p*3.7)*.6+patches(p*9.1)*.4;
   float px=max(.004,fwidth(p.x)+fwidth(p.y));
-  if(weather<1.5 || weather>4.5){
+  if(weather<1.5 || weather>5.5){
     // Standing water. It lies in the low places and in the joints.
     float level=broad+.1*(1.-smoothstep(0.,.16,seam))-(weather<1.5?.53:.6);
     float w=max(.008,px*.3);
@@ -171,6 +173,19 @@ vec3 weathered(vec3 stone,vec2 p,float seam,float clock,inout float sheen){
     vec3 green=mix(vec3(.3,.35,.27),vec3(.55,.6,.44),lit);
     float rim=1.-smoothstep(.0,.03,abs(edge));
     return mix(mix(stone,green,moss*.8),vec3(.1,.12,.11),rim*.5*step(.06,reach));
+  }
+  if(weather>4.5){
+    // Dust that a note once shook into lines, a figure to every few slabs.
+    // It stays grayer than any warning and never closes into a ring of color.
+    vec2 cell=p/5.6, id=floor(cell), q=(fract(cell)-.5)*3.14159*2.;
+    float n=1.+floor(grit(id)*2.), m=n+1.+floor(grit(id+5.)*2.);
+    float wave=cos(n*q.x)*cos(m*q.y)-cos(m*q.x)*cos(n*q.y);
+    float line=abs(wave)/max(.35,length(vec2(dFdx(wave),dFdy(wave)))/max(px,.0001));
+    float dust=1.-smoothstep(.02+.05*fine,.07+.09*fine+px,line);
+    dust*=smoothstep(.3,.52,broad);
+    float settled=(1.-smoothstep(0.,.2,seam))*fine*.5;
+    vec3 quiet=mix(stone,vec3(dot(stone,vec3(.3,.59,.11)))*vec3(.94,.95,1.03),.6)*.8;
+    return mix(quiet,vec3(.86,.86,.9),max(dust*.85,settled*.5));
   }
   // Heat shows in the joints, and soot settles away from them.
   float pulse=.55+.45*sin(clock*1.1+broad*11.);

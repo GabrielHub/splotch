@@ -2,6 +2,7 @@ import type { WebGLRenderer } from 'three'
 import { floorCards, chapter, guardians } from './floorCards'
 import { chapterMotion } from './chapterMotion'
 import typeFoundry from './chapters/type-foundry.avif'
+import choirLoft from './chapters/choir-loft.avif'
 import crownPress from './chapters/crown-press.avif'
 import floodgate from './chapters/floodgate.avif'
 import glasshouse from './chapters/glasshouse.avif'
@@ -18,6 +19,7 @@ const scenes = {
   Spillway: { src: spillway, x: 24, y: 17, portrait: 55 },
   Glasshouse: { src: glasshouse, x: 49, y: 52, portrait: 34 },
   'Type Foundry': { src: typeFoundry, x: 56, y: 47, portrait: 48 },
+  'Choir Loft': { src: choirLoft, x: 50, y: 22, portrait: 50 },
   'Crown Press': { src: crownPress, x: 52, y: 0, portrait: 51 },
 }
 

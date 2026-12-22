@@ -163,6 +163,16 @@ test('boss entries show while their boss lives and act through its own rules', (
   tick(maker)
   assert.equal(ecs(maker).props.length, hands)
 
+  const hush = bossRun('hush', [player])
+  hush.actors[0].invuln = 1e4
+  const singer = ecs(hush).gimmicks.hush[0]
+  run(hush, 'hush.hang')
+  tick(hush)
+  assert.equal(ecs(hush).props.length, 3)
+  run(hush, 'hush.chord')
+  tick(hush)
+  assert.ok(singer.exposed! > 0 && ecs(hush).props.length === 0)
+
   const thicket = bossRun('thicket', [player])
   thicket.actors[0].invuln = 1e4
   const garden = ecs(thicket).gimmicks.thicket[0]

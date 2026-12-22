@@ -1,4 +1,5 @@
 import { bossVolley, enemies, horde, isBoss, lacquerTargets, roach, type EnemyKind } from './enemies.ts'
+import { grade } from './systems/tower.ts'
 import { ecs, type CombatWorld } from './ecs/world.ts'
 import {
   RECIPES,
@@ -49,7 +50,7 @@ import {
   WEAK_BOOST,
   type Matchup,
 } from './systems/rules.ts'
-import { answer, climateOf, isAnswer, WEATHER } from './systems/climate.ts'
+import { answer, climateOf, echo, isAnswer, WEATHER } from './systems/climate.ts'
 import { bossSealed, bossWard, type Hit } from './systems/bosses/index.ts'
 import {
   ground,
@@ -1259,6 +1260,8 @@ function land(
   const stain = paint(game, owner, center, spell, sweep ? paintRadius * 0.67 : paintRadius, turn)
   if (!primer) placeField(game, stain, ctx.horde && !!strike.reaction)
   if (element === 'spark' && !hazard && !strike.reaction) answer(game, center, owner, power, dx, dz)
+  if (!primer && (strike.reaction || (!sweep && splash >= WEATHER.echo.least)))
+    echo(game, center, strike, splash)
   const floorLimit = paintRadius + 0.7
   const floorLimit2 = floorLimit * floorLimit
   const floorPower = structural * (heavy ? 1.1 : 0.65)
@@ -1493,9 +1496,57 @@ export function plannedSummon(game: Game, a: Actor): Hazard[] {
   return hazards
 }
 
+// An echo strikes whoever is still standing in it and does nothing else. It
+// never rings one of Hush's notes, which must answer to a player's own cast.
+function resound(game: Game, h: Hazard) {
+  const world = ecs(game)
+  const map = layout(game)
+  const source = world.fighter(h.owner)
+  const sourceBody = source ?? world.body(h.owner)
+  const ownerAllied = sourceBody ? sourceBody.kind === 'player' : !h.owner.startsWith('mob-')
+  const mark = { x: h.x, z: h.z, r: h.r, spell: h.spell, turn: Math.atan2(h.dx, h.dz) }
+  for (const target of world.bodies) {
+    const { kind } = target
+    if (target.hp <= 0 || target.invuln > 0 || target.dash > 0 || ownerAllied === (kind === 'player'))
+      continue
+    const species = kind === 'player' || kind === 'roach' ? undefined : enemies[kind]
+    if ((species && 'note' in species) || !covers(mark, target, radius(target))) continue
+    const d = distance(h, target)
+    const nx = d > 0.01 ? (target.x - h.x) / d : h.dx,
+      nz = d > 0.01 ? (target.z - h.z) / d : h.dz
+    const strength = 1 - 0.5 * Math.min(1, d / h.r)
+    const give = kind === 'roach' ? roach.knockback : (species?.knockback ?? 1)
+    target.vx += nx * WEATHER.echo.push * strength * give
+    target.vz += nz * WEATHER.echo.push * strength * give
+    hurtFast(
+      game,
+      world,
+      map,
+      source,
+      ownerAllied,
+      false,
+      h.owner,
+      target,
+      h.power * strength,
+      h.spell,
+      nx,
+      nz,
+    )
+  }
+  emit(game, 'impact', h.owner, h, h.spell, {
+    r: h.r,
+    dx: h.dx,
+    dz: h.dz,
+    y: ground(game, h),
+    hazard: 'echo',
+  })
+  blasts()
+}
+
 function detonate(game: Game, h: Hazard, dt: number) {
   h.life = Math.max(0, h.life - dt)
   if (h.life === 0) {
+    if (h.kind === 'echo') return resound(game, h)
     // Nobody aims the weather, so its bolt spares the caster's team.
     impact(game, h, { ...h, hazard: h.kind, spare: isAnswer(h) }, h.r)
     return
@@ -1637,7 +1688,7 @@ export function monsterCast(game: Game, a: Actor) {
   const species = enemies[a.kind]
   const damage = heavy && 'heavy' in species ? species.heavy.damage : species.damage
   const tier = horde[game.difficulty]
-  const power = damage * (1 + 0.035 * (game.wave - 1)) * tier.damage
+  const power = damage * (1 + 0.035 * (grade(game.wave) - 1)) * tier.damage
   // Let beginners recover sooner from a swoop or an ambush. Keep the
   // telegraph's normalized progress separate from the actual impulse.
   const wild = a.kind === 'pouncer' || a.kind === 'arcwing' || 'seed' in species || 'burst' in species
@@ -1645,7 +1696,7 @@ export function monsterCast(game: Game, a: Actor) {
   const strike: Strike = { owner: a.id, spell, heavy, charge, power, dx, dz }
   const area = attackRange(a)
   // Support casts grow with the wave and the tier like the bodies they shore up.
-  const growth = (1 + 0.055 * (game.wave - 1)) * tier.hp
+  const growth = (1 + 0.055 * (grade(game.wave) - 1)) * tier.hp
   emit(game, 'cast', a.id, a, spell, { heavy, charge: a.charge, dx, dz, y: a.y + 1, r: aimRange(a) })
   if ('mend' in species && !heavy) {
     const mate = a.lock === undefined ? undefined : ecs(game).fighter(a.lock)

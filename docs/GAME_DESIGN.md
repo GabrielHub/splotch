@@ -28,7 +28,7 @@ Versus and the tutorial keep the direct rule, where a wet, burning or rooted fig
 
 A crater rim can stop a low shot. A rising district can create an escape route. Changes like these reward looking up from the spell queue. Lasting paint helps players remember the exchange. The active outline tells them whether the ground can still react.
 
-A Horde stage changes one element, and the place itself is the explanation. If a player has to read about it, change the picture. Give the change a use and a cost, such as ice that holds a pack and also carries you past your dodge.
+A Horde stage changes one thing about spells, and the place itself is the explanation. If a player has to read about it, change the picture. Give the change a use and a cost, such as ice that holds a pack and also carries you past your dodge.
 
 ## Teach through play
 

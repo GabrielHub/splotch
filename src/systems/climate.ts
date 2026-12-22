@@ -5,12 +5,15 @@ import { layout, tileAtXY } from '../terrain.ts'
 import { RECIPES, type Combatant, type Field, type Game, type Hazard, type Point } from '../model.ts'
 import { floorOf } from './tower.ts'
 
-// What each Horde stage does to one element once it has landed. A climate
-// never changes what two elements make. It acts on fields and impacts, so a
+// What each Horde stage does to a spell once it has landed. A climate never changes what two elements make. It acts on fields and impacts, so a
 // boss, a prop and a fighter all meet the same weather. Both sides derive it
 // from the wave, so none of it travels.
-export type Climate = 'flood' | 'freeze' | 'overgrowth' | 'furnace' | 'storm'
-export const CLIMATES: readonly Climate[] = ['flood', 'freeze', 'overgrowth', 'furnace', 'storm']
+export type Climate = 'flood' | 'freeze' | 'overgrowth' | 'furnace' | 'echo' | 'storm'
+// One for each floor, from the foot of the tower up.
+export const CLIMATES: readonly Climate[] = ['flood', 'freeze', 'overgrowth', 'furnace', 'echo', 'storm']
+
+// Parts of the music Hush can give back before it falls.
+const VOICES = 3
 
 export const WEATHER = {
   // Water runs wide and stays. Flames on wet stone gutter out.
@@ -22,6 +25,9 @@ export const WEATHER = {
   overgrowth: { every: 1.1, shoots: 3, shrink: 0.76, least: 0.85, limit: 18, drag: 0.62 },
   // Fire keeps. Water boils off early in a cloud of steam.
   furnace: { fire: 1.7, water: 0.42 },
+  // A blast of radius `least` or more is heard again on the same spot. `r` and
+  // `power` are shares of the first. `apart` keeps a barrage to one echo a spot.
+  echo: { delay: 0.6, r: 0.75, power: 0.35, least: 1.8, apart: 1.6, push: 5 },
   // The sky answers a Spark on the spot it struck.
   storm: { delay: 0.62, r: 1.7, power: 0.6, apart: 2.4 },
 }
@@ -96,6 +102,49 @@ export function answer(game: Game, at: Point, owner: string, power: number, dx: 
 // Every summoned bolt comes from a mix of three or more, so a plain Spark
 // falling from the sky can only be the storm.
 export const isAnswer = (h: Pick<Hazard, 'kind' | 'spell'>) => h.kind === 'bolt' && h.spell === 'y'
+
+// How loud the room is, 0 to 1. Hush swallows every echo until the parts of
+// the music it stole come back.
+function resonance(game: Game) {
+  if (climateOf(game) !== 'echo') return 0
+  for (const a of game.actors) if (a.hush && a.hp > 0) return a.hush.voices / VOICES
+  return 1
+}
+
+// The room gives a blast back. An echo only strikes: it leaves no patch, sets
+// off no reaction and is never heard twice. See `resound` in combat.ts.
+export function echo(
+  game: Game,
+  at: Point,
+  blast: Pick<Hazard, 'owner' | 'spell' | 'power' | 'dx' | 'dz' | 'charge'>,
+  r: number,
+) {
+  const loud = resonance(game)
+  if (!loud || RECIPES[blast.spell].field === 'heal') return
+  const { delay, r: size, power, apart } = WEATHER.echo
+  for (const h of game.hazards)
+    if (h.kind === 'echo' && h.owner === blast.owner && h.life > 0 && distance(h, at) < apart) return
+  ecs(game).spawnMark({
+    x: at.x,
+    z: at.z,
+    id: ++game.seq,
+    owner: blast.owner,
+    spell: blast.spell,
+    kind: 'echo',
+    color: RECIPES[blast.spell].color,
+    dx: blast.dx,
+    dz: blast.dz,
+    heavy: false,
+    charge: blast.charge,
+    duration: delay,
+    life: delay,
+    r: r * size,
+    power: blast.power * power * loud,
+  })
+}
+
+// Nobody aims the weather, so neither of these touches the caster's team.
+export const isWeather = (h: Pick<Hazard, 'kind' | 'spell'>) => h.kind === 'echo' || isAnswer(h)
 
 // The slow half of the weather: shoots creep and warm pools boil away.
 const GOLDEN = Math.PI * (3 - Math.sqrt(5))

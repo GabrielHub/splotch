@@ -75,7 +75,7 @@ A field left by a reaction in Horde is flagged `spent`. It still burns or shocks
 
 ## Stage weather
 
-`climateOf(game)` in `src/systems/climate.ts` derives a Horde stage's weather from the wave, so nothing about it travels. It acts on fields and impacts and never on who cast them. `placeField` settles each new patch, `walk` asks `footing` for grip and pace, a landed Spark calls `answer`, and the `climates` system grows shoots and boils pools. Ice is an ordinary water field on a cold stage, so it reacts and conducts as water. Put a new patch down through `placeField` and it gets the weather for free. Prediction runs the same `footing` on the replica's fields. `src/weather.ts` shares one uniform between the paving, the live water and the air.
+`climateOf(game)` in `src/systems/climate.ts` derives a Horde stage's weather from the wave, so nothing about it travels. It acts on fields and impacts and never on who cast them. `placeField` settles each new patch, `walk` asks `footing` for grip and pace, a landed Spark calls `answer`, a big blast calls `echo`, and the `climates` system grows shoots and boils pools. Ice is an ordinary water field on a cold stage, so it reacts and conducts as water. Put a new patch down through `placeField` and it gets the weather for free. Prediction runs the same `footing` on the replica's fields. `src/weather.ts` shares one uniform between the paving, the live water and the air.
 
 ## Verification
 
