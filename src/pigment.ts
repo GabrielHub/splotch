@@ -902,16 +902,21 @@ export class Pigment {
 
   // Link the three small programs before the match instead of on the first hit.
   // Compile against a sheet, because the screen's programs encode color differently.
-  warm(renderer: WebGLRenderer) {
+  compile(renderer: WebGLRenderer) {
     const previous = renderer.getRenderTarget()
     renderer.setRenderTarget(this.wet)
-    this.quad.material = this.press
-    renderer.compile(this.quad, this.lens)
-    this.quad.material = this.wash
-    renderer.compile(this.quad, this.lens)
-    renderer.compile(this.pools, this.lens)
+    const pending = [this.press, this.wash].map((material) => {
+      this.quad.material = material
+      return renderer.compileAsync(this.quad, this.lens)
+    })
+    pending.push(renderer.compileAsync(this.pools, this.lens))
     renderer.setRenderTarget(previous)
     renderer.initTexture(this.sheet.map)
+    return Promise.all(pending)
+  }
+
+  // Draws, so wait for compile() first.
+  warm(renderer: WebGLRenderer) {
     this.upload(renderer)
   }
 

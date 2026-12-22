@@ -190,6 +190,11 @@ export class Arena {
     this.pigment.upload(renderer)
   }
 
+  compile(renderer: WebGLRenderer) {
+    return [this.pigment.compile(renderer), this.light.compile(renderer)]
+  }
+
+  // Draws, so wait for compile() first.
   warm(renderer: WebGLRenderer) {
     this.pigment.warm(renderer)
     this.light.warm(renderer)

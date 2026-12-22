@@ -432,7 +432,8 @@ export class MatchWorld {
         compilePromises.push(this.glow.compile(renderer, warmScene, warmCam, this.effects.emitters))
         compilePromises.push(warmPortraits(renderer))
         rehearseSpread()
-        this.arena.warm(renderer)
+        // Drawing with a shader that is still compiling freezes the page.
+        compilePromises.push(...this.arena.compile(renderer))
         await host.yieldFrame()
         for (let i = 0; i < textures.length; i += 3) {
           for (let j = i; j < Math.min(i + 3, textures.length); j++) renderer.initTexture(textures[j])
@@ -446,6 +447,8 @@ export class MatchWorld {
             () => {},
           )
         await Promise.all(compilePromises)
+        this.arena.warm(renderer)
+        await host.yieldFrame()
       } finally {
         shadowTarget.dispose()
       }
