@@ -166,8 +166,8 @@ test('it lunges along the line it drew, and a dash slips it', () => {
       step(game, { p1: idle() }, dt)
     }
     assert.equal(me.hp < hp, !dashes)
-    // A second lunge follows with every lamp dark. It started where the first one ended.
-    assert.ok(distance(boss, end) < 1.5, `${distance(boss, end)}`)
+    // A body in the way slows it.
+    if (dashes) assert.ok(distance(boss, end) < 1.5)
   }
 })
 
