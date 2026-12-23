@@ -21,6 +21,7 @@ export const SCHEMES: Readonly<Record<string, Scheme>> = {
   // The paper itself. Nothing was ever printed here.
   'Clean Sheet': { motif: 0, ground: '#ffffff', second: '#ffffff', accent: '#ffffff' },
   'Final Proof': { motif: 16, ground: '#efe6d4', second: '#d5cbe6', accent: '#ffe9b0' },
+  'Drowned Quarter': { motif: 8, ground: '#e8dcc0', second: '#b9d9d3', accent: '#f3c9b6' },
   'Skittle Alley': { motif: 6, ground: '#f6dfc0', second: '#f0cad7', accent: '#cfe6df' },
   'Choir Loft': { motif: 7, ground: '#d3d8f0', second: '#aeb0d4', accent: '#f5e8c4' },
 }
@@ -117,6 +118,12 @@ vec3 worldColor(vec2 p){
     vec2 q=abs(mod(vec2(p.x+p.y,p.x-p.y)*.7071,12.)-6.)-3.;
     second=abs(q.x)<abs(q.y) ? q.x*sign(q.y) : q.y*sign(q.x);
     accent=.62-abs(q.x)-abs(q.y);
+  } else if(motif>7.5 && motif<8.5) {
+    // Drowned Quarter: sand combed by the tide, over the bands of an old street.
+    float bend=p.y+1.5*sin(p.x*.27+.6)+.5*sin(p.x*.71+p.y*.2);
+    float dune=abs(mod(bend,9.)-4.5);
+    second=dune-2.6;
+    accent=.2-abs(dune-1.7-.35*sin(p.x*.5));
   } else {
     // Choir Loft: tall pointed windows, laid flat by the light behind them.
     float row=floor(p.y/11.);

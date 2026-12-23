@@ -55,6 +55,7 @@ export class Air {
         float sway=0., share=.5;
         if(IS_STORM){ drift=vec3(-5.5,-21.,2.); size=vec2(.044,.7); share=1.; }
         else if(IS_ECHO || IS_LANE){ drift=vec3(.07,-.05,.05); size=vec2(.028+.022*pick); sway=.16; share=IS_ECHO?.7:.2; }
+        else if(IS_FLOAT){ drift=vec3(.12,.7+1.5*pick*pick,-.08); size=vec2(.035+.14*pick*pick*pick); sway=.3; share=.5; }
         else if(IS_FURNACE){ drift=vec3(.5,1.5+pick,-.3); size=vec2(.13+.07*pick); sway=.45; share=.55; }
         else if(IS_OVERGROWTH){ drift=vec3(.7,-.34-.3*pick,.36); size=vec2(.05+.035*pick,.09+.05*pick); sway=.8; share=.42; }
         else if(IS_FREEZE){ drift=vec3(-1.3,-1.25-pick,.5); size=vec2(.075+.075*pick); sway=.5; share=1.; }
@@ -73,7 +74,7 @@ export class Air {
         vec3 top=vec3(viewMatrix[0][1],viewMatrix[1][1],viewMatrix[2][1]);
         vec2 q=position.xy;
         if(!IS_FLOOD && !IS_STORM){
-          float a=clock*(pick-.5)*3.+id;
+          float a=IS_FLOAT ? 0. : clock*(pick-.5)*3.+id;
           q=mat2(cos(a),sin(a),-sin(a),cos(a))*(q*size);
           p+=right*q.x+top*q.y;
         }else p+=right*q.x*size.x-normalize(drift)*q.y*size.y; // A streak pointing down would show its back.
@@ -89,6 +90,14 @@ export class Air {
         vec3 c;
         if(IS_STORM){ c=vec3(.2,.24,.46); alpha=.8*(1.-abs(at.x))*(1.-at.y*at.y); }
         else if(IS_ECHO || IS_LANE){ c=mix(vec3(.5,.5,.6),vec3(.93,.92,.96),step(.4,pick)); alpha=.7*(1.-smoothstep(.55,1.,r)); }
+        else if(IS_FLOAT){
+          // A bubble is a bright rim, a glint and almost nothing between.
+          float rim=smoothstep(.62,.84,r)*(1.-smoothstep(.9,1.,r));
+          float glint=1.-smoothstep(.12,.24,length(at-vec2(-.36,.4)));
+          float under=(1.-smoothstep(.1,.2,abs(r-.62)))*smoothstep(.2,.8,dot(at,vec2(.6,-.7)));
+          c=mix(vec3(.55,.86,.92),vec3(.97,1.,1.),max(glint,rim*.6));
+          alpha=max(max(rim*.85,glint),max(under*.4,.1*(1.-step(1.,r))));
+        }
         else if(IS_FURNACE){
           // A hot heart in a soft glow, and a few dead flakes of soot.
           float dead=step(.78,pick);
@@ -233,6 +242,21 @@ vec3 weathered(vec3 stone,vec2 p,float seam,float clock,inout float sheen){
     sheen=max(sheen,.28+.4*gloss);
     wood=mix(wood,vec3(1.,.98,.94),gloss*.3+scuff*.16);
     return mix(wood,vec3(.2,.16,.16),(1.-smoothstep(.012,.03+px*.6,gap))*.6);
+  }
+  if(IS_FLOAT){
+    // Sand has come in over the paving. It lies in ripples and fills the joints.
+    // The net of light over it is the sun's. See stageLight.ts.
+    float drifts=smoothstep(.44,.66,broad+.08*(1.-smoothstep(0.,.2,seam)));
+    float comb=p.y*4.6+1.3*sin(p.x*.8+2.*broad)+.6*sin(p.x*2.1);
+    float ripple=.5+.5*sin(comb);
+    float crest=smoothstep(.62,.95,ripple)*(1.-smoothstep(.12,.5,px));
+    vec3 sand=mix(vec3(.72,.7,.6),vec3(.93,.91,.8),crest*.7+.3*fine);
+    // Where the floor has its color back, the sand takes some of it.
+    float high=max(stone.r,max(stone.g,stone.b));
+    sand*=mix(vec3(1.),stone/max(.1,high),.5);
+    vec3 color=mix(stone*vec3(.8,.93,.95),sand*(.62+.38*high),drifts*.8);
+    // Everything down here is seen through a few metres of blue.
+    return color*vec3(.85,.96,.94);
   }
   if(IS_ECHO){
     // Dust that a note once shook into lines, a figure to every few slabs.

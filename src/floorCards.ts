@@ -29,6 +29,14 @@ export const floorCards = {
     line: 'Everything grows here. Growth spreads and drags at them.',
     reply: 'Jinx · Save some cover for the boss!',
   },
+  'Drowned Quarter': {
+    name: 'Drowned Quarter',
+    color: '#3fd8c4',
+    seal: 'M2 12Q8 4 16 11L22 6V18L16 13Q8 20 2 12ZM7 11V12M12 9Q14 12 12 15M4 3Q6 1 8 3T12 3M14 22Q16 20 18 22',
+    voice: 'Rook',
+    line: 'We’re underwater? Knock them up and they float.',
+    reply: 'Jinx · The fish are flying. I’m not asking.',
+  },
   'Skittle Alley': {
     name: 'Skittle Alley',
     color: '#ff8fc4',
@@ -110,5 +118,6 @@ export const guardians: Record<BossKind, { color: string; tip: string }> = {
     tip: 'Read the notes before they drop. Ring the colored ones with their own color.',
   },
   kingpin: { color: '#ff4d5e', tip: 'Knock the ink balls into its pins, then bowl it over.' },
+  bellows: { color: '#ff9cc0', tip: 'Every hit fills it with air. Pop it, then hit it while it’s flat.' },
   thicket: { color: '#7be986', tip: 'Run with the vines. Burn the pods before they bloom.' },
 }

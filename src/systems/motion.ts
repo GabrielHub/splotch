@@ -12,7 +12,7 @@ import {
 import { GRID_CELLS, GRID_HALF, GRID_SIZE, activeIn, layout, type Layout } from '../terrain.ts'
 import { ecs } from '../ecs/world.ts'
 import { isFree, isRolling } from '../enemies.ts'
-import { footing, skids, WEATHER } from './climate.ts'
+import { floats, footing, skids, WEATHER } from './climate.ts'
 import { tickDash, tickConditions, tickCooldowns } from './status.ts'
 import { DECK, onDeck } from './tower.ts'
 import { DASH_COOLDOWN } from './rules.ts'
@@ -133,7 +133,7 @@ function physics(game: Game, a: Combatant, dt: number, map: Layout, sub: Subside
   const riding = game.phase === 'ascend' && onDeck(a)
   const ax = (a.x += a.vx * dt)
   const az = (a.z += a.vz * dt)
-  a.vy -= 26 * dt
+  a.vy -= (a.launch && floats(game, a) ? WEATHER.float.gravity : 26) * dt
   a.y += a.vy * dt
   const ix = Math.round(ax * 0.5) + GRID_HALF
   const iz = Math.round(az * 0.5) + GRID_HALF
