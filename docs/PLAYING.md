@@ -59,6 +59,8 @@ Open **Settings → Audio** from the main menu or Pause to hear the Splotch them
 
 As you trade hits, the piano and sax trade phrases. When the fight gets crowded, the band leaves gaps in the melody so you can hear your casts and incoming hits. Listen for the boss warnings as the rest of the arena quiets down. Between waves, the keys play alone.
 
+Every Horde stage has its own songs, and bosses have three between them. A boss song holds its heaviest layer back until the boss is at half health. In Versus and training, one song follows another. Shuffle picks whatever you haven't heard for longest. To hear one song all the time, open **Settings → Audio** and turn the **Song** row left or right. Hush always plays its own.
+
 Drag the Music and SFX sliders or select a slider and press left or right. Set either to 0% to silence it. Master sound mutes both without changing your levels. The browser saves your choices.
 
 Each color has a note as you mix. A high chime marks full charge. On release, listen for the splash of Water, crackle of Fire, snap of Spark and woody knock of Growth.

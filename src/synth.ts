@@ -1,12 +1,13 @@
 import { type Instrument, instruments, sample } from './band'
 import { makeFoley, type Foley } from './foley'
 import band from './band.mp3'
+import { Orchestra, isPlayer, type Player } from './orchestra'
 import { Bed, impulse, type Place } from './ambience'
 
 // All times are in AudioContext seconds. A voice is one envelope, including
 // any pitch or filter sweep. Sources stop themselves even if rendering stalls.
 // For one-shots, from is the playback rate instead of a frequency.
-type Wave = 'sine' | 'triangle' | 'noise' | 'reed' | 'keys' | 'buzz' | Instrument | Foley
+type Wave = 'sine' | 'triangle' | 'noise' | 'reed' | 'keys' | 'buzz' | Instrument | Player | Foley
 export type Play = (
   wave: Wave,
   from: number,
@@ -31,6 +32,7 @@ export class Synth {
   readonly clear: GainNode
   readonly ringing: GainNode
   readonly background: GainNode
+  readonly orchestra: Orchestra
   private readonly veils: [score: BiquadFilterNode, world: BiquadFilterNode]
   private lanes: StereoPannerNode[] = []
   private foley: ReturnType<typeof makeFoley>
@@ -73,6 +75,7 @@ export class Synth {
     high.connect(low).connect(this.close)
     this.background = this.bus(high)
     this.foley = makeFoley(ctx)
+    this.orchestra = new Orchestra(ctx)
     const compressor = ctx.createDynamicsCompressor()
     compressor.threshold.value = -10
     compressor.knee.value = 6
@@ -224,6 +227,10 @@ export class Synth {
 
       if (isInstrument(wave)) {
         if (this.band) sample(c, this.band, envNode, wave, from, to, t, end)
+        return
+      }
+      if (isPlayer(wave)) {
+        this.orchestra.play(envNode, wave, to, t, end)
         return
       }
       const sweep = (param: AudioParam) => {
