@@ -1,10 +1,10 @@
 import type { BossKind } from './enemies'
-import { floorOf } from './systems/tower'
+import { floorOf, placeAt, type Place } from './systems/tower'
 
 // A report on arrival, which says what the place does to a spell, and a reply midway up each floor. Each seal is
 // printed on both the chapter illustration and the actual stone court.
-export const floorCards = [
-  {
+export const floorCards = {
+  Floodgate: {
     name: 'Floodgate',
     color: '#54dafa',
     seal: 'M3 16V4H7V16M17 16V4H21V16M7 7H17M10 10V14M14 10V14M2 20Q5 17 8 20T14 20T20 20',
@@ -12,7 +12,7 @@ export const floorCards = [
     line: 'It’s flooded up here. Water spreads wide and fires die fast.',
     reply: 'Jinx · Two more waves before the boss!',
   },
-  {
+  Spillway: {
     name: 'Spillway',
     color: '#ba96ff',
     seal: 'M2 8Q10 7 11 2Q15 7 22 8L16 10Q12 11 12 15Q11 10 2 8ZM2 14Q5 11 8 14T14 14T22 14M2 20Q5 17 8 20T14 20T22 20',
@@ -20,7 +20,7 @@ export const floorCards = [
     line: 'Freezing! Your Water turns to ice and stops them cold.',
     reply: 'Rook · Break their armor with a reaction.',
   },
-  {
+  Glasshouse: {
     name: 'Glasshouse',
     color: '#8ce890',
     seal: 'M12 21V12M12 15Q4 15 2 7Q10 7 12 15Q20 15 22 7Q14 7 12 15ZM12 11Q7 6 12 2Q17 6 12 11ZM6 21L12 18L18 21',
@@ -28,7 +28,7 @@ export const floorCards = [
     line: 'Everything grows here. Growth spreads and drags at them.',
     reply: 'Jinx · Save some cover for the boss!',
   },
-  {
+  'Skittle Alley': {
     name: 'Skittle Alley',
     color: '#ff8fc4',
     seal: 'M4 21Q2 15 5 11Q4 7 6 5Q8 7 7 11Q10 15 8 21ZM5 11H7M16 21A5 5 0 1 1 16.1 21M14 14V15M17 13V14M17 16V17',
@@ -36,7 +36,7 @@ export const floorCards = [
     line: 'Waxed boards! Shove them and they slide into each other.',
     reply: 'Rook · Somebody keeps setting these back up.',
   },
-  {
+  'Type Foundry': {
     name: 'Type Foundry',
     color: '#ff9853',
     seal: 'M3 21V8H16V21ZM3 8L8 3H21L16 8M21 3V16L16 21M6 18L9.5 11L13 18M7.5 15.5H11.5',
@@ -44,7 +44,7 @@ export const floorCards = [
     line: 'Hot floor! Fire keeps burning and Water boils off into mist.',
     reply: 'Rook · Almost there. Two floors left above us.',
   },
-  {
+  'Choir Loft': {
     name: 'Choir Loft',
     color: '#8f9bff',
     seal: 'M3 17Q3 5 12 5T21 17H18Q18 8 12 8T6 17ZM12 13A2.4 2.4 0 1 1 11.9 13M8 21H16',
@@ -52,7 +52,7 @@ export const floorCards = [
     line: 'Too quiet. A big blast echoes here and hits a second time.',
     reply: 'Jinx · You’re going quiet, Rook. Watch the floor.',
   },
-  {
+  'Crown Press': {
     name: 'Crown Press',
     color: '#ffdc45',
     seal: 'M4 16L2 5L8 10L12 3L16 10L22 5L20 16ZM5 20H19M12 11V13',
@@ -60,8 +60,9 @@ export const floorCards = [
     line: 'Last floor, and a storm. Every Spark calls down a second bolt.',
     reply: 'Jinx · Two waves to the final boss!',
   },
-] as const
-export const chapter = (wave: number) => floorCards[floorOf(wave) - 1]
+} as const satisfies Record<Place, { name: Place } & Record<string, string>>
+export const chapter = (wave: number) => floorCards[placeAt(floorOf(wave))!]
+export const cardOf = (place: Place | undefined) => place && floorCards[place]
 
 export const guardians: Record<BossKind, { color: string; tip: string }> = {
   monolith: { color: '#ff553c', tip: 'Dodge across the swarm. Cast Steam into its jaws.' },

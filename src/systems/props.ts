@@ -2,7 +2,7 @@ import { ecs } from '../ecs/world.ts'
 import { distance, radius } from '../collision.ts'
 import { broken, type Block, type Game, type Reagent } from '../model.ts'
 import { COURTS } from './courts.ts'
-import { floorOf, isBossWave } from './tower.ts'
+import { isBossWave, placeOf } from './tower.ts'
 import { layout } from '../terrain.ts'
 
 // A stage prop is a block that holds an element. Breaking it spills that
@@ -42,7 +42,7 @@ function order(game: Game, b: Block, turn: number) {
 // every place empty. Never set one down on somebody.
 export function restock(game: Game, stock = STOCK) {
   const { vessels } = layout(game)
-  const bare = vessels.length > 0 && isBossWave(game.wave) && COURTS[floorOf(game.wave) - 1].bare
+  const bare = vessels.length > 0 && isBossWave(game.wave) && COURTS[placeOf(game)!].bare
   for (const b of vessels)
     if (bare) game.damage[b.id] = b.hp
     else game.damage[b.id] ??= b.hp

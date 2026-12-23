@@ -2,9 +2,8 @@ import assert from 'node:assert/strict'
 import { afterEach, test } from 'vite-plus/test'
 import { blow, draught, gust, gusts, stillAir } from '../src/gusts.ts'
 import type { GameEvent } from '../src/model.ts'
-import { CLIMATES } from '../src/systems/climate.ts'
 import { Soles } from '../src/tracks.ts'
-import { weather } from '../src/weather.ts'
+import { FORECAST, weather } from '../src/weather.ts'
 
 const blast: GameEvent = {
   id: 1,
@@ -74,6 +73,6 @@ test('boots carry water and soot out with them until they are clean', () => {
 })
 
 test('frost keeps the print of a clean boot', () => {
-  weather.value = CLIMATES.indexOf('freeze') + 1
+  weather.value = FORECAST.indexOf('freeze') + 1
   assert.equal(new Soles().step('p1')?.track, 'rime')
 })

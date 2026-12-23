@@ -13,7 +13,7 @@ const dt = 1 / 60
 function arena<K extends Gimmick>(kind: K) {
   const game = bossRun(kind, [hero], 42)
   const world = ecs(game)
-  const boss = world.gimmicks[kind][0] as Boss<K>
+  const boss = world.gimmick(kind)[0] as Boss<K>
   const player = world.fighter(hero.id)!
   const escort = world.monsters.find((a) => a !== boss)!
   player.invuln = 0
