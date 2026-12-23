@@ -55,6 +55,8 @@ export type Rig = {
   // Legs drawn in, together or one by one.
   fold: number
   legs?: readonly number[]
+  // What it carries inside, one by one, and how big each looks.
+  load?: readonly number[]
   heat: number
   crown: number
   sing: number

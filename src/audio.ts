@@ -157,6 +157,9 @@ const warnings = new Set<GameEvent['kind']>([
   'pop',
   'spines',
   'thud',
+  'splat',
+  'spit',
+  'gulp',
 ])
 const spacing: Partial<Record<GameEvent['kind'], number>> = {
   heal: 0.66,
@@ -166,6 +169,8 @@ const spacing: Partial<Record<GameEvent['kind'], number>> = {
   crack: 0.32,
   // One reaction can ring two of Hush's notes at once. Sound both.
   ring: 0,
+  // One landing can take back several slimes.
+  gulp: 0.07,
   // A rack goes over pin by pin.
   bowl: 0.04,
 }

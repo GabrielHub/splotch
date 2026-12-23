@@ -2,7 +2,8 @@
 // match's own paths: the wave start, the spawner's stats, the damage path and
 // the end-of-run checks. Call them between sim steps. Nothing here runs in
 // normal play, and nothing here is bundled into production.
-import { BOSSES, enemies, isBoss, type BossKind, type EnemyKind } from '../enemies.ts'
+import { reagent } from '../alchemy.ts'
+import { BOSSES, enemies, immune, isBoss, type BossKind, type EnemyKind } from '../enemies.ts'
 import { ecs } from '../ecs/world.ts'
 import { emit, hurt } from '../combat.ts'
 import { clampTarget } from '../terrain.ts'
@@ -111,6 +112,9 @@ export function fell(game: Game, owner: string, target: Combatant, spell: Spell 
   const d = Math.hypot(dx, dz) || 1
   // Undertow under the floor and the Maker behind the wall are out of reach.
   target.invuln = 0
+  // A slime can't be felled with its own color.
+  if (target.kind !== 'player' && target.kind !== 'roach' && immune(target.kind, reagent(spell)))
+    spell = 'ink'
   hurt(game, owner, target, 1e7, spell, dx / d, dz / d)
   return target.hp <= 0
 }

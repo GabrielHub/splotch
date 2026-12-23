@@ -654,6 +654,23 @@ export function effect(
     case 'thud':
       weight(play, 0.16 + 0.14 * (e.charge ?? 0), 120 - 40 * (e.charge ?? 0), 0.5)
       return touch(play, 'splash', 0.12 + 0.1 * (e.charge ?? 0), 0.7)
+    // A ton of jelly comes down flat, then wobbles.
+    case 'splat':
+      weight(play, 0.27, 92, 0.7)
+      touch(play, 'splash', 0.24, 0.42)
+      play('sine', 150, 78, 0.3, 0.09, 0.1, 0.02)
+      return play('sine', 190, 104, 0.24, 0.05, 0.28, 0.02)
+    // A cork, then a slop for each one that flies out.
+    case 'spit':
+      play('sine', 120, 520, 0.13, 0.2, 0, 0.004)
+      touch(play, 'splash', 0.2, 0.7, 0.04)
+      for (let i = 0; i < Math.min(6, e.value ?? 3); i++)
+        play('sine', 240 + 60 * i, 520 + 90 * i, 0.09, 0.07, 0.07 + i * 0.05, 0.003)
+      return
+    // A swallow: down, and a hiccup back up.
+    case 'gulp':
+      play('sine', 330, 84, 0.17, 0.17, 0, 0.004)
+      return play('sine', 110, 250, 0.09, 0.09, 0.17, 0.004)
     // A pod bursts: a woody pop, a rush of leaves, and the wet inside.
     case 'bloom':
       touch(play, 'wood', 0.165, 0.69)

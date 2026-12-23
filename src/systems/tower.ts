@@ -13,6 +13,7 @@ const STANDS = {
   Floodgate: 'foot',
   Spillway: 'foot',
   'Drowned Quarter': 'low',
+  'Color Kitchen': 'low',
   Glasshouse: 'middle',
   'Skittle Alley': 'middle',
   'Type Foundry': 'high',

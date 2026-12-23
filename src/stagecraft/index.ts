@@ -3,6 +3,7 @@ import type { BossKind } from '../enemies'
 import type { Staging } from './stage'
 import { gutter } from './gutter'
 import { bellows } from './bellows'
+import { dollop } from './dollop'
 import { hellbox } from './hellbox'
 import { hush } from './hush'
 import { kingpin } from './kingpin'
@@ -21,6 +22,7 @@ export const STAGINGS: Record<BossKind, Staging> = {
   hellbox,
   hush,
   gutter,
+  dollop,
   maker,
   bellows,
 }

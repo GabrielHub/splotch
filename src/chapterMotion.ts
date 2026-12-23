@@ -22,6 +22,7 @@ type Printed = Exclude<
   | 'Skittle Alley'
   | 'Bindery'
   | 'Drowned Quarter'
+  | 'Color Kitchen'
   | 'Loose Leaf'
   | 'High Water'
   | 'Clean Sheet'

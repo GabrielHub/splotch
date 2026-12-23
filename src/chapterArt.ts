@@ -38,7 +38,8 @@ export function preloadChapter(runSeed?: number) {
   }
 }
 
-// Only the first floor of a run opens on its print. Skittle Alley has none.
+// Only the first floor of a run opens on its print. Skittle Alley and the
+// Color Kitchen have none.
 function landscape(stage: Stage) {
   if (!printed(stage)) return ''
   const { src, x, y, portrait } = scenes[stage.name]
