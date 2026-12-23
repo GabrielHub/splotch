@@ -791,6 +791,8 @@ export function inkMaterial(core: number, cloth: number, glow: number) {
         float face = clamp(dot(eye,normal),0.,1.);
         vec3 deep = palette[2];
         base = mix(coat*1.04, mix(deep,coat,.32), smoothstep(.3,.95,face)*.72)*(.62+.4*illumination);
+        // It is cut like glass, so each face catches the sun its own way.
+        base *= printData.y*(.84+.3*smoothstep(-.5,.9,facet));
         base += coat*.5*pow(1.-face,2.)*smoothstep(.5,-.6,facet);
         float near = 1e3;
         float grain = length(fwidth(rest));
@@ -810,7 +812,7 @@ export function inkMaterial(core: number, cloth: number, glow: number) {
           float lit = .5+.5*dot(at,-ray);
           vec3 orb = dyes[i]*(.62+.6*lit)+vec3(1.)*.75*smoothstep(.93,.97,dot(at,normalize(vec3(-.4,.75,.5)-ray*.4)));
           float brink = max(.02,grain/core.w);
-          base = mix(base,mix(orb,dyes[i]*.3,smoothstep(.84,.9,miss)),(.55+.45*murk)*(1.-smoothstep(1.-brink,1.,miss)));
+          base = mix(base,mix(orb,vec3(.02,.012,.018),smoothstep(.87,.92,miss)),(.55+.45*murk)*(1.-smoothstep(1.-brink,1.,miss)));
         }
         vec3 bounce = reflect(-eye,normal);
         float window_ = smoothstep(.955,.97,dot(bounce,normalize(vec3(-.6,.79,.12))));

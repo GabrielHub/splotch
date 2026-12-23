@@ -142,10 +142,10 @@ export class EffectDraw {
     680,
   )
   star = new Batch(new T.OctahedronGeometry(1), flat, 2400)
-  // Wet paint and slime. Smooth, and one bright glint each.
+  // Wet paint and slime, cut like the slimes themselves.
   goo = new Batch(
-    new T.IcosahedronGeometry(1, 3),
-    new T.MeshPhongMaterial({ shininess: 150, specular: '#ffffff' }),
+    new T.IcosahedronGeometry(1, 1),
+    new T.MeshPhongMaterial({ shininess: 90, specular: '#b8b8b8', flatShading: true }),
     720,
   )
   chip = new Batch(new T.DodecahedronGeometry(1), new T.MeshLambertMaterial({ flatShading: true }), 380)

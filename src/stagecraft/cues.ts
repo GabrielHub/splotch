@@ -180,6 +180,8 @@ export const CUES: Record<BossKind, { enter: readonly Cue[]; leave: readonly Cue
       { at: 2.15, sound: 'pop', pitch: 0.55, shake: 0.9 },
       { at: 2.17, sound: 'splash', pitch: 0.5 },
       { at: 2.3, sound: 'bloom' },
+      { at: 2.9, sound: 'clank', pitch: 1.5, shake: 0.12 },
+      { at: 3.1, sound: 'clank', pitch: 1.8, gain: 0.5 },
     ],
   },
   maker: {

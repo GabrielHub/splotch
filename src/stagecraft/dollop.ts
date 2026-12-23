@@ -8,6 +8,7 @@ import { RECIPES, type Actor, type Game, type Point } from '../model'
 import { slimeAt } from '../systems/bosses/dollop'
 import { LAND } from './cues'
 import { crash, scatter } from './debris'
+import { tileAt } from '../terrain'
 import { jolt, mix, ramp, span, type Staging } from './stage'
 
 const COLORS = 4
@@ -16,7 +17,8 @@ const DRIP = 0.35,
   RUN = 1.8,
   JUMP = 3.55
 const SPURT = 0.45,
-  POP = 2.15
+  POP = 2.15,
+  CLANG = 0.75
 const skin = '#a94bf5'
 const shape: Footprint = { x: 0, z: 0, r: 1, spell: 'ink', turn: 0 },
   at: Point = { x: 0, z: 0 }
@@ -35,7 +37,7 @@ function puddle(fx: EffectDraw, g: Game, x: number, z: number, r: number, color:
       s = i ? r * (0.3 + 0.24 * hash(i * 3 + seed)) : r * 0.82
     at.x = x + Math.sin(a) * d
     at.z = z + Math.cos(a) * d
-    fx.goo.put(at.x, ground(g, at), at.z, s, 0.1 + 0.07 * r, s, color)
+    if (tileAt(g, at)) fx.goo.put(at.x, ground(g, at) + 0.03, at.z, s, 0.1 + 0.07 * r, s, color)
   }
 }
 
@@ -81,7 +83,7 @@ export const dollop: Staging = {
           land = DRIP + i * GAP,
           a = side(boss, i)
         const run = span(t, RUN + i * 0.07, 2.5 + i * 0.05)
-        const far = (3 + 0.8 * hash(i + 4)) * (1 - run)
+        const far = (2.3 + 0.6 * hash(i + 4)) * (1 - run)
         // They wander a little on the way in.
         const bend = a + 0.5 * Math.sin(run * 3.1) * (i % 2 ? 1 : -1)
         const x = boss.x + Math.sin(bend) * far,
@@ -123,7 +125,7 @@ export const dollop: Staging = {
           const u = (j + 0.5) / 7
           if (run < u) break
           const b = a + 0.5 * Math.sin(u * 3.1) * (i % 2 ? 1 : -1),
-            d = (3 + 0.8 * hash(i + 4)) * (1 - u)
+            d = (2.3 + 0.6 * hash(i + 4)) * (1 - u)
           at.x = boss.x + Math.sin(b) * d
           at.z = boss.z + Math.cos(b) * d
           const r = 0.24 * (0.6 + 0.7 * hash(i * 7 + j)) * (1 - span(t, 3, 4.2))
@@ -151,8 +153,8 @@ export const dollop: Staging = {
       crash(fx, g, boss.x, boss.z, age, 4.4, skin)
       scatter(fx, g, boss.x, 0.4, boss.z, age, {
         batch: 'goo',
-        n: 90,
-        out: 9,
+        n: 64,
+        out: 10,
         rise: 13,
         size: 0.23,
         life: 1.2,
@@ -185,10 +187,21 @@ export const dollop: Staging = {
       body.tall = size * (1 - kick - quiver(t, 0.2) + 0.5 * puff + 0.03 * puff * Math.sin(t * 70))
       body.wide = size * (1 + kick * 0.6 + 0.75 * puff + 0.03 * puff * Math.sin(t * 63))
       body.roll = 0.2 * lean
-      body.shown = t < POP
+      // The tin goes up with it, comes down on its rim and rocks to a stop.
+      const age = t - POP
+      if (age > 0) {
+        body.tall = body.wide = 1
+        body.roll = 0
+        rig.fold = 1
+        const bounce = age - CLANG
+        rig.crown =
+          bounce < 0 ? 1.4 + 13 * age - 19.8 * age * age : Math.max(0, 3.4 * bounce - 17 * bounce * bounce)
+        rig.look = bounce < 0 ? (1 - age / CLANG) * 9 : 0.35 * Math.exp(-bounce * 6) * Math.sin(bounce * 26)
+      }
+      body.shown = t < 3.18
       rig.roar = Math.max(jolt(t, 0, 0.6), Math.abs(lean)) * (1 - puff)
       rig.shut = span(t, 1.72, 1.9)
-      rig.flash = 0.5 * puff * puff
+      rig.flash = t < POP ? 0.5 * puff * puff : 0
       s.dark = 0.35 * span(t, 0.2, 1) * (1 - span(t, POP, POP + 0.2))
       s.film(
         [
@@ -236,16 +249,20 @@ export const dollop: Staging = {
         if (wet <= 0) continue
         at.x = boss.x + Math.sin(a) * d
         at.z = boss.z + Math.cos(a) * d
+        // None of it hangs over the drop.
+        if (!tileAt(g, at)) continue
         const x = at.x,
           z = at.z,
           r = (0.55 + 0.75 * hash(i + 6)) * wet,
           color = dye(boss, own),
-          y = ground(g, at)
+          y = ground(g, at) + 0.03
         fx.goo.put(x, y, z, r, 0.09, r * 0.86, color)
         for (let j = 0; j < 3; j++) {
           const b = i + j * 2.1,
             s1 = r * (0.28 + 0.2 * hash(i + j))
-          fx.goo.put(x + Math.sin(b) * r * 1.05, y, z + Math.cos(b) * r * 1.05, s1, 0.07, s1, color)
+          at.x = x + Math.sin(b) * r * 1.05
+          at.z = z + Math.cos(b) * r * 1.05
+          if (tileAt(g, at)) fx.goo.put(at.x, y, at.z, s1, 0.07, s1, color)
         }
       }
       if (age < 0) return

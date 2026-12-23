@@ -10,7 +10,7 @@ import { DOWN, DRAG, HOVER, PINNED, REACH, handIndex, stateOf } from './systems/
 import { BEAT, OPEN, PLAYING } from './systems/bosses/staff'
 import { AIM as BOWLING, BOWLED, FLAT, KINGPIN, SET, dyeOf, dyes } from './systems/bosses/kingpin'
 import { BEACHED, CHARGE } from './systems/bosses/undertow'
-import { jelly, slimes, type SlimeKind } from './slimes'
+import { MOODS, sculpt, type Mood, type SlimeKind } from './slimes'
 import { hopping } from './enemies'
 import { DOLLOP, FLAT as FLATTENED, HOP, SWELL, isSlime, slimeAt } from './systems/bosses/dollop'
 import { veiled } from './veil'
@@ -53,7 +53,7 @@ const inks: Record<FigureKind, Inks> = {
   kingpin: [0xfff1d6, 0xff3148, 0xffd23e],
   pin: [0xfff1d6, 0xff3148, 0xffffff],
   inkball: [0x3b3350, 0x1c1728, 0x8a7ca8],
-  dollop: [0xb25cff, 0x5a2bb0, 0xffd9fb],
+  dollop: [0xb25cff, 0x5a2bb0, 0xfff6d8],
   tideslime: [0x2fb8f5, 0x1767c4, 0x9be4ff],
   emberslime: [0xff5a2a, 0xc41f3a, 0xffd24a],
   sparkslime: [0xffd21f, 0xe08a00, 0xffee6b],
@@ -524,7 +524,7 @@ function inkball(m: Carving) {
   ])
 }
 
-const moulds: Record<FigureKind, (m: Carving) => void> = {
+const moulds: Record<Exclude<FigureKind, SlimeKind>, (m: Carving) => void> = {
   undertow,
   coil,
   hellbox,
@@ -542,17 +542,23 @@ const moulds: Record<FigureKind, (m: Carving) => void> = {
   kingpin,
   pin,
   inkball,
-  ...slimes,
 }
 // The four hands share one carving, as the four notes do, and differ only in ink.
 const carvings = new Map<(m: Carving) => void, ReturnType<Carving['finish']>>()
+const isJelly = (kind: FigureKind): kind is SlimeKind => isSlime(kind) || kind === 'dollop'
+const lumps = new Map<SlimeKind, ReturnType<typeof sculpt>>()
 function art(kind: FigureKind) {
+  if (isJelly(kind)) {
+    const lump = lumps.get(kind) ?? sculpt(kind)
+    lumps.set(kind, lump)
+    return lump
+  }
   const mould = moulds[kind]
   let model = carvings.get(mould)
   if (!model) {
     const m = new Carving()
     mould(m)
-    carvings.set(mould, (model = isSlime(kind) || kind === 'dollop' ? jelly(m.finish()) : m.finish()))
+    carvings.set(mould, (model = m.finish()))
   }
   return model
 }
@@ -577,7 +583,7 @@ export class Figure extends Carved {
     super(inks[kind], art(kind))
     this.kind = kind
     if (handIndex(kind) >= 0) veiled(this.art.material)
-    if (isSlime(kind) || kind === 'dollop') this.art.effects.jelly.value = 1
+    if (isJelly(kind)) this.art.effects.jelly.value = 1
     this.animate(0)
   }
   standOut() {
@@ -940,9 +946,21 @@ export class Figure extends Carved {
   }
   // How many colors it is carrying, eased, so the rest make room.
   private full = 0
+  // Lights one shape in the glass and puts out the rest. `open` narrows it.
+  private say(mood: Mood, open = 1, lift = 0) {
+    for (const key of MOODS) {
+      const b = this.bone[key]
+      if (!b) continue
+      b.scale.set(key === mood ? 1 : 0.001, key === mood ? Math.max(0.12, open) : 0.001, 1)
+      b.position.y += lift
+      // Out of sight behind the glass.
+      if (key !== mood) b.position.z -= 0.2
+    }
+    this.bone.visor.position.y += lift
+  }
   private heap(dt: number, t: number, pose: Pose, actor?: Actor, rig?: Rig) {
     const k = rig ? undefined : actor?.dollop
-    const { mask, jaw, crown } = this.bone
+    const { crown, bail } = this.bone
     const flat = k?.state === FLATTENED
     const swell = k?.state === SWELL ? 1 : 0
     const high = rig ? 0 : (actor?.y ?? 0) / DOLLOP.height
@@ -959,16 +977,40 @@ export class Figure extends Carved {
     this.girth = this.girth ? this.girth + (size - this.girth) * (1 - Math.exp(-4 * dt)) : size
     this.press(s, (this.girth / size) * (1 + 0.17 * this.grip + 0.02 * this.grip * Math.sin(t * 34)))
     this.skin.rotation.z = flat ? 0.05 * Math.sin(t * 9) : 0.03 * Math.sin(t * 1.9)
-    // The curl on top is always a moment behind.
-    crown.rotation.z = -this.wobble * 0.07 + 0.09 * Math.sin(t * 2.1)
-    crown.rotation.x = this.wobble * 0.05 + (flat ? 0.5 : 0)
-    mask.position.y += 0.03 * Math.sin(t * 2.3 + 1) - (flat ? 0.05 : 0)
-    // Eyes shut to slits when it is winded, and wide just before it spits.
-    mask.scale.y = flat
-      ? 0.3
-      : (1 + 0.3 * this.grip) * (1 - 0.92 * (rig?.shut ?? 0)) + 0.35 * (rig?.roar ?? 0)
-    const gape = pose.menu ? 0.7 : Math.max(this.grip * 0.5, flat ? 0.55 : 0, rig?.roar ?? 0)
-    jaw.scale.set(1 - 0.25 * this.grip, 0.3 + gape * 1.5, 1)
+    // The tin is always a moment behind, and its handle a moment behind that.
+    const tip = -this.wobble * 0.05 + 0.05 * Math.sin(t * 2.1)
+    crown.rotation.z = bail.rotation.z = tip
+    crown.rotation.x = this.wobble * 0.03 + (flat ? 0.12 : 0)
+    crown.position.y += Math.max(0, -this.wobble) * 0.02
+    bail.rotation.x = crown.rotation.x + 0.12 * Math.sin(t * 3.1) - Math.abs(this.wobble) * 0.09
+    // Two calm bars. Wide before it spits, narrow in a rage, crossed out when
+    // it is winded.
+    const roar = rig?.roar ?? 0
+    const mood =
+      flat || (rig && this.dead < 0 && rig.limp > 0.5)
+        ? 'dizzy'
+        : swell || roar > 0.3 || pose.menu
+          ? 'wide'
+          : (k?.fury ?? false)
+            ? 'angry'
+            : 'calm'
+    const blink = Math.sin(t * 0.83) > 0.988 ? 0.1 : 1
+    this.say(
+      mood,
+      (1 - 0.9 * (rig?.shut ?? 0)) * (1 + 0.35 * roar + 0.2 * this.grip) * (mood === 'calm' ? blink : 1),
+      0.02 * Math.sin(t * 2.3 + 1),
+    )
+    // Popped: only the tin is left, somewhere above the floor.
+    if (rig?.fold) {
+      for (const key of ['body', 'visor', ...MOODS]) {
+        this.bone[key].scale.setScalar(0.001)
+        this.bone[key].position.y = -2
+      }
+      for (const b of [crown, bail]) {
+        b.position.y += rig.crown / size - this.pivots.crown[1]
+        b.rotation.set(rig.look * 0.7, rig.look * 0.4, rig.look)
+      }
+    }
     const { cores, dyes: inside } = this.art.effects
     const load = rig?.load?.length ?? (pose.menu ? 4 : (k?.load ?? 0))
     // They hang in an arc around its back and sides, clear of its face.
@@ -981,13 +1023,13 @@ export class Figure extends Carved {
         Math.PI +
         (i - (this.full - 1) / 2) * Math.min(0.95, 3.6 / Math.max(1, this.full)) +
         0.2 * Math.sin(t * 0.7)
-      const out = 0.3 - 0.1 * this.grip
+      const out = 0.35 - 0.12 * this.grip
       const want = i < load ? 0.135 + 0.035 * this.grip : 0
       c.set(
         out * Math.sin(a),
         // The camera is low for an entrance or a death, so they sink below its mouth.
-        0.2 + 0.24 * risen + (0.04 + 0.09 * risen) * Math.sin(t * 1.3 + i * 2.1) + 0.12 * this.grip,
-        out * Math.cos(a) + 0.02,
+        0.2 + 0.2 * risen + (0.04 + 0.09 * risen) * Math.sin(t * 1.3 + i * 2.1) + 0.12 * this.grip,
+        out * Math.cos(a) + 0.06,
         c.w + (want - c.w) * (1 - Math.exp(-6 * dt)),
       )
       // An entrance or a death sets them outright.
@@ -1002,7 +1044,7 @@ export class Figure extends Carved {
   }
   private blob(dt: number, t: number, pose: Pose, actor?: Actor) {
     const phase = actor ? Number(actor.id.slice(4)) : 0
-    const { crown, mask } = this.bone
+    const { crown } = this.bone
     const wind = actor?.attack ? Math.min(1, actor.charge) : 0
     const still = !actor || wind > 0 || actor.stun > 0
     const beat = still ? undefined : hopping(actor.kind as SlimeKind, actor.id, pose.time ?? t)
@@ -1020,8 +1062,10 @@ export class Figure extends Carved {
     crown.scale.setScalar(1.35)
     crown.rotation.z = 0.16 * Math.sin(t * 4 + phase) - this.wobble * 0.05
     crown.rotation.x = this.wobble * 0.06
-    // It blinks now and then.
-    mask.scale.y = Math.sin(t * 0.9 + phase * 2.4) > 0.985 ? 0.15 : 1
+    this.say(
+      (actor?.stun ?? 0) > 0 ? 'dizzy' : wind > 0 ? 'angry' : 'calm',
+      Math.sin(t * 0.9 + phase * 2.4) > 0.985 ? 0.15 : 1,
+    )
     const core = this.art.effects.cores.value[0]
     core.set(
       0.05 * Math.sin(t * 2 + phase),
