@@ -820,7 +820,7 @@ export class Hud {
     const ascentText = !exit
       ? ''
       : g.phase === 'ascend'
-        ? `<b>Going up</b>${chapter(g.wave + 1).name}`
+        ? `<b>Going up</b>${chapter(g, floorOf(g.wave) + 1).name}`
         : `<b>Floor ${floorOf(g.wave)} clear</b>` +
           (g.timer < LIFT_WAIT ? 'Going up in ' + timer : 'Stand on the lift in the middle')
     if (this.ascentText !== ascentText) {

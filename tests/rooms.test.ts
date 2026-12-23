@@ -1,4 +1,6 @@
 import assert from 'node:assert/strict'
+import { STAGES } from '../src/systems/stages.ts'
+import { placeOf } from '../src/systems/tower.ts'
 import { once } from 'node:events'
 import { test, vi } from 'vite-plus/test'
 import { WebSocket } from 'ws'
@@ -228,7 +230,8 @@ test('horde caps a private lobby at four, migrates host, and continues co-op com
   const first = await b.next('state')
   assert.equal(first.data.mode, 'horde')
   assert.equal(first.data.difficulty, 'easy')
-  assert.ok(first.data.actors.some((p) => p.kind === 'grunt'))
+  // The server rolls which stage the run opens on, and the client knows it too.
+  assert.ok(first.data.actors.some((p) => p.kind === STAGES[placeOf(first.data)!].lead))
   assert.deepEqual(await c.next('state'), first)
   a.ws.close(1000)
   assert.equal(first.data.phase, 'intro')

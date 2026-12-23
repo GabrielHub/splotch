@@ -116,7 +116,7 @@ export const asked = (game: Game, seconds: number) =>
   seconds * Math.min(horde[game.difficulty].windup, horde.normal.windup)
 
 // A prop joins the world beside its boss and leaves with it. Default health
-// follows the wave and tier like an ordinary monster.
+// follows the floor and tier like its boss's.
 export function spawnProp(game: Game, boss: Actor, kind: PropKind, p: Point, hp?: number): PropRow {
   const species = enemies[kind]
   const health = hp ?? enemyHp(kind, game.wave, ecs(game).team.length) * horde[game.difficulty].hp
