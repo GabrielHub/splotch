@@ -18,6 +18,7 @@ import {
   floorOf,
   placeOf,
   isBossWave,
+  turnsTo,
   waveInFloor,
 } from '../src/systems/tower.ts'
 
@@ -124,6 +125,8 @@ test('bosses guard the fifth wave of every floor, one to a stage, and clearing t
       // The landing after a boss heals more than an ordinary break.
       const healed = (me.hp - 1) / me.maxHp
       if (isBossWave(wave)) assert.ok(healed > 0.5)
+      // The top floor never rests, so turning a page gives back more.
+      else if (turnsTo(wave + 1)) assert.ok(healed > 0.35 && healed < 0.45)
       else assert.ok(healed > 0.2 && healed < 0.3)
     }
   }

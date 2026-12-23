@@ -59,12 +59,12 @@ export const MAKER = {
   // The mark follows its prey for the first part of the hover.
   aim: 1.7,
   hold: 0.75,
-  slam: { r: 2.9, damage: 20 },
+  slam: { r: 2.9, damage: 17 },
   // Seconds a hand lies flat after a slam, and after a drag.
   flat: 4,
   // A drag crosses the whole court along one row.
   reach: 1.45,
-  drag: { seconds: 0.95, half: 12.5, width: 1.5, damage: 17 },
+  drag: { seconds: 0.95, half: 12.5, width: 1.5, damage: 15 },
   every: 2.6,
   leanFor: 9,
   // The share of its health each way of working is good for, and how many

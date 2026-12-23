@@ -517,7 +517,8 @@ export function reinforcements(game: Game, dt: number) {
   }
 }
 
-const BREAK = { seconds: 3.5, heal: 0.27 }
+// The top floor has no quiet at all, so its pages give back more.
+const BREAK = { seconds: 3.5, heal: 0.27, page: 0.4 }
 const FLOOR_HEAL = 0.6
 // Without a rest between waves the fallen still get up, at this much health.
 const RALLY = 0.5
@@ -643,7 +644,12 @@ export function objectives(game: Game, dt: number, inputs: Record<string, Input>
           if (a.hp <= 0) {
             respawn(game, a)
             if (!cleared && !rest) a.hp = RALLY * a.maxHp
-          } else a.hp = Math.min(a.maxHp, a.hp + (cleared ? FLOOR_HEAL : BREAK.heal * rest) * a.maxHp)
+          } else
+            a.hp = Math.min(
+              a.maxHp,
+              a.hp +
+                (cleared ? FLOOR_HEAL : (turnsTo(game.wave + 1) ? BREAK.page : BREAK.heal) * rest) * a.maxHp,
+            )
           a.mana = MANA.max
           a.burn = 0
           a.fieldHeat = undefined

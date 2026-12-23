@@ -42,7 +42,7 @@ export const PRESS = {
 }
 export const WASH = {
   warn: 2.3,
-  every: 9.5,
+  every: 10.5,
   speed: 15,
   // Metres from the middle to where it rises, and the depth of its face.
   from: 21,
@@ -238,7 +238,7 @@ function breakOver(game: Game, h: Hazard, from: number, to: number, dt: number) 
     if (at > to || at < to - WASH.deep - (to - from) || a.dash > 0 || sheltered(game, h, a)) continue
     const heavy = a.kind !== 'player' && a.scale > 1.4
     // It carries off whatever it meets.
-    const pace = WASH.speed * (heavy ? 0.45 : 0.9)
+    const pace = WASH.speed * (heavy ? 0.4 : 0.75)
     a.vx += (h.dx * pace - a.vx) * Math.min(1, 14 * dt)
     a.vz += (h.dz * pace - a.vz) * Math.min(1, 14 * dt)
     a.slow = Math.max(a.slow, 1.8)
@@ -515,8 +515,9 @@ export function pagePlan(game: Game, a: Actor): BotPlan | undefined {
     if (Math.abs(a.x) > 12) return go(0, a.z)
     return
   }
-  // An open Maker is worth a few steps over bare paper.
-  if (isBare(game) && !inked(game, a) && !game.actors.some((b) => b.maker?.lean)) {
+  // An open Maker is worth a few steps over bare paper, and so is a hand to get out from under.
+  const urgent = (b: Actor) => b.maker?.lean || (b.prop && b.y > 0.5 && distance(a, b) < 5)
+  if (isBare(game) && !inked(game, a) && !game.actors.some(urgent)) {
     let best = 9
     const cells = sheet(game)
     for (let x = -14; x <= 14; x++)

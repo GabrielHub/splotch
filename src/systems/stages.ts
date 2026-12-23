@@ -120,9 +120,10 @@ export const STAGES: Readonly<Record<Place, Stage>> = {
     boss: 'maker',
     lead: 'brute',
     residents: [
-      { kind: 'drip', weight: 5, from: 1 },
+      { kind: 'grunt', weight: 4, from: 1 },
+      { kind: 'drip', weight: 3, from: 1 },
       { kind: 'brute', weight: 2, from: 1, fewer: 1 },
-      { kind: 'misprint', weight: 2, from: 1 },
+      { kind: 'misprint', weight: 1, from: 1 },
       { kind: 'shellac', weight: 1, from: 1, fewer: 1 },
     ],
   },
