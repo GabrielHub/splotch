@@ -34,6 +34,8 @@ export type Rig = {
   // Its hands taken away from its face.
   part: number
   look: number
+  // Looking down at itself.
+  bow: number
   // How closed its eye is.
   shut: number
   // Reaching for something overhead, at this height, with each claw this far there.

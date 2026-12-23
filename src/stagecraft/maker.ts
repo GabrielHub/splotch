@@ -123,6 +123,9 @@ export const maker: Staging = {
       rig.lamp = 1.5
       // It looks over what it has turned into, one side and then the other.
       rig.look = 0.9 * Math.sin((t - 0.9) * 4.4) * span(t, 0.8, 1) * (1 - span(t, 1.9, 2.1))
+      // Its hands come up in front of it, and then all the way.
+      rig.bow = 0.75 * span(t, 0.5, 0.9) * (1 - span(t, 2.3, 2.9))
+      rig.sing = 0.36 * span(t, 0.6, 1.2) + 0.64 * span(t, 2.4, RELEASE)
       rig.shut = span(t, 2.35, 2.75)
       rig.roar = jolt(t, 0, 0.8)
       rig.grip = 1 - span(t, 1.8, 2.6)
@@ -133,29 +136,30 @@ export const maker: Staging = {
           {
             at: 0,
             about: here,
-            eye: [2.8, 3.2, 12.5],
-            look: [0, 4.4, 0],
-            toEye: [1.6, 3, 11.4],
-            toLook: [0, 5, 0],
+            eye: [3, 3.4, 14.5],
+            look: [0, 4.9, 0],
+            toEye: [1.8, 3.2, 13.6],
+            toLook: [0, 5.6, 0],
           },
           {
             at: 1.6,
             about: here,
-            eye: [-2.4, 2.4, 11],
-            look: [0, 4.6, 0],
-            toEye: [-1.7, 2, 10.2],
-            toLook: [0, 3.6, 0.6],
+            eye: [-2.6, 2.6, 14],
+            look: [0, 5.4, 0],
+            toEye: [-1.8, 2.2, 12.6],
+            toLook: [0, 5.2, 0.6],
           },
           {
             at: RELEASE,
             about: { x: 0, z: 0 },
             eye: [boss.x * 0.4, 7.5, 21],
             look: [boss.x * 0.6, 2.4, boss.z],
-            toEye: [0, 19, 31],
-            toLook: [0, -2, -5],
+            toEye: [0, 15.5, 31],
+            toLook: [0, -0.5, -8],
           },
         ],
-        [7.3, 8.3],
+        // The match is over before the camera would come back.
+        [8.6, 9.6],
       )
     },
     prop(s, prop, _i, at) {

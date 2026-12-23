@@ -823,7 +823,7 @@ export class MatchWorld {
     if (director.update(dt, game, calm, online)) this.impact.finish(director.stage.boss)
     const stage = director.act && director.stage
     const last = boss?.maker || (stage && director.leaving && stage.boss.maker)
-    this.holders.update(dt, game, last ? last.act : undefined, !!last || !!this.freed)
+    this.holders.update(dt, game, last ? last.act : undefined, !!last || !!this.freed, this.freed?.age)
     if (boss) this.freed = undefined
     else if (this.freed) this.freed.age += dt
     else if (last && stage && stage.t > RELEASE) this.freed = { age: 0, x: stage.boss.x, z: stage.boss.z }

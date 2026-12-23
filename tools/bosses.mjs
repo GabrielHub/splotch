@@ -90,9 +90,25 @@ try {
         })
       }
     }
-    await film(6.4)
+    if (!args.includes('--death')) await film(6.4)
+    else
+      await page.evaluate(() => {
+        for (let i = 0; i < 128; i++) __tick(50)
+      })
+    if (boss === 'maker') {
+      // It leaves from the page itself, with all four colors in it.
+      await page.evaluate(() =>
+        __lab.act((g) => {
+          const boss = g.actors.find((a) => a.maker)
+          Object.assign(boss.maker, { act: 3, shift: 0, lean: 0, u0: 1, u1: 1, u2: 1, u3: 1 })
+          for (let i = 0; i < 4; i++) boss.maker['s' + i] = 3
+          Object.assign(boss, { x: 0, y: 0, z: -3 })
+        }),
+      )
+      await film(0.8)
+    }
     await page.evaluate(() => __lab.killAll())
-    await film(boss === 'maker' ? 6 : 4)
+    await film(boss === 'maker' ? 8.6 : 4)
     await page.close()
     if (!stills)
       execFileSync('ffmpeg', [

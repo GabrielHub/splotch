@@ -24,7 +24,7 @@ import { HELLBOX } from './systems/bosses/hellbox'
 import type { Boss } from './systems/bosses/kit'
 import { HUSH } from './systems/bosses/hush'
 import { OPEN, PLAYING, WRITING } from './systems/bosses/staff'
-import { DOWN, stateOf } from './systems/bosses/maker'
+import { colored, DOWN, handIndex, IN_PERSON, MAKER, stateOf } from './systems/bosses/maker'
 import { BRISTLE, BURST, FLAT as SPENT, GULP, RISE } from './systems/bosses/bellows'
 import { AIM as BOWLING, FLAT, SET } from './systems/bosses/kingpin'
 import { AIM, BEACHED, UNDER } from './systems/bosses/undertow'
@@ -128,14 +128,24 @@ function gimmickLine(boss: Actor, actors: readonly Actor[]) {
     return set('Hit it to fill it with air', '', air)
   }
   if (boss.maker) {
-    const { lean, pins } = boss.maker
+    const { lean, pins, act, stamp } = boss.maker
     if (lean > 0) return set('Leaning in · attack', 'open', -1, lean)
+    if (act === IN_PERSON) {
+      const full = colored(boss.maker)
+      if (stamp > 0) return set('Stamping · leave the ring', 'danger', -1, stamp)
+      return set(
+        full < 4 ? 'Fill it with every element · ' + full + ' of 4' : 'Full of color · finish it',
+        full < 4 ? '' : 'open',
+        full / 4,
+      )
+    }
+    const wanted = MAKER.pins[act]
     let down = false
     for (let i = 0; i < 4; i++) down ||= stateOf(boss as Boss<'maker'>, i) === DOWN
     return set(
-      down ? 'Hand down · hit it with its counter' : 'Pin the hands · ' + pins + ' of 4',
+      down ? 'Hand down · hit it with its counter' : 'Pin the hands · ' + pins + ' of ' + wanted,
       down ? 'hot' : '',
-      pins / 4,
+      pins / wanted,
     )
   }
   if (boss.hush) {
@@ -1089,6 +1099,8 @@ export class Hud {
       if (actor.undertow && actor.undertow.state !== BEACHED) continue
       // A stolen note has no health to wear down. It rings or it doesn't.
       if (isNote(actor.kind)) continue
+      // Held for good, the hands have nothing left to answer.
+      if (boss?.maker?.act === IN_PERSON && handIndex(actor.kind) >= 0) continue
       const mine = !couch && actor.id === id
       const local = couch && actor.kind === 'player'
       const anchor = world.tag(actor)

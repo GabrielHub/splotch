@@ -43,7 +43,7 @@ export class Holders {
     return Math.min(1.5, (HEIGHT / 2.4) * (0.8 + 0.12 * enemies[kind as keyof typeof enemies].scale))
   }
 
-  update(dt: number, game: Game, act: number | undefined, wanted: boolean) {
+  update(dt: number, game: Game, act: number | undefined, wanted: boolean, free = 0) {
     if (wanted) this.gather(game.runSeed)
     if (act === IN_PERSON) this.age = Math.max(0, this.age) + dt
     else if (act !== undefined || !wanted) this.age = -1
@@ -57,7 +57,15 @@ export class Holders {
       // Down out of the dark, a bounce, and then the hand bucks under them.
       const y = 16 * (1 - drop * drop) + 1.1 * Math.abs(Math.sin(settle * 6)) * Math.exp(-settle * 3)
       const buck = 0.1 * Math.abs(Math.sin(this.age * 5.5 + i * 1.7))
-      root.position.set((i - 1.5) * 6, 0.95 + y + buck, -13.1)
+      // Once the hands are gone they are left standing on the page, and jump for joy.
+      const loose = Math.max(0, free - 0.5 - i * 0.12)
+      const down = Math.min(1, loose / 0.5)
+      const jump = down * 1.3 * Math.abs(Math.sin(loose * 5 + i * 0.9))
+      root.position.set(
+        (i - 1.5) * 6,
+        0.95 * (1 - down * down) + y + buck * (1 - down) + jump,
+        -13.1 + 3 * down,
+      )
       root.rotation.set(
         0,
         0.16 * Math.sin(this.age * 1.4 + i),

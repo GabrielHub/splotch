@@ -41,6 +41,15 @@ const COURT: Daylight = {
   pattern: 0,
   shade: 0.2,
 }
+// The first morning after the last floor.
+export const DAWN: Daylight = {
+  sun: [-0.55, 0.76, 0.34],
+  key: '#fff0d2',
+  ink: '#ffe0ee',
+  haze: '#ffd3a8',
+  pattern: 0,
+  shade: 0.1,
+}
 // Looked up by the name on the stage's card, like its colors.
 export const DAYLIGHT: Readonly<Record<string, Daylight>> = {
   Floodgate: {

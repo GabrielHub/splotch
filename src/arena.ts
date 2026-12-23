@@ -39,7 +39,7 @@ import { chapterCover, COVER_UNIT, tipped, vessel } from './stageProps.ts'
 import { pace } from './systems/casks.ts'
 import { VESSEL } from './systems/courts.ts'
 import { contents, FALL, falling as topples } from './systems/props.ts'
-import { daylight, StageLight } from './stageLight.ts'
+import { DAWN, daylight, StageLight } from './stageLight.ts'
 import { batch, Surroundings } from './surroundings'
 import { PageTools } from './pageTools'
 import {
@@ -96,6 +96,8 @@ const INLAYS: Record<Place, (x: number, z: number) => boolean> = {
 const scatter = (x: number, z: number) => Math.abs(Math.sin(x * 12.9898 + z * 78.233) * 43758.5453) % 1
 const PAPER = new Color(0x939393)
 const inks = new Map(PLACES.map((place) => [place, new Color(floorCards[place].color)]))
+// Brighter than any ink, so that the clouds are lit and not only colored.
+const MORNING = new Color(2.6, 1.5, 0.95)
 const inkOf = (place?: Place) => (place && inks.get(place)) ?? PAPER
 const up = new Vector3(0, 1, 0),
   axle = new Vector3(),
@@ -175,6 +177,8 @@ export class Arena {
   private readonly clouds = makeClouds()
   readonly light = new StageLight()
   private readonly sky = new Color()
+  // How far morning has come, once the Maker has let go of the town.
+  private dawn = 0
   private readonly batches = [this.paving, this.rubble, this.props, this.vessels, this.locks, this.edges]
   private readonly outline = new InstancedMesh(
     bumper(true),
@@ -294,6 +298,7 @@ export class Arena {
     const reach = (t: number) => 11 * t + 7 * t * t
     this.world.flood.value.set(x, z, age === undefined ? 0 : reach(age))
     this.town.update(age, reach)
+    this.dawn = ease((age ?? 0) / 2.6)
   }
 
   update(dt: number, game: Game, camera: Camera, calm = false, age = 0) {
@@ -431,9 +436,11 @@ export class Arena {
       this.around.build(this.place, game.layout)
       this.around.carry(0)
       this.around.climb(undefined, from, from)
-      this.clouds.tint(this.place ? from : undefined)
+      this.clouds.tint(
+        this.dawn ? this.sky.copy(from).lerp(MORNING, this.dawn) : this.place ? from : undefined,
+      )
       const here = daylight(this.place)
-      this.light.set(here, here, 0)
+      this.light.set(here, this.dawn ? DAWN : here, this.dawn)
       return
     }
     const leaving = t < RIDE
