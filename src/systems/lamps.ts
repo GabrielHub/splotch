@@ -2,6 +2,8 @@ import { emit } from '../combat.ts'
 import { distance } from '../collision.ts'
 import type { Block, Game, Point, Spell } from '../model.ts'
 import { layout } from '../terrain.ts'
+import { ecs } from '../ecs/world.ts'
+import { SMOTHER } from './bosses/lampblack.ts'
 import { LAMP } from './courts.ts'
 import { isBossWave } from './tower.ts'
 
@@ -65,7 +67,14 @@ export function burn(game: Game, before: number) {
     if (fire) return kindle(game, b, fire.owner, fire.spell)
     const left = fuel(game, b)
     if (left > 1) game.damage[b.id] = left - 1
-    else if (left) snuff(game, b, '')
+    // Under the snuffer the last of it holds until the bell comes down.
+    else if (
+      left &&
+      !ecs(game)
+        .gimmick('lampblack')
+        .some((a) => a.lampblack.state === SMOTHER && a.lampblack.lamp === i + 1)
+    )
+      snuff(game, b, '')
   })
 }
 
