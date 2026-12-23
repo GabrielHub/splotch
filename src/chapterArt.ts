@@ -28,10 +28,12 @@ const printed = (stage: Stage): stage is Stage & { name: keyof typeof scenes } =
 
 // Fetch the opening print while the player is choosing a mode. In a lobby the
 // server has yet to roll the run, so fetch each one it could open on.
+const fetched = new Set<string>()
 export function preloadChapter(runSeed?: number) {
   for (const place of runSeed === undefined ? FEET : climb(runSeed).slice(0, 1)) {
     const stage = floorCards[place]
-    if (!printed(stage)) continue
+    if (!printed(stage) || fetched.has(place)) continue
+    fetched.add(place)
     const image = new Image()
     image.fetchPriority = 'low'
     image.src = scenes[stage.name].src

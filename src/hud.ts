@@ -37,6 +37,7 @@ import { lessonMarkup } from './lessonHud'
 import { data } from './profile'
 import { arrive, calm, fling, jolt, play, shove, stamp } from './motion'
 import './tutorial.css'
+import { InkBar } from './inkBar'
 import { heartbeat, LOW } from './heartbeat'
 import { touchActive, touchMarkup, touchPalette } from './touch'
 import type { World } from './world'
@@ -189,18 +190,19 @@ function renderSlots(el: HTMLElement, queue: Hue[], pad: boolean, arrows = false
 
 const dashRing = (id = '') => `<span class="dash" role="img" id="dash${id}">${icon('dash')}</span>`
 const manaBar = (id = '') =>
-  `<div class="reserve">Mana<div class="mana" role="meter" aria-label="Mana" aria-valuemin="0" aria-valuemax="${MANA.max}"><i id="mana${id}"></i></div></div>`
+  `<div class="reserve">Mana<div class="mana" role="meter" aria-label="Mana" aria-valuemin="0" aria-valuemax="${MANA.max}" id="mana${id}"></div></div>`
 
 function gauges(id = '') {
-  const mana = get('mana' + id)
-  return { mana, meter: mana.parentElement!, dash: get('dash' + id), manaVal: -1, dashVal: -1 }
+  const meter = get('mana' + id)
+  return { meter, ink: new InkBar(meter, 'mana'), dash: get('dash' + id), manaVal: -1, dashVal: -1 }
 }
 
-function updateGauges(el: ReturnType<typeof gauges>, a: Actor, cooldown: number) {
+function updateGauges(el: ReturnType<typeof gauges>, a: Actor, cooldown: number, dt: number) {
+  el.ink.set(a.mana / MANA.max)
+  el.ink.tick(dt)
   const mana = Math.floor(a.mana)
   if (el.manaVal !== mana) {
     el.manaVal = mana
-    el.mana.style.transform = 'scaleX(' + mana / MANA.max + ')'
     el.meter.setAttribute('aria-valuenow', String(mana))
     el.meter.classList.toggle('low', mana < MANA.light)
   }
@@ -237,8 +239,7 @@ type HudRefs = {
   outWait: HTMLElement
   hp: HTMLElement
   vitals: HTMLElement
-  hpbar: HTMLElement
-  lag: HTMLElement
+  ink: InkBar
   gauges: ReturnType<typeof gauges>
   party: HTMLElement
   load: HTMLElement
@@ -259,8 +260,7 @@ type SeatRefs = {
   hp: HTMLElement
   spell: HTMLElement
   method: HTMLElement
-  life: HTMLElement
-  lag: HTMLElement
+  ink: InkBar
   gauges: ReturnType<typeof gauges>
   force: HTMLElement
   queue: HTMLElement
@@ -404,7 +404,7 @@ export class Hud {
     <div id="ascent" role="status" hidden></div>
     <div id="deck" hidden></div><div id="draft" hidden></div>
     <div id="status"><div id="phase"></div><div id="floors" hidden>${'<i></i>'.repeat(FLOORS)}</div><div id="count"></div></div><div id="boss" hidden><b id="bossName"></b><em id="bossWard"></em><i id="bossArmor" hidden></i><div id="bossLife"><u class="lag"></u><i id="bossHp"></i></div><div id="swarm"></div><div id="gimmick" hidden><span></span><s><i></i></s></div></div>
-    <div id="vitals"><header><strong id="hp"></strong>${dashRing()}</header><div class="life"><u class="lag"></u><i id="hpbar"></i></div>${manaBar()}</div>
+    <div id="vitals"><header><strong id="hp"></strong>${dashRing()}</header><div class="life" id="life"></div>${manaBar()}</div>
     <div id="party"></div>
     <div id="load"><div id="palette"></div><div id="formula"><div class="slots" id="slots"></div><div class="delivery"><div id="mix"></div><small id="delivery"></small></div></div><div id="charge"><i id="power"></i></div></div>
     <div id="out" role="status" hidden><strong>Knocked out</strong><span></span><b></b></div>
@@ -435,8 +435,7 @@ export class Hud {
       outWait: get('out').querySelector('b')!,
       hp: get('hp'),
       vitals: get('vitals'),
-      hpbar: get('hpbar'),
-      lag: get('hpbar').previousElementSibling as HTMLElement,
+      ink: new InkBar(get('life'), 'life'),
       gauges: gauges(),
       party: get('party'),
       load: get('load'),
@@ -564,13 +563,13 @@ export class Hud {
     }
   }
 
-  private party(couch: Couch, g: Game) {
+  private party(couch: Couch, g: Game, dt: number) {
     const el = this.el.party
     if (this.seats.length === 0) {
       el.innerHTML = couch.seats
         .map(
           (_, i) =>
-            `<div style="--tag:${tags[i]}" class="seat"><header><b>P${i + 1}</b><span id="hp${i}"></span>${dashRing(String(i))}<em id="spell${i}"></em></header><div class="stamina"><u class="lag"></u><i id="life${i}"></i></div>${manaBar(String(i))}<div class="hand"><div class="slots" id="queue${i}"></div><small id="method${i}"></small></div><div class="force"><i id="force${i}"></i></div></div>`,
+            `<div style="--tag:${tags[i]}" class="seat"><header><b>P${i + 1}</b><span id="hp${i}"></span>${dashRing(String(i))}<em id="spell${i}"></em></header><div class="stamina" id="life${i}"></div>${manaBar(String(i))}<div class="hand"><div class="slots" id="queue${i}"></div><small id="method${i}"></small></div><div class="force"><i id="force${i}"></i></div></div>`,
         )
         .join('')
       for (let i = 0; i < couch.seats.length; i++) {
@@ -579,8 +578,7 @@ export class Hud {
           hp: get('hp' + i),
           spell: get('spell' + i),
           method: get('method' + i),
-          life: get('life' + i),
-          lag: get('life' + i).previousElementSibling as HTMLElement,
+          ink: new InkBar(get('life' + i), 'life'),
           gauges: gauges(String(i)),
           force: get('force' + i),
           queue: get('queue' + i),
@@ -636,11 +634,12 @@ export class Hud {
         if (lost > 0.015) jolt(seat.seat, Math.min(1, lost * 2.6))
         else if (seat.lifeVal >= 0 && lost < -0.04) stamp(seat.hp, 1.3)
         seat.lifeVal = lifeVal
-        seat.life.style.transform = seat.lag.style.transform = 'scaleX(' + lifeVal + ')'
-        seat.seat.classList.toggle('low', lifeVal > 0 && lifeVal < 0.3)
+        seat.ink.set(lifeVal, lifeVal > 0 && lifeVal < LOW)
+        seat.seat.classList.toggle('low', lifeVal > 0 && lifeVal < LOW)
         seat.seat.classList.toggle('down', lifeVal <= 0)
       }
-      updateGauges(seat.gauges, a, mods(g).dash)
+      seat.ink.tick(dt)
+      updateGauges(seat.gauges, a, mods(g).dash, dt)
       const forceVal = qBar(a.charge)
       if (seat.forceVal !== forceVal) {
         seat.forceVal = forceVal
@@ -666,6 +665,10 @@ export class Hud {
   // The panels come in from their own edges once the introduction is over.
   private enter() {
     const { status, vitals, load, help, party, training } = this.el
+    for (const { ink, gauges } of [this.el, ...this.seats]) {
+      ink.open()
+      gauges.ink.open()
+    }
     arrive(status, '-40vw', '0')
     arrive(vitals, '-32vw', '0', 60)
     arrive(load, '0', '30vh', 110)
@@ -750,7 +753,7 @@ export class Hud {
     }
     const touch = !couch && !pad && touchActive()
     const shared = !!couch
-    if (couch) this.party(couch, g)
+    if (couch) this.party(couch, g, dt)
     if (this.shared !== shared) {
       this.shared = shared
       view.classList.toggle('shared', shared)
@@ -994,11 +997,14 @@ export class Hud {
       if (lost > 0.015) jolt(el.vitals, Math.min(1, lost * 2.6))
       else if (this.hpVal >= 0 && lost < -0.04) stamp(el.hp, 1.35)
       this.hpVal = hpVal
-      el.hpbar.style.transform = el.lag.style.transform = 'scaleX(' + hpVal + ')'
-      el.vitals.classList.toggle('low', hpVal > 0 && hpVal < 0.3)
+      el.vitals.classList.toggle('low', hpVal > 0 && hpVal < LOW)
       el.vitals.classList.toggle('down', hpVal <= 0)
+      el.ink.set(hpVal, hpVal > 0 && hpVal < LOW)
     }
-    if (!shared) updateGauges(el.gauges, me, mods(g).dash)
+    if (!shared) {
+      el.ink.tick(dt)
+      updateGauges(el.gauges, me, mods(g).dash, dt)
+    }
     const key = me.queue.join('')
     const selected = recipe(me.queue)
     const spell = RECIPES[selected]
