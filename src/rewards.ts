@@ -485,7 +485,8 @@ export class Rewards {
           (self === undefined ? !a.bot : a.id === self) &&
           Math.hypot(a.x - x, a.z - z) < RINGS[i] + EARSHOT,
       )
-      const close = !settling && visitor && arrived === 1 ? 1 : 0
+      // The one that wins stays open for whoever is reading it.
+      const close = (!settling || mine) && visitor && arrived === 1 ? 1 : 0
       s.near = calm ? close : MathUtils.damp(s.near, close, 9, dt)
       const backed = voters.some((a) => votes[a.id] === i)
       const breath = calm ? 0 : Math.sin(this.elapsed * 2.1 + i * 2) * 0.5 + 0.5
@@ -517,7 +518,7 @@ export class Rewards {
         (1 - 0.4 * Math.max(0, reading - s.near))
       s.sign.pose(width, s.near, shown * leave, !s.model.pulls)
       // Clear of the chest behind it, and of the coin once that rises.
-      const above = s.model.pulls ? 2.9 : 3.5 + (mine ? 1.6 * ease(opened / 0.4) : 1.9 * s.near)
+      const above = s.model.pulls ? 2.9 : 3.5 + Math.max(1.9 * s.near, mine ? 1.6 * ease(opened / 0.4) : 0)
       s.sign.bob = calm ? 0 : 0.06 * Math.sin(this.elapsed * 1.7 + i)
       s.sign.root.position.set(x, floor + above + s.sign.bob, z - 0.5)
       s.sign.root.quaternion.copy(camera.quaternion)
@@ -538,9 +539,9 @@ export class Rewards {
       if (s.coin) {
         // It hides in the light, rises as somebody comes close, and leaves the
         // chest for good when it wins.
-        const rise = mine ? 1 : s.near * 0.42
         const { root: medal } = s.coin
         const lift = mine ? ease(opened / 0.5) : 0
+        const rise = MathUtils.lerp(s.near * 0.42, 1, lift)
         const away = mine ? ease((opened - REVEAL[i] + 1.1) / 0.4) : 0
         medal.visible = root.visible && s.model.open > 0.2 && away < 1
         medal.position.set(x, floor + 0.8 + rise * 0.75 + lift * 0.8, z + 0.1 + lift * 0.5)
