@@ -35,7 +35,7 @@ import { afloat, ashore, offsets, rolled, type Shift } from './pages.ts'
 
 export const ROOM_KEYS = 'ABCDEFGHJKLMNPQRSTUVWXYZ23456789'
 // A tab left open across a deploy must reload before reading new delta rules.
-export const ROOM_PROTOCOL = 19
+export const ROOM_PROTOCOL = 22
 export const REJOIN_MS = { lobby: 5000, match: 15000 }
 export type RoomMode = Exclude<Mode, 'training'>
 export type Lobby = {
@@ -93,6 +93,8 @@ const ID_MOB = 254
 
 const POS_SCALE = 512
 const VEL_SCALE = 128
+// The furthest a field can move between packets and travel as two bytes.
+const NUDGE = 127
 const RAD_SCALE = 512
 const HP_SCALE = 64
 const TIMER_SCALE = 64
@@ -140,8 +142,17 @@ const KINDS = [
   'kingpin',
   'pin',
   'inkball',
+  'piggy',
+  'magpie',
   'gutter',
   'bellows',
+  'verdict',
+  'pan',
+  'dollop',
+  'tideslime',
+  'emberslime',
+  'sparkslime',
+  'rootslime',
   'lampblack',
   'moth',
 ] as const satisfies readonly Kind[]
@@ -156,6 +167,7 @@ const HAZARDS: readonly HazardKind[] = [
   'work',
   'echo',
   'cask',
+  'coin',
 ]
 const FIELD_KINDS: readonly Field['kind'][] = ['water', 'fire', 'heal', 'growth', 'storm', 'steam']
 const EVENT_KINDS: readonly EventKind[] = [
@@ -191,6 +203,12 @@ const EVENT_KINDS: readonly EventKind[] = [
   'voice',
   'bowl',
   'strike',
+  'mint',
+  'coin',
+  'broke',
+  'snort',
+  'sneeze',
+  'jackpot',
   'plunge',
   'clamp',
   'snap',
@@ -198,9 +216,16 @@ const EVENT_KINDS: readonly EventKind[] = [
   'pop',
   'spines',
   'thud',
+  'weigh',
+  'poise',
+  'cleave',
+  'doom',
   'bite',
   'shard',
   'swallow',
+  'splat',
+  'spit',
+  'gulp',
   'kindle',
   'snuff',
   'lunge',
@@ -733,7 +758,9 @@ const qWire = (v: number, wire: Wire) =>
       ? qTurn(v)
       : wire === 'timer'
         ? qTimer(v)
-        : clamp(Math.round(wire === 'unit' ? v * 255 : v), 0, 255)
+        : wire === 'lean'
+          ? qI8(v * 127)
+          : clamp(Math.round(wire === 'unit' ? v * 255 : v), 0, 255)
 const unWire = (q: number, wire: Wire) =>
   wire === 'coord'
     ? q / POS_SCALE
@@ -741,9 +768,11 @@ const unWire = (q: number, wire: Wire) =>
       ? q / ANGLE_SCALE
       : wire === 'timer'
         ? q / TIMER_SCALE
-        : wire === 'unit'
-          ? q / 255
-          : q
+        : wire === 'lean'
+          ? q / 127
+          : wire === 'unit'
+            ? q / 255
+            : q
 const wireOf = (gim: number) => (gim ? GIMMICK_WIRE[gim - 1] : PROP_WIRE)
 
 function quantizeGimmick(a: Actor, c: Pick<CachedActor, 'gim' | 'gv' | 'gOwner'>) {
@@ -774,7 +803,7 @@ function writeGimmick(w: Writer, c: Life, ids: IdCodec) {
   for (let i = 0; i < wire.length; i++) {
     if (wire[i][1] === 'timer') w.varuint(c.gv[i])
     else if (wire[i][1] === 'coord' || wire[i][1] === 'angle') w.i16(c.gv[i])
-    else w.u8(c.gv[i])
+    else w.u8(c.gv[i] & 255)
   }
 }
 function readGimmick(r: Reader, c: Pick<CachedActor, 'gim' | 'gv' | 'gOwner'>, ids: IdCodec) {
@@ -783,7 +812,13 @@ function readGimmick(r: Reader, c: Pick<CachedActor, 'gim' | 'gv' | 'gOwner'>, i
   const wire = wireOf(c.gim)
   if (!wire) throw RangeError('Unknown gimmick ' + c.gim)
   c.gv = wire.map(([, kind]) =>
-    kind === 'coord' || kind === 'angle' ? r.i16() : kind === 'timer' ? r.varuint() : r.u8(),
+    kind === 'coord' || kind === 'angle'
+      ? r.i16()
+      : kind === 'timer'
+        ? r.varuint()
+        : kind === 'lean'
+          ? (r.u8() << 24) >> 24
+          : r.u8(),
   )
 }
 function materializeGimmick(c: CachedActor, out: Actor) {
@@ -3419,8 +3454,8 @@ export class StateEncoder {
             item.color !== prev.color ||
             item.raft?.page !== prev.raft?.page ||
             !!item.heavy !== !!prev.heavy ||
-            Math.abs(item.x - prev.x) > 0.01 ||
-            Math.abs(item.z - prev.z) > 0.01 ||
+            Math.abs(item.x - prev.x) > NUDGE / POS_SCALE ||
+            Math.abs(item.z - prev.z) > NUDGE / POS_SCALE ||
             Math.abs(item.r - prev.r) > 0.01 ||
             Math.abs(item.duration - prev.duration) > 0.005
           ) {
@@ -3525,9 +3560,34 @@ export class StateEncoder {
             nextFields.push({ ...prev, life, time: gameTime - (prev.duration - life) })
           }
         }
+        // The wind carries a pool a few centimetres between packets.
+        const moved: { idx: number; dx: number; dz: number }[] = []
+        for (let i = 0; i < plan.pairs.length; i++) {
+          const f = nextFields[i],
+            { x, z } = plan.pairs[i].item
+          const dx = Math.round((x - f.x) * POS_SCALE),
+            dz = Math.round((z - f.z) * POS_SCALE)
+          if (Math.abs(dx) + Math.abs(dz) < 6) continue
+          moved.push({ idx: i, dx, dz })
+          f.x += dx / POS_SCALE
+          f.z += dz / POS_SCALE
+        }
         const addedCount = g.fields.length - plan.addedStart
-        w.u8((plan.allSurvived ? 2 : 0) | (overrides.length > 0 ? 4 : 0) | (addedCount > 0 ? 8 : 0))
+        w.u8(
+          (plan.allSurvived ? 2 : 0) |
+            (overrides.length > 0 ? 4 : 0) |
+            (addedCount > 0 ? 8 : 0) |
+            (moved.length > 0 ? 16 : 0),
+        )
         if (!plan.allSurvived) writeBitset(w, plan.survived)
+        if (moved.length > 0) {
+          w.varuint(moved.length)
+          for (const m of moved) {
+            w.varuint(m.idx)
+            w.u8(m.dx & 255)
+            w.u8(m.dz & 255)
+          }
+        }
         if (overrides.length > 0) {
           w.varuint(overrides.length)
           for (const ov of overrides) {
@@ -4014,6 +4074,17 @@ export class StateDecoder {
               const prev = this.fields[i]
               nextFields.push({ ...prev, life: Math.max(0, prev.duration - (gameTime - prev.time)) })
             }
+          }
+        }
+        if (ff & 16) {
+          const count = r.varuint()
+          for (let i = 0; i < count; i++) {
+            const f = nextFields[r.varuint()]
+            const dx = (r.u8() << 24) >> 24,
+              dz = (r.u8() << 24) >> 24
+            if (!f) throw RangeError('Unknown field')
+            f.x += dx / POS_SCALE
+            f.z += dz / POS_SCALE
           }
         }
         if (ff & 4) {

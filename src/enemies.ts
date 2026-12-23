@@ -83,6 +83,8 @@ type EnemyStats = {
   // Horde only. An affine body resists its own element and is weak to the
   // one that beats it. Armor turns plain hits until a reaction cracks it.
   affinity?: Reagent
+  // Its own element does nothing to it at all, where others only shrug it off.
+  immune?: boolean
   armor?: number
 }
 
@@ -120,6 +122,22 @@ const prop = {
   attack: 'light',
   queue: [],
   prop: true,
+} as const
+// Small, soft and quick to die, but only to the right color. `hop` is the
+// seconds from one hop to the next and the share of them spent off the ground.
+const slime = {
+  role: 'warrior',
+  scale: 0.92,
+  knockback: 0.9,
+  speed: 2.6,
+  engage: 1.7,
+  reach: 2.1,
+  windup: 0.66,
+  damage: 9,
+  recovery: 1.5,
+  attack: 'light',
+  immune: true,
+  hop: { every: 0.8, air: 0.55 },
 } as const
 const glove = { ...prop, name: 'Hand', hp: 232, scale: 2.2, free: true } as const
 // A sound Hush took. It has no affinity: it answers to its own color.
@@ -370,6 +388,29 @@ export const enemies = {
     // Copies a fighter's looks, and throws the color its target has loaded.
     mimic: true,
   },
+  // The four colors Dollop is made of. They get about in hops.
+  tideslime: { ...slime, name: 'Water slime', hp: 46, affinity: 'water', queue: ['x'] },
+  emberslime: { ...slime, name: 'Fire slime', hp: 40, speed: 2.9, affinity: 'fire', queue: ['b'] },
+  sparkslime: {
+    ...slime,
+    name: 'Spark slime',
+    hp: 34,
+    speed: 3.3,
+    hop: { every: 0.62, air: 0.6 },
+    affinity: 'spark',
+    queue: ['y'],
+  },
+  rootslime: {
+    ...slime,
+    name: 'Growth slime',
+    hp: 54,
+    speed: 2.3,
+    hop: { every: 1, air: 0.5 },
+    affinity: 'growth',
+    queue: ['a'],
+  },
+  // It is made of those four, and it shrinks as it runs out. See systems/bosses/dollop.ts.
+  dollop: { ...guardian, name: 'Dollop', hp: 2350, scale: 3.6, free: true },
   // Spells barely scratch it. See systems/bosses/kingpin.ts.
   kingpin: { ...guardian, name: 'Kingpin', hp: 2100, scale: 2.3, free: true },
   // Hits land on it only where light falls. See systems/bosses/lampblack.ts.
@@ -395,11 +436,35 @@ export const enemies = {
   pin: { ...prop, name: 'Pin', hp: 100, scale: 1.2, free: true, rolls: true },
   // `rolls` keeps the speed a strike gives it, where other props stand still.
   inkball: { ...prop, name: 'Ink ball', hp: 100, scale: 2, knockback: 1.2, free: true, rolls: true },
+  // A china bank that pays out when it is hit. See systems/bosses/piggy.ts.
+  piggy: { ...guardian, name: 'Penny', hp: 2150, scale: 2.4, knockback: 0 },
+  magpie: {
+    name: 'Magpie',
+    role: 'warrior',
+    hp: 30,
+    scale: 1.2,
+    knockback: 1.2,
+    speed: 5.6,
+    engage: 1.6,
+    reach: 1.8,
+    windup: 0.5,
+    damage: 7,
+    recovery: 1.5,
+    attack: 'light',
+    queue: [],
+    interruptedRecovery: 1.2,
+    // How many coins it holds, how near the team may come to one that has some,
+    // and how often it turns round to peck. See systems/magpies.ts.
+    thief: { hold: 4, nerve: 7.5, peck: { every: 7, seconds: 2.6 } },
+  },
   // It holds the pages of its floor apart. See systems/bosses/gutter.ts.
   gutter: { ...guardian, name: 'Gutter', hp: 1750, scale: 2.3, free: true },
   // A pufferfish. Hits fill it with air, and its size goes with that.
   // See systems/bosses/bellows.ts.
   bellows: { ...guardian, name: 'Bellows', hp: 2280, scale: 2.2, free: true },
+  // It can only be hurt while its scales are level. See systems/bosses/verdict.ts.
+  verdict: { ...guardian, name: 'Verdict', hp: 2100, scale: 2.25, free: true },
+  pan: { ...prop, name: 'Pan', hp: 100, scale: 2, free: true },
 } as const satisfies Record<string, EnemyStats & Record<string, unknown>>
 
 export type EnemyKind = keyof typeof enemies
@@ -407,6 +472,20 @@ export type BossKind = { [K in EnemyKind]: (typeof enemies)[K] extends { boss: t
 const stats: Record<EnemyKind, EnemyStats> = enemies
 
 export const affinity = (kind: EnemyKind) => stats[kind].affinity
+
+// Whether a hit from `element` does nothing to this kind. A reaction always lands.
+export const immune = (kind: EnemyKind, element?: Reagent) =>
+  !!element && !!stats[kind].immune && stats[kind].affinity === element
+
+// Where a slime is in its hop, 0 to 1, and how high off the ground, 0 to 1.
+// The rules and the drawing both read the match clock, so they land together.
+export function hopping(kind: EnemyKind, id: string, time: number) {
+  const species = enemies[kind]
+  if (!('hop' in species)) return
+  const { every, air } = species.hop
+  const u = (time / every + Number(id.slice(4)) * 0.381966) % 1
+  return { u, lift: u < air ? Math.sin((Math.PI * u) / air) : 0, up: u < air }
+}
 
 export const isBoss = (kind: string): kind is BossKind =>
   (enemies as Record<string, { boss?: boolean }>)[kind]?.boss === true

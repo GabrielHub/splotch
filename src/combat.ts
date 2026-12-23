@@ -1,4 +1,13 @@
-import { bossVolley, enemies, horde, isBoss, lacquerTargets, roach, type EnemyKind } from './enemies.ts'
+import {
+  bossVolley,
+  enemies,
+  horde,
+  immune,
+  isBoss,
+  lacquerTargets,
+  roach,
+  type EnemyKind,
+} from './enemies.ts'
 import { bulk, might } from './systems/tower.ts'
 import { ecs, type CombatWorld } from './ecs/world.ts'
 import {
@@ -74,6 +83,7 @@ import {
 } from './systems/climate.ts'
 import { WORKS, WORK_UNIT, workSpots, type Blow, type Work } from './works.ts'
 import { bossSealed, bossWard, type Hit } from './systems/bosses/index.ts'
+import { lean, pay, tickCoin } from './systems/coins.ts'
 import { CASK, tumble } from './systems/casks.ts'
 import { inLight, kindle, snuff, touch } from './systems/lamps.ts'
 import { contents, FALL, falling, filled } from './systems/props.ts'
@@ -322,7 +332,7 @@ function ward(
   direct: boolean,
 ) {
   met = versus(kind, spell, reaction)
-  if (met) power *= met === 'weak' ? WEAK_BOOST : RESIST_SCALE
+  if (met) power *= met === 'weak' ? WEAK_BOOST : immune(kind, reagent(spell)) ? 0 : RESIST_SCALE
   if (!isBoss(kind) && climateOf(game) === 'dark' && inLight(game, target)) power *= WEATHER.dark.lit
   // A boss gimmick may reshape the hit, or seal the body against plating and marks.
   hit.owner = owner
@@ -436,6 +446,7 @@ function hurtFast(
     }
     if (source) source.damage += value
   }
+  if (warded && !friendly) pay(game, target, value)
   if (target.kind === 'roach') {
     if (target.hp > 0) return
     if (source) {
@@ -1025,6 +1036,7 @@ type ImpactCtx = {
   freezes: boolean
   waxed: boolean
   buoyant: boolean
+  vivid: boolean
   launchUntil: number
   // A strip pushes along itself, and vines pull toward the caster.
   wash?: ReturnType<typeof form>
@@ -1078,6 +1090,17 @@ function strikeActor(
       : target.kind === 'roach'
         ? roach.knockback
         : enemies[target.kind].knockback
+  // A slime takes nothing from its own color: no harm, no shove and no mark.
+  if (
+    ctx.horde &&
+    !strike.reaction &&
+    !isRoach &&
+    target.kind !== 'player' &&
+    immune(target.kind as EnemyKind, ctx.element)
+  ) {
+    hurtFast(game, world, map, source, ownerAllied, pvp, owner, target, power * strength, spell, dx, dz)
+    return false
+  }
   let force = ctx.baseForce * strength * resist
   const warded = ctx.horde && !isRoach && target.kind !== 'player'
   const damage = power * strength * (warded && strike.planned ? PAYOFF : 1)
@@ -1085,7 +1108,7 @@ function strikeActor(
   // Only a plain elemental hit primes a monster. See ward for the blast.
   if (warded && ctx.element && !strike.reaction && !bossSealed(game, target)) {
     target.mark = ctx.element
-    target.markTime = ctx.mods.mark
+    target.markTime = ctx.vivid ? Math.max(WEATHER.vivid.mark, ctx.mods.mark) : ctx.mods.mark
   }
   if (ctx.isWater) {
     force *= ctx.isTidal ? 2 : 1.4
@@ -1349,6 +1372,7 @@ function context(game: Game, world: CombatWorld, map: Layout, strike: Strike, is
     freezes: element === 'water' && !strike.reaction && freezing(game),
     waxed: slippery(game),
     buoyant: climateOf(game) === 'float',
+    vivid: climateOf(game) === 'vivid',
     launchUntil: game.time + (eruption ? 0.9 : 0.58),
   }
 }
@@ -1756,7 +1780,13 @@ export function pour(game: Game, a: Actor, dt: number, held: boolean) {
   }
   if (a.cooldown > 0) return
   if (!a.charge) {
-    if (a.mana < MANA.light) return
+    if (a.mana < MANA.light) {
+      if (lean(game)) {
+        endPour(a)
+        broke(game, a)
+      }
+      return
+    }
     if (game.mode === 'pvp' && a.dash <= 0) a.invuln = 0
     a.charge = 0.01
     a.casts++
@@ -2227,6 +2257,7 @@ export const MINE_FUSE = 0.16
 function detonate(game: Game, h: Hazard, dt: number) {
   const w = h.kind === 'work' && WORKS[h.spell]
   if (w) return perform(game, h, w, dt)
+  if (h.kind === 'coin') return tickCoin(game, h, dt)
   if (h.kind === 'cask') {
     const { blocks } = layout(game)
     const done = tumble(
@@ -2315,11 +2346,21 @@ function backfire(game: Game, a: Actor, { spell, heavy, charge: c, dx, dz }: Str
     })
 }
 
+const broke = (game: Game, a: Actor) => {
+  emit(game, 'broke', a.id, a, 'ink', { target: a.id, y: a.y + 1.2, r: 0.6 })
+}
 // `repeat` is a cast that Second Printing already paid for.
 export const ENCORE = 0.55
 export function cast(game: Game, a: Actor, attack: Attack, repeat = false) {
-  // Leave the release buffered like a normal cooldown. Clear can still cancel it.
-  if (a.mana < MANA[attack]) return
+  if (a.mana < MANA[attack]) {
+    // Leave the release buffered like a normal cooldown. Clear can still cancel it.
+    if (!lean(game)) return
+    // Where mana has to be earned the wait could be long. Let go, and keep the
+    // loaded colors for the next try.
+    a.attack = null
+    a.charge = 0
+    return broke(game, a)
+  }
   a.mana -= MANA[attack]
   const strike = playerStrike(a, attack)
   const { spell, dx, dz, heavy, charge: c } = strike

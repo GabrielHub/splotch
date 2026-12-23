@@ -176,6 +176,16 @@ const cuffCenter = new Vector3(),
 const origin = new Vector3(),
   turn = new Quaternion()
 const nearFields: Field[] = []
+// Boots and mitts that loose fabric falls around: a place and a radius each.
+const BUMPS = [
+  ['footL', 24, -66, 14, 88],
+  ['footR', -24, -66, 14, 88],
+  ['footL', 4, 4, -6, 86],
+  ['footR', -4, 4, -6, 86],
+  ['handL', 52, -69, 0, 74],
+  ['handR', -52, -69, 0, 74],
+] as const
+const bumps = new Float32Array(BUMPS.length * 4)
 const probe2D = { x: 0, z: 0 }
 const air = { x: 0, z: 0 }
 
@@ -430,6 +440,17 @@ export class Cloth {
       const k1x = kr[12],
         k1y = kr[13],
         k1z = kr[14]
+      rig.footL.updateWorldMatrix(false, false)
+      rig.footR.updateWorldMatrix(false, false)
+      rig.handL.updateWorldMatrix(false, false)
+      rig.handR.updateWorldMatrix(false, false)
+      BUMPS.forEach(([name, x, y, z, r], i) => {
+        cuffCenter.set(x, y, z).divideScalar(375).applyMatrix4(rig[name].matrixWorld)
+        bumps[i * 4] = cuffCenter.x
+        bumps[i * 4 + 1] = cuffCenter.y
+        bumps[i * 4 + 2] = cuffCenter.z
+        bumps[i * 4 + 3] = (r / 375) * size.x
+      })
       // Broadphase fields once per fighter before stepping individual particles.
       nearFields.length = 0
       const fields = exposure.fields
@@ -720,6 +741,20 @@ export class Cloth {
           py = k1y + dy * k
           pz = k1z + dz * k
         }
+        if (isLast)
+          for (let j = 0; j < bumps.length; j += 4) {
+            dx = px - bumps[j]
+            dy = py - bumps[j + 1]
+            dz = pz - bumps[j + 2]
+            const r = bumps[j + 3]
+            dSq = dx * dx + dy * dy + dz * dz
+            if (dSq < r * r && dSq > 1e-14) {
+              const k = r / Math.sqrt(dSq)
+              px = bumps[j] + dx * k
+              py = bumps[j + 1] + dy * k
+              pz = bumps[j + 2] + dz * k
+            }
+          }
         // A tapered backstop prevents the loose panels passing through
         // the torso on a sudden reversal. Let the sides wrap the hips.
         let lx = i0 * px + i4 * py + i8 * pz + i12

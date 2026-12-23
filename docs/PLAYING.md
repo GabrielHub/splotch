@@ -156,7 +156,7 @@ Break a lock to raise a district. Neighboring districts can open shortcut bridge
 
 In **Horde**, climb seven floors to the Crown Press at the top. Each run stacks its own mix of stages below it, in its own order, and everyone on the team climbs the same tower. A run opens with a view of the tower. After that each floor is built around you as you arrive. Fight four waves and a boss on the same court. Cover you break stays broken until you leave that floor. No two runs lay a floor out the same way. Between waves the team catches its breath and fallen teammates revive.
 
-Each floor has props filled with one element, and the color on a prop tells you which. There are rain barrels of Water, motors full of Spark, planters of Growth and ladles of Fire, and Skittle Alley and the Crown Press have all four. The street lamps of the Drowned Quarter hold Spark or Growth. The casks in Skittle Alley roll when you hit them. They bank off the bumpers and burst on the first monster in the way, or knock the next cask on. The tuning forks in the Choir Loft start out blank. The first element to hit one fills it, and the next one that mixes sets it off. Break one and it spills on the ground around it. Hit it with an element that reacts with its contents and it goes off at once: Fire on a rain barrel is a burst of Steam. Aim at a prop to see what your spell would do. A prop belongs to whoever breaks it, so don't stand next to one when a monster swings. More come up through the floor as the wave goes on.
+Each floor has props filled with one element, and the color on a prop tells you which. There are rain barrels of Water, motors full of Spark, planters of Growth and ladles of Fire, and Skittle Alley, the Color Kitchen and the Crown Press have all four. The street lamps of the Drowned Quarter hold Spark or Growth. The casks in Skittle Alley roll when you hit them. They bank off the bumpers and burst on the first monster in the way, or knock the next cask on. The tuning forks in the Choir Loft start out blank. The first element to hit one fills it, and the next one that mixes sets it off. Break one and it spills on the ground around it. Hit it with an element that reacts with its contents and it goes off at once: Fire on a rain barrel is a burst of Steam. Aim at a prop to see what your spell would do. A prop belongs to whoever breaks it, so don't stand next to one when a monster swings. More come up through the floor as the wave goes on.
 
 Cover has habits too. Fire makes short work of the straw bales in the Floodgate. The type racks in the Foundry and the paper rolls in the Crown Press are tall, and they fall away from the blow that breaks them. The mark on the floor shows where one will land. Drop it on a crowd.
 
@@ -166,7 +166,7 @@ Then the lift takes everyone up, wherever they stand. Stragglers are tossed aboa
 
 Every stage has its own residents, and they get tougher as you climb. A newcomer leads the wave that introduces it. Dash out of the Pouncer's landing zone or root it before it lands. Slip between the Arcwing's three sparks. Close in on the Sower as it backs away to lob rooting spores.
 
-Look at the floor as you arrive, because each stage changes how spells behave. Water spreads in the flooded Floodgate and freezes in the snowy Spillway. Vines creep in the Glasshouse, shoved creatures slide and bowl each other over in the Skittle Alley, creatures knocked off their feet float in the Drowned Quarter, fires keep burning in the Foundry, the floor of the Bindery comes apart, big blasts echo a beat later in the Choir Loft and lightning strikes twice in the storm at the top. The Lamp House is dark until you light it, and everything in it takes more damage in the light. Hush swallows the echoes, and each part of the music you win back makes them stronger. Mixes still make what they always make.
+Look at the floor as you arrive, because each stage changes how spells behave. Water spreads in the flooded Floodgate and freezes in the snowy Spillway. Vines creep in the Glasshouse, shoved creatures slide and bowl each other over in the Skittle Alley, creatures knocked off their feet float in the Drowned Quarter, fires keep burning in the Foundry, the floor of the Bindery comes apart, big blasts echo a beat later in the Choir Loft, marks never dry in the Color Kitchen, the wind carries pools and fires across the High Court and lightning strikes twice in the storm at the top. The Lamp House is dark until you light it, and everything in it takes more damage in the light. Hush swallows the echoes, and each part of the music you win back makes them stronger. In the Counting House mana hardly comes back by itself, so pick up the coins your hits knock loose. Mixes still make what they always make.
 
 The Bindery's floor is four loose pages. They shake first, then part, slide past each other and close again. Everything on a page goes with it, and a pool lying across a fold is torn in two. Dash over a gap or wait for the pages to come round. Fall in and you lose some health and land on the nearest page. Monsters don't come back, so knock them in.
 
@@ -174,18 +174,18 @@ Smudges and roaches fall to anything. The creatures that arrive later reward a p
 
 ### Read the element
 
-A creature that attacks with an element belongs to it. Smudges, Blots, Shellacs, Misprints, Monolith, Kingpin, Gutter, Bellows, Hellbox, Lampblack, Moths and Hush have none. Each element beats the next around the wheel.
+A creature that attacks with an element belongs to it. Smudges, Blots, Shellacs, Misprints, Monolith, Kingpin, Gutter, Bellows, Hellbox, Penny, Magpies, Lampblack, Moths, Hush, Verdict and Dollop have none. Each element beats the next around the wheel.
 
 You don't have to remember the wheel in a fight. The arrow-shaped badge beside a creature's health bar shows the element it is weak to, in the color of that button on your bar. **How to play → Tips** shows the whole wheel.
 
-| Your cast | Beats  | Use it on                                           |
-| --------- | ------ | --------------------------------------------------- |
-| Water     | Fire   | Spit, Wick and the red hand                         |
-| Fire      | Growth | Sower, Binder, Thicket, its pods and the green hand |
-| Growth    | Spark  | Arcwing and the yellow hand                         |
-| Spark     | Water  | Pouncer, Drip, Undertow and the blue hand           |
+| Your cast | Beats  | Use it on                                                  |
+| --------- | ------ | ---------------------------------------------------------- |
+| Water     | Fire   | Spit, Wick, the red slime and hand                         |
+| Fire      | Growth | Sower, Binder, Thicket, its pods, the green slime and hand |
+| Growth    | Spark  | Arcwing, the yellow slime and hand                         |
+| Spark     | Water  | Pouncer, Drip, Undertow, the blue slime and hand           |
 
-The element that beats a creature lands a **WEAK** hit for extra damage: a gold number behind an up arrow, with a bright ping. A creature shrugs off most of its own element as a **RESIST**: a dim number behind a down arrow and a dull clank, while the badge jumps to point at the better choice. Everything else lands as usual. Burning follows the wheel too, so a Sower burns down fast and a Spit barely smolders.
+The element that beats a creature lands a **WEAK** hit for extra damage: a gold number behind an up arrow, with a bright ping. A creature shrugs off most of its own element as a **RESIST**: a dim number behind a down arrow and a dull clank, while the badge jumps to point at the better choice. A slime goes further and is **IMMUNE** to its own element. Everything else lands as usual. Burning follows the wheel too, so a Sower burns down fast and a Spit barely smolders.
 
 ### Mark and detonate
 
@@ -218,9 +218,13 @@ Each of these creatures asks a different question, and each shows its move befor
 
 **Moth** would rather put out a lamp than bite. In the Lamp House it flies to the nearest flame, hovers over it and smothers it. Hit it hard enough to stun it, or light the lamp again. With every lamp dark it comes for you.
 
+### Magpie
+
+**Magpie** steals coins in the Counting House. With a coin in its beak it stays out of reach and only comes in to peck now and then. Beat it and it drops everything it took, with extra.
+
 ### Bosses
 
-A boss guards the last wave of every floor: Monolith, Undertow, Thicket, Kingpin, Bellows, Gutter, Hellbox, Hush or the Maker. The order changes with every run, and the Maker is always last. No two are fought the same way. Watch for **Boss approaching** after the fourth wave. The camera follows the boss while it makes its entrance, and combat resumes after it lands. Watch the warning under its health bar and the red marks on the floor. At half health the boss enters **Phase II** for the rest of the fight.
+A boss guards the last wave of every floor: Monolith, Undertow, Thicket, Kingpin, Bellows, Gutter, Hellbox, Hush, Verdict or the Maker. The order changes with every run, and the Maker is always last. No two are fought the same way. Watch for **Boss approaching** after the fourth wave. The camera follows the boss while it makes its entrance, and combat resumes after it lands. Watch the warning under its health bar and the red marks on the floor. At half health the boss enters **Phase II** for the rest of the fight.
 
 **Monolith** sends out ink roaches. When it draws a red fan, dash sideways or drop a blast across its path. Waves of tiny roaches rush out and circle back toward the nearest living player. Survivors stack up between volleys and keep biting after the boss falls. Try a Warrior heavy spin, a Mage heavy mortar or the Ranger's double Fire. Mix Water and Fire for a wide Steam blast. Hit the open jaws with Steam to stop the remaining ranks and stagger Monolith. Dodge the two claw strikes after each full volley. In Phase II the claws can strike first. Get out of the middle before they close.
 
@@ -240,9 +244,15 @@ A boss guards the last wave of every floor: Monolith, Undertow, Thicket, Kingpin
 
 **Hush** takes the sound and the color out of the room. It writes a bar of music on the floor, then a bright line sweeps along it and every note strikes the circle drawn under it. Move off the circles before the line reaches them. Between bars three stolen notes hang in the air. Hit each with its own color, alone or in a reaction. When all three have rung, Hush is stunned and takes full damage for a few seconds. At any other time it shrugs most hits off. Every quarter of its health brings back one part of the music. In Phase II a second voice follows two beats behind the first, mirrored. The whole fight can be played with the sound off.
 
+**Verdict** holds a pair of scales as wide as the court, and shrugs most hits off. It drops a weight into one pan, the floor tips that way and everyone slides downhill. Hit the pan hanging high to load it. A heavy hit counts for more than a light one, and the line under its health bar says how many are left. When the scales are level, Verdict is stunned and takes full damage for a few seconds. Too many hits tip the floor the other way, so stop in time. Step off the red line before its sword comes down. If its patience runs out, the low half of the court turns red: climb to the high side. In Phase II the sword cuts two lines and a second weight falls just before the scales are level.
+
+**Penny** is a giant china piggy bank, and it guards the Counting House. You start with enough mana for a couple of casts and only a trickle comes back. Hit the pig and coins fly out of the slot in its back. Each coin is mana, and the emptier your bar, the farther away you can grab one from. In a team, coins go to whoever needs them. Step off the red lane before it charges. If a safe stands in that lane it crashes and rolls over, stunned, with everything it was holding on the floor. When it breathes in to swallow coins, a reaction tips it over too. It also sneezes red-hot coins. Keep out of the red circles and pick the coins up when they turn gold. The meter under its name shows how full it is. When it is stuffed it leaps on you and scatters the lot. In Phase II it charges twice in a row.
+
+**Dollop** is a giant slime, and slow. It moves in single bounces, so get out of the red circle before it lands. The violet ring around that only slows you. The colors inside it are the slimes it will spit next. Each one is immune to its own element and weak to the one on its badge. Slimes are pieces of Dollop, so it loses health and shrinks when it spits, and swallows any it lands on to get that health back. Pop them first. It lies flat for a few seconds after spitting, which is when hits land in full. In Phase II it spits more often, and more at a time. When it goes, its slimes go with it.
+
 **The Maker** stands off the page and reaches in with four hands, each gloved in one element. A hand slams down on a marked spot or drags across a whole row. It then lies flat for a moment, and that is when the element that beats its glove can pin it. Pin all four and the Maker leans in over the edge, the only time it can be hurt. In Phase II the hands come two at a time.
 
-Undertow's coils, Thicket's pods, Kingpin's pins and ink balls, Hush's notes and the Maker's hands never count toward the foes left, and they fall with their boss.
+Undertow's coils, Thicket's pods, Kingpin's pins and ink balls, Hush's notes, Verdict's pans and the Maker's hands never count toward the foes left, and they fall with their boss.
 
 Choose **Training → Swarm practice** to face Monolith alone on the selected difficulty. Practice keeps the uninterrupted swarms and leaves out the Steam counter and claw strikes. You can practice cracking its armor between volleys. Clear the boss and every last roach to win. Practice awards no XP or Horde records.
 

@@ -14,10 +14,8 @@ export class SpellLights {
     sources: { value: Array.from({ length: count }, () => new Vector4()) },
     radiance: { value: Array.from({ length: count }, () => new Color()) },
   }
-  active = false
 
   update(lights: readonly PointLight[]) {
-    this.active = false
     const { sources, radiance } = this.uniforms
     for (let i = 0; i < count; i++) {
       const light = lights[i]
@@ -28,7 +26,6 @@ export class SpellLights {
       const { x, y, z } = light.position
       sources.value[i].set(x, y, z, light.intensity)
       radiance.value[i].copy(light.color).convertLinearToSRGB()
-      if (y > 0.5 || light.intensity > 0.5) this.active = true
     }
   }
 }

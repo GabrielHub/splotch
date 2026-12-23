@@ -182,6 +182,50 @@ export const COURTS: Readonly<Record<Place, Court>> = {
     free: (x, z) => Math.abs(x) > 8.5 && Math.abs(z) < 5.7,
     bare: true,
   },
+  // Column drums set square to the hall, like a colonnade that lost most of its
+  // columns. Every side is open to the sky.
+  'High Court': {
+    sizes: [
+      [7, 6],
+      [6, 7],
+      [7, 7],
+    ],
+    cuts: [2, 3, 4],
+    bites: 4,
+    cover: { least: 4, most: 5, w: 3.6, d: 1.5, h: 2.4, turn: (pick) => pick(2) * 2 * QUARTER },
+    holds: ['spark', 'water', 'growth', 'fire'],
+    clear: 5.4,
+    // Verdict and the two pans of its scales. See `VERDICT` in its module.
+    free: (x, z) => [0, 6.8, -6.8].some((at) => Math.hypot(x - at, z + (at ? 7 : 8.8)) < 2.6),
+  },
+  // Safes squared to the walls, with long runs between them for a charge.
+  'Counting House': {
+    sizes: [
+      [6, 6],
+      [7, 6],
+      [6, 7],
+    ],
+    cuts: [1, 2],
+    bites: 2,
+    cover: { least: 4, most: 5, w: 3, d: 1.7, h: 2.2, turn: (pick) => pick(2) * 2 * QUARTER },
+    holds: ['water', 'fire', 'spark', 'growth'],
+    clear: 6,
+  },
+  // Stacks of paint tins, and jars of all four colors.
+  'Color Kitchen': {
+    sizes: [
+      [7, 6],
+      [6, 7],
+      [6, 6],
+    ],
+    cuts: [2, 3],
+    bites: 2,
+    cover: { least: 4, most: 5, w: 3.4, d: 1.7, h: 2.1, turn: (pick) => pick(4) * QUARTER },
+    holds: ['fire', 'growth', 'water', 'spark'],
+    clear: 5,
+    // Dollop drops in at the far end of the middle, and it is wide.
+    free: (x, z) => z < -5 && Math.abs(x) < 2.6,
+  },
   // Rolls of paper on end at every angle, and all four inks.
   'Crown Press': {
     sizes: [[7, 7]],
