@@ -7,6 +7,7 @@ import { distance, obstacle } from '../collision.ts'
 import { layout, tileAtXY } from '../terrain.ts'
 import { RECIPES, type Combatant, type Field, type Game, type Hazard, type Point } from '../model.ts'
 import { placeOf, type Place } from './tower.ts'
+import { mods } from './cards.ts'
 
 // What each Horde stage does to a spell once it has landed. A climate never changes what two elements make. It acts on fields and impacts, so a
 // boss, a prop and a fighter all meet the same weather. Both sides derive it
@@ -19,7 +20,9 @@ export type Climate =
   | 'lane'
   | 'furnace'
   | 'echo'
+  | 'vivid'
   | 'storm'
+  | 'lean'
   | 'loose'
 export const CLIMATES: Readonly<Record<Place, Climate>> = {
   Floodgate: 'flood',
@@ -29,7 +32,10 @@ export const CLIMATES: Readonly<Record<Place, Climate>> = {
   'Drowned Quarter': 'float',
   'Type Foundry': 'furnace',
   'Choir Loft': 'echo',
+  'Color Kitchen': 'vivid',
   'Crown Press': 'storm',
+  // Mana has to be earned. See coins.ts.
+  'Counting House': 'lean',
   Bindery: 'loose',
 }
 
@@ -55,6 +61,8 @@ export const WEATHER = {
   // A blast of radius `least` or more is heard again on the same spot. `r` and
   // `power` are shares of the first. `apart` keeps a barrage to one echo a spot.
   echo: { delay: 0.6, r: 0.75, power: 0.35, least: 1.8, apart: 1.6, push: 5 },
+  // Color never dries. A mark stays on a monster until something reacts with it.
+  vivid: { mark: 60 },
   // The sky answers a Spark on the spot it struck.
   storm: { delay: 0.62, r: 1.7, power: 0.6, apart: 2.4 },
   // Every shove carries a monster this much farther, and off an edge.
@@ -67,6 +75,11 @@ export function climateOf(
   const place = placeOf(game)
   return place && CLIMATES[place]
 }
+
+// A card can bring one stage's weather along to every other.
+type Run = Pick<Game, 'mode' | 'practiceBoss' | 'runSeed' | 'wave' | 'cards'>
+export const freezing = (game: Run) => climateOf(game) === 'freeze' || mods(game).ice
+export const slippery = (game: Run) => climateOf(game) === 'lane' || mods(game).slide
 
 // A field as it settles on this stage.
 export function settle(game: Game, field: Field) {
@@ -93,13 +106,14 @@ const VINES = { grip: 1, pace: WEATHER.overgrowth.drag }
 export function footing(game: Game, a: Combatant) {
   const fields = game.fields
   if (!fields.length || a.kind === 'roach' || a.y > 0.6) return SURE
-  const climate = climateOf(game)
-  if (climate !== 'freeze' && climate !== 'overgrowth') return SURE
-  const kind = climate === 'freeze' ? 'water' : 'growth'
+  const ice = freezing(game),
+    vines = climateOf(game) === 'overgrowth'
+  if (!ice && !vines) return SURE
   for (let i = 0; i < fields.length; i++) {
     const f = fields[i]
-    if (f.kind !== kind || game.time - f.time >= f.duration || !covers(f, a)) continue
-    if (kind === 'water') return ICE
+    if (!(f.kind === 'water' ? ice : vines && f.kind === 'growth')) continue
+    if (game.time - f.time >= f.duration || !covers(f, a)) continue
+    if (f.kind === 'water') return ICE
     // Vines know their gardener's side. A slain monster's patch stays hostile.
     if (f.owner.startsWith('mob-') === (a.kind === 'player')) return VINES
   }
@@ -182,8 +196,8 @@ export const isWeather = (h: Pick<Hazard, 'kind' | 'spell'>) => h.kind === 'echo
 const GOLDEN = Math.PI * (3 - Math.sqrt(5))
 export function climates(game: Game, dt: number) {
   const climate = climateOf(game)
-  if (climate === 'lane') bowl(game)
-  else if (climate === 'float') drift(game)
+  if (slippery(game)) bowl(game)
+  if (climate === 'float') drift(game)
   if (!game.fields.length) return
   if (climate === 'overgrowth') creep(game, dt)
   else if (climate === 'furnace') boil(game, dt)
@@ -193,7 +207,7 @@ export function climates(game: Game, dt: number) {
 // props and the balls it plays with have rules of their own.
 const loose = (a: Combatant) =>
   a.kind !== 'player' && a.kind !== 'roach' && !isBoss(a.kind) && (a as Partial<PropRow>).prop === undefined
-export const skids = (game: Game, a: Combatant) => climateOf(game) === 'lane' && loose(a)
+export const skids = (game: Game, a: Combatant) => slippery(game) && loose(a)
 export const floats = (game: Game, a: Combatant) => climateOf(game) === 'float' && loose(a)
 
 // Adrift, it can only wave its arms.

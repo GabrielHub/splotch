@@ -69,6 +69,22 @@ export const floorCards = {
     line: 'Too quiet. A big blast echoes here and hits a second time.',
     reply: 'Jinx · You’re going quiet, Rook. Watch the floor.',
   },
+  'Counting House': {
+    name: 'Counting House',
+    color: '#ffc861',
+    seal: 'M4 8A8 3 0 1 1 4 8.1M4 8V12A8 3 0 0 0 20 12V8M4 12V16A8 3 0 0 0 20 16V12M10 8H14',
+    voice: 'Jinx',
+    line: 'My ink is nearly gone! Hit something and pick up what falls out.',
+    reply: 'Rook · Somebody was saving all of this for something.',
+  },
+  'Color Kitchen': {
+    name: 'Color Kitchen',
+    color: '#5fe3c0',
+    seal: 'M3 10H21Q21 20 12 20T3 10ZM9 23H15M12 3Q15 6.5 12 8Q9 6.5 12 3M6 14Q9 12 12 14T18 14',
+    voice: 'Jinx',
+    line: 'Nothing dries in here! Mark one and the color stays till you mix it.',
+    reply: 'Rook · A slime shrugs off its own color. Use another.',
+  },
   'Crown Press': {
     name: 'Crown Press',
     color: '#ffdc45',
@@ -91,6 +107,8 @@ export const guardians: Record<BossKind, string> = {
   hush: '#aab2ff',
   gutter: '#43e0c8',
   kingpin: '#ff4d5e',
+  dollop: '#c77dff',
   thicket: '#7be986',
   bellows: '#ff9cc0',
+  piggy: '#ff9fb2',
 }

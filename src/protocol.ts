@@ -22,18 +22,20 @@ import {
   type Mode,
   type Paint,
   type Player,
+  type Point,
   type Projectile,
   type Reagent,
   type Roach,
   type Role,
   type Spell,
 } from './model.ts'
+import { CARD_IDS, type CardId } from './systems/cards.ts'
+import type { Draft, Station } from './systems/chests.ts'
 import { afloat, ashore, offsets, rolled, type Shift } from './pages.ts'
-import { CARD_IDS, type CardId, type Draft } from './systems/cards.ts'
 
 export const ROOM_KEYS = 'ABCDEFGHJKLMNPQRSTUVWXYZ23456789'
 // A tab left open across a deploy must reload before reading new delta rules.
-export const ROOM_PROTOCOL = 17
+export const ROOM_PROTOCOL = 20
 export const REJOIN_MS = { lobby: 5000, match: 15000 }
 export type RoomMode = Exclude<Mode, 'training'>
 export type Lobby = {
@@ -103,7 +105,7 @@ const NOMINAL_DT = 0.05
 
 const MODES: readonly Mode[] = ['horde', 'pvp', 'training']
 const DIFFS: readonly Difficulty[] = ['easy', 'normal', 'hard']
-const PHASES: readonly Game['phase'][] = ['playing', 'break', 'over', 'intro', 'exit', 'draft', 'ascend']
+const PHASES: readonly Game['phase'][] = ['playing', 'break', 'over', 'intro', 'draft', 'ascend']
 const ROLES: readonly Role[] = ['mage', 'ranger', 'warrior']
 // Append only. Each actor sends its kind as a whole byte.
 const KINDS = [
@@ -138,8 +140,15 @@ const KINDS = [
   'kingpin',
   'pin',
   'inkball',
+  'piggy',
+  'magpie',
   'gutter',
   'bellows',
+  'dollop',
+  'tideslime',
+  'emberslime',
+  'sparkslime',
+  'rootslime',
 ] as const satisfies readonly Kind[]
 const HAZARDS: readonly HazardKind[] = [
   'meteor',
@@ -152,6 +161,7 @@ const HAZARDS: readonly HazardKind[] = [
   'work',
   'echo',
   'cask',
+  'coin',
 ]
 const FIELD_KINDS: readonly Field['kind'][] = ['water', 'fire', 'heal', 'growth', 'storm', 'steam']
 const EVENT_KINDS: readonly EventKind[] = [
@@ -187,6 +197,12 @@ const EVENT_KINDS: readonly EventKind[] = [
   'voice',
   'bowl',
   'strike',
+  'mint',
+  'coin',
+  'broke',
+  'snort',
+  'sneeze',
+  'jackpot',
   'plunge',
   'clamp',
   'snap',
@@ -194,6 +210,12 @@ const EVENT_KINDS: readonly EventKind[] = [
   'pop',
   'spines',
   'thud',
+  'bite',
+  'shard',
+  'swallow',
+  'splat',
+  'spit',
+  'gulp',
 ]
 const REAGENTS: readonly Reagent[] = ['water', 'fire', 'spark', 'growth']
 const SPELLS = Object.keys(RECIPES) as Spell[]
@@ -2878,13 +2900,27 @@ type AckEntry = { id: string; seq: number; held: number }
 // The run's cards and any open draft, sent whole whenever either changes.
 const deckKey = ({ cards, draft }: Pick<Game, 'cards' | 'draft'>) =>
   cards.length || draft
-    ? cards.join() + (draft ? '|' + draft.offer.join() + '|' + Object.entries(draft.votes).join() : '')
+    ? cards.join() +
+      (draft
+        ? '|' +
+          [
+            draft.offer,
+            draft.spots.map((p) => qPos(p.x) + ',' + qPos(p.z)),
+            Object.entries(draft.votes),
+          ].join('|') +
+          (draft.won ?? '')
+        : '')
     : ''
 function writeDeck(w: Writer, { cards, draft }: Game, ids: IdCodec) {
   w.u8(cards.length | (draft ? 128 : 0))
   for (const id of cards) w.u8(CARD_IDS.indexOf(id))
   if (!draft) return
   for (const id of draft.offer) w.u8(CARD_IDS.indexOf(id))
+  for (const p of draft.spots) {
+    w.i16(qPos(p.x))
+    w.i16(qPos(p.z))
+  }
+  w.u8(draft.won ?? 255)
   const votes = Object.entries(draft.votes)
   w.u8(votes.length)
   for (const [id, side] of votes) {
@@ -2897,15 +2933,22 @@ function readCard(r: Reader): CardId {
   if (!id) throw RangeError('Unknown card')
   return id
 }
+function station(n: number): Station {
+  if (n > 2) throw RangeError('Unknown station')
+  return n as Station
+}
 function readDeck(r: Reader, ids: IdCodec) {
   const head = r.u8()
   const cards = Array.from({ length: head & 127 }, () => readCard(r))
   if (!(head & 128)) return { cards }
-  const draft: Draft = { offer: [readCard(r), readCard(r)], votes: {} }
+  const spot = (): Point => ({ x: r.i16() / POS_SCALE, z: r.i16() / POS_SCALE })
+  const draft: Draft = { offer: [readCard(r), readCard(r)], spots: [spot(), spot(), spot()], votes: {} }
+  const won = r.u8()
+  if (won !== 255) draft.won = station(won)
   const count = r.u8()
   for (let i = 0; i < count; i++) {
     const id = ids.read(r)
-    draft.votes[id] = r.u8()
+    draft.votes[id] = station(r.u8())
   }
   return { cards, draft }
 }

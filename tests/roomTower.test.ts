@@ -7,7 +7,6 @@ import { cull, jump, shield } from '../src/lab/sim.ts'
 import { idle, type Game, type Input } from '../src/model.ts'
 import { decodeMessage, encodeState } from '../src/protocol.ts'
 import { advance } from '../src/roomClient.ts'
-import { DRAFT, VOTE_KEYS } from '../src/systems/cards.ts'
 import { onlyProps } from './stageProps.ts'
 import { roomServer, type Packet } from './roomServer.ts'
 
@@ -123,21 +122,21 @@ async function clearBoss(game: Game, by: Client, clients: Client[]) {
   game.remaining = 0
   cull(game, 'all', by.self)
   await Promise.all(clients.map((c) => c.until((m) => m.data.phase === 'draft')))
-  // Everyone backs the left card, so the vote ends early.
-  const [card] = game.draft!.offer
-  await by.until((m) => m.data.timer < DRAFT.seconds - DRAFT.settle)
-  for (const c of clients) c.input({ press: [VOTE_KEYS[0]] })
-  await Promise.all(clients.map((c) => c.until((m) => m.data.phase === 'exit')))
+  // Everyone stands by the left chest.
+  const { offer, spots } = game.draft!
+  const [card] = offer
+  for (const [i, c] of clients.entries())
+    Object.assign(ecs(game).fighter(c.self)!, { x: spots[0].x + (i - 1) * 0.8, z: spots[0].z + 1.6 })
+  for (const c of clients) c.input({})
+  await Promise.all(clients.map((c) => c.until((m) => m.data.draft?.won === 0)))
   for (const c of clients) assert.equal(c.game!.cards.at(-1), card)
 }
 
-// Step onto the ring in the middle and ride up. The ride needs no input.
+// The climb follows the chest by itself. Nobody has to walk anywhere.
 async function climb(game: Game, leader: Client, extra: Partial<Input> = {}) {
   const wave = game.wave
-  while (game.phase === 'exit') {
-    const me = leader.game!.actors.find((a) => a.id === leader.self)!
-    const d = Math.hypot(me.x, me.z) || 1
-    leader.input({ mx: -me.x / d, mz: -me.z / d, ...extra })
+  while (game.phase === 'draft') {
+    leader.input({ ...extra })
     await leader.until(() => true)
   }
   assert.equal(game.phase, 'ascend')

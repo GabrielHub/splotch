@@ -19,6 +19,7 @@ import { puppet as body } from './puppets'
 import { Carved } from './carved'
 import { CameraKick, ImpactFrames } from './impactFrames'
 import { Impacts } from './impacts'
+import { isSlime } from './systems/bosses/dollop'
 import { HitHold } from './hitHold'
 import { lit, REFLECTED } from './layers'
 import { warmMagicTextures } from './magic'
@@ -29,6 +30,8 @@ import type { Resolution } from './resolution'
 import { createGame } from './sim'
 import { compileShadowAsync } from './shadowWarm'
 import { SwarmArt } from './swarmArt'
+import { Rewards } from './rewards'
+import { RINGS, type Draft } from './systems/chests'
 import { Air } from './weather'
 import { lean, rideTime, rush } from './ascent'
 import { bossFall, RIDE } from './systems/tower'
@@ -212,6 +215,18 @@ function bossFrame(game: Game, boss: Actor): Subject[] {
   return [boss, ...parts.slice(-1)].map((a) => ({ ...still, id: a.id, x: a.x, z: a.z }))
 }
 
+// What the camera keeps in frame between floors: every station, or just the one
+// a lone player is standing at. A tall screen shows so little across that it
+// comes in sooner.
+function stationsInView({ spots, won }: Draft, me: Actor | undefined, aspect: number): Subject[] {
+  const all = spots.map((p) => ({ id: '', x: p.x, z: p.z, vx: 0, vz: 0, y: 1.2 }))
+  if (won !== undefined) return [all[won]]
+  if (!me) return all
+  const away = (i: number) => Math.hypot(me.x - spots[i].x, me.z - spots[i].z)
+  const near = [0, 1, 2].reduce((a, b) => (away(b) < away(a) ? b : a))
+  return away(near) < (aspect < 1 ? 4.2 : RINGS[near] + 0.5) ? [all[near]] : all
+}
+
 export class MatchWorld {
   private host: MatchHost
   private effects!: Effects
@@ -223,6 +238,7 @@ export class MatchWorld {
   private impact!: ImpactFrames
   private glow = new Glow()
   private kick = new CameraKick()
+  private rewards!: Rewards
   // The entrances and deaths of bosses.
   private director = new Director()
   private blobs!: T.InstancedMesh
@@ -298,6 +314,8 @@ export class MatchWorld {
 
     // Slice 2: arena geometry, stands and procedural court/crack/mist textures.
     this.arena = new Arena()
+    this.rewards = new Rewards()
+    this.arena.root.add(this.rewards.root)
     host.progress(0.1)
     await host.yieldFrame()
 
@@ -740,12 +758,19 @@ export class MatchWorld {
       if (e.small) continue
       const puppet = this.cast.get(e.target ?? e.owner)
       this.kick.event(e, !!puppet?.local, this.host.camera)
+      // A slime hit with its own color. Nothing about it moves.
+      const shrugged =
+        e.kind === 'hit' &&
+        !!e.resist &&
+        !e.value &&
+        puppet?.hero instanceof Figure &&
+        isSlime(puppet.hero.kind)
       if (showNumbers) {
         const plate = e.kind === 'hit' && puppet && puppet.armor > 0 ? puppet.armor : 0
         const held = plate > 0 && (game.actors.find((a) => a.id === e.target)?.armor ?? 0) >= plate
-        this.damage.event(e, self, held)
+        this.damage.event(e, self, held, shrugged)
       }
-      if (!puppet) continue
+      if (!puppet || shrugged) continue
       if (e.kind === 'cast' || e.kind === 'rake' || e.kind === 'stamp' || e.kind === 'fury')
         puppet.hero.attack(!!e.heavy)
       if (e.kind === 'crack') puppet.hit = 1
@@ -813,10 +838,11 @@ export class MatchWorld {
       this.felled = 0
     } else this.felled += dt
     const falling = !boss && game.phase === 'playing' && this.felled < bossFall(game.wave)
-    const exit = game.phase === 'exit' || game.phase === 'ascend'
+    const { draft } = game
+    const exit = game.phase === 'ascend'
     const ride = rideTime(game)
     const tilt = ride === undefined || calm ? 0 : lean(ride)
-    const group = !this.spotlight && (!!game.tutorial || shared || !!boss || falling || exit)
+    const group = !this.spotlight && (!!game.tutorial || shared || !!boss || falling || exit || !!draft)
     const me = players.find((a) => a.id === self)
     // Keep a knocked-out player's position in frame during short Versus
     // respawns. Otherwise each KO zooms straight to the survivor and back.
@@ -836,7 +862,11 @@ export class MatchWorld {
           ? [...party, ...this.fallen]
           : exit
             ? [...party, { x: 0, z: 0, id: '', vx: 0, vz: 0, y: 1.8 }]
-            : party
+            : draft
+              ? [...party, ...stationsInView(draft, shared ? undefined : me, camera.aspect)]
+              : party
+    // Step up to a chest and the view comes in close enough to read its sign.
+    const leaning = !!draft && !boss && !falling && !shared && subjects.length === party.length + 1
     let left = Infinity,
       right = -Infinity,
       back = Infinity,
@@ -870,7 +900,9 @@ export class MatchWorld {
     const angle = T.MathUtils.lerp(this.pitch, 0.5, tilt),
       c = Math.cos(angle),
       s = Math.sin(angle)
-    let target = this.spotlight ? 13.5 : Math.max(20.2, 5.95 / (slope * camera.aspect))
+    let target = this.spotlight
+      ? 13.5
+      : Math.max(leaning ? 13.5 : 20.2, (leaning ? 3.9 : 5.95) / (slope * camera.aspect))
     if (group)
       for (const a of subjects) {
         // Project head and feet independently. The near plane consumes more room.
@@ -930,7 +962,9 @@ export class MatchWorld {
     const fog = scene.fog as T.Fog
     fog.near = dist + 8 + (front - back) * 0.35
     fog.far = fog.near + 32
-    const dim = game.hazards.some((h) => (h.kind !== 'work' && h.kind !== 'cask') || h.spell === 'yyyy')
+    const dim = game.hazards.some(
+      (h) => (h.kind !== 'work' && h.kind !== 'cask' && h.kind !== 'coin') || h.spell === 'yyyy',
+    )
       ? 0.42
       : game.actors.some((a) => a.kind === 'player' && a.charge > 0.48)
         ? 0.57
@@ -952,6 +986,7 @@ export class MatchWorld {
     this.sky.update(dt, game, this.focus, high, calm)
     this.arena.update(dt, game, camera, this.host.reducedMotion.matches)
     this.arena.light.shine(scene, sun, sky, this.arena.groundTone)
+    this.rewards.update(game, dt, camera, calm, shared ? undefined : self, (x, z) => this.arena.offset(x, z))
     this.swarm.update(game, this.drift, stage?.bugs)
     let blobCount = 0
     for (const a of game.actors) {
@@ -994,6 +1029,9 @@ export class MatchWorld {
       }
       p.armor = a.armor ?? 0
       const model = p.hero.root
+      // Giant takes hold of everyone at once, and they swell into it.
+      if (a.kind === 'player' && Math.abs(model.scale.x - a.scale) > 0.001)
+        model.scale.setScalar(calm ? a.scale : T.MathUtils.damp(model.scale.x, a.scale, 2.6, dt))
       if (p.dead === 0 && a.hp > 0) {
         p.hold.restore(model.position)
         const drift = a.id === self ? 0 : this.drift
@@ -1112,6 +1150,7 @@ export class MatchWorld {
               dash: Math.min(1, a.dash * 7),
               compression: calm ? 0 : Math.max(compression, jolt),
               gauge: a.prop?.fill,
+              time: game.time + this.drift,
             }
           : {},
         placed?.actor ?? a,

@@ -27,12 +27,14 @@ import { OPEN, PLAYING, WRITING } from './systems/bosses/staff'
 import { CAUGHT, GUTTER, HOLD, RISE as CLIMBING } from './systems/bosses/gutter'
 import { DOWN, stateOf } from './systems/bosses/maker'
 import { BRISTLE, BURST, FLAT as SPENT, GULP, RISE } from './systems/bosses/bellows'
+import { FLAT as FLATTENED, SWELL, isSlime } from './systems/bosses/dollop'
 import { AIM as BOWLING, FLAT, SET } from './systems/bosses/kingpin'
+import { AIM as PAWING, CHARGE as RUNNING, LEAP, OVER, SNEEZE, SNUFFLE } from './systems/bosses/piggy'
 import { AIM, BEACHED, UNDER } from './systems/bosses/undertow'
 import { COUNTERS, MANA } from './systems/rules'
 import { mods } from './systems/cards'
-import { DraftHud } from './draft'
-import { FLOORS, FLOOR_WAVES, LIFT_WAIT, floorOf, isBossWave, waveInFloor } from './systems/tower'
+import { DeckHud } from './draft'
+import { FLOORS, FLOOR_WAVES, floorOf, isBossWave, waveInFloor } from './systems/tower'
 import { available } from './tutorial'
 import { lessonMarkup } from './lessonHud'
 import { data } from './profile'
@@ -118,6 +120,15 @@ function gimmickLine(boss: Actor, actors: readonly Actor[]) {
     if (!pins) return set('Now bowl it over', 'hot')
     return set('Knock a ball into the pins · ' + pins + ' left', '')
   }
+  if (boss.piggy) {
+    const { state, clock, fill } = boss.piggy
+    if (state === OVER) return set('Knocked over · attack now', 'open', -1, clock)
+    if (state === PAWING || state === RUNNING) return set('Charge · step off the lane', 'danger', fill, clock)
+    if (state === LEAP) return set('Leap · leave the circle', 'danger', fill, clock)
+    if (state === SNEEZE) return set('Hot coins · keep moving', 'danger', fill, clock)
+    if (state === SNUFFLE) return set('Inhaling · use a reaction', 'hot', fill)
+    return set('Bait it into a safe', '', fill)
+  }
   if (boss.gutter) {
     const { state, clock, hands, strain, shut } = boss.gutter
     if (state === CAUGHT && !shut) return set('Caught · attack now', 'open', -1, clock)
@@ -135,6 +146,15 @@ function gimmickLine(boss: Actor, actors: readonly Actor[]) {
     if (state === BRISTLE) return set('Spines · stand between the lines', 'danger', air, clock)
     if (air > 0.75) return set('Nearly full · one more push', 'hot', air)
     return set('Hit it to fill it with air', '', air)
+  }
+  if (boss.dollop) {
+    const { state, clock, load } = boss.dollop
+    if (state === FLATTENED) return set('Flat · attack now', 'open', -1, clock)
+    if (state === SWELL) return set('Spitting · ' + plural(load, 'slime'), 'danger', -1, clock)
+    let loose = 0
+    for (let i = 0; i < actors.length; i++) if (actors[i].hp > 0 && isSlime(actors[i].kind)) loose++
+    if (loose) return set('Pop the slimes · ' + loose + ' left', 'hot')
+    return set('Get out from under it', '')
   }
   if (boss.maker) {
     const { lean, pins } = boss.maker
@@ -319,7 +339,7 @@ export class Hud {
   private marks = new Map<string, Mark>()
   private frame = 0
   private markMs = 0
-  private draft = new DraftHud()
+  private deck = new DeckHud()
   private pageWidth = 0
   private panels: { node: HTMLElement; box?: DOMRect; over: boolean; hold: number; glass: boolean }[] = []
   private downed = false
@@ -413,7 +433,7 @@ export class Hud {
     this.lastUnlocked = -1
     view.innerHTML = `<div class="damage" hidden></div><div id="labels"></div>
     <div id="ascent" role="status" hidden></div>
-    <div id="deck" hidden></div><div id="draft" hidden></div>
+    <div id="deck" hidden></div>
     <div id="status"><div id="phase"></div><div id="floors" hidden>${'<i></i>'.repeat(FLOORS)}</div><div id="count"></div></div><div id="boss" hidden><b id="bossName"></b><em id="bossWard"></em><i id="bossArmor" hidden></i><div id="bossLife"><u class="lag"></u><i id="bossHp"></i></div><div id="swarm"></div><div id="gimmick" hidden><span></span><s><i></i></s></div></div>
     <div id="vitals"><header><strong id="hp"></strong>${dashRing()}</header><div class="life" id="life"></div>${manaBar()}</div>
     <div id="party"></div>
@@ -421,7 +441,7 @@ export class Hud {
     <div id="out" role="status" hidden><strong>Knocked out</strong><span></span><b></b></div>
     <div id="help"></div><div id="training" role="status"></div>
     <button id="stop" aria-label="Pause">${icon('pause')}</button>${touchMarkup}`
-    this.draft.begin()
+    this.deck.begin()
     this.el = {
       damage: view.firstElementChild as HTMLElement,
       labels: get('labels'),
@@ -837,16 +857,18 @@ export class Hud {
     // Before the round is called the clock already shows what it will start from.
     const timer = pvp && !staged ? PVP_TIME : Math.max(0, Math.ceil(g.timer))
     const bugs = g.swarm.length
-    const exit = g.phase === 'exit' || g.phase === 'ascend'
-    const statusHidden = g.mode === 'training' || exit || g.phase === 'draft'
+    const exit = g.phase === 'draft' || g.phase === 'ascend'
+    // Out of the way of the signs once somebody has walked up to one.
+    const reading = !!g.draft && (g.draft.won !== undefined || Object.keys(g.draft.votes).length > 0)
+    el.ascent.classList.toggle('aside', reading)
+    const statusHidden = g.mode === 'training' || exit
     this.markMs = mods(g).mark * 1000
-    this.draft.update(g, id, pad, touch, couch)
+    this.deck.update(g)
     const ascentText = !exit
       ? ''
       : g.phase === 'ascend'
         ? `<b>Going up</b>${chapter(g, floorOf(g.wave) + 1).name}`
-        : `<b>Floor ${floorOf(g.wave)} clear</b>` +
-          (g.timer < LIFT_WAIT ? 'Going up in ' + timer : 'Stand on the lift in the middle')
+        : `<b class="sole">Floor ${floorOf(g.wave)} clear</b>`
     if (this.ascentText !== ascentText) {
       this.ascentText = ascentText
       if (el.ascent.hidden && exit) arrive(el.ascent, '0', '-20vh')

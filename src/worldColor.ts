@@ -18,7 +18,9 @@ export const SCHEMES: Readonly<Record<string, Scheme>> = {
   'Crown Press': { motif: 5, ground: '#b7b9da', second: '#e4d29c', accent: '#f7f1e2' },
   'Drowned Quarter': { motif: 8, ground: '#e8dcc0', second: '#b9d9d3', accent: '#f3c9b6' },
   'Skittle Alley': { motif: 6, ground: '#f6dfc0', second: '#f0cad7', accent: '#cfe6df' },
+  'Counting House': { motif: 13, ground: '#d3e0cd', second: '#efe3c2', accent: '#e6c98a' },
   Bindery: { motif: 12, ground: '#efe3cb', second: '#d8c0ae', accent: '#c9d3d6' },
+  'Color Kitchen': { motif: 11, ground: '#e6efe2', second: '#c6e0d8', accent: '#e9d3ea' },
   'Choir Loft': { motif: 7, ground: '#d3d8f0', second: '#aeb0d4', accent: '#f5e8c4' },
 }
 // Enamel for crates and gates where the floor has no color card of its own.
@@ -93,6 +95,14 @@ vec3 worldColor(vec2 p){
     vec2 q=abs(mod(vec2(p.x+p.y,p.x-p.y)*.7071,12.)-6.)-3.;
     second=abs(q.x)<abs(q.y) ? q.x*sign(q.y) : q.y*sign(q.x);
     accent=.62-abs(q.x)-abs(q.y);
+  } else if(motif>12.5 && motif<13.5) {
+    // Counting House: a ledger, ruled into columns, with a total under each.
+    float page=mod(p.x+2.,14.);
+    second=min(page-8.6,13.6-page);
+    float rule=min(abs(page-8.6),abs(page-13.6));
+    float column=floor((p.x+2.)/14.);
+    float total=abs(mod(p.y+5.*column+3.,15.)-7.5);
+    accent=max(.11-rule,min(.09-abs(total-.34),second-.7));
   } else if(motif>11.5 && motif<12.5){
     // Bindery: a column of text set on every page, with a ruled margin.
     vec2 q=abs(p);
@@ -106,6 +116,14 @@ vec3 worldColor(vec2 p){
     float dune=abs(mod(bend,9.)-4.5);
     second=dune-2.6;
     accent=.2-abs(dune-1.7-.35*sin(p.x*.5));
+  } else if(motif>10.5 && motif<11.5) {
+    // Color Kitchen: two paints folded into each other and left half mixed.
+    vec2 q=p*.34;
+    q+=1.1*vec2(sin(q.y*1.3+.6),cos(q.x*1.1));
+    q+=.55*vec2(sin(q.y*2.3),sin(q.x*2.1+1.7));
+    float fold=sin(q.x+.7*q.y)*1.9;
+    second=fold;
+    accent=.2-abs(fold+.75);
   } else {
     // Choir Loft: tall pointed windows, laid flat by the light behind them.
     float row=floor(p.y/11.);

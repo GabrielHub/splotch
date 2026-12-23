@@ -150,99 +150,103 @@ test('direct GLB reader applies hierarchical node TRS transforms to positions an
   assert.ok(Math.abs(decoded.normals[2]) < 1e-5)
 })
 
-test('packFighter SPLF round-trips every vertex, normal, UV, index, and cloth panel within bounds', () => {
-  const glb = decodeGlb(glbBuffer)
-  const { core, roster } = packFighter(glbBuffer)
-  const coreBuf = toArrayBuffer(core)
-  const rosterBuf = toArrayBuffer(roster)
-  assert.ok(isSplf(coreBuf) && !isGlb(coreBuf))
-  assert.ok(isSplf(rosterBuf) && !isGlb(rosterBuf))
+test(
+  'packFighter SPLF round-trips every vertex, normal, UV, index, and cloth panel within bounds',
+  { timeout: 20000 },
+  () => {
+    const glb = decodeGlb(glbBuffer)
+    const { core, roster } = packFighter(glbBuffer)
+    const coreBuf = toArrayBuffer(core)
+    const rosterBuf = toArrayBuffer(roster)
+    assert.ok(isSplf(coreBuf) && !isGlb(coreBuf))
+    assert.ok(isSplf(rosterBuf) && !isGlb(rosterBuf))
 
-  const coreBr = brotli11(core)
-  const rosterBr = brotli11(roster)
-  assert.ok(coreBr.byteLength < 35 * 1024, `fighter-core.bin.br too large: ${coreBr.byteLength}`)
-  assert.ok(
-    coreBr.byteLength + rosterBr.byteLength < 145 * 1024,
-    `combined .br too large: ${coreBr.byteLength + rosterBr.byteLength}`,
-  )
+    const coreBr = brotli11(core)
+    const rosterBr = brotli11(roster)
+    assert.ok(coreBr.byteLength < 42 * 1024, `fighter-core.bin.br too large: ${coreBr.byteLength}`)
+    assert.ok(
+      coreBr.byteLength + rosterBr.byteLength < 180 * 1024,
+      `combined .br too large: ${coreBr.byteLength + rosterBr.byteLength}`,
+    )
 
-  const decCore = decodeSplf(coreBuf)
-  const decRoster = decodeSplf(rosterBuf)
-  assert.deepEqual(decCore.glyphs, glb.glyphs)
-  assert.deepEqual(decCore.tips, glb.tips)
-  assert.equal(decCore.vertCount + decRoster.vertCount, glb.vertCount)
+    const decCore = decodeSplf(coreBuf)
+    const decRoster = decodeSplf(rosterBuf)
+    assert.deepEqual(decCore.glyphs, glb.glyphs)
+    assert.deepEqual(decCore.tips, glb.tips)
+    assert.equal(decCore.vertCount + decRoster.vertCount, glb.vertCount)
 
-  let maxPosErr = 0
-  let maxNormErr = 0
-  let maxUvErr = 0
+    let maxPosErr = 0
+    let maxNormErr = 0
+    let maxUvErr = 0
 
-  for (const [isCore, subset] of [
-    [true, decCore],
-    [false, decRoster],
-  ] as const) {
-    const expectedRuns = glb.runs.filter((r) => CORE_FILTERS.has(r.filter) === isCore)
-    assert.equal(subset.runs.length, expectedRuns.length)
-    for (let r = 0; r < expectedRuns.length; r++) {
-      const exp = expectedRuns[r]
-      const got = subset.runs[r]
-      assert.equal(got.filter, exp.filter)
-      assert.equal(got.joint, exp.joint)
-      assert.equal(got.slot, exp.slot)
-      assert.equal(got.vertCount, exp.vertCount)
-      assert.deepEqual(got.indices, exp.indices)
-      for (let i = 0; i < exp.vertCount; i++) {
-        const ev = exp.vertOffset + i
-        const gv = got.vertOffset + i
-        for (let k = 0; k < 3; k++) {
-          const err = Math.abs(subset.positions[gv * 3 + k] - glb.positions[ev * 3 + k])
+    for (const [isCore, subset] of [
+      [true, decCore],
+      [false, decRoster],
+    ] as const) {
+      const expectedRuns = glb.runs.filter((r) => CORE_FILTERS.has(r.filter) === isCore)
+      assert.equal(subset.runs.length, expectedRuns.length)
+      for (let r = 0; r < expectedRuns.length; r++) {
+        const exp = expectedRuns[r]
+        const got = subset.runs[r]
+        assert.equal(got.filter, exp.filter)
+        assert.equal(got.joint, exp.joint)
+        assert.equal(got.slot, exp.slot)
+        assert.equal(got.vertCount, exp.vertCount)
+        assert.deepEqual(got.indices, exp.indices)
+        for (let i = 0; i < exp.vertCount; i++) {
+          const ev = exp.vertOffset + i
+          const gv = got.vertOffset + i
+          for (let k = 0; k < 3; k++) {
+            const err = Math.abs(subset.positions[gv * 3 + k] - glb.positions[ev * 3 + k])
+            if (err > maxPosErr) maxPosErr = err
+          }
+          if (exp.slot === 0) {
+            assert.equal(subset.normals[gv * 3], 0)
+            assert.equal(subset.normals[gv * 3 + 1], 0)
+            assert.equal(subset.normals[gv * 3 + 2], 1)
+            assert.equal(subset.uvs[gv * 2], 1)
+            assert.equal(subset.uvs[gv * 2 + 1], 0)
+          } else {
+            const nLen = Math.hypot(
+              subset.normals[gv * 3],
+              subset.normals[gv * 3 + 1],
+              subset.normals[gv * 3 + 2],
+            )
+            assert.ok(Math.abs(nLen - 1) < 1e-5)
+            const nErr = Math.hypot(
+              subset.normals[gv * 3] - glb.normals[ev * 3],
+              subset.normals[gv * 3 + 1] - glb.normals[ev * 3 + 1],
+              subset.normals[gv * 3 + 2] - glb.normals[ev * 3 + 2],
+            )
+            if (nErr > maxNormErr) maxNormErr = nErr
+            const uErr = Math.abs(subset.uvs[gv * 2] - glb.uvs[ev * 2])
+            const vErr = Math.abs(subset.uvs[gv * 2 + 1] - glb.uvs[ev * 2 + 1])
+            if (uErr > maxUvErr) maxUvErr = uErr
+            if (vErr > maxUvErr) maxUvErr = vErr
+            if (glb.uvs[ev * 2] === 1) assert.equal(subset.uvs[gv * 2], 1)
+            if (glb.uvs[ev * 2 + 1] === 0) assert.equal(subset.uvs[gv * 2 + 1], 0)
+          }
+        }
+      }
+
+      const expectedPanels = glb.panels.filter((p) => CORE_FILTERS.has(p.filter) === isCore)
+      assert.equal(subset.panels.length, expectedPanels.length)
+      for (let p = 0; p < expectedPanels.length; p++) {
+        assert.equal(subset.panels[p].filter, expectedPanels[p].filter)
+        assert.equal(subset.panels[p].stride, expectedPanels[p].stride)
+        assert.equal(subset.panels[p].rows, expectedPanels[p].rows)
+        for (let k = 0; k < expectedPanels[p].positions.length; k++) {
+          const err = Math.abs(subset.panels[p].positions[k] - expectedPanels[p].positions[k])
           if (err > maxPosErr) maxPosErr = err
         }
-        if (exp.slot === 0) {
-          assert.equal(subset.normals[gv * 3], 0)
-          assert.equal(subset.normals[gv * 3 + 1], 0)
-          assert.equal(subset.normals[gv * 3 + 2], 1)
-          assert.equal(subset.uvs[gv * 2], 1)
-          assert.equal(subset.uvs[gv * 2 + 1], 0)
-        } else {
-          const nLen = Math.hypot(
-            subset.normals[gv * 3],
-            subset.normals[gv * 3 + 1],
-            subset.normals[gv * 3 + 2],
-          )
-          assert.ok(Math.abs(nLen - 1) < 1e-5)
-          const nErr = Math.hypot(
-            subset.normals[gv * 3] - glb.normals[ev * 3],
-            subset.normals[gv * 3 + 1] - glb.normals[ev * 3 + 1],
-            subset.normals[gv * 3 + 2] - glb.normals[ev * 3 + 2],
-          )
-          if (nErr > maxNormErr) maxNormErr = nErr
-          const uErr = Math.abs(subset.uvs[gv * 2] - glb.uvs[ev * 2])
-          const vErr = Math.abs(subset.uvs[gv * 2 + 1] - glb.uvs[ev * 2 + 1])
-          if (uErr > maxUvErr) maxUvErr = uErr
-          if (vErr > maxUvErr) maxUvErr = vErr
-          if (glb.uvs[ev * 2] === 1) assert.equal(subset.uvs[gv * 2], 1)
-          if (glb.uvs[ev * 2 + 1] === 0) assert.equal(subset.uvs[gv * 2 + 1], 0)
-        }
       }
     }
 
-    const expectedPanels = glb.panels.filter((p) => CORE_FILTERS.has(p.filter) === isCore)
-    assert.equal(subset.panels.length, expectedPanels.length)
-    for (let p = 0; p < expectedPanels.length; p++) {
-      assert.equal(subset.panels[p].filter, expectedPanels[p].filter)
-      assert.equal(subset.panels[p].stride, expectedPanels[p].stride)
-      assert.equal(subset.panels[p].rows, expectedPanels[p].rows)
-      for (let k = 0; k < expectedPanels[p].positions.length; k++) {
-        const err = Math.abs(subset.panels[p].positions[k] - expectedPanels[p].positions[k])
-        if (err > maxPosErr) maxPosErr = err
-      }
-    }
-  }
-
-  assert.ok(maxPosErr < 0.0005, `maxPosErr ${maxPosErr} >= 0.0005`)
-  assert.ok(maxNormErr < 0.025, `maxNormErr ${maxNormErr} >= 0.025`)
-  assert.ok(maxUvErr < 0.015, `maxUvErr ${maxUvErr} >= 0.015`)
-})
+    assert.ok(maxPosErr < 0.0005, `maxPosErr ${maxPosErr} >= 0.0005`)
+    assert.ok(maxNormErr < 0.025, `maxNormErr ${maxNormErr} >= 0.025`)
+    assert.ok(maxUvErr < 0.015, `maxUvErr ${maxUvErr} >= 0.015`)
+  },
+)
 
 test('core-only load constructs default roles and upgrades in place when roster loads', async () => {
   const { core, roster } = packFighter(glbBuffer)

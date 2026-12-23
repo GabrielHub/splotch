@@ -1,5 +1,6 @@
-// Lab entries for the card draft: open one now, or take a card straight away.
-import { CARD_IDS, openDraft, type CardId } from '../systems/cards.ts'
+// Lab entries for the chests: open them now, or take a card straight away.
+import { CARD_IDS, type CardId } from '../systems/cards.ts'
+import { openDraft } from '../systems/chests.ts'
 import { takeCard } from '../systems/match.ts'
 import { RUN_WAVES, isBossWave } from '../systems/tower.ts'
 import { registerLab } from './registry.ts'
@@ -11,12 +12,12 @@ registerLab(
   {
     id: 'cards.draft',
     group: 'Cards',
-    label: 'Open this floor’s draft',
+    label: 'Open this floor’s chests',
     modes,
     run: (lab) =>
       lab.act((game) => {
-        if (bossWaveOf(game.wave) >= RUN_WAVES) throw new Error('The top floor has no draft')
-        // Stand on the cleared boss wave, so the lift leads to the next floor.
+        if (bossWaveOf(game.wave) >= RUN_WAVES) throw new Error('The top floor has no chests')
+        // Stand on the cleared boss wave, so the climb leads to the next floor.
         const wave = isBossWave(game.wave) ? game.wave : bossWaveOf(game.wave)
         jump(game, wave)
         game.wave = wave
