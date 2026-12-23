@@ -15,6 +15,7 @@ import {
   SRGBColorSpace,
   type Camera,
   type PerspectiveCamera,
+  Vector3,
 } from 'three'
 import { Carving, ink, iron, light, scale, shell } from './beasts'
 import { cardColor, cardPath } from './cardArt'
@@ -25,8 +26,19 @@ import { ecs } from './ecs/world'
 import { REFLECTED } from './layers'
 import type { Game } from './model'
 import { CARDS, type CardId } from './systems/cards'
-import { leading, LEVER, REVEAL, RINGS, standing, VOTE, votersOf, type Draft } from './systems/chests'
+import {
+  EARSHOT,
+  leading,
+  LEVER,
+  REVEAL,
+  RINGS,
+  standing,
+  VOTE,
+  votersOf,
+  type Draft,
+} from './systems/chests'
 
+const corner = new Vector3()
 const GOLD = 0xffc02e
 const PLAIN = '#f4ecdd'
 
@@ -200,6 +212,8 @@ class Sign {
   private readonly face
   private readonly strip
   near = 0
+  // How far it floats above or below where it hangs.
+  bob = 0
   constructor() {
     this.canvas.width = SIGN.w
     this.canvas.height = SIGN.h
@@ -274,6 +288,21 @@ class Sign {
     this.strip.visible = priced && near > 0.02
     this.face.position.y = 0
     this.strip.position.set(0, -tall / 2 + drop / 2 - drop * near, -0.01)
+  }
+  // Whether a box, in the -1 to 1 of the screen, lies over any of its writing.
+  under(camera: Camera, left: number, bottom: number, right: number, top: number) {
+    if (!this.root.visible) return false
+    const tall = SIGN.face / SIGN.w / 2
+    const low = this.strip.visible ? this.strip.position.y - (SIGN.h - SIGN.face) / SIGN.w / 2 : -tall
+    // Measured where it hangs, so its bobbing never uncovers anything.
+    this.root.position.y -= this.bob
+    this.root.updateWorldMatrix(true, false)
+    this.root.position.y += this.bob
+    // It faces the camera, so two corners give the whole of it.
+    const a = this.root.localToWorld(corner.set(-0.5, Math.min(low, -tall), 0)).project(camera)
+    const { x, y } = a
+    const b = this.root.localToWorld(corner.set(0.5, tall, 0)).project(camera)
+    return right > x && left < b.x && top > y && bottom < b.y
   }
   dispose() {
     this.face.geometry.dispose()
@@ -454,9 +483,10 @@ export class Rewards {
         (a) =>
           a.hp > 0 &&
           (self === undefined ? !a.bot : a.id === self) &&
-          Math.hypot(a.x - x, a.z - z) < RINGS[i] + 0.5,
+          Math.hypot(a.x - x, a.z - z) < RINGS[i] + EARSHOT,
       )
-      const close = !settling && visitor && arrived === 1 ? 1 : 0
+      // The one that wins stays open for whoever is reading it.
+      const close = (!settling || mine) && visitor && arrived === 1 ? 1 : 0
       s.near = calm ? close : MathUtils.damp(s.near, close, 9, dt)
       const backed = voters.some((a) => votes[a.id] === i)
       const breath = calm ? 0 : Math.sin(this.elapsed * 2.1 + i * 2) * 0.5 + 0.5
@@ -488,12 +518,9 @@ export class Rewards {
         (1 - 0.4 * Math.max(0, reading - s.near))
       s.sign.pose(width, s.near, shown * leave, !s.model.pulls)
       // Clear of the chest behind it, and of the coin once that rises.
-      const above = s.model.pulls ? 2.9 : 3.5 + (mine ? 1.6 * ease(opened / 0.4) : 1.9 * s.near)
-      s.sign.root.position.set(
-        x,
-        floor + above + (calm ? 0 : 0.06 * Math.sin(this.elapsed * 1.7 + i)),
-        z - 0.5,
-      )
+      const above = s.model.pulls ? 2.9 : 3.5 + Math.max(1.9 * s.near, mine ? 1.6 * ease(opened / 0.4) : 0)
+      s.sign.bob = calm ? 0 : 0.06 * Math.sin(this.elapsed * 1.7 + i)
+      s.sign.root.position.set(x, floor + above + s.sign.bob, z - 0.5)
       s.sign.root.quaternion.copy(camera.quaternion)
 
       const { uniforms, mesh } = s.ring
@@ -512,9 +539,9 @@ export class Rewards {
       if (s.coin) {
         // It hides in the light, rises as somebody comes close, and leaves the
         // chest for good when it wins.
-        const rise = mine ? 1 : s.near * 0.42
         const { root: medal } = s.coin
         const lift = mine ? ease(opened / 0.5) : 0
+        const rise = MathUtils.lerp(s.near * 0.42, 1, lift)
         const away = mine ? ease((opened - REVEAL[i] + 1.1) / 0.4) : 0
         medal.visible = root.visible && s.model.open > 0.2 && away < 1
         medal.position.set(x, floor + 0.8 + rise * 0.75 + lift * 0.8, z + 0.1 + lift * 0.5)
@@ -523,6 +550,10 @@ export class Rewards {
         medal.scale.setScalar(Math.max(0.001, (0.7 + 0.7 * lift) * (1 - away)))
       }
     }
+  }
+
+  covers(camera: Camera, left: number, bottom: number, right: number, top: number) {
+    return this.root.visible && this.stations.some((s) => s.sign.under(camera, left, bottom, right, top))
   }
 
   private arrive(game: Game, draft: Draft) {

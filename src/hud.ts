@@ -1,6 +1,7 @@
 import { label, guestMix } from './bindings'
 import { chapter, guardians } from './floorCards'
 import { FIELD_SECONDS, openings, reagent, type Reaction } from './alchemy'
+import { EARSHOT, stationAt } from './systems/chests'
 import type { Couch } from './couch'
 import { allied, CREW_NAMES, crewsOf, goal, teamed } from './crews.ts'
 import { affinity, isBoss, enraged } from './enemies'
@@ -340,6 +341,10 @@ type Mark = {
   span: HTMLElement
   bar: HTMLElement
   text: string
+  // The size of the tag with its name, and whether a sign has silenced it.
+  wide: number
+  tall: number
+  hushed: boolean
   x: number
   y: number
   hp: number
@@ -915,7 +920,11 @@ export class Hud {
     const bugs = g.swarm.length
     const exit = g.phase === 'draft' || g.phase === 'ascend'
     // Out of the way of the signs once somebody has walked up to one.
-    const reading = !!g.draft && (g.draft.won !== undefined || Object.keys(g.draft.votes).length > 0)
+    const { draft } = g
+    const reading =
+      !!draft &&
+      (draft.won !== undefined ||
+        g.actors.some((a) => a.kind === 'player' && a.hp > 0 && stationAt(draft, a, EARSHOT) !== undefined))
     el.ascent.classList.toggle('aside', reading)
     const statusHidden = g.mode === 'training' || exit
     this.markMs = mods(g).mark * 1000
@@ -1186,7 +1195,8 @@ export class Hud {
       if (isNote(actor.kind)) continue
       const mine = !couch && actor.id === id
       const local = couch && actor.kind === 'player'
-      const anchor = world.tag(actor)
+      const low = !!g.draft && !mine && actor.kind === 'player'
+      const anchor = low ? world.foot(actor) : world.tag(actor)
       // A body hangs below its tag. Whatever panel it walks behind turns to glass.
       for (const p of this.panels)
         if (
@@ -1194,7 +1204,7 @@ export class Hud {
           anchor.x > p.box.left - 14 &&
           anchor.x < p.box.right + 14 &&
           anchor.y < p.box.bottom &&
-          anchor.y + vh * 0.09 > p.box.top
+          anchor.y + (low ? 0 : vh * 0.09) > p.box.top
         )
           p.over = true
       const off = anchor.x < 20 || anchor.x > vw - 20 || anchor.y < 18 || anchor.y > vh - 24
@@ -1233,6 +1243,9 @@ export class Hud {
           armor: -1,
           ward: 0,
           text: '',
+          wide: 0,
+          tall: 0,
+          hushed: false,
           x: NaN,
           y: NaN,
           hp: NaN,
@@ -1249,13 +1262,6 @@ export class Hud {
       }
       const rawX = Math.max(edge, Math.min(vw - edge, anchor.x))
       const rawY = Math.max(edge, Math.min(maxY, anchor.y))
-      const nx = Math.round(rawX * 2) * 0.5
-      const ny = Math.round(rawY * 2) * 0.5
-      if (mark.x !== nx || mark.y !== ny) {
-        mark.x = nx
-        mark.y = ny
-        mark.node.style.transform = 'translate(-50%,-100%) translate(' + nx + 'px,' + ny + 'px)'
-      }
       // Nobody can read the health of something they can't see.
       const dark = !off && mark.foe && outlined(actor.x, actor.z) < 0.1
       if (mark.dark !== dark) mark.node.classList.toggle('dark', (mark.dark = dark))
@@ -1263,6 +1269,27 @@ export class Hud {
       if (mark.text !== text) {
         mark.text = text
         mark.span.textContent = text
+        mark.wide = Math.max(mark.node.offsetWidth, mark.span.offsetWidth)
+        mark.tall = mark.node.offsetHeight + mark.span.offsetHeight * 1.2
+      }
+      // A tag hangs from its foot, so under a fighter it has to clear its own height.
+      const y = low && !off ? Math.min(maxY, rawY + mark.tall) : rawY
+      const nx = Math.round(rawX * 2) * 0.5
+      const ny = Math.round(y * 2) * 0.5
+      // The team votes on what the signs say, so nothing is written over them.
+      // It has to get well clear before it comes back, so it can't flicker at the edge.
+      const slack = mark.hushed ? vh * 0.012 : 0
+      const half = mark.wide / 2 + slack
+      const hushed =
+        !!g.draft && !off && world.signed(rawX - half, y - mark.tall - slack, rawX + half, y + slack)
+      if (mark.hushed !== hushed) {
+        mark.hushed = hushed
+        mark.node.classList.toggle('hushed', hushed)
+      }
+      if (mark.x !== nx || mark.y !== ny) {
+        mark.x = nx
+        mark.y = ny
+        mark.node.style.transform = 'translate(-50%,-100%) translate(' + nx + 'px,' + ny + 'px)'
       }
       if (off) {
         const angle = Math.round(Math.atan2(anchor.y - rawY, anchor.x - rawX) * 100) / 100
