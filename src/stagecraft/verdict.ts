@@ -55,10 +55,10 @@ export const verdict: Staging = {
       const lit = span(t, 0.1, 1) * (1 - span(t, LAND + 0.4, 5.4))
       for (let i = 0; i < 3; i++) {
         for (let j = 0; j < line.length; j++) {
-          const h = 19 * (1 - j / (line.length - 1))
+          const h = 42 * (1 - j / (line.length - 1))
           line[j].set(boss.x + (i - 1) * 1.5 + h * 0.32, h, boss.z - h * 0.5)
         }
-        m.strip(line, 4.4 - i * 0.6, gold, 0.16 * lit, false, 'beam')
+        m.strip(line, 4.4 - i * 0.6, gold, 0.09 * lit, false, 'beam')
       }
       fx.light(boss.x, 4.5, boss.z + 4, gold, 34 * lit)
       // Each chain runs up out of sight until the beam takes it.
