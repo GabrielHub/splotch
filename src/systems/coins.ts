@@ -6,6 +6,7 @@
 // `dz` and `charge` say where it was thrown from, and its age says how far
 // along it is. `heavy` marks one the boss sneezed out red-hot. That one hurts
 // where it lands and can't be picked up until it cools.
+import { OVER } from './bosses/piggy.ts'
 import { distance, hasContactMeta, radius } from '../collision.ts'
 import { emit, hurt } from '../combat.ts'
 import { ecs } from '../ecs/world.ts'
@@ -108,7 +109,7 @@ export function toss(game: Game, from: Point, turn: number, far: number, owner =
 export function scatter(game: Game, from: Combatant, count: number, near = 1.3, far = 2.6) {
   // On its side the slot faces the near edge, so that is where they go.
   const bank = from.kind === 'piggy' ? (from as Actor).piggy : undefined
-  const down = !!bank && from.stun > 0
+  const down = bank?.state === OVER
   const at = down ? { x: from.x, z: from.z + 0.62 * from.scale } : from
   if (down) {
     near = 1
@@ -139,7 +140,10 @@ export function pay(game: Game, target: Combatant, dealt: number, rate = 1) {
       r: target.scale * 1.8,
       y: 0.6,
     })
-  if (target.kind === 'piggy') scatter(game, target, count, 2.6, 5.4)
+  // Knocked over, it lets them out of the slot one at a time. See `pour`.
+  const bank = target.kind === 'piggy' ? (target as Actor).piggy : undefined
+  if (bank && !fell && bank.state === OVER && game.time < bank.bite) bank.again += count
+  else if (bank) scatter(game, target, count, 2.6, 5.4)
   else scatter(game, target, count)
 }
 

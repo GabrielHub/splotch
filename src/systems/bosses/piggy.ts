@@ -8,7 +8,7 @@ import { crack, emit, fracture } from '../../combat.ts'
 import { ecs } from '../../ecs/world.ts'
 import { broken, type Actor, type Block, type Combatant, type Game, type Point } from '../../model.ts'
 import { activeIn, clampTarget, layout } from '../../terrain.ts'
-import { COIN, collect, isCoin, isHot, loose, nearestCoin, toss } from '../coins.ts'
+import { COIN, collect, isCoin, isHot, loose, nearestCoin, scatter, toss } from '../coins.ts'
 import { look, walk } from '../motion.ts'
 import { rand } from '../rules.ts'
 import { nearest } from '../swarm.ts'
@@ -288,6 +288,9 @@ export const piggy: BossModule<'piggy'> = {
       boss.vx = boss.vz = 0
       if (k.again > 0 && game.time >= k.bite) pour(game, boss)
       if (k.clock) return
+      // Whatever is still in there comes with it as it gets up.
+      if (k.again > 0) scatter(game, boss, k.again)
+      k.again = 0
       boss.stun = boss.exposed = 0
       trot(game, boss, asked(game, 1))
     }

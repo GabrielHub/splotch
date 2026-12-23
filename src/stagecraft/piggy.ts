@@ -116,7 +116,7 @@ export const piggy: Staging = {
       pour(s, fx, 2.5, 16, 0.035, 60)
       // What bounces off the rim of the slot.
       for (const [i, at] of [1.42, 2.02, 2.62].entries())
-        scatter(fx, g, boss.x, SLOT * size(at), boss.z, t - at, {
+        scatter(fx, g, boss.x, SLOT * Math.max(size(at), size(at + 0.15)) + 0.2, boss.z, t - at, {
           batch: 'coin',
           n: 5 + i * 5,
           out: 2.5 + i,
