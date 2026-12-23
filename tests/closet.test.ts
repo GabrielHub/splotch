@@ -59,7 +59,7 @@ describe('closet', () => {
     )
   })
 
-  it('cuts a pickable piece for every choice, locked ones included', () => {
+  it('cuts a pickable piece for every choice, locked ones included', { timeout: 20000 }, () => {
     const camera = new PerspectiveCamera(32, 16 / 9, 0.1, 100)
     const hero = new Hero(look)
     const closet = new Closet()

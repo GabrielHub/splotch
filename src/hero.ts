@@ -124,7 +124,7 @@ const parents: Partial<Record<Joint, Joint>> = {
 }
 const holds: Record<string, Hold> = { warrior: 'blade', ranger: 'level' }
 // The shortest a leg folds, from the hip to the ankle.
-const TUCK = 172 / 375
+const TUCK = 182 / 375
 const axisY = new Vector3(0, 1, 0)
 const turn = new Quaternion(),
   slope = new Quaternion(),

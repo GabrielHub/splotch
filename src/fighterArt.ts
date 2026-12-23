@@ -1,4 +1,5 @@
 import {
+  BufferAttribute,
   BufferGeometry,
   Color,
   Float32BufferAttribute,
@@ -427,19 +428,38 @@ function commit(models: DecodedFighter[]) {
   source.setAttribute('skinIndex', new Uint16BufferAttribute(bones, 4))
   source.setAttribute('skinWeight', new Float32BufferAttribute(weights, 4))
 
+  source.boundingSphere = null
+
   // Keep any previously constructed variants sharing the same uploaded attributes.
   for (const [key, geometry] of variants) {
     for (const [name, attr] of Object.entries(source.attributes)) geometry.setAttribute(name, attr)
     dress(geometry, key.split('+'))
-    geometry.boundingSphere = null
+    geometry.boundingSphere = girth()
   }
 }
 
+// Every outfit shares the same vertices, so they share the sphere around them.
+function girth() {
+  if (!source.boundingSphere) source.computeBoundingSphere()
+  return source.boundingSphere!.clone()
+}
+
+function gather(from: Map<string, number[]>, parts: string[]) {
+  const runs = parts.map((name) => from.get(name) ?? [])
+  const all = new Uint32Array(runs.reduce((n, run) => n + run.length, 0))
+  let at = 0
+  for (const run of runs) {
+    all.set(run, at)
+    at += run.length
+  }
+  return new BufferAttribute(all, 1)
+}
+
 function dress(geometry: BufferGeometry, parts: string[]) {
-  geometry.setIndex(parts.flatMap((name) => triangles.get(name) ?? []))
+  geometry.setIndex(gather(triangles, parts))
   const shape = shapes.get(geometry) ?? new BufferGeometry()
   shape.attributes = geometry.attributes
-  shape.setIndex(parts.flatMap((name) => plain.get(name) ?? []))
+  shape.setIndex(gather(plain, parts))
   shapes.set(geometry, shape)
 }
 
@@ -474,6 +494,7 @@ function outfit(
   geometry = new BufferGeometry()
   for (const [name, attr] of Object.entries(source.attributes)) geometry.setAttribute(name, attr)
   dress(geometry, parts)
+  geometry.boundingSphere = girth()
   variants.set(key, geometry)
   return geometry
 }

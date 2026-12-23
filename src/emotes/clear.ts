@@ -6,7 +6,17 @@ type Rig = Record<Joint, Bone>
 // A box around one slice of a body part, measured from its own bone.
 type Box = { low: Vector3; high: Vector3 }
 type Ball = { at: Vector3; radius: number }
-type Shape = { solids: Map<Joint, Box[]>; weapon: Ball[]; mitt: number; sleeve: number; bell: number }
+type Shape = {
+  solids: Map<Joint, Box[]>
+  hulls: Map<Joint, Box>
+  weapon: Ball[]
+  mitt: number
+  sleeve: number
+  bell: number
+  // The underside of the helmet, and how high the collar stands around the neck.
+  jaw: Vector3[]
+  collar: Float32Array
+}
 
 const PX = 1 / 375
 // How each part is sliced, by height in the bind pose. Slices follow the taper
@@ -23,6 +33,15 @@ const cuts: Partial<Record<Joint, number[]>> = {
   footL: [75],
   footR: [75],
 }
+// The collar and the helmet above it, as heights on a grid seen from above.
+const CELLS = 36,
+  CELL = 11 * PX,
+  NECK = 76 * PX
+const cellOf = (x: number, z: number) => {
+  const i = Math.floor(x / CELL) + CELLS / 2,
+    j = Math.floor(z / CELL) + CELLS / 2
+  return i < 0 || j < 0 || i >= CELLS || j >= CELLS ? -1 : j * CELLS + i
+}
 const grip = palm.handR.clone().multiplyScalar(PX)
 const origin = (name: Joint) => bind[name in hinges ? hinges[name as keyof typeof hinges].of : name]
 
@@ -34,6 +53,8 @@ const sockets = {
   handR: new Vector3(-59, -65, 8),
 }
 for (const at of Object.values(sockets)) at.multiplyScalar(PX)
+const chest = new Vector3().fromArray(bind.ribs).multiplyScalar(PX)
+const nape = new Vector3().fromArray(bind.head).multiplyScalar(PX).sub(chest)
 
 const shapes = new WeakMap<BufferGeometry, Shape>()
 // Measure what this outfit really fills, so a wide hood or a pair of horns
@@ -52,6 +73,10 @@ function measure(geometry: BufferGeometry): Shape {
         high: new Vector3().setScalar(-Infinity),
       })),
     )
+  const roots = new Map(
+    [...solids.keys()].map((name) => [name, new Vector3().fromArray(origin(name)).multiplyScalar(PX)]),
+  )
+  const places = position.array
   const tips: Vector3[] = []
   const seen = new Uint8Array(position.count)
   const ends = [new Vector3(), new Vector3(), new Vector3()]
@@ -60,6 +85,8 @@ function measure(geometry: BufferGeometry): Shape {
   const [prop, coat, crease] = [joints.indexOf('prop'), joints.indexOf('coat'), 338]
   const arm = joints.indexOf('armL'),
     cuff = joints.indexOf('sleeveL')
+  const jaw = new Map<number, Vector3>()
+  const collar = new Float32Array(CELLS * CELLS).fill(-Infinity)
   let sleeve = 0,
     bell = 0
   const boneOf = (n: number) => (skinWeight.getY(n) > 0.5 ? skinIndex.getY(n) : skinIndex.getX(n))
@@ -81,14 +108,47 @@ function measure(geometry: BufferGeometry): Shape {
       }
       continue
     }
-    for (let k = 0; k < 3; k++) ends[k].fromBufferAttribute(position, index.getX(i + k))
+    for (let k = 0; k < 3; k++) ends[k].fromArray(places, 3 * index.getX(i + k))
+    const above = joints[bone] === 'head'
+    const [a, b, c] = ends
+    if (
+      above
+        ? Math.min(a.y, b.y, c.y) < 600 * PX
+        : a.y > 400 * PX && (bone === coat || joints[bone] === 'chest' || joints[bone] === 'ribs')
+    ) {
+      const wide = Math.max(
+        Math.abs(a.x - b.x),
+        Math.abs(b.x - c.x),
+        Math.abs(c.x - a.x),
+        Math.abs(a.z - b.z),
+        Math.abs(b.z - c.z),
+        Math.abs(c.z - a.z),
+      )
+      const steps = Math.max(1, Math.ceil(wide / (above ? 2 * CELL : CELL)))
+      for (let u = 0; u <= steps; u++)
+        for (let v = 0; u + v <= steps; v++) {
+          const f = u / steps,
+            g = v / steps,
+            h = 1 - f - g
+          const x = a.x * h + b.x * f + c.x * g,
+            y = a.y * h + b.y * f + c.y * g,
+            z = a.z * h + b.z * f + c.z * g
+          if (x * x + z * z < NECK * NECK) continue
+          // Every other cell is enough for the helmet, which is checked each frame.
+          const cell = above ? cellOf(x / 2, z / 2) : cellOf(x, z)
+          if (cell < 0) continue
+          if (!above) collar[cell] = Math.max(collar[cell], y)
+          else if (y < (jaw.get(cell)?.y ?? 600 * PX))
+            jaw.set(cell, (jaw.get(cell) ?? new Vector3()).set(x, y, z))
+        }
+    }
     if (bone === arm) sleeve = Math.max(sleeve, ends[0].z)
     if (bone === cuff) bell = Math.max(bell, ends[0].z)
     // A loose hem counts as whatever it hangs over.
     const name = bone !== coat ? joints[bone] : ends[0].y > crease * PX ? 'ribs' : 'chest'
     const boxes = solids.get(name)
     if (!boxes) continue
-    q.fromArray(origin(name)).multiplyScalar(PX)
+    q.copy(roots.get(name)!)
     // Long faces run through several slices, so cut each edge where they meet.
     for (let k = 0; k < 3; k++) {
       let a = ends[k],
@@ -99,8 +159,8 @@ function measure(geometry: BufferGeometry): Shape {
           to = Math.min(b.y, cuts[name]![c] * PX || Infinity)
         if (from > to) continue
         const rise = Math.max(1e-6, b.y - a.y)
-        for (const y of [from, to]) {
-          p.lerpVectors(a, b, Math.min(1, (y - a.y) / rise)).sub(q)
+        for (let end = 0; end < 2; end++) {
+          p.lerpVectors(a, b, Math.min(1, ((end ? to : from) - a.y) / rise)).sub(q)
           boxes[c].low.min(p)
           boxes[c].high.max(p)
         }
@@ -112,12 +172,25 @@ function measure(geometry: BufferGeometry): Shape {
       name,
       boxes.filter(({ low, high }) => low.x < high.x),
     )
+  const hulls = new Map<Joint, Box>()
+  for (const [name, boxes] of solids) {
+    if (!boxes.length) continue
+    const hull = { low: boxes[0].low.clone(), high: boxes[0].high.clone() }
+    for (const { low, high } of boxes) {
+      hull.low.min(low)
+      hull.high.max(high)
+    }
+    hulls.set(name, hull)
+  }
   shape = {
     solids,
+    hulls,
     weapon: balls(tips),
     mitt: 66 * PX,
     sleeve: 0.84 * sleeve,
-    bell: 0.7 * Math.max(sleeve, bell),
+    bell: 0.8 * Math.max(sleeve, bell),
+    jaw: [...jaw.values()].map((v) => v.sub(q.fromArray(bind.head).multiplyScalar(PX))),
+    collar,
   }
   shapes.set(geometry, shape)
   return shape
@@ -196,6 +269,8 @@ export class Clearance {
   // here, so an arm keeps to the side it chose and never twitches between two.
   private readonly detour = { L: new Detour(), R: new Detour() }
   private readonly tilt = new Quaternion()
+  private lift = 0
+  private bow = 1
   private fade = 0
   private follow = 1
   private pace = 0
@@ -244,9 +319,14 @@ export class Clearance {
   // The way out of the deepest part a ball is in. False once it is clear.
   private out(at: Vector3, radius: number, parts: readonly Joint[], side: number, result: Vector3) {
     let deepest = 0
-    for (const name of parts)
-      for (const { low, high } of this.shape.solids.get(name) ?? []) {
-        local.copy(at).applyMatrix4(this.to.get(name)!)
+    for (const name of parts) {
+      const boxes = this.shape.solids.get(name)
+      const hull = this.shape.hulls.get(name)
+      if (!boxes || !hull) continue
+      local.copy(at).applyMatrix4(this.to.get(name)!)
+      // Most parts are nowhere near.
+      if (near.copy(local).clamp(hull.low, hull.high).distanceToSquared(local) >= radius * radius) continue
+      for (const { low, high } of boxes) {
         near.copy(local).clamp(low, high)
         push.copy(local).sub(near)
         const gap = push.length()
@@ -268,6 +348,7 @@ export class Clearance {
         deepest = depth
         result.copy(push).applyQuaternion(this.turns.get(name)!).multiplyScalar(depth)
       }
+    }
     return deepest > 1e-4
   }
 
@@ -284,10 +365,40 @@ export class Clearance {
     this.follow = this.fresh ? 1 : 1 - Math.exp(-36 * this.calm * dt)
     this.pace = this.fresh ? Infinity : 6 * this.calm * dt
     if (this.fresh) this.tilt.identity()
+    this.chin()
     this.fresh = false
     this.pose()
     torso.copy(this.from.get('ribs')!)
     if (strength > 0) for (const s of ['L', 'R'] as const) this.arm(s, strength, level && s === 'R')
+  }
+
+  // How deep the helmet stands in the collar at the tilt it has now.
+  private overlap(turn: Quaternion) {
+    let deep = 0
+    for (const point of this.shape.jaw) {
+      local.copy(point).applyQuaternion(turn).add(this.rig.head.position)
+      const cell = cellOf(local.x + chest.x, local.z + chest.z)
+      if (cell >= 0) deep = Math.max(deep, this.shape.collar[cell] - local.y - chest.y)
+    }
+    return deep
+  }
+
+  // A tilted head rises a little to clear the collar, whatever is worn there.
+  // What a short neck can't reach, it tilts less.
+  private chin() {
+    const { head } = this.rig
+    const most = 14 * PX
+    let deep = this.overlap(head.quaternion),
+      bow = 1
+    if (deep > most) {
+      const flat = this.overlap(none.identity())
+      bow = Math.max(0.25, Math.min(1, (most - flat) / Math.max(1e-6, deep - flat)))
+      deep = this.overlap(own.identity().slerp(head.quaternion, bow))
+    }
+    this.lift += (Math.min(deep, most) - this.lift) * this.follow
+    this.bow += (bow - this.bow) * this.follow
+    head.position.y += this.lift
+    head.quaternion.copy(own.identity().slerp(head.quaternion, this.bow))
   }
 
   // Both together for the ordinary stances, which only turn the arms. A levelled
@@ -295,6 +406,7 @@ export class Clearance {
   settle(dt: number, level = false) {
     const { rig } = this
     for (const name of ['armL', 'armR', 'handL', 'handR'] as const) rig[name].position.copy(sockets[name])
+    rig.head.position.copy(nape)
     for (const name of ['fistR', 'prop'] as const) {
       rig[name].position.set(0, 0, 0)
       rig[name].quaternion.identity()

@@ -4,7 +4,7 @@ import { Box3, Matrix4, Vector3, type SkinnedMesh } from 'three'
 import { beforeAll, test } from 'vite-plus/test'
 import { joints, palm, shapeOf } from '../src/fighterArt.ts'
 import { Hero, loadHero } from '../src/hero.ts'
-import { GEAR, KIT } from '../src/wardrobe.ts'
+import { AVATARS, GEAR, KIT } from '../src/wardrobe.ts'
 
 beforeAll(async () => {
   const glb = await readFile(new URL('../public/fighter.glb', import.meta.url))
@@ -52,6 +52,8 @@ function pieces(mesh: SkinnedMesh, bones: string[]) {
     return volume > 1e-5
   })
 }
+
+const rig = (mesh: SkinnedMesh, name: string) => mesh.skeleton.getBoneByName(name)!
 
 function posed(mesh: SkinnedMesh) {
   const { position, skinIndex, skinWeight } = mesh.geometry.attributes
@@ -123,6 +125,46 @@ test('hands and weapons stay out of every outfit in a fight', { timeout: 60000 }
   assert.deepEqual(sunk, [])
 })
 
+test('a helmet stays out of the collar however it tilts', { timeout: 60000 }, () => {
+  const sunk: string[] = []
+  for (let avatar = 0; avatar < AVATARS.length; avatar++)
+    for (const gear of [0, avatar + 1]) {
+      const hero = new Hero({ role: 'ranger', skin: 0, gear, avatar })
+      const mesh = hero.root.children[0] as SkinnedMesh
+      const { position } = mesh.geometry.attributes
+      // The neck is meant to end inside the helmet.
+      const collar = pieces(mesh, body).filter((piece) =>
+        piece.some((n) => Math.hypot(position.getX(n), position.getZ(n)) > 0.21),
+      )
+      const helmet = pieces(mesh, ['head'])
+      const rim = [...new Set(collar.flat())].filter((n) => position.getY(n) > 1.2)
+      const neck = rig(mesh, 'head').position.y
+      let hits = 0,
+        checks = 0
+      const look = (secs: number, pose: object) => {
+        for (let t = 0; t < secs; t += 1 / 60) hero.animate(1 / 60, { ground: () => 0, ...pose })
+        const corner = posed(mesh)
+        const boxes = helmet.map((piece) => new Box3().setFromPoints(piece.map(corner)))
+        for (const n of rim) {
+          checks++
+          if (
+            helmet.some((piece, i) => boxes[i].containsPoint(corner(n)) && inside(piece, corner, corner(n)))
+          )
+            hits++
+        }
+        assert.ok(rig(mesh, 'head').position.y - neck < 0.05, 'the neck stretches')
+      }
+      look(1, {})
+      look(0.6, { vx: 0, vz: 4 })
+      look(0.16, { vx: 0, vz: 11, dash: 1 })
+      look(0.6, { vx: 0, vz: -4 })
+      hero.dispose()
+      if (hits > checks * 0.02)
+        sunk.push(`helmet ${avatar} in outfit ${gear}: ${((100 * hits) / checks).toFixed(1)}%`)
+    }
+  assert.deepEqual(sunk, [])
+})
+
 test('arms never dart to a new side while walking', { timeout: 60000 }, () => {
   const darts: string[] = []
   const paths: [string, (t: number) => [number, number]][] = [
@@ -140,9 +182,9 @@ test('arms never dart to a new side while walking', { timeout: 60000 }, () => {
     for (const [path, way] of paths)
       for (const rate of [60, 240]) {
         const hero = new Hero({ skin: 0, ...look })
-        const rig = (hero.root.children[0] as SkinnedMesh).skeleton
+        const bones = (hero.root.children[0] as SkinnedMesh).skeleton
         const marks = (['handL', 'handR'] as const).map((name) => ({
-          bone: rig.getBoneByName(name)!,
+          bone: bones.getBoneByName(name)!,
           grip: palm[name].clone().divideScalar(375),
           at: new Vector3(),
           speed: new Vector3(),
