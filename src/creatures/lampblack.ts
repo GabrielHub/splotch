@@ -5,7 +5,7 @@
 import { Euler, Matrix4, Quaternion, Vector3 } from 'three'
 import type { Rig } from '../carved'
 import type { Pose } from '../hero'
-import { brightness } from '../lampLight'
+import { brightness, held } from '../lampLight'
 import type { Actor } from '../model'
 import {
   BONE,
@@ -367,10 +367,14 @@ const hold = new Quaternion(),
   also = new Quaternion(),
   tilt = new Euler()
 const basis = new Matrix4(),
-  held = new Matrix4()
+  neck = new Matrix4()
 const one = new Vector3(1, 1, 1)
 const UP = new Vector3(0, 1, 0)
 const turned = (q: Quaternion, x: number, y: number, z: number) => q.setFromEuler(tilt.set(x, y, z, 'YXZ'))
+
+// How far it is drawn turned from where the match has it face, for the glow of
+// its eyes.
+export const gaze = { turn: 0 }
 
 export class Lampblack extends Creature {
   private state = -1
@@ -387,8 +391,10 @@ export class Lampblack extends Creature {
   private fed = 0
   private stride = 0
   private open = 0
-  // Where the bell came down, in the frame of the body.
-  private readonly mark = new Vector3(0, 0.6, 1.14)
+  // Where the bell goes down: in the world, and in the frame of the body.
+  private readonly spot = new Vector3()
+  private readonly mark = new Vector3()
+  private away = 0
   private readonly nod = new Spring(2.3, 0.24)
   private readonly lid = new Spring(2.7, 0.18)
   private readonly press = new Spring(2.9, 0.3)
@@ -427,7 +433,7 @@ export class Lampblack extends Creature {
     this.sight = ease(this.sight, on(AIM), 9)
     this.dash = ease(this.dash, on(LUNGE), state === LUNGE ? 26 : 6)
     // It stays bent over the bell for a moment once it is down.
-    const pressing = on(SMOTHER) || (k && this.since < 0.38 ? 1 : 0)
+    const pressing = on(SMOTHER) || (k && this.since < 0.6 ? 1 : 0)
     this.over = ease(this.over, pressing, on(SMOTHER) ? 7 : pressing ? 30 : 5)
     // The last of its time in the light goes to getting the lid back on.
     const rouse = on(CAUGHT) ? 1 - smooth(k!.clock / 0.5) : 0
@@ -483,7 +489,7 @@ export class Lampblack extends Creature {
     this.skin.scale.set(1 - 0.5 * squash, 1 + squash, 1 - 0.5 * squash)
     // What is under the coat hangs straight, and never through the floor.
     trunk.rotation.x = -body.rotation.x * (1 - 0.8 * dash)
-    trunk.scale.y = clamp((this.frame('trunk', held).elements[13] - 0.06) / 1.28, 0.02)
+    trunk.scale.y = clamp((this.frame('trunk', neck).elements[13] - 0.06) / 1.28, 0.02)
     head.rotation.set(
       -0.6 * lean -
         0.04 * breath +
@@ -513,9 +519,20 @@ export class Lampblack extends Creature {
     wick.scale.setScalar(Math.max(0.001, caught)).multiplyScalar(waver)
     wick.rotation.z = 0.16 * Math.sin(t * 9) - 0.2 * thrash
 
+    // The match has it turn on the team at once. It leans on the bell a moment
+    // longer, then comes round.
+    this.root.updateMatrixWorld()
+    this.root.worldToLocal(this.mark.copy(this.spot))
+    const turn = Math.atan2(this.mark.x, this.mark.z)
+    this.away = turn + TAU * Math.round((this.away - turn) / TAU)
+    const stay = k && state === 0 ? 1 - ramp(this.since, 0.26, 0.72) : 0
+    this.skin.rotation.y = this.away * stay
+    if (k) gaze.turn = this.away * stay
+    if (!stay) this.away = 0
+
     this.carry(dt, t, { aim, dash, over, caught, gulp, fold, raise, down, speed, creep, thrash, k })
     this.lidded(t, { caught, gulp, gone, tip: (rig ? rig.court : 1) * free * (1 - dash), dt })
-    this.coat(dt, t, { lean, fold, caught, gulp, dash })
+    this.coat(dt, t, { lean, fold, caught: rig ? 0.35 * caught : caught, gulp, dash })
     if (gone > 0) {
       // Burst. Only the snuffer is left.
       body.scale.setScalar(0.001)
@@ -594,19 +611,17 @@ export class Lampblack extends Creature {
     if (over > 0.001) {
       if (k?.state === SMOTHER) {
         // Lamps stand on a post. Anywhere else it goes to the floor.
-        const lamp = k.lamp ? LAMP.h + 0.12 : 0.08
-        this.mark.set(k.x, root.position.y, k.z)
-        root.worldToLocal(this.mark)
-        this.mark.y += lamp / size
-        const far = Math.hypot(this.mark.x, this.mark.z)
-        const keep = clamp(far, 0.98, 1.95) / (far || 1)
-        this.mark.x *= keep
-        this.mark.z = far ? this.mark.z * keep : keep
+        this.spot.set(k.x, root.position.y + (k.lamp ? LAMP.h + 0.12 : 0.08), k.z)
         this.open = clamp(1 - k.clock / LAMPBLACK.smother.seconds)
       }
+      this.skin.worldToLocal(this.mark.copy(this.spot))
+      const far = Math.hypot(this.mark.x, this.mark.z) || 1
+      const keep = clamp(far, 0.98, 1.95) / far
+      this.mark.x *= keep
+      this.mark.z *= keep
       // Up, a slow way down with the flame pushing back, then all at once.
       const f = this.since < 9 && k?.state !== SMOTHER ? 1 : this.open
-      const lift = 1 - 0.55 * ramp(f, 0.12, 0.9) - 0.45 * clamp((f - 0.9) / 0.1) ** 2
+      const lift = held(f)
       const shove = this.fed * (0.12 + 0.05 * Math.sin(t * 29))
       pull(
         over,
@@ -618,8 +633,12 @@ export class Lampblack extends Creature {
         this.mark.z,
       )
     }
-    pull(raise, 0.5, 1.12, 0.78, 0.16, 3.0, 1.2)
+    pull(raise, 0.62, 0.95, 0.72, 0.3, 2.85, 1.15)
     pull(down, 0.4, 1.0, 0.8, 0, BELL + 0.03, 1.1)
+    // Round the brim on its way back up.
+    const round = 4 * down * (1 - down) * (1 - raise)
+    grip.x += 0.3 * round
+    grip.y -= 0.12 * round
     this.lay()
     // The bell hangs plumb and swings.
     const { bell, pole } = this.bone
@@ -701,15 +720,15 @@ export class Lampblack extends Creature {
     const { hat } = this.bone
     const loose = Math.max(-0.02, this.lid.to(0, dt) * 0.35)
     const off = clamp(caught + 0.55 * gulp)
-    this.frame('head', held)
+    this.frame('head', neck)
     goal.set(0, BRIM - 1.5 + loose + 0.06 * tip + 0.3 * off + 0.03 * caught * Math.sin(t * 21), -0.34 * off)
     turned(hold, -0.75 * off - 0.5 * loose - 0.2 * tip, 0, 0.05 * caught * Math.sin(t * 15))
-    basis.compose(goal, hold, one).premultiply(held).decompose(hat.position, hat.quaternion, other)
+    basis.compose(goal, hold, one).premultiply(neck).decompose(hat.position, hat.quaternion, other)
     if (gone <= 0) return
     // Up out of the blast, over, and down on its side, where it rocks and stops.
     const f = clamp(gone / 0.6)
     const rock = gone > 0.6 ? 0.22 * Math.sin((gone - 0.6) * 34) * (1 - (gone - 0.6) / 0.4) ** 2 : 0
-    goal.set(-0.3 * f, mix(hat.position.y, 0.65, f * f) + 3.4 * f * (1 - f), 0.95 * f)
+    goal.set(-0.3 * f, mix(hat.position.y, 0.65, f * f) + 2.3 * f * (1 - f), 0.95 * f)
     hat.position.lerp(goal, clamp(f * 6))
     hat.quaternion.slerp(turned(hold, 0, 0.5 + rock, 2.16), 0.0001 + f)
     if (f < 1) hat.quaternion.multiply(also.setFromAxisAngle(UP, 7 * (1 - f)))
@@ -739,7 +758,7 @@ export class Lampblack extends Creature {
       const flare = plumb * nz + clamp(push * 0.6, -0.1, 0.6) + 0.02 * wave + 0.22 * caught + 0.3 * front
       axis.set(-nz, 0, nx)
       // It spreads over the floor when the shoulders come down to it.
-      const height = this.frame('rag' + i, held).elements[13] - 0.05
+      const height = this.frame('rag' + i, neck).elements[13] - 0.05
       const least = Math.acos(clamp(height / SLANT)) - REST + this.bone.body.rotation.x * nz
       rag.quaternion.setFromAxisAngle(axis, Math.max(least, clamp(flare, -0.14, 1.25)))
       const aside = (lag.x * nz - lag.z * nx) / size

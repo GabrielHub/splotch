@@ -22,7 +22,7 @@ export const lampblack: Staging = {
       const { t, body, rig } = s
       // A snuffer standing in a pool of cloth, with eyes under it.
       const rise = span(t, 3, LAND - 0.35)
-      body.shown = t > 2.3
+      body.shown = t >= 2.2
       body.yaw += 0.35 * (1 - rise)
       rig.fold = 1 - rise
       // The pole goes up over its head and comes down on the beat.
@@ -119,8 +119,8 @@ export const lampblack: Staging = {
       rig.flash = whole ? draw ** 3 : jolt(t, BURST, 0.4)
       s.film(
         [
-          { at: 0, eye: [3.4, 3, 11], look: [0, 3.2, 0], toEye: [2, 2.2, 10], toLook: [0, 3.3, 0] },
-          { at: BURST, eye: [2.2, 2.4, 10.4], look: [0, 3.3, 0], toEye: [3.4, 7, 12], toLook: [0, 1.4, 0] },
+          { at: 0, eye: [3.4, 3, 11], look: [0, 3.2, 0], toEye: [2, 2.2, 11], toLook: [0, 3.6, 0] },
+          { at: BURST, eye: [2.2, 2.4, 11.8], look: [0, 3.9, 0], toEye: [3.4, 7, 12], toLook: [0, 1.4, 0] },
         ],
         [2.5, 3.18],
       )
