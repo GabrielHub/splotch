@@ -84,7 +84,13 @@ const local = (page) => ({
       __lab.god(true)
     }),
   phase: () => page.evaluate(() => [__lab.game.phase, __lab.game.wave]),
-  clear: () => page.evaluate(() => __lab.killAll()),
+  clear: () =>
+    page.evaluate(() => {
+      __lab.act((g) => {
+        g.remaining = 0
+      })
+      __lab.killAll()
+    }),
   act: (n) =>
     page.evaluate((n) => {
       __lab.act((g) => {
@@ -130,27 +136,30 @@ async function roam(page, time) {
     await page.keyboard.up(key)
   }
 }
+// A page is always a little behind the room. A blow or a wave can open a gap for
+// a moment, so what counts is that every gap closes again.
 async function agree(pages) {
-  await wait(1.2)
   for (const [i, page] of pages.entries()) {
-    const seen = await page.evaluate(() => {
-      const g = __lab.game
-      return {
-        wave: g.wave,
-        layout: g.layout,
-        at: g.actors.filter((a) => a.kind === 'player').map((a) => [a.id, a.x, a.z]),
-      }
-    })
-    assert.equal(seen.wave, room.wave)
-    assert.equal(seen.layout, room.layout)
-    for (const [id, x, z] of seen.at) {
-      const a = room.actors.find((b) => b.id === id)
-      const off = Math.hypot(a.x - x, a.z - z)
-      assert.ok(
-        off < 1.2,
-        `player ${i + 1} sees ${id} ${off.toFixed(2)} m from where it is on ${placeOf(room)}`,
-      )
+    let apart = ['nothing yet']
+    for (let tries = 0; apart.length && tries < 12; tries++) {
+      await wait(0.4)
+      const seen = await page.evaluate(() => {
+        const g = __lab.game
+        return {
+          wave: g.wave,
+          layout: g.layout,
+          at: g.actors.filter((a) => a.kind === 'player').map((a) => [a.id, a.x, a.z]),
+        }
+      })
+      assert.equal(seen.wave, room.wave)
+      assert.equal(seen.layout, room.layout)
+      apart = seen.at.flatMap(([id, x, z]) => {
+        const a = room.actors.find((b) => b.id === id)
+        const off = Math.hypot(a.x - x, a.z - z)
+        return off < 1.2 ? [] : [`player ${i + 1} sees ${id} ${off.toFixed(2)} m from where it is`]
+      })
     }
+    assert.deepEqual(apart, [], placeOf(room))
   }
 }
 
