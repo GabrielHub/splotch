@@ -84,6 +84,15 @@ registerLab(
     boss.kingpin.next = game.time
     return 1
   }),
+  entry('bellows', 'fill', 'Bellows: one hit from bursting', (game, boss) => {
+    boss.bellows.air = 0.99
+    boss.bellows.struck = game.time
+    return 1
+  }),
+  entry('bellows', 'move', 'Bellows: next attack now', (game, boss) => {
+    boss.bellows.next = game.time
+    return 1
+  }),
   // The light pan is loaded to match the heavy one.
   entry('verdict', 'level', 'Verdict: level the scales', (_game, boss) => {
     const v = boss.verdict

@@ -241,6 +241,27 @@ export const GIMMICK_FIELDS = {
     beat: 'local',
     again: 'local',
   },
+  // state: 0 swimming, 1 gulping, 2 up over somebody, 3 about to loose its
+  // spines, 4 tearing about, 5 flat. clock: seconds left of it. air: 0..1, how
+  // full it is. x, z: where it will land. turn: the first spine's bearing.
+  // again: 1 on the second go of an angry one.
+  bellows: {
+    fury: 'count',
+    state: 'count',
+    clock: 'timer',
+    air: 'unit',
+    x: 'coord',
+    z: 'coord',
+    turn: 'angle',
+    again: 'count',
+    fx: 'local',
+    fz: 'local',
+    veer: 'local',
+    beat: 'local',
+    next: 'local',
+    struck: 'local',
+    by: 'local',
+  },
   // state: 0 at rest, 1 weighing, 2 level and open, 3 passing sentence. clock:
   // seconds left of it. tilt: how far the court leans, 1 is all the way east.
   // east, west: what lies in each pan. side: the pan it acts on, 1 is east.
@@ -379,6 +400,9 @@ export type EventKind =
   | 'voice'
   | 'bowl'
   | 'strike'
+  | 'pop'
+  | 'spines'
+  | 'thud'
   | 'weigh'
   | 'poise'
   | 'cleave'

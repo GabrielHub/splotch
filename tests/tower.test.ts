@@ -76,8 +76,13 @@ test('each run climbs its own mix, opening gently and ending at the press', () =
   // Two orders of each pair, until more stages join.
   assert.ok(orders.size >= 8)
   assert.deepEqual([...first].toSorted(), FEET.toSorted())
-  // Every stage gets its turn, on both floors of its group.
-  for (const place of PLACES) assert.equal(seen.get(place)?.size, place === 'Crown Press' ? 1 : 2, place)
+  // Every stage gets its turn, on both floors of its group. The crown has one
+  // floor, and a low stage that can't open a run only ever takes the second.
+  for (const place of PLACES) {
+    const floors = seen.get(place)!
+    const low = floors.has(1) && !FEET.includes(place)
+    assert.equal(floors.size, place === 'Crown Press' || low ? 1 : 2, place)
+  }
   assert.deepEqual(mix(77), mix(77))
 })
 

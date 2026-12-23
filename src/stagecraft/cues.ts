@@ -72,6 +72,17 @@ export const CUES: Record<BossKind, { enter: readonly Cue[]; leave: readonly Cue
       { at: 2.05, sound: 'boom', gain: 0.7 },
     ],
   },
+  bellows: {
+    enter: [
+      { at: 0.4, sound: 'swish', pitch: 0.5 },
+      { at: LAND, sound: 'thud', shake: 0.5 },
+      { at: LAND + 0.2, sound: 'roar', pitch: 1.2, shake: 0.3 },
+    ],
+    leave: [
+      { at: 0.1, sound: 'creak', pitch: 1.4 },
+      { at: 1.9, sound: 'splash', shake: 0.6 },
+    ],
+  },
   thicket: {
     enter: [
       { at: 0.15, sound: 'leaves', pitch: 1.4 },
