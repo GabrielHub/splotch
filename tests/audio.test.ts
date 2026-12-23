@@ -329,11 +329,11 @@ test('a song hands over on its last step without a gap', () => {
 
 test('each stage and boss brings its own songs, and Shuffle avoids what was just heard', () => {
   const g = createGame('horde', [player], 12, 'easy')
-  assert.equal(repertoire(g), STAGE_SONGS.Floodgate)
+  assert.equal(repertoire(g), STAGE_SONGS[placeAt(g, 1)!])
   g.wave = 5
   assert.equal(repertoire(g), BOSS_SONGS)
   g.phase = 'ascend'
-  assert.equal(repertoire(g), STAGE_SONGS.Spillway)
+  assert.equal(repertoire(g), STAGE_SONGS[placeAt(g, 2)!])
   assert.equal(repertoire(createGame('pvp', [player, { ...player, id: 'p2' }])), FIGHTS)
 
   const shelf = new Shelf()
