@@ -58,6 +58,8 @@ import {
 } from './ascent'
 
 import { isBare } from './systems/crown.ts'
+import { colored, IN_PERSON } from './systems/bosses/maker.ts'
+import { Town } from './town.ts'
 import { upright } from './systems/upright.ts'
 import { active, CARDINAL, key, layout, tileAt, type Layout } from './terrain.ts'
 const shardLimit = 240
@@ -167,6 +169,7 @@ export class Arena {
   private readonly edges = batch(parapet(), 3, 512, this.material)
   private readonly around = new Surroundings(this.material, this.time)
   readonly tools = new PageTools(this.material)
+  private readonly town = new Town(this.material)
   private ride?: number
   private turn?: number
   private readonly clouds = makeClouds()
@@ -218,6 +221,7 @@ export class Arena {
       this.clouds.mesh,
       this.around.root,
       this.tools.root,
+      this.town.root,
       ...this.batches.map((b) => b.mesh),
       this.outline,
       this.chips,
@@ -285,6 +289,13 @@ export class Arena {
     this.splashes.push({ x: p.x, z: p.z, r: p.death ? p.r * 1.25 : p.r })
   }
 
+  // The Maker lets go, `age` seconds ago and at this point, and the whole town comes back.
+  release(age: number | undefined, x = 0, z = 0) {
+    const reach = (t: number) => 11 * t + 7 * t * t
+    this.world.flood.value.set(x, z, age === undefined ? 0 : reach(age))
+    this.town.update(age, reach)
+  }
+
   update(dt: number, game: Game, camera: Camera, calm = false, age = 0) {
     const map = layout(game)
     if (this.map && map !== this.map) this.reset()
@@ -305,7 +316,8 @@ export class Arena {
     }
     this.shift(game, calm)
     // Bare paper spreads from the middle, and color comes back the same way.
-    const bare = isBare(game) ? 27 : 0
+    const maker = game.actors.find((a) => a.maker)?.maker
+    const bare = isBare(game) ? 27 : maker?.act === IN_PERSON ? 23 - 5.75 * colored(maker) : 0
     this.world.bare.value += Math.max(-30 * dt, Math.min(30 * dt, bare - this.world.bare.value))
     // The drawing of the clouds is laid flat, so its up is the world's -Z.
     this.clouds.sunward.copy(this.light.toSun).multiplyScalar(1.6)
@@ -774,6 +786,7 @@ export class Arena {
     this.outline.material.dispose()
     this.outline.dispose()
     this.tools.dispose()
+    this.town.dispose()
     this.material.dispose()
     this.court.dispose()
     this.seal.dispose()

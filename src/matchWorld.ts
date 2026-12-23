@@ -12,6 +12,9 @@ import { Footwork } from './footfalls'
 import { Hero } from './hero'
 import { Glow } from './glow'
 import { Director } from './stagecraft/director'
+import { RELEASE } from './stagecraft/cues'
+import { Holders } from './holders'
+import { IN_PERSON } from './systems/bosses/maker'
 import { rehearseSpread } from './chapterArt'
 import { warmPortraits } from './portraits'
 import { puppet as body } from './puppets'
@@ -175,7 +178,10 @@ const melee = (game: Game, e: GameEvent) =>
 type Subject = Pick<Actor, 'id' | 'x' | 'y' | 'z' | 'vx' | 'vz'>
 function bossFrame(game: Game, boss: Actor): Subject[] {
   const still = { vx: 0, vz: 0, y: 0 }
-  if (boss.maker) return [{ ...still, id: '', x: 0, z: boss.maker.lean ? -16 : -10.5 }]
+  if (boss.maker)
+    return boss.maker.act === IN_PERSON
+      ? [{ ...still, id: boss.id, x: boss.x, z: boss.z }]
+      : [{ ...still, id: '', x: 0, z: boss.maker.lean ? -16 : -10.5 }]
   // The whole page, held still so it can be read. Its near edge clears the HUD.
   if (boss.hush)
     return [
@@ -212,6 +218,9 @@ export class MatchWorld {
   private kick = new CameraKick()
   // The entrances and deaths of bosses.
   private director = new Director()
+  private readonly holders = new Holders()
+  // Seconds since the Maker let go, and where it was.
+  private freed?: { age: number; x: number; z: number }
   private blobs!: T.InstancedMesh
   private cast = new Map<string, Puppet>()
   private view = new T.Frustum()
@@ -317,6 +326,7 @@ export class MatchWorld {
     this.blobs.visible = false
     this.host.scene.add(
       this.arena.root,
+      this.holders.root,
       this.blobs,
       this.stand,
       this.effects.root,
@@ -618,6 +628,8 @@ export class MatchWorld {
 
   begin() {
     this.director.reset()
+    this.holders.clear()
+    this.freed = undefined
     this.felled = Infinity
     this.layoutSeed = undefined
     this.attachToMainScene()
@@ -688,6 +700,11 @@ export class MatchWorld {
   // go on the ledge below it and it stands clear of the page.
   private stood(on: boolean, a: Actor, at: T.Vector3) {
     if (!on) return at
+    // The Maker looks over the page. Its feet are wherever that puts them.
+    if (a.maker) {
+      at.z += 1.35 * a.scale * this.tip
+      return this.stand.worldToLocal(at)
+    }
     at.y += 0.85 * this.tip
     if (falls(a)) at.z += radius(a) * this.tip
     return this.stand.worldToLocal(at)
@@ -805,6 +822,12 @@ export class MatchWorld {
     director.stage.back = T.MathUtils.clamp(1.15 / camera.aspect, 1, 2)
     if (director.update(dt, game, calm, online)) this.impact.finish(director.stage.boss)
     const stage = director.act && director.stage
+    const last = boss?.maker || (stage && director.leaving && stage.boss.maker)
+    this.holders.update(dt, game, last ? last.act : undefined, !!last || !!this.freed)
+    if (boss) this.freed = undefined
+    else if (this.freed) this.freed.age += dt
+    else if (last && stage && stage.t > RELEASE) this.freed = { age: 0, x: stage.boss.x, z: stage.boss.z }
+    this.arena.release(this.freed?.age, this.freed?.x, this.freed?.z)
     const shared = couch && players.length > 1
     // The camera stays with a boss while it goes down.
     if (boss) {
@@ -863,7 +886,7 @@ export class MatchWorld {
       focus.set(
         T.MathUtils.clamp(midX * 0.6, -5, 5),
         0.46,
-        T.MathUtils.clamp(3.4 + (midZ - 3) * 0.3, 1.6, 4.4),
+        boss ? 1.4 : T.MathUtils.clamp(3.4 + (midZ - 3) * 0.3, 1.6, 4.4),
       )
     const lead = group || this.spotlight || calm || !me?.hp ? undefined : me
     const eager = lead ? 0.7 + 1.1 * Math.min(1, lead.charge) : 0
@@ -881,8 +904,8 @@ export class MatchWorld {
       c = Math.cos(angle),
       s = Math.sin(angle)
     let target = this.spotlight ? 13.5 : Math.max(20.2, 5.95 / (slope * camera.aspect))
-    target = T.MathUtils.lerp(target, Math.max(27, 9 / (slope * camera.aspect)), this.tip)
-    if (group && !(edge && party.length < 2))
+    target = T.MathUtils.lerp(target, Math.max(boss ? 30 : 27, 9 / (slope * camera.aspect)), this.tip)
+    if (group && !(edge && (boss || party.length < 2)))
       for (const a of subjects) {
         // Project head and feet independently. The near plane consumes more room.
         const z = a.z - this.focus.z,
@@ -991,7 +1014,7 @@ export class MatchWorld {
         p.hero.root.scale.setScalar(a.scale)
         p.hero.root.position.set(a.x, a.y, a.z)
         p.hero.root.rotation.y = Math.atan2(a.dx, a.dz)
-        if (falls(a) || a.kind === 'arcwing') this.stand.add(p.hero.root)
+        if (falls(a) || a.kind === 'arcwing' || a.maker) this.stand.add(p.hero.root)
         else scene.add(p.hero.root)
       }
       if (a.hp > 0 && p.dead > 0) {

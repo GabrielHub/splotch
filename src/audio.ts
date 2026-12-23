@@ -120,6 +120,11 @@ export function danger(game: Game, locals: ReadonlySet<string>) {
 }
 
 const warnings = new Set<GameEvent['kind']>([
+  'press',
+  'sweep',
+  'tumble',
+  'shift',
+  'tint',
   'quench',
   'fury',
   'rake',

@@ -6,7 +6,17 @@ import { Carving, eye, fang, fangs, ink, iron, light, scale, shell, white } from
 import { Carved, ease, type Inks, type Rig } from './carved'
 import type { Pose } from './hero'
 import type { Actor } from './model'
-import { DOWN, DRAG, HOVER, PINNED, REACH, handIndex, stateOf } from './systems/bosses/maker'
+import {
+  DOWN,
+  DRAG,
+  HOVER,
+  IN_PERSON,
+  PINNED,
+  REACH,
+  handIndex,
+  stateOf,
+  taken,
+} from './systems/bosses/maker'
 import { BEAT, OPEN, PLAYING } from './systems/bosses/staff'
 import { BELLOWS, BRISTLE, BURST, FLAT as SPENT, GULP, RISE } from './systems/bosses/bellows'
 import { AIM as BOWLING, BOWLED, FLAT, KINGPIN, SET, dyeOf, dyes } from './systems/bosses/kingpin'
@@ -837,11 +847,31 @@ export class Figure extends Carved {
     this.art.effects.power.value = low * (0.12 + 0.1 * Math.sin(t * 11))
     this.art.effects.pigment.value.set(0xfff0c2)
   }
+  // Out on the page it is as blank as the page, and every element it takes in
+  // stays on it: water in the hood, fire in the crown and the plates, Spark in
+  // the eye, Growth in the face.
+  private fillIn(m: NonNullable<Actor['maker']>, t: number) {
+    const { palette, power, pigment } = this.art.effects
+    const slots = [scale, iron, light, shell]
+    const colors = [0x1fa4ec, 0xff4a2a, 0xffd21f, 0x7ddc58]
+    const paper = [0xe4e0da, 0xbdb8b8, 0x8d8892, 0xf7f4ee]
+    for (let i = 0; i < 4; i++) {
+      const k = taken(m, i)
+      palette.value[slots[i]].set(paper[i]).lerp(HOT.set(colors[i]), k >= 0.99 ? 1 : k * 0.55)
+    }
+    power.value = m.stamp ? 0.2 + 0.12 * Math.sin(t * 22) : 0
+    pigment.value.set(0xffffff)
+  }
   private face(t: number, pose: Pose, actor?: Actor, rig?: Rig) {
     const m = actor?.maker
+    if (m?.act === IN_PERSON) this.fillIn(m, t)
     const lean = !rig && m?.lean ? 1 : 0
     const { mask, jaw, lid, crown } = this.bone
     this.squash += (lean - this.squash) * 0.06
+    // It gathers itself up before it comes down on somebody.
+    const up = m?.stamp ? 1 - m.stamp / 1.3 : 0
+    this.grip += ((up > 0 ? 0.2 * up : 0) - this.grip) * 0.2
+    this.skin.scale.set(1 - this.grip * 0.4, 1 + this.grip, 1 - this.grip * 0.4)
     const nod = 0.03 * Math.sin(t * 1.3)
     // Leaning in, it lifts its face to the light, and to the camera above.
     this.skin.rotation.x = 0.26 - this.squash * 0.7

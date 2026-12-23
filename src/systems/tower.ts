@@ -57,7 +57,7 @@ export const TOUCHDOWN = 1.4
 export const introSeconds = (wave: number) => (isBossWave(wave) ? ENTRANCE : turnsTo(wave) ? 2.8 : 3.6)
 // How long the court stays quiet while a boss goes down, before the cards.
 // The last one takes its time.
-export const bossFall = (wave: number) => (wave >= RUN_WAVES ? 5.6 : 3.7)
+export const bossFall = (wave: number) => (wave >= RUN_WAVES ? 8.4 : 3.7)
 // Seconds since the boss of this wave fell, while it is still going down.
 export const fallTime = (game: Pick<Game, 'mode' | 'practiceBoss' | 'wave' | 'phase' | 'timer'>) =>
   game.mode === 'horde' &&

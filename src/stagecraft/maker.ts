@@ -2,7 +2,7 @@
 // itself up to see what is still on it.
 import { hash } from '../effects/draw'
 import { handIndex } from '../systems/bosses/maker'
-import { LAND } from './cues'
+import { LAND, RELEASE } from './cues'
 import { pages, scatter } from './debris'
 import { jolt, mix, ramp, span, type Body, type Staging } from './stage'
 
@@ -13,9 +13,6 @@ const reach = (i: number) => (i - 1.5) * 5.2
 // They land outside first, then inside.
 const ORDER = [0, 2, 3, 1]
 const slap = (i: number) => 0.45 + ORDER[i] * 0.4
-const regrip = (i: number) => 0.7 + ORDER[i] * 0.2
-const slip = (i: number) => 2 + ORDER[i] * 0.38
-const GONE = 3.2
 
 function hold(at: Body, i: number, k: number, high: number) {
   at.x = mix(at.x, reach(i), k)
@@ -107,96 +104,106 @@ export const maker: Staging = {
       if (seen > 0) fx.light(0, Math.max(1, s.body.y + 3), s.body.z + 6.5, '#ffe9a0', 60 * seen)
     },
   },
-  // It holds on to the page for as long as it can.
+  // It is full. It has never had any color of its own before, and once it has
+  // had a look at that it lets the whole town go.
   leave: {
     play(s) {
-      const { t, body, rig } = s
-      const cling = span(t, 0.4, 1),
-        slide = span(t, 1.5, GONE),
-        fall = Math.max(0, t - GONE)
-      body.x = 0
-      body.z = mix(body.z, -18.5, cling) - 1.2 * slide - 3 * fall
-      body.y = mix(body.y, 0.2, cling) - 3.4 * slide - 13 * fall * fall
-      body.pitch = -0.4 * jolt(t, 0, 0.6) + 0.18 * cling - 0.35 * slide - 0.9 * fall
-      body.roll = 0.09 * Math.sin(t * 5) * (1 - 0.5 * slide) + 0.14 * slide
-      body.shown = body.y > -23
-      rig.shut = Math.max(0, Math.sin((t - 2.75) * 9)) * (t > 2.75 && t < 3.1 ? 1 : 0)
-      rig.lamp = 1.4 - 0.9 * span(t, 2.8, 3.6)
-      rig.look = 0.8 * Math.sin(t * 7) * cling * (1 - span(t, 2.4, 2.8))
-      rig.roar = Math.max(jolt(t, 0, 0.9), slide)
-      rig.grip = 1
-      s.dark = 0.6 * (1 - span(t, 3.3, 4.6))
+      const { t, body, rig, boss } = s
+      const lift = span(t, 0.35, 1.3),
+        bow = span(t, 1.6, 2.7),
+        burst = ramp(t, RELEASE - 0.12, RELEASE + 0.2)
+      body.yaw = body.yaw * (1 - lift)
+      body.y = boss.y + 1.1 * lift - 0.7 * bow
+      body.x = boss.x + 0.05 * Math.sin(t * 43) * (lift - 0.7 * bow)
+      body.pitch = -0.3 * jolt(t, 0, 0.7) - 0.14 * lift + 0.42 * bow
+      body.roll = 0.05 * Math.sin(t * 2.3) * lift
+      body.tall = 1 - 0.2 * jolt(t, RELEASE, 0.3) + 0.7 * burst
+      body.wide = 1 - 0.75 * burst
+      body.shown = burst < 1
+      rig.lamp = 1.5
+      // It looks over what it has turned into, one side and then the other.
+      rig.look = 0.9 * Math.sin((t - 0.9) * 4.4) * span(t, 0.8, 1) * (1 - span(t, 1.9, 2.1))
+      rig.shut = span(t, 2.35, 2.75)
+      rig.roar = jolt(t, 0, 0.8)
+      rig.grip = 1 - span(t, 1.8, 2.6)
+      s.dark = 0.5 * span(t, 0.1, 0.8) * (1 - span(t, RELEASE - 0.05, RELEASE + 0.3))
+      const here = { x: boss.x, z: boss.z }
       s.film(
         [
-          { at: 0, eye: [2.6, 4, 22], look: [0, 4, 3], toEye: [1.4, 3.8, 20], toLook: [0, 3.8, 3] },
-          { at: 1.75, eye: [-2.6, 3.4, 20], look: [0.6, 3, 5], toEye: [-1.8, 3.2, 19], toLook: [0.4, 2, 5] },
-          { at: GONE, eye: [-0.8, 5, 19], look: [0, 1.4, 5], toEye: [0, 6.8, 21], toLook: [0, 3, 6] },
+          {
+            at: 0,
+            about: here,
+            eye: [2.8, 3.2, 12.5],
+            look: [0, 4.4, 0],
+            toEye: [1.6, 3, 11.4],
+            toLook: [0, 5, 0],
+          },
+          {
+            at: 1.6,
+            about: here,
+            eye: [-2.4, 2.4, 11],
+            look: [0, 4.6, 0],
+            toEye: [-1.7, 2, 10.2],
+            toLook: [0, 3.6, 0.6],
+          },
+          {
+            at: RELEASE,
+            about: { x: 0, z: 0 },
+            eye: [boss.x * 0.4, 7.5, 21],
+            look: [boss.x * 0.6, 2.4, boss.z],
+            toEye: [0, 19, 31],
+            toLook: [0, -2, -5],
+          },
         ],
-        [4.4, 5.05],
+        [7.3, 8.3],
       )
     },
     prop(s, prop, _i, at) {
       const i = handIndex(prop.kind)
       const { t } = s
-      const { x, y, z } = at
-      const k = ramp(t, regrip(i) - 0.35, regrip(i))
-      hold(at, i, k * k, y)
-      at.x = mix(x, reach(i), k)
-      if (k < 1) at.z = mix(z, RIM.z, k * k)
-      at.tall = 1 - 0.3 * jolt(t, regrip(i), 0.3)
-      // Fingers first, then the whole hand.
-      const drag = span(t, 1.5, slip(i)),
-        off = Math.max(0, t - slip(i))
-      at.x += 0.12 * Math.sin(t * 47 + i) * drag * (off ? 0 : 1)
-      at.z -= 1.5 * drag + 5 * off
-      at.y += 0.5 * drag + 4 * off - 21 * off * off
-      at.pitch = -0.5 * drag - 1.6 * Math.min(1, off * 2)
-      at.shown = at.y > -23
+      // Nothing holds them any more, so they open, and go up like gloves on a line.
+      const free = Math.max(0, t - RELEASE - 0.1 - i * 0.09)
+      at.y += 1.5 * free * free + 1.2 * free
+      at.x += 0.6 * Math.sin(free * 3 + i)
+      at.pitch = -0.5 * Math.min(1, free)
+      at.tall = at.wide = Math.max(0.01, 1 - free / 1.9)
+      at.shown = free < 1.85
     },
     paint(s, fx, g) {
-      const { t } = s
-      for (let i = 0; i < 4; i++) {
-        const o = {
-          batch: 'chip' as const,
-          n: 16,
-          out: 4,
-          rise: 5,
-          size: 0.34,
-          life: 1.1,
-          colors: ['#5b5466', '#a9a2b4'],
-        }
-        scatter(fx, g, reach(i), 0.4, RIM.z + 1.2, t - regrip(i), { ...o, seed: i })
-        scatter(fx, g, reach(i), 0.4, RIM.z, t - slip(i), { ...o, seed: i + 5 })
-        // Its fingers plough the stone.
-        const drag = span(t, 1.5, slip(i)),
-          stale = 1 - span(t, 4, 5)
-        if (drag > 0 && stale > 0)
-          for (let j = 0; j < 4; j++)
-            fx.type.put(
-              reach(i) + (j - 1.5) * 0.62,
-              0.06,
-              RIM.z + 1.9 - 0.75 * drag,
-              0.12,
-              0.03,
-              1.5 * drag,
-              '#17121c',
-            )
+      const { t, boss } = s
+      const up = span(t, 0.4, 1.4)
+      for (let i = 0; i < 4 && t < RELEASE; i++) {
+        const a = (i * Math.PI) / 2 + t * 1.6
+        fx.light(boss.x + Math.sin(a) * 3.4, 3.4, boss.z + Math.cos(a) * 3.4, colors[i], 34 * up)
       }
-      const seen = 1 - span(t, 2.6, 3.5)
-      fx.light(0, Math.max(1, s.body.y + 3), s.body.z + 6, '#ffe9a0', 60 * seen)
-      // Everything it ever took back comes up out of the dark, blank side down.
-      const age = t - 4.05
-      if (age > 0) {
-        for (let i = 0; i < 5; i++)
-          pages(fx, g, (i - 2) * 5.5, -3, -15 + 2.5 * hash(i), age - i * 0.06, {
-            n: 46,
-            out: 7,
-            rise: 17,
-            life: 4,
-            seed: i * 31,
-            size: 0.74,
-          })
-        if (age < 1.2) fx.light(0, 3, -13, '#fff6dc', 110 * (1 - age / 1.2))
+      const age = t - RELEASE
+      if (age < 0) return
+      const { x, z } = boss
+      for (let i = 0; i < 4; i++) {
+        const o = { n: 34, out: 13 + i * 1.5, rise: 15, size: 0.5, life: 2.3, seed: i * 19 }
+        scatter(fx, g, x, 2.5, z, age - i * 0.05, { ...o, batch: 'chip', colors: [colors[i], '#fff6dc'] })
+      }
+      for (let i = 0; i < 5; i++)
+        pages(fx, g, x + (i - 2) * 2.2, 2, z + 2.5 * hash(i), age - i * 0.05, {
+          n: 40,
+          out: 15,
+          rise: 15,
+          life: 4.2,
+          seed: i * 31,
+          size: 0.74,
+        })
+      if (age < 1.3) {
+        const k = 1 - age / 1.3
+        for (let i = 0; i < 4; i++)
+          fx.magic.mark(
+            'wave',
+            { x, z, r: 5 + 10 * age + i * 1.6, spell: 'ink' },
+            0.5 + age,
+            colors[i],
+            0.9 * k,
+          )
+        fx.magic.stamp('flash', x, 3.5, z, 20 * k, '#fff6dc', Math.min(1, k * 1.4), age, 3)
+        fx.light(x, 4, z, '#fff6dc', 150 * k)
       }
     },
   },

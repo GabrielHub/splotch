@@ -77,6 +77,7 @@ export function printMaterial(
       tones: world.tones,
       motif: world.motif,
       bare: world.bare,
+      flood: world.flood,
       contact: { value: paint.occlusion.map },
       ...sunlightUniforms,
       keyTint: sunlight.keyTint,
@@ -130,7 +131,7 @@ export function printMaterial(
       shared +
       /* glsl */ `
       uniform sampler2D art, seal, cracks, wet, contact, restored;
-      uniform vec3 spot;
+      uniform vec3 spot, flood;
       uniform float seconds, pen, wane, tide, drained, bare;
       ${courtShader}
       ${weatheredShader}
@@ -179,6 +180,10 @@ export function printMaterial(
       // How far the world's own color has come back. It arrives as a broken,
       // inked shore with a screen of dots running ahead of it.
       float revived(vec2 p){
+        if(flood.z>0.) {
+          float run=flood.z-length(p-flood.xy)+.5*sin(p.x*1.7+sin(p.y*2.1))+.3*sin(p.y*3.3);
+          if(run>0.) return 1.;
+        }
         float d=(texture2D(restored,p/float(${FIELD})+.5).r-.5)*float(${2 * SHORE})-tide;
         if(d<-1.2) return 0.;
         d+=.2*sin(p.x*1.9+1.3*sin(p.y*1.1))+.16*sin(p.y*2.7+1.7*sin(p.x*1.6));

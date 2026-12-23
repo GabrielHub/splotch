@@ -1,4 +1,4 @@
-import { Color } from 'three'
+import { Color, Vector3 } from 'three'
 
 // The colors each place had before they were washed away. A fight brings them
 // back wherever it lands, so what stays on the ground is one planned picture
@@ -34,6 +34,8 @@ export function worldColor() {
   return {
     // Metres from the middle to which the page has been wiped blank.
     bare: { value: 0 },
+    // Where all of the color gets out at once, and how far it has run.
+    flood: { value: new Vector3() },
     tones: { value: tones },
     motif,
     set(stage?: string) {

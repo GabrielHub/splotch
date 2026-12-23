@@ -14,7 +14,7 @@ import { reagent } from '../../alchemy.ts'
 import { crack, emit } from '../../combat.ts'
 import { ecs, type PropRow } from '../../ecs/world.ts'
 import { affinity, type EnemyKind } from '../../enemies.ts'
-import { broken, type Actor, type Game, type Spell } from '../../model.ts'
+import { broken, type Actor, type Game, type GimmickState, type Spell } from '../../model.ts'
 import { clampTarget, layout } from '../../terrain.ts'
 import {
   BLANKED,
@@ -90,10 +90,11 @@ export const IN_PERSON = 3
 export const TAKES = ['x', 'b', 'y', 'a'] as const
 type U = 'u0' | 'u1' | 'u2' | 'u3'
 // How much of one element it has taken in, from 0 to 1.
-export const taken = (boss: Boss<'maker'>, i: number) => boss.maker[('u' + i) as U]
-export const colored = (boss: Boss<'maker'>) => {
+type Filled = Pick<GimmickState<'maker'>, U>
+export const taken = (m: Filled, i: number) => m[('u' + i) as U]
+export const colored = (m: Filled) => {
   let n = 0
-  for (let i = 0; i < 4; i++) if (taken(boss, i) >= 0.999) n++
+  for (let i = 0; i < 4; i++) if (taken(m, i) >= 0.99) n++
   return n
 }
 // Where a hand coming down an upright page stops: on the highest ledge in its way.
@@ -250,15 +251,19 @@ function stride(game: Game, boss: Boss<'maker'>, dt: number) {
       if (Math.hypot(dx, dz) <= stamp.r + radius(p)) batter(game, boss, p, stamp.damage, 'ink', dx, dz, 13)
     }
     emit(game, 'slam', boss.id, boss, 'ink', { target: boss.id, r: stamp.r, y: 0, heavy: true })
-    m.next = game.time + asked(game, stamp.every) * (1 - 0.1 * colored(boss))
+    m.next = game.time + asked(game, stamp.every) * (1 - 0.1 * colored(boss.maker))
     return
   }
   if (!prey) return
   const dx = prey.x - boss.x,
     dz = prey.z - boss.z,
     d = Math.hypot(dx, dz) || 1
+  // It turns to whoever it is after, but never its back on the rest of us.
+  const near = 1 - Math.exp(-3 * dt)
+  boss.dx += (dx / d - boss.dx) * near
+  boss.dz += (Math.max(0.45, dz / d) - boss.dz) * near
   if (d > 2.6) {
-    const pace = MAKER.walk * (1 + 0.12 * colored(boss)) * dt
+    const pace = MAKER.walk * (1 + 0.12 * colored(boss.maker)) * dt
     const to = clampTarget(game, {
       x: Math.max(-9, Math.min(9, boss.x + (dx / d) * pace)),
       z: Math.max(-9, Math.min(8, boss.z + (dz / d) * pace)),
@@ -458,18 +463,18 @@ export const maker: BossModule<'maker'> = {
       const parts = elements(hit)
       let took = 0
       for (const i of parts) {
-        const room = (1 - taken(boss, i)) * share
+        const room = (1 - taken(boss.maker, i)) * share
         const part = Math.min(room, (hit.power * MAKER.thirst) / parts.length)
         if (part <= 0) continue
-        const now = Math.min(1, taken(boss, i) + part / share)
-        const full = now >= 0.999 && taken(boss, i) < 0.999
+        const now = Math.min(1, taken(boss.maker, i) + part / share)
+        const full = now >= 0.999 && taken(boss.maker, i) < 0.999
         boss.maker[('u' + i) as U] = full ? 1 : now
         took += part
         if (full) {
           emit(game, 'tint', boss.id, boss, TAKES[i], {
             y: boss.y + 3,
-            r: 5 + colored(boss) * 3,
-            value: colored(boss),
+            r: 5 + colored(boss.maker) * 3,
+            value: colored(boss.maker),
             heavy: true,
           })
           splash(game, boss, 3.6, TAKES[i])
@@ -478,7 +483,7 @@ export const maker: BossModule<'maker'> = {
       refused = !took
       hit.power = took
       // The last drop is the end of it, whatever the rounding says.
-      if (colored(boss) === 4) hit.power = boss.hp + 1
+      if (colored(boss.maker) === 4) hit.power = boss.hp + 1
       return
     }
     const h = target as PropRow
@@ -506,7 +511,7 @@ export const maker: BossModule<'maker'> = {
       // Bring it whatever it still lacks.
       let least = 1
       for (let i = 0; i < 4; i++) {
-        const has = taken(boss, (i + Number(a.id.slice(-1)) || 0) % 4)
+        const has = taken(boss.maker, (i + Number(a.id.slice(-1)) || 0) % 4)
         if (has >= least) continue
         least = has
         plan.rune = TAKES[(i + Number(a.id.slice(-1)) || 0) % 4]
