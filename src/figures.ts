@@ -927,11 +927,14 @@ export class Figure extends Carved {
     const hung = rig ? 1 - rig.court : 0
     const mix = (a: number, b: number) => a + (b - a) * hung
     wrist.set(0, 0.25, -0.72)
-    shoulder.set(
-      (mix(actor ? (i - 1.5) * this.apart : 0, root.position.x * 0.75) - root.position.x) / s,
-      (mix(4, -9) - root.position.y) / s,
-      (mix(-25, -19) - root.position.z) / s,
-    )
+    shoulder
+      .set(
+        mix(actor ? (i - 1.5) * this.apart : 0, root.position.x * 0.75) - root.position.x,
+        mix(4, -9) - root.position.y,
+        mix(-25, -19) - root.position.z,
+      )
+      .applyQuaternion(TILT.copy(root.quaternion).invert())
+      .divideScalar(s)
     if (!actor) shoulder.set(0, 0.8, -3)
     // The arm hangs from the hand's own tilt, so undo it. Otherwise a hand
     // on its edge rolls the far end of the sleeve through the floor.

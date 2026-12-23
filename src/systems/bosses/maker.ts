@@ -59,12 +59,12 @@ export const MAKER = {
   // The mark follows its prey for the first part of the hover.
   aim: 1.7,
   hold: 0.75,
-  slam: { r: 2.9, damage: 17 },
+  slam: { r: 2.9, damage: 15 },
   // Seconds a hand lies flat after a slam, and after a drag.
   flat: 4,
   // A drag crosses the whole court along one row.
   reach: 1.45,
-  drag: { seconds: 0.95, half: 12.5, width: 1.5, damage: 15 },
+  drag: { seconds: 0.95, half: 12.5, width: 1.5, damage: 13 },
   every: 2.6,
   leanFor: 9,
   // The share of its health each way of working is good for, and how many
@@ -72,8 +72,8 @@ export const MAKER = {
   gates: [0.76, 0.52, 0.28],
   pins: [4, 2, 3],
   // What a new way gives back: health to the standing, and a share to whoever was down.
-  breath: 0.36,
-  second: 0.55,
+  breath: 0.5,
+  second: 0.7,
   // Seconds from being driven off to the next way.
   shift: 2.2,
   // Where it looks over the top of an upright page, and where it leans in.
@@ -81,7 +81,7 @@ export const MAKER = {
   peer: { z: -1.4, y: 0.8 },
   // In person.
   walk: 2.1,
-  stamp: { every: 3.7, warn: 1.25, r: 4.4, damage: 26 },
+  stamp: { every: 3.7, warn: 1.25, r: 4.4, damage: 24 },
   works: 4.6,
   // How much of a hit goes into filling it.
   thirst: 0.28,
@@ -198,6 +198,8 @@ function begin(game: Game, boss: Boss<'maker'>) {
   const m = boss.maker
   const was = m.act++
   // Each new way is a fresh start for the team, or a long fight would only wear it down.
+  // That goes for the page too, and any fire that would never have gone out.
+  ecs(game).clearSpells()
   for (const p of ecs(game).team)
     if (p.hp <= 0) {
       respawn(game, p)
