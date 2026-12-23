@@ -116,6 +116,9 @@ export const monolith: Staging = {
       body.roll = Math.PI * over + 0.1 * Math.sin(t * 19) * span(t, 1.1, 1.3)
       body.y += 4.3 * (1 - Math.cos(body.roll)) * 0.5 + 6 * over * (1 - over)
       body.pitch = -0.35 * span(t, 0, 0.25) * (1 - over)
+      // Away from the gate, which its claws would reach.
+      body.x += 0.9 * s.boss.dx * over
+      body.z += 0.9 * s.boss.dz * over
       const swell = span(t, 1.45, 2.05)
       body.wide = 1 + 0.2 * swell + 0.04 * swell * Math.sin(t * 60)
       body.tall = 1 - 0.18 * jolt(t, 1.05, 0.4) + 0.12 * swell

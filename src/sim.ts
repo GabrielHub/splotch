@@ -26,7 +26,7 @@ const CRUSH: Partial<Record<BossKind, number>> = {
   hellbox: 3.85,
   bellows: TOUCHDOWN,
 }
-const BREADTH = 3.2
+const BREADTH = 3.8
 function crush(game: Game, boss: Actor) {
   const { blocks, structMeta } = layout(game)
   for (const m of structMeta) {
@@ -55,7 +55,7 @@ function tick(game: Game, inputs: Record<string, Input>, dt: number, first: bool
     if (isBossWave(game.wave)) {
       const boss = ecs(game).monsters.find((a) => isBoss(a.kind))
       const at = boss && CRUSH[boss.kind as BossKind]
-      if (boss && at !== undefined && before > at && game.timer <= at) crush(game, boss)
+      if (boss && at !== undefined && game.timer <= at) crush(game, boss)
     }
     if (before > TOUCHDOWN && game.timer <= TOUCHDOWN && isBossWave(game.wave)) {
       const boss = ecs(game).monsters.find((a) => isBoss(a.kind))

@@ -142,7 +142,8 @@ export const maker: Staging = {
       const { x, y, z } = at
       const k = ramp(t, regrip(i) - 0.35, regrip(i))
       hold(at, i, k * k, y)
-      at.x = mix(x, reach(i), k)
+      // Apart first, so none comes down through the head between them.
+      at.x = mix(x, reach(i), span(t, 0.1, 0.55))
       if (k < 1) at.z = mix(z, RIM.z, k * k)
       at.tall = 1 - 0.3 * jolt(t, regrip(i), 0.3)
       // Fingers first, then the whole hand.

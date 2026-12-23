@@ -92,15 +92,16 @@ export const thicket: Staging = {
         down = span(t, LAND - 0.35, LAND)
       if (whip > 0 && t < 5.2)
         for (let i = 0; i < 6; i++) {
-          const a = (i * tau) / 6 + 0.3
+          // None in front, where they would cover the face.
+          const a = 0.95 + (i * (tau - 1.9)) / 5
           for (let j = 0; j < line.length; j++) {
             const v = j / (line.length - 1)
             const lean = v * v * (0.6 + 0.25 * Math.sin(t * 7 + i)) * (1 - down) + v * down * 1.35
             const l = 7.4 * whip * v
             line[j].set(
-              boss.x + Math.sin(a) * (1.7 + l * Math.sin(lean)),
+              boss.x + Math.sin(a) * (3.3 + l * Math.sin(lean)),
               0.1 + l * Math.cos(lean) * (1 - 0.86 * down * v) + 0.1,
-              boss.z + Math.cos(a) * (1.7 + l * Math.sin(lean)),
+              boss.z + Math.cos(a) * (3.3 + l * Math.sin(lean)),
             )
           }
           const fade = 1 - span(t, 4.7, 5.2)

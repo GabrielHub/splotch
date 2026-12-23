@@ -204,7 +204,7 @@ function spawn(game: Game, openingSlot?: number) {
 
 // A guardian is broad. Stand it clear of the gates, so no part of it starts
 // inside one. Cover in its way is crushed when it lands.
-const BROAD = 3.4
+const BROAD = 3.8
 function clear(game: Game, foe: Actor) {
   const { structMeta, blocks } = layout(game)
   for (const m of structMeta) {

@@ -366,6 +366,7 @@ export class MatchWorld {
     const game = rehearsal(players)
     const self = game.actors[0].id
     let monster: Hero | undefined
+    let hand: Figure | undefined
 
     try {
       this.arena.root.add(this.air.root)
@@ -390,6 +391,10 @@ export class MatchWorld {
       monster.standOut()
       monster.root.traverse((part) => part.layers.enable(REFLECTED))
       monster.root.position.set(0, 0, -2)
+      // The Maker's hands thin out in front of a fighter, which nothing else does.
+      hand = new Figure('tidehand')
+      hand.standOut()
+      monster.root.add(hand.root)
       warmScene.add(monster.root)
       this.events(game.events, game, self)
       this.stageFrame(1 / 60, game, self, false, false, warmScene, warmCam, warmSun, warmSky)
@@ -596,7 +601,10 @@ export class MatchWorld {
     } finally {
       for (const p of this.cast.values()) p.hero.dispose()
       this.cast.clear()
-      if (monster && !this.keep.includes(monster)) monster.dispose()
+      if (monster && !this.keep.includes(monster)) {
+        hand?.dispose()
+        monster.dispose()
+      }
       this.arena.root.add(this.air.root)
       this.air.root.visible = true
       this.arena.reset()
@@ -1063,6 +1071,11 @@ export class MatchWorld {
         p.z = a.z
         if (!p.dead && !p.staged) p.hold.place(p.hero.root.position)
       }
+      const owner = placed ? stage?.boss : a?.prop && actors.get(a.prop.owner)
+      if (owner && p.hero instanceof Figure && p.hero.limb) {
+        const whole = this.cast.get(owner.id)?.hero
+        if (whole instanceof Carved) p.hero.join(whole)
+      }
       const foot = p.hero.animate(
         dt * pace,
         a
@@ -1089,7 +1102,7 @@ export class MatchWorld {
           : {},
         placed?.actor ?? a,
         placed && stage?.rig,
-        placed ? stage?.boss : a?.prop && actors.get(a.prop.owner),
+        owner,
       )
       if (placed?.body.shown && placed.body.sunk < 1 && p.hero instanceof Carved)
         p.hero.root.position.y +=

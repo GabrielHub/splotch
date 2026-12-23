@@ -660,6 +660,10 @@ export class Figure extends Carved {
   private squash = 0
   private spinning = 0
   private readonly spin = new Quaternion()
+  // A part of a bigger creature, drawn as one with it.
+  get limb() {
+    return this.kind === 'coil' || handIndex(this.kind) >= 0
+  }
   constructor(kind: FigureKind) {
     super(inks[kind], art(kind))
     this.kind = kind

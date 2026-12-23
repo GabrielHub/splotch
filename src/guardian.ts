@@ -64,11 +64,13 @@ export class Guardian extends Carved {
       pitch - 0.18 * roar + 0.18 * strike + 0.028 * breathe + 0.31 * open + fall * 0.72 + limp * 0.62
     bones.mask.position.z += 0.12 * strike - 0.065 * power
     if (bones.jaw) bones.jaw.rotation.x = 0.045 + 0.31 * roar + 0.025 * breathe
+    // Thicket's side heads hang outward, or they would meet in the middle.
+    const sag = this.kind === 'thicket' ? -0.5 : 0.9
     for (const s of sides) {
       const flank = bones['flank' + s]
       if (flank) {
         flank.rotation.z =
-          s * (0.03 * breathe - 0.17 * roar - (rage ? 0.15 : 0) + open * 0.26 + (fall + limp) * 0.9)
+          s * (0.03 * breathe - 0.17 * roar - (rage ? 0.15 : 0) + open * 0.26 + fall * 0.9 + limp * sag)
         if (this.kind === 'thicket') {
           flank.position.x += s * roar * 0.24
           flank.position.z += strike * 0.29

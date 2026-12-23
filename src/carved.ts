@@ -150,6 +150,12 @@ export abstract class Carved {
     this.key = outlineKey()
     this.contour = outline(this.skin, this.key, true)
   }
+  // Parts of one creature share one outline, with no seams where they meet.
+  join(whole: Carved) {
+    if (this.key === whole.key || !this.contour) return
+    this.key = whole.key
+    this.bare(false)
+  }
   // How far its lowest part is under the floor, as it is posed now. `floor`
   // knows the height at a point, or nothing where there is no court.
   depth(floor: (x: number, z: number) => number | undefined) {
