@@ -3,6 +3,7 @@ import {
   BufferGeometry,
   Color,
   Float32BufferAttribute,
+  type InterleavedBufferAttribute,
   MeshLambertMaterial,
   ShaderChunk,
   Uint16BufferAttribute,
@@ -635,6 +636,10 @@ export function loadHero(data?: ArrayBuffer): Promise<void> {
 }
 
 const MISPRINT: [number, number, number] = [0xd9d4cf, 0x6b6670, 0xffffff]
+// The paint a corner wears. The same number also carries which way it faces.
+export const paintOf = (art: BufferAttribute | InterleavedBufferAttribute, vertex: number) =>
+  art.getX(vertex) % 16
+
 export type Kit = { weapon?: number; tint?: number; finish?: number; charm?: number }
 export const heldBy = (role: string, weapon = 0) => {
   const rack = WEAPONS[role as keyof typeof WEAPONS] ?? WEAPONS.mage
@@ -812,7 +817,11 @@ export function inkMaterial(core: number, cloth: number, glow: number) {
         float gloss = slot==1?1.:slot==2?.21:.62;
         vec3 reflection = reflect(-eye,normal);
         float glint = pow(max(0.,dot(reflection,normalize(vec3(-.3,.73,.61)))),27.);
-        float strip = smoothstep(.72,.75,reflection.y)*(1.-smoothstep(.77,.79,reflection.y));
+        // A softened edge sweeps past the band within a pixel or two. Spread it
+        // out there, or it breaks into dashes.
+        float sweep = fwidth(reflection.y);
+        float strip = smoothstep(.72-sweep,.75+sweep,reflection.y)*(1.-smoothstep(.77-sweep,.79+sweep,reflection.y))/(1.+24.*sweep);
+        glint /= 1.+6.*sweep;
         base += vec3(.98,.94,.91)*(.31*glint+.085*rim+.18*strip)*gloss;
         // Light wraps the edge that faces the sun and leaves the other in ink.
         base += keyTint*.2*rim*smoothstep(.1,.7,facet)*gloss;
