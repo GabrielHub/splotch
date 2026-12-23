@@ -37,6 +37,20 @@ When the energy fades, let the illustration take over again. The world had color
 
 The place answers small things too. Boots leave prints, a blast bends the plants and lifts a coat, and broken stone rolls out a little grit. Prints only darken the stone and sit under every spell and warning. Keep all of it quieter than anything a player has to react to.
 
+## What makes a creature?
+
+Bosses and enemies are cut from the same paper as the fighters.
+
+- **An ink line goes round every piece**, not only round the outside.
+- **The face is black glass with one lit shape in it**, and the shape changes with what the creature is doing. No cartoon eyeballs, brows or rows of teeth.
+- **Cuts are big and flat with a rolled edge**, ten sides at most. Nothing is smooth.
+- **Black, white, one loud color and one glow.** The glow belongs to the face and to the place to hit. Red stays with warnings.
+- **It is dressed for its job**, and something on it hangs loose and arrives late.
+- **Threat comes from size, lean, stillness and a slow wind-up.** Joints bend, feet stay where they were put, and the wind-up opens the silhouette before the blow closes it.
+- **The shape shows how to beat it.** Kingpin has almost no foot to stand on. Bellows lights another bolt with every hit until it bursts.
+
+Cut one with [Sculpt](../src/sculpt.ts), move it with [Creature](../src/creatures/creature.ts), and look at it on plain paper with `tools/creatures/shoot.mjs` before it goes on a court.
+
 ## What can a player see?
 
 Enemies come first. A bright contour holds a dark body apart from scorched ground and flames. Warnings about an enemy stay vivid while a player’s own marks step back. Splatter records the hit in front of you, then dries. The color it brings back stays until the party leaves the floor.

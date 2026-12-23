@@ -4,7 +4,7 @@
 // foot, a Wick runs with its arms in the air. It is read from a long way off
 // and above, so every wind-up opens the silhouette before the blow closes it.
 import { Quaternion, type Bone } from 'three'
-import { arm } from '../arms'
+import { arm, level } from '../arms'
 import type { Joint } from '../fighterArt'
 import { smooth } from './creature'
 
@@ -106,6 +106,7 @@ const tempers: Record<string, Temper> = {
       0.1 * glance(clock + 3, 2) * calm,
       0.42 * glance(clock, 4) * calm,
     )
+    level(rig, Math.min(1, windup + strike * 1.55))
   },
   // Wick: a lit fuse with legs. It runs flapping, then shakes itself to bits.
   wick(rig, { clock, run, windup, strike, swing }, out) {
