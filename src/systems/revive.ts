@@ -36,6 +36,8 @@ export const REVIVE = {
   power: 44,
   // A team that can call each other back takes this much more damage in return.
   harm: 1.3,
+  // Somebody climbing alone has nobody to call them back, so they take less.
+  alone: 0.65,
   // Versus gives nobody a wave to wait for. A splotch there gathers in `duel`
   // seconds every time, comes back with more, and walks back in by itself after
   // `away`, or `routed` once its whole color is down.

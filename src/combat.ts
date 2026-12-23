@@ -440,7 +440,8 @@ function hurtFast(
   }
   const warded = kind !== 'roach' && kind !== 'player' && game.mode === 'horde'
   if (warded) power = ward(game, owner, target, kind, power, spell, dx, dz, reaction, !silent)
-  else if (fighter && !friendly && game.mode === 'horde' && canRevive(game)) power *= REVIVE.harm
+  else if (fighter && !friendly && game.mode === 'horde')
+    power *= canRevive(game) ? REVIVE.harm : REVIVE.alone
   const value = Math.min(target.hp, power)
   target.hp -= value
   if (!friendly) {
