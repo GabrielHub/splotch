@@ -1,11 +1,12 @@
 // Measure how far each boss goes through the court in its entrance and death.
 //
-//   node tools/clipping.mjs [--bosses=hush,maker] [--seeds=7,11] [--step=0.2]
+//   node tools/clipping.mjs [--bosses=hush,maker] [--seeds=7,11] [--step=0.2] [--gaps]
 //
 // It prints a line for every moment a part of a boss is more than 10 cm inside
 // a gate or cover, or more than 12 cm under the floor, and for any part that
 // comes within 1.2 m of the camera. E is the entrance and L the death. Some
 // lines are meant: the Monolith holds on to its gate, and the Undertow swims.
+// With --gaps it also says how far a big body is off the floor.
 import { chromium } from 'playwright'
 import { createServer } from 'vite-plus'
 import { STAGES } from '../src/systems/stages.ts'
@@ -26,7 +27,7 @@ const browser = await chromium.launch({
   args: ['--ignore-gpu-blocklist', '--enable-unsafe-swiftshader'],
 })
 
-async function measure({ boss, step }) {
+async function measure({ boss, step, float }) {
   __lab.pause(true)
   const { layout, activeIn, tileAt } = await import('/src/terrain.ts')
   const { ground } = await import('/src/collision.ts')
@@ -47,11 +48,13 @@ async function measure({ boss, step }) {
       if (!skin) continue
       const v = hero.root.position.clone()
       let under = 0,
-        lens = 0
+        lens = 0,
+        high = Infinity
       const inside = {}
       for (let i = 0; i < skin.geometry.attributes.position.count; i += 3) {
         skin.getVertexPosition(i, v).applyMatrix4(skin.matrixWorld)
         if (tileAt(game, v)) under = Math.max(under, ground(game, v) - v.y)
+        if (hero.root.scale.x > 1.5) high = Math.min(high, v.y - ground(game, v))
         if (v.distanceTo(director.stage.eye) < 1.2) lens++
         for (const o of solid) {
           const c = Math.cos(o.yaw),
@@ -70,6 +73,7 @@ async function measure({ boss, step }) {
       const found = Object.entries(inside).map(([k, deep]) => `${k} ${deep.toFixed(1)}`)
       if (under > 0.12) found.unshift(`floor ${under.toFixed(1)}`)
       if (lens) found.push(`lens ${lens}`)
+      if (float && high < Infinity && high > 0.12) found.push(`gap ${high.toFixed(1)}`)
       if (found.length) lines.push(`  ${name} ${id}: ${found.join(', ')}`)
     }
   }
@@ -112,7 +116,11 @@ try {
         })
         await page.goto(`${server.resolvedUrls.local[0]}?boss=${boss}&seed=${seed}&god=1`)
         await page.waitForFunction(() => window.__lab?.game?.phase === 'intro' && window.__match)
-        const lines = await page.evaluate(measure, { boss, step: Number(val('step', 0.2)) })
+        const lines = await page.evaluate(measure, {
+          boss,
+          step: Number(val('step', 0.2)),
+          float: process.argv.includes('--gaps'),
+        })
         console.log([`${boss}, seed ${seed}: ${lines.length} lines`, ...lines].join('\n'))
         await page.close()
       }

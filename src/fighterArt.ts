@@ -754,6 +754,8 @@ export function inkMaterial(core: number, cloth: number, glow: number) {
     burntCloth: { value: 0 },
     power: { value: 0 },
     pigment: { value: new Color() },
+    // Halftone dots to a unit. Fewer on a body seen from further away.
+    grain: { value: 60 },
     // A body made of jelly shows what is inside it: each core's middle and
     // size in the body's own space, and its color. See slimes.ts.
     jelly: { value: 0 },
@@ -768,6 +770,7 @@ export function inkMaterial(core: number, cloth: number, glow: number) {
       varying float fitted;
       varying vec3 rest;
       uniform vec3 palette[13];
+      uniform float grain;
       varying vec3 paint;
       varying vec3 printData;
       varying vec2 printCoord;
@@ -789,7 +792,7 @@ export function inkMaterial(core: number, cloth: number, glow: number) {
       vec3 n = abs(normal);
       if (facing==0) facing = n.x > n.z && n.x > n.y ? 1 : n.y > n.z ? 2 : 3;
       vec2 plane = facing==1 ? position.zy : facing==2 ? position.xz : position.xy;
-      printCoord = mat2(.866,.50,-.50,.866) * plane * 60.0;
+      printCoord = mat2(.866,.50,-.50,.866) * plane * grain;
     `,
       )
     shader.fragmentShader =

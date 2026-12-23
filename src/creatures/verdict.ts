@@ -1,8 +1,12 @@
 // Verdict is a balance that somebody dressed as a judge. Its arms are the beam,
 // its sword is the needle and its blindfold is the only face it has.
+import type { Rig } from '../carved'
 import { enemies } from '../enemies'
-import { CLOTH, CORE, CORE2, GLOW, GLOW2, INK, VISOR, type Sculpt, type V } from '../sculpt'
-import { VERDICT } from '../systems/bosses/verdict'
+import type { Pose } from '../hero'
+import type { Actor } from '../model'
+import { CLOTH, CORE, CORE2, GLOW, GLOW2, INK, VISOR, Sculpt, type V } from '../sculpt'
+import { LEVEL, SENTENCE, VERDICT, east } from '../systems/bosses/verdict'
+import { Creature, toward } from './creature'
 import { glyphs, mitt } from './parts'
 
 const size = enemies.verdict.scale
@@ -13,7 +17,7 @@ const PULL: V = [0.94, 1.13, 0.97]
 const HAND: V = [VERDICT.pans.x / size / PULL[0], BEAM, (VERDICT.pans.z - VERDICT.stand.z) / size / PULL[2]]
 const FACE = 2.5
 
-export const judge = (m: Sculpt) => m.at([0, 0, 0], [0, 0, 0], () => carve(m), PULL)
+const judge = (m: Sculpt) => m.at([0, 0, 0], [0, 0, 0], () => carve(m), PULL)
 function carve(m: Sculpt) {
   m.joint('base', [0, 0, 0])
   m.block([CORE, 0.9], [0, 0, 0], [1.9, 0.13, 1.7], { bevel: 0.3 })
@@ -231,7 +235,7 @@ function carve(m: Sculpt) {
 }
 
 // One pan of the scales, on three chains that meet in the fist above it.
-export function pan(m: Sculpt) {
+function pan(m: Sculpt) {
   const top = (BEAM * PULL[1] * size) / enemies.pan.scale - 0.5
   m.joint('body', [0, top, 0])
   m.turned(
@@ -275,4 +279,109 @@ export function pan(m: Sculpt) {
   m.block([CLOTH, 1.1], [0, 0.26, 0], [0.84, 0.44, 0.76], { top: 0.84 })
   m.block([CLOTH, 1.25], [0.06, 0.7, 0], [0.54, 0.34, 0.5], { top: 0.8, turn: [0, 0.4, 0] })
   m.sign(GLOW, glyphs.cross, { at: [0, 0.49, 0.36], size: 0.27, turn: [-0.14, 0, 0], deep: 0.03 })
+}
+
+const GOLD = 0xffd05a
+const inks = [0xfff3df, 0x2c2540, GOLD, 0xffc23d, 0x2c2540, 0xffc23d] as const
+const cut = (carve: (m: Sculpt) => void) => {
+  const m = new Sculpt()
+  carve(m)
+  return m.finish()
+}
+let bench: ReturnType<typeof cut> | undefined
+let dish: ReturnType<typeof cut> | undefined
+
+export class Verdict extends Creature {
+  // How far its eyes are open, its sword is up and its knot is behind.
+  private open = 0
+  private raised = 0
+  private trail = 0
+  constructor() {
+    super(inks, (bench ??= cut(judge)))
+    this.animate(0)
+  }
+  animate(dt: number, pose: Pose = {}, actor?: Actor, rig?: Rig) {
+    const fall = this.begin(dt, pose, rig)
+    const t = this.clock
+    this.relax()
+    this.art.effects.palette.value[GLOW].set(GOLD).multiplyScalar((1 - fall) * (rig?.lamp ?? 1))
+    const v = actor?.verdict
+    const level = !rig && v?.state === LEVEL
+    const { body, mask, blind, shut, halo, beam, sword } = this.bone
+    this.open += ((level ? 1 : 0) - this.open) * toward(level ? 6 : 4, dt)
+    // In its death the blindfold comes off.
+    const see = rig ? rig.roar : this.open
+    if (level) this.clean(0.25)
+    const hit = pose.hit ?? 0
+    const tilt = pose.menu ? -0.1 : rig ? rig.look : (v?.tilt ?? 0)
+    // Up as the stroke is aimed, down as it lands. It bends back to lift the
+    // blade and comes down behind it.
+    const raise = pose.menu ? 0.15 : v?.cut || v?.state === SENTENCE ? 1 : 0
+    this.raised = rig ? rig.grip : this.raised + (raise - this.raised) * toward(raise ? 4 : 20, dt)
+    const lift = this.raised
+    const chop = !raise && !rig ? Math.min(1, lift * 2) : 0
+    body.rotation.x =
+      0.015 * Math.sin(t * 1.1) - 0.11 * lift + 0.3 * chop + 0.17 * see + 0.4 * (rig?.limp ?? 0)
+    // The judge leans with its own scales, a little less than the beam does.
+    body.rotation.z = -0.07 * tilt + 0.03 * see * Math.sin(t * 23) * hit
+    body.scale.y = 1 - 0.12 * (rig?.land ?? 0)
+    // It listens for the lighter side.
+    mask.rotation.z = (0.2 * tilt + 0.03 * Math.sin(t * 0.7)) * (1 - see)
+    mask.rotation.y = -0.22 * tilt * (1 - see) + 0.05 * Math.sin(t * 0.5) * (1 - see)
+    // Level, it has to look up at whoever is in front of it.
+    mask.rotation.x = 0.1 - 0.16 * lift - (rig ? 0.05 : 0.62) * see
+    blind.position.y += 0.15 * see
+    shut.position.y -= 0.07 * see
+    halo.rotation.z = -tilt * 0.4 + 0.02 * Math.sin(t * 0.8)
+    halo.scale.setScalar(1 + 0.16 * see + 0.05 * see * Math.sin(t * 8))
+    beam.rotation.z = -tilt * Math.asin(VERDICT.travel / VERDICT.pans.x)
+    // The needle leans the way the beam does until it is drawn.
+    sword.rotation.x = -2.8 * lift - 0.17 * see
+    sword.scale.setScalar(1 + 0.4 * lift)
+    sword.rotation.z = 0.16 * tilt * (1 - lift) + 0.02 * Math.sin(t * 1.3)
+    // The knot trails behind every move of the head, and the wind has the rest.
+    const drag = mask.rotation.z + body.rotation.z
+    this.trail += (drag - this.trail) * toward(3, dt)
+    for (const s of [-1, 1]) {
+      const end = this.bone['knot' + s]
+      end.rotation.z = 0.16 * Math.sin(t * 3.1 + s) + s * 0.12 + 2.4 * (this.trail - drag)
+      end.rotation.y = s * (0.35 + 0.2 * Math.sin(t * 4.3 + s * 2)) + 0.5 * chop * s
+    }
+    const fx = this.art.effects
+    fx.power.value = level ? 0.06 + 0.05 * Math.sin(t * 8) : v?.fury ? 0.04 : 0
+    fx.pigment.value.set(0xffc23d)
+    this.sink(fall)
+  }
+}
+
+export class Pan extends Creature {
+  private swing = 0
+  private full = 0
+  constructor() {
+    super(inks, (dish ??= cut(pan)))
+    this.animate(0)
+  }
+  animate(dt: number, pose: Pose = {}, actor?: Actor, rig?: Rig, owner?: Actor) {
+    const fall = this.begin(dt, pose, rig)
+    const t = this.clock
+    this.relax()
+    this.full += ((pose.gauge ?? 0) - this.full) * toward(9, dt)
+    this.art.effects.palette.value[GLOW].set(GOLD).multiplyScalar((1 - fall) * (rig?.lamp ?? 1))
+    const { body, load } = this.bone
+    const tilt = rig ? rig.look : (owner?.verdict?.tilt ?? 0)
+    const side = actor && east(actor) ? 1 : -1
+    // However far the beam tips, a pan stops at the floor.
+    const rise = Math.max(0.02, 0.5 - (tilt * side * VERDICT.travel) / 2)
+    // It swings from the fist on its chains when it is hit.
+    this.swing = Math.max(this.swing - dt * 1.6, pose.hit ?? 0)
+    this.skin.position.y = rise
+    const sway = Math.max(this.swing, rig?.kick ?? 0)
+    body.rotation.z = 0.05 * sway * Math.sin(t * (rig ? 5 : 11)) + 0.014 * Math.sin(t * 1.7 + side)
+    body.rotation.x = 0.035 * sway * Math.cos(t * (rig ? 4 : 9)) + 0.01 * Math.sin(t * 1.3 + side)
+    load.scale.setScalar(Math.max(0.001, Math.min(1.05, Math.sqrt(this.full * 3.4))))
+    this.clean(0.1)
+    this.art.effects.power.value = 0.1 * this.swing
+    this.art.effects.pigment.value.set(0xffffff)
+    this.sink(fall)
+  }
 }

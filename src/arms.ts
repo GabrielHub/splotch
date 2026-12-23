@@ -21,7 +21,7 @@ const angles = new Euler(),
 
 // The hand bone starts at the elbow. Place the elbow with the upper arm,
 // then turn the entire cuff and mitt together in the chest's frame.
-function arm(
+export function arm(
   upper: Bone,
   hand: Bone,
   reach: number,
@@ -42,6 +42,14 @@ function arm(
     .premultiply(inverse.copy(upper.quaternion).invert())
 }
 
+// Keep a rail on the fighter's aim even when the torso leans or twists. Blend
+// the entire forearm, including the fist, into alignment.
+export function level({ chest, ribs, armR, handR }: Record<Joint, Bone>, steady: number) {
+  inverse.copy(chest.quaternion).multiply(ribs.quaternion).multiply(armR.quaternion).invert()
+  aim.copy(right).premultiply(inverse)
+  handR.quaternion.slerp(aim, steady)
+}
+
 type Motion = {
   mood?: 'win' | 'lose'
   cheer: number
@@ -56,23 +64,23 @@ type Motion = {
   heavy: boolean
 }
 export function poseArms(rig: Record<Joint, Bone>, hold: Hold, motion: Motion) {
-  const { armL, handL, armR, handR, chest, ribs } = rig
+  const { armL, handL, armR, handR } = rig
   const { mood, cheer, idle, breath, swing, sidestep, dash, windup, extension, t, heavy } = motion
   const blade = hold === 'blade'
-  const level = hold === 'level'
+  const rail = hold === 'level'
   const pole = hold === 'pole'
   if (mood === 'win') {
     // Lift from the shoulder, keeping the equipped fist clear of the visor.
     arm(armL, handL, 0.16, 0.93, 0.48, -0.45, 0.2)
     if (blade) arm(armR, handR, 1.17 + 0.22 * cheer, 0.92, 0.28 - 0.18 * cheer, 0.08, 0.42)
-    else if (level) arm(armR, handR, 0.94 + 0.25 * cheer, 0.99, -0.12 - 0.16 * cheer, -0.13, 0.33)
+    else if (rail) arm(armR, handR, 0.94 + 0.25 * cheer, 0.99, -0.12 - 0.16 * cheer, -0.13, 0.33)
     else if (pole) arm(armR, handR, 0.95 + 0.35 * cheer, 0.95, 0.2 - 0.2 * cheer, 0.1, 0.05)
     else arm(armR, handR, 1.28 + 0.74 * cheer, 1.05, -0.76 - 0.32 * cheer, 0.06, -0.48)
     return
   }
   if (mood === 'lose') {
     arm(armL, handL, 0.16, 0.59, 1.02, -0.04, 0.09)
-    arm(armR, handR, 0.16, 0.59, blade ? 0.54 : level ? 0.4 : 1.02, -0.04, blade ? 0.37 : -0.09)
+    arm(armR, handR, 0.16, 0.59, blade ? 0.54 : rail ? 0.4 : 1.02, -0.04, blade ? 0.37 : -0.09)
     return
   }
 
@@ -105,7 +113,7 @@ export function poseArms(rig: Record<Joint, Bone>, hold: Hold, motion: Motion) {
       -0.06 + 0.26 * idle - 0.63 * windup - 0.54 * cut + (heavy ? 0.36 : 0.65) * follow,
       0.28 - 0.14 * idle + 0.25 * windup + 0.22 * cut - 1.39 * follow,
     )
-  } else if (level) {
+  } else if (rail) {
     const steady = Math.min(1, windup + extension * 1.55)
     arm(
       armR,
@@ -116,11 +124,7 @@ export function poseArms(rig: Record<Joint, Bone>, hold: Hold, motion: Motion) {
       -0.06,
       0.16,
     )
-    // Keep the rail on the fighter's aim even when the torso leans or
-    // twists. Blend the entire forearm, including the fist, into alignment.
-    inverse.copy(chest.quaternion).multiply(ribs.quaternion).multiply(armR.quaternion).invert()
-    aim.copy(right).premultiply(inverse)
-    handR.quaternion.slerp(aim, steady)
+    level(rig, steady)
   } else if (pole) {
     // Carry it upright, draw it back, then throw the far end at the target.
     arm(
