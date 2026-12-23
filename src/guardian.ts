@@ -75,7 +75,7 @@ export function arrival(game: Game, boss: Actor): Entrance {
     case 'lampblack':
       // The lamps go out one after another, and it stands up out of the dark.
       at.y += -4.6 + lift * 3.4 + leap * 1.2
-      at.top = 1.6 + 1.6 * lift
+      at.top = 0.3 + 1.6 * lift
       at.back = 1.35
       at.pitch = 0.3
       return at
