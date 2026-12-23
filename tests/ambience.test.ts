@@ -1,19 +1,20 @@
 import assert from 'node:assert/strict'
 import { test } from 'vite-plus/test'
-import { PLACES, presence } from '../src/ambience.ts'
-import { danger, whereabouts } from '../src/audio.ts'
+import { PLACES as ROOMS, presence } from '../src/ambience.ts'
+import { whereabouts } from '../src/ascent.ts'
+import { danger } from '../src/audio.ts'
 import { LOW } from '../src/heartbeat.ts'
 import { footfall } from '../src/sfx.ts'
 import { createGame } from '../src/sim.ts'
 import type { Play } from '../src/synth.ts'
-import { CLIMB, FLOOR_WAVES, RIDE } from '../src/systems/tower.ts'
+import { FLOOR_WAVES, PLACES, RIDE, climb } from '../src/systems/tower.ts'
 
 const player = { id: 'p1', name: 'Rook', role: 'mage', skin: 0 } as const
 
 test('every stage in the tower has air and walls of its own', () => {
-  const missing = CLIMB.filter((place) => !PLACES[place])
+  const missing = PLACES.filter((place) => !ROOMS[place])
   assert.deepEqual(missing, [])
-  assert.equal(new Set(CLIMB.map((place) => PLACES[place].room.seconds)).size, CLIMB.length)
+  assert.equal(new Set(PLACES.map((place) => ROOMS[place].room.seconds)).size, PLACES.length)
 })
 
 test('a place steps back once it is familiar, and further during a wave', () => {
@@ -24,19 +25,19 @@ test('a place steps back once it is familiar, and further during a wave', () => 
 })
 
 test('no place repeats a sound on a beat or every few seconds', () => {
-  for (const [name, { calls = [] }] of Object.entries(PLACES))
+  for (const [name, { calls = [] }] of Object.entries(ROOMS))
     for (const { every } of calls) assert.ok(every[0] >= 5 && every[1] >= every[0] * 2, name)
 })
 
 test('the next stage is heard halfway up the ride, and Versus belongs to none', () => {
   const g = createGame('horde', [player])
   g.wave = FLOOR_WAVES
-  assert.equal(whereabouts(g), CLIMB[0])
+  assert.equal(whereabouts(g), climb(g.runSeed)[0])
   g.phase = 'ascend'
   g.timer = RIDE * 0.9
-  assert.equal(whereabouts(g), CLIMB[0])
+  assert.equal(whereabouts(g), climb(g.runSeed)[0])
   g.timer = RIDE * 0.1
-  assert.equal(whereabouts(g), CLIMB[1])
+  assert.equal(whereabouts(g), climb(g.runSeed)[1])
   assert.equal(whereabouts(createGame('pvp', [player, { ...player, id: 'p2' }])), undefined)
 })
 

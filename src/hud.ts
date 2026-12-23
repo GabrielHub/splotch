@@ -25,6 +25,7 @@ import type { Boss } from './systems/bosses/kit'
 import { HUSH } from './systems/bosses/hush'
 import { OPEN, PLAYING, WRITING } from './systems/bosses/staff'
 import { DOWN, stateOf } from './systems/bosses/maker'
+import { BRISTLE, BURST, FLAT as SPENT, GULP, RISE } from './systems/bosses/bellows'
 import { AIM as BOWLING, FLAT, SET } from './systems/bosses/kingpin'
 import { AIM, BEACHED, UNDER } from './systems/bosses/undertow'
 import { COUNTERS, MANA } from './systems/rules'
@@ -115,6 +116,16 @@ function gimmickLine(boss: Actor, actors: readonly Actor[]) {
     if (state === BOWLING) return set('Bowling · hit the red ball first', 'danger', -1, clock)
     if (!pins) return set('Now bowl it over', 'hot')
     return set('Knock a ball into the pins · ' + pins + ' left', '')
+  }
+  if (boss.bellows) {
+    const { state, clock, air } = boss.bellows
+    if (state === SPENT) return set('Flat · attack now', 'open', -1, clock)
+    if (state === BURST) return set('Loose · keep out of its way', 'danger', -1, clock)
+    if (state === GULP) return set('Gulping · dash away or feed it a spell', 'danger', air, clock)
+    if (state === RISE) return set('Above you · leave the ring', 'danger', air, clock)
+    if (state === BRISTLE) return set('Spines · stand between the lines', 'danger', air, clock)
+    if (air > 0.75) return set('Nearly full · one more push', 'hot', air)
+    return set('Hit it to fill it with air', '', air)
   }
   if (boss.maker) {
     const { lean, pins } = boss.maker
@@ -823,7 +834,7 @@ export class Hud {
     const ascentText = !exit
       ? ''
       : g.phase === 'ascend'
-        ? `<b>Going up</b>${chapter(g.wave + 1).name}`
+        ? `<b>Going up</b>${chapter(g, floorOf(g.wave) + 1).name}`
         : `<b>Floor ${floorOf(g.wave)} clear</b>` +
           (g.timer < LIFT_WAIT ? 'Going up in ' + timer : 'Stand on the lift in the middle')
     if (this.ascentText !== ascentText) {

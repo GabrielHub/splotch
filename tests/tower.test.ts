@@ -1,17 +1,21 @@
 import assert from 'node:assert/strict'
 import { test } from 'vite-plus/test'
 import { ecs } from '../src/ecs/world.ts'
-import { BOSSES, bossFor, enemies, isBoss, type EnemyKind } from '../src/enemies.ts'
+import { BOSSES, enemies, enemyHp, isBoss, type EnemyKind } from '../src/enemies.ts'
 import type { Game, Player } from '../src/model.ts'
+import { jump, stageWave } from '../src/lab/sim.ts'
 import { createBossPractice, createGame, step } from '../src/sim.ts'
 import { STAGES } from '../src/systems/stages.ts'
 import { settleDraft, walkToLift, watchFall } from './climb.ts'
 import {
-  CLIMB,
   FLOORS,
   FLOOR_WAVES,
   RUN_WAVES,
+  FEET,
+  PLACES,
+  climb as mix,
   floorOf,
+  placeOf,
   isBossWave,
   waveInFloor,
 } from '../src/systems/tower.ts'
@@ -56,6 +60,40 @@ test('a run is seven floors of five waves and the fifth wave of each floor is th
   assert.equal(floorOf(RUN_WAVES), FLOORS)
 })
 
+test('each run climbs its own mix, opening gently and ending at the press', () => {
+  const orders = new Set<string>(),
+    first = new Set<string>(),
+    seen = new Map<string, Set<number>>()
+  for (let seed = 0; seed < 400; seed++) {
+    const places = mix(seed * 7919)
+    assert.equal(places.length, FLOORS)
+    assert.equal(new Set(places).size, FLOORS, 'no stage twice')
+    assert.equal(places.at(-1), 'Crown Press')
+    orders.add(places.join())
+    first.add(places[0])
+    places.forEach((place, i) => seen.set(place, (seen.get(place) ?? new Set()).add(i)))
+  }
+  // Two orders of each pair, until more stages join.
+  assert.ok(orders.size >= 8)
+  assert.deepEqual([...first].toSorted(), FEET.toSorted())
+  // Every stage gets its turn, on both floors of its group. The crown has one
+  // floor, and a low stage that can't open a run only ever takes the second.
+  for (const place of PLACES) {
+    const floors = seen.get(place)!
+    const low = floors.has(1) && !FEET.includes(place)
+    assert.equal(floors.size, place === 'Crown Press' || low ? 1 : 2, place)
+  }
+  assert.deepEqual(mix(77), mix(77))
+})
+
+test('a boss is as tough as its floor, whichever boss it is', () => {
+  for (const kind of BOSSES) {
+    const hp = [5, 10, 15, 30].map((wave) => enemyHp(kind, wave, 1))
+    assert.ok(hp[0] < hp[1] && hp[1] < hp[2] && hp[2] <= hp[3], kind)
+    assert.ok(hp[0] > 1200 && hp[0] < 1700, kind)
+  }
+})
+
 test('bosses guard the fifth wave of every floor, one to a stage, and clearing the last wins', () => {
   const game = createGame('horde', [player], 7)
   const me = game.actors[0]
@@ -68,7 +106,7 @@ test('bosses guard the fifth wave of every floor, one to a stage, and clearing t
     assert.equal(isBoss(first.kind), isBossWave(wave))
     if (isBoss(first.kind)) {
       bosses.push(first.kind)
-      assert.equal(first.kind, bossFor(floorOf(wave)))
+      assert.equal(first.kind, STAGES[placeOf(game)!].boss)
       assert.ok(game.actors.filter((a) => isBoss(a.kind)).length === 1 && game.remaining > 0)
     }
     if (wave === 3) clone = structuredClone(game)
@@ -85,7 +123,8 @@ test('bosses guard the fifth wave of every floor, one to a stage, and clearing t
   assert.equal(game.phase, 'over')
   assert.equal(game.winner, me.id)
   assert.equal(game.wave, RUN_WAVES)
-  assert.deepEqual(bosses.toSorted(), BOSSES.toSorted())
+  assert.equal(new Set(bosses).size, FLOORS)
+  assert.equal(bosses.at(-1), 'maker')
 
   // A clone taken mid-run keeps the same guardians even after its
   // generator has drawn differently.
@@ -99,14 +138,19 @@ test('bosses guard the fifth wave of every floor, one to a stage, and clearing t
 })
 
 test('every stage sends only its own residents, debuts each on its wave and keeps its own boss', () => {
-  const game = createGame('horde', [player, { ...player, id: 'q' }], 3, 'hard')
-  for (const a of game.actors) a.invuln = 1e4
-  assert.deepEqual(CLIMB.map((place) => STAGES[place].boss).toSorted(), BOSSES.toSorted())
-  for (const [floor, place] of CLIMB.entries()) {
+  assert.deepEqual(PLACES.map((place) => STAGES[place].boss).toSorted(), BOSSES.toSorted())
+  for (const place of PLACES) {
+    const game = createGame('horde', [player, { ...player, id: 'q' }], 3, 'hard')
+    for (const a of game.actors) a.invuln = 1e4
+    const first = stageWave(game, place)
+    if (first !== game.wave) {
+      jump(game, first)
+      step(game, {}, 1 / 60)
+    }
     const stage = STAGES[place]
     const debuts = new Map<string, number>()
     for (let at = 1; at <= FLOOR_WAVES; at++) {
-      assert.deepEqual([floorOf(game.wave), waveInFloor(game.wave)], [floor + 1, at])
+      assert.deepEqual([placeOf(game), waveInFloor(game.wave)], [place, at])
       for (const kind of climb(game)) if (!debuts.has(kind)) debuts.set(kind, at)
     }
     const parts = (kind: string) => 'prop' in enemies[kind as EnemyKind] || kind === 'roach'

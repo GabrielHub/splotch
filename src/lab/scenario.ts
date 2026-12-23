@@ -99,7 +99,7 @@ export function roster(s: Scenario, me: Player): Player[] {
 export function build(s: Scenario, me: Player): Game {
   const game = createGame(s.mode, roster(s, me), s.seed, s.difficulty)
   if (s.mode !== 'horde' || (!s.wave && !s.boss)) return game
-  const wave = s.boss ? bossWave(asBoss(s.boss)) : s.wave!
+  const wave = s.boss ? bossWave(game, asBoss(s.boss)) : s.wave!
   if (wave === 1 && !s.boss) return game
   jump(game, wave)
   game.events = []
