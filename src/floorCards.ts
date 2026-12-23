@@ -45,6 +45,14 @@ export const floorCards = {
     line: 'Waxed boards! Shove them and they slide into each other.',
     reply: 'Rook · Somebody keeps setting these back up.',
   },
+  Bindery: {
+    name: 'Bindery',
+    color: '#e8b27d',
+    seal: 'M11 3H3V11H11ZM21 3H13V11H21ZM11 13H3V21H11ZM21 13H13V21H21ZM7 7V17M17 7V17M7 7H17M7 17H17',
+    voice: 'Jinx',
+    line: 'These pages aren’t sewn in! Knock them into the gaps.',
+    reply: 'Rook · When it shakes, pick a side.',
+  },
   'Type Foundry': {
     name: 'Type Foundry',
     color: '#ff9853',
@@ -74,16 +82,15 @@ export const floorCards = {
 export const chapter = (game: Game, floor = floorOf(game.wave)) => floorCards[placeAt(game, floor)!]
 export const cardOf = (place: Place | undefined) => place && floorCards[place]
 
-export const guardians: Record<BossKind, { color: string; tip: string }> = {
-  monolith: { color: '#ff553c', tip: 'Dodge across the swarm. Cast Steam into its jaws.' },
-  undertow: { color: '#4d8dff', tip: 'Only the tail is soft. Chase it round, and get off the red.' },
-  hellbox: { color: '#ffa04a', tip: 'Heat the metal with Fire. When it glows, hit it with Water.' },
-  maker: { color: '#ffd84a', tip: 'Pin each fallen hand with the element that beats its glove.' },
-  hush: {
-    color: '#aab2ff',
-    tip: 'Read the notes before they drop. Ring the colored ones with their own color.',
-  },
-  kingpin: { color: '#ff4d5e', tip: 'Knock the ink balls into its pins, then bowl it over.' },
-  bellows: { color: '#ff9cc0', tip: 'Every hit fills it with air. Pop it, then hit it while it’s flat.' },
-  thicket: { color: '#7be986', tip: 'Run with the vines. Burn the pods before they bloom.' },
+// The colour of each boss's life bar.
+export const guardians: Record<BossKind, string> = {
+  monolith: '#ff553c',
+  undertow: '#4d8dff',
+  hellbox: '#ffa04a',
+  maker: '#ffd84a',
+  hush: '#aab2ff',
+  gutter: '#43e0c8',
+  kingpin: '#ff4d5e',
+  thicket: '#7be986',
+  bellows: '#ff9cc0',
 }

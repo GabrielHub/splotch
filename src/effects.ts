@@ -3,6 +3,7 @@ import { type Game, type GameEvent, type Actor } from './model'
 import { family as footprintFamily } from './footprint'
 import { FROST, isIcy, rainfall } from './weather'
 import { ground } from './collision'
+import { layout } from './terrain'
 import { isBoss } from './enemies'
 import { tags } from './couch'
 import type { Footfall } from './footfalls'
@@ -14,6 +15,7 @@ import { drawStreams, holdStream, type Stream } from './effects/washes'
 import { drawHazard } from './effects/warnings'
 import { drawBurst, lifespan, type Burst } from './effects/bursts'
 import { drawBosses } from './effects/bosses'
+import { drawSeams } from './effects/seams'
 import { clearFieldCache, drawField, pruneFieldCache } from './effects/fields'
 import { drawProjectile } from './effects/projectiles'
 
@@ -215,6 +217,7 @@ export class Effects {
     couch: boolean,
     elevation: T.Texture,
     high = true,
+    staged?: (draw: EffectDraw) => void,
   ) {
     this.draw.high = high
     this.draw.flowers.castShadow = this.draw.grasses.castShadow = high
@@ -226,7 +229,12 @@ export class Effects {
       m = this.draw.magic
     m.begin(t, cam, elevation)
     m.backdrop.begin(high)
-    m.fields.update(g.fields, this.draw.age, (x, z, size) => m.stamp('surface', x, 0, z, size, pale))
+    m.fields.update(
+      g.fields,
+      this.draw.age,
+      (x, z, size) => m.stamp('surface', x, 0, z, size, pale),
+      layout(g).pages,
+    )
     const decay = Math.exp(-dt * 9.8)
     for (let i = 0; i < this.draw.lights.length; i++) this.draw.lights[i].intensity *= decay
     for (let i = 0; i < this.draw.all.length; i++) this.draw.all[i].count = 0
@@ -240,7 +248,9 @@ export class Effects {
       }
     }
     drawStreams(this.draw, this.streams)
+    drawSeams(this.draw, g)
     if (g.phase !== 'intro') drawBosses(this.draw, g)
+    staged?.(this.draw)
     for (let i = 0; i < g.hazards.length; i++) drawHazard(this.draw, g, g.hazards[i])
     let nb = 0
     for (let i = 0; i < this.bursts.length; i++) {
@@ -295,17 +305,17 @@ export class Effects {
     if (!fields.flooded) return
     for (const a of g.actors)
       if (a.hp > 0 && a.y < 0.5 && fields.surfaceAt(a.x, a.z) === 'water')
-        fields.waves.wade(a.x, a.z, isBoss(a.kind) ? 1.1 : 0.42, a.vx, a.vz, dt)
+        fields.wade(a.x, a.z, isBoss(a.kind) ? 1.1 : 0.42, a.vx, a.vz, dt)
     for (const p of g.projectiles)
       if (p.y < 1.6 && fields.surfaceAt(p.x, p.z) === 'water')
-        fields.waves.wade(p.x, p.z, 0.34, p.vx * 0.4, p.vz * 0.4, dt)
+        fields.wade(p.x, p.z, 0.34, p.vx * 0.4, p.vz * 0.4, dt)
     const rain = rainfall()
     if (!rain) return
     for (const p of g.fields)
       if ((p.kind === 'water' || p.kind === 'storm') && rand() < rain * p.r * p.r * dt) {
         const a = rand() * tau,
           d = p.r * Math.sqrt(rand())
-        fields.waves.drop(p.x + d * Math.sin(a), p.z + d * Math.cos(a), 0.14, 0.05)
+        fields.drop(p.x + d * Math.sin(a), p.z + d * Math.cos(a), 0.14, 0.05)
       }
   }
 
@@ -322,7 +332,7 @@ export class Effects {
       // A print only shows on bare stone.
       const bare = step.surface === 'stone' && !fields.burning(x, z)
       const print = kind !== 'land' && bare && this.soles.step(step.id)
-      if (print) this.tracks.put(step, actor, ground(g, step), print.track, print.strength)
+      if (print) this.tracks.put(step, actor, ground(g, step), print.track, print.strength, layout(g).pages)
       const landing = kind === 'land'
       if (water) fields.disturb(x, z, (kind === 'step' ? 0.84 : 1.46) * weight)
       else if (!landing || step.surface !== 'stone') continue

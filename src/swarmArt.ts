@@ -99,7 +99,12 @@ export class SwarmArt {
     this.pose.needsUpdate = true
     this.state.needsUpdate = true
   }
-  update(g: Game, drift: number) {
+  // `extras` are only seen: the ones an entrance or a death lets loose.
+  update(
+    g: Game,
+    drift: number,
+    extras?: readonly { x: number; y: number; z: number; yaw: number; side: number }[],
+  ) {
     let n = 0
     this.clock.value = g.time + drift
     for (const a of g.swarm) {
@@ -111,6 +116,12 @@ export class SwarmArt {
         a.root ? 4 : a.stun || a.slow ? 3 : a.burn || a.fieldHeat ? 2 : a.rush ? 1 : 0,
       )
     }
+    if (extras)
+      for (const a of extras) {
+        if (n >= SWARM_LIMIT) break
+        this.pose.setXYZW(n, a.x, a.y, a.z, a.yaw)
+        this.state.setXY(n++, a.side * 4, 0)
+      }
     this.root.geometry.instanceCount = n
     this.root.visible = n > 0
     if (n) {

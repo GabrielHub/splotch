@@ -188,7 +188,9 @@ function grains() {
   map.needsUpdate = true
   return map
 }
-export const weatheredUniforms = () => ({ weather, grain: { value: grains() } })
+// Drawn once. Every variant of a shader asks for it.
+let grain: IUniform<DataTexture> | undefined
+export const weatheredUniforms = () => ({ weather, grain: (grain ??= { value: grains() }) })
 
 // What the weather does to bare paving. Quiet and grayed, because full color
 // on the ground means live magic. `seam` is 0 at the joint between two slabs.
