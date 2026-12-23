@@ -31,9 +31,9 @@ export const lampblackLook = {
       for (const side of [-1, 1])
         m.stamp(
           'glow',
-          boss.x + (dx * 0.52 + dz * side * 0.16) * s,
-          boss.y + 1.66 * s,
-          boss.z + (dz * 0.52 - dx * side * 0.16) * s,
+          boss.x + (dx * 0.5 + dz * side * 0.16) * s,
+          boss.y + 1.75 * s,
+          boss.z + (dz * 0.5 - dx * side * 0.16) * s,
           0.34 * fierce * s,
           fierce > 1 ? alert : amber,
           0.85 * open,

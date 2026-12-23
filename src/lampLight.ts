@@ -2,6 +2,7 @@ import { Color, Vector4 } from 'three'
 import type { Glow } from './effects/draw.ts'
 import { broken, type Game } from './model.ts'
 import { active, layout } from './terrain.ts'
+import { CAUGHT } from './systems/bosses/lampblack.ts'
 import { LAMP } from './systems/courts.ts'
 import { fuel } from './systems/lamps.ts'
 import { ENTRANCE, TOUCHDOWN } from './systems/tower.ts'
@@ -133,6 +134,9 @@ export class LampLight {
         this.pool(a.x, a.z, 2.7 + 0.7 * torch, 0.42 + 0.16 * torch, torch ? FLAME : MOON)
       } else if (a.burn > 0) this.pool(a.x, a.z, 2.8, 0.8, FLAME)
       else if (a.kind === 'wick') this.pool(a.x, a.z, 2.3, 0.7, FLAME)
+      // Caught, it burns like the lamps it came for.
+      if (a.lampblack?.state === CAUGHT)
+        this.pool(a.x, a.z, 5 * Math.min(1, a.lampblack.clock * 2), 0.95, FLAME)
       if (a.kind !== 'inkball' && a.y < 2) this.caster(a.x, a.z, 0.4 * a.scale)
     }
     for (const b of map.covers) {

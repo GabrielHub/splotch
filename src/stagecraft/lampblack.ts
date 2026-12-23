@@ -1,5 +1,6 @@
 // Every lamp goes out before anyone sees what is doing it. Then two eyes open,
-// and it brings its snuffer down hard enough to strike a light.
+// and it stands up out of its own coat and brings the bell down hard enough to
+// strike a light.
 import { ground } from '../collision'
 import { hash, saturate, tau } from '../effects/draw'
 import type { Point } from '../model'
@@ -8,7 +9,9 @@ import { axis, crash, howl, scatter, turn } from './debris'
 import { jolt, mix, ramp, span, type Staging } from './stage'
 
 const EYES = 2.5,
-  BURST = 1.75
+  BURST = 1.75,
+  // How far in front of it the bell comes down.
+  STRIKE = 2.4
 const at: Point = { x: 0, z: 0 }
 const OIL = '#ffb75a'
 const middle = { x: 0, z: 0 }
@@ -17,17 +20,18 @@ export const lampblack: Staging = {
   enter: {
     play(s) {
       const { t, body, rig } = s
-      // A pool of soot with eyes in it, which stands up.
+      // A snuffer standing in a pool of cloth, with eyes under it.
       const rise = span(t, 3, LAND - 0.35)
       body.shown = t > 2.3
-      body.tall = mix(0.4, 1, rise) * (1 - 0.12 * jolt(t, LAND, 0.45))
-      body.wide = mix(1.3, 1, rise) * (1 + 0.08 * jolt(t, LAND, 0.45))
       body.yaw += 0.35 * (1 - rise)
-      rig.fold = 0.7 * (1 - rise)
+      rig.fold = 1 - rise
       // The pole goes up over its head and comes down on the beat.
-      rig.roar = span(t, 3.3, LAND - 0.14) * (1 - ramp(t, LAND - 0.1, LAND) ** 2)
+      const blow = ramp(t, LAND - 0.12, LAND) ** 2
+      rig.roar = span(t, 3.3, LAND - 0.14) * (1 - blow)
+      rig.hang = blow * (1 - span(t, LAND + 0.5, LAND + 1.15))
       rig.land = jolt(t, LAND, 0.7)
       // It opens its eyes, and blinks once.
+      rig.court = span(t, LAND + 0.5, 5.4)
       rig.lamp = span(t, EYES, EYES + 0.18) * (1 - Math.max(0, 1 - Math.abs(t - 3.02) / 0.09))
       s.dark = 0.8 * span(t, 1.9, 2.3) * (1 - ramp(t, LAND - 0.05, LAND + 0.05))
       s.film(
@@ -41,7 +45,13 @@ export const lampblack: Staging = {
             about: middle,
           },
           { at: 2.2, eye: [1.4, 1.5, 9.5], look: [0, 1.1, 0], toEye: [1, 1.5, 8], toLook: [0, 1.9, 0] },
-          { at: 3.35, eye: [2.6, 1.5, 11], look: [0, 3, 0], toEye: [1.6, 1.9, 11.6], toLook: [0, 3.6, 0] },
+          {
+            at: 3.35,
+            eye: [2.6, 1.5, 12.6],
+            look: [0, 3.3, 0],
+            toEye: [1.6, 1.9, 12.8],
+            toLook: [0, 3.2, 0],
+          },
         ],
         [LAND + 0.72, 5.5],
       )
@@ -49,8 +59,8 @@ export const lampblack: Staging = {
     paint(s, fx, g) {
       const { t, boss } = s
       const age = t - LAND
-      const x = boss.x + 1.4 * boss.dx,
-        z = boss.z + 1.4 * boss.dz
+      const x = boss.x + STRIKE * boss.dx,
+        z = boss.z + STRIKE * boss.dz
       // Soot creeps in along the floor to where the eyes will open.
       for (let i = 0; i < 26; i++) {
         const f = ramp(t, 1 + 0.9 * hash(i), 2.5 + 0.7 * hash(i + 3))
@@ -90,24 +100,27 @@ export const lampblack: Staging = {
     },
   },
   // The light gets into it. It burns the way soot does, from the inside, and
-  // leaves one small flame.
+  // leaves its lid and one small flame.
   leave: {
     play(s) {
       const { t, body, rig } = s
       const caught = span(t, 0.1, 0.8),
         draw = span(t, 0.9, BURST)
-      body.shown = t < BURST
-      body.pitch = -0.16 * caught
-      body.roll = 0.05 * Math.sin(t * 27) * caught
-      body.tall = 1 + 0.2 * draw
-      body.wide = 1 - 0.42 * draw
+      const whole = t < BURST
+      const going = 1 - span(t, 2.98, 3.16)
+      body.shown = going > 0.02
+      body.roll = whole ? 0.03 * Math.sin(t * 27) * caught : 0
+      body.tall = whole ? 1 + 0.16 * draw : going
+      body.wide = whole ? 1 - 0.3 * draw : going
+      // The snuffer comes down on its side beside the flame it kept in.
+      rig.crown = ramp(t, BURST, 2.8)
       rig.limp = caught
-      rig.heat = 0.35 * caught + 0.65 * draw
-      rig.flash = draw ** 3
+      rig.heat = whole ? 0.35 * caught + 0.65 * draw : 0.3 * jolt(t, BURST, 0.8)
+      rig.flash = whole ? draw ** 3 : jolt(t, BURST, 0.4)
       s.film(
         [
-          { at: 0, eye: [3.4, 3, 11], look: [0, 3.2, 0], toEye: [2, 2.2, 8.6], toLook: [0, 3.2, 0] },
-          { at: BURST, eye: [2.2, 2.4, 9], look: [0, 3, 0], toEye: [3.4, 7, 12], toLook: [0, 1.4, 0] },
+          { at: 0, eye: [3.4, 3, 11], look: [0, 3.2, 0], toEye: [2, 2.2, 10], toLook: [0, 3.3, 0] },
+          { at: BURST, eye: [2.2, 2.4, 10.4], look: [0, 3.3, 0], toEye: [3.4, 7, 12], toLook: [0, 1.4, 0] },
         ],
         [2.5, 3.18],
       )
