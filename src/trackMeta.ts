@@ -57,6 +57,7 @@ export const STAGE_SONGS: Readonly<Record<Place, readonly Written[]> & Record<st
   'Drowned Quarter': ['coldpress', 'wetplate'],
   'Skittle Alley': ['ninepins', 'hotmetal'],
   'Type Foundry': ['hotmetal', 'nightmarket'],
+  Bindery: ['static', 'nightmarket'],
   'High Court': ['giltedge'],
   'Lamp House': ['lowwick'],
   // Hush takes this one apart, a part at a time.

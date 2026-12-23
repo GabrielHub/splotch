@@ -1,10 +1,11 @@
-// Which model stands in for an actor: a fighter on the shared rig, a boss on
-// the guardians' frame, or a carved figure with a frame of its own.
+// Which model stands in for an actor: a fighter on the shared rig, a
+// sculpted creature with a frame of its own, or an older carved figure.
 import type { Carved } from './carved'
 import { Figure, isFigure } from './figures'
 import { Hero } from './hero'
 import { Bellows } from './creatures/bellows'
 import { Drip } from './creatures/drip'
+import { Gutter } from './creatures/gutter'
 import { Hellbox } from './creatures/hellbox'
 import { Hush, Note } from './creatures/hush'
 import { Kingpin } from './creatures/kingpin'
@@ -17,6 +18,7 @@ const creatures: Record<string, (new (kind: string) => Carved) | undefined> = {
   coil: Coil,
   drip: Drip,
   embernote: Note,
+  gutter: Gutter,
   hellbox: Hellbox,
   hush: Hush,
   kingpin: Kingpin,

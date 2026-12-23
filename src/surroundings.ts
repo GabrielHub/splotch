@@ -748,6 +748,37 @@ const stages: Record<Place, Piece[]> = {
     },
     rocks(26),
   ],
+  Bindery: [
+    {
+      geometry: sheet,
+      limit: 7,
+      lay(put) {
+        // Great folded sheets stood on edge round the far side.
+        for (let i = 0; i < 7; i++) {
+          const a = 1.5 + (i / 6) * 3.28
+          around(put, a, 34 + (i % 2) * 5, -9 - (i % 3) * 2, [0.3, 1, 0.24])
+        }
+      },
+    },
+    {
+      geometry: page,
+      limit: 60,
+      lay(put, random) {
+        for (let i = 0; i < 60; i++) {
+          const r = 6 + Math.sqrt(i) * 3.6
+          put(
+            Math.sin(i * 2.4) * r,
+            -9 - random() * 12,
+            Math.cos(i * 2.4) * r,
+            random() * 6,
+            1 + random() * 1.4,
+            i % 4 === 0,
+          )
+        }
+      },
+    },
+    rocks(14),
+  ],
   'Type Foundry': [
     {
       geometry: forme,
@@ -866,48 +897,82 @@ const spires: Piece = {
 const spindles: Piece = { geometry: orrery, limit: 8, lay() {} }
 const wheels: Piece = { geometry: flywheel, limit: 14, lay() {} }
 
+// One stage's skyline. `near` holds what stands in front of the court.
+type Raised = {
+  place?: Place | null
+  seed: number
+  stage: Group
+  near: Group
+  pieces: Batch[]
+  spires?: Batch
+  gears: ((color: Color) => void)[]
+}
+const raised = (): Raised => ({
+  place: null,
+  seed: -1,
+  stage: new Group(),
+  near: new Group(),
+  pieces: [],
+  gears: [],
+})
+
 // The skyline of one court, and the shaft between two of them. The root of
 // each moves as one piece, so a whole stage can be carried past the lift.
 export class Surroundings {
   readonly root = new Group()
-  private readonly stage = new Group()
-  private readonly near = new Group()
-  private gears: ((color: Color) => void)[] = []
   private readonly bays: Batch
   private readonly strokes: Batch
-  private spires?: Batch
   // Whatever lives in the water of the Drowned Quarter.
   readonly shoal: Shoal
-  private pieces: Batch[] = []
   private readonly material: ReturnType<typeof printMaterial>
-  private place?: Place | null = null
-  private seed = -1
+  // The stage that stands, and the next one, raised out of sight before the
+  // climb needs it.
+  private here = raised()
+  private ahead = raised()
 
   constructor(material: ReturnType<typeof printMaterial>, seconds: { value: number }) {
     this.material = material
     this.shoal = new Shoal(seconds)
-    this.near.add(this.shoal.root)
     this.bays = batch(shaft(), 4, 144, material)
     this.strokes = batch(stroke(), 4, 64, material)
-    this.root.add(this.stage, this.near, this.bays.mesh, this.strokes.mesh)
+    for (const { stage, near } of [this.here, this.ahead]) this.root.add(stage, near)
+    this.root.add(this.bays.mesh, this.strokes.mesh)
   }
 
   // Everything here comes from the stage and its layout seed, so the next
   // stage can be raised before the match has moved on to it.
   build(place: Place | undefined, seed: number) {
-    if (place === this.place && seed === this.seed) return
-    this.place = place
-    this.seed = seed
-    this.clear()
-    const random = noise(seed * 0.618)
+    if (place === this.here.place && seed === this.here.seed) return
+    if (place === this.ahead.place && seed === this.ahead.seed) {
+      ;[this.here, this.ahead] = [this.ahead, this.here]
+      this.clear(this.ahead)
+    } else this.raise(this.here, place, seed)
     this.shoal.root.visible = place === 'Drowned Quarter'
+    this.here.near.add(this.shoal.root)
+  }
+
+  // Raise the next stage early. It stands far below the court for one frame,
+  // so its shapes reach the graphics card too.
+  prepare(place: Place | undefined, seed: number) {
+    const { ahead } = this
+    const fresh = place !== ahead.place || seed !== ahead.seed
+    if (fresh) this.raise(ahead, place, seed)
+    ahead.stage.position.y = ahead.near.position.y = -400
+    ahead.stage.visible = ahead.near.visible = fresh
+  }
+
+  private raise(to: Raised, place: Place | undefined, seed: number) {
+    this.clear(to)
+    to.place = place
+    to.seed = seed
+    const random = noise(seed * 0.618)
     const card = cardOf(place)
     const dye = card && new Color(card.color)
     // Floodgate stands among the old spires, like the courts of Versus.
-    if (!place || place === 'Floodgate') this.skyline(random, dye)
+    if (!place || place === 'Floodgate') this.skyline(to, random, dye)
     for (const piece of place ? stages[place] : [rocks(96)]) {
-      const far = piece.under ? undefined : this.add(piece)
-      const near = this.add(piece, this.near)
+      const far = piece.under ? undefined : this.add(to, piece)
+      const near = this.add(to, piece, to.near)
       piece.lay((x, y, z, yaw, size = 1, dyed = true) => {
         scratch.position.set(x, y, z)
         scratch.rotation.set(0, yaw, 0)
@@ -925,8 +990,8 @@ export class Surroundings {
       place === 'Crown Press'
     )
       return
-    const far = this.add(spindles),
-      near = this.add(spindles, this.near)
+    const far = this.add(to, spindles),
+      near = this.add(to, spindles, to.near)
     for (let i = 0; i < 8; i++) {
       const a = i * Math.PI * 0.25 + 0.18
       const r = i % 2 ? 24 : 28
@@ -936,22 +1001,22 @@ export class Surroundings {
       const b = scratch.position.z < 4 ? far : near
       const n = b.mesh.count
       b.put(scratch, dye)
-      this.gears.push((color) => b.illuminate(n, color))
+      to.gears.push((color) => b.illuminate(n, color))
     }
     far.flush()
     near.flush()
   }
 
-  private add({ geometry, limit }: Piece, group = this.stage) {
+  private add(to: Raised, { geometry, limit }: Piece, group = to.stage) {
     const b = batch(geometry(), 4, limit, this.material)
-    this.pieces.push(b)
+    to.pieces.push(b)
     group.add(b.mesh)
     return b
   }
 
-  private skyline(random: () => number, dye?: Color) {
-    const towers = (this.spires = this.add(spires))
-    const spokes = this.add(wheels)
+  private skyline(to: Raised, random: () => number, dye?: Color) {
+    const towers = (to.spires = this.add(to, spires))
+    const spokes = this.add(to, wheels)
     for (let i = 0; i < 14; i++) {
       const a = (i + 0.12 + random() * 0.24) * Math.PI * 0.2,
         far = i >= 4
@@ -973,17 +1038,18 @@ export class Surroundings {
 
   // A broken lock powers the spindle beneath its district.
   gear(i: number, color: Color) {
-    this.gears[i]?.(color)
+    this.here.gears[i]?.(color)
   }
   spire(i: number, color: Color) {
-    this.spires?.illuminate(i, color)
+    this.here.spires?.illuminate(i, color)
   }
 
   // Hold the stage at its own height, or carry it `y` metres off.
   carry(y: number) {
-    this.stage.position.y = y
-    this.near.position.y = -Math.abs(y)
-    this.stage.visible = this.near.visible = y > -58 && y < 46
+    const { stage, near } = this.here
+    stage.position.y = y
+    near.position.y = -Math.abs(y)
+    stage.visible = near.visible = y > -58 && y < 46
   }
 
   // The walls run from one stage's ink into the next one's.
@@ -1021,19 +1087,19 @@ export class Surroundings {
     strokes.flush()
   }
 
-  private clear() {
-    for (const { mesh } of this.pieces) {
+  private clear(from: Raised) {
+    for (const { mesh } of from.pieces) {
       mesh.removeFromParent()
       mesh.geometry.dispose()
       mesh.dispose()
     }
-    this.pieces = []
-    this.spires = undefined
-    this.gears = []
+    Object.assign(from, { place: null, seed: -1, pieces: [], spires: undefined, gears: [] })
+    from.stage.visible = from.near.visible = false
   }
 
   dispose() {
-    this.clear()
+    this.clear(this.here)
+    this.clear(this.ahead)
     this.shoal.dispose()
     for (const { mesh } of [this.bays, this.strokes]) {
       mesh.geometry.dispose()

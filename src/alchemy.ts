@@ -16,6 +16,7 @@ import { distance, obstacle } from './collision.ts'
 import { covers, family, reach, steams, type Family } from './footprint.ts'
 import { matchup } from './systems/rules.ts'
 import { settle } from './systems/climate.ts'
+import { mods } from './systems/cards.ts'
 
 export type Reaction = 'xb' | 'xy' | 'xa' | 'ba' | 'by' | 'ya'
 
@@ -108,7 +109,15 @@ function fieldKind(spell: Spell): Field['kind'] | undefined {
   const element = reagent(spell)
   if (element !== 'spark') return element
 }
-export function placeField(game: Game, stain: Paint, spent = false) {
+// Everburning: long enough to outlast any run, and as many as a court can hold
+// without turning into one sheet of fire.
+const EVERBURN = { seconds: 3600, limit: 12 }
+// Live Wire: how long the floor stays electrified after a Spark.
+const LIVE = 4
+export function electrify(game: Game, stain: Paint) {
+  placeField(game, { ...stain, spell: 'xy', color: RECIPES.xy.color }, false, LIVE)
+}
+export function placeField(game: Game, stain: Paint, spent = false, seconds?: number) {
   const { spell } = stain
   const kind = fieldKind(spell)
   if (!kind) return
@@ -126,11 +135,17 @@ export function placeField(game: Game, stain: Paint, spent = false) {
   for (const f of world.fields)
     if (f.kind === kind && f.owner.startsWith('mob-') === hostile && covers(stain, f)) world.destroy(f)
   world.flush()
-  const duration = lifetime(kind, spell)
+  const duration = seconds ?? lifetime(kind, spell)
   if (world.fields.length >= 48) world.remove([world.fields[0]])
   const field: Field = { ...stain, kind, life: duration, duration }
   if (spent) field.spent = true
-  world.spawnField(settle(game, field))
+  settle(game, field)
+  if (kind === 'fire' && !hostile && mods(game).everburn) {
+    field.life = field.duration = EVERBURN.seconds
+    const lit = world.fields.filter((f) => f.kind === 'fire' && !f.owner.startsWith('mob-'))
+    if (lit.length >= EVERBURN.limit) world.remove([lit[0]])
+  }
+  world.spawnField(field)
 }
 
 // What each element would set off right now, on the foe being aimed at or the
