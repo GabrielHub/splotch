@@ -16,7 +16,6 @@ import { DOLLOP, FLAT as FLATTENED, HOP, SWELL, isSlime, slimeAt } from './syste
 import { veiled } from './veil'
 
 const sides = [-1, 1]
-const tau = Math.PI * 2
 export type FigureKind =
   | 'undertow'
   | 'coil'
