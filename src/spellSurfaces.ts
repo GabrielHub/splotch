@@ -1,8 +1,7 @@
 import * as T from 'three'
-import { CRATER } from './collision'
+import { floorShader } from './floorCast'
 import { family, type Footprint } from './footprint'
 import { contourShader, FAMILIES, fireShader } from './inkShaders'
-import { FIELD } from './sunlight.ts'
 import { penWeight } from './resolution'
 import { LOCAL_INK } from './layers'
 import { type Backdrop, waterLight, waterShader } from './water'
@@ -198,7 +197,7 @@ const sheetVertex = /* glsl */ `
 ${contourShader}
 attribute vec4 state;
 attribute vec4 cut;
-uniform sampler2D elevation;
+${floorShader}
 varying vec3 world, dye;
 varying vec4 phase;
 varying vec2 coord;
@@ -224,7 +223,7 @@ void main(){
   radius*=contour(cut,angle);
   vec3 local=vec3(sin(angle)*radius,height,cos(angle)*radius);
   world=(instanceMatrix*vec4(local,1.)).xyz;
-  world.y-=texture2D(elevation,world.xz/float(${FIELD})+.5).r*float(${CRATER});
+  world.y+=floorAt(world.xz);
   coord=uv;
   gl_Position=projectionMatrix*viewMatrix*vec4(world,1.);
 }`

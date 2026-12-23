@@ -1,5 +1,15 @@
-import { CanvasTexture, Group, Mesh, MeshBasicMaterial, PlaneGeometry, SRGBColorSpace } from 'three'
+import {
+  CanvasTexture,
+  Group,
+  Mesh,
+  MeshBasicMaterial,
+  PlaneGeometry,
+  ShaderMaterial,
+  SRGBColorSpace,
+  type Texture,
+} from 'three'
 import { ground } from './collision'
+import { onPaving, settleShader } from './floorCast'
 import type { Game } from './model'
 import { DECK, LIFT_WAIT } from './systems/tower'
 
@@ -8,7 +18,7 @@ const SIZE = 2 * DECK + 1.6
 
 // The head of the lift, inked onto the middle of a cleared court: a ring to
 // stand in, chevrons that lead to it, and a plate that fills as it readies.
-export function makeLift() {
+export function makeLift(elevation: Texture) {
   const canvas = document.createElement('canvas')
   canvas.width = 1536
   canvas.height = 512
@@ -77,10 +87,50 @@ export function makeLift() {
     group.add(mesh)
     return mesh
   }
-  const ring = panel(SIZE, 0)
-  const plate = panel(SIZE * 0.82, 1)
+  // The ring and the plate lie on the stone, however broken it is.
+  const inlay = (size: number, column: number) => {
+    const mesh = new Mesh(
+      new PlaneGeometry(1, 1),
+      new ShaderMaterial({
+        uniforms: {
+          map: { value: map },
+          elevation: { value: elevation },
+          column: { value: column },
+          opacity: { value: 1 },
+          size: { value: size },
+        },
+        vertexShader: /* glsl */ `
+        uniform float size;
+        varying vec3 seen;
+        void main(){
+          // Room for the parts that lie deeper, which show further down the screen.
+          seen=vec3(position.x,0.,-position.y)*(size+2.4);
+          gl_Position=projectionMatrix*viewMatrix*vec4(seen,1.);
+        }`,
+        fragmentShader: /* glsl */ `
+        uniform sampler2D map;
+        uniform float column, opacity, size;
+        varying vec3 seen;
+        ${settleShader}
+        void main(){
+          vec2 at=settle(seen,.02).xz/size+.5;
+          if(any(lessThan(at,vec2(0.))) || any(greaterThan(at,vec2(1.)))) discard;
+          gl_FragColor=texture2D(map,vec2((at.x+column)/3.,1.-at.y));
+          gl_FragColor.a*=opacity;
+          #include <colorspace_fragment>
+        }`,
+        transparent: true,
+        depthWrite: false,
+        ...onPaving,
+      }),
+    )
+    mesh.frustumCulled = false
+    group.add(mesh)
+    return mesh
+  }
+  const ring = inlay(SIZE, 0)
+  const plate = inlay(SIZE * 0.82, 1)
   const arrow = panel(1.9, 2)
-  ring.rotation.x = plate.rotation.x = -Math.PI / 2
   arrow.rotation.x = -0.6
   group.visible = false
   let elapsed = 0
@@ -99,16 +149,14 @@ export function makeLift() {
       const beat = calm ? 0 : Math.sin(elapsed * 4.2)
       const ready = Math.max(0, 1 - g.timer / LIFT_WAIT)
       const y = ground(g, ORIGIN)
-      ring.position.y = 0.09
-      ring.scale.setScalar((calm ? 1 : 1.5 - 0.5 * rise) + 0.018 * beat)
+      ring.material.uniforms.size.value = SIZE * ((calm ? 1 : 1.5 - 0.5 * rise) + 0.018 * beat)
       plate.visible = ready > 0
-      plate.position.y = 0.075
-      plate.scale.setScalar(Math.max(0.01, ready))
+      plate.material.uniforms.size.value = SIZE * 0.82 * Math.max(0.01, ready)
       arrow.position.set(0, y + 3.5 + 0.18 * beat, 0)
       // It points the way in. It steps aside for whoever is already under it.
       const under = g.actors.some((a) => a.kind === 'player' && a.hp > 0 && Math.hypot(a.x, a.z) < 3)
       clear += ((under ? 0.22 : 1) - clear) * (1 - Math.exp(-dt * 9))
-      ring.material.opacity = rise
+      ring.material.uniforms.opacity.value = rise
       arrow.material.opacity = rise * clear
     },
     dispose() {

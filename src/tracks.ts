@@ -11,6 +11,7 @@ import {
   Vector3,
   ZeroFactor,
 } from 'three'
+import { onPaving } from './floorCast.ts'
 import type { Footfall } from './footfalls.ts'
 import { CLIMATES } from './systems/climate.ts'
 import type { Actor } from './model.ts'
@@ -81,6 +82,7 @@ export class Tracks {
         uniforms: { clock: this.clock },
         transparent: true,
         depthWrite: false,
+        ...onPaving,
         blending: CustomBlending,
         blendSrc: DstColorFactor,
         blendDst: ZeroFactor,

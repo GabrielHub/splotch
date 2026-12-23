@@ -10,6 +10,7 @@ import {
   MeshLambertMaterial,
   Object3D,
   Quaternion,
+  ReplaceStencilOp,
   Vector3,
   type WebGLRenderer,
 } from 'three'
@@ -22,6 +23,7 @@ import { COVER, worldColor } from './worldColor.ts'
 import { makeLift } from './lift'
 import { floorCards } from './floorCards'
 import { floorOf, floorSeed, RIDE } from './systems/tower'
+import { FLOOR_INK } from './layers'
 import { REFLECTED } from './waterMirror'
 import { gate, bumper, slab, parapet } from './stands.ts'
 import { chapterCover, COVER_UNIT, tipped, vessel } from './stageProps.ts'
@@ -94,7 +96,7 @@ export class Arena {
   private readonly drained = { value: 0 }
   private readonly court = court()
   readonly print = this.court.map
-  private readonly lift = makeLift()
+  private readonly lift = makeLift(this.pigment.depth)
   private floor = 0
   private enamel?: Color
   // What a crate or a gate looks like once a fight has reached it.
@@ -155,6 +157,16 @@ export class Arena {
   constructor() {
     for (const mesh of [this.chips, this.props.mesh, this.vessels.mesh, this.locks.mesh, this.outline])
       mesh.layers.enable(REFLECTED)
+    // The paving goes last of the solid things, so what it stamps is exactly the
+    // stone in view. The outlines of fighters follow it.
+    const { material } = this
+    for (const { mesh } of [this.paving, this.rubble, this.edges]) {
+      mesh.renderOrder = 2.5
+      mesh.onBeforeRender = () => (material.stencilWrite = true)
+      mesh.onAfterRender = () => (material.stencilWrite = false)
+    }
+    material.stencilRef = FLOOR_INK
+    material.stencilZPass = ReplaceStencilOp
     this.chips.castShadow = true
     this.chips.receiveShadow = true
     this.chips.frustumCulled = false
@@ -391,6 +403,7 @@ export class Arena {
     for (const b of map.floors) {
       const shift = this.offset(b.x, b.z)
       const y = this.height(b) + shift
+      this.pigment.stand(b, Math.abs(y) < 0.5)
       if (y < -24) continue
       const cracked = this.gone.has(b)
       scratch.position.set(b.x, y, b.z)

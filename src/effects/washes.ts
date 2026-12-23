@@ -291,42 +291,16 @@ export function drawLane(fx: EffectDraw, g: Game, a: Actor, quiet: number) {
   const { strip, at, r, reaction } = plan
   const { x, z, dx, dz } = a
   const c = plan.friendly ? '#ff1447' : ink(recipe(a.queue))
-  const y = a.y + 0.1
   const near = 0.55,
     far = strip.length
   const w0 = strip.half + strip.spread * near,
     w1 = strip.half + strip.spread * far
-  for (let s = -1; s <= 1; s += 2) {
-    const sx = x + dx * near + dz * w0 * s,
-      sz = z + dz * near - dx * w0 * s
-    const tx = x + dx * far + dz * w1 * s,
-      tz = z + dz * far - dx * w1 * s
-    fx.line(sx, y, sz, tx - sx, 0, tz - sz, 0.035, c)
-  }
-  // Chevrons run outward so the direction reads even at a standstill.
-  for (let i = 0; i < 4; i++) {
-    const u = (i / 4 + fx.clock * 0.7) % 1,
-      d = near + (far - near) * u,
-      w = (strip.half + strip.spread * d) * 0.8,
-      back = Math.min(0.5, w * 0.6)
-    for (let s = -1; s <= 1; s += 2)
-      fx.line(
-        x + dx * d,
-        y,
-        z + dz * d,
-        dz * w * s - dx * back,
-        0,
-        -dx * w * s - dz * back,
-        0.03 * quiet * (1.3 - u),
-        c,
-      )
-  }
-  fx.line(x + dx * far + dz * w1, y, z + dz * far - dx * w1, -dz * w1 * 2, 0, dx * w1 * 2, 0.035, c)
+  fx.magic.runway(x, z, dx, dz, near, far, w0, w1, c, plan.friendly ? 1 : 0.5 + 0.5 * quiet)
   if (at && reaction) {
     const shape = { x: at.x, z: at.z, r, spell: reaction, turn: Math.atan2(dx, dz) }
     fx.magic.mark('danger', shape, 1, ink(reaction), 0.9, 0.06)
     fx.magic.stamp('glow', at.x, ground(g, at) + 0.4, at.z, 0.6, ink(reaction), 0.8)
   }
-  if (plan.friendly) fx.misfire(x + dx * far * 0.5, y + 0.1, z + dz * far * 0.5, 0.6, 0.8)
+  if (plan.friendly) fx.misfire(x + dx * far * 0.5, z + dz * far * 0.5, 0.6, 0.8)
   return true
 }

@@ -13,7 +13,7 @@ export const monolithLook = {
     }
   },
   bursts: { rake: 0.43 },
-  burst(fx, _game, e, f) {
-    laneBurst(fx, e, f)
+  burst(fx, g, e, f) {
+    laneBurst(fx, g, e, f)
   },
 } satisfies BossLook<'monolith', 'rake'>
