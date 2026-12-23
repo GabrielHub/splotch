@@ -363,7 +363,6 @@
   background: var(--boss-ink);
 }
 #hud:has(#ascent:not([hidden])) :is(#load, #help, #attacks button:not([data-touch='dash'])),
-#hud:has(#draft:not([hidden])) :is(#load, #help, #thumbs, #labels),
 :root:has(.call.arrival) #hud :is(#load, #help, #attacks button:not([data-touch='dash'])) {
   visibility: hidden;
 }
@@ -411,10 +410,17 @@
   background: var(--black);
   text-align: center;
   box-shadow: 0.16em 0.16em var(--yellow);
+  transition: opacity 0.18s;
 }
 #ascent b {
   color: var(--yellow);
   margin-right: 0.75em;
+}
+#ascent .sole {
+  margin: 0;
+}
+#ascent.aside {
+  opacity: 0;
 }
 @media (max-width: 780px) {
   #ascent b {

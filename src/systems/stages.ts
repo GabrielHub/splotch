@@ -58,6 +58,18 @@ export const STAGES: Readonly<Record<Place, Stage>> = {
       { kind: 'pouncer', weight: 2, from: 4 },
     ],
   },
+  // Things that rush, throw and shove, since the floor has edges in the middle.
+  Bindery: {
+    boss: 'gutter',
+    lead: 'pouncer',
+    residents: [
+      { kind: 'grunt', weight: 4, from: 1 },
+      { kind: 'pouncer', weight: 3, from: 1 },
+      { kind: 'gunner', weight: 3, from: 2, fewer: 1 },
+      { kind: 'arcwing', weight: 2, from: 3 },
+      { kind: 'binder', weight: 2, from: 4, fewer: 1 },
+    ],
+  },
   'Drowned Quarter': {
     boss: 'bellows',
     lead: 'drip',

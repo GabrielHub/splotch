@@ -175,6 +175,32 @@ export const CUES: Record<BossKind, { enter: readonly Cue[]; leave: readonly Cue
       { at: 2.2, sound: 'drone', shake: 0.35 },
     ],
   },
+  gutter: {
+    // The floor itself is heard shaking and parting.
+    enter: [
+      { at: 0.75, sound: 'creak', pitch: 0.7, shake: 0.2 },
+      { at: 1.5, sound: 'creak', pitch: 0.55, shake: 0.3 },
+      { at: 2.45, sound: 'boom', pitch: 0.6, gain: 0.7, shake: 0.6 },
+      ...[2.85, 3, 3.18, 3.3].map((at, i): Cue => ({
+        at,
+        sound: 'claw',
+        pitch: 0.8 + i * 0.07,
+        shake: 0.25,
+      })),
+      { at: 3.45, sound: 'creak', pitch: 0.42, shake: 0.2 },
+      { at: LAND, sound: 'boom', shake: 0.8 },
+      { at: LAND + 0.05, sound: 'pages' },
+      { at: LAND + 0.18, sound: 'roar', pitch: 0.9, shake: 0.4 },
+    ],
+    leave: [
+      { at: 0.05, sound: 'roar', pitch: 1.3 },
+      ...[0.3, 0.55, 0.8, 1].map((at, i): Cue => ({ at, sound: 'pop', pitch: 1 + i * 0.12, shake: 0.12 })),
+      { at: 1.15, sound: 'swish', pitch: 0.5 },
+      { at: 1.57, sound: 'boom', pitch: 0.8, shake: 1 },
+      { at: 1.62, sound: 'pages' },
+      { at: 1.8, sound: 'skitter', gain: 0.6 },
+    ],
+  },
   dollop: {
     enter: [
       ...Array.from({ length: 4 }, (_, i): Cue => ({
