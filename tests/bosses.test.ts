@@ -129,7 +129,7 @@ test('gimmick state and props cross full frames, deltas and keyframes', () => {
       else
         assert.ok(
           (wire === 'angle' ? Math.abs(Math.sin((got! - v) / 2)) : Math.abs(got! - v)) <=
-            { timer: 1 / 64, unit: 1 / 255, coord: 1 / 512, angle: 1e-4, count: 0 }[wire],
+            { timer: 1 / 64, unit: 1 / 255, lean: 1 / 127, coord: 1 / 512, angle: 1e-4, count: 0 }[wire],
           name,
         )
     }

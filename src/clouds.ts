@@ -1,4 +1,4 @@
-import { Color, Mesh, PlaneGeometry, ShaderMaterial, Vector2 } from 'three'
+import { BackSide, Color, Mesh, PlaneGeometry, ShaderMaterial, SphereGeometry, Vector2 } from 'three'
 import { penWeight } from './resolution.ts'
 
 const SPAN = 180
@@ -80,8 +80,68 @@ export function makeClouds() {
   )
   mesh.rotation.x = -Math.PI / 2
   mesh.position.y = -31
+  // Above the weather there is a sky to look at. It is drawn like the clouds,
+  // in flat bands with a dotted edge, and only where nothing stands before it.
+  const heaven = new Mesh(
+    new SphereGeometry(150, 32, 16),
+    new ShaderMaterial({
+      side: BackSide,
+      depthWrite: false,
+      uniforms: { time },
+      vertexShader: /* glsl */ `
+      varying vec3 way;
+      void main(){
+        way=position;
+        gl_Position=projectionMatrix*modelViewMatrix*vec4(position,1.);
+      }`,
+      fragmentShader: /* glsl */ `
+      uniform float time;
+      varying vec3 way;
+      float hash(vec2 p){
+        vec3 q=fract(vec3(p.xyx)*.1031);
+        q+=dot(q,q.yzx+33.33);
+        return fract((q.x+q.y)*q.z);
+      }
+      float noise(vec2 p){
+        vec2 i=floor(p), f=fract(p);
+        f=f*f*(3.-2.*f);
+        return mix(mix(hash(i),hash(i+vec2(1.,0.)),f.x),mix(hash(i+vec2(0.,1.)),hash(i+1.),f.x),f.y);
+      }
+      void main(){
+        vec3 d=normalize(way);
+        // Measured from the edge of the clouds rather than the true horizon.
+        float up=d.y+.16;
+        float turn=atan(d.x,-d.z);
+        vec2 at=vec2(turn*9.,up*22.);
+        // Long thin cloud lies across the bands and catches the light below.
+        float streak=noise(vec2(at.x*.55+time*.02,at.y*1.5))*.6+noise(vec2(at.x*1.6-time*.03,at.y*3.7))*.4;
+        float near=max(0.,cos(turn-.62));
+        float h=up*1.55-.16*near*near+.05*(streak-.5);
+        vec2 grid=mat2(.92,.39,-.39,.92)*gl_FragCoord.xy/7.;
+        h+=.022*(length(fract(grid)-.5)-.38);
+        float w=fwidth(h)*.8+.0004;
+        vec3 color=vec3(1.,.86,.6);
+        color=mix(color,vec3(1.,.72,.5),smoothstep(-w,w,h-.07));
+        color=mix(color,vec3(.98,.57,.52),smoothstep(-w,w,h-.17));
+        color=mix(color,vec3(.84,.46,.6),smoothstep(-w,w,h-.29));
+        color=mix(color,vec3(.6,.4,.66),smoothstep(-w,w,h-.43));
+        color=mix(color,vec3(.38,.33,.62),smoothstep(-w,w,h-.6));
+        // The sun, half behind the last bank of cloud.
+        vec2 s=vec2(turn-.62,d.y+.035);
+        float disc=length(s)-.105;
+        float e=fwidth(disc);
+        color=mix(color,color+vec3(.12,.1,.05),1.-smoothstep(-e,e,disc-.055));
+        color=mix(color,vec3(1.,.97,.84),1.-smoothstep(-e,e,disc));
+        float ribbon=smoothstep(.6,.63,streak)*smoothstep(.02,.12,up)*(1.-smoothstep(.45,.7,up));
+        color=mix(color,mix(vec3(1.,.8,.66),vec3(.93,.62,.68),smoothstep(.1,.4,up)),ribbon*.85);
+        gl_FragColor=vec4(color,1.);
+      }`,
+    }),
+  )
+  heaven.frustumCulled = false
   return {
     mesh,
+    heaven,
     time,
     dusk,
     sunward: sunward.value,
@@ -89,8 +149,10 @@ export function makeClouds() {
       tint.value.copy(color ?? slate).convertLinearToSRGB()
     },
     dispose() {
-      mesh.geometry.dispose()
-      mesh.material.dispose()
+      for (const m of [mesh, heaven]) {
+        m.geometry.dispose()
+        m.material.dispose()
+      }
     },
   }
 }

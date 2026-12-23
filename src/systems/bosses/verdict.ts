@@ -29,8 +29,10 @@ export const RESTING = 0,
 
 export const VERDICT = {
   // Where the judge stands, and where the pans hang from the ends of its beam.
-  stand: { x: 0, z: -9.6 },
-  pans: { x: 7.6, z: -6.4 },
+  stand: { x: 0, z: -8.8 },
+  pans: { x: 6.8, z: -7 },
+  // How far a pan rises and falls as it is drawn. Its body never leaves the floor.
+  travel: 1.05,
   // Share of a hit that gets through while the beam is uneven.
   blind: 0.1,
   // A weight for one player and what each other one adds. Loads this close are level.
@@ -153,7 +155,7 @@ export const verdict: BossModule<'verdict'> = {
     Object.assign(boss, clampTarget(game, VERDICT.stand), { dx: 0, dz: 1 })
     for (const s of [-1, 1]) {
       const pan = spawnProp(game, boss, 'pan', { x: s * VERDICT.pans.x, z: VERDICT.pans.z }, 100)
-      pan.y = 0
+      Object.assign(pan, { dx: 0, dz: 1 })
     }
   },
   tick(game, boss, dt) {
@@ -241,7 +243,12 @@ export const verdict: BossModule<'verdict'> = {
     v.heard = game.time
     const key = east(target) ? 'east' : 'west'
     v[key] = Math.min(most, v[key] + count)
-    emit(game, 'weigh', hit.owner, target, 'ink', { target: (target as PropRow).id, r: 0.9, y: 1.2, value: count })
+    emit(game, 'weigh', hit.owner, target, 'ink', {
+      target: (target as PropRow).id,
+      r: 0.9,
+      y: 1.2,
+      value: count,
+    })
   },
   // No mark holds on a judge who will not look, and none ever on a pan.
   sealed: (boss, target) => target !== boss || boss.verdict.state !== LEVEL,

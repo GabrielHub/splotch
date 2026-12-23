@@ -3,6 +3,7 @@ import { reagent } from './alchemy'
 import { Arena } from './arena'
 import { Atmosphere } from './atmosphere'
 import { ground, radius } from './collision'
+import { drift, slope as leaning } from './systems/climate'
 import { pouring } from './combat'
 import { ecs } from './ecs/world'
 import { Effects } from './effects'
@@ -167,6 +168,14 @@ function bossFrame(game: Game, boss: Actor): Subject[] {
       { ...still, id: '', x: -11.8, z: -7.5 },
       { ...still, id: '', x: 11.8, z: 8 },
     ]
+  // The beam from end to end. It fills the back of the court.
+  if (boss.verdict)
+    return [
+      { ...still, id: '', x: -8.2, z: -8 },
+      { ...still, id: '', x: 8.2, z: -8 },
+      { ...still, id: boss.id, x: 0, z: boss.z },
+      { ...still, id: '', x: 0, z: 4 },
+    ]
   if (boss.hellbox) return [{ ...still, id: boss.id, x: boss.x, z: boss.z }]
   const parts = game.actors.filter((a) => a.prop?.owner === boss.id && a.hp > 0)
   // The balls matter wherever they roll. The pins stand beside the boss.
@@ -182,7 +191,13 @@ function bossFrame(game: Game, boss: Actor): Subject[] {
   return [boss, ...parts.slice(-1)].map((a) => ({ ...still, id: a.id, x: a.x, z: a.z }))
 }
 
+// How far the camera rolls when the court is tipped all the way.
+const TIP = 0.115
+const DEPTH = new T.Vector3(0, 0, 1)
+
 export class MatchWorld {
+  private tip = 0
+  private readonly roll = new T.Quaternion()
   private host: MatchHost
   private effects!: Effects
   private swarm!: SwarmArt
@@ -631,9 +646,9 @@ export class MatchWorld {
 
   aim(game: Game, x: number, y: number) {
     ray.setFromCamera(pointer.set((2 * x) / innerWidth - 1, 1 - (2 * y) / innerHeight), this.host.camera)
-    // An ink ball stands well above the floor behind it. Aim at the ball.
+    // An ink ball or a pan stands well above the floor behind it. Aim at it.
     for (const a of game.actors) {
-      if (a.kind !== 'inkball') continue
+      if (a.kind !== 'inkball' && a.kind !== 'pan') continue
       const r = radius(a)
       if (ray.ray.distanceSqToPoint(vector.set(a.x, a.y + r, a.z)) < r * r) return vector
     }
@@ -739,8 +754,11 @@ export class MatchWorld {
   ) {
     const high = this.host.resolution.fullEffects
     const moving = online || game.time !== this.packet
+    const shown = game.time === this.packet ? this.drift : 0
     this.drift = online && game.phase !== 'over' ? snapshotAge(this.drift, dt, game.time - this.packet) : 0
     this.packet = game.time
+    // A snapshot holds its own copy of every pool. Carry them on until the next.
+    if (this.drift > shown) drift(game, this.drift - shown)
     const players = game.actors.filter((a) => a.kind === 'player' && !a.bot)
     const live = players.filter((a) => a.hp > 0)
     const boss = game.actors.find((a) => isBoss(a.kind) && a.hp > 0)
@@ -805,7 +823,8 @@ export class MatchWorld {
     this.focus.lerp(focus, this.intro > 0 ? 1 - Math.exp(-dt * (group ? 5.6 : 8.5)) : 1)
     const slope = Math.tan((camera.fov * Math.PI) / 360)
     // Look across the shaft while it goes by, and down again as the court lands.
-    const level = group ? 1.04 : 0.99
+    // Verdict is as tall as its court is deep, so stand lower to see its face.
+    const level = boss?.verdict ? 0.86 : group ? 1.04 : 0.99
     this.pitch = this.intro > 0 ? T.MathUtils.damp(this.pitch, level, 3, dt) : level
     const angle = T.MathUtils.lerp(this.pitch, 0.5, tilt),
       c = Math.cos(angle),
@@ -857,6 +876,15 @@ export class MatchWorld {
       )
       camera.lookAt(at.lerp(this.focus, blend))
     } else camera.lookAt(this.focus)
+    // The court hangs from the scales. The camera leans with it, and the world
+    // outside is leaned back, so what moves on the screen is the floor.
+    this.tip += ((calm || entry ? 0 : leaning(game)) - this.tip) * (1 - Math.exp(-dt * 5))
+    if (Math.abs(this.tip) > 1e-3) {
+      const roll = this.tip * TIP
+      camera.position.applyAxisAngle(DEPTH, roll)
+      camera.quaternion.premultiply(this.roll.setFromAxisAngle(DEPTH, roll))
+      this.arena.lean(roll)
+    } else this.arena.lean(0)
     if (shake && ride !== undefined) {
       const rattle = 0.035 * rush(ride)
       camera.position.x += rattle * Math.sin(ride * 61)

@@ -9,10 +9,13 @@ import type { Actor } from './model'
 import { DOWN, DRAG, HOVER, PINNED, REACH, handIndex, stateOf } from './systems/bosses/maker'
 import { BEAT, OPEN, PLAYING } from './systems/bosses/staff'
 import { AIM as BOWLING, BOWLED, FLAT, KINGPIN, SET, dyeOf, dyes } from './systems/bosses/kingpin'
+import { LEVEL, SENTENCE, VERDICT, east } from './systems/bosses/verdict'
 import { BEACHED, CHARGE } from './systems/bosses/undertow'
+import { enemies } from './enemies'
 import { veiled } from './veil'
 
 const sides = [-1, 1]
+const tau = Math.PI * 2
 export type FigureKind =
   | 'undertow'
   | 'coil'
@@ -31,6 +34,8 @@ export type FigureKind =
   | 'kingpin'
   | 'pin'
   | 'inkball'
+  | 'verdict'
+  | 'pan'
 const inks: Record<FigureKind, Inks> = {
   undertow: [0x2f6bff, 0x1d1b4d, 0x7dfff0],
   coil: [0x2f6bff, 0x1d1b4d, 0xff5fd2],
@@ -49,6 +54,8 @@ const inks: Record<FigureKind, Inks> = {
   kingpin: [0xfff1d6, 0xff3148, 0xffd23e],
   pin: [0xfff1d6, 0xff3148, 0xffffff],
   inkball: [0x3b3350, 0x1c1728, 0x8a7ca8],
+  verdict: [0xfff4ea, 0xc3aee0, 0xffc23d],
+  pan: [0xffc23d, 0xb9782c, 0xfff0c0],
 }
 export const isFigure = (kind: string): kind is FigureKind => kind in inks
 
@@ -515,6 +522,238 @@ function inkball(m: Carving) {
   ])
 }
 
+// A judge carved as a column, with a beam across its crown. It has worn the
+// blindfold so long that nobody remembers what is under it.
+const BEAM = 2.74
+const REACH_OUT = VERDICT.pans.x / enemies.verdict.scale
+function verdict(m: Carving) {
+  m.joint('body', [0, 0.2, 0])
+  m.lathe(iron, [
+    [-0.1, 0.82],
+    [0.02, 0.86],
+    [0.1, 0.8],
+  ])
+  m.lathe(white, [
+    [0.08, 0.7],
+    [0.16, 0.76],
+    [0.24, 0.66],
+    [0.7, 0.52],
+    [1.08, 0.42],
+    [1.3, 0.5],
+    [1.46, 0.46],
+    [1.56, 0.2],
+    [1.6, 0],
+  ])
+  // The robe falls in flutes, like the column it might once have been.
+  for (let i = 0; i < 16; i++) {
+    const a = ((i + 0.5) * Math.PI) / 8
+    const s = Math.sin(a),
+      c = Math.cos(a)
+    m.horn(
+      i % 2 ? white : scale,
+      [s * 0.72, 0.14, c * 0.72, 0.085],
+      [s * 0.56, 0.7, c * 0.56, 0.07],
+      [s * 0.44, 1.12, c * 0.42, 0.04],
+    )
+  }
+  m.lathe(light, [
+    [1.02, 0.44],
+    [1.05, 0.52],
+    [1.14, 0.52],
+    [1.17, 0.45],
+  ])
+  // Folds of the cloth cross from one shoulder, under a heavy gold collar.
+  for (let i = 0; i < 6; i++) {
+    const u = i / 5
+    m.horn(
+      i % 2 ? scale : white,
+      [-0.44 + 0.12 * u, 1.5 - 0.07 * u, 0.2 + 0.05 * u, 0.055],
+      [-0.12 + 0.12 * u, 1.36 - 0.07 * u, 0.45, 0.065],
+      [0.3 + 0.1 * u, 1.12 + 0.04 * u, 0.42 - 0.03 * i, 0.05],
+    )
+  }
+  m.lathe(light, [
+    [1.44, 0.44],
+    [1.47, 0.5],
+    [1.54, 0.42],
+    [1.62, 0.25],
+    [1.63, 0.2],
+  ])
+  for (let i = -2; i <= 2; i++) {
+    const a = i * 0.42
+    m.gem(iron, 0.47 * Math.sin(a), 1.5, 0.47 * Math.cos(a), 0.05, 0.05, 0.04, 6)
+  }
+  for (const s of sides) {
+    // Shoulders like the scrolls at the head of a column.
+    m.gem(white, s * 0.55, 1.42, 0, 0.27, 0.24, 0.3, 12)
+    m.gem(scale, s * 0.57, 1.42, 0.2, 0.18, 0.16, 0.14, 12)
+    m.gem(light, s * 0.58, 1.42, 0.3, 0.09, 0.08, 0.08, 10)
+  }
+  m.joint('mask', [0, 1.56, 0.02])
+  m.horn(white, [0, 1.5, 0, 0.17], [0, 1.74, 0.01, 0.15])
+  m.gem(white, 0, 1.97, 0.02, 0.29, 0.38, 0.31, 14)
+  // Hair in stiff carved waves.
+  for (let i = 0; i < 9; i++) {
+    const a = ((i - 4) / 4) * 1.7
+    const s = Math.sin(a),
+      c = Math.cos(a)
+    m.gem(scale, s * 0.3, 2.06 + c * 0.24, 0.02, 0.11, 0.11, 0.2, 8, -a)
+  }
+  m.gem(scale, 0, 2.05, -0.14, 0.34, 0.36, 0.24, 12)
+  m.blade(white, [-0.05, 2.0, 0.34], [0.05, 2.0, 0.34], [0.055, 1.86, 0.42], [-0.055, 1.86, 0.42])
+  m.gem(iron, 0, 1.755, 0.33, 0.095, 0.018, 0.03, 6)
+  // What was behind the cloth all along.
+  for (const s of sides) {
+    m.gem(ink, s * 0.135, 2.0, 0.31, 0.115, 0.07, 0.05, 8, s * 0.12)
+    m.gem(light, s * 0.135, 2.0, 0.34, 0.085, 0.048, 0.045, 8, s * 0.12)
+  }
+  // Rays behind the head, long and short.
+  for (let i = 0; i < 13; i++) {
+    const a = ((i - 6) / 6) * 1.95
+    const r = i % 2 ? 0.66 : 0.92
+    const s = Math.sin(a),
+      c = Math.cos(a)
+    m.horn(light, [s * 0.34, 2.0 + c * 0.34, -0.2, 0.05], [s * r, 2.0 + c * r, -0.26, 0])
+  }
+  m.joint('blind', [0, 2, 0.05])
+  const cloth = Array.from({ length: 15 }, (_, i): [number, number, number, number] => {
+    const a = (i / 14 - 0.5) * 4.6
+    return [0.37 * Math.sin(a), 2.0 + 0.03 * Math.cos(a * 2), 0.03 + 0.37 * Math.cos(a), 0.095]
+  })
+  m.horn(light, ...cloth)
+  m.horn(
+    iron,
+    ...cloth.map(([x, y, z]): [number, number, number, number] => [
+      x * 1.13,
+      y,
+      0.03 + (z - 0.03) * 1.13,
+      0.028,
+    ]),
+  )
+  m.blade(light, [0.26, 2.06, -0.24], [0.36, 1.96, -0.24], [0.78, 1.46, -0.3], [0.58, 1.5, -0.28])
+  m.blade(light, [0.22, 2.02, -0.26], [0.32, 1.94, -0.26], [0.48, 1.3, -0.36], [0.32, 1.4, -0.34])
+  // The beam turns on a post that rises out of its crown.
+  m.joint('post', [0, 2.3, -0.05])
+  m.horn(light, [0, 2.2, -0.08, 0.12], [0, 2.5, -0.06, 0.065], [0, BEAM - 0.06, -0.04, 0.1])
+  m.joint('beam', [0, BEAM, 0])
+  for (const s of sides) {
+    m.horn(
+      light,
+      [0, BEAM, 0, 0.13],
+      [s * 0.8, BEAM + 0.13, 0, 0.1],
+      [s * 2.1, BEAM + 0.08, 0, 0.08],
+      [s * REACH_OUT, BEAM, 0, 0.06],
+    )
+    m.horn(iron, [s * 0.5, BEAM + 0.24, 0, 0], [s * 0.9, BEAM + 0.25, 0, 0.035], [s * 2.0, BEAM + 0.18, 0, 0])
+    m.horn(
+      light,
+      [s * REACH_OUT, BEAM, 0, 0.07],
+      [s * (REACH_OUT + 0.24), BEAM + 0.14, 0, 0.06],
+      [s * (REACH_OUT + 0.16), BEAM + 0.33, 0, 0],
+    )
+    m.gem(iron, s * REACH_OUT, BEAM - 0.03, 0, 0.12, 0.12, 0.12, 8)
+  }
+  m.gem(iron, 0, BEAM, 0.02, 0.23, 0.23, 0.16, 12)
+  m.gem(light, 0, BEAM, 0.14, 0.15, 0.15, 0.08, 12)
+  m.horn(light, [0, BEAM + 0.1, 0, 0.07], [0, BEAM + 0.52, 0, 0])
+  // The open hand, palm up.
+  m.joint('palm', [-0.55, 1.4, 0.05])
+  m.horn(white, [-0.55, 1.38, 0.05, 0.17], [-0.92, 1.08, 0.18, 0.14], [-0.92, 1.2, 0.58, 0.1])
+  m.lathe(
+    light,
+    [
+      [1.03, 0.14],
+      [1.05, 0.19],
+      [1.13, 0.19],
+      [1.15, 0.14],
+    ],
+    9,
+    -0.92,
+    0.2,
+  )
+  m.gem(white, -0.92, 1.24, 0.68, 0.15, 0.07, 0.16, 7)
+  // The sword hangs point down until there is something to divide.
+  m.joint('sword', [0.55, 1.4, 0.05])
+  m.horn(white, [0.55, 1.38, 0.05, 0.17], [0.92, 1.06, 0.2, 0.14], [0.88, 1.02, 0.6, 0.11])
+  m.gem(white, 0.88, 1.02, 0.7, 0.14, 0.14, 0.14, 7)
+  m.horn(iron, [0.88, 1.34, 0.72, 0.055], [0.88, 0.9, 0.72, 0.06])
+  m.gem(light, 0.88, 1.4, 0.72, 0.1, 0.1, 0.1, 8)
+  m.block(light, [0.88, 0.86, 0.72], [0.66, 0.12, 0.16])
+  m.blade(
+    white,
+    [0.73, 0.84, 0.72],
+    [1.03, 0.84, 0.72],
+    [1.0, -0.42, 0.72],
+    [0.88, -0.68, 0.72],
+    [0.76, -0.42, 0.72],
+  )
+}
+
+// One pan of the scales, on three chains that meet at the end of the beam.
+function pan(m: Carving) {
+  m.joint('body', [0, 0, 0])
+  m.lathe(
+    shell,
+    [
+      [0.02, 0],
+      [0.03, 0.3],
+      [0.14, 0.62],
+      [0.32, 0.8],
+      [0.38, 0.84],
+      [0.38, 0.76],
+      [0.24, 0.58],
+      [0.14, 0.3],
+      [0.13, 0],
+    ],
+    18,
+  )
+  m.lathe(scale, [
+    [-0.1, 0.05],
+    [-0.02, 0.24],
+    [0.05, 0.36],
+  ])
+  m.lathe(
+    light,
+    [
+      [0.33, 0.83],
+      [0.35, 0.875],
+      [0.39, 0.875],
+      [0.41, 0.82],
+    ],
+    18,
+  )
+  const top: [number, number, number] = [
+    0,
+    (BEAM * enemies.verdict.scale) / enemies.pan.scale - 0.5,
+    -(VERDICT.pans.z - VERDICT.stand.z) / enemies.pan.scale,
+  ]
+  for (let i = 0; i < 3; i++) {
+    const a = (i * tau) / 3 + Math.PI / 3
+    const x = 0.8 * Math.sin(a),
+      z = 0.8 * Math.cos(a)
+    m.gem(light, x, 0.42, z, 0.08, 0.08, 0.08, 6)
+    // Links, seen first from the side and then edge on.
+    for (let j = 0; j < 9; j++) {
+      const u = (j + 0.1) / 9,
+        w = (j + 0.95) / 9
+      const link = (t: number, r: number): [number, number, number, number] => [
+        x + (top[0] - x) * t,
+        0.42 + (top[1] - 0.42) * t,
+        z + (top[2] - z) * t,
+        r,
+      ]
+      m.horn(j % 2 ? shell : scale, link(u, 0.02), link((u + w) / 2, j % 2 ? 0.05 : 0.034), link(w, 0.02))
+    }
+  }
+  m.gem(iron, ...top, 0.1, 0.1, 0.1, 8)
+  // Blocks of type, the weight of a town. They grow with the load.
+  m.joint('load', [0, 0.16, 0])
+  m.block(iron, [0, 0.36, 0], [0.74, 0.4, 0.74], 0.3)
+  m.block(iron, [-0.12, 0.72, 0.05], [0.5, 0.34, 0.5], -0.4, 0.05)
+  m.block(iron, [0.14, 1.0, -0.02], [0.34, 0.26, 0.34], 0.7, -0.08)
+  m.gem(light, 0.1, 1.2, 0, 0.1, 0.12, 0.05, 8)
+}
+
 const moulds: Record<FigureKind, (m: Carving) => void> = {
   undertow,
   coil,
@@ -533,6 +772,8 @@ const moulds: Record<FigureKind, (m: Carving) => void> = {
   kingpin,
   pin,
   inkball,
+  verdict,
+  pan,
 }
 // The four hands share one carving, as the four notes do, and differ only in ink.
 const carvings = new Map<(m: Carving) => void, ReturnType<Carving['finish']>>()
@@ -620,6 +861,12 @@ export class Figure extends Carved {
         break
       case 'inkball':
         this.tumble(dt, pose, actor)
+        break
+      case 'verdict':
+        this.judge(dt, t, pose, actor, entry)
+        break
+      case 'pan':
+        this.dish(dt, t, pose, actor, owner)
         break
       case 'drip':
         this.drop(t, pose, actor)
@@ -844,6 +1091,52 @@ export class Figure extends Carved {
     }
     this.art.effects.power.value = k?.fury ? 0.12 + 0.08 * Math.sin(t * 6) : 0
     this.art.effects.pigment.value.set(0xff3148)
+  }
+  private judge(dt: number, t: number, pose: Pose, actor?: Actor, entry?: Entrance) {
+    const v = actor?.verdict
+    const open = v?.state === LEVEL
+    const { mask, blind, post, beam, palm, sword } = this.bone
+    this.grip += ((open ? 1 : 0) - this.grip) * (1 - Math.exp(-(open ? 6 : 4) * dt))
+    const see = this.grip
+    if (open) this.clean(0.25)
+    // It is stone. Only the head and the arms ever move, and slowly.
+    const nod = 0.02 * Math.sin(t * 0.9)
+    mask.rotation.x = nod + 0.2 * see
+    mask.rotation.y = 0.05 * Math.sin(t * 0.6) * (1 - see)
+    blind.rotation.x = mask.rotation.x - 0.5 * see
+    blind.rotation.y = mask.rotation.y
+    blind.position.y += 0.17 * see
+    post.rotation.x = mask.rotation.x * 0.4
+    this.skin.rotation.x = 0.13 * see
+    this.skin.position.y = -0.16 * see + 0.05 * see * Math.sin(t * 13) * (pose.hit ?? 0)
+    this.skin.scale.set(1, 1 - 0.14 * (entry?.land ?? 0), 1)
+    const tilt = pose.menu ? -0.1 : (v?.tilt ?? 0)
+    beam.rotation.z = -tilt * Math.asin(VERDICT.travel / VERDICT.pans.x)
+    // Up as the stroke is aimed, down as it lands.
+    const raise = pose.menu ? 0.2 : v?.cut || v?.state === SENTENCE ? 1 : 0
+    this.squash += (raise - this.squash) * (1 - Math.exp(-(raise ? 5 : 22) * dt))
+    sword.rotation.x = -2.75 * this.squash - 0.35 * see
+    sword.rotation.z = 0.12 * this.squash + 0.03 * Math.sin(t * 1.1)
+    // The palm turns toward the pan it is about to fill.
+    palm.rotation.y = v?.falls ? (v.side ? 0.5 : -0.5) : 0
+    palm.rotation.x = -0.5 * (v?.falls ? 1 : 0) + 0.05 * Math.sin(t * 1.4)
+    const fx = this.art.effects
+    fx.power.value = open ? 0.1 + 0.07 * Math.sin(t * 8) : v?.fury ? 0.05 : 0
+    fx.pigment.value.set(0xffc23d)
+  }
+  private dish(dt: number, t: number, pose: Pose, actor?: Actor, owner?: Actor) {
+    const { body, load } = this.bone
+    const tilt = owner?.verdict?.tilt ?? 0
+    const side = actor && east(actor) ? 1 : -1
+    const rise = 0.5 - (tilt * side * VERDICT.travel) / 2
+    // It swings a little on its chains when it is hit.
+    this.grip = Math.max(this.grip - dt * 1.6, pose.hit ?? 0)
+    this.skin.position.y = rise
+    body.rotation.z = load.rotation.z = 0.05 * this.grip * Math.sin(t * 13) + 0.012 * Math.sin(t * 1.7 + side)
+    load.scale.setScalar(Math.max(0.001, Math.min(1.05, Math.sqrt(this.gauge * 3.4))))
+    this.clean(0.1)
+    this.art.effects.power.value = 0.1 * this.grip
+    this.art.effects.pigment.value.set(0xffffff)
   }
   // Show no more than this much heat and soot.
   private clean(most: number) {

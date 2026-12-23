@@ -8,6 +8,7 @@ import { standing } from '../systems/bosses/kingpin.ts'
 import { HELLBOX } from '../systems/bosses/hellbox.ts'
 import { HUSH } from '../systems/bosses/hush.ts'
 import { OPEN, PLAYING } from '../systems/bosses/staff.ts'
+import { VERDICT, WEIGHING, low } from '../systems/bosses/verdict.ts'
 import { AWAY, DOWN, MAKER } from '../systems/bosses/maker.ts'
 import { SWIM } from '../systems/bosses/undertow.ts'
 import type { LabApi } from './index.ts'
@@ -81,6 +82,22 @@ registerLab(
   }),
   entry('kingpin', 'bowl', 'Kingpin: bowl now', (game, boss) => {
     boss.kingpin.next = game.time
+    return 1
+  }),
+  // The light pan is loaded to match the heavy one.
+  entry('verdict', 'level', 'Verdict: level the scales', (_game, boss) => {
+    const v = boss.verdict
+    if (v.state !== WEIGHING) return 0
+    v.east = v.west = Math.max(v.east, v.west, VERDICT.weight)
+    v.falls = v.again = v.tilt = 0
+    return 1
+  }),
+  // Its patience runs out now.
+  entry('verdict', 'condemn', 'Verdict: pass sentence', (_game, boss) => {
+    const v = boss.verdict
+    if (v.state !== WEIGHING || v.east === v.west) return 0
+    v[low(v) ? 'east' : 'west'] = Math.min(VERDICT.most, v.east + v.west + VERDICT.weight)
+    v.clock = 0
     return 1
   }),
   // The heat a Water strike quenches.

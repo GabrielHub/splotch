@@ -82,5 +82,6 @@ export const guardians: Record<BossKind, { color: string; tip: string }> = {
     tip: 'Read the notes before they drop. Ring the colored ones with their own color.',
   },
   kingpin: { color: '#ff4d5e', tip: 'Knock the ink balls into its pins, then bowl it over.' },
+  verdict: { color: '#ffc27a', tip: 'Load the high pan with hits until the scales are level.' },
   thicket: { color: '#7be986', tip: 'Run with the vines. Burn the pods before they bloom.' },
 }

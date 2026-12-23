@@ -97,6 +97,10 @@ function drain(game: Game) {
 
 export class Arena {
   readonly root = new Group()
+  // Turn the world outside the court, so the court seems to tip inside it.
+  lean(roll: number) {
+    this.around.root.rotation.z = this.clouds.heaven.rotation.z = roll
+  }
   private readonly pigment = new Pigment()
   get contactMap() {
     return this.pigment.occlusion.map
@@ -187,6 +191,7 @@ export class Arena {
     this.outline.instanceMatrix = this.props.mesh.instanceMatrix
     this.root.add(
       this.clouds.mesh,
+      this.clouds.heaven,
       this.around.root,
       this.shore.mesh,
       ...this.batches.map((b) => b.mesh),
@@ -292,6 +297,7 @@ export class Arena {
     this.time.value += dt
     this.drained.value += (drain(game) - this.drained.value) * (1 - Math.exp(-2.4 * dt))
     this.clouds.time.value = this.time.value
+    this.clouds.heaven.visible = this.clouds.dusk.value > 0
     driftClouds(this.time.value)
     let repave = !this.started || this.collapsing.size > 0 || this.shifting,
       contacts = !this.started
@@ -418,7 +424,14 @@ export class Arena {
           const roll = (n: number) => Math.abs(Math.sin(b.x * 12.9 + b.z * 78.2 + nx * 3 + n) * 43758.5) % 1
           const s = 1.15 + 0.5 * roll(1)
           const out = 1.75 + 0.35 * roll(2)
-          this.shore.put(b.x + nx * out, y - 0.78 - 0.4 * Math.max(0, nz), b.z + nz * out, roll(3) * 6.3, s, s * 0.85)
+          this.shore.put(
+            b.x + nx * out,
+            y - 0.78 - 0.4 * Math.max(0, nz),
+            b.z + nz * out,
+            roll(3) * 6.3,
+            s,
+            s * 0.85,
+          )
           continue
         }
         scratch.position.set(b.x + nx, y, b.z + nz)

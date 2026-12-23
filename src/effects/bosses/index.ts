@@ -10,6 +10,7 @@ import { hellboxLook } from './hellbox'
 import { makerLook } from './maker'
 import { thicketLook } from './thicket'
 import { monolithLook } from './monolith'
+import { verdictLook } from './verdict'
 import { undertowLook } from './undertow'
 import { FLOORS, floorOf } from '../../systems/tower'
 import { tau } from '../draw'
@@ -37,6 +38,10 @@ type BossEvent =
   | 'voice'
   | 'bowl'
   | 'strike'
+  | 'weigh'
+  | 'poise'
+  | 'cleave'
+  | 'doom'
   | 'fury'
 
 const LOOKS = {
@@ -47,6 +52,7 @@ const LOOKS = {
   maker: makerLook,
   hush: hushLook,
   kingpin: kingpinLook,
+  verdict: verdictLook,
 } satisfies {
   [K in Gimmick]: BossLook<K>
 }
@@ -58,6 +64,7 @@ export const BOSS_LIFESPAN: Record<BossEvent, number> = {
   ...makerLook.bursts,
   ...hushLook.bursts,
   ...kingpinLook.bursts,
+  ...verdictLook.bursts,
   fury: 0.92,
 }
 const byEvent = new Map<EventKind, BossLook<Gimmick, BossEvent>['burst']>()

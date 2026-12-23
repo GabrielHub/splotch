@@ -1,7 +1,7 @@
-import { InstancedMesh, Matrix4, PlaneGeometry, ShaderMaterial, Vector3, type IUniform } from 'three'
+import { InstancedMesh, Matrix4, PlaneGeometry, ShaderMaterial, Vector2, Vector3, type IUniform } from 'three'
 import type { Game } from './model.ts'
 import { gusts, gustShader } from './gusts.ts'
-import { CLIMATES, climateOf } from './systems/climate.ts'
+import { CLIMATES, climateOf, gale } from './systems/climate.ts'
 
 // Shaders know a climate by its number in this list. 0 is none.
 export const FORECAST = Object.values(CLIMATES)
@@ -10,6 +10,9 @@ export const FORECAST = Object.values(CLIMATES)
 // its index in FORECAST. The paving, the live water and the air share it, so
 // a cold stage can't snow over wet pools.
 export const weather: IUniform<number> = { value: 0 }
+// How far the wind has carried the air since the page opened. It is added up
+// rather than worked out from a clock, so a turn of the wind never jumps.
+export const carried = { value: new Vector2() }
 const ICY = FORECAST.indexOf('freeze') + 1
 export const isIcy = () => weather.value === ICY
 export const FROST = '#9be9ff'
@@ -25,6 +28,7 @@ const BOX = new Vector3(44, 13, 38)
 export class Air {
   private uniforms = {
     weather,
+    carried,
     gusts,
     clock: { value: 0 },
     focus: { value: new Vector3() },
@@ -40,6 +44,7 @@ export class Air {
       uniform float weather, clock;
       ${names}
       uniform vec3 focus, box;
+      uniform vec2 carried;
       ${gustShader}
       varying vec2 at;
       varying float fade, pick;
@@ -52,13 +57,14 @@ export class Air {
         vec3 drift=vec3(.2,-1.,.1)*9.;
         vec2 size=vec2(.044,.4);
         float sway=0., share=.5;
-        if(IS_WIND){ drift=vec3(5.2,-.25,1.6); size=vec2(.05+.05*pick,.03+.03*pick); sway=.7; share=.34; }
+        if(IS_WIND){ drift=vec3(0.,-.25,0.); size=vec2(.05+.05*pick,.03+.03*pick); sway=.7; share=.34; }
         else if(IS_STORM){ drift=vec3(-5.5,-21.,2.); size=vec2(.044,.7); share=1.; }
         else if(IS_ECHO || IS_LANE){ drift=vec3(.07,-.05,.05); size=vec2(.028+.022*pick); sway=.16; share=IS_ECHO?.7:.2; }
         else if(IS_FURNACE){ drift=vec3(.5,1.5+pick,-.3); size=vec2(.13+.07*pick); sway=.45; share=.55; }
         else if(IS_OVERGROWTH){ drift=vec3(.7,-.34-.3*pick,.36); size=vec2(.05+.035*pick,.09+.05*pick); sway=.8; share=.42; }
         else if(IS_FREEZE){ drift=vec3(-1.3,-1.25-pick,.5); size=vec2(.075+.075*pick); sway=.5; share=1.; }
         vec3 p=seed*box+drift*clock;
+        if(IS_WIND) p.xz+=carried*(3.4+1.6*pick);
         p.x+=sway*sin(clock*1.3+id);
         p.z+=sway*cos(clock*1.1+id*1.7);
         vec3 corner=focus-vec3(.5*box.x,.5,.5*box.z);
@@ -119,6 +125,8 @@ export class Air {
     COUNT,
   )
 
+  private readonly wind = new Vector2()
+
   constructor() {
     const still = new Matrix4()
     for (let i = 0; i < COUNT; i++) this.mesh.setMatrixAt(i, still)
@@ -134,6 +142,12 @@ export class Air {
     this.mesh.count = high && !calm ? COUNT : COUNT >> 2
     this.uniforms.clock.value += dt * (calm ? 0.25 : 1)
     this.uniforms.focus.value.copy(focus)
+    if (climate !== 'wind') return
+    const { x, z } = gale(game)
+    const k = 1 - Math.exp(-1.6 * dt)
+    this.wind.x += (x - this.wind.x) * k
+    this.wind.y += (z - this.wind.y) * k
+    carried.value.addScaledVector(this.wind, dt * (calm ? 0.25 : 1))
   }
 }
 
@@ -149,6 +163,7 @@ export const rainfall = () =>
 // on the ground means live magic. `seam` is 0 at the joint between two slabs.
 export const weatheredShader = /* glsl */ `
 uniform float weather;
+uniform vec2 carried;
 ${names}
 float grit(vec2 p){
   vec3 q=fract(vec3(p.xyx)*.1031);
@@ -246,11 +261,13 @@ vec3 weathered(vec3 stone,vec2 p,float seam,float clock,inout float sheen){
     float thread=(1.-smoothstep(.0,.012+px*.25,vein))*smoothstep(.45,.6,patches(p*.7+5.));
     vec3 marble=mix(vec3(dot(stone,vec3(.3,.59,.11))),stone,.8)*mix(1.06,.95,smoothstep(.02,.16,vein)*.6+fine*.3);
     marble=mix(marble,vec3(.86,.66,.33),thread*.7);
-    vec2 run=vec2(p.x*.95+p.y*.3,p.y*.95-p.x*.3);
-    vec2 blown=vec2(run.x*.2-clock*.24,run.y*.36+.5*sin(run.x*.3));
-    float h=patches(blown)*.6+patches(blown*2.3+vec2(-clock*.1,4.))*.28+patches(blown*5.1+9.)*.12;
+    // It goes exactly as fast as the pools do.
+    vec2 run=p-carried;
+    vec2 blown=vec2(run.x*.22,run.y*.32+.4*sin(run.x*.3));
+    vec2 curl=vec2(clock*.05,4.-clock*.04);
+    float h=patches(blown)*.6+patches(blown*2.3+curl)*.28+patches(blown*5.1+9.)*.12;
     h+=.16*(1.-smoothstep(0.,.3,seam))+.01;
-    float up=patches(blown+vec2(.12,-.07))*.6+patches((blown+vec2(.12,-.07))*2.3+vec2(-clock*.1,4.))*.28+patches(blown*5.1+9.)*.12;
+    float up=patches(blown+vec2(.12,-.07))*.6+patches((blown+vec2(.12,-.07))*2.3+curl)*.28+patches(blown*5.1+9.)*.12;
     float w=max(.008,fwidth(h));
     float body=smoothstep(-w,w,h-.6);
     float lit=smoothstep(-.02,.02,h-up+.012);

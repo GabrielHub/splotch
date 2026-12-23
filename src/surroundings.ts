@@ -496,7 +496,8 @@ function column(m: Sculpt, x: number, z: number, foot: number, top: number, r = 
 }
 function temple() {
   const m = new Sculpt()
-  for (let i = 0; i < 4; i++) m.brick(0, -5.4 + i * 0.7, 1.2 - i * 0.7, 21 - i * 0.9, 0.7, 12 - i * 1.2, 214 + i * 10, 0.1)
+  for (let i = 0; i < 4; i++)
+    m.brick(0, -5.4 + i * 0.7, 1.2 - i * 0.7, 21 - i * 0.9, 0.7, 12 - i * 1.2, 214 + i * 10, 0.1)
   m.brick(0, -14, -1, 17, 8.6, 8, 150, 0.8)
   for (const x of [-7.6, -4.6, -1.6, 1.6, 4.6, 7.6]) column(m, x, 2.2, -2.1, 5)
   m.brick(0, -2.6, -2.6, 13, 8, 0.6, 120)
@@ -838,7 +839,8 @@ const stages: Record<Place, Piece[]> = {
       limit: 8,
       lay(put) {
         for (const s of [-1, 1])
-          for (const [i, a] of [2.56, 2.06, 1.6].entries()) around(put, Math.PI + s * (Math.PI - a), 27 + i, -1 - i * 1.3)
+          for (const [i, a] of [2.56, 2.06, 1.6].entries())
+            around(put, Math.PI + s * (Math.PI - a), 27 + i, -1 - i * 1.3)
       },
     },
     {
@@ -849,7 +851,13 @@ const stages: Record<Place, Piece[]> = {
           const a = i * 2.4 + 0.4,
             r = 21 + random() * 15
           const near = Math.cos(a) > 0.1
-          put(Math.sin(a) * r, (near ? -8 : -4) - random() * 4, Math.cos(a) * r, random() * TAU, 0.7 + random() * 0.6)
+          put(
+            Math.sin(a) * r,
+            (near ? -8 : -4) - random() * 4,
+            Math.cos(a) * r,
+            random() * TAU,
+            0.7 + random() * 0.6,
+          )
         }
       },
     },
@@ -950,7 +958,8 @@ export class Surroundings {
       near.flush()
     }
     if (place === 'High Court') this.heap(random)
-    if (place === 'Glasshouse' || place === 'Choir Loft' || place === 'High Court' || place === 'Crown Press') return
+    if (place === 'Glasshouse' || place === 'Choir Loft' || place === 'High Court' || place === 'Crown Press')
+      return
     const far = this.add(spindles),
       near = this.add(spindles, this.near)
     for (let i = 0; i < 8; i++) {

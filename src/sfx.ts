@@ -452,6 +452,40 @@ export function effect(play: Play, e: GameEvent, owner: Actor | undefined, mine:
       for (let i = 0; i < 6; i++) touch(play, 'wood', 0.15 - i * 0.012, 1.7 - i * 0.12, 0.05 + i * 0.055)
       if (e.heavy) chime(play, [72, 76, 79, 84], 0.25, 0.09)
       return
+    // Lead dropped in a brass bowl. A counted hit is only the rim of the bowl.
+    case 'weigh': {
+      if (!e.heavy) {
+        const f = hz([72, 75, 79][Math.min(2, (e.value ?? 1) - 1)])
+        play('sine', f, f, 0.5, 0.06, 0, 0.002)
+        play('sine', f * 2.76, f * 2.76, 0.22, 0.022, 0, 0.002)
+        return
+      }
+      weight(play, 0.3, 82, 0.9)
+      touch(play, 'rubble', 0.13, 0.62)
+      for (const [ratio, level] of [
+        [1, 0.1],
+        [2.76, 0.045],
+        [5.4, 0.018],
+      ])
+        play('sine', hz(48) * ratio, hz(48) * ratio * 0.985, 2.1, level, 0.02, 0.003)
+      return
+    }
+    // The beam comes to rest: one clear bell, then the light behind it.
+    case 'poise':
+      chime(play, [65, 72, 77, 84], 0.05, 0.1)
+      play('noise', 900, 6400, 0.9, 0.07, 0.1, 0.4)
+      return
+    // A long blade through the air and into marble.
+    case 'cleave':
+      play('noise', 5200, 700, 0.22, 0.17, 0, 0.01)
+      weight(play, 0.24, 104, 0.5, 0.05)
+      touch(play, 'glass', 0.1, 0.6, 0.05)
+      return touch(play, 'rubble', 0.12, 0.9, 0.08)
+    case 'doom':
+      weight(play, 0.36, 66, 1.5)
+      touch(play, 'rubble', 0.22, 0.48)
+      touch(play, 'slap', 0.18, 0.5, 0.03)
+      return play('sine', hz(41), hz(41) * 0.98, 2.4, 0.1, 0.04, 0.004)
     // A pod bursts: a woody pop, a rush of leaves, and the wet inside.
     case 'bloom':
       touch(play, 'wood', 0.165, 0.69)

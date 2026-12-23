@@ -157,7 +157,7 @@ export const COURTS: Readonly<Record<Place, Court>> = {
     holds: ['spark', 'water', 'growth', 'fire'],
     clear: 5.4,
     // Verdict and the two pans of its scales. See `VERDICT` in its module.
-    free: (x, z) => [0, 7.6, -7.6].some((at) => Math.hypot(x - at, z + (at ? 6.4 : 9.6)) < 2.6),
+    free: (x, z) => [0, 6.8, -6.8].some((at) => Math.hypot(x - at, z + (at ? 7 : 8.8)) < 2.6),
   },
   // Rolls of paper on end at every angle, and all four inks.
   'Crown Press': {

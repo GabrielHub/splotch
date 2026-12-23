@@ -25,6 +25,7 @@ import type { Boss } from './systems/bosses/kit'
 import { HUSH } from './systems/bosses/hush'
 import { OPEN, PLAYING, WRITING } from './systems/bosses/staff'
 import { DOWN, stateOf } from './systems/bosses/maker'
+import { LEVEL, SENTENCE, WEIGHING, low, uneven } from './systems/bosses/verdict'
 import { AIM as BOWLING, FLAT, SET } from './systems/bosses/kingpin'
 import { AIM, BEACHED, UNDER } from './systems/bosses/undertow'
 import { COUNTERS, MANA } from './systems/rules'
@@ -114,6 +115,19 @@ function gimmickLine(boss: Actor, actors: readonly Actor[]) {
     if (state === BOWLING) return set('Bowling · hit the red ball first', 'danger', -1, clock)
     if (!pins) return set('Now bowl it over', 'hot')
     return set('Knock a ball into the pins · ' + pins + ' left', '')
+  }
+  if (boss.verdict) {
+    const v = boss.verdict
+    if (v.state === LEVEL) return set('Level · attack now', 'open', -1, v.clock)
+    if (v.state === SENTENCE) return set('Get to the high side', 'danger', -1, v.clock)
+    if (v.state !== WEIGHING || !(v.east + v.west)) return set('Raising a weight', '')
+    if (!uneven(v)) return set('Level · hold it there', 'hot')
+    const load = Math.max(v.east, v.west)
+    return set(
+      `Hit the ${low(v) ? 'left' : 'right'} pan · ${Math.abs(v.east - v.west)} to go`,
+      v.clock < 5 ? 'hot' : '',
+      Math.min(v.east, v.west) / load,
+    )
   }
   if (boss.maker) {
     const { lean, pins } = boss.maker
@@ -1061,7 +1075,7 @@ export class Hud {
       // Creatures are still rising into place while a floor is introduced.
       if (!staged && actor.kind !== 'player') continue
       if (actor === boss && isBoss(actor.kind) && !affinity(actor.kind) && !actor.mark) continue
-      if (actor.kind === 'inkball' || actor.kind === 'pin') continue
+      if (actor.kind === 'inkball' || actor.kind === 'pin' || actor.kind === 'pan') continue
       // Only the coil that can be hurt is worth a badge.
       if (actor.kind === 'coil' && (!actor.prop?.fill || actor.y < -1)) continue
       if (actor.undertow && actor.undertow.state !== BEACHED) continue

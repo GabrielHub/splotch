@@ -3,7 +3,7 @@ import { courtShader, SHORE, type Pigment } from './pigment.ts'
 import { CRATER } from './collision.ts'
 import { penWeight } from './resolution.ts'
 import { FIELD, sunlight, sunlightShader, sunlightUniforms } from './sunlight.ts'
-import { weather, weatheredShader } from './weather.ts'
+import { carried, weather, weatheredShader } from './weather.ts'
 import { worldColorShader, type worldColor } from './worldColor.ts'
 
 // The stock filter trades its banding for noise. A pen shadow needs a
@@ -63,6 +63,7 @@ export function printMaterial(
     Object.assign(shader.uniforms, {
       seconds: time,
       weather,
+      carried,
       drained,
       pen: penWeight,
       level: { value: paint.depth },

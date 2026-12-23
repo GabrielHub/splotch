@@ -733,8 +733,8 @@ const unWire = (q: number, wire: Wire) =>
         : wire === 'lean'
           ? q / 127
           : wire === 'unit'
-          ? q / 255
-          : q
+            ? q / 255
+            : q
 const wireOf = (gim: number) => (gim ? GIMMICK_WIRE[gim - 1] : PROP_WIRE)
 
 function quantizeGimmick(a: Actor, c: Pick<CachedActor, 'gim' | 'gv' | 'gOwner'>) {
@@ -774,7 +774,13 @@ function readGimmick(r: Reader, c: Pick<CachedActor, 'gim' | 'gv' | 'gOwner'>, i
   const wire = wireOf(c.gim)
   if (!wire) throw RangeError('Unknown gimmick ' + c.gim)
   c.gv = wire.map(([, kind]) =>
-    kind === 'coord' || kind === 'angle' ? r.i16() : kind === 'timer' ? r.varuint() : kind === 'lean' ? (r.u8() << 24) >> 24 : r.u8(),
+    kind === 'coord' || kind === 'angle'
+      ? r.i16()
+      : kind === 'timer'
+        ? r.varuint()
+        : kind === 'lean'
+          ? (r.u8() << 24) >> 24
+          : r.u8(),
   )
 }
 function materializeGimmick(c: CachedActor, out: Actor) {
