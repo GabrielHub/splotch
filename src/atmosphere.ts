@@ -81,6 +81,9 @@ function volume() {
   return tex
 }
 
+// How fast the glow of a spell dies out in the air, by the square of its distance.
+const FALLOFF = '.018'
+
 // Integrate back to front in horizontal slices. From this steep camera the
 // ray always crosses slices in the same order. Depth testing stops the
 // integral on every solid surface, including animated limbs and debris.
@@ -88,9 +91,11 @@ const vertex = `
 uniform float layers;
 uniform float boost;
 uniform vec2 slant;
+${spellLightShader}
 varying vec3 world;
 varying vec2 sunlight;
 flat varying vec4 layer;
+flat varying float glow;
 float elevationAt(float k){
  return k<.34 ? -24.+k*64. : (k-.34)*12.-2.24;
 }
@@ -108,6 +113,12 @@ void main(){
  float floorLayer=exp(-max(0.,h-.15)*.94);
  layer=vec4(h1-h0,under,.002+.025*floorLayer+.03*under,mix(1.,boost,smoothstep(-.3,1.,h)));
  sunlight=world.xz+slant*max(h,0.);
+ // Spells light the air for a few metres. Most slices are out of their reach.
+ glow=0.;
+ for(int i=0;i<LIGHTS;i++){
+   float rise=sources[i].y-h;
+   if(sources[i].w>0. && rise*rise*${FALLOFF}<1.) glow=1.;
+ }
  gl_Position=projectionMatrix*viewMatrix*vec4(world,1.);
 }`
 const fragment = `
@@ -123,6 +134,7 @@ uniform float elapsed;
 varying vec3 world;
 varying vec2 sunlight;
 flat varying vec4 layer;
+flat varying float glow;
 void main(){
  vec3 eye=normalize(cameraPosition-world);
  float path=layer.x/max(.25,eye.y);
@@ -154,14 +166,16 @@ void main(){
  shade=mix(shade,vec3(.96,.94,1.),min(1.,vapor*3.));
  shade*=.59+.41*ao;
  vec3 light=vec3(0.);
- for(int i=0;i<LIGHTS;i++){
-   if(sources[i].w<=.01)continue;
-   vec3 ray=sources[i].xyz-p;
-   float d=dot(ray,ray);
-   float falloff=1.-d*.018;
-   if(falloff<=0.)continue;
-   float gain=sources[i].w*falloff/(1.18+d);
-   light+=radiance[i]*gain*(.17+.2*max(0.,-dot(eye,ray*inversesqrt(max(d,1e-6)))));
+ if(glow>0.){
+   // All three lights at once, one in each channel.
+   vec3 dx=vec3(sources[0].x,sources[1].x,sources[2].x)-p.x;
+   vec3 dy=vec3(sources[0].y,sources[1].y,sources[2].y)-p.y;
+   vec3 dz=vec3(sources[0].z,sources[1].z,sources[2].z)-p.z;
+   vec3 d=dx*dx+dy*dy+dz*dz;
+   vec3 gain=vec3(sources[0].w,sources[1].w,sources[2].w)*max(vec3(0.),1.-d*${FALLOFF})/(1.18+d);
+   vec3 toward=max(vec3(0.),-(eye.x*dx+eye.y*dy+eye.z*dz)*inversesqrt(max(d,vec3(1e-6))));
+   gain*=.17+.2*toward;
+   light=radiance[0]*gain.x+radiance[1]*gain.y+radiance[2]*gain.z;
  }
  float transmit=exp(-density*path);
  // Roll hot flashes into the mist without losing the light's hue.
@@ -169,7 +183,6 @@ void main(){
  gl_FragColor=vec4(shade+light/(1.+.65*energy),1.-transmit);
 }`
 export class Atmosphere {
-  private lighting: SpellLights
   private uniforms = {
     mist: { value: volume() },
     contact: { value: null as T.Texture | null },
@@ -197,7 +210,6 @@ export class Atmosphere {
     10,
   )
   constructor(lighting: SpellLights) {
-    this.lighting = lighting
     Object.assign(this.uniforms, lighting.uniforms)
     this.root.frustumCulled = false
     this.root.renderOrder = 5
@@ -219,7 +231,9 @@ export class Atmosphere {
       )
     }
     const total = high ? 10 : 6
-    const clamped = u.plumes.value === 0 && !this.lighting.active
+    // Only steam climbs into the top slices. The haze up there is too thin for
+    // a spell's light to show in it.
+    const clamped = u.plumes.value === 0
     u.layers.value = total
     this.root.count = clamped ? (high ? 7 : 4) : total
     u.boost.value = clamped ? (high ? 1.12 : 1.14) : 1
