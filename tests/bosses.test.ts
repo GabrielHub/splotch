@@ -162,7 +162,16 @@ test('gimmick state and props cross full frames, deltas and keyframes', () => {
       Object.assign(boss.hush, { state: 2, left: 1.1, song: 31.4, bar: 7, z: -2.2, rung: 1, voices: 2 })
     if (boss.kingpin) Object.assign(boss.kingpin, { state: 1, clock: 1.2, ball: 2, x: 3.11, z: -4.2 })
     if (boss.verdict)
-      Object.assign(boss.verdict, { state: 1, clock: 9, tilt: -0.37, east: 9, west: 14, x: 3.11, z: 4.2, cut: 1 })
+      Object.assign(boss.verdict, {
+        state: 1,
+        clock: 9,
+        tilt: -0.37,
+        east: 9,
+        west: 14,
+        x: 3.11,
+        z: 4.2,
+        cut: 1,
+      })
     if (boss.maker) Object.assign(boss.maker, { s0: 2, t0: 3.2, s2: 4, t2: 1.1, pins: 1 })
     run(game, 0.6)
     const seen = sync().actors.find((a) => a.id === boss.id)!
