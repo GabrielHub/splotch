@@ -449,11 +449,11 @@ test('Sound defers band.mp3 fetch until match start or audio preview', () => {
     const sound = new Sound(settings)
     sound.enable()
     sound.configure()
-    sound.track(undefined, false)
+    sound.track(undefined, 'menu')
     assert.deepEqual(fetched, [], 'menu clicks and configure() must not fetch band.mp3')
 
     // Audio preview triggers deferred load.
-    sound.track(undefined, true)
+    sound.track(undefined, 'audio')
     assert.deepEqual(fetched, [band])
 
     // Match start triggers deferred load too (fresh instance).
@@ -470,7 +470,7 @@ test('Sound defers band.mp3 fetch until match start or audio preview', () => {
     const classicSound = new Sound({ sound: true, musicVolume: 70, effectsVolume: 90, track: 'classic' })
     classicSound.enable()
     classicSound.begin(game, 'p1', false)
-    classicSound.track(game, true)
+    classicSound.track(game)
     assert.deepEqual(fetched, [])
   } finally {
     g.window = prevWindow
