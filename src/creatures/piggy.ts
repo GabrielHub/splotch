@@ -653,7 +653,7 @@ export class Penny extends Creature {
     const kick = rig?.kick ?? (state === OVER ? clamp(k!.clock / PIGGY.over, 0.25, 1) : 0)
     hull.scale.set(fat, fat, 1 + 0.05 * fill)
     const bounce = run * Math.abs(Math.sin(beat)) * (0.05 + 0.05 * gallop)
-    hull.position.y += (bounce - sag + 0.05 * fill) * up + 0.03 * height - 0.12 * over
+    hull.position.y += (bounce - sag + 0.05 * fill) * up + 0.03 * height - 0.06 * over
     hull.position.z += (-0.12 * aim - 0.16 * shove) * up
     hull.rotation.set(
       (rear + 0.1 * dip + run * 0.045 * Math.sin(beat * 2 + 0.6) * (1 + 1.6 * gallop) - 0.08 * shove) * up,
@@ -691,7 +691,8 @@ export class Penny extends Creature {
     bone.tag.rotation.set(
       tag - ear - head.rotation.x - hull.rotation.x,
       0,
-      -hull.rotation.z + 0.1 * Math.sin(t * 2.2),
+      // With that ear on the floor, the ticket lies down on it too.
+      -hull.rotation.z - head.rotation.z + 0.1 * Math.sin(t * 2.2) * up + (side < 0 ? 1.5 * over : 0),
     )
     bone.tail.rotation.set(tail * 0.5, 0.35 * Math.sin(t * (gallop ? 19 : 5)), 0)
     bone.tip.rotation.set(tail * 0.8, 0.5 * Math.sin(t * (gallop ? 19 : 5) - 0.9), 0)
@@ -729,7 +730,12 @@ export class Penny extends Creature {
       foot.x += Math.sign(x) * 0.06 * draw
       const wave = kick * Math.sin(t * (12 + i) + i * 2.1)
       held
-        .set(x * (1 + 0.1 * height), -MID[1] + 0.05 + 0.18 * height, z * (1 + 0.35 * height))
+        // On its side it lies on its flank, with the hooves under it drawn in.
+        .set(
+          x * (1 + 0.1 * height - (x * side < 0 ? 0.42 * over : 0)),
+          -MID[1] + 0.05 + 0.18 * height,
+          z * (1 + 0.35 * height),
+        )
         .add(hip.set(0, 0.05 * Math.abs(wave), 0.2 * wave * over))
         .applyMatrix4(hull.matrix)
       foot.lerp(held, loose)
