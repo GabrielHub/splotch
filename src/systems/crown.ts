@@ -48,7 +48,7 @@ export const WASH = {
   from: 21,
   deep: 2.1,
   // Damage a second to whoever is caught in the face of it.
-  damage: 27,
+  damage: 22,
   // A house breaks it for this far behind.
   lee: 4.6,
 }
@@ -62,11 +62,10 @@ export const RUB = {
   damage: 25,
 }
 export const FADE = {
-  // Seconds of grace as the page opens, then between bites.
-  grace: 4,
+  // Seconds between bites.
   every: 0.5,
   // Share of full health a bite takes from anyone standing on bare paper.
-  bite: 0.035,
+  bite: 0.018,
 }
 const TUMBLE = { share: 0.24, invuln: 1.1 }
 
@@ -480,6 +479,8 @@ export function pagePlan(game: Game, a: Actor): BotPlan | undefined {
     if (h.kind === 'wash') {
       if (along(h, a) < front(h) - WASH.deep) continue
       if (sheltered(game, h, a)) return go(a.x, a.z)
+      // Too late for a house. A dash into its face comes out behind it.
+      if (fallsOn(game, h, a, 0.1)) return go(a.x - h.dx * 5, a.z - h.dz * 5, true)
       let best = Infinity
       for (const b of layout(game).covers) {
         if (broken(game, b) || b.holds) continue

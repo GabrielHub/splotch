@@ -72,7 +72,7 @@ export const MAKER = {
   gates: [0.76, 0.52, 0.28],
   pins: [4, 2, 3],
   // What a new way gives back: health to the standing, and a share to whoever was down.
-  breath: 0.3,
+  breath: 0.36,
   second: 0.55,
   // Seconds from being driven off to the next way.
   shift: 2.2,
@@ -80,11 +80,11 @@ export const MAKER = {
   over: { z: -6.4, y: -1 },
   peer: { z: -1.4, y: 0.8 },
   // In person.
-  walk: 1.7,
-  stamp: { every: 4.4, warn: 1.25, r: 4.4, damage: 26 },
-  works: 5.4,
+  walk: 2.1,
+  stamp: { every: 3.7, warn: 1.25, r: 4.4, damage: 26 },
+  works: 4.6,
   // How much of a hit goes into filling it.
-  thirst: 0.36,
+  thirst: 0.28,
 }
 export const IN_PERSON = 3
 export const TAKES = ['x', 'b', 'y', 'a'] as const
@@ -435,7 +435,7 @@ export const maker: BossModule<'maker'> = {
     if (!target) return
     // Fewer free hands work faster, and Phase II sends them in pairs.
     m.next = game.time + asked(game, MAKER.every) * (1 - 0.1 * m.pins) * (edge ? 1.35 : 1)
-    for (let n = 0; n < (m.fury ? 2 : 1); n++) {
+    for (let n = 0; n < (m.fury && m.act !== BLANKED ? 2 : 1); n++) {
       const i = choose(game, boss)
       if (i < 0) break
       m.last = i + 1
