@@ -1,6 +1,7 @@
 // Which entrance and death each boss has, and the one stage they share.
 import type { BossKind } from '../enemies'
 import type { Staging } from './stage'
+import { bellows } from './bellows'
 import { dollop } from './dollop'
 import { hellbox } from './hellbox'
 import { hush } from './hush'
@@ -21,4 +22,5 @@ export const STAGINGS: Record<BossKind, Staging> = {
   hush,
   dollop,
   maker,
+  bellows,
 }

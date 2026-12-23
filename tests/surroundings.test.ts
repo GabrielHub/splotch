@@ -5,7 +5,7 @@ import { Surroundings } from '../src/surroundings.ts'
 import { PLACES } from '../src/systems/tower.ts'
 
 test('every stage of the tower has its own surroundings', () => {
-  const around = new Surroundings(new MeshPhongMaterial())
+  const around = new Surroundings(new MeshPhongMaterial(), { value: 0 })
   const seen = new Set<string>()
   const shape = () => {
     let points = 0,

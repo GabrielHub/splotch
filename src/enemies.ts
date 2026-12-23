@@ -416,6 +416,9 @@ export const enemies = {
   pin: { ...prop, name: 'Pin', hp: 100, scale: 1.2, free: true, rolls: true },
   // `rolls` keeps the speed a strike gives it, where other props stand still.
   inkball: { ...prop, name: 'Ink ball', hp: 100, scale: 2, knockback: 1.2, free: true, rolls: true },
+  // A pufferfish. Hits fill it with air, and its size goes with that.
+  // See systems/bosses/bellows.ts.
+  bellows: { ...guardian, name: 'Bellows', hp: 2280, scale: 2.2, free: true },
 } as const satisfies Record<string, EnemyStats & Record<string, unknown>>
 
 export type EnemyKind = keyof typeof enemies

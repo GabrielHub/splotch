@@ -6,6 +6,7 @@ import type { Boss } from '../../systems/bosses/kit'
 import type { EffectDraw } from '../draw'
 import { dollopLook } from './dollop'
 import { hushLook } from './hush'
+import { bellowsLook } from './bellows'
 import { kingpinLook } from './kingpin'
 import { hellboxLook } from './hellbox'
 import { makerLook } from './maker'
@@ -42,6 +43,9 @@ type BossEvent =
   | 'spit'
   | 'gulp'
   | 'fury'
+  | 'pop'
+  | 'spines'
+  | 'thud'
 
 const LOOKS = {
   monolith: monolithLook,
@@ -51,6 +55,7 @@ const LOOKS = {
   maker: makerLook,
   hush: hushLook,
   kingpin: kingpinLook,
+  bellows: bellowsLook,
   dollop: dollopLook,
 } satisfies {
   [K in Gimmick]: BossLook<K>
@@ -63,6 +68,7 @@ export const BOSS_LIFESPAN: Record<BossEvent, number> = {
   ...makerLook.bursts,
   ...hushLook.bursts,
   ...kingpinLook.bursts,
+  ...bellowsLook.bursts,
   ...dollopLook.bursts,
   fury: 0.92,
 }

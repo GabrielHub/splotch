@@ -85,6 +85,8 @@ While a boss with a gimmick lives, the panel adds a **Bosses** group. Each entry
 | `thicket.ripen`  | Thicket: ripen all pods        | Every pod blooms on the next tick, healing Thicket and rooting nearby |
 | `kingpin.clear`  | Kingpin: clear its pins        | Every pin falls. The next ball puts it over                           |
 | `kingpin.bowl`   | Kingpin: bowl now              | The next bowl falls due                                               |
+| `bellows.fill`   | Bellows: one hit from bursting | It is full of air. The next hit pops it                               |
+| `bellows.move`   | Bellows: next attack now       | It gulps, or does what its size is good for                           |
 | `dollop.spit`    | Dollop: spit now               | It swells on the next tick, then spits                                |
 | `hellbox.heat`   | Hellbox: heat it through       | Hot enough for a Water quench                                         |
 | `hellbox.leap`   | Hellbox: leap now              | The next leap falls due                                               |
@@ -147,6 +149,8 @@ Run `node tools/measure.mjs <label>` to time every boss intro and fight at the d
 Run `node tools/loading.mjs <label>` after `vp run build` to time a first visit: the first picture, a usable menu, and how long play takes to start when pressed at once or after the warm-up. `--slow` imitates a phone on slow 4G. Run `node tools/shaders.mjs --eager` to list how long each shader takes to become ready during that wait.
 
 Run `node tools/bosses.mjs <outdir>` to film the entrance and death of every boss one picture at a time. `--bosses` narrows it, `--size=540x960` checks a phone held upright, and `--calm` turns on reduced motion.
+
+Run `node tools/clipping.mjs` to measure how far each boss goes into the floor, the gates and the cover during its entrance and death, and whether a part comes too near the camera. `--bosses` and `--seeds` narrow it. Some lines are meant: the Monolith holds on to its gate, and Thicket comes up through the floor.
 
 Run `node tools/emotes.mjs` to film the entrances, dances and sulks on the start screen, in the closet, on the couch and after a match. Add `--stills` for screenshots.
 

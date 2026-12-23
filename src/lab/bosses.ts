@@ -84,6 +84,15 @@ registerLab(
     boss.kingpin.next = game.time
     return 1
   }),
+  entry('bellows', 'fill', 'Bellows: one hit from bursting', (game, boss) => {
+    boss.bellows.air = 0.99
+    boss.bellows.struck = game.time
+    return 1
+  }),
+  entry('bellows', 'move', 'Bellows: next attack now', (game, boss) => {
+    boss.bellows.next = game.time
+    return 1
+  }),
   // It swells on the next tick and spits when it is full.
   entry('dollop', 'spit', 'Dollop: spit now', (_game, boss) => {
     if (boss.dollop.state !== REST) return 0

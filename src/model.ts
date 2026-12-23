@@ -243,6 +243,27 @@ export const GIMMICK_FIELDS = {
     beat: 'local',
     again: 'local',
   },
+  // state: 0 swimming, 1 gulping, 2 up over somebody, 3 about to loose its
+  // spines, 4 tearing about, 5 flat. clock: seconds left of it. air: 0..1, how
+  // full it is. x, z: where it will land. turn: the first spine's bearing.
+  // again: 1 on the second go of an angry one.
+  bellows: {
+    fury: 'count',
+    state: 'count',
+    clock: 'timer',
+    air: 'unit',
+    x: 'coord',
+    z: 'coord',
+    turn: 'angle',
+    again: 'count',
+    fx: 'local',
+    fz: 'local',
+    veer: 'local',
+    beat: 'local',
+    next: 'local',
+    struck: 'local',
+    by: 'local',
+  },
   // state: 0 resting, 1 in the air, 2 swelling up to spit, 3 flat after it.
   // clock: seconds left of it. x, z: where it comes down. beat: how many
   // slimes it has spat, which says what color the next ones are.
@@ -374,6 +395,9 @@ export type EventKind =
   | 'voice'
   | 'bowl'
   | 'strike'
+  | 'pop'
+  | 'spines'
+  | 'thud'
   | 'splat'
   | 'spit'
   | 'gulp'

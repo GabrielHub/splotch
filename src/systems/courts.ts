@@ -109,6 +109,19 @@ export const COURTS: Readonly<Record<Place, Court>> = {
     rolls: true,
     bare: true,
   },
+  // Rowing boats that came down keel up, wherever the water let go of them.
+  'Drowned Quarter': {
+    sizes: [
+      [7, 6],
+      [6, 7],
+      [6, 6],
+    ],
+    cuts: [2, 3, 4],
+    bites: 3,
+    cover: { least: 4, most: 5, w: 4, d: 1.7, h: 1.5, turn: (pick) => (pick(8) * QUARTER) / 2 },
+    holds: ['spark', 'growth'],
+    clear: 5.6,
+  },
   // Tall racks of type squared to the walls. They topple.
   'Type Foundry': {
     sizes: [

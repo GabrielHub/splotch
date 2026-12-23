@@ -68,6 +68,66 @@ const COVERS: Record<string, (m: Sculpt) => void> = {
     bale(-0.28, 1.2, 1.9, 1.14, 1.36, 232)
     bale(1.18, 1.2, 0.94, 0.92, 1.2, 176)
   },
+  // A rowing boat, keel up. The planks run with the hull and the top strake
+  // wears the stage's color.
+  'Drowned Quarter'(m) {
+    const rib = (x: number, y: number, k: number): V[] => {
+      // Narrow at the bow, square at the stern, highest along the keel.
+      const t = (x + 1.75) / 3.5
+      const beam =
+        0.75 * (t < 0.25 ? 0.82 + t * 0.72 : Math.sqrt(Math.max(0, 1 - ((t - 0.25) / 0.75) ** 2.6)))
+      const w = Math.max(0.03, beam * k)
+      return [
+        [x, y, -w],
+        [x, y, w],
+      ]
+    }
+    const xs = [-1.75, -1.1, -0.3, 0.5, 1.1, 1.5, 1.75]
+    const strakes: [number, number, number, number?][] = [
+      [-0.3, 1, 60],
+      [0.34, 1, 240, Face.foot],
+      [0.8, 0.98, 206],
+      [1.35, 0.84, 170],
+      [1.85, 0.56, 214],
+      [2.2, 0.2, 60],
+    ]
+    for (let s = 1; s < strakes.length; s++) {
+      const [y0, k0, ,] = strakes[s - 1],
+        [y1, k1, gray, style] = strakes[s]
+      for (let i = 1; i < xs.length; i++) {
+        const sink = (x: number, y: number) => (y > 1 ? y - 0.22 * Math.max(0, (x - 0.4) / 1.35) ** 2 : y)
+        const a = rib(xs[i - 1], sink(xs[i - 1], y0), k0),
+          b = rib(xs[i], sink(xs[i], y0), k0),
+          c = rib(xs[i], sink(xs[i], y1), k1),
+          d = rib(xs[i - 1], sink(xs[i - 1], y1), k1)
+        m.face([a[1], b[1], c[1], d[1]], gray, style)
+        m.face([b[0], a[0], d[0], c[0]], gray, style)
+        if (s === strakes.length - 1) m.face([d[1], c[1], c[0], d[0]], 70)
+      }
+      const a = rib(xs[0], y0, k0),
+        d = rib(xs[0], y1, k1)
+      m.face([a[0], a[1], d[1], d[0]], 110)
+    }
+    // The keel, a hole where it struck, and barnacles.
+    m.brick(-0.2, 2.1, 0, 3, 0.33, 0.14, 238)
+    m.brick(-0.55, 1.5, 0.6, 0.62, 0.36, 0.14, 12, 0.1)
+    for (const [x, y, z, r] of [
+      [0.62, 1.2, 0.66, 0.13],
+      [0.86, 0.96, 0.7, 0.1],
+      [-1.2, 1.1, -0.68, 0.14],
+      [-0.9, 1.4, -0.58, 0.1],
+    ])
+      turned(
+        m,
+        x,
+        z,
+        [
+          [y - 0.1, r, 226],
+          [y + 0.16, r * 0.55, 20],
+        ],
+        6,
+      )
+  },
   'Skittle Alley'(m) {
     m.brick(0, -0.4, 0, 3.5, 0.7, 1.5, 35, 0.09)
     m.brick(0, 0.3, 0, 3.38, 0.16, 1.43, 189, 0.09, Face.foot)
@@ -308,6 +368,35 @@ const VESSELS: Record<string, (m: Sculpt) => void> = {
       [1.33, 0.4, 24],
       [1.24, 0.4, 255, Face.dye],
     ])
+  },
+  // The head of a street lamp, stood on the sand, with something living in it.
+  'Drowned Quarter'(m) {
+    turned(
+      m,
+      0,
+      0,
+      [
+        [0, 0.52, 60],
+        [0.1, 0.54, 226],
+        [0.2, 0.4, 24],
+        [0.28, 0.4, 255, Face.dye],
+        [0.86, 0.56, 24],
+        [0.92, 0.6, 236],
+        [1.0, 0.58, 40],
+        [1.2, 0.24, 230],
+        [1.24, 0.12, 255, Face.dye],
+        [1.35, 0.06, 255, Face.dye],
+      ],
+      6,
+    )
+    for (let i = 0; i < 6; i++) {
+      const a = ((i + 0.5) * TAU) / 6
+      m.join(
+        m.ring(Math.sin(a) * 0.41, 0.26, Math.cos(a) * 0.41, 0.09, 0.09),
+        m.ring(Math.sin(a) * 0.57, 0.88, Math.cos(a) * 0.57, 0.09, 0.09),
+        20,
+      )
+    }
   },
   // A cask bound with iron, sealed at both ends so it can roll.
   'Skittle Alley'(m) {

@@ -75,6 +75,14 @@ export const DAYLIGHT: Readonly<Record<string, Daylight>> = {
     pattern: 4,
     shade: 0.16,
   },
+  'Drowned Quarter': {
+    sun: [-0.24, 0.92, -0.18],
+    key: '#f0fffb',
+    ink: '#acdbe0',
+    haze: '#3f8396',
+    pattern: 8,
+    shade: 0.36,
+  },
   'Skittle Alley': {
     sun: [-0.2, 0.93, 0.3],
     key: '#fff2da',
@@ -170,6 +178,31 @@ void main(){
     vec2 d=(fract(cell+.5)-.5)*vec2(8.5,9.5);
     d+=.16*vec2(sin(time*.6+floor(cell.y+.5)*2.),0.);
     lit=1.-smoothstep(3.4,4.9,length(d));
+  } else if(shape>7.5 && shape<8.5) {
+    // Drowned Quarter: a net of light from the surface, and now and then the
+    // shadow of something very large going over.
+    vec2 q=p*.4+.35*vec2(sin(p.y*.31+time*.5),cos(p.x*.27-time*.43));
+    float near=9., next=9.;
+    for(int y=-1;y<2;y++) for(int x=-1;x<2;x++){
+      vec2 o=vec2(float(x),float(y)), c=floor(q)+o;
+      float h=hash(c), k=hash(c+37.);
+      vec2 d=o+.5+.42*vec2(sin(time*(.5+.4*h)+h*40.),cos(time*(.45+.4*k)+k*40.))-fract(q);
+      float r=length(d);
+      next=min(next,max(near,r));
+      near=min(near,r);
+    }
+    float swell=noise(p*.13+time*.06);
+    lit=.18+.3*smoothstep(.3,.75,near)+(.45+.6*swell)*(1.-smoothstep(.015,.15+.12*swell,next-near));
+    // Wings, a body and a long tail, on a straight course over the court.
+    float leg=mod(time,47.)*5.-70.;
+    vec2 ray=vec2(p.x*.8+p.y*.6-leg,abs(p.y*.8-p.x*.6+3.));
+    float wing=1.+.12*sin(time*1.5);
+    float over=min(ray.x+ray.y*.55-2.9, 0.)*-1.;
+    float manta=min(over,ray.x+3.4-ray.y*.35-1.1*smoothstep(0.,2.5,ray.y));
+    manta=min(manta,(5.4*wing-ray.y)*.8);
+    manta=max(manta,.16-ray.y-step(3.,ray.x)-step(ray.x,-9.));
+    lit*=1.-.85*smoothstep(0.,.35,manta);
+    lit=min(1.,lit);
   } else if(shape>10.5 && shape<11.5){
     // Color Kitchen: ladles and jars on a rack, turning on their hooks.
     float row=floor(v/7.+.5);
