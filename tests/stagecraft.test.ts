@@ -62,6 +62,8 @@ for (const kind of BOSSES)
 
     d.update(tick, game, false, false)
     assert.equal(d.act, undefined)
+    // Struck in the middle of a leap.
+    if (kind === 'hellbox') boss.y = 6
     cull(game)
     step(game, {}, tick)
     assert.ok(
@@ -74,6 +76,8 @@ for (const kind of BOSSES)
     while (game.phase === 'playing') {
       if (d.update(tick, game, false, false)) fell++
       if (d.act) sound(d, game)
+      if (kind === 'hellbox' && d.stage.t > 0.2 && d.act)
+        assert.ok(d.stage.body.y < 0.5, 'it comes down first')
       heard += d.beats.length
       assert.ok(d.holds(boss.id))
       if (game.timer && game.timer < 0.1) {

@@ -96,8 +96,9 @@ try {
     await page.close()
     if (!stills)
       execFileSync('ffmpeg', [
-        ...['-y', '-loglevel', 'error', '-framerate', String(fps), '-i', path.join(dir, '%04d.jpg')],
-        ...['-c:v', 'libx264', '-crf', '19', '-pix_fmt', 'yuv420p', '-movflags', '+faststart'],
+        ...`-y -loglevel error -framerate ${fps} -i`.split(' '),
+        path.join(dir, '%04d.jpg'),
+        ...'-c:v libx264 -crf 19 -pix_fmt yuv420p -movflags +faststart'.split(' '),
         path.join(out, boss + '.mp4'),
       ])
     console.log(boss, n, 'pictures')

@@ -66,7 +66,7 @@ export type BossModule<K extends Gimmick> = {
 }
 
 export function attach<K extends Gimmick>(game: Game, boss: Actor, kind: K) {
-  ecs(game).add(boss, kind, { [kind]: blank(kind) } as never)
+  ecs(game).add(boss, 'gimmick', { [kind]: blank(kind) })
   return (boss as Boss<K>)[kind]
 }
 
