@@ -279,6 +279,7 @@ vec3 weathered(vec3 stone,vec2 p,float seam,float clock,inout float sheen){
     vec3 color=mix(stone*vec3(.8,.93,.95),sand*(.62+.38*high),drifts*.8);
     // Everything down here is seen through a few metres of blue.
     return color*vec3(.85,.96,.94);
+  }
   if(IS_WIND){
     // White marble with a gold thread in it. Cloud blows across the floor and
     // lies thick in the joints, in the same flat tones as the banks outside.
