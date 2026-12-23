@@ -1,0 +1,32 @@
+<!doctype html>
+<body style="margin: 0; background: #efe7de">
+  <script type="module">
+<!-- Draws creatures from code on plain paper. See shoot.mjs. -->
+import * as T from 'three'
+import { loadHero, Hero } from '/src/hero.ts'
+import { puppet } from '/src/puppets.ts'
+import { frameOutlines } from '/src/outline.ts'
+import {Sculpt} from '/src/sculpt.ts'
+import {sketches} from '/src/creatures/sketch.ts'
+import {inkMaterial} from '/src/fighterArt.ts'
+function sketch(k){const q=sketches[k],m=new Sculpt();q.cut(m);const {geometry,pivots}=m.finish();const a=inkMaterial(q.inks[0],q.inks[1],q.inks[2]);for(let i=0;i<3;i++)a.effects.palette.value[10+i].set(q.inks[3+i])
+ const skin=new T.SkinnedMesh(geometry,a.material);skin.frustumCulled=false;skin.castShadow=skin.receiveShadow=true;const bs=Object.keys(pivots).map(n=>{const b=new T.Bone();b.position.fromArray(pivots[n]);skin.add(b);return b});skin.bind(new T.Skeleton(bs));const root=new T.Group();root.add(skin);console.log(k,geometry.attributes.position.count/3);return {root,animate(){}}}
+window.go = async (list, W, H, opt={}) => {
+  await loadHero()
+  const r = new T.WebGLRenderer({antialias:true,stencil:true,preserveDrawingBuffer:true})
+  r.setSize(W,H); document.body.replaceChildren(r.domElement)
+  r.shadowMap.enabled=true
+  const s = new T.Scene(); s.background=new T.Color(0xefe7de)
+  const cam = new T.PerspectiveCamera(opt.fov??24,W/H,.1,300)
+  const key=new T.DirectionalLight(0xfff7ef,2.3); key.position.set(-8,20,9); key.castShadow=true
+  key.shadow.mapSize.set(2048,2048); Object.assign(key.shadow.camera,{left:-30,right:30,top:30,bottom:-30})
+  s.add(key,new T.HemisphereLight(0xffffff,0xe8dbe6,1.5))
+  const f=new T.Mesh(new T.PlaneGeometry(400,400),new T.ShadowMaterial({opacity:.25})); f.rotation.x=-Math.PI/2; f.receiveShadow=true; s.add(f)
+  frameOutlines(W/H,.8)
+  for (const e of list) { const p=e.sk?sketch(e.sk):puppet(e.look??{kind:e.k}); p.root.position.set(e.x,e.y??0,e.z??0); p.root.scale.setScalar(e.s??1); p.root.rotation.y=e.r??0
+    if(opt.out) p.standOut?.()
+    for(let i=0;i<40;i++) p.animate(1/60,e.pose??{},e.actor,e.rig); s.add(p.root) }
+  const c=opt.cam??[0,6,26], l=opt.at??[0,2,0]
+  cam.position.set(...c); cam.lookAt(...l); r.render(s,cam); window.done=1
+}
+</script>
