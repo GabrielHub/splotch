@@ -241,7 +241,8 @@ export class World {
     )
   }
 
-  private async calm() {
+  // Wait until no fighter is making an entrance.
+  async calm() {
     while (this.holding) {
       const from = performance.now()
       await this.yieldFrame()

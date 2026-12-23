@@ -1088,7 +1088,10 @@ async function start() {
       lab = install({ game: () => game, local: () => !!game && !socket && !game.tutorial, launch })
     })
   setTimeout(() => {
-    void world.prepareMatch(rehearsalPlayers())
+    void world
+      .prepareMatch(rehearsalPlayers())
+      .then(loadAudio)
+      .then((s) => (game ? undefined : s.prepare(() => painted().then(() => world.calm()))))
     setTimeout(() => void loadMatchRuntime(), 60)
     setTimeout(() => void loadAudio(), 120)
   }, 110)
