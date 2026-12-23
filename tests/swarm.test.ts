@@ -119,7 +119,7 @@ test('a one-HP body can die alone, survivors converge and bite, and a spin clear
 
 test('a Ranger can pick off one bug, scorch a group with Fire and clear the cluster with Double Fire', () => {
   const g = createBossPractice({ ...player, role: 'ranger' }, 42)
-  step(g, {}, 2.3)
+  step(g, {}, 2.25)
   const count = g.swarm.length
   const dart = structuredClone(g)
   step(dart, { p: { ...idle(), light: true } }, 0.08)
