@@ -91,6 +91,14 @@ export const DAYLIGHT: Readonly<Record<string, Daylight>> = {
     pattern: 6,
     shade: 0.2,
   },
+  Bindery: {
+    sun: [-0.36, 0.86, 0.36],
+    key: '#fff4e0',
+    ink: '#d9dcf5',
+    haze: '#8d8078',
+    pattern: 12,
+    shade: 0.15,
+  },
   'Choir Loft': {
     sun: [0.52, 0.76, 0.39],
     key: '#fff6e6',
@@ -184,6 +192,13 @@ void main(){
     float pane=min(4.1-abs(bay),6.4-abs(mod(u+4.*mod(floor((v+3.)/11.),2.),17.)-8.5));
     float bars=min(abs(mod(bay+.7,1.4)-.7)-.09,abs(mod(u,4.2)-2.1)-.11);
     lit=smoothstep(0.,.34,pane)*smoothstep(0.,.15,bars);
+  } else if(shape>11.5 && shape<12.5){
+    // Bindery: sheets hung to dry on lines overhead, turning a little.
+    float line=v/6.2, row=floor(line);
+    float sway=.22*sin(time*.7+row*2.1);
+    float sheet=u/4.6+row*.37+sway*(fract(line)-.2);
+    vec2 d=vec2((abs(fract(sheet)-.5)-.36)*4.6,(abs(fract(line)-.5)-.27)*6.2);
+    lit=smoothstep(-.05,.3,max(d.x,d.y))*smoothstep(.02,.07,abs(fract(line)-.77)*6.2);
   } else if(shape>7.5 && shape<8.5) {
     // Drowned Quarter: a net of light from the surface, and now and then the
     // shadow of something very large going over.

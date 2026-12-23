@@ -1,5 +1,6 @@
 import { rideTime, rush } from './ascent.ts'
 import { BEAT, LOW } from './heartbeat.ts'
+import { LOOSE, REST } from './pages.ts'
 import { form, type Actor, type Game, type GameEvent } from './model.ts'
 import type { Feel, Level, Pulse } from './motors.ts'
 import { RECIPES, recipe, type Element, type Spell } from './recipes.ts'
@@ -162,6 +163,8 @@ const WORLD: Partial<Record<GameEvent['kind'], Carried>> = {
     pulses: [p(0, 150, 0.9, 0.4), ...[0, 1, 2, 3, 4].map((i) => p(170 + i * 60, 45, 0.06, 0.5 - 0.07 * i))],
     phone: [50, 40, 10, 40, 10, 40, 10],
   },
+  snap: { reach: 14, pulses: [p(0, 45, 0.2, 0.8), p(55, 130, 0.4, 0.3)], phone: [18] },
+  clamp: { reach: FAR, pulses: [p(0, 190, 1, 0.6), p(190, 260, 0.45, 0.2)], phone: [80] },
   strike: {
     reach: FAR,
     pulses: [p(0, 150, 0.95, 0.5), ...[0, 1, 2, 3].map((i) => p(180 + i * 65, 45, 0.15, 0.5 - 0.09 * i))],
@@ -253,6 +256,21 @@ export function buzz(e: GameEvent, id: string, game: Pick<Game, 'actors'>): Feel
         [90],
       )
     }
+    case 'plunge':
+      if (e.target !== id) return
+      return feel(3, [p(0, 260, 0.2, 0.5), p(260, 260, 0.45, 0.2), p(640, 120, 0.7, 0.3)], [30, 60, 60])
+    // The floor goes with everyone on it, so all of them feel it.
+    case 'rift':
+      if (e.value === LOOSE)
+        return feel(
+          1,
+          [0, 1, 2, 3, 4].map((i) => p(i * 260, 110, 0.12 + 0.05 * i, 0.1)),
+        )
+      return feel(
+        1,
+        e.value === REST ? [p(0, 130, 0.6, 0.2)] : [p(0, 320, 0.22, 0.08)],
+        e.value === REST ? [24] : undefined,
+      )
     case 'bowl':
       return carry(
         e,

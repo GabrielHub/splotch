@@ -829,6 +829,37 @@ const stages: Record<Place, Piece[]> = {
     },
     rocks(22),
   ],
+  Bindery: [
+    {
+      geometry: sheet,
+      limit: 7,
+      lay(put) {
+        // Great folded sheets stood on edge round the far side.
+        for (let i = 0; i < 7; i++) {
+          const a = 1.5 + (i / 6) * 3.28
+          around(put, a, 34 + (i % 2) * 5, -9 - (i % 3) * 2, [0.3, 1, 0.24])
+        }
+      },
+    },
+    {
+      geometry: page,
+      limit: 60,
+      lay(put, random) {
+        for (let i = 0; i < 60; i++) {
+          const r = 6 + Math.sqrt(i) * 3.6
+          put(
+            Math.sin(i * 2.4) * r,
+            -9 - random() * 12,
+            Math.cos(i * 2.4) * r,
+            random() * 6,
+            1 + random() * 1.4,
+            i % 4 === 0,
+          )
+        }
+      },
+    },
+    rocks(14),
+  ],
   'Type Foundry': [
     {
       geometry: forme,

@@ -1,4 +1,4 @@
-import { type Combatant, type Block, type Game, type Point } from './model.ts'
+import { type Actor, type Combatant, type Block, type Game, type Point } from './model.ts'
 import {
   CARDINAL,
   GRID_CELLS,
@@ -6,11 +6,14 @@ import {
   GRID_SIZE,
   activeIn,
   clampTarget,
+  homeX,
+  homeZ,
   layout,
   tileAtXY,
   type Layout,
   type StructMeta,
 } from './terrain.ts'
+import { pageAt, pageOver, type Pages } from './pages.ts'
 export const radius = (actor: Pick<Combatant, 'scale'>) => 0.53 * actor.scale
 export function distance(a: Point, b: Point) {
   const dx = a.x - b.x,
@@ -45,7 +48,7 @@ export function syncSubsidence(game: Game, map = layout(game)): SubsidenceCache 
     const dmg = damage[b.id]
     if (dmg > 0) {
       const ratio = dmg / b.hp
-      grid[((b.x >> 1) + GRID_HALF) * GRID_SIZE + ((b.z >> 1) + GRID_HALF)] = ratio * ratio
+      grid[((homeX(b) >> 1) + GRID_HALF) * GRID_SIZE + ((homeZ(b) >> 1) + GRID_HALF)] = ratio * ratio
       floorDamage = true
     }
   }
@@ -60,7 +63,7 @@ export function noteSubsidence(game: Game, b: Block) {
   if (!cache || cache.damage !== game.damage) return
   const dmg = game.damage[b.id] ?? 0
   const ratio = dmg > 0 ? dmg / b.hp : 0
-  cache.grid[((b.x >> 1) + GRID_HALF) * GRID_SIZE + ((b.z >> 1) + GRID_HALF)] = ratio * ratio
+  cache.grid[((homeX(b) >> 1) + GRID_HALF) * GRID_SIZE + ((homeZ(b) >> 1) + GRID_HALF)] = ratio * ratio
   if (dmg > 0) cache.hasFloorDamage = true
 }
 
@@ -83,6 +86,13 @@ function groundFromGridEdge(grid: Float64Array, ix: number, iz: number, u: numbe
 
 export function groundFromGrid(sub: SubsidenceCache, x: number, z: number) {
   if (!sub.hasFloorDamage) return 0
+  const { pages } = sub.map
+  if (pages && !pages.whole) {
+    const k = pageOver(pages, x, z) * 2
+    if (k < 0) return 0
+    x -= pages.off[k]
+    z -= pages.off[k + 1]
+  }
   const hx = x * 0.5,
     hz = z * 0.5
   const gx = Math.floor(hx)
@@ -122,9 +132,15 @@ function tileSubsidence(
 // The shader samples the same bilinear height field as movement and shots.
 export function ground(game: Game, p: Point) {
   const damage = game.damage
-  const grid = layout(game).tileGrid
-  const hx = p.x * 0.5,
+  const { tileGrid: grid, pages } = layout(game)
+  let hx = p.x * 0.5,
     hz = p.z * 0.5
+  if (pages && !pages.whole) {
+    const k = pageOver(pages, p.x, p.z) * 2
+    if (k < 0) return 0
+    hx -= pages.off[k] * 0.5
+    hz -= pages.off[k + 1] * 0.5
+  }
   const gx = Math.floor(hx)
   const gz = Math.floor(hz)
   const ix = gx + GRID_HALF
@@ -141,7 +157,9 @@ export function ground(game: Game, p: Point) {
 
 // A continuous lip slides fighters along each exposed edge, including inside
 // corners at bridge mouths. A raised lift removes its old lip immediately.
-export function confine(game: Game, a: Combatant, map = layout(game)) {
+export function confine(game: Game, a: Combatant, map = layout(game), sure = true) {
+  const { pages } = map
+  if (pages && !pages.whole) return confinePage(game, a, map, pages, sure)
   // The central seven metres in every direction are surrounded by
   // walkable slabs for every seed, even with the widest body.
   if (Math.abs(a.x) < 7 && Math.abs(a.z) < 7) return
@@ -178,11 +196,64 @@ export function confine(game: Game, a: Combatant, map = layout(game)) {
     }
 }
 
+// The same lip around the outside of parted pages. The cut edges between them
+// have none. Only the `sure` of foot, who are not thrown or dodging, stop there.
+function confinePage(game: Game, a: Combatant, map: Layout, pages: Pages, sure: boolean) {
+  let page = pageOver(pages, a.x, a.z)
+  if (page < 0 || !tileAtXY(game, map, a.x, a.z)) {
+    if (page < 0 && !sure) return
+    Object.assign(a, clampTarget(game, a))
+    page = pageOver(pages, a.x, a.z)
+  }
+  const ox = pages.off[page * 2],
+    oz = pages.off[page * 2 + 1]
+  const r = radius(a)
+  const gx = Math.round((a.x - ox) * 0.5),
+    gz = Math.round((a.z - oz) * 0.5)
+  for (let di = -1; di <= 1; di++)
+    for (let dj = -1; dj <= 1; dj++) {
+      if (!di && !dj) continue
+      const i = gx + di,
+        j = gz + dj
+      const b = map.tileGrid[(i + GRID_HALF) * GRID_SIZE + j + GRID_HALF]
+      const across = pageAt(pages, 2 * i, 2 * j) !== page
+      if (across ? !sure : b) continue
+      const cx = 2 * i + ox,
+        cz = 2 * j + oz
+      const u = a.x - clamp(a.x, cx - 1, cx + 1),
+        v = a.z - clamp(a.z, cz - 1, cz + 1)
+      const d2 = u * u + v * v
+      if (d2 >= r * r) continue
+      const d = Math.sqrt(d2)
+      const nx = d ? u / d : -di,
+        nz = d ? v / d : -dj
+      a.x += nx * (r - d)
+      a.z += nz * (r - d)
+      const impulse = Math.min(0, nx * a.vx + nz * a.vz)
+      a.vx -= nx * impulse
+      a.vz -= nz * impulse
+    }
+}
+
 // Pursuers can see through air between the arms. Route them inside the
 // footprint when the straight path would run into the lip. One reverse flood
 // serves the whole horde until its target crosses a tile or a lift moves.
 const paths = new WeakMap<Layout, Map<number, (Block | undefined)[]>>()
 export function route(game: Game, a: Combatant, target: Combatant, map = layout(game)): Point {
+  const { pages } = map
+  // Each page is open ground. Across a gap, make for the edge that faces it.
+  if (pages && !pages.whole) {
+    const own = pageOver(pages, a.x, a.z)
+    if (own < 0 || own === pageOver(pages, target.x, target.z)) return target
+    // Whoever throws things has no need to cross.
+    if ((a as Partial<Actor>).role !== 'warrior' && distance(a, target) < 11) return target
+    const x = pages.x + pages.off[own * 2],
+      z = pages.z + pages.off[own * 2 + 1]
+    return {
+      x: own & 1 ? Math.max(x + 0.7, target.x) : Math.min(x - 0.7, target.x),
+      z: own & 2 ? Math.max(z + 0.7, target.z) : Math.min(z - 0.7, target.z),
+    }
+  }
   if (Math.max(Math.abs(a.x), Math.abs(a.z), Math.abs(target.x), Math.abs(target.z)) < 8) return target
   const start = tileAtXY(game, map, a.x, a.z),
     goal = tileAtXY(game, map, target.x, target.z)
@@ -252,8 +323,8 @@ export function route(game: Game, a: Combatant, target: Combatant, map = layout(
     const queue = [goal]
     for (let qi = 0; qi < queue.length; qi++) {
       const current = queue[qi]
-      const cx = (current.x >> 1) + GRID_HALF
-      const cz = (current.z >> 1) + GRID_HALF
+      const cx = (homeX(current) >> 1) + GRID_HALF
+      const cz = (homeZ(current) >> 1) + GRID_HALF
       for (let d = 0; d < 4; d++) {
         const nx = cx + CARDINAL[d][0]
         const nz = cz + CARDINAL[d][1]
@@ -349,6 +420,14 @@ export function contact(p: Point, r: number, b: Block) {
 // Active/broken tests stay live when a gate moves or cover falls.
 const EMPTY_BLOCKS: Block[] = []
 export function nearbyIn(map: Layout, x: number, z: number): readonly Block[] {
+  const { pages } = map
+  if (pages && !pages.whole) {
+    // Cover never stands near a seam, so a body only meets its own page's.
+    const k = pageOver(pages, x, z) * 2
+    if (k < 0) return EMPTY_BLOCKS
+    x -= pages.off[k]
+    z -= pages.off[k + 1]
+  }
   const gx = Math.round(x * 0.5)
   const gz = Math.round(z * 0.5)
   const ix = gx + GRID_HALF
@@ -364,11 +443,14 @@ export function nearbyIn(map: Layout, x: number, z: number): readonly Block[] {
   const idx = ix * GRID_SIZE + iz
   let blocks = map.nearGrid[idx]
   if (!blocks) {
-    const center = { x: 2 * gx, z: 2 * gz }
     const meta = map.structMeta
     const out: Block[] = []
-    for (let i = 0; i < meta.length; i++)
-      if (contactMeta(center, Math.SQRT2 + 1, meta[i])) out.push(meta[i].block)
+    for (let i = 0; i < meta.length; i++) {
+      const b = meta[i].block
+      // The list is kept by a tile's place on the whole floor.
+      const center = { x: 2 * gx + b.x - homeX(b), z: 2 * gz + b.z - homeZ(b) }
+      if (contactMeta(center, Math.SQRT2 + 1, meta[i])) out.push(b)
+    }
     blocks = out.length ? out : EMPTY_BLOCKS
     map.nearGrid[idx] = blocks
   }

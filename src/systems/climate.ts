@@ -21,6 +21,7 @@ export type Climate =
   | 'echo'
   | 'storm'
   | 'lean'
+  | 'loose'
 export const CLIMATES: Readonly<Record<Place, Climate>> = {
   Floodgate: 'flood',
   Spillway: 'freeze',
@@ -32,6 +33,7 @@ export const CLIMATES: Readonly<Record<Place, Climate>> = {
   'Crown Press': 'storm',
   // Mana has to be earned. See coins.ts.
   'Counting House': 'lean',
+  Bindery: 'loose',
 }
 
 // Parts of the music Hush can give back before it falls.
@@ -58,6 +60,8 @@ export const WEATHER = {
   echo: { delay: 0.6, r: 0.75, power: 0.35, least: 1.8, apart: 1.6, push: 5 },
   // The sky answers a Spark on the spot it struck.
   storm: { delay: 0.62, r: 1.7, power: 0.6, apart: 2.4 },
+  // Every shove carries a monster this much farther, and off an edge.
+  loose: { shove: 1.4 },
 }
 
 export function climateOf(
@@ -200,6 +204,14 @@ function drift(game: Game) {
   for (const a of ecs(game).monsters)
     if (a.launch && a.hp > 0 && a.y > 0.4 && floats(game, a)) a.stun = Math.max(a.stun, 0.1)
 }
+
+// Anything on foot that a hard shove can put over an edge.
+export const flung = (game: Game, a: Combatant) =>
+  climateOf(game) === 'loose' &&
+  a.kind !== 'player' &&
+  a.kind !== 'roach' &&
+  !isBoss(a.kind) &&
+  (a as Partial<PropRow>).prop === undefined
 
 function bowl(game: Game) {
   const { strike, seconds, power, stun, bounce } = WEATHER.lane

@@ -1,11 +1,12 @@
 // A china bank no bigger than a real one sits alone on the court, and somebody
 // upstairs starts to save. It grows with every coin until it can stamp.
 import { Quaternion } from 'three'
-import { ground } from '../collision'
+import { contactMeta, ground } from '../collision'
 import type { EffectDraw } from '../effects/draw'
 import { hash, saturate, tau } from '../effects/draw'
-import type { Game } from '../model'
+import { broken, type Game } from '../model'
 import { OVER } from '../systems/bosses/piggy'
+import { activeIn, clampTarget, layout } from '../terrain'
 import { LAND } from './cues'
 import { crash, howl, scatter } from './debris'
 import { jolt, mix, ramp, span, type Stage, type Staging } from './stage'
@@ -59,6 +60,27 @@ function pour(s: Stage, fx: EffectDraw, from: number, n: number, gap: number, se
   }
 }
 
+// Where it has room to lie down: out of whatever it fell against.
+function room(s: Stage) {
+  const { game, boss } = s
+  const { structMeta, blocks } = layout(game)
+  let p = { x: boss.x, z: boss.z }
+  for (let i = 0; i < 10; i++) {
+    let held = false
+    for (const m of structMeta) {
+      if (broken(game, m.block) || !activeIn(game, blocks, m.block)) continue
+      const hit = contactMeta(p, 3.4, m)
+      if (!hit || hit.depth < 0.05) continue
+      held = true
+      p.x += hit.x * hit.depth
+      p.z += hit.z * hit.depth
+    }
+    p = clampTarget(game, p)
+    if (!held) break
+  }
+  return p
+}
+
 export const piggy: Staging = {
   enter: {
     play(s) {
@@ -67,7 +89,7 @@ export const piggy: Staging = {
       body.tall = body.wide = k
       // It takes a breath, goes up on its back legs, and comes down on the beat.
       const breath = span(t, 3.25, 3.75) * (1 - span(t, 3.8, 4))
-      rig.puff = 0.9 * breath
+      rig.air = 0.9 * breath
       rig.roar = span(t, 3.7, 4.0) * (1 - ramp(t, 4.06, LAND) ** 2) + 0.55 * jolt(t, LAND + 0.18, 0.7)
       rig.land = jolt(t, LAND, 0.5)
       rig.lamp = 0.12 + 0.88 * span(t, 2.62, 2.9)
@@ -111,7 +133,8 @@ export const piggy: Staging = {
   leave: {
     play(s) {
       const { t, body, rig } = s
-      const was = s.boss.piggy?.state === OVER
+      const { boss } = s
+      const was = boss.piggy?.state === OVER
       const over = was ? 1 : 1 - Math.exp(-6.5 * Math.max(0, t - 0.25)) * Math.cos(9 * Math.max(0, t - 0.25))
       rig.grip = over
       rig.kick = 1 - span(t, 0.5, 1.5)
@@ -119,6 +142,10 @@ export const piggy: Staging = {
       const split = jolt(t, 0.75, 0.25) + jolt(t, 1.15, 0.25) + jolt(t, 1.5, 0.25)
       rig.flash = 0.3 * split
       const strain = span(t, 1.2, BREAK)
+      const to = room(s),
+        slid = span(t, 0.05, 0.6)
+      body.x += (to.x - boss.x) * slid
+      body.z += (to.z - boss.z) * slid
       body.x += 0.05 * strain * Math.sin(t * 71)
       body.tall = body.wide = 1 + 0.06 * split + 0.07 * strain
       rig.lamp = 1 - 0.8 * span(t, 0.4, 1.4)
@@ -132,9 +159,9 @@ export const piggy: Staging = {
       )
     },
     paint(s, fx, g) {
-      const { t, boss } = s
+      const { t, body } = s
       for (const [i, at] of [0.75, 1.15, 1.5].entries())
-        scatter(fx, g, boss.x, 1.8, boss.z, t - at, {
+        scatter(fx, g, body.x, 1.8, body.z, t - at, {
           batch: 'chip',
           n: 7,
           out: 4,
@@ -152,12 +179,12 @@ export const piggy: Staging = {
 const BREAK = 1.9
 
 function burst(s: Stage, fx: EffectDraw, g: Game) {
-  const { t, boss } = s
+  const { t, body } = s
   const age = t - BREAK
   if (age < 0) return
-  crash(fx, g, boss.x, boss.z, age, 4.6, '#ffe9b8')
+  crash(fx, g, body.x, body.z, age, 4.6, '#ffe9b8')
   // The shell of it, in pieces big enough to know.
-  scatter(fx, g, boss.x, 1.5, boss.z, age, {
+  scatter(fx, g, body.x, 1.5, body.z, age, {
     batch: 'crystal',
     n: 34,
     out: 7,
@@ -170,7 +197,7 @@ function burst(s: Stage, fx: EffectDraw, g: Game) {
     stretch: 0.45,
   })
   // Everything it ever saved.
-  scatter(fx, g, boss.x, 1.3, boss.z, age, {
+  scatter(fx, g, body.x, 1.3, body.z, age, {
     batch: 'coin',
     n: 90,
     out: 6,
@@ -185,8 +212,8 @@ function burst(s: Stage, fx: EffectDraw, g: Game) {
   const roll = Math.min(age, 1.25),
     r = 1.9 * (1 - 0.75 * ramp(roll, 0, 1.25)),
     a = 3.6 * roll + 0.7
-  const x = boss.x + Math.sin(a) * r,
-    z = boss.z + 1 + Math.cos(a) * r * 0.6
+  const x = body.x + Math.sin(a) * r,
+    z = body.z + 1 + Math.cos(a) * r * 0.6
   const lie = span(age, 0.8, 1.3)
   turn.setFromAxisAngle({ x: Math.cos(a), y: 0, z: -Math.sin(a) } as never, lie * (tau / 4))
   const gone = 1 - span(t, 3, 3.25)

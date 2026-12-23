@@ -263,6 +263,20 @@ export const GIMMICK_FIELDS = {
     stone: 'local',
     choke: 'local',
   },
+  // state: 0 under the floor, 1 climbing, 2 holding the pages apart, 3 caught
+  // between them, 4 slipping away. clock: seconds left of it. hands: how many
+  // still hold. strain: how close the next is to giving, 0 to 1.
+  gutter: {
+    fury: 'count',
+    state: 'count',
+    clock: 'timer',
+    hands: 'count',
+    strain: 'unit',
+    snap: 'timer',
+    drag: 'local',
+    beat: 'local',
+    shut: 'local',
+  },
   // state: 0 swimming, 1 gulping, 2 up over somebody, 3 about to loose its
   // spines, 4 tearing about, 5 flat. clock: seconds left of it. air: 0..1, how
   // full it is. x, z: where it will land. turn: the first spine's bearing.
@@ -345,6 +359,8 @@ export type Hazard = Point & {
   power: number
   heavy: boolean
   charge: number
+  // The loose page it is on. See drift.ts.
+  raft?: import('./pages.ts').Raft
 }
 export type Paint = Point & {
   id: number
@@ -364,6 +380,8 @@ export type Field = Paint & {
   // Horde only. What a reaction leaves behind still burns or shocks, but it
   // cannot set off another one.
   spent?: boolean
+  // The loose page it lies on. It ends at that page's edge.
+  raft?: import('./pages.ts').Raft
 }
 export type EventKind =
   | 'cast'
@@ -408,6 +426,12 @@ export type EventKind =
   | 'snort'
   | 'sneeze'
   | 'jackpot'
+  // Somebody fell between two pages.
+  | 'plunge'
+  // The Gutter: the pages closing on it, and one hand torn loose.
+  | 'clamp'
+  | 'snap'
+  | 'rift'
   | 'pop'
   | 'spines'
   | 'thud'
@@ -465,6 +489,8 @@ export type Game = {
   seq: number
   remaining: number
   nextSpawn: number
+  // Where the four pages of a loose floor are. See pages.ts.
+  shift?: import('./pages.ts').Shift
 }
 export const PVP_KILLS = 5
 export const PVP_TIME = 180
@@ -567,6 +593,9 @@ export type Block = Point & {
   d: number
   h: number
   yaw: number
+  // On loose pages, its place while the floor is whole. x and z move.
+  hx?: number
+  hz?: number
   gate?: number
   link?: number
   hp: number

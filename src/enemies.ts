@@ -396,6 +396,8 @@ export const enemies = {
     // and how often it turns round to peck. See systems/magpies.ts.
     thief: { hold: 4, nerve: 7.5, peck: { every: 7, seconds: 2.6 } },
   },
+  // It holds the pages of its floor apart. See systems/bosses/gutter.ts.
+  gutter: { ...guardian, name: 'Gutter', hp: 1750, scale: 2.3, free: true },
   // A pufferfish. Hits fill it with air, and its size goes with that.
   // See systems/bosses/bellows.ts.
   bellows: { ...guardian, name: 'Bellows', hp: 2280, scale: 2.2, free: true },

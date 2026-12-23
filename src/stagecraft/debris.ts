@@ -10,6 +10,9 @@ const axis = new Vector3(),
   turn = new Quaternion(),
   shape: Footprint = { x: 0, z: 0, r: 1, spell: 'ink', turn: 0 },
   at: Point = { x: 0, z: 0 }
+// Where the camera is. Pieces that would fly into it shrink out of the way.
+export const lens = new Vector3(0, 99, 0)
+const clear = (x: number, y: number, z: number) => saturate((lens.distanceTo(axis.set(x, y, z)) - 2) / 2.5)
 type Batch = 'coin' | 'chip' | 'type' | 'core' | 'drops' | 'star' | 'crystal' | 'flowers'
 export type Throw = {
   batch: Batch
@@ -70,23 +73,19 @@ export function scatter(fx: EffectDraw, g: Game, x: number, y: number, z: number
       }
     }
     // Chips and drops are round, so they look bigger than a flat piece.
-    const s =
+    const whole =
       o.size *
       (batch === 'chip' || batch === 'drops' ? 0.6 : 1) *
       (0.55 + 0.75 * hash(k + 7)) *
       saturate((life - age) * 3.5)
+    const px = at.x + vx * t,
+      py = from + vy * t - 0.5 * gravity * t * t,
+      pz = at.z + vz * t
+    const s = whole * clear(px, py, pz)
+    if (!s) continue
     axis.set(hash(k + 8) - 0.5, hash(k + 9) - 0.5, hash(k + 10) - 0.5).normalize()
     turn.setFromAxisAngle(axis, k + age * spin * (4 + 9 * hash(k + 11)))
-    fx[batch].put(
-      at.x + vx * t,
-      from + vy * t - 0.5 * gravity * t * t,
-      at.z + vz * t,
-      s,
-      s * stretch,
-      s,
-      colors[i % colors.length],
-      turn,
-    )
+    fx[batch].put(px, py, pz, s, s * stretch, s, colors[i % colors.length], turn)
   }
 }
 
@@ -114,12 +113,29 @@ export function pages(
     at.z = z + Math.cos(a) * far * kick + 0.4 * Math.cos(rock * 0.8)
     const top = y + o.rise * (0.35 + 0.65 * hash(k + 4)) * kick
     const h = Math.max(ground(g, at) + 0.05, top - Math.max(0, age - 0.35) * (1.7 + 1.1 * hash(k + 5)))
-    const s = (o.size ?? 0.5) * (0.7 + 0.6 * hash(k + 6)) * saturate((life - age) * 3)
+    const s = (o.size ?? 0.5) * (0.7 + 0.6 * hash(k + 6)) * saturate((life - age) * 3) * clear(at.x, h, at.z)
+    if (!s) continue
     axis.set(Math.sin(k * 3), 0.25, Math.cos(k * 3)).normalize()
     turn.setFromAxisAngle(axis, 0.75 * Math.sin(rock) + 5 * Math.exp(-age * 2.4))
     fx.type.put(at.x, h, at.z, s, 0.02, s * 1.36, sheets[i % sheets.length], turn)
   }
 }
+
+// Broken slabs heaped round the hole something came up through.
+export function mound(fx: EffectDraw, g: Game, x: number, z: number, r: number, size: number) {
+  if (size <= 0) return
+  for (let i = 0; i < 40; i++) {
+    const a = (tau * (i + hash(i))) / 40,
+      d = r * (0.86 + 0.42 * hash(i + 3)),
+      s = size * (0.32 + 0.42 * hash(i + 5))
+    at.x = x + Math.sin(a) * d
+    at.z = z + Math.cos(a) * d
+    axis.set(Math.cos(a), 0.3 * hash(i + 7), -Math.sin(a)).normalize()
+    turn.setFromAxisAngle(axis, 0.5 + 0.8 * hash(i + 9))
+    fx.type.put(at.x, ground(g, at) + s * 0.18, at.z, s * 1.5, s * 0.5, s, slabs[i % 3], turn)
+  }
+}
+const slabs = ['#d8d0dc', '#8d8494', '#5b5466']
 
 // Dust and a split floor where something very heavy has just come down.
 export function crash(fx: EffectDraw, g: Game, x: number, z: number, age: number, r: number, color = pale) {

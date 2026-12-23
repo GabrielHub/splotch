@@ -626,8 +626,8 @@ export class Penny extends Creature {
     const beat = this.stride * TAU
     const aim = state === AIM ? clamp(1 - k!.clock / PIGGY.aim, 0, 1) : 0
     const wind = state === SNEEZE ? clamp(1 - k!.clock / PIGGY.sneeze.seconds, 0, 1) : 0
-    const draw = state === SNUFFLE ? 1 : (rig?.puff ?? 0)
-    const height = rig ? rig.air : state === LEAP ? clamp(actor!.y / 2.5, 0, 1) : 0
+    const draw = state === SNUFFLE ? 1 : (rig?.air ?? 0)
+    const height = !rig && state === LEAP ? clamp(actor!.y / 2.5, 0, 1) : 0
     const crouch = state === LEAP && height < 0.05 ? 1 : 0
 
     const over = rig ? rig.grip : this.over.to(lying, dt)

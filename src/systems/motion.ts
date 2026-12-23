@@ -11,12 +11,14 @@ import {
 } from '../collision.ts'
 import { GRID_CELLS, GRID_HALF, GRID_SIZE, activeIn, layout, type Layout } from '../terrain.ts'
 import { ecs } from '../ecs/world.ts'
+import { FALL_OFF, pageOver, rolled } from '../pages.ts'
 import { isFree, isRolling } from '../enemies.ts'
 import { lean } from './coins.ts'
 import { floats, footing, skids, WEATHER } from './climate.ts'
 import { tickDash, tickConditions, tickCooldowns } from './status.ts'
 import { DECK, onDeck } from './tower.ts'
 import { DASH_COOLDOWN } from './rules.ts'
+import { carry } from './drift.ts'
 import { mods } from './cards.ts'
 
 export function look(a: Combatant, dx: number, dz: number) {
@@ -128,17 +130,23 @@ function collide(game: Game, a: Combatant, block: Block, nx: number, nz: number,
 }
 function physics(game: Game, a: Combatant, dt: number, map: Layout, sub: SubsidenceCache) {
   if (a.launch && game.time >= a.launch.until) a.launch = undefined
+  const { pages } = map
+  const loose = !!pages && !pages.whole
   const riding = game.phase === 'ascend' && onDeck(a)
   const ax = (a.x += a.vx * dt)
   const az = (a.z += a.vz * dt)
-  a.vy -= (a.launch && floats(game, a) ? WEATHER.float.gravity : 26) * dt
+  // A dodge carries its height over a gap.
+  if (loose && a.dash > 0 && a.y > -0.05) a.vy = 0
+  else a.vy -= (a.launch && floats(game, a) ? WEATHER.float.gravity : 26) * dt
   a.y += a.vy * dt
   const ix = Math.round(ax * 0.5) + GRID_HALF
   const iz = Math.round(az * 0.5) + GRID_HALF
   const blocks =
-    ix >= 0 && ix < GRID_SIZE && iz >= 0 && iz < GRID_SIZE
+    !loose && ix >= 0 && ix < GRID_SIZE && iz >= 0 && iz < GRID_SIZE
       ? (map.nearGrid[ix * GRID_SIZE + iz] ?? nearbyIn(map, ax, az))
       : nearbyIn(map, ax, az)
+  const sunk = loose && a.y < groundFromGrid(sub, a.x, a.z) - FALL_OFF
+  if (sunk) return
   if (blocks.length) {
     const r = radius(a)
     const damage = game.damage
@@ -152,7 +160,13 @@ function physics(game: Game, a: Combatant, dt: number, map: Layout, sub: Subside
       if (n) collide(game, a, b, n.x, n.z, n.depth)
     }
   }
-  if (Math.abs(a.x) >= 7 || Math.abs(a.z) >= 7) confine(game, a, map)
+  if (loose) {
+    // A person can walk off. Everyone else has to be thrown.
+    const careful = a.kind !== 'player' || !!(a as Actor).bot
+    const thrown = a.launch && (a.vy !== 0 || a.stun > 0 || a.vx * a.vx + a.vz * a.vz > 64)
+    confine(game, a, map, careful && a.dash <= 0 && !thrown)
+    if (pageOver(pages, a.x, a.z) < 0) return
+  } else if (Math.abs(a.x) >= 7 || Math.abs(a.z) >= 7) confine(game, a, map)
   // The rest of the floor has gone. Hold riders at the rim of the deck.
   if (riding && !onDeck(a)) {
     const d = Math.hypot(a.x, a.z)
@@ -275,7 +289,10 @@ export function movement(game: Game, dt: number) {
 // The client advances a private actor copy only. Launches can fracture
 // scenery and deal damage on impact, so leave those to the room.
 export function predictMotion(game: Game, a: Actor, input: Input, seconds: number, time: number) {
-  if (a.hp <= 0 || a.launch || game.phase === 'over' || game.phase === 'intro') return
+  if (a.hp <= 0 || a.launch || game.phase === 'over' || game.phase === 'intro') {
+    if (game.shift) ride(game, a, seconds)
+    return
+  }
   if (game.phase === 'ascend' && !onDeck(a)) return
   // Nobody walks while the team is choosing a card.
   if (game.phase === 'draft') input = { ...input, mx: 0, mz: 0, dash: false }
@@ -300,5 +317,15 @@ export function predictMotion(game: Game, a: Actor, input: Input, seconds: numbe
       mods(game).dash,
     )
     physics(game, a, dt, map, sub)
+    // The page underfoot moves too.
+    if (game.shift) ride(game, a, dt)
   }
+}
+
+// The floor runs on under the client's own time, and takes everyone with it.
+function ride(game: Game, a: Actor, dt: number) {
+  const from = game.shift!
+  const to = rolled(from, dt)
+  if (to.t === from.t) return
+  carry(game, from, to, a)
 }

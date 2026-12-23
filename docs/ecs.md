@@ -49,6 +49,12 @@ A prop is a cover block with `holds`. An empty place is that block broken, so th
 
 A coin in the Counting House is a hazard of kind `coin` that threatens nobody. It never moves: its direction, charge and age say where it was thrown from and how far along it is, so it costs the wire almost nothing. [coins.ts](../src/systems/coins.ts) holds every rule about mana there. `pay` turns damage into coins, `lean` says whether the stage is short of mana, and `settleUp` hands out what is left when a wave ends.
 
+## Loose floors
+
+A court with `loose` is cut into four pages that part, slide and close. `game.shift` is the only state: which pose the pages left, which one they are going to and how far along they are. [`pages.ts`](../src/pages.ts) turns that into an offset for each page, so the room, a snapshot and a late joiner agree without sending positions, and prediction rolls the same clock forward. `layout(game)` returns the court posed for that match, with every block's `x` and `z` where it is now and `hx` and `hz` where it stands when the floor is whole. The tile grid, damage, paint and every texture on the floor are kept in that closed frame. Use `tileAtXY` and `ground` for a point in the world, `homeX` and `homeZ` to look a block up, and `board()` in a shader.
+
+[`drifts`](../src/systems/drift.ts) runs just before movement. It picks the next pose, or leaves that to a boss that calls `send`, and `carry` moves whatever stands on a page. A pool or a mark gets a `raft` when the floor comes apart, which names its page and clips it there. A pool across a seam becomes one per page. `plunges` runs just after movement and settles anyone who fell. Walkers stop at a cut edge and jump it with `leap`. People and anything thrown go over. A stage with a loose floor has no gates, because nothing outside may lock onto a page.
+
 ## Adding a behavior
 
 The wave spawner calls `equipBrood` for any kind whose entry in `src/enemies.ts` has `brood`, which today is Monolith. To give a different enemy that attack, flag its entry or equip it after spawning the fighter. The brood system queries the component, and its ordinary AI yields while a volley is active. The windup fixes the direction. Each insect switches from rush to seeking independently. Removing the emitter leaves already spawned entities alive.

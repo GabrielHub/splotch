@@ -78,10 +78,6 @@ While a boss with a gimmick lives, the panel adds a **Bosses** group. Each entry
 | Id               | Entry                          | Effect                                                                |
 | ---------------- | ------------------------------ | --------------------------------------------------------------------- |
 | `<kind>.phase2`  | Enter phase II                 | Drops that boss to half health                                        |
-| `piggy.charge`   | Penny: charge now              | Its next move is a charge, and falls due                              |
-| `piggy.sneeze`   | Penny: sneeze now              | Its next move is a sneeze, and falls due                              |
-| `piggy.stuff`    | Penny: stuff it full           | Fills it, so its next move is the leap                                |
-| `piggy.tip`      | Penny: tip it over             | A reaction catches it breathing in                                    |
 | `undertow.shed`  | Undertow: cut the tail         | Fells the last coil, credited to player 1                             |
 | `undertow.beach` | Undertow: beach it             | Fells every coil. The next tick beaches the head                      |
 | `undertow.dive`  | Undertow: dive now             | The next dive falls due                                               |
@@ -97,6 +93,10 @@ While a boss with a gimmick lives, the panel adds a **Bosses** group. Each entry
 | `hush.chord`     | Hush: break the silence        | Counts as three rung notes. The next tick opens it                    |
 | `maker.drop`     | Maker: lay the free hands down | Free hands lie flat where they hang, ready for their counter          |
 | `maker.lean`     | Maker: lean in                 | Counts as four pins. The next tick leans it in                        |
+| `piggy.charge`   | Penny: charge now              | Its next move is a charge, and falls due                              |
+| `piggy.sneeze`   | Penny: sneeze now              | Its next move is a sneeze, and falls due                              |
+| `piggy.stuff`    | Penny: stuff it full           | Fills it, so its next move is the leap                                |
+| `piggy.tip`      | Penny: tip it over             | A reaction catches it breathing in                                    |
 
 The **Cards** group opens a draft on the current floor (`cards.draft`) or adds a card to the run (`cards.take` with its id).
 
@@ -152,6 +152,8 @@ Run `node tools/measure.mjs <label>` to time every boss intro and fight at the d
 Run `node tools/loading.mjs <label>` after `vp run build` to time a first visit: the first picture, a usable menu, and how long play takes to start when pressed at once or after the warm-up. `--slow` imitates a phone on slow 4G. Run `node tools/shaders.mjs --eager` to list how long each shader takes to become ready during that wait.
 
 Run `node tools/bosses.mjs <outdir>` to film the entrance and death of every boss one picture at a time. `--bosses` narrows it, `--size=540x960` checks a phone held upright, and `--calm` turns on reduced motion.
+
+Run `node tools/clipping.mjs` to measure how far each boss goes into the floor, the gates and the cover during its entrance and death, and whether a part comes too near the camera. `--bosses` and `--seeds` narrow it. Some lines are meant: the Monolith holds on to its gate, and Thicket comes up through the floor.
 
 Run `node tools/emotes.mjs` to film the entrances, dances and sulks on the start screen, in the closet, on the couch and after a match. Add `--stills` for screenshots.
 
