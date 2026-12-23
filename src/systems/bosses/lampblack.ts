@@ -24,16 +24,16 @@ export const LAMPBLACK = {
   prowl: { speed: 3.6, orbit: 7.5 },
   stalk: { speed: 5, reach: 2.5, seconds: 6 },
   // It holds the snuffer over a lamp this long before it comes down.
-  smother: { seconds: 2.1, r: 2.7, damage: 18 },
+  smother: { seconds: 1.9, r: 2.7, damage: 21 },
   // Without a lamp to go to it lunges more often and more times in a row.
   aim: 0.95,
-  lunge: { speed: 21, seconds: 0.5, width: 1.25, damage: 16 },
+  lunge: { speed: 21, seconds: 0.5, width: 1.25, damage: 19 },
   again: 0.5,
-  rest: 2.1,
+  rest: 1.75,
   // Fire or Spark that a flare takes, for one player. A team brings more.
   feed: 0.25,
   feedPerAlly: 0.35,
-  caught: 5.2,
+  caught: 4.8,
   // At half health it draws every flame in the room into itself.
   gulp: 1.7,
   // The share of a hit that lands in the dark, for Fire and Spark there, in

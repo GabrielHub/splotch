@@ -373,7 +373,7 @@ export const enemies = {
   // Spells barely scratch it. See systems/bosses/kingpin.ts.
   kingpin: { ...guardian, name: 'Kingpin', hp: 2100, scale: 2.3, free: true },
   // Hits land on it only where light falls. See systems/bosses/lampblack.ts.
-  lampblack: { ...guardian, name: 'Lampblack', hp: 2100, scale: 2.2, knockback: 0 },
+  lampblack: { ...guardian, name: 'Lampblack', hp: 2650, scale: 2.2, knockback: 0 },
   moth: {
     name: 'Moth',
     role: 'warrior',
