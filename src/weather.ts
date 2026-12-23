@@ -56,6 +56,7 @@ export class Air {
         else if(IS_ECHO || IS_LANE){ drift=vec3(.07,-.05,.05); size=vec2(.028+.022*pick); sway=.16; share=IS_ECHO?.7:.2; }
         else if(IS_FURNACE){ drift=vec3(.5,1.5+pick,-.3); size=vec2(.13+.07*pick); sway=.45; share=.55; }
         else if(IS_OVERGROWTH){ drift=vec3(.7,-.34-.3*pick,.36); size=vec2(.05+.035*pick,.09+.05*pick); sway=.8; share=.42; }
+        else if(IS_VIVID){ drift=vec3(.12,.5+.5*pick,.08); size=vec2(.05+.07*pick*pick); sway=.3; share=.34; }
         else if(IS_FREEZE){ drift=vec3(-1.3,-1.25-pick,.5); size=vec2(.075+.075*pick); sway=.5; share=1.; }
         vec3 p=seed*box+drift*clock;
         p.x+=sway*sin(clock*1.3+id);
@@ -99,6 +100,13 @@ export class Air {
           c=mix(vec3(.66,.72,.4),vec3(.88,.86,.66),step(.6,pick));
           c*=1.-.45*(1.-smoothstep(.05,.14,abs(at.x)));
           alpha=.8*(1.-smoothstep(.82,.96,d));
+        }else if(IS_VIVID){
+          // Beads of paint, each with a window of light on it.
+          float hue=fract(pick*7.);
+          c=hue<.25?vec3(.42,.62,.72):hue<.5?vec3(.78,.5,.44):hue<.75?vec3(.82,.76,.48):vec3(.5,.68,.46);
+          c*=1.-.45*smoothstep(.5,.92,r);
+          c=mix(c,vec3(.98),1.-smoothstep(.16,.26,length(at-vec2(-.3,.36))));
+          alpha=.8*(1.-smoothstep(.86,.98,r));
         }else if(IS_FREEZE){
           float a=mod(atan(at.y,at.x)+.5236,1.0472)-.5236;
           float arm=abs(r*sin(a));
@@ -215,6 +223,26 @@ vec3 weathered(vec3 stone,vec2 p,float seam,float clock,inout float sheen){
     vec3 green=mix(vec3(.3,.35,.27),vec3(.55,.6,.44),lit);
     float rim=1.-smoothstep(.0,.03,abs(edge));
     return mix(mix(stone,green,moss*.8),vec3(.1,.12,.11),rim*.5*step(.06,reach));
+  }
+  if(IS_VIVID){
+    // Spills of paint with a skin on them that never set. They have rounded
+    // brims and folds of a second shade, and are nearly drained of color.
+    float level=broad+.035*sin(p.x*1.9+sin(p.y*1.3))-.6;
+    float w=max(.012,px*.5);
+    float spill=smoothstep(-w,w,level);
+    float shadow=1.-smoothstep(0.,.05,-level);
+    float brim=1.-smoothstep(0.,.045,level);
+    vec2 q=p*.8+vec2(sin(p.y*1.1),cos(p.x*.9));
+    float fold=sin(q.x*2.1+1.6*sin(q.y*1.7)+.4*sin(clock*.25));
+    float which=patches(p*.12+20.);
+    vec3 pot=mix(vec3(.62,.72,.74),vec3(.76,.68,.74),smoothstep(.42,.58,which));
+    vec3 skin=mix(pot,pot*1.17,smoothstep(-.12,.12,fold));
+    vec2 tilt=vec2(dFdx(level),-dFdy(level))/px;
+    float lit=clamp(dot(normalize(vec3(-tilt*2.,1.)),normalize(vec3(-.45,.5,.75))),0.,1.);
+    skin*=mix(1.,.72+.5*lit,brim);
+    skin+=brim*.3*smoothstep(.86,.97,lit);
+    sheen=max(sheen,spill*.4);
+    return mix(stone*mix(1.,.74,shadow*.8),skin,spill*.9);
   }
   if(IS_LANE){
     // Long boards under wax. Broken streaks of light lie along them, and the

@@ -9,6 +9,7 @@ export const CLIMB = [
   'Skittle Alley',
   'Type Foundry',
   'Choir Loft',
+  'Color Kitchen',
   'Crown Press',
 ] as const
 export type Place = (typeof CLIMB)[number]

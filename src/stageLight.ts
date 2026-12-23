@@ -91,6 +91,14 @@ export const DAYLIGHT: Readonly<Record<string, Daylight>> = {
     pattern: 7,
     shade: 0.16,
   },
+  'Color Kitchen': {
+    sun: [0.34, 0.88, 0.36],
+    key: '#fbfff2',
+    ink: '#dcd6ff',
+    haze: '#7f9a96',
+    pattern: 8,
+    shade: 0.13,
+  },
   'Crown Press': {
     sun: [0.6, 0.75, 0.28],
     key: '#fff5e2',
@@ -162,6 +170,14 @@ void main(){
     vec2 d=(fract(cell+.5)-.5)*vec2(8.5,9.5);
     d+=.16*vec2(sin(time*.6+floor(cell.y+.5)*2.),0.);
     lit=1.-smoothstep(3.4,4.9,length(d));
+  } else if(shape>7.5){
+    // Color Kitchen: ladles and jars on a rack, turning on their hooks.
+    float row=floor(v/7.+.5);
+    vec2 q=vec2(mod(u+row*3.1,6.2)-3.1+.25*sin(time*.5+row*2.),(fract(v/7.+.5)-.5)*7.);
+    float bowl=length(q-vec2(1.3,0.))-1.25-.3*sin(row*5.);
+    float stem=max(abs(q.y)-.14,abs(q.x+1.)-1.4);
+    float rail=abs(q.x+2.6)-.12;
+    lit=smoothstep(0.,.35,min(bowl,min(stem,rail)));
   } else {
     // Choir Loft: tall windows laid across the floor.
     float bay=v/5.4;

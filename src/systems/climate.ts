@@ -11,7 +11,7 @@ import { placeOf, type Place } from './tower.ts'
 // What each Horde stage does to a spell once it has landed. A climate never changes what two elements make. It acts on fields and impacts, so a
 // boss, a prop and a fighter all meet the same weather. Both sides derive it
 // from the wave, so none of it travels.
-export type Climate = 'flood' | 'freeze' | 'overgrowth' | 'lane' | 'furnace' | 'echo' | 'storm'
+export type Climate = 'flood' | 'freeze' | 'overgrowth' | 'lane' | 'furnace' | 'echo' | 'vivid' | 'storm'
 export const CLIMATES: Readonly<Record<Place, Climate>> = {
   Floodgate: 'flood',
   Spillway: 'freeze',
@@ -19,6 +19,7 @@ export const CLIMATES: Readonly<Record<Place, Climate>> = {
   'Skittle Alley': 'lane',
   'Type Foundry': 'furnace',
   'Choir Loft': 'echo',
+  'Color Kitchen': 'vivid',
   'Crown Press': 'storm',
 }
 
@@ -41,6 +42,8 @@ export const WEATHER = {
   // A blast of radius `least` or more is heard again on the same spot. `r` and
   // `power` are shares of the first. `apart` keeps a barrage to one echo a spot.
   echo: { delay: 0.6, r: 0.75, power: 0.35, least: 1.8, apart: 1.6, push: 5 },
+  // Color never dries. A mark stays on a monster until something reacts with it.
+  vivid: { mark: 60 },
   // The sky answers a Spark on the spot it struck.
   storm: { delay: 0.62, r: 1.7, power: 0.6, apart: 2.4 },
 }

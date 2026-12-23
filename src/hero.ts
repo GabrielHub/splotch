@@ -74,6 +74,8 @@ export type Pose = {
   pulse?: number
   // A replicated 0..1 meter the model shows: a pod's ripeness.
   gauge?: number
+  // The match clock, for a gait the rules keep time with.
+  time?: number
 }
 export type Mood = 'win' | 'lose'
 // Glow-slot colours a meter runs between. A pod's tip pales as it ripens.

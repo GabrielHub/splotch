@@ -127,6 +127,8 @@ export type Fighter = Player & {
   boiled?: boolean
   // A Bounty elite. Only the authority needs this. Its name and size travel.
   elite?: boolean
+  // A slime Dollop spat out, and whose body it still belongs to. Authority only.
+  kin?: string
 }
 // A spawner can be equipped independently of the host's normal attacks.
 export type Brood = {
@@ -240,6 +242,21 @@ export const GIMMICK_FIELDS = {
     respot: 'local',
     beat: 'local',
     again: 'local',
+  },
+  // state: 0 resting, 1 in the air, 2 swelling up to spit, 3 flat after it.
+  // clock: seconds left of it. x, z: where it comes down. beat: how many
+  // slimes it has spat, which says what color the next ones are.
+  dollop: {
+    fury: 'count',
+    state: 'count',
+    clock: 'timer',
+    x: 'coord',
+    z: 'coord',
+    beat: 'count',
+    load: 'count',
+    fx: 'local',
+    fz: 'local',
+    hops: 'local',
   },
 } as const satisfies Record<string, Record<string, Wire>>
 export type Gimmick = keyof typeof GIMMICK_FIELDS
@@ -357,6 +374,9 @@ export type EventKind =
   | 'voice'
   | 'bowl'
   | 'strike'
+  | 'splat'
+  | 'spit'
+  | 'gulp'
 export type GameEvent = Point & {
   id: number
   kind: EventKind

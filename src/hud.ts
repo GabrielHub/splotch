@@ -25,6 +25,7 @@ import type { Boss } from './systems/bosses/kit'
 import { HUSH } from './systems/bosses/hush'
 import { OPEN, PLAYING, WRITING } from './systems/bosses/staff'
 import { DOWN, stateOf } from './systems/bosses/maker'
+import { FLAT as FLATTENED, SWELL, isSlime } from './systems/bosses/dollop'
 import { AIM as BOWLING, FLAT, SET } from './systems/bosses/kingpin'
 import { AIM, BEACHED, UNDER } from './systems/bosses/undertow'
 import { COUNTERS, MANA } from './systems/rules'
@@ -114,6 +115,15 @@ function gimmickLine(boss: Actor, actors: readonly Actor[]) {
     if (state === BOWLING) return set('Bowling · hit the red ball first', 'danger', -1, clock)
     if (!pins) return set('Now bowl it over', 'hot')
     return set('Knock a ball into the pins · ' + pins + ' left', '')
+  }
+  if (boss.dollop) {
+    const { state, clock, load } = boss.dollop
+    if (state === FLATTENED) return set('Flat · attack now', 'open', -1, clock)
+    if (state === SWELL) return set('Spitting · ' + plural(load, 'slime'), 'danger', -1, clock)
+    let loose = 0
+    for (let i = 0; i < actors.length; i++) if (actors[i].hp > 0 && isSlime(actors[i].kind)) loose++
+    if (loose) return set('Pop the slimes · ' + loose + ' left', 'hot')
+    return set('Get out from under it', '')
   }
   if (boss.maker) {
     const { lean, pins } = boss.maker

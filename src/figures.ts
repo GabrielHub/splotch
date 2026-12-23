@@ -10,9 +10,13 @@ import { DOWN, DRAG, HOVER, PINNED, REACH, handIndex, stateOf } from './systems/
 import { BEAT, OPEN, PLAYING } from './systems/bosses/staff'
 import { AIM as BOWLING, BOWLED, FLAT, KINGPIN, SET, dyeOf, dyes } from './systems/bosses/kingpin'
 import { BEACHED, CHARGE } from './systems/bosses/undertow'
+import { jelly, slimes, type SlimeKind } from './slimes'
+import { hopping } from './enemies'
+import { DOLLOP, FLAT as FLATTENED, HOP, SWELL, isSlime, slimeAt } from './systems/bosses/dollop'
 import { veiled } from './veil'
 
 const sides = [-1, 1]
+const tau = Math.PI * 2
 export type FigureKind =
   | 'undertow'
   | 'coil'
@@ -31,6 +35,7 @@ export type FigureKind =
   | 'kingpin'
   | 'pin'
   | 'inkball'
+  | SlimeKind
 const inks: Record<FigureKind, Inks> = {
   undertow: [0x2f6bff, 0x1d1b4d, 0x7dfff0],
   coil: [0x2f6bff, 0x1d1b4d, 0xff5fd2],
@@ -49,6 +54,11 @@ const inks: Record<FigureKind, Inks> = {
   kingpin: [0xfff1d6, 0xff3148, 0xffd23e],
   pin: [0xfff1d6, 0xff3148, 0xffffff],
   inkball: [0x3b3350, 0x1c1728, 0x8a7ca8],
+  dollop: [0xb25cff, 0x5a2bb0, 0xffd9fb],
+  tideslime: [0x2fb8f5, 0x1767c4, 0xd6f7ff],
+  emberslime: [0xff5a2a, 0xc41f3a, 0xffd24a],
+  sparkslime: [0xffd21f, 0xe08a00, 0xfffbd0],
+  rootslime: [0x5fd03c, 0x1f8a4a, 0xf3ff9a],
 }
 export const isFigure = (kind: string): kind is FigureKind => kind in inks
 
@@ -533,6 +543,7 @@ const moulds: Record<FigureKind, (m: Carving) => void> = {
   kingpin,
   pin,
   inkball,
+  ...slimes,
 }
 // The four hands share one carving, as the four notes do, and differ only in ink.
 const carvings = new Map<(m: Carving) => void, ReturnType<Carving['finish']>>()
@@ -542,7 +553,7 @@ function art(kind: FigureKind) {
   if (!model) {
     const m = new Carving()
     mould(m)
-    carvings.set(mould, (model = m.finish()))
+    carvings.set(mould, (model = isSlime(kind) || kind === 'dollop' ? jelly(m.finish()) : m.finish()))
   }
   return model
 }
@@ -559,11 +570,15 @@ export class Figure extends Carved {
   private gauge = 0
   private grip = 0
   private squash = 0
+  private wobble = 0
+  private girth = 0
+  private airborne = false
   private readonly spin = new Quaternion()
   constructor(kind: FigureKind) {
     super(inks[kind], art(kind))
     this.kind = kind
     if (handIndex(kind) >= 0) veiled(this.art.material)
+    if (isSlime(kind) || kind === 'dollop') this.art.effects.jelly.value = 1
     this.animate(0)
   }
   standOut() {
@@ -621,6 +636,15 @@ export class Figure extends Carved {
       case 'inkball':
         this.tumble(dt, pose, actor)
         break
+      case 'dollop':
+        this.heap(dt, t, pose, actor, entry)
+        break
+      case 'tideslime':
+      case 'emberslime':
+      case 'sparkslime':
+      case 'rootslime':
+        this.blob(dt, t, pose, actor)
+        break
       case 'drip':
         this.drop(t, pose, actor)
         break
@@ -628,7 +652,8 @@ export class Figure extends Carved {
         this.glove(dt, t, pose, actor, owner)
     }
     lamp.multiplyScalar(1 - fall)
-    this.sink(fall, this.kind === 'drip' ? 0 : 0.62)
+    if (this.dead >= 0 && (isSlime(this.kind) || this.kind === 'dollop')) this.melt()
+    else this.sink(fall, this.kind === 'drip' ? 0 : 0.62)
   }
   private serpent(t: number, pose: Pose, actor?: Actor, entry?: Entrance) {
     const { mask, jaw, body } = this.bone
@@ -883,6 +908,110 @@ export class Figure extends Carved {
     fx.palette.value[shell].set(bowled ? dyes[code] : inks.inkball[0])
     fx.power.value = bowled ? 0.18 : 0
     fx.pigment.value.set(0xff124e)
+  }
+  // Jelly on a spring. It is pulled toward `rest` and carries on past it.
+  private jiggle(dt: number, rest: number, stiff: number, damp: number) {
+    // Short steps, or a slow frame would throw it across the court.
+    for (let left = Math.min(dt, 0.1); left > 0; left -= 0.012) {
+      const step = Math.min(left, 0.012)
+      this.wobble += ((rest - this.squash) * stiff - this.wobble * damp) * step
+      this.squash += this.wobble * step
+    }
+    this.squash = Math.min(0.62, Math.max(-0.45, this.squash))
+    return this.squash
+  }
+  // Squash is a share of its height. The sides take up what the top loses.
+  private press(squash: number, size = 1) {
+    const high = 1 - squash
+    this.skin.scale.set(size / Math.sqrt(high), size * high, size / Math.sqrt(high))
+  }
+  private heap(dt: number, t: number, pose: Pose, actor?: Actor, entry?: Entrance) {
+    const k = actor?.dollop
+    const { mask, jaw, crown } = this.bone
+    const flat = k?.state === FLATTENED
+    const swell = k?.state === SWELL ? 1 : 0
+    const high = entry ? 1 - entry.leap : (actor?.y ?? 0) / DOLLOP.height
+    const air = high > 0.03
+    if (this.airborne && !air) this.wobble += 7
+    this.airborne = air
+    this.wobble += (pose.hit ?? 0) > 0.95 ? 0.5 : 0
+    this.grip += (swell - this.grip) * (1 - Math.exp(-(swell ? 2.4 : 11) * dt))
+    const crouch = k?.state === HOP && !air ? 0.27 : 0
+    const rest = flat ? 0.36 : air ? -0.2 : crouch + 0.03 * Math.sin(t * 2.3) - this.grip * 0.1
+    const s = this.jiggle(dt, rest, 150, flat ? 9 : 7)
+    // The match steps its size down as it is worn away. Ease between steps.
+    const size = actor?.scale ?? DOLLOP.size[0]
+    this.girth = this.girth ? this.girth + (size - this.girth) * (1 - Math.exp(-4 * dt)) : size
+    this.press(s, (this.girth / size) * (1 + 0.17 * this.grip + 0.02 * this.grip * Math.sin(t * 34)))
+    this.skin.rotation.z = flat ? 0.05 * Math.sin(t * 9) : 0.03 * Math.sin(t * 1.9)
+    // The curl on top is always a moment behind.
+    crown.rotation.z = -this.wobble * 0.07 + 0.09 * Math.sin(t * 2.1)
+    crown.rotation.x = this.wobble * 0.05 + (flat ? 0.5 : 0)
+    mask.position.y += 0.03 * Math.sin(t * 2.3 + 1) - (flat ? 0.05 : 0)
+    // Eyes shut to slits when it is winded, and wide just before it spits.
+    mask.scale.y = flat ? 0.3 : 1 + 0.3 * this.grip
+    const gape = pose.menu ? 0.7 : Math.max(this.grip * 0.5, flat ? 0.55 : 0, entry ? 0.9 * high : 0)
+    jaw.scale.set(1 - 0.25 * this.grip, 0.3 + gape * 1.5, 1)
+    const { cores, dyes: inside } = this.art.effects
+    const load = pose.menu ? 4 : (k?.load ?? 0)
+    for (let i = 0; i < cores.value.length; i++) {
+      const c = cores.value[i]
+      const a = (i * tau) / Math.max(3, Math.min(load, cores.value.length)) + t * 0.42
+      const out = 0.3 - 0.1 * this.grip
+      const want = i < load ? 0.135 + 0.035 * this.grip : 0
+      c.set(
+        out * Math.sin(a),
+        0.44 + 0.13 * Math.sin(t * 1.3 + i * 2.1) + 0.12 * this.grip,
+        out * Math.cos(a) + 0.12,
+        c.w + (want - c.w) * (1 - Math.exp(-6 * dt)),
+      )
+      if (i < load) inside.value[i].set(inks[slimeAt((k?.beat ?? 0) + i)][0])
+    }
+    this.art.effects.power.value = k?.fury ? 0.1 + 0.06 * Math.sin(t * 6) : 0
+    this.art.effects.pigment.value.set(0xff4fd0)
+    // The time to hit it is no time to lose it in smoke.
+    this.bare(flat)
+    this.clean(0.3)
+  }
+  private blob(dt: number, t: number, pose: Pose, actor?: Actor) {
+    const phase = actor ? Number(actor.id.slice(4)) : 0
+    const { crown, mask } = this.bone
+    const wind = actor?.attack ? Math.min(1, actor.charge) : 0
+    const still = !actor || wind > 0 || actor.stun > 0
+    const beat = still ? undefined : hopping(actor.kind as SlimeKind, actor.id, pose.time ?? t)
+    const thrown = actor && actor.y > 0.5
+    const lift = beat && !thrown ? beat.lift : 0
+    const air = !!thrown || lift > 0.02
+    if (this.airborne && !air) this.wobble += 5.5
+    this.airborne = air
+    const lunge = Math.max(0, 1 - this.attackTime / 0.3)
+    const s = this.jiggle(dt, air ? -0.14 : wind * 0.36 - lunge * 0.3 + (pose.hit ?? 0) * 0.16, 260, 11)
+    this.press(s)
+    this.skin.position.y = lift * 0.62
+    this.skin.rotation.x = air ? 0.22 * Math.cos((beat?.u ?? 0) * 5) : -wind * 0.25 + lunge * 0.4
+    crown.rotation.z = 0.16 * Math.sin(t * 4 + phase) - this.wobble * 0.05
+    crown.rotation.x = this.wobble * 0.06
+    // It blinks now and then.
+    mask.scale.y = Math.sin(t * 0.9 + phase * 2.4) > 0.985 ? 0.15 : 1
+    const core = this.art.effects.cores.value[0]
+    core.set(
+      0.05 * Math.sin(t * 2 + phase),
+      0.42 + 0.06 * Math.sin(t * 2.7 + phase),
+      -0.02,
+      0.2 + 0.05 * wind,
+    )
+    this.art.effects.dyes.value[0].set(inks[this.kind][1])
+  }
+  // It has no bones to fall over. It spreads out and is gone.
+  private melt() {
+    const small = isSlime(this.kind)
+    const f = Math.min(1, this.dead / (small ? 0.34 : 1.5))
+    const out = small ? 1 + 0.9 * f : 1 + 0.75 * ease(f)
+    const high = Math.max(0.001, small ? (1 - f) * (1 + f) : 1 - ease(f * 1.02))
+    this.skin.scale.set(out, high, out)
+    this.skin.visible = f < 1
+    this.skin.position.y = 0
+    if (this.contour) this.contour.visible = false
   }
   private drop(t: number, pose: Pose, actor?: Actor) {
     const run = Math.min(1, (pose.speed ?? 0) * 0.4)

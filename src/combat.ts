@@ -1,4 +1,13 @@
-import { bossVolley, enemies, horde, isBoss, lacquerTargets, roach, type EnemyKind } from './enemies.ts'
+import {
+  bossVolley,
+  enemies,
+  horde,
+  immune,
+  isBoss,
+  lacquerTargets,
+  roach,
+  type EnemyKind,
+} from './enemies.ts'
 import { grade } from './systems/tower.ts'
 import { ecs, type CombatWorld } from './ecs/world.ts'
 import {
@@ -305,7 +314,7 @@ function ward(
   direct: boolean,
 ) {
   met = versus(kind, spell, reaction)
-  if (met) power *= met === 'weak' ? WEAK_BOOST : RESIST_SCALE
+  if (met) power *= met === 'weak' ? WEAK_BOOST : immune(kind, reagent(spell)) ? 0 : RESIST_SCALE
   // Only the team hurts monsters, so its cards apply to every hit that lands here.
   const card = mods(game)
   power *= card.power
@@ -995,6 +1004,7 @@ type ImpactCtx = {
   frostStun: number
   freezes: boolean
   waxed: boolean
+  vivid: boolean
   launchUntil: number
   // A strip pushes along itself, and vines pull toward the caster.
   wash?: ReturnType<typeof form>
@@ -1048,6 +1058,17 @@ function strikeActor(
       : target.kind === 'roach'
         ? roach.knockback
         : enemies[target.kind].knockback
+  // A slime takes nothing from its own color: no harm, no shove and no mark.
+  if (
+    ctx.horde &&
+    !strike.reaction &&
+    !isRoach &&
+    target.kind !== 'player' &&
+    immune(target.kind as EnemyKind, ctx.element)
+  ) {
+    hurtFast(game, world, map, source, ownerAllied, pvp, owner, target, power * strength, spell, dx, dz)
+    return false
+  }
   let force = ctx.baseForce * strength * resist
   const warded = ctx.horde && !isRoach && target.kind !== 'player'
   const damage = power * strength * (warded && strike.planned ? PAYOFF : 1)
@@ -1055,7 +1076,7 @@ function strikeActor(
   // Only a plain elemental hit primes a monster. See ward for the blast.
   if (warded && ctx.element && !strike.reaction && !bossSealed(game, target)) {
     target.mark = ctx.element
-    target.markTime = ctx.mods.mark
+    target.markTime = ctx.vivid ? Math.max(WEATHER.vivid.mark, ctx.mods.mark) : ctx.mods.mark
   }
   if (ctx.isWater) {
     force *= ctx.isTidal ? 2 : 1.4
@@ -1312,6 +1333,7 @@ function context(game: Game, world: CombatWorld, map: Layout, strike: Strike, is
     frostStun: 0.52 + charge * 0.36,
     freezes: element === 'water' && !strike.reaction && climate === 'freeze',
     waxed: climate === 'lane',
+    vivid: climate === 'vivid',
     launchUntil: game.time + (eruption ? 0.9 : 0.58),
   }
 }

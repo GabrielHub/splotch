@@ -4,6 +4,7 @@
 import { ecs } from '../ecs/world.ts'
 import { GIMMICKS, type Game, type Gimmick } from '../model.ts'
 import { propsOf, type Boss } from '../systems/bosses/index.ts'
+import { REST } from '../systems/bosses/dollop.ts'
 import { standing } from '../systems/bosses/kingpin.ts'
 import { HELLBOX } from '../systems/bosses/hellbox.ts'
 import { HUSH } from '../systems/bosses/hush.ts'
@@ -81,6 +82,13 @@ registerLab(
   }),
   entry('kingpin', 'bowl', 'Kingpin: bowl now', (game, boss) => {
     boss.kingpin.next = game.time
+    return 1
+  }),
+  // It swells on the next tick and spits when it is full.
+  entry('dollop', 'spit', 'Dollop: spit now', (_game, boss) => {
+    if (boss.dollop.state !== REST) return 0
+    boss.dollop.hops = 9
+    boss.dollop.clock = 0
     return 1
   }),
   // The heat a Water strike quenches.

@@ -143,6 +143,19 @@ export const COURTS: Readonly<Record<Place, Court>> = {
     free: (x, z) => Math.abs(x) > 8.5 && Math.abs(z) < 5.7,
     bare: true,
   },
+  // Stacks of paint tins, and jars of all four colors.
+  'Color Kitchen': {
+    sizes: [
+      [7, 6],
+      [6, 7],
+      [6, 6],
+    ],
+    cuts: [2, 3],
+    bites: 2,
+    cover: { least: 4, most: 5, w: 3.4, d: 1.7, h: 2.1, turn: (pick) => pick(4) * QUARTER },
+    holds: ['fire', 'growth', 'water', 'spark'],
+    clear: 5,
+  },
   // Rolls of paper on end at every angle, and all four inks.
   'Crown Press': {
     sizes: [[7, 7]],

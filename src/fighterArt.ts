@@ -6,6 +6,7 @@ import {
   ShaderChunk,
   Uint16BufferAttribute,
   Vector3,
+  Vector4,
 } from 'three'
 import { DANGLE, GLOW, TINT, TRIM, arsenal, mounts } from './arsenal.ts'
 import { clearPanels, readPanelGrid } from './cloth.ts'
@@ -648,6 +649,7 @@ const weaponFinish = /* glsl */ `
   }
 `
 
+const CORES = 6
 export function inkMaterial(core: number, cloth: number, glow: number) {
   const colors = [
     0x0c080b,
@@ -679,6 +681,11 @@ export function inkMaterial(core: number, cloth: number, glow: number) {
     burntCloth: { value: 0 },
     power: { value: 0 },
     pigment: { value: new Color() },
+    // A body made of jelly shows what is inside it: each core's middle and
+    // size in the body's own space, and its color. See slimes.ts.
+    jelly: { value: 0 },
+    cores: { value: Array.from({ length: CORES }, () => new Vector4(0, 0, 0, 0)) },
+    dyes: { value: Array.from({ length: CORES }, () => new Color()) },
   }
   material.onBeforeCompile = (shader) => {
     Object.assign(shader.uniforms, effects, sunlightUniforms, { keyTint: sunlight.keyTint })
@@ -691,12 +698,15 @@ export function inkMaterial(core: number, cloth: number, glow: number) {
       varying vec3 paint;
       varying vec3 printData;
       varying vec2 printCoord;
+      uniform float jelly;
+      varying vec3 lens;
     ` +
       shader.vertexShader.replace(
         '#include <begin_vertex>',
         `
       #include <begin_vertex>
       rest = position;
+      lens = jelly > 0. ? (inverse(modelViewMatrix)*vec4(0.,0.,0.,1.)).xyz : vec3(0.);
       fitted=step(${joints.indexOf('coat') - 0.5},skinIndex.y)*step(skinIndex.y,${joints.indexOf('sleeveR') + 0.5});
       int slot = int(art.x+0.5);
       paint = palette[slot];
@@ -722,7 +732,10 @@ export function inkMaterial(core: number, cloth: number, glow: number) {
       uniform float power;
       uniform vec3 pigment;
       uniform vec3 palette[13];
-      uniform float finish, brim;
+      uniform float finish, brim, jelly;
+      uniform vec4 cores[${CORES}];
+      uniform vec3 dyes[${CORES}];
+      varying vec3 lens;
       ${weaponFinish}
       ${sunlightShader}
       uniform vec3 keyTint;
@@ -769,7 +782,41 @@ export function inkMaterial(core: number, cloth: number, glow: number) {
       } else if (slot==0) {
         base = paint;
       }
-      float radius = clamp(printData.z,0.,1.)*.398;
+      float print = 1.;
+      if (jelly>0. && slot==1) {
+        // Look on through the skin. It is darker the deeper it goes, and
+        // light gathers along the edge furthest from the sun.
+        print = 0.;
+        vec3 ray = normalize(rest-lens);
+        float face = clamp(dot(eye,normal),0.,1.);
+        vec3 deep = palette[2];
+        base = mix(coat*1.04, mix(deep,coat,.32), smoothstep(.3,.95,face)*.72)*(.62+.4*illumination);
+        base += coat*.5*pow(1.-face,2.)*smoothstep(.5,-.6,facet);
+        float near = 1e3;
+        for (int i=0;i<${CORES};i++) {
+          vec4 core = cores[i];
+          if (core.w<.01) continue;
+          vec3 to = core.xyz-rest;
+          float along = dot(to,ray), h = core.w*core.w-dot(to,to)+along*along;
+          if (along<=0.) continue;
+          // A soft halo of its color, then the core with a hard edge.
+          float miss = sqrt(max(0.,dot(to,to)-along*along))/core.w;
+          float murk = exp(-.55*max(0.,along));
+          base = mix(base,dyes[i],.38*murk*(1.-smoothstep(1.,1.9,miss)));
+          if (h<=0. || along>near) continue;
+          near = along;
+          vec3 at = normalize(ray*(along-sqrt(h))-to);
+          float lit = .5+.5*dot(at,-ray);
+          vec3 orb = dyes[i]*(.62+.6*lit)+vec3(1.)*.75*smoothstep(.93,.97,dot(at,normalize(vec3(-.4,.75,.5)-ray*.4)));
+          float brink = max(.02,fwidth(miss));
+          base = mix(base,mix(orb,dyes[i]*.3,smoothstep(.84,.9,miss)),(.55+.45*murk)*(1.-smoothstep(1.-brink,1.,miss)));
+        }
+        vec3 bounce = reflect(-eye,normal);
+        float window_ = smoothstep(.9,.925,dot(bounce,normalize(vec3(-.42,.72,.55))));
+        base += vec3(1.,.98,.95)*(.72*window_+.22*smoothstep(.55,.95,1.-face)*smoothstep(-.1,.7,facet));
+        base += ink;
+      }
+      float radius = clamp(printData.z,0.,1.)*.398*print;
       float footprint = max(fwidth(printCoord.x),fwidth(printCoord.y));
       float edge = max(.025,footprint*.5);
       float dots = 1. - smoothstep(radius-edge,radius+edge,length(fract(printCoord)-.5));

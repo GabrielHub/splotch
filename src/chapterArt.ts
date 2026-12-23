@@ -35,7 +35,7 @@ export function preloadChapter(floor: number) {
   image.src = scenes[stage.name].src
 }
 
-// Only the foot of the tower opens on its print. Skittle Alley has none.
+// Only the foot of the tower opens on its print. Skittle Alley and the Color Kitchen have none.
 function landscape(stage: Stage) {
   if (!printed(stage)) return ''
   const { src, x, y, portrait } = scenes[stage.name]

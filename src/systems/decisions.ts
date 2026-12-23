@@ -1,4 +1,4 @@
-import { affinity, enemies, horde, isBoss, lacquerTargets } from '../enemies.ts'
+import { affinity, enemies, hopping, horde, isBoss, lacquerTargets } from '../enemies.ts'
 import {
   ELEMENTS,
   MAX_MIX,
@@ -499,6 +499,8 @@ function monster(game: Game, world: CombatWorld, map: Layout, a: Actor, dt: numb
     look(a, mate.x - a.x, mate.z - a.z)
     a.range = distance(a, mate)
   }
+  // Spat out and not down yet.
+  if (a.kin && a.launch && a.y - ground(game, a) > 0.3) return walk(game, a, 0, 0, 0, dt)
   const target = targetFor(game, world, map, a)
   if (!target) return
   const d = distance(a, target)
@@ -595,7 +597,11 @@ function monster(game: Game, world: CombatWorld, map: Layout, a: Actor, dt: numb
       : 'mimic' in species
         ? Math.sin(game.time * 1.4 + a.id.length + a.skin) * species.strafe
         : 0
-  const speed = species.speed * tier.speed * Math.min(1.5, 1 + 0.024 * (grade(game.wave) - 1))
+  let speed = species.speed * tier.speed * Math.min(1.5, 1 + 0.024 * (grade(game.wave) - 1))
+  if ('hop' in species) {
+    // It only covers ground while it is off it.
+    speed = hopping(a.kind, a.id, game.time)!.up ? speed / species.hop.air : 0
+  }
   if (next !== target) {
     look(a, next.x - a.x, next.z - a.z)
     return walk(game, a, a.dx, a.dz, speed, dt)
