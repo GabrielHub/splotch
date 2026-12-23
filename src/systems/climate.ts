@@ -25,6 +25,7 @@ export type Climate =
   | 'storm'
   | 'lean'
   | 'loose'
+  | 'dark'
 export const CLIMATES: Readonly<Record<Place, Climate>> = {
   Floodgate: 'flood',
   Spillway: 'freeze',
@@ -39,6 +40,7 @@ export const CLIMATES: Readonly<Record<Place, Climate>> = {
   // Mana has to be earned. See coins.ts.
   'Counting House': 'lean',
   Bindery: 'loose',
+  'Lamp House': 'dark',
 }
 
 // Parts of the music Hush can give back before it falls.
@@ -72,6 +74,8 @@ export const WEATHER = {
   storm: { delay: 0.62, r: 1.7, power: 0.6, apart: 2.4 },
   // Every shove carries a monster this much farther, and off an edge.
   loose: { shove: 1.4 },
+  // A monster that light falls on takes this share of a hit. See lamps.ts.
+  dark: { lit: 1.3 },
 }
 
 export function climateOf(

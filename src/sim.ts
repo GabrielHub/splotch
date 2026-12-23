@@ -5,6 +5,7 @@ import { isBoss, type BossKind } from './enemies.ts'
 import { hasContactMeta } from './collision.ts'
 import { contents, refill } from './systems/props.ts'
 import { activeIn, layout } from './terrain.ts'
+import { burn } from './systems/lamps.ts'
 import { isBossWave, TOUCHDOWN } from './systems/tower.ts'
 import { reinforcements, objectives, spills } from './systems/match.ts'
 import { statuses } from './systems/status.ts'
@@ -87,6 +88,7 @@ function tick(game: Game, inputs: Record<string, Input>, dt: number, first: bool
   game.time += dt
   if (reinforcements(game, dt)) return
   refill(game, previousTime)
+  burn(game, previousTime)
   statuses(game, dt)
   playerActions(game, inputs, dt, first)
   revivals(game, inputs, dt)

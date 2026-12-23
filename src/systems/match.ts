@@ -22,6 +22,7 @@ import { equipBoss } from './bosses/index.ts'
 import { isDropping, rise } from './revive.ts'
 import { lean, LEAN, settleUp } from './coins.ts'
 import { restock } from './props.ts'
+import { illuminate, trim } from './lamps.ts'
 import { STAGES, debut } from './stages.ts'
 import { NO_CARD, CARD_IDS, mods, type CardId } from './cards.ts'
 import { LEVER, openDraft, REVEAL, vote } from './chests.ts'
@@ -386,6 +387,7 @@ function newWave(game: Game) {
     for (const a of world.team) a.mana = LEAN.start
   // Before the pack arrives, so nobody lands on one.
   restock(game)
+  trim(game)
   const intro = !game.practiceBoss && (isBossWave(game.wave) || waveInFloor(game.wave) === 1)
   game.phase = intro ? 'intro' : 'playing'
   game.timer = intro ? introSeconds(game.wave) : 0
@@ -603,6 +605,7 @@ export function objectives(game: Game, dt: number) {
         if (isBossWave(game.wave) || game.practiceBoss) {
           if (!game.timer) {
             game.timer = bossFall(game.wave)
+            illuminate(game)
             world.clearSpells()
             // The run is safe from here. A lingering burn can't take it back.
             for (const a of team) {

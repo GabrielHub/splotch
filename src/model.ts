@@ -348,6 +348,26 @@ export const GIMMICK_FIELDS = {
     fz: 'local',
     hops: 'local',
   },
+  // state: 0 prowling, 1 going to a lamp, 2 over it, 3 aiming a lunge, 4 lunging,
+  // 5 caught in a flare, 6 drawing in every light. clock: seconds left of it.
+  // x, z: where the snuffer or the lunge lands. lamp: which one it wants, from
+  // 1. flare: how close that lamp is to flaring, 0 to 1.
+  lampblack: {
+    fury: 'count',
+    state: 'count',
+    clock: 'timer',
+    x: 'coord',
+    z: 'coord',
+    lamp: 'count',
+    flare: 'unit',
+    next: 'local',
+    beat: 'local',
+    again: 'local',
+    gulped: 'local',
+    ram: 'local',
+    seek: 'local',
+    cold: 'local',
+  },
 } as const satisfies Record<string, Record<string, Wire>>
 export type Gimmick = keyof typeof GIMMICK_FIELDS
 export const GIMMICKS = Object.keys(GIMMICK_FIELDS) as Gimmick[]
@@ -500,6 +520,11 @@ export type EventKind =
   | 'splat'
   | 'spit'
   | 'gulp'
+  // A lamp of the Lamp House catches, or goes out.
+  | 'kindle'
+  | 'lunge'
+  | 'flare'
+  | 'snuff'
 export type GameEvent = Point & {
   id: number
   kind: EventKind
@@ -676,6 +701,8 @@ export type Block = Point & {
   weak?: Reagent
   // Tall cover comes down on whatever is behind it. See topple in combat.ts.
   falls?: boolean
+  // Never breaks. Its damage is the oil it has left. See src/systems/lamps.ts.
+  lamp?: boolean
 }
 export function broken(game: Game, block: Block) {
   return (game.damage[block.id] ?? 0) >= block.hp

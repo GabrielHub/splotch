@@ -21,7 +21,14 @@ import {
   type DecodedFighter,
   type FighterRun,
 } from './fighterCodec.ts'
-import { sunlight, sunlightHere, sunlightShader, sunlightUniforms, sunwardHere } from './sunlight.ts'
+import {
+  gloomHere,
+  sunlight,
+  sunlightHere,
+  sunlightShader,
+  sunlightUniforms,
+  sunwardHere,
+} from './sunlight.ts'
 import { ACCESSORIES, AVATARS, CHARMS, FACES, GEAR, SKINS, TINTS, WEAPONS } from './wardrobe.ts'
 
 let patchedSkinning = false
@@ -914,6 +921,7 @@ export function inkMaterial(core: number, cloth: number, glow: number) {
         base+=vec3(1.,.15,.012)*heat*(seam*1.45+rim*.61+.045);
         if (slot==8) base+=heat*vec3(1.,.53,.08);
       }
+      if (gloom>0. && slot!=0 && slot!=8) base *= ${gloomHere};
       base = mix(base,vec3(1.,.94,.91),hitFlash*(slot==0?.18:jelly>0.?.34:.88));
       outgoingLight=mix(base,vec3(.009,.003,.028)+vec3(.36,.23,1.)*rim,shock);
       #include <opaque_fragment>

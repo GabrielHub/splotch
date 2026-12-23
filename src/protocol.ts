@@ -35,7 +35,7 @@ import { afloat, ashore, offsets, rolled, type Shift } from './pages.ts'
 
 export const ROOM_KEYS = 'ABCDEFGHJKLMNPQRSTUVWXYZ23456789'
 // A tab left open across a deploy must reload before reading new delta rules.
-export const ROOM_PROTOCOL = 22
+export const ROOM_PROTOCOL = 23
 export const REJOIN_MS = { lobby: 5000, match: 15000 }
 export type RoomMode = Exclude<Mode, 'training'>
 export type Lobby = {
@@ -153,6 +153,8 @@ const KINDS = [
   'emberslime',
   'sparkslime',
   'rootslime',
+  'lampblack',
+  'moth',
 ] as const satisfies readonly Kind[]
 const HAZARDS: readonly HazardKind[] = [
   'meteor',
@@ -225,6 +227,10 @@ const EVENT_KINDS: readonly EventKind[] = [
   'splat',
   'spit',
   'gulp',
+  'kindle',
+  'snuff',
+  'lunge',
+  'flare',
 ]
 const REAGENTS: readonly Reagent[] = ['water', 'fire', 'spark', 'growth']
 const SPELLS = Object.keys(RECIPES) as Spell[]

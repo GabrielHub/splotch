@@ -29,10 +29,11 @@ import { VOTE } from './systems/chests'
 import { REFLECTED } from './waterMirror'
 import { SOLID } from './layers.ts'
 import { gate, bumper, slab, parapet } from './stands.ts'
-import { chapterCover, COVER_UNIT, tipped, vessel } from './stageProps.ts'
+import { brazier, chapterCover, COVER_UNIT, tipped, vessel } from './stageProps.ts'
 import { pace } from './systems/casks.ts'
 import { VESSEL } from './systems/courts.ts'
 import { contents, FALL, falling as topples } from './systems/props.ts'
+import { fuel } from './systems/lamps.ts'
 import { daylight, StageLight } from './stageLight.ts'
 import { batch, Surroundings } from './surroundings'
 import { CLIMB, LAID, SHAFT, climbed, ease, falling, laying, rideTime } from './ascent'
@@ -50,6 +51,8 @@ const holding = {
   spark: new Color(RECIPES.y.color),
   growth: new Color(RECIPES.a.color),
 }
+const FLAME = new Color('#ffb347')
+const COLD = new Color('#17131f')
 // Seconds a prop takes to come up through the floor.
 const STAND = 0.55
 // Inlaid lanes, petals, crossbars and a ring around the press, by a stone's
@@ -74,6 +77,7 @@ const INLAYS: Record<Place, (x: number, z: number) => boolean> = {
   'Crown Press': (x, z) => Math.abs(Math.hypot(x, z) - 8) < 1,
   // Columns, ruled for figures.
   'Counting House': (x) => x === 4 || x === 10,
+  'Lamp House': (x, z) => x === 6 || z === 6,
 }
 const PAPER = new Color(0x939393)
 const inks = new Map(PLACES.map((place) => [place, new Color(floorCards[place].color)]))
@@ -155,6 +159,7 @@ export class Arena {
   private readonly rubble = batch(slab(true), 0, 512, this.material)
   private readonly props = batch(bumper(), 1, 8, this.material)
   private readonly vessels = batch(vessel(), 2.75, 20, this.material)
+  private readonly lamps = batch(brazier(), 2.75, 8, this.material)
   private readonly locks = batch(gate(), 2, 4, this.material)
   private readonly edges = batch(parapet(), 3, 512, this.material)
   private readonly around = new Surroundings(this.material, this.time)
@@ -165,7 +170,15 @@ export class Arena {
   readonly heaps = new Cloudscape()
   readonly light = new StageLight()
   private readonly sky = new Color()
-  private readonly batches = [this.paving, this.rubble, this.props, this.vessels, this.locks, this.edges]
+  private readonly batches = [
+    this.paving,
+    this.rubble,
+    this.props,
+    this.vessels,
+    this.lamps,
+    this.locks,
+    this.edges,
+  ]
   private readonly outline = new InstancedMesh(
     bumper(true),
     new MeshBasicMaterial({ color: 0x09070d, side: BackSide }),
@@ -200,7 +213,14 @@ export class Arena {
   private rattle = 0
 
   constructor() {
-    for (const mesh of [this.chips, this.props.mesh, this.vessels.mesh, this.locks.mesh, this.outline])
+    for (const mesh of [
+      this.chips,
+      this.props.mesh,
+      this.vessels.mesh,
+      this.lamps.mesh,
+      this.locks.mesh,
+      this.outline,
+    ])
       mesh.layers.enable(REFLECTED)
     for (const { mesh } of this.batches) mesh.layers.enable(SOLID)
     for (const { mesh } of [this.paving, this.rubble, this.edges]) layPaving(mesh, this.material)
@@ -242,6 +262,7 @@ export class Arena {
     this.chips.visible = this.outline.visible = false
     this.time.value = 0
     this.map = undefined
+    this.light.lamps.reset()
     this.started = false
     this.sceneryDirty = true
     for (const batch of this.batches) {
@@ -322,7 +343,14 @@ export class Arena {
       const hit = this.splashes[i]
       for (let j = 0; j < map.structures.length; j++) {
         const b = map.structures[j]
-        if (!b.holds && !b.blank && !this.gone.has(b) && active(game, b) && contact(hit, hit.r, b)) {
+        if (
+          !b.holds &&
+          !b.blank &&
+          !b.lamp &&
+          !this.gone.has(b) &&
+          active(game, b) &&
+          contact(hit, hit.r, b)
+        ) {
           this.dyes.set(b, this.restored)
           this.sceneryDirty = true
         }
@@ -568,7 +596,7 @@ export class Arena {
     dirty ||= game.hazards.some((h) => h.kind === 'cask')
     if (!dirty) return
     this.sceneryDirty = false
-    this.props.mesh.count = this.vessels.mesh.count = this.locks.mesh.count = 0
+    this.props.mesh.count = this.vessels.mesh.count = this.lamps.mesh.count = this.locks.mesh.count = 0
     for (let i = 0; i < structures.length; i++) {
       const b = structures[i]
       const start = this.collapsing.get(b)
@@ -584,6 +612,11 @@ export class Arena {
       const fade = (this.cutaway.get(b) ?? 0) * left
       scratch.position.set(b.x, base - t * t * 8, b.z)
       scratch.rotation.set(t * 0.56, b.yaw, t * 0.08, 'YXZ')
+      if (b.lamp) {
+        scratch.scale.set(1, 1 - fade * 0.6, 1)
+        this.lamps.put(scratch, fuel(game, b) ? FLAME : COLD)
+        continue
+      }
       if (b.holds || b.blank) {
         const held = contents(game, b)
         // It springs up past its height and settles.
@@ -610,6 +643,7 @@ export class Arena {
     this.casks(game, dt)
     this.props.flush()
     this.vessels.flush()
+    this.lamps.flush()
     this.locks.flush()
     this.outline.count = this.props.mesh.count
     this.outline.visible = !this.place && this.outline.count > 0

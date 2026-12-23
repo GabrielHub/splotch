@@ -626,6 +626,10 @@ export class Hero {
     this.contours.push(outline(this.body, key, this.foe, undefined, team))
     if (this.cloth?.mesh) this.contours.push(outline(this.cloth.mesh, key, this.foe, undefined, team))
   }
+  // How much of its outline shows. A body in the dark has none.
+  trace(k: number) {
+    for (const c of this.contours) (c.material as Material).opacity = k
+  }
   // Play a move over the idle stance. An entrance starts mid-air, so it cuts.
   // `at` starts part of the way in, or waits when it is below zero.
   perform(move: Move | undefined, cut = false, at = 0, room?: Room) {

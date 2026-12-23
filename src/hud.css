@@ -464,6 +464,12 @@
 #hud .tag i {
   background: #ff2858;
 }
+.tag {
+  transition: opacity 0.18s;
+}
+.tag.dark {
+  opacity: 0;
+}
 #hud .tag.friend i {
   background: #22eac9;
 }

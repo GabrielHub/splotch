@@ -437,7 +437,9 @@ export function printMaterial(
       light*=1.-.69*(1.-smoothstep(.03,.245,abs(visibility-.47)));
       // What hangs over the court shades it in a flat wash with a dotted edge
       // and no pen strokes. Hatching stays the mark of something solid.
-      float filtered=surfaceData.z<3.5 ? (1.-sunlight(worldP+vec3(adrift.x,0.,adrift.y)))*(1.-.8*darkness) : 0.;
+      float filtered=surfaceData.z<3.5 ? (1.-sunlight(worldP+vec3(adrift.x,0.,adrift.y)))*(1.-.8*darkness*(1.-gloom)) : 0.;
+      // With no sun the scenery is only a shape, but for the lamps in it.
+      if(gloom>0. && surfaceData.z>=3.5) filtered=style==8. ? 0. : gloom*min(1.-sunlight(worldP+vec3(adrift.x,0.,adrift.y)),.98);
       if(filtered>.001){
         float soft=min(1.,filtered/veil);
         float edge=dots((faceInfo.z>.6 ? worldP.xz : vec2(worldP.x+worldP.z,worldP.y))*.32,.72*soft);
@@ -446,6 +448,12 @@ export function printMaterial(
       }
       // Print in the color of the light and mix the shadows from its ink.
       vec3 fill=mix(keyTint,inkTint*vec3(.86,.86,1.16),max(darkness,1.9*filtered));
+      // Light deepens in color as it thins, then the cold of the room takes over.
+      if(gloom>0.){
+        vec3 hue=lampHue(worldP);
+        vec3 thin=hue*mix(vec3(1.),hue,smoothstep(.08,.7,filtered));
+        fill=mix(fill,mix(thin,inkTint,smoothstep(.9,.99,filtered)),gloom);
+      }
       // The stone throws its own color back at whatever stands on it.
       if(surfaceData.z>.5 && surfaceData.z<3.5 && faceInfo.z<.6)
         fill*=mix(vec3(1.),tones[0]*1.12,.5*(1.-smoothstep(0.,2.6,localP.y)));

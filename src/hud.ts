@@ -4,6 +4,7 @@ import { FIELD_SECONDS, openings, reagent, type Reaction } from './alchemy'
 import type { Couch } from './couch'
 import { allied, CREW_NAMES, crewsOf, goal, teamed } from './crews.ts'
 import { affinity, isBoss, enraged } from './enemies'
+import { outlined } from './lampLight'
 import { isNote } from './systems/bosses/hush'
 import {
   type Element as Rune,
@@ -30,6 +31,7 @@ import { DOWN, stateOf } from './systems/bosses/maker'
 import { BRISTLE, BURST, FLAT as SPENT, GULP, RISE } from './systems/bosses/bellows'
 import { LEVEL, SENTENCE, WEIGHING, low, uneven } from './systems/bosses/verdict'
 import { FLAT as FLATTENED, SWELL, isSlime } from './systems/bosses/dollop'
+import * as keeper from './systems/bosses/lampblack'
 import { AIM as BOWLING, FLAT, SET } from './systems/bosses/kingpin'
 import { AIM as PAWING, CHARGE as RUNNING, LEAP, OVER, SNEEZE, SNUFFLE } from './systems/bosses/piggy'
 import { AIM, BEACHED, UNDER } from './systems/bosses/undertow'
@@ -173,6 +175,16 @@ function gimmickLine(boss: Actor, actors: readonly Actor[]) {
     for (let i = 0; i < actors.length; i++) if (actors[i].hp > 0 && isSlime(actors[i].kind)) loose++
     if (loose) return set('Pop the slimes · ' + loose + ' left', 'hot')
     return set('Get out from under it', '')
+  }
+  if (boss.lampblack) {
+    const { state, clock, flare } = boss.lampblack
+    if (state === keeper.CAUGHT) return set('Caught in the light · attack', 'open', -1, clock)
+    if (state === keeper.SMOTHER && !boss.lampblack.lamp)
+      return set('Snuffer · leave the ring', 'danger', -1, clock)
+    if (state === keeper.SMOTHER) return set('Feed the lamp Fire or Spark', 'hot', flare)
+    if (state === keeper.AIM) return set('Lunge · step off the lane', 'danger', -1, clock)
+    if (state === keeper.GULP) return set('Every light is going out', 'danger', -1, clock)
+    return set('Fight it where there is light', '')
   }
   if (boss.maker) {
     const { lean, pins } = boss.maker
@@ -332,6 +344,7 @@ type Mark = {
   y: number
   hp: number
   off: boolean
+  dark?: boolean
   seen: number
   // Horde monsters only: the mark it carries and the state of its plating.
   foe: boolean
@@ -1243,6 +1256,9 @@ export class Hud {
         mark.y = ny
         mark.node.style.transform = 'translate(-50%,-100%) translate(' + nx + 'px,' + ny + 'px)'
       }
+      // Nobody can read the health of something they can't see.
+      const dark = !off && mark.foe && outlined(actor.x, actor.z) < 0.1
+      if (mark.dark !== dark) mark.node.classList.toggle('dark', (mark.dark = dark))
       const text = off || mine ? '' : actor.kind === 'player' || g.tutorial ? actor.name : ''
       if (mark.text !== text) {
         mark.text = text

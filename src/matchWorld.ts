@@ -25,6 +25,7 @@ import { CameraKick, ImpactFrames } from './impactFrames'
 import { Impacts } from './impacts'
 import { isSlime } from './systems/bosses/dollop'
 import { HitHold } from './hitHold'
+import { outlined } from './lampLight'
 import { lit, REFLECTED } from './layers'
 import { onPaving } from './floorCast'
 import { warmMagicTextures } from './magic'
@@ -39,6 +40,8 @@ import { Rewards } from './rewards'
 import { RINGS, type Draft } from './systems/chests'
 import { Air } from './weather'
 import { lean, rideTime, rush } from './ascent'
+import { SMOTHER } from './systems/bosses/lampblack'
+import { handIndex } from './systems/bosses/maker'
 import { bossFall, RIDE } from './systems/tower'
 import { layout } from './terrain'
 import { pageOver } from './pages'
@@ -223,6 +226,11 @@ function bossFrame(game: Game, boss: Actor): Subject[] {
       x: a.x,
       z: a.z,
     }))
+  // Hold the lamp it is after in view, so the choice to go there is a fair one.
+  if (boss.lampblack) {
+    const { state, x, z } = boss.lampblack
+    return state === SMOTHER ? [boss, { ...still, id: 'lamp', x, z }] : [boss]
+  }
   if (!boss.undertow) return [boss, ...parts]
   // The head and the soft end. What lies between follows.
   return [boss, ...parts.slice(-1)].map((a) => ({ ...still, id: a.id, x: a.x, z: a.z }))
@@ -1190,6 +1198,7 @@ export class MatchWorld {
         const whole = this.cast.get(owner.id)?.hero
         if (whole instanceof Carved) p.hero.join(whole)
       }
+      if (a && a.kind !== 'player' && handIndex(a.kind) < 0) p.hero.trace(outlined(a.x, a.z))
       const foot = p.hero.animate(
         dt * pace,
         a
@@ -1242,6 +1251,7 @@ export class MatchWorld {
     this.effects.update(dt, game, camera, self, this.drift, couch, this.arena.elevation, high, (fx) =>
       director.paint(fx, game, calm),
     )
+    this.arena.light.lamps.update(game, dt, this.intro, this.effects.glows, calm)
     this.air.update(dt, game, this.arena.contactMap, high, this.arena.heaps.root.visible)
     if (this.host.numbers()) this.damage.update(dt, camera, dist)
     else this.damage.clear()

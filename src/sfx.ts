@@ -719,6 +719,26 @@ export function effect(
     case 'gulp':
       play('sine', 330, 84, 0.17, 0.17, 0, 0.004)
       return play('sine', 110, 250, 0.09, 0.09, 0.17, 0.004)
+    // Oil catches: a soft thump of air, then a crackle.
+    case 'kindle':
+      play('noise', 260, 1500, 0.36, 0.1, 0, 0.05)
+      weight(play, 0.085, 150, 0.24)
+      return touch(play, 'leaves', 0.07, 1.8, 0.08)
+    // A hiss on a wet thumb.
+    case 'snuff':
+      play('noise', 3400, 420, 0.42, 0.075, 0, 0.012)
+      return weight(play, 0.06, 96, 0.3)
+    // A rush of cloth out of the dark.
+    case 'lunge':
+      play('noise', 420, 2400, 0.34, 0.17, 0, 0.09)
+      touch(play, 'brush', 0.2, 0.62)
+      return weight(play, 0.16, 118, 0.4)
+    // The lamp roars up, and it has been seen.
+    case 'flare':
+      play('noise', 300, 5200, 0.9, 0.2, 0, 0.05)
+      weight(play, 0.24, 128, 0.8)
+      touch(play, 'glass', 0.13, 0.9, 0.06)
+      return chime(play, [60, 65, 68, 72], 0.12, 0.06)
     // A pod bursts: a woody pop, a rush of leaves, and the wet inside.
     case 'bloom':
       touch(play, 'wood', 0.165, 0.69)

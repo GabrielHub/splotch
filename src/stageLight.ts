@@ -1,6 +1,7 @@
 import {
   Color,
   LinearFilter,
+  NoBlending,
   Mesh,
   OrthographicCamera,
   PlaneGeometry,
@@ -14,6 +15,7 @@ import {
   type Scene,
   type WebGLRenderer,
 } from 'three'
+import { CASTERS, LampLight, POOLS } from './lampLight.ts'
 import { FIELD, sunlight as uniforms } from './sunlight.ts'
 
 // The light each place has. `sun` points at the lamp or the sky it comes from.
@@ -32,6 +34,8 @@ export type Daylight = {
   // How much of the sun the pattern takes where it is darkest. Go lighter where
   // the weather already draws on the stone.
   shade: number
+  // No sun: only what burns in the match gives light. See lampLight.ts.
+  gloom?: true
 }
 const COURT: Daylight = {
   sun: [-0.42, 0.84, 0.34],
@@ -139,6 +143,15 @@ export const DAYLIGHT: Readonly<Record<string, Daylight>> = {
     pattern: 5,
     shade: 0.2,
   },
+  'Lamp House': {
+    sun: [0.24, 0.93, 0.27],
+    key: '#ffeac6',
+    ink: '#8f9fe0',
+    haze: '#0b0d18',
+    pattern: 9,
+    shade: 0.994,
+    gloom: true,
+  },
 }
 export const daylight = (stage?: string) => (stage && DAYLIGHT[stage]) || COURT
 
@@ -147,7 +160,28 @@ const SIZE = 512
 const pattern = /* glsl */ `
 varying vec2 vUv;
 uniform vec2 toSun;
-uniform float time, shape;
+uniform float time, shape, dawn;
+uniform vec4 pools[${POOLS}], casters[${CASTERS}];
+uniform vec3 hues[${POOLS}];
+uniform int lamps, count, blockers;
+// Light from one lamp, less what the bodies around it keep off the floor.
+float lampAt(vec2 p,vec4 lamp){
+  vec2 ray=p-lamp.xy;
+  float d=length(ray);
+  if(d>=lamp.z) return 0.;
+  float f=d/lamp.z;
+  float light=lamp.w*(1.-smoothstep(.34,1.,f));
+  ray/=max(d,.001);
+  for(int i=0;i<blockers;i++){
+    vec2 to=casters[i].xy-lamp.xy;
+    float along=dot(to,ray), r=casters[i].z;
+    if(along<.5 || d<along+r*.5) continue;
+    float off=abs(to.x*ray.y-to.y*ray.x);
+    float soft=.05+.035*(d-along);
+    light*=1.-.9*(1.-smoothstep(r-soft,r+soft,off))*(1.-smoothstep(2.4,6.,d-along));
+  }
+  return light;
+}
 float hash(vec2 p){
   vec3 q=fract(vec3(p.xyx)*.1031);
   q+=dot(q,q.yzx+33.33);
@@ -166,6 +200,7 @@ void main(){
   // Along the light, and across it.
   float u=dot(p,toSun), v=dot(p,vec2(-toSun.y,toSun.x));
   float lit=1.;
+  vec3 hue=vec3(1.);
   if(shape<.5){
     // Versus: slow clouds over an open court.
     lit=smoothstep(.36,.5,banks(p*.09+time*vec2(.036,.014)));
@@ -253,7 +288,7 @@ void main(){
     float stem=max(abs(q.y)-.14,abs(q.x+1.)-1.4);
     float rail=abs(q.x+2.6)-.12;
     lit=smoothstep(0.,.35,min(bowl,min(stem,rail)));
-  } else {
+  } else if(shape<7.5){
     // Choir Loft: tall windows laid across the floor.
     float bay=v/5.4;
     float side=(fract(bay)-.5)*5.4;
@@ -263,8 +298,23 @@ void main(){
     float pane=arch-abs(side);
     float bars=min(abs(side)-.1,abs(mod(along+1.2,3.1)-1.55)-.08);
     lit=smoothstep(0.,.3,min(pane,along+8.2))*smoothstep(0.,.17,bars);
+  } else {
+    // Lamp House: whatever is burning, and the shadows round the brightest.
+    // Each light brings its own color, so two spells mix where they meet.
+    float dark=1.;
+    vec3 sum=vec3(1e-4);
+    for(int i=0;i<count;i++){
+      vec4 pool=pools[i];
+      float light=i<lamps ? min(1.,lampAt(p,pool)) : pool.w*(1.-smoothstep(.12,1.,length(p-pool.xy)/pool.z));
+      dark*=1.-light;
+      sum+=light*hues[i];
+    }
+    lit=mix(1.-dark,1.,.8*dawn);
+    // It burns pale at the heart.
+    sum=mix(sum/max(sum.r,max(sum.g,sum.b)),vec3(1.),.45*smoothstep(.75,1.,1.-dark));
+    hue=mix(sum,vec3(1.,.92,.78),.8*dawn);
   }
-  gl_FragColor=vec4(lit,0.,0.,1.);
+  gl_FragColor=vec4(lit,hue);
 }`
 
 const scratch = new Color()
@@ -278,10 +328,18 @@ export class StageLight {
   private readonly key = new Color()
   private readonly ink = new Color()
   private readonly haze = new Color()
+  readonly lamps = new LampLight()
   private readonly own = {
     toSun: { value: new Vector2(1, 0) },
     time: { value: 0 },
     shape: { value: 0 },
+    pools: { value: this.lamps.pools },
+    hues: { value: this.lamps.hues },
+    casters: { value: this.lamps.casters },
+    lamps: this.lamps.lamps,
+    count: this.lamps.count,
+    blockers: this.lamps.blockers,
+    dawn: this.lamps.dawn,
   }
   private age = Infinity
   private readonly lens = new OrthographicCamera(-1, 1, 1, -1, 0, 1)
@@ -294,6 +352,8 @@ export class StageLight {
       depthTest: false,
       depthWrite: false,
       toneMapped: false,
+      // The alpha channel holds blue. See `hue` above.
+      blending: NoBlending,
     }),
   )
   private readonly target = new WebGLRenderTarget(SIZE, SIZE, {
@@ -328,6 +388,7 @@ export class StageLight {
     // One pattern goes before the other comes. The walls of the shaft are
     // solid, so nothing falls through them halfway.
     uniforms.veil.value = near.shade * Math.min(1, Math.abs(2 * k - 1) * 1.6)
+    uniforms.gloom.value = (from.gloom ? 1 - k : 0) + (to.gloom ? k : 0)
     uniforms.slant.value.set(-this.sun.x, -this.sun.z).divideScalar(this.sun.y)
     uniforms.keyTint.value.copy(this.key)
     uniforms.inkTint.value.copy(this.ink)
@@ -378,6 +439,6 @@ export class StageLight {
 
   // Nothing hangs over the menu.
   leave() {
-    uniforms.veil.value = 0
+    uniforms.veil.value = uniforms.gloom.value = 0
   }
 }

@@ -30,6 +30,7 @@ import { forage } from './magpies.ts'
 import { deal, streak, wildTurn } from './boons.ts'
 import { followed } from './chests.ts'
 import { walk, look, movePlayer } from './motion.ts'
+import { flutter } from './moths.ts'
 import { botPlan, busy } from './bosses/index.ts'
 import { DECK, grade, onDeck } from './tower.ts'
 
@@ -579,6 +580,7 @@ function monster(game: Game, world: CombatWorld, map: Layout, a: Actor, dt: numb
     // It only covers ground while it is off it.
     speed = hopping(a.kind, a.id, game.time)!.up ? speed / species.hop.air : 0
   }
+  if ('flame' in species && flutter(game, a, speed, dt)) return
   if (a.kind === 'magpie' && forage(game, a, speed, dt)) return
   const target = targetFor(game, world, map, a)
   if (!target) return

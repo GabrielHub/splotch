@@ -20,6 +20,7 @@ import { drawBosses } from './effects/bosses'
 import { drawStations } from './effects/boons'
 import { drawSeams } from './effects/seams'
 import { clearFieldCache, drawField, pruneFieldCache } from './effects/fields'
+import { drawLamps } from './effects/lamps'
 import { drawProjectile } from './effects/projectiles'
 
 const rand = Math.random
@@ -117,6 +118,7 @@ export class Effects {
       b.visible = false
     }
     for (const l of this.draw.lights) l.intensity = 0
+    this.draw.glows.length = 0
   }
   event(e: GameEvent, actors: readonly Actor[], calm = false) {
     // Water lands as ice on a cold stage and breaks up like it.
@@ -241,8 +243,7 @@ export class Effects {
       (x, z, size) => m.stamp('surface', x, 0, z, size, pale),
       layout(g).pages,
     )
-    const decay = Math.exp(-dt * 9.8)
-    for (let i = 0; i < this.draw.lights.length; i++) this.draw.lights[i].intensity *= decay
+    this.draw.dim(dt)
     for (let i = 0; i < this.draw.all.length; i++) this.draw.all[i].count = 0
     for (let i = 0; i < g.actors.length; i++) {
       const a = g.actors[i]
@@ -265,6 +266,7 @@ export class Effects {
     if (g.phase !== 'intro') drawBosses(this.draw, g)
     m.cue()
     drawStations(this.draw, g)
+    drawLamps(this.draw, g)
     staged?.(this.draw)
     for (let i = 0; i < g.hazards.length; i++) {
       m.cue('hazard ' + g.hazards[i].id)
@@ -304,6 +306,13 @@ export class Effects {
     this.lighting.update(this.draw.lights)
     for (let i = 0; i < this.draw.all.length; i++) this.draw.all[i].flush()
     m.end()
+  }
+
+  get glows() {
+    return this.draw.glows
+  }
+  get lights() {
+    return this.draw.lights
   }
 
   // Run the waves once, so the first pool of a match needs no new program.

@@ -180,6 +180,10 @@ export abstract class Carved {
   stage(on: boolean) {
     if (this.contour) this.contour.renderOrder = on ? 8 : 12
   }
+  // How much of its outline shows. A body in the dark has none.
+  trace(k: number) {
+    if (this.contour) (this.contour.material as Material).opacity = k
+  }
   // Clouds of flame and soot leave this body's pixels alone while it is bared,
   // as they do the local fighter's.
   protected bare(on: boolean) {

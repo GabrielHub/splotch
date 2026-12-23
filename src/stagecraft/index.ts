@@ -7,6 +7,7 @@ import { dollop } from './dollop'
 import { hellbox } from './hellbox'
 import { hush } from './hush'
 import { kingpin } from './kingpin'
+import { lampblack } from './lampblack'
 import { maker } from './maker'
 import { monolith } from './monolith'
 import { piggy } from './piggy'
@@ -26,6 +27,7 @@ export const STAGINGS: Record<BossKind, Staging> = {
   verdict,
   gutter,
   dollop,
+  lampblack,
   maker,
   bellows,
   piggy,

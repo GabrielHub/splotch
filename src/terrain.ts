@@ -1,6 +1,6 @@
 import type { Game, Block, Point } from './model.ts'
 import { pageAt, pageOver, pose, rolled, type Pages, type Shift } from './pages.ts'
-import { COURTS, plan, type Piece } from './systems/courts.ts'
+import { COURTS, LAMP, plan, type Piece } from './systems/courts.ts'
 import { PLACES, placeOf, type Place } from './systems/tower.ts'
 
 // Two-metre stones. A single seed plus sparse damage is enough to reconstruct
@@ -170,9 +170,11 @@ function generate(seed: number, place?: Place) {
   }
   // Preserve the four axial spawn lanes, diagonal three-player starts and
   // training targets. Keep the middle open for crossfire.
-  const vessels: Block[] = []
+  const vessels: Block[] = [],
+    lamps: Block[] = []
   if (stage) {
     const put = (p: Piece, hp: number) => add('cover', p.x, p.z, p.w, p.d, p.h, p.yaw, hp)
+    for (const p of stage.lamps) lamps.push(Object.assign(put(p, LAMP.hp), { lamp: true }))
     const { weak, falls } = court.cover
     for (const p of stage.covers) Object.assign(put(p, 62), { weak, falls })
     stage.sockets.forEach((p, i) => {
@@ -240,6 +242,7 @@ function generate(seed: number, place?: Place) {
     walls,
     covers,
     vessels,
+    lamps,
     structures,
     structMeta,
     metaById,

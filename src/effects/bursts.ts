@@ -25,6 +25,7 @@ import { drawWash } from './washes'
 import { drawBlow } from './works'
 import { BOSS_LIFESPAN, drawBossBurst } from './bosses'
 import { drawMoney } from './coins'
+import { drawLampBurst, LAMP_LIFESPAN } from './lamps'
 export type Burst = { e: GameEvent; t: number; life: number; slash: boolean }
 export type BurstFrame = {
   shape: Footprint
@@ -72,6 +73,7 @@ export const lifespan: Record<GameEvent['kind'], number> = {
   mint: 0.5,
   coin: 0.34,
   broke: 0.5,
+  ...LAMP_LIFESPAN,
   ...BOSS_LIFESPAN,
 }
 
@@ -124,6 +126,7 @@ function lance(fx: EffectDraw, b: Burst, g: Game) {
   m.strip(path, bore * 0.8, c, live * 0.77, 'beam', 'beam')
   const mid = (start + end) * 0.5
   if (live > 0.4) fx.light(x + dx * mid, y, z + dz * mid, c, width * 34 * live)
+  for (let d = start; d < end; d += 2.4) fx.glow(x + dx * d, z + dz * d, c, width * 30 * live)
   for (let j = 0; j < 2; j++) {
     for (let i = 0; i < path.length; i++) {
       const d = start + ((end - start) * i) / 24,
@@ -217,6 +220,7 @@ export function drawBurst(fx: EffectDraw, b: Burst, g: Game) {
   if (b.e.kind === 'bite') return drawBite(fx, g, b.e, b.t / b.life)
   if (b.e.kind === 'shard') return drawShard(fx, g, b.e, b.t / b.life)
   if (b.e.kind === 'swallow') return drawSwallow(fx, g, b.e, b.t / b.life)
+  if (b.e.kind === 'kindle' || b.e.kind === 'snuff') return drawLampBurst(fx, b.e, b.t / b.life)
   if (drawBossBurst(fx, g, b.e, b.t / b.life)) return
   if (b.e.kind === 'recall') return drawRecall(fx, g, b.e, b.t / b.life)
   if (b.e.kind === 'spawn' && b.e.heavy) return drawReturn(fx, g, b.e, b.t / b.life)

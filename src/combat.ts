@@ -87,6 +87,7 @@ import { call, calling, canRevive, REVIVE } from './systems/revive.ts'
 import { friend, NONE, sideOf } from './crews.ts'
 import { lean, pay, tickCoin } from './systems/coins.ts'
 import { CASK, tumble } from './systems/casks.ts'
+import { inLight, kindle, snuff, touch } from './systems/lamps.ts'
 import { contents, FALL, falling, filled } from './systems/props.ts'
 import {
   ground,
@@ -193,6 +194,12 @@ export function fracture(
   dz: number,
 ) {
   if (!active(game, b) || broken(game, b)) return
+  if (b.lamp) {
+    const does = touch(spell)
+    if (does === 'light') kindle(game, b, owner, spell)
+    else if (does) snuff(game, b, owner, spell)
+    return
+  }
   // An element that mixes with what a prop holds sets it off at a touch.
   const held = contents(game, b)
   const landed = reagent(spell)
@@ -328,6 +335,7 @@ function ward(
 ) {
   met = versus(kind, spell, reaction)
   if (met) power *= met === 'weak' ? WEAK_BOOST : immune(kind, reagent(spell)) ? 0 : RESIST_SCALE
+  if (!isBoss(kind) && climateOf(game) === 'dark' && inLight(game, target)) power *= WEATHER.dark.lit
   // A boss gimmick may reshape the hit, or seal the body against plating and marks.
   hit.owner = owner
   hit.spell = spell
