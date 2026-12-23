@@ -11,7 +11,8 @@ const PLACES = [2.2, 5.2, 8.2, 11.2]
 const SLACK = 3.4
 const BENDS = 5
 
-export function drawSeams(fx: EffectDraw, g: Game) {
+// `offset` is how far the floor under a point has fallen as the tower moves.
+export function drawSeams(fx: EffectDraw, g: Game, offset: (x: number, z: number) => number) {
   const map = layout(g)
   const { pages } = map
   if (!pages) return
@@ -33,6 +34,8 @@ export function drawSeams(fx: EffectDraw, g: Game) {
           return { x: hx + off[k * 2], z: hz + off[k * 2 + 1] }
         })
         if (!p || !q) continue
+        const floor = offset(2 * Math.round(p.x / 2), 2 * Math.round(p.z / 2))
+        if (floor < -40) continue
         const dx = q.x - p.x,
           dz = q.z - p.z
         const span = Math.hypot(dx, dz)
@@ -42,18 +45,18 @@ export function drawSeams(fx: EffectDraw, g: Game) {
         const hum = (0.05 * pull + 0.03 * rattle) * Math.sin(t * 60 + place * 3)
         const width = 0.075 - 0.03 * pull
         let x = p.x,
-          y = 0.05,
+          y = floor + 0.05,
           z = p.z
         for (let i = 1; i <= BENDS; i++) {
           const f = i / BENDS
           const nx = p.x + dx * f,
             nz = p.z + dz * f
-          const ny = 0.05 - (sag - hum) * 4 * f * (1 - f)
+          const ny = floor + 0.05 - (sag - hum) * 4 * f * (1 - f)
           fx.line(x, y, z, nx - x, ny - y, nz - z, width, pull > 0.75 ? pale : THREAD)
           x = nx
           y = ny
           z = nz
         }
-        for (const end of [p, q]) fx.chip.put(end.x, 0.05, end.z, 0.09, 0.05, 0.09, '#2a2230')
+        for (const end of [p, q]) fx.chip.put(end.x, floor + 0.05, end.z, 0.09, 0.05, 0.09, '#2a2230')
       }
 }

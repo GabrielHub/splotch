@@ -592,7 +592,8 @@ export function objectives(game: Game, dt: number) {
       }
     if (
       game.phase === 'playing' &&
-      (game.practiceBoss ? !game.timer : game.remaining && isBossWave(game.wave)) &&
+      (game.practiceBoss || isBossWave(game.wave)) &&
+      !game.timer &&
       !world.monsters.some((a) => isBoss(a.kind) && a.hp > 0)
     ) {
       game.remaining = 0
