@@ -78,7 +78,9 @@ export function staging({ game: g, self, couch, result }: Finale) {
   }))
   // Keep the local fighter in clear view beside the winner.
   if (!couch) cast.sort((a, b) => rank(a) - rank(b))
-  const [splash, accent] = hue(order[0])
+  const [paint, accent] = hue(order[0])
+  // A team wins in its own color.
+  const splash = teamed(g) ? seatColor(g, order[0].id) : paint
   return { cast, together: draw || !pvp, lost, splash, accent }
 }
 

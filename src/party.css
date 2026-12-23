@@ -500,6 +500,13 @@ p.set {
   scale: 1.25;
   box-shadow: 0 0 0 0.14em var(--black);
 }
+/* One more row has to fit over the hint. */
+#ui:is(.couch, .lobby) .lineup:has(.hues) {
+  top: 69.6%;
+}
+.lineup:has(.hues) .lane {
+  gap: 0.2em;
+}
 /* The row a controller or the keys are on. */
 .hues.picking {
   background: var(--black);
@@ -535,9 +542,6 @@ p.set {
   background: var(--hue);
   transform: skew(-9deg);
 }
-#ui.versus .row.crew em {
-  color: var(--hue);
-}
 @media (prefers-reduced-motion: reduce) {
   .hues button {
     transition: none;
@@ -546,5 +550,8 @@ p.set {
 @media (max-aspect-ratio: 0.88/1) {
   :is(.couch, .lobby) .sides {
     top: 23%;
+  }
+  #ui:is(.couch, .lobby) .lineup:has(.hues) {
+    top: 56%;
   }
 }
