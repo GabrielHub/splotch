@@ -13,6 +13,7 @@ import { cardOf } from './floorCards'
 import { CROWN, type Place } from './systems/tower'
 import { Shoal } from './shoal'
 import { noise } from './pigment.ts'
+import { layPaving } from './floorCast.ts'
 import type { printMaterial } from './printMaterial.ts'
 import { Face, Sculpt, flywheel, orrery, skerry, tower, type V } from './stands.ts'
 
@@ -27,6 +28,7 @@ export function batch(
   material: ReturnType<typeof printMaterial>,
 ) {
   const mesh = new InstancedMesh(geo, material, limit)
+  layPaving(mesh, material, true)
   const wear = new InstancedBufferAttribute(new Float32Array(limit * 4), 4)
   geo.setAttribute('wear', wear)
   geo.setAttribute('kind', new InstancedBufferAttribute(new Float32Array(limit).fill(kind), 1))

@@ -102,7 +102,7 @@ const local = (page) => ({
 const remote = {
   jump: () => jump(room, 31),
   keep: () => {
-    for (const a of room.actors) if (a.kind === 'player') a.invuln = 1e6
+    for (const a of room.actors) if (a.kind === 'player') Object.assign(a, { invuln: 1e6, hp: a.maxHp })
   },
   phase: () => [room.phase, room.wave],
   clear: () => {
@@ -194,6 +194,8 @@ async function climb(mode, pages, game) {
       await agree(pages)
     }
   }
+  // Falling off a page hurts whatever has been promised, so patch everyone up.
+  await game.keep()
   await game.clear()
   await wait(2)
   await page.screenshot({ path: path.join(out, `${mode}-leave.png`) })
@@ -201,6 +203,7 @@ async function climb(mode, pages, game) {
   await page.screenshot({ path: path.join(out, `${mode}-town.png`) })
   await frames(page, mode, 'ending')
   await until(game, 'over', 35)
+  assert.ok(await page.evaluate(() => __lab.game.winner), 'the team won')
   await wait(3.5)
   await page.screenshot({ path: path.join(out, `${mode}-over.png`) })
 }

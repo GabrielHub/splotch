@@ -40,7 +40,7 @@ The place answers small things too. Boots leave prints, a blast bends the plants
 
 ## What can a player see?
 
-Enemies come first. A bright contour holds a dark body apart from scorched ground and flames. Warnings about an enemy stay vivid while a player’s own marks step back. Splatter records the hit in front of you, then dries. The color it brings back stays until the party leaves the floor.
+Enemies come first. A bright contour holds a dark body apart from scorched ground and flames. Warnings about an enemy stay vivid while a player’s own marks step back. A warning is inked on the stone: it draws itself in, swells as the blow nears, flashes if it lands and flakes away. It bends over broken ground and stops where the floor does. Splatter records the hit in front of you, then dries. The color it brings back stays until the party leaves the floor.
 
 ![Four players sharing a court beneath overlapping fire and growth effects](images/crossfire.jpg)
 

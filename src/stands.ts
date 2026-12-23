@@ -103,9 +103,15 @@ export function slab(ruined: boolean) {
   const m = new Sculpt()
   const size = 2
   if (!ruined) {
-    const upper = m.ring(0, 0, 0, size - 0.036, size - 0.036, 0.046)
-    const mid = m.ring(0, -0.024, 0, size, size, 0.048)
-    m.join(m.ring(0, -0.72, 0, size, size, 0.048), mid, 68)
+    // Sunken stone folds halfway along each side, so give it a corner there.
+    const folded = (ring: V[]) =>
+      ring.flatMap((p, i): V[] => {
+        const q = ring[(i + 1) % ring.length]
+        return i % 2 ? [p, [(p[0] + q[0]) / 2, p[1], (p[2] + q[2]) / 2]] : [p]
+      })
+    const upper = folded(m.ring(0, 0, 0, size - 0.036, size - 0.036, 0.046))
+    const mid = folded(m.ring(0, -0.024, 0, size, size, 0.048))
+    m.join(folded(m.ring(0, -0.72, 0, size, size, 0.048)), mid, 68)
     m.join(mid, upper, 183)
     // A fan keeps the centre of the stone attached to the impact height field.
     for (let i = 0; i < upper.length; i++) {
