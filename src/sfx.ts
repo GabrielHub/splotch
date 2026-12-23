@@ -459,6 +459,34 @@ export function effect(
       for (let i = 0; i < 6; i++) touch(play, 'wood', 0.15 - i * 0.012, 1.7 - i * 0.12, 0.05 + i * 0.055)
       if (e.heavy) chime(play, [72, 76, 79, 84], 0.25, 0.09)
       return
+    // Coins knocked out of the slot, and one that somebody picks up.
+    case 'mint':
+      for (let i = 0, n = Math.min(3, e.value ?? 1); i < n; i++)
+        touch(play, 'glass', 0.05, 2.3 + 0.24 * i, i * 0.05)
+      return
+    case 'coin':
+      if (!incoming) return
+      touch(play, 'glass', 0.055, 2.7)
+      tone(play, 77, 0.045)
+      return tone(play, 84, 0.05, 0.055, 0.4)
+    // An empty purse: a dry scratch and a low knock.
+    case 'broke':
+      if (!mine) return
+      touch(play, 'brush', 0.12, 1.9)
+      return touch(play, 'wood', 0.12, 0.7, 0.06)
+    case 'snort':
+      return play('noise', 380, 2400, 1.1, 0.13, 0, 0.35)
+    case 'sneeze':
+      weight(play, 0.22, 140, 0.4)
+      play('noise', 2600, 240, 0.4, 0.2, 0, 0.004)
+      return touch(play, 'flame', 0.18, 0.8, 0.03)
+    // China on stone, and then all of it at once.
+    case 'jackpot':
+      weight(play, 0.27, 104, 0.8)
+      touch(play, 'glass', 0.2, 0.6)
+      for (let i = 0; i < (e.heavy ? 12 : 7); i++)
+        touch(play, 'glass', 0.09 - i * 0.005, 1.9 + 0.17 * ((i * 5) % 7), 0.08 + i * 0.06)
+      return chime(play, [72, 77, 80, 84], 0.16, 0.07)
     // A pod bursts: a woody pop, a rush of leaves, and the wet inside.
     case 'bloom':
       touch(play, 'wood', 0.165, 0.69)

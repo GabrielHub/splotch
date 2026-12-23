@@ -94,6 +94,9 @@ const warnings = new Set<GameEvent['kind']>([
   'voice',
   'bowl',
   'strike',
+  'snort',
+  'sneeze',
+  'jackpot',
 ])
 const spacing: Partial<Record<GameEvent['kind'], number>> = {
   heal: 0.66,
@@ -105,6 +108,9 @@ const spacing: Partial<Record<GameEvent['kind'], number>> = {
   ring: 0,
   // A rack goes over pin by pin.
   bowl: 0.04,
+  // A handful of coins picked up in one sweep is a run of notes.
+  coin: 0.05,
+  mint: 0.09,
 }
 
 // A shared allowance for the rest of the arena. Separate cooldowns keep

@@ -72,6 +72,14 @@ export function arrival(game: Game, boss: Actor): Entrance {
       at.yaw *= leap
       at.top = 3.4
       return at
+    case 'piggy':
+      // It hops in over the edge, one bounce at a time, and lands ringing.
+      at.z -= 13 * (1 - 0.35 * lift - 0.65 * leap)
+      at.y += 2.6 * Math.abs(Math.sin(Math.PI * 1.5 * lift)) * (1 - leap) + arc * 3.4 - 5 * (1 - lift) ** 2
+      at.top = 1.2
+      at.back = 1.3
+      at.pitch = 0.36
+      return at
     case 'maker':
       // It rises over the rim, looks the team over and ducks back off the page.
       at.y += -4 + lift * 11 - leap * 7

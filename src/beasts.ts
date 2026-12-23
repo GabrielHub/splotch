@@ -191,6 +191,18 @@ export class Carving {
       last = ring
     }
   }
+  // The same laid along Z, back to front: rings of [depth, height, half width, half height].
+  loaf(slot: number, rings: readonly [number, number, number, number][], n = 14, x = 0) {
+    let last: V[] | undefined
+    for (const [z, y, w, h] of rings) {
+      const ring = Array.from({ length: n }, (_, i): V => {
+        const a = (tau * (i + 0.5)) / n
+        return [x + w * Math.cos(a), y + h * Math.sin(a), z]
+      })
+      if (last) this.band(slot, last, ring)
+      last = ring
+    }
+  }
   // An edged, swept plate with a raised central fold. Points go around
   // the silhouette in either direction, with the bright face toward +Z.
   blade(slot: number, ...rim: V[]) {

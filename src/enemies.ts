@@ -375,6 +375,27 @@ export const enemies = {
   pin: { ...prop, name: 'Pin', hp: 100, scale: 1.2, free: true, rolls: true },
   // `rolls` keeps the speed a strike gives it, where other props stand still.
   inkball: { ...prop, name: 'Ink ball', hp: 100, scale: 2, knockback: 1.2, free: true, rolls: true },
+  // A china bank that pays out when it is hit. See systems/bosses/piggy.ts.
+  piggy: { ...guardian, name: 'Pigment', hp: 2150, scale: 2.4, knockback: 0 },
+  magpie: {
+    name: 'Magpie',
+    role: 'warrior',
+    hp: 30,
+    scale: 1.2,
+    knockback: 1.2,
+    speed: 4.9,
+    engage: 1.6,
+    reach: 1.8,
+    windup: 0.5,
+    damage: 7,
+    recovery: 1.5,
+    attack: 'light',
+    queue: [],
+    interruptedRecovery: 1.2,
+    // How many coins it holds, how near the team may come to one that has some,
+    // and how often it turns round to peck. See systems/magpies.ts.
+    thief: { hold: 4, nerve: 7.5, peck: { every: 7, seconds: 2.6 } },
+  },
 } as const satisfies Record<string, EnemyStats & Record<string, unknown>>
 
 export type EnemyKind = keyof typeof enemies

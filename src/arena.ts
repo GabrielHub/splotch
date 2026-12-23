@@ -57,6 +57,8 @@ const INLAYS: Record<Place, (x: number, z: number) => boolean> = {
   // Five lines across the court, ruled for music.
   'Choir Loft': (x, z) => z % 4 === 0 && z <= 8 && x >= 4,
   'Crown Press': (x, z) => Math.abs(Math.hypot(x, z) - 8) < 1,
+  // Columns, ruled for figures.
+  'Counting House': (x) => x === 4 || x === 10,
 }
 const PAPER = new Color(0x939393)
 const inks = new Map(PLACES.map((place) => [place, new Color(floorCards[place].color)]))

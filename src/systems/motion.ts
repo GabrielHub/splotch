@@ -12,6 +12,7 @@ import {
 import { GRID_CELLS, GRID_HALF, GRID_SIZE, activeIn, layout, type Layout } from '../terrain.ts'
 import { ecs } from '../ecs/world.ts'
 import { isFree, isRolling } from '../enemies.ts'
+import { lean } from './coins.ts'
 import { footing, skids, WEATHER } from './climate.ts'
 import { tickDash, tickConditions, tickCooldowns } from './status.ts'
 import { DECK, onDeck } from './tower.ts'
@@ -281,11 +282,12 @@ export function predictMotion(game: Game, a: Actor, input: Input, seconds: numbe
   const map = layout(game)
   const sub = syncSubsidence(game, map)
   const n = Math.ceil(seconds * 60)
+  const poor = lean(game)
   for (let i = 0; i < n; i++) {
     const dt = seconds / n
     tickDash(a, dt)
     tickConditions(a, dt)
-    tickCooldowns(a, dt)
+    tickCooldowns(a, dt, poor)
     time += dt
     movePlayer(
       game,

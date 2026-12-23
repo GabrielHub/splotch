@@ -91,6 +91,14 @@ export const DAYLIGHT: Readonly<Record<string, Daylight>> = {
     pattern: 7,
     shade: 0.16,
   },
+  'Counting House': {
+    sun: [-0.5, 0.78, 0.38],
+    key: '#fff1cf',
+    ink: '#c9dccf',
+    haze: '#6f7d72',
+    pattern: 13,
+    shade: 0.17,
+  },
   'Crown Press': {
     sun: [0.6, 0.75, 0.28],
     key: '#fff5e2',
@@ -162,6 +170,12 @@ void main(){
     vec2 d=(fract(cell+.5)-.5)*vec2(8.5,9.5);
     d+=.16*vec2(sin(time*.6+floor(cell.y+.5)*2.),0.);
     lit=1.-smoothstep(3.4,4.9,length(d));
+  } else if(shape>12.5 && shape<13.5){
+    // Counting House: high windows behind a clerk's brass grille.
+    float bay=mod(v+3.,11.)-5.5;
+    float pane=min(4.1-abs(bay),6.4-abs(mod(u+4.*mod(floor((v+3.)/11.),2.),17.)-8.5));
+    float bars=min(abs(mod(bay+.7,1.4)-.7)-.09,abs(mod(u,4.2)-2.1)-.11);
+    lit=smoothstep(0.,.34,pane)*smoothstep(0.,.15,bars);
   } else {
     // Choir Loft: tall windows laid across the floor.
     float bay=v/5.4;

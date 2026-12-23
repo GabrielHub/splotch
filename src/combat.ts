@@ -62,6 +62,7 @@ import {
 import { answer, climateOf, echo, isAnswer, skids, WEATHER } from './systems/climate.ts'
 import { WORKS, WORK_UNIT, workSpots, type Blow, type Work } from './works.ts'
 import { bossSealed, bossWard, type Hit } from './systems/bosses/index.ts'
+import { lean, pay, tickCoin } from './systems/coins.ts'
 import { CASK, tumble } from './systems/casks.ts'
 import { contents, FALL, falling, filled } from './systems/props.ts'
 import {
@@ -406,6 +407,7 @@ function hurtFast(
     }
     if (source) source.damage += value
   }
+  if (warded && !friendly) pay(game, target, value)
   if (target.kind === 'roach') {
     if (target.hp > 0) return
     if (source) {
@@ -1691,7 +1693,13 @@ export function pour(game: Game, a: Actor, dt: number, held: boolean) {
   }
   if (a.cooldown > 0) return
   if (!a.charge) {
-    if (a.mana < MANA.light) return
+    if (a.mana < MANA.light) {
+      if (lean(game)) {
+        endPour(a)
+        broke(game, a)
+      }
+      return
+    }
     if (game.mode === 'pvp' && a.dash <= 0) a.invuln = 0
     a.charge = 0.01
     a.casts++
@@ -2164,6 +2172,7 @@ export const MINE_FUSE = 0.16
 function detonate(game: Game, h: Hazard, dt: number) {
   const w = h.kind === 'work' && WORKS[h.spell]
   if (w) return perform(game, h, w, dt)
+  if (h.kind === 'coin') return tickCoin(game, h, dt)
   if (h.kind === 'cask') {
     const { blocks } = layout(game)
     const done = tumble(
@@ -2252,9 +2261,19 @@ function backfire(game: Game, a: Actor, { spell, heavy, charge: c, dx, dz }: Str
     })
 }
 
+const broke = (game: Game, a: Actor) => {
+  emit(game, 'broke', a.id, a, 'ink', { target: a.id, y: a.y + 1.2, r: 0.6 })
+}
 export function cast(game: Game, a: Actor, attack: Attack) {
-  // Leave the release buffered like a normal cooldown. Clear can still cancel it.
-  if (a.mana < MANA[attack]) return
+  if (a.mana < MANA[attack]) {
+    // Leave the release buffered like a normal cooldown. Clear can still cancel it.
+    if (!lean(game)) return
+    // Where mana has to be earned the wait could be long. Let go, and keep the
+    // loaded colors for the next try.
+    a.attack = null
+    a.charge = 0
+    return broke(game, a)
+  }
   a.mana -= MANA[attack]
   const strike = playerStrike(a, attack)
   const { spell, dx, dz, heavy, charge: c } = strike

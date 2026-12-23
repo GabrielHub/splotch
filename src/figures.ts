@@ -9,6 +9,15 @@ import type { Actor } from './model'
 import { DOWN, DRAG, HOVER, PINNED, REACH, handIndex, stateOf } from './systems/bosses/maker'
 import { BEAT, OPEN, PLAYING } from './systems/bosses/staff'
 import { AIM as BOWLING, BOWLED, FLAT, KINGPIN, SET, dyeOf, dyes } from './systems/bosses/kingpin'
+import {
+  AIM as PAWING,
+  CHARGE as RUNNING,
+  LEAP as BOUNDING,
+  OVER,
+  PIGGY,
+  SNEEZE,
+  SNUFFLE,
+} from './systems/bosses/piggy'
 import { BEACHED, CHARGE } from './systems/bosses/undertow'
 import { veiled } from './veil'
 
@@ -31,6 +40,8 @@ export type FigureKind =
   | 'kingpin'
   | 'pin'
   | 'inkball'
+  | 'piggy'
+  | 'magpie'
 const inks: Record<FigureKind, Inks> = {
   undertow: [0x2f6bff, 0x1d1b4d, 0x7dfff0],
   coil: [0x2f6bff, 0x1d1b4d, 0xff5fd2],
@@ -49,6 +60,8 @@ const inks: Record<FigureKind, Inks> = {
   kingpin: [0xfff1d6, 0xff3148, 0xffd23e],
   pin: [0xfff1d6, 0xff3148, 0xffffff],
   inkball: [0x3b3350, 0x1c1728, 0x8a7ca8],
+  piggy: [0xffb3c1, 0xd96a8a, 0xffcf5a],
+  magpie: [0x2b2547, 0xf6f1e8, 0xffcf5a],
 }
 export const isFigure = (kind: string): kind is FigureKind => kind in inks
 
@@ -515,6 +528,203 @@ function inkball(m: Carving) {
   ])
 }
 
+// A china bank. It was dropped once, a long time ago, and somebody small
+// glued it together again and painted a flower over the join.
+const LEGS = [
+  [-1, 1],
+  [1, 1],
+  [-1, -1],
+  [1, -1],
+] as const
+function piggy(m: Carving) {
+  m.joint('body', [0, 0.82, 0])
+  m.loaf(
+    shell,
+    [
+      [-0.96, 0.86, 0.02, 0.02],
+      [-0.93, 0.86, 0.3, 0.28],
+      [-0.78, 0.85, 0.52, 0.48],
+      [-0.5, 0.84, 0.69, 0.62],
+      [-0.12, 0.83, 0.76, 0.68],
+      [0.25, 0.83, 0.72, 0.65],
+      [0.5, 0.85, 0.6, 0.55],
+      [0.66, 0.86, 0.44, 0.42],
+    ],
+    18,
+  )
+  // The slot, in a gold plate worn bright at the edges.
+  m.block(light, [0, 1.49, -0.16], [0.26, 0.07, 0.74])
+  m.block(ink, [0, 1.515, -0.16], [0.09, 0.07, 0.56])
+  // The mend: gold in the crack, all down one side.
+  const crack: [number, number, number][] = [
+    [0.36, 1.42, -0.02],
+    [0.55, 1.29, 0.1],
+    [0.62, 1.2, -0.1],
+    [0.73, 1.0, 0.02],
+    [0.75, 0.86, -0.16],
+    [0.72, 0.66, -0.04],
+  ]
+  for (let i = 1; i < crack.length; i++) m.horn(light, [...crack[i - 1], 0.026], [...crack[i], 0.022])
+  m.horn(light, [0.62, 1.2, -0.1, 0.022], [0.62, 1.17, -0.32, 0])
+  // The flower on the other flank.
+  for (let i = 0; i < 5; i++) {
+    const a = (i * Math.PI * 2) / 5
+    m.gem(white, -0.735, 0.98 + 0.13 * Math.cos(a), -0.12 + 0.13 * Math.sin(a), 0.05, 0.085, 0.085, 7)
+  }
+  m.gem(light, -0.765, 0.98, -0.12, 0.05, 0.06, 0.06, 7)
+  m.horn(scale, [0, 0.98, -0.93, 0.055], [0.12, 1.08, -1.05, 0.05], [0.02, 1.19, -1.1, 0.045])
+  m.horn(scale, [0.02, 1.19, -1.1, 0.045], [-0.1, 1.09, -1.13, 0.04], [0, 1.01, -1.2, 0])
+  // The cork it is emptied by, if anyone ever had.
+  m.lathe(
+    iron,
+    [
+      [0.1, 0.02],
+      [0.1, 0.17],
+      [0.2, 0.2],
+    ],
+    10,
+    0,
+    -0.1,
+  )
+  m.joint('mask', [0, 0.88, 0.5])
+  m.loaf(
+    shell,
+    [
+      [0.4, 0.9, 0.5, 0.46],
+      [0.66, 0.92, 0.47, 0.43],
+      [0.84, 0.91, 0.34, 0.31],
+      [0.88, 0.9, 0.2, 0.18],
+    ],
+    14,
+  )
+  for (const s of sides) {
+    m.gem(white, s * 0.25, 1.1, 0.8, 0.135, 0.15, 0.08, 10, s * -0.1)
+    m.gem(ink, s * 0.215, 1.1, 0.87, 0.07, 0.085, 0.035, 8)
+    // Brows that come down hard over the nose.
+    m.blade(ink, [s * 0.06, 1.19, 0.87], [s * 0.4, 1.37, 0.72], [s * 0.42, 1.29, 0.74], [s * 0.08, 1.12, 0.9])
+    m.gem(scale, s * 0.36, 0.84, 0.74, 0.1, 0.06, 0.05, 8, s * 0.3)
+  }
+  for (const s of sides) {
+    m.joint('ear' + s, [s * 0.3, 1.28, 0.52])
+    m.blade(shell, [s * 0.14, 1.27, 0.56], [s * 0.26, 1.62, 0.5], [s * 0.5, 1.6, 0.62], [s * 0.46, 1.2, 0.54])
+    m.blade(
+      scale,
+      [s * 0.22, 1.32, 0.62],
+      [s * 0.29, 1.54, 0.57],
+      [s * 0.44, 1.53, 0.66],
+      [s * 0.4, 1.28, 0.6],
+    )
+  }
+  m.joint('snout', [0, 0.86, 0.84])
+  m.loaf(
+    scale,
+    [
+      [0.8, 0.86, 0.22, 0.18],
+      [1.04, 0.86, 0.24, 0.2],
+      [1.1, 0.86, 0.21, 0.17],
+      [1.1, 0.86, 0.01, 0.01],
+    ],
+    12,
+  )
+  for (const s of sides) m.gem(ink, s * 0.088, 0.87, 1.1, 0.048, 0.075, 0.03, 8)
+  for (const [x, z] of LEGS) {
+    m.joint('leg' + x + ':' + z, [x * 0.4, 0.42, z * 0.42])
+    m.lathe(
+      shell,
+      [
+        [0.52, 0.2],
+        [0.3, 0.2],
+        [0.12, 0.18],
+      ].reverse() as [number, number][],
+      9,
+      x * 0.4,
+      z * 0.42,
+    )
+    m.lathe(
+      scale,
+      [
+        [0, 0.02],
+        [0, 0.19],
+        [0.13, 0.2],
+        [0.14, 0.1],
+      ],
+      9,
+      x * 0.4,
+      z * 0.42,
+    )
+  }
+}
+
+// It takes what shines and doesn't know what it is for.
+function magpie(m: Carving) {
+  m.joint('body', [0, 0.72, 0])
+  m.loaf(
+    shell,
+    [
+      [-0.52, 0.72, 0.03, 0.03],
+      [-0.4, 0.71, 0.17, 0.14],
+      [-0.1, 0.72, 0.28, 0.25],
+      [0.2, 0.78, 0.26, 0.25],
+      [0.38, 0.88, 0.14, 0.14],
+    ],
+    10,
+  )
+  m.gem(scale, 0, 0.66, 0.08, 0.3, 0.23, 0.32, 10)
+  for (const s of sides) m.gem(scale, s * 0.2, 0.82, 0.12, 0.13, 0.1, 0.24, 8)
+  // Head up, beak out.
+  m.gem(shell, 0, 1.02, 0.36, 0.2, 0.19, 0.21, 9)
+  m.horn(iron, [0, 1.01, 0.5, 0.085], [0, 0.98, 0.72, 0.05], [0, 0.93, 0.86, 0])
+  for (const s of sides) {
+    m.gem(white, s * 0.13, 1.08, 0.47, 0.062, 0.07, 0.045, 8, s * 0.4)
+    m.gem(ink, s * 0.14, 1.08, 0.51, 0.03, 0.038, 0.025, 6)
+    m.horn(iron, [s * 0.1, 0.5, 0, 0.03], [s * 0.11, 0.26, -0.06, 0.025], [s * 0.11, 0.2, 0.12, 0])
+  }
+  // The long tail, in steps.
+  m.joint('tail', [0, 0.72, -0.4])
+  for (const [x, l] of [
+    [0, 1.42],
+    [-0.09, 1.2],
+    [0.09, 1.2],
+    [-0.17, 0.96],
+    [0.17, 0.96],
+  ])
+    m.blade(
+      x ? shell : iron,
+      [x - 0.06, 0.74, -0.38],
+      [x + 0.06, 0.74, -0.38],
+      [x * 1.5 + 0.07, 0.68, -l],
+      [x * 1.5 - 0.07, 0.68, -l],
+    )
+  for (const s of sides) {
+    m.joint('wing' + s, [s * 0.2, 0.84, 0.06])
+    m.blade(
+      shell,
+      [s * 0.18, 0.86, 0.26],
+      [s * 0.7, 0.9, 0.3],
+      [s * 0.78, 0.88, -0.1],
+      [s * 0.18, 0.82, -0.24],
+    )
+    m.blade(
+      scale,
+      [s * 0.62, 0.91, 0.28],
+      [s * 1.12, 0.94, 0.1],
+      [s * 1.16, 0.9, -0.16],
+      [s * 0.7, 0.89, -0.16],
+    )
+    for (let i = 0; i < 3; i++)
+      m.blade(
+        shell,
+        [s * (0.74 + i * 0.17), 0.91, -0.08],
+        [s * (0.88 + i * 0.17), 0.92, -0.06],
+        [s * (0.94 + i * 0.19), 0.87, -0.44 + i * 0.05],
+        [s * (0.82 + i * 0.19), 0.87, -0.46 + i * 0.05],
+      )
+  }
+  // What it is carrying off.
+  m.joint('coin', [0, 0.92, 0.82])
+  m.gem(light, 0, 0.84, 0.84, 0.17, 0.17, 0.04, 12)
+}
+
 const moulds: Record<FigureKind, (m: Carving) => void> = {
   undertow,
   coil,
@@ -533,6 +743,8 @@ const moulds: Record<FigureKind, (m: Carving) => void> = {
   kingpin,
   pin,
   inkball,
+  piggy,
+  magpie,
 }
 // The four hands share one carving, as the four notes do, and differ only in ink.
 const carvings = new Map<(m: Carving) => void, ReturnType<Carving['finish']>>()
@@ -620,6 +832,12 @@ export class Figure extends Carved {
         break
       case 'inkball':
         this.tumble(dt, pose, actor)
+        break
+      case 'piggy':
+        this.bank(dt, t, pose, actor, entry)
+        break
+      case 'magpie':
+        this.thief(t, pose, actor)
         break
       case 'drip':
         this.drop(t, pose, actor)
@@ -844,6 +1062,89 @@ export class Figure extends Carved {
     }
     this.art.effects.power.value = k?.fury ? 0.12 + 0.08 * Math.sin(t * 6) : 0
     this.art.effects.pigment.value.set(0xff3148)
+  }
+  // It never bends, being china. It hops, tips and rings, and its legs do the rest.
+  private bank(dt: number, t: number, pose: Pose, actor?: Actor, entry?: Entrance) {
+    const k = actor?.piggy
+    const state = k?.state ?? -1
+    const over = state === OVER ? 1 : 0
+    this.bare(!!over)
+    if (over) this.clean(0.25)
+    const ease = (rate: number) => 1 - Math.exp(-rate * dt)
+    this.grip += (over - this.grip) * ease(over ? 11 : 7)
+    const fill = k?.fill ?? 0
+    // How far its head is down: to charge, or to a coin on the floor.
+    const low = state === PAWING ? 0.75 : state === RUNNING ? 1 : state === SNUFFLE ? 0.55 : 0
+    this.squash += (low - this.squash) * ease(9)
+    const draw = state === SNUFFLE ? 1 : 0
+    const wind = state === SNEEZE ? Math.min(1, 1 - k!.clock / PIGGY.sneeze.seconds) : 0
+    const air =
+      state === BOUNDING
+        ? Math.min(1, Math.max(0, actor!.y) / 2.5)
+        : entry
+          ? entry.leap * (1 - entry.leap) * 4
+          : 0
+    const crouch = state === BOUNDING && air < 0.05 ? 1 : 0
+    const run = Math.min(1, (pose.speed ?? 0) * 0.3)
+    const pace = state === RUNNING ? 27 : 12
+    const step = t * pace
+    const { mask, snout, body } = this.bone
+    const land = entry?.land ?? 0
+    // Coins make it rounder.
+    const fat = 1 + 0.17 * fill + 0.05 * draw * Math.sin(t * 9)
+    const flat = crouch * 0.2 + land * 0.22
+    this.skin.scale.set(
+      fat * (1 + flat * 0.4),
+      (1 + 0.1 * fill) * (1 - flat) + 0.06 * air,
+      fat * (1 + flat * 0.4),
+    )
+    const up = 1 - this.grip
+    const kick = over * 0.1 * Math.sin(t * 9)
+    this.skin.rotation.set(
+      (0.24 * this.squash - 0.34 * wind - 0.3 * air - 0.16 * (pose.hit ?? 0)) * up,
+      0,
+      Math.PI * 0.94 * this.grip + kick + 0.07 * run * Math.sin(step) * up,
+    )
+    // On its back the slot is on the floor. The skin turns about its feet.
+    this.skin.position.y = 1.62 * this.grip + 0.1 * run * Math.abs(Math.sin(step)) * up
+    // Paws at the ground with one hoof before it goes.
+    for (const [x, z] of LEGS) {
+      const leg = this.bone['leg' + x + ':' + z]
+      const beat = Math.sin(step + (x * z > 0 ? 0 : Math.PI))
+      leg.rotation.x =
+        0.7 * run * beat * up + over * (0.5 + 0.7 * Math.sin(t * 13 + x * 2 + z)) - z * 0.6 * air
+      if (state === PAWING && x > 0 && z > 0) leg.rotation.x = 0.7 * Math.sin(t * 16)
+      leg.rotation.z = x * 0.3 * air
+    }
+    snout.scale.setScalar(1 + draw * (0.35 + 0.16 * Math.sin(t * 23)) + 0.35 * wind)
+    snout.position.z += 0.05 * Math.sin(t * 3.3) * up
+    for (const b of [mask, snout])
+      b.rotation.z = 0.05 * Math.sin(t * 2.1) + (state === PAWING ? 0.05 * Math.sin(t * 31) : 0)
+    for (const s of sides) {
+      const ear = this.bone['ear' + s]
+      ear.rotation.x = -0.5 * (state === RUNNING ? 1 : 0) + 0.12 * Math.sin(t * 4 + s) + 0.5 * draw
+      ear.rotation.z = s * (0.1 * Math.sin(t * 5.3 + s) + 0.25 * over)
+    }
+    body.rotation.y = 0
+    // Past half its strength, what it holds shines through the mend.
+    const fx = this.art.effects
+    const lamp = fx.palette.value[light]
+    if (k?.fury) lamp.lerp(HOT.set(0xff7a2a), 0.5 + 0.35 * Math.sin(t * 7))
+    fx.power.value = Math.max(k?.fury ? 0.1 + 0.06 * Math.sin(t * 7) : 0, 0.3 * wind)
+    fx.pigment.value.set(wind ? 0xff6a24 : 0xffb84a)
+  }
+  private thief(t: number, pose: Pose, actor?: Actor) {
+    const phase = actor ? Number(actor.id.slice(4)) * 1.7 : 0
+    const laden = Math.min(3, actor?.range ?? (pose.menu ? 1 : 0))
+    const bite = actor?.windup ? actor.charge : 0
+    const beat = Math.sin(t * (15 + 3 * laden) + phase)
+    this.skin.position.y = 0.42 + 0.1 * Math.sin(t * 3.1 + phase) - 0.07 * beat - 0.06 * laden + 0.35 * bite
+    this.skin.rotation.x = 0.1 + 0.22 * Math.min(1, pose.speed ?? 0) - 0.55 * bite
+    this.skin.rotation.z = 0.14 * Math.sin(t * 2.1 + phase) + 0.3 * (pose.hit ?? 0)
+    for (const s of sides) this.bone['wing' + s].rotation.z = s * (0.18 + 0.8 * beat)
+    const { tail, coin } = this.bone
+    tail.rotation.x = 0.14 * Math.sin(t * 7 + phase) - 0.1 * bite
+    coin.scale.setScalar(laden ? 0.8 + 0.25 * laden : 0.001)
   }
   // Show no more than this much heat and soot.
   private clean(most: number) {

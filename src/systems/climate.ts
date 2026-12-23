@@ -11,7 +11,7 @@ import { placeOf, type Place } from './tower.ts'
 // What each Horde stage does to a spell once it has landed. A climate never changes what two elements make. It acts on fields and impacts, so a
 // boss, a prop and a fighter all meet the same weather. Both sides derive it
 // from the wave, so none of it travels.
-export type Climate = 'flood' | 'freeze' | 'overgrowth' | 'lane' | 'furnace' | 'echo' | 'storm'
+export type Climate = 'flood' | 'freeze' | 'overgrowth' | 'lane' | 'furnace' | 'echo' | 'storm' | 'lean'
 export const CLIMATES: Readonly<Record<Place, Climate>> = {
   Floodgate: 'flood',
   Spillway: 'freeze',
@@ -20,6 +20,8 @@ export const CLIMATES: Readonly<Record<Place, Climate>> = {
   'Type Foundry': 'furnace',
   'Choir Loft': 'echo',
   'Crown Press': 'storm',
+  // Mana has to be earned. See coins.ts.
+  'Counting House': 'lean',
 }
 
 // Parts of the music Hush can give back before it falls.

@@ -53,6 +53,7 @@ export class Air {
         vec2 size=vec2(.044,.4);
         float sway=0., share=.5;
         if(IS_STORM){ drift=vec3(-5.5,-21.,2.); size=vec2(.044,.7); share=1.; }
+        else if(IS_LEAN){ drift=vec3(.05,-.09,.04); size=vec2(.024+.022*pick); sway=.2; share=.3; }
         else if(IS_ECHO || IS_LANE){ drift=vec3(.07,-.05,.05); size=vec2(.028+.022*pick); sway=.16; share=IS_ECHO?.7:.2; }
         else if(IS_FURNACE){ drift=vec3(.5,1.5+pick,-.3); size=vec2(.13+.07*pick); sway=.45; share=.55; }
         else if(IS_OVERGROWTH){ drift=vec3(.7,-.34-.3*pick,.36); size=vec2(.05+.035*pick,.09+.05*pick); sway=.8; share=.42; }
@@ -87,6 +88,7 @@ export class Air {
         float r=length(at), alpha;
         vec3 c;
         if(IS_STORM){ c=vec3(.2,.24,.46); alpha=.8*(1.-abs(at.x))*(1.-at.y*at.y); }
+        else if(IS_LEAN){ c=mix(vec3(.62,.5,.26),vec3(.96,.84,.5),step(.55,pick)); alpha=.75*(1.-smoothstep(.5,1.,r)); }
         else if(IS_ECHO || IS_LANE){ c=mix(vec3(.5,.5,.6),vec3(.93,.92,.96),step(.4,pick)); alpha=.7*(1.-smoothstep(.55,1.,r)); }
         else if(IS_FURNACE){
           // A hot heart in a soft glow, and a few dead flakes of soot.
@@ -230,6 +232,18 @@ vec3 weathered(vec3 stone,vec2 p,float seam,float clock,inout float sheen){
     sheen=max(sheen,.28+.4*gloss);
     wood=mix(wood,vec3(1.,.98,.94),gloss*.3+scuff*.16);
     return mix(wood,vec3(.2,.16,.16),(1.-smoothstep(.012,.03+px*.6,gap))*.6);
+  }
+  if(IS_LEAN){
+    // Dry as blotting paper. Faint feint lines run across every slab, and old
+    // sums have soaked in and been rubbed out.
+    float px=max(length(fwidth(p)),.001);
+    float line=abs(fract(p.y/.62)-.5)*.62;
+    float feint=1.-smoothstep(.012,.028+px,.31-line);
+    float blot=smoothstep(.66,.76,broad+.1*(fine-.5));
+    float dry=smoothstep(.3,.7,fine);
+    vec3 leaf=mix(stone,stone*vec3(1.05,1.03,.95),.5*dry);
+    leaf=mix(leaf,vec3(.46,.6,.66),feint*.34*smoothstep(.02,.12,seam));
+    return mix(leaf,leaf*vec3(.8,.8,.87),blot*.4);
   }
   if(IS_ECHO){
     // Dust that a note once shook into lines, a figure to every few slabs.

@@ -138,6 +138,12 @@ const WORLD: Partial<Record<GameEvent['kind'], Carried>> = {
     phone: [70],
   },
   voice: { reach: FAR, pulses: [p(0, 250, 0.05, 0.15), p(250, 250, 0.12, 0.3), p(500, 300, 0.3, 0.45)] },
+  sneeze: { reach: 12, pulses: [p(0, 60, 0.1, 0.4), p(60, 150, 0.7, 0.4)] },
+  jackpot: {
+    reach: FAR,
+    pulses: [p(0, 150, 0.9, 0.4), ...[0, 1, 2, 3, 4].map((i) => p(170 + i * 60, 45, 0.06, 0.5 - 0.07 * i))],
+    phone: [50, 40, 10, 40, 10, 40, 10],
+  },
   strike: {
     reach: FAR,
     pulses: [p(0, 150, 0.95, 0.5), ...[0, 1, 2, 3].map((i) => p(180 + i * 65, 45, 0.15, 0.5 - 0.09 * i))],

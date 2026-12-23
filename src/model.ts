@@ -72,6 +72,8 @@ export type Conditions = {
   markTime?: number
   exposed?: number
   rearm?: number
+  // Coins this body still owes the team in the Counting House, in fractions.
+  purse?: number
 }
 export function vitality(hp: number): Health & Conditions {
   return {
@@ -241,6 +243,26 @@ export const GIMMICK_FIELDS = {
     beat: 'local',
     again: 'local',
   },
+  // state: 0 trotting, 1 aiming a charge, 2 charging, 3 breathing in, 4 about to
+  // sneeze, 5 in the air, 6 on its back. clock: seconds left of it. x, z: where
+  // the charge or the jump ends. fill: how full of coins it is.
+  // stone: the block a charge will hit, from 1. choke: a reaction went up its nose.
+  piggy: {
+    fury: 'count',
+    state: 'count',
+    clock: 'timer',
+    x: 'coord',
+    z: 'coord',
+    fill: 'unit',
+    fx: 'local',
+    fz: 'local',
+    next: 'local',
+    beat: 'local',
+    again: 'local',
+    bite: 'local',
+    stone: 'local',
+    choke: 'local',
+  },
 } as const satisfies Record<string, Record<string, Wire>>
 export type Gimmick = keyof typeof GIMMICK_FIELDS
 export const GIMMICKS = Object.keys(GIMMICK_FIELDS) as Gimmick[]
@@ -357,6 +379,14 @@ export type EventKind =
   | 'voice'
   | 'bowl'
   | 'strike'
+  // Coins fly out of something, and one is picked up. `value` counts them.
+  | 'mint'
+  | 'coin'
+  // A cast that nobody had the mana for.
+  | 'broke'
+  | 'snort'
+  | 'sneeze'
+  | 'jackpot'
 export type GameEvent = Point & {
   id: number
   kind: EventKind

@@ -473,6 +473,58 @@ function page() {
   return m.geometry()
 }
 
+// Counting House. Money piled up from somewhere far below, never quite straight.
+function hoard() {
+  const m = new Sculpt()
+  let x = 0,
+    z = 0
+  for (let i = 0; i < 26; i++) {
+    x += 0.32 * Math.sin(i * 2.3)
+    z += 0.26 * Math.cos(i * 1.7)
+    const top = i === 25
+    drum(m, [x, i * 1.02 - 26, z], 2.7, 0.94, 'y', i % 4 === 1 ? 92 : 214, i % 4 ? Face.stone : Face.dye, 16)
+    if (top) {
+      drum(m, [x, i * 1.02 - 25.5, z], 2.2, 0.08, 'y', 120, Face.stone, 16)
+      drum(m, [x, i * 1.02 - 25.44, z], 1.1, 0.1, 'y', 250, Face.dye, 10)
+    }
+  }
+  return m.geometry()
+}
+// A wall of little drawers, each with a name on it. A few were left open.
+function drawers() {
+  const m = new Sculpt()
+  m.brick(0, -26, -0.7, 11.6, 31, 3, 52, 0.2)
+  m.brick(0, 5, -0.5, 12.6, 0.8, 4, 224, 0.2)
+  m.brick(0, 5.8, -0.6, 10.6, 0.5, 3, 200, 0.2, Face.dye)
+  for (let row = 0; row < 8; row++)
+    for (let i = 0; i < 5; i++) {
+      const x = (i - 2) * 2.16,
+        y = 2.9 - row * 1.86
+      const out = (row * 7 + i * 3) % 11 === 0 ? 1.1 : 0
+      m.brick(x, y, 0.8 + out / 2, 1.96, 1.62, 0.5 + out, row % 2 ? 168 : 188, 0.06)
+      if (out) m.brick(x, y + 1.6, 0.95 + out / 2, 1.6, 0.05, 0.3 + out, 16)
+      m.brick(x, y + 0.86, 1.08 + out, 1.1, 0.42, 0.08, 246, 0)
+      m.brick(x, y + 0.4, 1.12 + out, 0.4, 0.2, 0.24, 240, 0, Face.dye)
+    }
+  return m.geometry()
+}
+// A counting frame as tall as a house, stopped halfway through a sum.
+function abacus() {
+  const m = new Sculpt()
+  for (const x of [-5.6, 5.6]) m.brick(x, -24, 0, 0.9, 32, 1.4, 44, 0.12)
+  m.brick(0, 7.6, 0, 13.2, 1, 1.7, 226, 0.14)
+  for (let row = 0; row < 8; row++) {
+    const y = 5.8 - row * 2.1
+    drum(m, [0, y, 0], 0.14, 11, 'x', 190, Face.stone, 6)
+    const across = (row * 5 + 3) % 8
+    for (let i = 0; i < 8; i++) {
+      const x = i < across ? -4.7 + i * 0.78 : 4.7 - (7 - i) * 0.78
+      drum(m, [x, y, 0], 0.86, 0.62, 'x', i === 3 || i === 4 ? 40 : 222, row % 3 ? Face.stone : Face.dye, 10)
+    }
+  }
+  return m.geometry()
+}
+
 // Crown Press. A stand of rollers with the sheet running between them.
 function rollers() {
   const m = new Sculpt()
@@ -674,6 +726,35 @@ const stages: Record<Place, Piece[]> = {
       },
     },
     rocks(26),
+  ],
+  'Counting House': [
+    {
+      geometry: drawers,
+      limit: 6,
+      lay(put) {
+        for (const a of [2.08, 2.5, 3.78, 4.2]) around(put, a, 30, -1.5)
+      },
+    },
+    { geometry: abacus, limit: 1, lay: (put) => around(put, Math.PI, 31, 0, 1.1) },
+    {
+      geometry: hoard,
+      limit: 34,
+      lay(put, random) {
+        for (let i = 0; i < 34; i++) {
+          const a = i * 2.4
+          // Beside and behind the court they stand tall. In front they stay low.
+          const back = 0.5 - 0.5 * Math.cos(a)
+          around(
+            put,
+            a + random() * 0.3,
+            17.5 + (i % 6) * 3.3,
+            -11 + back * 9 - random() * 5,
+            0.55 + random() * 0.5,
+          )
+        }
+      },
+    },
+    rocks(22),
   ],
   'Type Foundry': [
     {
