@@ -17,7 +17,8 @@ const DRIP = 0.35,
   RUN = 1.8,
   JUMP = 3.55
 const SPURT = 0.45,
-  POP = 2.15,
+  NEXT = 0.26,
+  POP = 1.65,
   CLANG = 0.75
 const skin = '#a94bf5'
 const shape: Footprint = { x: 0, z: 0, r: 1, spell: 'ink', turn: 0 },
@@ -173,7 +174,7 @@ export const dollop: Staging = {
         kick = 0,
         lean = 0
       rig.load = Array.from({ length: COLORS }, (_, i) => {
-        const at = SPURT + i * GAP
+        const at = SPURT + i * NEXT
         const gone = span(t, at - 0.02, at + 0.1)
         left += 1 - gone
         kick += quiver(t - at, 0.2)
@@ -183,7 +184,7 @@ export const dollop: Staging = {
       })
       const size = mix(0.42, 1, left / COLORS)
       // The last of it holds its breath.
-      const puff = span(t, 1.75, POP)
+      const puff = span(t, POP - 0.4, POP)
       body.tall = size * (1 - kick - quiver(t, 0.2) + 0.5 * puff + 0.03 * puff * Math.sin(t * 70))
       body.wide = size * (1 + kick * 0.6 + 0.75 * puff + 0.03 * puff * Math.sin(t * 63))
       body.roll = 0.2 * lean
@@ -193,14 +194,18 @@ export const dollop: Staging = {
         body.tall = body.wide = 1
         body.roll = 0
         rig.fold = 1
+        // What is left of its body hangs under the floor, so nothing may lift it.
+        body.sunk = 1
         const bounce = age - CLANG
         rig.crown =
           bounce < 0 ? 1.4 + 13 * age - 19.8 * age * age : Math.max(0, 3.4 * bounce - 17 * bounce * bounce)
         rig.look = bounce < 0 ? (1 - age / CLANG) * 9 : 0.35 * Math.exp(-bounce * 6) * Math.sin(bounce * 26)
+        // It goes with the paint, once it lies still.
+        rig.crown -= 1.2 * span(t, 3.05, 3.18)
       }
       body.shown = t < 3.18
       rig.roar = Math.max(jolt(t, 0, 0.6), Math.abs(lean)) * (1 - puff)
-      rig.shut = span(t, 1.72, 1.9)
+      rig.shut = span(t, POP - 0.43, POP - 0.25)
       rig.flash = t < POP ? 0.5 * puff * puff : 0
       s.dark = 0.35 * span(t, 0.2, 1) * (1 - span(t, POP, POP + 0.2))
       s.film(
@@ -208,13 +213,13 @@ export const dollop: Staging = {
           { at: 0, eye: [3.8, 3.2, 11], look: [0, 2.4, 0], toEye: [2, 1.8, 7.8], toLook: [0, 1.5, 0] },
           { at: POP, eye: [2, 2.2, 8.4], look: [0, 1.4, 0], toEye: [3.4, 8.5, 12.5], toLook: [0, 0.4, 0] },
         ],
-        [2.55, 3.18],
+        [2.25, 3],
       )
     },
     paint(s, fx, g) {
       const { t, boss, body } = s
       for (let i = 0; i < COLORS; i++) {
-        const age = t - SPURT - i * GAP
+        const age = t - SPURT - i * NEXT
         if (age < 0) continue
         // Out of its sides and back, clear of the camera.
         const a = Math.atan2(boss.dx, boss.dz) + 1.3 + i * 1.22,
@@ -238,13 +243,13 @@ export const dollop: Staging = {
       const age = t - POP
       // Paint lies where it fell until the color has reached the walls.
       const front = 12.5 * (1 - (1 - saturate(age / 0.55)) ** 3),
-        dry = 1 - span(t, 3.05, 3.7)
+        dry = 1 - span(t, 2.8, 3.25)
       for (let i = 0; i < 96; i++) {
         const own = i % COLORS,
           d = 1.2 + 11 * Math.sqrt((i + 0.5) / 96),
           a = i * 2.39996
         // The first of them come down from the spurts, on their own side.
-        const early = i < 20 ? saturate((t - SPURT - own * GAP - 0.55) * 7) : 0
+        const early = i < 20 ? saturate((t - SPURT - own * NEXT - 0.55) * 7) : 0
         const wet = Math.max(early, age > 0 ? saturate((front - d) * 0.9) : 0) * dry
         if (wet <= 0) continue
         at.x = boss.x + Math.sin(a) * d
