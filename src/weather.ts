@@ -2,6 +2,7 @@ import { InstancedMesh, Matrix4, PlaneGeometry, ShaderMaterial, Vector2, Vector3
 import type { Game } from './model.ts'
 import { whereabouts } from './ascent.ts'
 import { gusts, gustShader } from './gusts.ts'
+import { mods } from './systems/cards.ts'
 import { CLIMATES, gale } from './systems/climate.ts'
 
 // Shaders know a climate by its number in this list. 0 is none.
@@ -14,8 +15,9 @@ export const weather: IUniform<number> = { value: 0 }
 // How far the wind has carried the air since the page opened. It is added up
 // rather than worked out from a clock, so a turn of the wind never jumps.
 export const carried = { value: new Vector2() }
-const ICY = FORECAST.indexOf('freeze') + 1
-export const isIcy = () => weather.value === ICY
+// 1 while water sets as ice, on a cold stage or wherever a card brings it.
+export const glazed = { value: 0 }
+export const isIcy = () => glazed.value > 0
 export const FROST = '#9be9ff'
 // Lets a shader ask for a climate by name, as in `if(IS_STORM)`.
 const names = FORECAST.map((c, i) => `#define IS_${c.toUpperCase()} (abs(weather-${i + 1}.)<.5)`).join('\n')
@@ -150,6 +152,7 @@ export class Air {
     const place = whereabouts(game)
     const climate = place && CLIMATES[place]
     weather.value = climate ? FORECAST.indexOf(climate) + 1 : 0
+    glazed.value = climate === 'freeze' || mods(game).ice ? 1 : 0
     this.mesh.visible = weather.value > 0
     this.mesh.count = high && !calm ? COUNT : COUNT >> 2
     this.uniforms.clock.value += dt * (calm ? 0.25 : 1)

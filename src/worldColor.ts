@@ -19,6 +19,7 @@ export const SCHEMES: Readonly<Record<string, Scheme>> = {
   'Drowned Quarter': { motif: 8, ground: '#e8dcc0', second: '#b9d9d3', accent: '#f3c9b6' },
   'Skittle Alley': { motif: 6, ground: '#f6dfc0', second: '#f0cad7', accent: '#cfe6df' },
   'High Court': { motif: 10, ground: '#ffe3cd', second: '#d3cdf3', accent: '#ffe9b0' },
+  Bindery: { motif: 12, ground: '#efe3cb', second: '#d8c0ae', accent: '#c9d3d6' },
   'Choir Loft': { motif: 7, ground: '#d3d8f0', second: '#aeb0d4', accent: '#f5e8c4' },
 }
 // Enamel for crates and gates where the floor has no color card of its own.
@@ -93,6 +94,13 @@ vec3 worldColor(vec2 p){
     vec2 q=abs(mod(vec2(p.x+p.y,p.x-p.y)*.7071,12.)-6.)-3.;
     second=abs(q.x)<abs(q.y) ? q.x*sign(q.y) : q.y*sign(q.x);
     accent=.62-abs(q.x)-abs(q.y);
+  } else if(motif>11.5 && motif<12.5){
+    // Bindery: a column of text set on every page, with a ruled margin.
+    vec2 q=abs(p);
+    float block=min(min(q.x-3.2,11.-q.x),min(q.y-3.2,11.-q.y));
+    float rows=abs(mod(p.y,2.)-1.)-.42;
+    second=min(block,rows);
+    accent=.13-abs(block+.75);
   } else if(motif>7.5 && motif<8.5) {
     // Drowned Quarter: sand combed by the tide, over the bands of an old street.
     float bend=p.y+1.5*sin(p.x*.27+.6)+.5*sin(p.x*.71+p.y*.2);

@@ -165,6 +165,26 @@ export const PLACES: Readonly<Record<string, Place>> = {
     ],
     sole: 'wood',
   },
+  // Sheets turning on their lines, and thread drawn through paper.
+  Bindery: {
+    room: { seconds: 0.64, tone: 5600, early: 0.016 },
+    air: [
+      { hz: 420, q: 0.6, level: 0.05, swell: 7.8, drift: 110 },
+      { hz: 2600, q: 0.9, level: 0.011, swell: 5.3, drift: 600 },
+    ],
+    calls: [
+      { every: [11, 27], play: (play, r) => play('leaves', 0.55, 0.45, 0.4, 0.05, 0, 0.03, r() * 1.4 - 0.7) },
+      {
+        every: [23, 52],
+        play: (play, r) => {
+          const pan = r() - 0.5
+          play('noise', 900, 2400, 0.7, 0.02, 0, 0.3, pan)
+          play('wood', 0.7, 0.7, 0.12, 0.03, 0.72, 0.002, pan)
+        },
+      },
+    ],
+    sole: 'wood',
+  },
   // Air standing in tall pipes. It has the longest echo in the tower.
   'Choir Loft': {
     room: { seconds: 1.45, tone: 4600, early: 0.034 },

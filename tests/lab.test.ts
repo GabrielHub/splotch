@@ -11,7 +11,7 @@ import { labEntriesFor } from '../src/lab/registry.ts'
 import { BEACHED } from '../src/systems/bosses/undertow.ts'
 import { HELLBOX } from '../src/systems/bosses/hellbox.ts'
 import { bossRun } from './bossRun.ts'
-import { settleDraft, walkToLift, watchFall } from './climb.ts'
+import { settleDraft, rideUp, watchFall } from './climb.ts'
 import { isBossWave } from '../src/systems/tower.ts'
 import { STAGES } from '../src/systems/stages.ts'
 import { placeOf } from '../src/systems/tower.ts'
@@ -37,7 +37,7 @@ function climbTo(game: Game, wave: number) {
     else if (game.phase === 'draft') {
       settleDraft(game)
       game.cards = []
-      walkToLift(game)
+      rideUp(game)
     }
   }
 }

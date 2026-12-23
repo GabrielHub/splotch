@@ -34,6 +34,7 @@ import { outline, REACH } from './footprint.ts'
 import { floorCards } from './floorCards'
 import type { Place } from './systems/tower'
 import { FIELD } from './sunlight.ts'
+import { homeX, homeZ } from './terrain.ts'
 
 const TAU = Math.PI * 2
 const MAX_STAMPS_PER_FRAME = 3
@@ -797,7 +798,7 @@ export class Pigment {
   }
 
   height(b: Block, value: number) {
-    this.samples[b.x / 2 + 12 + 25 * (b.z / 2 + 12)] = Math.round(value * 255)
+    this.samples[homeX(b) / 2 + 12 + 25 * (homeZ(b) / 2 + 12)] = Math.round(value * 255)
     this.depth.needsUpdate = true
   }
 
@@ -940,7 +941,7 @@ export class Pigment {
     for (const b of props) {
       if (b.kind === 'floor' || gone.has(b)) continue
       ctx.save()
-      ctx.translate(b.x, b.z)
+      ctx.translate(homeX(b), homeZ(b))
       ctx.rotate(-b.yaw)
       for (let i = 0; i < 2; i++) {
         ctx.fillStyle = i === 0 ? '#333' : '#111'

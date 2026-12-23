@@ -4,6 +4,7 @@ import type { PropRow } from '../../ecs/world'
 import { GIMMICKS, type EventKind, type Game, type GameEvent, type Gimmick } from '../../model'
 import type { Boss } from '../../systems/bosses/kit'
 import type { EffectDraw } from '../draw'
+import { gutterLook } from './gutter'
 import { hushLook } from './hush'
 import { bellowsLook } from './bellows'
 import { kingpinLook } from './kingpin'
@@ -43,6 +44,8 @@ type BossEvent =
   | 'poise'
   | 'cleave'
   | 'doom'
+  | 'clamp'
+  | 'snap'
   | 'fury'
   | 'pop'
   | 'spines'
@@ -56,6 +59,7 @@ const LOOKS = {
   maker: makerLook,
   hush: hushLook,
   kingpin: kingpinLook,
+  gutter: gutterLook,
   bellows: bellowsLook,
   verdict: verdictLook,
 } satisfies {
@@ -69,6 +73,7 @@ export const BOSS_LIFESPAN: Record<BossEvent, number> = {
   ...makerLook.bursts,
   ...hushLook.bursts,
   ...kingpinLook.bursts,
+  ...gutterLook.bursts,
   ...bellowsLook.bursts,
   ...verdictLook.bursts,
   fury: 0.92,
@@ -114,7 +119,7 @@ function omen(fx: EffectDraw, g: Game) {
 
 const props: PropRow[] = []
 export function drawBosses(fx: EffectDraw, g: Game) {
-  if (g.phase === 'exit') omen(fx, g)
+  if (g.phase === 'draft') omen(fx, g)
   else fell.wave = 0
   for (let i = 0; i < g.actors.length; i++) {
     const boss = g.actors[i]

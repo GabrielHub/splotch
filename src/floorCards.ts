@@ -45,6 +45,14 @@ export const floorCards = {
     line: 'Waxed boards! Shove them and they slide into each other.',
     reply: 'Rook · Somebody keeps setting these back up.',
   },
+  Bindery: {
+    name: 'Bindery',
+    color: '#e8b27d',
+    seal: 'M11 3H3V11H11ZM21 3H13V11H21ZM11 13H3V21H11ZM21 13H13V21H21ZM7 7V17M17 7V17M7 7H17M7 17H17',
+    voice: 'Jinx',
+    line: 'These pages aren’t sewn in! Knock them into the gaps.',
+    reply: 'Rook · When it shakes, pick a side.',
+  },
   'Type Foundry': {
     name: 'Type Foundry',
     color: '#ff9853',
@@ -89,6 +97,7 @@ export const guardians: Record<BossKind, string> = {
   hellbox: '#ffa04a',
   maker: '#ffd84a',
   hush: '#aab2ff',
+  gutter: '#43e0c8',
   kingpin: '#ff4d5e',
   thicket: '#7be986',
   verdict: '#ffc27a',

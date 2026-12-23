@@ -18,6 +18,7 @@ const STANDS = {
   'High Court': 'middle',
   'Type Foundry': 'high',
   'Choir Loft': 'high',
+  Bindery: 'high',
   'Crown Press': 'crown',
 } as const satisfies Record<string, 'foot' | 'low' | 'middle' | 'high' | 'crown'>
 export type Place = keyof typeof STANDS
@@ -47,7 +48,7 @@ export const isBossWave = (wave: number) => wave > 0 && wave % FLOOR_WAVES === 0
 export const ENTRANCE = 5.6
 export const TOUCHDOWN = 1.4
 export const introSeconds = (wave: number) => (isBossWave(wave) ? ENTRANCE : 3.6)
-// How long the court stays quiet while a boss goes down, before the cards.
+// How long the court stays quiet while a boss goes down, before the chests.
 // The last one takes its time.
 export const bossFall = (wave: number) => (wave >= RUN_WAVES ? 5.6 : 3.7)
 // Seconds since the boss of this wave fell, while it is still going down.
@@ -58,12 +59,9 @@ export const fallTime = (game: Pick<Game, 'mode' | 'practiceBoss' | 'wave' | 'ph
   game.timer > 0
     ? bossFall(game.wave) - game.timer
     : undefined
-// The centre of every court is the head of the lift. Once a floor is clear,
-// a human who steps onto it starts the countdown. The wait is shorter when
-// everyone is aboard, and stepping off again resets it.
+// The centre of every court is the head of the lift. It leaves once the team
+// has settled on a chest, or on neither. See chests.ts.
 export const DECK = 3.8
-export const LIFT_WAIT = 6
-export const LIFT_READY = 2.4
 // The ride opens with a toss that carries stragglers onto the deck.
 export const RIDE = 5
 export const BOARDING = 0.95

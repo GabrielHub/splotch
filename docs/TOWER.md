@@ -23,6 +23,7 @@ Nobody they meet on the way is a villain. Each boss does a job in the tower, or 
 | middle | **Skittle Alley**   | Where the press crew played between printings, until they were washed off too | Smudge, Drip, Blot, Binder, Pouncer          | Kingpin  |
 | middle | **High Court**      | A palace in the clouds where every finished town is weighed                   | Arcwing, Pouncer, Spit, Wick, Shellac        | Verdict  |
 | high   | **Type Foundry**    | Where the letters that print the town are cast and melted down                | Spit, Wick, Shellac, Blot, Pouncer           | Hellbox  |
+| high   | **Bindery**         | Where finished pages are folded and sewn into a book that never gets finished | Smudge, Pouncer, Spit, Arcwing, Binder       | Gutter   |
 | high   | **Choir Loft**      | The room every sound in the town was put away in                              | Arcwing, Pouncer, Spit, Binder, Shellac      | Hush     |
 | crown  | **Crown Press**     | The press bed at the top. The court is the page being printed                 | Misprint, with the hardest of the climb      | Maker    |
 
@@ -43,17 +44,18 @@ A run is seven of these, and it gets harder as it climbs because the stages are 
 
 Each place does one thing to a spell, usually to one element, and looks like it does before anyone casts. It acts after a spell lands and never changes what two elements make. Friend, foe and boss meet the same weather, except that only ordinary monsters lose their feet on the waxed lane.
 
-| Stage           | What it looks like                               | What it does                                                                                   |
-| --------------- | ------------------------------------------------ | ---------------------------------------------------------------------------------------------- |
-| Floodgate       | Standing water, drips                            | Water pools spread wide and stay. Ground fire gutters out                                      |
-| Spillway        | Rime in the joints, snow                         | Water sets as slippery ice and freezes a dry monster. It is still wet                          |
-| Glasshouse      | Moss, drifting seed                              | Growth creeps outward and drags at whoever it was not planted for                              |
-| Skittle Alley   | Long waxed boards                                | A shoved monster slides and bowls over whatever monster it hits                                |
-| Drowned Quarter | Light through deep water, fish overhead, bubbles | A monster knocked off its feet floats up and sinks slowly, helpless until it lands             |
-| Type Foundry    | Hot joints, soot, rising cinder                  | Ground fire keeps burning. Water boils off into mist                                           |
-| Choir Loft      | Still dust, shaken into figures                  | A big blast echoes once, smaller, a beat later. Hush swallows echoes until its parts come back |
-| High Court      | Cloud blowing over the stone                     | Wind carries water, fire, steam and storms across the court. Growth has roots and stays        |
-| Crown Press     | Dark wet stone, driving rain                     | The sky answers each Spark with a second bolt on the same spot                                 |
+| Stage           | What it looks like                               | What it does                                                                                    |
+| --------------- | ------------------------------------------------ | ----------------------------------------------------------------------------------------------- |
+| Floodgate       | Standing water, drips                            | Water pools spread wide and stay. Ground fire gutters out                                       |
+| Spillway        | Rime in the joints, snow                         | Water sets as slippery ice and freezes a dry monster. It is still wet                           |
+| Glasshouse      | Moss, drifting seed                              | Growth creeps outward and drags at whoever it was not planted for                               |
+| Skittle Alley   | Long waxed boards                                | A shoved monster slides and bowls over whatever monster it hits                                 |
+| Drowned Quarter | Light through deep water, fish overhead, bubbles | A monster knocked off its feet floats up and sinks slowly, helpless until it lands              |
+| Type Foundry    | Hot joints, soot, rising cinder                  | Ground fire keeps burning. Water boils off into mist                                            |
+| Bindery         | Thread across two long folds                     | The floor comes apart in four pages that slide and close again. What falls between them is gone |
+| Choir Loft      | Still dust, shaken into figures                  | A big blast echoes once, smaller, a beat later. Hush swallows echoes until its parts come back  |
+| High Court      | Cloud blowing over the stone                     | Wind carries water, fire, steam and storms across the court. Growth has roots and stays         |
+| Crown Press     | Dark wet stone, driving rain                     | The sky answers each Spark with a second bolt on the same spot                                  |
 
 ## The bosses
 
@@ -70,6 +72,8 @@ Each boss moves, threatens and opens in a way no other does.
 **Bellows: the held breath.** When the street went under, a pufferfish swallowed the last of its air, and has held it ever since for whoever comes back. Everyone who hits it makes it hold on harder. Each hit fills it, and it does more with its body the bigger it is: small, it bristles and looses its quills in straight lines, and past half full it rises and drops on somebody. It gulps for more, which drags everyone in front of it towards its mouth and leaves its mouth open to a spell. Full, it bursts, tears round the court on its own breath and bowls over its own escorts, then lies flat. _Question: how big do you dare let it get, and where will you be when it goes?_ Drawn from the way King Dedede and Kirby inhale, and from every balloon ever let go in a room.
 
 **Hellbox: the furnace.** In a print shop, the hellbox is the bin where broken type waits to be melted. This one got up and walked. It is an iron crate on legs of stacked type, heaped with letters. It leaps, stamps down on a marked spot, and each landing drives a wave of type out through the floor. Hits glance off cold metal. Heat it with Fire until it glows, then shock it with Water and it cracks. _Question: who heats it, who quenches it, and can you keep your footing meanwhile?_ Story: every name in every washed-off town has been through it.
+
+**Gutter: the fold.** The gutter is the fold down the middle of a book, where words get lost. This one is all the pages the Bindery sewed in and never read again, and it has pulled its own mouth shut with the thread. It climbs up through the floor, takes hold of all four pages and drags them apart and past each other with everyone on them. Its hide is thick while it holds on, but heavy hits tear its hands loose. When the last one goes, the pages slam shut on it. Leave it alone and it lets go in its own time, and the floor is whole while it rests underneath. _Question: which page are you on, and is it close enough?_ Drawn from the rafts and platforms that come and go in Mario's castles and Smash's stages. Story: it only wants to hold the book together.
 
 **Hush: the silence.** It led the choir. Before each washing-off it climbed down to the town and carried every sound up here so that none would be lost. It never gave them back, because a page that makes no noise is one the Maker doesn't look at. It writes a bar of music across the floor, gives you time to read it, then plays it, and each note lands where it was written. Between bars three stolen notes hang in the air, and each answers only to its own color. Ring all three and the chord breaks the silence, which is the only time Hush can really be hurt. _Question: can you read the bar, and who has which note?_ Drawn from the duel of musical notes in Doctor Strange in the Multiverse of Madness. The tune is ours.
 

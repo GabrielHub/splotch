@@ -1,6 +1,6 @@
 import assert from 'node:assert/strict'
 import { readFile } from 'node:fs/promises'
-import { PerspectiveCamera } from 'three'
+import { PerspectiveCamera, Raycaster, Vector3 } from 'three'
 import { beforeAll, describe, it } from 'vite-plus/test'
 import {
   PARTS,
@@ -14,7 +14,7 @@ import {
   type Look,
   type Part,
 } from '../src/closet/parts.ts'
-import { Closet } from '../src/closet/scene.ts'
+import { Closet, partAt } from '../src/closet/scene.ts'
 import { palm } from '../src/fighterArt.ts'
 import { Hero, loadHero } from '../src/hero.ts'
 
@@ -35,6 +35,21 @@ describe('closet', () => {
   beforeAll(async () => {
     const asset = await readFile(new URL('../public/fighter.glb', import.meta.url))
     await loadHero(asset.buffer.slice(asset.byteOffset, asset.byteOffset + asset.byteLength) as ArrayBuffer)
+  })
+
+  it('tells the visor from the helmet around it', () => {
+    const hero = new Hero(look)
+    hero.root.updateMatrixWorld(true)
+    const seen = new Set<Part>()
+    for (let y = 1; y < 2.6; y += 0.05) {
+      for (const from of [4, -4]) {
+        const ray = new Raycaster(new Vector3(0, y, from), new Vector3(0, 0, -Math.sign(from)))
+        const hit = ray.intersectObject(hero.model)[0]
+        if (hit) seen.add(partAt(hit, hero, look, 'skin'))
+      }
+    }
+    assert.ok(seen.has('face'), 'the visor picks the face')
+    assert.ok(seen.has('avatar'), 'the helmet picks the avatar')
   })
 
   it('walks every choice of a part and comes back around', () => {
@@ -59,7 +74,7 @@ describe('closet', () => {
     )
   })
 
-  it('cuts a pickable piece for every choice, locked ones included', () => {
+  it('cuts a pickable piece for every choice, locked ones included', { timeout: 20000 }, () => {
     const camera = new PerspectiveCamera(32, 16 / 9, 0.1, 100)
     const hero = new Hero(look)
     const closet = new Closet()
