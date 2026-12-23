@@ -141,8 +141,14 @@ async function run(p, mark) {
   await mark('fell')
   await lab('killAll')
   await phase('draft')
-  await wait(p, 1500)
-  await p.keyboard.press('1', { delay: 80 })
+  await wait(p, 3000)
+  // Walk up to the left chest and wait for it to open.
+  await p.evaluate(() =>
+    window.__lab.act((g) => {
+      const [spot] = g.draft.spots
+      Object.assign(g.actors[0], { x: spot.x, z: spot.z + 1.5 })
+    }),
+  )
   await p.waitForFunction(() => window.__lab.game?.phase !== 'draft')
   await wait(p, 1500)
   await lab('god', false)

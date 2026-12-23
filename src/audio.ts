@@ -436,7 +436,7 @@ export class Sound {
       if (play) hoist(play, this.ride, ride)
     }
     this.ride = ride
-    if (game.phase === 'exit' && this.phase !== 'exit') {
+    if (game.phase === 'draft' && this.phase !== 'draft') {
       const play = this.cue()
       if (play) chime(play, [53, 60, 65, 68, 72], 0, 0.13)
     } else if ((game.phase === 'break' && this.phase !== 'break') || (stage && stage !== this.lesson)) {
@@ -478,7 +478,7 @@ export class Sound {
   private muffle(game: Game | undefined) {
     let score = OPEN_AIR,
       world = OPEN_AIR
-    if (inLoft(game) && game!.phase !== 'over' && game!.phase !== 'exit') {
+    if (inLoft(game) && game!.phase !== 'over' && game!.phase !== 'draft') {
       if (isBossWave(game!.wave)) {
         const boss = game!.actors.find((a) => a.hush && a.hp > 0)
         if (boss) world = HUSHED[boss.hush!.voices]

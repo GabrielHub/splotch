@@ -7,6 +7,7 @@ import { distance, obstacle } from '../collision.ts'
 import { layout, tileAtXY } from '../terrain.ts'
 import { RECIPES, type Combatant, type Field, type Game, type Hazard, type Point } from '../model.ts'
 import { placeOf, type Place } from './tower.ts'
+import { mods } from './cards.ts'
 
 // What each Horde stage does to a spell once it has landed. A climate never changes what two elements make. It acts on fields and impacts, so a
 // boss, a prop and a fighter all meet the same weather. Both sides derive it
@@ -50,6 +51,11 @@ export function climateOf(game: Pick<Game, 'mode' | 'practiceBoss' | 'wave'>): C
   return place && CLIMATES[place]
 }
 
+// A card can bring one stage's weather along to every other.
+type Run = Pick<Game, 'mode' | 'practiceBoss' | 'wave' | 'cards'>
+export const freezing = (game: Run) => climateOf(game) === 'freeze' || mods(game).ice
+export const slippery = (game: Run) => climateOf(game) === 'lane' || mods(game).slide
+
 // A field as it settles on this stage.
 export function settle(game: Game, field: Field) {
   const climate = climateOf(game)
@@ -75,13 +81,14 @@ const VINES = { grip: 1, pace: WEATHER.overgrowth.drag }
 export function footing(game: Game, a: Combatant) {
   const fields = game.fields
   if (!fields.length || a.kind === 'roach' || a.y > 0.6) return SURE
-  const climate = climateOf(game)
-  if (climate !== 'freeze' && climate !== 'overgrowth') return SURE
-  const kind = climate === 'freeze' ? 'water' : 'growth'
+  const ice = freezing(game),
+    vines = climateOf(game) === 'overgrowth'
+  if (!ice && !vines) return SURE
   for (let i = 0; i < fields.length; i++) {
     const f = fields[i]
-    if (f.kind !== kind || game.time - f.time >= f.duration || !covers(f, a)) continue
-    if (kind === 'water') return ICE
+    if (!(f.kind === 'water' ? ice : vines && f.kind === 'growth')) continue
+    if (game.time - f.time >= f.duration || !covers(f, a)) continue
+    if (f.kind === 'water') return ICE
     // Vines know their gardener's side. A slain monster's patch stays hostile.
     if (f.owner.startsWith('mob-') === (a.kind === 'player')) return VINES
   }
@@ -164,7 +171,7 @@ export const isWeather = (h: Pick<Hazard, 'kind' | 'spell'>) => h.kind === 'echo
 const GOLDEN = Math.PI * (3 - Math.sqrt(5))
 export function climates(game: Game, dt: number) {
   const climate = climateOf(game)
-  if (climate === 'lane') bowl(game)
+  if (slippery(game)) bowl(game)
   if (!game.fields.length) return
   if (climate === 'overgrowth') creep(game, dt)
   else if (climate === 'furnace') boil(game, dt)
@@ -173,7 +180,7 @@ export function climates(game: Game, dt: number) {
 // Only a monster loses its feet. A fighter keeps the stick, and a boss, its
 // props and the balls it plays with have rules of their own.
 export const skids = (game: Game, a: Combatant) =>
-  climateOf(game) === 'lane' &&
+  slippery(game) &&
   a.kind !== 'player' &&
   a.kind !== 'roach' &&
   !isBoss(a.kind) &&

@@ -1,0 +1,548 @@
+// The chests, the lever and everything they say, standing on the cleared court.
+// There is no menu for this: the signs hang over the stations, the clock is the
+// ring on the floor, and a vote is somebody standing in it.
+import {
+  CanvasTexture,
+  Color,
+  CylinderGeometry,
+  Group,
+  LinearFilter,
+  MathUtils,
+  Mesh,
+  MeshBasicMaterial,
+  PlaneGeometry,
+  ShaderMaterial,
+  SRGBColorSpace,
+  type Camera,
+  type PerspectiveCamera,
+} from 'three'
+import { Carving, ink, iron, light, scale, shell } from './beasts'
+import { cardColor, cardPath } from './cardArt'
+import { Carved, ease } from './carved'
+import { ground } from './collision'
+import { ecs } from './ecs/world'
+import { REFLECTED } from './layers'
+import type { Game } from './model'
+import { CARDS, type CardId } from './systems/cards'
+import { leading, LEVER, REVEAL, RINGS, standing, VOTE, votersOf, type Draft } from './systems/chests'
+
+const GOLD = 0xffc02e
+const PLAIN = '#f4ecdd'
+
+const TUB = { w: 1.9, h: 0.9, d: 1.2 }
+function chest() {
+  const { w, h, d } = TUB
+  const m = new Carving()
+  m.joint('tub', [0, 0, 0])
+  m.block(scale, [0, h / 2 + 0.12, 0], [w, h, d])
+  // What lies inside. The lid hides it until it opens.
+  m.block(ink, [0, h + 0.1, 0], [w - 0.24, 0.08, d - 0.24])
+  m.gem(light, 0, h + 0.12, 0, w * 0.4, 0.09, d * 0.34, 10)
+  for (const y of [0.2, h + 0.06]) {
+    m.block(shell, [0, y, d / 2], [w + 0.12, 0.16, 0.14])
+    m.block(shell, [0, y, -d / 2], [w + 0.12, 0.16, 0.14])
+    for (const s of [-1, 1]) m.block(shell, [(s * w) / 2, y, 0], [0.14, 0.16, d])
+  }
+  for (const x of [-1, 1])
+    for (const z of [-1, 1]) {
+      m.block(shell, [(x * w) / 2, h / 2 + 0.1, (z * d) / 2], [0.24, h, 0.24])
+      m.gem(iron, (x * w) / 2, 0.1, (z * d) / 2, 0.2, 0.15, 0.2, 7)
+    }
+  // Planks, and rivets along the straps.
+  for (const x of [-0.45, 0, 0.45]) m.block(ink, [x, h / 2 + 0.12, d / 2], [0.03, h - 0.24, 0.03])
+  for (const s of [-1, 1])
+    m.horn(
+      iron,
+      [(s * w) / 2, 0.72, 0.22, 0.05],
+      [s * (w / 2 + 0.22), 0.55, 0.16, 0.05],
+      [s * (w / 2 + 0.22), 0.55, -0.16, 0.05],
+      [(s * w) / 2, 0.72, -0.22, 0.05],
+    )
+  // The lid is a barrel top, hinged along the back.
+  m.joint('lid', [0, h + 0.14, -d / 2])
+  const staves = 5
+  for (let i = 0; i < staves; i++) {
+    const a = ((i + 0.5) / staves - 0.5) * Math.PI * 0.94
+    const y = h + 0.16 + Math.cos(a) * 0.42,
+      z = Math.sin(a) * (d / 2 - 0.04)
+    m.block(scale, [0, y, z], [w - 0.06, 0.1, 0.44], 0, 0, undefined, -a)
+    for (const x of [-0.94, -0.36, 0.36, 0.94])
+      m.block(shell, [x * (w / 2), y + 0.02 * Math.cos(a), z], [0.17, 0.15, 0.47], 0, 0, undefined, -a)
+  }
+  for (const s of [-1, 1]) {
+    m.gem(scale, s * (w / 2 - 0.08), h + 0.2, 0, 0.06, 0.36, d / 2 - 0.1, 9)
+    m.block(shell, [(s * w) / 2, h + 0.18, 0], [0.14, 0.14, d])
+  }
+  m.block(ink, [0, h + 0.2, 0], [w - 0.26, 0.05, d - 0.2])
+  m.gem(shell, 0, h + 0.16, d / 2 + 0.08, 0.24, 0.29, 0.1, 6)
+  m.gem(light, 0, h + 0.17, d / 2 + 0.17, 0.1, 0.13, 0.05, 6)
+  return m.finish()
+}
+
+function lever() {
+  const m = new Carving()
+  m.joint('tub', [0, 0, 0])
+  m.lathe(iron, [
+    [0, 0],
+    [0, 0.72],
+    [0.2, 0.7],
+    [0.34, 0.52],
+    [0.34, 0],
+  ])
+  m.block(shell, [0, 0.42, 0], [0.62, 0.3, 0.9])
+  m.block(ink, [0, 0.56, 0], [0.16, 0.08, 0.76])
+  for (const s of [-1, 1]) {
+    m.gem(shell, s * 0.36, 0.42, 0, 0.1, 0.2, 0.2, 8)
+    m.block(iron, [s * 0.2, 0.62, 0], [0.09, 0.2, 0.7])
+  }
+  m.joint('lid', [0, 0.42, 0])
+  m.horn(iron, [0, 0.42, 0, 0.08], [0, 1.1, 0, 0.065], [0, 1.75, 0, 0.06])
+  m.gem(light, 0, 1.86, 0, 0.21, 0.21, 0.21, 10)
+  return m.finish()
+}
+
+class Station extends Carved {
+  // 0 shut, 1 wide open.
+  open = 0
+  private speed = 0
+  readonly pulls: boolean
+  constructor(pulls: boolean) {
+    super(pulls ? [0xb9a7c9, 0x3b3350, 0xf4ecdd] : [GOLD, 0x7a2f3e, 0xffffff], pulls ? lever() : chest())
+    this.pulls = pulls
+    this.skin.traverse((o) => o.layers.enable(REFLECTED))
+    this.standOut()
+  }
+  dye(color: string) {
+    this.art.effects.palette.value[8].set(color)
+    this.art.effects.palette.value[12].set(color)
+  }
+  // The lid has weight: it overshoots, falls back and settles.
+  swing(dt: number, to: number, calm: boolean) {
+    if (calm) this.open = to
+    else {
+      for (let left = Math.min(dt, 0.1); left > 0; left -= 1 / 120) {
+        const h = Math.min(left, 1 / 120)
+        this.speed += ((to - this.open) * 90 - this.speed * 11) * h
+        this.open += this.speed * h
+      }
+      if (this.open < 0) {
+        this.open = 0
+        this.speed *= -0.3
+      }
+    }
+    this.bone.lid.rotation.x = this.pulls ? -0.6 + 1.2 * this.open : -1.95 * this.open
+  }
+  animate() {}
+}
+
+// A sign is drawn once, when the chests arrive. The price hangs below the rest
+// on a strip of its own and drops down once somebody stands close.
+const SIGN = { w: 1024, h: 560, face: 400 }
+const FONT = "'Barlow Condensed', Impact, sans-serif"
+function wrap(ctx: CanvasRenderingContext2D, text: string, width: number) {
+  const lines = ['']
+  for (const word of text.split(' ')) {
+    const next = (lines[lines.length - 1] + ' ' + word).trim()
+    if (ctx.measureText(next).width > width && lines[lines.length - 1]) lines.push(word)
+    else lines[lines.length - 1] = next
+  }
+  return lines
+}
+// The largest size at which the text fits the lines it is given.
+function fit(
+  ctx: CanvasRenderingContext2D,
+  text: string,
+  style: string,
+  size: number,
+  width: number,
+  most: number,
+) {
+  for (; size > 30; size -= 4) {
+    ctx.font = `${style} ${size}px ${FONT}`
+    if (wrap(ctx, text, width).length <= most) break
+  }
+  return { size, lines: wrap(ctx, text, width) }
+}
+function slab(
+  ctx: CanvasRenderingContext2D,
+  x: number,
+  y: number,
+  w: number,
+  h: number,
+  lean: number,
+  fill: string,
+  edge: string,
+) {
+  ctx.beginPath()
+  ctx.moveTo(x + lean, y)
+  ctx.lineTo(x + w, y)
+  ctx.lineTo(x + w - lean, y + h)
+  ctx.lineTo(x, y + h)
+  ctx.closePath()
+  ctx.fillStyle = fill
+  ctx.fill()
+  ctx.lineWidth = 12
+  ctx.strokeStyle = edge
+  ctx.stroke()
+}
+
+const flat = (map: CanvasTexture) =>
+  new MeshBasicMaterial({ map, transparent: true, depthWrite: false, fog: false, toneMapped: false })
+
+class Sign {
+  readonly root = new Group()
+  private readonly canvas = document.createElement('canvas')
+  private readonly map = new CanvasTexture(this.canvas)
+  private readonly face
+  private readonly strip
+  near = 0
+  constructor() {
+    this.canvas.width = SIGN.w
+    this.canvas.height = SIGN.h
+    this.map.colorSpace = SRGBColorSpace
+    this.map.minFilter = LinearFilter
+    this.map.generateMipmaps = false
+    const material = flat(this.map)
+    const plate = (from: number, to: number) => {
+      const tall = (to - from) / SIGN.w
+      const geo = new PlaneGeometry(1, tall)
+      const uv = geo.attributes.uv
+      for (let i = 0; i < uv.count; i++) uv.setY(i, 1 - (uv.getY(i) > 0.5 ? from : to) / SIGN.h)
+      const mesh = new Mesh(geo, material)
+      this.root.add(mesh)
+      return mesh
+    }
+    this.face = plate(0, SIGN.face)
+    this.strip = plate(SIGN.face, SIGN.h)
+    // Over every spell and warning, which are all gone by now anyway.
+    this.face.renderOrder = 21
+    this.strip.renderOrder = 20
+  }
+  draw(id?: CardId) {
+    const ctx = this.canvas.getContext('2d')!
+    const { w, h, face } = SIGN
+    ctx.clearRect(0, 0, w, h)
+    ctx.lineJoin = 'round'
+    ctx.textBaseline = 'middle'
+    const dark = '#14101cf2'
+    if (!id) {
+      slab(ctx, 190, 120, 644, 170, 40, dark, PLAIN)
+      ctx.font = `italic 800 112px ${FONT}`
+      ctx.textAlign = 'center'
+      ctx.fillStyle = PLAIN
+      ctx.fillText('Leave both', w / 2, 210)
+      this.map.needsUpdate = true
+      return
+    }
+    const { name, boon, cost } = CARDS[id]
+    const color = cardColor(id)
+    slab(ctx, 16, 14, w - 32, face - 28, 46, dark, color)
+    ctx.save()
+    ctx.translate(76, 62)
+    ctx.scale(6.6, 6.6)
+    ctx.lineWidth = 2
+    ctx.lineCap = 'round'
+    ctx.strokeStyle = color
+    ctx.stroke(new Path2D(cardPath(id)))
+    ctx.restore()
+    ctx.textAlign = 'left'
+    const title = fit(ctx, name, 'italic 800', 128, 690, 1)
+    ctx.fillStyle = color
+    ctx.fillText(title.lines[0], 268, 112)
+    const words = fit(ctx, boon, '700', 76, 690, 2)
+    ctx.fillStyle = '#ffffff'
+    words.lines.forEach((line, i) =>
+      ctx.fillText(line, 262, 262 + (i - (words.lines.length - 1) / 2) * words.size * 1.04),
+    )
+    slab(ctx, 130, face + 14, w - 260, h - face - 28, 34, '#3a0d1af2', '#ff4b5c')
+    const price = fit(ctx, cost, '700', 72, 620, 1)
+    ctx.fillStyle = '#ffd9dc'
+    ctx.textAlign = 'center'
+    ctx.fillText(price.lines[0], w / 2, face + (h - face) / 2 + 4)
+    this.map.needsUpdate = true
+  }
+  // `near` runs from 0 to 1 as somebody steps up.
+  pose(width: number, near: number, shown: number, priced: boolean) {
+    this.root.scale.setScalar(Math.max(0.001, width * shown))
+    this.root.visible = shown > 0.01
+    const tall = SIGN.face / SIGN.w,
+      drop = (SIGN.h - SIGN.face) / SIGN.w
+    this.strip.visible = priced && near > 0.02
+    this.face.position.y = 0
+    this.strip.position.set(0, -tall / 2 + drop / 2 - drop * near, -0.01)
+  }
+  dispose() {
+    this.face.geometry.dispose()
+    this.strip.geometry.dispose()
+    this.face.material.dispose()
+    this.map.dispose()
+  }
+}
+
+// The ring on the floor: an arc for each voter that lights when theirs is here,
+// chevrons that point in, and a disc that fills as the choice settles.
+function ring() {
+  const uniforms = {
+    tone: { value: new Color() },
+    seats: { value: 1 },
+    votesHere: { value: 0 },
+    filled: { value: 0 },
+    shown: { value: 0 },
+    turn: { value: 0 },
+  }
+  const material = new ShaderMaterial({
+    uniforms,
+    transparent: true,
+    depthWrite: false,
+    vertexShader: `varying vec2 at;
+      void main(){ at=position.xy; gl_Position=projectionMatrix*modelViewMatrix*vec4(position,1.); }`,
+    fragmentShader: `varying vec2 at;
+      uniform vec3 tone;
+      uniform float seats, votesHere, filled, shown, turn;
+      const float TAU=6.2831853;
+      float line(float d,float w){ float px=fwidth(d); return 1.-smoothstep(w-px,w+px,abs(d)); }
+      void main(){
+        float r=length(at), a=atan(at.x,-at.y)/TAU+.5;
+        if(r>1.24) discard;
+        // Arcs are counted from the front, so the first voter's faces the camera.
+        float cell=a*seats, id=floor(cell), gap=min(fract(cell),1.-fract(cell))/seats*TAU*r;
+        float cut=seats>1.5?smoothstep(.03,.05,gap):1.;
+        float on=step(id+.5,votesHere);
+        float dark=line(r-1.,.085)*cut, rim=line(r-1.,.05)*cut;
+        float c=fract(a*8.+turn), wing=abs(c-.5)*2.;
+        float arrow=(1.-smoothstep(.2,.26,wing))*line(r-1.15+wing*.16,.035);
+        float disc=(1.-smoothstep(filled-.02,filled,r/.93))*step(.001,filled);
+        float edge=line(r/.93-filled,.022)*step(.001,filled);
+        float haze=(1.-smoothstep(.2,1.,r))*.12;
+        vec3 color=mix(vec3(.06,.05,.09),tone,max(rim*mix(.42,1.,on),max(arrow,max(disc,haze*4.))));
+        color=mix(color,vec3(1.,.99,.93),max(edge,rim*on*.35));
+        float alpha=max(max(dark,arrow*.9),max(disc*.42,max(edge,haze)));
+        gl_FragColor=vec4(color,alpha*shown);
+        #include <colorspace_fragment>
+      }`,
+  })
+  const mesh = new Mesh(new PlaneGeometry(2.5, 2.5), material)
+  mesh.rotation.x = -Math.PI / 2
+  mesh.renderOrder = 7.5
+  return { mesh, uniforms, material }
+}
+
+// The card itself, struck as a coin that hangs in the light of its chest.
+function coin() {
+  const root = new Group()
+  const canvas = document.createElement('canvas')
+  canvas.width = canvas.height = 256
+  const map = new CanvasTexture(canvas)
+  map.colorSpace = SRGBColorSpace
+  const body = new MeshBasicMaterial({ fog: false, toneMapped: false })
+  const rim = new MeshBasicMaterial({ color: 0x14101c, fog: false, toneMapped: false })
+  const print = new MeshBasicMaterial({ map, transparent: true, fog: false, toneMapped: false })
+  const disc = new Mesh(new CylinderGeometry(0.5, 0.5, 0.13, 6).rotateX(Math.PI / 2), body)
+  const back = new Mesh(new CylinderGeometry(0.57, 0.57, 0.09, 6).rotateX(Math.PI / 2), rim)
+  const face = new Mesh(new PlaneGeometry(0.82, 0.82), print)
+  const tail = new Mesh(face.geometry, print)
+  face.position.z = 0.075
+  tail.position.z = -0.075
+  tail.rotation.y = Math.PI
+  root.add(disc, back, face, tail)
+  return {
+    root,
+    draw(id: CardId) {
+      const ctx = canvas.getContext('2d')!
+      ctx.clearRect(0, 0, 256, 256)
+      ctx.save()
+      ctx.translate(20, 20)
+      ctx.scale(9, 9)
+      ctx.lineJoin = ctx.lineCap = 'round'
+      ctx.lineWidth = 2.1
+      ctx.strokeStyle = '#14101c'
+      ctx.stroke(new Path2D(cardPath(id)))
+      ctx.restore()
+      map.needsUpdate = true
+      body.color.set(cardColor(id))
+    },
+    dispose() {
+      for (const mesh of [disc, back, face]) mesh.geometry.dispose()
+      for (const m of [body, rim, print]) m.dispose()
+      map.dispose()
+    },
+  }
+}
+
+const WIDE = { far: 5, near: 6.6, lever: 3.6 }
+const DROP = 0.62
+export class Rewards {
+  readonly root = new Group()
+  private readonly stations = [0, 1, 2].map((i) => ({
+    model: new Station(i === LEVER),
+    sign: new Sign(),
+    ring: ring(),
+    coin: i === LEVER ? undefined : coin(),
+    near: 0,
+    fill: 0,
+  }))
+  private offer = ''
+  private draft?: Draft
+  private elapsed = 0
+  private settled = -1
+
+  constructor() {
+    for (const s of this.stations) {
+      this.root.add(s.model.root, s.sign.root, s.ring.mesh)
+      if (s.coin) this.root.add(s.coin.root)
+      s.sign.draw(s.model.pulls ? undefined : 'volatile')
+    }
+    this.root.visible = false
+  }
+
+  // `self` is undefined on a shared screen, where anyone close opens a chest.
+  // `offset` is how far the floor under a point has fallen as the tower moves.
+  update(
+    game: Game,
+    dt: number,
+    camera: Camera,
+    calm: boolean,
+    self: string | undefined,
+    offset: (x: number, z: number) => number,
+  ) {
+    const { draft } = game
+    if (draft) this.arrive(game, draft)
+    else if (calm || game.phase !== 'ascend') this.draft = undefined
+    this.root.visible = !!this.draft
+    if (!this.draft) {
+      this.offer = ''
+      return
+    }
+    this.elapsed += dt
+    if (draft) this.draft = draft
+    const { spots, votes, won } = this.draft
+    const world = ecs(game)
+    const voters = votersOf(world.humans, world.rivals)
+    const leaders = leading(votes, voters)
+    const state = standing(votes, voters)
+    const settling = won !== undefined
+    if (settling) this.settled = this.settled < 0 ? 0 : this.settled + dt
+    const opened = settling ? this.settled : 0
+    const lens = camera as PerspectiveCamera
+    const narrow = lens.aspect < 1
+    for (let i = 0; i < 3; i++) {
+      const s = this.stations[i]
+      const { x, z } = spots[i]
+      const { root } = s.model
+      const mine = won === i
+      const arrived = calm ? 1 : Math.min(1, Math.max(0, (this.elapsed - 0.25 - i * 0.16) / DROP))
+      const fell = offset(x, z)
+      const floor = ground(game, spots[i]) + fell
+      // They drop out of the dark over the court and bounce once.
+      const u = arrived * 1.36
+      const high = u < 1 ? 13 * (1 - u * u) : 1.5 * Math.max(0, 1 - ((u - 1.18) / 0.18) ** 2)
+      const gone = settling && !mine ? ease((opened - 0.15) / 0.6) : 0
+      root.position.set(x, floor + (calm ? 0 : high) - 1.9 * gone, z)
+      root.visible = arrived > 0 && gone < 1 && fell > -40
+      // Turned a little towards the middle of the court.
+      root.rotation.y = MathUtils.clamp(-x * 0.055, -0.4, 0.4)
+      const squash =
+        calm || u < 1 ? 0 : Math.sin(Math.min(1, (u - 1) / 0.36) * Math.PI * 2) * 0.1 * (1.36 - u) * 2.7
+      root.scale.set(1 + squash, 1 - squash, 1 + squash)
+
+      const visitor = world.team.some(
+        (a) =>
+          a.hp > 0 &&
+          (self === undefined ? !a.bot : a.id === self) &&
+          Math.hypot(a.x - x, a.z - z) < RINGS[i] + 0.5,
+      )
+      const close = !settling && visitor && arrived === 1 ? 1 : 0
+      s.near = calm ? close : MathUtils.damp(s.near, close, 9, dt)
+      const backed = voters.some((a) => votes[a.id] === i)
+      const breath = calm ? 0 : Math.sin(this.elapsed * 2.1 + i * 2) * 0.5 + 0.5
+      const lid = s.model.pulls
+        ? mine
+          ? 1
+          : 0
+        : mine
+          ? 1
+          : settling
+            ? 0
+            : arrived < 1
+              ? 0
+              : backed || visitor
+                ? 0.42
+                : 0.1 + 0.03 * breath
+      s.model.swing(dt, lid, calm)
+
+      const shown = arrived < 1 ? 0 : ease((this.elapsed - 0.25 - i * 0.16 - DROP) / 0.25)
+      const leave = settling
+        ? mine
+          ? 1 - ease((opened - REVEAL[i] + 0.9) / 0.4)
+          : 1 - ease(opened / 0.22)
+        : 1
+      s.sign.near = s.near
+      const width =
+        (s.model.pulls ? WIDE.lever : MathUtils.lerp(WIDE.far, WIDE.near, s.near)) * (narrow ? 0.86 : 1)
+      s.sign.pose(width, mine ? 1 : s.near, shown * leave, !s.model.pulls)
+      const above = s.model.pulls ? 2.7 : 3.1 + 0.5 * s.near
+      s.sign.root.position.set(
+        x,
+        floor + above + (calm ? 0 : 0.06 * Math.sin(this.elapsed * 1.7 + i)),
+        z - 0.5,
+      )
+      s.sign.root.quaternion.copy(camera.quaternion)
+
+      const { uniforms, mesh } = s.ring
+      mesh.position.set(x, floor + 0.06, z)
+      mesh.scale.setScalar(RINGS[i] * (calm ? 1 : 1 + 0.35 * (1 - shown)))
+      mesh.visible = fell > -0.5 && shown * (1 - gone) > 0
+      const limit = state === 'agreed' ? VOTE.agreed : state === 'tied' ? VOTE.tied : VOTE.patience
+      const clock = !settling && leaders.includes(i as 0) ? 1 - game.timer / limit : mine ? 1 : 0
+      s.fill = calm ? clock : MathUtils.damp(s.fill, clock, clock < s.fill ? 9 : 22, dt)
+      uniforms.filled.value = s.fill
+      uniforms.shown.value = shown * (1 - gone) * (settling && mine ? 1 - ease((opened - 0.5) / 0.5) : 1)
+      uniforms.seats.value = Math.max(1, voters.length)
+      uniforms.votesHere.value = voters.filter((a) => votes[a.id] === i).length
+      uniforms.turn.value = 0
+
+      if (s.coin) {
+        // It hides in the light, rises as somebody comes close, and leaves the
+        // chest for good when it wins.
+        const rise = mine ? 1 : s.near * 0.42
+        const { root: medal } = s.coin
+        const lift = mine ? ease(opened / 0.5) : 0
+        const away = mine ? ease((opened - REVEAL[i] + 1.1) / 0.4) : 0
+        medal.visible = root.visible && s.model.open > 0.2 && away < 1
+        medal.position.set(x, floor + 0.8 + rise * 0.75 + lift * 0.8, z + 0.1 + lift * 0.5)
+        medal.quaternion.copy(camera.quaternion)
+        medal.rotateY(calm ? 0 : mine ? 12 * (1 - ease(opened / 0.9)) : Math.sin(this.elapsed * 1.6) * 0.5)
+        medal.scale.setScalar(Math.max(0.001, (0.7 + 0.7 * lift) * (1 - away)))
+      }
+    }
+  }
+
+  private arrive(game: Game, draft: Draft) {
+    const offer = draft.offer.join() + game.wave
+    if (offer === this.offer) return
+    this.offer = offer
+    this.draft = draft
+    // Someone who joins late finds them already standing.
+    this.elapsed = game.timer < VOTE.patience - 0.5 || draft.won !== undefined ? 5 : 0
+    this.settled = -1
+    this.stations.forEach((s, i) => {
+      s.near = s.fill = 0
+      s.model.open = 0
+      const color = i === LEVER ? PLAIN : cardColor(draft.offer[i])
+      s.model.dye(color)
+      s.ring.uniforms.tone.value.set(color)
+      s.sign.draw(i === LEVER ? undefined : draft.offer[i])
+      s.coin?.draw(draft.offer[i])
+    })
+  }
+
+  dispose() {
+    for (const s of this.stations) {
+      s.model.dispose()
+      s.sign.dispose()
+      s.ring.mesh.geometry.dispose()
+      s.ring.material.dispose()
+      s.coin?.dispose()
+    }
+  }
+}

@@ -20,12 +20,6 @@ function run(seed, difficulty, roles) {
   let wave
   let down = new Set()
   while (game.phase !== 'over' && game.time < TIME_LIMIT) {
-    // Only a human can board the lift. The floor's healing is already done,
-    // so end the exit as a finished break and let the real wave start run.
-    if (game.phase === 'exit') {
-      game.phase = 'break'
-      game.timer = 0
-    }
     if (game.wave !== wave?.wave) {
       wave = { wave: game.wave, boss: '', deaths: 0, start: game.time, seconds: 0 }
       waves.push(wave)

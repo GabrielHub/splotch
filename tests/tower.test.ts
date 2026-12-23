@@ -5,7 +5,7 @@ import { BOSSES, bossFor, enemies, isBoss, type EnemyKind } from '../src/enemies
 import type { Game, Player } from '../src/model.ts'
 import { createBossPractice, createGame, step } from '../src/sim.ts'
 import { STAGES } from '../src/systems/stages.ts'
-import { settleDraft, walkToLift, watchFall } from './climb.ts'
+import { settleDraft, rideUp, watchFall } from './climb.ts'
 import {
   CLIMB,
   FLOORS,
@@ -39,7 +39,7 @@ function climb(game: Game) {
     settleDraft(game)
     // The tower alone is under test here.
     game.cards = []
-    walkToLift(game)
+    rideUp(game)
   }
   return sent
 }

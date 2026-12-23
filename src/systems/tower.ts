@@ -31,15 +31,12 @@ export const isBossWave = (wave: number) => wave > 0 && wave % FLOOR_WAVES === 0
 export const VAULT = 2.8
 export const TOUCHDOWN = 0.48
 export const introSeconds = (wave: number) => (isBossWave(wave) ? 3.2 + VAULT : 3.6)
-// How long the court stays quiet after a boss falls, before the cards.
+// How long the court stays quiet after a boss falls, before the chests.
 // The last one takes its time.
 export const bossFall = (wave: number) => (wave >= RUN_WAVES ? 2.3 : 1.7)
-// The centre of every court is the head of the lift. Once a floor is clear,
-// a human who steps onto it starts the countdown. The wait is shorter when
-// everyone is aboard, and stepping off again resets it.
+// The centre of every court is the head of the lift. It leaves once the team
+// has settled on a chest, or on neither. See chests.ts.
 export const DECK = 3.8
-export const LIFT_WAIT = 6
-export const LIFT_READY = 2.4
 // The ride opens with a toss that carries stragglers onto the deck.
 export const RIDE = 5
 export const BOARDING = 0.95

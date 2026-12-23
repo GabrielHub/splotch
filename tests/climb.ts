@@ -1,7 +1,8 @@
 import assert from 'node:assert/strict'
-import { idle, type Element, type Game } from '../src/model.ts'
+import { ecs } from '../src/ecs/world.ts'
+import { idle, type Game } from '../src/model.ts'
 import { step } from '../src/sim.ts'
-import { DRAFT, VOTE_KEYS } from '../src/systems/cards.ts'
+import { LEVER, REVEAL, type Station } from '../src/systems/chests.ts'
 import { bossFall, RIDE } from '../src/systems/tower.ts'
 
 // Wait for a felled boss to finish falling.
@@ -11,27 +12,39 @@ export function watchFall(game: Game) {
   step(game, {}, bossFall(game.wave) + 0.05)
 }
 
-// Everyone backs the left or right card, using real input.
-export function settleDraft(game: Game, side = 0) {
+// Everyone walks up to one station, with real input, and waits there.
+export function settleDraft(game: Game, station: Station = 0) {
   assert.equal(game.phase, 'draft')
-  const card = game.draft!.offer[side]
-  const inputs = Object.fromEntries(
-    game.actors.map((a) => [a.id, { ...idle(), press: [VOTE_KEYS[side]] as Element[] }]),
-  )
-  step(game, inputs, DRAFT.settle + DRAFT.linger + 0.1)
-  assert.equal(game.phase, 'exit')
-  assert.equal(game.cards.at(-1), card)
+  const { offer, spots } = game.draft!
+  const held = game.cards
+  const { humans } = ecs(game)
+  for (const [i, a] of humans.entries()) {
+    // A stride away and to one side, so nobody has to cross the whole court.
+    a.x = spots[station].x + (i - 1) * 0.5
+    a.z = spots[station].z + 2.4
+  }
+  // Head for the station and stop beside it, as a player would.
+  const walk = () =>
+    Object.fromEntries(
+      humans.map((a) => {
+        const [dx, dz] = [spots[station].x - a.x, spots[station].z - a.z]
+        const d = Math.hypot(dx, dz)
+        return [a.id, d > 1.6 ? { ...idle(), mx: dx / d, mz: dz / d } : idle()]
+      }),
+    )
+  for (let i = 0; i < 600 && game.draft!.won === undefined; i++) step(game, walk(), 1 / 60)
+  assert.equal(game.draft!.won, station)
+  const card = station === LEVER ? undefined : offer[station]
+  assert.deepEqual(game.cards, card ? [...held, card] : held)
   return card
 }
 
-// Step onto the deck with real input, wait for it to leave and ride it up.
-export function walkToLift(game: Game, who = game.actors[0]) {
+// Watch the chest open, then ride up. Neither needs any input.
+export function rideUp(game: Game) {
   const wave = game.wave
-  for (let i = 0; i < 720 && game.phase === 'exit'; i++) {
-    const d = Math.hypot(who.x, who.z) || 1
-    step(game, { [who.id]: { ...idle(), mx: -who.x / d, mz: -who.z / d } }, 1 / 60)
-  }
+  step(game, {}, REVEAL[game.draft!.won!] + 0.05)
   assert.equal(game.phase, 'ascend')
+  assert.equal(game.draft, undefined)
   assert.equal(game.wave, wave)
   for (let i = 0; i < 60 * RIDE + 2 && game.phase === 'ascend'; i++) step(game, {}, 1 / 60)
   assert.equal(game.wave, wave + 1)
