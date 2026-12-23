@@ -1,4 +1,4 @@
-import { EqualStencilFunc } from 'three'
+import { EqualStencilFunc, ReplaceStencilOp, type Material, type Mesh } from 'three'
 import { CRATER } from './collision.ts'
 import { FLOOR_INK } from './layers.ts'
 import { FIELD } from './sunlight.ts'
@@ -12,6 +12,21 @@ export const onPaving = {
   stencilFunc: EqualStencilFunc,
   stencilRef: FLOOR_INK,
 } as const
+
+// The court goes after the other solid things and marks where it shows. The
+// scenery and the sky follow, so nothing is drawn under it only to be covered.
+// Scenery that stands in front of the court takes its marks away again.
+export function layPaving(mesh: Mesh, material: Material, scenery = false) {
+  mesh.renderOrder = scenery ? 2.55 : 2.5
+  material.stencilZPass = ReplaceStencilOp
+  mesh.onBeforeRender = () => {
+    material.stencilWrite = true
+    material.stencilRef = scenery ? 0 : FLOOR_INK
+  }
+  mesh.onAfterRender = () => {
+    material.stencilWrite = false
+  }
+}
 
 // Red holds how far each stone has sunk, green whether there is one.
 export const FLOOR_CELLS = 25

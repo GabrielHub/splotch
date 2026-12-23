@@ -10,7 +10,6 @@ import {
   MeshLambertMaterial,
   Object3D,
   Quaternion,
-  ReplaceStencilOp,
   Vector3,
   type WebGLRenderer,
 } from 'three'
@@ -23,7 +22,7 @@ import { COVER, worldColor } from './worldColor.ts'
 import { makeLift } from './lift'
 import { cardOf, floorCards } from './floorCards'
 import { floorOf, floorSeed, placeAt, placeOf, PLACES, RIDE, type Place } from './systems/tower'
-import { FLOOR_INK } from './layers'
+import { layPaving } from './floorCast'
 import { REFLECTED } from './waterMirror'
 import { gate, bumper, slab, parapet } from './stands.ts'
 import { chapterCover, COVER_UNIT, tipped, vessel } from './stageProps.ts'
@@ -173,16 +172,7 @@ export class Arena {
   constructor() {
     for (const mesh of [this.chips, this.props.mesh, this.vessels.mesh, this.locks.mesh, this.outline])
       mesh.layers.enable(REFLECTED)
-    // The paving goes last of the solid things, so what it stamps is exactly the
-    // stone in view. The outlines of fighters follow it.
-    const { material } = this
-    for (const { mesh } of [this.paving, this.rubble, this.edges]) {
-      mesh.renderOrder = 2.5
-      mesh.onBeforeRender = () => (material.stencilWrite = true)
-      mesh.onAfterRender = () => (material.stencilWrite = false)
-    }
-    material.stencilRef = FLOOR_INK
-    material.stencilZPass = ReplaceStencilOp
+    for (const { mesh } of [this.paving, this.rubble, this.edges]) layPaving(mesh, this.material)
     this.chips.castShadow = true
     this.chips.receiveShadow = true
     this.chips.frustumCulled = false
