@@ -1,4 +1,5 @@
-import { Vector4, type PointLight } from 'three'
+import { Color, Vector4 } from 'three'
+import type { Glow } from './effects/draw.ts'
 import { broken, type Game } from './model.ts'
 import { active, layout } from './terrain.ts'
 import { LAMP } from './systems/courts.ts'
@@ -6,9 +7,15 @@ import { fuel } from './systems/lamps.ts'
 
 // What lights the Lamp House, and what stands in the way. StageLight draws both
 // into the picture it already lays over the court, so a room full of lamps
-// costs no light source. Lamps come first in `pools`. Only they cast shadows.
-export const POOLS = 24
+// costs no light source. Whatever casts shadows comes first in `pools`: the
+// lamps, then the brightest of the spells.
+export const POOLS = 44
+const SHADOWS = 3
 export const CASTERS = 40
+const OIL = new Color(1, 0.72, 0.4)
+const FLAME = new Color(1, 0.55, 0.24)
+const SPARK = new Color(0.62, 0.42, 1)
+const MOON = new Color(0.72, 0.8, 1)
 
 // How brightly each lamp burns on screen, from 0 to a little over 1. A lamp
 // flares as it catches and gutters before it goes out.
@@ -38,8 +45,12 @@ export function brightness(x: number, z: number) {
   return 1 - dark
 }
 
+// How much of its outline a body standing there keeps.
+export const outlined = (x: number, z: number) => Math.min(1, Math.max(0, brightness(x, z) * 1.9 - 0.25))
+
 export class LampLight {
   readonly pools = Array.from({ length: POOLS }, () => new Vector4())
+  readonly hues = Array.from({ length: POOLS }, () => new Color())
   readonly casters = Array.from({ length: CASTERS }, () => new Vector4())
   readonly lamps = { value: 0 }
   readonly count = { value: 0 }
@@ -47,9 +58,10 @@ export class LampLight {
   // How far the whole room has come out of the dark, 0 to 1.
   readonly dawn = { value: 0 }
 
-  private pool(x: number, z: number, r: number, light: number) {
-    if (this.count.value < POOLS && r > 0.1 && light > 0.01)
-      this.pools[this.count.value++].set(x, z, r, Math.min(1, light))
+  private pool(x: number, z: number, r: number, light: number, hue: Color) {
+    if (this.count.value >= POOLS || r <= 0.1 || light <= 0.01) return
+    this.hues[this.count.value].copy(hue)
+    this.pools[this.count.value++].set(x, z, r, Math.min(1, light))
   }
   private caster(x: number, z: number, r: number) {
     if (this.blockers.value >= CASTERS) return
@@ -61,7 +73,7 @@ export class LampLight {
     }
   }
 
-  update(game: Game, dt: number, clock: number, lights: readonly PointLight[], calm: boolean) {
+  update(game: Game, dt: number, clock: number, glows: Glow[], calm: boolean) {
     const map = layout(game)
     this.count.value = this.blockers.value = this.lamps.value = 0
     // The house stays lit once nothing is left to put it out.
@@ -85,27 +97,34 @@ export class LampLight {
           0.025 * Math.sin(clock * 13.1 + i * 5) +
           (oil === 1 ? 0.14 * Math.sin(clock * 21 + i) : 0)
       const glow = at.level * (1 + waver)
-      this.pool(b.x, b.z, LAMP.r * 1.32 * glow + 1.7 * at.flare, glow * 1.15)
+      this.pool(b.x, b.z, LAMP.r * 1.32 * glow + 1.7 * at.flare, glow * 1.15, OIL)
     })
-    this.lamps.value = this.count.value
+    // Any spell throws light while it flies and as it lands.
+    glows.sort((a, b) => b.intensity - a.intensity)
+    glows.forEach((l, i) => {
+      if (i === SHADOWS) this.lamps.value = this.count.value
+      if (l.intensity > 0.6)
+        this.pool(l.x, l.z, 1.7 + 0.85 * Math.sqrt(l.intensity), l.intensity / 15, l.color)
+    })
+    if (glows.length <= SHADOWS) this.lamps.value = this.count.value
 
     for (const f of game.fields) {
-      const left = Math.min(1, f.life * 2)
-      if (f.kind === 'fire') this.pool(f.x, f.z, (f.r + 2.6) * left, 0.95)
-      else if (f.kind === 'storm') this.pool(f.x, f.z, (f.r + 2) * left, 0.8)
+      // Fire gutters, and a storm lights the room in flashes.
+      const waver = calm
+        ? 1
+        : 1 + 0.05 * Math.sin(clock * 11 + f.id) + 0.035 * Math.sin(clock * 19 + f.id * 3)
+      const left = Math.min(1, f.life * 2) * waver
+      if (f.kind === 'fire') this.pool(f.x, f.z, (f.r + 2.6) * left, 0.95, FLAME)
+      else if (f.kind === 'storm') this.pool(f.x, f.z, (f.r + 2) * left, 0.8, SPARK)
     }
-    // Any spell throws light while it flies and as it lands.
-    for (const l of lights)
-      if (l.intensity > 1)
-        this.pool(l.position.x, l.position.z, 1.6 + 0.75 * Math.sqrt(l.intensity), l.intensity / 16)
     for (const a of game.actors) {
       if (a.hp <= 0) continue
       // Everyone on the team can see their own feet, and a loaded flame helps.
       if (a.kind === 'player') {
         const torch = a.queue.reduce((n, e) => n + Number(e === 'b' || e === 'y'), 0)
-        this.pool(a.x, a.z, 2.7 + 0.6 * torch, 0.42 + 0.12 * torch)
-      } else if (a.burn > 0) this.pool(a.x, a.z, 2.6, 0.75)
-      else if (a.kind === 'wick') this.pool(a.x, a.z, 2.3, 0.7)
+        this.pool(a.x, a.z, 2.1 + 0.7 * torch, 0.3 + 0.16 * torch, torch ? FLAME : MOON)
+      } else if (a.burn > 0) this.pool(a.x, a.z, 2.8, 0.8, FLAME)
+      else if (a.kind === 'wick') this.pool(a.x, a.z, 2.3, 0.7, FLAME)
       if (a.kind !== 'inkball' && a.y < 2) this.caster(a.x, a.z, 0.4 * a.scale)
     }
     for (const b of map.covers) {

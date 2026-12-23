@@ -19,6 +19,7 @@ import type { Carved } from './carved'
 import { CameraKick, ImpactFrames } from './impactFrames'
 import { Impacts } from './impacts'
 import { HitHold } from './hitHold'
+import { outlined } from './lampLight'
 import { lit, REFLECTED } from './layers'
 import { warmMagicTextures } from './magic'
 import { recipe, RECIPES, type Actor, type Field, type Game, type GameEvent, type Player } from './model'
@@ -31,6 +32,7 @@ import { SwarmArt } from './swarmArt'
 import { Air } from './weather'
 import { lean, rideTime, rush } from './ascent'
 import { SMOTHER } from './systems/bosses/lampblack'
+import { handIndex } from './systems/bosses/maker'
 import { bossFall, RIDE } from './systems/tower'
 import { veilAround } from './veil'
 
@@ -1016,6 +1018,7 @@ export class MatchWorld {
         p.z = a.z
         if (!p.dead) p.hold.place(p.hero.root.position)
       }
+      if (a && a.kind !== 'player' && handIndex(a.kind) < 0) p.hero.trace(outlined(a.x, a.z))
       const foot = p.hero.animate(
         dt * pace,
         a
@@ -1050,7 +1053,7 @@ export class MatchWorld {
       }
     }
     this.effects.update(dt, game, camera, self, this.drift, couch, this.arena.elevation, high)
-    this.arena.light.lamps.update(game, dt, this.intro, this.effects.lights, calm)
+    this.arena.light.lamps.update(game, dt, this.intro, this.effects.glows, calm)
     this.air.update(dt, game, this.arena.contactMap, high)
     if (this.host.numbers()) this.damage.update(dt, camera, dist)
     else this.damage.clear()

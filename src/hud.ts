@@ -3,6 +3,7 @@ import { chapter, guardians } from './floorCards'
 import { FIELD_SECONDS, openings, reagent, type Reaction } from './alchemy'
 import { tags, type Couch } from './couch'
 import { affinity, isBoss, enraged } from './enemies'
+import { outlined } from './lampLight'
 import { isNote } from './systems/bosses/hush'
 import {
   type Element as Rune,
@@ -282,6 +283,7 @@ type Mark = {
   y: number
   hp: number
   off: boolean
+  dark?: boolean
   seen: number
   // Horde monsters only: the mark it carries and the state of its plating.
   foe: boolean
@@ -1143,6 +1145,9 @@ export class Hud {
         mark.y = ny
         mark.node.style.transform = 'translate(-50%,-100%) translate(' + nx + 'px,' + ny + 'px)'
       }
+      // Nobody can read the health of something they can't see.
+      const dark = !off && mark.foe && outlined(actor.x, actor.z) < 0.1
+      if (mark.dark !== dark) mark.node.classList.toggle('dark', (mark.dark = dark))
       const text = off || mine ? '' : actor.kind === 'player' || g.tutorial ? actor.name : ''
       if (mark.text !== text) {
         mark.text = text

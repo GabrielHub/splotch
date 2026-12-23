@@ -31,15 +31,21 @@ float sunlight(vec3 p){
   if(veil<=0.) return 1.;
   return 1.-veil*(1.-texture2D(gobo,(p.xz+slant*p.y)/float(${FIELD})+.5).r);
 }
+// The color of what lights a point where there is no sun to do it.
+vec3 lampHue(vec3 p){
+  return texture2D(gobo,(p.xz+slant*p.y)/float(${FIELD})+.5).gba;
+}
+// What a body shows of itself there: a black shape until some light finds it.
+vec3 lamplit(vec3 p){
+  return vec3(.022,.026,.05)+sunlight(p)*mix(vec3(1.),lampHue(p),.7);
+}
 `
 // Towards the sun, in the world and as the camera sees it.
 const sunward = 'normalize(vec3(-slant.x,1.,-slant.y))'
 export const sunwardShader = `uniform vec2 slant;\nvec3 sunward(){return ${sunward};}\n`
 export const sunwardHere = `(mat3(viewMatrix)*${sunward})`
 // The same for a fragment of any lit three.js material.
-// How much of its own color a body keeps with no sun over it. Never so little
-// that it is lost, because a monster in the dark still has to be read.
-export const gloomHere = 'mix(1.,.42+.58*sunlight(cameraPosition-vViewPosition*mat3(viewMatrix)),gloom)'
+export const gloomHere = 'mix(vec3(1.),lamplit(cameraPosition-vViewPosition*mat3(viewMatrix)),gloom)'
 export const sunlightHere = 'sunlight(cameraPosition-vViewPosition*mat3(viewMatrix))'
 export const sunlightUniforms = {
   gobo: sunlight.gobo,

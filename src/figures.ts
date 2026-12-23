@@ -1025,8 +1025,7 @@ export class Figure extends Carved {
     pole.position.y -= this.grip * (0.5 * f + 0.5 * f ** 8)
     if (pose.menu) pole.rotation.x = 0.1
     const near = caught || pose.menu || !actor ? 1 : brightness(actor.x, actor.z)
-    if (this.contour)
-      (this.contour.material as Material).opacity = entry ? entry.leap : Math.min(1, near * 1.6)
+    this.trace(entry ? entry.leap : Math.min(1, near * 1.6))
     this.art.effects.power.value = caught * (0.16 + 0.1 * Math.sin(t * 11))
     this.art.effects.pigment.value.set(0xffb347)
   }

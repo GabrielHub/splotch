@@ -96,6 +96,10 @@ export abstract class Carved {
     this.key = outlineKey()
     this.contour = outline(this.skin, this.key, true)
   }
+  // How much of its outline shows. A body in the dark has none.
+  trace(k: number) {
+    if (this.contour) (this.contour.material as Material).opacity = k
+  }
   // Clouds of flame and soot leave this body's pixels alone while it is bared,
   // as they do the local fighter's.
   protected bare(on: boolean) {

@@ -1,5 +1,6 @@
 import { Color, Mesh, PlaneGeometry, ShaderMaterial, Vector2 } from 'three'
 import { penWeight } from './resolution.ts'
+import { sunlight } from './sunlight.ts'
 
 const SPAN = 180
 const slate = new Color(0x8f93ad)
@@ -15,7 +16,7 @@ export function makeClouds() {
   const mesh = new Mesh(
     new PlaneGeometry(SPAN, SPAN),
     new ShaderMaterial({
-      uniforms: { time, tint, sunward, pen: penWeight },
+      uniforms: { time, tint, sunward, pen: penWeight, gloom: sunlight.gloom },
       vertexShader: /* glsl */ `
       varying vec2 at;
       void main(){
@@ -23,7 +24,7 @@ export function makeClouds() {
         gl_Position=projectionMatrix*modelViewMatrix*vec4(position,1.);
       }`,
       fragmentShader: /* glsl */ `
-      uniform float time, pen;
+      uniform float time, pen, gloom;
       uniform vec3 tint;
       uniform vec2 sunward;
       varying vec2 at;
@@ -65,7 +66,8 @@ export function makeClouds() {
         float line=abs(h-CREST)/max(.0001,fwidth(h));
         float nib=pen*(.7+2.3*smoothstep(-.02,.1,lit));
         color=mix(color,vec3(.02,.01,.06),.95*(1.-smoothstep(nib-.6,nib+.6,line)));
-        gl_FragColor=vec4(color,1.);
+        // With no sun over the tower there is only a hint of cloud below it.
+        gl_FragColor=vec4(color*(1.-.93*gloom),1.);
       }`,
       defines: { LOW: '.36', MID: '.52', HIGH: '.68', CREST: '.5' },
     }),

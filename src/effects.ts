@@ -113,6 +113,7 @@ export class Effects {
       b.visible = false
     }
     for (const l of this.draw.lights) l.intensity = 0
+    this.draw.glows.length = 0
   }
   event(e: GameEvent, actors: readonly Actor[], calm = false) {
     // Water lands as ice on a cold stage and breaks up like it.
@@ -228,8 +229,7 @@ export class Effects {
     m.begin(t, cam, elevation)
     m.backdrop.begin(high)
     m.fields.update(g.fields, this.draw.age, (x, z, size) => m.stamp('surface', x, 0, z, size, pale))
-    const decay = Math.exp(-dt * 9.8)
-    for (let i = 0; i < this.draw.lights.length; i++) this.draw.lights[i].intensity *= decay
+    this.draw.dim(dt)
     for (let i = 0; i < this.draw.all.length; i++) this.draw.all[i].count = 0
     for (let i = 0; i < g.actors.length; i++) {
       const a = g.actors[i]
@@ -279,6 +279,9 @@ export class Effects {
     m.end()
   }
 
+  get glows() {
+    return this.draw.glows
+  }
   get lights() {
     return this.draw.lights
   }

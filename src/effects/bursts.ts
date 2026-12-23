@@ -114,6 +114,7 @@ function lance(fx: EffectDraw, b: Burst, g: Game) {
   m.strip(path, bore * 0.8, c, live * 0.77, 'beam', 'beam')
   const mid = (start + end) * 0.5
   if (live > 0.4) fx.light(x + dx * mid, y, z + dz * mid, c, width * 34 * live)
+  for (let d = start; d < end; d += 2.4) fx.glow(x + dx * d, z + dz * d, c, width * 30 * live)
   for (let j = 0; j < 2; j++) {
     for (let i = 0; i < path.length; i++) {
       const d = start + ((end - start) * i) / 24,

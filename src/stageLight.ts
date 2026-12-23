@@ -1,6 +1,7 @@
 import {
   Color,
   LinearFilter,
+  NoBlending,
   Mesh,
   OrthographicCamera,
   PlaneGeometry,
@@ -106,9 +107,9 @@ export const DAYLIGHT: Readonly<Record<string, Daylight>> = {
     sun: [0.24, 0.93, 0.27],
     key: '#ffeac6',
     ink: '#8f9fe0',
-    haze: '#232741',
+    haze: '#0b0d18',
     pattern: 9,
-    shade: 0.95,
+    shade: 0.994,
     gloom: true,
   },
 }
@@ -121,6 +122,7 @@ varying vec2 vUv;
 uniform vec2 toSun;
 uniform float time, shape, dawn;
 uniform vec4 pools[${POOLS}], casters[${CASTERS}];
+uniform vec3 hues[${POOLS}];
 uniform int lamps, count, blockers;
 // Light from one lamp, less what the bodies around it keep off the floor.
 float lampAt(vec2 p,vec4 lamp){
@@ -158,6 +160,7 @@ void main(){
   // Along the light, and across it.
   float u=dot(p,toSun), v=dot(p,vec2(-toSun.y,toSun.x));
   float lit=1.;
+  vec3 hue=vec3(1.);
   if(shape<.5){
     // Versus: slow clouds over an open court.
     lit=smoothstep(.36,.5,banks(p*.09+time*vec2(.036,.014)));
@@ -205,16 +208,22 @@ void main(){
     float bars=min(abs(side)-.1,abs(mod(along+1.2,3.1)-1.55)-.08);
     lit=smoothstep(0.,.3,min(pane,along+8.2))*smoothstep(0.,.17,bars);
   } else {
-    // Lamp House: whatever is burning, and the shadows round each lamp.
+    // Lamp House: whatever is burning, and the shadows round the brightest.
+    // Each light brings its own color, so two spells mix where they meet.
     float dark=1.;
+    vec3 sum=vec3(1e-4);
     for(int i=0;i<count;i++){
       vec4 pool=pools[i];
-      if(i<lamps) dark*=1.-min(1.,lampAt(p,pool));
-      else dark*=1.-pool.w*(1.-smoothstep(.25,1.,length(p-pool.xy)/pool.z));
+      float light=i<lamps ? min(1.,lampAt(p,pool)) : pool.w*(1.-smoothstep(.12,1.,length(p-pool.xy)/pool.z));
+      dark*=1.-light;
+      sum+=light*hues[i];
     }
     lit=mix(1.-dark,1.,.8*dawn);
+    // It burns pale at the heart.
+    sum=mix(sum/max(sum.r,max(sum.g,sum.b)),vec3(1.),.45*smoothstep(.75,1.,1.-dark));
+    hue=mix(sum,vec3(1.,.92,.78),.8*dawn);
   }
-  gl_FragColor=vec4(lit,0.,0.,1.);
+  gl_FragColor=vec4(lit,hue);
 }`
 
 const scratch = new Color()
@@ -234,6 +243,7 @@ export class StageLight {
     time: { value: 0 },
     shape: { value: 0 },
     pools: { value: this.lamps.pools },
+    hues: { value: this.lamps.hues },
     casters: { value: this.lamps.casters },
     lamps: this.lamps.lamps,
     count: this.lamps.count,
@@ -251,6 +261,8 @@ export class StageLight {
       depthTest: false,
       depthWrite: false,
       toneMapped: false,
+      // The alpha channel holds blue. See `hue` above.
+      blending: NoBlending,
     }),
   )
   private readonly target = new WebGLRenderTarget(SIZE, SIZE, {

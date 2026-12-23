@@ -426,7 +426,7 @@ export function printMaterial(
       // and no pen strokes. Hatching stays the mark of something solid.
       float filtered=surfaceData.z<3.5 ? (1.-sunlight(worldP))*(1.-.8*darkness*(1.-gloom)) : 0.;
       // With no sun the scenery is only a shape, but for the lamps in it.
-      if(gloom>0. && surfaceData.z>=3.5) filtered=style==8. ? 0. : gloom*min(1.-sunlight(worldP),.86);
+      if(gloom>0. && surfaceData.z>=3.5) filtered=style==8. ? 0. : gloom*min(1.-sunlight(worldP),.98);
       if(filtered>.001){
         float soft=min(1.,filtered/veil);
         float edge=dots((faceInfo.z>.6 ? worldP.xz : vec2(worldP.x+worldP.z,worldP.y))*.32,.72*soft);
@@ -435,10 +435,11 @@ export function printMaterial(
       }
       // Print in the color of the light and mix the shadows from its ink.
       vec3 fill=mix(keyTint,inkTint*vec3(.86,.86,1.16),max(darkness,1.9*filtered));
-      // Lamplight reddens as it thins, then the cold of the room takes over.
+      // Light deepens in color as it thins, then the cold of the room takes over.
       if(gloom>0.){
-        vec3 thin=mix(keyTint,vec3(1.16,.68,.4),smoothstep(.08,.62,filtered));
-        fill=mix(fill,mix(thin,inkTint,smoothstep(.55,.88,filtered)),gloom);
+        vec3 hue=lampHue(worldP);
+        vec3 thin=hue*mix(vec3(1.),hue,smoothstep(.08,.7,filtered));
+        fill=mix(fill,mix(thin,inkTint,smoothstep(.9,.99,filtered)),gloom);
       }
       // The stone throws its own color back at whatever stands on it.
       if(surfaceData.z>.5 && surfaceData.z<3.5 && faceInfo.z<.6)
