@@ -35,6 +35,7 @@ export function showing(game: Game, i: number) {
 
 // How much of this light falls on a spot, 0 to 1, as of the last picture.
 let shown: LampLight | undefined
+const show = (light: LampLight) => (shown = light)
 export function brightness(x: number, z: number) {
   if (!shown?.lamps.value && !shown?.count.value) return 1
   let dark = 1
@@ -79,7 +80,7 @@ export class LampLight {
     // The house stays lit once nothing is left to put it out.
     const over = game.phase === 'draft' || game.phase === 'exit' || game.phase === 'ascend'
     this.dawn.value += (Number(over) - this.dawn.value) * (1 - Math.exp(-1.1 * dt))
-    shown = this
+    show(this)
     if (!map.lamps.length) return flames.clear()
 
     map.lamps.forEach((b, i) => {
