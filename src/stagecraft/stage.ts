@@ -142,6 +142,7 @@ export class Stage {
     crown: 0,
     sing: 0,
     grip: 0,
+    over: 0,
     puff: 0,
     court: 0,
   }

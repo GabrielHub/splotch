@@ -11,9 +11,7 @@ import {
   RUBBER,
   STEEL,
   VISOR,
-  WHITE,
   type V,
-  type Tone,
 } from '../sculpt'
 import { eyes, glyphs, mitt } from './parts'
 const P = Math.PI

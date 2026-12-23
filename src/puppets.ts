@@ -5,10 +5,14 @@ import type { Carved } from './carved'
 import { Figure, isFigure } from './figures'
 import { Guardian } from './guardian'
 import { Hero } from './hero'
+import { Drip } from './creatures/drip'
+import { Kingpin } from './creatures/kingpin'
 
 const beasts: readonly string[] = ['monolith', 'thicket'] satisfies BeastKind[]
 
 export function carved(kind: string): Carved | undefined {
+  if (kind === 'kingpin') return new Kingpin()
+  if (kind === 'drip') return new Drip()
   if (isFigure(kind)) return new Figure(kind)
   if (beasts.includes(kind)) return new Guardian(kind as BeastKind)
 }

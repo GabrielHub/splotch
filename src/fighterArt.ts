@@ -679,6 +679,8 @@ export function inkMaterial(core: number, cloth: number, glow: number) {
     burntCloth: { value: 0 },
     power: { value: 0 },
     pigment: { value: new Color() },
+    // Halftone dots to a unit. Fewer on a body seen from further away.
+    grain: { value: 60 },
   }
   material.onBeforeCompile = (shader) => {
     Object.assign(shader.uniforms, effects, sunlightUniforms, { keyTint: sunlight.keyTint })
@@ -688,6 +690,7 @@ export function inkMaterial(core: number, cloth: number, glow: number) {
       varying float fitted;
       varying vec3 rest;
       uniform vec3 palette[13];
+      uniform float grain;
       varying vec3 paint;
       varying vec3 printData;
       varying vec2 printCoord;
@@ -706,7 +709,7 @@ export function inkMaterial(core: number, cloth: number, glow: number) {
       vec3 n = abs(normal);
       vec2 plane = n.x > n.z && n.x > n.y ? position.zy
                  : n.y > n.z ? position.xz : position.xy;
-      printCoord = mat2(.866,.50,-.50,.866) * plane * 60.0;
+      printCoord = mat2(.866,.50,-.50,.866) * plane * grain;
     `,
       )
     shader.fragmentShader =

@@ -1,15 +1,15 @@
 // Carved bodies that do not walk on the guardians' frame: the serpent and
-// its stretches of body, the Hellbox, the Maker and the Maker's hands, and the
-// Drip. Each has a sculpt and a pose. Forward is +Z at rest.
+// its stretches of body, the Hellbox, the Maker and the Maker's hands. Each has a sculpt and a pose. Forward is +Z at rest.
 import { Color, Quaternion, Vector3, type Material } from 'three'
 import { Carving, eye, fang, fangs, ink, iron, light, scale, shell, white } from './beasts'
-import { Carved, ease, type Inks, type Rig } from './carved'
+import { Carved, type Cast, type Inks, type Rig } from './carved'
+import * as alley from './creatures/alley'
 import type { Pose } from './hero'
 import type { Actor } from './model'
 import { DOWN, DRAG, HOVER, PINNED, REACH, handIndex, stateOf } from './systems/bosses/maker'
 import { BEAT, OPEN, PLAYING } from './systems/bosses/staff'
 import { BELLOWS, BRISTLE, BURST, FLAT as SPENT, GULP, RISE } from './systems/bosses/bellows'
-import { AIM as BOWLING, BOWLED, FLAT, KINGPIN, SET, dyeOf, dyes } from './systems/bosses/kingpin'
+import { BOWLED, dyeOf, dyes } from './systems/bosses/kingpin'
 import { BEACHED, CHARGE } from './systems/bosses/undertow'
 import { veiled } from './veil'
 
@@ -23,13 +23,11 @@ export type FigureKind =
   | 'emberhand'
   | 'sparkhand'
   | 'roothand'
-  | 'drip'
   | 'hush'
   | 'tidenote'
   | 'embernote'
   | 'sparknote'
   | 'rootnote'
-  | 'kingpin'
   | 'pin'
   | 'inkball'
   | 'bellows'
@@ -42,13 +40,11 @@ const inks: Record<FigureKind, Inks> = {
   emberhand: [0xff5a2a, 0x241d33, 0xffd08a],
   sparkhand: [0xffd21f, 0x241d33, 0xfff7b0],
   roothand: [0x54c93a, 0x241d33, 0xd8ff9a],
-  drip: [0x3fb7ea, 0x2a3f8f, 0xfaffff],
   hush: [0x3a3566, 0x17122a, 0xfff0c2],
   tidenote: [0x1fb4f0, 0x241d33, 0xa8f3ff],
   embernote: [0xff5a2a, 0x241d33, 0xffd08a],
   sparknote: [0xffd21f, 0x241d33, 0xfff7b0],
   rootnote: [0x54c93a, 0x241d33, 0xd8ff9a],
-  kingpin: [0xfff1d6, 0xff3148, 0xffd23e],
   pin: [0xfff1d6, 0xff3148, 0xffffff],
   inkball: [0x3b3350, 0x1c1728, 0x8a7ca8],
   bellows: [0xf58fb4, 0x7d3f78, 0xfff3d2],
@@ -270,40 +266,6 @@ function hand(m: Carving) {
     )
 }
 
-// A bead of wet ink too heavy to hold its shape.
-function drip(m: Carving) {
-  m.joint('body', [0, 0, 0])
-  m.lathe(shell, [
-    [0, 0.42],
-    [0.12, 0.66],
-    [0.42, 0.72],
-    [0.78, 0.58],
-    [1.06, 0.36],
-    [1.3, 0.16],
-    [1.56, 0],
-  ])
-  m.gem(scale, 0, 0.14, 0, 0.6, 0.1, 0.6, 10)
-  for (const [x, y, z, r] of [
-    [-0.34, 0.86, 0.36, 0.1],
-    [0.42, 0.5, 0.46, 0.08],
-    [0.2, 1.08, 0.22, 0.06],
-  ] as const)
-    m.gem(white, x, y, z, r, r * 1.3, 0.06, 6)
-  for (const s of sides) {
-    m.gem(ink, s * 0.24, 0.72, 0.56, 0.13, 0.17, 0.08, 7)
-    m.gem(light, s * 0.24, 0.73, 0.62, 0.075, 0.1, 0.05, 6)
-    m.joint('arm' + s, [s * 0.58, 0.55, 0.1])
-    m.horn(
-      shell,
-      [s * 0.52, 0.55, 0.1, 0.15],
-      [s * 0.86, 0.42, 0.24, 0.15],
-      [s * 0.95, 0.2, 0.42, 0.19],
-      [s * 0.94, 0.06, 0.5, 0.05],
-    )
-  }
-  m.gem(ink, 0, 0.45, 0.66, 0.2, 0.07, 0.06, 7)
-}
-
 // A choirmaster with no mouth. Its head is a fermata, the mark that tells a
 // player to stop and hold: an arc over a single dot, which is its eye. Organ
 // pipes stand on its back, a long finger is laid where lips would be and the
@@ -389,135 +351,6 @@ function quaver(m: Carving) {
   m.blade(shell, [0.44, 2.02, 0], [0.96, 1.36, 0], [1.02, 2.0, -0.02], [0.44, 2.54, 0])
 }
 
-// The outline every pin shares, as [height, radius].
-const turned = (h: number, w: number): [number, number][] =>
-  (
-    [
-      [0, 0.3],
-      [0.04, 0.36],
-      [0.2, 0.47],
-      [0.36, 0.52],
-      [0.5, 0.47],
-      [0.64, 0.33],
-      [0.74, 0.25],
-      [0.8, 0.245],
-      [0.88, 0.3],
-      [0.95, 0.27],
-      [0.99, 0.15],
-      [1, 0],
-    ] as [number, number][]
-  ).map(([y, r]) => [y * h, r * w])
-// A painted band laid just over the neck.
-const collar = (m: Carving, h: number, w: number, at: number, r: number, slot = scale) =>
-  m.lathe(slot, [
-    [at * h - 0.045 * h * 0.5, r * w],
-    [at * h - 0.03 * h * 0.5, r * w + 0.025],
-    [at * h + 0.03 * h * 0.5, r * w + 0.025],
-    [at * h + 0.045 * h * 0.5, r * w],
-  ])
-
-function pin(m: Carving) {
-  m.joint('body', [0, 0, 0])
-  m.lathe(shell, turned(1.9, 0.98))
-  collar(m, 1.9, 0.98, 0.69, 0.3)
-  collar(m, 1.9, 0.98, 0.77, 0.25)
-  m.lathe(iron, [
-    [0, 0.34],
-    [0.07, 0.38],
-    [0.12, 0.37],
-  ])
-}
-
-// The biggest pin in the house, crowned, with the scowl of a sore loser.
-function kingpin(m: Carving) {
-  m.joint('body', [0, 0, 0])
-  m.lathe(shell, turned(2.25, 1.32), 18)
-  collar(m, 2.25, 1.32, 0.67, 0.31)
-  collar(m, 2.25, 1.32, 0.735, 0.255)
-  m.lathe(iron, [
-    [0, 0.44],
-    [0.09, 0.52],
-    [0.15, 0.5],
-  ])
-  // Chips from every ball that ever caught it.
-  for (const [a, y, r, s] of [
-    [1.2, 0.6, 0.63, 0.11],
-    [-1.5, 0.95, 0.66, 0.09],
-    [2.7, 0.8, 0.68, 0.13],
-    [-0.75, 0.32, 0.6, 0.08],
-  ] as const)
-    m.gem(ink, r * Math.sin(a), y, r * Math.cos(a), s, s * 0.7, s * 0.5, 5, a)
-  m.joint('mask', [0, 0.95, 0.5])
-  for (const s of sides) {
-    m.gem(ink, s * 0.24, 1.08, 0.56, 0.2, 0.17, 0.1, 9, s * 0.2)
-    m.gem(white, s * 0.24, 1.07, 0.62, 0.155, 0.12, 0.07, 9, s * 0.2)
-    m.gem(ink, s * 0.2, 1.05, 0.68, 0.065, 0.075, 0.04, 7)
-    m.blade(ink, [s * 0.04, 1.12, 0.7], [s * 0.5, 1.4, 0.52], [s * 0.54, 1.26, 0.52], [s * 0.08, 1.02, 0.74])
-  }
-  m.joint('jaw', [0, 0.72, 0.6])
-  m.gem(ink, 0, 0.7, 0.6, 0.3, 0.13, 0.1, 10)
-  for (let i = 0; i < 5; i++) m.gem(fang, -0.2 + i * 0.1, 0.72, 0.68, 0.045, 0.07, 0.03, 4, 0.78)
-  m.joint('crown', [0, 2.12, 0])
-  m.lathe(light, [
-    [2.06, 0.34],
-    [2.08, 0.42],
-    [2.24, 0.42],
-    [2.25, 0.36],
-  ])
-  for (let i = 0; i < 6; i++) {
-    const a = (i * Math.PI) / 3
-    const x = 0.39 * Math.sin(a),
-      z = 0.39 * Math.cos(a)
-    m.horn(light, [x, 2.2, z, 0.12], [x * 1.16, 2.42, z * 1.16, 0.07], [x * 1.24, 2.58, z * 1.24, 0])
-    m.gem(scale, x * 1.09, 2.17, z * 1.09, 0.06, 0.06, 0.05, 6)
-  }
-  for (const s of sides) {
-    m.joint('arm' + s, [s * 0.62, 1, 0.05])
-    m.horn(ink, [s * 0.6, 1, 0.05, 0.08], [s * 0.88, 0.94, 0.12, 0.075], [s * 1.04, 0.72, 0.28, 0.08])
-    m.gem(scale, s * 1.08, 0.62, 0.34, 0.2, 0.2, 0.2, 9)
-    for (let i = 0; i < 3; i++)
-      m.horn(
-        scale,
-        [s * (1 + 0.09 * i), 0.62, 0.46, 0.075],
-        [s * (1 + 0.1 * i), 0.55, 0.62, 0.07],
-        [s * (0.99 + 0.1 * i), 0.44, 0.62, 0.05],
-      )
-  }
-}
-
-// A printer's ink ball: black hide over wool, a painted stripe and a spot, so
-// that its spin can be read from across the court.
-function inkball(m: Carving) {
-  const c = 0.53,
-    r = 0.53
-  m.joint('body', [0, c, 0])
-  const rings = Array.from({ length: 13 }, (_, i): [number, number] => {
-    const a = -Math.PI / 2 + (i * Math.PI) / 12
-    return [c + r * Math.sin(a), r * Math.cos(a)]
-  })
-  m.lathe(shell, rings, 20)
-  m.lathe(
-    light,
-    [
-      [c - 0.15, 0.511],
-      [c - 0.14, 0.53],
-      [c, 0.55],
-      [c + 0.14, 0.53],
-      [c + 0.15, 0.511],
-    ],
-    20,
-  )
-  for (const s of sides) {
-    m.gem(white, 0, c, s * 0.5, 0.2, 0.2, 0.065, 14)
-    m.gem(ink, 0, c, s * 0.525, 0.085, 0.12, 0.06, 7)
-  }
-  m.lathe(scale, [
-    [c + 0.49, 0.2],
-    [c + 0.545, 0.17],
-    [c + 0.55, 0],
-  ])
-}
-
 // A pufferfish. Every part hangs off the skin of one ball, so that filling
 // the ball carries its face and fins out with it. See `puffer`.
 const BALL = 0.62
@@ -600,7 +433,8 @@ function bellows(m: Carving) {
   m.blade(light, [-0.02, 0.54, -0.06], [0.02, 0.8, -0.26], [0, 0.78, -0.46], [0, 0.5, -0.34])
 }
 
-const moulds: Record<FigureKind, (m: Carving) => void> = {
+type Mould = (m: Carving) => Cast | void
+const moulds: Record<FigureKind, Mould> = {
   undertow,
   coil,
   hellbox,
@@ -609,26 +443,23 @@ const moulds: Record<FigureKind, (m: Carving) => void> = {
   emberhand: hand,
   sparkhand: hand,
   roothand: hand,
-  drip,
   hush,
   tidenote: quaver,
   embernote: quaver,
   sparknote: quaver,
   rootnote: quaver,
-  kingpin,
-  pin,
-  inkball,
+  pin: alley.pin,
+  inkball: alley.inkball,
   bellows,
 }
 // The four hands share one carving, as the four notes do, and differ only in ink.
-const carvings = new Map<(m: Carving) => void, ReturnType<Carving['finish']>>()
+const carvings = new Map<Mould, Cast>()
 function art(kind: FigureKind) {
   const mould = moulds[kind]
   let model = carvings.get(mould)
   if (!model) {
     const m = new Carving()
-    mould(m)
-    carvings.set(mould, (model = m.finish()))
+    carvings.set(mould, (model = mould(m) ?? m.finish()))
   }
   return model
 }
@@ -658,15 +489,9 @@ export class Figure extends Carved {
     if (handIndex(this.kind) >= 0) veiled(this.contour!.material as Material)
   }
   animate(dt: number, pose: Pose = {}, actor?: Actor, rig?: Rig, owner?: Actor) {
-    const t = (this.clock += dt)
-    this.attackTime += dt
-    const fx = this.art.effects
-    const hit = pose.hit ?? 0
-    const fall = this.dead >= 0 ? ease((this.dead += dt) / 1.45) : 0
-    fx.hitFlash.value = Math.max(this.flash.update(dt, hit), rig?.flash ?? 0)
-    fx.shock.value = Math.min(1, Math.max(0, (this.shockTime -= dt)) * 8)
-    fx.scorch.value = Math.max(pose.heat ?? 0, fx.scorch.value - dt * 1.15)
-    fx.heat.value = pose.heat ?? 0
+    const fall = this.begin(dt, pose, rig)
+    const t = this.clock,
+      fx = this.art.effects
     this.gauge += ((pose.gauge ?? 0) - this.gauge) * (1 - Math.exp(-9 * dt))
     for (const key in this.bone) {
       const b = this.bone[key]
@@ -699,9 +524,6 @@ export class Figure extends Carved {
         this.skin.position.y = 0.25 + 0.14 * Math.sin(t * 2.6)
         this.skin.rotation.z = 0.12 * Math.sin(t * 1.9)
         break
-      case 'kingpin':
-        this.king(dt, t, pose, actor, rig)
-        break
       case 'bellows':
         this.puffer(dt, t, pose, actor, rig)
         break
@@ -711,14 +533,11 @@ export class Figure extends Carved {
       case 'inkball':
         this.tumble(dt, pose, actor)
         break
-      case 'drip':
-        this.drop(t, pose, actor)
-        break
       default:
         this.glove(dt, t, pose, actor, rig, owner)
     }
     lamp.multiplyScalar((1 - fall) * (rig?.lamp ?? 1))
-    this.sink(fall, this.kind === 'drip' ? 0 : 0.62)
+    this.sink(fall)
   }
   private serpent(t: number, pose: Pose, actor?: Actor, rig?: Rig) {
     const { mask, jaw, body } = this.bone
@@ -909,52 +728,6 @@ export class Figure extends Carved {
     fx.palette.value[shell].set(inks[this.kind][0])
     if (fight) fx.palette.value[shell].lerp(HOT.set(0x6f6680), 0.62)
   }
-  // It rocks like a pin that has just been brushed, and goes over like one.
-  private king(dt: number, t: number, pose: Pose, actor?: Actor, rig?: Rig) {
-    const k = actor?.kingpin
-    const flat = !rig && k?.state === FLAT
-    // Its time on the floor is the time to hit it, so no blast may hide it and
-    // no soot may cover its face.
-    this.bare(flat)
-    if (flat) this.clean(0.25)
-    this.grip += ((flat ? 1 : 0) - this.grip) * (1 - Math.exp(-(flat ? 9 : 5) * dt))
-    const aim = rig ? rig.look : k?.state === BOWLING ? 1 : 0
-    this.gauge = pose.hit ?? 0
-    const nervous = k && !rig && !flat && k.state !== SET ? (6 - k.pins) / 6 : 0
-    const sway =
-      (0.035 + 0.05 * nervous) * Math.sin(t * (2 + 3 * nervous)) + 0.16 * this.gauge * Math.sin(t * 24)
-    const hop = rig?.land ?? 0
-    const over = this.grip
-    // Everything rides on one body, so tip the skin about its base.
-    this.skin.rotation.set(-1.42 * over, 0, sway * (1 - over) + 0.12 * over * Math.sin(t * 7))
-    this.skin.position.y = 0.58 * over
-    // The actor lies at its middle, the carving pivots at its feet.
-    this.skin.position.z = (KINGPIN.waist / (this.root.scale.x || 1)) * over
-    this.skin.scale.set(1 + 0.2 * hop, 1 - 0.24 * hop, 1 + 0.2 * hop)
-    const { jaw, crown } = this.bone
-    jaw.scale.y = 1 + 0.5 * Math.max(aim, over) + 0.12 * Math.sin(t * 9) * aim
-    crown.position.y += 0.1 * this.gauge + 0.06 * hop
-    crown.rotation.z = 0.12 * Math.sin(t * 2.2) + 0.4 * over
-    if (rig) {
-      crown.position.y += rig.crown
-      crown.rotation.x += rig.crown * 1.6
-    }
-    for (const s of sides) {
-      const arm = this.bone['arm' + s]
-      // It points at the ball it has picked, and flails on its back.
-      arm.rotation.x = -(s > 0 ? 1.5 : 0.35) * aim * (1 - over) - over * (1.6 + 0.5 * Math.sin(t * 11 + s))
-      arm.rotation.z = s * (0.12 * Math.sin(t * 2.6 + s) + 0.5 * over)
-      if (rig?.kick) arm.rotation.x -= rig.kick * (1.5 + 1.1 * Math.sin(t * 15 + s * 1.5))
-    }
-    this.art.effects.power.value = k?.fury ? 0.12 + 0.08 * Math.sin(t * 6) : 0
-    this.art.effects.pigment.value.set(0xff3148)
-  }
-  // Show no more than this much heat and soot.
-  private clean(most: number) {
-    const { heat, scorch } = this.art.effects
-    heat.value = Math.min(heat.value, most)
-    scorch.value = Math.min(scorch.value, most)
-  }
   // It swells and sags with the air it holds. The room sends its size in
   // steps, so ease between them here.
   private puffer(dt: number, t: number, pose: Pose, actor?: Actor, rig?: Rig) {
@@ -1073,19 +846,5 @@ export class Figure extends Carved {
     fx.palette.value[shell].set(bowled ? dyes[code] : inks.inkball[0])
     fx.power.value = bowled ? 0.18 : 0
     fx.pigment.value.set(0xff124e)
-  }
-  private drop(t: number, pose: Pose, actor?: Actor) {
-    const run = Math.min(1, (pose.speed ?? 0) * 0.4)
-    const wind = actor?.attack ? Math.min(1, actor.charge || 0.6) : 0
-    const strike = Math.max(0, 1 - this.attackTime / 0.3)
-    const phase = actor ? Number(actor.id.slice(4)) : 0
-    const beat = Math.sin(t * (5 + run * 5) + phase)
-    const high = 1 + 0.09 * beat * (0.5 + run) + wind * 0.22 - strike * 0.42 - (pose.hit ?? 0) * 0.14
-    this.skin.scale.set(1 / Math.sqrt(high), high, 1 / Math.sqrt(high))
-    for (const s of sides) {
-      const arm = this.bone['arm' + s]
-      arm.rotation.x = -wind * 1.5 + strike * 0.7
-      arm.rotation.z = s * (0.2 * beat + wind * 0.5)
-    }
   }
 }
