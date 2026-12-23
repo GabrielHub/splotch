@@ -24,7 +24,7 @@ import { BEATS, rivals, rand } from './rules.ts'
 import { mods } from './cards.ts'
 import { walk, look, movePlayer } from './motion.ts'
 import { pagePlan } from './crown.ts'
-import { botPlan, busy } from './bosses/index.ts'
+import { type BotPlan, botPlan, busy } from './bosses/index.ts'
 import { grade, onDeck } from './tower.ts'
 
 const IDLE: Input = Object.freeze({
@@ -281,10 +281,17 @@ function tactic(target: Combatant, rolled: Element) {
   return counter ?? (target.armor! > 0 ? rolled : undefined)
 }
 
+const joint: BotPlan = {}
+function both(page: BotPlan | undefined, boss: BotPlan | undefined) {
+  if (!page || !boss) return page ?? boss
+  return Object.assign(joint, boss, { move: page.move, dash: page.dash })
+}
+
 function bot(game: Game, world: CombatWorld, map: Layout, a: Actor, dt: number) {
   const own = targetFor(game, world, map, a)
   // A live boss gimmick may redirect a Horde bot's aim, rune, footing or patience.
-  const plan = game.mode === 'horde' ? (pagePlan(game, a) ?? botPlan(game, a, own)) : undefined
+  // Where it has to stand for the page to miss it comes before where the boss would have it.
+  const plan = game.mode === 'horde' ? both(pagePlan(game, a), botPlan(game, a, own)) : undefined
   const target = plan?.target ?? own
   if (!target) return walk(game, a, 0, 0, 0, dt)
   const difficulty = game.mode === 'pvp' ? game.difficulty : 'hard'

@@ -255,7 +255,7 @@ export function printMaterial(
           // Wiped clean, down to paper and the faintest line between sheets.
           float r=length(worldP.xz)+.7*sin(worldP.x*1.3+sin(worldP.z*1.7))+.4*sin(worldP.z*2.9);
           float rim=max(abs(localP.x),abs(localP.z));
-          vec3 paper=vec3(.93,.925,.91)*(1.-.12*smoothstep(.93,.985,rim))*(1.-.4*smoothstep(.1,1.4,-worldP.y));
+          vec3 paper=vec3(1.5,1.49,1.46)*(1.-.12*smoothstep(.93,.985,rim))*(1.-.4*smoothstep(.1,1.4,-worldP.y));
           albedo=mix(albedo,paper,1.-smoothstep(bare-.3,bare,r));
         }
         float pool=0.;

@@ -8,12 +8,21 @@ import { emit, fracture, hurt } from '../combat.ts'
 import { distance, radius } from '../collision.ts'
 import { ecs } from '../ecs/world.ts'
 import { horde, isBoss } from '../enemies.ts'
-import { broken, RECIPES, type Actor, type Combatant, type Game, type Hazard, type Point } from '../model.ts'
+import {
+  broken,
+  RECIPES,
+  type Actor,
+  type Combatant,
+  type Game,
+  type Hazard,
+  type Point,
+  type Spell,
+} from '../model.ts'
 import { layout } from '../terrain.ts'
 import type { BotPlan } from './bosses/kit.ts'
 import { rand } from './rules.ts'
 import { nearest } from './swarm.ts'
-import { grade, placeOf } from './tower.ts'
+import { might, placeOf } from './tower.ts'
 import { falls, ledge, offPage, upright } from './upright.ts'
 
 // The hand behind it all. Nobody by this name is ever on the court, and the
@@ -123,8 +132,7 @@ export function sheltered(game: Game, h: Pick<Hazard, 'x' | 'z' | 'dx' | 'dz'>, 
 }
 
 const paced = (game: Game, seconds: number) => seconds * horde[game.difficulty].windup
-const force = (game: Game, base: number) =>
-  base * (1 + 0.035 * (grade(game.wave) - 1)) * horde[game.difficulty].damage
+const force = (game: Game, base: number) => base * might(game.wave) * horde[game.difficulty].damage
 
 function send(game: Game, h: Pick<Hazard, 'kind' | 'x' | 'z' | 'dx' | 'dz' | 'r' | 'duration'>, charge = 0) {
   ecs(game).spawnMark({
@@ -138,6 +146,10 @@ function send(game: Game, h: Pick<Hazard, 'kind' | 'x' | 'z' | 'dx' | 'dz' | 'r'
     heavy: true,
     charge,
   })
+}
+// Call back whatever is on its way.
+export function clearPage(game: Game) {
+  for (const h of game.hazards) if (isPage(h)) h.life = 0
 }
 export const busy = (game: Game, kind: Hazard['kind']) => game.hazards.some((h) => h.kind === kind)
 
@@ -170,6 +182,8 @@ export function sendRub(game: Game, at: Point) {
 // Each tick of a plate, a wave or an eraser. Combat calls this for its hazards.
 export function printed(game: Game, h: Hazard, dt: number) {
   const before = h.life
+  // Called back before it got here.
+  if (!before) return
   h.life = Math.max(0, h.life - dt)
   if (h.kind === 'press') {
     if (h.life === 0) stampDown(game, h)
@@ -271,9 +285,10 @@ function scrub(game: Game, h: Hazard, from: number, to: number) {
   for (const f of ecs(game).fields) if (distance(f, p) < RUB.half + 0.4) f.life = f.duration = 0
 }
 
-function wipe(game: Game, p: Point, r: number) {
+export function wipe(game: Game, p: Point, r: number) {
   game.paint.push({
-    ...p,
+    x: p.x,
+    z: p.z,
     r,
     id: ++game.seq,
     owner: HAND,
@@ -320,7 +335,6 @@ export const BLANKED = 2
 export function isBare(game: Game) {
   const place = placeOf(game)
   if (place === 'Clean Sheet') return game.phase !== 'ascend'
-  if (place !== 'Final Proof') return false
   for (const a of game.actors) if (a.maker && a.hp > 0) return a.maker.act === BLANKED
   return false
 }
@@ -338,16 +352,25 @@ function fade(game: Game, before: number) {
     if (mine(a) && a.hp > 0 && inked(game, a)) a.exposed = Math.max(a.exposed ?? 0, FADE.every * 1.6)
 }
 
+// Take every ledge on this page away, or print them all again.
+export function fold(game: Game, away: boolean) {
+  for (const b of layout(game).covers) game.damage[b.id] = away ? b.hp : 0
+}
+
 // Open the page. Runs as its court is laid.
 export function openPage(game: Game) {
   // Something to stand on, or a team of three would start by dying.
   if (placeOf(game) === 'Clean Sheet') splash(game, { x: 0, z: 0 }, 3.4)
+  // The last page is open ground until it is stood on its edge.
+  if (placeOf(game) === 'Final Proof') fold(game, true)
 }
-export function splash(game: Game, p: Point, r: number) {
+export function splash(game: Game, p: Point, r: number, dye?: Spell) {
   const spells = ['x', 'b', 'y', 'a'] as const
-  const spell = spells[Math.floor(rand(game) * 4)]
+  const spell = dye ?? spells[Math.floor(rand(game) * 4)]
+  const { x, z } = p
   game.paint.push({
-    ...p,
+    x,
+    z,
     r,
     id: ++game.seq,
     owner: 'page',
@@ -476,12 +499,23 @@ export function pagePlan(game: Game, a: Actor): BotPlan | undefined {
     }
   }
   if (upright(game)) {
-    // Over the edge or down a gap: up and back in while there is a dash left.
-    if (a.vz > 4 && a.z > 5 && !ledge(game, a)) return go(a.x > 0 ? a.x - 4 : a.x + 4, a.z - 6, a.z > 8)
+    // Falling with nothing below: make for the nearest ledge that is.
+    if (a.vz > 1 && !ledge(game, a)) {
+      let best = Infinity
+      for (const b of layout(game).covers) {
+        if (broken(game, b) || b.z < a.z) continue
+        const gap = Math.max(0, Math.abs(a.x - b.x) - b.w / 2)
+        if (gap >= best) continue
+        best = gap
+        go(b.x, a.z > 8 ? b.z - 6 : a.z, a.z > 6 && gap > 0.5)
+      }
+      if (best > 0 && best < Infinity) return plan
+    }
     if (Math.abs(a.x) > 12) return go(0, a.z)
     return
   }
-  if (isBare(game) && !inked(game, a)) {
+  // An open Maker is worth a few steps over bare paper.
+  if (isBare(game) && !inked(game, a) && !game.actors.some((b) => b.maker?.lean)) {
     let best = 9
     const cells = sheet(game)
     for (let x = -14; x <= 14; x++)

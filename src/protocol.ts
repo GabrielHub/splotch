@@ -190,6 +190,8 @@ const EVENT_KINDS: readonly EventKind[] = [
   'press',
   'sweep',
   'tumble',
+  'shift',
+  'tint',
 ]
 const REAGENTS: readonly Reagent[] = ['water', 'fire', 'spark', 'growth']
 const SPELLS = Object.keys(RECIPES) as Spell[]

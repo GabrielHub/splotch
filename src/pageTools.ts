@@ -216,9 +216,9 @@ export class PageTools {
     if (turn !== undefined && turn < TURN + 0.2) {
       // One hand takes the page by its far edge and drags it over.
       const k = turning(turn)
-      at.position.set(15 - 32 * k, 0.8 + 3.2 * Math.sin(k * Math.PI) + 9 * (1 - ease(turn / 0.4)), -10)
+      at.position.set(15 - 32 * k, 0.8 + 3.2 * Math.sin(k * Math.PI) + 9 * (1 - ease(turn / 0.4)), -5.5)
       at.quaternion.setFromEuler(new Euler(0, 0.5 - 1.1 * k, 0.5 - k, 'YXZ'))
-      this.hold(dt, 3)
+      this.hold(dt, 2.6)
     }
     for (const b of this.batches) b.flush()
   }

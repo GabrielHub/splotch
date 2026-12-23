@@ -823,14 +823,19 @@ export class MatchWorld {
     const depth = group ? 0.85 + (front - back) * 0.068 : this.spotlight ? -1.9 : -0.48
     const focus = vector.set(midX * (group ? 1 : 0.91), 0.46, midZ * (group ? 1 : 0.92) + depth)
     // Stay on the page when somebody goes over its edge.
-    if (edge) focus.set(T.MathUtils.clamp(midX * 0.8, -7, 7), 0.46, T.MathUtils.clamp(midZ + 0.4, -5, 6))
+    if (edge)
+      focus.set(
+        T.MathUtils.clamp(midX * 0.6, -5, 5),
+        0.46,
+        T.MathUtils.clamp(3.4 + (midZ - 3) * 0.3, 1.6, 4.4),
+      )
     const lead = group || this.spotlight || calm || !me?.hp ? undefined : me
     const eager = lead ? 0.7 + 1.1 * Math.min(1, lead.charge) : 0
     const steady = 1 - Math.exp(-dt * 2.4)
     this.lead.x += ((lead ? lead.vx * 0.13 + lead.dx * eager : 0) - this.lead.x) * steady
     this.lead.y += ((lead ? lead.vz * 0.11 + lead.dz * eager * 0.8 : 0) - this.lead.y) * steady
-    focus.x += this.lead.x
-    focus.z += this.lead.y
+    focus.x += this.lead.x * (edge ? 0.4 : 1)
+    focus.z += this.lead.y * (edge ? 0 : 1)
     this.focus.lerp(focus, this.intro > 0 ? 1 - Math.exp(-dt * (group ? 5.6 : 8.5)) : 1)
     const slope = Math.tan((camera.fov * Math.PI) / 360)
     // Look across the shaft while it goes by, and down again as the court lands.
@@ -840,7 +845,7 @@ export class MatchWorld {
       c = Math.cos(angle),
       s = Math.sin(angle)
     let target = this.spotlight ? 13.5 : Math.max(20.2, 5.95 / (slope * camera.aspect))
-    target = T.MathUtils.lerp(target, Math.max(23.5, 9 / (slope * camera.aspect)), this.tip)
+    target = T.MathUtils.lerp(target, Math.max(27, 9 / (slope * camera.aspect)), this.tip)
     if (group && !(edge && party.length < 2))
       for (const a of subjects) {
         // Project head and feet independently. The near plane consumes more room.
