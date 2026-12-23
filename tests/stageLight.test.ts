@@ -1,16 +1,16 @@
 import { Color, Vector3 } from 'three'
 import assert from 'node:assert/strict'
 import { test } from 'vite-plus/test'
-import { floorCards } from '../src/floorCards.ts'
 import { DAYLIGHT, daylight, StageLight } from '../src/stageLight.ts'
 import { sunlight } from '../src/sunlight.ts'
+import { CLIMB } from '../src/systems/tower.ts'
 
 const luma = ({ r, g, b }: Color) => 0.2126 * r + 0.7152 * g + 0.0722 * b
 
 test('every stage in the tower has light of its own', () => {
-  const missing = floorCards.filter((c) => !DAYLIGHT[c.name]).map((c) => c.name)
+  const missing = CLIMB.filter((place) => !DAYLIGHT[place])
   assert.deepEqual(missing, [])
-  assert.equal(new Set(floorCards.map((c) => daylight(c.name).pattern)).size, floorCards.length)
+  assert.equal(new Set(CLIMB.map((place) => daylight(place).pattern)).size, CLIMB.length)
 })
 
 test('level stone stays fully lit and close to white under every sun', () => {

@@ -1,6 +1,5 @@
 import assert from 'node:assert/strict'
 import { test } from 'vite-plus/test'
-import { floorCards } from '../src/floorCards.ts'
 import { contact, radius } from '../src/collision.ts'
 import { ecs } from '../src/ecs/world.ts'
 import { bossWave, cull, jump } from '../src/lab/sim.ts'
@@ -145,7 +144,6 @@ test('rejoining upstairs resumes the same run even when the layout seed wraps', 
 })
 
 test('each floor has a distinct, stable court with safe starts and a clear deck for the lift', () => {
-  assert.equal(floorCards.length, FLOORS)
   for (let seed = 0; seed < 24; seed++) {
     const game = createGame('horde', [lead], seed)
     const courts = new Set<string>()
