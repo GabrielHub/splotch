@@ -57,6 +57,8 @@ export const lifespan: Record<GameEvent['kind'], number> = {
   reaction: 0.83,
   beam: 0.39,
   break: 0.7,
+  plunge: 0.9,
+  rift: 0,
   wave: 0,
   crack: 0.72,
   wash: 0.5,
@@ -211,6 +213,17 @@ export function drawBurst(fx: EffectDraw, b: Burst, g: Game) {
   const m = fx.magic
   if (kind === 'reaction') return reaction(fx, frame)
   if (kind === 'crack') return crack(fx, frame)
+  if (kind === 'plunge') {
+    // Scraps thrown back up out of the dark by whatever went down.
+    for (let i = 0; i < 16; i++) {
+      const a = i * 2.4 + id,
+        d = (0.3 + hash(i + id)) * (0.5 + 2.2 * f)
+      const up = (5.5 + 4 * hash(i * 7 + id)) * Math.sin(Math.PI * Math.min(1, f * 1.1))
+      const s = 0.24 * fade * (0.5 + hash(i * 3 + id))
+      fx.chip.put(x + Math.cos(a) * d, y + up, z + Math.sin(a) * d, s, s * 0.25, s, i % 3 ? '#f2e8d2' : c)
+    }
+    return
+  }
   if (kind === 'break') return dust(fx, frame)
   if (kind === 'dud') return dud(fx, frame)
   if (kind === 'chain') {

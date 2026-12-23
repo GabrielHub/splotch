@@ -330,7 +330,7 @@ try {
   await snap(practice, 'swarm-close')
   await practice.mouse.up({ button: 'right' })
   await practice.waitForFunction(() => parseInt(document.querySelector('#count').textContent) < 128)
-  assert.equal(await practice.locator('#bossName').textContent(), 'Monolith')
+  assert.ok(await practice.locator('#boss.guardian-bar').isVisible())
   await snap(practice, 'swarm-clear')
   await practice.close()
   assert.deepEqual(errors, [])

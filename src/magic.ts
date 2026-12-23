@@ -5,6 +5,7 @@ import { family, REACH, type Footprint } from './footprint'
 import { contourShader, FAMILIES, fireShader } from './inkShaders'
 import { SpellSurfaces } from './spellSurfaces'
 import { GLOWING } from './layers'
+import { floorPages, pagesShader } from './floorPages.ts'
 import { FIELD } from './sunlight.ts'
 import { SURFACE_HEIGHT, WaterMirror } from './waterMirror'
 import { Breakers } from './breakers'
@@ -188,16 +189,16 @@ export function warmMagicTextures() {
 }
 
 const surfaceVertex = `
-uniform sampler2D elevation;
+${pagesShader}uniform sampler2D elevation;
 varying vec3 world;
 void main(){
   vec4 p=instanceMatrix*vec4(position,1.);
-  p.y=${SURFACE_HEIGHT}-texture2D(elevation,p.xz/float(${FIELD})+.5).r*float(${CRATER});
+  p.y=${SURFACE_HEIGHT}-texture2D(elevation,board(p.xz).xy/float(${FIELD})+.5).r*float(${CRATER});
   world=p.xyz;
   gl_Position=projectionMatrix*modelViewMatrix*p;
 }`
 const surfaceFragment = `
-uniform sampler2D flow;
+${pagesShader}uniform sampler2D flow;
 uniform float clock;
 ${fireShader}
 ${fieldShader}
@@ -206,7 +207,7 @@ void main(){
 }`
 
 const vertex = `
-attribute vec4 data;
+${pagesShader}attribute vec4 data;
 attribute vec4 cut;
 uniform sampler2D elevation;
 flat varying vec4 parameters;
@@ -223,10 +224,10 @@ void main(){
   vec4 p=instanceMatrix*vec4(position,1.);
   height=1.;
   if(data.x==2. || (data.x>=5. && data.x<=8.) || (data.x>10.5 && data.x<15.5) || data.x==17.){
-    p.y=${SURFACE_HEIGHT}-texture2D(elevation,p.xz/float(${FIELD})+.5).r*float(${CRATER});
+    p.y=${SURFACE_HEIGHT}-texture2D(elevation,board(p.xz).xy/float(${FIELD})+.5).r*float(${CRATER});
   }else{
     // Feather the intersection of a camera-facing plume with the ground.
-    height=p.y+texture2D(elevation,p.xz/float(${FIELD})+.5).r*float(${CRATER});
+    height=p.y+texture2D(elevation,board(p.xz).xy/float(${FIELD})+.5).r*float(${CRATER});
   }
   world=p.xyz;
   edge=cut;
@@ -234,7 +235,7 @@ void main(){
   gl_Position=projectionMatrix*modelViewMatrix*p;
 }`
 const fragment = `
-uniform sampler2D flow;
+${pagesShader}uniform sampler2D flow;
 uniform sampler2D seal;
 uniform float clock;
 flat varying vec4 parameters;
@@ -250,6 +251,8 @@ ${screenInkShader}
 void main(){
   vec2 p=st*2.-1.;
   float mode=parameters.x;
+  // Nothing is drawn on the air between two pages.
+  if(seam.z>.5 && (mode==2. || (mode>=5. && mode<=8.) || (mode>10.5 && mode<15.5) || mode==17.) && board(world.xz).z<.5) discard;
   if(mode==2. || (mode>4.5 && mode<8.5) || (mode>10.5 && mode<15.5)){
     // Fold every ground mark into the outline of its spell. The seal turns
     // with the caster, so it keeps one outline wherever it is drawn.
@@ -599,6 +602,7 @@ export class Magic {
       flow: { value: flow },
       seal: { value: seal },
       clock: { value: 0 },
+      ...floorPages,
     }
     const surfaceUniforms = {
       ...this.mirror.uniforms,
@@ -611,6 +615,7 @@ export class Magic {
       elevation: this.uniforms.elevation,
       flow: this.uniforms.flow,
       clock: this.uniforms.clock,
+      ...floorPages,
       weather,
     }
     this.ground = new T.InstancedMesh(

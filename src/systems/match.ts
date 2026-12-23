@@ -11,9 +11,11 @@ import {
   type Point,
   type Player,
   type Difficulty,
+  broken,
 } from '../model.ts'
 import { ecs } from '../ecs/world.ts'
-import { ground, hasContactMeta, distance, confine, noteSubsidence } from '../collision.ts'
+import { settled } from '../pages.ts'
+import { ground, hasContactMeta, contactMeta, distance, confine, noteSubsidence } from '../collision.ts'
 import { activeIn, clampTarget, layout } from '../terrain.ts'
 import { emit } from '../combat.ts'
 import { MANA, rivals, rand } from './rules.ts'
@@ -120,7 +122,9 @@ function safest(game: Game, r: number, guardian = false, from?: Actor): Point {
     }
     // Prefer a clear landing just inside the gate, away from the party.
     const score =
-      (gap < 14 ? gap : 14) + rand(game) * 3 - (guardian ? distance(candidate, walls[2]) * 0.87 : 0)
+      (gap < 14 ? gap : 14) +
+      rand(game) * 3 -
+      (guardian && walls[2] ? distance(candidate, walls[2]) * 0.87 : 0)
     if (score > best) {
       best = score
       p = { x: candidate.x, z: candidate.z }
@@ -202,6 +206,32 @@ function spawn(game: Game, openingSlot?: number) {
   game.remaining--
 }
 
+// A guardian is broad. Stand it clear of the gates, so no part of it starts
+// inside one. Cover in its way is crushed when it lands.
+const BROAD = 3.8
+function clear(game: Game, foe: Actor) {
+  const { structMeta, blocks } = layout(game)
+  const gates = structMeta.filter(
+    (m) => m.block.kind === 'wall' && !broken(game, m.block) && activeIn(game, blocks, m.block),
+  )
+  for (let i = 0; i < 12; i++) {
+    let held = false
+    for (const m of gates) {
+      const hit = contactMeta(foe, BROAD, m)
+      if (!hit) continue
+      held ||= hit.depth > 0.05
+      foe.x += hit.x * hit.depth
+      foe.z += hit.z * hit.depth
+    }
+    confine(game, foe)
+    if (!held) return
+    // Between a gate and the edge there is no room, so come further in.
+    const d = Math.hypot(foe.x, foe.z) || 1
+    foe.x -= (foe.x / d) * 0.6
+    foe.z -= (foe.z / d) * 0.6
+  }
+}
+
 // A kind arrives with the health and plating of this wave and team, and
 // with any capability its entry carries, such as Monolith's brood. The dev
 // lab spawns through here too. It draws nothing from the match generator.
@@ -231,7 +261,10 @@ export function spawnFoe(game: Game, kind: EnemyKind, p: Point, cooldown: number
     kind,
     Math.round(enemyHp(kind, game.wave, count) * scale * (isBoss(kind) ? bossHp : 1)),
   )
-  if (isBoss(kind)) confine(game, foe)
+  if (isBoss(kind)) {
+    confine(game, foe)
+    clear(game, foe)
+  }
   foe.y = ground(game, foe)
   foe.armor = foe.maxArmor = Math.round(enemyArmor(kind, game.wave, count) * scale + plating * foe.maxHp)
   foe.cooldown = isBoss(kind) ? 0 : cooldown
@@ -287,6 +320,11 @@ function waveSize(wave: number, players: number, difficulty: Difficulty, pack: n
 const seat = (i: number, count: number) => polar((i * PI2) / count, 2)
 
 function waitForParty(game: Game, dt: number, inputs: Record<string, Input>) {
+  // The deck is in the middle, where loose pages meet. Let them close first.
+  if (game.shift && !settled(game.shift)) {
+    game.timer = LIFT_WAIT
+    return
+  }
   let standing = 0,
     aboard = 0,
     stepped = false
@@ -506,6 +544,21 @@ export function takeCard(game: Game, card: CardId) {
   emit(game, 'draft', '', { x: 0, z: 0 }, 'ink', { value: CARD_IDS.indexOf(card) })
 }
 
+// Whatever came with a boss goes when it does, so its fall is the end of the
+// fight. Nobody is credited for these.
+function rout(game: Game) {
+  const world = ecs(game)
+  for (const foes of [world.monsters, world.swarm])
+    for (let i = 0; i < foes.length; i++) {
+      const a = foes[i]
+      if (a.hp <= 0) continue
+      a.hp = 0
+      if (a.kind === 'roach') world.destroy(a)
+      else emit(game, 'death', a.id, a, 'ink', { target: a.id, y: a.y, r: a.scale * 2 })
+    }
+  world.flush()
+}
+
 export function objectives(game: Game, dt: number, inputs: Record<string, Input>) {
   const world = ecs(game)
   const team = world.team
@@ -532,11 +585,12 @@ export function objectives(game: Game, dt: number, inputs: Record<string, Input>
       }
     if (
       game.phase === 'playing' &&
-      game.remaining &&
-      isBossWave(game.wave) &&
+      (game.practiceBoss ? !game.timer : game.remaining && isBossWave(game.wave)) &&
       !world.monsters.some((a) => isBoss(a.kind) && a.hp > 0)
-    )
+    ) {
       game.remaining = 0
+      rout(game)
+    }
     if (!anyAlive) game.phase = 'over'
     else if (game.phase === 'draft') {
       const card = vote(game, world.humans, world.rivals, inputs, dt)
@@ -556,7 +610,7 @@ export function objectives(game: Game, dt: number, inputs: Record<string, Input>
         for (let i = 0; i < foes.length && !foeAlive; i++) foeAlive = foes[i].hp > 0
       if (!foeAlive) {
         // Nobody is asked anything until the boss has finished falling.
-        if (isBossWave(game.wave) && !game.practiceBoss) {
+        if (isBossWave(game.wave) || game.practiceBoss) {
           if (!game.timer) {
             game.timer = bossFall(game.wave)
             world.clearSpells()
