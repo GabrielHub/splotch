@@ -426,6 +426,9 @@ export class Sound {
     if (game.phase === 'draft' && this.phase !== 'draft') {
       const play = this.cue()
       if (play) chime(play, [53, 60, 65, 68, 72], 0, 0.13)
+      // The next stage's song has the whole vote to get its players in.
+      const s = this.settings.track === 'shuffle' ? this.effects() : undefined
+      if (s) for (const song of repertoire({ ...game, phase: 'ascend' })) this.ready(song, s)
       // Someone who comes back late finds the chests standing.
       if (play && this.phase === 'playing') DROPS.forEach((d, i) => chestLanding(play, d.lands, i === 2))
     } else if ((game.phase === 'break' && this.phase !== 'break') || (stage && stage !== this.lesson)) {
