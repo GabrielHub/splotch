@@ -12,6 +12,7 @@ import type { Game } from '../model.ts'
 const STANDS = {
   Floodgate: 'foot',
   Spillway: 'foot',
+  'Drowned Quarter': 'low',
   Glasshouse: 'middle',
   'Skittle Alley': 'middle',
   'Type Foundry': 'high',
