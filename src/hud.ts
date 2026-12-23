@@ -141,6 +141,8 @@ function gimmickLine(boss: Actor, actors: readonly Actor[]) {
   if (boss.lampblack) {
     const { state, clock, flare } = boss.lampblack
     if (state === keeper.CAUGHT) return set('Caught in the light · attack', 'open', -1, clock)
+    if (state === keeper.SMOTHER && !boss.lampblack.lamp)
+      return set('Snuffer · leave the ring', 'danger', -1, clock)
     if (state === keeper.SMOTHER) return set('Feed the lamp Fire or Spark', 'hot', flare)
     if (state === keeper.AIM) return set('Lunge · step off the lane', 'danger', -1, clock)
     if (state === keeper.GULP) return set('Every light is going out', 'danger', -1, clock)

@@ -63,6 +63,9 @@ export const lampblackLook = {
     if (k.state === SMOTHER) {
       const f = saturate(1 - k.clock / paced(g, LAMPBLACK.smother.seconds))
       m.circle(k.x, k.z, 0, LAMPBLACK.smother.r, alert, 0.4 + 0.6 * f, f)
+      const lamp = layout(g).lamps[k.lamp - 1]
+      // Over bare floor or a dark lamp there is no flame to feed.
+      if (!lamp || !lit(g, lamp)) return
       // The flame swells with every bit of Fire and Spark it is fed.
       const y = ground(g, k) + LAMP.h
       const heat = 0.25 + 0.75 * k.flare

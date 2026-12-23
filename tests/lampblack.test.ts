@@ -1,7 +1,7 @@
 import assert from 'node:assert/strict'
 import { Color } from 'three'
 import { test } from 'vite-plus/test'
-import { distance, radius } from '../src/collision.ts'
+import { distance, hasContactMeta, radius } from '../src/collision.ts'
 import { fracture, hurt } from '../src/combat.ts'
 import { ecs } from '../src/ecs/world.ts'
 import type { Glow } from '../src/effects/draw.ts'
@@ -25,7 +25,7 @@ import {
 import type { Boss } from '../src/systems/bosses/kit.ts'
 import { LAMP } from '../src/systems/courts.ts'
 import { fuel, glowing, kindle, lit, snuff } from '../src/systems/lamps.ts'
-import { layout } from '../src/terrain.ts'
+import { clampTarget, layout } from '../src/terrain.ts'
 import { bossRun } from './bossRun.ts'
 
 const dt = 1 / 60
@@ -194,7 +194,7 @@ test('it only lunges where its lane can be seen', () => {
 test('nothing on the court is a safe place from it', () => {
   for (const seed of [3, 7, 12])
     for (const hides of [false, true])
-      for (let i = 0; i < 40; i += 3) {
+      for (let i = 0; i < 40; i += i < 5 ? 1 : 3) {
         const { game, boss, me } = room(seed)
         const b = layout(game).covers[i]
         if (!b) break
@@ -300,4 +300,23 @@ test('the room is black until a lamp or a spell lights it', () => {
   assert.ok(look([{ x: lamp.x, z: lamp.z, intensity: 40, color: new Color('#ff7122') }]) > 0.9)
   game.damage[lamp.id] = LAMP.full
   assert.ok(look() > 0.9)
+})
+
+test('wherever somebody stands, it finds a way to them', () => {
+  for (const seed of [3, 12, 21])
+    for (let x = -14; x <= 14; x += 4)
+      for (let z = -14; z <= 14; z += 4) {
+        const { game, boss, me } = room(seed)
+        const at = clampTarget(game, { x, z })
+        if (distance(at, { x, z }) || layout(game).structMeta.some((m) => hasContactMeta(at, 0.4, m)))
+          continue
+        boss.lampblack.next = 0
+        let quiet = 0
+        for (let t = 0; t < 60 && quiet < 15; t += dt) {
+          Object.assign(me, { ...at, vx: 0, vz: 0, hp: 1e4 })
+          step(game, {}, dt)
+          quiet = [SMOTHER, LUNGE].includes(boss.lampblack.state) ? 0 : quiet + dt
+        }
+        assert.ok(quiet < 15, `seed ${seed} at ${x}, ${z}`)
+      }
 })
