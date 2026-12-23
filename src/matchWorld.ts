@@ -14,6 +14,8 @@ import { Figure } from './figures'
 import { Footwork } from './footfalls'
 import { Hero } from './hero'
 import { Glow } from './glow'
+import { altitude, MELT, seatColor, Splotches } from './splotch'
+import { canRevive, isDropping, isSplotch } from './systems/revive'
 import { Director } from './stagecraft/director'
 import { rehearseSpread } from './chapterArt'
 import { warmPortraits } from './portraits'
@@ -23,7 +25,9 @@ import { CameraKick, ImpactFrames } from './impactFrames'
 import { Impacts } from './impacts'
 import { isSlime } from './systems/bosses/dollop'
 import { HitHold } from './hitHold'
+import { outlined } from './lampLight'
 import { lit, REFLECTED } from './layers'
+import { onPaving } from './floorCast'
 import { warmMagicTextures } from './magic'
 import { recipe, RECIPES, type Actor, type Field, type Game, type GameEvent, type Player } from './model'
 import { snapshotAge } from './prediction'
@@ -36,6 +40,8 @@ import { Rewards } from './rewards'
 import { RINGS, type Draft } from './systems/chests'
 import { Air } from './weather'
 import { lean, rideTime, rush } from './ascent'
+import { SMOTHER } from './systems/bosses/lampblack'
+import { handIndex } from './systems/bosses/maker'
 import { bossFall, RIDE } from './systems/tower'
 import { layout } from './terrain'
 import { pageOver } from './pages'
@@ -220,6 +226,11 @@ function bossFrame(game: Game, boss: Actor): Subject[] {
       x: a.x,
       z: a.z,
     }))
+  // Hold the lamp it is after in view, so the choice to go there is a fair one.
+  if (boss.lampblack) {
+    const { state, x, z } = boss.lampblack
+    return state === SMOTHER ? [boss, { ...still, id: 'lamp', x, z }] : [boss]
+  }
   if (!boss.undertow) return [boss, ...parts]
   // The head and the soft end. What lies between follows.
   return [boss, ...parts.slice(-1)].map((a) => ({ ...still, id: a.id, x: a.x, z: a.z }))
@@ -261,6 +272,7 @@ export class MatchWorld {
   private view = new T.Frustum()
   private projection = new T.Matrix4()
   private keep: Puppet['hero'][] = []
+  private splotches = new Splotches()
   // Where the last boss stood, and how long ago it fell.
   private fallen: Subject[] = []
   private felled = Infinity
@@ -315,9 +327,11 @@ export class MatchWorld {
     // Slice 1c: swarm art, floating damage numerals, impact frames, shadow blobs.
     const { geometry, material } = host.shadow()
     this.swarm = new SwarmArt()
+    // Drawn and warmed along with the crowd.
+    this.splotches.root.visible = false
     this.damage = new Impacts()
     this.impact = new ImpactFrames()
-    this.blobs = new T.InstancedMesh(geometry, material, 64)
+    this.blobs = new T.InstancedMesh(geometry, Object.assign(material.clone(), onPaving), 64)
     this.blobs.instanceMatrix.setUsage(T.DynamicDrawUsage)
     // Ground the feet on top of spell surfaces, below warnings and seat marks.
     this.blobs.renderOrder = 6.5
@@ -354,6 +368,7 @@ export class MatchWorld {
     this.arena.root.visible = false
     this.effects.root.visible = false
     this.swarm.root.visible = false
+    this.splotches.root.visible = false
     this.impact.root.visible = false
     this.blobs.count = 0
     this.blobs.visible = false
@@ -363,6 +378,7 @@ export class MatchWorld {
       this.effects.root,
       this.glow.root,
       this.swarm.root,
+      this.splotches.root,
       this.impact.root,
       this.damage.root,
     )
@@ -403,6 +419,7 @@ export class MatchWorld {
       this.effects.root,
       this.glow.root,
       this.swarm.root,
+      this.splotches.root,
       this.impact.root,
       this.damage.root,
     )
@@ -422,6 +439,7 @@ export class MatchWorld {
       this.arena.root.visible = true
       this.effects.root.visible = true
       this.swarm.root.visible = true
+      this.splotches.root.visible = true
       this.damage.clear()
       this.impact.clear()
       this.inkId = -1
@@ -447,6 +465,7 @@ export class MatchWorld {
       this.stageFrame(1 / 60, game, self, false, false, warmScene, warmCam, warmSun, warmSky)
       this.arena.prepareRehearsal()
       this.effects.prepareRehearsal()
+      this.splotches.prepareRehearsal()
       this.swarm.prepareRehearsal()
       this.impact.root.visible = true
       await host.yieldFrame()
@@ -570,6 +589,7 @@ export class MatchWorld {
         this.air.root.visible = false
         this.effects.root.visible = false
         this.swarm.root.visible = false
+        this.splotches.root.visible = false
         this.damage.root.visible = false
         this.impact.root.visible = false
         for (const p of this.cast.values()) p.hero.root.visible = false
@@ -613,6 +633,7 @@ export class MatchWorld {
         this.air.root.visible = true
         warmScene.add(this.air.root)
         this.swarm.root.visible = true
+        this.splotches.root.visible = true
         this.damage.root.visible = true
         this.impact.root.visible = true
         noShadowDraw(r, () => renderTiny(r, warmScene, warmCam))
@@ -624,6 +645,7 @@ export class MatchWorld {
       const halfEffects = Math.ceil(effectChildren.length / 2)
       await host.runPreMenu((r) => {
         this.swarm.root.visible = false
+        this.splotches.root.visible = false
         this.damage.root.visible = false
         this.impact.root.visible = false
         this.effects.root.visible = true
@@ -657,6 +679,7 @@ export class MatchWorld {
       this.arena.reset()
       this.effects.reset()
       this.swarm.reset()
+      this.splotches.reset()
       this.damage.clear()
       this.impact.clear()
       this.blobs.count = 0
@@ -677,9 +700,11 @@ export class MatchWorld {
     this.impact.clear()
     this.effects.reset()
     this.swarm.reset()
+    this.splotches.reset()
     this.arena.root.visible = true
     this.effects.root.visible = true
     this.swarm.root.visible = true
+    this.splotches.root.visible = true
     this.blobs.count = 0
     this.blobs.visible = false
     this.inkId = -1
@@ -698,12 +723,14 @@ export class MatchWorld {
     this.effects.root.visible = false
     this.glow.root.visible = false
     this.swarm.root.visible = false
+    this.splotches.root.visible = false
     this.blobs.count = 0
     this.blobs.visible = false
     for (const pair of this.cast.values()) pair.hero.dispose()
     this.cast.clear()
     this.effects.reset()
     this.swarm.reset()
+    this.splotches.reset()
     this.impact.clear()
     this.damage.clear()
   }
@@ -765,6 +792,7 @@ export class MatchWorld {
         // camera, and let the arena notice its new map.
         this.effects.reset()
         this.swarm.reset()
+        this.splotches.reset()
         this.impact.clear()
         this.inkId = -1
       } else {
@@ -880,10 +908,10 @@ export class MatchWorld {
     const party = game.tutorial
       ? game.actors
       : shared
-        ? game.mode === 'pvp' || !live.length
+        ? game.mode === 'pvp' || !live.length || canRevive(game)
           ? players
           : live
-        : [me?.hp ? me : (live[0] ?? me!)]
+        : [me?.hp || (me && canRevive(game, me)) ? me : (live[0] ?? me!)]
     // Keep the boss and its destructible targets in view together.
     const subjects = this.spotlight
       ? [this.spotlight]
@@ -1007,7 +1035,7 @@ export class MatchWorld {
       (h) => (h.kind !== 'work' && h.kind !== 'cask' && h.kind !== 'coin') || h.spell === 'yyyy',
     )
       ? 0.42
-      : game.actors.some((a) => a.kind === 'player' && a.charge > 0.48)
+      : game.actors.some((a) => a.kind === 'player' && a.hp > 0 && a.charge > 0.48)
         ? 0.57
         : 0.72
     // Reduced motion trades the ride for a fade through the dark.
@@ -1054,20 +1082,24 @@ export class MatchWorld {
         // A big boss must not swallow a teammate.
         else if (a.kind === 'player' && game.mode === 'horde' && p.hero instanceof Hero)
           p.hero.trackThroughCover(true)
-        // Everyone on a shared couch is somebody's friend.
-        else if (a.kind !== 'player' || (game.mode === 'pvp' && !couch)) p.hero.standOut()
+        else if (a.kind !== 'player') p.hero.standOut()
+        if (a.kind === 'player' && game.mode === 'pvp' && p.hero instanceof Hero && (couch || !local))
+          p.hero.standOut(seatColor(game, a.id), local)
         p.hero.root.scale.setScalar(a.scale)
         p.hero.root.position.set(a.x, a.y, a.z)
         p.hero.root.rotation.y = Math.atan2(a.dx, a.dz)
         scene.add(p.hero.root)
       }
-      if (a.hp > 0 && p.dead > 0) {
+      // Called back, they are on their feet all the way down.
+      const up = a.hp > 0 || isDropping(a)
+      if (up && p.dead > 0) {
         p.hero.reset()
         p.feet = new Footwork()
-        p.hero.root.position.set(a.x, a.y, a.z)
+        p.hero.root.position.set(a.x, a.y + altitude(a), a.z)
+        p.hero.root.scale.setScalar(a.scale)
         p.dead = 0
       }
-      if (a.hp <= 0 && p.dead === 0 && !(director.holds(a.id) && !calm)) {
+      if (!up && p.dead === 0 && !(director.holds(a.id) && !calm)) {
         if (!a.prop) p.hero.fall(a.vx, a.vz, 5.8, (x, z) => ground(game, { x, z }))
         p.dead = a.prop ? 2.45 : 0.001
       }
@@ -1076,11 +1108,11 @@ export class MatchWorld {
       // Giant takes hold of everyone at once, and they swell into it.
       if (a.kind === 'player' && Math.abs(model.scale.x - a.scale) > 0.001)
         model.scale.setScalar(calm ? a.scale : T.MathUtils.damp(model.scale.x, a.scale, 2.6, dt))
-      if (p.dead === 0 && a.hp > 0) {
+      if (p.dead === 0 && up) {
         p.hold.restore(model.position)
         const drift = a.id === self ? 0 : this.drift
         model.position.lerp(
-          vector.set(a.x + a.vx * drift, a.y + a.vy * drift, a.z + a.vz * drift),
+          vector.set(a.x + a.vx * drift, a.y + a.vy * drift + altitude(a), a.z + a.vz * drift),
           online ? 1 - Math.exp(-dt * 39) : 1,
         )
         const delta = Math.atan2(a.dx, a.dz) - model.rotation.y
@@ -1145,9 +1177,16 @@ export class MatchWorld {
           continue
         }
       }
+      let gone = 2.45
+      if (a && isSplotch(game, a)) {
+        // The body melts into its own splotch.
+        gone = MELT.end
+        const left = 1 - Math.min(1, Math.max(0, (p.dead - MELT.start) / (gone - MELT.start)))
+        p.hero.root.scale.set(a.scale, a.scale * Math.max(0.02, left), a.scale)
+      }
       const placed = last ?? director.place(id)
       p.hero.root.visible =
-        p.dead < 2.45 && p.hero.root.position.y > -24 && (placed ? placed.body.shown : !held)
+        p.dead < gone && p.hero.root.position.y > -24 && (placed ? placed.body.shown : !held)
       // Its escorts have gone down with it, and this is not about them.
       if (director.leaving && director.cinema && p.dead && !placed) p.hero.root.visible = false
       // Nobody stands with their back against the lens.
@@ -1172,6 +1211,7 @@ export class MatchWorld {
         const whole = this.cast.get(owner.id)?.hero
         if (whole instanceof Carved) p.hero.join(whole)
       }
+      if (a && a.kind !== 'player' && handIndex(a.kind) < 0) p.hero.trace(outlined(a.x, a.z))
       const foot = p.hero.animate(
         dt * pace,
         a
@@ -1215,9 +1255,17 @@ export class MatchWorld {
       }
     }
     const offset = (x: number, z: number) => this.arena.offset(x, z)
+    this.splotches.update(
+      dt,
+      game,
+      (id) => this.cast.get(id)?.dead ?? 0,
+      (id) => (id === self ? 0 : this.drift),
+      calm,
+    )
     this.effects.update(dt, game, camera, self, this.drift, couch, this.arena.elevation, offset, high, (fx) =>
       director.paint(fx, game, calm),
     )
+    this.arena.light.lamps.update(game, dt, this.intro, this.effects.glows, calm)
     this.air.update(dt, game, this.arena.contactMap, high, this.arena.heaps.root.visible)
     if (this.host.numbers()) this.damage.update(dt, camera, dist)
     else this.damage.clear()

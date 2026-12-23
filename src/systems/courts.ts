@@ -38,6 +38,8 @@ export type Court = {
   bare?: boolean
   // It is four pages that come apart. See drift.ts.
   loose?: boolean
+  // How many oil lamps stand on it. They are placed before anything else.
+  lamps?: number
 }
 
 const QUARTER = Math.PI / 4
@@ -47,6 +49,10 @@ const KINGPIN_POSTS = [3, 5, 1].map((n) => ({
   z: 6.6 * Math.cos((n * Math.PI) / 3),
 }))
 const facing: Turn = (_, x, z) => Math.atan2(x, z)
+// A lamp's light counts within `r` of it, and two stand this far `apart`. It
+// starts with `full` steps of oil. Its `hp` is far above that, so no blow ever
+// breaks one. See lamps.ts.
+export const LAMP = { w: 1.3, d: 1.3, h: 1.25, hp: 99, count: 5, r: 5, apart: 7, full: 8 }
 export const COURTS: Readonly<Record<Place, Court>> = {
   // Straw bales dropped wherever the water left them. They burn.
   Floodgate: {
@@ -237,6 +243,20 @@ export const COURTS: Readonly<Record<Place, Court>> = {
     holds: ['water', 'spark', 'growth', 'fire'],
     clear: 5,
   },
+  // Soot cupboards square to the walls, and lamps well apart.
+  'Lamp House': {
+    sizes: [
+      [6, 6],
+      [7, 5],
+      [6, 7],
+    ],
+    cuts: [1, 2, 3],
+    bites: 1,
+    cover: { least: 3, most: 4, w: 3, d: 1.4, h: 2.3, turn: (pick) => pick(2) * 2 * QUARTER },
+    holds: ['fire'],
+    clear: 5,
+    lamps: LAMP.count,
+  },
 }
 
 // A prop is this wide, and low enough to see over and throw over.
@@ -278,9 +298,12 @@ function away(p: Piece, q: { x: number; z: number }) {
 const ENOUGH = 6
 export function plan(court: Court, pick: Pick) {
   let best = roll(court, pick)
-  for (let i = 0; i < 7 && (best.sockets.length < ENOUGH || best.covers.length < court.cover.least); i++) {
+  const full = (p: typeof best) =>
+    p.sockets.length >= ENOUGH && p.covers.length >= court.cover.least && p.lamps.length >= (court.lamps ?? 0)
+  for (let i = 0; i < 7 && !full(best); i++) {
     const next = roll(court, pick)
-    const score = (p: typeof best) => Math.min(p.covers.length, court.cover.least) * 9 + p.sockets.length
+    const score = (p: typeof best) =>
+      p.lamps.length * 99 + Math.min(p.covers.length, court.cover.least) * 9 + p.sockets.length
     if (score(next) > score(best)) best = next
   }
   return best
@@ -356,6 +379,16 @@ function roll(court: Court, pick: Pick) {
     }
     return placed
   }
+  // Far enough apart that no two pools of light run together.
+  const lamps = court.lamps
+    ? scatter(
+        court.lamps,
+        LAMP,
+        () => 0,
+        5.4,
+        (x, z) => pieces.some((o) => Math.hypot(o.x - x, o.z - z) < LAMP.apart),
+      )
+    : []
   const { cover } = court
   const covers = scatter(
     cover.least + pick(cover.most - cover.least + 1),
@@ -365,5 +398,5 @@ function roll(court: Court, pick: Pick) {
     court.free,
   )
   const sockets = scatter(SOCKETS, VESSEL, () => 0, 4.7)
-  return { width, depth, tiles, covers, sockets, seam }
+  return { width, depth, tiles, covers, sockets, seam, lamps }
 }

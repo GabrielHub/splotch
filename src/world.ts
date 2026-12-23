@@ -766,6 +766,11 @@ export class World {
     return this.match!.signed(left, top, right, bottom)
   }
 
+  // Where a point this far above a fighter's place on the court is on screen.
+  spot(a: Actor, up: number) {
+    return this.match!.screen(a.x, a.y + up, a.z)
+  }
+
   events(events: GameEvent[], game: Game, self: string) {
     this.match?.events(events, game, self)
   }

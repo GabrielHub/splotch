@@ -413,6 +413,26 @@ export const enemies = {
   dollop: { ...guardian, name: 'Dollop', hp: 2350, scale: 3.6, free: true },
   // Spells barely scratch it. See systems/bosses/kingpin.ts.
   kingpin: { ...guardian, name: 'Kingpin', hp: 2100, scale: 2.3, free: true },
+  // Hits land on it only where light falls. See systems/bosses/lampblack.ts.
+  lampblack: { ...guardian, name: 'Lampblack', hp: 2350, scale: 2.2, knockback: 0 },
+  moth: {
+    name: 'Moth',
+    role: 'warrior',
+    hp: 24,
+    scale: 0.95,
+    knockback: 1.2,
+    speed: 3.7,
+    engage: 1.6,
+    reach: 1.8,
+    windup: 0.55,
+    damage: 7,
+    recovery: 1.6,
+    attack: 'light',
+    queue: [],
+    interruptedRecovery: 1.2,
+    // It would rather put a lamp out than bite. See systems/moths.ts.
+    flame: { reach: 1.7, seconds: 2 },
+  },
   pin: { ...prop, name: 'Pin', hp: 100, scale: 1.2, free: true, rolls: true },
   // `rolls` keeps the speed a strike gives it, where other props stand still.
   inkball: { ...prop, name: 'Ink ball', hp: 100, scale: 2, knockback: 1.2, free: true, rolls: true },

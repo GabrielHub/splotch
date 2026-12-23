@@ -11,7 +11,7 @@ import {
   type Material,
 } from 'three'
 import { patchTwoBoneSkinning, shapeOf } from './fighterArt.ts'
-import { LOCAL_INK } from './layers.ts'
+import { FLOOR_INK } from './layers.ts'
 
 patchTwoBoneSkinning()
 
@@ -44,7 +44,7 @@ function shell(source: BufferGeometry) {
 
 let used = 0
 export function outlineKey() {
-  used = (used % (LOCAL_INK - 1)) + 1
+  used = (used % (FLOOR_INK - 1)) + 1
   return used
 }
 
@@ -60,11 +60,11 @@ export function markSilhouette(source: Mesh, key: number) {
 // Monsters stay traced through flames and smoke. Rival players keep their
 // cover when they step into a cloud.
 // `lean` brings the line toward the camera so the paving doesn't swallow the
-// feet.
-export function outline(source: Mesh, key: number, through: boolean, lean = 0.07) {
+// feet. `team` colors the line, and thickens it to carry the color.
+export function outline(source: Mesh, key: number, through: boolean, lean = 0.07, team?: string) {
   const own = markSilhouette(source, key)
   const material = new MeshBasicMaterial({
-    color: 0xfffbe8,
+    color: team ?? 0xfffbe8,
     fog: false,
     toneMapped: false,
     depthWrite: false,
@@ -79,15 +79,16 @@ export function outline(source: Mesh, key: number, through: boolean, lean = 0.07
   material.onBeforeCompile = (shader) => {
     shader.uniforms.nudge = nudge
     shader.uniforms.lean = { value: lean }
+    shader.uniforms.weight = { value: team ? 1.7 : 1 }
     shader.vertexShader =
-      'uniform vec2 nudge;uniform float lean;\n' +
+      'uniform vec2 nudge;uniform float lean;uniform float weight;\n' +
       shader.vertexShader.replace('#include <skinnormal_vertex>', '').replace(
         '#include <project_vertex>',
         `#include <project_vertex>
         float spoke=float(gl_InstanceID)*${((Math.PI * 2) / COPIES).toFixed(6)};
         vec4 near=projectionMatrix*vec4(mvPosition.xyz+vec3(0.,0.,lean),1.);
         gl_Position.z=near.z/near.w*gl_Position.w;
-        gl_Position.xy+=vec2(cos(spoke),sin(spoke))*nudge*gl_Position.w;`,
+        gl_Position.xy+=vec2(cos(spoke),sin(spoke))*nudge*weight*gl_Position.w;`,
       )
   }
   const geometry = shell(source.geometry)

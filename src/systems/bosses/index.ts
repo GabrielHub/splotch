@@ -11,6 +11,7 @@ import { kingpin } from './kingpin.ts'
 import { hellbox } from './hellbox.ts'
 import { hush } from './hush.ts'
 import { piggy } from './piggy.ts'
+import { lampblack } from './lampblack.ts'
 import { maker } from './maker.ts'
 import { verdict } from './verdict.ts'
 import { undertow } from './undertow.ts'
@@ -38,6 +39,7 @@ const mod = (kind: string) =>
     bellows,
     dollop,
     verdict,
+    lampblack,
   })[kind as Gimmick] as Any | undefined
 
 // The wave spawner calls this for every new monster.

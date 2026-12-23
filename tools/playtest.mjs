@@ -212,9 +212,13 @@ try {
   await a.locator('.lane:not(.open)').nth(1).waitFor()
   // A change made in one browser shows up in the other's lineup.
   const mine = b.locator('.piece button').nth(1)
+  const color = () => b.locator('.hues [aria-pressed=true]').getAttribute('aria-label')
+  assert.equal(await color(), 'Blue')
+  await key(b, 'ArrowRight')
+  assert.equal(await color(), 'Pink')
   await key(b, 'ArrowDown')
   await key(b, 'ArrowRight')
-  assert.match(await mine.textContent(), /Weapon paint/)
+  assert.match(await mine.textContent(), /Head/)
   await key(b, 'e')
   const role = (await mine.textContent()).match(/mage|ranger|warrior/)[0]
   await a.locator('.lane .class').filter({ hasText: role }).waitFor()

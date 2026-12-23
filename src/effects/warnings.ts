@@ -85,14 +85,12 @@ export function drawHazard(fx: EffectDraw, g: Game, h: Hazard) {
     const ring = enemy || risk ? danger : pale
     m.circle(cx, cz, 0.62, 0.95, ring, 0.9, 1)
     for (let i = 1; i <= 3; i++)
-      fx.line(
+      m.stroke(
         cx + h.dx * (0.5 + i * 0.75),
-        y,
         cz + h.dz * (0.5 + i * 0.75),
-        h.dx * 0.42,
-        0,
-        h.dz * 0.42,
-        0.16 - i * 0.03,
+        cx + h.dx * (0.92 + i * 0.75),
+        cz + h.dz * (0.92 + i * 0.75),
+        0.2 - i * 0.03,
         ring,
       )
     for (const s of [-1, 1])
@@ -132,9 +130,8 @@ export function drawHazard(fx: EffectDraw, g: Game, h: Hazard) {
     m.mark('danger', warnShape, 1 + (1 - f) * 0.6, danger, 0.45 * quiet, f, id)
     return
   }
-  if (risk) fx.misfire(x, y + 0.085, z, Math.min(0.95, r * 0.44), 0.8)
+  if (risk) fx.misfire(x, z, Math.min(0.95, r * 0.44), 0.8)
   if (falls) {
-    m.stamp('surface', x, y, z, r * (0.35 + 0.65 * f), '#17121f', 0.55 + 0.3 * f)
     m.mark('danger', warnShape, 0.25 + 0.75 * f, danger, 1, f, id)
   }
   if (falls || g.hazards.length <= 4 || kind === 'meteor')
@@ -215,15 +212,8 @@ export function drawHazard(fx: EffectDraw, g: Game, h: Hazard) {
 }
 function indicator(fx: EffectDraw, a: Actor, radius: number, color: string, opacity: number, age: number) {
   const { x, z, dx, dz } = a
-  const y = a.y + 0.09
-  if (a.attack === 'light') {
-    const angle = Math.atan2(dx, dz)
-    fx.fan.put(x, y, z, radius, 1, radius, color, rot.setFromAxisAngle(up, angle))
-    for (let i = -1; i <= 1; i += 2) {
-      const rad = angle + i * fanAngle
-      fx.line(x, y, z, Math.sin(rad) * radius, 0, Math.cos(rad) * radius, 0.023, color)
-    }
-  } else {
+  if (a.attack === 'light') fx.magic.fan(x, z, radius, dx, dz, fanAngle, color, opacity, age)
+  else {
     warnShape.x = x
     warnShape.z = z
     warnShape.r = radius
@@ -272,7 +262,7 @@ export function drawAim(fx: EffectDraw, g: Game, a: Actor, tag: string) {
           risk ? 0.9 : quiet * (i ? 0.6 : 1),
           0.06,
         )
-        if (risk) fx.misfire(p.x, ground(g, p) + 0.18, p.z, Math.min(1, p.r * 0.46), 0.78)
+        if (risk) fx.misfire(p.x, p.z, Math.min(1, p.r * 0.46), 0.78)
       }
     }
     if (delivery === 'spin' || delivery === 'sweep') {
@@ -283,7 +273,7 @@ export function drawAim(fx: EffectDraw, g: Game, a: Actor, tag: string) {
       warnShape.turn = turn
       const risk = dangerToTeam(g, a.id, spell, warnShape, heavy ? undefined : a)
       indicator(fx, a, dist, risk ? '#ff1447' : c, risk ? 0.9 : quiet, 0.06)
-      if (risk) fx.misfire(x + dx * dist * 0.6, ground(g, a) + 0.18, z + dz * dist * 0.6, 0.56, 0.86)
+      if (risk) fx.misfire(x + dx * dist * 0.6, z + dz * dist * 0.6, 0.56, 0.86)
     } else if (delivery !== 'dud' && delivery !== 'summon' && !drawLane(fx, g, a, quiet)) {
       const stop = preview(g, a)
       let p: { x: number; y: number; z: number }
@@ -307,14 +297,14 @@ export function drawAim(fx: EffectDraw, g: Game, a: Actor, tag: string) {
         const heal = RECIPES[mark.spell].field === 'heal'
         const warn = friendly ? '#ff1447' : ink(mark.spell)
         m.mark(heal ? 'sanctuary' : 'danger', mark, 1, warn, friendly ? 0.9 : quiet, 0.06)
-        if (friendly) fx.misfire(mark.x, ground(g, mark) + 0.18, mark.z, Math.min(1.2, mark.r * 0.52), 0.73)
+        if (friendly) fx.misfire(mark.x, mark.z, Math.min(1.2, mark.r * 0.52), 0.73)
         m.stamp('glow', p.x, p.y, p.z, 0.47, warn, 0.75)
       }
       for (let j = -fan; j <= fan; j++) {
         const angle = Math.atan2(dx, dz) - 0.135 * j
         const side = j ? preview(g, a, j * 0.135) : undefined
         const reach = j ? (side ? Math.hypot(side.x - x, side.z - z) : dist) : length
-        if (side?.friendly) fx.misfire(side.mark.x, ground(g, side.mark) + 0.18, side.mark.z, 0.39, 0.82)
+        if (side?.friendly) fx.misfire(side.mark.x, side.mark.z, 0.39, 0.82)
         for (let i = 1.34; i < reach; i += 0.58) {
           const q = i / reach
           const px = j ? x + Math.sin(angle) * i : x + q * (p.x - x),
@@ -341,13 +331,8 @@ export function drawWindup(fx: EffectDraw, g: Game, a: Actor) {
       const angle = bearing + (j * roach.arc) / 2
       const nx = Math.sin(angle),
         nz = Math.cos(angle)
-      for (let i = 0; i < segment.length; i++) {
-        const d = 1 + ((len - 1) * i) / (segment.length - 1)
-        warnPt.x = x + nx * d
-        warnPt.z = z + nz * d
-        segment[i].set(warnPt.x, ground(g, warnPt) + 0.09, warnPt.z)
-      }
-      m.strip(segment, Math.abs(j) === 2 ? 0.13 : 0.07, alert, 0.85, false)
+      const outer = Math.abs(j) === 2
+      m.stroke(x + nx, z + nz, x + nx * len, z + nz * len, outer ? 0.17 : 0.09, alert, 0.85)
       const d = 1 + (len - 1) * a.charge
       warnPt.x = x + nx * d
       warnPt.z = z + nz * d
@@ -382,6 +367,23 @@ export function drawWindup(fx: EffectDraw, g: Game, a: Actor) {
       warnShape.spell = 'ink'
       warnShape.turn = 0
       m.mark('sanctuary', warnShape, 1, lacquer, 0.95, 1 - saturate(a.windup))
+    }
+  } else if (a.kind === 'moth' && a.attack === 'heavy') {
+    // Dust from its wings settles over the flame. It threatens nobody.
+    const d = a.range ?? 0
+    for (let i = 0; i < 6; i++) {
+      const q = (t * 1.1 + i / 6) % 1
+      m.stamp(
+        'smoke',
+        x + dx * d + 0.5 * Math.sin(i * 2.4 + t),
+        y + 2.5 - 1.1 * q,
+        z + dz * d + 0.5 * Math.cos(i * 2.4 + t),
+        0.35 + 0.5 * a.charge,
+        '#5d5870',
+        0.8 * Math.sin(Math.PI * q),
+        q,
+        i,
+      )
     }
   } else if (a.kind === 'pouncer' || (species && 'seed' in species)) {
     const distance = a.range ?? 0
@@ -440,11 +442,10 @@ export function drawWindup(fx: EffectDraw, g: Game, a: Actor) {
     for (let j = 0; j < count; j++) {
       const angle = Math.atan2(dx, dz) - (tau * j) / count,
         len = 7
-      fx.line(x, y + 0.12, z, Math.sin(angle) * len, 0, Math.cos(angle) * len, 0.03, alert)
+      m.lane(x, z, x + Math.sin(angle) * len, z + Math.cos(angle) * len, 0.14, alert, 1 - saturate(a.windup))
     }
   } else {
     indicator(fx, a, radius, alert, 0.96, 1 - saturate(a.windup))
-    if (a.attack === 'light') indicator(fx, a, radius / (1 + a.windup * 1.7), pale, 1, 0)
     if (species && 'burst' in species) {
       // The fuse sputters faster as it burns down.
       const h = y + 1.5 * a.scale,

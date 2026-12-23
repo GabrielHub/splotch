@@ -435,6 +435,13 @@ export function effect(
         weight(play, 0.23, 105, 0.91)
         return touch(play, 'rubble', 0.215, 0.58)
       }
+      if (owner?.kind === 'player' && e.heavy) {
+        // They land with their whole weight, and the chord they were called on resolves.
+        weight(play, 0.25, 104, 0.72)
+        touch(play, 'splash', 0.22, 0.62, 0.012)
+        touch(play, 'rubble', 0.12, 0.8, 0.05)
+        return chime(play, [65, 72, 77, 84], 0.05, 0.115)
+      }
       if (owner?.kind === 'player') return chime(play, [60, 65])
       return touch(play, 'brush', 0.15, 1.48)
     case 'dud':
@@ -457,6 +464,12 @@ export function effect(
       return touch(play, 'brush', 0.218, 1.14)
     case 'heal':
       return chime(play, [68, 72], 0, 0.063)
+    // The call goes up, and a whistle comes back down for as long as the fall lasts.
+    case 'recall':
+      if (e.small) return menuCue(play, 'locked')
+      touch(play, 'brush', 0.19, 1.3)
+      chime(play, [60, 65, 72], 0, 0.11)
+      return play('sine', 1500, 330, 1.1, 0.05, 0.08, 0.25)
     case 'draft':
       touch(play, 'wood', 0.2, 0.62)
       // The lever goes over with a clunk. A lid creaks up, then the coin rings.
@@ -706,6 +719,26 @@ export function effect(
     case 'gulp':
       play('sine', 330, 84, 0.17, 0.17, 0, 0.004)
       return play('sine', 110, 250, 0.09, 0.09, 0.17, 0.004)
+    // Oil catches: a soft thump of air, then a crackle.
+    case 'kindle':
+      play('noise', 260, 1500, 0.36, 0.1, 0, 0.05)
+      weight(play, 0.085, 150, 0.24)
+      return touch(play, 'leaves', 0.07, 1.8, 0.08)
+    // A hiss on a wet thumb.
+    case 'snuff':
+      play('noise', 3400, 420, 0.42, 0.075, 0, 0.012)
+      return weight(play, 0.06, 96, 0.3)
+    // A rush of cloth out of the dark.
+    case 'lunge':
+      play('noise', 420, 2400, 0.34, 0.17, 0, 0.09)
+      touch(play, 'brush', 0.2, 0.62)
+      return weight(play, 0.16, 118, 0.4)
+    // The lamp roars up, and it has been seen.
+    case 'flare':
+      play('noise', 300, 5200, 0.9, 0.2, 0, 0.05)
+      weight(play, 0.24, 128, 0.8)
+      touch(play, 'glass', 0.13, 0.9, 0.06)
+      return chime(play, [60, 65, 68, 72], 0.12, 0.06)
     // A pod bursts: a woody pop, a rush of leaves, and the wet inside.
     case 'bloom':
       touch(play, 'wood', 0.165, 0.69)

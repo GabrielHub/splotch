@@ -19,11 +19,12 @@ import type { Recap, Series } from './results'
 import { poster } from './poster'
 import { World } from './world'
 import * as trailer from './trailer'
-import { Menu, notify, type Page } from './menu'
+import { Menu, notify, RIVALS, type Page } from './menu'
 import { uncover, wipe, wiping } from './motion'
 import { Controls, type Device, type Nav } from './controls'
 import { ensureTouchCss, touchActive } from './touch'
-import { Couch, deviceName, tags } from './couch'
+import { Couch, changeCrew, deviceName, tags, type Dye } from './couch'
+import { contested, crewsOf, CREWS, victor } from './crews.ts'
 import { roles, data, player, reward, save } from './profile'
 import { tracks } from './trackMeta'
 import {
@@ -267,6 +268,9 @@ async function start() {
   // Rolled ahead, so the menu can fetch the print the next run opens on.
   const roll = () => Math.floor(Math.random() * 0xffffffff)
   let nextSeed = roll()
+  // Colors for a match against bots, you first, and your own in an online room.
+  const crews = [0, 1, 2, 3]
+  const dye: Dye & { part: Part } = { crew: 0, dye: true, part }
   function show(page: Page, rear = false) {
     capturing = undefined
     const online = page === 'lobby' || (page === 'results' && !!socket)
@@ -293,14 +297,16 @@ async function start() {
       world.gather(
         Array.from({ length: 4 }, (_, i) => {
           const seat = couch!.seats[i]
-          return { color: tags[i], seat: seat && { ...seat, twist: () => ctrl.twist(seat.device) } }
+          return { color: couch!.hue(i), seat: seat && { ...seat, twist: () => ctrl.twist(seat.device) } }
         }),
       )
     } else if (!game && page === 'lobby' && lobby) {
       const { players } = lobby
       world.gather(
-        tags.map((color, i) => {
+        tags.map((tag, i) => {
           const fighter = players[i]
+          const crew = fighter?.id === self ? dye.crew : fighter?.crew
+          const color = lobby!.mode === 'pvp' && crew !== undefined ? tags[crew] : tag
           if (!fighter) return { color }
           // Your own changes show at once, before the room confirms them.
           if (fighter.id === self)
@@ -350,6 +356,8 @@ async function start() {
       wins: (id) => series?.won(id) ?? 0,
       look,
       part,
+      dye,
+      crews,
       couch,
       book,
       radio: rt?.radio,
@@ -427,9 +435,13 @@ async function start() {
     } else {
       const step = k === 'up' || k === 'left' || k === 'prev' ? -1 : 1
       const what = k === 'up' || k === 'down' ? 'part' : k === 'left' || k === 'right' ? 'swap' : 'class'
-      let look
-      ;[look, part] = change(lookOf(data), part, what, step, data.xp)
-      Object.assign(data, look)
+      dye.part = part
+      if (lobby.mode === 'pvp' && changeCrew(dye, what, step)) part = dye.part
+      else {
+        let look
+        ;[look, part] = change(lookOf(data), part, what, step, data.xp)
+        Object.assign(data, look)
+      }
       if (what === 'part') audio.tick()
       else {
         audio.select('equip')
@@ -437,13 +449,20 @@ async function start() {
       }
       ready = false
     }
-    socket.dress(player(), ready)
+    dressRoom()
+  }
+  function dressRoom() {
+    socket!.dress({ ...player(), ...(lobby!.mode === 'pvp' && { crew: dye.crew }) }, ready)
     show('lobby')
   }
   function local() {
     if (!couch) return false
     if (couch.mode === 'pvp' && couch.seats.length < 2) {
       notify('Join a second player for Versus')
+      return false
+    }
+    if (couch.mode === 'pvp' && !contested(couch.seats)) {
+      notify('Somebody pick another color')
       return false
     }
     const missing = couch.seats.find((s) => !ctrl.connected(s.device))
@@ -507,7 +526,8 @@ async function start() {
       const rivals: Player[] =
         mode === 'pvp'
           ? roles.map((role, i) => ({
-              name: ['Drip', 'Blitz', 'Slash'][i],
+              name: RIVALS[i],
+              crew: crews[i + 1],
               id: 'cpu' + i,
               bot: true,
               avatar: i,
@@ -518,7 +538,12 @@ async function start() {
               role,
             }))
           : []
-      const g = m.createGame(mode, [player(), ...rivals], seed, data.difficulty)
+      const g = m.createGame(
+        mode,
+        [mode === 'pvp' ? { ...player(), crew: crews[0] } : player(), ...rivals],
+        seed,
+        data.difficulty,
+      )
       begin(mode === 'pvp' ? m.standoff(g) : g)
     })
   }
@@ -590,7 +615,11 @@ async function start() {
               lobby = msg.data
               if (msg.resuming) return
               if (game?.phase === 'over' && !waitingForLobby) return
-              if (menu.page !== 'lobby') ready = lobby.ready.includes(self)
+              if (menu.page !== 'lobby') {
+                ready = lobby.ready.includes(self)
+                dye.crew = lobby.players.find((p) => p.id === self)?.crew ?? 0
+                dye.dye = true
+              }
               game = undefined
               show('lobby')
             } else if (msg.type === 'state') {
@@ -626,7 +655,12 @@ async function start() {
       audio.finish(game, false)
       return
     }
-    series!.finish(game.winner)
+    series!.finish(
+      game.winner,
+      game.mode === 'pvp'
+        ? crewsOf(game).find((c) => c.members.some((a) => a.id === game!.winner))?.members
+        : undefined,
+    )
     finale = { game, self, couch: !!couch, recap, series: series!, result }
     const { title, note, color, focus } = m.finishCall(game, recap)
     m.stamp(title, note, color)
@@ -676,9 +710,17 @@ async function start() {
       }
       return
     }
+    if (page === 'lobby' && cmd.startsWith('minehue')) {
+      dye.crew = Number(cmd.at(-1))
+      dye.dye = true
+      ready = false
+      audio.select('equip')
+      return dressRoom()
+    }
     if (page === 'lobby' && cmd.startsWith('mine')) {
       if (cmd[4] !== ':') return wait(cmd.slice(4) as Nav)
       part = cmd.slice(5) as Part
+      dye.dye = false
       show('lobby')
       return
     }
@@ -769,7 +811,7 @@ async function start() {
       } else if (socket) leave('friends')
       else if (page === 'keypad') show('rooms')
       else if (page === 'rooms' || page === 'host' || page === 'couch') leave('friends')
-      else if (page === 'friends') show('play')
+      else if (page === 'friends' || page === 'versus') show('play')
       else if (page === 'guide') show('learn')
       else if (page === 'recipes' || page === 'tips') show('guide')
       else if (page !== 'home') show('home')
@@ -796,12 +838,17 @@ async function start() {
       if (to !== 'pvp') data.difficulty = to as typeof data.difficulty
       save()
       show('couch')
+    } else if (/^crew\d$/.test(cmd)) {
+      const i = Number(cmd[4])
+      crews[i] = (crews[i] + 1) % CREWS
+      show('versus')
     } else if (cmd === 'addKeys') join('keys')
     else if (cmd === 'addGuest') join('arrows')
     else if (cmd.startsWith('seat') && couch) {
-      const [, n, what, name] = cmd.match(/^seat(\d)(up|down|left|right|ok|drop|:)(.*)$/)!
+      const [, n, what, name] = cmd.match(/^seat(\d)(up|down|left|right|ok|drop|hue|:)(.*)$/)!
       if (what === ':') couch.focus(Number(n), name as Part)
       else if (what === 'drop') couch.remove(Number(n))
+      else if (what === 'hue') couch.paint(Number(n), Number(name))
       else return seat(Number(n), what as Nav)
       show('couch')
     } else if (cmd === 'recipes' || cmd.startsWith('book')) {
@@ -840,6 +887,10 @@ async function start() {
       cmd === 'training' ||
       cmd === 'tutorial'
     ) {
+      if (cmd === 'pvp' && !contested(crews.map((crew) => ({ crew })))) {
+        notify('Pick another color for somebody')
+        return
+      }
       if (socket) leave('home')
       solo(cmd)
     } else if (cmd === 'hostHorde' || cmd === 'hostPvp') connect(cmd === 'hostHorde' ? 'horde' : 'pvp')
@@ -1034,7 +1085,7 @@ async function start() {
             if (finale)
               for (const [id, device] of hands()) {
                 // Only Versus has a loser among winners. A draw is just over.
-                const won = game.mode === 'pvp' ? game.winner === id : !!game.winner
+                const won = victor(game, id)
                 if (won || game.mode !== 'pvp' || game.winner) ctrl.feel(cue(won ? 'win' : 'loss'), device)
               }
             if (finale) audio.finish(game, !!(finale.result.unlocks.length || finale.result.faces.length))

@@ -312,12 +312,12 @@ float screenInk(vec2 p,float shade){
 }
 `
 
+// Expects a `vec3 world`, the point of the surface being drawn.
 export const fieldShader = /* glsl */ `
 uniform sampler2D footprints, garden;
 uniform sampler2D reflection, paving;
 uniform mat4 reflectedView;
 uniform float glazed;
-varying vec3 world;
 ${screenInkShader}
 ${spellLightShader}
 uniform sampler2D waves;
