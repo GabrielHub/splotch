@@ -294,7 +294,7 @@ describe('stage weather', () => {
   test('Hush swallows the echo, gives it back with the music, and its notes never ring to one', () => {
     const game = bossRun('hush', [me])
     const world = ecs(game)
-    const boss = world.gimmicks.hush[0] as Boss<'hush'>
+    const boss = world.gimmick('hush')[0] as Boss<'hush'>
     for (const a of world.monsters) if (a !== boss) a.stun = 1e4
     for (const a of world.team) a.invuln = 1e4
     const loud = (voices: number) => {
@@ -373,7 +373,7 @@ describe('stage weather', () => {
     expect(climateOf(game)).toBe('lane')
     const world = ecs(game)
     expect(world.props.length).toBeGreaterThan(0)
-    for (const a of [world.fighter('p1')!, world.gimmicks.kingpin[0], ...world.props])
+    for (const a of [world.fighter('p1')!, world.gimmick('kingpin')[0], ...world.props])
       expect(skids(game, a)).toBe(false)
     expect(skids(game, foe(game, 0, 5))).toBe(true)
   })
