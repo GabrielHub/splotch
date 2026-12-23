@@ -1,7 +1,10 @@
 import { Color, Vector4 } from 'three'
+import { ease } from './carved.ts'
 import type { Glow } from './effects/draw.ts'
 import { broken, type Game } from './model.ts'
 import { active, layout } from './terrain.ts'
+import { paced } from './systems/bosses/kit.ts'
+import { CAUGHT, LAMPBLACK, SMOTHER } from './systems/bosses/lampblack.ts'
 import { LAMP } from './systems/courts.ts'
 import { fuel } from './systems/lamps.ts'
 import { ENTRANCE, TOUCHDOWN } from './systems/tower.ts'
@@ -21,8 +24,16 @@ const MOON = new Color(0.72, 0.8, 1)
 
 // How brightly each lamp burns on screen, from 0 to a little over 1. A lamp
 // flares as it catches and gutters before it goes out.
-const flames = new Map<number, { level: number; flare: number }>()
-export const flame = (id: number) => flames.get(id)?.level ?? 0
+// `room` is what a snuffer held over it leaves the flame to stand in.
+const flames = new Map<number, { level: number; flare: number; room: number }>()
+export function flame(id: number) {
+  const at = flames.get(id)
+  return at ? at.level * at.room : 0
+}
+// How far up the boss still holds its bell, from 1 to 0 as it comes down on a
+// lamp: slowly most of the way, then all at once.
+export const held = (f: number) =>
+  1 - 0.55 * ease((f - 0.12) / 0.78) - 0.45 * Math.min(1, Math.max(0, (f - 0.9) / 0.1)) ** 2
 
 // The boss puts every lamp out as it comes. The match has its two burning all
 // along, so only the picture waits: the ones it keeps out go first, one by one,
@@ -90,12 +101,19 @@ export class LampLight {
     show(this)
     if (!map.lamps.length) return flames.clear()
 
+    const keeper = game.actors.find((a) => a.lampblack && a.hp > 0)
     map.lamps.forEach((b, i) => {
       let at = flames.get(b.id)
       const oil = showing(game, i)
-      if (!at) flames.set(b.id, (at = { level: oil ? 1 : 0, flare: 0 }))
+      if (!at) flames.set(b.id, (at = { level: oil ? 1 : 0, flare: 0, room: 1 }))
       if (oil && at.level < 0.15) at.flare = 1
       at.flare *= Math.exp(-3.2 * dt)
+      const over = keeper?.lampblack
+      if (over?.state === SMOTHER && over.lamp === i + 1) {
+        // Gone just before the metal gets there, or it would show through it.
+        const f = 1 - over.clock / paced(game, LAMPBLACK.smother.seconds)
+        at.room = Math.max(0.01, held(f) * Math.min(1, (0.94 - f) / 0.1))
+      } else if (oil || at.level < 0.02) at.room += (1 - at.room) * (1 - Math.exp(-9 * dt))
       // The last of the oil burns low.
       const want = oil ? 0.72 + 0.28 * Math.min(1, oil / 4) : 0
       at.level += (want - at.level) * (1 - Math.exp(-(want ? 11 : 7) * dt))
@@ -133,6 +151,9 @@ export class LampLight {
         this.pool(a.x, a.z, 2.7 + 0.7 * torch, 0.42 + 0.16 * torch, torch ? FLAME : MOON)
       } else if (a.burn > 0) this.pool(a.x, a.z, 2.8, 0.8, FLAME)
       else if (a.kind === 'wick') this.pool(a.x, a.z, 2.3, 0.7, FLAME)
+      // Caught, it burns like the lamps it came for.
+      if (a.lampblack?.state === CAUGHT)
+        this.pool(a.x, a.z, 5 * Math.min(1, a.lampblack.clock * 2), 0.95, FLAME)
       if (a.kind !== 'inkball' && a.y < 2) this.caster(a.x, a.z, 0.4 * a.scale)
     }
     for (const b of map.covers) {
