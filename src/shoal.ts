@@ -1,10 +1,13 @@
 import {
+  AdditiveBlending,
   BufferGeometry,
+  DoubleSide,
   Float32BufferAttribute,
   Group,
   InstancedBufferAttribute,
   InstancedMesh,
   Matrix4,
+  PlaneGeometry,
   ShaderMaterial,
   type IUniform,
 } from 'three'
@@ -455,6 +458,36 @@ void main(){
   #include <colorspace_fragment>
 }`
 
+// Shafts of light let down from the surface. Each is one plate that leans with
+// the sun and turns to face the camera, and swells and fades on its own.
+const SHAFTS = 26
+const shaftVertex = /* glsl */ `
+attribute vec4 place;
+uniform float seconds;
+uniform vec2 slant;
+varying vec2 across;
+varying float glow;
+void main(){
+  vec3 up=normalize(vec3(-slant.x,1.,-slant.y));
+  vec3 foot=vec3(place.x+.9*sin(seconds*.11+place.w),place.z,place.y);
+  vec3 mid=foot+up*position.y*24.;
+  vec3 side=normalize(cross(up,cameraPosition-mid));
+  float wide=(.5+1.5*fract(place.w*7.3))*(1.-.35*position.y);
+  across=vec2(position.x*2.,position.y);
+  float swell=.5+.5*sin(seconds*(.23+.2*fract(place.w*3.1))+place.w*5.);
+  glow=swell*swell;
+  gl_Position=projectionMatrix*viewMatrix*vec4(mid+side*position.x*2.*wide,1.);
+}`
+const shaftFragment = /* glsl */ `
+uniform vec3 keyTint;
+varying vec2 across;
+varying float glow;
+void main(){
+  float soft=1.-across.x*across.x;
+  float a=soft*soft*smoothstep(0.,.3,across.y)*(1.-smoothstep(.45,1.,across.y));
+  gl_FragColor=vec4(vec3(.6,.95,.95)*keyTint*a*glow*.3,1.);
+}`
+
 export type Swimmer = {
   mesh: InstancedMesh
   put: (route: Four, place: Four, tint: Four, second: Four) => void
@@ -471,7 +504,9 @@ const still = new Matrix4()
 
 export class Shoal {
   readonly root = new Group()
+  private readonly seconds: IUniform<number>
   constructor(seconds: IUniform<number>) {
+    this.seconds = seconds
     const material = new ShaderMaterial({
       uniforms: {
         seconds,
@@ -599,7 +634,34 @@ export class Shoal {
       mesh.frustumCulled = false
       this.root.add(mesh)
     }
+    this.root.add(this.shafts(random))
     this.root.visible = false
+  }
+  private shafts(random: () => number) {
+    const plate = new PlaneGeometry(1, 1).translate(0, 0.5, 0)
+    const place = new Float32Array(SHAFTS * 4)
+    for (let i = 0; i < SHAFTS; i++) {
+      // A third of them stand on the court, the rest reach down past its edge.
+      const over = i % 3 === 0
+      const a = i * 2.4,
+        r = over ? 3 + random() * 9 : 16 + random() * 16
+      place.set([Math.sin(a) * r, Math.cos(a) * r - (over ? 0 : 5), over ? 0 : -13, random() * 20], i * 4)
+    }
+    plate.setAttribute('place', new InstancedBufferAttribute(place, 4))
+    const material = new ShaderMaterial({
+      uniforms: { seconds: this.seconds, slant: sunlight.slant, keyTint: sunlight.keyTint },
+      vertexShader: shaftVertex,
+      fragmentShader: shaftFragment,
+      transparent: true,
+      depthWrite: false,
+      side: DoubleSide,
+      blending: AdditiveBlending,
+    })
+    const mesh = new InstancedMesh(plate, material, SHAFTS)
+    for (let i = 0; i < SHAFTS; i++) mesh.setMatrixAt(i, still)
+    mesh.frustumCulled = false
+    mesh.renderOrder = 3
+    return mesh
   }
   dispose() {
     for (const mesh of this.root.children as InstancedMesh[]) {

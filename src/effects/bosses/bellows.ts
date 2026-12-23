@@ -107,8 +107,8 @@ export const bellowsLook = {
       const v = Math.hypot(boss.vx, boss.vz) || 1
       const ux = boss.vx / v,
         uz = boss.vz / v
-      for (let i = 0; i < 26; i++) {
-        const q = (t * 1.7 + i / 26) % 1
+      for (let i = 0; i < 44; i++) {
+        const q = (t * 1.7 + i / 44) % 1
         const back = r * 0.9 + q * 5.5
         const wide = (hash(i * 11) - 0.5) * (0.4 + 2.4 * q)
         bubble(
