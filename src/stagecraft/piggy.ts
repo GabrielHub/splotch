@@ -77,6 +77,9 @@ function room(s: Stage) {
     }
     p = clampTarget(game, p)
     if (!held) break
+    // Pinned between two of them, so come out toward the middle.
+    const d = Math.hypot(p.x, p.z) || 1
+    p = { x: p.x - (p.x / d) * 0.6, z: p.z - (p.z / d) * 0.6 }
   }
   return p
 }
