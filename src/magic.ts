@@ -282,6 +282,11 @@ ${fireShader}
 ${screenInkShader}
 ${settleShader}
 const vec3 PAPER=vec3(1.,.99,.89);
+// One program draws every kind of mark, and a pixel should pay only for its own.
+// A branch that measures how a value changes between pixels can't be skipped, and
+// a plain texture2D does that too. So measure up front and read from a set level.
+float level;
+vec4 ripple(vec2 at,float size){ return textureLod(flow,at,level+log2(size)); }
 float segment(vec2 at,float half_){ return length(vec2(max(0.,abs(at.x)-half_),at.y)); }
 // Marks on the floor and sprites in the air share this drawing, but each
 // compiles only its own half.
@@ -323,6 +328,42 @@ void main(){
     if(edge.z>=0.) p/=mode==2. ? contour(edge,atan(p.x,p.y)) : contour(edge,atan(offset.x,offset.y));
   }
   float r=length(p);
+  float change=fwidth(r);
+  float reads=max(length(dFdx(p)),length(dFdy(p)));
+  level=log2(256.*reads+1e-6);
+  // Straight attacks are cut by their distance to the edge, in metres.
+  bool cuts=warns && mode>11.5 && edge.z< -1.5;
+  float d=0., run=0., front=2.;
+  if(cuts){
+    if(edge.z< -6.5) d=length(at);
+    else if(edge.z< -5.5){
+      // A brushed cross, thick in the middle.
+      vec2 q=abs(vec2(at.x+at.y,at.x-at.y))*.70711;
+      vec2 taper=edge.x*.15*(1.-.72*smoothstep(0.,edge.x,q));
+      d=min(max(q.y-taper.x,q.x-edge.x),max(q.x-taper.y,q.y-edge.x));
+    }else if(edge.z< -4.5) d=segment(at,edge.x)-edge.y;
+    else if(edge.z> -2.5){
+      d=segment(at,edge.x)-edge.y;
+      run=at.x+abs(at.y);
+      front=abs(at.x)/(edge.x+edge.y);
+    }else if(edge.z> -3.5){
+      // Everything ahead but the last few degrees at either side.
+      run=length(at);
+      d=max(run-edge.x,abs(at.y)*edge.y-at.x*edge.w);
+      front=run/edge.x;
+    }else{
+      float u=clamp((at.x+edge.w)/(2.*edge.w),0.,1.);
+      d=max(abs(at.x)-edge.w,abs(at.y)-mix(edge.x,edge.y,u));
+      run=at.x+.6*abs(at.y)-clock*1.1;
+    }
+  }
+  float slope=fwidth(d);
+  vec2 grid=lies ? inkGrid(world.xz*.62) : vec2(0.);
+  vec2 gridChange=fwidth(grid);
+  // Flames only work out their heat below. They are printed after it.
+  bool burns=false;
+  float heat=0.;
+  vec2 cell=vec2(0.);
   float age=parameters.y;
   float fade=parameters.z;
   float seed=parameters.w;
@@ -336,7 +377,7 @@ void main(){
     r*=1.+reach;
     p*=1.+reach;
     p.y+=reach;
-    float pixel=clamp(fwidth(r),.006,.044);
+    float pixel=clamp(change*(1.+parameters.y),.006,.044);
     float aa=.58*pixel;
     float band=abs(r-.43)-max(.017,pixel*.78);
     float arrow=max(-p.y-.89+1.22*abs(p.x),p.y+.74-.64*abs(p.x));
@@ -350,7 +391,7 @@ void main(){
     float fork=abs(arm.y-.87*(arm.x-.43));
     float twig=abs(arm.y-.87*(arm.x-.66));
     float line=min(arm.y,min(fork+max(0.,arm.y-.21),twig+max(0.,arm.y-.14)));
-    float aa=max(.024,fwidth(r)*.56);
+    float aa=max(.024,change*.56);
     alpha=(1.-smoothstep(.024,.04+aa,line))*(1.-smoothstep(.78,1.,r));
     c=vec3(.82,.97,1.);
     light=alpha*.15+.11*exp(-r*r*4.);
@@ -374,7 +415,7 @@ void main(){
     float a=atan(p.y,p.x);
     float rotation=clock*1.65;
     mat2 t=mat2(cos(rotation),sin(rotation),-sin(rotation),cos(rotation));
-    float lines=texture2D(seal,clamp(.5+.5*mix(p,t*p,step(.74,r)),0.,1.)).a;
+    float lines=textureLod(seal,clamp(.5+.5*mix(p,t*p,step(.74,r)),0.,1.),log2(384.*reads+1e-6)).a;
     float rim=exp(-abs(r-.924)*22.);
     float pulse=.5+.5*sin(a*6.+clock*5.);
     c+=vec3(lines*.28);
@@ -386,21 +427,19 @@ void main(){
     // A broad foot feeds thinner tongues, curling as buoyancy takes over.
     float u=st.y;
     vec2 wind=vec2(seed,-clock*.91);
-    vec4 gas=texture2D(flow,p*vec2(.71,.39)+wind);
+    vec4 gas=ripple(p*vec2(.71,.39)+wind,.71);
     float curl=(gas.r-.5)*(.32+u)+.12*sin(clock*4.+seed+u*5.)*u;
-    float tongue=texture2D(flow,vec2(p.x+curl,u)*vec2(1.26,.75)+wind*1.38).r;
+    float tongue=ripple(vec2(p.x+curl,u)*vec2(1.26,.75)+wind*1.38,1.26).r;
     float width=abs(p.x+curl);
-    float wisps=texture2D(flow,p*vec2(2.1,1.02)+wind*1.82+gas.ba*.11).r;
-    float heat=.93-width*1.07-u*.89+(tongue-.5)*1.19+(gas.r-.5)*.61+(wisps-.5)*.73;
+    float wisps=ripple(p*vec2(2.1,1.02)+wind*1.82+gas.ba*.11,2.1).r;
+    heat=.93-width*1.07-u*.89+(tongue-.5)*1.19+(gas.r-.5)*.61+(wisps-.5)*.73;
     float base=smoothstep(.02,.17,u)*(1.-smoothstep(.59,.99,u));
     heat=(heat+.12)*base*(1.-smoothstep(.78,.98,abs(p.x)))-.4*(1.-fade);
-    c=plates(heat*1.22,halftone(p*vec2(3.1,5.)+seed));
-    alpha=plateEdge(heat);
-    fade=smoothstep(0.,.3,fade);
+    cell=p*vec2(3.1,5.)+seed;
+    burns=true;
   }else if(warns && mode>11.5 && edge.z< -6.5){
     // Clean paper where a note will land, and a ring that closes on the rim.
-    float d=length(at);
-    float aa=max(.012,fwidth(d)*.7);
+    float aa=max(.012,slope*.7);
     float rim=1.-smoothstep(-aa,aa,abs(d-edge.x*.945)-edge.x*.055);
     float inner=edge.y>.1 ? 1.-smoothstep(-aa,aa,abs(d-edge.y*.945)-edge.y*.055) : 0.;
     rim=max(rim,inner);
@@ -408,18 +447,13 @@ void main(){
     c=mix(PAPER,dye,rim);
     alpha=max(rim,.74*body);
   }else if(warns && mode>11.5 && edge.z< -5.5){
-    // A brushed cross, thick in the middle, over a dark key.
-    vec2 q=abs(vec2(at.x+at.y,at.x-at.y))*.70711;
-    float thick=edge.x*.15;
-    vec2 taper=thick*(1.-.72*smoothstep(0.,edge.x,q));
-    float d=min(max(q.y-taper.x,q.x-edge.x),max(q.x-taper.y,q.y-edge.x));
-    float aa=max(.012,fwidth(d)*.7);
-    c=mix(mix(dye,vec3(1.),.8*(1.-smoothstep(-aa,aa,d+thick*.62))),KEY,smoothstep(-aa,aa,d));
+    // The cross lies over a dark key.
+    float aa=max(.012,slope*.7);
+    c=mix(mix(dye,vec3(1.),.8*(1.-smoothstep(-aa,aa,d+edge.x*.093))),KEY,smoothstep(-aa,aa,d));
     alpha=1.-smoothstep(-aa,aa,d-.05);
   }else if(warns && mode>11.5 && edge.z< -4.5){
     // A plain stroke of the pen, with a paper edge if it asks for one.
-    float d=segment(at,edge.x)-edge.y;
-    float aa=max(.01,fwidth(d)*.7);
+    float aa=max(.01,slope*.7);
     float ink=1.-smoothstep(-aa,aa,d);
     c=mix(PAPER,dye,ink);
     alpha=edge.w>0. ? 1.-smoothstep(-aa,aa,d-edge.w) : ink;
@@ -428,30 +462,12 @@ void main(){
     // body and the strip a stream will cover. Measured in metres, so the edge
     // matches the rule that decides who is hit. A wash fills from the start
     // of the blow and reaches the edge as it lands.
-    float d, along, front;
-    float quiet=1.;
-    if(edge.z> -2.5){
-      d=segment(at,edge.x)-edge.y;
-      along=at.x+abs(at.y);
-      front=abs(at.x)/(edge.x+edge.y);
-    }else if(edge.z> -3.5){
-      // Everything ahead but the last few degrees at either side.
-      float reach=length(at);
-      d=max(reach-edge.x,abs(at.y)*edge.y-at.x*edge.w);
-      along=reach;
-      front=reach/edge.x;
-    }else{
-      float u=clamp((at.x+edge.w)/(2.*edge.w),0.,1.);
-      d=max(abs(at.x)-edge.w,abs(at.y)-mix(edge.x,edge.y,u));
-      along=at.x+.6*abs(at.y)-clock*1.1;
-      front=2.;
-      quiet=.62;
-    }
-    float aa=max(.02,fwidth(d)*.7);
+    float quiet=edge.z> -3.5 ? 1. : .62;
+    float aa=max(.02,slope*.7);
     // The line lands thick and settles, and swells again before the blow.
     float nib=.045+.1*(1.-drawn)*(1.-drawn)+.05*late;
     float edgeInk=1.-smoothstep(nib,nib+.01+aa,abs(d+nib-.015));
-    float stripe=smoothstep(.29,.34,fract(along*.85-age*1.5));
+    float stripe=smoothstep(.29,.34,fract(run*.85-age*1.5));
     float swept=age-front;
     float call=loud*(1.-smoothstep(.03,.1,abs(d+.8*(1.-drawn))))*step(drawn,.99);
     float wash=smoothstep(0.,.07,swept);
@@ -471,7 +487,7 @@ void main(){
     // of dots fills in behind a front that sweeps out to the edge and
     // reaches it precisely on detonation.
     float inside=1.-smoothstep(.81,.865,r);
-    float aa=clamp(fwidth(r)*.8,.002,.05);
+    float aa=clamp(change*.8,.002,.05);
     // Weigh the brush in meters, whatever the size of the spell.
     float span=max(.01,length(offset));
     float nib=clamp(r/span,.05,1.);
@@ -485,10 +501,10 @@ void main(){
     float key=smoothstep(-aa,aa,width+nib*.045-abs(r-.855+width));
     // Circular boss stamps carry an optional safe centre in the cut.
     float hole=edge.z<0.?edge.w*.855:0.;
-    float front=mix(hole,.845,age);
-    float swept=smoothstep(-aa,aa,front-r);
-    float sweep=smoothstep(-aa,aa,nib*(.02+.035*age)-abs(r-front));
-    float dots=screenInk(world.xz*.62,swept*(.35+.65*r));
+    float wave=mix(hole,.845,age);
+    float swept=smoothstep(-aa,aa,wave-r);
+    float sweep=smoothstep(-aa,aa,nib*(.02+.035*age)-abs(r-wave));
+    float dots=screenInk(grid,gridChange,swept*(.35+.65*r));
     float paint=stroke*(.45+.55*dry);
     c=mix(KEY,mix(dye,vec3(1.),.75*sweep),max(max(paint,sweep),dots*inside));
     // Fill what an enemy is about to hit, deeper where the front has passed.
@@ -513,24 +529,23 @@ void main(){
     alpha*=border;
   }else{
     vec2 drift=vec2(seed,-time*.55);
-    vec2 bend=vec2(texture2D(flow,p*.73+drift).r,texture2D(flow,p*.7-drift.yx).r)-.5;
+    vec2 bend=vec2(ripple(p*.73+drift,.73).r,ripple(p*.7-drift.yx,.7).r)-.5;
     vec2 q=p*.55+drift+bend*.32;
-    float n=texture2D(flow,q).r;
-    float detail=texture2D(flow,q*3.2+time*.17).r;
+    float n=ripple(q,.55).r;
+    float detail=ripple(q*3.2+time*.17,1.76).r;
     float f=n*.66+detail*.34;
     float radius=r+(f-.5)*.64;
     if(stands && mode<3.5){
       // A flame front cools plate by plate, then breaks into a key line.
-      float wisps=texture2D(flow,p*vec2(2.,1.1)+drift*1.8+bend*.48).r;
+      float wisps=ripple(p*vec2(2.,1.1)+drift*1.8+bend*.48,2.).r;
       float turbulence=(f-.5)*1.98+(wisps-.5)*.57;
-      float heat=clamp((.91-r)*1.31+turbulence-age*1.39,0.,1.);
+      heat=clamp((.91-r)*1.31+turbulence-age*1.39,0.,1.);
       heat=heat*(1.-smoothstep(.72,.98,r))-.5*(1.-fade);
-      c=plates(heat,halftone(p*5.+seed));
-      alpha=plateEdge(heat);
-      fade=smoothstep(0.,.3,fade);
+      cell=p*5.+seed;
+      burns=true;
     }else if(stands && mode<4.5){
       // Billowing, backlit dust.
-      float upstream=texture2D(flow,q+vec2(-.052,.071)).r;
+      float upstream=ripple(q+vec2(-.052,.071),.55).r;
       float scatter=smoothstep(.1,.82,.4+n-upstream+.25*p.y-.16*p.x);
       c=dye*(.31+1.13*scatter)+vec3(1.,.53,.24)*max(0.,1.-age*3.)*(1.-r);
       alpha=(1.-exp(-3.1*max(.0,.77-radius)))*smoothstep(.18,.65,f);
@@ -538,7 +553,7 @@ void main(){
       // White water: bubbles in soft rafts, thickest where it lands and torn
       // open at the rim. It is lit, but gives no light of its own.
       vec2 raft=p*.21+vec2(seed*.37,-time*.12);
-      float lace=texture2D(flow,raft).r*.55+texture2D(flow,raft*2.9+.3).r*.45;
+      float lace=ripple(raft,.21).r*.55+ripple(raft*2.9+.3,.61).r*.45;
       float body=1.-smoothstep(.35,.95,radius);
       float froth=smoothstep(.68-.34*body,.92-.3*body,lace);
       c=mix(dye*.62,vec3(.86,.95,.98),.35+.65*froth);
@@ -552,7 +567,7 @@ void main(){
       alpha=wave*.93+stroke*.45;
       light=wave+.29*exp(-edge*11.);
     }else if(lies && mode<7.5){
-      float veins=texture2D(flow,p*.42+bend*.046+seed).g;
+      float veins=ripple(p*.42+bend*.046+seed,.42).g;
       float m=pow(veins,6.)*(.3+f);
       alpha=(1.-smoothstep(.15,.96,radius));
       c=mix(vec3(.095,.054,.085),dye*1.22,m);
@@ -566,7 +581,7 @@ void main(){
         float ring=abs(r-.855);
         float rim=exp(-ring*83.);
         float inside=1.-smoothstep(.81,.865,r);
-        float veins=texture2D(flow,p*.44+bend*.24+time*.032).g;
+        float veins=ripple(p*.44+bend*.24+time*.032,.44).g;
         float stem=theta*6.+r*3.6+bend.x*.82-time*.42;
         float branches=pow(1.-abs(sin(stem)),4.)*smoothstep(.08,.6,r);
         branches+=.53*pow(veins,4.)*smoothstep(.27,.63,n);
@@ -594,14 +609,14 @@ void main(){
         float spine=abs(sin(theta*3.+seed+(detail-.5)*.14))*r;
         float shards=abs(sin((r-spine*.55)*39.+n*2.));
         float ice=exp(-spine*34.)+.71*exp(-shards*9.-spine*6.);
-        float facets=texture2D(flow,p*.49+seed).g;
+        float facets=ripple(p*.49+seed,.49).g;
         float edge=1.-smoothstep(.55,.97,r+(f-.5)*.31);
         c=mix(dye*.47,vec3(.88,.98,1.),clamp(.24+ice+.56*facets,0.,1.));
         alpha=edge*(.37+.31*facets+.34*ice);
         light=edge*(.51*ice+.22*pow(facets,5.));
       }else{
         // Conductive blast, fracturing outward along narrow radial seams.
-        float veins=texture2D(flow,p*.44+bend*.24+time*.032).g;
+        float veins=ripple(p*.44+bend*.24+time*.032,.44).g;
         float caustic=pow(veins,3.);
         float a=theta+(n-.5)*.42+(detail-.5)*.19;
         float vein=abs(fract(a*2.864789+.5)-.5);
@@ -615,7 +630,7 @@ void main(){
     }else{
       // An inward spiral with a dark eye.
       float theta=atan(p.y,p.x)+radius*5.+time*4.;
-      float whirl=texture2D(flow,vec2(cos(theta),sin(theta))*r+seed).r;
+      float whirl=ripple(vec2(cos(theta),sin(theta))*r+seed,sqrt(1.+25.*r*r)).r;
       float spiral=smoothstep(.28,.7,whirl)*smoothstep(.08,.43,r);
       float stream=pow(.5+.5*sin(theta*3.+whirl*4.),4.)*spiral;
       float eye=exp(-abs(r-.205+.047*bend.x)*44.);
@@ -627,6 +642,16 @@ void main(){
     float border=mode==3. ? 1. : 1.-smoothstep(.9,1.,r);
     light*=border;
     alpha*=border;
+  }
+  if(stands){
+    float hotter=mode>8.5 ? 1.22 : 1.;
+    float heatChange=fwidth(heat);
+    float dots=halftone(cell);
+    if(burns){
+      c=plates(heat*hotter,dots,heatChange*hotter);
+      alpha=plateEdge(heat,heatChange);
+      fade=smoothstep(0.,.3,fade);
+    }
   }
   if(warns){
     // The pen runs round the edge as a warning is drawn. It goes in flakes.

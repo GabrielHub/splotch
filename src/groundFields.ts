@@ -303,12 +303,16 @@ export class GroundFields {
 // Anchor the print to the paving like the arena material. Fade dots before
 // they become smaller than a pixel as the multiplayer camera pulls back.
 export const screenInkShader = /* glsl */ `
-float screenInk(vec2 p,float shade){
-  vec2 grid=mat2(.92,.39,-.39,.92)*p*6.4;
-  float width=max(.025,.5*max(fwidth(grid.x),fwidth(grid.y)));
+vec2 inkGrid(vec2 p){ return mat2(.92,.39,-.39,.92)*p*6.4; }
+float screenInk(vec2 grid,vec2 change,float shade){
+  float width=max(.025,.5*max(change.x,change.y));
   float radius=.29*clamp(shade,0.,1.);
   float dotMask=1.-smoothstep(radius-width,radius+width,length(fract(grid)-.5));
   return dotMask*(1.-smoothstep(.12,.34,width))*smoothstep(.0,.12,radius);
+}
+float screenInk(vec2 p,float shade){
+  vec2 grid=inkGrid(p);
+  return screenInk(grid,fwidth(grid),shade);
 }
 `
 
