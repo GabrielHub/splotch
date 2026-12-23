@@ -777,6 +777,98 @@ const charts: Record<Written, Chart> = {
       },
     ],
   },
+  // A dark room lit in pools: a bass that creeps, a piano far below the tune and
+  // a horn that answers from the other side. Crowds bring the quick cymbals.
+  lowwick: {
+    bar: 16,
+    form: 'AABACB',
+    sections: {
+      A: 'Fm9 Fm9 Dbmaj7 C7 Fm9 Fm9 Ghalf C7',
+      B: 'Bbm9 Bbm9 Fm9 Fm9 Dbmaj7 Ghalf C7 C7',
+      C: 'Fm9 Fm9 Dbmaj7 C7',
+    },
+    parts: [
+      { role: 'bass', voice: 'bass', level: 0.232, walk: ['r-----..r.3-5...', 'r-----....7-5-n-'] },
+      { role: 'drums', voice: 'kick', level: 0.429, hits: ['X.........x.....', 'X......o..x.....'] },
+      {
+        role: 'drums',
+        voice: 'rim',
+        level: 0.306,
+        hits: ['....x.......X...', '....x.......X..o'],
+        pan: -0.1,
+      },
+      { role: 'drums', voice: 'tip', level: 0.153, hits: 'x...x..ox...x..o', pan: 0.35 },
+      {
+        role: 'drums',
+        voice: 'hat',
+        level: 0.184,
+        hits: ['..o.xo..xoo.xo..', '..ooxo..xoooxoxo'],
+        from: 2,
+        pan: 0.25,
+      },
+      { role: 'drums', voice: 'ghost', level: 0.153, hits: '.......o.oo....o', from: 2, pan: -0.2 },
+      {
+        role: 'drums',
+        voice: 'floor',
+        level: 0.276,
+        hits: ['................', '..........x.xx.x'],
+        from: 3,
+        pan: 0.25,
+      },
+      {
+        role: 'chords',
+        voice: 'piano',
+        level: 0.06,
+        low: 53,
+        hits: ['..X-----........', '......X---......'],
+        pan: -0.35,
+        ring: 0.5,
+      },
+      {
+        role: 'chords',
+        voice: 'piano',
+        level: 0.0453,
+        low: 53,
+        hits: 'X---------------',
+        from: 0,
+        to: 0,
+        ring: 0.7,
+      },
+      {
+        role: 'chords',
+        voice: 'mute',
+        level: 0.0933,
+        note: 41,
+        hits: '..x.x...x.x.x...',
+        from: 2,
+        pan: 0.45,
+      },
+      {
+        role: 'lead',
+        voice: 'grand',
+        level: 0.157,
+        pan: 0.14,
+        ring: 0.5,
+        tune: {
+          A: `c5.6 ab4.2 g4.8 | _4 ab4.2 g4.2 f4.8 | _2 f4.2 ab4.2 c5.6 ab4.4 | bb4.4 g4.4 e4.8 |
+              c5.6 ab4.2 eb5.8 | _4 db5.2 c5.2 ab4.8 | _2 bb4.2 db5.2 f5.6 db5.4 | c5.4 bb4.4 g4.8`,
+          C: `f4.2 g4.2 ab4.2 c5.10 | _16 | f4.2 ab4.2 c5.2 f5.10 | _4 e5.4 c5.8`,
+        },
+      },
+      {
+        role: 'lead',
+        voice: 'sax',
+        level: 0.0942,
+        pan: -0.14,
+        attack: 0.012,
+        ring: 0.14,
+        tune: {
+          B: `f5.10 db5.2 bb4.4 | c5.12 _4 | eb5.6 c5.2 ab4.8 | g4.4 ab4.4 c5.8 |
+              f5.6 eb5.2 c5.8 | db5.6 bb4.2 f4.8 | g4.4 bb4.4 e5.8 | c5.12 _4`,
+        },
+      },
+    ],
+  },
   // Evensong with a backbeat: organ, piano and sax in slow threes.
   vesper: {
     bar: 12,
