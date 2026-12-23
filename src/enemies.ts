@@ -1,5 +1,5 @@
 import type { Actor, Attack, Element, Health, Reagent, Role } from './model.ts'
-import { grade } from './systems/tower.ts'
+import { bulk, grade } from './systems/tower.ts'
 
 // `glance` is the share of a plain hit that gets through plating.
 export const horde = {
@@ -15,14 +15,14 @@ export const horde = {
     charge: 0.15,
   },
   normal: {
-    pack: 0.91,
+    pack: 0.97,
     hp: 0.9,
     glance: 0.4,
     speed: 0.94,
-    windup: 1.12,
-    spawn: 1.08,
-    recovery: 0.26,
-    damage: 0.84,
+    windup: 1.06,
+    spawn: 1,
+    recovery: 0.2,
+    damage: 0.92,
     charge: 0.48,
   },
   hard: {
@@ -403,11 +403,11 @@ export const DRILL = 0.45
 
 // Any boss may guard any floor. The first two go easier on a party with few
 // cards: about 70% of a boss's health, then 85%. The props it raises follow it.
-const brawn = (wave: number) => Math.min(1, 0.55 + 0.04 * grade(wave))
+const brawn = (wave: number) => Math.min(0.55 + 0.04 * grade(wave), 0.86 + 0.01 * grade(wave))
 
 export function enemyHp(kind: EnemyKind, wave: number, players: number) {
   if ('prop' in enemies[kind]) return Math.round(enemies[kind].hp * brawn(wave))
-  if (!isBoss(kind)) return Math.round(enemies[kind].hp * (1 + 0.055 * (grade(wave) - 1)))
+  if (!isBoss(kind)) return Math.round(enemies[kind].hp * bulk(wave))
   const { hp, hpPerAlly } = enemies[kind]
   return Math.round(hp * brawn(wave) * (1 + hpPerAlly * (players - 1)))
 }
