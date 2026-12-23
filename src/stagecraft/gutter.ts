@@ -45,11 +45,11 @@ export const gutter: Staging = {
       const heave = span(t, 3.3, LAND)
       // Two pulls. The first only gets its eyes over the edge.
       body.y +=
-        -8.4 + 2.6 * span(t, 2.6, 3.3) + 5.8 * heave + 0.7 * Math.sin(Math.PI * ramp(t, 3.9, LAND + 0.2))
+        -8.4 + 1.1 * span(t, 2.6, 3.3) + 7.3 * heave + 0.7 * Math.sin(Math.PI * ramp(t, 3.9, LAND + 0.2))
       body.roll = 0.09 * Math.sin(t * 9) * heave * (1 - span(t, 4, LAND + 0.2))
       const open = span(t, LAND - 0.05, LAND + 0.25)
       rig.grabs = GRABS.map((at) => span(t, at - 0.22, at))
-      rig.roar = 0.12 + 0.88 * open * (1 - 0.4 * span(t, LAND + 0.8, 5.4))
+      rig.roar = open * (1 - 0.4 * span(t, LAND + 0.8, 5.4))
       rig.land = jolt(t, LAND, 0.6)
       rig.lamp = 0.35 + 0.65 * heave
       s.dark = 0.5 * span(t, 0.2, 1.2) * (1 - span(t, LAND, LAND + 0.7))
