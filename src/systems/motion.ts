@@ -13,7 +13,8 @@ import { GRID_CELLS, GRID_HALF, GRID_SIZE, activeIn, layout, type Layout } from 
 import { ecs } from '../ecs/world.ts'
 import { FALL_OFF, pageOver, rolled } from '../pages.ts'
 import { isFree, isRolling } from '../enemies.ts'
-import { floats, footing, skids, WEATHER } from './climate.ts'
+import { lean } from './coins.ts'
+import { floats, footing, skids, slope, WEATHER } from './climate.ts'
 import { tickDash, tickConditions, tickCooldowns } from './status.ts'
 import { DECK, onDeck } from './tower.ts'
 import { DASH_COOLDOWN } from './rules.ts'
@@ -130,11 +131,13 @@ function collide(game: Game, a: Combatant, block: Block, nx: number, nz: number,
     a.vz += nz * impulse * rebound
   }
 }
-function physics(game: Game, a: Combatant, dt: number, map: Layout, sub: SubsidenceCache) {
+function physics(game: Game, a: Combatant, dt: number, map: Layout, sub: SubsidenceCache, tilt: number) {
   if (a.launch && game.time >= a.launch.until) a.launch = undefined
   const { pages } = map
   const loose = !!pages && !pages.whole
   const riding = game.phase === 'ascend' && onDeck(a)
+  // On a tipped court everyone slides downhill unless they dash, jump or hold on.
+  if (tilt && a.dash <= 0 && a.root <= 0 && a.y < 0.4) a.x += tilt * WEATHER.wind.slide * dt
   const ax = (a.x += a.vx * dt)
   const az = (a.z += a.vz * dt)
   // A dodge carries its height over a gap.
@@ -283,9 +286,10 @@ export function movement(game: Game, dt: number) {
   const props = world.props
   for (let i = 0; i < props.length; i++) if (!isRolling(props[i].kind)) props[i].vx = props[i].vz = 0
   const bodies = world.bodies
+  const tilt = slope(game)
   for (let i = 0; i < bodies.length; i++) {
     const a = bodies[i]
-    if (a.hp > 0 && !isFree(a.kind)) physics(game, a, dt, map, sub)
+    if (a.hp > 0 && !isFree(a.kind)) physics(game, a, dt, map, sub, tilt)
   }
 }
 
@@ -300,11 +304,13 @@ export function predictMotion(game: Game, a: Actor, input: Input, seconds: numbe
   const map = layout(game)
   const sub = syncSubsidence(game, map)
   const n = Math.ceil(seconds * 60)
+  const tilt = slope(game)
+  const poor = lean(game)
   for (let i = 0; i < n; i++) {
     const dt = seconds / n
     tickDash(a, dt)
     tickConditions(a, dt)
-    tickCooldowns(a, dt)
+    tickCooldowns(a, dt, poor)
     time += dt
     movePlayer(
       game,
@@ -316,7 +322,7 @@ export function predictMotion(game: Game, a: Actor, input: Input, seconds: numbe
       game.phase !== 'draft' && game.phase !== 'ascend' && !!(a.attack || input.light || input.heavy),
       mods(game).dash,
     )
-    physics(game, a, dt, map, sub)
+    physics(game, a, dt, map, sub, tilt)
     // The page underfoot moves too.
     if (game.shift) ride(game, a, dt)
   }

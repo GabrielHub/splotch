@@ -6,15 +6,21 @@ import { carved } from '../src/puppets.ts'
 const kinds = [
   'bellows',
   'coil',
+  'dollop',
   'drip',
   'gutter',
   'hellbox',
   'hush',
   'kingpin',
+  'magpie',
   'monolith',
+  'pan',
+  'piggy',
   'thicket',
   'tidenote',
+  'tideslime',
   'undertow',
+  'verdict',
 ]
 
 // A foot comes down on the frame it was due, so a step can be part of a stride

@@ -86,6 +86,7 @@ function volume() {
 // integral on every solid surface, including animated limbs and debris.
 const vertex = `
 uniform float layers;
+uniform float above;
 uniform float boost;
 uniform vec2 slant;
 varying vec3 world;
@@ -95,16 +96,16 @@ float elevationAt(float k){
  return k<.34 ? -24.+k*64. : (k-.34)*12.-2.24;
 }
 void main(){
- float k0=float(gl_InstanceID)/layers;
- float k1=float(gl_InstanceID+1)/layers;
+ float k0=float(gl_InstanceID)/layers+.34*above;
+ float k1=float(gl_InstanceID+1)/layers+.34*above;
  float h0=elevationAt(k0);
  float h1=elevationAt(k1);
  // Dense sampling near the fight, wider intervals down in the abyss.
  float h=.5*(h0+h1);
- world=vec3(position.x,h,position.y);
+ world=vec3(position.x,h,position.y)*vec3(1.-.79*above,1.,1.-.79*above);
  // Height and density are constant across a slice. Project the same
  // opening in the mist down every layer along the key light.
- float under=1.-smoothstep(-9.,-.3,h);
+ float under=(1.-smoothstep(-9.,-.3,h))*(1.-above);
  float floorLayer=exp(-max(0.,h-.15)*.94);
  layer=vec4(h1-h0,under,.002+.025*floorLayer+.03*under,mix(1.,boost,smoothstep(-.3,1.,h)));
  sunlight=world.xz+slant*max(h,0.);
@@ -180,6 +181,8 @@ export class Atmosphere {
     elapsed: { value: 0 },
     layers: { value: 10 },
     boost: { value: 1 },
+    // Over a sea of clouds there is no dark drop to fill, only air above the stone.
+    above: { value: 0 },
     steam: { value: Array.from({ length: 6 }, () => new T.Vector4()) },
     plumes: { value: 0 },
   }
@@ -202,7 +205,7 @@ export class Atmosphere {
     this.root.frustumCulled = false
     this.root.renderOrder = 5
   }
-  update(dt: number, game: Game, contact: T.Texture, high: boolean) {
+  update(dt: number, game: Game, contact: T.Texture, high: boolean, above = false) {
     const u = this.uniforms
     u.elapsed.value += dt
     u.contact.value = contact
@@ -221,7 +224,8 @@ export class Atmosphere {
     const total = high ? 10 : 6
     const clamped = u.plumes.value === 0 && !this.lighting.active
     u.layers.value = total
-    this.root.count = clamped ? (high ? 7 : 4) : total
+    this.root.count = (clamped ? (high ? 7 : 4) : total) - (above ? (high ? 3 : 2) : 0)
+    u.above.value = above ? 1 : 0
     u.boost.value = clamped ? (high ? 1.12 : 1.14) : 1
   }
 }

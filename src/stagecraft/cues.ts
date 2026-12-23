@@ -175,6 +175,30 @@ export const CUES: Record<BossKind, { enter: readonly Cue[]; leave: readonly Cue
       { at: 2.2, sound: 'drone', shake: 0.35 },
     ],
   },
+  verdict: {
+    enter: [
+      { at: 0.15, sound: 'song', pitch: 0.75, gain: 0.6 },
+      { at: 1.15, sound: 'clank', pitch: 1.3, gain: 0.7, shake: 0.12 },
+      { at: 1.5, sound: 'clank', pitch: 1.1, gain: 0.7, shake: 0.12 },
+      { at: 2.3, sound: 'song', pitch: 1, gain: 0.7 },
+      { at: 3.55, sound: 'swish', pitch: 0.4 },
+      { at: LAND, sound: 'boom', shake: 1 },
+      { at: LAND + 0.05, sound: 'clank', pitch: 0.6, gain: 0.8 },
+      { at: LAND + 0.45, sound: 'creak', pitch: 0.6, shake: 0.1 },
+    ],
+    // For once the blank page weighs less.
+    leave: [
+      { at: 0.1, sound: 'creak', pitch: 0.7, shake: 0.2 },
+      { at: 0.65, sound: 'creak', pitch: 0.5, shake: 0.25 },
+      { at: 1.1, sound: 'clank', pitch: 0.7, shake: 0.5 },
+      { at: 1.4, sound: 'clank', pitch: 0.6, shake: 0.6 },
+      { at: 1.75, sound: 'breath', pitch: 0.7 },
+      { at: 2.15, sound: 'pop', shake: 0.8 },
+      { at: 2.17, sound: 'boom', pitch: 1.2, gain: 0.6 },
+      { at: 2.2, sound: 'pages' },
+      { at: 2.3, sound: 'song', pitch: 1.335, gain: 0.7 },
+    ],
+  },
   gutter: {
     // The floor itself is heard shaking and parting.
     enter: [
@@ -199,6 +223,64 @@ export const CUES: Record<BossKind, { enter: readonly Cue[]; leave: readonly Cue
       { at: 1.57, sound: 'boom', pitch: 0.8, shake: 1 },
       { at: 1.62, sound: 'pages' },
       { at: 1.8, sound: 'skitter', gain: 0.6 },
+    ],
+  },
+  piggy: {
+    enter: [
+      // Coins going in, then more than anyone could count.
+      { at: 0.55, sound: 'tock', pitch: 1.9 },
+      { at: 1.0, sound: 'tock', pitch: 1.7 },
+      { at: 1.4, sound: 'letters', pitch: 1.6, gain: 0.7 },
+      { at: 1.42, sound: 'thud', pitch: 1.3, gain: 0.5, shake: 0.1 },
+      { at: 2.0, sound: 'letters', pitch: 1.4, gain: 0.8 },
+      { at: 2.02, sound: 'thud', shake: 0.3 },
+      { at: 2.6, sound: 'letters', pitch: 1.2 },
+      { at: 2.62, sound: 'thud', pitch: 0.75, shake: 0.5 },
+      { at: 3.3, sound: 'breath', pitch: 0.7 },
+      { at: LAND, sound: 'boom', shake: 0.9 },
+      { at: LAND + 0.2, sound: 'roar', pitch: 0.9, shake: 0.4 },
+    ],
+    leave: [
+      { at: 0.1, sound: 'roar', pitch: 1.45, gain: 0.7 },
+      { at: 0.75, sound: 'creak', pitch: 1.5 },
+      { at: 1.15, sound: 'creak', pitch: 1.8 },
+      { at: 1.5, sound: 'creak', pitch: 2.1 },
+      { at: 1.9, sound: 'boom', shake: 0.9 },
+      { at: 1.92, sound: 'letters', pitch: 1.5 },
+      { at: 2.35, sound: 'letters', pitch: 1.8, gain: 0.7 },
+      { at: 3.0, sound: 'tock', pitch: 1.9 },
+    ],
+  },
+  dollop: {
+    enter: [
+      ...Array.from({ length: 4 }, (_, i): Cue => ({
+        at: 0.35 + i * 0.34,
+        sound: 'pop',
+        pitch: 1.5 - i * 0.14,
+        shake: 0.12,
+      })),
+      { at: 1.95, sound: 'splash', pitch: 0.5, gain: 0.5 },
+      { at: 2.4, sound: 'breath', pitch: 0.6 },
+      ...every(3, 2.55, 0.2, { sound: 'lid', pitch: 0.7 }),
+      { at: 3.55, sound: 'swish', pitch: 0.5 },
+      { at: LAND, sound: 'splash', pitch: 0.42, shake: 1 },
+      { at: LAND + 0.03, sound: 'boom', pitch: 0.7, gain: 0.8 },
+      { at: LAND + 0.4, sound: 'lid', pitch: 0.5 },
+    ],
+    leave: [
+      { at: 0.05, sound: 'lid', pitch: 0.6 },
+      ...Array.from({ length: 4 }, (_, i): Cue => ({
+        at: 0.45 + i * 0.26,
+        sound: 'pop',
+        pitch: 0.8 + i * 0.2,
+        shake: 0.25,
+      })),
+      { at: 1.3, sound: 'breath', pitch: 1.6 },
+      { at: 1.65, sound: 'pop', pitch: 0.55, shake: 0.9 },
+      { at: 1.67, sound: 'splash', pitch: 0.5 },
+      { at: 1.8, sound: 'bloom' },
+      { at: 2.4, sound: 'clank', pitch: 1.5, shake: 0.12 },
+      { at: 2.6, sound: 'clank', pitch: 1.8, gain: 0.5 },
     ],
   },
   maker: {

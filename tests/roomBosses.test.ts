@@ -88,7 +88,17 @@ async function meet(t: TestContext, kind: BossKind) {
   return { compared, states: states.size, places: places.size }
 }
 
-for (const kind of ['undertow', 'thicket', 'kingpin', 'bellows', 'hellbox', 'hush', 'maker'] as const)
+for (const kind of [
+  'undertow',
+  'thicket',
+  'kingpin',
+  'bellows',
+  'dollop',
+  'hellbox',
+  'hush',
+  'verdict',
+  'maker',
+] as const)
   test(`both players in a room see the same ${kind} the server does`, { timeout: 15000 }, async (t) => {
     const { compared, states, places } = await meet(t, kind)
     assert.ok(compared > 60 && states > 3, `${compared} updates, ${states} states`)

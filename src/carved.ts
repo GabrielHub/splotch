@@ -59,6 +59,8 @@ export type Rig = {
   // Legs drawn in, together or one by one.
   fold: number
   legs?: readonly number[]
+  // What it carries inside, one by one, and how big each looks.
+  load?: readonly number[]
   heat: number
   crown: number
   sing: number
@@ -138,7 +140,12 @@ export abstract class Carved {
   constructor(inks: Inks, { geometry, pivots, parents }: Cast) {
     this.art = inkMaterial(inks[0], inks[1], inks[2])
     for (let i = 3; i < 6; i++) if (inks[i] !== undefined) this.art.effects.palette.value[7 + i].set(inks[i]!)
-    this.pivots = pivots
+    // A joint that hangs from another keeps its place in that one's frame.
+    const rest: Record<string, readonly number[]> = (this.pivots = { ...pivots })
+    for (const key in parents) {
+      const from = parents[key] && pivots[parents[key]]
+      if (from) rest[key] = pivots[key].map((v, i) => v - from[i])
+    }
     const skin = (this.skin = new SkinnedMesh(geometry, this.art.material))
     skin.frustumCulled = false
     skin.castShadow = skin.receiveShadow = true
@@ -146,18 +153,11 @@ export abstract class Carved {
     skin.renderOrder = 0
     skin.boundingSphere = geometry.boundingSphere!.clone()
     this.root.add(skin)
-    for (const [key, origin] of Object.entries(pivots)) {
+    for (const [key, origin] of Object.entries(rest)) {
       const b = (this.bone[key] = new Bone())
       b.name = key
       b.position.fromArray(origin)
-      const parent = parents?.[key]
-      if (parent) {
-        const [x, y, z] = pivots[parent]
-        b.position.x -= x
-        b.position.y -= y
-        b.position.z -= z
-      }
-      ;(parent ? this.bone[parent] : skin).add(b)
+      ;(this.bone[parents?.[key] ?? ''] ?? skin).add(b)
     }
     skin.bind(new Skeleton(Object.values(this.bone)))
   }

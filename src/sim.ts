@@ -27,6 +27,7 @@ const CRUSH: Partial<Record<BossKind, number>> = {
   kingpin: TOUCHDOWN,
   hellbox: 3.85,
   bellows: TOUCHDOWN,
+  verdict: TOUCHDOWN,
 }
 const BREADTH = 3.8
 const SPREAD: Partial<Record<BossKind, number>> = { monolith: 4.7, hellbox: 5.4 }

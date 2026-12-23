@@ -4,12 +4,15 @@
 import { ecs } from '../ecs/world.ts'
 import { GIMMICKS, type Game, type Gimmick } from '../model.ts'
 import { propsOf, type Boss } from '../systems/bosses/index.ts'
+import { REST } from '../systems/bosses/dollop.ts'
 import { standing } from '../systems/bosses/kingpin.ts'
 import { HOLD } from '../systems/bosses/gutter.ts'
 import { HELLBOX } from '../systems/bosses/hellbox.ts'
 import { HUSH } from '../systems/bosses/hush.ts'
 import { OPEN, PLAYING } from '../systems/bosses/staff.ts'
+import { VERDICT, WEIGHING, low } from '../systems/bosses/verdict.ts'
 import { AWAY, DOWN, MAKER } from '../systems/bosses/maker.ts'
+import { SNUFFLE, TROT } from '../systems/bosses/piggy.ts'
 import { SWIM } from '../systems/bosses/undertow.ts'
 import type { LabApi } from './index.ts'
 import { registerLab, type LabEntry } from './registry.ts'
@@ -73,6 +76,32 @@ registerLab(
     boss.undertow.sound = game.time
     return 1
   }),
+  // Moves come in a fixed order. The next one falls due, at this step of it.
+  ...(
+    [
+      ['charge', 'charge now', 0],
+      ['sneeze', 'sneeze now', 1],
+    ] as const
+  ).map(([id, label, beat]) =>
+    entry('piggy', id, 'Penny: ' + label, (game, boss) => {
+      if (boss.piggy.state !== TROT) return 0
+      boss.piggy.beat = beat
+      boss.piggy.next = game.time
+      return 1
+    }),
+  ),
+  // Full to the slot. Its next move is the leap.
+  entry('piggy', 'stuff', 'Penny: stuff it full', (_game, boss) => {
+    boss.piggy.fill = 1
+    return 1
+  }),
+  // It breathes in, and a reaction has just caught it.
+  entry('piggy', 'tip', 'Penny: tip it over', (_game, boss) => {
+    boss.piggy.state = SNUFFLE
+    boss.piggy.clock = 1
+    boss.piggy.choke = 1
+    return 1
+  }),
   // Every pin counts as down. The next ball puts it over.
   entry('kingpin', 'clear', 'Kingpin: clear its pins', (game, boss) => {
     const pins = propsOf(game, boss).filter(standing)
@@ -91,6 +120,29 @@ registerLab(
   }),
   entry('bellows', 'move', 'Bellows: next attack now', (game, boss) => {
     boss.bellows.next = game.time
+    return 1
+  }),
+  // The light pan is loaded to match the heavy one.
+  entry('verdict', 'level', 'Verdict: level the scales', (_game, boss) => {
+    const v = boss.verdict
+    if (v.state !== WEIGHING) return 0
+    v.east = v.west = Math.max(v.east, v.west, VERDICT.weight)
+    v.falls = v.again = v.tilt = 0
+    return 1
+  }),
+  // Its patience runs out now.
+  entry('verdict', 'condemn', 'Verdict: pass sentence', (_game, boss) => {
+    const v = boss.verdict
+    if (v.state !== WEIGHING || v.east === v.west) return 0
+    v[low(v) ? 'east' : 'west'] = Math.min(VERDICT.most, v.east + v.west + VERDICT.weight)
+    v.clock = 0
+    return 1
+  }),
+  // It swells on the next tick and spits when it is full.
+  entry('dollop', 'spit', 'Dollop: spit now', (_game, boss) => {
+    if (boss.dollop.state !== REST) return 0
+    boss.dollop.hops = 9
+    boss.dollop.clock = 0
     return 1
   }),
   // The heat a Water strike quenches.
