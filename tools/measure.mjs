@@ -17,7 +17,7 @@ const flag = (n) => args.includes('--' + n),
   val = (n, d) => args.find((a) => a.startsWith(`--${n}=`))?.split('=')[1] ?? d
 const only = val('only', 'intro,fight').split(','),
   out = val('out', 'output/perf')
-const bosses = val('bosses', PLACES.map((place) => STAGES[place].boss).join()).split(',')
+const bosses = val('bosses', [...new Set(PLACES.map((place) => STAGES[place].boss))].join()).split(',')
 mkdirSync(out, { recursive: true })
 const server = await createServer({ server: { host: '127.0.0.1', port: 0, hmr: false }, logLevel: 'error' })
 await server.listen()

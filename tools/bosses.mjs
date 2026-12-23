@@ -17,7 +17,7 @@ import { PLACES } from '../src/systems/tower.ts'
 const args = process.argv.slice(2)
 const val = (n, d) => args.find((a) => a.startsWith(`--${n}=`))?.split('=')[1] ?? d
 const out = path.resolve(args.find((a) => !a.startsWith('--')) ?? 'output/bosses')
-const bosses = val('bosses', PLACES.map((place) => STAGES[place].boss).join()).split(',')
+const bosses = val('bosses', [...new Set(PLACES.map((place) => STAGES[place].boss))].join()).split(',')
 const stills = Number(val('stills', 0)),
   fps = stills ? 1 / stills : Number(val('fps', 30))
 const [width, height] = val('size', '1280x720').split('x').map(Number)
