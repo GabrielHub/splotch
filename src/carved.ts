@@ -184,6 +184,10 @@ export abstract class Carved {
     this.key = outlineKey()
     this.contour = outline(this.skin, this.key, true)
   }
+  // Whether it is a part of a bigger creature, drawn as one with it.
+  get limb() {
+    return false
+  }
   // Parts of one creature share one outline, with no seams where they meet.
   join(whole: Carved) {
     if (this.key === whole.key || !this.contour) return

@@ -64,7 +64,7 @@ function path(s: Stage, t: number, out: P) {
       settle = Math.sin(Math.PI * ramp(t, LAND - 0.15, LAND + 0.5))
     out.x = boss.x
     out.z = boss.z - boss.dz * 2.5 * (1 - u)
-    out.y = boss.y - 6.5 * (1 - u) + 2.2 * settle
+    out.y = boss.y - 6.5 * (1 - u) + 1.3 * settle
   }
 }
 const here: P = { x: 0, y: 0, z: 0 },
@@ -143,7 +143,7 @@ export const undertow: Staging = {
       const { t, body, rig } = s
       ride(s, t, body)
       // Only the crest shows until it jumps.
-      body.y -= 1.3 * (1 - span(t, SURFACE - 0.7, SURFACE - 0.3))
+      body.y -= 2.7 * (1 - span(t, SURFACE - 0.7, SURFACE - 0.3))
       const up = span(t, LAND - 0.3, LAND + 0.1)
       if (t > RISE - 0.1) {
         s.body.yaw = Math.atan2(s.boss.dx, s.boss.dz)
@@ -170,12 +170,12 @@ export const undertow: Staging = {
           {
             about,
             at: 2.1,
-            eye: [1.5, 1.4, 9],
+            eye: [1.5, 1.4, 11],
             look: [-5.5, 2, -3],
-            toEye: [2, 1.6, 9.2],
+            toEye: [2, 1.6, 11.4],
             toLook: [2.5, 4.2, -3],
           },
-          { at: 3.88, eye: [3, 1.6, 9.5], look: [0, 1.4, 0], toEye: [2, 2, 8], toLook: [0, 2.6, 0] },
+          { at: 3.88, eye: [3.8, 1.6, 12], look: [0, 1.8, 0], toEye: [2.8, 2, 10.6], toLook: [0, 2.9, 0] },
         ],
         [LAND + 0.72, 5.5],
       )
@@ -191,6 +191,7 @@ export const undertow: Staging = {
       // Closer together at speed, so no daylight shows between them.
       const late = mix(0.105, 0.066, span(s.t, SURFACE - 0.3, SURFACE + 0.1)) * (i + 1)
       ride(s, s.t - late, at)
+      at.y -= 0.5 * (1 - span(s.t, SURFACE - 0.7, SURFACE - 0.3))
       at.sunk = 1
       // The body settles in behind the head.
       const k = span(s.t, LAND - 0.1, LAND + 0.65)
@@ -277,8 +278,8 @@ export const undertow: Staging = {
       s.dark = 0.35 * up * (1 - span(t, 2, 2.6))
       s.film(
         [
-          { at: 0, eye: [4.2, 2.6, 8.6], look: [0, 2.4, 0], toEye: [3.4, 1.8, 8], toLook: [0, 4.6, 0] },
-          { at: 1.5, eye: [3.4, 1.8, 8], look: [0, 4.6, 0], toEye: [4, 3, 9], toLook: [0, 1.6, 0] },
+          { at: 0, eye: [5.4, 2.6, 12.5], look: [0, 2.8, 0], toEye: [4.8, 1.8, 13], toLook: [0, 5, 0] },
+          { at: 1.5, eye: [4.8, 1.8, 13], look: [0, 5, 0], toEye: [5, 3, 12.5], toLook: [0, 1.6, 0] },
         ],
         [2.5, 3.18],
       )

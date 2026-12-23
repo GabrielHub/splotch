@@ -8,6 +8,7 @@ import { pouring } from './combat'
 import { ecs } from './ecs/world'
 import { Effects } from './effects'
 import { isBoss } from './enemies'
+import { Coil } from './creatures/undertow'
 import { Figure } from './figures'
 import { Footwork } from './footfalls'
 import { Hero } from './hero'
@@ -1029,7 +1030,7 @@ export class MatchWorld {
     for (const [id, p] of this.cast) {
       const a = actors.get(id)
       // A serpent's body goes down with its head.
-      if (!a && !p.dead && !boss && this.felled < 0.2 && p.hero instanceof Figure && p.hero.kind === 'coil') {
+      if (!a && !p.dead && !boss && this.felled < 0.2 && p.hero instanceof Coil) {
         p.hero.fall()
         p.dead = 0.001
       }
@@ -1072,7 +1073,7 @@ export class MatchWorld {
         if (!p.dead && !p.staged) p.hold.place(p.hero.root.position)
       }
       const owner = placed ? stage?.boss : a?.prop && actors.get(a.prop.owner)
-      if (owner && p.hero instanceof Figure && p.hero.limb) {
+      if (owner && p.hero instanceof Carved && p.hero.limb) {
         const whole = this.cast.get(owner.id)?.hero
         if (whole instanceof Carved) p.hero.join(whole)
       }

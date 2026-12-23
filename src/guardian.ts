@@ -92,11 +92,11 @@ export class Guardian extends Carved {
           leg.rotation.y += kick * 0.5 * Math.cos(t * 17 + i * 3 - s)
         }
       }
-      this.limb(s, run, stride, bob, power, strike, rig, actor?.monolith?.beat)
+      this.claw(s, run, stride, bob, power, strike, rig, actor?.monolith?.beat)
     }
     this.sink(fall)
   }
-  private limb(
+  private claw(
     s: number,
     run: number,
     stride: number,

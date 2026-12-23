@@ -9,12 +9,15 @@ import { Drip } from './creatures/drip'
 import { Hellbox } from './creatures/hellbox'
 import { Kingpin } from './creatures/kingpin'
 import { Monolith } from './creatures/monolith'
+import { Coil, Undertow } from './creatures/undertow'
 
 const creatures: Record<string, (new () => Carved) | undefined> = {
+  coil: Coil,
   drip: Drip,
   hellbox: Hellbox,
   kingpin: Kingpin,
   monolith: Monolith,
+  undertow: Undertow,
 }
 const beasts: readonly string[] = ['monolith', 'thicket'] satisfies BeastKind[]
 
