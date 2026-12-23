@@ -35,8 +35,8 @@ import { mods } from './systems/cards'
 import { calling, canRevive, helped, isDropping, isWhole } from './systems/revive'
 import { ReviveHud } from './reviveHud'
 import { seatColor } from './splotch'
-import { DraftHud } from './draft'
-import { FLOORS, FLOOR_WAVES, LIFT_WAIT, floorOf, isBossWave, waveInFloor } from './systems/tower'
+import { DeckHud } from './draft'
+import { FLOORS, FLOOR_WAVES, floorOf, isBossWave, waveInFloor } from './systems/tower'
 import { available } from './tutorial'
 import { lessonMarkup } from './lessonHud'
 import { data } from './profile'
@@ -324,10 +324,10 @@ export class Hud {
   private marks = new Map<string, Mark>()
   private frame = 0
   private markMs = 0
-  private draft = new DraftHud()
   private rally = new ReviveHud()
   // The fallen teammate the bar is calling, instead of a spell.
   private callee?: string
+  private deck = new DeckHud()
   private pageWidth = 0
   private panels: { node: HTMLElement; box?: DOMRect; over: boolean; hold: number; glass: boolean }[] = []
   private downed = false
@@ -421,7 +421,7 @@ export class Hud {
     this.lastUnlocked = -1
     view.innerHTML = `<div class="damage" hidden></div><div id="labels"></div>
     <div id="ascent" role="status" hidden></div>
-    <div id="deck" hidden></div><div id="draft" hidden></div>
+    <div id="deck" hidden></div>
     <div id="status"><div id="phase"></div><div id="floors" hidden>${'<i></i>'.repeat(FLOORS)}</div><div id="count"></div></div><div id="boss" hidden><b id="bossName"></b><em id="bossWard"></em><i id="bossArmor" hidden></i><div id="bossLife"><u class="lag"></u><i id="bossHp"></i></div><div id="swarm"></div><div id="gimmick" hidden><span></span><s><i></i></s></div></div>
     <div id="vitals"><header><strong id="hp"></strong>${dashRing()}</header><div class="life" id="life"></div>${manaBar()}</div>
     <div id="party"></div>
@@ -429,9 +429,9 @@ export class Hud {
     <div id="out" role="status" hidden><strong>Knocked out</strong><span></span><b></b><s hidden><i></i></s></div>
     <div id="help"></div><div id="training" role="status"></div>
     <button id="stop" aria-label="Pause">${icon('pause')}</button>${touchMarkup}`
-    this.draft.begin()
     this.rally.begin()
     this.callee = undefined
+    this.deck.begin()
     this.el = {
       damage: view.firstElementChild as HTMLElement,
       labels: get('labels'),
@@ -866,16 +866,18 @@ export class Hud {
     // Before the round is called the clock already shows what it will start from.
     const timer = pvp && !staged ? PVP_TIME : Math.max(0, Math.ceil(g.timer))
     const bugs = g.swarm.length
-    const exit = g.phase === 'exit' || g.phase === 'ascend'
-    const statusHidden = g.mode === 'training' || exit || g.phase === 'draft'
+    const exit = g.phase === 'draft' || g.phase === 'ascend'
+    // Out of the way of the signs once somebody has walked up to one.
+    const reading = !!g.draft && (g.draft.won !== undefined || Object.keys(g.draft.votes).length > 0)
+    el.ascent.classList.toggle('aside', reading)
+    const statusHidden = g.mode === 'training' || exit
     this.markMs = mods(g).mark * 1000
-    this.draft.update(g, id, pad, touch, couch)
+    this.deck.update(g)
     const ascentText = !exit
       ? ''
       : g.phase === 'ascend'
         ? `<b>Going up</b>${chapter(g, floorOf(g.wave) + 1).name}`
-        : `<b>Floor ${floorOf(g.wave)} clear</b>` +
-          (g.timer < LIFT_WAIT ? 'Going up in ' + timer : 'Stand on the lift in the middle')
+        : `<b class="sole">Floor ${floorOf(g.wave)} clear</b>`
     if (this.ascentText !== ascentText) {
       this.ascentText = ascentText
       if (el.ascent.hidden && exit) arrive(el.ascent, '0', '-20vh')

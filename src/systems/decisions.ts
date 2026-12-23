@@ -25,9 +25,11 @@ import { lands } from './drift.ts'
 import { mods } from './cards.ts'
 import { allied } from '../crews.ts'
 import { calling, canRevive, codeOf, isSplotch, isWhole, matched, REVIVE } from './revive.ts'
+import { deal, streak, wildTurn } from './boons.ts'
+import { followed } from './chests.ts'
 import { walk, look, movePlayer } from './motion.ts'
 import { botPlan, busy } from './bosses/index.ts'
-import { grade, onDeck } from './tower.ts'
+import { DECK, grade, onDeck } from './tower.ts'
 
 const IDLE: Input = Object.freeze({
   mx: 0,
@@ -165,7 +167,7 @@ function control(
   first: boolean,
   preTarget?: Combatant,
 ) {
-  if (game.phase === 'exit' || game.phase === 'draft' || game.phase === 'ascend') {
+  if (game.phase === 'draft' || game.phase === 'ascend') {
     // A straggler is in the air until the lift sets them down.
     if (game.phase === 'ascend' && !onDeck(a)) return
     look(a, input.mx, input.mz)
@@ -187,7 +189,11 @@ function control(
   const { mx, mz, ax, az } = input
   // Include a final element sampled on the trigger release in the aim
   // decision, especially when it changes a shot into a heal or mortar.
-  if (first && !input.clear && input.press.length) {
+  // Under Wild Card the fourth hand is dealt, and stays until it is cast. A
+  // held stream counts as cast from its first drop, so let it run out first.
+  const dealt = wildTurn(game, a)
+  if (dealt && !pouring(a)) deal(game, a)
+  if (first && !input.clear && !dealt && input.press.length) {
     // A new color cuts a running stream short and starts the next mix.
     if (pouring(a)) endPour(a)
     for (let i = 0; i < input.press.length; i++) {
@@ -236,14 +242,17 @@ function control(
   }
   if (first) {
     if (input.clear) {
-      a.queue = []
+      if (!dealt) a.queue = []
       a.charge = 0
       a.attack = null
       a.cancelled = input.light || input.heavy
     }
   }
   const dash = movePlayer(game, game.time, a, input, dt, first, !!attacking, mods(game).dash)
-  if (dash) emit(game, 'dash', a.id, a, recipe(a.queue), { ...dash, r: 1.2 })
+  if (dash) {
+    emit(game, 'dash', a.id, a, recipe(a.queue), { ...dash, r: 1.2 })
+    if (mods(game).trail) streak(a)
+  }
   if (!input.light && !input.heavy) a.cancelled = false
   if (a.stun > 0 || a.cancelled) return
   if (!a.attack) a.attack = input.heavy ? 'heavy' : input.light ? 'light' : null
@@ -301,6 +310,20 @@ function tactic(target: Combatant, rolled: Element) {
   return counter ?? (target.armor! > 0 ? rolled : undefined)
 }
 
+// The pool of the team's own fire, live water or Growth this bot stands in, on
+// a run whose cards let it hurt.
+function scorched(game: Game, a: Actor) {
+  const { everburn, sparks, bite, wildfire } = mods(game)
+  if (!everburn && !sparks && !bite && !wildfire) return
+  return game.fields.find(
+    (f) =>
+      ((f.kind === 'fire' && (everburn || wildfire)) ||
+        (f.kind === 'storm' && sparks) ||
+        (f.kind === 'growth' && bite)) &&
+      distance(f, a) < f.r + 0.4,
+  )
+}
+
 function bot(game: Game, world: CombatWorld, map: Layout, a: Actor, dt: number) {
   const own = targetFor(game, world, map, a)
   // A live boss gimmick may redirect a Horde bot's aim, rune, footing or patience.
@@ -312,7 +335,8 @@ function bot(game: Game, world: CombatWorld, map: Layout, a: Actor, dt: number) 
   const d = distance(a, target)
   const melee = a.role === 'warrior'
   // A strip only reaches so far, so a Mage steps in to land one.
-  const strip = a.role === 'mage' && a.attack && lane(recipe(a.queue), a.attack === 'heavy', a.charge)
+  const strip =
+    a.role === 'mage' && a.attack && lane(recipe(a.queue), a.attack === 'heavy', a.charge, a.scale)
   const forward = melee
     ? d > 2
       ? 1
@@ -361,6 +385,13 @@ function bot(game: Game, world: CombatWorld, map: Layout, a: Actor, dt: number) 
     const far = Math.max(0.01, distance(a, goal))
     t.mx = ((goal.x - a.x) / far) * skill.pace
     t.mz = ((goal.z - a.z) / far) * skill.pace
+  }
+  // A card can turn the team's own floor on it. Step off before anything else.
+  const hot = plan?.hold ? undefined : scorched(game, a)
+  if (hot) {
+    const far = distance(a, hot) || 1
+    t.mx = (a.x - hot.x) / far
+    t.mz = (a.z - hot.z) / far
   }
   // A bot leaves the first try to a person, if one is standing.
   const polite = !!mate && world.humans.some((b) => b.hp > 0 && b !== mate)
@@ -640,6 +671,21 @@ function monster(game: Game, world: CombatWorld, map: Layout, a: Actor, dt: numb
   walk(game, a, a.dx * forward - a.dz * side, a.dz * forward + a.dx * side, speed, dt)
 }
 
+// Between floors a bot walks to the station the people are standing by, and
+// keeps to its own side of it. With nothing settled it waits by the lift.
+function stroll(game: Game, map: Layout, a: Actor, i: number): Input {
+  const at = followed(game)
+  if (game.phase !== 'draft' || (at === undefined && Math.hypot(a.x, a.z) < DECK)) return IDLE
+  const side = (i - 1) * 0.8 + 0.3
+  const spot = at === undefined ? { x: side * 2, z: 1 } : game.draft!.spots[at]
+  const goal =
+    at === undefined ? spot : { x: spot.x + Math.sin(side) * 1.6, z: spot.z + Math.cos(side) * 1.6 }
+  if (distance(a, goal) < 0.35) return IDLE
+  const next = route(game, a, goal as Combatant, map)
+  const d = Math.max(0.01, distance(a, next))
+  return { ...IDLE, mx: (0.8 * (next.x - a.x)) / d, mz: (0.8 * (next.z - a.z)) / d }
+}
+
 export function playerActions(game: Game, inputs: Record<string, Input>, dt: number, first: boolean) {
   const world = ecs(game)
   const map = layout(game)
@@ -652,13 +698,8 @@ export function playerActions(game: Game, inputs: Record<string, Input>, dt: num
   for (let i = 0; i < bots.length; i++) {
     const a = bots[i]
     if (a.hp <= 0) continue
-    if (game.phase !== 'exit' && game.phase !== 'ascend') bot(game, world, map, a, dt)
-    else {
-      // Wait for the humans on the lift, clear of its middle.
-      const far = Math.hypot(a.x, a.z) > 2.8
-      const input = far ? { ...IDLE, mx: -a.x, mz: -a.z } : IDLE
-      control(game, world, map, a, input, dt, first)
-    }
+    if (game.phase !== 'draft' && game.phase !== 'ascend') bot(game, world, map, a, dt)
+    else control(game, world, map, a, stroll(game, map, a, i), dt, first)
   }
 }
 export function enemyActions(game: Game, dt: number) {

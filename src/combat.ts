@@ -34,6 +34,7 @@ import {
 } from './model.ts'
 import {
   connectedWater,
+  electrify,
   fireHeat,
   INGREDIENTS,
   markMix,
@@ -45,9 +46,8 @@ import {
   versus,
   type Reaction,
 } from './alchemy.ts'
-import { SURGE, mods, type Mods } from './systems/cards.ts'
+import { mods, type Mods } from './systems/cards.ts'
 import {
-  COUNTERS,
   CRACK_STUN,
   DETONATION_BOOST,
   EXPOSED_BOOST,
@@ -60,7 +60,18 @@ import {
   type Matchup,
 } from './systems/rules.ts'
 import { pageOver } from './pages.ts'
-import { answer, climateOf, echo, floats, flung, isAnswer, skids, WEATHER } from './systems/climate.ts'
+import {
+  answer,
+  climateOf,
+  echo,
+  floats,
+  flung,
+  freezing,
+  isAnswer,
+  skids,
+  slippery,
+  WEATHER,
+} from './systems/climate.ts'
 import { WORKS, WORK_UNIT, workSpots, type Blow, type Work } from './works.ts'
 import { bossSealed, bossWard, type Hit } from './systems/bosses/index.ts'
 import { call, calling, canRevive, REVIVE } from './systems/revive.ts'
@@ -133,7 +144,8 @@ function resting<T extends Point>(game: Game, p: T): T | undefined {
   const k = pageOver(pages, p.x, p.z) * 2
   if (k >= 0) return { ...p, x: p.x - pages.off[k], z: p.z - pages.off[k + 1] }
 }
-function paint(
+
+export function paint(
   game: Game,
   source: string,
   p: Point,
@@ -291,17 +303,6 @@ function spill(
 // first, then plating, then the opening a crack leaves behind. The verdict
 // stays in a scratch slot so the crowd path allocates nothing.
 let met: Matchup
-// A Surge heats one element and cools its counter. A reaction is both of its ingredients.
-function surged(hot: Reagent, spell: Spell, reaction?: Reaction) {
-  const cold = COUNTERS[hot]
-  const pair = reaction && INGREDIENTS[reaction]
-  const first = pair ? pair[0] : reagent(spell)
-  const second = pair?.[1]
-  return (
-    (first === hot || second === hot ? SURGE.boost : 1) *
-    (first === cold || second === cold ? SURGE.drain : 1)
-  )
-}
 const hit: Hit = { owner: '', spell: 'ink', reaction: undefined, direct: false, power: 0, dx: 0, dz: 0 }
 function ward(
   game: Game,
@@ -317,10 +318,6 @@ function ward(
 ) {
   met = versus(kind, spell, reaction)
   if (met) power *= met === 'weak' ? WEAK_BOOST : RESIST_SCALE
-  // Only the team hurts monsters, so its cards apply to every hit that lands here.
-  const card = mods(game)
-  power *= card.power
-  if (card.surge) power *= surged(card.surge, spell, reaction)
   // A boss gimmick may reshape the hit, or seal the body against plating and marks.
   hit.owner = owner
   hit.spell = spell
@@ -353,7 +350,7 @@ function ward(
 export function crack(game: Game, owner: string, target: Combatant, spell: Spell, dx: number, dz: number) {
   const foe = target.kind === 'player' || target.kind === 'roach' ? undefined : enemies[target.kind]
   target.armor = 0
-  target.exposed = EXPOSED_SECONDS * mods(game).exposed
+  target.exposed = EXPOSED_SECONDS
   target.stun = Math.max(target.stun, foe && 'crackStun' in foe ? foe.crackStun : CRACK_STUN)
   if (foe && 'rearm' in foe) target.rearm = foe.rearm
   emit(game, 'crack', owner, target, spell, {
@@ -363,6 +360,23 @@ export function crack(game: Game, owner: string, target: Combatant, spell: Spell
     y: target.y + target.scale,
     r: target.scale,
   })
+  if (mods(game).shards && foe) later(() => scatter(game, owner, target))
+}
+
+// Shatter: broken plating flies at the plating around it, which may break in
+// turn. Each body has only the one coat to lose, so it always ends.
+const SHARDS = { reach: 5, armor: 45, power: 16 }
+function scatter(game: Game, owner: string, from: Combatant) {
+  const { reach, armor, power } = SHARDS
+  for (const to of ecs(game).monsters) {
+    const d = distance(from, to)
+    if (to === from || to.hp <= 0 || to.invuln > 0 || d > reach || bossSealed(game, to)) continue
+    const dx = (to.x - from.x) / (d || 1),
+      dz = (to.z - from.z) / (d || 1)
+    emit(game, 'shard', owner, from, 'ink', { target: to.id, dx, dz, r: d, y: from.y + from.scale })
+    if (to.armor! > 0 && (to.armor! -= armor) <= 0) crack(game, owner, to, 'ink', dx, dz)
+    hurt(game, owner, to, power, 'ink', dx, dz)
+  }
 }
 
 function hurtFast(
@@ -407,8 +421,7 @@ function hurtFast(
   }
   const warded = kind !== 'roach' && kind !== 'player' && game.mode === 'horde'
   if (warded) power = ward(game, owner, target, kind, power, spell, dx, dz, reaction, !silent)
-  else if (fighter && !friendly)
-    power *= mods(game).harm * (game.mode === 'horde' && canRevive(game) ? REVIVE.harm : 1)
+  else if (fighter && !friendly && game.mode === 'horde' && canRevive(game)) power *= REVIVE.harm
   const value = Math.min(target.hp, power)
   target.hp -= value
   if (!friendly) {
@@ -603,7 +616,7 @@ type PreparedField = {
   isSteam: boolean
   isHeal: boolean
   isWater: boolean
-  // Conductor: the team's own electrified ground turns on it.
+  // The team's own fire or live floor turns on it, under a card that says so.
   live: boolean
 }
 
@@ -645,7 +658,7 @@ const preparedState: PreparedFields = {
 export function prepareFields(game: Game, world = ecs(game)): PreparedFields {
   const fields = game.fields
   const pvp = game.mode === 'pvp'
-  const conducts = mods(game).live
+  const { sparks, everburn } = mods(game)
   preparedState.pvp = pvp
   let pc = 0,
     pMinX = Infinity,
@@ -675,7 +688,7 @@ export function prepareFields(game: Game, world = ecs(game)): PreparedFields {
       const sourceBody = source ?? world.body(p.owner)
       ownerAllied = sourceBody ? sourceBody.kind === 'player' : !p.owner.startsWith('mob-')
     }
-    const live = conducts && ownerAllied && kind === 'storm'
+    const live = ownerAllied && ((sparks && kind === 'storm') || (everburn && kind === 'fire'))
     const forPlayer = pvp || isSteam || live || (ownerAllied ? isHeal : !isHeal)
     const forMob = pvp || isSteam || (ownerAllied ? !isHeal : isHeal)
     if (!forPlayer && !forMob) continue
@@ -803,7 +816,7 @@ export function tickPaintPrepared(
   if (harm) {
     const p = harm.field
     const before = a.hp
-    // Live water belongs to nobody, so it is a hazard and not friendly fire.
+    // Such ground belongs to nobody, so it is a hazard and not friendly fire.
     const stray = harm.live && a.kind === 'player'
     hurtFast(
       game,
@@ -814,7 +827,7 @@ export function tickPaintPrepared(
       harm.side,
       stray ? '' : p.owner,
       a,
-      8 * intensity * dt,
+      (stray ? 2.2 : 8) * intensity * dt,
       p.spell,
       0,
       0,
@@ -928,8 +941,7 @@ function chain(
   const wet = strike.reaction === 'xy' || first.slow > 0
   let last = first
   const hasX = spell.includes('x')
-  const count =
-    (spell.includes('yy') ? 4 : hasX ? 2 : 1) + (wet ? 2 : 0) + (ownerAllied ? mods(game).arcs : 0)
+  const count = (spell.includes('yy') ? 4 : hasX ? 2 : 1) + (wet ? 2 : 0)
   const bodies = world.bodies
   const stunAll = hasX || wet
   const baseRange = wet ? 7 : 5
@@ -1116,8 +1128,8 @@ function strikeActor(
   const blow = strike.blow
   if (blow?.push !== undefined) force *= blow.push
   if (ctx.isPull) force = -Math.abs(force) * 1.35
-  if (ctx.wash === 'vines') force *= heavy ? -0.25 : -1
-  force *= target.kind === 'player' ? ctx.mods.shove : ctx.mods.drive
+  else if (ctx.wash === 'vines') force *= heavy ? -0.25 : -1
+  if (target.kind === 'player') force *= ctx.mods.shove
   const slides = ctx.waxed && skids(game, target)
   if (game.shift && flung(game, target)) force *= WEATHER.loose.shove
   if (
@@ -1306,7 +1318,7 @@ function context(game: Game, world: CombatWorld, map: Layout, strike: Strike, is
     (!strike.reaction &&
       (hazard === 'bolt' || ((hazard === 'bloom' || hazard === 'vortex') && spell.includes('y'))))
   const eruption = hazard === 'quake' || hazard === 'meteor' || hazard === 'nova'
-  const climate = climateOf(game)
+  const card = mods(game)
   return {
     world,
     map,
@@ -1316,7 +1328,7 @@ function context(game: Game, world: CombatWorld, map: Layout, strike: Strike, is
     side,
     horde: game.mode === 'horde',
     strike,
-    mods: mods(game),
+    mods: card,
     primer: isPrimer,
     element,
     electric,
@@ -1328,7 +1340,7 @@ function context(game: Game, world: CombatWorld, map: Layout, strike: Strike, is
     isTidal: spell === 'xx',
     isDrain: spell === 'a' || spell === 'aa' || hazard === 'bloom',
     isRoot: spell === 'aa' || spell === 'ba' || hazard === 'bloom',
-    isPull: spell === 'ya',
+    isPull: spell === 'ya' || (heavy && ownerAllied && !isPrimer && card.hole),
     isBurnPool: pool(spell) === 'burn',
     clearsSlow: strike.reaction === 'xy' || strike.reaction === 'xa',
     isFrost: hazard === 'frost' && !strike.reaction,
@@ -1339,9 +1351,9 @@ function context(game: Game, world: CombatWorld, map: Layout, strike: Strike, is
     baseLiftVy: (eruption ? 6.2 : 2.5) + 4 * charge,
     baseLiftStun: 0.13 + 0.16 * charge,
     frostStun: 0.52 + charge * 0.36,
-    freezes: element === 'water' && !strike.reaction && climate === 'freeze',
-    waxed: climate === 'lane',
-    buoyant: climate === 'float',
+    freezes: element === 'water' && !strike.reaction && freezing(game),
+    waxed: slippery(game),
+    buoyant: climateOf(game) === 'float',
     launchUntil: game.time + (eruption ? 0.9 : 0.58),
   }
 }
@@ -1488,6 +1500,8 @@ function land(
     }
   }
   if (origin) chain(game, world, map, source, ownerAllied, side, origin, strike, touched!)
+  if (ctx.mods.hole && heavy && ownerAllied && !primer && !ctx.isHeal && (!blow || blow.loud))
+    swallow(game, ctx, center, splash)
   if (strike.planned) {
     if (source && ctx.mods.leech) restore(game, source, ctx.mods.leech)
     if (ctx.mods.cascade) cascade(game, world, p, strike)
@@ -1522,6 +1536,8 @@ function land(
   const stain = paint(game, owner, center, spell, sweep ? paintRadius * 0.67 : paintRadius, turn)
   if (!primer) placeField(game, stain, ctx.horde && !!strike.reaction)
   if (element === 'spark' && !hazard && !strike.reaction) answer(game, center, owner, power, dx, dz)
+  if (element === 'spark' && !strike.reaction && ownerAllied && ctx.mods.sparks)
+    electrify(game, { ...stain, r: Math.min(stain.r, 2) })
   if (!primer && (strike.reaction || (!sweep && splash >= WEATHER.echo.least)))
     echo(game, center, strike, splash)
   const floorLimit = paintRadius + 0.7
@@ -1540,6 +1556,27 @@ function land(
     const d = Math.sqrt(d2)
     const factor = 1 - (0.7 * d) / floorLimit
     fracture(game, b, owner, spell, floorPower * factor, dx, dz)
+  }
+}
+
+// Black Hole: a heavy blow drags in whoever it did not reach, the team too.
+// It holds a monster there for a moment. A player only stumbles towards it.
+const HOLE = { reach: 5, pace: 3.4, top: 15, hold: 0.8, ours: 0.6 }
+function swallow(game: Game, ctx: ImpactCtx, p: Point, splash: number) {
+  const { owner, spell } = ctx.strike
+  emit(game, 'swallow', owner, p, spell, { r: splash + HOLE.reach })
+  for (const a of ctx.world.solid) {
+    if (a.hp <= 0 || a.invuln > 0 || a.dash > 0 || (a as Partial<Actor>).prop || isBoss(a.kind)) continue
+    const d = distance(a, p)
+    if (d < 0.4 || d > splash + HOLE.reach || (a.kind !== 'player' && d < splash)) continue
+    // Just fast enough to arrive.
+    const ours = a.kind === 'player'
+    const pull = (Math.min(HOLE.top, d * HOLE.pace) / d) * (ours ? HOLE.ours : 1)
+    a.vx = (p.x - a.x) * pull
+    a.vz = (p.z - a.z) * pull
+    a.vy = Math.max(a.vy, 2.4)
+    // Off their feet, or a player would stop it within a step.
+    a.stun = Math.max(a.stun, ours ? 0.22 : HOLE.hold)
   }
 }
 
@@ -1611,7 +1648,7 @@ function washTargets(game: Game, a: Actor, spell: Spell, strip: Lane, single: bo
 export function washPlan(game: Game, a: Actor) {
   const heavy = a.attack === 'heavy'
   const spell = recipe(a.queue)
-  const strip = a.role === 'mage' && a.kind === 'player' ? lane(spell, heavy, a.charge) : undefined
+  const strip = a.role === 'mage' && a.kind === 'player' ? lane(spell, heavy, a.charge, a.scale) : undefined
   if (!strip) return
   strip.length = traceLane(game, a, strip).length
   const lash = form(spell, a.role, a.attack) === 'vines' && !heavy
@@ -1640,7 +1677,7 @@ function wash(game: Game, a: Actor, strike: Strike, delivery: ReturnType<typeof 
   const { owner, spell, heavy, charge, dx, dz } = strike
   const world = ecs(game)
   const map = layout(game)
-  const strip = { ...lane(spell, heavy, charge)! }
+  const strip = lane(spell, heavy, charge, a.scale)!
   const { length, block } = traceLane(game, a, strip)
   strip.length = length
   const { bodies, pools } = washTargets(game, a, spell, strip, delivery === 'vines' && !heavy)
@@ -1682,6 +1719,9 @@ function wash(game: Game, a: Actor, strike: Strike, delivery: ReturnType<typeof 
     strikeActor(game, ctx, body, nx, nz, 1 - 0.3 * Math.min(1, d / length), opposed(game, owner, body))
     last = body
   }
+  // A strip gathers everyone to a spot along it, the struck included.
+  if (ctx.mods.hole && heavy)
+    swallow(game, ctx, { x: a.x + dx * length * 0.6, z: a.z + dz * length * 0.6 }, 0)
   if (block) fracture(game, block, owner, spell, strike.power * 1.22, dx, dz)
   emit(game, 'wash', owner, a, spell, {
     dx,
@@ -1731,9 +1771,8 @@ export function pour(game: Game, a: Actor, dt: number, held: boolean) {
   a.cooldown = POUR.beat
   a.aimHold = 0.14
   const strike = playerStrike(a, 'light')
-  const soft = mods(game).light
-  strike.power = POUR.power * (strike.spell.length === 2 ? PAIR_BOOST : 1) * soft
-  wash(game, a, strike, 'stream', washBlast(false, strike.charge) * soft)
+  strike.power = POUR.power * (strike.spell.length === 2 ? PAIR_BOOST : 1)
+  wash(game, a, strike, 'stream', washBlast(false, strike.charge))
 }
 export const pouring = (a: Actor) =>
   a.attack === 'light' && a.charge > 0 && form(recipe(a.queue), a.role, 'light') === 'stream'
@@ -1788,7 +1827,8 @@ function shot(
   const dx = strike.dx * c - strike.dz * s,
     dz = strike.dz * c + strike.dx * s
   // The guardians loose their volleys low enough to hit a standing fighter.
-  const y = a.y + (isBoss(a.kind) ? 1.98 : 1.1 * a.scale)
+  // A giant still aims at people its old size.
+  const y = a.y + (isBoss(a.kind) ? 1.98 : 1.1 * (a.kind === 'player' ? 1 : a.scale))
   const landing =
     lob || strike.spell === 'xa'
       ? clampTarget(game, { x: a.x + dx * speed * life, z: a.z + dz * speed * life })
@@ -1807,8 +1847,8 @@ function shot(
     heavy: strike.heavy,
     charge: strike.charge,
     power: strike.power,
-    r,
-    splash,
+    r: a.kind === 'player' ? r * a.scale : r,
+    splash: a.kind === 'player' ? splash * a.scale : splash,
     life,
     placed: strike.spell === 'xa',
     lob,
@@ -1870,10 +1910,9 @@ function begin(game: Game, a: Actor, strike: Strike, range: number, w: Work, pre
   const { owner, spell, heavy, charge, dx, dz } = strike
   const reach = w.from !== 'target' ? 0 : a.role === 'warrior' ? (heavy ? 0.6 : range * 0.64) : range
   const center = { x: a.x + dx * reach, z: a.z + dz * reach }
-  const r = workSize(spell, a.role, heavy, charge)
+  const r = workSize(spell, a.role, heavy, charge) * a.scale
   const [base, bonus] = SUMMON_DAMAGE[a.role][heavy ? 'heavy' : 'light']
-  const power =
-    (base + bonus * charge) * (spell.length === 4 ? FOUR_BOOST : 1) * (heavy ? 1 : mods(game).light)
+  const power = (base + bonus * charge) * (spell.length === 4 ? FOUR_BOOST : 1)
   const duration = w.wind + w.last
   for (const [f, s] of workSpots(w)) {
     const k = r / WORK_UNIT
@@ -1913,14 +1952,13 @@ function summon(game: Game, a: Actor, strike: Strike, range: number, preview?: H
   const full = heavy && charge >= 0.85
   const reach = melee ? (heavy ? 0 : range * 0.64) : range
   const center = clampTarget(game, { x: a.x + dx * reach, z: a.z + dz * reach })
-  const radius = summonRadius(spell, boss ? 'mage' : a.role, heavy, charge)
+  const radius =
+    summonRadius(spell, boss ? 'mage' : a.role, heavy, charge) * (a.kind === 'player' ? a.scale : 1)
   const spacing = radius * (melee ? 0.87 : 1.32)
   const delay =
     (kind === 'meteor' || kind === 'nova' ? 0.57 : 0.32) + (boss ? boss.summon.delay : heavy ? 0.22 : 0)
   const [base, bonus] = SUMMON_DAMAGE[a.role][heavy ? 'heavy' : 'light']
-  const damage = boss
-    ? boss.summon.damage * horde[game.difficulty].damage
-    : (base + bonus * charge) * (heavy ? 1 : mods(game).light)
+  const damage = boss ? boss.summon.damage * horde[game.difficulty].damage : base + bonus * charge
   const power = damage * (spell.length === 4 ? FOUR_BOOST : 1)
   const marks = preview ?? game.hazards
   const first = marks.length
@@ -2281,21 +2319,24 @@ function backfire(game: Game, a: Actor, { spell, heavy, charge: c, dx, dz }: Str
     })
 }
 
-export function cast(game: Game, a: Actor, attack: Attack) {
+// `repeat` is a cast that Second Printing already paid for.
+export const ENCORE = 0.55
+export function cast(game: Game, a: Actor, attack: Attack, repeat = false) {
   // Leave the release buffered like a normal cooldown. Clear can still cancel it.
   if (a.mana < MANA[attack]) return
-  const mate = calling(game, a)
+  const mate = repeat ? undefined : calling(game, a)
   if (mate) return call(game, a, mate, attack, MANA[attack])
   a.mana -= MANA[attack]
   const strike = playerStrike(a, attack)
   const { spell, dx, dz, heavy, charge: c } = strike
   const delivery = form(spell, a.role, attack)
   const advanced = RECIPES[spell].summon
-  const soft = heavy ? 1 : mods(game).light
-  const boost = (advanced ? 0.72 : a.queue.length === 2 ? PAIR_BOOST : a.queue.length === 1 ? 1 : 0.8) * soft
+  const boost = advanced ? 0.72 : a.queue.length === 2 ? PAIR_BOOST : a.queue.length === 1 ? 1 : 0.8
   const range = attackRange(a)
   const area = a.role === 'warrior' ? aimRange(a) : 1
   if (game.mode === 'pvp' && a.dash <= 0) a.invuln = 0
+  if (heavy && !repeat && delivery !== 'dud' && mods(game).encore)
+    a.again = { at: game.time + ENCORE, queue: a.queue, charge: c, range: a.range, dx, dz }
   a.queue = []
   a.attack = null
   a.charge = 0
@@ -2343,7 +2384,7 @@ export function cast(game: Game, a: Actor, attack: Attack) {
     emit(game, 'beam', a.id, a, spell, { dx, dz, heavy, charge: c, y: ray.y, r: distance(a, ray) })
   } else if (spell === 'xa') {
     a.cooldown = heavy ? 1 : 0.75
-    strike.power = (heavy ? 18 + 14 * c : 11 + 8 * c) * soft
+    strike.power = heavy ? 18 + 14 * c : 11 + 8 * c
     const bloom = playerShot(game, a, strike, range)
     if (range < 0.1) impact(game, a, strike, bloom.splash)
     else enqueue(game, bloom)

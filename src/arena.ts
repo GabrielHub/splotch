@@ -22,6 +22,7 @@ import { COVER, worldColor } from './worldColor.ts'
 import { makeLift } from './lift'
 import { cardOf, floorCards } from './floorCards'
 import { floorOf, floorSeed, placeAt, placeOf, PLACES, RIDE, type Place } from './systems/tower'
+import { VOTE } from './systems/chests'
 import { REFLECTED } from './waterMirror'
 import { gate, bumper, slab, parapet } from './stands.ts'
 import { chapterCover, COVER_UNIT, tipped, vessel } from './stageProps.ts'
@@ -139,6 +140,8 @@ export class Arena {
   private readonly edges = batch(parapet(), 3, 512, this.material)
   private readonly around = new Surroundings(this.material, this.time)
   private ride?: number
+  // The layout seed of the court that has been laid out ahead.
+  private ready?: number
   private readonly clouds = makeClouds()
   readonly light = new StageLight()
   private readonly sky = new Color()
@@ -364,6 +367,7 @@ export class Arena {
       this.clouds.tint(this.place ? from : undefined)
       const here = daylight(this.place)
       this.light.set(here, here, 0)
+      this.prepare(game)
       return
     }
     const leaving = t < RIDE
@@ -381,6 +385,20 @@ export class Arena {
     this.around.climb(height, low, high)
     this.clouds.tint(this.sky.copy(low).lerp(high, height / CLIMB))
     this.light.set(daylight(below), daylight(next), height / CLIMB)
+  }
+
+  // While the team picks a chest, lay out the next court and raise what stands
+  // around it. The ride then finds both ready.
+  private prepare(game: Game) {
+    if (game.phase !== 'draft') return
+    const next = floorOf(game.wave) + 1
+    const seed = floorSeed(game.runSeed, next)
+    // The clock only runs once somebody has walked up to a station. By then the
+    // chests have landed. One part a frame.
+    if (game.draft!.won === undefined && game.timer >= VOTE.patience) return
+    if (this.ready === seed) return this.around.prepare(placeAt(game, next), seed)
+    this.ready = seed
+    layout({ ...game, wave: game.wave + 1, layout: seed })
   }
 
   private turn(game: Game, calm: boolean) {

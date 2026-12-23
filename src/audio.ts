@@ -1,6 +1,6 @@
 import { victor } from './crews.ts'
 import type { Element, Game, GameEvent } from './model'
-import { rideTime, whereabouts } from './ascent'
+import { DROPS, rideTime, whereabouts } from './ascent'
 import { isBoss } from './enemies'
 import { RIDE, floorOf, isBossWave, placeAt, placeOf, waveInFloor } from './systems/tower'
 import { HushClock, hushScore } from './hushScore'
@@ -8,7 +8,19 @@ import type { Profile } from './profile'
 import { intensity, isWritten, score, type Energy } from './music'
 import { barOf, lengthOf, playersOf } from './songbook'
 import { BOSS_SONGS, FIGHTS, STAGE_SONGS, gridOf, songs, stepSeconds, type Song } from './trackMeta'
-import { chime, effect, footfall, hoist, menuCue, mix, pulse, stageCue, staged, tone } from './sfx'
+import {
+  chestLanding,
+  chime,
+  effect,
+  footfall,
+  hoist,
+  menuCue,
+  mix,
+  pulse,
+  stageCue,
+  staged,
+  tone,
+} from './sfx'
 import type { Cue } from './stagecraft/cues'
 import { place } from './ambience'
 import { BEAT, LOW } from './heartbeat'
@@ -380,8 +392,7 @@ export class Sound {
     const now = s.ctx.currentTime
     const lane = this.scene.admit(e, now, mine, incoming, boss)
     if (!lane) return
-    const pan =
-      e.kind === 'wave' || e.kind === 'draft' ? 0 : Math.max(-0.78, Math.min(0.78, (e.x - focusX) / 16))
+    const pan = e.kind === 'wave' ? 0 : Math.max(-0.78, Math.min(0.78, (e.x - focusX) / 16))
     // Blows past the edge of the screen lose their weight, then their edge.
     const me = mine || incoming ? undefined : game.actors.find((a) => this.locals.has(a.id))
     const away = me ? Math.max(0, Math.hypot(e.x - me.x, e.z - me.z) - 8) : 0
@@ -444,9 +455,14 @@ export class Sound {
       if (play) hoist(play, this.ride, ride)
     }
     this.ride = ride
-    if (game.phase === 'exit' && this.phase !== 'exit') {
+    if (game.phase === 'draft' && this.phase !== 'draft') {
       const play = this.cue()
       if (play) chime(play, [53, 60, 65, 68, 72], 0, 0.13)
+      // The next stage's song has the whole vote to get its players in.
+      const s = this.settings.track === 'shuffle' ? this.effects() : undefined
+      if (s) for (const song of repertoire({ ...game, phase: 'ascend' })) this.ready(song, s)
+      // Someone who comes back late finds the chests standing.
+      if (play && this.phase === 'playing') DROPS.forEach((d, i) => chestLanding(play, d.lands, i === 2))
     } else if ((game.phase === 'break' && this.phase !== 'break') || (stage && stage !== this.lesson)) {
       const play = this.cue()
       if (play) chime(play, [60, 63, 68, 72])
@@ -486,7 +502,7 @@ export class Sound {
   private muffle(game: Game | undefined) {
     let score = OPEN_AIR,
       world = OPEN_AIR
-    if (inLoft(game) && game!.phase !== 'over' && game!.phase !== 'exit') {
+    if (inLoft(game) && game!.phase !== 'over' && game!.phase !== 'draft') {
       if (isBossWave(game!.wave)) {
         const boss = game!.actors.find((a) => a.hush && a.hp > 0)
         if (boss) world = HUSHED[boss.hush!.voices]

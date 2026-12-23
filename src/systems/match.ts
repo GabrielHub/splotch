@@ -4,7 +4,6 @@ import {
   PVP_TIME,
   vitality,
   type Game,
-  type Input,
   type Actor,
   type Kind,
   type Mode,
@@ -14,7 +13,6 @@ import {
   broken,
 } from '../model.ts'
 import { ecs } from '../ecs/world.ts'
-import { settled } from '../pages.ts'
 import { ground, hasContactMeta, contactMeta, distance, confine, noteSubsidence } from '../collision.ts'
 import { activeIn, clampTarget, layout } from '../terrain.ts'
 import { emit } from '../combat.ts'
@@ -24,12 +22,12 @@ import { equipBoss } from './bosses/index.ts'
 import { isDropping, rise } from './revive.ts'
 import { restock } from './props.ts'
 import { STAGES, debut } from './stages.ts'
-import { CARD_IDS, mods, openDraft, vote, type CardId } from './cards.ts'
+import { NO_CARD, CARD_IDS, mods, type CardId } from './cards.ts'
+import { LEVER, openDraft, REVEAL, vote } from './chests.ts'
+import { lasting } from './boons.ts'
 import {
   BOARDING,
   bossFall,
-  LIFT_READY,
-  LIFT_WAIT,
   RIDE,
   RUN_WAVES,
   onDeck,
@@ -155,11 +153,13 @@ export function place(game: Game, a: Actor, pos: Point, hp: number) {
   const { id, name, role, skin, bot, kind, maxHp, kills, deaths, damage, casts } = a
   Object.assign(a, actor({ id, name, role, skin, bot }, pos, kind, maxHp), {
     y: ground(game, pos),
+    scale: kind === 'player' ? mods(game).giant : a.scale,
     hp,
     kills,
     deaths,
     damage,
     casts,
+    again: undefined,
     launch: undefined,
     backlashUntil: undefined,
     lock: undefined,
@@ -254,12 +254,12 @@ export function spawnFoe(game: Game, kind: EnemyKind, p: Point, cooldown: number
     finish: twin.finish,
     charm: twin.charm,
   }
-  const { bossHp, plating } = mods(game)
+  const { plating } = mods(game)
   const foe = actor(
     { id: 'mob-' + ++game.seq, role: species.role, skin: 0, ...look, bot: true, name: species.name },
     p,
     kind,
-    Math.round(enemyHp(kind, game.wave, count) * scale * (isBoss(kind) ? bossHp : 1)),
+    Math.round(enemyHp(kind, game.wave, count) * scale),
   )
   if (isBoss(kind)) {
     confine(game, foe)
@@ -309,44 +309,15 @@ function spawnElite(game: Game) {
 }
 
 // Waves grow along a floor and from floor to floor. A boss brings an escort.
-function waveSize(wave: number, players: number, difficulty: Difficulty, pack: number) {
+function waveSize(wave: number, players: number, difficulty: Difficulty) {
   const f = floorOf(wave)
   const scale = (1 + 0.57 * (players - 1)) * horde[difficulty].pack
   return isBossWave(wave)
     ? 1 + Math.max(2, Math.round((1.5 + 0.42 * f) * scale))
-    : Math.round((8 + 2 * waveInFloor(wave) + 1.5 * (f - 1)) * scale * pack)
+    : Math.round((8 + 2 * waveInFloor(wave) + 1.5 * (f - 1)) * scale)
 }
 
 const seat = (i: number, count: number) => polar((i * PI2) / count, 2)
-
-function waitForParty(game: Game, dt: number, inputs: Record<string, Input>) {
-  // The deck is in the middle, where loose pages meet. Let them close first.
-  if (game.shift && !settled(game.shift)) {
-    game.timer = LIFT_WAIT
-    return
-  }
-  let standing = 0,
-    aboard = 0,
-    stepped = false
-  for (const a of ecs(game).humans) {
-    if (a.hp <= 0) continue
-    standing++
-    if (!onDeck(a)) continue
-    aboard++
-    const input = inputs[a.id]
-    if (a.dash || (input && (input.mx || input.mz))) stepped = true
-  }
-  // Someone left standing on the deck since the fight cannot start a floor.
-  if (!aboard || (game.timer >= LIFT_WAIT && !stepped)) {
-    game.timer = LIFT_WAIT
-    return
-  }
-  game.timer = Math.min(game.timer, aboard === standing ? LIFT_READY : LIFT_WAIT) - dt
-  if (game.timer > 0) return
-  game.phase = 'ascend'
-  game.timer = RIDE
-  emit(game, 'impact', '', { x: 0, z: 0 }, 'ink', { heavy: true, r: 2.6, charge: 0.5 })
-}
 
 function ride(game: Game, dt: number) {
   const team = ecs(game).team
@@ -412,7 +383,7 @@ function newWave(game: Game) {
   game.timer = intro ? introSeconds(game.wave) : 0
   const boss = isBossWave(game.wave) || !!game.practiceBoss
   const tier = horde[game.difficulty]
-  game.remaining = game.practiceBoss ? 1 : waveSize(game.wave, count, game.difficulty, mods(game).pack)
+  game.remaining = game.practiceBoss ? 1 : waveSize(game.wave, count, game.difficulty)
   emit(game, 'wave', '', { x: 0, z: 0 }, 'ink', { value: game.wave })
   const pack = Math.min(game.remaining, boss ? 2 : game.difficulty === 'easy' ? count + 1 : count + 2)
   for (let i = 0; i < pack; i++) spawn(game, i)
@@ -525,23 +496,41 @@ export function reinforcements(game: Game, dt: number) {
   }
 }
 
+// What the event of a lever carries where a chest's carries its card.
 const BREAK = { seconds: 3.5, heal: 0.27 }
 const FLOOR_HEAL = 0.6
 // Without a rest between waves the fallen still get up, at this much health.
 const RALLY = 0.5
 
-// The team takes a card for the rest of the run. Maximum health follows at
-// once, keeping each fighter's share of it. The lab grants through here too.
-export function takeCard(game: Game, card: CardId) {
+// The team takes a card for the rest of the run. Its size follows at once. The
+// lab grants through here too.
+export function takeCard(game: Game, card: CardId, at: Point = { x: 0, z: 0 }) {
   if (game.cards.includes(card)) return
   game.cards = [...game.cards, card]
-  const { health } = mods(game)
-  for (const a of ecs(game).team) {
-    const share = a.hp / a.maxHp
-    a.maxHp = Math.round(HP[a.role] * health)
-    a.hp = share > 0 ? Math.max(1, share * a.maxHp) : 0
+  const { giant } = mods(game)
+  for (const a of ecs(game).team) a.scale = giant
+  emit(game, 'draft', '', at, 'ink', { value: CARD_IDS.indexOf(card) })
+}
+
+// The quiet after a boss: a vote, the chest that won it, then the climb.
+function choose(game: Game, dt: number) {
+  const { humans, rivals } = ecs(game)
+  const draft = game.draft!
+  if (draft.won === undefined) {
+    const won = vote(game, humans, rivals, dt)
+    if (won === undefined) return
+    draft.won = won
+    game.timer = REVEAL[won]
+    if (won === LEVER) emit(game, 'draft', '', draft.spots[won], 'ink', { value: NO_CARD })
+    else takeCard(game, draft.offer[won], draft.spots[won])
+    return
   }
-  emit(game, 'draft', '', { x: 0, z: 0 }, 'ink', { value: CARD_IDS.indexOf(card) })
+  game.timer -= dt
+  if (game.timer > 0) return
+  game.draft = undefined
+  game.phase = 'ascend'
+  game.timer = RIDE
+  emit(game, 'impact', '', { x: 0, z: 0 }, 'ink', { heavy: true, r: 2.6, charge: 0.5 })
 }
 
 // Whatever came with a boss goes when it does, so its fall is the end of the
@@ -559,7 +548,7 @@ function rout(game: Game) {
   world.flush()
 }
 
-export function objectives(game: Game, dt: number, inputs: Record<string, Input>) {
+export function objectives(game: Game, dt: number) {
   const world = ecs(game)
   const team = world.team
   if (game.mode === 'pvp') {
@@ -593,14 +582,7 @@ export function objectives(game: Game, dt: number, inputs: Record<string, Input>
     }
     if (!anyAlive) game.phase = 'over'
     else if (game.phase === 'draft') {
-      const card = vote(game, world.humans, world.rivals, inputs, dt)
-      if (!card) return
-      takeCard(game, card)
-      game.draft = undefined
-      game.phase = 'exit'
-      game.timer = LIFT_WAIT
-    } else if (game.phase === 'exit') {
-      waitForParty(game, dt, inputs)
+      choose(game, dt)
     } else if (game.phase === 'ascend') {
       ride(game, dt)
     } else if (game.phase === 'playing' && game.remaining === 0) {
@@ -638,7 +620,7 @@ export function objectives(game: Game, dt: number, inputs: Record<string, Input>
           game.timer = BREAK.seconds
         }
         const { rest } = mods(game)
-        world.clearSpells()
+        world.clearSpells(cleared ? undefined : (f) => lasting(game, f))
         for (let i = 0; i < team.length; i++) {
           const a = team[i]
           if (a.hp <= 0) rise(game, a, !cleared && !rest ? RALLY : 1)
