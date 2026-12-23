@@ -1,7 +1,8 @@
 import { label, movement, bindings, guestMix, altMix, type Binding } from './bindings'
 import { padPanel, windowsHost } from './gamepads'
 import { touchActive, touchBall } from './touch'
-import { deviceName, tags, type Couch } from './couch'
+import { deviceName, tags, type Couch, type Dye } from './couch'
+import { CREW_NAMES, matchup } from './crews.ts'
 import { data, save } from './profile'
 import { PARTS, label as partLabel, lookOf, nameOf, price, worn, type Look, type Part } from './closet/parts'
 import { icon, sigil, type Icon } from './icons'
@@ -28,6 +29,7 @@ export function notify(message: string) {
 export type Page =
   | 'home'
   | 'play'
+  | 'versus'
   | 'friends'
   | 'host'
   | 'learn'
@@ -56,6 +58,7 @@ export const ball = (k: Hue, pad: boolean) =>
     : `<b class="ball" style="--color:${RECIPES[k].color}">${keyOf(k, pad)}</b>`
 const btn = (action: string, word: string, symbol?: Icon, suffix = '') =>
   `<button data-act="${action}" class="row"><span>${symbol ? icon(symbol) : ''}${word}</span>${suffix ? '<em>' + suffix + '</em>' : ''}${icon('right')}</button>`
+export const RIVALS = ['Drip', 'Blitz', 'Slash']
 const actions: Record<Binding, string> = {
   up: 'Up',
   left: 'Left',
@@ -180,16 +183,23 @@ function lane(c: Couch, i: number) {
   }
   const { fighter, part, ready, device } = seat
   const drop = i ? `<button data-act="seat${i}drop" aria-label="Remove P${i + 1}">×</button>` : ''
+  const versus = c.mode === 'pvp'
   return stand(
     i,
     ready,
     deviceName(device) + drop,
-    piece('seat' + i, 'P' + (i + 1), fighter, part) +
+    (versus ? hues('seat' + i, seat.crew, seat.dye) : '') +
+      piece('seat' + i, 'P' + (i + 1), fighter, part) +
       `<button class="set" data-act="seat${i}ok" aria-pressed="${ready}">${ready ? 'Ready!' : 'Ready?'}</button>`,
+    c.hue(i),
+    versus && seat.dye,
   )
 }
-const stand = (i: number, ready: boolean, who: string, body: string) =>
-  `<div class="lane${ready ? ' ready' : ''}" style="--tag:${tags[i]}" role="group" aria-label="P${i + 1}">
+// The four colors of Versus. Wearing the same one makes a team.
+const hues = (act: string, crew: number, picking: boolean) =>
+  `<div class="hues${picking ? ' picking' : ''}" role="group" aria-label="Team color">${tags.map((c, k) => `<button data-act="${act}hue${k}" style="--hue:${c}" aria-pressed="${k === crew}" aria-label="${CREW_NAMES[k]}"></button>`).join('')}</div>`
+const stand = (i: number, ready: boolean, who: string, body: string, color = tags[i], dyeing = false) =>
+  `<div class="lane${ready ? ' ready' : ''}${dyeing ? ' dyeing' : ''}" style="--tag:${color}" role="group" aria-label="P${i + 1}">
     <header><b>P${i + 1}</b><span>${who}</span></header>${body}</div>`
 // The part being changed and what is worn there, between two arrows.
 function piece(act: string, who: string, look: Look, part: Part) {
@@ -197,9 +207,12 @@ function piece(act: string, who: string, look: Look, part: Part) {
     `<button data-act="${act}${k}" aria-label="${who} ${label}">${icon(symbol)}</button>`
   return `<div class="piece">${move('left', 'left', 'previous')}<button data-act="${act}down" title="Next part"><small>${partLabel(part)}${part === 'weapon' ? ' · ' + look.role : ''}</small>${nameOf(part, worn(look, part))}</button>${move('right', 'right', 'next')}</div>`
 }
+const sides = (crews: number[]) => `<p class="sides"><b>${matchup(crews)}</b></p>`
 // Everyone in an online room. You change your own fighter while you wait.
-function waiting({ id, lobby, part, ready, wins, pad }: Info) {
+function waiting({ id, lobby, part, ready, wins, pad, dye }: Info) {
   const { code, mode, difficulty, host, players } = lobby!
+  const versus = mode === 'pvp'
+  const crews = players.map((p, i) => (p.id === id ? dye.crew : (p.crew ?? i)))
   const lanes = [0, 1, 2, 3].map((i) => {
     const p = players[i]
     if (!p) return `<div class="lane open"><p>${i === players.length ? 'Waiting for a friend' : ''}</p></div>`
@@ -216,11 +229,15 @@ function waiting({ id, lobby, part, ready, wins, pad }: Info) {
       i,
       set,
       p.name + (mine ? ' · You' : '') + won,
-      (mine ? piece('mine', 'Your', lookOf(data), part) : `<p class="class">${p.role}</p>`) + mark,
+      (mine
+        ? (versus ? hues('mine', dye.crew, dye.dye) : '') + piece('mine', 'Your', lookOf(data), part)
+        : `<p class="class">${p.role}</p>`) + mark,
+      versus ? tags[crews[i]] : tags[i],
+      versus && mine && dye.dye,
     )
   })
   const done = id === host ? 'start' : 'ready'
-  return `<button class="mode" data-act="copy"><small>${mode === 'pvp' ? 'Versus' : 'Horde · ' + difficulty} · Room</small><span class="code">${code}</span> ${icon('copy')}</button>
+  return `<button class="mode" data-act="copy"><small>${mode === 'pvp' ? 'Versus' : 'Horde · ' + difficulty} · Room</small><span class="code">${code}</span> ${icon('copy')}</button>${versus && players.length > 1 ? sides(crews) : ''}
     <div class="lineup">${lanes.join('')}</div>
     <p class="hint">${
       pad
@@ -236,7 +253,7 @@ function local(c: Couch, pad: boolean) {
   const pick = (to: string, on: boolean) =>
     `<button data-act="mode:${to}" aria-pressed="${on}">${to === 'pvp' ? 'Versus' : to}</button>`
   const horde = c.mode === 'horde'
-  return `<div class="mode modes" role="group" aria-label="Mode"><small>Horde</small>${(['easy', 'normal', 'hard'] as const).map((d) => pick(d, horde && data.difficulty === d)).join('')}<small>or</small>${pick('pvp', !horde)}</div>
+  return `<div class="mode modes" role="group" aria-label="Mode"><small>Horde</small>${(['easy', 'normal', 'hard'] as const).map((d) => pick(d, horde && data.difficulty === d)).join('')}<small>or</small>${pick('pvp', !horde)}</div>${!horde && c.seats.length > 1 ? sides(c.seats.map((s) => s.crew)) : ''}
     <div class="lineup">${[0, 1, 2, 3].map((i) => lane(c, i)).join('')}</div>
     <p class="hint">${
       pad
@@ -263,6 +280,9 @@ type Info = {
   wins: (id: string) => number
   look: Look
   part: Part
+  // Your color in an online room, and everyone's in a match against bots.
+  dye: Dye
+  crews: number[]
   radio?: (g: Game) => string
   deck?: (g: Game) => string
   report?: (f: Finale, actions: string) => string
@@ -283,9 +303,21 @@ function content(page: Page, info: Info): [string, string] {
       return [
         'Play',
         btn('horde', 'Horde', 'horde', 'Climb the tower') +
-          btn('pvp', 'Versus', 'pvp', 'Fight bots') +
+          btn('versus', 'Versus', 'pvp', 'Fight bots') +
           btn('friends', 'Friends', 'friends', 'Couch or online') +
           difficulty(),
+      ]
+    case 'versus':
+      return [
+        'Versus',
+        btn('pvp', 'Fight', 'play', matchup(info.crews)) +
+          info.crews
+            .map(
+              (crew, i) =>
+                `<button class="row crew" data-act="crew${i}" style="--hue:${tags[crew]}"><span><i class="hue"></i>${i ? RIVALS[i - 1] : 'You'}</span><em>${CREW_NAMES[crew]}</em></button>`,
+            )
+            .join('') +
+          '<p class="hint">Same color, same team</p>',
       ]
     case 'friends':
       return [
@@ -493,6 +525,7 @@ const classPages = new Set<Page>(['home', 'play', 'host', 'rooms', 'learn'])
 const depth: Partial<Record<Page, number>> = {
   home: 0,
   friends: 2,
+  versus: 2,
   guide: 2,
   audio: 2,
   bindings: 2,

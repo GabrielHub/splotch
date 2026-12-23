@@ -1,3 +1,4 @@
+import { victor } from './crews.ts'
 import { keys, restoreKeys } from './bindings'
 import type { Player, Role, Game, Difficulty } from './model'
 import { cleanName } from './roomMeta'
@@ -156,7 +157,7 @@ export function reward(g: Game, id: string, couch = false) {
         (a.kills - (a.swarmKills ?? 0)) * 9 +
         Math.floor(a.damage / 25) +
         // A tower clear is the whole team's win.
-        ((cleared || g.winner === a.id) && a.damage > 0 ? 45 : 0),
+        ((cleared || victor(g, a.id)) && a.damage > 0 ? 45 : 0),
       0,
     ) +
     (cleared ? 100 : 0)

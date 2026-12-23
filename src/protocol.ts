@@ -35,7 +35,7 @@ import { afloat, ashore, offsets, rolled, type Shift } from './pages.ts'
 
 export const ROOM_KEYS = 'ABCDEFGHJKLMNPQRSTUVWXYZ23456789'
 // A tab left open across a deploy must reload before reading new delta rules.
-export const ROOM_PROTOCOL = 21
+export const ROOM_PROTOCOL = 22
 export const REJOIN_MS = { lobby: 5000, match: 15000 }
 export type RoomMode = Exclude<Mode, 'training'>
 export type Lobby = {
@@ -214,6 +214,7 @@ const EVENT_KINDS: readonly EventKind[] = [
   'pop',
   'spines',
   'thud',
+  'recall',
   'weigh',
   'poise',
   'cleave',
@@ -691,6 +692,7 @@ type ActorMeta = {
   tint: number
   finish: number
   charm: number
+  crew: number
   bot: boolean
   scale: number
   maxHp: number
@@ -844,7 +846,8 @@ function isDefaultMonster(a: Actor) {
     !a.weapon &&
     !a.tint &&
     !a.finish &&
-    !a.charm
+    !a.charm &&
+    a.crew === undefined
   )
 }
 function extractMeta(a: Actor): ActorMeta {
@@ -861,6 +864,7 @@ function extractMeta(a: Actor): ActorMeta {
     tint: a.tint ?? 0,
     finish: a.finish ?? 0,
     charm: a.charm ?? 0,
+    crew: a.crew ?? -1,
     bot: !!a.bot,
     scale: a.scale,
     maxHp: Math.max(1, Math.round(a.maxHp)),
@@ -880,6 +884,7 @@ function sameMeta(a: ActorMeta, b: ActorMeta) {
     a.tint === b.tint &&
     a.finish === b.finish &&
     a.charm === b.charm &&
+    a.crew === b.crew &&
     a.bot === b.bot &&
     Math.abs(a.scale - b.scale) < 1e-4 &&
     a.maxHp === b.maxHp
@@ -996,6 +1001,7 @@ function materializeActor(c: CachedActor): Actor {
     out.tint = meta.tint
     out.finish = meta.finish
     out.charm = meta.charm
+    if (meta.crew >= 0) out.crew = meta.crew
   } else {
     if (meta.face) out.face = meta.face
     if (meta.avatar) out.avatar = meta.avatar
@@ -1005,6 +1011,7 @@ function materializeActor(c: CachedActor): Actor {
     if (meta.tint) out.tint = meta.tint
     if (meta.finish) out.finish = meta.finish
     if (meta.charm) out.charm = meta.charm
+    if (meta.crew >= 0) out.crew = meta.crew
   }
   if (meta.bot) out.bot = true
   if (c.qRange >= 0) out.range = c.qRange / 1000
@@ -1036,6 +1043,8 @@ function writeActorMeta(w: Writer, meta: ActorMeta, isDefaultMon: boolean) {
   if (armed(meta.kind)) {
     w.u8((meta.weapon & 15) | ((meta.tint & 15) << 4))
     w.u8((meta.finish & 15) | ((meta.charm & 15) << 4))
+    // 0 is no color, which every mode but Versus sends.
+    w.u8(meta.crew + 1)
   }
   if (customScale) w.u16(qRad(meta.scale))
 }
@@ -1056,6 +1065,7 @@ function readActorMeta(r: Reader, kind: Kind, isDefaultMon: boolean): ActorMeta 
       tint: 0,
       finish: 0,
       charm: 0,
+      crew: -1,
       bot: true,
       scale: def.scale,
       maxHp,
@@ -1076,6 +1086,7 @@ function readActorMeta(r: Reader, kind: Kind, isDefaultMon: boolean): ActorMeta 
   const face = (b2 >> 3) & 15
   const b3 = armed(kind) ? r.u8() : 0
   const b4 = armed(kind) ? r.u8() : 0
+  const crew = armed(kind) ? r.u8() - 1 : -1
   const defaultScale = kind === 'player' ? 1 : enemies[kind].scale
   const scale = customScale ? r.u16() / RAD_SCALE : defaultScale
   return {
@@ -1091,6 +1102,7 @@ function readActorMeta(r: Reader, kind: Kind, isDefaultMon: boolean): ActorMeta 
     tint: b3 >> 4,
     finish: b4 & 15,
     charm: b4 >> 4,
+    crew,
     bot,
     scale,
     maxHp,

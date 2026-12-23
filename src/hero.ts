@@ -620,10 +620,11 @@ export class Hero {
     this.root.add(silhouette)
   }
   // Cut an opponent out from the scenery. A knockout drops back into it.
-  standOut() {
-    const key = outlineKey()
-    this.contours.push(outline(this.body, key, this.foe))
-    if (this.cloth?.mesh) this.contours.push(outline(this.cloth.mesh, key, this.foe))
+  // In Versus the line is the team's color, on people at this screen too.
+  standOut(team?: string, local = false) {
+    const key = local ? LOCAL_INK : outlineKey()
+    this.contours.push(outline(this.body, key, this.foe, undefined, team))
+    if (this.cloth?.mesh) this.contours.push(outline(this.cloth.mesh, key, this.foe, undefined, team))
   }
   // Play a move over the idle stance. An entrance starts mid-air, so it cuts.
   // `at` starts part of the way in, or waits when it is below zero.

@@ -467,6 +467,13 @@
 #hud .tag.friend i {
   background: #22eac9;
 }
+/* Versus: everybody's name and health in the color they picked. */
+#hud .tag.crew:not(.self) span {
+  color: var(--tag);
+}
+#hud .tag.crew:not(.self) i {
+  background: var(--tag);
+}
 #hud .tag.self {
   width: 0.86em;
   height: 0.54em;

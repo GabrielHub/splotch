@@ -435,6 +435,13 @@ export function effect(
         weight(play, 0.23, 105, 0.91)
         return touch(play, 'rubble', 0.215, 0.58)
       }
+      if (owner?.kind === 'player' && e.heavy) {
+        // They land with their whole weight, and the chord they were called on resolves.
+        weight(play, 0.25, 104, 0.72)
+        touch(play, 'splash', 0.22, 0.62, 0.012)
+        touch(play, 'rubble', 0.12, 0.8, 0.05)
+        return chime(play, [65, 72, 77, 84], 0.05, 0.115)
+      }
       if (owner?.kind === 'player') return chime(play, [60, 65])
       return touch(play, 'brush', 0.15, 1.48)
     case 'dud':
@@ -457,6 +464,12 @@ export function effect(
       return touch(play, 'brush', 0.218, 1.14)
     case 'heal':
       return chime(play, [68, 72], 0, 0.063)
+    // The call goes up, and a whistle comes back down for as long as the fall lasts.
+    case 'recall':
+      if (e.small) return menuCue(play, 'locked')
+      touch(play, 'brush', 0.19, 1.3)
+      chime(play, [60, 65, 72], 0, 0.11)
+      return play('sine', 1500, 330, 1.1, 0.05, 0.08, 0.25)
     case 'draft':
       touch(play, 'wood', 0.2, 0.62)
       // The lever goes over with a clunk. A lid creaks up, then the coin rings.
