@@ -170,7 +170,7 @@ void main(){
     vec2 d=(fract(cell+.5)-.5)*vec2(8.5,9.5);
     d+=.16*vec2(sin(time*.6+floor(cell.y+.5)*2.),0.);
     lit=1.-smoothstep(3.4,4.9,length(d));
-  } else if(shape>7.5) {
+  } else if(shape>7.5 && shape<8.5) {
     // Drowned Quarter: a net of light from the surface, and now and then the
     // shadow of something very large going over.
     vec2 q=p*.4+.35*vec2(sin(p.y*.31+time*.5),cos(p.x*.27-time*.43));

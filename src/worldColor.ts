@@ -92,7 +92,7 @@ vec3 worldColor(vec2 p){
     vec2 q=abs(mod(vec2(p.x+p.y,p.x-p.y)*.7071,12.)-6.)-3.;
     second=abs(q.x)<abs(q.y) ? q.x*sign(q.y) : q.y*sign(q.x);
     accent=.62-abs(q.x)-abs(q.y);
-  } else if(motif>7.5) {
+  } else if(motif>7.5 && motif<8.5) {
     // Drowned Quarter: sand combed by the tide, over the bands of an old street.
     float bend=p.y+1.5*sin(p.x*.27+.6)+.5*sin(p.x*.71+p.y*.2);
     float dune=abs(mod(bend,9.)-4.5);
