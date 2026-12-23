@@ -2,7 +2,8 @@ import { PVP_KILLS, type Game } from './model'
 import { isBoss } from './enemies'
 import { hz, type Instrument } from './band'
 import type { Play } from './synth'
-import { songs, type Song } from './trackMeta'
+import { perform } from './songbook'
+import { arrangements, songs, type Arrangement, type Song, type Written } from './trackMeta'
 export { songs, tracks, arrangements, type Song, type Track } from './trackMeta'
 
 export type Energy = 0 | 1 | 2 | 3
@@ -85,7 +86,6 @@ const last: Line[] = [
 ]
 const melody = [...hook, ...refrain, ...solo, ...last]
 
-type Arrangement = Exclude<Song, 'classic'>
 type Groove = { kick: number[]; bass: Line; keys: number[] }
 // The bass answers the first bar against the drummer's second kick
 // pattern. Intervals are relative to the root, with -1 leading into
@@ -241,7 +241,12 @@ function classic(play: Play, step: number, energy: Energy) {
     play('keys', n, n, energy ? 0.37 : 1.6, 0.123, 0, 0.008, 0, energy === 3 ? 0.145 : 0.06)
 }
 
-export function score(play: Play, song: Song, step: number, energy: Energy, seed: number) {
+const arranged = (song: Song): song is Arrangement => (arrangements as readonly Song[]).includes(song)
+export const isWritten = (song: Song): song is Written => song !== 'classic' && !arranged(song)
+
+export function score(play: Play, song: Song, step: number, energy: Energy, seed: number, parts = 4) {
+  if (isWritten(song)) return perform(play, song, step, energy, parts)
+  play = thin(play, parts)
   if (song === 'classic') return classic(play, step, energy)
   const tick = 15 / songs[song].bpm
   const i = step % 16
