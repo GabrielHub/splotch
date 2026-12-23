@@ -134,7 +134,7 @@ export function drawPlan(
       0.06 + 0.9 * s.grow * +(elapsed > 0),
       h.id,
     )
-    if (danger) fx.misfire(p.x, p.y + 0.18, p.z, Math.min(1, r * 0.4), 0.78)
+    if (danger) fx.misfire(p.x, p.z, Math.min(1, r * 0.4), 0.78)
   }
 }
 

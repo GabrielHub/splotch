@@ -24,6 +24,7 @@ import { COVER, worldColor } from './worldColor.ts'
 import { makeLift } from './lift'
 import { cardOf, floorCards } from './floorCards'
 import { climb, floorOf, floorSeed, placeAt, placeOf, PLACES, RIDE, type Place } from './systems/tower'
+import { layPaving } from './floorCast'
 import { VOTE } from './systems/chests'
 import { REFLECTED } from './waterMirror'
 import { SOLID } from './layers.ts'
@@ -133,7 +134,7 @@ export class Arena {
   private readonly drained = { value: 0 }
   private readonly court = court()
   readonly print = this.court.map
-  private readonly lift = makeLift()
+  private readonly lift = makeLift(this.pigment.depth)
   private place?: Place
   private enamel?: Color
   // What a crate or a gate looks like once a fight has reached it.
@@ -202,6 +203,7 @@ export class Arena {
     for (const mesh of [this.chips, this.props.mesh, this.vessels.mesh, this.locks.mesh, this.outline])
       mesh.layers.enable(REFLECTED)
     for (const { mesh } of this.batches) mesh.layers.enable(SOLID)
+    for (const { mesh } of [this.paving, this.rubble, this.edges]) layPaving(mesh, this.material)
     this.chips.castShadow = true
     this.chips.receiveShadow = true
     this.chips.frustumCulled = false
@@ -476,6 +478,7 @@ export class Arena {
     for (const b of map.floors) {
       const shift = this.offset(b.x, b.z)
       const y = this.height(b) + shift
+      this.pigment.stand(b, Math.abs(y) < 0.5)
       if (y < -24) continue
       const cracked = this.gone.has(b)
       scratch.position.set(b.x, y, b.z)
