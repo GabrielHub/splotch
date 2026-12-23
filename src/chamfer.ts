@@ -44,7 +44,13 @@ export async function chamferGently(model: DecodedFighter) {
     since = performance.now()
   }
 }
-type Chamfered = DecodedFighter & { runs: ChamferedRun[] }
+// Printed patterns lie flat on each facet, so they go by which way it faced
+// before its corners leaned: along x, y or z, as 1, 2 or 3.
+type Chamfered = DecodedFighter & { runs: ChamferedRun[]; facing: Uint8Array }
+export function facingOf(x: number, y: number, z: number) {
+  const [a, b, c] = [Math.abs(x), Math.abs(y), Math.abs(z)]
+  return a > c && a > b ? 1 : b > c ? 2 : 3
+}
 function* roll(model: DecodedFighter): Generator<undefined, Chamfered, void> {
   const { positions: P, normals: N, uvs: U } = model
   // Pieces only roll into others on the same bone in the same outfit.
@@ -55,10 +61,12 @@ function* roll(model: DecodedFighter): Generator<undefined, Chamfered, void> {
     if (group) group.push(run)
     else groups.set(key, [run])
   }
-  // At most one more corner for each that came in.
-  const px = new Float32Array(model.vertCount * 6),
-    nx = new Float32Array(model.vertCount * 6),
-    ux = new Float32Array(model.vertCount * 4)
+  // At most two more corners for each that came in, one either side of the rim.
+  // The first stay as they were, for whoever is drawn without it.
+  const px = new Float32Array(model.vertCount * 9),
+    nx = new Float32Array(model.vertCount * 9),
+    ux = new Float32Array(model.vertCount * 6),
+    facing = new Uint8Array(model.vertCount * 3)
   let made = 0
   const weld = new Int32Array(model.vertCount)
   let table = new Int32Array(1 << 12)
@@ -123,6 +131,8 @@ function* roll(model: DecodedFighter): Generator<undefined, Chamfered, void> {
       px.set(P.subarray(first * 3, last * 3), from * 3)
       nx.set(N.subarray(first * 3, last * 3), from * 3)
       ux.set(U.subarray(first * 2, last * 2), from * 2)
+      for (let v = first; v < last; v++)
+        facing[from + v - first] = facingOf(N[v * 3], N[v * 3 + 1], N[v * 3 + 2])
       made += run.vertCount
       const next: ChamferedRun = { ...run, vertOffset: from, lean: run.indices }
       runs.push(next)
@@ -165,22 +175,31 @@ function* roll(model: DecodedFighter): Generator<undefined, Chamfered, void> {
             shade += weights[k] * U[w * 2]
             dots += weights[k] * U[w * 2 + 1]
           })
+          facing[made] = facing[from + v - run.vertOffset]
           ux[made * 2] = shade
           ux[made * 2 + 1] = dots
           made++
-          // Lean the corner toward everything that meets there.
+        })
+        // Lean the outer corners toward everything that meets there.
+        loop.forEach((v, i) => {
           const local = v - run.vertOffset,
             id = weld[v] * 3
           const length = Math.hypot(soft[id], soft[id + 1], soft[id + 2]) || 1
-          for (let k = 0; k < 3; k++) nx[(from + local) * 3 + k] = soft[id + k] / length
+          for (let k = 0; k < 3; k++) {
+            px[made * 3 + k] = P[v * 3 + k]
+            nx[made * 3 + k] = soft[id + k] / length
+          }
+          facing[made] = facing[from + local]
           const fold = (folds[i] + folds[(i + loop.length - 1) % loop.length]) / 2
-          ux[(from + local) * 2] *= 1 + fold * (fold > 0 ? LIT : CREASE)
+          ux[made * 2] = U[v * 2] * (1 + fold * (fold > 0 ? LIT : CREASE))
+          ux[made * 2 + 1] = U[v * 2 + 1]
+          made++
         })
         for (const t of tris) indices.push(start + loop.indexOf(t + run.vertOffset))
         loop.forEach((v, i) => {
           const j = (i + 1) % loop.length
-          const a = v - run.vertOffset,
-            b = loop[j] - run.vertOffset
+          const a = start + loop.length + i,
+            b = start + loop.length + j
           indices.push(a, b, start + j, a, start + j, start + i)
         })
       }
@@ -195,6 +214,7 @@ function* roll(model: DecodedFighter): Generator<undefined, Chamfered, void> {
     positions: px.slice(0, made * 3),
     normals: nx.slice(0, made * 3),
     uvs: ux.slice(0, made * 2),
+    facing: facing.slice(0, made),
     runs,
   }
 }

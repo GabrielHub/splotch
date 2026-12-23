@@ -392,7 +392,7 @@ function commit(models: DecodedFighter[]) {
         const dstV = baseVert + i
         const v3 = dstV * 3
         const v4 = dstV * 4
-        artwork[v3] = slot
+        artwork[v3] = slot + 16 * ((chunk as { facing?: Uint8Array }).facing?.[srcV] ?? 0)
         artwork[v3 + 1] = chunk.uvs[srcV * 2]
         artwork[v3 + 2] = chunk.uvs[srcV * 2 + 1]
         if (anchor < 0) {
@@ -455,8 +455,12 @@ function gather(from: Map<string, number[]>, parts: string[]) {
   return new BufferAttribute(all, 1)
 }
 
+// Enemies come in crowds and are only seen from a distance, where softened
+// edges are too thin to show.
+const FAR = 'far'
+
 function dress(geometry: BufferGeometry, parts: string[]) {
-  geometry.setIndex(gather(triangles, parts))
+  geometry.setIndex(gather(parts[0] === FAR ? plain : triangles, parts))
   const shape = shapes.get(geometry) ?? new BufferGeometry()
   shape.attributes = geometry.attributes
   shape.setIndex(gather(plain, parts))
@@ -474,19 +478,22 @@ function outfit(
   charm: number,
 ) {
   const suit = outfitName(gear)
-  const parts = rivals[kind]?.parts.flatMap((name) => (name === 'base' ? ['base', 'hands'] : name)) ?? [
-    'base',
-    ...(weapon === 'Gloves' ? [] : ['hands']),
-    kind,
-    ...(hems[suit] ? ['Classic'] : []),
-    'player',
-    FACES[face] ?? 'Grin',
-    AVATARS[avatar] ?? 'Pulse',
-    suit,
-    backName(accessory),
-    weapon,
-    ...(charm && CHARMS[charm] ? [CHARMS[charm]] : []),
-  ]
+  const rival = rivals[kind]?.parts.flatMap((name) => (name === 'base' ? ['base', 'hands'] : name))
+  const parts = rival
+    ? [FAR, ...rival]
+    : [
+        'base',
+        ...(weapon === 'Gloves' ? [] : ['hands']),
+        kind,
+        ...(hems[suit] ? ['Classic'] : []),
+        'player',
+        FACES[face] ?? 'Grin',
+        AVATARS[avatar] ?? 'Pulse',
+        suit,
+        backName(accessory),
+        weapon,
+        ...(charm && CHARMS[charm] ? [CHARMS[charm]] : []),
+      ]
   const key = parts.join('+')
   let geometry = variants.get(key)
   if (geometry) return geometry
@@ -752,14 +759,14 @@ export function inkMaterial(core: number, cloth: number, glow: number) {
       #include <begin_vertex>
       rest = position;
       fitted=step(${joints.indexOf('coat') - 0.5},skinIndex.y)*step(skinIndex.y,${joints.indexOf('sleeveR') + 0.5});
-      int slot = int(art.x+0.5);
+      int code = int(art.x+0.5), slot = code%16, facing = code/16;
       paint = palette[slot];
-      printData = art;
+      printData = vec3(float(slot), art.yz);
       // Per-facet planar projection in bind space keeps the dots registered
       // to the surface as the fighter moves or changes screen size.
       vec3 n = abs(normal);
-      vec2 plane = n.x > n.z && n.x > n.y ? position.zy
-                 : n.y > n.z ? position.xz : position.xy;
+      if (facing==0) facing = n.x > n.z && n.x > n.y ? 1 : n.y > n.z ? 2 : 3;
+      vec2 plane = facing==1 ? position.zy : facing==2 ? position.xz : position.xy;
       printCoord = mat2(.866,.50,-.50,.866) * plane * 60.0;
     `,
       )

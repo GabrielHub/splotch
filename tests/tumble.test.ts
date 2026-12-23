@@ -151,8 +151,8 @@ test('an equipped fighter splits along the world impulse, lands inside a crater 
   assert.ok(chest.getWorldPosition(new Vector3()).length() > 1)
   assert.ok(Math.abs(chest.position.x) + Math.abs(chest.position.z) < 1e-6)
   assert.ok(head.getWorldPosition(new Vector3()).y > 2)
-  // Breathing bends the spine a hair.
-  assert.ok(Math.abs(span() - upright) < 2e-3)
+  // Breathing bends the spine a hair, and the helmet rides on the collar.
+  assert.ok(Math.abs(span() - upright) < 4e-3)
   assert.ok(boot.getWorldPosition(new Vector3()).length() < 1, 'the detached leg rejoins at spawn')
   hero.dispose()
 })

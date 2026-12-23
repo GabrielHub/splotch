@@ -133,7 +133,7 @@ The [street](art/concepts/street.png) and [arena](art/concepts/arena.png) sheets
 blender --background --factory-startup --python art/fighter.py
 ```
 
-Edges are softened when the model loads ([chamfer.ts](src/chamfer.ts)), so model hard edges and keep the download small. Outlines, silhouettes and raycasts use the shape from before that step, through `shapeOf`. [clear.ts](src/emotes/clear.ts) keeps hands and weapons out of the body, and the helmet out of the collar, in emotes and in fights, and measures each outfit by itself. After adding an outfit or weapon, run `vp test run tests/clearance.test.ts`.
+Edges are softened when the model loads ([chamfer.ts](src/chamfer.ts)), so model hard edges and keep the download small. Enemies skip it, because they come in crowds and stay far from the camera. Outlines, silhouettes and raycasts use the shape from before that step, through `shapeOf`. [clear.ts](src/emotes/clear.ts) keeps hands and weapons out of the body, and the helmet out of the collar, in emotes and in fights, and measures each outfit by itself. After adding an outfit or weapon, run `vp test run tests/clearance.test.ts`.
 
 ## Browser checks
 
