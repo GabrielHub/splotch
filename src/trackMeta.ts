@@ -12,6 +12,7 @@ export const songs = {
   hotmetal: { name: 'Hot Metal', bpm: 100, swing: [0, 0.08, 0, 0.1] },
   static: { name: 'Static', bpm: 144, swing: straight },
   lowwick: { name: 'Low Wick', bpm: 84, swing: [0, 0.16, 0, 0.18] },
+  giltedge: { name: 'Gilt Edge', bpm: 126, swing: [0, 0.1, 0, 0.12] },
   vesper: { name: 'Vesper Ink', bpm: 72, swing: [0, 0, 0], grid: 3 },
   nightmarket: { name: 'Night Market', bpm: 116, swing: [0, 0.05, 0, 0.05] },
   stoppress: { name: 'Stop Press', bpm: 150, swing: straight },
@@ -43,6 +44,7 @@ export const FIGHTS: readonly Written[] = [
   'hotmetal',
   'static',
   'lowwick',
+  'giltedge',
   'vesper',
   'nightmarket',
 ]
@@ -54,6 +56,7 @@ export const STAGE_SONGS: Readonly<Record<Place, readonly Written[]> & Record<st
   Glasshouse: ['hothouse', 'wetplate'],
   'Skittle Alley': ['ninepins', 'hotmetal'],
   'Type Foundry': ['hotmetal', 'nightmarket'],
+  'High Court': ['giltedge'],
   'Lamp House': ['lowwick'],
   'Color Kitchen': ['ninepins', 'hothouse'],
   // Hush takes this one apart, a part at a time.
