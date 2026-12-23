@@ -8,6 +8,8 @@ const POINTS = 7
 const FRESH = '#7cffb4'
 const PALE = '#fff4e6'
 const KEY = '#18131b'
+// Room beside the bar, in bar heights.
+const SIDE = 6
 const HOLD = 0.11
 const MOST = 26
 
@@ -32,7 +34,9 @@ const random = (a: number, b: number) => a + Math.random() * (b - a)
 
 export class InkBar {
   private canvas = document.createElement('canvas')
-  private ctx = this.canvas.getContext('2d')!
+  // Drawn in main memory. It is a tiny picture, and starting the graphics card
+  // on it could hold up a fight.
+  private ctx = this.canvas.getContext('2d', { willReadFrequently: true })!
   private w = 0
   private h = 0
   private scale = 1
@@ -71,7 +75,7 @@ export class InkBar {
   }
 
   private get over() {
-    return this.kind === 'life' ? 2.4 : 0.7
+    return this.kind === 'life' ? 3.4 : 0.7
   }
   private fit(host: HTMLElement) {
     const { clientWidth: w, clientHeight: h } = host
@@ -79,11 +83,11 @@ export class InkBar {
     this.w = w
     this.h = h
     this.scale = Math.min(2, devicePixelRatio || 1)
-    const wide = w + 2.4 * h,
+    const wide = w + 2 * SIDE * h,
       tall = h * (1 + 2 * this.over)
     this.canvas.width = Math.ceil(wide * this.scale)
     this.canvas.height = Math.ceil(tall * this.scale)
-    this.canvas.style.cssText = `width:${wide}px;height:${tall}px;left:${-1.2 * h}px;top:${-this.over * h}px`
+    this.canvas.style.cssText = `width:${wide}px;height:${tall}px;left:${-SIDE * h}px;top:${-this.over * h}px`
     this.color = ''
     this.dirty = true
   }
@@ -318,7 +322,7 @@ export class InkBar {
     this.color ||= getComputedStyle(this.canvas).color
     ctx.setTransform(1, 0, 0, 1, 0, 0)
     ctx.clearRect(0, 0, this.canvas.width, this.canvas.height)
-    ctx.setTransform(this.scale, 0, 0, this.scale, 1.2 * h * this.scale, this.over * h * this.scale)
+    ctx.setTransform(this.scale, 0, 0, this.scale, SIDE * h * this.scale, this.over * h * this.scale)
     const edge = this.level * w
 
     if (this.value > this.level && !this.opening && kind === 'life') {
@@ -327,6 +331,11 @@ export class InkBar {
       ctx.fillRect(edge, 0, (this.value - this.level) * w, h)
       ctx.globalAlpha = 1
     }
+    // A part that was just knocked off sits where it was for a moment, tucked
+    // under the front so nothing shows between them.
+    ctx.fillStyle = PALE
+    for (const p of this.pieces)
+      if (p.wait > 0 && p.w) ctx.fillRect(p.x - p.w / 2 - h * 0.6, 0, p.w + h * 0.6, h)
     // Spent mana is drawn back into the tube as a thinning film.
     ctx.fillStyle = this.color
     for (const f of this.films) {
@@ -391,7 +400,7 @@ export class InkBar {
         edge + thick * 1.8,
         h * 0.5,
       )
-      ctx.lineTo(edge - thick * 1.8, h * 0.5)
+      ctx.quadraticCurveTo(edge, h * 1.1, edge - thick * 1.8, h * 0.5)
       ctx.quadraticCurveTo(
         edge - thick * (1 - Math.sin(this.clock * 40) * 0.4),
         -h,
@@ -402,14 +411,8 @@ export class InkBar {
     }
     const inks = this.stream > 0 ? FRESH : this.color
     ctx.strokeStyle = KEY
-    ctx.lineWidth = Math.max(1, h * 0.09)
     for (const p of this.pieces) {
-      if (p.wait > 0) {
-        if (!p.w) continue
-        ctx.fillStyle = PALE
-        ctx.fillRect(p.x - p.w / 2 - 0.5, 0, p.w + 1, h)
-        continue
-      }
+      if (p.wait > 0) continue
       const t = p.age / p.life,
         shrink = 1 - t ** 3
       ctx.fillStyle = p.w && t < 0.18 ? PALE : inks
@@ -422,6 +425,8 @@ export class InkBar {
         const fast = Math.min(1.4, Math.hypot(p.vx, p.vy) / (h * 12))
         this.blot(p, p.r * shrink * (1 + fast), p.r * shrink, Math.atan2(p.vy, p.vx))
       }
+      // The key line thins with the drop, so a small one isn't left as a ring.
+      ctx.lineWidth = Math.min(Math.max(1, h * 0.12), p.r * shrink * 0.8)
       if (kind === 'life') ctx.stroke()
       ctx.fill()
     }

@@ -120,6 +120,7 @@
   background: conic-gradient(var(--yellow) var(--progress), #514c5a 0);
   transform: skew(8deg);
   color: #ccc6d3;
+  box-shadow: 0 0 0 0.14em var(--black);
 }
 .dash .icon {
   width: 74%;
@@ -144,6 +145,11 @@
     white-space: nowrap;
     font: var(--head);
     font-size: 0.9em;
+    /* Ink of the same yellow can fly behind it. */
+    text-shadow:
+      0 0 0.12em var(--black),
+      0 0 0.12em var(--black),
+      0 0 0.2em var(--black);
   }
 }
 #load,
