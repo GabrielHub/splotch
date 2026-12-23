@@ -16,6 +16,7 @@ export const SOLID = 3
 export const lit = (light: Object3D) => {
   light.layers.enable(REFLECTED)
   light.layers.enable(GLOWING)
+  light.layers.enable(SOLID)
 }
 
 // Reserve one stencil value for the visible pixels of local fighters.

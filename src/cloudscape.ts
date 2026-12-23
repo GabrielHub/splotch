@@ -540,6 +540,27 @@ export class Cloudscape {
       compile(this.shafts, this.shade),
       compile(this.settle, this.sheets[0]),
     ]
+    // Everything solid is drawn in one plain material, which needs a program for
+    // each way of placing a mesh. Lend it to one mesh of each kind.
+    renderer.setRenderTarget(this.depth)
+    const kinds = new Set<string>()
+    const solid = new T.Layers()
+    solid.set(SOLID)
+    const lent: T.Mesh[] = []
+    scene.traverse((o) => {
+      const mesh = o as T.InstancedMesh & T.SkinnedMesh
+      if (!mesh.isMesh || !mesh.layers.test(solid)) return
+      const kind = [mesh.isSkinnedMesh, mesh.isInstancedMesh, !!mesh.instanceColor, mesh.receiveShadow].join()
+      if (kinds.has(kind)) return
+      kinds.add(kind)
+      lent.push(mesh)
+    })
+    for (const mesh of lent) {
+      const own = mesh.material
+      mesh.material = this.stand
+      pending.push(renderer.compileAsync(mesh, camera, scene))
+      mesh.material = own
+    }
     renderer.setRenderTarget(previous)
     pending.push(renderer.compileAsync(this.root, camera, scene))
     const done = () => (this.ready = true)
