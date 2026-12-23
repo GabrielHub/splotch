@@ -1,5 +1,5 @@
 import { bossVolley, enemies, horde, isBoss, lacquerTargets, roach, type EnemyKind } from './enemies.ts'
-import { grade } from './systems/tower.ts'
+import { bulk, might } from './systems/tower.ts'
 import { ecs, type CombatWorld } from './ecs/world.ts'
 import {
   RECIPES,
@@ -1890,7 +1890,7 @@ function summon(game: Game, a: Actor, strike: Strike, range: number, preview?: H
     (kind === 'meteor' || kind === 'nova' ? 0.57 : 0.32) + (boss ? boss.summon.delay : heavy ? 0.22 : 0)
   const [base, bonus] = SUMMON_DAMAGE[a.role][heavy ? 'heavy' : 'light']
   const damage = boss
-    ? (boss.summon.damage + game.wave * boss.summon.damagePerWave) * horde[game.difficulty].damage
+    ? boss.summon.damage * horde[game.difficulty].damage
     : (base + bonus * charge) * (heavy ? 1 : mods(game).light)
   const power = damage * (spell.length === 4 ? FOUR_BOOST : 1)
   const marks = preview ?? game.hazards
@@ -2346,7 +2346,7 @@ export function monsterCast(game: Game, a: Actor) {
   const species = enemies[a.kind]
   const damage = heavy && 'heavy' in species ? species.heavy.damage : species.damage
   const tier = horde[game.difficulty]
-  const power = damage * (1 + 0.035 * (grade(game.wave) - 1)) * tier.damage
+  const power = damage * might(game.wave) * tier.damage
   // Let beginners recover sooner from a swoop or an ambush. Keep the
   // telegraph's normalized progress separate from the actual impulse.
   const wild = a.kind === 'pouncer' || a.kind === 'arcwing' || 'seed' in species || 'burst' in species
@@ -2354,7 +2354,7 @@ export function monsterCast(game: Game, a: Actor) {
   const strike: Strike = { owner: a.id, spell, heavy, charge, power, dx, dz }
   const area = attackRange(a)
   // Support casts grow with the wave and the tier like the bodies they shore up.
-  const growth = (1 + 0.055 * (grade(game.wave) - 1)) * tier.hp
+  const growth = bulk(game.wave) * tier.hp
   emit(game, 'cast', a.id, a, spell, { heavy, charge: a.charge, dx, dz, y: a.y + 1, r: aimRange(a) })
   if ('mend' in species && !heavy) {
     const mate = a.lock === undefined ? undefined : ecs(game).fighter(a.lock)

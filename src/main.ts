@@ -25,6 +25,7 @@ import { Controls, type Device, type Nav } from './controls'
 import { ensureTouchCss, touchActive } from './touch'
 import { Couch, deviceName, tags } from './couch'
 import { roles, data, player, reward, save } from './profile'
+import { tracks } from './trackMeta'
 import {
   change,
   PARTS,
@@ -164,8 +165,8 @@ async function start() {
     event(e: GameEvent, g: Game, focusX: number) {
       sound?.event(e, g, focusX)
     },
-    track(g: Game | undefined, preview: boolean) {
-      sound?.track(g, preview)
+    track(g: Game | undefined, scene?: 'menu' | 'audio') {
+      sound?.track(g, scene)
     },
   }
 
@@ -264,9 +265,14 @@ async function start() {
     },
     true,
   )
+  // Rolled ahead, so the menu can fetch the print the next run opens on.
+  const roll = () => Math.floor(Math.random() * 0xffffffff)
+  let nextSeed = roll()
   function show(page: Page, rear = false) {
     capturing = undefined
-    if (page === 'play') void loadMatchRuntime().then((m) => m.preloadChapter(1))
+    const online = page === 'lobby' || (page === 'results' && !!socket)
+    if (online ? lobby?.mode !== 'pvp' : page === 'play' || page === 'couch' || page === 'results')
+      void loadMatchRuntime().then((m) => m.preloadChapter(online ? undefined : nextSeed))
     else if (page !== 'home' && !rt) void loadMatchRuntime()
     if ((page === 'style' || page === 'couch') && !hasHeroRoster()) void loadHeroRoster()
     if (page === 'audio') void loadAudio()
@@ -449,12 +455,8 @@ async function start() {
     whenReady(() => {
       if (!couch) return
       self = 'p1'
-      const g = rt!.createGame(
-        couch.mode,
-        couch.roster(),
-        Math.floor(Math.random() * 0xffffffff),
-        data.difficulty,
-      )
+      const g = rt!.createGame(couch.mode, couch.roster(), nextSeed, data.difficulty)
+      nextSeed = roll()
       begin(couch.mode === 'pvp' ? rt!.standoff(g) : g)
     })
     return true
@@ -499,7 +501,8 @@ async function start() {
     whenReady(() => {
       const m = rt!
       self = 'p1'
-      const seed = Math.floor(Math.random() * 0xffffffff)
+      const seed = nextSeed
+      nextSeed = roll()
       if (mode === 'brood') return begin(m.createBossPractice(player(), seed, data.difficulty))
       if (mode === 'tutorial') return begin(m.createTutorial(player(), seed))
       const rivals: Player[] =
@@ -690,7 +693,9 @@ async function start() {
     else if (['back', 'quit', 'leave'].includes(cmd)) audio.select('back')
     else audio.select('confirm')
     if (cmd.startsWith('track:')) {
-      data.track = cmd.slice(6) as typeof data.track
+      const list = ['shuffle', ...tracks] as const
+      const to = list.indexOf(data.track) + (cmd === 'track:back' ? -1 : 1)
+      data.track = list[(to + list.length) % list.length]
       save()
       show('audio')
       return
@@ -1033,7 +1038,11 @@ async function start() {
         }
       }
     }
-    audio.track(fight() ? game : undefined, menu.page === 'audio')
+    if (menu.page === 'audio') menu.playing(sound?.title ?? '')
+    audio.track(
+      fight() ? game : undefined,
+      menu.page === 'audio' ? 'audio' : game || trailer.showing() ? undefined : 'menu',
+    )
     if (menu.page === 'pads')
       for (const [device, buttons, light, heavy] of ctrl.pressed()) {
         for (const i of buttons) {

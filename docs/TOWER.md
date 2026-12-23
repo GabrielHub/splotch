@@ -8,21 +8,34 @@ The tower is a printing press, and the town at its feet is what it prints. Someo
 
 The fighters are ink that didn't wash off. They still have their colors in a town that is drawn in black and white. They climb because the press has started again.
 
+The rooms of the tower are set like type. Each time the press starts, the Maker pulls them all, locks up a new order in the frame and leaves some in the case. So no two climbs pass through the same rooms in the same order, and whoever keeps a room has no idea what is above or below it. Two things hold. The bottom of the frame takes a room the washing-off runs into. The top is always the press bed.
+
 Nobody they meet on the way is a villain. Each boss does a job in the tower, or is hiding something from it. The only one that wants the page blank is the last, and all they ever see of it is its hands.
 
 ## The stages
 
-| Floor | Stage             | What the place is                                                             | Who lives there                         | Boss     |
-| ----- | ----------------- | ----------------------------------------------------------------------------- | --------------------------------------- | -------- |
-| 1     | **Floodgate**     | The foot of the tower, where washed-off pages collect                         | Smudge, Pouncer, Blot                   | Monolith |
-| 2     | **Spillway**      | The pump hall. Black ink is drawn up through the pipes                        | Pouncer, Arcwing, Drip                  | Undertow |
-| 3     | **Glasshouse**    | A garden grown around one house saved from an earlier printing                | Sower, Binder, Arcwing, Smudge          | Thicket  |
-| 4     | **Skittle Alley** | Where the press crew played between printings, until they were washed off too | Smudge, Drip, Blot, Binder, Pouncer     | Kingpin  |
-| 5     | **Type Foundry**  | Where the letters that print the town are cast and melted down                | Spit, Wick, Shellac, Blot, Pouncer      | Hellbox  |
-| 6     | **Choir Loft**    | The room every sound in the town was put away in                              | Arcwing, Pouncer, Spit, Binder, Shellac | Hush     |
-| 7     | **Crown Press**   | The press bed at the top. The court is the page being printed                 | Misprint, with the hardest of the climb | Maker    |
+| Group  | Stage             | What the place is                                                             | Who lives there                         | Boss     |
+| ------ | ----------------- | ----------------------------------------------------------------------------- | --------------------------------------- | -------- |
+| foot   | **Floodgate**     | Where washed-off pages collect                                                | Smudge, Pouncer, Blot                   | Monolith |
+| foot   | **Spillway**      | The pump hall. Black ink is drawn up through the pipes                        | Pouncer, Arcwing, Drip                  | Undertow |
+| middle | **Glasshouse**    | A garden grown around one house saved from an earlier printing                | Sower, Binder, Arcwing, Smudge          | Thicket  |
+| middle | **Skittle Alley** | Where the press crew played between printings, until they were washed off too | Smudge, Drip, Blot, Binder, Pouncer     | Kingpin  |
+| high   | **Type Foundry**  | Where the letters that print the town are cast and melted down                | Spit, Wick, Shellac, Blot, Pouncer      | Hellbox  |
+| high   | **Choir Loft**    | The room every sound in the town was put away in                              | Arcwing, Pouncer, Spit, Binder, Shellac | Hush     |
+| crown  | **Crown Press**   | The press bed at the top. The court is the page being printed                 | Misprint, with the hardest of the climb | Maker    |
 
-The order is fixed, because it is the story. A run varies through its courts, its packs and what the team brings. Each floor keeps its proportions and its way of setting cover, and rolls the rest: [courts.ts](../src/systems/courts.ts) has a row per floor.
+A run is seven of these, and it gets harder as it climbs because the stages are grouped by how much they ask of a party. Floors one and two come from the _foot_ and _low_ groups, and only a _foot_ stage can open a run. Floors three and four come from _middle_, five and six from _high_, and the Crown Press is always last. [`climb`](../src/systems/tower.ts) deals them from the run's seed, so everyone in a room gets the same tower. A run also varies through its courts, its packs and what the team brings. Each stage keeps its proportions and its way of setting cover, and rolls the rest: [courts.ts](../src/systems/courts.ts) has an entry for each.
+
+**Numbers belong to the floor, not the stage.** A group says where a stage goes. It never scales it. The size of a wave and the health and damage of everything in it come from the wave number, and a boss on the first two floors has less health than it would higher up. The bot runs in `tools/horde.mjs` report each stage low and high in the tower, so one that is out of line shows. Horde is meant to be hard to finish. The aim is that the bots clear about one Normal run in four and one Hard run in fifteen, with few losses before floor five.
+
+**The story has to work in any order.** Never have a line, a sign or a creature refer to the stage before or after it, or to a floor number. Each room tells its own part, and the parts that build up are tied to the climb itself: the shadow of the hand, the press getting louder, the hands at the top.
+
+### Adding a stage
+
+1. Give it a name and a row in `STANDS` in [tower.ts](../src/systems/tower.ts). That alone puts it in the draw. The type checker then lists the tables that need an entry.
+2. Pick its group by what it asks. A boss with one simple question goes low. One that asks for several things at once, or a stage that takes something away, goes high. `foot` is for a low stage with a gentle first wave, and it also needs a print for the opening spread in [chapterArt.ts](../src/chapterArt.ts).
+3. Give its boss, and any props it raises, the health they should have from floor three up. Never scale by stage.
+4. Try it with `?boss=<kind>` in the dev lab, which moves to a run that has it, then run the bots.
 
 ## The weather
 
@@ -67,8 +80,9 @@ The music is the health bar. Every quarter Hush loses gives one part back: bass,
 
 Hints are for the second or third run. None of them stops play.
 
-- A huge hand's shadow passes over the court each time one of the first six bosses falls. On the last floor the hands arrive.
-- The press comes down once, somewhere above, as each stage begins. It is a little louder every floor, until the Choir Loft, where it can't be heard. The last floor is the press.
+- The rooms come in a different order every time, as if somebody had reset the page. The press is always at the top.
+- A huge hand's shadow passes over the court each time a boss falls on the first six floors. On the last floor the hands arrive.
+- The press comes down once, somewhere above, as each stage begins. It is a little louder every floor. Only the Choir Loft shuts it out. The last floor is the press.
 - The Glasshouse is the only stage with a home in it, and its boss is the only one that never comes to meet you.
 - The music sounds farther off with every wave in the Choir Loft. The melody goes first, then the chords, then the drums, and the bass stops when Hush arrives. The tune it attacks with is the one that plays when it is gone.
 - Misprints wear the team's own heads and outfits without their color.

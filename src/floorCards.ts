@@ -1,4 +1,5 @@
 import type { BossKind } from './enemies'
+import type { Game } from './model'
 import { floorOf, placeAt, type Place } from './systems/tower'
 
 // A report on arrival, which says what the place does to a spell, and a reply midway up each floor. Each seal is
@@ -42,7 +43,7 @@ export const floorCards = {
     seal: 'M3 21V8H16V21ZM3 8L8 3H21L16 8M21 3V16L16 21M6 18L9.5 11L13 18M7.5 15.5H11.5',
     voice: 'Jinx',
     line: 'Hot floor! Fire keeps burning and Water boils off into mist.',
-    reply: 'Rook · Almost there. Two floors left above us.',
+    reply: 'Rook · It melts down whatever it can’t use.',
   },
   'Choir Loft': {
     name: 'Choir Loft',
@@ -61,7 +62,8 @@ export const floorCards = {
     reply: 'Jinx · Two waves to the final boss!',
   },
 } as const satisfies Record<Place, { name: Place } & Record<string, string>>
-export const chapter = (wave: number) => floorCards[placeAt(floorOf(wave))!]
+// The card of this floor of a run, or of another.
+export const chapter = (game: Game, floor = floorOf(game.wave)) => floorCards[placeAt(game, floor)!]
 export const cardOf = (place: Place | undefined) => place && floorCards[place]
 
 export const guardians: Record<BossKind, { color: string; tip: string }> = {

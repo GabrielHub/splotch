@@ -67,7 +67,7 @@ async function meet(t: TestContext, kind: BossKind) {
   t.onTestFinished(() => {
     room.stepped = () => {}
   })
-  jump(game, bossWave(kind))
+  jump(game, bossWave(game, kind))
   let compared = 0
   const states = new Set<string>()
   const places = new Set<string>()
