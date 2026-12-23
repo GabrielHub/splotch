@@ -11,6 +11,7 @@ import {
   FLOORS,
   FLOOR_WAVES,
   RUN_WAVES,
+  CROWN,
   FEET,
   PLACES,
   climb as mix,
@@ -45,6 +46,8 @@ function climb(game: Game) {
     game.cards = []
     walkToLift(game)
   }
+  // On the top floor the page turns instead, and nobody has to walk anywhere.
+  if (game.phase === 'ascend') step(game, {}, game.timer + 0.02)
   return sent
 }
 
@@ -68,7 +71,7 @@ test('each run climbs its own mix, opening gently and ending at the press', () =
     const places = mix(seed * 7919)
     assert.equal(places.length, FLOORS)
     assert.equal(new Set(places).size, FLOORS, 'no stage twice')
-    assert.equal(places.at(-1), 'Crown Press')
+    assert.equal(places.at(-1), CROWN[0])
     orders.add(places.join())
     first.add(places[0])
     places.forEach((place, i) => seen.set(place, (seen.get(place) ?? new Set()).add(i)))
@@ -79,9 +82,13 @@ test('each run climbs its own mix, opening gently and ending at the press', () =
   // Every stage gets its turn, on both floors of its group. The crown has one
   // floor, and a low stage that can't open a run only ever takes the second.
   for (const place of PLACES) {
+    if (CROWN.includes(place) && place !== CROWN[0]) {
+      assert.ok(!seen.has(place), place + ' is only a page of the top floor')
+      continue
+    }
     const floors = seen.get(place)!
     const low = floors.has(1) && !FEET.includes(place)
-    assert.equal(floors.size, place === 'Crown Press' || low ? 1 : 2, place)
+    assert.equal(floors.size, place === CROWN[0] || low ? 1 : 2, place)
   }
   assert.deepEqual(mix(77), mix(77))
 })
@@ -138,8 +145,9 @@ test('bosses guard the fifth wave of every floor, one to a stage, and clearing t
 })
 
 test('every stage sends only its own residents, debuts each on its wave and keeps its own boss', () => {
-  assert.deepEqual(PLACES.map((place) => STAGES[place].boss).toSorted(), BOSSES.toSorted())
-  for (const place of PLACES) {
+  const below = PLACES.filter((place) => !CROWN.includes(place))
+  assert.deepEqual([...below.map((place) => STAGES[place].boss), 'maker'].toSorted(), BOSSES.toSorted())
+  for (const place of below) {
     const game = createGame('horde', [player, { ...player, id: 'q' }], 3, 'hard')
     for (const a of game.actors) a.invuln = 1e4
     const first = stageWave(game, place)
@@ -159,6 +167,24 @@ test('every stage sends only its own residents, debuts each on its wave and keep
     for (const r of stage.residents) assert.equal(debuts.get(r.kind), r.from, r.kind)
     assert.equal(debuts.get(stage.boss), FLOOR_WAVES)
   }
+})
+
+test('the top floor lays a new page for each wave, and each sends its own residents', () => {
+  const game = createGame('horde', [player, { ...player, id: 'q' }], 3, 'hard')
+  for (const a of game.actors) a.invuln = 1e4
+  jump(game, stageWave(game, CROWN[0]))
+  step(game, {}, 1 / 60)
+  let layout = -1
+  for (const place of CROWN) {
+    assert.equal(placeOf(game), place)
+    assert.notEqual(game.layout, layout)
+    layout = game.layout
+    const stage = STAGES[place]
+    const own = [stage.lead, stage.boss, ...stage.residents.map((r) => r.kind)] as string[]
+    for (const kind of climb(game))
+      assert.ok(own.includes(kind) || 'prop' in enemies[kind as EnemyKind], place + ': ' + kind)
+  }
+  assert.equal(game.phase, 'over')
 })
 
 test('swarm practice is still a lone Monolith with its brood', () => {

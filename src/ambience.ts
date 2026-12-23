@@ -216,7 +216,7 @@ export const PLACES: Readonly<Record<string, Place>> = {
   },
   // Almost nothing. The page is waiting.
   'Clean Sheet': {
-    room: { seconds: 0.95, tone: 12000, early: 0.004 },
+    room: { seconds: 1.05, tone: 12000, early: 0.004 },
     air: [{ hz: 7200, q: 1.4, level: 0.004, swell: 9 }],
     sole: 'stone',
   },

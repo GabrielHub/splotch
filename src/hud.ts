@@ -1,5 +1,5 @@
 import { label, guestMix } from './bindings'
-import { chapter, guardians, upcoming } from './floorCards'
+import { guardians, upcoming } from './floorCards'
 import { FIELD_SECONDS, openings, reagent, type Reaction } from './alchemy'
 import { tags, type Couch } from './couch'
 import { affinity, isBoss, enraged } from './enemies'
@@ -131,13 +131,9 @@ function gimmickLine(boss: Actor, actors: readonly Actor[]) {
     const { lean, pins, act, stamp } = boss.maker
     if (lean > 0) return set('Leaning in · attack', 'open', -1, lean)
     if (act === IN_PERSON) {
-      const full = colored(boss.maker)
       if (stamp > 0) return set('Stamping · leave the ring', 'danger', -1, stamp)
-      return set(
-        full < 4 ? 'Fill it with every element · ' + full + ' of 4' : 'Full of color · finish it',
-        full < 4 ? '' : 'open',
-        full / 4,
-      )
+      const full = colored(boss.maker)
+      return set('Fill it with every element · ' + full + ' of 4', '', full / 4)
     }
     const wanted = MAKER.pins[act]
     let down = false

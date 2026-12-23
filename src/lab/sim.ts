@@ -8,6 +8,7 @@ import { emit, hurt } from '../combat.ts'
 import { clampTarget } from '../terrain.ts'
 import { GIMMICKS, type Actor, type Combatant, type Game, type Point, type Spell } from '../model.ts'
 import { respawn, spawnFoe } from '../systems/match.ts'
+import { IN_PERSON } from '../systems/bosses/maker.ts'
 import { MANA } from '../systems/rules.ts'
 import { STAGES } from '../systems/stages.ts'
 import {
@@ -125,6 +126,12 @@ export function cull(game: Game, which: Cull = 'all', owner = 'p1', spell: Spell
     if (which === 'all') for (const a of w.dummies) if (a.hp > 0) targets.push(a)
   }
   for (const r of w.swarm) if (r.hp > 0) targets.push(r)
+  // The Maker can only be felled out on the page, once it is full.
+  for (const a of w.gimmick('maker'))
+    if ((targets as Combatant[]).includes(a)) {
+      Object.assign(a.maker, { act: IN_PERSON, shift: 0, lean: 0, u0: 1, u1: 1, u2: 1, u3: 1 })
+      Object.assign(a, { x: 0, y: 0, z: -3 })
+    }
   let felled = 0
   for (const t of targets) if (t.hp > 0 && fell(game, owner, t, spell)) felled++
   // Nothing felled from the lab splits, so the court is really empty.

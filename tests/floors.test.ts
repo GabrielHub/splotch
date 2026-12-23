@@ -212,8 +212,9 @@ test('each floor has a distinct, stable court with safe starts and a clear deck 
       }
       jump(game, last)
       step(game, {}, dt)
-      assert.equal(layout(game), map)
+      // The top floor has turned a page for each wave since.
       if (floor === FLOORS) continue
+      assert.equal(layout(game), map)
       step(game, {}, game.timer)
       game.remaining = 0
       cull(game)
