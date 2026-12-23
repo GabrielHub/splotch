@@ -21,6 +21,7 @@ import { equipBrood, strays } from './swarm.ts'
 import { openPage } from './crown.ts'
 import { upright } from './upright.ts'
 import { equipBoss } from './bosses/index.ts'
+import { lean, LEAN, settleUp } from './coins.ts'
 import { restock } from './props.ts'
 import { STAGES, debut } from './stages.ts'
 import { NO_CARD, CARD_IDS, mods, type CardId } from './cards.ts'
@@ -212,12 +213,16 @@ function spawn(game: Game, openingSlot?: number) {
 }
 
 // A guardian is broad. Stand it clear of the gates, so no part of it starts
-// inside one. Cover in its way is crushed when it lands.
+// inside one. Cover in its way is crushed when it lands. Penny needs its safes
+// standing, so it keeps clear of those too.
 const BROAD = 3.8
 function clear(game: Game, foe: Actor) {
   const { structMeta, blocks } = layout(game)
   const gates = structMeta.filter(
-    (m) => m.block.kind === 'wall' && !broken(game, m.block) && activeIn(game, blocks, m.block),
+    (m) =>
+      (m.block.kind === 'wall' || (foe.kind === 'piggy' && m.block.kind === 'cover')) &&
+      !broken(game, m.block) &&
+      activeIn(game, blocks, m.block),
   )
   for (let i = 0; i < 12; i++) {
     let held = false
@@ -381,6 +386,9 @@ function newWave(game: Game) {
     if (riding) emit(game, 'impact', '', { x: 0, z: 0 }, 'ink', { heavy: true, r: 3.5, charge: 1 })
     openPage(game)
   }
+  // The Counting House takes your purse at the door, and its boss takes it again.
+  if (lean(game) && (isBossWave(game.wave) || waveInFloor(game.wave) === 1))
+    for (const a of world.team) a.mana = LEAN.start
   // Before the pack arrives, so nobody lands on one.
   restock(game)
   const intro =
@@ -625,9 +633,12 @@ export function objectives(game: Game, dt: number) {
           game.timer = BREAK.seconds
         }
         const { rest } = mods(game)
+        settleUp(game)
         world.clearSpells(cleared ? undefined : (f) => lasting(game, f))
+        const poor = lean(game) && !cleared
         for (let i = 0; i < team.length; i++) {
           const a = team[i]
+          const purse = a.hp > 0 ? Math.max(a.mana, LEAN.start) : LEAN.start
           if (a.hp <= 0) {
             respawn(game, a)
             if (!cleared && !rest) a.hp = RALLY * a.maxHp
@@ -637,7 +648,7 @@ export function objectives(game: Game, dt: number) {
               a.hp +
                 (cleared ? FLOOR_HEAL : (turnsTo(game.wave + 1) ? BREAK.page : BREAK.heal) * rest) * a.maxHp,
             )
-          a.mana = MANA.max
+          a.mana = poor ? purse : MANA.max
           a.burn = 0
           a.fieldHeat = undefined
           if (cleared || game.phase === 'ascend') {

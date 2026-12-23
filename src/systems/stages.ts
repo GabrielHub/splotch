@@ -104,6 +104,18 @@ export const STAGES: Readonly<Record<Place, Stage>> = {
       { kind: 'shellac', weight: 2, from: 4, fewer: 1 },
     ],
   },
+  'High Court': {
+    // Nearly everything up here flies, or throws from a distance.
+    boss: 'verdict',
+    lead: 'arcwing',
+    residents: [
+      { kind: 'pouncer', weight: 3, from: 1 },
+      { kind: 'arcwing', weight: 4, from: 1 },
+      { kind: 'gunner', weight: 2, from: 1, fewer: 1 },
+      { kind: 'wick', weight: 2, from: 2, fewer: 1 },
+      { kind: 'shellac', weight: 2, from: 3, fewer: 1 },
+    ],
+  },
   'Color Kitchen': {
     // The colors come in a pair at a time, before the thing they are pieces of.
     boss: 'dollop',
@@ -126,6 +138,19 @@ export const STAGES: Readonly<Record<Place, Stage>> = {
       { kind: 'wick', weight: 1, from: 2, fewer: 1 },
       { kind: 'shellac', weight: 1, from: 3, fewer: 1 },
       { kind: 'binder', weight: 1, from: 4, fewer: 1 },
+    ],
+  },
+  'Counting House': {
+    // Big slow purses to work on, and thieves that make off with what falls out.
+    boss: 'piggy',
+    lead: 'magpie',
+    residents: [
+      { kind: 'grunt', weight: 4, from: 1 },
+      { kind: 'magpie', weight: 3, from: 1, fewer: 1 },
+      { kind: 'brute', weight: 3, from: 1, fewer: 1 },
+      { kind: 'pouncer', weight: 2, from: 2 },
+      { kind: 'drip', weight: 2, from: 3, fewer: 1 },
+      { kind: 'shellac', weight: 2, from: 4, fewer: 1 },
     ],
   },
   // Each of these is one wave long, so everyone on it is there from the start.

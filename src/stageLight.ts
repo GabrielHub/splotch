@@ -100,6 +100,14 @@ export const DAYLIGHT: Readonly<Record<string, Daylight>> = {
     pattern: 6,
     shade: 0.2,
   },
+  'High Court': {
+    sun: [0.64, 0.72, 0.26],
+    key: '#fff0da',
+    ink: '#dcc9ff',
+    haze: '#c98f97',
+    pattern: 10,
+    shade: 0.2,
+  },
   Bindery: {
     sun: [-0.36, 0.86, 0.36],
     key: '#fff4e0',
@@ -115,6 +123,14 @@ export const DAYLIGHT: Readonly<Record<string, Daylight>> = {
     haze: '#7b7da2',
     pattern: 7,
     shade: 0.16,
+  },
+  'Counting House': {
+    sun: [-0.5, 0.78, 0.38],
+    key: '#fff1cf',
+    ink: '#c9dccf',
+    haze: '#6f7d72',
+    pattern: 13,
+    shade: 0.17,
   },
   'Color Kitchen': {
     sun: [0.34, 0.88, 0.36],
@@ -228,6 +244,12 @@ void main(){
     vec2 d=(fract(cell+.5)-.5)*vec2(8.5,9.5);
     d+=.16*vec2(sin(time*.6+floor(cell.y+.5)*2.),0.);
     lit=1.-smoothstep(3.4,4.9,length(d));
+  } else if(shape>12.5 && shape<13.5){
+    // Counting House: high windows behind a clerk's brass grille.
+    float bay=mod(v+3.,11.)-5.5;
+    float pane=min(4.1-abs(bay),6.4-abs(mod(u+4.*mod(floor((v+3.)/11.),2.),17.)-8.5));
+    float bars=min(abs(mod(bay+.7,1.4)-.7)-.09,abs(mod(u,4.2)-2.1)-.11);
+    lit=smoothstep(0.,.34,pane)*smoothstep(0.,.15,bars);
   } else if(shape>11.5 && shape<12.5){
     // Bindery: sheets hung to dry on lines overhead, turning a little.
     float line=v/6.2, row=floor(line);
@@ -260,6 +282,11 @@ void main(){
     manta=max(manta,.16-ray.y-step(3.,ray.x)-step(ray.x,-9.));
     lit*=1.-.85*smoothstep(0.,.35,manta);
     lit=min(1.,lit);
+  } else if(shape>9.5 && shape<10.5){
+    // High Court: the long shadows of a colonnade, and small clouds crossing.
+    float bay=abs(fract(v/6.2)-.5)*6.2;
+    float columns=smoothstep(.62,.95,bay)+smoothstep(5.,9.,abs(mod(u+6.,34.)-17.));
+    lit=min(1.,columns)*smoothstep(.3,.42,banks(vec2(u*.11-time*.12,v*.13)));
   } else if(shape>10.5 && shape<11.5){
     // Color Kitchen: ladles and jars on a rack, turning on their hooks.
     float row=floor(v/7.+.5);

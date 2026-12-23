@@ -18,10 +18,12 @@ export type HazardKind =
   | 'press'
   | 'wash'
   | 'rub'
+  | 'coin'
 // No recipe marks the floor with these: works play their own blows, and the
-// Choir Loft makes its own echoes. A cask is a prop on the move. The last
-// three are what the top floor does to the page. See systems/crown.ts.
-type Summoned = Exclude<HazardKind, 'work' | 'echo' | 'cask' | 'press' | 'wash' | 'rub'>
+// Choir Loft makes its own echoes. A cask is a prop on the move, and a
+// coin only lies there. See coins.ts. A press, a wash and a rub are what the top
+// floor does to the page. See crown.ts.
+type Summoned = Exclude<HazardKind, 'work' | 'echo' | 'cask' | 'press' | 'wash' | 'rub' | 'coin'>
 type Pattern = 'burst' | 'line' | 'fan' | 'echo' | 'hunt' | 'rain' | 'ring' | 'spiral' | 'cross'
 type Field = 'burn' | 'heal'
 export type Whiff = 'fizzle' | 'shock' | 'burst' | 'snare'

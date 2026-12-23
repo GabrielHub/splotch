@@ -20,9 +20,11 @@ import { cast, emit, endPour, monsterCast, looms, opposed, pour, pouring } from 
 import { hasContactMeta, distance, ground, obstacle, radius, route } from '../collision.ts'
 import { activeIn, layout, type Layout } from '../terrain.ts'
 import { ecs, type CombatWorld } from '../ecs/world.ts'
-import { BEATS, rivals, rand } from './rules.ts'
+import { BEATS, MANA, rivals, rand } from './rules.ts'
 import { lands } from './drift.ts'
 import { mods } from './cards.ts'
+import { lean, nearestCoin } from './coins.ts'
+import { forage } from './magpies.ts'
 import { deal, streak, wildTurn } from './boons.ts'
 import { followed } from './chests.ts'
 import { walk, look, movePlayer } from './motion.ts'
@@ -360,12 +362,16 @@ function bot(game: Game, world: CombatWorld, map: Layout, a: Actor, dt: number) 
     t.ax = nx
     t.az = nz
   }
-  if (plan?.move) {
-    const goal = route(game, a, plan.move as Combatant, map)
+  // Short of mana, it goes for whatever is lying about.
+  const poor = lean(game)
+  const coin = poor && !plan?.move ? nearestCoin(game, a, a.mana < 40 ? 13 : a.mana < 75 ? 5 : 0) : undefined
+  const move = plan?.move ?? coin
+  if (move) {
+    const goal = route(game, a, move as Combatant, map)
     const far = distance(a, goal)
     t.mx = far > 0.3 ? ((goal.x - a.x) / far) * skill.pace : 0
     t.mz = far > 0.3 ? ((goal.z - a.z) / far) * skill.pace : 0
-    if (plan.dash && a.dashCd <= 0) t.dash = true
+    if (plan?.dash && a.dashCd <= 0) t.dash = true
   }
   // A card can turn the team's own floor on it. Step off before anything else.
   const hot = plan?.hold ? undefined : scorched(game, a)
@@ -379,6 +385,7 @@ function bot(game: Game, world: CombatWorld, map: Layout, a: Actor, dt: number) 
     !a.attack &&
     a.stun <= 0 &&
     a.cooldown <= 0 &&
+    (!poor || a.mana >= MANA.heavy) &&
     (detour || (melee ? d < 3.7 || !!obstacle(game, a, target, map) : d < 15))
   ) {
     const roll = rand(game)
@@ -542,6 +549,12 @@ function monster(game: Game, world: CombatWorld, map: Layout, a: Actor, dt: numb
   }
   // Spat out and not down yet.
   if (a.kin && a.launch && a.y - ground(game, a) > 0.3) return walk(game, a, 0, 0, 0, dt)
+  let speed = species.speed * tier.speed * Math.min(1.5, 1 + 0.024 * (grade(game.wave) - 1))
+  if ('hop' in species) {
+    // It only covers ground while it is off it.
+    speed = hopping(a.kind, a.id, game.time)!.up ? speed / species.hop.air : 0
+  }
+  if (a.kind === 'magpie' && forage(game, a, speed, dt)) return
   const target = targetFor(game, world, map, a)
   if (!target) return
   const d = distance(a, target)
@@ -638,11 +651,6 @@ function monster(game: Game, world: CombatWorld, map: Layout, a: Actor, dt: numb
       : 'mimic' in species
         ? Math.sin(game.time * 1.4 + a.id.length + a.skin) * species.strafe
         : 0
-  let speed = species.speed * tier.speed * Math.min(1.5, 1 + 0.024 * (grade(game.wave) - 1))
-  if ('hop' in species) {
-    // It only covers ground while it is off it.
-    speed = hopping(a.kind, a.id, game.time)!.up ? speed / species.hop.air : 0
-  }
   if (next !== target) {
     look(a, next.x - a.x, next.z - a.z)
     return walk(game, a, a.dx, a.dz, speed, dt)

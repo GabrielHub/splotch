@@ -168,6 +168,19 @@ const WORLD: Partial<Record<GameEvent['kind'], Carried>> = {
     phone: [70],
   },
   voice: { reach: FAR, pulses: [p(0, 250, 0.05, 0.15), p(250, 250, 0.12, 0.3), p(500, 300, 0.3, 0.45)] },
+  poise: {
+    reach: FAR,
+    pulses: [p(0, 60, 0.05, 0.5), p(160, 60, 0.05, 0.5), p(320, 380, 0.4, 0.5)],
+    phone: [20, 60, 60],
+  },
+  cleave: { reach: 6, pulses: [p(0, 60, 0.15, 0.6), p(60, 160, 0.75, 0.2)], phone: [40] },
+  doom: { reach: FAR, pulses: [p(0, 260, 1, 0.5), p(260, 260, 0.4, 0.15)], phone: [90] },
+  sneeze: { reach: 12, pulses: [p(0, 60, 0.1, 0.4), p(60, 150, 0.7, 0.4)] },
+  jackpot: {
+    reach: FAR,
+    pulses: [p(0, 150, 0.9, 0.4), ...[0, 1, 2, 3, 4].map((i) => p(170 + i * 60, 45, 0.06, 0.5 - 0.07 * i))],
+    phone: [50, 40, 10, 40, 10, 40, 10],
+  },
   snap: { reach: 14, pulses: [p(0, 45, 0.2, 0.8), p(55, 130, 0.4, 0.3)], phone: [18] },
   clamp: { reach: FAR, pulses: [p(0, 190, 1, 0.6), p(190, 260, 0.45, 0.2)], phone: [80] },
   strike: {
@@ -262,6 +275,14 @@ export function buzz(e: GameEvent, id: string, game: Pick<Game, 'actors'>): Feel
         [90],
       )
     }
+    case 'weigh':
+      return carry(
+        e,
+        game.actors.find((a) => a.id === id),
+        e.heavy
+          ? { reach: FAR, pulses: [p(0, 180, 0.9, 0.3), p(180, 200, 0.3, 0.08)], phone: [50] }
+          : { reach: LOCAL, pulses: [p(0, 35, 0, 0.3)] },
+      )
     case 'plunge':
       if (e.target !== id) return
       return feel(3, [p(0, 260, 0.2, 0.5), p(260, 260, 0.45, 0.2), p(640, 120, 0.7, 0.3)], [30, 60, 60])

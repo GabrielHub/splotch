@@ -23,6 +23,8 @@ type Printed = Exclude<
   | 'Bindery'
   | 'Drowned Quarter'
   | 'Color Kitchen'
+  | 'Counting House'
+  | 'High Court'
   | 'Loose Leaf'
   | 'High Water'
   | 'Clean Sheet'

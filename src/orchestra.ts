@@ -243,11 +243,31 @@ export const orchestra = {
 export type Player = keyof typeof orchestra
 export const isPlayer = (voice: string): voice is Player => voice in orchestra
 
+// One note of an instrument, ready to play.
+export function draw(voice: Player, root: number) {
+  const { seconds, render } = orchestra[voice] as Instrument
+  const data = new Float32Array(Math.ceil(seconds * RATE))
+  render(data, hz(root))
+  // Match them by power, so that a level means the same on each of them.
+  let peak = 0.001,
+    power = 0
+  const span = Math.min(data.length, Math.ceil(0.25 * RATE))
+  for (let i = 0; i < data.length; i++) {
+    peak = Math.max(peak, Math.abs(data[i]))
+    if (i < span) power += data[i] * data[i]
+  }
+  const gain = Math.min(1 / peak, 0.3 / Math.sqrt(power / span))
+  const tail = Math.ceil(0.02 * RATE)
+  for (let i = 0; i < data.length; i++) data[i] *= gain * Math.min(1, (data.length - i) / tail)
+  return data
+}
+
 export class Orchestra {
   private bank = new Map<string, AudioBuffer>()
   private seated = new Set<Player>()
   private called = new Set<Player>()
   private queue: Promise<void> = Promise.resolve()
+  private studio?: Worker | null
   private readonly ctx: BaseAudioContext
 
   constructor(ctx: BaseAudioContext) {
@@ -269,7 +289,7 @@ export class Orchestra {
     this.queue = this.queue.then(async () => {
       for (const voice of missing) {
         for (const root of orchestra[voice].roots) {
-          this.bank.set(voice + root, this.note(voice, root))
+          this.bank.set(voice + root, await this.note(voice, root))
           await rest()
         }
         this.seated.add(voice)
@@ -278,23 +298,32 @@ export class Orchestra {
     return this.queue
   }
 
-  private note(voice: Player, root: number) {
-    const { seconds, render } = orchestra[voice] as Instrument
-    const buffer = this.ctx.createBuffer(1, Math.ceil(seconds * RATE), RATE)
-    const data = buffer.getChannelData(0)
-    render(data, hz(root))
-    // Match them by power, so that a level means the same on each of them.
-    let peak = 0.001,
-      power = 0
-    const span = Math.min(data.length, Math.ceil(0.25 * RATE))
-    for (let i = 0; i < data.length; i++) {
-      peak = Math.max(peak, Math.abs(data[i]))
-      if (i < span) power += data[i] * data[i]
-    }
-    const gain = Math.min(1 / peak, 0.3 / Math.sqrt(power / span))
-    const tail = Math.ceil(0.02 * RATE)
-    for (let i = 0; i < data.length; i++) data[i] *= gain * Math.min(1, (data.length - i) / tail)
+  // A note takes long enough to drop a frame, so another thread draws it.
+  // Without one, it is drawn here.
+  private async note(voice: Player, root: number) {
+    const away = await this.send(voice, root)
+    const data = away ?? draw(voice, root)
+    const buffer = this.ctx.createBuffer(1, data.length, RATE)
+    buffer.copyToChannel(data, 0)
     return buffer
+  }
+
+  private send(voice: Player, root: number) {
+    return new Promise<Float32Array<ArrayBuffer> | undefined>((resolve) => {
+      if (this.studio === null) return resolve(undefined)
+      try {
+        this.studio ??= new Worker(new URL('./orchestraWorker.ts', import.meta.url), { type: 'module' })
+      } catch {
+        this.studio = null
+        return resolve(undefined)
+      }
+      this.studio.onmessage = ({ data }: MessageEvent<Float32Array<ArrayBuffer>>) => resolve(data)
+      this.studio.onerror = () => {
+        this.studio = null
+        resolve(undefined)
+      }
+      this.studio.postMessage([voice, root])
+    })
   }
 
   play(output: AudioNode, voice: Player, to: number, start: number, end: number) {

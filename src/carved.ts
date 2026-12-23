@@ -117,6 +117,7 @@ function reach(geometry: BufferGeometry) {
 }
 const point = new Vector3()
 
+type Model = ReturnType<Carving['finish']> & { parents?: Record<string, string | undefined> }
 export abstract class Carved {
   readonly root = new Group()
   protected readonly skin: SkinnedMesh
@@ -131,9 +132,14 @@ export abstract class Carved {
   protected dead = -1
   protected heavy = false
   protected readonly flash = new HitFlash()
-  constructor(inks: Inks, { geometry, pivots }: ReturnType<Carving['finish']>) {
+  constructor(inks: Inks, { geometry, pivots, parents }: Model) {
     this.art = inkMaterial(...inks)
-    this.pivots = pivots
+    // A joint that hangs from another keeps its place in that one's frame.
+    const rest: Record<string, number[]> = (this.pivots = { ...pivots })
+    for (const key in parents) {
+      const from = parents[key] && pivots[parents[key]]
+      if (from) rest[key] = pivots[key].map((v, i) => v - from[i])
+    }
     const skin = (this.skin = new SkinnedMesh(geometry, this.art.material))
     skin.frustumCulled = false
     skin.castShadow = skin.receiveShadow = true
@@ -141,11 +147,11 @@ export abstract class Carved {
     skin.renderOrder = 0
     skin.boundingSphere = geometry.boundingSphere!.clone()
     this.root.add(skin)
-    for (const [key, origin] of Object.entries(pivots)) {
+    for (const [key, origin] of Object.entries(rest)) {
       const b = (this.bone[key] = new Bone())
       b.name = key
       b.position.fromArray(origin)
-      skin.add(b)
+      ;(this.bone[parents?.[key] ?? ''] ?? skin).add(b)
     }
     skin.bind(new Skeleton(Object.values(this.bone)))
   }

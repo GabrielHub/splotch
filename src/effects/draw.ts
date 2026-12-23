@@ -87,6 +87,22 @@ class Batch extends T.InstancedMesh {
     ic.needsUpdate = true
   }
 }
+// A coin on edge, with a milled rim. The drop in its middle is a second piece,
+// so each can have its own color.
+const milled = new T.LatheGeometry(
+  [
+    [0, -0.07],
+    [0.78, -0.07],
+    [0.82, -0.13],
+    [1, -0.13],
+    [1, 0.13],
+    [0.82, 0.13],
+    [0.78, 0.07],
+    [0, 0.07],
+  ].map(([r, y]) => new T.Vector2(r, y)),
+  18,
+).rotateX(Math.PI / 2)
+const inkdrop = new T.CylinderGeometry(0.46, 0.46, 0.2, 10).rotateX(Math.PI / 2).scale(0.82, 1.1, 1)
 const flat = new T.MeshBasicMaterial({ side: T.DoubleSide, depthWrite: false })
 const printed = (opacity = 1) =>
   new T.MeshBasicMaterial({ side: T.DoubleSide, transparent: true, opacity, depthWrite: false, fog: false })
@@ -188,6 +204,12 @@ export class EffectDraw {
   chip = new Batch(new T.DodecahedronGeometry(1), new T.MeshLambertMaterial({ flatShading: true }), 380)
   // Blocks of metal type, thrown up by the Hellbox.
   type = new Batch(new T.BoxGeometry(), new T.MeshLambertMaterial({ flatShading: true }), 560)
+  coin = new Batch(
+    milled,
+    new T.MeshPhongMaterial({ flatShading: true, shininess: 40, specular: 0x8a6a30, emissive: 0x4a2c08 }),
+    160,
+  )
+  pip = new Batch(inkdrop, new T.MeshBasicMaterial(), 160)
   // Frost facets use view-dependent highlights without blowing out under
   // the point lights that accompany a simultaneous group of impacts.
   ice = new Batch(
@@ -250,6 +272,8 @@ export class EffectDraw {
     this.beam,
     this.chip,
     this.type,
+    this.coin,
+    this.pip,
     this.ice,
     this.crystal,
     this.grasses,

@@ -195,6 +195,43 @@ export const PLACES: Readonly<Record<string, Place>> = {
     ],
     sole: 'wood',
   },
+  // Open sky. Soft wind, and a flag somewhere.
+  'High Court': {
+    room: { seconds: 0.35, tone: 9000, early: 0.04 },
+    air: [
+      { hz: 420, q: 0.8, level: 0.05, swell: 9.1, drift: 160 },
+      { hz: 1700, q: 1.4, level: 0.01, swell: 6.3, drift: 420 },
+    ],
+    calls: [
+      {
+        every: [16, 38],
+        play: (play, r) => {
+          const pan = r() * 1.4 - 0.7
+          for (let i = 0; i < 3; i++) play('leaves', 0.5, 0.4, 0.16, 0.03, i * 0.13, 0.02, pan)
+        },
+      },
+    ],
+    sole: 'tile',
+  },
+  // A paneled room. Somebody a few desks away is still counting.
+  'Counting House': {
+    room: { seconds: 0.7, tone: 3600, early: 0.01 },
+    air: [
+      { hz: 210, q: 0.7, level: 0.05, swell: 8.5 },
+      { hz: 980, q: 1.3, level: 0.008, swell: 5.3, drift: 140 },
+    ],
+    calls: [
+      {
+        every: [18, 42],
+        play: (play, r) => {
+          const pan = r() * 1.4 - 0.7
+          for (let i = 0, n = 3 + Math.floor(r() * 4); i < n; i++)
+            play('glass', 2.2 + 0.2 * r(), 2.2, 0.09, 0.012, i * 0.19, 0.002, pan)
+        },
+      },
+    ],
+    sole: 'wood',
+  },
   // Vats turning over slowly, with a fat bubble now and then.
   'Color Kitchen': {
     room: { seconds: 0.62, tone: 5600, early: 0.013 },
@@ -237,7 +274,7 @@ export const PLACES: Readonly<Record<string, Place>> = {
   },
   // Wind along the edge of a page, and the page answering.
   'Loose Leaf': {
-    room: { seconds: 0.35, tone: 9000, early: 0.009 },
+    room: { seconds: 0.3, tone: 9000, early: 0.009 },
     air: [
       { hz: 520, q: 1.8, level: 0.075, swell: 4.6, drift: 260 },
       { hz: 90, q: 0.8, level: 0.07, swell: 6.4 },

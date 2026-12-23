@@ -12,10 +12,8 @@ test('fog and pools share lights and retire expired flashes', () => {
   light.position.set(6, 2, 3)
   lights.update([light])
   assert.deepEqual(lights.uniforms.sources.value[0].toArray(), [6, 2, 3, 22])
-  assert.ok(lights.active)
   lights.update([])
   assert.equal(lights.uniforms.sources.value[0].w, 0)
-  assert.equal(lights.active, false)
 })
 
 function puppet(x: number, z: number) {

@@ -96,6 +96,7 @@ for (const kind of [
   'dollop',
   'hellbox',
   'hush',
+  'verdict',
   'maker',
 ] as const)
   test(`both players in a room see the same ${kind} the server does`, { timeout: 15000 }, async (t) => {

@@ -10,6 +10,7 @@ import {
   MeshLambertMaterial,
   Object3D,
   Quaternion,
+  type Scene,
   Vector3,
   type WebGLRenderer,
 } from 'three'
@@ -18,10 +19,12 @@ import { clamp, contact, ground, subsidence } from './collision.ts'
 import { court, DRY, EBBED, fractures, insignia, Pigment } from './pigment.ts'
 import { printMaterial } from './printMaterial.ts'
 import { makeClouds } from './clouds'
+import { Cloudscape } from './cloudscape.ts'
 import { COVER, worldColor } from './worldColor.ts'
 import { makeLift } from './lift'
 import { cardOf, floorCards } from './floorCards'
 import {
+  climb,
   courtSeed,
   floorOf,
   FLOOR_WAVES,
@@ -35,6 +38,7 @@ import {
 } from './systems/tower'
 import { VOTE } from './systems/chests'
 import { REFLECTED } from './waterMirror'
+import { SOLID } from './layers.ts'
 import { gate, bumper, slab, parapet } from './stands.ts'
 import { chapterCover, COVER_UNIT, tipped, vessel } from './stageProps.ts'
 import { pace } from './systems/casks.ts'
@@ -92,6 +96,8 @@ const INLAYS: Record<Place, (x: number, z: number) => boolean> = {
   'Type Foundry': (_, z) => z === 6 || z === 12,
   // Five lines across the court, ruled for music.
   'Choir Loft': (x, z) => z % 4 === 0 && z <= 8 && x >= 4,
+  // A paved walk round the bench.
+  'High Court': (x, z) => Math.max(x, z) === 8,
   // Drops let fall in rows.
   'Color Kitchen': (x, z) => x % 4 === 2 && z % 4 === 2,
   'Crown Press': (x, z) => Math.abs(Math.hypot(x, z) - 8) < 1,
@@ -99,6 +105,8 @@ const INLAYS: Record<Place, (x: number, z: number) => boolean> = {
   'High Water': (x, z) => (x + z) % 12 === 0 && x > 0,
   'Clean Sheet': () => false,
   'Final Proof': (x, z) => x === 14 || z === 14,
+  // Columns, ruled for figures.
+  'Counting House': (x) => x === 4 || x === 10,
 }
 const scatter = (x: number, z: number) => Math.abs(Math.sin(x * 12.9898 + z * 78.233) * 43758.5453) % 1
 const PAPER = new Color(0x939393)
@@ -128,6 +136,8 @@ type Shard = {
   color: Color
 }
 
+const aloft = (place?: Place) => place === 'High Court'
+
 function drain(game: Game) {
   for (let i = 0; i < game.actors.length; i++) {
     const { hush, hp } = game.actors[i]
@@ -138,6 +148,10 @@ function drain(game: Game) {
 
 export class Arena {
   readonly root = new Group()
+  // Turn the world outside the court, so the court seems to tip inside it.
+  lean(roll: number) {
+    this.around.root.rotation.z = this.clouds.heaven.rotation.z = roll
+  }
   private readonly pigment = new Pigment()
   get contactMap() {
     return this.pigment.occlusion.map
@@ -149,6 +163,9 @@ export class Arena {
     return this.pigment.depth
   }
   private readonly time = { value: 0 }
+  get now() {
+    return this.time.value
+  }
   // How much of its color the place has lost to Hush, 0 to 1.
   private readonly drained = { value: 0 }
   private readonly court = court()
@@ -185,6 +202,7 @@ export class Arena {
   // The layout seed of the court that has been laid out ahead.
   private ready?: number
   private readonly clouds = makeClouds()
+  readonly heaps = new Cloudscape()
   readonly light = new StageLight()
   private readonly sky = new Color()
   // How far morning has come, once the Maker has let go of the town.
@@ -226,6 +244,7 @@ export class Arena {
   constructor() {
     for (const mesh of [this.chips, this.props.mesh, this.vessels.mesh, this.locks.mesh, this.outline])
       mesh.layers.enable(REFLECTED)
+    for (const { mesh } of this.batches) mesh.layers.enable(SOLID)
     this.chips.castShadow = true
     this.chips.receiveShadow = true
     this.chips.frustumCulled = false
@@ -237,9 +256,11 @@ export class Arena {
     this.outline.instanceMatrix = this.props.mesh.instanceMatrix
     this.root.add(
       this.clouds.mesh,
+      this.clouds.heaven,
       this.around.root,
       this.tools.root,
       this.town.root,
+      this.heaps.root,
       ...this.batches.map((b) => b.mesh),
       this.outline,
       this.chips,
@@ -271,6 +292,11 @@ export class Arena {
       batch.mesh.count = 0
       batch.mesh.visible = false
     }
+  }
+
+  // Get the clouds ready while the team is still on its way to them.
+  foresee(game: Game, renderer: WebGLRenderer, scene: Scene, camera: Camera) {
+    if (game.mode === 'horde' && climb(game.runSeed).some(aloft)) this.heaps.prepare(renderer, scene, camera)
   }
 
   upload(renderer: WebGLRenderer) {
@@ -365,6 +391,9 @@ export class Arena {
     this.time.value += dt
     this.drained.value += (drain(game) - this.drained.value) * (1 - Math.exp(-2.4 * dt))
     this.clouds.time.value = this.time.value
+    this.clouds.heaven.visible = this.clouds.dusk.value > 0
+    this.heaps.root.visible = this.clouds.heaven.visible && this.heaps.ready
+    this.clouds.mesh.visible = !this.heaps.root.visible
     let repave = !this.started || this.collapsing.size > 0 || this.shifting || this.turning,
       contacts = !this.started
     for (let i = 0; i < map.blocks.length; i++) {
@@ -461,6 +490,7 @@ export class Arena {
       this.clouds.tint(
         this.dawn ? this.sky.copy(from).lerp(MORNING, this.dawn) : this.place ? from : undefined,
       )
+      this.clouds.dusk.value = aloft(this.place) ? 1 : 0
       const here = daylight(this.place)
       this.light.set(here, this.dawn ? DAWN : here, this.dawn)
       this.prepare(game)
@@ -480,6 +510,7 @@ export class Arena {
     this.around.carry(above ? CLIMB - height : -height)
     this.around.climb(height, low, high)
     this.clouds.tint(this.sky.copy(low).lerp(high, height / CLIMB))
+    this.clouds.dusk.value = aloft(above ? next : below) ? 1 : 0
     this.light.set(daylight(below), daylight(next), height / CLIMB)
   }
 
@@ -535,6 +566,7 @@ export class Arena {
   private pave(map: Layout) {
     const { pages } = map
     this.paving.mesh.count = this.rubble.mesh.count = this.edges.mesh.count = 0
+    const sky = aloft(this.place)
     for (const b of map.floors) {
       const over = this.flip(b.x, b.z)
       // Standing on its edge, a stone clears its neighbours.
@@ -552,6 +584,8 @@ export class Arena {
       // A stone in flight shows its own legs only once it is nearly home.
       if (shift < -1.5 || over) continue
       for (const [nx, nz] of CARDINAL) {
+        // The court in the sky has cloud where the others have a parapet.
+        if (sky && b.gate === undefined) continue
         const other = map.tiles.get(key(homeX(b) + 2 * nx, homeZ(b) + 2 * nz))
         const torn =
           other &&
@@ -567,6 +601,7 @@ export class Arena {
     this.paving.flush()
     this.rubble.flush()
     this.edges.flush()
+    if (sky) this.heaps.outline((x, z) => map.tiles.has(key(x, z)))
   }
 
   private scenery(game: Game, camera: Camera, dt: number) {
@@ -863,6 +898,7 @@ export class Arena {
     this.cracks.dispose()
     this.pigment.dispose()
     this.clouds.dispose()
+    this.heaps.dispose()
     this.root.clear()
   }
 }
