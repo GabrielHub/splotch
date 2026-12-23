@@ -1,6 +1,15 @@
 // A rigid, jointed body on one skinned surface. Guardians and every other
 // carved figure share the fighter's ink, contour, hit flash and exit.
-import { Bone, Group, Skeleton, SkinnedMesh, Vector3, type Material, type Mesh } from 'three'
+import {
+  type BufferGeometry,
+  Bone,
+  Group,
+  Skeleton,
+  SkinnedMesh,
+  Vector3,
+  type Material,
+  type Mesh,
+} from 'three'
 import type { Carving } from './beasts'
 import { inkMaterial } from './fighterArt'
 import type { Pose } from './hero'
@@ -24,6 +33,7 @@ export type Rig = {
   roar: number
   // The jolt of coming down.
   land: number
+  // How far off the ground, or how full of it.
   air: number
   limp: number
   // How bright its eyes or furnace burn. 1 is as in the fight.
@@ -75,6 +85,34 @@ export class HitFlash {
   }
 }
 
+// The points of a carving that can touch something first: for every bone, the
+// ones that reach furthest each way. Found once for each model.
+const reaches = new WeakMap<BufferGeometry, number[]>()
+function reach(geometry: BufferGeometry) {
+  let found = reaches.get(geometry)
+  if (found) return found
+  const { position, skinIndex, skinWeight } = geometry.attributes
+  const best = new Map<string, { i: number; far: number }>()
+  for (let i = 0; i < position.count; i++) {
+    let bone = 0
+    for (let j = 1; j < 4; j++) if (skinWeight.getComponent(i, j) > skinWeight.getComponent(i, bone)) bone = j
+    bone = skinIndex.getComponent(i, bone)
+    for (let x = -1; x <= 1; x++)
+      for (let y = -1; y <= 1; y++)
+        for (let z = -1; z <= 1; z++) {
+          if (!x && !y && !z) continue
+          const far = position.getX(i) * x + position.getY(i) * y + position.getZ(i) * z
+          const key = [bone, x, y, z].join()
+          const held = best.get(key)
+          if (!held || far > held.far) best.set(key, { i, far })
+        }
+  }
+  found = [...new Set([...best.values()].map((b) => b.i))]
+  reaches.set(geometry, found)
+  return found
+}
+const point = new Vector3()
+
 type Model = ReturnType<Carving['finish']> & { parents?: Record<string, string | undefined> }
 export abstract class Carved {
   readonly root = new Group()
@@ -117,6 +155,28 @@ export abstract class Carved {
   standOut() {
     this.key = outlineKey()
     this.contour = outline(this.skin, this.key, true)
+  }
+  // Parts of one creature share one outline, with no seams where they meet.
+  join(whole: Carved) {
+    if (this.key === whole.key || !this.contour) return
+    this.key = whole.key
+    this.bare(false)
+  }
+  // How far its lowest part is under the floor, as it is posed now. `floor`
+  // knows the height at a point, or nothing where there is no court.
+  depth(floor: (x: number, z: number) => number | undefined) {
+    this.root.updateMatrixWorld(true)
+    let deep = 0
+    for (const i of reach(this.skin.geometry)) {
+      this.skin.getVertexPosition(i, point).applyMatrix4(this.skin.matrixWorld)
+      const y = floor(point.x, point.z)
+      if (y !== undefined) deep = Math.max(deep, y - point.y)
+    }
+    return deep
+  }
+  // In a fight its edge shows through smoke and water. In a scene they cover it.
+  stage(on: boolean) {
+    if (this.contour) this.contour.renderOrder = on ? 8 : 12
   }
   // Clouds of flame and soot leave this body's pixels alone while it is bared,
   // as they do the local fighter's.

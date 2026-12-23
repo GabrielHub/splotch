@@ -121,8 +121,8 @@ export const verdict: Staging = {
       // The chain parts, the pan drops, and it rolls over as it goes.
       const land = DROP[i % 2]
       const fall = ramp(s.t, land - 0.3, land)
-      at.roll = side(pan.x) * -1.1 * fall
-      at.y += -0.5 * fall
+      at.roll = side(pan.x) * -0.5 * fall
+      at.y += 0.35 * fall
       at.wide = at.tall = 1 - span(s.t, land, land + 0.18)
       at.shown = at.wide > 0.03
     },

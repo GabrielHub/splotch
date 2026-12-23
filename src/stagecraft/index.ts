@@ -18,9 +18,9 @@ export const STAGINGS: Record<BossKind, Staging> = {
   undertow,
   thicket,
   kingpin,
-  bellows,
   hellbox,
   hush,
   verdict,
   maker,
+  bellows,
 }

@@ -5,6 +5,7 @@ import { Atmosphere } from './atmosphere'
 import { ground, radius } from './collision'
 import { SOLID } from './layers'
 import { drift, slope as leaning } from './systems/climate'
+import { tileAt } from './terrain'
 import { pouring } from './combat'
 import { ecs } from './ecs/world'
 import { Effects } from './effects'
@@ -17,7 +18,7 @@ import { Director } from './stagecraft/director'
 import { rehearseSpread } from './chapterArt'
 import { warmPortraits } from './portraits'
 import { puppet as body } from './puppets'
-import type { Carved } from './carved'
+import { Carved } from './carved'
 import { CameraKick, ImpactFrames } from './impactFrames'
 import { Impacts } from './impacts'
 import { HitHold } from './hitHold'
@@ -153,6 +154,7 @@ type Puppet = {
 function stand(p: Puppet, a: Actor, at?: Body) {
   const { root } = p.hero
   p.staged = !!at
+  if (p.hero instanceof Carved) p.hero.stage(!!at)
   if (at) {
     root.position.set(at.x, at.y, at.z)
     root.rotation.set(at.pitch, at.yaw, at.roll, 'YXZ')
@@ -380,6 +382,7 @@ export class MatchWorld {
     const game = rehearsal(players)
     const self = game.actors[0].id
     let monster: Hero | undefined
+    let hand: Figure | undefined
 
     try {
       this.arena.root.add(this.air.root)
@@ -404,6 +407,10 @@ export class MatchWorld {
       monster.standOut()
       monster.root.traverse((part) => part.layers.enable(REFLECTED))
       monster.root.position.set(0, 0, -2)
+      // The Maker's hands thin out in front of a fighter, which nothing else does.
+      hand = new Figure('tidehand')
+      hand.standOut()
+      monster.root.add(hand.root)
       warmScene.add(monster.root)
       this.events(game.events, game, self)
       this.stageFrame(1 / 60, game, self, false, false, warmScene, warmCam, warmSun, warmSky)
@@ -610,7 +617,10 @@ export class MatchWorld {
     } finally {
       for (const p of this.cast.values()) p.hero.dispose()
       this.cast.clear()
-      if (monster && !this.keep.includes(monster)) monster.dispose()
+      if (monster && !this.keep.includes(monster)) {
+        hand?.dispose()
+        monster.dispose()
+      }
       this.arena.root.add(this.air.root)
       this.air.root.visible = true
       this.arena.reset()
@@ -1093,6 +1103,11 @@ export class MatchWorld {
         p.z = a.z
         if (!p.dead && !p.staged) p.hold.place(p.hero.root.position)
       }
+      const owner = placed ? stage?.boss : a?.prop && actors.get(a.prop.owner)
+      if (owner && p.hero instanceof Figure && p.hero.limb) {
+        const whole = this.cast.get(owner.id)?.hero
+        if (whole instanceof Carved) p.hero.join(whole)
+      }
       const foot = p.hero.animate(
         dt * pace,
         a
@@ -1119,8 +1134,16 @@ export class MatchWorld {
           : {},
         placed?.actor ?? a,
         placed && stage?.rig,
-        placed ? stage?.boss : a?.prop && actors.get(a.prop.owner),
+        owner,
       )
+      if (placed?.body.shown && placed.body.sunk < 1 && p.hero instanceof Carved)
+        p.hero.root.position.y +=
+          p.hero.depth((x, z) => {
+            vector.set(x, 0, z)
+            return tileAt(game, vector) ? ground(game, vector) : undefined
+          }) *
+          (1 - placed.body.sunk) *
+          (1 - director.stage.court)
       if (a && moving && !p.dead && !this.spotlight) {
         const contact = p.feet.contact(a, foot?.getWorldPosition(vector))
         if (contact) contacts.push(contact)
