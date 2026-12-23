@@ -82,8 +82,32 @@
   background: var(--yellow);
   transform-origin: left center;
 }
-#hud .mana i {
-  background: var(--mana);
+/* The ink in a bar, with room around it for what a blow throws out. Numbers
+   and the mana below stay in front of anything in the air. */
+:is(.life, .stamina, .mana) {
+  position: relative;
+}
+:is(.life, .stamina, .mana) canvas {
+  position: absolute;
+  max-width: none;
+  pointer-events: none;
+}
+.life canvas {
+  color: var(--yellow);
+}
+.low .life canvas {
+  color: #ff3b69;
+}
+.stamina canvas {
+  color: var(--tag);
+}
+.mana canvas {
+  color: var(--mana);
+}
+:is(#vitals, .seat) header,
+.reserve {
+  position: relative;
+  z-index: 1;
 }
 .dash {
   position: relative;
