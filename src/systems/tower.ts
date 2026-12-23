@@ -5,7 +5,7 @@ import type { Game } from '../model.ts'
 // stage in the draw. Every other table about stages is keyed by the same names.
 //   foot   can open a run, or stand on any floor below the top
 //   any    floors two to six
-//   crown  the last floor of every run
+//   crown  the last floor of every run, one for each of its waves, in this order
 const STANDS = {
   Floodgate: 'foot',
   Spillway: 'foot',
@@ -14,9 +14,14 @@ const STANDS = {
   'Type Foundry': 'any',
   'Choir Loft': 'any',
   'Crown Press': 'crown',
+  'Loose Leaf': 'crown',
+  'High Water': 'crown',
+  'Clean Sheet': 'crown',
+  'Final Proof': 'crown',
 } as const satisfies Record<string, 'foot' | 'any' | 'crown'>
 export type Place = keyof typeof STANDS
 export const PLACES = Object.keys(STANDS) as Place[]
+export const CROWN = PLACES.filter((place) => STANDS[place] === 'crown')
 export const FEET = PLACES.filter((place) => STANDS[place] === 'foot')
 // A run climbs FLOORS floors. Each floor is FLOOR_WAVES waves and the
 // last of them is the boss. Floor and position are derived from game.wave.
@@ -30,11 +35,15 @@ export const waveInFloor = (wave: number) => ((Math.max(1, wave) - 1) % FLOOR_WA
 // How far enemies have grown, on the scale of a 25-wave climb. The top of the
 // tower is as hard however many floors lead to it.
 export const grade = (wave: number) => 1 + ((wave - 1) * 24) / (RUN_WAVES - 1)
+// The top floor lays a new page for every wave.
+export const isCrown = (wave: number) => floorOf(wave) >= FLOORS
+// Whether this wave's court is laid by turning the page, not by riding the lift.
+export const turnsTo = (wave: number) => isCrown(wave) && waveInFloor(wave) > 1
 export const isBossWave = (wave: number) => wave > 0 && wave % FLOOR_WAVES === 0
 
 export const VAULT = 2.8
 export const TOUCHDOWN = 0.48
-export const introSeconds = (wave: number) => (isBossWave(wave) ? 3.2 + VAULT : 3.6)
+export const introSeconds = (wave: number) => (isBossWave(wave) ? 3.2 + VAULT : turnsTo(wave) ? 2.8 : 3.6)
 // How long the court stays quiet after a boss falls, before the cards.
 // The last one takes its time.
 export const bossFall = (wave: number) => (wave >= RUN_WAVES ? 2.3 : 1.7)
@@ -47,10 +56,15 @@ export const LIFT_READY = 2.4
 // The ride opens with a toss that carries stragglers onto the deck.
 export const RIDE = 5
 export const BOARDING = 0.95
+// Turning a page takes less time than a ride, and happens around the same deck.
+export const TURN = 3
+export const moveSeconds = (wave: number) => (turnsTo(wave + 1) ? TURN : RIDE)
 export const onDeck = (p: { x: number; z: number }) => p.x * p.x + p.z * p.z <= DECK * DECK
 // Draw terrain independently of combat RNG. Keep the original court at the foot of the tower.
 const floorOffset = (floor: number) => Math.imul(floor - 1, 0x9e3779b9)
 export const floorSeed = (seed: number, floor: number) => (seed + floorOffset(floor)) >>> 0
+export const courtSeed = (seed: number, wave: number) =>
+  (floorSeed(seed, floorOf(wave)) + (turnsTo(wave) ? Math.imul(waveInFloor(wave), 0x6c8e9cf5) : 0)) >>> 0
 
 export function shuffled<T>(seed: number, lap: number, roster: readonly T[]) {
   let s = (Math.imul(seed ^ 0x5bd1e995, 0x9e3779b1) + Math.imul(lap + 1, 0x85ebca6b)) >>> 0
@@ -63,21 +77,30 @@ export function shuffled<T>(seed: number, lap: number, roster: readonly T[]) {
   return order
 }
 
-// The stages of one run, from the foot of the tower up. Everyone in a room has
+// The stages of one run, from the foot of the tower up. The top floor is listed
+// once, by the page it opens on. Everyone in a room has
 // the run's seed, so everyone climbs the same tower.
 export function climb(runSeed: number): readonly Place[] {
   if (climbed?.runSeed === runSeed) return climbed.places
   const [foot] = shuffled(runSeed ^ 0x51ed270b, 0, FEET)
   const middle = PLACES.filter((place) => place !== foot && STANDS[place] !== 'crown')
-  const crown = PLACES.filter((place) => STANDS[place] === 'crown')
-  const places = [foot, ...shuffled(runSeed ^ 0x51ed270b, 1, middle).slice(0, FLOORS - 2), ...crown]
+  const places = [foot, ...shuffled(runSeed ^ 0x51ed270b, 1, middle).slice(0, FLOORS - 2), CROWN[0]]
   climbed = { runSeed, places }
   return places
 }
 let climbed: { runSeed: number; places: readonly Place[] } | undefined
 
 type Run = Pick<Game, 'mode' | 'practiceBoss' | 'wave' | 'runSeed'>
-// The stage on a floor of this run. There is none outside the tower.
-export const placeAt = (game: Run, floor: number): Place | undefined =>
-  game.mode === 'horde' && !game.practiceBoss ? climb(game.runSeed)[floor - 1] : undefined
-export const placeOf = (game: Run) => placeAt(game, floorOf(game.wave))
+// The stage a wave of this run is fought on. There is none outside the tower.
+export const placeFor = (game: Run, wave: number): Place | undefined =>
+  game.mode !== 'horde' || game.practiceBoss
+    ? undefined
+    : isCrown(wave)
+      ? CROWN[waveInFloor(wave) - 1]
+      : climb(game.runSeed)[floorOf(wave) - 1]
+export const placeOf = (game: Run) => placeFor(game, game.wave)
+// The stage the lift or the page is taking the team to.
+export const placeAfter = (game: Run) =>
+  game.wave < RUN_WAVES
+    ? placeFor(game, turnsTo(game.wave + 1) ? game.wave + 1 : floorOf(game.wave) * FLOOR_WAVES + 1)
+    : undefined

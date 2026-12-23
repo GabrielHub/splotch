@@ -205,6 +205,10 @@ export const GIMMICK_FIELDS = {
     next: 'local',
     last: 'local',
     turn: 'local',
+    // 0 its hands, 1 the page on its edge, 2 the page blank, 3 out in person.
+    act: 'count',
+    // Elements it has taken in, a bit for each in the order of the runes.
+    fill: 'count',
   },
   // state: 0 resting, 1 writing a bar, 2 playing it, 3 open. left: seconds of
   // it left. song: seconds since the fight began, which is the beat everything
@@ -357,6 +361,10 @@ export type EventKind =
   | 'voice'
   | 'bowl'
   | 'strike'
+  // The top floor: a plate comes down, a wave or an eraser sets off, a fighter leaves the page.
+  | 'press'
+  | 'sweep'
+  | 'tumble'
 export type GameEvent = Point & {
   id: number
   kind: EventKind

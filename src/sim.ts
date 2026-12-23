@@ -11,6 +11,7 @@ import { playerActions, enemyActions } from './systems/decisions.ts'
 import { broods, swarmActions } from './systems/swarm.ts'
 import { bosses, orphans } from './systems/bosses/index.ts'
 import { climates } from './systems/climate.ts'
+import { crown } from './systems/crown.ts'
 import { movement } from './systems/motion.ts'
 export { predictMotion } from './systems/motion.ts'
 export { actor, createGame, createBossPractice, standoff } from './systems/match.ts'
@@ -57,6 +58,7 @@ function tick(game: Game, inputs: Record<string, Input>, dt: number, first: bool
   enemyActions(game, dt)
   swarmActions(game, dt, previousTime)
   climates(game, dt)
+  crown(game, dt, previousTime)
   movement(game, dt)
   // A body thrown into a prop, or a swarm gnawing at one, sets it off here.
   blasts()

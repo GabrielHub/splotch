@@ -33,6 +33,8 @@ import {
   alert,
 } from './draw'
 
+import { isPage } from '../systems/crown'
+import { drawPage } from './crown'
 import { drawLane } from './washes'
 import { drawPlan, drawWork } from './works'
 
@@ -55,6 +57,7 @@ function dangerToTeam(g: Game, owner: string, spell: Spell, at: Footprint, sweep
   })
 }
 export function drawHazard(fx: EffectDraw, g: Game, h: Hazard) {
+  if (isPage(h)) return drawPage(fx, g, h)
   const { x, z, r, color: c, id, kind } = h
   const life = Math.max(0, h.life - fx.age),
     f = 1 - life / h.duration

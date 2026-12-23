@@ -31,6 +31,7 @@ import { SwarmArt } from './swarmArt'
 import { Air } from './weather'
 import { lean, rideTime, rush } from './ascent'
 import { bossFall, RIDE } from './systems/tower'
+import { falls, upright } from './systems/upright'
 import { veilAround } from './veil'
 
 const vector = new T.Vector3()
@@ -182,6 +183,8 @@ function bossFrame(game: Game, boss: Actor): Subject[] {
   return [boss, ...parts.slice(-1)].map((a) => ({ ...still, id: a.id, x: a.x, z: a.z }))
 }
 
+const axisX = new T.Vector3(1, 0, 0)
+
 export class MatchWorld {
   private host: MatchHost
   private effects!: Effects
@@ -203,6 +206,10 @@ export class MatchWorld {
   private felled = Infinity
   // How steeply the camera looks down, eased between one fighter and a group.
   private pitch = 0.99
+  // 1 while the page stands on its edge. Fighters are drawn standing in a frame
+  // of their own, which leans back until its up is the top of the page.
+  private tip = 0
+  private readonly stand = new T.Group()
   private spotlight?: Pick<Actor, 'id' | 'x' | 'y' | 'z' | 'vx' | 'vz'>
   private lingering = 0
   private focus = new T.Vector3()
@@ -284,6 +291,7 @@ export class MatchWorld {
     this.host.scene.add(
       this.arena.root,
       this.blobs,
+      this.stand,
       this.effects.root,
       this.glow.root,
       this.swarm.root,
@@ -648,8 +656,22 @@ export class MatchWorld {
     return vector
   }
 
+  // Where the frame puts a body that the match has at `at`. Lying back, its feet
+  // go on the ledge below it and it stands clear of the page.
+  private stood(on: boolean, a: Actor, at: T.Vector3) {
+    if (!on) return at
+    at.y += 0.85 * this.tip
+    if (falls(a)) at.z += radius(a) * this.tip
+    return this.stand.worldToLocal(at)
+  }
+
   tag(a: Actor) {
-    const p = this.cast.get(a.id)?.hero.root.position
+    const model = this.cast.get(a.id)?.hero.root
+    if (model && this.tip > 0 && model.parent === this.stand) {
+      const at = this.stand.localToWorld(vector.copy(model.position))
+      return this.screen(at.x, at.y, at.z - a.scale * 2.2 * this.tip)
+    }
+    const p = model?.position
     return this.screen(p?.x ?? a.x, (p?.y ?? a.y) + a.scale * 2.48, p?.z ?? a.z)
   }
 
@@ -685,6 +707,7 @@ export class MatchWorld {
     const calm = this.host.reducedMotion.matches || !this.host.shake()
     for (const e of events) {
       this.effects.event(e, game.actors, this.host.reducedMotion.matches)
+      this.arena.tools.event(e)
       if (e.small) continue
       const puppet = this.cast.get(e.target ?? e.owner)
       this.kick.event(e, !!puppet?.local, this.host.camera)
@@ -756,7 +779,11 @@ export class MatchWorld {
     const exit = game.phase === 'exit' || game.phase === 'ascend'
     const ride = rideTime(game)
     const tilt = ride === undefined || calm ? 0 : lean(ride)
-    const group = !this.spotlight && (!!game.tutorial || shared || !!boss || falling || exit)
+    const edge = upright(game)
+    this.tip = calm || !this.intro ? Number(edge) : T.MathUtils.damp(this.tip, Number(edge), 2.6, dt)
+    if (Math.abs(this.tip - Number(edge)) < 0.002) this.tip = Number(edge)
+    this.stand.quaternion.setFromAxisAngle(axisX, (-Math.PI / 2) * this.tip)
+    const group = !this.spotlight && (edge || !!game.tutorial || shared || !!boss || falling || exit)
     const me = players.find((a) => a.id === self)
     // Keep a knocked-out player's position in frame during short Versus
     // respawns. Otherwise each KO zooms straight to the survivor and back.
@@ -795,6 +822,8 @@ export class MatchWorld {
       midZ = (front + back) * 0.5
     const depth = group ? 0.85 + (front - back) * 0.068 : this.spotlight ? -1.9 : -0.48
     const focus = vector.set(midX * (group ? 1 : 0.91), 0.46, midZ * (group ? 1 : 0.92) + depth)
+    // Stay on the page when somebody goes over its edge.
+    if (edge) focus.set(T.MathUtils.clamp(midX * 0.8, -7, 7), 0.46, T.MathUtils.clamp(midZ + 0.4, -5, 6))
     const lead = group || this.spotlight || calm || !me?.hp ? undefined : me
     const eager = lead ? 0.7 + 1.1 * Math.min(1, lead.charge) : 0
     const steady = 1 - Math.exp(-dt * 2.4)
@@ -807,11 +836,12 @@ export class MatchWorld {
     // Look across the shaft while it goes by, and down again as the court lands.
     const level = group ? 1.04 : 0.99
     this.pitch = this.intro > 0 ? T.MathUtils.damp(this.pitch, level, 3, dt) : level
-    const angle = T.MathUtils.lerp(this.pitch, 0.5, tilt),
+    const angle = T.MathUtils.lerp(T.MathUtils.lerp(this.pitch, 0.5, tilt), 1.47, this.tip),
       c = Math.cos(angle),
       s = Math.sin(angle)
     let target = this.spotlight ? 13.5 : Math.max(20.2, 5.95 / (slope * camera.aspect))
-    if (group)
+    target = T.MathUtils.lerp(target, Math.max(23.5, 9 / (slope * camera.aspect)), this.tip)
+    if (group && !(edge && party.length < 2))
       for (const a of subjects) {
         // Project head and feet independently. The near plane consumes more room.
         const z = a.z - this.focus.z,
@@ -888,7 +918,7 @@ export class MatchWorld {
     }
     if (joining) this.inkId = Math.max(0, this.inkId)
     this.sky.update(dt, game, this.focus, high, calm)
-    this.arena.update(dt, game, camera, this.host.reducedMotion.matches)
+    this.arena.update(dt, game, camera, this.host.reducedMotion.matches, this.drift)
     this.arena.light.shine(scene, sun, sky, this.arena.groundTone)
     this.swarm.update(game, this.drift)
     let blobCount = 0
@@ -918,7 +948,8 @@ export class MatchWorld {
         p.hero.root.scale.setScalar(a.scale)
         p.hero.root.position.set(a.x, a.y, a.z)
         p.hero.root.rotation.y = Math.atan2(a.dx, a.dz)
-        scene.add(p.hero.root)
+        if (falls(a) || a.kind === 'arcwing') this.stand.add(p.hero.root)
+        else scene.add(p.hero.root)
       }
       if (a.hp > 0 && p.dead > 0) {
         p.hero.reset()
@@ -935,11 +966,16 @@ export class MatchWorld {
       if (p.dead === 0) {
         p.hold.restore(model.position)
         const drift = a.id === self ? 0 : this.drift
+        const stood = this.tip > 0 && model.parent === this.stand
         model.position.lerp(
-          vector.set(a.x + a.vx * drift, a.y + a.vy * drift, a.z + a.vz * drift),
+          this.stood(stood, a, vector.set(a.x + a.vx * drift, a.y + a.vy * drift, a.z + a.vz * drift)),
           online ? 1 - Math.exp(-dt * 39) : 1,
         )
-        const delta = Math.atan2(a.dx, a.dz) - model.rotation.y
+        // From the front a fighter faces along the ledge, turned a little our way.
+        const heading = stood
+          ? Math.atan2(a.dx + 0.001, T.MathUtils.lerp(a.dz, 0.4, this.tip))
+          : Math.atan2(a.dx, a.dz)
+        const delta = heading - model.rotation.y
         model.rotation.y +=
           Math.atan2(Math.sin(delta), Math.cos(delta)) * (1 - Math.exp(-dt * (a.attack ? 22 : 14)))
         if (entry && a === boss) {
@@ -952,10 +988,10 @@ export class MatchWorld {
         // Creatures come up on the stone they stand on.
         const shift = a.kind === 'player' ? 0 : this.arena.offset(a.x, a.z)
         if (shift) {
-          model.position.set(a.x, a.y + shift, a.z)
+          model.position.copy(this.stood(stood, a, vector.set(a.x, a.y + shift, a.z)))
           if (shift < -1) continue
         }
-        if (blobCount < this.blobs.instanceMatrix.count) {
+        if (!stood && blobCount < this.blobs.instanceMatrix.count) {
           const floor = ground(game, model.position)
           const gap = Math.max(0, model.position.y - floor)
           const contact = a.scale / (1 + gap * 0.52)
@@ -1017,7 +1053,7 @@ export class MatchWorld {
               speed: Math.hypot(a.vx, a.vz),
               vx: a.vx,
               vz: a.vz,
-              ground: (x, z) => ground(game, { x, z }),
+              ground: (x, z) => (this.tip > 0 ? p.hero.root.position.y : ground(game, { x, z })),
               // An opened foe shivers and flickers for as long as it stays open.
               hit:
                 a.exposed && !p.dead && !calm

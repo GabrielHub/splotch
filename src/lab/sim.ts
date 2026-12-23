@@ -11,6 +11,7 @@ import { respawn, spawnFoe } from '../systems/match.ts'
 import { MANA } from '../systems/rules.ts'
 import { STAGES } from '../systems/stages.ts'
 import {
+  CROWN,
   FLOORS,
   FLOOR_WAVES,
   PLACES,
@@ -59,6 +60,8 @@ export const bossWaveOf = (wave: number) => floorOf(Math.max(1, wave)) * FLOOR_W
 // run may first move on to the next seed that has it.
 export function stageWave(game: Game, place: Place) {
   horde(game)
+  // Every run ends on the same pages.
+  if (CROWN.includes(place)) return (FLOORS - 1) * FLOOR_WAVES + CROWN.indexOf(place) + 1
   while (!climb(game.runSeed).includes(place)) game.runSeed = (game.runSeed + 1) >>> 0
   return floorWave(climb(game.runSeed).indexOf(place) + 1)
 }

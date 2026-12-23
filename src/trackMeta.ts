@@ -58,4 +58,9 @@ export const STAGE_SONGS: Readonly<Record<Place, readonly Written[]> & Record<st
   // Hush takes this one apart, a part at a time.
   'Choir Loft': ['vesper'],
   'Crown Press': ['static', 'hotmetal'],
+  // One song carries the team through the turning pages.
+  'Loose Leaf': ['static'],
+  'High Water': ['static'],
+  'Clean Sheet': ['static'],
+  'Final Proof': ['static'],
 }

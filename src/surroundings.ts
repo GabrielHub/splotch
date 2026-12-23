@@ -9,7 +9,7 @@ import {
 } from 'three'
 import { SHAFT } from './ascent'
 import { cardOf } from './floorCards'
-import type { Place } from './systems/tower'
+import { CROWN, type Place } from './systems/tower'
 import { noise } from './pigment.ts'
 import type { printMaterial } from './printMaterial.ts'
 import { Face, Sculpt, flywheel, orrery, skerry, tower, type V } from './stands.ts'
@@ -559,7 +559,7 @@ const rocks = (count: number): Piece => ({
 // What stands around each court, by floor. The camera looks down, so the mass sits
 // from the rim of the court into the depths and little rises above it.
 // Angles run from the near side, 0, to the far side, pi.
-const stages: Record<Place, Piece[]> = {
+const stages: Record<string, Piece[]> = {
   Floodgate: [
     {
       geometry: sluice,
@@ -785,6 +785,43 @@ const stages: Record<Place, Piece[]> = {
   ],
 }
 
+// Other pages, hung up behind and below this one.
+const leaves = (count: number, near: number): Piece => ({
+  geometry: page,
+  limit: 60,
+  lay(put, random) {
+    for (let i = 0; i < count; i++) {
+      const r = near + random() * 22
+      const s = 1.4 + random() * 2.4
+      put(Math.sin(i * 2.4) * r, -9 - random() * 22, Math.cos(i * 2.4) * r, random() * 6, s, i % 4 === 0)
+    }
+  },
+})
+stages['Loose Leaf'] = [
+  leaves(54, 12),
+  { geometry: homestead, limit: 1, lay: (put) => put(-23, -14, -20, 0.6, 1) },
+]
+// The street the team came from, up to the eaves.
+stages['High Water'] = [
+  {
+    geometry: house,
+    under: true,
+    limit: 150,
+    lay(put, random) {
+      for (let i = -8; i <= 8; i++)
+        for (let j = -8; j <= 7; j++) {
+          const x = i * 5.2 + random() * 1.4,
+            z = j * 5.4 + random() * 1.4
+          if (Math.max(Math.abs(x), Math.abs(z)) < 19 || i % 4 === 0) continue
+          const s = 2 + random() * 0.8
+          put(x, -5.6 - random() * 1.6, z, random() > 0.5 ? Math.PI / 2 : 0, [s, s, s], random() < 0.35)
+        }
+    },
+  },
+]
+stages['Clean Sheet'] = []
+stages['Final Proof'] = [stages['Crown Press'][0], leaves(40, 20)]
+
 const spires: Piece = {
   geometry: tower,
   limit: 14,
@@ -840,7 +877,7 @@ export class Surroundings {
       far?.flush()
       near.flush()
     }
-    if (place === 'Glasshouse' || place === 'Choir Loft' || place === 'Crown Press') return
+    if (place === 'Glasshouse' || place === 'Choir Loft' || (place && CROWN.includes(place))) return
     const far = this.add(spindles),
       near = this.add(spindles, this.near)
     for (let i = 0; i < 8; i++) {

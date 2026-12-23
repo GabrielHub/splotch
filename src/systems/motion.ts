@@ -17,6 +17,7 @@ import { tickDash, tickConditions, tickCooldowns } from './status.ts'
 import { DECK, onDeck } from './tower.ts'
 import { DASH_COOLDOWN } from './rules.ts'
 import { mods } from './cards.ts'
+import { drop, falls, scramble, upright } from './upright.ts'
 
 export function look(a: Combatant, dx: number, dz: number) {
   const d2 = dx * dx + dz * dz
@@ -48,6 +49,7 @@ function syncWalkDt(dt: number) {
 
 export function walk(game: Game, a: Combatant, mx: number, mz: number, speed: number, dt: number) {
   if (a.dash > 0) return
+  if (upright(game) && falls(a)) return scramble(game, a, mx, mz, speed, dt)
   if (dt !== lastDt) syncWalkDt(dt)
   // Shoved across a waxed lane, a monster can't find its feet.
   if (a.launch && skids(game, a)) {
@@ -127,6 +129,7 @@ function collide(game: Game, a: Combatant, block: Block, nx: number, nz: number,
 }
 function physics(game: Game, a: Combatant, dt: number, map: Layout, sub: SubsidenceCache) {
   if (a.launch && game.time >= a.launch.until) a.launch = undefined
+  if (upright(game)) return drop(game, a, dt, map)
   const riding = game.phase === 'ascend' && onDeck(a)
   const ax = (a.x += a.vx * dt)
   const az = (a.z += a.vz * dt)

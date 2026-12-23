@@ -9,7 +9,7 @@ import { Worker, isMainThread, parentPort, workerData } from 'node:worker_thread
 import { ecs } from '../src/ecs/world.ts'
 import { isBoss } from '../src/enemies.ts'
 import { createGame, step } from '../src/sim.ts'
-import { FLOOR_WAVES, climb, floorOf } from '../src/systems/tower.ts'
+import { FLOOR_WAVES, placeOf } from '../src/systems/tower.ts'
 
 const TIME_LIMIT = 3600
 
@@ -30,7 +30,7 @@ function run(seed, difficulty, roles) {
     if (game.wave !== wave?.wave) {
       wave = {
         wave: game.wave,
-        place: climb(seed)[floorOf(game.wave) - 1],
+        place: placeOf(game),
         boss: false,
         deaths: 0,
         start: game.time,

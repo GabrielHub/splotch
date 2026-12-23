@@ -1,7 +1,7 @@
 import type { Element, Game, GameEvent } from './model'
-import { rideTime } from './ascent'
+import { rideTime, turnTime } from './ascent'
 import { isBoss } from './enemies'
-import { RIDE, floorOf, isBossWave, placeAt, placeOf, waveInFloor } from './systems/tower'
+import { isBossWave, moveSeconds, placeAfter, placeOf, RIDE, waveInFloor } from './systems/tower'
 import { HushClock, hushScore } from './hushScore'
 import type { Profile } from './profile'
 import { intensity, isWritten, score, type Energy } from './music'
@@ -85,8 +85,7 @@ const inLoft = (game?: Game) => !!game && placeOf(game) === 'Choir Loft'
 // The name of the stage whose walls stand around the party. The next stage
 // takes over halfway up the ride.
 export function whereabouts(game: Game) {
-  const ride = game.phase === 'ascend' ? (rideTime(game) ?? 0) : 0
-  return placeAt(game, floorOf(game.wave) + (ride > RIDE / 2 ? 1 : 0))
+  return game.phase === 'ascend' && game.timer < moveSeconds(game.wave) / 2 ? placeAfter(game) : placeOf(game)
 }
 
 // The songs that suit what is on screen. Every client picks its own.
@@ -96,7 +95,7 @@ export function repertoire(game: Game): readonly Song[] {
   const riding = game.phase === 'ascend'
   if ((tower && isBossWave(game.wave) && !riding) || game.actors.some((a) => isBoss(a.kind) && a.hp > 0))
     return BOSS_SONGS
-  return (tower && STAGE_SONGS[placeAt(game, floorOf(game.wave) + (riding ? 1 : 0)) ?? '']) || FIGHTS
+  return (tower && STAGE_SONGS[(riding ? placeAfter(game) : placeOf(game)) ?? '']) || FIGHTS
 }
 
 // A boss's song holds something back until the fight turns.

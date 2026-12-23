@@ -166,6 +166,39 @@ export const PLACES: Readonly<Record<string, Place>> = {
     ],
     sole: 'metal',
   },
+  // Wind along the edge of a page, and the page answering.
+  'Loose Leaf': {
+    room: { seconds: 0.35, tone: 9000, early: 0.009 },
+    air: [
+      { hz: 520, q: 1.8, level: 0.075, swell: 4.6, drift: 260 },
+      { hz: 90, q: 0.8, level: 0.07, swell: 6.4 },
+    ],
+    calls: [{ every: [7, 18], play: (play, r) => play('leaves', 0.42, 0.36, 0.9, 0.06, 0, 0.2, r() - 0.5) }],
+    sole: 'wood',
+  },
+  // Open sea over the roofs.
+  'High Water': {
+    room: { seconds: 0.4, tone: 8200, early: 0.02 },
+    air: [
+      { hz: 210, q: 0.6, level: 0.13, swell: 6.6, drift: 70 },
+      { hz: 1700, q: 0.7, level: 0.022, swell: 4.8, drift: 500 },
+    ],
+    sole: 'tile',
+  },
+  // Almost nothing. The page is waiting.
+  'Clean Sheet': {
+    room: { seconds: 0.95, tone: 12000, early: 0.004 },
+    air: [{ hz: 7200, q: 1.4, level: 0.004, swell: 9 }],
+    sole: 'stone',
+  },
+  'Final Proof': {
+    room: { seconds: 0.9, tone: 6000, early: 0.024 },
+    air: [
+      { hz: 70, q: 0.7, level: 0.11, swell: 8.2 },
+      { hz: 420, q: 2, level: 0.04, swell: 5.3, drift: 160 },
+    ],
+    sole: 'wood',
+  },
 }
 export const place = (stage?: string) => (stage && PLACES[stage]) || COURT
 

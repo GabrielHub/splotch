@@ -1,5 +1,5 @@
 import { label, guestMix } from './bindings'
-import { chapter, guardians } from './floorCards'
+import { chapter, guardians, upcoming } from './floorCards'
 import { FIELD_SECONDS, openings, reagent, type Reaction } from './alchemy'
 import { tags, type Couch } from './couch'
 import { affinity, isBoss, enraged } from './enemies'
@@ -30,7 +30,7 @@ import { AIM, BEACHED, UNDER } from './systems/bosses/undertow'
 import { COUNTERS, MANA } from './systems/rules'
 import { mods } from './systems/cards'
 import { DraftHud } from './draft'
-import { FLOORS, FLOOR_WAVES, LIFT_WAIT, floorOf, isBossWave, waveInFloor } from './systems/tower'
+import { FLOORS, FLOOR_WAVES, LIFT_WAIT, floorOf, isBossWave, turnsTo, waveInFloor } from './systems/tower'
 import { available } from './tutorial'
 import { lessonMarkup } from './lessonHud'
 import { data } from './profile'
@@ -820,7 +820,9 @@ export class Hud {
     const ascentText = !exit
       ? ''
       : g.phase === 'ascend'
-        ? `<b>Going up</b>${chapter(g, floorOf(g.wave) + 1).name}`
+        ? turnsTo(g.wave + 1)
+          ? `<b>Hold on</b>${upcoming(g).name}`
+          : `<b>Going up</b>${upcoming(g).name}`
         : `<b>Floor ${floorOf(g.wave)} clear</b>` +
           (g.timer < LIFT_WAIT ? 'Going up in ' + timer : 'Stand on the lift in the middle')
     if (this.ascentText !== ascentText) {

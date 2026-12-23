@@ -18,6 +18,8 @@ import { activeIn, clampTarget, layout } from '../terrain.ts'
 import { emit } from '../combat.ts'
 import { MANA, rivals, rand } from './rules.ts'
 import { equipBrood, strays } from './swarm.ts'
+import { openPage } from './crown.ts'
+import { upright } from './upright.ts'
 import { equipBoss } from './bosses/index.ts'
 import { restock } from './props.ts'
 import { STAGES, debut } from './stages.ts'
@@ -27,14 +29,16 @@ import {
   bossFall,
   LIFT_READY,
   LIFT_WAIT,
+  moveSeconds,
   RIDE,
   RUN_WAVES,
   onDeck,
   floorOf,
   placeOf,
-  floorSeed,
+  courtSeed,
   introSeconds,
   isBossWave,
+  turnsTo,
   waveInFloor,
 } from './tower.ts'
 
@@ -86,6 +90,8 @@ export function actor(player: Player, p: Point, kind: Kind = 'player', hp = HP[p
   }
 }
 function safest(game: Game, r: number, guardian = false): Point {
+  // Down from the top of the page, onto whatever is under it.
+  if (upright(game)) return { x: (rand(game) - 0.5) * (r > 10 ? 20 : 7), z: r > 10 ? -13 : -6 }
   let p: Point = { x: 0, z: 0 },
     best = -Infinity
   const { floors, structMeta, blocks, walls } = layout(game)
@@ -119,7 +125,9 @@ function safest(game: Game, r: number, guardian = false): Point {
     }
     // Prefer a clear landing just inside the gate, away from the party.
     const score =
-      (gap < 14 ? gap : 14) + rand(game) * 3 - (guardian ? distance(candidate, walls[2]) * 0.87 : 0)
+      (gap < 14 ? gap : 14) +
+      rand(game) * 3 -
+      (guardian && walls[2] ? distance(candidate, walls[2]) * 0.87 : 0)
     if (score > best) {
       best = score
       p = { x: candidate.x, z: candidate.z }
@@ -312,7 +320,7 @@ function waitForParty(game: Game, dt: number, inputs: Record<string, Input>) {
 function ride(game: Game, dt: number) {
   const team = ecs(game).team
   game.timer -= dt
-  const left = game.timer - (RIDE - BOARDING)
+  const left = game.timer - (moveSeconds(game.wave) - BOARDING)
   // Everything here follows from the position and the clock, so a room, a
   // restored snapshot and a replay carry a straggler along the same arc.
   for (let i = 0; i < team.length; i++) {
@@ -348,7 +356,7 @@ function newWave(game: Game) {
   game.wave++
   const world = ecs(game)
   const count = world.team.length
-  const seed = floorSeed(game.runSeed, floorOf(game.wave))
+  const seed = courtSeed(game.runSeed, game.wave)
   if (game.layout !== seed) {
     const riding = game.phase === 'ascend'
     game.layout = seed
@@ -364,10 +372,12 @@ function newWave(game: Game) {
       if (riding) Object.assign(a, { dx, dz })
     })
     if (riding) emit(game, 'impact', '', { x: 0, z: 0 }, 'ink', { heavy: true, r: 3.5, charge: 1 })
+    openPage(game)
   }
   // Before the pack arrives, so nobody lands on one.
   restock(game)
-  const intro = !game.practiceBoss && (isBossWave(game.wave) || waveInFloor(game.wave) === 1)
+  const intro =
+    !game.practiceBoss && (isBossWave(game.wave) || waveInFloor(game.wave) === 1 || turnsTo(game.wave))
   game.phase = intro ? 'intro' : 'playing'
   game.timer = intro ? introSeconds(game.wave) : 0
   const boss = isBossWave(game.wave) || !!game.practiceBoss
@@ -572,7 +582,11 @@ export function objectives(game: Game, dt: number, inputs: Record<string, Input>
         }
         const cleared = isBossWave(game.wave)
         if (cleared) openDraft(game)
-        else {
+        else if (turnsTo(game.wave + 1)) {
+          // No rest at the top. The page is already coming up.
+          game.phase = 'ascend'
+          game.timer = moveSeconds(game.wave)
+        } else {
           game.phase = 'break'
           game.timer = BREAK.seconds
         }
@@ -587,7 +601,7 @@ export function objectives(game: Game, dt: number, inputs: Record<string, Input>
           a.mana = MANA.max
           a.burn = 0
           a.fieldHeat = undefined
-          if (cleared) {
+          if (cleared || game.phase === 'ascend') {
             a.launch = a.tap = a.dashRequest = undefined
             a.attack = null
             a.charge = a.dash = a.slow = a.root = a.stun = 0

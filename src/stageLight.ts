@@ -99,6 +99,39 @@ export const DAYLIGHT: Readonly<Record<string, Daylight>> = {
     pattern: 5,
     shade: 0.2,
   },
+  // The page stands up, so this comes from over the top of it.
+  'Loose Leaf': {
+    sun: [-0.34, 0.8, -0.46],
+    key: '#fff3e6',
+    ink: '#dcdcff',
+    haze: '#a08f9c',
+    pattern: 0,
+    shade: 0.12,
+  },
+  'High Water': {
+    sun: [0.5, 0.78, 0.36],
+    key: '#f2fbff',
+    ink: '#c4e2f5',
+    haze: '#7c99a8',
+    pattern: 0,
+    shade: 0.18,
+  },
+  'Clean Sheet': {
+    sun: [-0.3, 0.92, 0.25],
+    key: '#ffffff',
+    ink: '#f1f1ff',
+    haze: '#d9d9e2',
+    pattern: 0,
+    shade: 0,
+  },
+  'Final Proof': {
+    sun: [0.3, 0.86, 0.4],
+    key: '#fff4da',
+    ink: '#d6cbf2',
+    haze: '#8d86a6',
+    pattern: 5,
+    shade: 0.14,
+  },
 }
 export const daylight = (stage?: string) => (stage && DAYLIGHT[stage]) || COURT
 

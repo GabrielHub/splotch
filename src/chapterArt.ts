@@ -30,7 +30,7 @@ const printed = (stage: Stage): stage is Stage & { name: keyof typeof scenes } =
 // server has yet to roll the run, so fetch each one it could open on.
 export function preloadChapter(runSeed?: number) {
   for (const place of runSeed === undefined ? FEET : climb(runSeed).slice(0, 1)) {
-    const stage = floorCards[place]
+    const stage: Stage = floorCards[place]
     if (!printed(stage)) continue
     const image = new Image()
     image.fetchPriority = 'low'

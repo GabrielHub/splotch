@@ -88,88 +88,90 @@ function generate(seed: number, place?: Place) {
   // Offset bridge throats lead into differently shaped expansion districts.
   // The first locked row matches its gate exactly, then fans out or doglegs.
   const pattern = pick(4)
-  for (const [side, [nx, nz]] of CARDINAL.entries()) {
-    const edge = nx ? width : depth
-    const throat = 1 + pick(2)
-    const offset = pick(3) - 1
-    const lead = (side + pattern) % 2 ? pick(2) : 1 + pick(2)
-    const lock = edge + lead
-    const yaw = (side * Math.PI) / 2
-    const wall = add(
-      'wall',
-      nx * (2 * lock + 0.5) + nz * 2 * offset,
-      nz * (2 * lock + 0.5) - nx * 2 * offset,
-      4 * throat + 2,
-      1,
-      3.5,
-      yaw,
-      82,
-    )
-    const style = (side + pattern) % 4
-    const end = Math.min((MAX_EDGE - 1) / 2, lock + 3 + pick(2))
-    for (let row = edge + 1; row <= end; row++) {
-      const raised = row > lock
-      const expand = row > lock + 1
-      const half = expand ? (style === 0 ? 3 : style === 1 ? throat : 2) : throat
-      const shift = offset + (expand && style === 2 ? (offset < 0 ? -1 : 1) : 0)
-      for (let col = shift - half; col <= shift + half; col++) {
-        if (row === end && half > 1 && Math.abs(col - shift) === half && style !== 2) continue
-        tile(2 * (nx * row + nz * col), 2 * (nz * row - nx * col), raised ? wall.id : undefined)
+  if (!court?.sealed)
+    for (const [side, [nx, nz]] of CARDINAL.entries()) {
+      const edge = nx ? width : depth
+      const throat = 1 + pick(2)
+      const offset = pick(3) - 1
+      const lead = (side + pattern) % 2 ? pick(2) : 1 + pick(2)
+      const lock = edge + lead
+      const yaw = (side * Math.PI) / 2
+      const wall = add(
+        'wall',
+        nx * (2 * lock + 0.5) + nz * 2 * offset,
+        nz * (2 * lock + 0.5) - nx * 2 * offset,
+        4 * throat + 2,
+        1,
+        3.5,
+        yaw,
+        82,
+      )
+      const style = (side + pattern) % 4
+      const end = Math.min((MAX_EDGE - 1) / 2, lock + 3 + pick(2))
+      for (let row = edge + 1; row <= end; row++) {
+        const raised = row > lock
+        const expand = row > lock + 1
+        const half = expand ? (style === 0 ? 3 : style === 1 ? throat : 2) : throat
+        const shift = offset + (expand && style === 2 ? (offset < 0 ? -1 : 1) : 0)
+        for (let col = shift - half; col <= shift + half; col++) {
+          if (row === end && half > 1 && Math.abs(col - shift) === half && style !== 2) continue
+          tile(2 * (nx * row + nz * col), 2 * (nz * row - nx * col), raised ? wall.id : undefined)
+        }
+      }
+      const sign = pick(2) ? 1 : -1
+      if (style !== 1) {
+        const lateral = 2 * offset + (style === 2 ? (offset < 0 ? -2 : 2) : 0) + sign * 2
+        add(
+          'cover',
+          nx * (2 * end - 2) + nz * lateral,
+          nz * (2 * end - 2) - nx * lateral,
+          3,
+          1.35,
+          2.05,
+          yaw,
+          56,
+          wall.id,
+        )
       }
     }
-    const sign = pick(2) ? 1 : -1
-    if (style !== 1) {
-      const lateral = 2 * offset + (style === 2 ? (offset < 0 ? -2 : 2) : 0) + sign * 2
-      add(
-        'cover',
-        nx * (2 * end - 2) + nz * lateral,
-        nz * (2 * end - 2) - nx * lateral,
-        3,
-        1.35,
-        2.05,
-        yaw,
-        56,
-        wall.id,
-      )
-    }
-  }
   // A second breach can complete a circuit. Each skyway is held down by two
   // adjacent locks. Its double-width catwalk joins the outside of both arms
   // and can carry a whole team around the central fight.
   const circuit = pick(4)
   const turns = pick(3)
-  for (const corner of [circuit, (circuit + turns + 1) % 4]) {
-    const adjacent = (corner + 1) % 4
-    const first = walls[corner],
-      second = walls[adjacent]
-    const sx = CARDINAL[corner][0] + CARDINAL[adjacent][0]
-    const sz = CARDINAL[corner][1] + CARDINAL[adjacent][1]
-    const bend = pick(3)
-    const link = (i: number, j: number) => {
-      const x = sx * i * 2,
-        z = sz * j * 2
-      if (!tiles.has(key(x, z))) tile(x, z, first.id).link = second.id
+  if (!court?.sealed)
+    for (const corner of [circuit, (circuit + turns + 1) % 4]) {
+      const adjacent = (corner + 1) % 4
+      const first = walls[corner],
+        second = walls[adjacent]
+      const sx = CARDINAL[corner][0] + CARDINAL[adjacent][0]
+      const sz = CARDINAL[corner][1] + CARDINAL[adjacent][1]
+      const bend = pick(3)
+      const link = (i: number, j: number) => {
+        const x = sx * i * 2,
+          z = sz * j * 2
+        if (!tiles.has(key(x, z))) tile(x, z, first.id).link = second.id
+      }
+      // Each arm includes all centre cells at distance edge+2 and edge+3.
+      // Clipped corners and wider landings distinguish straight and bent routes.
+      for (let lane = 2; lane <= 3; lane++) {
+        for (let i = 0; i <= width + 3; i++) link(i, depth + lane)
+        for (let j = 0; j <= depth + 3; j++) link(width + lane, j)
+      }
+      if (bend !== 0)
+        for (let i = width + 1; i <= width + 4; i++)
+          for (let j = depth + 1; j <= depth + 4; j++) {
+            if (i + j < width + depth + 4 || (bend === 1 && i + j > width + depth + 6)) continue
+            link(i, j)
+          }
     }
-    // Each arm includes all centre cells at distance edge+2 and edge+3.
-    // Clipped corners and wider landings distinguish straight and bent routes.
-    for (let lane = 2; lane <= 3; lane++) {
-      for (let i = 0; i <= width + 3; i++) link(i, depth + lane)
-      for (let j = 0; j <= depth + 3; j++) link(width + lane, j)
-    }
-    if (bend !== 0)
-      for (let i = width + 1; i <= width + 4; i++)
-        for (let j = depth + 1; j <= depth + 4; j++) {
-          if (i + j < width + depth + 4 || (bend === 1 && i + j > width + depth + 6)) continue
-          link(i, j)
-        }
-  }
   // Preserve the four axial spawn lanes, diagonal three-player starts and
   // training targets. Keep the middle open for crossfire.
   const vessels: Block[] = []
   if (stage) {
     const put = (p: Piece, hp: number) => add('cover', p.x, p.z, p.w, p.d, p.h, p.yaw, hp)
     const { weak, falls } = court.cover
-    for (const p of stage.covers) Object.assign(put(p, 62), { weak, falls })
+    for (const p of stage.covers) Object.assign(put(p, p.hp ?? court.hp ?? 62), { weak, falls })
     stage.sockets.forEach((p, i) => {
       const block = put(p, VESSEL_HP)
       block.rolls = court.rolls

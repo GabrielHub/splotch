@@ -244,7 +244,50 @@ const COVERS: Record<string, (m: Sculpt) => void> = {
       m.face(round(x, h + 0.006, 0, 0.17, 12, sz), 16)
     }
   },
+  // A strip of the page folded out into a shelf, with a stripe along its lip.
+  'Loose Leaf'(m) {
+    m.brick(0, -0.3, 0, 3.5, 2.5, 1.5, 238, 0.05)
+    m.brick(0, -0.3, -0.62, 3.52, 2.56, 0.28, 255, 0.05, Face.dye)
+    m.brick(0, 2.18, 0.16, 3.36, 0.09, 0.9, 252, 0.05)
+    for (const x of [-1.3, -0.65, 0, 0.65, 1.3]) m.brick(x, 2.24, 0.2, 0.4, 0.06, 0.3, 46, 0.03)
+  },
+  // The top storey of somebody's house, up to its gutters.
+  'High Water'(m) {
+    m.brick(0, -0.5, 0, 3.24, 1.75, 1.36, 236)
+    const gable = (x: number): V[] => [
+      [x, 1.15, 0.75],
+      [x, 1.15, -0.75],
+      [x, 2.45, 0],
+    ]
+    const l = gable(-1.75),
+      r = gable(1.75)
+    m.face(r, 226)
+    m.face([l[1], l[0], l[2]], 150)
+    m.face([l[0], r[0], r[2], l[2]], 220, Face.dye)
+    m.face([r[1], l[1], l[2], r[2]], 150, Face.dye)
+    // Battens over the slates.
+    for (const s of [-1, 1])
+      for (let i = 1; i < 4; i++) {
+        const t = i / 4
+        m.brick(0, 1.15 + 1.3 * t - 0.02, s * 0.75 * (1 - t), 3.54, 0.06, 0.05, 30)
+      }
+    m.brick(0, 2.36, 0, 3.56, 0.13, 0.13, 24)
+    m.brick(1.1, 1.6, -0.32, 0.4, 1.05, 0.2, 96)
+    m.brick(1.1, 2.62, -0.32, 0.5, 0.1, 0.26, 30)
+    for (const s of [-1, 1])
+      for (const x of [-1.05, 0, 1.05]) {
+        m.brick(x, 0.28, s * 0.66, 0.5, 0.62, 0.08, 24)
+        m.brick(x, 0.34, s * 0.69, 0.36, 0.48, 0.06, 255, 0, Face.crystal)
+      }
+  },
+  // A block of eraser, worn round at the corners, in its paper sleeve.
+  'Clean Sheet'(m) {
+    m.brick(0, -0.4, 0, 3.5, 2.7, 1.5, 250, 0.16)
+    m.brick(-0.5, -0.4, 0, 2.1, 2.74, 1.54, 255, 0.14, Face.dye)
+    for (const x of [-1.5, 0.5]) m.brick(x, -0.4, 0, 0.09, 2.78, 1.58, 28, 0.14)
+  },
 }
+COVERS['Final Proof'] = COVERS['Loose Leaf']
 
 export function chapterCover(stage?: string) {
   const model = stage && COVERS[stage]
@@ -424,6 +467,9 @@ const VESSELS: Record<string, (m: Sculpt) => void> = {
     for (const s of [-1, 1]) m.brick(0, 0.46, s * 0.56, 0.36, 0.36, 0.06, 250, 0.1)
   },
 }
+// The drums are all that is left standing by the end.
+for (const page of ['Loose Leaf', 'High Water', 'Clean Sheet', 'Final Proof'])
+  VESSELS[page] = VESSELS['Crown Press']
 export function vessel(stage?: string) {
   const m = new Sculpt()
   const model = (stage && VESSELS[stage]) || VESSELS.Floodgate
