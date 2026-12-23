@@ -161,7 +161,7 @@ function physics(game: Game, a: Combatant, dt: number, map: Layout, sub: Subside
   }
   if (loose) {
     // A person can walk off. Everyone else has to be thrown.
-    const careful = a.kind !== 'player' || (a as Actor).bot
+    const careful = a.kind !== 'player' || !!(a as Actor).bot
     const thrown = a.launch && (a.vy !== 0 || a.stun > 0 || a.vx * a.vx + a.vz * a.vz > 64)
     confine(game, a, map, careful && a.dash <= 0 && !thrown)
     if (pageOver(pages, a.x, a.z) < 0) return

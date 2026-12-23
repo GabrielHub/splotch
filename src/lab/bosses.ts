@@ -5,6 +5,7 @@ import { ecs } from '../ecs/world.ts'
 import { GIMMICKS, type Game, type Gimmick } from '../model.ts'
 import { propsOf, type Boss } from '../systems/bosses/index.ts'
 import { standing } from '../systems/bosses/kingpin.ts'
+import { HOLD } from '../systems/bosses/gutter.ts'
 import { HELLBOX } from '../systems/bosses/hellbox.ts'
 import { HUSH } from '../systems/bosses/hush.ts'
 import { OPEN, PLAYING } from '../systems/bosses/staff.ts'
@@ -126,6 +127,13 @@ registerLab(
     if (boss.hush.state === OPEN) return 0
     boss.hush.state = PLAYING
     boss.hush.left = 0
+    return 1
+  }),
+  // One hand is left, and it is about to go. The next hit shuts the pages.
+  entry('gutter', 'last', 'Gutter: down to its last hand', (_game, boss) => {
+    if (boss.gutter.state !== HOLD) return 0
+    boss.gutter.hands = 1
+    boss.gutter.strain = 0.95
     return 1
   }),
   // The planting falls due. The next tick plants up to the live cap.

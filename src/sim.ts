@@ -11,7 +11,7 @@ import { playerActions, enemyActions } from './systems/decisions.ts'
 import { broods, swarmActions } from './systems/swarm.ts'
 import { bosses, orphans } from './systems/bosses/index.ts'
 import { climates } from './systems/climate.ts'
-import { drifts, plunges } from './systems/drift.ts'
+import { drifts, overture, plunges } from './systems/drift.ts'
 import { movement } from './systems/motion.ts'
 export { predictMotion } from './systems/motion.ts'
 export { actor, createGame, createBossPractice, standoff } from './systems/match.ts'
@@ -26,6 +26,7 @@ function tick(game: Game, inputs: Record<string, Input>, dt: number, first: bool
   if (game.phase === 'intro') {
     const before = game.timer
     game.timer -= dt
+    overture(game, dt)
     if (before > TOUCHDOWN && game.timer <= TOUCHDOWN && isBossWave(game.wave)) {
       const boss = ecs(game).monsters.find((a) => isBoss(a.kind))
       if (boss) {

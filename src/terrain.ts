@@ -1,7 +1,7 @@
 import type { Game, Block, Point } from './model.ts'
 import { pageAt, pageOver, pose, rolled, type Pages, type Shift } from './pages.ts'
 import { COURTS, plan, type Piece } from './systems/courts.ts'
-import { floorOf, placeAt } from './systems/tower.ts'
+import { PLACES, placeOf, type Place } from './systems/tower.ts'
 
 // Two-metre stones. A single seed plus sparse damage is enough to reconstruct
 // the entire citadel, including which of its counterweight lifts are raised.
@@ -35,9 +35,8 @@ export const CARDINAL = [
 // A prop shrugs off a stray blast. Hitting it with the right element is the point.
 const VESSEL_HP = 60
 
-function generate(seed: number, floor: number) {
+function generate(seed: number, place?: Place) {
   // Versus, training and boss practice share a court outside the tower.
-  const place = placeAt(floor)
   const court = place && COURTS[place]
   function pick(n: number) {
     seed = (seed + 0x9e3779b9) | 0
@@ -281,8 +280,8 @@ const cache = new Map<number, Layout>()
 // evicts this layout from the shared cache.
 const pinned = new WeakMap<Game, { key: number; map: Layout }>()
 export function layout(game: Game) {
-  const floor = game.mode === 'horde' && !game.practiceBoss ? floorOf(game.wave) : 0
-  const key = floor * 2 ** 32 + game.layout
+  const place = placeOf(game)
+  const key = (place ? PLACES.indexOf(place) + 1 : 0) * 2 ** 32 + game.layout
   const pin = pinned.get(game)
   if (pin?.key === key) {
     if (pin.map.pages) settle(pin.map, game.shift)
@@ -290,7 +289,7 @@ export function layout(game: Game) {
   }
   let map = cache.get(key)
   if (!map) {
-    map = generate(game.layout, floor)
+    map = generate(game.layout, place)
     if (cache.size >= 64) cache.delete(cache.keys().next().value!)
     cache.set(key, map)
   }

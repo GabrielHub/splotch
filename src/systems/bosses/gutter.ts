@@ -31,7 +31,7 @@ export const GUTTER = {
   hold: 19,
   caught: 6.5,
   sink: 1.3,
-  depth: 7,
+  depth: 8.6,
   // Share of a blow that gets through while it holds, and while it is caught.
   hide: 0.45,
   // Damage that tears one hand off, before the hide, as a share of its health.
@@ -92,9 +92,16 @@ export const gutter: BossModule<'gutter'> = {
     const { pages } = layout(game)
     boss.x = pages?.x ?? 0
     boss.z = pages?.z ?? 0
-    // It shows itself, slips back into the fold and the fight begins.
-    g.state = SINK
-    g.clock = GUTTER.sink
+    // It comes up holding on. Nobody stands where the fold will open.
+    enter(game, boss as Boss<'gutter'>, HOLD, GUTTER.hold)
+    look(boss, 0, 1)
+    for (const p of ecs(game).team) {
+      const dx = p.x - boss.x,
+        dz = p.z - boss.z
+      if (Math.max(Math.abs(dx), Math.abs(dz)) > 4.4) continue
+      p.x = boss.x + Math.sign(dx || 1) * Math.max(3.4, Math.abs(dx))
+      p.z = boss.z + Math.sign(dz || 1) * Math.max(3.4, Math.abs(dz))
+    }
   },
   tick(game, boss, dt) {
     const g = boss.gutter
@@ -106,7 +113,9 @@ export const gutter: BossModule<'gutter'> = {
     g.clock = Math.max(0, g.clock - dt)
     const deep = -GUTTER.depth
     const prey = nearest(ecs(game).team, boss)
-    if (prey && g.state !== CAUGHT) look(boss, prey.x - boss.x, prey.z - boss.z)
+    // It is open to the front like any book, so it only turns so far.
+    if (prey && g.state !== CAUGHT)
+      look(boss, prey.x - boss.x, Math.max(Math.abs(prey.x - boss.x) * 1.1 + 0.5, prey.z - boss.z))
     if (g.state === UNDER) {
       boss.y = deep
       spare(boss)

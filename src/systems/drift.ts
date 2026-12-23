@@ -14,12 +14,13 @@ import {
   pageOver,
   placed,
   rolled,
+  seconds,
   settled,
   type Pages,
   type Raft,
 } from '../pages.ts'
 import { clampTarget, layout, tileAtXY } from '../terrain.ts'
-import { placeOf } from './tower.ts'
+import { VAULT, placeOf } from './tower.ts'
 import { COURTS } from './courts.ts'
 
 // A floor of loose pages. It is cut along two seams into four, which part,
@@ -40,7 +41,7 @@ export const DRIFT = {
   leap: 4.4,
 }
 
-export function adrift(game: Pick<Game, 'mode' | 'practiceBoss' | 'wave'>) {
+export function adrift(game: Pick<Game, 'mode' | 'practiceBoss' | 'wave' | 'runSeed'>) {
   const place = placeOf(game)
   return !!place && !!COURTS[place].loose
 }
@@ -64,8 +65,15 @@ function next(game: Game) {
   return { to: slideFor(game, turn), turn, wait: DRIFT.linger }
 }
 
+// The floor is everywhere, so it is heard from its middle.
+function sound(game: Game, to: number) {
+  const { pages } = layout(game)
+  emit(game, 'rift', '', { x: pages?.x ?? 0, z: pages?.z ?? 0 }, 'ink', { value: to, r: 12 })
+}
+
 export function send(game: Game, to: number, wait = 0, turn = 0) {
   game.shift = { from: game.shift!.to, to, t: 0, wait, turn }
+  if (to !== REST && to !== PULL) sound(game, to)
 }
 
 function schedule(game: Game) {
@@ -167,13 +175,30 @@ export function drifts(game: Game, dt: number) {
   }
   game.shift ??= { ...rolled(), wait: DRIFT.first, turn: 0 }
   schedule(game)
-  const from = game.shift
+  advance(game, dt)
+  if (!settled(game.shift)) for (const a of ecs(game).actors) if (a.kind !== 'player' || a.bot) leap(game, a)
+}
+
+// What lives in the fold opens it on its way up, before the fight starts.
+export function overture(game: Game, dt: number) {
+  if (!adrift(game) || !ecs(game).keepers.some((a) => a.gutter)) return
+  const s = (game.shift ??= { ...rolled(), wait: 0, turn: 0 })
+  if (placed(s)) {
+    if (settled(s) && s.to !== LOOSE && game.timer < VAULT + seconds({ ...s, to: LOOSE }) - 0.1)
+      send(game, LOOSE)
+    else if (s.to !== PART && game.timer < VAULT - 0.1) send(game, PART)
+  }
+  advance(game, dt)
+}
+
+function advance(game: Game, dt: number) {
+  const from = game.shift!
   const to = { ...rolled(from, dt) }
   if (placed(from) && to.wait) to.wait = Math.max(0, to.wait - dt)
   if (!settled(to)) claim(game)
   if (from.t === to.t) game.shift = to
   else carry(game, from, to)
-  if (!settled(to)) for (const a of ecs(game).actors) if (a.kind !== 'player' || a.bot) leap(game, a)
+  if (!settled(from) && settled(to) && to.to === REST) sound(game, REST)
 }
 
 // Whether a dodge that way ends with floor to spare.
@@ -185,7 +210,8 @@ export function lands(game: Game, a: Actor, mx: number, mz: number) {
   const dx = d > 0.1 ? mx / d : a.dx,
     dz = d > 0.1 ? mz / d : a.dz
   // Room to stop, and for the page to move under them.
-  for (const reach of [2.8, 3.6, 4.4]) if (!tileAtXY(game, map, a.x + dx * reach, a.z + dz * reach)) return false
+  for (const reach of [2.8, 3.6, 4.4])
+    if (!tileAtXY(game, map, a.x + dx * reach, a.z + dz * reach)) return false
   return true
 }
 
@@ -273,7 +299,11 @@ function footing(game: Game, a: Combatant): Point {
     if (inset < 1.5 || page < 0) continue
     const d = distance(b, a) + (inset < 2.5 ? 0.6 : 0)
     if (d >= score) continue
-    if (map.structures.some((s) => (game.damage[s.id] ?? 0) < s.hp && distance(s, b) < s.w / 2 + radius(a) + 0.4))
+    if (
+      map.structures.some(
+        (s) => (game.damage[s.id] ?? 0) < s.hp && distance(s, b) < s.w / 2 + radius(a) + 0.4,
+      )
+    )
       continue
     score = d
     best = { x: b.x, z: b.z }

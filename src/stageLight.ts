@@ -88,7 +88,7 @@ export const DAYLIGHT: Readonly<Record<string, Daylight>> = {
     key: '#fff4e0',
     ink: '#d9dcf5',
     haze: '#8d8078',
-    pattern: 8,
+    pattern: 12,
     shade: 0.15,
   },
   'Choir Loft': {
@@ -170,7 +170,7 @@ void main(){
     vec2 d=(fract(cell+.5)-.5)*vec2(8.5,9.5);
     d+=.16*vec2(sin(time*.6+floor(cell.y+.5)*2.),0.);
     lit=1.-smoothstep(3.4,4.9,length(d));
-  } else if(shape>7.5){
+  } else if(shape>11.5 && shape<12.5){
     // Bindery: sheets hung to dry on lines overhead, turning a little.
     float line=v/6.2, row=floor(line);
     float sway=.22*sin(time*.7+row*2.1);

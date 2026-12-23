@@ -24,6 +24,7 @@ import { HELLBOX } from './systems/bosses/hellbox'
 import type { Boss } from './systems/bosses/kit'
 import { HUSH } from './systems/bosses/hush'
 import { OPEN, PLAYING, WRITING } from './systems/bosses/staff'
+import { CAUGHT, GUTTER, HOLD } from './systems/bosses/gutter'
 import { DOWN, stateOf } from './systems/bosses/maker'
 import { AIM as BOWLING, FLAT, SET } from './systems/bosses/kingpin'
 import { AIM, BEACHED, UNDER } from './systems/bosses/undertow'
@@ -114,6 +115,13 @@ function gimmickLine(boss: Actor, actors: readonly Actor[]) {
     if (state === BOWLING) return set('Bowling · hit the red ball first', 'danger', -1, clock)
     if (!pins) return set('Now bowl it over', 'hot')
     return set('Knock a ball into the pins · ' + pins + ' left', '')
+  }
+  if (boss.gutter) {
+    const { state, clock, hands, strain, shut } = boss.gutter
+    if (state === CAUGHT && !shut) return set('Caught · attack now', 'open', -1, clock)
+    if (state === HOLD)
+      return set('Holding on · tear off ' + plural(hands, 'hand'), 'hot', 1 - (hands - strain) / GUTTER.hands)
+    return set(state === CAUGHT ? '' : 'Under the floor · catch your breath', '')
   }
   if (boss.maker) {
     const { lean, pins } = boss.maker
@@ -820,7 +828,7 @@ export class Hud {
     const ascentText = !exit
       ? ''
       : g.phase === 'ascend'
-        ? `<b>Going up</b>${chapter(g.wave + 1).name}`
+        ? `<b>Going up</b>${chapter(g, floorOf(g.wave) + 1).name}`
         : `<b>Floor ${floorOf(g.wave)} clear</b>` +
           (g.timer < LIFT_WAIT ? 'Going up in ' + timer : 'Stand on the lift in the middle')
     if (this.ascentText !== ascentText) {

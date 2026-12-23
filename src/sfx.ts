@@ -10,7 +10,8 @@ import { POUR } from './systems/rules'
 import type { Footfall } from './footfalls'
 import { isBoss } from './enemies'
 import { pitch } from './hushScore'
-import { FLOORS, floorOf, isBossWave, placeAt, RIDE, waveInFloor } from './systems/tower.ts'
+import { LOOSE, REST } from './pages.ts'
+import { FLOORS, floorOf, isBossWave, RIDE, waveInFloor, type Place } from './systems/tower.ts'
 
 // A contact, the weight behind it, and sometimes a trail. Let each
 // one-shot decay on its own. The synth varies playback slightly per hit.
@@ -236,7 +237,14 @@ function impact(play: Play, e: GameEvent) {
   if (field === 'heal') touch(play, 'splash', 0.101, 1.3, 0.04)
 }
 
-export function effect(play: Play, e: GameEvent, owner: Actor | undefined, mine: boolean, incoming: boolean) {
+export function effect(
+  play: Play,
+  e: GameEvent,
+  owner: Actor | undefined,
+  mine: boolean,
+  incoming: boolean,
+  at?: Place,
+) {
   switch (e.kind) {
     case 'cast':
       return cast(play, e.spell, !!e.heavy, owner)
@@ -347,7 +355,7 @@ export function effect(play: Play, e: GameEvent, owner: Actor | undefined, mine:
       return chime(play, [60, 65, 68, 75], 0.064, 0.089)
     case 'wave':
       // Where the other bosses are drummed in, the air goes out of the room.
-      if (isBossWave(e.value ?? 0) && placeAt(floorOf(e.value!)) === 'Choir Loft') {
+      if (isBossWave(e.value ?? 0) && at === 'Choir Loft') {
         play('noise', 7800, 70, 1.9, 0.17, 0, 0.5)
         play('sine', 220, 30, 1.7, 0.13, 0.1, 0.3)
         return
@@ -364,7 +372,7 @@ export function effect(play: Play, e: GameEvent, owner: Actor | undefined, mine:
       // Nothing carries in Choir Loft, and the last floor is the press.
       if (waveInFloor(e.value ?? 0) === 1 && (e.value ?? 0) > 1) {
         const near = floorOf(e.value!)
-        if (near < FLOORS && placeAt(near) !== 'Choir Loft') impression(play, 0.04 + 0.04 * near)
+        if (near < FLOORS && at !== 'Choir Loft') impression(play, 0.04 + 0.04 * near)
       }
       return chime(play, [53, 60, 65], 0, 0.117)
     case 'quench':
@@ -452,6 +460,35 @@ export function effect(play: Play, e: GameEvent, owner: Actor | undefined, mine:
       for (let i = 0; i < 6; i++) touch(play, 'wood', 0.15 - i * 0.012, 1.7 - i * 0.12, 0.05 + i * 0.055)
       if (e.heavy) chime(play, [72, 76, 79, 84], 0.25, 0.09)
       return
+    // The pages of a loose floor: stone working free, thread running out, and
+    // the thud as they meet again.
+    case 'rift':
+      if (e.value === LOOSE) {
+        for (let i = 0; i < 5; i++) touch(play, 'rubble', 0.07 + i * 0.018, 0.8 - i * 0.06, i * 0.26)
+        return play('triangle', 38, 52, 1.5, 0.13, 0, 0.5)
+      }
+      if (e.value === REST) {
+        weight(play, 0.23, 92, 0.7)
+        return touch(play, 'slap', 0.13, 0.6)
+      }
+      touch(play, 'brush', 0.15, 0.55)
+      touch(play, 'rubble', 0.12, 0.5, 0.05)
+      return play('noise', 240, 90, 1.4, 0.07, 0, 0.3)
+    // Down between the pages: a falling whistle, thinning out.
+    case 'plunge':
+      play('sine', 620, 90, 0.7, 0.12, 0, 0.02)
+      return touch(play, 'brush', 0.12, 0.6)
+    // One of its hands lets go: the thread twangs and flies.
+    case 'snap':
+      play('triangle', 330, 82, 0.5, 0.17, 0, 0.002)
+      touch(play, 'slap', 0.2, 1.6)
+      return touch(play, 'leaves', 0.13, 1.4, 0.05)
+    // Four pages shut on it at once.
+    case 'clamp':
+      weight(play, 0.29, 122, 1)
+      touch(play, 'slap', 0.25, 0.45)
+      touch(play, 'rubble', 0.2, 0.6, 0.04)
+      return chime(play, [60, 67, 72], 0.24, 0.08)
     // A pod bursts: a woody pop, a rush of leaves, and the wet inside.
     case 'bloom':
       touch(play, 'wood', 0.165, 0.69)

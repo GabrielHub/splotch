@@ -17,7 +17,7 @@ export const SCHEMES: Readonly<Record<string, Scheme>> = {
   'Type Foundry': FOUNDRY,
   'Crown Press': { motif: 5, ground: '#b7b9da', second: '#e4d29c', accent: '#f7f1e2' },
   'Skittle Alley': { motif: 6, ground: '#f6dfc0', second: '#f0cad7', accent: '#cfe6df' },
-  Bindery: { motif: 8, ground: '#efe3cb', second: '#d8c0ae', accent: '#c9d3d6' },
+  Bindery: { motif: 12, ground: '#efe3cb', second: '#d8c0ae', accent: '#c9d3d6' },
   'Choir Loft': { motif: 7, ground: '#d3d8f0', second: '#aeb0d4', accent: '#f5e8c4' },
 }
 // Enamel for crates and gates where the floor has no color card of its own.
@@ -92,7 +92,7 @@ vec3 worldColor(vec2 p){
     vec2 q=abs(mod(vec2(p.x+p.y,p.x-p.y)*.7071,12.)-6.)-3.;
     second=abs(q.x)<abs(q.y) ? q.x*sign(q.y) : q.y*sign(q.x);
     accent=.62-abs(q.x)-abs(q.y);
-  } else if(motif>7.5){
+  } else if(motif>11.5 && motif<12.5){
     // Bindery: a column of text set on every page, with a ruled margin.
     vec2 q=abs(p);
     float block=min(min(q.x-3.2,11.-q.x),min(q.y-3.2,11.-q.y));

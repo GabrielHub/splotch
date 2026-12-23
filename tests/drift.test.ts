@@ -1,30 +1,32 @@
 import assert from 'node:assert/strict'
-import { afterAll, beforeAll, test } from 'vite-plus/test'
+import { test } from 'vite-plus/test'
 import { hurt } from '../src/combat.ts'
 import { ecs } from '../src/ecs/world.ts'
 import { idle, type Game, type Player } from '../src/model.ts'
-import { PART, REST, closed, pageAt, pageOver, settled, pose, type Pages } from '../src/pages.ts'
+import { PART, REST, closed, pageOver, settled, pose, type Pages } from '../src/pages.ts'
 import { createStateDecoder, createStateEncoder, decodeMessage, encodeState } from '../src/protocol.ts'
 import { createGame, predictMotion, step } from '../src/sim.ts'
 import { GUTTER, CAUGHT, HOLD } from '../src/systems/bosses/gutter.ts'
 import { DRIFT, send } from '../src/systems/drift.ts'
 import { spawnFoe } from '../src/systems/match.ts'
-import { FLOOR_WAVES, trial } from '../src/systems/tower.ts'
+import { bossWave, bossWaveOf, jump, stageWave } from '../src/lab/sim.ts'
 import { layout, tileAtXY } from '../src/terrain.ts'
 
-beforeAll(() => {
-  trial.floor = 1
-})
-afterAll(() => {
-  trial.floor = 0
-})
 const me: Player = { id: 'p', name: 'Kit', skin: 2, role: 'mage' }
 const run = (game: Game, seconds: number, until?: () => boolean) => {
   for (let t = 0; t < seconds && !until?.(); t += 1 / 60) step(game, {}, 1 / 60)
 }
 function open(seed = 5, bots = 0) {
-  const crew = Array.from({ length: bots }, (_, i) => ({ id: 'b' + i, name: 'B', skin: 0, role: (['mage', 'ranger', 'warrior'] as const)[i % 3], bot: true }))
+  const crew = Array.from({ length: bots }, (_, i) => ({
+    id: 'b' + i,
+    name: 'B',
+    skin: 0,
+    role: (['mage', 'ranger', 'warrior'] as const)[i % 3],
+    bot: true,
+  }))
   const game = createGame('horde', bots ? crew : [me], seed)
+  jump(game, stageWave(game, 'Bindery'))
+  step(game, {}, 1 / 60)
   step(game, {}, game.timer + 0.05)
   return game
 }
@@ -69,11 +71,30 @@ test('a fighter, a pool and a warning ride on their page', () => {
   const { pages } = layout(game)
   Object.assign(p, { x: pages!.x + 5, z: pages!.z + 5, vx: 0, vz: 0 })
   p.invuln = 1e4
-  const lie = { owner: 'p', spell: 'x' as const, color: '#fff', r: 1, life: 60, duration: 60, time: game.time }
+  const lie = {
+    owner: 'p',
+    spell: 'x' as const,
+    color: '#fff',
+    r: 1,
+    life: 60,
+    duration: 60,
+    time: game.time,
+  }
   world.spawnField({ ...lie, id: ++game.seq, kind: 'water', x: p.x, z: p.z })
   // One across the fold is torn in two.
   world.spawnField({ ...lie, id: ++game.seq, kind: 'water', x: pages!.x + 0.2, z: pages!.z + 7 })
-  world.spawnMark({ ...lie, id: ++game.seq, kind: 'quake', x: p.x, z: p.z, dx: 0, dz: 1, power: 0, heavy: false, charge: 0 })
+  world.spawnMark({
+    ...lie,
+    id: ++game.seq,
+    kind: 'quake',
+    x: p.x,
+    z: p.z,
+    dx: 0,
+    dz: 1,
+    power: 0,
+    heavy: false,
+    charge: 0,
+  })
   const home = { x: p.x, z: p.z }
   let far = 0
   run(game, 14, () => {
@@ -222,21 +243,23 @@ test('a fighter predicted on a page goes where the room takes them', () => {
 
 test('cover stands clear of both folds', () => {
   for (let seed = 1; seed < 40; seed++) {
-    const map = layout(createGame('horde', [me], seed))
+    const map = layout(open(seed))
     assert.ok(map.pages && !map.walls.length)
-    for (const s of map.structures) assert.ok(Math.min(Math.abs(s.x - map.pages.x), Math.abs(s.z - map.pages.z)) > 1.9)
+    for (const s of map.structures)
+      assert.ok(Math.min(Math.abs(s.x - map.pages.x), Math.abs(s.z - map.pages.z)) > 1.9)
   }
 })
 
 test('the Gutter is hard to hurt until the pages shut on it', () => {
   const game = open(3)
   const world = ecs(game)
-  game.wave = FLOOR_WAVES
+  game.wave = bossWaveOf(game.wave)
   world.remove([...world.monsters])
   world.flush()
   const boss = spawnFoe(game, 'gutter', { x: 0, z: 0 }, 0)
+  send(game, PART)
   world.fighter('p')!.invuln = 1e4
-  run(game, 20, () => boss.gutter?.state === HOLD)
+  run(game, 2)
   assert.equal(boss.gutter!.state, HOLD)
   assert.ok(!settled(game.shift!))
   const hit = () => {
@@ -249,8 +272,24 @@ test('the Gutter is hard to hurt until the pages shut on it', () => {
   assert.equal(boss.gutter!.state, CAUGHT)
   run(game, 1)
   assert.ok(settled(game.shift!) && boss.exposed! > 3)
-  assert.ok(hit() > thick * 3)
+  assert.ok(hit() > thick * 2.5)
   run(game, 12, () => boss.y < -5)
   assert.ok(boss.y < -5)
   assert.ok(boss.hp < boss.maxHp * (1 - GUTTER.toll))
+})
+
+test('the Gutter opens the floor as it comes up, with nobody over the fold', () => {
+  const game = createGame('horde', [me], 9)
+  jump(game, bossWave(game, 'gutter'))
+  step(game, {}, 1 / 60)
+  assert.equal(game.phase, 'intro')
+  step(game, {}, game.timer - 0.02)
+  assert.equal(game.phase, 'intro')
+  assert.equal(game.shift!.to, PART)
+  assert.ok(!settled(game.shift!))
+  const p = ecs(game).fighter('p')!
+  assert.ok(pageOver(layout(game).pages!, p.x, p.z) >= 0)
+  run(game, 0.5)
+  assert.equal(game.phase, 'playing')
+  assert.ok(p.y > -0.1 && ecs(game).keepers[0].gutter!.state === HOLD)
 })

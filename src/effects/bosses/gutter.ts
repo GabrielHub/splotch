@@ -39,7 +39,7 @@ export const gutterLook = {
           dy = (0.06 - y) * grip,
           dz = (z + oz - hz) * grip
         const w = 0.09 + 0.03 * k.strain
-        fx.line(hx + dx * 0.5, y + dy * 0.5 + jolt, hz + dz * 0.5, dx, dy, dz, w, last && k.strain > 0.5 ? alert : red)
+        fx.line(hx, y + jolt, hz, dx, dy, dz, w, last && k.strain > 0.5 ? alert : red)
       }
       fx.magic.circle(x, z, 0, 0.42, red, 0.8 * grip, 1)
     }
@@ -75,7 +75,15 @@ export const gutterLook = {
         z = e.z + (i % 2 ? 0 : along)
       const h = 1.2 + 2.6 * hash(i + e.id)
       const s = 0.26 * fade
-      fx.chip.put(x + Math.cos(i * tau * 0.3) * f, y + h * 4 * f * (1 - f), z + Math.sin(i * 2.1) * f, s, s * 0.3, s, i % 4 ? '#f2e8d2' : red)
+      fx.chip.put(
+        x + Math.cos(i * tau * 0.3) * f,
+        y + h * 4 * f * (1 - f),
+        z + Math.sin(i * 2.1) * f,
+        s,
+        s * 0.3,
+        s,
+        i % 4 ? '#f2e8d2' : red,
+      )
     }
   },
 } satisfies BossLook<'gutter', 'clamp' | 'snap'>

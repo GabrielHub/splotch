@@ -527,7 +527,12 @@ function gutter(m: Carving) {
     const y = -0.75 + i * 0.2,
       w = 0.98 - Math.abs(i - 4) * 0.045
     const sway = 0.07 * Math.sin(i * 1.9)
-    m.block(i % 3 === 1 ? scale : shell, [sway, y, -0.06 * Math.cos(i * 1.3)], [w, 0.145, 0.86 - i * 0.02], sway * 1.6)
+    m.block(
+      i % 3 === 1 ? scale : shell,
+      [sway, y, -0.06 * Math.cos(i * 1.3)],
+      [w, 0.145, 0.86 - i * 0.02],
+      sway * 1.6,
+    )
   }
   // The cords the sheets are sewn on.
   for (const s of sides)
@@ -559,7 +564,12 @@ function gutter(m: Carving) {
     m.joint('arm' + k, [0, 0, 0])
     m.horn(scale, [0, 0, 0, 0.17], [0.05, 0.3, 0, 0.11], [-0.03, 0.62, 0, 0.12], [0, 1, 0, 0.08])
     for (let i = 0; i < 5; i++)
-      m.horn(light, [-0.14, 0.12 + i * 0.18, 0, 0.03], [0, 0.15 + i * 0.18, 0.13, 0.03], [0.14, 0.18 + i * 0.18, 0, 0.03])
+      m.horn(
+        light,
+        [-0.14, 0.12 + i * 0.18, 0, 0.03],
+        [0, 0.15 + i * 0.18, 0.13, 0.03],
+        [0.14, 0.18 + i * 0.18, 0, 0.03],
+      )
     m.joint('hand' + k, [0, 0, 0])
     m.gem(scale, 0, 0.12, 0, 0.26, 0.15, 0.24, 8)
     for (let i = 0; i < 4; i++) {
@@ -907,17 +917,26 @@ export class Figure extends Carved {
   // turns between them to face whoever is nearest.
   private binding(dt: number, t: number, pose: Pose, actor?: Actor, entry?: Entrance) {
     const g = actor?.gutter
+    const fx = this.art.effects
     const caught = g?.state === CAUGHT
     const crushed = caught && !g.shut
     this.bare(!!crushed)
-    if (crushed) this.clean(0.25)
+    // Soot and sparks would hide the face, and a face is all it has.
+    fx.shock.value *= 0.3
+    this.clean(crushed ? 0.1 : 0.3)
     const open = pose.menu ? 0.5 : entry ? entry.lift : crushed ? 0.05 : g?.state === HOLD ? 0.62 : 0.3
     this.grip += (open - this.grip) * (1 - Math.exp(-(crushed ? 16 : 6) * dt))
     const strain = g?.strain ?? 0
     const hit = pose.hit ?? 0
     const { body, jaw, stitch } = this.bone
-    const writhe = crushed ? 0.12 * Math.sin(t * 17) : 0.05 * Math.sin(t * 1.7) + 0.05 * strain * Math.sin(t * 39)
-    this.skin.rotation.set(crushed ? 0.16 : -0.07 + 0.05 * Math.sin(t * 1.1), 0, writhe + hit * 0.1 * Math.sin(t * 31))
+    const writhe = crushed
+      ? 0.12 * Math.sin(t * 17)
+      : 0.05 * Math.sin(t * 1.7) + 0.05 * strain * Math.sin(t * 39)
+    this.skin.rotation.set(
+      crushed ? 0.16 : -0.07 + 0.05 * Math.sin(t * 1.1),
+      0,
+      writhe + hit * 0.1 * Math.sin(t * 31),
+    )
     // The pages squeeze it tall and thin.
     const squeeze = crushed ? 0.16 + 0.05 * Math.sin(t * 11) : (entry?.land ?? 0) * -0.2
     this.skin.scale.set(1 - squeeze, 1 + squeeze * 0.6, 1 - squeeze)
@@ -925,9 +944,12 @@ export class Figure extends Carved {
     for (const s of sides) {
       const leaf = this.bone['leaf' + s]
       leaf.rotation.y = -s * (1.15 * (1 - this.grip) + 0.08 * Math.sin(t * 2.3 + s) - 0.35 * this.grip)
+      // It looks up at whoever reads it.
+      leaf.rotation.x = crushed ? -0.1 : -0.34
       leaf.rotation.z = s * 0.06 * Math.sin(t * 3.1)
     }
     const gape = crushed ? 1.7 : 1 + 0.12 * Math.sin(t * 2.4) + 0.5 * strain
+    jaw.rotation.x = stitch.rotation.x = crushed ? -0.1 : -0.34
     jaw.scale.set(gape, 1, 1)
     stitch.scale.set(gape, 1, 1)
     const size = this.root.scale.x || 1
@@ -968,8 +990,8 @@ export class Figure extends Carved {
       hand.rotation.set(0, a, 0)
       hand.scale.setScalar(held ? 1 : 0.001)
     }
-    this.art.effects.power.value = g?.fury ? 0.1 + 0.06 * Math.sin(t * 6) : 0
-    this.art.effects.pigment.value.set(0xff5148)
+    fx.power.value = g?.fury ? 0.1 + 0.06 * Math.sin(t * 6) : 0
+    fx.pigment.value.set(0xff5148)
   }
   // Show no more than this much heat and soot.
   private clean(most: number) {

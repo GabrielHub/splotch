@@ -275,7 +275,10 @@ export class GroundFields {
       for (let x = left; x <= right; x++) {
         const depth = area.depth[texel++] - retreat
         if (depth <= -2) continue
-        if (page >= 0 && pageAt(this.pages!, (x + 0.5) / unit - FIELD / 2, (y + 0.5) / unit - FIELD / 2) !== page)
+        if (
+          page >= 0 &&
+          pageAt(this.pages!, (x + 0.5) / unit - FIELD / 2, (y + 0.5) / unit - FIELD / 2) !== page
+        )
           continue
         const i = (y * size + x) * 4 + channel
         // Each pair stores distance into the patch and remaining opacity.
