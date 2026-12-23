@@ -4,6 +4,7 @@ import type { Actor, Game } from '../model'
 import { school, RECIPES, type Spell } from '../model'
 
 import { leafMaterial, sprig } from '../sprig'
+import { onPaving } from '../floorCast'
 import { Magic } from '../magic'
 import { waterLight, waterShader } from '../water'
 
@@ -109,8 +110,9 @@ const printed = (opacity = 1) =>
 // Drawn only where something stands in front of it.
 const through = printed(0.6)
 through.depthFunc = T.GreaterDepth
+// The rim itself lies on the stone, so stone in the way doesn't count.
+Object.assign(through, onPaving, { depthTest: true, stencilFunc: T.NotEqualStencilFunc })
 export const fanAngle = Math.acos(0.23)
-const wedge = new T.RingGeometry(0.974, 1, 48, 1, Math.PI / 2 - fanAngle, fanAngle * 2).rotateX(Math.PI / 2)
 const band = (w: number) => new T.RingGeometry(1 - w, 1, 80).rotateX(Math.PI / 2)
 
 export type Glow = { x: number; z: number; intensity: number; color: T.Color }
@@ -128,7 +130,6 @@ export class EffectDraw {
 
   age = 0
 
-  fan = new Batch(wedge, flat)
   ring = new Batch(band(0.05), flat)
   core = new Batch(new T.IcosahedronGeometry(1, 1), new T.MeshBasicMaterial(), 680)
   // Beads of water. Each bends the court behind it and carries one highlight.
@@ -256,16 +257,13 @@ export class EffectDraw {
   beam = new Batch(new T.CylinderGeometry(1, 1, 1, 4), flat, 320)
   // Notation is printed over every spell on the floor. Only solid things hide it.
   sheet = {
-    paper: new Batch(new T.CircleGeometry(1, 40).rotateX(-Math.PI / 2), printed(0.74), 32),
     halo: new Batch(new T.IcosahedronGeometry(1, 2), printed(), 64),
     edge: new Batch(new T.BoxGeometry(), printed(), 160),
-    ring: new Batch(band(0.11), printed(), 64),
     head: new Batch(new T.IcosahedronGeometry(1, 2), printed(), 64),
     rule: new Batch(new T.BoxGeometry(), printed(), 160),
     hidden: new Batch(band(0.11), through, 32),
   }
   all = [
-    this.fan,
     this.ring,
     this.core,
     this.goo,
@@ -292,7 +290,8 @@ export class EffectDraw {
     this.grasses.castShadow = this.flowers.castShadow = true
     this.lights = lights ?? Array.from({ length: 3 }, () => new T.PointLight(0xffffff, 0, 10, 1.62))
     this.root.add(...this.all)
-    for (const b of this.all) b.renderOrder = 4
+    // Solid pieces go before the paving, which then marks only the stone in view.
+    for (const b of this.all) b.renderOrder = (b.material as T.Material).depthWrite ? 1 : 4
     // Opaque things draw first, so beads wait for the court behind them.
     this.drops.renderOrder = this.bubbles.renderOrder = 9.5
     this.drops.onBeforeRender = this.magic.backdrop.before
@@ -423,15 +422,9 @@ export class EffectDraw {
     this.magic.stamp('glow', path[0].x, y, path[0].z, 0.4 * r, c, alpha)
   }
 
-  misfire(x: number, y: number, z: number, size: number, fade: number) {
-    // A fractured cross sits on the caster before the release and snaps shut.
-    for (let i = -1; i <= 1; i += 2) {
-      for (let j = 0; j < segment.length; j++) {
-        const q = j / 4.5 - 1
-        segment[j].set(x + q * size, y + 0.1 * q, z + i * q * size)
-      }
-      this.magic.strip(segment, size * 0.27, '#ff003c', fade, false, 'beam')
-    }
+  // This will hurt the team: a cross on the ground that nothing covers.
+  misfire(x: number, z: number, size: number, fade: number) {
+    this.magic.cross(x, z, size, '#ff003c', fade)
   }
 
   line(x: number, y: number, z: number, dx: number, dy: number, dz: number, s: number, color: string) {
@@ -471,12 +464,8 @@ export class EffectDraw {
     if (flag) this.rule(x + 0.43 * s, y + 1.72 * s, z, 0.52 * s, -0.62 * s, 0, 0.15 * s, color)
   }
   // Clean paper where a note will land. A second ring closes on the rim as it falls due.
-  target(x: number, y: number, z: number, r: number, color: string, due: number) {
-    const { paper, ring } = this.sheet
-    paper.put(x, y, z, r, 1, r, pale)
-    ring.put(x, y, z, r, 1, r, color)
-    const inner = r * due
-    if (inner > 0.1) ring.put(x, y, z, inner, 1, inner, color)
+  target(x: number, z: number, r: number, color: string, due: number) {
+    this.magic.target(x, z, r, r * due, color)
   }
 
   // The rim of a target again, over whoever is standing in the way of it.

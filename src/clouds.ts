@@ -86,6 +86,8 @@ export function makeClouds() {
   )
   mesh.rotation.x = -Math.PI / 2
   mesh.position.y = -31
+  // After the paving, so the sky is only drawn where the court leaves it bare.
+  mesh.renderOrder = 2.6
   // The sky that lights the clouds. Only where nothing stands before it.
   const heaven = new Mesh(
     new SphereGeometry(150, 32, 16),
@@ -139,6 +141,7 @@ export function makeClouds() {
     }),
   )
   heaven.frustumCulled = false
+  heaven.renderOrder = 2.6
   return {
     mesh,
     heaven,

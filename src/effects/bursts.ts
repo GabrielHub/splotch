@@ -367,7 +367,7 @@ function dud(fx: EffectDraw, frame: BurstFrame) {
   const k = 1 - saturate(f * 1.55)
   // Only a whiff that hurts the caster wears the red cross.
   const kind = RECIPES[spell].dud
-  if (kind === 'burst' || kind === 'shock') fx.misfire(x, y + 0.69, z, 0.18 + k * 1.31, fade)
+  if (kind === 'burst' || kind === 'shock') fx.misfire(x, z, 0.18 + k * 1.31, fade)
   for (let i = 0; i < 4; i++)
     fx.spiral(
       x,

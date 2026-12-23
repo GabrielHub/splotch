@@ -25,6 +25,7 @@ import { isSlime } from './systems/bosses/dollop'
 import { HitHold } from './hitHold'
 import { outlined } from './lampLight'
 import { lit, REFLECTED } from './layers'
+import { onPaving } from './floorCast'
 import { warmMagicTextures } from './magic'
 import { recipe, RECIPES, type Actor, type Field, type Game, type GameEvent, type Player } from './model'
 import { snapshotAge } from './prediction'
@@ -325,7 +326,7 @@ export class MatchWorld {
     this.swarm = new SwarmArt()
     this.damage = new Impacts()
     this.impact = new ImpactFrames()
-    this.blobs = new T.InstancedMesh(geometry, material, 64)
+    this.blobs = new T.InstancedMesh(geometry, Object.assign(material.clone(), onPaving), 64)
     this.blobs.instanceMatrix.setUsage(T.DynamicDrawUsage)
     // Ground the feet on top of spell surfaces, below warnings and seat marks.
     this.blobs.renderOrder = 6.5
