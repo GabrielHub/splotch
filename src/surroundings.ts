@@ -570,25 +570,6 @@ function streetlamp() {
   return m.geometry()
 }
 // Branches that fork flat, like a fan held up to the light.
-function coral() {
-  const m = new Sculpt()
-  const grow = (x: number, y: number, z: number, a: number, r: number, l: number, depth: number) => {
-    const nx = x + Math.sin(a) * l,
-      ny = y + Math.cos(a) * l,
-      nz = z + (depth % 2 ? 0.2 : -0.15)
-    const style = depth < 2 ? Face.dye : Face.stone
-    m.join(m.ring(x, y, z, r * 2, r * 2, r * 0.6), m.ring(nx, ny, nz, r * 1.4, r * 1.4, r * 0.4), 236 - depth * 32, style)
-    if (!depth) {
-      m.face(m.ring(nx, ny, nz, r * 1.4, r * 1.4, r * 0.4), 255, style)
-      return
-    }
-    grow(nx, ny, nz, a - 0.55, r * 0.72, l * 0.82, depth - 1)
-    grow(nx, ny, nz, a + 0.45, r * 0.72, l * 0.86, depth - 1)
-  }
-  grow(-0.3, 0, 0, -0.25, 0.42, 1.5, 3)
-  grow(0.5, 0, 0.3, 0.35, 0.36, 1.2, 3)
-  return m.geometry()
-}
 
 type Put = (x: number, y: number, z: number, yaw: number, size?: number | V, dyed?: boolean) => void
 // Whatever lies under the court or on the near side would sweep across the
@@ -726,17 +707,6 @@ const stages: Record<Place, Piece[]> = {
       limit: 8,
       lay(put) {
         for (const a of [1.75, 2.32, 2.82, 3.46, 3.96, 4.53]) around(put, a, 19.6, -1)
-      },
-    },
-    {
-      geometry: coral,
-      limit: 44,
-      lay(put, random) {
-        for (let i = 0; i < 44; i++) {
-          const a = i * 2.4
-          const r = 15.5 + random() * 11
-          put(Math.sin(a) * r, -7 - random() * 5, Math.cos(a) * r, random() * TAU, 1 + random() * 1.5, i % 3 !== 0)
-        }
       },
     },
     rocks(48),

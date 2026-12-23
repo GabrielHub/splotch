@@ -81,7 +81,7 @@ export const DAYLIGHT: Readonly<Record<string, Daylight>> = {
     ink: '#a5d8ee',
     haze: '#3f8396',
     pattern: 8,
-    shade: 0.3,
+    shade: 0.36,
   },
   'Skittle Alley': {
     sun: [-0.2, 0.93, 0.3],
@@ -173,15 +173,28 @@ void main(){
   } else if(shape>7.5) {
     // Drowned Quarter: a net of light from the surface, and now and then the
     // shadow of something very large going over.
-    vec2 q=p*.34+vec2(time*.05,-time*.03), i=q;
-    float net=0.;
-    for(int n=0;n<4;n++){
-      float t=time*.42*(1.-.32/float(n+1));
-      i=q+vec2(cos(t-i.x)+sin(t+i.y),sin(t-i.y)+cos(t+i.x));
-      net+=1./length(q/(vec2(sin(i.x+t),cos(i.y+t))*60.+.001));
+    vec2 q=p*.4+.35*vec2(sin(p.y*.31+time*.5),cos(p.x*.27-time*.43));
+    float near=9., next=9.;
+    for(int y=-1;y<2;y++) for(int x=-1;x<2;x++){
+      vec2 o=vec2(float(x),float(y)), c=floor(q)+o;
+      float h=hash(c), k=hash(c+37.);
+      vec2 d=o+.5+.42*vec2(sin(time*(.5+.4*h)+h*40.),cos(time*(.45+.4*k)+k*40.))-fract(q);
+      float r=length(d);
+      next=min(next,max(near,r));
+      near=min(near,r);
     }
-    net=pow(abs(1.17-pow(net*.25*9.,1.4)*.02),8.);
-    lit=net;
+    float swell=noise(p*.13+time*.06);
+    lit=.18+.3*smoothstep(.3,.75,near)+(.45+.6*swell)*(1.-smoothstep(.015,.15+.12*swell,next-near));
+    // Wings, a body and a long tail, on a straight course over the court.
+    float leg=mod(time,47.)*5.-70.;
+    vec2 ray=vec2(p.x*.8+p.y*.6-leg,abs(p.y*.8-p.x*.6+3.));
+    float wing=1.+.12*sin(time*1.5);
+    float over=min(ray.x+ray.y*.55-2.9, 0.)*-1.;
+    float manta=min(over,ray.x+3.4-ray.y*.35-1.1*smoothstep(0.,2.5,ray.y));
+    manta=min(manta,(5.4*wing-ray.y)*.8);
+    manta=max(manta,.16-ray.y-step(3.,ray.x)-step(ray.x,-9.));
+    lit*=1.-.85*smoothstep(0.,.35,manta);
+    lit=min(1.,lit);
   } else {
     // Choir Loft: tall windows laid across the floor.
     float bay=v/5.4;

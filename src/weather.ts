@@ -241,8 +241,8 @@ vec3 weathered(vec3 stone,vec2 p,float seam,float clock,inout float sheen){
     return mix(wood,vec3(.2,.16,.16),(1.-smoothstep(.012,.03+px*.6,gap))*.6);
   }
   if(IS_FLOAT){
-    // Sand has come in over the paving. It lies in ripples, fills the joints,
-    // and a net of light from the surface runs across all of it.
+    // Sand has come in over the paving. It lies in ripples and fills the joints.
+    // The net of light over it is the sun's. See stageLight.ts.
     float drifts=smoothstep(.44,.66,broad+.08*(1.-smoothstep(0.,.2,seam)));
     float comb=p.y*4.6+1.3*sin(p.x*.8+2.*broad)+.6*sin(p.x*2.1);
     float ripple=.5+.5*sin(comb);
@@ -252,15 +252,8 @@ vec3 weathered(vec3 stone,vec2 p,float seam,float clock,inout float sheen){
     float high=max(stone.r,max(stone.g,stone.b));
     sand*=mix(vec3(1.),stone/max(.1,high),.5);
     vec3 color=mix(stone*vec3(.8,.93,.95),sand*(.62+.38*high),drifts*.8);
-    vec2 q=p*.62, i=q;
-    float net=0.;
-    for(int n=0;n<3;n++){
-      float t=clock*.55*(1.-.35/float(n+1));
-      i=q+vec2(cos(t-i.x)+sin(t+i.y),sin(t-i.y)+cos(t+i.x));
-      net+=1./length(vec2(q.x/(sin(i.x+t)*200.),q.y/(cos(i.y+t)*200.)));
-    }
-    net=pow(clamp(1.17-pow(net/3.*.005,1.4),0.,1.4),8.);
-    return color*.9+vec3(.5,.62,.6)*min(1.,net)*.5;
+    // Everything down here is seen through a few metres of blue.
+    return color*vec3(.78,.94,.97);
   }
   if(IS_ECHO){
     // Dust that a note once shook into lines, a figure to every few slabs.

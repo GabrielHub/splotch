@@ -23,7 +23,8 @@ const TAIL = 0,
   WINGS = 1,
   BELL = 2,
   FLUKES = 3,
-  WEED = 4
+  WEED = 4,
+  CORAL = 5
 
 // Closed forms in loops of points, with their outline carved into the same
 // mesh: a second skin turned inside out, a little larger, which only shows
@@ -64,16 +65,27 @@ class Flesh {
         ) as V
       }),
     )
+    // Loops may run either way along a body. Find which side is out.
+    let out = 0
+    for (let i = 1; i < loops.length; i++)
+      for (let j = 0; j < n; j++) {
+        const [a, b, c] = [loops[i - 1][j], loops[i - 1][(j + 1) % n], loops[i][(j + 1) % n]]
+        const [ux, uy, uz, vx, vy, vz] = [b[0] - a[0], b[1] - a[1], b[2] - a[2], c[0] - a[0], c[1] - a[1], c[2] - a[2]]
+        const o = core[i - 1]
+        out +=
+          (uy * vz - uz * vy) * (a[0] - o[0]) + (uz * vx - ux * vz) * (a[1] - o[1]) + (ux * vy - uy * vx) * (a[2] - o[2])
+      }
+    const tri = (a: V, b: V, c: V, shade: number) => (out < 0 ? this.tri(a, c, b, shade) : this.tri(a, b, c, shade))
     for (let i = 1; i < loops.length; i++)
       for (let j = 0; j < n; j++) {
         const k = (j + 1) % n
         const [a, b, c, d] = [loops[i - 1][j], loops[i - 1][k], loops[i][k], loops[i][j]]
         const shade = shades(i, j)
-        this.tri(a, b, c, shade)
-        this.tri(a, c, d, shade)
+        tri(a, b, c, shade)
+        tri(a, c, d, shade)
         const [e, f, g, h] = [grown[i - 1][j], grown[i - 1][k], grown[i][k], grown[i][j]]
-        this.tri(e, g, f, 2)
-        this.tri(e, h, g, 2)
+        tri(e, g, f, 2)
+        tri(e, h, g, 2)
       }
   }
   // A thin plate, drawn on both sides with an ink edge.
@@ -225,6 +237,29 @@ function weed() {
   return m.geometry()
 }
 
+// A fan of coral that forks three times, pale at the tips.
+function coral() {
+  const m = new Flesh(CORAL, 0.05)
+  const grow = (from: V, a: number, b: number, r: number, l: number, left: number) => {
+    const way: V = [Math.sin(a) * Math.cos(b), Math.cos(a) * Math.cos(b), Math.sin(b)]
+    const to: V = [from[0] + way[0] * l, from[1] + way[1] * l, from[2] + way[2] * l]
+    const ring = (p: V, w: number) =>
+      Array.from({ length: 5 }, (_, i): V => {
+        const t = (i * TAU) / 5
+        const x = Math.cos(t) * w,
+          z = Math.sin(t) * w
+        return [p[0] + x * Math.cos(a), p[1] - x * Math.sin(a), p[2] + z]
+      })
+    const tip: V = [to[0] + way[0] * r, to[1] + way[1] * r, to[2] + way[2] * r]
+    m.body(left ? [ring(from, r), ring(to, r * 0.74)] : [ring(from, r), ring(to, r * 0.95), ring(tip, r * 0.4)], (i) => (left ? 0 : i > 1 ? 1 : 3))
+    if (!left) return
+    grow(to, a - 0.42 - 0.1 * left, b + 0.22, r * 0.74, l * 0.8, left - 1)
+    grow(to, a + 0.5, b - 0.2, r * 0.7, l * 0.88, left - 1)
+  }
+  grow([0, 0, 0], -0.1, 0, 0.3, 1.1, 3)
+  return m.geometry()
+}
+
 const vertex = /* glsl */ `
 attribute vec2 finish;
 attribute vec4 route, place, tint, second;
@@ -251,10 +286,10 @@ void main(){
     vec3 root=vec3(route.x,route.y,route.z);
     float yaw=route.w, c=cos(yaw), s=sin(yaw);
     world=root+vec3(p.x*c+p.z*s,p.y,p.z*c-p.x*s);
-    float lean=h*h*size*.13;
+    float lean=gait>4.5 ? 0. : h*h*size*.13;
     world.x+=lean*(sin(seconds*.7+root.x*.21-h*2.4)+.4*sin(seconds*1.3+root.z*.4-h*4.));
     world.z+=lean*.7*cos(seconds*.6+root.z*.23-h*2.1);
-    world+=blown(root.xz)*h*h*.6;
+    if(gait<4.5) world+=blown(root.xz)*h*h*.6;
   }else{
     float t=seconds;
     vec3 here=path(t), next=path(t+.25);
@@ -322,8 +357,8 @@ export const hue = (hex: number, a = 0): Four => {
   return [c[0], c[1], c[2], a]
 }
 
-const KINDS = { darter, angel, ray, jelly, whale, weed }
-const LIMITS = { darter: 132, angel: 16, ray: 3, jelly: 12, whale: 1, weed: 46 } as const
+const KINDS = { darter, angel, ray, jelly, whale, weed, coral }
+const LIMITS = { darter: 132, angel: 16, ray: 3, jelly: 12, whale: 1, weed: 46, coral: 34 } as const
 const still = new Matrix4()
 
 export class Shoal {
@@ -403,6 +438,18 @@ export class Shoal {
         }
       },
       whale: (put) => put([39, -3, 2.3, 0.035], [0, 0, 0, 1], hue(0x3f5580), hue(0x3f5580)),
+      coral(put, limit) {
+        for (let i = 0; i < limit; i++) {
+          const a = i * 2.4
+          const r = 15.5 + random() * 10
+          put(
+            [Math.sin(a) * r, -7.5 - random() * 4.5, Math.cos(a) * r, random() * TAU],
+            [0, 0, 0, 1.2 + random() * 1.7],
+            hue([0xf2768c, 0xf3a25e, 0xb98be0, 0xf0d37c][i % 4]),
+            hue([0xf79fae, 0xf7c48e, 0xd3b3f0, 0xf7e6ad][i % 4]),
+          )
+        }
+      },
       weed(put, limit) {
         for (let i = 0; i < limit; i++) {
           // Tall stands on the far side and at the corners, short ones up close.
