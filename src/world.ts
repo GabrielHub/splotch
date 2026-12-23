@@ -757,6 +757,14 @@ export class World {
     return this.match!.tag(a)
   }
 
+  foot(a: Actor) {
+    return this.match!.foot(a)
+  }
+
+  signed(left: number, top: number, right: number, bottom: number) {
+    return this.match!.signed(left, top, right, bottom)
+  }
+
   events(events: GameEvent[], game: Game, self: string) {
     this.match?.events(events, game, self)
   }

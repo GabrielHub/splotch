@@ -15,6 +15,7 @@ import {
   SRGBColorSpace,
   type Camera,
   type PerspectiveCamera,
+  Vector3,
 } from 'three'
 import { Carving, ink, iron, light, scale, shell } from './beasts'
 import { cardColor, cardPath } from './cardArt'
@@ -27,6 +28,7 @@ import type { Game } from './model'
 import { CARDS, type CardId } from './systems/cards'
 import { leading, LEVER, REVEAL, RINGS, standing, VOTE, votersOf, type Draft } from './systems/chests'
 
+const corner = new Vector3()
 const GOLD = 0xffc02e
 const PLAIN = '#f4ecdd'
 
@@ -274,6 +276,18 @@ class Sign {
     this.strip.visible = priced && near > 0.02
     this.face.position.y = 0
     this.strip.position.set(0, -tall / 2 + drop / 2 - drop * near, -0.01)
+  }
+  // Whether a box, in the -1 to 1 of the screen, lies over any of its writing.
+  under(camera: Camera, left: number, bottom: number, right: number, top: number) {
+    if (!this.root.visible) return false
+    const tall = SIGN.face / SIGN.w / 2
+    const low = this.strip.visible ? this.strip.position.y - (SIGN.h - SIGN.face) / SIGN.w / 2 : -tall
+    this.root.updateWorldMatrix(true, false)
+    // It faces the camera, so two corners give the whole of it.
+    const a = this.root.localToWorld(corner.set(-0.5, Math.min(low, -tall), 0)).project(camera)
+    const { x, y } = a
+    const b = this.root.localToWorld(corner.set(0.5, tall, 0)).project(camera)
+    return right > x && left < b.x && top > y && bottom < b.y
   }
   dispose() {
     this.face.geometry.dispose()
@@ -523,6 +537,10 @@ export class Rewards {
         medal.scale.setScalar(Math.max(0.001, (0.7 + 0.7 * lift) * (1 - away)))
       }
     }
+  }
+
+  covers(camera: Camera, left: number, bottom: number, right: number, top: number) {
+    return this.root.visible && this.stations.some((s) => s.sign.under(camera, left, bottom, right, top))
   }
 
   private arrive(game: Game, draft: Draft) {

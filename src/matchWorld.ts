@@ -722,6 +722,19 @@ export class MatchWorld {
     return this.screen(p?.x ?? a.x, (p?.y ?? a.y) + a.scale * 2.48, p?.z ?? a.z)
   }
 
+  // Where a name goes while signs hang over everyone's head.
+  foot(a: Actor) {
+    const p = this.cast.get(a.id)?.hero.root.position
+    return this.screen(p?.x ?? a.x, p?.y ?? a.y, (p?.z ?? a.z) + 0.6 * a.scale)
+  }
+
+  // Whether a box of the screen, in pixels, lies over the writing on a sign.
+  signed(left: number, top: number, right: number, bottom: number) {
+    const x = (n: number) => (2 * n) / innerWidth - 1,
+      y = (n: number) => 1 - (2 * n) / innerHeight
+    return this.rewards.covers(this.host.camera, x(left), y(bottom), x(right), y(top))
+  }
+
   screen(x: number, y: number, z: number) {
     vector.set(x, y, z).project(this.host.camera)
     screenPoint.x = innerWidth * (0.5 + 0.5 * vector.x)

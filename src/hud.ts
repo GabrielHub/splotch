@@ -289,6 +289,10 @@ type Mark = {
   span: HTMLElement
   bar: HTMLElement
   text: string
+  // The size of the tag with its name, and whether a sign has silenced it.
+  wide: number
+  tall: number
+  hushed: boolean
   x: number
   y: number
   hp: number
@@ -1100,7 +1104,8 @@ export class Hud {
       if (isNote(actor.kind)) continue
       const mine = !couch && actor.id === id
       const local = couch && actor.kind === 'player'
-      const anchor = world.tag(actor)
+      const low = !!g.draft && !mine && actor.kind === 'player'
+      const anchor = low ? world.foot(actor) : world.tag(actor)
       // A body hangs below its tag. Whatever panel it walks behind turns to glass.
       for (const p of this.panels)
         if (
@@ -1108,7 +1113,7 @@ export class Hud {
           anchor.x > p.box.left - 14 &&
           anchor.x < p.box.right + 14 &&
           anchor.y < p.box.bottom &&
-          anchor.y + vh * 0.09 > p.box.top
+          anchor.y + (low ? 0 : vh * 0.09) > p.box.top
         )
           p.over = true
       const off = anchor.x < 20 || anchor.x > vw - 20 || anchor.y < 18 || anchor.y > vh - 24
@@ -1142,6 +1147,9 @@ export class Hud {
           armor: -1,
           ward: 0,
           text: '',
+          wide: 0,
+          tall: 0,
+          hushed: false,
           x: NaN,
           y: NaN,
           hp: NaN,
@@ -1158,17 +1166,28 @@ export class Hud {
       }
       const rawX = Math.max(edge, Math.min(vw - edge, anchor.x))
       const rawY = Math.max(edge, Math.min(maxY, anchor.y))
-      const nx = Math.round(rawX * 2) * 0.5
-      const ny = Math.round(rawY * 2) * 0.5
-      if (mark.x !== nx || mark.y !== ny) {
-        mark.x = nx
-        mark.y = ny
-        mark.node.style.transform = 'translate(-50%,-100%) translate(' + nx + 'px,' + ny + 'px)'
-      }
       const text = off || mine ? '' : actor.kind === 'player' || g.tutorial ? actor.name : ''
       if (mark.text !== text) {
         mark.text = text
         mark.span.textContent = text
+        mark.wide = Math.max(mark.node.offsetWidth, mark.span.offsetWidth)
+        mark.tall = mark.node.offsetHeight + mark.span.offsetHeight * 1.2
+      }
+      // A tag hangs from its foot, so under a fighter it has to clear its own height.
+      const y = low && !off ? Math.min(maxY, rawY + mark.tall) : rawY
+      const nx = Math.round(rawX * 2) * 0.5
+      const ny = Math.round(y * 2) * 0.5
+      // The team votes on what the signs say, so nothing is written over them.
+      const hushed =
+        !!g.draft && !off && world.signed(rawX - mark.wide / 2, y - mark.tall, rawX + mark.wide / 2, y)
+      if (mark.hushed !== hushed) {
+        mark.hushed = hushed
+        mark.node.classList.toggle('hushed', hushed)
+      }
+      if (mark.x !== nx || mark.y !== ny) {
+        mark.x = nx
+        mark.y = ny
+        mark.node.style.transform = 'translate(-50%,-100%) translate(' + nx + 'px,' + ny + 'px)'
       }
       if (off) {
         const angle = Math.round(Math.atan2(anchor.y - rawY, anchor.x - rawX) * 100) / 100
