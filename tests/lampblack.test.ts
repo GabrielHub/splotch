@@ -174,6 +174,21 @@ test('it lunges along the line it drew, and a dash slips it', () => {
   }
 })
 
+test('it never lunges into something right in front of it', () => {
+  const { game, boss, me } = room()
+  const b = layout(game).covers.find((c) => !c.lamp && c.h > 1)!
+  // The cabinet stands between them, with the boss against it.
+  Object.assign(boss, { x: b.x, z: b.z - b.d / 2 - 2.6 })
+  Object.assign(me, { x: b.x, z: b.z + b.d / 2 + 4 })
+  Object.assign(boss.lampblack, { state: PROWL, beat: 0, next: 0 })
+  for (let i = 0; i < 60 * 12; i++) {
+    const before = boss.lampblack.state
+    step(game, {}, dt)
+    if (before !== AIM && boss.lampblack.state === AIM)
+      assert.ok(distance(boss, boss.lampblack) >= 4, 'the lane can be seen')
+  }
+})
+
 test('at half health it swallows every light once', () => {
   const { game, boss, lamps } = room()
   for (const b of lamps) kindle(game, b, '')

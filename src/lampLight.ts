@@ -130,7 +130,7 @@ export class LampLight {
       // Everyone on the team can see their own feet, and a loaded flame helps.
       if (a.kind === 'player') {
         const torch = a.queue.reduce((n, e) => n + Number(e === 'b' || e === 'y'), 0)
-        this.pool(a.x, a.z, 2.1 + 0.7 * torch, 0.3 + 0.16 * torch, torch ? FLAME : MOON)
+        this.pool(a.x, a.z, 2.7 + 0.7 * torch, 0.42 + 0.16 * torch, torch ? FLAME : MOON)
       } else if (a.burn > 0) this.pool(a.x, a.z, 2.8, 0.8, FLAME)
       else if (a.kind === 'wick') this.pool(a.x, a.z, 2.3, 0.7, FLAME)
       if (a.kind !== 'inkball' && a.y < 2) this.caster(a.x, a.z, 0.4 * a.scale)

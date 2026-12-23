@@ -18,7 +18,7 @@ export function drawLamps(fx: EffectDraw, g: Game) {
       m.stamp(
         'ember',
         b.x + lean,
-        y + h * (0.42 + 0.06 * i),
+        y + h * (0.68 + 0.06 * i),
         b.z,
         h * (1.5 - 0.3 * Math.abs(i - 1)),
         '#ff9a3c',
@@ -28,7 +28,7 @@ export function drawLamps(fx: EffectDraw, g: Game) {
       )
     }
     if (fx.high)
-      m.surfaces.plume(b.x, y + h * 0.7, b.z, h * 0.95, h * 1.7, '#ff9f3a', t + b.id, 2, 0.9 * level, b.id)
+      m.surfaces.plume(b.x, y + h * 0.95, b.z, h * 0.8, h * 1.6, '#ff9f3a', t + b.id, 2, 0.9 * level, b.id)
     m.stamp('glow', b.x, y + 0.5, b.z, 3.1 * level, '#ffb75a', 0.3 * level)
     for (let i = 0; i < 3; i++) {
       const f = (t * 0.45 + hash(b.id + i)) % 1

@@ -27,7 +27,7 @@ export const LAMPBLACK = {
   smother: { seconds: 1.9, r: 2.7, damage: 21 },
   // Without a lamp to go to it lunges more often and more times in a row.
   aim: 0.95,
-  lunge: { speed: 21, seconds: 0.5, width: 1.25, damage: 19 },
+  lunge: { speed: 21, seconds: 0.5, width: 1.25, damage: 19, least: 4.5 },
   again: 0.5,
   rest: 1.75,
   // Fire or Spark that a flare takes, for one player. A team brings more.
@@ -100,6 +100,12 @@ function prowl(game: Game, boss: Boss<'lampblack'>, wait: number) {
   k.next = game.time + wait
 }
 
+// Whether there is a run at them. Its own body hides a lane much shorter.
+function run(game: Game, boss: Actor, prey: Actor) {
+  const d = distance(boss, prey) || 1
+  return clear(game, boss, (prey.x - boss.x) / d, (prey.z - boss.z) / d) >= LAMPBLACK.lunge.least
+}
+
 function lunge(game: Game, boss: Boss<'lampblack'>, prey: Actor) {
   const k = boss.lampblack
   k.state = AIM
@@ -132,6 +138,12 @@ function choose(game: Game, boss: Boss<'lampblack'>, prey: Actor) {
   const lamp = closest(game, boss, true)
   k.beat = (k.beat + 1) % 200
   if (!lamp || k.beat % 2) {
+    // Something is in the way. Keep circling until it isn't.
+    if (!run(game, boss, prey)) {
+      k.beat--
+      k.next = game.time + 0.3
+      return
+    }
     k.again = (lamp ? 0 : 1) + (k.fury ? 1 : 0)
     lunge(game, boss, prey)
     return
@@ -229,7 +241,7 @@ export const lampblack: BossModule<'lampblack'> = {
         if (distance(p, boss) < width + radius(p)) batter(game, boss, p, damage, 'ink', boss.dx, boss.dz, 9)
       if (k.clock && left > 0.3) return
       boss.vx = boss.vz = 0
-      if (k.again > 0 && prey) {
+      if (k.again > 0 && prey && run(game, boss, prey)) {
         k.again--
         return lunge(game, boss, prey)
       }
