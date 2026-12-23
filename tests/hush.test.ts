@@ -35,7 +35,7 @@ const ally: Player = { id: 'q', name: 'Ash', skin: 0, role: 'ranger' }
 function duel() {
   const game = bossRun('hush', [me, ally])
   const world = ecs(game)
-  const boss = world.gimmicks.hush[0] as Boss<'hush'>
+  const boss = world.gimmick('hush')[0] as Boss<'hush'>
   for (const a of world.monsters) if (a !== boss) a.stun = 1e4
   for (const a of world.team) a.invuln = 1e4
   return { game, world, boss }
