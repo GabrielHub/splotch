@@ -62,6 +62,7 @@ export class FloorMarks {
     const material = (past: boolean) =>
       new T.ShaderMaterial({
         ...shader,
+        defines: { FLOOR: '' },
         uniforms: { ...shader.uniforms, past: { value: past } },
         transparent: true,
         depthWrite: false,

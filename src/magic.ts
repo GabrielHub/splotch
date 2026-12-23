@@ -234,11 +234,22 @@ void main(){
   dye=sqrt(instanceColor);
   st=uv;
   height=1.;
-  bool lies=data.x==2. || (data.x>=5. && data.x<=8.) || (data.x>10.5 && data.x<15.5) || data.x==17.;
+#ifdef FLOOR
+  const bool lies=true;
+#else
+  const bool lies=false;
+#endif
   float size=length(instanceMatrix[0].xyz);
   place=vec4(instanceMatrix[3].xz,instanceMatrix[0].xz/(size*size));
   // Allow for the slope between two corners of the grid.
-  vec4 p=instanceMatrix*vec4(position.xy*(lies ? 1.+.35/size : 1.),position.z,1.);
+  vec2 span=vec2(1.);
+  // A lane or a strip is long and thin. Don't ask about the court beside it.
+  if(data.x==12. && cut.z<0.){
+    if(cut.z==${CUT.lane}.) span.y=(cut.y+.12)/size;
+    else if(cut.z==${CUT.strip}.) span.y=(max(cut.x,cut.y)+.12)/size;
+    else if(cut.z==${CUT.stroke}.) span.y=(cut.y+cut.w+.12)/size;
+  }
+  vec4 p=instanceMatrix*vec4(position.xy*(lies ? span+.35/size : span),position.z,1.);
   if(lies){
     p.y=${SURFACE_HEIGHT}+floorAt(p.xz);
   }else{
@@ -271,30 +282,40 @@ ${screenInkShader}
 ${settleShader}
 const vec3 PAPER=vec3(1.,.99,.89);
 float segment(vec2 at,float half_){ return length(vec2(max(0.,abs(at.x)-half_),at.y)); }
+// Marks on the floor and sprites in the air share this drawing, but each
+// compiles only its own half.
+#ifdef FLOOR
+const bool lies=true, stands=false;
+#else
+const bool lies=false, stands=true;
+#endif
 void main(){
   vec2 p=st*2.-1.;
   float mode=parameters.x;
   // The same point in metres from the middle, along the court and along the mark.
   vec2 offset=vec2(0.), at=vec2(0.);
   vec3 world=seen;
-  if(mode==2. || (mode>4.5 && mode<8.5) || (mode>10.5 && mode<15.5) || mode==17.){
+  if(lies){
+    // Most marks are round. Drop the corners before doing any work on them.
+    float size=1./length(place.zw);
+    if(mode!=17. && edge.z!=${CUT.strip}. && misses(seen,place.xy,size+.05)) discard;
     // Sight along the stone itself, so the mark bends with every slab.
     world=settle(seen,.02);
     if(paved(world.xz)==past) discard;
     offset=world.xz-place.xy;
     p=vec2(dot(offset,place.zw),dot(offset,vec2(place.w,-place.z)));
     if(max(abs(p.x),abs(p.y))>1.) discard;
-    at=p/length(place.zw);
+    at=p*size;
   }
   // How far a warning is drawn, what is left of it, and how close it is to
   // landing. One that ran its course flashes as it goes, one that was called
   // off only crumbles.
-  bool warns=mode>10.5 && mode<12.5;
+  bool warns=lies && mode>10.5 && mode<12.5;
   float drawn=clamp(stay.x,0.,1.), going=max(0.,stay.y);
   float late=warns ? smoothstep(.8,.97,parameters.y)*step(parameters.y,.9995) : 0.;
   float landed=stay.y>=0. && parameters.y>.85 ? 1.-smoothstep(0.,.45,going) : 0.;
   float loud=smoothstep(.55,.85,parameters.z);
-  if(mode==2. || (mode>4.5 && mode<8.5) || (mode>10.5 && mode<15.5)){
+  if(lies && mode!=17.){
     // Fold every ground mark into the outline of its spell. The seal turns
     // with the caster, so it keeps one outline wherever it is drawn.
     p*=${REACH.max.toFixed(2)};
@@ -307,7 +328,7 @@ void main(){
   float time=clock*.65+seed;
   vec3 c=dye;
   float alpha=1.,light=0.;
-  if(mode==17.){
+  if(lies && mode==17.){
     // Key both sides of the seat color against white paving and bright
     // spells. Keep a minimum stroke weight at couch zoom.
     float reach=parameters.y;
@@ -321,7 +342,7 @@ void main(){
     float line=min(band,arrow*.72);
     c=mix(dye,KEY,smoothstep(-aa,aa,line));
     alpha=1.-smoothstep(-aa,aa,line-max(.019,pixel*.95));
-  }else if(mode>15.5){
+  }else if(stands && mode>15.5){
     // Fold into one of six arms, then add paired side branches.
     float angle=mod(atan(p.y,p.x)+.523599,1.047198)-.523599;
     vec2 arm=r*vec2(cos(angle),abs(sin(angle)));
@@ -332,7 +353,7 @@ void main(){
     alpha=(1.-smoothstep(.024,.04+aa,line))*(1.-smoothstep(.78,1.,r));
     c=vec3(.82,.97,1.);
     light=alpha*.15+.11*exp(-r*r*4.);
-  }else if(mode<.5){
+  }else if(stands && mode<.5){
     // Light diffraction and a short white core.
     float f=exp(-5.*r*r);
     // A four-point glint inside the soft falloff reads like the HUD sparks.
@@ -341,14 +362,14 @@ void main(){
     light=f*.39+.92*exp(-25.*r*r)+star*.62;
     c+=vec3(exp(-18.*r*r));
     alpha=f*.36+star*.34;
-  }else if(mode<1.5){
+  }else if(stands && mode<1.5){
     vec2 axis=abs(p);
     float f=exp(-p.x*p.x*3.5-axis.y*18.);
     float spike=exp(-axis.x*135.-axis.y*4.);
     c+=vec3(f+.4*spike);
     light=(2.65*f+spike)*(1.-smoothstep(.78,1.,r));
     alpha=.35*f;
-  }else if(mode<2.5){
+  }else if(lies && mode<2.5){
     float a=atan(p.y,p.x);
     float rotation=clock*1.65;
     mat2 t=mat2(cos(rotation),sin(rotation),-sin(rotation),cos(rotation));
@@ -360,7 +381,7 @@ void main(){
     c=mix(c,vec3(.08,.045,.15),trim*.87);
     alpha=lines+rim*.33+trim*.51;
     light=lines*(.19+.32*pulse)+rim*.31;
-  }else if(mode>8.5 && mode<9.5){
+  }else if(stands && mode>8.5 && mode<9.5){
     // A broad foot feeds thinner tongues, curling as buoyancy takes over.
     float u=st.y;
     vec2 wind=vec2(seed,-clock*.91);
@@ -375,7 +396,7 @@ void main(){
     c=plates(heat*1.22,halftone(p*vec2(3.1,5.)+seed));
     alpha=plateEdge(heat);
     fade=smoothstep(0.,.3,fade);
-  }else if(mode>11.5 && mode<12.5 && edge.z< -6.5){
+  }else if(warns && mode>11.5 && edge.z< -6.5){
     // Clean paper where a note will land, and a ring that closes on the rim.
     float d=length(at);
     float aa=max(.012,fwidth(d)*.7);
@@ -385,7 +406,7 @@ void main(){
     float body=1.-smoothstep(-aa,aa,d-edge.x);
     c=mix(PAPER,dye,rim);
     alpha=max(rim,.74*body);
-  }else if(mode>11.5 && mode<12.5 && edge.z< -5.5){
+  }else if(warns && mode>11.5 && edge.z< -5.5){
     // A brushed cross, thick in the middle, over a dark key.
     vec2 q=abs(vec2(at.x+at.y,at.x-at.y))*.70711;
     float thick=edge.x*.15;
@@ -394,14 +415,14 @@ void main(){
     float aa=max(.012,fwidth(d)*.7);
     c=mix(mix(dye,vec3(1.),.8*(1.-smoothstep(-aa,aa,d+thick*.62))),KEY,smoothstep(-aa,aa,d));
     alpha=1.-smoothstep(-aa,aa,d-.05);
-  }else if(mode>11.5 && mode<12.5 && edge.z< -4.5){
+  }else if(warns && mode>11.5 && edge.z< -4.5){
     // A plain stroke of the pen, with a paper edge if it asks for one.
     float d=segment(at,edge.x)-edge.y;
     float aa=max(.01,fwidth(d)*.7);
     float ink=1.-smoothstep(-aa,aa,d);
     c=mix(PAPER,dye,ink);
     alpha=edge.w>0. ? 1.-smoothstep(-aa,aa,d-edge.w) : ink;
-  }else if(mode>11.5 && mode<12.5 && edge.z< -1.5){
+  }else if(warns && mode>11.5 && edge.z< -1.5){
     // Attacks with straight sides: a round-ended lane, a sweep in front of a
     // body and the strip a stream will cover. Measured in metres, so the edge
     // matches the rule that decides who is hit. A wash fills from the start
@@ -444,7 +465,7 @@ void main(){
     float key=(1.-smoothstep(.0,aa,abs(d-.05)-.03))*(1.-edgeInk);
     c=mix(c,KEY,key);
     alpha=max(alpha,.7*key);
-  }else if(mode>11.5 && mode<12.5){
+  }else if(warns && mode>11.5){
     // A brush loaded with the spell's color inside a key line. A screen
     // of dots fills in behind a front that sweeps out to the edge and
     // reaches it precisely on detonation.
@@ -454,10 +475,12 @@ void main(){
     float span=max(.01,length(offset));
     float nib=clamp(r/span,.05,1.);
     vec2 turning=offset/span;
-    float load=texture2D(flow,turning*.21+seed*.37).r;
+    // Only the rim is brushed. The middle of a large ring is a flat wash.
+    bool brushed=r>.855-nib*.7;
+    float load=brushed ? textureLod(flow,turning*.21+seed*.37,0.).r : 0.;
     float width=nib*(.028+.14*smoothstep(.3,.72,load)+loud*(.02+.09*(1.-drawn)*(1.-drawn)+.05*late));
     float stroke=smoothstep(-aa,aa,width-abs(r-.855+width));
-    float dry=smoothstep(.36,.47,texture2D(flow,vec2(load*1.7,(r-.855)/nib*.9)).r+width/nib*.9);
+    float dry=smoothstep(.36,.47,(brushed ? textureLod(flow,vec2(load*1.7,(r-.855)/nib*.9),1.).r : 0.)+width/nib*.9);
     float key=smoothstep(-aa,aa,width+nib*.045-abs(r-.855+width));
     // Circular boss stamps carry an optional safe centre in the cut.
     float hole=edge.z<0.?edge.w*.855:0.;
@@ -495,7 +518,7 @@ void main(){
     float detail=texture2D(flow,q*3.2+time*.17).r;
     float f=n*.66+detail*.34;
     float radius=r+(f-.5)*.64;
-    if(mode<3.5){
+    if(stands && mode<3.5){
       // A flame front cools plate by plate, then breaks into a key line.
       float wisps=texture2D(flow,p*vec2(2.,1.1)+drift*1.8+bend*.48).r;
       float turbulence=(f-.5)*1.98+(wisps-.5)*.57;
@@ -504,13 +527,13 @@ void main(){
       c=plates(heat,halftone(p*5.+seed));
       alpha=plateEdge(heat);
       fade=smoothstep(0.,.3,fade);
-    }else if(mode<4.5){
+    }else if(stands && mode<4.5){
       // Billowing, backlit dust.
       float upstream=texture2D(flow,q+vec2(-.052,.071)).r;
       float scatter=smoothstep(.1,.82,.4+n-upstream+.25*p.y-.16*p.x);
       c=dye*(.31+1.13*scatter)+vec3(1.,.53,.24)*max(0.,1.-age*3.)*(1.-r);
       alpha=(1.-exp(-3.1*max(.0,.77-radius)))*smoothstep(.18,.65,f);
-    }else if(mode<5.5){
+    }else if(lies && mode<5.5){
       // White water: bubbles in soft rafts, thickest where it lands and torn
       // open at the rim. It is lit, but gives no light of its own.
       vec2 raft=p*.21+vec2(seed*.37,-time*.12);
@@ -519,7 +542,7 @@ void main(){
       float froth=smoothstep(.68-.34*body,.92-.3*body,lace);
       c=mix(dye*.62,vec3(.86,.95,.98),.35+.65*froth);
       alpha=(1.-smoothstep(.62,.95,radius))*(.22+.72*froth);
-    }else if(mode<6.5){
+    }else if(lies && mode<6.5){
       float edge=abs(r+(f-.5)*.23-.83);
       float wave=exp(-edge*39.)+.33*exp(-abs(edge-.056)*57.)*smoothstep(.3,.64,n);
       c+=vec3(wave*.45);
@@ -527,14 +550,14 @@ void main(){
       c=mix(c,vec3(.075,.045,.13),.76*stroke);
       alpha=wave*.93+stroke*.45;
       light=wave+.29*exp(-edge*11.);
-    }else if(mode<7.5){
+    }else if(lies && mode<7.5){
       float veins=texture2D(flow,p*.42+bend*.046+seed).g;
       float m=pow(veins,6.)*(.3+f);
       alpha=(1.-smoothstep(.15,.96,radius));
       c=mix(vec3(.095,.054,.085),dye*1.22,m);
       light=alpha*m*(1.1-age);
       alpha*=.5+.5*m;
-    }else if(mode>9.5){
+    }else if(lies && mode>9.5){
       // Transient fields remain legible above the pigment beneath them.
       // The edge marks the gameplay radius, including over deformed tiles.
       float theta=atan(p.y,p.x);
@@ -606,21 +629,21 @@ void main(){
   }
   if(warns){
     // The pen runs round the edge as a warning is drawn. It goes in flakes.
-    float grain=texture2D(flow,world.xz*.31+seed*.07).r;
-    float round_=abs(atan(offset.x,offset.y))/3.14159;
-    float pen=smoothstep(0.,.25,drawn*1.3-.3*round_);
-    float left=1.-smoothstep(grain-.12,grain+.03,going*1.15-.1);
-    fade*=pen*left*(1.-smoothstep(.75,1.,going));
+    if(drawn<1.) fade*=smoothstep(0.,.25,drawn*1.3-.3*abs(atan(offset.x,offset.y))/3.14159);
+    if(stay.y>=0.){
+      float grain=textureLod(flow,world.xz*.31+seed*.07,0.).r;
+      fade*=(1.-smoothstep(grain-.12,grain+.03,going*1.15-.1))*(1.-smoothstep(.75,1.,going));
+    }
   }else if(stay.y>=0.) fade*=1.-going;
   vec3 rgb=c*(alpha+light);
-  if(mode<1.5){
+  if(stands && mode<1.5){
     // Keep a white pin at the source. Compress the surrounding halo
     // before it blends over the paving, even on overlapping casts.
     float peak=max(rgb.r,max(rgb.g,rgb.b));
     rgb/=1.+.62*max(0.,peak-.38);
     alpha=max(alpha,min(.82,peak*.48));
   }
-  gl_FragColor=vec4(rgb,min(1.,alpha))*fade*smoothstep(-.02,mode<1.5?.20:.36,height);
+  gl_FragColor=vec4(rgb,min(1.,alpha))*fade*(stands ? smoothstep(-.02,mode<1.5?.20:.36,height) : 1.);
 }`
 const plane = new T.PlaneGeometry(2, 2)
 const m = new T.Matrix4(),

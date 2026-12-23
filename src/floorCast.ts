@@ -23,26 +23,38 @@ float floorAt(vec2 p){
 }
 `
 
-// Follow the line of sight from anywhere on it down to the stone.
+// Follow the line of sight from a point near the stone to the stone itself. The
+// court is seen from well above, so each guess lands far closer than the last.
 export const settleShader = /* glsl */ `
 ${floorShader}
-vec3 settle(vec3 seen,float lift){
+const float DEEP=float(${-CRATER});
+// Sideways travel for each metre climbed.
+vec3 sight(vec3 seen){
   vec3 ray=seen-cameraPosition;
-  ray/=min(-.05,ray.y);
-  // Per metre climbed. The floor lies between here and the deepest crater.
+  return ray/min(-.05,ray.y);
+}
+vec3 settle(vec3 seen,float lift){
+  vec3 ray=sight(seen);
   vec3 top=seen+ray*(lift-seen.y);
-  float high=-floorAt(top.xz);
-  if(high<.002) return top;
-  float a=0., b=float(${-CRATER}), low=floorAt((top+ray*b).xz)-b;
-  float fb=-low, y=0.;
-  float fa=high;
-  for(int i=0;i<5;i++){
-    y=mix(a,b,clamp(fa/max(1e-4,fa-fb),.06,.94));
-    float f=y-floorAt((top+ray*y).xz);
-    if(f>0.){ a=y; fa=f; } else { b=y; fb=f; }
+  float a=clamp(seen.y-lift,DEEP,0.);
+  float b=floorAt((top+ray*a).xz);
+  float off=b-a;
+  for(int i=0;i<2;i++){
+    float next=floorAt((top+ray*b).xz)-b;
+    float turn=off-next;
+    float c=b+(b-a)*(abs(turn)>1e-4 ? clamp(next/turn,-1.5,1.5) : 0.);
+    a=b; off=next;
+    b=clamp(c,DEEP,0.);
   }
-  y=mix(a,b,clamp(fa/max(1e-4,fa-fb),0.,1.));
-  return top+ray*y;
+  return top+ray*b;
+}
+// Whether the line of sight stays further than this from a spot on the court,
+// however deep the stone lies. Cheap enough to ask before looking for it.
+bool misses(vec3 seen,vec2 spot,float far){
+  vec3 ray=sight(seen);
+  vec2 from=seen.xz-ray.xz*seen.y-spot, down=ray.xz*DEEP;
+  vec2 near=from+down*clamp(-dot(from,down)/max(1e-6,dot(down,down)),0.,1.);
+  return dot(near,near)>far*far;
 }
 bool stoneAt(ivec2 at){
   return texelFetch(elevation,at+${(FLOOR_CELLS - 1) / 2},0).g>.5;

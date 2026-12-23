@@ -72,6 +72,8 @@ export function makeClouds() {
   )
   mesh.rotation.x = -Math.PI / 2
   mesh.position.y = -31
+  // After the paving, so the sky is only drawn where the court leaves it bare.
+  mesh.renderOrder = 2.6
   return {
     mesh,
     time,
