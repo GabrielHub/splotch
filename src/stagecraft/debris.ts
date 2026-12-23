@@ -12,7 +12,8 @@ const axis = new Vector3(),
   at: Point = { x: 0, z: 0 }
 // Where the camera is. Pieces that would fly into it shrink out of the way.
 export const lens = new Vector3(0, 99, 0)
-const clear = (x: number, y: number, z: number) => saturate((lens.distanceTo(axis.set(x, y, z)) - 2) / 2.5)
+export const clear = (x: number, y: number, z: number) =>
+  saturate((lens.distanceTo(axis.set(x, y, z)) - 2) / 2.5)
 type Batch = 'coin' | 'chip' | 'type' | 'core' | 'drops' | 'star' | 'crystal' | 'flowers' | 'goo'
 export type Throw = {
   batch: Batch

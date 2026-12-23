@@ -5,7 +5,7 @@ import { hash, tau } from '../effects/draw'
 import type { EffectDraw } from '../effects/draw'
 import type { Game } from '../model'
 import { LAND } from './cues'
-import { axis, crash, howl, scatter, turn } from './debris'
+import { axis, clear, crash, howl, scatter, turn } from './debris'
 import { jolt, ramp, span, type Staging } from './stage'
 
 const CRATE = 1.75,
@@ -38,7 +38,9 @@ function rain(
     const fall = age < 0 ? -age * 21 : Math.abs(Math.sin(age * 9)) * 0.9 * Math.exp(-age * 5)
     axis.set(hash(i) - 0.5, 0.4, hash(i + 1) - 0.5).normalize()
     turn.setFromAxisAngle(axis, i + Math.min(age, 0.45) * 8)
-    fx.type.put(px, ground(g, { x: px, z: pz }) + s * 0.5 + fall, pz, s, s, s * 0.8, lead[i % 4], turn)
+    const py = ground(g, { x: px, z: pz }) + s * 0.5 + fall,
+      k = s * clear(px, py, pz)
+    if (k > 0) fx.type.put(px, py, pz, k, k, k * 0.8, lead[i % 4], turn)
   }
 }
 
@@ -49,13 +51,12 @@ export const hellbox: Staging = {
       const drop = ramp(t, 1.25, CRATE)
       const stand = [0, 1, 2, 3].map((i) => span(t, 3 + i * 0.24, 3.1 + i * 0.24))
       const up = (stand[0] + stand[1] + stand[2] + stand[3]) / 4
-      // Sat flat on its belly, then hoisted a corner at a time.
-      body.y += 26 * (1 - drop) * (1 + drop) - 1.32 * (1 - up)
+      // Dropped shut and folded, it is only a crate.
+      body.y += 26 * (1 - drop) * (1 + drop)
       body.shown = t > 1.1
       const heave = span(t, 3.95, 4.08) * (1 - ramp(t, 4.08, LAND))
-      body.y += 1.5 * heave
-      body.roll = 0.1 * (stand[0] + stand[2] - stand[1] - stand[3]) * (1 - span(t, 3.8, 4))
-      body.pitch = 0.08 * (stand[0] - stand[3]) - 0.16 * heave
+      // Up on its hind feet, and both stamps into the floor.
+      rig.part = heave
       const crate = jolt(t, CRATE, 0.45),
         land = jolt(t, LAND, 0.45)
       body.tall = 1 - 0.18 * crate - 0.2 * land
@@ -75,15 +76,15 @@ export const hellbox: Staging = {
       s.dark = 0.62 * span(t, 0.2, 1.4) * (1 - span(t, LAND, LAND + 0.7))
       s.film(
         [
-          { at: 0, eye: [3.6, 1.5, 11], look: [0, 1.4, 1], toEye: [1.9, 1.2, 8.8], toLook: [0, 2.8, 0] },
+          { at: 0, eye: [3.6, 1.5, 11], look: [0, 1.4, 1], toEye: [2.1, 1.2, 10.6], toLook: [0, 2.8, 0] },
           {
             at: CRATE + 0.45,
-            eye: [-1.6, 1.7, 7.6],
+            eye: [-1.8, 1.7, 9.2],
             look: [0, 1.7, 0],
-            toEye: [-1.1, 1.6, 6.2],
+            toEye: [-1.2, 1.6, 7.6],
             toLook: [0, 1.9, 0],
           },
-          { at: 3, eye: [-3, 1.1, 8.4], look: [0, 2, 0], toEye: [-3.4, 1.4, 9.4], toLook: [0, 3.1, 0] },
+          { at: 3, eye: [-3.4, 1.1, 10.2], look: [0, 2, 0], toEye: [-3.9, 1.4, 11.6], toLook: [0, 3.1, 0] },
         ],
         [LAND + 0.72, 5.5],
       )
@@ -160,9 +161,7 @@ export const hellbox: Staging = {
       const rage = span(t, 0.2, BLAST)
       body.x += 0.16 * rage * Math.sin(t * 71)
       body.z += 0.12 * rage * Math.sin(t * 83 + 1)
-      body.y -= 1.32 * down
-      body.roll = 0.17 * (legs[0] - legs[1]) + 0.05 * Math.sin(t * 57) * rage
-      body.pitch = 0.12 * (legs[1] - legs[2]) - 0.1 * rage
+      body.roll = 0.03 * Math.sin(t * 57) * rage
       const swell = span(t, 1.1, BLAST)
       body.tall = 1 + 0.16 * swell
       body.wide = 1 + 0.16 * swell
@@ -176,7 +175,7 @@ export const hellbox: Staging = {
       s.dark = 0.6 * span(t, 0.2, 1.4) * (1 - span(t, BLAST, BLAST + 0.12))
       s.film(
         [
-          { at: 0, eye: [3.8, 2.4, 9.4], look: [0, 2.6, 0], toEye: [2.6, 1.7, 7.4], toLook: [0, 2.3, 0] },
+          { at: 0, eye: [4.4, 2.4, 11.6], look: [0, 2.6, 0], toEye: [3.1, 1.8, 9.4], toLook: [0, 2.3, 0] },
           { at: BLAST, eye: [3, 1.9, 9], look: [0, 2.6, 0], toEye: [4, 3, 13], toLook: [0, 4, 1] },
         ],
         [2.5, 3.18],

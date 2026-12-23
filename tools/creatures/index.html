@@ -1,20 +1,38 @@
 <!doctype html>
+<!-- Draws creatures on plain paper. See shoot.mjs. -->
 <body style="margin: 0; background: #efe7de">
   <script type="module">
     import * as T from 'three'
-    import { loadHero, Hero } from '/src/hero.ts'
+    import { loadHero } from '/src/hero.ts'
     import { puppet } from '/src/puppets.ts'
     import { frameOutlines } from '/src/outline.ts'
-    import { Sculpt } from '/src/sculpt.ts'
-    import { inkMaterial } from '/src/fighterArt.ts'
-    const sketch = () => {
-      throw 0
+
+    // The lowest point of each joint's own skin, for floors it goes through.
+    const lows = ({ root }) => {
+      root.updateMatrixWorld(true)
+      let skin
+      root.traverse((o) => (skin ??= o.isSkinnedMesh && o.skeleton ? o : undefined))
+      const v = new T.Vector3(),
+        low = {}
+      const { skinIndex, position } = skin.geometry.attributes
+      for (let i = 0; i < position.count; i += 3) {
+        const name = skin.skeleton.bones[skinIndex.getX(i)].name
+        skin.getVertexPosition(i, v).applyMatrix4(skin.matrixWorld)
+        low[name] = Math.min(low[name] ?? 99, v.y)
+      }
+      return Object.entries(low)
+        .sort((a, b) => a[1] - b[1])
+        .slice(0, 7)
+        .map(([k, y]) => k + ' ' + y.toFixed(2))
+        .join(', ')
     }
+    // `list` is who stands where. With `opt.times` each picture is a strip: the
+    // same shot at each of those seconds, `opt.cols` to a row. `opt.script` is
+    // the body of a function of (t, entry, root) that returns {pose, actor, rig}.
     window.go = async (list, W, H, opt = {}) => {
       await loadHero()
       const r = new T.WebGLRenderer({ antialias: true, stencil: true, preserveDrawingBuffer: true })
       r.setSize(W, H)
-      document.body.replaceChildren(r.domElement)
       r.shadowMap.enabled = true
       const s = new T.Scene()
       s.background = new T.Color(0xefe7de)
@@ -25,25 +43,49 @@
       key.shadow.mapSize.set(2048, 2048)
       Object.assign(key.shadow.camera, { left: -30, right: 30, top: 30, bottom: -30 })
       s.add(key, new T.HemisphereLight(0xffffff, 0xe8dbe6, 1.5))
-      const f = new T.Mesh(new T.PlaneGeometry(400, 400), new T.ShadowMaterial({ opacity: 0.25 }))
+      const f = new T.Mesh(new T.PlaneGeometry(400, 400), new T.MeshLambertMaterial({ color: 0xe2d8d0 }))
       f.rotation.x = -Math.PI / 2
       f.receiveShadow = true
       s.add(f)
       frameOutlines(W / H, 0.8)
-      for (const e of list) {
-        const p = e.sk ? sketch(e.sk) : puppet(e.look ?? { kind: e.k })
+      const cast = list.map((e) => {
+        const p = puppet(e.look ?? { kind: e.k })
+        p.root.userData.puppet = p
         p.root.position.set(e.x, e.y ?? 0, e.z ?? 0)
         p.root.scale.setScalar(e.s ?? 1)
         p.root.rotation.y = e.r ?? 0
         if (opt.out) p.standOut?.()
-        for (let i = 0; i < 40; i++) p.animate(1 / 60, e.pose ?? {}, e.actor, e.rig)
         s.add(p.root)
-      }
-      const c = opt.cam ?? [0, 6, 26],
-        l = opt.at ?? [0, 2, 0]
-      cam.position.set(...c)
-      cam.lookAt(...l)
-      r.render(s, cam)
-      window.done = 1
+        return p
+      })
+      const script = opt.script && new Function('t', 'e', 'root', opt.script)
+      const step = (t, dt) =>
+        list.forEach((e, i) => {
+          const now = script ? (script(t, e, cast[i].root) ?? e) : e
+          cast[i].animate(dt, now.pose ?? {}, now.actor, now.rig)
+        })
+      cam.position.set(...(opt.cam ?? [0, 6, 26]))
+      cam.lookAt(...(opt.at ?? [0, 2, 0]))
+      const times = opt.times ?? [0.67]
+      const cols = opt.cols ?? times.length
+      const sheet = document.createElement('canvas')
+      sheet.width = W * cols
+      sheet.height = H * Math.ceil(times.length / cols)
+      const g = sheet.getContext('2d')
+      g.font = '22px monospace'
+      const hz = opt.hz ?? 60
+      let n = 0
+      times.forEach((until, i) => {
+        while (n / hz < until) step(n++ / hz, 1 / hz)
+        if (opt.low) console.log(until.toFixed(2), lows(cast[0]))
+        r.render(s, cam)
+        const x = (i % cols) * W,
+          y = Math.floor(i / cols) * H
+        g.drawImage(r.domElement, x, y)
+        if (opt.times) g.fillText(until.toFixed(2), x + 8, y + 24)
+      })
+      document.body.replaceChildren(sheet)
+      return sheet.toDataURL('image/jpeg', 0.9)
     }
   </script>
+</body>

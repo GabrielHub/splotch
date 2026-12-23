@@ -39,6 +39,8 @@ import { Crest } from './crest.ts'
 import { Dangle } from './dangle.ts'
 import { markSilhouette, outline, outlineKey } from './outline.ts'
 import { LOCAL_INK } from './layers.ts'
+import { temper } from './creatures/temper.ts'
+import { Wild } from './creatures/wild.ts'
 import { penWeight } from './resolution.ts'
 import { plantedSide } from './footfalls.ts'
 import type { Field } from './model.ts'
@@ -165,6 +167,7 @@ export class Hero {
   private readonly held?: string
   private readonly swings: Dangle[] = []
   private performer?: Performer
+  private wild?: Wild
   private readonly clearance?: Clearance
   private readonly crest?: Crest
   // A move puts something down hard: a boot, a body or a weapon.
@@ -356,7 +359,7 @@ export class Hero {
     // Cross the main arc quickly, linger through follow-through and recover.
     const t = Math.min(1, this.elapsed / (this.heavy ? 0.54 : 0.32))
     const extension = Math.sin(t * (2 - t) * Math.PI)
-    if (this.kind in creatures) return this.animateCreature(extension, air, compression)
+    if (this.kind in creatures) return this.animateCreature(extension, air, compression, dt)
     const running = this.moving * (1 - air)
     const breath = Math.sin(this.clock * 2.5) * (1 - running)
     const swing = Math.sin(this.stride) * this.forward * (1 - air)
@@ -434,9 +437,20 @@ export class Hero {
       t,
       heavy: this.heavy,
     })
+    // An enemy bends the shared pose into its own.
+    const stance = temper(this.kind, this.rig, {
+      clock: this.clock,
+      run: running,
+      windup,
+      strike: extension,
+      swing,
+      kick,
+      hit: this.flinch,
+    })
+    chest.position.y -= stance.drop
     // Pivot the whole puppet for Spin. Keep root yaw (aim) untouched
     // and sample the ground under the rotating stance in its own frame.
-    const spinning = blade && this.heavy && t < 1
+    const spinning = this.kind === 'player' && blade && this.heavy && t < 1
     let gradeX = this.gradeX,
       gradeZ = this.gradeZ
     let stepAround = 0
@@ -459,14 +473,18 @@ export class Hero {
       // Counter-rotate the ankle for a flat sole during stance. During swing
       // the knee lifts first and the trailing foot rolls up off its toe.
       const step = Math.max(0, -kick * side, side * stepAround, air * (0.85 + 0.25 * side))
-      const reach = side * (0.25 * swing + 0.13 * dash - 0.041 * idle) - 0.09 * stepAround
-      const width = 0.235 + 0.018 * idle + 0.034 * windup + Math.max(-0.035, -0.185 * sidestep)
+      const reach = side * (0.25 * stance.long * swing + 0.13 * dash - 0.041 * idle) - 0.09 * stepAround
+      const width = 0.235 + 0.018 * idle + 0.034 * windup + stance.wide + Math.max(-0.035, -0.185 * sidestep)
       const pitch = step * (0.35 + reach * 1.45) + 0.12 * dash
       const foot = side === 1 ? this.rig.footL : this.rig.footR
       const angle = side * 0.062 + 0.27 * this.beside
-      thigh.position.set((side * 48) / 375 + 0.021 * kick, 325 / 375 + lift, 0)
+      thigh.position.set((side * 48) / 375 + 0.021 * kick, 325 / 375 + lift - stance.drop, 0)
       const gradeHeight = side * width * gradeX - reach * gradeZ
-      goal.set(side * width, (121 / 375) * sole + gradeHeight + step * 0.105 + 0.22 * Math.abs(pitch), -reach)
+      goal.set(
+        side * width,
+        (121 / 375) * sole + gradeHeight + step * 0.105 * stance.high + 0.22 * Math.abs(pitch),
+        -reach,
+      )
       // Tuck a lifted boot no higher than the hem of the shorts.
       const across = Math.hypot(goal.x - thigh.position.x, goal.z - thigh.position.z)
       const over = goal.y - thigh.position.y + Math.sqrt(Math.max(0, TUCK * TUCK - across * across))
@@ -513,85 +531,23 @@ export class Hero {
     }
   }
 
-  private animateCreature(strike: number, air: number, compression: number) {
+  private animateCreature(strike: number, air: number, compression: number, dt: number) {
     if (rivals[this.kind]?.still) return this.standStill()
-    const { chest, head, tail, armL, armR, handL, handR, thighL, thighR, shinL, shinR, footL, footR } =
-      this.rig
-    const charge = this.coil * (1 - strike)
-    const breath = Math.sin(this.clock * 3.6)
-    const hit = this.flinch
-    if (this.kind === 'arcwing') {
-      // The forewings lead the thinner trailing pair through each stroke.
-      const beat = this.clock * 21
-      const flutter = Math.sin(beat) * (0.48 - 0.32 * charge)
-      const fold = Math.cos(beat) * 0.26
-      chest.position.y =
-        403 / 375 + 0.074 * Math.sin(this.clock * 4.7) + 0.016 * Math.cos(beat) + 0.12 * charge
-      chest.rotation.set(0.38 * this.forward - 0.27 * hit + 0.32 * strike, 0.09 * breath, -0.3 * this.beside)
-      head.rotation.set(-0.29 * this.forward - 0.23 * charge, -0.12 * breath, 0.1 * hit)
-      tail.rotation.set(0.44 * this.forward + 0.16 * breath, 0, 0.14 * this.beside)
-      const sweep = 0.17 + flutter + 0.4 * charge - 0.9 * strike
-      armL.rotation.set(0.04, sweep, flutter * 0.48 + 0.23 * charge)
-      armR.rotation.set(0.04, -sweep, -flutter * 0.48 - 0.23 * charge)
-      handL.rotation.set(fold * 0.35, fold, -0.16 * charge)
-      handR.rotation.set(fold * 0.35, -fold, 0.16 * charge)
-      return
-    }
-    const beast = this.kind === 'pouncer'
-    const step = this.stride * (beast ? 1.54 : 1.17)
-    const stride = Math.sin(step) * this.moving
-    const lift = Math.abs(Math.cos(step)) * this.moving
-    const leap = beast ? air : 0
-    const brace = beast ? charge * (1 - leap) : 0
-    const bounce = 0.012 * breath + lift * 0.043 - 0.09 * brace - 0.078 * strike - 0.13 * compression
-    const rest = creatures[this.kind]
-    chest.position.fromArray(rest.chest).multiplyScalar(1 / 375)
-    chest.position.y += bounce
-    chest.position.applyQuaternion(slope)
-    chest.rotation.set(
-      0.08 * this.forward - 0.21 * hit + 0.14 * strike - 0.19 * leap,
-      0.1 * stride,
-      beast ? 0.03 * stride : 0.19 * stride,
-    )
-    chest.quaternion.premultiply(slope)
-    head.rotation.set(
-      -0.09 * this.forward + 0.05 * breath + 0.18 * hit - 0.19 * charge + 0.19 * strike,
-      -0.12 * stride,
-      0.09 * stride,
-    )
-    tail.rotation.set(
-      0.17 * breath - 0.1 * stride - 0.48 * leap,
-      0.39 * Math.sin(this.clock * 4.2) + 0.22 * stride,
-      0,
-    )
-    for (let sign = -1; sign <= 1; sign += 2) {
-      const arm = sign === 1 ? armL : armR,
-        hand = sign === 1 ? handL : handR
-      const thigh = sign === 1 ? thighL : thighR,
-        shin = sign === 1 ? shinL : shinR,
-        foot = sign === 1 ? footL : footR
-      const swing = stride * sign
-      const bend = Math.max(0, sign * Math.cos(step)) * this.moving + 0.52 * compression
-      const liftLeg = (beast ? -0.73 : 0.54) * swing
-      thigh.position.fromArray(sign === 1 ? rest.thighL : rest.thighR).multiplyScalar(1 / 375)
-      thigh.position.y += bounce * 0.36 + 0.037 * bend
-      thigh.position.applyQuaternion(slope)
-      thigh.rotation.set(liftLeg + 0.74 * leap - 0.38 * brace, 0, 0.07 * sign * brace)
-      shin.rotation.x = 0.42 * bend + 0.32 * brace + 0.25 * leap
-      foot.rotation.x = -thigh.rotation.x - shin.rotation.x + 0.29 * bend + 0.72 * leap
-      thigh.quaternion.premultiply(slope)
-      if (beast) {
-        arm.rotation.set(0.79 * swing - 1.16 * leap + 0.5 * brace, 0, 0.18 * sign * brace)
-        hand.rotation.x = -0.65 * swing - 0.48 * brace + 0.44 * leap
-      } else {
-        arm.rotation.set(
-          -0.65 * swing - 1.42 * charge - 1.05 * strike,
-          0.22 * sign * strike,
-          sign * (0.16 + 0.33 * charge),
-        )
-        hand.rotation.x = 0.14 * breath - 0.42 * charge + 0.56 * strike
-      }
-    }
+    this.wild ??= new Wild(this.kind)
+    this.wild.animate(this.rig, {
+      dt,
+      clock: this.clock,
+      stride: this.stride,
+      moving: this.moving,
+      forward: this.forward,
+      beside: this.beside,
+      charge: this.coil * (1 - strike),
+      strike,
+      hit: this.flinch,
+      air,
+      compression,
+      slope,
+    })
   }
 
   get model() {

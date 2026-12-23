@@ -148,6 +148,7 @@ export class Stage {
     crown: 0,
     sing: 0,
     grip: 0,
+    over: 0,
     court: 0,
   }
   // 1 hands the camera back to the fight.

@@ -1,23 +1,29 @@
 // A rigid, jointed body on one skinned surface. Guardians and every other
 // carved figure share the fighter's ink, contour, hit flash and exit.
 import {
-  type BufferGeometry,
   Bone,
   Group,
   Skeleton,
   SkinnedMesh,
   Vector3,
+  type BufferGeometry,
   type Material,
   type Mesh,
 } from 'three'
-import type { Carving } from './beasts'
 import { inkMaterial } from './fighterArt'
 import type { Pose } from './hero'
 import type { Actor } from './model'
 import { outline, outlineKey } from './outline'
 import { LOCAL_INK } from './layers'
 
-export type Inks = [number, number, number]
+// A material's core, cloth and glow. A sculpted creature has three more of its own.
+export type Inks = readonly [number, number, number, number?, number?, number?]
+export type Cast = {
+  geometry: BufferGeometry
+  pivots: Record<string, readonly [number, number, number]>
+  // Which joint each one hangs from. Without it they all move alone.
+  parents?: Record<string, string | undefined>
+}
 const up = new Vector3(0, 1, 0),
   link = new Vector3()
 export const ease = (x: number) => {
@@ -61,6 +67,8 @@ export type Rig = {
   crown: number
   sing: number
   grip: number
+  // Knocked flat on its back.
+  over: number
   // 1 once it stands as it does in the fight.
   court: number
 }
@@ -117,7 +125,6 @@ function reach(geometry: BufferGeometry) {
 }
 const point = new Vector3()
 
-type Model = ReturnType<Carving['finish']> & { parents?: Record<string, string | undefined> }
 export abstract class Carved {
   readonly root = new Group()
   protected readonly skin: SkinnedMesh
@@ -132,10 +139,11 @@ export abstract class Carved {
   protected dead = -1
   protected heavy = false
   protected readonly flash = new HitFlash()
-  constructor(inks: Inks, { geometry, pivots, parents }: Model) {
-    this.art = inkMaterial(...inks)
+  constructor(inks: Inks, { geometry, pivots, parents }: Cast) {
+    this.art = inkMaterial(inks[0], inks[1], inks[2])
+    for (let i = 3; i < 6; i++) if (inks[i] !== undefined) this.art.effects.palette.value[7 + i].set(inks[i]!)
     // A joint that hangs from another keeps its place in that one's frame.
-    const rest: Record<string, number[]> = (this.pivots = { ...pivots })
+    const rest: Record<string, readonly number[]> = (this.pivots = { ...pivots })
     for (const key in parents) {
       const from = parents[key] && pivots[parents[key]]
       if (from) rest[key] = pivots[key].map((v, i) => v - from[i])
@@ -156,9 +164,31 @@ export abstract class Carved {
     skin.bind(new Skeleton(Object.values(this.bone)))
   }
   abstract animate(dt: number, pose?: Pose, actor?: Actor, rig?: Rig, owner?: Actor): void
+  // The part of every frame that all bodies share: time, and what blows and
+  // heat do to the print. Returns how far a felled body has gone, 0 to 1.
+  protected begin(dt: number, pose: Pose, rig?: Rig) {
+    this.clock += dt
+    this.attackTime += dt
+    const fx = this.art.effects
+    fx.hitFlash.value = Math.max(this.flash.update(dt, pose.hit ?? 0), rig?.flash ?? 0)
+    fx.shock.value = Math.min(1, Math.max(0, (this.shockTime -= dt)) * 8)
+    fx.scorch.value = Math.max(pose.heat ?? 0, fx.scorch.value - dt * 1.15)
+    fx.heat.value = pose.heat ?? 0
+    return this.dead >= 0 ? ease((this.dead += dt) / 1.45) : 0
+  }
+  // Show no more than this much heat and soot.
+  protected clean(most: number) {
+    const { heat, scorch } = this.art.effects
+    heat.value = Math.min(heat.value, most)
+    scorch.value = Math.min(scorch.value, most)
+  }
   standOut() {
     this.key = outlineKey()
     this.contour = outline(this.skin, this.key, true)
+  }
+  // Whether it is a part of a bigger creature, drawn as one with it.
+  get limb() {
+    return false
   }
   // Parts of one creature share one outline, with no seams where they meet.
   join(whole: Carved) {

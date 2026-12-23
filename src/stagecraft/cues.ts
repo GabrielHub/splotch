@@ -106,9 +106,8 @@ export const CUES: Record<BossKind, { enter: readonly Cue[]; leave: readonly Cue
       })),
       { at: 2.7, sound: 'swish', pitch: 0.42 },
       { at: LAND, sound: 'boom', shake: 1 },
-      { at: LAND + 0.24, sound: 'tock', pitch: 0.5, gain: 0.7 },
-      { at: LAND + 0.5, sound: 'tock', pitch: 0.55, gain: 0.5 },
-      { at: LAND + 0.72, sound: 'clank', pitch: 1.4 },
+      { at: LAND + 0.5, sound: 'clank', pitch: 1.4 },
+      { at: LAND + 0.98, sound: 'boom', pitch: 1.2, gain: 0.7, shake: 0.6 },
     ],
     leave: [
       { at: 0.45, sound: 'creak', pitch: 1 },
@@ -118,6 +117,7 @@ export const CUES: Record<BossKind, { enter: readonly Cue[]; leave: readonly Cue
       ...every(6, 1.86, 0.07, { sound: 'tock', pitch: 1.2 }),
       { at: 2.35, sound: 'clank', pitch: 1.6 },
       { at: 2.6, sound: 'clank', pitch: 1.9, gain: 0.5 },
+      { at: 2.62, sound: 'pop', shake: 0.3 },
     ],
   },
   hellbox: {

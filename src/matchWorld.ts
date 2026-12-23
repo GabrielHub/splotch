@@ -10,6 +10,8 @@ import { pouring } from './combat'
 import { ecs } from './ecs/world'
 import { Effects } from './effects'
 import { isBoss } from './enemies'
+import { Coil } from './creatures/undertow'
+import { Slime } from './creatures/dollop'
 import { Figure } from './figures'
 import { Footwork } from './footfalls'
 import { Hero } from './hero'
@@ -26,7 +28,6 @@ import { puppet as body } from './puppets'
 import { Carved } from './carved'
 import { CameraKick, ImpactFrames } from './impactFrames'
 import { Impacts } from './impacts'
-import { isSlime } from './systems/bosses/dollop'
 import { HitHold } from './hitHold'
 import { outlined } from './lampLight'
 import { lit, REFLECTED } from './layers'
@@ -856,12 +857,7 @@ export class MatchWorld {
       const puppet = this.cast.get(e.target ?? e.owner)
       this.kick.event(e, !!puppet?.local, this.host.camera)
       // A slime hit with its own color. Nothing about it moves.
-      const shrugged =
-        e.kind === 'hit' &&
-        !!e.resist &&
-        !e.value &&
-        puppet?.hero instanceof Figure &&
-        isSlime(puppet.hero.kind)
+      const shrugged = e.kind === 'hit' && !!e.resist && !e.value && puppet?.hero instanceof Slime
       if (showNumbers) {
         const plate = e.kind === 'hit' && puppet && puppet.armor > 0 ? puppet.armor : 0
         const held = plate > 0 && (game.actors.find((a) => a.id === e.target)?.armor ?? 0) >= plate
@@ -1227,7 +1223,7 @@ export class MatchWorld {
     for (const [id, p] of this.cast) {
       const a = actors.get(id)
       // A serpent's body goes down with its head.
-      if (!a && !p.dead && !boss && this.felled < 0.2 && p.hero instanceof Figure && p.hero.kind === 'coil') {
+      if (!a && !p.dead && !boss && this.felled < 0.2 && p.hero instanceof Coil) {
         p.hero.fall()
         p.dead = 0.001
       }
@@ -1277,7 +1273,7 @@ export class MatchWorld {
         if (!p.dead && !p.staged) p.hold.place(p.hero.root.position)
       }
       const owner = placed ? stage?.boss : a?.prop && actors.get(a.prop.owner)
-      if (owner && p.hero instanceof Figure && p.hero.limb) {
+      if (owner && p.hero instanceof Carved && p.hero.limb) {
         const whole = this.cast.get(owner.id)?.hero
         if (whole instanceof Carved) p.hero.join(whole)
       }
