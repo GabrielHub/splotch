@@ -31,7 +31,7 @@ export const monolith: Staging = {
       const land = jolt(t, LAND, 0.5)
       body.tall = 1 - 0.26 * land + 0.08 * Math.sin(Math.PI * leap)
       // Drawn in behind the gate, so only the claws show.
-      body.wide = 1 + 0.16 * land - 0.3 * (1 - span(t, 0.9, 1.35))
+      body.wide = 1 + 0.16 * land - 0.3 * (1 - span(t, 1.15, 1.6))
       rig.hang = 1 - span(t, LEAP, LEAP + 0.35)
       rig.grabs = [span(t, 0.42, 0.75), span(t, 0.88, 1.2)]
       rig.top = gate.h

@@ -11,9 +11,10 @@ import {
   type Point,
   type Player,
   type Difficulty,
+  broken,
 } from '../model.ts'
 import { ecs } from '../ecs/world.ts'
-import { ground, hasContactMeta, distance, confine, noteSubsidence } from '../collision.ts'
+import { ground, hasContactMeta, contactMeta, distance, confine, noteSubsidence } from '../collision.ts'
 import { activeIn, clampTarget, layout } from '../terrain.ts'
 import { emit } from '../combat.ts'
 import { MANA, rivals, rand } from './rules.ts'
@@ -201,6 +202,20 @@ function spawn(game: Game, openingSlot?: number) {
   game.remaining--
 }
 
+// A guardian is broad. Stand it clear of the gates, so no part of it starts
+// inside one. Cover in its way is crushed when it lands.
+const BROAD = 3.4
+function clear(game: Game, foe: Actor) {
+  const { structMeta, blocks } = layout(game)
+  for (const m of structMeta) {
+    if (m.block.kind !== 'wall' || broken(game, m.block) || !activeIn(game, blocks, m.block)) continue
+    const hit = contactMeta(foe, BROAD, m)
+    if (!hit) continue
+    foe.x += hit.x * hit.depth
+    foe.z += hit.z * hit.depth
+  }
+}
+
 // A kind arrives with the health and plating of this wave and team, and
 // with any capability its entry carries, such as Monolith's brood. The dev
 // lab spawns through here too. It draws nothing from the match generator.
@@ -230,7 +245,10 @@ export function spawnFoe(game: Game, kind: EnemyKind, p: Point, cooldown: number
     kind,
     Math.round(enemyHp(kind, game.wave, count) * scale * (isBoss(kind) ? bossHp : 1)),
   )
-  if (isBoss(kind)) confine(game, foe)
+  if (isBoss(kind)) {
+    clear(game, foe)
+    confine(game, foe)
+  }
   foe.y = ground(game, foe)
   foe.armor = foe.maxArmor = Math.round(enemyArmor(kind, game.wave, count) * scale + plating * foe.maxHp)
   foe.cooldown = isBoss(kind) ? 0 : cooldown

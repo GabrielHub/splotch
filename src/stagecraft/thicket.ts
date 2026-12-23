@@ -5,7 +5,7 @@ import { hash, saturate, tau } from '../effects/draw'
 import type { Footprint } from '../footprint'
 import type { Point } from '../model'
 import { LAND } from './cues'
-import { axis, crash, howl, line, scatter, turn, up } from './debris'
+import { axis, crash, howl, line, mound, scatter, turn, up } from './debris'
 import { jolt, mix, span, type Staging } from './stage'
 
 const BUD = 1.9
@@ -24,6 +24,7 @@ export const thicket: Staging = {
       body.wide = mix(0.62, 1, stem) * (1 + 0.14 * jolt(t, LAND, 0.5))
       body.tall = mix(0.85, 1, stem) * (1 + 0.1 * Math.sin(Math.PI * stem))
       body.yaw += 1.4 * (1 - span(t, 2, LAND)) + 0.05 * Math.sin(t * 34) * bud * (1 - stem)
+      body.sunk = 1 - span(t, LAND - 0.4, LAND)
       rig.roar = span(t, LAND - 0.15, LAND + 0.2) * (1 - span(t, LAND + 0.9, 5.5))
       rig.land = 0.6 * jolt(t, LAND, 0.5)
       rig.lamp = 0.3 + 0.7 * stem
@@ -85,6 +86,7 @@ export const thicket: Staging = {
         colors: ['#d8d0dc', '#8d8494', '#4c4454'],
         spread: 1.6,
       })
+      mound(fx, g, boss.x, boss.z, 2.5, span(t, BUD, BUD + 0.25) * (1 - span(t, 5, 5.45)))
       // Vines whip up around it and come down together as it opens.
       const whip = span(t, 3.05, 3.6),
         down = span(t, LAND - 0.35, LAND)

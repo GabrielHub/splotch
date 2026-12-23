@@ -124,7 +124,8 @@ export class Guardian extends Carved {
     }
     if (kick) {
       wrist.x += s * kick * 0.4
-      wrist.y += kick * (0.9 + 0.5 * Math.sin(this.clock * 19 + s))
+      // It lies on its back, so up is down.
+      wrist.y -= kick * (0.5 + 0.4 * Math.sin(this.clock * 19 + s))
       wrist.z += kick * 0.4 * Math.cos(this.clock * 15 - s)
     }
     if (rig && stretch) {

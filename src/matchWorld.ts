@@ -3,6 +3,7 @@ import { reagent } from './alchemy'
 import { Arena } from './arena'
 import { Atmosphere } from './atmosphere'
 import { ground, radius } from './collision'
+import { tileAt } from './terrain'
 import { pouring } from './combat'
 import { ecs } from './ecs/world'
 import { Effects } from './effects'
@@ -15,7 +16,7 @@ import { Director } from './stagecraft/director'
 import { rehearseSpread } from './chapterArt'
 import { warmPortraits } from './portraits'
 import { puppet as body } from './puppets'
-import type { Carved } from './carved'
+import { Carved } from './carved'
 import { CameraKick, ImpactFrames } from './impactFrames'
 import { Impacts } from './impacts'
 import { HitHold } from './hitHold'
@@ -151,6 +152,7 @@ type Puppet = {
 function stand(p: Puppet, a: Actor, at?: Body) {
   const { root } = p.hero
   p.staged = !!at
+  if (p.hero instanceof Carved) p.hero.stage(!!at)
   if (at) {
     root.position.set(at.x, at.y, at.z)
     root.rotation.set(at.pitch, at.yaw, at.roll, 'YXZ')
@@ -1089,6 +1091,14 @@ export class MatchWorld {
         placed && stage?.rig,
         placed ? stage?.boss : a?.prop && actors.get(a.prop.owner),
       )
+      if (placed?.body.shown && placed.body.sunk < 1 && p.hero instanceof Carved)
+        p.hero.root.position.y +=
+          p.hero.depth((x, z) => {
+            vector.set(x, 0, z)
+            return tileAt(game, vector) ? ground(game, vector) : undefined
+          }) *
+          (1 - placed.body.sunk) *
+          (1 - director.stage.court)
       if (a && moving && !p.dead && !this.spotlight) {
         const contact = p.feet.contact(a, foot?.getWorldPosition(vector))
         if (contact) contacts.push(contact)
