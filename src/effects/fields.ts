@@ -3,7 +3,7 @@ import { Quaternion } from 'three'
 import { fireHeat } from '../alchemy'
 import { ground } from '../collision'
 import { draught } from '../gusts'
-import { outline, REACH } from '../footprint'
+import { covers, outline, REACH } from '../footprint'
 import { isIcy } from '../weather'
 import { type EffectDraw, axis, up, rot, hash, saturate, tau, element, pale } from './draw'
 
@@ -28,6 +28,7 @@ type FieldCache = {
   r: number
   kind: Field['kind']
   spell: Field['spell']
+  page?: number
   frost?: FrostEmitter[]
   steam?: SteamEmitter[]
   plants?: PlantEmitter[]
@@ -55,19 +56,31 @@ export function pruneFieldCache(fields: readonly Field[]) {
 
 function emittersFor(p: Field, high: boolean): FieldCache {
   let cached = fieldCache.get(p.id)
+  const page = p.raft?.page
   if (
     cached &&
     cached.high === high &&
-    cached.x === p.x &&
-    cached.z === p.z &&
     cached.r === p.r &&
     cached.kind === p.kind &&
-    cached.spell === p.spell
+    cached.spell === p.spell &&
+    cached.page === page
   ) {
+    const dx = p.x - cached.x,
+      dz = p.z - cached.z
+    if (dx || dz) {
+      // A page carries everything that grows or burns on it.
+      for (const list of [cached.steam, cached.plants, cached.main])
+        for (const e of list ?? []) {
+          e.px += dx
+          e.pz += dz
+        }
+      cached.x = p.x
+      cached.z = p.z
+    }
     return cached
   }
   const { x, z, r, id, kind, spell } = p
-  cached = { high, x, z, r, kind, spell }
+  cached = { high, x, z, r, kind, spell, page }
   if (element(spell) === 'frost' || (kind === 'water' && isIcy())) {
     const n = high ? 6 : 3
     const frost: FrostEmitter[] = []
@@ -123,6 +136,13 @@ function emittersFor(p: Field, high: boolean): FieldCache {
       })
     }
     cached.main = main
+  }
+  if (page !== undefined) {
+    // Nothing grows on the air beyond the edge of its page.
+    const on = (px: number, pz: number) => covers(p, { x: px, z: pz })
+    cached.frost = cached.frost?.filter((e) => on(x + e.dx, z + e.dz))
+    cached.plants = cached.plants?.filter((e) => on(e.px, e.pz))
+    cached.main = cached.main?.filter((e) => on(e.px, e.pz))
   }
   fieldCache.set(id, cached)
   return cached
