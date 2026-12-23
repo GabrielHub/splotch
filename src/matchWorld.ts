@@ -683,6 +683,7 @@ export class MatchWorld {
     this.arena.root.visible = true
     this.effects.root.visible = true
     this.swarm.root.visible = true
+    this.holders.root.visible = true
     this.blobs.count = 0
     this.blobs.visible = false
     this.inkId = -1
@@ -701,6 +702,7 @@ export class MatchWorld {
     this.effects.root.visible = false
     this.glow.root.visible = false
     this.swarm.root.visible = false
+    this.holders.root.visible = false
     this.blobs.count = 0
     this.blobs.visible = false
     for (const pair of this.cast.values()) pair.hero.dispose()

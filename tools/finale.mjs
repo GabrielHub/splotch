@@ -188,12 +188,12 @@ async function climb(mode, pages, game) {
   await game.clear()
   await wait(2)
   await page.screenshot({ path: path.join(out, `${mode}-leave.png`) })
-  await wait(4.5)
+  await wait(3)
   await page.screenshot({ path: path.join(out, `${mode}-town.png`) })
   await frames(page, mode, 'ending')
+  await until(game, 'over', 35)
   await wait(3.5)
   await page.screenshot({ path: path.join(out, `${mode}-over.png`) })
-  assert.equal((await game.phase())[0], 'over')
 }
 
 try {
