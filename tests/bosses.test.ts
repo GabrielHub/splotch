@@ -2,14 +2,15 @@ import assert from 'node:assert/strict'
 import { test } from 'vite-plus/test'
 import { ecs } from '../src/ecs/world.ts'
 import { emit, hurt } from '../src/combat.ts'
-import { BOSSES, bossFor, isBoss } from '../src/enemies.ts'
+import { BOSSES, isBoss } from '../src/enemies.ts'
 import { GIMMICK_FIELDS, GIMMICKS, type Actor, type EventKind, type Game, type Player } from '../src/model.ts'
 import { createStateDecoder, createStateEncoder, decodeMessage, encodeState } from '../src/protocol.ts'
 import { createGame, step } from '../src/sim.ts'
 import { spawn } from '../src/lab/sim.ts'
 import { bossRun } from './bossRun.ts'
 import { watchFall } from './climb.ts'
-import { floorOf, isBossWave } from '../src/systems/tower.ts'
+import { STAGES } from '../src/systems/stages.ts'
+import { isBossWave, placeOf } from '../src/systems/tower.ts'
 
 const me: Player = { id: 'p', name: 'Kit', skin: 0, role: 'mage' }
 const ally: Player = { id: 'b', name: 'Bot', skin: 0, role: 'warrior', bot: true }
@@ -28,7 +29,7 @@ test('a guardian opens on the boss wave of its own stage, and arrives equipped h
   for (const kind of BOSSES) {
     const { game, boss } = arena(kind)
     assert.ok(boss && isBoss(boss.kind), kind)
-    assert.ok(isBossWave(game.wave) && bossFor(floorOf(game.wave)) === kind, kind)
+    assert.ok(isBossWave(game.wave) && STAGES[placeOf(game)!].boss === kind, kind)
   }
   // The dev lab spawns through the spawner's own stats and equipment.
   for (const kind of GIMMICKS) {

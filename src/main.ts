@@ -264,9 +264,12 @@ async function start() {
     },
     true,
   )
+  // Rolled ahead, so the menu can fetch the print the next run opens on.
+  const roll = () => Math.floor(Math.random() * 0xffffffff)
+  let nextSeed = roll()
   function show(page: Page, rear = false) {
     capturing = undefined
-    if (page === 'play') void loadMatchRuntime().then((m) => m.preloadChapter(1))
+    if (page === 'play') void loadMatchRuntime().then((m) => m.preloadChapter(nextSeed))
     else if (page !== 'home' && !rt) void loadMatchRuntime()
     if ((page === 'style' || page === 'couch') && !hasHeroRoster()) void loadHeroRoster()
     if (page === 'audio') void loadAudio()
@@ -499,7 +502,8 @@ async function start() {
     whenReady(() => {
       const m = rt!
       self = 'p1'
-      const seed = Math.floor(Math.random() * 0xffffffff)
+      const seed = nextSeed
+      nextSeed = roll()
       if (mode === 'brood') return begin(m.createBossPractice(player(), seed, data.difficulty))
       if (mode === 'tutorial') return begin(m.createTutorial(player(), seed))
       const rivals: Player[] =
