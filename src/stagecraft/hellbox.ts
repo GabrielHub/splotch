@@ -49,13 +49,12 @@ export const hellbox: Staging = {
       const drop = ramp(t, 1.25, CRATE)
       const stand = [0, 1, 2, 3].map((i) => span(t, 3 + i * 0.24, 3.1 + i * 0.24))
       const up = (stand[0] + stand[1] + stand[2] + stand[3]) / 4
-      // Sat flat on its belly, then hoisted a corner at a time.
-      body.y += 26 * (1 - drop) * (1 + drop) - 1.32 * (1 - up)
+      // Dropped shut and folded, it is only a crate.
+      body.y += 26 * (1 - drop) * (1 + drop)
       body.shown = t > 1.1
       const heave = span(t, 3.95, 4.08) * (1 - ramp(t, 4.08, LAND))
-      body.y += 1.5 * heave
-      body.roll = 0.1 * (stand[0] + stand[2] - stand[1] - stand[3]) * (1 - span(t, 3.8, 4))
-      body.pitch = 0.08 * (stand[0] - stand[3]) - 0.16 * heave
+      // Up on its hind feet, and both stamps into the floor.
+      rig.part = heave
       const crate = jolt(t, CRATE, 0.45),
         land = jolt(t, LAND, 0.45)
       body.tall = 1 - 0.18 * crate - 0.2 * land
@@ -160,9 +159,7 @@ export const hellbox: Staging = {
       const rage = span(t, 0.2, BLAST)
       body.x += 0.16 * rage * Math.sin(t * 71)
       body.z += 0.12 * rage * Math.sin(t * 83 + 1)
-      body.y -= 1.32 * down
-      body.roll = 0.17 * (legs[0] - legs[1]) + 0.05 * Math.sin(t * 57) * rage
-      body.pitch = 0.12 * (legs[1] - legs[2]) - 0.1 * rage
+      body.roll = 0.03 * Math.sin(t * 57) * rage
       const swell = span(t, 1.1, BLAST)
       body.tall = 1 + 0.16 * swell
       body.wide = 1 + 0.16 * swell

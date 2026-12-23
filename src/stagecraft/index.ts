@@ -13,7 +13,6 @@ import { undertow } from './undertow'
 export { Stage, type Act, type Body } from './stage'
 export type { Cue } from './cues'
 export const STAGINGS: Record<BossKind, Staging> = {
-  bellows,
   monolith,
   undertow,
   thicket,
@@ -21,4 +20,5 @@ export const STAGINGS: Record<BossKind, Staging> = {
   hellbox,
   hush,
   maker,
+  bellows,
 }

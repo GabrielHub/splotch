@@ -9,6 +9,7 @@ import type { Actor, Block, Game, Point } from '../model'
 import { CUES, type Cue } from './cues'
 import type { BossKind } from '../enemies'
 import { ground } from '../collision'
+import { lens } from './debris'
 import { activeIn, layout } from '../terrain'
 import { broken } from '../model'
 
@@ -26,6 +27,9 @@ export type Body = {
   tall: number
   wide: number
   shown: boolean
+  // 1 for a body that is meant to go through the floor. Any other is lifted
+  // until all of it lies on top.
+  sunk: number
 }
 export type Bug = { x: number; y: number; z: number; yaw: number; side: number }
 
@@ -123,6 +127,7 @@ export class Stage {
     tall: 1,
     wide: 1,
     shown: true,
+    sunk: 0,
   }
   readonly rig: Rig = {
     roar: 0,
@@ -143,7 +148,6 @@ export class Stage {
     sing: 0,
     grip: 0,
     over: 0,
-    puff: 0,
     court: 0,
   }
   // 1 hands the camera back to the fight.
@@ -194,6 +198,7 @@ export class Stage {
     at.pitch = at.roll = 0
     at.tall = at.wide = 1
     at.shown = true
+    at.sunk = 0
   }
   // A point given in metres right of, above and in front of the boss. The
   // height is taken from the floor, so a body in the air can't lift the camera.
@@ -273,6 +278,7 @@ export class Stage {
     this.spot(shot.look, this.look, side, shot.about)
     if (shot.toLook) this.look.lerp(this.spot(shot.toLook, b, side, shot.about), u)
     this.stepBack(this.eye, this.look).y += up
+    lens.copy(this.eye)
     this.court = span(this.t, ...home)
     if (this.leaving) this.court = Math.max(this.court, 1 - span(this.t, 0, 0.45))
   }

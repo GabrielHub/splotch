@@ -54,7 +54,7 @@ export const kingpin: Staging = {
       )
       // Look up to see what is throwing the shadow, and follow it down.
       const up = span(t, 2.66, 2.95)
-      if (t < LAND) s.look.y = mix(s.look.y, Math.min(20, body.y + 3.9), up)
+      if (t < LAND) s.look.y = mix(s.look.y, Math.min(20, body.y + 4.4), up)
     },
     prop(s, prop, i, at) {
       const { t } = s
@@ -166,8 +166,7 @@ export const kingpin: Staging = {
       const over = ramp(t, FALL + 0.03 + i * 0.07, FALL + 0.35 + i * 0.07)
       at.pitch = 1.5 * over * over * (hash(i) > 0.5 ? 1 : -1)
       at.y += 0.4 * over
-      at.wide = 1 - span(t, 2.6, 3)
-      at.tall = at.wide
+      at.tall = at.wide = 1 - span(t, SWEPT + i * 0.02, SWEPT + 0.12 + i * 0.02)
       at.shown = at.wide > 0.02
     },
     paint(s, fx, g) {

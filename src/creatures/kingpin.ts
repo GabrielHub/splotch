@@ -441,7 +441,7 @@ export class Kingpin extends Creature {
     const loft = rig?.crown ?? 0
     const perch = Math.max(0, this.hat.to(0, dt))
     crown.position.y += perch * 0.9 + loft + 0.5 * over * (1 - rouse * 0.4)
-    crown.position.z += 0.2 * over
+    crown.position.z += (0.2 - 0.34 * clamp(loft)) * over
     crown.rotation.set(
       perch * 1.2 + loft * 0.25 - 0.5 * over,
       0,
