@@ -164,13 +164,13 @@ Then you recover extra health and the lift is ready. **Stand on the ring in the 
 
 Every floor has its own residents, and they get tougher as you climb. A newcomer leads the wave that introduces it. Dash out of the Pouncer's landing zone or root it before it lands. Slip between the Arcwing's three sparks. Close in on the Sower as it backs away to lob rooting spores.
 
-Look at the floor as you arrive, because each stage changes how spells behave. Water spreads on the flooded first floor and freezes on the snowy second. Vines creep in the Glasshouse, shoved creatures slide and bowl each other over in the Skittle Alley, fires keep burning in the Foundry, big blasts echo a beat later in the Choir Loft and lightning strikes twice in the storm at the top. Hush swallows the echoes, and each part of the music you win back makes them stronger. Mixes still make what they always make.
+Look at the floor as you arrive, because each stage changes how spells behave. Water spreads on the flooded first floor and freezes on the snowy second. Vines creep in the Glasshouse, shoved creatures slide and bowl each other over in the Skittle Alley, fires keep burning in the Foundry, big blasts echo a beat later in the Choir Loft and lightning strikes twice in the storm at the top. The Lamp House is dark until you light it, and everything in it takes more damage in the light. Hush swallows the echoes, and each part of the music you win back makes them stronger. Mixes still make what they always make.
 
 Smudges and roaches fall to anything. The creatures that arrive later reward a plan. Read the creature's element, mark it, detonate the mark and crack armor before you spend a big mix. These rules belong to Horde. Versus, the tutorial and Free practice keep the rules from [Casting](#casting).
 
 ### Read the element
 
-A creature that attacks with an element belongs to it. Smudges, Blots, Shellacs, Misprints, Monolith, Kingpin, Hellbox and Hush have none. Each element beats the next around the wheel.
+A creature that attacks with an element belongs to it. Smudges, Blots, Shellacs, Misprints, Monolith, Kingpin, Hellbox, Lampblack, Moths and Hush have none. Each element beats the next around the wheel.
 
 You don't have to remember the wheel in a fight. The arrow-shaped badge beside a creature's health bar shows the element it is weak to, in the color of that button on your bar. **How to play → Tips** shows the whole wheel.
 
@@ -210,6 +210,10 @@ Each of these creatures asks a different question, and each shows its move befor
 - **Drip** is a heavy bead of Water. Finish it plainly and it splashes into two Smudges. Finish it with a reaction and it boils away whole.
 - **Misprint** wears the look of somebody on your team, drained of color. It throws back the last element its target loaded, so keep an eye on what you leave on your bar.
 
+### Moth
+
+**Moth** would rather put out a lamp than bite. In the Lamp House it flies to the nearest flame, hovers over it and smothers it. Hit it hard enough to stun it, or light the lamp again. With every lamp dark it comes for you.
+
 ### Bosses
 
 A boss guards the last wave of every floor: Monolith, Undertow, Thicket, Kingpin, Hellbox, Hush and the Maker, in that order. No two are fought the same way. Watch for **Boss approaching** after the fourth wave. The name and a combat tip fill the screen while the boss makes its entrance, and combat resumes after it lands. Watch the warning under its health bar and the red marks on the floor. At half health the boss enters **Phase II** for the rest of the fight.
@@ -223,6 +227,8 @@ A boss guards the last wave of every floor: Monolith, Undertow, Thicket, Kingpin
 **Kingpin** hides behind six pins, and spells glance off all of them. Spells do shove the three ink balls on its court, and so does a dash. Aim at a ball to send it that way, and bank it off the bumpers if the straight line is blocked. A ball that hits a pin fast enough knocks it down, and pins knock each other down. With the pins gone, roll a ball into Kingpin and it falls flat, which is when spells hurt it most. Drop all six at once for a strike and it goes down with them. It bowls back: a red ball with a red line ahead of it is coming at someone. Step aside, or hit the ball to return it. In Phase II it bowls twice and stands pins back up.
 
 **Hellbox** is an iron furnace crate heaped with broken metal type. It leaps onto a marked spot and stamps, and each landing drives a wave of type out across the court. Dash through the wave or put cover between you and the crate. Hits glance off cold metal. Heat it with Fire until it glows, then hit it with Water to crack it open. Water on cold metal only cools it further. After three leaps it settles for a while, which is the time to work on it. In Phase II every landing stamps twice.
+
+**Lampblack** keeps the Lamp House, a stage with no daylight. Light a lamp by hitting it with Fire or Spark. Water puts it out, and it burns down by itself after about half a minute. In the dark most of a hit passes through Lampblack, though Fire and Spark do a little better, so fight it where there is light. Step off the red line before it lunges. It lunges more often when every lamp is dark. Then it goes to a burning lamp and holds its snuffer over it. Keep hitting that lamp, or Lampblack, with Fire and Spark. Fill the meter under its name before the snuffer drops and the lamp flares, which stuns it and opens it to everything. In Phase II it first swallows every light in the room, and lunges more times in a row.
 
 **Hush** takes the sound and the color out of the room. It writes a bar of music on the floor, then a bright line sweeps along it and every note strikes the circle drawn under it. Move off the circles before the line reaches them. Between bars three stolen notes hang in the air. Hit each with its own color, alone or in a reaction. When all three have rung, Hush is stunned and takes full damage for a few seconds. At any other time it shrugs most hits off. Every quarter of its health brings back one part of the music. In Phase II a second voice follows two beats behind the first, mirrored. The whole fight can be played with the sound off.
 

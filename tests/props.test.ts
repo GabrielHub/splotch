@@ -14,7 +14,8 @@ import { CARDINAL, key, layout, tileAtXY } from '../src/terrain.ts'
 const lead: Player = { id: 'p1', name: 'Lead', role: 'ranger', skin: 0 }
 const dt = 1 / 60
 const standing = (game: Game) => layout(game).vessels.filter((b) => !broken(game, b))
-const open = (game: Game) => layout(game).covers.filter((b) => b.gate === undefined && !b.holds && !b.blank)
+const open = (game: Game) =>
+  layout(game).covers.filter((b) => b.gate === undefined && !b.holds && !b.blank && !b.lamp)
 
 function on(floor: number, seed = 5) {
   const game = createGame('horde', [lead], seed)

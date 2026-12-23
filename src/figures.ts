@@ -554,7 +554,7 @@ function lampblack(m: Carving) {
   }
   // Scraps of wick at its belt, and a tin for what it scrapes off.
   for (let i = 0; i < 4; i++)
-    m.horn(fang, [-0.3 + i * 0.13, 0.86, 0.5, 0.035], [-0.31 + i * 0.13, 0.56 - 0.05 * (i % 2), 0.62, 0.03])
+    m.horn(iron, [-0.3 + i * 0.13, 0.86, 0.5, 0.035], [-0.31 + i * 0.13, 0.56 - 0.05 * (i % 2), 0.62, 0.03])
   m.block(iron, [-0.52, 0.72, 0.28], [0.26, 0.32, 0.22], -0.7)
   m.joint('mask', [0, 1.4, 0.16])
   // The hood: a wide brim that runs back to a bent point.
@@ -586,18 +586,18 @@ function lampblack(m: Carving) {
     [0.6, 0.05, 0.44, 0.04],
     [0.58, 1.2, 0.56, 0.045],
     [0.56, 2.44, 0.5, 0.045],
-    [0.56, 2.66, 0.62, 0.045],
-    [0.56, 2.6, 0.78, 0.04],
+    [0.56, 2.72, 0.7, 0.05],
+    [0.56, 2.66, 1.02, 0.045],
   )
   // The snuffer hangs from the crook, mouth down.
   m.horn(
     iron,
-    [0.56, 2.62, 0.78, 0.02],
-    [0.56, 2.5, 0.78, 0.1],
-    [0.56, 2.12, 0.78, 0.3],
-    [0.56, 2.06, 0.78, 0.34],
+    [0.56, 2.66, 1.02, 0.03],
+    [0.56, 2.5, 1.02, 0.14],
+    [0.56, 2.06, 1.02, 0.42],
+    [0.56, 1.98, 1.02, 0.48],
   )
-  m.gem(light, 0.56, 2.36, 0.98, 0.05, 0.05, 0.03, 6)
+  m.gem(ink, 0.56, 1.98, 1.02, 0.4, 0.05, 0.4, 10)
 }
 
 // A moth the size of a terrier, furred with dust. The eyes on its wings catch
@@ -1020,7 +1020,7 @@ export class Figure extends Carved {
     arm.rotation.x = -0.2 * creep * run - 0.9 * this.squash - 1.5 * caught - 1.1 * draw
     // The pole swings out over the lamp, slides down, and drops at the last.
     const f = over ? Math.min(1, Math.max(0, 1 - k!.clock / LAMPBLACK.smother.seconds)) : 0
-    pole.rotation.x = 0.3 * this.grip + 1.25 * this.squash - 0.7 * caught
+    pole.rotation.x = 0.1 * this.grip + 1.25 * this.squash - 0.7 * caught
     pole.rotation.z = -0.5 * caught
     pole.position.y -= this.grip * (0.5 * f + 0.5 * f ** 8)
     if (pose.menu) pole.rotation.x = 0.1
