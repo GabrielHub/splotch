@@ -26,14 +26,15 @@ export const thicket: Staging = {
       body.yaw += 1.4 * (1 - span(t, 2, LAND)) + 0.05 * Math.sin(t * 34) * bud * (1 - stem)
       body.sunk = 1 - span(t, LAND - 0.4, LAND)
       rig.roar = span(t, LAND - 0.15, LAND + 0.2) * (1 - span(t, LAND + 0.9, 5.5))
+      rig.fold = 1 - span(t, LAND - 0.22, LAND - 0.02)
       rig.land = 0.6 * jolt(t, LAND, 0.5)
       rig.lamp = 0.3 + 0.7 * stem
       s.dark = 0.4 * span(t, 0, 0.6) * (1 - span(t, LAND, LAND + 0.6))
       s.film(
         [
           { at: 0, eye: [-4, 8.5, 11], look: [0, 0, 0.5], toEye: [-1.5, 5.4, 9], toLook: [0, 0, 0] },
-          { at: 1.8, eye: [3.4, 1.7, 8.4], look: [0, 1.4, 0], toEye: [2.4, 1.6, 9.4], toLook: [0, 2.4, 0] },
-          { at: 3.3, eye: [1.8, 1.6, 10], look: [0, 2.6, 0], toEye: [-1.2, 1.9, 11], toLook: [0, 4, 0] },
+          { at: 1.8, eye: [3.8, 1.7, 9.8], look: [0, 1.4, 0], toEye: [2.8, 1.6, 11.4], toLook: [0, 2.4, 0] },
+          { at: 3.3, eye: [2, 1.6, 12.5], look: [0, 2.6, 0], toEye: [-1.4, 1.9, 13.5], toLook: [0, 4, 0] },
         ],
         [LAND + 0.72, 5.5],
       )
@@ -140,8 +141,8 @@ export const thicket: Staging = {
       s.dark = 0.4 * droop * (1 - span(t, 2.1, 2.6))
       s.film(
         [
-          { at: 0, eye: [3.6, 3.2, 10], look: [0, 3, 0], toEye: [2.4, 2, 7.4], toLook: [0, 0.9, 0] },
-          { at: 2.1, eye: [2.4, 2.4, 7.6], look: [0, 0.9, 0], toEye: [4, 7.5, 12], toLook: [0, 0.4, 0] },
+          { at: 0, eye: [3.6, 3.4, 13.5], look: [0, 3.4, 0], toEye: [2.4, 2.6, 10], toLook: [0, 0.9, 0] },
+          { at: 2.1, eye: [2.4, 2.8, 10], look: [0, 0.9, 0], toEye: [4, 7.5, 12], toLook: [0, 0.4, 0] },
         ],
         [2.5, 3.18],
       )
