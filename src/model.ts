@@ -243,6 +243,27 @@ export const GIMMICK_FIELDS = {
     beat: 'local',
     again: 'local',
   },
+  // state: 0 swimming, 1 gulping, 2 up over somebody, 3 about to loose its
+  // spines, 4 tearing about, 5 flat. clock: seconds left of it. air: 0..1, how
+  // full it is. x, z: where it will land. turn: the first spine's bearing.
+  // again: 1 on the second go of an angry one.
+  bellows: {
+    fury: 'count',
+    state: 'count',
+    clock: 'timer',
+    air: 'unit',
+    x: 'coord',
+    z: 'coord',
+    turn: 'angle',
+    again: 'count',
+    fx: 'local',
+    fz: 'local',
+    veer: 'local',
+    beat: 'local',
+    next: 'local',
+    struck: 'local',
+    by: 'local',
+  },
 } as const satisfies Record<string, Record<string, Wire>>
 export type Gimmick = keyof typeof GIMMICK_FIELDS
 export const GIMMICKS = Object.keys(GIMMICK_FIELDS) as Gimmick[]
@@ -359,6 +380,9 @@ export type EventKind =
   | 'voice'
   | 'bowl'
   | 'strike'
+  | 'pop'
+  | 'spines'
+  | 'thud'
   // A fallen teammate is called back. `small` when it is still too early.
   | 'recall'
 export type GameEvent = Point & {

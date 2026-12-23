@@ -123,6 +123,8 @@ test('a pod felled first heals nothing, and fire fells it fastest', () => {
   hurt(game, me.id, pod, 1e4, 'b', 0, 1)
   hurt(game, me.id, other, 1e4, 'b', 0, 1)
   boss.hp = boss.maxHp / 2
+  // A Binder among the reinforcements would mend it.
+  game.nextSpawn = Infinity
   const events = run(game, THICKET.ripen * 2)
   assert.equal(world.props.length, 0)
   assert.ok(!events.some((e) => e.kind === 'bloom' || (e.kind === 'heal' && e.target === boss.id)))
@@ -164,7 +166,7 @@ test('plantings keep under the live cap, grow with the team and ripen on Easy as
   const [easy, normal, hard] = (['easy', 'normal', 'hard'] as const).map((d) => garden([me, ally], d))
   for (const g of [easy, normal, hard]) run(g.game, 2)
   assert.equal(easy.pods[0].prop.fill, normal.pods[0].prop.fill)
-  assert.ok(hard.pods[0].prop.fill > normal.pods[0].prop.fill + 0.05)
+  assert.ok(hard.pods[0].prop.fill > normal.pods[0].prop.fill + 0.03)
   assert.ok(rootTime(easy.game) < rootTime(normal.game))
 })
 

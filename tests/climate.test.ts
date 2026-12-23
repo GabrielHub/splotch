@@ -366,6 +366,32 @@ describe('stage weather', () => {
     expect(lane.b.launch).toBeUndefined()
   })
 
+  test('a monster knocked off its feet floats in deep water, helpless until it lands', () => {
+    const lift = (climate: Climate) => {
+      const { game } = court(climate)
+      const a = foe(game, 0, 5)
+      strike(game, { x: 0, z: 4.6, dx: 0, dz: 1, spell: 'b', kind: 'quake', r: 2.4, power: 20 })
+      let high = 0,
+        aloft = 0,
+        awake = 0
+      for (let i = 0; i < 300; i++) {
+        step(game, { p1: idle() }, 1 / 60)
+        high = Math.max(high, a.y)
+        if (a.y > 0.5) {
+          aloft += 1 / 60
+          if (a.stun <= 0) awake++
+        }
+      }
+      return { high, aloft, awake, y: a.y }
+    }
+    const deep = lift('float'),
+      dry = lift('storm')
+    expect(deep.aloft).toBeGreaterThan(dry.aloft + 0.5)
+    expect(deep.high).toBeGreaterThan(1)
+    expect(deep.awake).toBe(0)
+    expect(deep.y).toBeLessThan(0.1)
+  })
+
   test('fighters, balls, pins and Kingpin keep their feet on the lane', () => {
     const game = bossRun('kingpin', [me])
     expect(climateOf(game)).toBe('lane')
