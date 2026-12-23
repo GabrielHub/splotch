@@ -4,7 +4,7 @@ import { hash, saturate, tau } from '../effects/draw'
 import type { EffectDraw } from '../effects/draw'
 import { bubble } from '../effects/bosses/bellows'
 import { ground } from '../collision'
-import { puffed } from '../figures'
+import { puffed } from '../creatures/bellows'
 import { broken, type Game } from '../model'
 import { activeIn, layout } from '../terrain'
 import { LAND } from './cues'
@@ -169,7 +169,7 @@ export const bellows: Staging = {
     paint(s, fx, g: Game) {
       const { t, boss } = s
       inhale(s, fx)
-      crash(fx, g, boss.x, boss.z, t - LAND, 5, '#ff9cc0')
+      crash(fx, g, boss.x, boss.z, t - LAND, 5, '#ff9326')
       scatter(fx, g, boss.x, 2.4, boss.z, t - LAND, {
         batch: 'core',
         n: 26,
@@ -228,7 +228,7 @@ export const bellows: Staging = {
       const { t, boss } = s
       const x = boss.x,
         z = boss.z
-      crash(fx, g, x, z, t - POP, 4.5, '#ff9cc0')
+      crash(fx, g, x, z, t - POP, 4.5, '#ff9326')
       // Its quills go everywhere at once.
       scatter(fx, g, x, 3, z, t - POP, {
         batch: 'core',
@@ -271,7 +271,7 @@ export const bellows: Staging = {
           Math.cos(a) * 2 * (1 - f),
           0,
           0.2 * (1 - f),
-          i % 2 ? '#ff9cc0' : '#fffde4',
+          i % 2 ? '#ff9326' : '#fffde4',
         )
       }
     },

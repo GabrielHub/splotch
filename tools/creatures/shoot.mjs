@@ -1,7 +1,7 @@
 // Pictures of creatures on plain paper, or strips of one moving:
 //   node tools/creatures/shoot.mjs jobs.json, with the dev server running.
 // A job is { out, w, h, opt: { cam, at, fov, out, times, cols, script, hz, low }, list },
-// and an entry of the list { k: kind or sk: sketch, x, y, z, s, r, rig, pose, actor }.
+// and an entry of the list { k: kind, x, y, z, s, r, rig, pose, actor }.
 import fs from 'node:fs'
 import { chromium } from 'playwright'
 

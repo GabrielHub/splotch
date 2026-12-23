@@ -116,7 +116,11 @@ try {
         })
         await page.goto(`${server.resolvedUrls.local[0]}?boss=${boss}&seed=${seed}&god=1`)
         await page.waitForFunction(() => window.__lab?.game?.phase === 'intro' && window.__match)
-        const lines = await page.evaluate(measure, { boss, step: Number(val('step', 0.2)), float: process.argv.includes('--gaps') })
+        const lines = await page.evaluate(measure, {
+          boss,
+          step: Number(val('step', 0.2)),
+          float: process.argv.includes('--gaps'),
+        })
         console.log([`${boss}, seed ${seed}: ${lines.length} lines`, ...lines].join('\n'))
         await page.close()
       }

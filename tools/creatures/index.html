@@ -6,18 +6,7 @@
     import { loadHero } from '/src/hero.ts'
     import { puppet } from '/src/puppets.ts'
     import { frameOutlines } from '/src/outline.ts'
-    import { Sculpt } from '/src/sculpt.ts'
-    import { sketches } from '/src/creatures/sketch.ts'
-    import { Creature } from '/src/creatures/creature.ts'
 
-    class Sketch extends Creature {
-      animate() {}
-    }
-    const sketch = (name) => {
-      const m = new Sculpt()
-      sketches[name].cut(m)
-      return new Sketch(sketches[name].inks, m.finish())
-    }
     // The lowest point of each joint's own skin, for floors it goes through.
     const lows = ({ root }) => {
       root.updateMatrixWorld(true)
@@ -60,7 +49,8 @@
       s.add(f)
       frameOutlines(W / H, 0.8)
       const cast = list.map((e) => {
-        const p = e.sk ? sketch(e.sk) : puppet(e.look ?? { kind: e.k })
+        const p = puppet(e.look ?? { kind: e.k })
+        p.root.userData.puppet = p
         p.root.position.set(e.x, e.y ?? 0, e.z ?? 0)
         p.root.scale.setScalar(e.s ?? 1)
         p.root.rotation.y = e.r ?? 0
