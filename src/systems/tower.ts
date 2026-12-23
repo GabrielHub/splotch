@@ -11,7 +11,7 @@ export const CLIMB = [
   'Choir Loft',
   'Crown Press',
 ] as const
-export type Place = (typeof CLIMB)[number]
+export type Place = (typeof CLIMB)[number] | 'Bindery'
 // A run climbs FLOORS floors. Each floor is FLOOR_WAVES waves and the
 // last of them is the boss. Floor and position are derived from game.wave.
 // This stays free of the enemy table so the menu can read it at boot.
@@ -21,7 +21,12 @@ export const RUN_WAVES = FLOORS * FLOOR_WAVES
 
 export const floorOf = (wave: number) => Math.max(1, Math.ceil(wave / FLOOR_WAVES))
 // The stage on a floor. There is none outside the tower.
-export const placeAt = (floor: number): Place | undefined => CLIMB[floor - 1]
+// TEMPORARY until the run mix lands.
+export const trial: { floor: number } = {
+  floor: Number((globalThis as { __trial?: number }).__trial ?? 0),
+}
+export const placeAt = (floor: number): Place | undefined =>
+  floor === trial.floor ? 'Bindery' : CLIMB[floor - 1]
 export const waveInFloor = (wave: number) => ((Math.max(1, wave) - 1) % FLOOR_WAVES) + 1
 // How far enemies have grown, on the scale of a 25-wave climb. The top of the
 // tower is as hard however many floors lead to it.

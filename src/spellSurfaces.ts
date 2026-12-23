@@ -2,6 +2,7 @@ import * as T from 'three'
 import { CRATER } from './collision'
 import { family, type Footprint } from './footprint'
 import { contourShader, FAMILIES, fireShader } from './inkShaders'
+import { floorPages, pagesShader } from './floorPages.ts'
 import { FIELD } from './sunlight.ts'
 import { penWeight } from './resolution'
 import { LOCAL_INK } from './layers'
@@ -196,6 +197,7 @@ void main(){
 // fast-moving pressure front. Heights follow the same map as the floor.
 const sheetVertex = /* glsl */ `
 ${contourShader}
+${pagesShader}
 attribute vec4 state;
 attribute vec4 cut;
 uniform sampler2D elevation;
@@ -224,7 +226,7 @@ void main(){
   radius*=contour(cut,angle);
   vec3 local=vec3(sin(angle)*radius,height,cos(angle)*radius);
   world=(instanceMatrix*vec4(local,1.)).xyz;
-  world.y-=texture2D(elevation,world.xz/float(${FIELD})+.5).r*float(${CRATER});
+  world.y-=texture2D(elevation,board(world.xz).xy/float(${FIELD})+.5).r*float(${CRATER});
   coord=uv;
   gl_Position=projectionMatrix*viewMatrix*vec4(world,1.);
 }`
@@ -374,7 +376,7 @@ export class SpellSurfaces {
       new T.PlaneGeometry(1, 1, 64, 8),
       sheetVertex,
       sheetFragment,
-      { flow: { value: flow }, elevation: this.elevation, ...backdrop.uniforms, ...waterLight },
+      { flow: { value: flow }, elevation: this.elevation, ...floorPages, ...backdrop.uniforms, ...waterLight },
       48,
       true,
     )

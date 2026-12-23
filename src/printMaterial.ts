@@ -1,6 +1,7 @@
 import { MeshPhongMaterial, type Color, type Texture } from 'three'
 import { courtShader, SHORE, type Pigment } from './pigment.ts'
 import { CRATER } from './collision.ts'
+import { floorPages, pagesShader } from './floorPages.ts'
 import { penWeight } from './resolution.ts'
 import { FIELD, sunlight, sunlightShader, sunlightUniforms } from './sunlight.ts'
 import { weather, weatheredShader } from './weather.ts'
@@ -46,7 +47,9 @@ float penShadow(){
 `
 
 // Static screen print and wet paint share the same world projection. Chips,
-// heaved paving and fragments keep their registration when a slab breaks.
+// heaved paving and fragments keep their registration when a slab breaks. On a
+// moving floor `worldP` is the place on the closed floor, and `adrift` is how
+// far that page has gone.
 export function printMaterial(
   paint: Pigment,
   court: { map: Texture; spot: Color },
@@ -63,6 +66,7 @@ export function printMaterial(
     Object.assign(shader.uniforms, {
       seconds: time,
       weather,
+      ...floorPages,
       drained,
       pen: penWeight,
       level: { value: paint.depth },
@@ -88,9 +92,11 @@ export function printMaterial(
       flat varying vec3 faceInfo;
       flat varying vec3 surfaceData;
       flat varying vec4 state;
+      flat varying vec2 adrift;
     `
     shader.vertexShader =
       shared +
+      pagesShader +
       /* glsl */ `
       attribute vec3 finish;
       attribute vec4 wear;
@@ -118,6 +124,12 @@ export function printMaterial(
         transformed.xz=mat2(cos(a),sin(a),-sin(a),cos(a))*transformed.xz;
       }
       worldP = (modelMatrix*instanceMatrix*vec4(transformed,1.)).xyz;
+      adrift=vec2(0.);
+      if(kind<3.5){
+        // A parapet stands on the edge of its stone, so ask just inside it.
+        adrift=carried((modelMatrix*instanceMatrix*vec4(0.,0.,-.3,1.)).xz);
+        worldP.xz-=adrift;
+      }
       if(kind<.5 || kind==3.){
         float drop=texture2D(level,worldP.xz/float(${FIELD})+.5).r*float(${CRATER});
         transformed.y-=drop;
@@ -424,7 +436,7 @@ export function printMaterial(
       light*=1.-.69*(1.-smoothstep(.03,.245,abs(visibility-.47)));
       // What hangs over the court shades it in a flat wash with a dotted edge
       // and no pen strokes. Hatching stays the mark of something solid.
-      float filtered=surfaceData.z<3.5 ? (1.-sunlight(worldP))*(1.-.8*darkness) : 0.;
+      float filtered=surfaceData.z<3.5 ? (1.-sunlight(worldP+vec3(adrift.x,0.,adrift.y)))*(1.-.8*darkness) : 0.;
       if(filtered>.001){
         float soft=min(1.,filtered/veil);
         float edge=dots((faceInfo.z>.6 ? worldP.xz : vec2(worldP.x+worldP.z,worldP.y))*.32,.72*soft);

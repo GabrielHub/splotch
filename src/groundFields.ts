@@ -1,6 +1,8 @@
 import * as T from 'three'
 import type { Field } from './model'
 import { outline, REACH } from './footprint.ts'
+import { closed, pageAt, type Pages } from './pages.ts'
+import { strewn } from './floorPages.ts'
 import { FIELD } from './sunlight.ts'
 import { spellLightShader } from './spellLights.ts'
 import { WaterWaves, waterShader } from './water.ts'
@@ -15,6 +17,9 @@ const tileWidth = FIELD / tiles
 // The mask encodes two texels outside the edge so the shader can antialias it.
 const depthScale = 23
 const shoreline = 2 * depthScale
+// Subtracting a moving offset leaves a crumb that would repaint every frame.
+const near = (n: number) => Math.round(n * 1000) / 1000
+const square = (n: number) => Math.min(tiles - 1, Math.max(0, Math.floor((n + FIELD / 2) / tileWidth)))
 export type Surface = 'stone' | 'water' | 'growth'
 
 type Rect = { left: number; right: number; top: number; bottom: number }
@@ -92,6 +97,8 @@ function trace(p: Field) {
   return { left, right, top, bottom, depth }
 }
 
+type Skip<T extends unknown[]> = T extends [unknown, unknown, ...infer Rest] ? Rest : never
+
 export class GroundFields {
   private traces = new Map<string, ReturnType<typeof trace>>()
   private bytes = new Uint8Array(size * size * 4)
@@ -105,6 +112,8 @@ export class GroundFields {
   private wet = false
   private previousMain = ''
   private previousGarden = ''
+  private pages?: Pages
+  private readonly awash = new Uint8Array(tiles * tiles)
   readonly waves = new WaterWaves(this.texture)
 
   constructor() {
@@ -133,6 +142,7 @@ export class GroundFields {
   }
 
   private texel(x: number, z: number) {
+    if (this.pages && !this.pages.whole) ({ x, z } = closed(this.pages, { x, z }))
     const col = Math.floor(x * unit + size / 2)
     const row = Math.floor(z * unit + size / 2)
     return col < 0 || col >= size || row < 0 || row >= size ? -1 : (row * size + col) * 4
@@ -145,7 +155,17 @@ export class GroundFields {
   // Boots, bodies and blasts push on the water. The waves are worked out on
   // the graphics card, so none of this redraws a pool.
   disturb(x: number, z: number, strength: number) {
-    this.waves.drop(x, z, 0.24 + 0.13 * strength, 0.05 * strength, 0.1 * strength)
+    this.drop(x, z, 0.24 + 0.13 * strength, 0.05 * strength, 0.1 * strength)
+  }
+
+  // The waves run on the closed floor, like the pools.
+  drop(x: number, z: number, ...push: Skip<Parameters<WaterWaves['drop']>>) {
+    const at = this.pages ? closed(this.pages, { x, z }) : { x, z }
+    this.waves.drop(at.x, at.z, ...push)
+  }
+  wade(x: number, z: number, ...push: Skip<Parameters<WaterWaves['wade']>>) {
+    const at = this.pages ? closed(this.pages, { x, z }) : { x, z }
+    this.waves.wade(at.x, at.z, ...push)
   }
 
   // Whether any water shows, for the passes that only serve it.
@@ -153,7 +173,18 @@ export class GroundFields {
     return this.wet
   }
 
-  update(fields: readonly Field[], age: number, draw: (x: number, z: number, radius: number) => void) {
+  update(
+    pools: readonly Field[],
+    age: number,
+    draw: (x: number, z: number, radius: number) => void,
+    pages?: Pages,
+  ) {
+    this.pages = pages
+    // A pool on a page is painted where it would lie on the closed floor, so
+    // nothing is painted again as the page carries it.
+    const fields = pages
+      ? pools.map((p) => (p.raft ? { ...p, x: near(p.x - p.raft.x), z: near(p.z - p.raft.z) } : p))
+      : pools
     // Most frames only the shader clock changes. Quantize the final fade to
     // the texture's precision, including between network snapshots.
     let mainKey = '',
@@ -163,7 +194,7 @@ export class GroundFields {
       const fade = opacity(p, age)
       if (fade <= 0) continue
       this.wet ||= p.kind === 'water' || p.kind === 'storm'
-      const entry = `${p.kind},${p.x},${p.z},${p.r},${p.spell},${p.turn},${fade},${shore(p, age, fade)};`
+      const entry = `${p.kind},${p.x},${p.z},${p.r},${p.spell},${p.turn},${p.raft?.page},${fade},${shore(p, age, fade)};`
       if (p.kind === 'heal' || p.kind === 'growth') gardenKey += entry
       else mainKey += entry
     }
@@ -199,8 +230,25 @@ export class GroundFields {
       for (const p of fields) if (p.kind !== 'steam') live.add(traceKey(p))
       for (const k of this.traces.keys()) if (!live.has(k)) this.traces.delete(k)
     }
-    for (let i = 0; i < this.occupiedMain.length; i++) {
-      if (this.occupiedMain[i] | this.occupiedGarden[i])
+    let seen = this.occupiedMain,
+      also = this.occupiedGarden
+    if (pages && !pages.whole) {
+      // Mark every part of the world that a painted square has moved over.
+      const { awash } = this
+      awash.fill(0)
+      for (let i = 0; i < awash.length; i++) {
+        if (!(this.occupiedMain[i] | this.occupiedGarden[i])) continue
+        const left = (i % tiles) * tileWidth - FIELD / 2,
+          top = Math.floor(i / tiles) * tileWidth - FIELD / 2
+        strewn(pages, left, top, tileWidth, (x0, z0, x1, z1) => {
+          for (let z = square(z0); z <= square(z1 - 0.001); z++)
+            for (let x = square(x0); x <= square(x1 - 0.001); x++) awash[z * tiles + x] = 1
+        })
+      }
+      seen = also = awash
+    }
+    for (let i = 0; i < seen.length; i++) {
+      if (seen[i] | also[i])
         draw(
           ((i % tiles) + 0.5) * tileWidth - FIELD / 2,
           (Math.floor(i / tiles) + 0.5) * tileWidth - FIELD / 2,
@@ -221,11 +269,14 @@ export class GroundFields {
     if (bottom > dirty.bottom) dirty.bottom = bottom
     const retreat = recede * p.r * unit
     const channel = p.kind === 'fire' || p.kind === 'heal' ? 2 : 0
+    const page = this.pages && p.raft ? p.raft.page : -1
     let texel = 0
     for (let y = top; y <= bottom; y++) {
       for (let x = left; x <= right; x++) {
         const depth = area.depth[texel++] - retreat
         if (depth <= -2) continue
+        if (page >= 0 && pageAt(this.pages!, (x + 0.5) / unit - FIELD / 2, (y + 0.5) / unit - FIELD / 2) !== page)
+          continue
         const i = (y * size + x) * 4 + channel
         // Each pair stores distance into the patch and remaining opacity.
         const inside = depth + 2
@@ -339,7 +390,7 @@ vec4 pool(vec2 p,vec2 mask){
   vec2 bed=p+lead;
   vec3 stone;
   if(clear>.5){
-    vec4 view=eyeView*vec4(bed.x,world.y,bed.y,1.);
+    vec4 view=eyeView*vec4(world.x+lead.x,world.y,world.z+lead.y,1.);
     vec2 through=view.xy/view.w*.5+.5;
     // Red bends a little less than blue.
     vec2 split=(through-gl_FragCoord.xy/screen)*.09;
@@ -461,20 +512,22 @@ vec4 grove(vec2 p,vec2 mask,float healing){
 }
 
 vec4 surface(){
-  vec2 uv=world.xz/float(${FIELD})+.5;
+  vec3 on=board(world.xz);
+  if(on.z<.5)discard;
+  vec2 uv=on.xy/float(${FIELD})+.5;
   vec4 mask=texture2D(footprints,uv);
   vec4 plants=texture2D(garden,uv);
   if(mask.y+mask.w+plants.y+plants.w==0.)discard;
   vec4 wet=vec4(0.),hot=vec4(0.);
-  if(mask.y>0.)wet=weather==2. ? ice(world.xz,mask.xy) : pool(world.xz,mask.xy);
-  if(mask.w>0.)hot=coals(world.xz,mask.zw);
+  if(mask.y>0.)wet=weather==2. ? ice(on.xy,mask.xy) : pool(on.xy,mask.xy);
+  if(mask.w>0.)hot=coals(on.xy,mask.zw);
   vec4 result=wet;
   if(plants.y>0.){
-    vec4 growth=grove(world.xz,plants.xy,0.);
+    vec4 growth=grove(on.xy,plants.xy,0.);
     result=growth+result*(1.-growth.a);
   }
   if(plants.w>0.){
-    vec4 heal=grove(world.xz,plants.zw,1.);
+    vec4 heal=grove(on.xy,plants.zw,1.);
     result=heal+result*(1.-heal.a);
   }
   return hot+result*(1.-hot.a);

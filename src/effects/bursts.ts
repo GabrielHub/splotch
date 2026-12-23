@@ -56,6 +56,7 @@ export const lifespan: Record<GameEvent['kind'], number> = {
   reaction: 0.83,
   beam: 0.39,
   break: 0.7,
+  plunge: 0.7,
   wave: 0,
   crack: 0.72,
   wash: 0.5,

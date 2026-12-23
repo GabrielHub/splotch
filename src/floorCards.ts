@@ -36,6 +36,14 @@ export const floorCards = {
     line: 'Waxed boards! Shove them and they slide into each other.',
     reply: 'Rook · Somebody keeps setting these back up.',
   },
+  Bindery: {
+    name: 'Bindery',
+    color: '#e8b27d',
+    seal: 'M11 3H3V11H11ZM21 3H13V11H21ZM11 13H3V21H11ZM21 13H13V21H21ZM7 7V17M17 7V17M7 7H17M7 17H17',
+    voice: 'Jinx',
+    line: 'These pages aren’t sewn in! Knock them into the gaps.',
+    reply: 'Rook · When it shakes, pick a side.',
+  },
   'Type Foundry': {
     name: 'Type Foundry',
     color: '#ff9853',
@@ -73,6 +81,7 @@ export const guardians: Record<BossKind, { color: string; tip: string }> = {
     color: '#aab2ff',
     tip: 'Read the notes before they drop. Ring the colored ones with their own color.',
   },
+  gutter: { color: '#e4574d', tip: 'Hit it until every hand lets go. Then the pages shut on it.' },
   kingpin: { color: '#ff4d5e', tip: 'Knock the ink balls into its pins, then bowl it over.' },
   thicket: { color: '#7be986', tip: 'Run with the vines. Burn the pods before they bloom.' },
 }

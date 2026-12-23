@@ -3,6 +3,7 @@
 // (src/model.ts) and a module here, all named after its kind.
 import { ecs } from '../../ecs/world.ts'
 import { emit } from '../../combat.ts'
+import { gutter } from './gutter.ts'
 import { monolith } from './monolith.ts'
 import { kingpin } from './kingpin.ts'
 import { hellbox } from './hellbox.ts'
@@ -20,7 +21,7 @@ export { asked, attach, paced, propSpots, propsOf, spawnProp } from './kit.ts'
 let MODULES: { [K in Gimmick]: BossModule<K> } | undefined
 type Any = BossModule<Gimmick>
 const mod = (kind: string) =>
-  (MODULES ??= { monolith, thicket, undertow, hellbox, maker, hush, kingpin })[kind as Gimmick] as
+  (MODULES ??= { monolith, thicket, undertow, hellbox, maker, hush, kingpin, gutter })[kind as Gimmick] as
     | Any
     | undefined
 
