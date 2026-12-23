@@ -761,6 +761,15 @@ export class World {
     this.match?.events(events, game, self)
   }
 
+  get beats() {
+    return this.match?.beats ?? []
+  }
+  get cinema() {
+    return !!this.match?.cinema
+  }
+  get staging() {
+    return !!this.match?.staging
+  }
   draw(dt: number, game: Game, self: string, online: boolean, couch = false, hidden = false) {
     this.stale = false
     return this.match?.draw(dt, game, self, online, couch, hidden)
