@@ -1,7 +1,7 @@
 import assert from 'node:assert/strict'
 import { Color } from 'three'
 import { test } from 'vite-plus/test'
-import { distance } from '../src/collision.ts'
+import { distance, radius } from '../src/collision.ts'
 import { fracture, hurt } from '../src/combat.ts'
 import { ecs } from '../src/ecs/world.ts'
 import type { Glow } from '../src/effects/draw.ts'
@@ -174,19 +174,20 @@ test('it lunges along the line it drew, and a dash slips it', () => {
   }
 })
 
-test('it never lunges into something right in front of it', () => {
+test('it only lunges where its lane can be seen', () => {
   const { game, boss, me } = room()
-  const b = layout(game).covers.find((c) => !c.lamp && c.h > 1)!
-  // The cabinet stands between them, with the boss against it.
-  Object.assign(boss, { x: b.x, z: b.z - b.d / 2 - 2.6 })
-  Object.assign(me, { x: b.x, z: b.z + b.d / 2 + 4 })
-  Object.assign(boss.lampblack, { state: PROWL, beat: 0, next: 0 })
-  for (let i = 0; i < 60 * 12; i++) {
-    const before = boss.lampblack.state
+  let waited = 0
+  for (const b of layout(game).covers) {
+    if (b.lamp || Math.hypot(b.x, b.z) > 12) continue
+    // The cover stands between them, a step ahead of the boss.
+    Object.assign(boss, { x: b.x, z: b.z - b.d / 2 - radius(boss) - 1 })
+    Object.assign(me, { x: b.x, z: b.z + b.d / 2 + 3 })
+    Object.assign(boss.lampblack, { state: PROWL, beat: 0, next: 0, again: 0 })
     step(game, {}, dt)
-    if (before !== AIM && boss.lampblack.state === AIM)
-      assert.ok(distance(boss, boss.lampblack) >= 4, 'the lane can be seen')
+    if (boss.lampblack.state === PROWL) waited++
+    else assert.ok(distance(boss, boss.lampblack) > LAMPBLACK.lunge.least - 0.5)
   }
+  assert.ok(waited > 3)
 })
 
 test('at half health it swallows every light once', () => {

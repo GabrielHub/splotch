@@ -81,13 +81,20 @@ function clear(game: Game, boss: Actor, ux: number, uz: number) {
   }
   return lungeLength
 }
+// Where a lunge at them would end: at cover, or at the edge of the court.
+function reach(game: Game, boss: Actor, prey: Actor) {
+  const d = distance(boss, prey) || 1
+  const ux = (prey.x - boss.x) / d,
+    uz = (prey.z - boss.z) / d
+  const l = clear(game, boss, ux, uz)
+  return clampTarget(game, { x: boss.x + ux * l, z: boss.z + uz * l })
+}
+// Whether there is a run at them. Its own body hides a lane much shorter.
+const run = (game: Game, boss: Actor, prey: Actor) =>
+  distance(boss, reach(game, boss, prey)) >= LAMPBLACK.lunge.least
 function aim(game: Game, boss: Boss<'lampblack'>, prey: Actor) {
   const k = boss.lampblack
-  const dx = prey.x - boss.x,
-    dz = prey.z - boss.z
-  const d = Math.hypot(dx, dz) || 1
-  const l = clear(game, boss, dx / d, dz / d)
-  const end = clampTarget(game, { x: boss.x + (dx / d) * l, z: boss.z + (dz / d) * l })
+  const end = reach(game, boss, prey)
   k.x = end.x
   k.z = end.z
   look(boss, end.x - boss.x, end.z - boss.z)
@@ -98,12 +105,6 @@ function prowl(game: Game, boss: Boss<'lampblack'>, wait: number) {
   k.state = PROWL
   k.clock = k.flare = 0
   k.next = game.time + wait
-}
-
-// Whether there is a run at them. Its own body hides a lane much shorter.
-function run(game: Game, boss: Actor, prey: Actor) {
-  const d = distance(boss, prey) || 1
-  return clear(game, boss, (prey.x - boss.x) / d, (prey.z - boss.z) / d) >= LAMPBLACK.lunge.least
 }
 
 function lunge(game: Game, boss: Boss<'lampblack'>, prey: Actor) {
