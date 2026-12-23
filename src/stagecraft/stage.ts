@@ -139,6 +139,7 @@ export class Stage {
     kick: 0,
     part: 0,
     look: 0,
+    bow: 0,
     shut: 0,
     hang: 0,
     top: 0,

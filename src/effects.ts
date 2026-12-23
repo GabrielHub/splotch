@@ -224,6 +224,7 @@ export class Effects {
     age: number,
     couch: boolean,
     elevation: T.Texture,
+    offset: (x: number, z: number) => number,
     high = true,
     staged?: (draw: EffectDraw) => void,
   ) {
@@ -260,7 +261,7 @@ export class Effects {
       } else drawFall(this.draw, g, a)
     }
     drawStreams(this.draw, this.streams)
-    drawSeams(this.draw, g)
+    drawSeams(this.draw, g, offset)
     // A boss marks several spots at once, so a new spot is not an old one moved.
     m.cue('boss', 3)
     if (g.phase !== 'intro') drawBosses(this.draw, g)

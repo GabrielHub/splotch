@@ -15,7 +15,7 @@ import { mods } from './systems/cards.ts'
 import { CLIMATES, gale } from './systems/climate.ts'
 
 // Shaders know a climate by its number in this list. 0 is none.
-export const FORECAST = Object.values(CLIMATES)
+export const FORECAST = [...new Set(Object.values(CLIMATES))]
 
 // The stage's weather as the shaders read it: 0 for none, then one more than
 // its index in FORECAST. The paving, the live water and the air share it, so

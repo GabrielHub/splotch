@@ -81,6 +81,8 @@ export function printMaterial(
       restored: { value: paint.ground },
       tones: world.tones,
       motif: world.motif,
+      bare: world.bare,
+      flood: world.flood,
       contact: { value: paint.occlusion.map },
       ...sunlightUniforms,
       keyTint: sunlight.keyTint,
@@ -142,8 +144,8 @@ export function printMaterial(
       shared +
       /* glsl */ `
       uniform sampler2D art, seal, cracks, wet, contact, restored;
-      uniform vec3 spot;
-      uniform float seconds, pen, wane, tide, drained;
+      uniform vec3 spot, flood;
+      uniform float seconds, pen, wane, tide, drained, bare;
       ${courtShader}
       ${weatheredShader}
       ${worldColorShader}
@@ -191,6 +193,10 @@ export function printMaterial(
       // How far the world's own color has come back. It arrives as a broken,
       // inked shore with a screen of dots running ahead of it.
       float revived(vec2 p){
+        if(flood.z>0.) {
+          float run=flood.z-length(p-flood.xy)+.5*sin(p.x*1.7+sin(p.y*2.1))+.3*sin(p.y*3.3);
+          if(run>0.) return 1.;
+        }
         float d=(texture2D(restored,p/float(${FIELD})+.5).r-.5)*float(${2 * SHORE})-tide;
         if(d<-1.2) return 0.;
         d+=.2*sin(p.x*1.9+1.3*sin(p.y*1.1))+.16*sin(p.y*2.7+1.7*sin(p.x*1.6));
@@ -263,6 +269,13 @@ export function printMaterial(
         albedo*=1.-.37*smoothstep(.03,1.2,-worldP.y);
         float sheen=0.;
         if(style==1.) albedo=weathered(albedo,worldP.xz,1.-max(abs(localP.x),abs(localP.z)),seconds,sheen);
+        if(bare>.1) {
+          // Wiped clean, down to paper and the faintest line between sheets.
+          float r=length(worldP.xz)+.7*sin(worldP.x*1.3+sin(worldP.z*1.7))+.4*sin(worldP.z*2.9);
+          float rim=max(abs(localP.x),abs(localP.z));
+          vec3 paper=vec3(1.5,1.49,1.46)*(1.-.12*smoothstep(.93,.985,rim))*(1.-.4*smoothstep(.1,1.4,-worldP.y));
+          albedo=mix(albedo,paper,1.-smoothstep(bare-.3,bare,r));
+        }
         float pool=0.;
         if(tint.a>.02){
           vec4 cut=thin(cutPaint(field,wash));

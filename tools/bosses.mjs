@@ -17,7 +17,7 @@ import { PLACES } from '../src/systems/tower.ts'
 const args = process.argv.slice(2)
 const val = (n, d) => args.find((a) => a.startsWith(`--${n}=`))?.split('=')[1] ?? d
 const out = path.resolve(args.find((a) => !a.startsWith('--')) ?? 'output/bosses')
-const bosses = val('bosses', PLACES.map((place) => STAGES[place].boss).join()).split(',')
+const bosses = val('bosses', [...new Set(PLACES.map((place) => STAGES[place].boss))].join()).split(',')
 const stills = Number(val('stills', 0)),
   fps = stills ? 1 / stills : Number(val('fps', 30))
 const [width, height] = val('size', '1280x720').split('x').map(Number)
@@ -90,9 +90,25 @@ try {
         })
       }
     }
-    await film(6.4)
+    if (!args.includes('--death')) await film(6.4)
+    else
+      await page.evaluate(() => {
+        for (let i = 0; i < 128; i++) __tick(50)
+      })
+    if (boss === 'maker') {
+      // It leaves from the page itself, with all four colors in it.
+      await page.evaluate(() =>
+        __lab.act((g) => {
+          const boss = g.actors.find((a) => a.maker)
+          Object.assign(boss.maker, { act: 3, shift: 0, lean: 0, u0: 1, u1: 1, u2: 1, u3: 1 })
+          for (let i = 0; i < 4; i++) boss.maker['s' + i] = 3
+          Object.assign(boss, { x: 0, y: 0, z: -3 })
+        }),
+      )
+      await film(0.8)
+    }
     await page.evaluate(() => __lab.killAll())
-    await film(boss === 'maker' ? 6 : 4)
+    await film(boss === 'maker' ? 8.6 : 4)
     await page.close()
     if (!stills)
       execFileSync('ffmpeg', [

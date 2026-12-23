@@ -11,9 +11,11 @@ const chroma = (hex: string) => {
 }
 
 test('every stage in the tower has a picture of its own to bring back', () => {
-  const motifs = PLACES.map((place) => SCHEMES[place]?.motif)
+  // All but one. Nothing was ever printed on the sheet that is rubbed clean.
+  const printed = PLACES.filter((place) => place !== 'Clean Sheet')
+  const motifs = printed.map((place) => SCHEMES[place]?.motif)
   assert.ok(motifs.every(Boolean), 'missing: ' + PLACES.filter((place) => !SCHEMES[place]))
-  assert.equal(new Set(motifs).size, PLACES.length)
+  assert.equal(new Set(motifs).size, printed.length)
 })
 
 test('restored ground stays duller than the elements cast on it', () => {

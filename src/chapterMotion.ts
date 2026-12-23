@@ -20,11 +20,15 @@ function arc(path: string, at: number, span: number, size: number) {
 type Printed = Exclude<
   keyof typeof floorCards,
   | 'Skittle Alley'
-  | 'Drowned Quarter'
   | 'Bindery'
-  | 'Counting House'
+  | 'Drowned Quarter'
   | 'Color Kitchen'
+  | 'Counting House'
   | 'High Court'
+  | 'Loose Leaf'
+  | 'High Water'
+  | 'Clean Sheet'
+  | 'Final Proof'
   | 'Lamp House'
 >
 function details(name: Printed) {

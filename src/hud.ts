@@ -1,6 +1,7 @@
 import { label, guestMix } from './bindings'
-import { chapter, guardians } from './floorCards'
+import { guardians, upcoming } from './floorCards'
 import { FIELD_SECONDS, openings, reagent, type Reaction } from './alchemy'
+import { EARSHOT, stationAt } from './systems/chests'
 import type { Couch } from './couch'
 import { allied, CREW_NAMES, crewsOf, goal, teamed } from './crews.ts'
 import { affinity, isBoss, enraged } from './enemies'
@@ -27,7 +28,7 @@ import type { Boss } from './systems/bosses/kit'
 import { HUSH } from './systems/bosses/hush'
 import { OPEN, PLAYING, WRITING } from './systems/bosses/staff'
 import { CAUGHT, GUTTER, HOLD, RISE as CLIMBING } from './systems/bosses/gutter'
-import { DOWN, stateOf } from './systems/bosses/maker'
+import { colored, DOWN, handIndex, IN_PERSON, MAKER, stateOf } from './systems/bosses/maker'
 import { BRISTLE, BURST, FLAT as SPENT, GULP, RISE } from './systems/bosses/bellows'
 import { LEVEL, SENTENCE, WEIGHING, low, uneven } from './systems/bosses/verdict'
 import { FLAT as FLATTENED, SWELL, isSlime } from './systems/bosses/dollop'
@@ -41,7 +42,7 @@ import { calling, canRevive, helped, isDropping, isWhole } from './systems/reviv
 import { ReviveHud } from './reviveHud'
 import { seatColor } from './splotch'
 import { DeckHud } from './draft'
-import { FLOORS, FLOOR_WAVES, floorOf, isBossWave, waveInFloor } from './systems/tower'
+import { FLOORS, FLOOR_WAVES, floorOf, isBossWave, turnsTo, waveInFloor } from './systems/tower'
 import { available } from './tutorial'
 import { lessonMarkup } from './lessonHud'
 import { data } from './profile'
@@ -187,14 +188,20 @@ function gimmickLine(boss: Actor, actors: readonly Actor[]) {
     return set('Fight it where there is light', '')
   }
   if (boss.maker) {
-    const { lean, pins } = boss.maker
+    const { lean, pins, act, stamp } = boss.maker
     if (lean > 0) return set('Leaning in · attack', 'open', -1, lean)
+    if (act === IN_PERSON) {
+      if (stamp > 0) return set('Stamping · leave the ring', 'danger', -1, stamp)
+      const full = colored(boss.maker)
+      return set('Fill it with every element · ' + full + ' of 4', '', full / 4)
+    }
+    const wanted = MAKER.pins[act]
     let down = false
     for (let i = 0; i < 4; i++) down ||= stateOf(boss as Boss<'maker'>, i) === DOWN
     return set(
-      down ? 'Hand down · hit it with its counter' : 'Pin the hands · ' + pins + ' of 4',
+      down ? 'Hand down · hit it with its counter' : 'Pin the hands · ' + pins + ' of ' + wanted,
       down ? 'hot' : '',
-      pins / 4,
+      pins / wanted,
     )
   }
   if (boss.hush) {
@@ -340,6 +347,10 @@ type Mark = {
   span: HTMLElement
   bar: HTMLElement
   text: string
+  // The size of the tag with its name, and whether a sign has silenced it.
+  wide: number
+  tall: number
+  hushed: boolean
   x: number
   y: number
   hp: number
@@ -915,7 +926,11 @@ export class Hud {
     const bugs = g.swarm.length
     const exit = g.phase === 'draft' || g.phase === 'ascend'
     // Out of the way of the signs once somebody has walked up to one.
-    const reading = !!g.draft && (g.draft.won !== undefined || Object.keys(g.draft.votes).length > 0)
+    const { draft } = g
+    const reading =
+      !!draft &&
+      (draft.won !== undefined ||
+        g.actors.some((a) => a.kind === 'player' && a.hp > 0 && stationAt(draft, a, EARSHOT) !== undefined))
     el.ascent.classList.toggle('aside', reading)
     const statusHidden = g.mode === 'training' || exit
     this.markMs = mods(g).mark * 1000
@@ -923,7 +938,7 @@ export class Hud {
     const ascentText = !exit
       ? ''
       : g.phase === 'ascend'
-        ? `<b>Going up</b>${chapter(g, floorOf(g.wave) + 1).name}`
+        ? `<b>${turnsTo(g.wave + 1) ? 'Hold on' : 'Going up'}</b>${upcoming(g).name}`
         : `<b class="sole">Floor ${floorOf(g.wave)} clear</b>`
     if (this.ascentText !== ascentText) {
       this.ascentText = ascentText
@@ -1184,9 +1199,12 @@ export class Hud {
       if (actor.undertow && actor.undertow.state !== BEACHED) continue
       // A stolen note has no health to wear down. It rings or it doesn't.
       if (isNote(actor.kind)) continue
+      // Held for good, the hands have nothing left to answer.
+      if (boss?.maker?.act === IN_PERSON && handIndex(actor.kind) >= 0) continue
       const mine = !couch && actor.id === id
       const local = couch && actor.kind === 'player'
-      const anchor = world.tag(actor)
+      const low = !!g.draft && !mine && actor.kind === 'player'
+      const anchor = low ? world.foot(actor) : world.tag(actor)
       // A body hangs below its tag. Whatever panel it walks behind turns to glass.
       for (const p of this.panels)
         if (
@@ -1194,7 +1212,7 @@ export class Hud {
           anchor.x > p.box.left - 14 &&
           anchor.x < p.box.right + 14 &&
           anchor.y < p.box.bottom &&
-          anchor.y + vh * 0.09 > p.box.top
+          anchor.y + (low ? 0 : vh * 0.09) > p.box.top
         )
           p.over = true
       const off = anchor.x < 20 || anchor.x > vw - 20 || anchor.y < 18 || anchor.y > vh - 24
@@ -1233,6 +1251,9 @@ export class Hud {
           armor: -1,
           ward: 0,
           text: '',
+          wide: 0,
+          tall: 0,
+          hushed: false,
           x: NaN,
           y: NaN,
           hp: NaN,
@@ -1249,13 +1270,6 @@ export class Hud {
       }
       const rawX = Math.max(edge, Math.min(vw - edge, anchor.x))
       const rawY = Math.max(edge, Math.min(maxY, anchor.y))
-      const nx = Math.round(rawX * 2) * 0.5
-      const ny = Math.round(rawY * 2) * 0.5
-      if (mark.x !== nx || mark.y !== ny) {
-        mark.x = nx
-        mark.y = ny
-        mark.node.style.transform = 'translate(-50%,-100%) translate(' + nx + 'px,' + ny + 'px)'
-      }
       // Nobody can read the health of something they can't see.
       const dark = !off && mark.foe && outlined(actor.x, actor.z) < 0.1
       if (mark.dark !== dark) mark.node.classList.toggle('dark', (mark.dark = dark))
@@ -1263,6 +1277,27 @@ export class Hud {
       if (mark.text !== text) {
         mark.text = text
         mark.span.textContent = text
+        mark.wide = Math.max(mark.node.offsetWidth, mark.span.offsetWidth)
+        mark.tall = mark.node.offsetHeight + mark.span.offsetHeight * 1.2
+      }
+      // A tag hangs from its foot, so under a fighter it has to clear its own height.
+      const y = low && !off ? Math.min(maxY, rawY + mark.tall) : rawY
+      const nx = Math.round(rawX * 2) * 0.5
+      const ny = Math.round(y * 2) * 0.5
+      // The team votes on what the signs say, so nothing is written over them.
+      // It has to get well clear before it comes back, so it can't flicker at the edge.
+      const slack = mark.hushed ? vh * 0.012 : 0
+      const half = mark.wide / 2 + slack
+      const hushed =
+        !!g.draft && !off && world.signed(rawX - half, y - mark.tall - slack, rawX + half, y + slack)
+      if (mark.hushed !== hushed) {
+        mark.hushed = hushed
+        mark.node.classList.toggle('hushed', hushed)
+      }
+      if (mark.x !== nx || mark.y !== ny) {
+        mark.x = nx
+        mark.y = ny
+        mark.node.style.transform = 'translate(-50%,-100%) translate(' + nx + 'px,' + ny + 'px)'
       }
       if (off) {
         const angle = Math.round(Math.atan2(anchor.y - rawY, anchor.x - rawX) * 100) / 100

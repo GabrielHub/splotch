@@ -30,8 +30,9 @@ import { forage } from './magpies.ts'
 import { deal, streak, wildTurn } from './boons.ts'
 import { followed } from './chests.ts'
 import { walk, look, movePlayer } from './motion.ts'
+import { pagePlan } from './crown.ts'
+import { type BotPlan, botPlan, busy } from './bosses/index.ts'
 import { flutter } from './moths.ts'
-import { botPlan, busy } from './bosses/index.ts'
 import { DECK, grade, onDeck } from './tower.ts'
 
 const IDLE: Input = Object.freeze({
@@ -313,6 +314,12 @@ function tactic(target: Combatant, rolled: Element) {
   return counter ?? (target.armor! > 0 ? rolled : undefined)
 }
 
+const joint: BotPlan = {}
+function both(page: BotPlan | undefined, boss: BotPlan | undefined) {
+  if (!page || !boss) return page ?? boss
+  return Object.assign(joint, boss, { move: page.move, dash: page.dash })
+}
+
 // The pool of the team's own fire, live water or Growth this bot stands in, on
 // a run whose cards let it hurt.
 function scorched(game: Game, a: Actor) {
@@ -330,7 +337,8 @@ function scorched(game: Game, a: Actor) {
 function bot(game: Game, world: CombatWorld, map: Layout, a: Actor, dt: number) {
   const own = targetFor(game, world, map, a)
   // A live boss gimmick may redirect a Horde bot's aim, rune, footing or patience.
-  const plan = game.mode === 'horde' ? botPlan(game, a, own) : undefined
+  // Where it has to stand for the page to miss it comes before where the boss would have it.
+  const plan = game.mode === 'horde' ? both(pagePlan(game, a), botPlan(game, a, own)) : undefined
   const target = plan?.target ?? own
   if (!target) return walk(game, a, 0, 0, 0, dt)
   const difficulty = game.mode === 'pvp' ? game.difficulty : 'hard'

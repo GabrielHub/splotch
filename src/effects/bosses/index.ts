@@ -38,6 +38,8 @@ type BossEvent =
   | 'quench'
   | 'slam'
   | 'pin'
+  | 'shift'
+  | 'tint'
   | 'ring'
   | 'chord'
   | 'voice'

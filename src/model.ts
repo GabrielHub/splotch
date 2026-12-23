@@ -220,6 +220,17 @@ export const GIMMICK_FIELDS = {
     next: 'local',
     last: 'local',
     turn: 'local',
+    // 0 its hands, 1 the page on its edge, 2 the page blank, 3 out in person.
+    act: 'count',
+    // How full of water, fire, spark and growth it is, once it is out in person.
+    u0: 'unit',
+    u1: 'unit',
+    u2: 'unit',
+    u3: 'unit',
+    // Seconds left of turning to the next way, and of raising itself to stamp.
+    shift: 'timer',
+    stamp: 'timer',
+    work: 'local',
   },
   // state: 0 resting, 1 writing a bar, 2 playing it, 3 open. left: seconds of
   // it left. song: seconds since the fight began, which is the beat everything
@@ -471,6 +482,8 @@ export type EventKind =
   // Reserved for the boss modules. Each is owned by its boss. See src/systems/bosses/index.ts.
   | 'rake'
   | 'fury'
+  | 'shift'
+  | 'tint'
   | 'bloom'
   | 'lash'
   | 'shed'
@@ -489,6 +502,10 @@ export type EventKind =
   | 'voice'
   | 'bowl'
   | 'strike'
+  // The top floor: a plate comes down, a wave or an eraser sets off, a fighter leaves the page.
+  | 'press'
+  | 'sweep'
+  | 'tumble'
   // Coins fly out of something, and one is picked up. `value` counts them.
   | 'mint'
   | 'coin'

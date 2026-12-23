@@ -335,7 +335,7 @@ export const enemies = {
   // `free` bodies are placed by their boss's module, not by physics.
   undertow: { ...guardian, name: 'Undertow', hp: 2250, scale: 2.1, affinity: 'water', free: true },
   hellbox: { ...guardian, name: 'Hellbox', hp: 2100, free: true },
-  maker: { ...guardian, name: 'Maker', hp: 2100, scale: 3.4, free: true },
+  maker: { ...guardian, name: 'Maker', hp: 1750, scale: 3.4, free: true },
   pod: { ...prop, name: 'Pod', hp: 56, scale: 0.8, affinity: 'growth' },
   // One stretch of Undertow. Only the last one in the line is soft.
   coil: { ...prop, name: 'Coil', hp: 215, scale: 1.75, affinity: 'water', free: true },

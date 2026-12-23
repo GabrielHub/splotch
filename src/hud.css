@@ -448,6 +448,10 @@
   background: var(--black);
   contain: layout style;
   will-change: transform;
+  transition: opacity 0.12s;
+}
+.tag.hushed {
+  opacity: 0;
 }
 .tag span {
   position: absolute;

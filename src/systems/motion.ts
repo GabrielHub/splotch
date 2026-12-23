@@ -20,6 +20,7 @@ import { DECK, onDeck } from './tower.ts'
 import { DASH_COOLDOWN } from './rules.ts'
 import { carry } from './drift.ts'
 import { mods } from './cards.ts'
+import { drop, falls, scramble, upright } from './upright.ts'
 import { canRevive, crawl } from './revive.ts'
 import { shoo } from './chests.ts'
 
@@ -53,6 +54,7 @@ function syncWalkDt(dt: number) {
 
 export function walk(game: Game, a: Combatant, mx: number, mz: number, speed: number, dt: number) {
   if (a.dash > 0) return
+  if (upright(game) && falls(a)) return scramble(game, a, mx, mz, speed, dt)
   if (dt !== lastDt) syncWalkDt(dt)
   // Shoved across a waxed lane, a monster can't find its feet.
   if (a.launch && skids(game, a)) {
@@ -134,6 +136,7 @@ function collide(game: Game, a: Combatant, block: Block, nx: number, nz: number,
 }
 function physics(game: Game, a: Combatant, dt: number, map: Layout, sub: SubsidenceCache, tilt: number) {
   if (a.launch && game.time >= a.launch.until) a.launch = undefined
+  if (upright(game)) return drop(game, a, dt, map)
   const { pages } = map
   const loose = !!pages && !pages.whole
   const riding = game.phase === 'ascend' && onDeck(a)

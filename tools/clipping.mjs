@@ -17,7 +17,7 @@ const val = (n, d) =>
     .slice(2)
     .find((a) => a.startsWith(`--${n}=`))
     ?.split('=')[1] ?? d
-const bosses = val('bosses', PLACES.map((place) => STAGES[place].boss).join()).split(',')
+const bosses = val('bosses', [...new Set(PLACES.map((place) => STAGES[place].boss))].join()).split(',')
 const server = await createServer({ server: { host: '127.0.0.1', port: 0, hmr: false }, logLevel: 'error' })
 await server.listen()
 const browser = await chromium.launch({

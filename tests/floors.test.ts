@@ -2,12 +2,12 @@ import assert from 'node:assert/strict'
 import { test } from 'vite-plus/test'
 import { contact, radius } from '../src/collision.ts'
 import { ecs } from '../src/ecs/world.ts'
-import { bossWave, cull, jump } from '../src/lab/sim.ts'
+import { bossWave, cull, fell, jump } from '../src/lab/sim.ts'
 import { broken, idle, type Game } from '../src/model.ts'
 import { createStateDecoder, createStateEncoder, decodeMessage, encodeState } from '../src/protocol.ts'
 import { Series } from '../src/results.ts'
 import { createGame, predictMotion, step } from '../src/sim.ts'
-import { DECK, FLOORS, FLOOR_WAVES, RIDE, climb, floorOf, floorSeed, placeOf } from '../src/systems/tower.ts'
+import { DECK, FLOORS, FLOOR_WAVES, RIDE, climb, courtSeed, placeOf } from '../src/systems/tower.ts'
 import { active, layout, tileAt } from '../src/terrain.ts'
 import { settleDraft, rideUp, watchFall } from './climb.ts'
 import { onlyProps } from './stageProps.ts'
@@ -87,15 +87,14 @@ test('a cleared floor waits for the vote, then regroups the whole party on clean
   const [p1, p2, bot] = world.team
   p1.hp = 0
   p2.hp = 1
-  // Leave a real escort behind after the boss dies. A clear requires the
-  // stragglers to fall too, including any reinforcements still due.
+  // The whole escort is out, so nothing is still due. It falls with the boss.
+  assert.ok(world.monsters.some((a) => a.kind !== 'undertow' && a.hp > 0))
   game.remaining = 0
-  world.gimmick('undertow')[0].hp = 0
+  assert.ok(fell(game, p2.id, world.gimmick('undertow')[0]))
   step(game, {}, dt)
   assert.equal(game.phase, 'playing')
   assert.equal(world.props.length, 0)
-  cull(game, 'all', p2.id)
-  step(game, {}, dt)
+  assert.ok(!world.monsters.some((a) => a.hp > 0))
   watchFall(game)
   settleDraft(game)
   assert.equal(p1.hp, p1.maxHp)
@@ -118,7 +117,7 @@ test('a cleared floor waits for the vote, then regroups the whole party on clean
   onlyProps(game)
   assert.deepEqual(game.paint, [])
   assert.equal(world.timed.length, 0)
-  assert.equal(game.layout, floorSeed(game.runSeed, floorOf(game.wave)))
+  assert.equal(game.layout, courtSeed(game.runSeed, game.wave))
   assert.notEqual(layout(game), map)
   assert.deepEqual(layout(reconnect(game)).blocks, layout(game).blocks)
   assert.ok(world.team.every((a) => Math.hypot(a.x, a.z) <= DECK && !a.vx && !a.vz))
@@ -195,8 +194,9 @@ test('each floor has a distinct, stable court with safe starts and a clear deck 
       }
       jump(game, last)
       step(game, {}, dt)
-      assert.equal(layout(game), map)
+      // The top floor has turned a page for each wave since.
       if (floor === FLOORS) continue
+      assert.equal(layout(game), map)
       step(game, {}, game.timer)
       game.remaining = 0
       cull(game)

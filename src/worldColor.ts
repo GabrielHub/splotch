@@ -1,4 +1,4 @@
-import { Color } from 'three'
+import { Color, Vector3 } from 'three'
 
 // The colors each place had before they were washed away. A fight brings them
 // back wherever it lands, so what stays on the ground is one planned picture
@@ -16,6 +16,11 @@ export const SCHEMES: Readonly<Record<string, Scheme>> = {
   Glasshouse: { motif: 3, ground: '#cdd9ab', second: '#f7ecce', accent: '#ecc0bc' },
   'Type Foundry': FOUNDRY,
   'Crown Press': { motif: 5, ground: '#b7b9da', second: '#e4d29c', accent: '#f7f1e2' },
+  'Loose Leaf': { motif: 14, ground: '#f3cdbb', second: '#c5d6e8', accent: '#fff6e4' },
+  'High Water': { motif: 15, ground: '#c98d72', second: '#9fb8cf', accent: '#f1dcc0' },
+  // The paper itself. Nothing was ever printed here.
+  'Clean Sheet': { motif: 0, ground: '#ffffff', second: '#ffffff', accent: '#ffffff' },
+  'Final Proof': { motif: 16, ground: '#efe6d4', second: '#d5cbe6', accent: '#ffe9b0' },
   'Drowned Quarter': { motif: 8, ground: '#e8dcc0', second: '#b9d9d3', accent: '#f3c9b6' },
   'Skittle Alley': { motif: 6, ground: '#f6dfc0', second: '#f0cad7', accent: '#cfe6df' },
   'High Court': { motif: 10, ground: '#ffe3cd', second: '#d3cdf3', accent: '#ffe9b0' },
@@ -32,6 +37,10 @@ export function worldColor() {
   const tones = [new Color(), new Color(), new Color()]
   const motif = { value: 0 }
   return {
+    // Metres from the middle to which the page has been wiped blank.
+    bare: { value: 0 },
+    // Where all of the color gets out at once, and how far it has run.
+    flood: { value: new Vector3() },
     tones: { value: tones },
     motif,
     set(stage?: string) {
@@ -57,7 +66,26 @@ float plate(float d){
 vec3 worldColor(vec2 p){
   float r=length(p), a=atan(p.y,p.x);
   float second, accent;
-  if(motif<.5){
+  if(motif>13.5){
+    if(motif<14.5){
+      // Loose Leaf: ruled lines and a margin, seen from the front.
+      second=.32-abs(mod(p.y+1.2,3.5)-1.75);
+      accent=.16-abs(p.x+11.);
+    } else if(motif<15.5){
+      // High Water: courses of roof tiles, each row laid over the last.
+      float row=floor(p.y/2.);
+      vec2 q=vec2(mod(p.x+1.25*mod(row,2.),2.5)-1.25,mod(p.y,2.));
+      float tile=1.75-length(vec2(q.x*1.25,q.y));
+      second=mod(row+floor((p.x+1.25*mod(row,2.))/2.5)*3.,5.)<1.5 ? tile : -1.;
+      accent=.09-abs(tile);
+    } else {
+      // Final Proof: register marks and the four corners of the trim.
+      float ring=abs(r-7.)-.2;
+      vec2 q=abs(p);
+      second=max(-ring,min(.22-min(q.x,q.y),r-5.));
+      accent=.18-abs(max(q.x,q.y)-12.4);
+    }
+  } else if(motif<.5){
     // Versus: broad chevrons folded about the middle of the court.
     float fold=mod(abs(p.x)*.8+abs(p.y)+1.5,11.);
     second=2.7-abs(fold-5.5);

@@ -1,6 +1,6 @@
 import type { BossKind } from './enemies'
 import type { Game } from './model'
-import { floorOf, placeAt, type Place } from './systems/tower'
+import { placeAfter, placeOf, type Place } from './systems/tower'
 
 // A report on arrival, which says what the place does to a spell, and a reply midway up each floor. Each seal is
 // printed on both the chapter illustration and the actual stone court.
@@ -99,7 +99,40 @@ export const floorCards = {
     seal: 'M4 16L2 5L8 10L12 3L16 10L22 5L20 16ZM5 20H19M12 11V13',
     voice: 'Rook',
     line: 'Last floor, and a storm. Every Spark calls down a second bolt.',
-    reply: 'Jinx · Two waves to the final boss!',
+    reply: '',
+  },
+  // The top floor changes under them from here, so these are shouted.
+  'Loose Leaf': {
+    name: 'Loose Leaf',
+    color: '#ff7d6b',
+    seal: 'M6 2H15L20 7V22H6ZM15 2V7H20M9 12H16M9 16H13',
+    voice: 'Jinx',
+    line: 'It’s tipping the page! Jump, and knock them off the edge.',
+    reply: '',
+  },
+  'High Water': {
+    name: 'High Water',
+    color: '#39b7ff',
+    seal: 'M2 15Q3 4 13 4Q20 4 21 10Q17 7 14 10T17 15Q20 15 22 13M2 20Q5 17 8 20T14 20T22 19',
+    voice: 'Rook',
+    line: 'Those are our roofs. Get behind a house when the wave comes!',
+    reply: '',
+  },
+  'Clean Sheet': {
+    name: 'Clean Sheet',
+    color: '#ffb3cf',
+    seal: 'M3 15L13 4L21 11L12 21H8ZM8 9.6L16.4 16.4M12 21H21',
+    voice: 'Jinx',
+    line: 'I’m fading! Get some ink on the ground and stand in it.',
+    reply: '',
+  },
+  'Final Proof': {
+    name: 'Final Proof',
+    color: '#ffd84a',
+    seal: 'M12 2V8M12 16V22M2 12H8M16 12H22M12 8A4 4 0 1 1 11.9 8M5 5L7 7M19 5L17 7M5 19L7 17M19 19L17 17',
+    voice: 'Rook',
+    line: '',
+    reply: '',
   },
   'Lamp House': {
     name: 'Lamp House',
@@ -110,8 +143,9 @@ export const floorCards = {
     reply: 'Rook · Keep one burning. They only like it dark.',
   },
 } as const satisfies Record<Place, { name: Place } & Record<string, string>>
-// The card of this floor of a run, or of another.
-export const chapter = (game: Game, floor = floorOf(game.wave)) => floorCards[placeAt(game, floor)!]
+// The card of the stage a run is on, and of the one it is moving to.
+export const chapter = (game: Game) => floorCards[placeOf(game)!]
+export const upcoming = (game: Game) => floorCards[placeAfter(game)!]
 export const cardOf = (place: Place | undefined) => place && floorCards[place]
 
 // The colour of each boss's life bar.

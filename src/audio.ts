@@ -2,7 +2,7 @@ import { victor } from './crews.ts'
 import type { Element, Game, GameEvent } from './model'
 import { DROPS, rideTime, whereabouts } from './ascent'
 import { isBoss } from './enemies'
-import { RIDE, floorOf, isBossWave, placeAt, placeOf, waveInFloor } from './systems/tower'
+import { isBossWave, placeAfter, placeOf, RIDE, waveInFloor } from './systems/tower'
 import { HushClock, hushScore } from './hushScore'
 import type { Profile } from './profile'
 import { intensity, isWritten, score, type Energy } from './music'
@@ -103,7 +103,7 @@ export function repertoire(game: Game): readonly Song[] {
   const riding = game.phase === 'ascend'
   if ((tower && isBossWave(game.wave) && !riding) || game.actors.some((a) => isBoss(a.kind) && a.hp > 0))
     return BOSS_SONGS
-  return (tower && STAGE_SONGS[placeAt(game, floorOf(game.wave) + (riding ? 1 : 0)) ?? '']) || FIGHTS
+  return (tower && STAGE_SONGS[(riding ? placeAfter(game) : placeOf(game)) ?? '']) || FIGHTS
 }
 
 // A boss's song holds something back until the fight turns.
@@ -133,6 +133,11 @@ export function danger(game: Game, locals: ReadonlySet<string>) {
 }
 
 const warnings = new Set<GameEvent['kind']>([
+  'press',
+  'sweep',
+  'tumble',
+  'shift',
+  'tint',
   'quench',
   'fury',
   'rake',

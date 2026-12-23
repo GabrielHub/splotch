@@ -1,6 +1,6 @@
 # The tower and its story
 
-A Horde run climbs seven stages. Each stage is five waves in one place: four waves of the creatures that live there, then the one that keeps it. This page holds the story we tell ourselves so every stage, creature and boss agrees with it. **The game never states it.** Players get places, shapes and behavior. If a line of dialogue has to explain the plot, change the stage instead.
+A Horde run climbs seven stages. Each stage is five waves in one place: four waves of the creatures that live there, then the one that keeps it. The top floor is the exception. There every wave is a new page. This page holds the story we tell ourselves so every stage, creature and boss agrees with it. **The game never states it.** Players get places, shapes and behavior. If a line of dialogue has to explain the plot, change the stage instead.
 
 ## What is going on
 
@@ -10,7 +10,7 @@ The fighters are ink that didn't wash off. They still have their colors in a tow
 
 The rooms of the tower are set like type. Each time the press starts, the Maker pulls them all, locks up a new order in the frame and leaves some in the case. So no two climbs pass through the same rooms in the same order, and whoever keeps a room has no idea what is above or below it. Two things hold. The bottom of the frame takes a room the washing-off runs into. The top is always the press bed.
 
-Nobody they meet on the way is a villain. Each boss does a job in the tower, or is hiding something from it. The only one that wants the page blank is the last, and all they ever see of it is its hands.
+Nobody they meet on the way is a villain. Each boss does a job in the tower, or is hiding something from it. The only one that wants the page blank is the last. It is not cruel, only never satisfied, and it has never had any color of its own. For most of the climb all anyone sees of it is its hands.
 
 ## The stages
 
@@ -32,7 +32,7 @@ Nobody they meet on the way is a villain. Each boss does a job in the tower, or 
 
 A run is seven of these, and it gets harder as it climbs because the stages are grouped by how much they ask of a party. Floors one and two come from the _foot_ and _low_ groups, and only a _foot_ stage can open a run. Floors three and four come from _middle_, five and six from _high_, and the Crown Press is always last. [`climb`](../src/systems/tower.ts) deals them from the run's seed, so everyone in a room gets the same tower. A run also varies through its courts, its packs and what the team brings. Each stage keeps its proportions and its way of setting cover, and rolls the rest: [courts.ts](../src/systems/courts.ts) has an entry for each.
 
-**Numbers belong to the floor, not the stage.** A group says where a stage goes. It never scales it. The size of a wave and the health and damage of everything in it come from the wave number, and a boss on the first two floors has less health than it would higher up. The bot runs in `tools/horde.mjs` report each stage low and high in the tower, so one that is out of line shows. Horde is meant to be hard to finish. The aim is that the bots clear about one Normal run in four and one Hard run in fifteen, with few losses before floor five.
+**Numbers belong to the floor, not the stage.** A group says where a stage goes. It never scales it. The size of a wave and the health and damage of everything in it come from the wave number, and a boss on the first two floors has less health than it would higher up. The bot runs in `tools/horde.mjs` report each stage low and high in the tower, so one that is out of line shows. Horde is meant to be hard to finish. The aim is that the bots clear about one Normal run in three and one Hard run in ten, with few losses before floor five. About half of the Normal runs that reach the top floor should clear it, and most of the rest should fall to the Maker and not to a page before it.
 
 **The story has to work in any order.** Never have a line, a sign or a creature refer to the stage before or after it, or to a floor number. Each room tells its own part, and the parts that build up are tied to the climb itself: the shadow of the hand, the press getting louder, the hands at the top.
 
@@ -42,6 +42,24 @@ A run is seven of these, and it gets harder as it climbs because the stages are 
 2. Pick its group by what it asks. A boss with one simple question goes low. One that asks for several things at once, or a stage that takes something away, goes high. `foot` is for a low stage with a gentle first wave, and it also needs a print for the opening spread in [chapterArt.ts](../src/chapterArt.ts).
 3. Give its boss, and any props it raises, the health they should have from floor three up. Never scale by stage.
 4. Try it with `?boss=<kind>` in the dev lab, which moves to a run that has it, then run the bots.
+
+## The top floor
+
+The Maker knows four ways to get ink off a page. On the top floor it tries them in turn, one to a wave, and then it tries the rest of what it has. Between waves a bare hand takes the page by its edge and turns it over under everyone's feet. No lift, no cards, no loading screen.
+
+| Wave | Page            | What the Maker tries | What it asks of the team                                                                          |
+| ---- | --------------- | -------------------- | ------------------------------------------------------------------------------------------------- |
+| 31   | **Crown Press** | Press it flat        | A plate comes down over the whole page. Stand where its holes are                                 |
+| 32   | **Loose Leaf**  | Tip it off           | The page stands on its edge. Fight up and down its ledges, seen from the side, and don't fall off |
+| 33   | **High Water**  | Wash it off          | The sea comes over the rooftops. Get behind a house, while there are any                          |
+| 34   | **Clean Sheet** | Rub it out           | The page is blank and so are you, unless you stand in ink. An eraser takes the ink away           |
+| 35   | **Final Proof** | Everything           | The Maker                                                                                         |
+
+The Maker is no more careful of its own creatures than of the team, so a plate or a wave can be used against them. The rules are in [crown.ts](../src/systems/crown.ts). Each threat is a hazard whose whole path follows from its row, so a client draws exactly the ground that will be struck.
+
+**A page on its edge is still the ground.** A fight there happens on the same x and z as any other. Down is +z, ledges are cover, and the camera looks straight at the page from above it. So every spell, warning and monster works without knowing. See [upright.ts](../src/systems/upright.ts). A client predicts it with the same code.
+
+These pages are not in the draw. `CROWN` in [tower.ts](../src/systems/tower.ts) lists them in order.
 
 ## The weather
 
@@ -93,7 +111,18 @@ The music is the health bar. Every quarter Hush loses gives one part back: bass,
 
 **Dollop: the leftovers.** Every color was mixed for the town, and the Maker used none of them. They were left in the vat so long that they stuck together, and one day they got out. It is huge, soft and very slow, and gets about in single heavy bounces that crush what they land on. Its next few colors show through its skin before it spits them out. Each of those slimes takes nothing from its own color and a lot from the one that beats it. They are also pieces of its body: letting them go costs it health and size, and landing on one takes it back. It lies flat for a moment after spitting, the only time a hit lands on it in full. _Question: which color first, and can you finish them before it lands on them?_ Drawn from King Slime in Terraria. Story: it is what the town would look like if anyone had used the paint.
 
-**Maker: the hands.** It is too big for the court and stands off the page. Four inked hands reach over the edge, each gloved in one element. They slam down on a marked spot or drag across a whole row. Either leaves a hand flat on the page for a moment, and the element that beats its glove pins it there. Pin all four and the Maker leans in to look. That is the only time it can be hurt. _Question: which hand is that, and who has its answer?_ Drawn from Bongo Bongo in Ocarina of Time and Master Hand in Smash.
+**Maker: the page.** A printer at a bench, in an apron and an eyeshade, with a loupe screwed in over one eye. It is too big for the court and stands off the page. Four hands reach over the edge, each gloved in one element. They slam down on a marked spot or drag across a whole row. Either leaves a hand flat on the page for a moment, and the element that beats its glove pins it there. Pin enough of them and the Maker leans in to look, which is when it can be hurt. _Question: which hand is that, and who has its answer?_ Drawn from Bongo Bongo in Ocarina of Time and Master Hand in Smash.
+
+Every time it has been hurt enough it lets go, and has another idea. It plays in four acts:
+
+1. **By hand**, with a plate now and then.
+2. **On edge.** The page is stood up and the hands come down through the ledges.
+3. **Blank.** The page is wiped, and the only ink on it is what the team and the hands leave.
+4. **In person.** It slips out of its gloves and walks onto the page in its boots. The bosses it drove off earlier in this run come back and sit on its hands. It has no color at all. Each element it is hit with fills one part of it, and it takes only so much of each, so a team that has leaned on one element all night has to stop.
+
+When it holds all four it looks at its own hands, and lets the whole town go. Everything it ever washed off comes back in color, morning comes, and the bosses jump for joy. Nobody says a word about it.
+
+The start of each act picks up whoever is down and gives everyone some health back, so a long fight does not only wear a team out.
 
 ## New creatures
 
@@ -112,4 +141,6 @@ Hints are for the second or third run. None of them stops play.
 - The music sounds farther off with every wave in the Choir Loft. The melody goes first, then the chords, then the drums, and the bass stops when Hush arrives. The tune it attacks with is the one that plays when it is gone.
 - Penny has a mend down one side and a flower painted on the other. Somebody tied a pawn ticket to its ear and never came back. When it breaks, one coin is still rolling.
 - Misprints wear the team's own heads and outfits without their color.
-- Beaten, the Maker's hands let go of the page instead of bleeding ink.
+- The Maker's own hands are bare. The gloves are for handling ink, and it has never touched any.
+- The bosses that hold its hands at the end are the ones this team beat, in the order it met them.
+- The four parts of the Maker that take color are the four gloves it used to wear.

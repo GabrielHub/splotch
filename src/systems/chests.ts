@@ -108,9 +108,11 @@ export function openDraft(game: Game) {
 }
 
 // The station whose ring holds this body.
-export function stationAt({ spots }: Draft, p: Point): Station | undefined {
+// A sign opens for somebody this far outside the ring.
+export const EARSHOT = 0.5
+export function stationAt({ spots }: Draft, p: Point, reach = 0): Station | undefined {
   for (let i = 0; i < spots.length; i++)
-    if (Math.hypot(p.x - spots[i].x, p.z - spots[i].z) <= RINGS[i]) return i as Station
+    if (Math.hypot(p.x - spots[i].x, p.z - spots[i].z) <= RINGS[i] + reach) return i as Station
 }
 
 // Every station the most voters stand by. More than one is a tie.

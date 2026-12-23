@@ -18,6 +18,8 @@ import { activeIn, clampTarget, layout } from '../terrain.ts'
 import { emit } from '../combat.ts'
 import { MANA, rivals, rand } from './rules.ts'
 import { equipBrood, strays } from './swarm.ts'
+import { openPage } from './crown.ts'
+import { upright } from './upright.ts'
 import { equipBoss } from './bosses/index.ts'
 import { isDropping, rise } from './revive.ts'
 import { lean, LEAN, settleUp } from './coins.ts'
@@ -30,14 +32,16 @@ import { lasting } from './boons.ts'
 import {
   BOARDING,
   bossFall,
+  moveSeconds,
   RIDE,
   RUN_WAVES,
   onDeck,
   floorOf,
   placeOf,
-  floorSeed,
+  courtSeed,
   introSeconds,
   isBossWave,
+  turnsTo,
   waveInFloor,
 } from './tower.ts'
 
@@ -89,6 +93,8 @@ export function actor(player: Player, p: Point, kind: Kind = 'player', hp = HP[p
   }
 }
 function safest(game: Game, r: number, guardian = false, from?: Actor): Point {
+  // Down from the top of the page, onto whatever is under it.
+  if (upright(game)) return { x: (rand(game) - 0.5) * (r > 10 ? 20 : 7), z: r > 10 ? -13 : -6 }
   let p: Point = { x: 0, z: 0 },
     best = -Infinity
   const { floors, structMeta, blocks, walls } = layout(game)
@@ -328,7 +334,7 @@ const seat = (i: number, count: number) => polar((i * PI2) / count, 2)
 function ride(game: Game, dt: number) {
   const team = ecs(game).team
   game.timer -= dt
-  const left = game.timer - (RIDE - BOARDING)
+  const left = game.timer - (moveSeconds(game.wave) - BOARDING)
   // Everything here follows from the position and the clock, so a room, a
   // restored snapshot and a replay carry a straggler along the same arc.
   for (let i = 0; i < team.length; i++) {
@@ -364,7 +370,7 @@ function newWave(game: Game) {
   game.wave++
   const world = ecs(game)
   const count = world.team.length
-  const seed = floorSeed(game.runSeed, floorOf(game.wave))
+  const seed = courtSeed(game.runSeed, game.wave)
   if (game.layout !== seed) {
     const riding = game.phase === 'ascend'
     game.layout = seed
@@ -381,6 +387,7 @@ function newWave(game: Game) {
       if (riding) Object.assign(a, { dx, dz })
     })
     if (riding) emit(game, 'impact', '', { x: 0, z: 0 }, 'ink', { heavy: true, r: 3.5, charge: 1 })
+    openPage(game)
   }
   // The Counting House takes your purse at the door, and its boss takes it again.
   if (lean(game) && (isBossWave(game.wave) || waveInFloor(game.wave) === 1))
@@ -388,7 +395,8 @@ function newWave(game: Game) {
   // Before the pack arrives, so nobody lands on one.
   restock(game)
   trim(game)
-  const intro = !game.practiceBoss && (isBossWave(game.wave) || waveInFloor(game.wave) === 1)
+  const intro =
+    !game.practiceBoss && (isBossWave(game.wave) || waveInFloor(game.wave) === 1 || turnsTo(game.wave))
   game.phase = intro ? 'intro' : 'playing'
   game.timer = intro ? introSeconds(game.wave) : 0
   const boss = isBossWave(game.wave) || !!game.practiceBoss
@@ -506,8 +514,8 @@ export function reinforcements(game: Game, dt: number) {
   }
 }
 
-// What the event of a lever carries where a chest's carries its card.
-const BREAK = { seconds: 3.5, heal: 0.27 }
+// The top floor has no quiet at all, so its pages give back more.
+const BREAK = { seconds: 3.5, heal: 0.27, page: 0.4 }
 const FLOOR_HEAL = 0.6
 // Without a rest between waves the fallen still get up, at this much health.
 const RALLY = 0.5
@@ -584,7 +592,8 @@ export function objectives(game: Game, dt: number) {
       }
     if (
       game.phase === 'playing' &&
-      (game.practiceBoss ? !game.timer : game.remaining && isBossWave(game.wave)) &&
+      (game.practiceBoss || isBossWave(game.wave)) &&
+      !game.timer &&
       !world.monsters.some((a) => isBoss(a.kind) && a.hp > 0)
     ) {
       game.remaining = 0
@@ -626,7 +635,11 @@ export function objectives(game: Game, dt: number) {
         }
         const cleared = isBossWave(game.wave)
         if (cleared) openDraft(game)
-        else {
+        else if (turnsTo(game.wave + 1)) {
+          // No rest at the top. The page is already coming up.
+          game.phase = 'ascend'
+          game.timer = moveSeconds(game.wave)
+        } else {
           game.phase = 'break'
           game.timer = BREAK.seconds
         }
@@ -638,11 +651,16 @@ export function objectives(game: Game, dt: number) {
           const a = team[i]
           const purse = a.hp > 0 ? Math.max(a.mana, LEAN.start) : LEAN.start
           if (a.hp <= 0) rise(game, a, !cleared && !rest ? RALLY : 1)
-          else a.hp = Math.min(a.maxHp, a.hp + (cleared ? FLOOR_HEAL : BREAK.heal * rest) * a.maxHp)
+          else
+            a.hp = Math.min(
+              a.maxHp,
+              a.hp +
+                (cleared ? FLOOR_HEAL : (turnsTo(game.wave + 1) ? BREAK.page : BREAK.heal) * rest) * a.maxHp,
+            )
           a.mana = poor ? purse : MANA.max
           a.burn = 0
           a.fieldHeat = undefined
-          if (cleared) {
+          if (cleared || game.phase === 'ascend') {
             a.launch = a.tap = a.dashRequest = undefined
             a.attack = null
             a.charge = a.dash = a.slow = a.root = a.stun = 0

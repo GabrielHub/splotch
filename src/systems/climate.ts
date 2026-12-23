@@ -23,6 +23,7 @@ export type Climate =
   | 'wind'
   | 'vivid'
   | 'storm'
+  | 'calm'
   | 'lean'
   | 'loose'
   | 'dark'
@@ -40,6 +41,11 @@ export const CLIMATES: Readonly<Record<Place, Climate>> = {
   // Mana has to be earned. See coins.ts.
   'Counting House': 'lean',
   Bindery: 'loose',
+  // The page itself is the trouble from here on. See crown.ts.
+  'Loose Leaf': 'calm',
+  'High Water': 'flood',
+  'Clean Sheet': 'calm',
+  'Final Proof': 'calm',
   'Lamp House': 'dark',
 }
 

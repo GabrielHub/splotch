@@ -3,14 +3,16 @@ import assert from 'node:assert/strict'
 import { test } from 'vite-plus/test'
 import { DAYLIGHT, daylight, StageLight } from '../src/stageLight.ts'
 import { sunlight } from '../src/sunlight.ts'
-import { PLACES } from '../src/systems/tower.ts'
+import { CROWN, PLACES } from '../src/systems/tower.ts'
 
 const luma = ({ r, g, b }: Color) => 0.2126 * r + 0.7152 * g + 0.0722 * b
 
 test('every stage in the tower has light of its own', () => {
   const missing = PLACES.filter((place) => !DAYLIGHT[place])
   assert.deepEqual(missing, [])
-  assert.equal(new Set(PLACES.map((place) => daylight(place).pattern)).size, PLACES.length)
+  // The pages of the top floor lie under one sky.
+  const skies = PLACES.filter((place) => !CROWN.includes(place) || place === CROWN[0])
+  assert.equal(new Set(skies.map((place) => daylight(place).pattern)).size, skies.length)
 })
 
 test('level stone stays fully lit and close to white under every sun', () => {

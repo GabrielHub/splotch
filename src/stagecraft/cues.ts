@@ -6,6 +6,9 @@ import { ENTRANCE, TOUCHDOWN } from '../systems/tower.ts'
 // The match itself sounds the landing. Everything here is around it.
 export const LAND = ENTRANCE - TOUCHDOWN
 
+// When the Maker lets go of everything it ever took.
+export const RELEASE = 3.1
+
 export type Sound =
   | 'thud'
   | 'boom'
@@ -318,14 +321,24 @@ export const CUES: Record<BossKind, { enter: readonly Cue[]; leave: readonly Cue
       { at: LAND, sound: 'drone', pitch: 0.75, shake: 0.5 },
     ],
     leave: [
-      { at: 0.1, sound: 'drone', pitch: 0.8, shake: 0.4 },
-      ...every(4, 0.7, 0.2, { sound: 'thud', shake: 0.35 }),
-      { at: 1.5, sound: 'creak', pitch: 0.4, shake: 0.2 },
-      ...every(4, 2, 0.38, { sound: 'claw', pitch: 1.2, shake: 0.2 }),
-      { at: 3.3, sound: 'swish', pitch: 0.3 },
-      { at: 4.05, sound: 'boom', pitch: 0.6, gain: 0.6, shake: 0.4 },
-      { at: 4.1, sound: 'pages' },
-      { at: 4.3, sound: 'song', pitch: 1.335 },
+      { at: 0.05, sound: 'drone', pitch: 0.8, shake: 0.5 },
+      { at: 0.4, sound: 'creak', pitch: 0.6, shake: 0.15 },
+      ...every(4, 0.8, 0.22, { sound: 'song', pitch: 1, gain: 0.5 }).map((cue, i) => ({
+        ...cue,
+        pitch: [1, 1.189, 1.335, 1.498][i],
+      })),
+      { at: 1.7, sound: 'breath', pitch: 0.6 },
+      { at: 2.4, sound: 'lid', pitch: 0.6 },
+      { at: RELEASE, sound: 'boom', pitch: 0.7, shake: 1 },
+      { at: RELEASE + 0.03, sound: 'pop', pitch: 0.6 },
+      { at: RELEASE + 0.08, sound: 'pages' },
+      { at: RELEASE + 0.3, sound: 'bloom', pitch: 0.8 },
+      ...every(7, RELEASE + 0.55, 0.24, { sound: 'pop', gain: 0.45 }).map((cue, i) => ({
+        ...cue,
+        pitch: 1.1 + i * 0.12,
+      })),
+      { at: RELEASE + 0.9, sound: 'song', pitch: 1.498 },
+      { at: RELEASE + 2, sound: 'song', pitch: 2 },
     ],
   },
 }
