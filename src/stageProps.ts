@@ -128,6 +128,34 @@ const COVERS: Record<string, (m: Sculpt) => void> = {
         6,
       )
   },
+  // A drum of a fallen column on its side, and the stump it came off.
+  'High Court'(m) {
+    m.brick(0, -0.4, 0, 3.5, 0.62, 1.5, 214, 0.12)
+    m.brick(0, 0.22, 0, 3.36, 0.14, 1.42, 236, 0.1, Face.foot)
+    const flute = (x: number, r: number): V[] =>
+      Array.from({ length: 16 }, (_, i): V => {
+        const a = (i * TAU) / 16,
+          k = i % 2 ? r : r * 0.9
+        return [x, 1.32 + k * Math.cos(a), k * Math.sin(a) * 0.76]
+      })
+    for (const [x0, x1] of [
+      [-1.72, -0.62],
+      [-0.56, 0.62],
+    ]) {
+      m.join(flute(x0, 0.97), flute(x1, 0.97), 240)
+      m.face(flute(x0, 0.97).reverse(), 170)
+      m.face(flute(x1, 0.97), 226)
+    }
+    for (const x of [-0.59]) m.join(flute(x - 0.04, 1.02), flute(x + 0.04, 1.02), 232, Face.foot)
+    turned(m, 1.18, 0, [
+      [0.36, 0.7, 236],
+      [0.6, 0.7, 60],
+      [0.66, 0.56, 244],
+      [2.02, 0.5, 232, Face.foot],
+      [2.12, 0.62, 246],
+      [2.45, 0.62, 246],
+    ])
+  },
   'Skittle Alley'(m) {
     m.brick(0, -0.4, 0, 3.5, 0.7, 1.5, 35, 0.09)
     m.brick(0, 0.3, 0, 3.38, 0.16, 1.43, 189, 0.09, Face.foot)
@@ -293,6 +321,39 @@ const COVERS: Record<string, (m: Sculpt) => void> = {
       for (const s of [-1, 1]) m.brick(x, 0.95, s * 0.47, 0.28, 0.5, 0.05, 14)
     }
   },
+  // A strongbox with a wheel on each face. It has been run into before.
+  'Counting House'(m) {
+    m.brick(0, -0.4, 0, 3.3, 0.6, 1.4, 35, 0.09)
+    for (const x of [-1.4, 1.4]) m.brick(x, 0.1, 0, 0.44, 0.24, 1.5, 230, 0.08)
+    m.brick(0, 0.32, 0, 3.4, 1.9, 1.26, 66, 0.1)
+    m.brick(0, 2.18, 0, 3.52, 0.24, 1.42, 196, 0.1, Face.foot)
+    m.brick(0, 2.42, 0, 2.9, 0.08, 1, 48, 0.1)
+    for (const s of [-1, 1]) {
+      const z = s * 0.66
+      m.brick(0, 0.46, z, 3, 1.6, 0.14, 190, 0.08, Face.foot)
+      m.brick(0, 0.6, z + s * 0.05, 2.7, 1.32, 0.12, 40, 0.06)
+      // Hinges, a keyhole and the wheel.
+      for (const y of [0.74, 1.5]) m.brick(-1.42 * s, y, z + s * 0.07, 0.24, 0.3, 0.16, 236)
+      m.brick(0.86 * s, 0.98, z + s * 0.12, 0.26, 0.42, 0.06, 232)
+      m.brick(0.86 * s, 1.06, z + s * 0.15, 0.09, 0.24, 0.05, 10)
+      const hub = z + s * 0.17
+      for (let i = 0; i < 12; i++) {
+        const a = (i * TAU) / 12
+        m.brick(
+          -0.3 * s + Math.sin(a) * 0.46,
+          1.17 + Math.cos(a) * 0.46,
+          hub,
+          0.2,
+          0.15,
+          0.1,
+          i % 3 ? 226 : 150,
+        )
+      }
+      m.brick(-0.3 * s, 0.84, hub, 0.09, 0.82, 0.07, 214)
+      m.brick(-0.3 * s, 1.2, hub, 0.82, 0.09, 0.07, 214)
+      m.brick(-0.3 * s, 1.13, hub + s * 0.04, 0.24, 0.24, 0.09, 250)
+    }
+  },
   // Tins of paint, two broad and a small one up on top, run down their sides.
   'Color Kitchen'(m) {
     m.brick(0, -0.4, 0, 3.4, 0.5, 1.4, 35, 0.09)
@@ -416,6 +477,34 @@ const VESSELS: Record<string, (m: Sculpt) => void> = {
         m.ring(Math.sin(a) * 0.57, 0.88, Math.cos(a) * 0.57, 0.09, 0.09),
         20,
       )
+    }
+  },
+  // A tall jar with two handles, open at the neck.
+  'High Court'(m) {
+    turned(
+      m,
+      0,
+      0,
+      [
+        [0, 0.3, 236],
+        [0.1, 0.34, 40],
+        [0.16, 0.22, 240],
+        [0.42, 0.48, 255, Face.dye],
+        [0.78, 0.59, 24],
+        [0.84, 0.59, 244],
+        [1.02, 0.46, 24],
+        [1.06, 0.42, 240],
+        [1.2, 0.3, 236],
+        [1.3, 0.46, 250],
+        [1.35, 0.46, 60],
+        [1.35, 0.34, 24],
+        [1.26, 0.34, 255, Face.dye],
+      ],
+      12,
+    )
+    for (const s of [-1, 1]) {
+      m.brick(s * 0.56, 0.9, 0, 0.1, 0.36, 0.14, 236)
+      m.brick(s * 0.46, 1.18, 0, 0.3, 0.1, 0.14, 246)
     }
   },
   // A cask bound with iron, sealed at both ends so it can roll.
@@ -563,6 +652,30 @@ const VESSELS: Record<string, (m: Sculpt) => void> = {
       m.brick(s * 0.34, 0.64, 0, 0.2, 0.71, 0.34, 255, 0.05, Face.dye)
       m.brick(s * 0.34, 1.12, 0, 0.23, 0.05, 0.37, 26)
     }
+  },
+  // A desk inkwell in a brass collar, with its lid tipped back.
+  'Counting House'(m) {
+    m.brick(0, 0, 0, 1.18, 0.16, 1.18, 60, 0.14)
+    turned(
+      m,
+      0,
+      0,
+      [
+        [0.16, 0.48, 226],
+        [0.24, 0.58, 24],
+        [0.44, 0.59, 255, Face.dye],
+        [0.84, 0.59, 24],
+        [0.98, 0.46, 232],
+        [1.06, 0.38, 60],
+        [1.18, 0.44, 236],
+        [1.26, 0.44, 40],
+        [1.26, 0.34, 24],
+        [1.18, 0.34, 255, Face.dye],
+      ],
+      8,
+    )
+    m.brick(0, 1.2, -0.5, 0.62, 0.14, 0.12, 214, 0.03)
+    m.brick(0, 0.5, 0.57, 0.3, 0.26, 0.08, 246, 0.05)
   },
   // A stoppered glass jar, showing a deep band of what is in it.
   'Color Kitchen'(m) {

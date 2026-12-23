@@ -25,6 +25,7 @@ Type and panels move like the ink they’re printed in. A slab falls onto the pa
 Keep the elemental hues recognizable. Water starts cyan, Fire hot pink, Spark yellow and Growth green. Let intensity, reflection and distance change how they appear. The clearest sign of a convincing effect is what happens to the surfaces around it.
 
 - **Water** is the exception to the drawing. It is lit, bent and moved like the real thing, with no key line and no flat plates. Pools carry waves from whatever touches them, refract the ink lines below, gather light on the stone and reflect the tower. A wave or a jet is the same water in the air. Its edge must still show exactly where the pool ends.
+- **Clouds** are the second exception. Around the High Court they are [volumes](../src/cloudscape.ts) that a low sun shines through, gold at their thin edges and violet inside. The palace standing in them stays drawn, and the contrast is the point. They stop at the edge of the court and stay low on the near side, so nothing hides a fighter. No stone may run deep below the court there, because dark walls show through the soft edge.
 - **Electricity** branches in sharp, brilliant pulses. A wet floor catches the flash and nearby relief throws a momentary shadow.
 - **Fire** is printed in a few flat colors, from crimson to a pale core, with halftone between them and a broken ink edge. Its motion and the light it throws stay real. Light flickers across a fighter’s coat and falls away across the stone.
 - **Growth** pushes up through the paving. Leaves catch light along thin edges and cast small moving shadows.
@@ -39,7 +40,7 @@ The place answers small things too. Boots leave prints, a blast bends the plants
 
 ## What can a player see?
 
-Enemies come first. A bright contour holds a dark body apart from scorched ground and flames. Warnings about an enemy stay vivid while a player’s own marks step back. Splatter records the hit in front of you, then dries. The color it brings back stays until the party leaves the floor.
+Enemies come first. A bright contour holds a dark body apart from scorched ground and flames. Warnings about an enemy stay vivid while a player’s own marks step back. A warning is inked on the stone: it draws itself in, swells as the blow nears, flashes if it lands and flakes away. It bends over broken ground and stops where the floor does. Splatter records the hit in front of you, then dries. The color it brings back stays until the party leaves the floor.
 
 ![Four players sharing a court beneath overlapping fire and growth effects](images/crossfire.jpg)
 

@@ -1,12 +1,12 @@
 import { GroundFields, fieldShader, screenInkShader } from './groundFields'
 import * as T from 'three'
-import { CRATER } from './collision'
 import { family, REACH, type Footprint } from './footprint'
 import { contourShader, FAMILIES, fireShader } from './inkShaders'
 import { SpellSurfaces } from './spellSurfaces'
 import { GLOWING } from './layers'
-import { floorPages, pagesShader } from './floorPages.ts'
-import { FIELD } from './sunlight.ts'
+import { floorShader, onPaving, settleShader } from './floorCast'
+import { CUT, FloorMarks, type Shape } from './floorMarks'
+import { floorPages } from './floorPages.ts'
 import { SURFACE_HEIGHT, WaterMirror } from './waterMirror'
 import { Breakers } from './breakers'
 import { Backdrop, waterLight, waterShader } from './water'
@@ -189,71 +189,134 @@ export function warmMagicTextures() {
 }
 
 const surfaceVertex = `
-${pagesShader}uniform sampler2D elevation;
-varying vec3 world;
+${floorShader}
+varying vec3 seen;
+flat varying vec3 tile;
 void main(){
-  vec4 p=instanceMatrix*vec4(position,1.);
-  p.y=${SURFACE_HEIGHT}-texture2D(elevation,board(p.xz).xy/float(${FIELD})+.5).r*float(${CRATER});
-  world=p.xyz;
+  // Reach a little past the tile. Each pixel then finds its own stone.
+  tile=vec3(instanceMatrix[3].xz,instanceMatrix[0].x);
+  vec4 p=instanceMatrix*vec4(position.xy*(1.+.35/tile.z),position.z,1.);
+  p.y=${SURFACE_HEIGHT}+floorAt(p.xz);
+  seen=p.xyz;
   gl_Position=projectionMatrix*modelViewMatrix*p;
 }`
 const surfaceFragment = `
-${pagesShader}uniform sampler2D flow;
+uniform sampler2D flow;
 uniform float clock;
 ${fireShader}
+varying vec3 seen;
+flat varying vec3 tile;
+${settleShader}
+vec3 world;
 ${fieldShader}
 void main(){
+  world=settle(seen,${SURFACE_HEIGHT});
+  vec2 off=world.xz-tile.xy;
+  if(any(lessThan(off,vec2(-tile.z))) || any(greaterThanEqual(off,vec2(tile.z)))) discard;
   gl_FragColor=surface();
 }`
 
 const vertex = `
-${pagesShader}attribute vec4 data;
+attribute vec4 data;
 attribute vec4 cut;
-uniform sampler2D elevation;
+attribute vec2 life;
+flat varying vec2 stay;
+${floorShader}
+uniform bool past;
 flat varying vec4 parameters;
 flat varying vec4 edge;
-varying vec2 offset;
+flat varying vec4 place;
 varying vec3 dye;
 varying vec2 st;
 varying float height;
-varying vec3 world;
+varying vec3 seen;
 void main(){
   parameters=data;
   dye=sqrt(instanceColor);
   st=uv;
-  vec4 p=instanceMatrix*vec4(position,1.);
   height=1.;
-  if(data.x==2. || (data.x>=5. && data.x<=8.) || (data.x>10.5 && data.x<15.5) || data.x==17.){
-    p.y=${SURFACE_HEIGHT}-texture2D(elevation,board(p.xz).xy/float(${FIELD})+.5).r*float(${CRATER});
+#ifdef FLOOR
+  const bool lies=true;
+#else
+  const bool lies=false;
+#endif
+  float size=length(instanceMatrix[0].xyz);
+  place=vec4(instanceMatrix[3].xz,instanceMatrix[0].xz/(size*size));
+  // Allow for the slope between two corners of the grid.
+  vec2 span=vec2(1.);
+  // A lane or a strip is long and thin. Don't ask about the court beside it.
+  if(data.x==12. && cut.z<0.){
+    if(cut.z==${CUT.lane}.) span.y=(cut.y+.12)/size;
+    else if(cut.z==${CUT.strip}.) span.y=(max(cut.x,cut.y)+.12)/size;
+    else if(cut.z==${CUT.stroke}.) span.y=(cut.y+cut.w+.12)/size;
+  }
+  vec4 p=instanceMatrix*vec4(position.xy*(lies ? span+.35/size : span),position.z,1.);
+  if(lies){
+    p.y=${SURFACE_HEIGHT}+floorAt(p.xz);
   }else{
     // Feather the intersection of a camera-facing plume with the ground.
-    height=p.y+texture2D(elevation,board(p.xz).xy/float(${FIELD})+.5).r*float(${CRATER});
+    height=p.y-floorAt(p.xz);
   }
-  world=p.xyz;
+  seen=p.xyz;
+  stay=life;
   edge=cut;
-  offset=p.xz-instanceMatrix[3].xz;
   gl_Position=projectionMatrix*modelViewMatrix*p;
+  // Only the mark under a player's own feet carries on past the rim.
+  if(past && data.x!=17.) gl_Position=vec4(2.,2.,2.,1.);
 }`
 const fragment = `
-${pagesShader}uniform sampler2D flow;
+uniform sampler2D flow;
 uniform sampler2D seal;
 uniform float clock;
 flat varying vec4 parameters;
 flat varying vec4 edge;
-varying vec2 offset;
+flat varying vec4 place;
+flat varying vec2 stay;
+uniform bool past;
 varying vec3 dye;
 varying vec2 st;
 varying float height;
-varying vec3 world;
+varying vec3 seen;
 ${contourShader}
 ${fireShader}
 ${screenInkShader}
+${settleShader}
+const vec3 PAPER=vec3(1.,.99,.89);
+float segment(vec2 at,float half_){ return length(vec2(max(0.,abs(at.x)-half_),at.y)); }
+// Marks on the floor and sprites in the air share this drawing, but each
+// compiles only its own half.
+#ifdef FLOOR
+const bool lies=true, stands=false;
+#else
+const bool lies=false, stands=true;
+#endif
 void main(){
   vec2 p=st*2.-1.;
   float mode=parameters.x;
-  // Nothing is drawn on the air between two pages.
-  if(seam.z>.5 && (mode==2. || (mode>=5. && mode<=8.) || (mode>10.5 && mode<15.5) || mode==17.) && board(world.xz).z<.5) discard;
-  if(mode==2. || (mode>4.5 && mode<8.5) || (mode>10.5 && mode<15.5)){
+  // The same point in metres from the middle, along the court and along the mark.
+  vec2 offset=vec2(0.), at=vec2(0.);
+  vec3 world=seen;
+  if(lies){
+    // Most marks are round. Drop the corners before doing any work on them.
+    float size=1./length(place.zw);
+    if(mode!=17. && edge.z!=${CUT.strip}. && misses(seen,place.xy,size+.05)) discard;
+    // Sight along the stone itself, so the mark bends with every slab.
+    world=settle(seen,.02);
+    if(paved(world.xz)==past) discard;
+    offset=world.xz-place.xy;
+    p=vec2(dot(offset,place.zw),dot(offset,vec2(place.w,-place.z)));
+    if(max(abs(p.x),abs(p.y))>1.) discard;
+    at=p*size;
+  }
+  // How far a warning is drawn, what is left of it, and how close it is to
+  // landing. One that ran its course flashes as it goes, one that was called
+  // off only crumbles.
+  bool warns=lies && mode>10.5 && mode<12.5;
+  float drawn=clamp(stay.x,0.,1.), going=max(0.,stay.y);
+  float late=warns ? smoothstep(.8,.97,parameters.y)*step(parameters.y,.9995) : 0.;
+  float landed=stay.y>=0. && parameters.y>.85 ? 1.-smoothstep(0.,.45,going) : 0.;
+  float loud=smoothstep(.55,.85,parameters.z);
+  if(lies && mode!=17.){
     // Fold every ground mark into the outline of its spell. The seal turns
     // with the caster, so it keeps one outline wherever it is drawn.
     p*=${REACH.max.toFixed(2)};
@@ -266,7 +329,7 @@ void main(){
   float time=clock*.65+seed;
   vec3 c=dye;
   float alpha=1.,light=0.;
-  if(mode==17.){
+  if(lies && mode==17.){
     // Key both sides of the seat color against white paving and bright
     // spells. Keep a minimum stroke weight at couch zoom.
     float reach=parameters.y;
@@ -280,7 +343,7 @@ void main(){
     float line=min(band,arrow*.72);
     c=mix(dye,KEY,smoothstep(-aa,aa,line));
     alpha=1.-smoothstep(-aa,aa,line-max(.019,pixel*.95));
-  }else if(mode>15.5){
+  }else if(stands && mode>15.5){
     // Fold into one of six arms, then add paired side branches.
     float angle=mod(atan(p.y,p.x)+.523599,1.047198)-.523599;
     vec2 arm=r*vec2(cos(angle),abs(sin(angle)));
@@ -291,7 +354,7 @@ void main(){
     alpha=(1.-smoothstep(.024,.04+aa,line))*(1.-smoothstep(.78,1.,r));
     c=vec3(.82,.97,1.);
     light=alpha*.15+.11*exp(-r*r*4.);
-  }else if(mode<.5){
+  }else if(stands && mode<.5){
     // Light diffraction and a short white core.
     float f=exp(-5.*r*r);
     // A four-point glint inside the soft falloff reads like the HUD sparks.
@@ -300,14 +363,14 @@ void main(){
     light=f*.39+.92*exp(-25.*r*r)+star*.62;
     c+=vec3(exp(-18.*r*r));
     alpha=f*.36+star*.34;
-  }else if(mode<1.5){
+  }else if(stands && mode<1.5){
     vec2 axis=abs(p);
     float f=exp(-p.x*p.x*3.5-axis.y*18.);
     float spike=exp(-axis.x*135.-axis.y*4.);
     c+=vec3(f+.4*spike);
     light=(2.65*f+spike)*(1.-smoothstep(.78,1.,r));
     alpha=.35*f;
-  }else if(mode<2.5){
+  }else if(lies && mode<2.5){
     float a=atan(p.y,p.x);
     float rotation=clock*1.65;
     mat2 t=mat2(cos(rotation),sin(rotation),-sin(rotation),cos(rotation));
@@ -319,7 +382,7 @@ void main(){
     c=mix(c,vec3(.08,.045,.15),trim*.87);
     alpha=lines+rim*.33+trim*.51;
     light=lines*(.19+.32*pulse)+rim*.31;
-  }else if(mode>8.5 && mode<9.5){
+  }else if(stands && mode>8.5 && mode<9.5){
     // A broad foot feeds thinner tongues, curling as buoyancy takes over.
     float u=st.y;
     vec2 wind=vec2(seed,-clock*.91);
@@ -334,19 +397,76 @@ void main(){
     c=plates(heat*1.22,halftone(p*vec2(3.1,5.)+seed));
     alpha=plateEdge(heat);
     fade=smoothstep(0.,.3,fade);
-  }else if(mode>11.5 && mode<12.5 && edge.z< -1.5){
-    // Round-ended attack lane. Measure in floor units so the two ends
-    // match the distance-to-segment test at any length or bearing.
-    vec2 at=p*edge.w;
-    float d=length(vec2(max(0.,abs(at.x)-edge.x),at.y))-edge.y;
-    float aa=max(.025,fwidth(d)*.7);
-    float edgeInk=1.-smoothstep(.045,.055+aa,abs(d));
-    float stripe=smoothstep(.29,.34,fract((at.x+abs(at.y))*.85-age*1.5));
-    float wash=smoothstep(0.,.07,age-abs(at.x)/(edge.x+edge.y));
+  }else if(warns && mode>11.5 && edge.z< -6.5){
+    // Clean paper where a note will land, and a ring that closes on the rim.
+    float d=length(at);
+    float aa=max(.012,fwidth(d)*.7);
+    float rim=1.-smoothstep(-aa,aa,abs(d-edge.x*.945)-edge.x*.055);
+    float inner=edge.y>.1 ? 1.-smoothstep(-aa,aa,abs(d-edge.y*.945)-edge.y*.055) : 0.;
+    rim=max(rim,inner);
+    float body=1.-smoothstep(-aa,aa,d-edge.x);
+    c=mix(PAPER,dye,rim);
+    alpha=max(rim,.74*body);
+  }else if(warns && mode>11.5 && edge.z< -5.5){
+    // A brushed cross, thick in the middle, over a dark key.
+    vec2 q=abs(vec2(at.x+at.y,at.x-at.y))*.70711;
+    float thick=edge.x*.15;
+    vec2 taper=thick*(1.-.72*smoothstep(0.,edge.x,q));
+    float d=min(max(q.y-taper.x,q.x-edge.x),max(q.x-taper.y,q.y-edge.x));
+    float aa=max(.012,fwidth(d)*.7);
+    c=mix(mix(dye,vec3(1.),.8*(1.-smoothstep(-aa,aa,d+thick*.62))),KEY,smoothstep(-aa,aa,d));
+    alpha=1.-smoothstep(-aa,aa,d-.05);
+  }else if(warns && mode>11.5 && edge.z< -4.5){
+    // A plain stroke of the pen, with a paper edge if it asks for one.
+    float d=segment(at,edge.x)-edge.y;
+    float aa=max(.01,fwidth(d)*.7);
+    float ink=1.-smoothstep(-aa,aa,d);
+    c=mix(PAPER,dye,ink);
+    alpha=edge.w>0. ? 1.-smoothstep(-aa,aa,d-edge.w) : ink;
+  }else if(warns && mode>11.5 && edge.z< -1.5){
+    // Attacks with straight sides: a round-ended lane, a sweep in front of a
+    // body and the strip a stream will cover. Measured in metres, so the edge
+    // matches the rule that decides who is hit. A wash fills from the start
+    // of the blow and reaches the edge as it lands.
+    float d, along, front;
+    float quiet=1.;
+    if(edge.z> -2.5){
+      d=segment(at,edge.x)-edge.y;
+      along=at.x+abs(at.y);
+      front=abs(at.x)/(edge.x+edge.y);
+    }else if(edge.z> -3.5){
+      // Everything ahead but the last few degrees at either side.
+      float reach=length(at);
+      d=max(reach-edge.x,abs(at.y)*edge.y-at.x*edge.w);
+      along=reach;
+      front=reach/edge.x;
+    }else{
+      float u=clamp((at.x+edge.w)/(2.*edge.w),0.,1.);
+      d=max(abs(at.x)-edge.w,abs(at.y)-mix(edge.x,edge.y,u));
+      along=at.x+.6*abs(at.y)-clock*1.1;
+      front=2.;
+      quiet=.62;
+    }
+    float aa=max(.02,fwidth(d)*.7);
+    // The line lands thick and settles, and swells again before the blow.
+    float nib=.045+.1*(1.-drawn)*(1.-drawn)+.05*late;
+    float edgeInk=1.-smoothstep(nib,nib+.01+aa,abs(d+nib-.015));
+    float stripe=smoothstep(.29,.34,fract(along*.85-age*1.5));
+    float swept=age-front;
+    float call=loud*(1.-smoothstep(.03,.1,abs(d+.8*(1.-drawn))))*step(drawn,.99);
+    float wash=smoothstep(0.,.07,swept);
+    // A pale lip leads the wash, so the time left reads at a glance.
+    float lip=(1.-smoothstep(.0,.05,abs(swept)))*step(.02,age)*step(age,.98);
     c=mix(mix(dye,KEY,.23*stripe),dye,edgeInk);
-    alpha=(1.-smoothstep(0.,aa,d))*(.22+.14*stripe+.32*wash)+.8*edgeInk;
+    c=mix(c,PAPER,max(.8*lip*(1.-edgeInk),max(call,max(.6*late*edgeInk,landed))));
+    float inside=1.-smoothstep(0.,aa,d);
+    alpha=inside*max(max(quiet*(.22+.14*stripe)+.32*wash,.75*lip)*drawn*(1.-smoothstep(0.,.4,going)*(1.-landed)),call)+.8*edgeInk;
     light=.15*edgeInk;
-  }else if(mode>11.5 && mode<12.5){
+    // A key line outside keeps the edge clear on pale stone and rubble.
+    float key=(1.-smoothstep(.0,aa,abs(d-.05)-.03))*(1.-edgeInk);
+    c=mix(c,KEY,key);
+    alpha=max(alpha,.7*key);
+  }else if(warns && mode>11.5){
     // A brush loaded with the spell's color inside a key line. A screen
     // of dots fills in behind a front that sweeps out to the edge and
     // reaches it precisely on detonation.
@@ -356,10 +476,12 @@ void main(){
     float span=max(.01,length(offset));
     float nib=clamp(r/span,.05,1.);
     vec2 turning=offset/span;
-    float load=texture2D(flow,turning*.21+seed*.37).r;
-    float width=nib*(.028+.14*smoothstep(.3,.72,load));
+    // Only the rim is brushed. The middle of a large ring is a flat wash.
+    bool brushed=r>.855-nib*.7;
+    float load=brushed ? textureLod(flow,turning*.21+seed*.37,0.).r : 0.;
+    float width=nib*(.028+.14*smoothstep(.3,.72,load)+loud*(.02+.09*(1.-drawn)*(1.-drawn)+.05*late));
     float stroke=smoothstep(-aa,aa,width-abs(r-.855+width));
-    float dry=smoothstep(.36,.47,texture2D(flow,vec2(load*1.7,(r-.855)/nib*.9)).r+width/nib*.9);
+    float dry=smoothstep(.36,.47,(brushed ? textureLod(flow,vec2(load*1.7,(r-.855)/nib*.9),1.).r : 0.)+width/nib*.9);
     float key=smoothstep(-aa,aa,width+nib*.045-abs(r-.855+width));
     // Circular boss stamps carry an optional safe centre in the cut.
     float hole=edge.z<0.?edge.w*.855:0.;
@@ -369,7 +491,12 @@ void main(){
     float dots=screenInk(world.xz*.62,swept*(.35+.65*r));
     float paint=stroke*(.45+.55*dry);
     c=mix(KEY,mix(dye,vec3(1.),.75*sweep),max(max(paint,sweep),dots*inside));
-    alpha=max(max(key,sweep),max(dots*.62,.07)*inside);
+    // Fill what an enemy is about to hit, deeper where the front has passed.
+    float fill=mix(.07,.2+.24*swept,loud)*drawn*(1.-smoothstep(0.,.4,going)*(1.-landed));
+    float called=loud*(1.-smoothstep(.0,.016+aa,abs(r-.855-.13*(1.-drawn))))*step(drawn,.99);
+    c=mix(c,dye,loud*inside*(1.-max(max(key,sweep),dots)));
+    c=mix(c,PAPER,max(called,max(.6*late*paint,landed*inside)));
+    alpha=max(max(key,sweep),max(max(dots*.62*drawn,fill)*inside,called));
     light=.34*paint+.42*sweep;
     if(hole>0.){
       float rim=1.-smoothstep(.012,.012+aa,abs(r-hole));
@@ -392,7 +519,7 @@ void main(){
     float detail=texture2D(flow,q*3.2+time*.17).r;
     float f=n*.66+detail*.34;
     float radius=r+(f-.5)*.64;
-    if(mode<3.5){
+    if(stands && mode<3.5){
       // A flame front cools plate by plate, then breaks into a key line.
       float wisps=texture2D(flow,p*vec2(2.,1.1)+drift*1.8+bend*.48).r;
       float turbulence=(f-.5)*1.98+(wisps-.5)*.57;
@@ -401,13 +528,13 @@ void main(){
       c=plates(heat,halftone(p*5.+seed));
       alpha=plateEdge(heat);
       fade=smoothstep(0.,.3,fade);
-    }else if(mode<4.5){
+    }else if(stands && mode<4.5){
       // Billowing, backlit dust.
       float upstream=texture2D(flow,q+vec2(-.052,.071)).r;
       float scatter=smoothstep(.1,.82,.4+n-upstream+.25*p.y-.16*p.x);
       c=dye*(.31+1.13*scatter)+vec3(1.,.53,.24)*max(0.,1.-age*3.)*(1.-r);
       alpha=(1.-exp(-3.1*max(.0,.77-radius)))*smoothstep(.18,.65,f);
-    }else if(mode<5.5){
+    }else if(lies && mode<5.5){
       // White water: bubbles in soft rafts, thickest where it lands and torn
       // open at the rim. It is lit, but gives no light of its own.
       vec2 raft=p*.21+vec2(seed*.37,-time*.12);
@@ -416,7 +543,7 @@ void main(){
       float froth=smoothstep(.68-.34*body,.92-.3*body,lace);
       c=mix(dye*.62,vec3(.86,.95,.98),.35+.65*froth);
       alpha=(1.-smoothstep(.62,.95,radius))*(.22+.72*froth);
-    }else if(mode<6.5){
+    }else if(lies && mode<6.5){
       float edge=abs(r+(f-.5)*.23-.83);
       float wave=exp(-edge*39.)+.33*exp(-abs(edge-.056)*57.)*smoothstep(.3,.64,n);
       c+=vec3(wave*.45);
@@ -424,14 +551,14 @@ void main(){
       c=mix(c,vec3(.075,.045,.13),.76*stroke);
       alpha=wave*.93+stroke*.45;
       light=wave+.29*exp(-edge*11.);
-    }else if(mode<7.5){
+    }else if(lies && mode<7.5){
       float veins=texture2D(flow,p*.42+bend*.046+seed).g;
       float m=pow(veins,6.)*(.3+f);
       alpha=(1.-smoothstep(.15,.96,radius));
       c=mix(vec3(.095,.054,.085),dye*1.22,m);
       light=alpha*m*(1.1-age);
       alpha*=.5+.5*m;
-    }else if(mode>9.5){
+    }else if(lies && mode>9.5){
       // Transient fields remain legible above the pigment beneath them.
       // The edge marks the gameplay radius, including over deformed tiles.
       float theta=atan(p.y,p.x);
@@ -501,15 +628,23 @@ void main(){
     light*=border;
     alpha*=border;
   }
+  if(warns){
+    // The pen runs round the edge as a warning is drawn. It goes in flakes.
+    if(drawn<1.) fade*=smoothstep(0.,.25,drawn*1.3-.3*abs(atan(offset.x,offset.y))/3.14159);
+    if(stay.y>=0.){
+      float grain=textureLod(flow,world.xz*.31+seed*.07,0.).r;
+      fade*=(1.-smoothstep(grain-.12,grain+.03,going*1.15-.1))*(1.-smoothstep(.75,1.,going));
+    }
+  }else if(stay.y>=0.) fade*=1.-going;
   vec3 rgb=c*(alpha+light);
-  if(mode<1.5){
+  if(stands && mode<1.5){
     // Keep a white pin at the source. Compress the surrounding halo
     // before it blends over the paving, even on overlapping casts.
     float peak=max(rgb.r,max(rgb.g,rgb.b));
     rgb/=1.+.62*max(0.,peak-.38);
     alpha=max(alpha,min(.82,peak*.48));
   }
-  gl_FragColor=vec4(rgb,min(1.,alpha))*fade*smoothstep(-.02,mode<1.5?.20:.36,height);
+  gl_FragColor=vec4(rgb,min(1.,alpha))*fade*(stands ? smoothstep(-.02,mode<1.5?.20:.36,height) : 1.);
 }`
 const plane = new T.PlaneGeometry(2, 2)
 const m = new T.Matrix4(),
@@ -555,6 +690,7 @@ const modes = [
   'locator',
 ] as const
 type Mode = (typeof modes)[number]
+const DANGER = modes.indexOf('danger')
 type Mark =
   | 'glyph'
   | 'foam'
@@ -581,13 +717,12 @@ export class Magic {
     seal: { value: T.CanvasTexture }
     clock: { value: number }
   }
+  private still = new T.InstancedBufferAttribute(new Float32Array(capacity * 2).fill(-1), 2)
   private ground: T.InstancedMesh
   private mesh: T.InstancedMesh
-  private decals: T.InstancedMesh
-  private terrainData = new T.InstancedBufferAttribute(new Float32Array(244 * 4), 4).setUsage(
-    T.DynamicDrawUsage,
-  )
-  private cuts = new T.InstancedBufferAttribute(new Float32Array(244 * 4), 4).setUsage(T.DynamicDrawUsage)
+  // Under the spells, and on top of all of them.
+  private marks: FloorMarks
+  private notes: FloorMarks
   private camera = new T.Quaternion()
   private ribbons: Ribbons
   readonly breakers: Breakers
@@ -627,6 +762,7 @@ export class Magic {
         transparent: true,
         depthWrite: false,
         premultipliedAlpha: true,
+        ...onPaving,
       }),
       64,
     )
@@ -635,16 +771,17 @@ export class Magic {
     this.ground.frustumCulled = false
     this.ground.visible = false
     this.ground.onBeforeRender = this.backdrop.before
+    const shader = { vertexShader: vertex, fragmentShader: fragment, uniforms: this.uniforms }
     const decalMaterial = new T.ShaderMaterial({
-      vertexShader: vertex,
-      fragmentShader: fragment,
-      uniforms: this.uniforms,
+      ...shader,
+      uniforms: { ...this.uniforms, past: { value: false } },
       transparent: true,
       depthWrite: false,
       premultipliedAlpha: true,
     })
     this.mesh = new T.InstancedMesh(plane.clone(), decalMaterial, capacity)
-    this.decals = new T.InstancedMesh(new T.PlaneGeometry(2, 2, 8, 8), decalMaterial, 244)
+    this.marks = new FloorMarks(shader, 244, 7, true)
+    this.notes = new FloorMarks(shader, 96, 13)
     this.ribbons = new Ribbons({ ...this.uniforms, ...this.backdrop.uniforms, ...waterLight }, this.backdrop)
     this.breakers = new Breakers(this.uniforms, this.backdrop)
     this.surfaces = new SpellSurfaces(root, flow, this.backdrop)
@@ -675,20 +812,22 @@ export class Magic {
     this.mesh.geometry.setAttribute('data', this.attrs)
     // Billboards share the decal material but never read an outline.
     this.mesh.geometry.setAttribute('cut', this.attrs)
+    this.mesh.geometry.setAttribute('life', this.still)
     this.mesh.setColorAt(0, color)
     this.mesh.instanceMatrix.setUsage(T.DynamicDrawUsage)
     this.mesh.instanceColor!.setUsage(T.DynamicDrawUsage)
-    this.decals.geometry.setAttribute('data', this.terrainData)
-    this.decals.geometry.setAttribute('cut', this.cuts)
-    this.decals.setColorAt(0, color)
-    this.decals.instanceMatrix.setUsage(T.DynamicDrawUsage)
-    this.decals.instanceColor!.setUsage(T.DynamicDrawUsage)
     this.stone.instanceMatrix.setUsage(T.DynamicDrawUsage)
-    this.decals.renderOrder = 7
-    this.decals.frustumCulled = false
     this.mesh.renderOrder = 10
     this.mesh.frustumCulled = this.stone.frustumCulled = false
-    root.add(this.ground, this.mesh, this.decals, this.ribbons.mesh, this.stone, this.breakers.mesh)
+    root.add(
+      this.ground,
+      this.mesh,
+      ...this.marks.meshes,
+      ...this.notes.meshes,
+      this.ribbons.mesh,
+      this.stone,
+      this.breakers.mesh,
+    )
     const { fronts, clouds } = this.surfaces
     // Warnings and seat marks stay flat ink. Everything else here gives light.
     this.emitters = [
@@ -704,15 +843,22 @@ export class Magic {
     this.reset()
   }
   reset() {
-    this.ground.count = this.mesh.count = this.stone.count = this.decals.count = 0
-    this.ground.visible = this.mesh.visible = this.stone.visible = this.decals.visible = false
+    this.marks.reset()
+    this.notes.reset()
+    this.empty()
+  }
+  private empty() {
+    this.ground.count = this.mesh.count = this.stone.count = 0
+    this.ground.visible = this.mesh.visible = this.stone.visible = false
     this.ribbons.reset()
     this.breakers.reset()
   }
   begin(t: number, camera: T.Camera, elevation: T.Texture) {
     this.uniforms.elevation.value = elevation
     this.surfaces.begin(elevation)
-    this.reset()
+    this.empty()
+    this.marks.begin(t)
+    this.notes.begin(t)
     this.uniforms.clock.value = t
     this.camera.copy(camera.quaternion)
     this.ribbons.eye.copy(camera.position)
@@ -722,6 +868,11 @@ export class Magic {
     q.setFromAxisAngle(up, t * 2).multiply(twist.setFromAxisAngle(east, t * 3))
     m.compose(position.set(x, y, z), q, scale.setScalar(size))
     this.stone.setMatrixAt(this.stone.count++, m)
+  }
+  // Whose warnings come next. See FloorMarks.
+  cue(owner?: string, leash?: number) {
+    this.marks.cue(owner, leash)
+    this.notes.cue(owner, leash)
   }
   // Draw on the ground inside the outline of a spell. The rim of a warning
   // lies exactly on the footprint and other marks fade out around it.
@@ -735,25 +886,120 @@ export class Magic {
     seed = 0,
     rotation = 0,
   ) {
-    const i = this.decals.count
     const rim = mode === 'danger' || mode === 'sanctuary' ? 0.855 : 1
     const { x, z, r, spell, turn = 0 } = shape
-    this.stamp(mode, x, 0, z, (r * size * REACH.max) / rim, tint, opacity, age, seed, rotation)
-    if (this.decals.count === i) return
     const still = mode === 'glyph'
-    this.cuts.setXYZW(i, still ? 0 : x, still ? 0 : z, FAMILIES.indexOf(family(spell)), still ? 0 : turn)
+    this.marks.put(
+      modes.indexOf(mode),
+      x,
+      z,
+      (r * size * REACH.max) / rim,
+      linearColor(tint),
+      opacity,
+      age,
+      seed,
+      rotation,
+      still ? 0 : x,
+      still ? 0 : z,
+      FAMILIES.indexOf(family(spell)),
+      still ? 0 : turn,
+    )
+  }
+  private cut(
+    marks: FloorMarks,
+    shape: Shape,
+    x: number,
+    z: number,
+    size: number,
+    tint: string,
+    opacity: number,
+    age: number,
+    rotation: number,
+    a = 0,
+    b = 0,
+    d = 0,
+  ) {
+    marks.put(DANGER, x, z, size + 0.12, linearColor(tint), opacity, age, 0, rotation, a, b, shape, d)
   }
   lane(ax: number, az: number, bx: number, bz: number, width: number, tint: string, age: number) {
-    const i = this.decals.count
     const half = Math.hypot(bx - ax, bz - az) * 0.5
-    const size = half + width + 0.12
-    this.stamp('danger', (ax + bx) / 2, 0, (az + bz) / 2, size, tint, 1, age, 0, Math.atan2(az - bz, bx - ax))
-    if (this.decals.count > i) this.cuts.setXYZW(i, half, width, -2, size / REACH.max)
+    const turn = Math.atan2(az - bz, bx - ax)
+    this.cut(
+      this.marks,
+      CUT.lane,
+      (ax + bx) / 2,
+      (az + bz) / 2,
+      half + width,
+      tint,
+      1,
+      age,
+      turn,
+      half,
+      width,
+    )
+  }
+  // Everything in reach ahead of a body, but for `spare` radians at each side.
+  fan(
+    x: number,
+    z: number,
+    r: number,
+    dx: number,
+    dz: number,
+    half: number,
+    tint: string,
+    opacity: number,
+    age: number,
+  ) {
+    const turn = Math.atan2(-dz, dx)
+    this.cut(this.marks, CUT.fan, x, z, r, tint, opacity, age, turn, r, Math.cos(half), Math.sin(half))
+  }
+  // A strip that widens from `near` to `far` metres ahead.
+  runway(
+    x: number,
+    z: number,
+    dx: number,
+    dz: number,
+    near: number,
+    far: number,
+    w0: number,
+    w1: number,
+    tint: string,
+    opacity: number,
+  ) {
+    const mid = (near + far) / 2,
+      half = (far - near) / 2
+    const size = Math.max(half, w0, w1)
+    const turn = Math.atan2(-dz, dx)
+    this.cut(this.marks, CUT.strip, x + dx * mid, z + dz * mid, size, tint, opacity, 0, turn, w0, w1, half)
+  }
+  // A plain line drawn on the stone. With `paper` it is ruled over every spell.
+  stroke(
+    ax: number,
+    az: number,
+    bx: number,
+    bz: number,
+    width: number,
+    tint: string,
+    opacity = 1,
+    paper = 0,
+  ) {
+    const half = Math.hypot(bx - ax, bz - az) / 2,
+      w = width / 2
+    const turn = Math.atan2(az - bz, bx - ax)
+    const x = (ax + bx) / 2,
+      z = (az + bz) / 2
+    const marks = paper ? this.notes : this.marks
+    this.cut(marks, CUT.stroke, x, z, half + w + paper, tint, opacity, 0, turn, half, w, paper)
+  }
+  cross(x: number, z: number, size: number, tint: string, opacity: number) {
+    this.cut(this.notes, CUT.cross, x, z, size, tint, opacity, 0, 0, size)
+  }
+  target(x: number, z: number, r: number, inner: number, tint: string) {
+    this.cut(this.notes, CUT.target, x, z, r, tint, 1, 0, 0, r, inner)
   }
   circle(x: number, z: number, inner: number, outer: number, tint: string, opacity: number, age: number) {
-    const i = this.decals.count
-    this.stamp('danger', x, 0, z, (outer * REACH.max) / 0.855, tint, opacity, age)
-    if (this.decals.count > i) this.cuts.setXYZW(i, x, z, -1, inner / outer)
+    const size = (outer * REACH.max) / 0.855
+    this.marks.put(DANGER, x, z, size, linearColor(tint), opacity, age, 0, 0, x, z, CUT.ring, inner / outer)
   }
   stamp(
     mode: Mode,
@@ -778,16 +1024,16 @@ export class Magic {
       return
     }
     const layer = modes.indexOf(mode)
-    const ground = layer === 2 || (layer >= 5 && layer <= 8) || (layer > 9 && mode !== 'snow')
-    const batch = ground ? this.decals : this.mesh,
-      attr = ground ? this.terrainData : this.attrs
+    if (layer === 2 || (layer >= 5 && layer <= 8) || (layer > 9 && mode !== 'snow')) {
+      this.marks.put(layer, x, z, size, linearColor(tint), opacity, age, seed, rotation)
+      return
+    }
+    const batch = this.mesh,
+      attr = this.attrs
     const i = batch.count
     if (i >= attr.count || opacity <= 0 || size < 0.01) return
-    if (ground) q.setFromAxisAngle(up, rotation).multiply(flat)
-    else {
-      q.copy(this.camera)
-      if (rotation) q.multiply(twist.setFromAxisAngle(forward, rotation))
-    }
+    q.copy(this.camera)
+    if (rotation) q.multiply(twist.setFromAxisAngle(forward, rotation))
     m.compose(
       position.set(x, y, z),
       q,
@@ -823,23 +1069,8 @@ export class Magic {
         this.mesh.instanceColor!.needsUpdate =
           true
     }
-    const d = this.decals.count
-    this.decals.visible = d > 0
-    if (d) {
-      this.cuts.clearUpdateRanges()
-      this.cuts.addUpdateRange(0, d * 4)
-      this.terrainData.clearUpdateRanges()
-      this.terrainData.addUpdateRange(0, d * 4)
-      this.decals.instanceMatrix.clearUpdateRanges()
-      this.decals.instanceMatrix.addUpdateRange(0, d * 16)
-      this.decals.instanceColor!.clearUpdateRanges()
-      this.decals.instanceColor!.addUpdateRange(0, d * 3)
-      this.cuts.needsUpdate =
-        this.terrainData.needsUpdate =
-        this.decals.instanceMatrix.needsUpdate =
-        this.decals.instanceColor!.needsUpdate =
-          true
-    }
+    this.marks.end()
+    this.notes.end()
     const s = this.stone.count
     this.stone.visible = s > 0
     if (s) {

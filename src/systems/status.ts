@@ -3,6 +3,7 @@ import { blasts, prepareFields, tickPaintPrepared } from '../combat.ts'
 import { syncSubsidence } from '../collision.ts'
 import { layout } from '../terrain.ts'
 import type { Game, Actor, Combatant, Health, Conditions } from '../model.ts'
+import { lean, LEAN } from './coins.ts'
 import { MANA } from './rules.ts'
 
 export function tickDash(a: Combatant, dt: number) {
@@ -35,12 +36,15 @@ export function tickWard(a: Health & Conditions, dt: number) {
   }
 }
 
-export function tickCooldowns(a: Actor, dt: number) {
+// `poor`: this stage gives nothing away. See coins.ts.
+export function tickCooldowns(a: Actor, dt: number, poor = false) {
   // Recover between casts, including time spent charging the next one.
   // Waiting out a long spell's own cooldown shouldn't make it free to spam.
   if (a.cooldown > 0) a.cooldown = a.cooldown > dt ? a.cooldown - dt : 0
-  else if (a.kind === 'player' && a.hp > 0 && a.mana < MANA.max)
-    a.mana = Math.min(MANA.max, a.mana + dt * MANA.perSecond)
+  else if (a.kind === 'player' && a.hp > 0) {
+    const most = poor ? LEAN.floor : MANA.max
+    if (a.mana < most) a.mana = Math.min(most, a.mana + dt * (poor ? LEAN.perSecond : MANA.perSecond))
+  }
   if (a.dashCd > 0) a.dashCd = a.dashCd > dt ? a.dashCd - dt : 0
   if (a.aimHold > 0) a.aimHold = a.aimHold > dt ? a.aimHold - dt : 0
 }
@@ -80,7 +84,8 @@ export function statuses(game: Game, dt: number) {
   }
   // A Wick that burned down goes off once the ground has ticked everyone.
   blasts()
-  for (let i = 0; i < actors.length; i++) tickCooldowns(actors[i], dt)
+  const poor = lean(game)
+  for (let i = 0; i < actors.length; i++) tickCooldowns(actors[i], dt, poor)
   if (game.mode === 'horde') {
     const monsters = world.monsters
     for (let i = 0; i < monsters.length; i++) tickWard(monsters[i], dt)

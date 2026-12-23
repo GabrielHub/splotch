@@ -22,6 +22,8 @@ Nobody they meet on the way is a villain. Each boss does a job in the tower, or 
 | low    | **Color Kitchen**   | Where the colors are mixed, for a press that only prints in black and white   | The four slimes, Smudge, Blot                | Dollop   |
 | middle | **Glasshouse**      | A garden grown around one house saved from an earlier printing                | Sower, Binder, Arcwing, Smudge               | Thicket  |
 | middle | **Skittle Alley**   | Where the press crew played between printings, until they were washed off too | Smudge, Drip, Blot, Binder, Pouncer          | Kingpin  |
+| middle | **High Court**      | A palace in the clouds where every finished town is weighed                   | Arcwing, Pouncer, Spit, Wick, Shellac        | Verdict  |
+| middle | **Counting House**  | Where ink is counted out to the presses, one drop at a time                   | Magpie, Smudge, Blot, Pouncer, Drip, Shellac | Penny    |
 | high   | **Type Foundry**    | Where the letters that print the town are cast and melted down                | Spit, Wick, Shellac, Blot, Pouncer           | Hellbox  |
 | high   | **Bindery**         | Where finished pages are folded and sewn into a book that never gets finished | Smudge, Pouncer, Spit, Arcwing, Binder       | Gutter   |
 | high   | **Choir Loft**      | The room every sound in the town was put away in                              | Arcwing, Pouncer, Spit, Binder, Shellac      | Hush     |
@@ -54,6 +56,8 @@ Each place does one thing to a spell, usually to one element, and looks like it 
 | Type Foundry    | Hot joints, soot, rising cinder                  | Ground fire keeps burning. Water boils off into mist                                            |
 | Bindery         | Thread across two long folds                     | The floor comes apart in four pages that slide and close again. What falls between them is gone |
 | Choir Loft      | Still dust, shaken into figures                  | A big blast echoes once, smaller, a beat later. Hush swallows echoes until its parts come back  |
+| High Court      | Cloud blowing over the stone                     | Wind carries water, fire, steam and storms across the court. Growth has roots and stays         |
+| Counting House  | Dry ledger paper, gold dust                      | Mana barely comes back. Every hit knocks out coins, and a coin is mana                          |
 | Color Kitchen   | Spilled paint that never set                     | An element's mark stays on a monster until something reacts with it                             |
 | Crown Press     | Dark wet stone, driving rain                     | The sky answers each Spark with a second bolt on the same spot                                  |
 
@@ -79,6 +83,10 @@ Each boss moves, threatens and opens in a way no other does.
 
 The music is the health bar. Every quarter Hush loses gives one part back: bass, drums, chords and, when it falls, the melody it had been attacking with all along. The parts come back on Ink Rush's groove, so it's the game's own band returning. The scale brightens each time by raising one note a semitone, from a scale with a flat fourth and fifth to plain F minor, the key of the rest of the score. The elements sound F, A flat and C, all in that home chord. C is out of tune with the room until the third part comes back. The place loses its color with its sound and gets both back together. Nothing in the fight has to be heard: every note is drawn before it lands.
 
+**Verdict: the scales.** Before a town is kept or washed off, somebody has to weigh it. Verdict puts each one in a pan with a blank page in the other, and in all its years the blank page has never lost. Its arms are the beam, its sword hangs down its robe like the needle of a balance, and it wears a blindfold so that it never has to see what it is weighing. The court hangs from the same beam, so a weight in one pan tips the whole floor and everyone slides toward it. Every hit on the other pan counts as a weight there. Level the beam and the judge has to look, which is the only time it can really be hurt. Hit too often and it tips the other way. Leave it uneven and the low half of the court is struck off. _Question: how much is enough, and who stops hitting?_ Drawn from Themis and the scales of Zeus, and from the tipping floors of platform games.
+
+**Penny: the bank.** A china pig the size of a cart. Hits knock coins out of the slot in its back, and on this stage coins are the only mana worth having. It wants them back. It runs through them, breathes them in and sneezes them out red-hot. Those burn where they land, then cool and are yours. Bait its charge into a safe, or set off a reaction while it is breathing in, and it rolls onto its side, slot toward you, and pours. Let it eat its fill and it leaps instead, and shakes everything out hot. _Question: do you spend what you have on it now, or go and pick up what it dropped?_ Drawn from the thieves and hoarders of treasure games, and from Mario's coin blocks. Story: it was broken once and somebody mended it with gold and painted a flower over the join. Somebody small was saving up in it, for a color of their own. They were washed off with the rest, and it is still saving.
+
 **Dollop: the leftovers.** Every color was mixed for the town, and the Maker used none of them. They were left in the vat so long that they stuck together, and one day they got out. It is huge, soft and very slow, and gets about in single heavy bounces that crush what they land on. Its next few colors show through its skin before it spits them out. Each of those slimes takes nothing from its own color and a lot from the one that beats it. They are also pieces of its body: letting them go costs it health and size, and landing on one takes it back. It lies flat for a moment after spitting, the only time a hit lands on it in full. _Question: which color first, and can you finish them before it lands on them?_ Drawn from King Slime in Terraria. Story: it is what the town would look like if anyone had used the paint.
 
 **Maker: the hands.** It is too big for the court and stands off the page. Four inked hands reach over the edge, each gloved in one element. They slam down on a marked spot or drag across a whole row. Either leaves a hand flat on the page for a moment, and the element that beats its glove pins it there. Pin all four and the Maker leans in to look. That is the only time it can be hurt. _Question: which hand is that, and who has its answer?_ Drawn from Bongo Bongo in Ocarina of Time and Master Hand in Smash.
@@ -86,6 +94,7 @@ The music is the health bar. Every quarter Hush loses gives one part back: bass,
 ## New creatures
 
 - **Drip** (Spillway). A fat bead of ink that splits into two Smudges when it bursts. A reaction boils it away whole. It asks: with what do you finish it?
+- **Magpie** (Counting House). It would rather steal than fight. It carries off loose coins and keeps its distance while it holds any. Felled, it gives back everything it took and more. It asks: do you chase your mana, or make more?
 - **Misprint** (Crown Press). A colorless copy of a fighter on the team, throwing back whatever color its target last loaded. It is the last printing's attempt at you.
 
 ## What a player can notice
@@ -97,5 +106,6 @@ Hints are for the second or third run. None of them stops play.
 - The press comes down once, somewhere above, as each stage begins. It is a little louder every floor. Only the Choir Loft shuts it out. The last floor is the press.
 - The Glasshouse is the only stage with a home in it, and its boss is the only one that never comes to meet you.
 - The music sounds farther off with every wave in the Choir Loft. The melody goes first, then the chords, then the drums, and the bass stops when Hush arrives. The tune it attacks with is the one that plays when it is gone.
+- Penny has a mend down one side and a flower painted on the other. Somebody tied a pawn ticket to its ear and never came back. When it breaks, one coin is still rolling.
 - Misprints wear the team's own heads and outfits without their color.
 - Beaten, the Maker's hands let go of the page instead of bleeding ink.

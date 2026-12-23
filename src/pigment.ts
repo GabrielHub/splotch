@@ -15,7 +15,6 @@ import {
   OneFactor,
   OneMinusSrcAlphaFactor,
   PlaneGeometry,
-  RedFormat,
   RGFormat,
   ShaderMaterial,
   SRGBColorSpace,
@@ -32,11 +31,13 @@ import { RECIPES, type Block, type Paint } from './model.ts'
 import { reagent } from './alchemy.ts'
 import { outline, REACH } from './footprint.ts'
 import { floorCards } from './floorCards'
+import { FLOOR_CELLS } from './floorCast.ts'
 import type { Place } from './systems/tower'
 import { FIELD } from './sunlight.ts'
 import { homeX, homeZ } from './terrain.ts'
 
 const TAU = Math.PI * 2
+const CENTER = (FLOOR_CELLS - 1) / 2
 const MAX_STAMPS_PER_FRAME = 3
 const UPLOAD_INTERVAL = 1 / 20
 
@@ -780,8 +781,8 @@ export class Pigment {
   private readonly pools: Mesh<InstancedBufferGeometry, ShaderMaterial>
   private readonly lens = new Camera()
   readonly occlusion = surface(512)
-  private readonly samples = new Uint8Array(25 * 25)
-  readonly depth = new DataTexture(this.samples, 25, 25, RedFormat)
+  private readonly samples = new Uint8Array(FLOOR_CELLS * FLOOR_CELLS * 2)
+  readonly depth = new DataTexture(this.samples, FLOOR_CELLS, FLOOR_CELLS, RGFormat)
   private blank = true
   private nextUpload = 0
   private pending: Paint[] = []
@@ -798,7 +799,18 @@ export class Pigment {
   }
 
   height(b: Block, value: number) {
-    this.samples[homeX(b) / 2 + 12 + 25 * (homeZ(b) / 2 + 12)] = Math.round(value * 255)
+    this.sample(b, 0, Math.round(value * 255))
+  }
+
+  // Whether there is a stone here to draw on.
+  stand(b: Block, here: boolean) {
+    this.sample(b, 1, here ? 255 : 0)
+  }
+
+  private sample(b: Block, channel: number, value: number) {
+    const i = 2 * (homeX(b) / 2 + CENTER + FLOOR_CELLS * (homeZ(b) / 2 + CENTER)) + channel
+    if (this.samples[i] === value) return
+    this.samples[i] = value
     this.depth.needsUpdate = true
   }
 

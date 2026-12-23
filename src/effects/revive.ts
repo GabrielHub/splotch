@@ -75,8 +75,8 @@ export function drawRecall(fx: EffectDraw, g: Game, e: GameEvent, f: number) {
   const caster = fx.actorById.get(e.owner)
   const fade = (1 - f) ** 1.5
   if (e.small) {
-    // Too early. The call shakes apart above the caster's hand.
-    if (caster) fx.misfire(caster.x, caster.y + 2.2, caster.z, 0.4, fade)
+    // Too early. A cross on the floor says so.
+    if (caster) fx.misfire(caster.x, caster.z, 1.3, fade)
     return
   }
   if (caster) {

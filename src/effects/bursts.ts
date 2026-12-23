@@ -24,6 +24,7 @@ import { drawBite, drawDraft, drawShard, drawSwallow } from './boons'
 import { drawWash } from './washes'
 import { drawBlow } from './works'
 import { BOSS_LIFESPAN, drawBossBurst } from './bosses'
+import { drawMoney } from './coins'
 export type Burst = { e: GameEvent; t: number; life: number; slash: boolean }
 export type BurstFrame = {
   shape: Footprint
@@ -68,6 +69,9 @@ export const lifespan: Record<GameEvent['kind'], number> = {
   bite: 0.6,
   shard: 0.34,
   swallow: 0.6,
+  mint: 0.5,
+  coin: 0.34,
+  broke: 0.5,
   ...BOSS_LIFESPAN,
 }
 
@@ -234,6 +238,7 @@ export function drawBurst(fx: EffectDraw, b: Burst, g: Game) {
   }
   if (kind === 'break') return dust(fx, frame)
   if (kind === 'dud') return dud(fx, frame)
+  if (kind === 'mint' || kind === 'coin' || kind === 'broke') return drawMoney(fx, frame)
   if (kind === 'chain') {
     const kin = family(b.e.spell)
     if (kin === 'growth' || kin === 'fire') return creep(fx, frame)
@@ -362,7 +367,7 @@ function dud(fx: EffectDraw, frame: BurstFrame) {
   const k = 1 - saturate(f * 1.55)
   // Only a whiff that hurts the caster wears the red cross.
   const kind = RECIPES[spell].dud
-  if (kind === 'burst' || kind === 'shock') fx.misfire(x, y + 0.69, z, 0.18 + k * 1.31, fade)
+  if (kind === 'burst' || kind === 'shock') fx.misfire(x, z, 0.18 + k * 1.31, fade)
   for (let i = 0; i < 4; i++)
     fx.spiral(
       x,

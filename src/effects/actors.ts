@@ -56,7 +56,9 @@ function drawSkid(fx: EffectDraw, a: Actor) {
     long = Math.min(3.2, speed * 0.3)
   for (let i = -1; i <= 1; i += 2) {
     const side = 0.32 * a.scale * i
-    fx.line(a.x - uz * side, a.y + 0.07, a.z + ux * side, -ux * long, 0, -uz * long, 0.05, '#4b3a48')
+    const x = a.x - uz * side,
+      z = a.z + ux * side
+    fx.magic.stroke(x, z, x - ux * long, z - uz * long, 0.07, '#4b3a48')
   }
 }
 function drawStatus(fx: EffectDraw, a: Actor) {
@@ -213,7 +215,7 @@ function drawCharge(fx: EffectDraw, g: Game, a: Actor) {
   const quiet = fx.quiet(g, a.id)
   const error = caller ? undefined : RECIPES[spell].dud
   const bites = error === 'burst' || error === 'shock'
-  if (bites) fx.misfire(x, y + 0.22, z, 1.1 + 0.1 * Math.sin(t * 24), 0.84)
+  if (bites) fx.misfire(x, z, 1.1 + 0.1 * Math.sin(t * 24), 0.84)
   if (!a.attack) {
     for (let i = 0; i < a.queue.length; i++) {
       const angle = t * (error ? -7 : 3) + (i * tau) / a.queue.length
