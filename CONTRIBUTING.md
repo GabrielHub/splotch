@@ -78,10 +78,10 @@ While a boss with a gimmick lives, the panel adds a **Bosses** group. Each entry
 | Id               | Entry                          | Effect                                                                |
 | ---------------- | ------------------------------ | --------------------------------------------------------------------- |
 | `<kind>.phase2`  | Enter phase II                 | Drops that boss to half health                                        |
-| `piggy.charge`   | Pigment: charge now            | Its next move is a charge, and falls due                              |
-| `piggy.sneeze`   | Pigment: sneeze now            | Its next move is a sneeze, and falls due                              |
-| `piggy.stuff`    | Pigment: stuff it full         | Fills it, so its next move is the leap                                |
-| `piggy.tip`      | Pigment: tip it over           | A reaction catches it breathing in                                    |
+| `piggy.charge`   | Penny: charge now              | Its next move is a charge, and falls due                              |
+| `piggy.sneeze`   | Penny: sneeze now              | Its next move is a sneeze, and falls due                              |
+| `piggy.stuff`    | Penny: stuff it full           | Fills it, so its next move is the leap                                |
+| `piggy.tip`      | Penny: tip it over             | A reaction catches it breathing in                                    |
 | `undertow.shed`  | Undertow: cut the tail         | Fells the last coil, credited to player 1                             |
 | `undertow.beach` | Undertow: beach it             | Fells every coil. The next tick beaches the head                      |
 | `undertow.dive`  | Undertow: dive now             | The next dive falls due                                               |

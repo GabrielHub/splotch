@@ -119,12 +119,12 @@ function gimmickLine(boss: Actor, actors: readonly Actor[]) {
   }
   if (boss.piggy) {
     const { state, clock, fill } = boss.piggy
-    if (state === OVER) return set('On its back · attack now', 'open', -1, clock)
+    if (state === OVER) return set('Knocked over · attack now', 'open', -1, clock)
     if (state === PAWING || state === RUNNING) return set('Charge · step off the lane', 'danger', fill, clock)
     if (state === LEAP) return set('Leap · leave the circle', 'danger', fill, clock)
     if (state === SNEEZE) return set('Hot coins · keep moving', 'danger', fill, clock)
-    if (state === SNUFFLE) return set('Breathing in · hit it with a reaction', 'hot', fill)
-    return set('Hit it for coins · bait it into a safe', '', fill)
+    if (state === SNUFFLE) return set('Inhaling · use a reaction', 'hot', fill)
+    return set('Bait it into a safe', '', fill)
   }
   if (boss.maker) {
     const { lean, pins } = boss.maker

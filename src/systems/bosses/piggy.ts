@@ -1,4 +1,4 @@
-// Pigment: a china bank as big as a cart, and it wants its money back. Every
+// Penny: a china bank as big as a cart, and it wants its money back. Every
 // hit rattles coins out of the slot in its back. It trots after them, charges
 // through them, breathes them in and sneezes them out red-hot. Bait a charge
 // into something solid, or set off a reaction while it is breathing in, and it
@@ -37,8 +37,10 @@ export const PIGGY = {
   // The share of a hit that gets through china, and once it is on its back.
   shell: 0.56,
   soft: 1.1,
-  // Coins that a knock sends out, besides what it had eaten.
+  // Coins that a knock sends out, besides what it had eaten, and how fast they
+  // run out of the slot. It lies on its side with the slot this far out.
   jackpot: 5,
+  pour: { after: 0.5, every: 0.13, slot: 0.62 },
 }
 type Pig = Boss<'piggy'>
 
@@ -97,19 +99,30 @@ function aim(game: Game, boss: Pig, prey: Point, seconds: number) {
   look(boss, ux, uz)
 }
 
-// Over it goes, and out it all comes.
+// Over it goes. It rolls onto its side and swings round until the slot faces
+// the near edge of the court, where everyone can see it, and then it all runs out.
 function tip(game: Game, boss: Pig) {
   const k = boss.piggy
   const count = PIGGY.jackpot + eaten(boss)
+  look(boss, boss.dx < 0 ? -1 : 1, 0)
   k.state = OVER
   k.clock = paced(game, PIGGY.over)
-  k.fill = k.again = k.choke = 0
+  k.fill = k.choke = 0
+  k.again = count
+  k.bite = game.time + PIGGY.pour.after
   boss.vx = boss.vz = 0
   crack(game, boss.lastHit || boss.id, boss, 'ink', -boss.dx, -boss.dz)
   boss.stun = boss.exposed = k.clock
   emit(game, 'jackpot', boss.id, boss, 'ink', { target: boss.id, value: count, r: boss.scale * 1.4, y: 0.4 })
-  for (let i = 0; i < count; i++)
-    toss(game, boss, (i * Math.PI * 2) / count + rand(game) * 0.5, 2.6 + rand(game) * 3)
+}
+const slot = { x: 0, z: 0 }
+function pour(game: Game, boss: Pig) {
+  const k = boss.piggy
+  k.again--
+  k.bite = game.time + PIGGY.pour.every
+  slot.x = boss.x
+  slot.z = boss.z + PIGGY.pour.slot * boss.scale
+  toss(game, slot, (rand(game) - 0.5) * 1.7, 1 + rand(game) * 3.4, boss.id)
 }
 
 function choose(game: Game, boss: Pig, prey: Actor) {
@@ -261,6 +274,7 @@ export const piggy: BossModule<'piggy'> = {
       trot(game, boss, asked(game, PIGGY.rest))
     } else {
       walk(game, boss, 0, 0, 0, dt)
+      if (k.again > 0 && game.time >= k.bite) pour(game, boss)
       if (k.clock) return
       boss.stun = boss.exposed = 0
       trot(game, boss, asked(game, 1))

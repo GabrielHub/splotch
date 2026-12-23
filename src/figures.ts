@@ -542,19 +542,21 @@ function piggy(m: Carving) {
     shell,
     [
       [-0.96, 0.86, 0.02, 0.02],
-      [-0.93, 0.86, 0.3, 0.28],
-      [-0.78, 0.85, 0.52, 0.48],
+      [-0.94, 0.86, 0.26, 0.24],
+      [-0.85, 0.855, 0.45, 0.41],
+      [-0.7, 0.85, 0.59, 0.53],
       [-0.5, 0.84, 0.69, 0.62],
-      [-0.12, 0.83, 0.76, 0.68],
+      [-0.25, 0.83, 0.75, 0.67],
+      [0, 0.83, 0.76, 0.68],
       [0.25, 0.83, 0.72, 0.65],
-      [0.5, 0.85, 0.6, 0.55],
+      [0.45, 0.845, 0.63, 0.57],
       [0.66, 0.86, 0.44, 0.42],
     ],
-    18,
+    26,
   )
   // The slot, in a gold plate worn bright at the edges.
-  m.block(light, [0, 1.49, -0.16], [0.26, 0.07, 0.74])
-  m.block(ink, [0, 1.515, -0.16], [0.09, 0.07, 0.56])
+  m.block(light, [0, 1.49, -0.16], [0.34, 0.08, 0.84])
+  m.block(ink, [0, 1.52, -0.16], [0.13, 0.08, 0.64])
   // The mend: gold in the crack, all down one side.
   const crack: [number, number, number][] = [
     [0.36, 1.42, -0.02],
@@ -566,12 +568,37 @@ function piggy(m: Carving) {
   ]
   for (let i = 1; i < crack.length; i++) m.horn(light, [...crack[i - 1], 0.026], [...crack[i], 0.022])
   m.horn(light, [0.62, 1.2, -0.1, 0.022], [0.62, 1.17, -0.32, 0])
-  // The flower on the other flank.
-  for (let i = 0; i < 5; i++) {
-    const a = (i * Math.PI * 2) / 5
-    m.gem(white, -0.735, 0.98 + 0.13 * Math.cos(a), -0.12 + 0.13 * Math.sin(a), 0.05, 0.085, 0.085, 7)
+  // Flowers painted by hand along the other flank, the biggest over the join.
+  for (const [y, z, r] of [
+    [0.98, -0.12, 0.13],
+    [0.74, 0.22, 0.085],
+    [0.72, -0.46, 0.085],
+  ]) {
+    // How far out the glaze is at this height and depth.
+    const x = -0.76 * Math.sqrt(Math.max(0, 1 - ((y - 0.83) / 0.68) ** 2 - (z / 1.02) ** 2)) - 0.005
+    for (let i = 0; i < 5; i++) {
+      const a = (i * Math.PI * 2) / 5
+      m.gem(white, x, y + r * Math.cos(a), z + r * Math.sin(a), 0.035, r * 0.66, r * 0.66, 8)
+    }
+    m.gem(light, x - 0.025, y, z, 0.035, r * 0.46, r * 0.46, 8)
+    m.horn(
+      scale,
+      [x, y - r * 1.5, z, 0.022],
+      [x + 0.03, y - r * 2.6, z + r * 0.7, 0.03],
+      [x + 0.06, y - r * 3.2, z + r, 0],
+    )
   }
-  m.gem(light, -0.765, 0.98, -0.12, 0.05, 0.06, 0.06, 7)
+  // The raised seam where the head was joined on.
+  m.loaf(
+    scale,
+    [
+      [0.5, 0.85, 0.585, 0.53],
+      [0.52, 0.85, 0.62, 0.565],
+      [0.56, 0.855, 0.6, 0.55],
+      [0.58, 0.855, 0.52, 0.48],
+    ],
+    26,
+  )
   m.horn(scale, [0, 0.98, -0.93, 0.055], [0.12, 1.08, -1.05, 0.05], [0.02, 1.19, -1.1, 0.045])
   m.horn(scale, [0.02, 1.19, -1.1, 0.045], [-0.1, 1.09, -1.13, 0.04], [0, 1.01, -1.2, 0])
   // The cork it is emptied by, if anyone ever had.
@@ -615,6 +642,11 @@ function piggy(m: Carving) {
       [s * 0.4, 1.28, 0.6],
     )
   }
+  // Tusks, capped in gold. It was a friendlier pig before it was mended.
+  for (const s of sides) {
+    m.horn(fang, [s * 0.23, 0.74, 0.8, 0.075], [s * 0.36, 0.72, 0.98, 0.07], [s * 0.41, 0.84, 1.1, 0.05])
+    m.horn(light, [s * 0.4, 0.82, 1.09, 0.058], [s * 0.41, 0.93, 1.13, 0.04], [s * 0.39, 1.03, 1.12, 0])
+  }
   m.joint('snout', [0, 0.86, 0.84])
   m.loaf(
     scale,
@@ -632,11 +664,12 @@ function piggy(m: Carving) {
     m.lathe(
       shell,
       [
-        [0.52, 0.2],
-        [0.3, 0.2],
-        [0.12, 0.18],
-      ].reverse() as [number, number][],
-      9,
+        [0.12, 0.17],
+        [0.24, 0.18],
+        [0.4, 0.23],
+        [0.7, 0.3],
+      ],
+      12,
       x * 0.4,
       z * 0.42,
     )
@@ -644,14 +677,16 @@ function piggy(m: Carving) {
       scale,
       [
         [0, 0.02],
-        [0, 0.19],
-        [0.13, 0.2],
-        [0.14, 0.1],
+        [0, 0.2],
+        [0.12, 0.21],
+        [0.15, 0.1],
       ],
-      9,
+      12,
       x * 0.4,
       z * 0.42,
     )
+    // The cleft of the hoof.
+    m.gem(ink, x * 0.4, 0.07, z * 0.42 + 0.2, 0.022, 0.08, 0.02, 4)
   }
 }
 
@@ -771,6 +806,9 @@ export class Figure extends Carved {
   private gauge = 0
   private grip = 0
   private squash = 0
+  private skid = 0
+  private tilt = 0
+  private acted = -1
   private readonly spin = new Quaternion()
   constructor(kind: FigureKind) {
     super(inks[kind], art(kind))
@@ -1071,7 +1109,19 @@ export class Figure extends Carved {
     this.bare(!!over)
     if (over) this.clean(0.25)
     const ease = (rate: number) => 1 - Math.exp(-rate * dt)
-    this.grip += (over - this.grip) * ease(over ? 11 : 7)
+    // A round thing going over swings past where it will lie, and back.
+    const h = Math.min(dt, 0.033)
+    this.tilt += ((over - this.grip) * (over ? 120 : 70) - this.tilt * (over ? 8 : 13)) * h
+    this.grip += this.tilt * h
+    // What it has just stopped doing still shows: a skid, or the weight of a landing.
+    if (state !== this.acted) {
+      if (this.acted === RUNNING) this.skid = 1
+      if (this.acted === BOUNDING) this.gauge = 1
+      this.acted = state
+    }
+    this.skid *= Math.exp(-4.5 * dt)
+    this.gauge *= Math.exp(-6 * dt)
+    const settle = this.gauge * Math.cos((1 - this.gauge) * 9)
     const fill = k?.fill ?? 0
     // How far its head is down: to charge, or to a coin on the floor.
     const low = state === PAWING ? 0.75 : state === RUNNING ? 1 : state === SNUFFLE ? 0.55 : 0
@@ -1092,27 +1142,40 @@ export class Figure extends Carved {
     const land = entry?.land ?? 0
     // Coins make it rounder.
     const fat = 1 + 0.17 * fill + 0.05 * draw * Math.sin(t * 9)
-    const flat = crouch * 0.2 + land * 0.22
+    const flat = crouch * 0.2 + land * 0.22 + settle * 0.26
     this.skin.scale.set(
       fat * (1 + flat * 0.4),
       (1 + 0.1 * fill) * (1 - flat) + 0.06 * air,
       fat * (1 + flat * 0.4),
     )
     const up = 1 - this.grip
-    const kick = over * 0.1 * Math.sin(t * 9)
+    // It goes over with the slot toward the near edge, and rocks there as it empties.
+    const side = actor && actor.dx < 0 ? -1 : 1
+    const kick = over * 0.07 * Math.sin(t * 11)
     this.skin.rotation.set(
-      (0.24 * this.squash - 0.34 * wind - 0.3 * air - 0.16 * (pose.hit ?? 0)) * up,
+      (0.24 * this.squash - 0.34 * wind - 0.3 * air - 0.3 * this.skid - 0.16 * (pose.hit ?? 0)) * up,
       0,
-      Math.PI * 0.94 * this.grip + kick + 0.07 * run * Math.sin(step) * up,
+      side * 1.22 * this.grip +
+        kick +
+        (0.07 * run * Math.sin(step) + 0.1 * (pose.hit ?? 0) * Math.sin(t * 27)) * up,
     )
-    // On its back the slot is on the floor. The skin turns about its feet.
-    this.skin.position.y = 1.62 * this.grip + 0.1 * run * Math.abs(Math.sin(step)) * up
+    // The skin turns about its feet, so bring the middle of it back over them.
+    const lying = 1.22 * this.grip
+    this.skin.position.x = side * 0.83 * Math.sin(lying)
+    this.skin.position.y =
+      0.78 * this.grip -
+      0.83 * (Math.cos(lying) - 1) -
+      0.83 * this.grip +
+      0.1 * run * Math.abs(Math.sin(step)) * up
     // Paws at the ground with one hoof before it goes.
     for (const [x, z] of LEGS) {
       const leg = this.bone['leg' + x + ':' + z]
       const beat = Math.sin(step + (x * z > 0 ? 0 : Math.PI))
       leg.rotation.x =
-        0.7 * run * beat * up + over * (0.5 + 0.7 * Math.sin(t * 13 + x * 2 + z)) - z * 0.6 * air
+        0.7 * run * beat * up -
+        0.55 * this.skid +
+        over * (0.5 + 0.7 * Math.sin(t * 13 + x * 2 + z)) -
+        z * 0.6 * air
       if (state === PAWING && x > 0 && z > 0) leg.rotation.x = 0.7 * Math.sin(t * 16)
       leg.rotation.z = x * 0.3 * air
     }

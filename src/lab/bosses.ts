@@ -80,7 +80,7 @@ registerLab(
       ['sneeze', 'sneeze now', 1],
     ] as const
   ).map(([id, label, beat]) =>
-    entry('piggy', id, 'Pigment: ' + label, (game, boss) => {
+    entry('piggy', id, 'Penny: ' + label, (game, boss) => {
       if (boss.piggy.state !== TROT) return 0
       boss.piggy.beat = beat
       boss.piggy.next = game.time
@@ -88,12 +88,12 @@ registerLab(
     }),
   ),
   // Full to the slot. Its next move is the leap.
-  entry('piggy', 'stuff', 'Pigment: stuff it full', (_game, boss) => {
+  entry('piggy', 'stuff', 'Penny: stuff it full', (_game, boss) => {
     boss.piggy.fill = 1
     return 1
   }),
   // It breathes in, and a reaction has just caught it.
-  entry('piggy', 'tip', 'Pigment: tip it over', (_game, boss) => {
+  entry('piggy', 'tip', 'Penny: tip it over', (_game, boss) => {
     boss.piggy.state = SNUFFLE
     boss.piggy.clock = 1
     boss.piggy.choke = 1

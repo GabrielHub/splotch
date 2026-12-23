@@ -1,4 +1,4 @@
-// Pigment: the line it will charge down, where it will land, the wind it
+// Penny: the line it will charge down, where it will land, the wind it
 // draws in, and the money it drops when it goes over.
 import { ground, radius } from '../../collision'
 import { paced } from '../../systems/bosses/kit'
@@ -60,7 +60,7 @@ export const piggyLook = {
           0.18,
           -uz * l,
           0.11 * Math.sin(Math.PI * q),
-          pale,
+          i % 3 ? '#6a5f8c' : pale,
         )
       }
     if (k.state === SNEEZE) {

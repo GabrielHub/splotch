@@ -172,7 +172,7 @@ Smudges and roaches fall to anything. The creatures that arrive later reward a p
 
 ### Read the element
 
-A creature that attacks with an element belongs to it. Smudges, Blots, Shellacs, Misprints, Monolith, Kingpin, Hellbox, Pigment, Magpies and Hush have none. Each element beats the next around the wheel.
+A creature that attacks with an element belongs to it. Smudges, Blots, Shellacs, Misprints, Monolith, Kingpin, Hellbox, Penny, Magpies and Hush have none. Each element beats the next around the wheel.
 
 You don't have to remember the wheel in a fight. The arrow-shaped badge beside a creature's health bar shows the element it is weak to, in the color of that button on your bar. **How to play → Tips** shows the whole wheel.
 
@@ -232,7 +232,7 @@ A boss guards the last wave of every floor: Monolith, Undertow, Thicket, Kingpin
 
 **Hush** takes the sound and the color out of the room. It writes a bar of music on the floor, then a bright line sweeps along it and every note strikes the circle drawn under it. Move off the circles before the line reaches them. Between bars three stolen notes hang in the air. Hit each with its own color, alone or in a reaction. When all three have rung, Hush is stunned and takes full damage for a few seconds. At any other time it shrugs most hits off. Every quarter of its health brings back one part of the music. In Phase II a second voice follows two beats behind the first, mirrored. The whole fight can be played with the sound off.
 
-**Pigment** is a giant china piggy bank, and it guards the Counting House. You start with enough mana for a couple of casts and only a trickle comes back. Hit the pig and coins fly out of the slot in its back. Each coin is mana, and the emptier your bar, the farther away you can grab one from. In a team, coins go to whoever needs them. Step off the red lane before it charges. If a safe stands in that lane it crashes and rolls over, stunned, with everything it was holding on the floor. When it breathes in to swallow coins, a reaction tips it over too. It also sneezes red-hot coins. Keep out of the red circles and pick the coins up when they turn gold. The meter under its name shows how full it is. When it is stuffed it leaps on you and scatters the lot. In Phase II it charges twice in a row.
+**Penny** is a giant china piggy bank, and it guards the Counting House. You start with enough mana for a couple of casts and only a trickle comes back. Hit the pig and coins fly out of the slot in its back. Each coin is mana, and the emptier your bar, the farther away you can grab one from. In a team, coins go to whoever needs them. Step off the red lane before it charges. If a safe stands in that lane it crashes and rolls over, stunned, with everything it was holding on the floor. When it breathes in to swallow coins, a reaction tips it over too. It also sneezes red-hot coins. Keep out of the red circles and pick the coins up when they turn gold. The meter under its name shows how full it is. When it is stuffed it leaps on you and scatters the lot. In Phase II it charges twice in a row.
 
 **The Maker** stands off the page and reaches in with four hands, each gloved in one element. A hand slams down on a marked spot or drags across a whole row. It then lies flat for a moment, and that is when the element that beats its glove can pin it. Pin all four and the Maker leans in over the edge, the only time it can be hurt. In Phase II the hands come two at a time.
 

@@ -376,14 +376,14 @@ export const enemies = {
   // `rolls` keeps the speed a strike gives it, where other props stand still.
   inkball: { ...prop, name: 'Ink ball', hp: 100, scale: 2, knockback: 1.2, free: true, rolls: true },
   // A china bank that pays out when it is hit. See systems/bosses/piggy.ts.
-  piggy: { ...guardian, name: 'Pigment', hp: 2150, scale: 2.4, knockback: 0 },
+  piggy: { ...guardian, name: 'Penny', hp: 2150, scale: 2.4, knockback: 0 },
   magpie: {
     name: 'Magpie',
     role: 'warrior',
     hp: 30,
     scale: 1.2,
     knockback: 1.2,
-    speed: 4.9,
+    speed: 5.6,
     engage: 1.6,
     reach: 1.8,
     windup: 0.5,

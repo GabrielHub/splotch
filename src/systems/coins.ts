@@ -22,13 +22,13 @@ export const COIN = {
   life: 15,
   // It blinks for this long at the end.
   fade: 3,
-  mana: 9,
+  mana: 8,
   // How close a full fighter must come, and how much farther an empty one reaches.
   // So coins find whoever on the team is short of them.
   reach: 1.1,
   pull: 1.5,
   // Damage that knocks one loose, and how many more a fall is worth.
-  per: 30,
+  per: 34,
   fall: 1,
   limit: 44,
   hot: { flight: 1.05, cool: 1.5, r: 1, damage: 11 },
@@ -67,7 +67,11 @@ export function toss(game: Game, from: Point, turn: number, far: number, owner =
   let p: Point = from
   for (let i = 0; i < 7; i++) {
     const a = turn + (i % 2 ? 1 : -1) * Math.ceil(i / 2) * 0.55
-    p = clampTarget(game, { x: from.x + Math.sin(a) * far, z: from.z + Math.cos(a) * far })
+    const want = { x: from.x + Math.sin(a) * far, z: from.z + Math.cos(a) * far }
+    p = clampTarget(game, want)
+    // Well in from the rim, so none hangs over the drop.
+    if (Math.abs(p.x - want.x) + Math.abs(p.z - want.z) > 0.01)
+      p = clampTarget(game, { x: p.x * 0.9, z: p.z * 0.9 })
     if (open(game, p)) break
   }
   const dx = p.x - from.x,
@@ -102,10 +106,12 @@ export function toss(game: Game, from: Point, turn: number, far: number, owner =
 
 // Coins land all round, or behind a boss with a slot in its back.
 export function scatter(game: Game, from: Combatant, count: number, near = 1.3, far = 2.6) {
-  const back = from.kind === 'piggy' ? Math.atan2(-from.dx, -from.dz) : undefined
+  // On its side the slot faces the near edge, so that is where they go.
+  const bank = from.kind === 'piggy' ? (from as Actor).piggy : undefined
+  const back = bank ? (from.stun > 0 ? 0 : Math.atan2(-from.dx, -from.dz)) : undefined
   for (let i = 0; i < count; i++) {
     const turn = back === undefined ? rand(game) * Math.PI * 2 : back + (rand(game) - 0.5) * 1.5
-    toss(game, from, turn, near + rand(game) * (far - near))
+    toss(game, from, turn, near + rand(game) * (far - near), bank ? from.id : '')
   }
   if (count) emit(game, 'mint', from.id, from, 'ink', { value: count, y: from.y + from.scale, r: from.scale })
 }

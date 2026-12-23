@@ -5,6 +5,7 @@ import { Quaternion, Vector3 } from 'three'
 import { ground } from '../collision'
 import type { BurstFrame } from './bursts'
 import type { Game, GameEvent, Hazard } from '../model'
+import { OVER } from '../systems/bosses/piggy'
 import { COIN, flightOf, isHot, thrown } from '../systems/coins'
 import { alert, hash, pale, saturate, tau, up, type EffectDraw } from './draw'
 
@@ -44,8 +45,12 @@ export function drawCoin(fx: EffectDraw, g: Game, h: Hazard) {
     const from = thrown(h)
     const x = from.x + (h.x - from.x) * f,
       z = from.z + (h.z - from.z) * f
-    const rise = h.heavy ? 5.2 : 2.4
-    const y = floor + 0.4 + 1.7 * (1 - f) + 4 * rise * f * (1 - f)
+    // Out of the slot, wherever that is now, or out of its snout.
+    const bank = fx.actorById.get(h.owner)
+    const over = bank?.piggy?.state === OVER
+    const mouth = bank ? bank.scale * (h.heavy ? 0.42 : over ? 0.7 : 1.45) : 1.7
+    const rise = h.heavy ? 5.2 : over ? 0.7 : 2.4
+    const y = floor + 0.4 + mouth * (1 - f) + 4 * rise * f * (1 - f)
     coin(fx, x, y, z, seed * tau, age * (14 + 6 * seed), h.heavy ? 0.52 : 0.4, h.heavy ? HOT : GOLD)
     if (h.heavy) {
       fx.magic.circle(h.x, h.z, 0, h.r, alert, 0.5 + 0.5 * f, f)
