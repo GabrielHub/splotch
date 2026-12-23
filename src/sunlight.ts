@@ -22,6 +22,8 @@ export const sunlight = {
 }
 
 // The share of the sun that reaches a point. 1 is all of it.
+// The sheet has no smaller copies. Asking for the full one by name lets a
+// graphics chip leave out the branches that read it.
 export const sunlightShader = /* glsl */ `
 uniform sampler2D gobo;
 uniform float veil;
@@ -29,11 +31,11 @@ uniform vec2 slant;
 uniform float gloom;
 float sunlight(vec3 p){
   if(veil<=0.) return 1.;
-  return 1.-veil*(1.-texture2D(gobo,(p.xz+slant*p.y)/float(${FIELD})+.5).r);
+  return 1.-veil*(1.-textureLod(gobo,(p.xz+slant*p.y)/float(${FIELD})+.5,0.).r);
 }
 // The color of what lights a point where there is no sun to do it.
 vec3 lampHue(vec3 p){
-  return texture2D(gobo,(p.xz+slant*p.y)/float(${FIELD})+.5).gba;
+  return textureLod(gobo,(p.xz+slant*p.y)/float(${FIELD})+.5,0.).gba;
 }
 // What a body shows of itself there: a black shape until some light finds it.
 vec3 lamplit(vec3 p){

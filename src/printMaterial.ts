@@ -31,14 +31,14 @@ float penShadow(){
     // Most of the court is wholly lit or wholly shaded. Its corners say so.
     float sum=0.;
     for(int j=0;j<3;j+=2) for(int i=0;i<3;i+=2)
-      sum+=wx[i]*wy[j]*texture(directionalShadowMap[0],vec3(base+vec2(ox[i],oy[j]),at.z));
+      sum+=wx[i]*wy[j]*textureLod(directionalShadowMap[0],vec3(base+vec2(ox[i],oy[j]),at.z),0.);
     if(sum<.001) return 0.;
     if(sum>24.999) return 1.;
     for(int k=1;k<9;k+=2){
       int i=k%3, j=k/3;
-      sum+=wx[i]*wy[j]*texture(directionalShadowMap[0],vec3(base+vec2(ox[i],oy[j]),at.z));
+      sum+=wx[i]*wy[j]*textureLod(directionalShadowMap[0],vec3(base+vec2(ox[i],oy[j]),at.z),0.);
     }
-    sum+=49.*texture(directionalShadowMap[0],vec3(base+vec2(ox[1],oy[1]),at.z));
+    sum+=49.*textureLod(directionalShadowMap[0],vec3(base+vec2(ox[1],oy[1]),at.z),0.);
     return sum/144.;
   #else
     return 1.;
@@ -156,7 +156,7 @@ export function printMaterial(
       // direction of the strongest edge, read the flat color on either side
       // and cut between them at the weight of a screen pixel. Its colors stay
       // premultiplied until the cut is made.
-      vec4 cutPaint(vec2 at,vec4 soft){
+      vec4 cutPaint(vec2 at,vec4 soft,float reach){
         vec2 texel=1./vec2(textureSize(wet,0));
         vec4 dx=textureLod(wet,at+vec2(texel.x,0.),0.)-textureLod(wet,at-vec2(texel.x,0.),0.);
         vec4 dy=textureLod(wet,at+vec2(0.,texel.y),0.)-textureLod(wet,at-vec2(0.,texel.y),0.);
@@ -167,19 +167,22 @@ export function printMaterial(
         vec4 a=textureLod(wet,at-across,0.), b=textureLod(wet,at+across,0.);
         vec4 span=b-a;
         float t=dot(soft-a,span)/max(1e-4,dot(span,span));
-        float w=clamp(.2*max(length(dFdx(at)),length(dFdy(at)))/texel.x,.05,.5);
+        float w=clamp(.2*reach/texel.x,.05,.5);
         return mix(soft,mix(a,b,smoothstep(.5-w,.5+w,t)),smoothstep(.012,.07,xx+yy));
       }
 
-      float hatch(float s) {
-        float w=max(.01,.58*fwidth(s));
+      // 'change' is the fwidth of the line's place.
+      float hatch(float s,float change) {
+        float w=max(.01,.58*change);
         return (1.-smoothstep(.115-w,.115+w,abs(fract(s)-.5)))*(1.-smoothstep(.23,.52,w));
       }
 
-      float dots(vec2 p,float amount) {
-        vec2 grid = mat2(.92,.39,-.39,.92)*p*16.;
-        float d=length(fract(grid)-.5);
-        vec2 width=fwidth(grid);
+      // 'across' and 'down' are how far p moves from one pixel to the next.
+      float dots(vec2 p,vec2 across,vec2 down,float amount) {
+        if(amount<=0.) return 0.;
+        mat2 turn=16.*mat2(.92,.39,-.39,.92);
+        float d=length(fract(turn*p)-.5);
+        vec2 width=abs(turn*across)+abs(turn*down);
         float px=max(.012,max(width.x,width.y)*.52);
         float ink=1.-smoothstep(amount-px,amount+px,d);
         return mix(ink,amount*amount*3.14,smoothstep(.22,.68,px))*smoothstep(0.,.14,amount);
@@ -192,21 +195,23 @@ export function printMaterial(
 
       // How far the world's own color has come back. It arrives as a broken,
       // inked shore with a screen of dots running ahead of it.
-      float revived(vec2 p){
+      float shore(vec2 p){
+        return (textureLod(restored,p/float(${FIELD})+.5,0.).r-.5)*float(${2 * SHORE})-tide
+          +.2*sin(p.x*1.9+1.3*sin(p.y*1.1))+.16*sin(p.y*2.7+1.7*sin(p.x*1.6));
+      }
+      float revived(vec2 p,vec2 across,vec2 down,float d,float change){
         if(flood.z>0.) {
           float run=flood.z-length(p-flood.xy)+.5*sin(p.x*1.7+sin(p.y*2.1))+.3*sin(p.y*3.3);
           if(run>0.) return 1.;
         }
-        float d=(texture2D(restored,p/float(${FIELD})+.5).r-.5)*float(${2 * SHORE})-tide;
-        if(d<-1.2) return 0.;
-        d+=.2*sin(p.x*1.9+1.3*sin(p.y*1.1))+.16*sin(p.y*2.7+1.7*sin(p.x*1.6));
-        float w=max(.02,fwidth(d));
-        return max(smoothstep(-w,w,d),dots(p*.34,.62*smoothstep(-.8,.05,d)));
+        float w=max(.02,change);
+        if(d<-max(w,.8)) return 0.;
+        return max(smoothstep(-w,w,d),dots(p*.34,across*.34,down*.34,.62*smoothstep(-.8,.05,d)));
       }
 
       // The three stacked bands form a single angular thunderbolt. The
       // horizontal notch and arrow span the gaps between the pieces.
-      float flash(vec2 p) {
+      float flash(vec2 p,float change) {
         float x=p.x, y=p.y;
         float upper=x-1.27*y+2.40, lower=x-1.22*y+1.96;
         float top=max(max(1.322-y,-upper),upper-.57);
@@ -214,7 +219,7 @@ export function printMaterial(
         float tail=max(max(.91-y,y-1.53),abs(lower-.24)-.24);
         float arrow=max(abs(x+.68)-1.40*(y-.59),y-1.);
         float sdf=min(min(top,bridge),min(tail,arrow));
-        float w=max(.001,fwidth(x)*.64);
+        float w=max(.001,change*.64);
         return smoothstep(-w,w,sdf);
       }
     ` +
@@ -224,13 +229,25 @@ export function printMaterial(
           /* glsl */ `
       #include <color_fragment>
       vec2 field=worldP.xz/float(${FIELD})+.5;
+      // A graphics chip can only skip a branch that measures no slope and leaves
+      // no texture level to be worked out. So all of that happens here, once,
+      // and the branches below use fwidth, dFdx and texture2D nowhere.
+      vec3 worldX=dFdx(worldP), worldY=dFdy(worldP);
+      vec3 localX=dFdx(localP), localY=dFdy(localP);
+      vec2 faceX=dFdx(faceUV), faceY=dFdy(faceUV);
+      vec2 inks=texture2D(art,field).rg;
+      float banks=shore(worldP.xz), bankChange=fwidth(banks);
+      vec2 shapes=worldShapes(worldP.xz), shapeChange=fwidth(shapes);
+      float diamond=abs(localP.x)+abs(localP.z), diamondChange=fwidth(diamond);
+      float seam=1.-max(abs(localP.x),abs(localP.z));
+      Ground ground=survey(worldP.xz,seam,seconds);
       vec4 tint=vec4(0.);
       vec4 wash=vec4(0.);
       float alive=0.;
       if(surfaceData.z<3.5){
-        wash=texture2D(wet,field);
+        wash=textureLod(wet,field,0.);
         tint=thin(wash);
-        alive=revived(worldP.xz);
+        alive=revived(worldP.xz,worldX.xz,worldY.xz,banks,bankChange);
       }
       float shade=surfaceData.x, style=surfaceData.y;
       float soaked=0.;
@@ -242,19 +259,16 @@ export function printMaterial(
       vec3 albedo=vec3(shade);
       vec2 crackUV=faceUV;
       if (surfaceData.z < .5) {
-        vec2 inks = texture2D(art,field).rg;
         vec3 printColor = courtPrint(inks,spot);
-        float ao = texture2D(contact,field).r;
+        float ao = textureLod(contact,field,0.).r;
         float tile = fract(dot(floor(worldP.xz*.5+.5),vec2(3.43,4.67)));
         float relief = .16 + .85*printColor.r;
         if (style == 1.) albedo*=printColor;
         if(dyed) {
           albedo=mix(albedo,albedo * (dye*1.7+.23),.25);
           if (style==1.) {
-            float edge = abs(localP.x)+abs(localP.z);
-            float seam = abs(edge-.97);
-            float lines = 1.-smoothstep(.01,.032+fwidth(edge)*.57,seam);
-            float pin = 1.-smoothstep(.115,.18,edge);
+            float lines = 1.-smoothstep(.01,.032+diamondChange*.57,abs(diamond-.97));
+            float pin = 1.-smoothstep(.115,.18,diamond);
             albedo=mix(albedo,dye*.81,.43*(lines+pin));
           }
         }
@@ -262,13 +276,13 @@ export function printMaterial(
           // Sunken stone is broken and dark. Press its color harder so it
           // stays part of the picture instead of turning to mud.
           float worn=smoothstep(.04,.5,-worldP.y);
-          vec3 tone=worldColor(worldP.xz);
+          vec3 tone=worldColor(shapes,shapeChange);
           tone=max(vec3(0.),mix(vec3(dot(tone,vec3(.3,.59,.11))),tone,1.+.4*worn))*(1.+.3*worn);
           albedo*=mix(vec3(1.),tone,alive*(1.-inks.r+inks.g));
         }
         albedo*=1.-.37*smoothstep(.03,1.2,-worldP.y);
         float sheen=0.;
-        if(style==1.) albedo=weathered(albedo,worldP.xz,1.-max(abs(localP.x),abs(localP.z)),seconds,sheen);
+        if(style==1.) albedo=weathered(albedo,worldP.xz,seam,seconds,ground,sheen);
         if(bare>.1) {
           // Wiped clean, down to paper and the faintest line between sheets.
           float r=length(worldP.xz)+.7*sin(worldP.x*1.3+sin(worldP.z*1.7))+.4*sin(worldP.z*2.9);
@@ -278,14 +292,14 @@ export function printMaterial(
         }
         float pool=0.;
         if(tint.a>.02){
-          vec4 cut=thin(cutPaint(field,wash));
+          vec4 cut=thin(cutPaint(field,wash,max(length(worldX.xz),length(worldY.xz))/float(${FIELD})));
           pool=smoothstep(.06,.82,cut.a);
           float lip=1.-smoothstep(.05,.34,abs(tint.a-.42));
           // Reuse the two samples across the lip as a height gradient.
           // Rotate from the nib's axes back to the paving's XZ axes.
           vec2 along=vec2(.00084,.0012);
           vec2 across=vec2(-along.y,along.x);
-          vec2 slope=tint.a-wane*vec2(texture2D(wet,field-along).a,texture2D(wet,field-across).a);
+          vec2 slope=tint.a-wane*vec2(textureLod(wet,field-along,0.).a,textureLod(wet,field-across,0.).a);
           paintSlope=mat2(normalize(along),normalize(across))*slope;
           float bead=max(0.,slope.x);
           // Pigment only gathers at an edge, not across a stain that has faded.
@@ -309,7 +323,9 @@ export function printMaterial(
       } else if (surfaceData.z < 1.5) {
         vec3 p=localP;
         bool endcap=faceInfo.x>.55;
-        vec2 face=vec2(endcap?p.z+.44*p.x:p.x*sign(p.z),p.y);
+        vec3 along=endcap ? vec3(.44,0.,1.) : vec3(sign(p.z),0.,0.);
+        vec2 face=vec2(dot(p,along),p.y);
+        vec2 across=vec2(dot(localX,along),localX.y), down=vec2(dot(localY,along),localY.y);
         float y=mod(p.y+.01,.53)/.53;
         crackUV=vec2(p.x*.28+.5,p.y*.41);
         if(style==2. || style==3. || style==4.) {
@@ -324,12 +340,13 @@ export function printMaterial(
           if(style==4.) gloss=smoothstep(2.34,2.35,p.y)*(1.-smoothstep(2.385,2.41,p.y));
           albedo+=gloss*(.02+.19*smoothstep(-.33,1.55,-face.x));
           if(style==2. && !endcap) {
-            albedo = mix(vec3(.006),albedo,flash(face));
+            albedo = mix(vec3(.006),albedo,flash(face,abs(across.x)+abs(down.x)));
           }
           float amount = (face.x-1.05)*.78 + (1.-y)*.32-.07;
           if(endcap) amount=.31-.18*y;
           if(p.y>2.4) amount=(p.x+p.z-1.22)*.64;
-          float ink=dots(p.y>2.4?p.xz:face,clamp(amount,0.,.41));
+          bool top=p.y>2.4;
+          float ink=dots(top?p.xz:face,top?localX.xz:across,top?localY.xz:down,clamp(amount,0.,.41));
           albedo*=1.-.95*ink;
           hard=dyed && style!=4. ? .71 : .28;
           if (style==4. && p.y>2.4 && faceInfo.z>.9) {
@@ -343,11 +360,11 @@ export function printMaterial(
         }
       } else {
         if (style==11.) {
-          float grain=dots(localP.xz,.41*clamp(abs(localP.x)*.94-1.2,0.,1.));
+          float grain=dots(localP.xz,localX.xz,localY.xz,.41*clamp(abs(localP.x)*.94-1.2,0.,1.));
           albedo=mix(vec3(.039),dyed?dye:vec3(.79),step(.22,abs(localP.z)));
           albedo*=1.-.68*grain;
         } else if(style==6.) {
-          float emblem=texture2D(seal,faceUV).r;
+          float emblem=textureGrad(seal,faceUV,faceX,faceY).r;
           albedo=mix(vec3(.016),dyed?dye:vec3(.89),emblem);
         } else if (dyed && style==5.) {
           albedo=mix(albedo,dye*1.65*shade,.93);
@@ -392,16 +409,17 @@ export function printMaterial(
         }
         crackUV=vec2(localP.x*.27+.5,localP.y*.285);
       }
+      vec2 crackX=dFdx(crackUV), crackY=dFdy(crackUV);
       if(state.a>.025 && min(crackUV.x,crackUV.y)>0. && max(crackUV.x,crackUV.y)<1.) {
         float dist=length(crackUV-.5);
         float extent=state.a*.82+.02;
         float strength=(1.-smoothstep(extent-.13,extent,dist))*.89;
-        albedo*=mix(1.,texture2D(cracks,crackUV).r,strength);
+        albedo*=mix(1.,textureGrad(cracks,crackUV,crackX,crackY).r,strength);
       }
       // A pixel-weight nib around the cut faces. Don't trace the internal
       // triangles of the stone tops, the seal, or the bevels of the paving.
       if(surfaceData.z>.5 && faceInfo.y>.5){
-        vec2 pixel=max(fwidth(faceUV)*pen,vec2(.0001));
+        vec2 pixel=max((abs(faceX)+abs(faceY))*pen,vec2(.0001));
         vec2 border=min(faceUV,1.-faceUV)/pixel;
         float edge=min(border.x,border.y);
         float pressure=.86+.27*sin(13.*localP.y+21.*localP.x+3.*localP.z);
@@ -436,11 +454,16 @@ export function printMaterial(
       vec3 beam=directionalLights[0].color;
       float exposure=clamp(max(beam.r,max(beam.g,beam.b))/1.512,.48,1.);
       float light=mix(.24,1.,shadeBand)*mix(1.,.4,shadow);
+      bool lying=faceInfo.z>.6, end=faceInfo.x>.55;
+      vec2 paper=lying ? worldP.xz : vec2(end ? localP.z : localP.x,localP.y);
+      vec2 paperX=lying ? worldX.xz : vec2(end ? localX.z : localX.x,localX.y);
+      vec2 paperY=lying ? worldY.xz : vec2(end ? localY.z : localY.x,localY.y);
+      float ruled=dot(paper,vec2(7.4,5.3))+.051*sin(14.*paper.x), ruledChange=fwidth(ruled);
       if(darkness>.001){
-        vec2 paper=faceInfo.z>.6 ? worldP.xz : vec2(faceInfo.x>.55 ? localP.z : localP.x,localP.y);
-        float nib=hatch(dot(paper,vec2(7.4,5.3))+.051*sin(14.*paper.x));
-        float screen=dots(paper*.37,.37*darkness);
-        float strokes=shadow>.001 ? hatch(dot(paper,vec2(-8.6,3.7))) : 0.;
+        float nib=hatch(ruled,ruledChange);
+        float screen=dots(paper*.37,paperX*.37,paperY*.37,.37*darkness);
+        vec2 crossed=vec2(-8.6,3.7);
+        float strokes=shadow>.001 ? hatch(dot(paper,crossed),abs(dot(paperX,crossed))+abs(dot(paperY,crossed))) : 0.;
         float brush=style==6. ? .08 : surfaceData.z>.5 ? .68 : 1.;
         light*=1.-.84*darkness*nib*brush;
         light*=1.-(.49*screen+.28*strokes*shadow)*brush;
@@ -455,7 +478,13 @@ export function printMaterial(
       if(gloom>0. && surfaceData.z>=3.5) filtered=style==8. ? 0. : gloom*min(1.-sunlight(worldP+vec3(adrift.x,0.,adrift.y)),.98);
       if(filtered>.001){
         float soft=min(1.,filtered/veil);
-        float edge=dots((faceInfo.z>.6 ? worldP.xz : vec2(worldP.x+worldP.z,worldP.y))*.32,.72*soft);
+        vec2 lay=worldP.xz, layX=worldX.xz, layY=worldY.xz;
+        if(!lying){
+          lay=vec2(lay.x+lay.y,worldP.y);
+          layX=vec2(layX.x+layX.y,worldX.y);
+          layY=vec2(layY.x+layY.y,worldY.y);
+        }
+        float edge=dots(lay*.32,layX*.32,layY*.32,.72*soft);
         filtered=mix(filtered,veil*edge,2.4*soft*(1.-soft));
         light*=1.-filtered;
       }
