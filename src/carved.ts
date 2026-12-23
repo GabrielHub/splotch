@@ -33,6 +33,7 @@ export type Rig = {
   roar: number
   // The jolt of coming down.
   land: number
+  // How far off the ground, or how full of it.
   air: number
   limp: number
   // How bright its eyes or furnace burn. 1 is as in the fight.
@@ -56,8 +57,6 @@ export type Rig = {
   crown: number
   sing: number
   grip: number
-  // How much air it holds.
-  puff: number
   // 1 once it stands as it does in the fight.
   court: number
 }

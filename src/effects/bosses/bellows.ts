@@ -24,13 +24,14 @@ const foam = '#dffcff'
 const air = '#9fe9f2'
 
 // A bubble bends what is behind it, as a bead of water does. The white in it
-// keeps it clear of a floor the color of water.
-function bubble(fx: EffectDraw, x: number, y: number, z: number, r: number, fade = 1) {
+// keeps it clear of a floor the color of water. Seen close up, a `glint` will do.
+export function bubble(fx: EffectDraw, x: number, y: number, z: number, r: number, fade = 1, glint = 0.58) {
   const size = r * Math.min(1, fade * 2)
   if (size <= 0.02) return
   fx.drops.put(x, y, z, size, size, size, foam)
-  const white = size * 0.58
-  fx.core.put(x - size * 0.12, y + size * 0.16, z, white, white, white, foam)
+  const white = size * glint
+  const off = (1 - glint) * size
+  fx.core.put(x - off * 0.29, y + off * 0.38, z, white, white, white, foam)
 }
 
 export const bellowsLook = {
