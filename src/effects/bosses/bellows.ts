@@ -23,14 +23,9 @@ const shape: Footprint = { x: 0, z: 0, r: 1, spell: 'x', turn: 0 }
 const foam = '#dffcff'
 const air = '#9fe9f2'
 
-// A bubble bends what is behind it, as a bead of water does. The white in it
-// keeps it clear of a floor the color of water.
-function bubble(fx: EffectDraw, x: number, y: number, z: number, r: number, fade = 1) {
+export function bubble(fx: EffectDraw, x: number, y: number, z: number, r: number, fade = 1) {
   const size = r * Math.min(1, fade * 2)
-  if (size <= 0.02) return
-  fx.drops.put(x, y, z, size, size, size, foam)
-  const white = size * 0.58
-  fx.core.put(x - size * 0.12, y + size * 0.16, z, white, white, white, foam)
+  if (size > 0.02) fx.bubbles.put(x, y, z, size, size, size, foam)
 }
 
 export const bellowsLook = {

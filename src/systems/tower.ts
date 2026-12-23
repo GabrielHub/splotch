@@ -17,6 +17,7 @@ const STANDS = {
   'Skittle Alley': 'middle',
   'Type Foundry': 'high',
   'Choir Loft': 'high',
+  Bindery: 'high',
   'Crown Press': 'crown',
 } as const satisfies Record<string, 'foot' | 'low' | 'middle' | 'high' | 'crown'>
 export type Place = keyof typeof STANDS
@@ -41,12 +42,22 @@ export const might = (wave: number) => 1 + 0.05 * (grade(wave) - 1)
 export const bulk = (wave: number) => 1 + 0.065 * (grade(wave) - 1)
 export const isBossWave = (wave: number) => wave > 0 && wave % FLOOR_WAVES === 0
 
-export const VAULT = 2.8
-export const TOUCHDOWN = 0.48
-export const introSeconds = (wave: number) => (isBossWave(wave) ? 3.2 + VAULT : 3.6)
-// How long the court stays quiet after a boss falls, before the chests.
+// A boss has this long to make its entrance, and comes down on the court with
+// TOUCHDOWN of it left. See src/stagecraft.
+export const ENTRANCE = 5.6
+export const TOUCHDOWN = 1.4
+export const introSeconds = (wave: number) => (isBossWave(wave) ? ENTRANCE : 3.6)
+// How long the court stays quiet while a boss goes down, before the chests.
 // The last one takes its time.
-export const bossFall = (wave: number) => (wave >= RUN_WAVES ? 2.3 : 1.7)
+export const bossFall = (wave: number) => (wave >= RUN_WAVES ? 5.6 : 3.7)
+// Seconds since the boss of this wave fell, while it is still going down.
+export const fallTime = (game: Pick<Game, 'mode' | 'practiceBoss' | 'wave' | 'phase' | 'timer'>) =>
+  game.mode === 'horde' &&
+  game.phase === 'playing' &&
+  (game.practiceBoss || isBossWave(game.wave)) &&
+  game.timer > 0
+    ? bossFall(game.wave) - game.timer
+    : undefined
 // The centre of every court is the head of the lift. It leaves once the team
 // has settled on a chest, or on neither. See chests.ts.
 export const DECK = 3.8

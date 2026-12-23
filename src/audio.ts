@@ -7,7 +7,20 @@ import type { Profile } from './profile'
 import { intensity, isWritten, score, type Energy } from './music'
 import { barOf, lengthOf, playersOf } from './songbook'
 import { BOSS_SONGS, FIGHTS, STAGE_SONGS, gridOf, songs, stepSeconds, type Song } from './trackMeta'
-import { chestLanding, chime, effect, footfall, hoist, menuCue, mix, pulse, stageCue, tone } from './sfx'
+import {
+  chestLanding,
+  chime,
+  effect,
+  footfall,
+  hoist,
+  menuCue,
+  mix,
+  pulse,
+  stageCue,
+  staged,
+  tone,
+} from './sfx'
+import type { Cue } from './stagecraft/cues'
 import { place } from './ambience'
 import { BEAT, LOW } from './heartbeat'
 import type { Footfall } from './footfalls'
@@ -132,6 +145,10 @@ const warnings = new Set<GameEvent['kind']>([
   'voice',
   'bowl',
   'strike',
+  'rift',
+  'plunge',
+  'snap',
+  'clamp',
   'pop',
   'spines',
   'thud',
@@ -347,6 +364,12 @@ export class Sound {
     const draw = pvp && !game.winner
     chime(play, win ? [53, 60, 63, 68, 72, 77] : draw ? [65, 68, 65] : [65, 63, 60, 56, 53], 0.22, 0.135)
     if (unlocked) chime(play, [68, 72, 75, 80], 1.15, 0.067)
+  }
+
+  // A beat of a boss's entrance or death. It is in the middle of the picture.
+  scenery(cue: Cue) {
+    const s = this.effects()
+    if (s) staged(s.voice(s.effectBus(0, false)), cue)
   }
 
   event(e: GameEvent, game: Game, focusX: number) {

@@ -21,6 +21,7 @@ import { hasContactMeta, distance, ground, obstacle, radius, route } from '../co
 import { activeIn, layout, type Layout } from '../terrain.ts'
 import { ecs, type CombatWorld } from '../ecs/world.ts'
 import { BEATS, rivals, rand } from './rules.ts'
+import { lands } from './drift.ts'
 import { mods } from './cards.ts'
 import { deal, streak, wildTurn } from './boons.ts'
 import { followed } from './chests.ts'
@@ -437,6 +438,7 @@ function bot(game: Game, world: CombatWorld, map: Layout, a: Actor, dt: number) 
       }
     }
   }
+  if (t.dash && game.shift && !lands(game, a, t.mx, t.mz)) t.dash = false
   const casts = a.casts
   control(game, world, map, a, t, dt, true, detour ? undefined : target)
   if (game.mode === 'pvp' && a.casts !== casts) a.cooldown += skill.recovery

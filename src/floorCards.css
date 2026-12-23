@@ -26,10 +26,10 @@
   max-width: 86vw;
   white-space: normal;
 }
-.playing:has(#banner .chapter-art) #hud > :not(#stop) {
+.playing:has(#banner .chapter-art, #letterbox.bare) #hud > :not(#stop) {
   visibility: hidden;
 }
-.playing:has(#banner .chapter-art) #stop {
+.playing:has(#banner .chapter-art, #letterbox.bare) #stop {
   z-index: 2;
   box-shadow: 0 0 0 2px #fffaf0;
 }
@@ -171,39 +171,34 @@
   transform: scaleX(var(--remaining));
   transform-origin: left;
 }
-.showdown .illustration {
-  inset: 0 0 0 31%;
-  background: var(--signal);
-  clip-path: polygon(35% 0, 100% 0, 100% 100%, 9% 100%, 26% 69%, 0 90%, 34% 49%, 18% 55%, 35% 23%, 6% 45%);
+/* Black above and below while the camera belongs to a boss. */
+#letterbox::before,
+#letterbox::after {
+  content: '';
+  position: fixed;
+  z-index: 1;
+  inset: 0 0 auto;
+  height: 9vh;
+  background: #0c0a10;
+  pointer-events: none;
+  translate: 0 -100%;
+  transition: translate 0.4s cubic-bezier(0.5, 0, 0.2, 1);
 }
-.showdown .illustration::before {
-  opacity: 0.6;
+#letterbox::after {
+  inset: auto 0 0;
+  translate: 0 100%;
 }
-.showdown .chapter-title {
-  font-size: min(23vh, 13vw, calc(94vw / var(--letters)));
-}
-.showdown .transcript {
-  font-weight: 700;
-  border-left: 0.22em solid var(--signal);
-  padding-left: 0.8em;
-  width: 72%;
-}
-.cut,
-.guardian {
-  position: absolute;
-  left: 64%;
-  top: 50%;
-  translate: -50% -50%;
-  width: min(55vw, 87vh);
-  overflow: visible;
-  fill: var(--panel);
-}
-.guardian {
-  width: min(54vw, 88vh);
+#letterbox.on::before,
+#letterbox.on::after {
+  translate: 0 0;
 }
 @media (prefers-reduced-motion: reduce) {
   .chapter-art {
     opacity: var(--reveal);
+  }
+  #letterbox::before,
+  #letterbox::after {
+    transition: none;
   }
 }
 @media (prefers-reduced-motion: no-preference) {
@@ -219,10 +214,7 @@
   .chapter-title {
     animation-delay: 0.08s;
   }
-  .guardian {
-    animation: ink-title 0.39s cubic-bezier(0.12, 0.76, 0.28, 1.14) both;
-  }
-  .chapter-art:not(.showdown) .illustration {
+  .illustration {
     animation: reveal-print 0.42s cubic-bezier(0.2, 0.82, 0.29, 1) both;
   }
   .chapter-print svg {
@@ -238,9 +230,6 @@
   .chapter-print .arc > g {
     animation: inherit;
     animation-name: emerge;
-  }
-  .cut {
-    animation: burst 0.4s both;
   }
 }
 @keyframes follow-arc {
@@ -271,8 +260,7 @@
   }
 }
 @media (max-aspect-ratio: 1/1) {
-  .illustration,
-  .showdown .illustration {
+  .illustration {
     inset: 0 0 39%;
     clip-path: polygon(0 0, 100% 0, 100% 84%, 53% 91%, 65% 86%, 0 98%);
   }
@@ -282,12 +270,6 @@
   .chapter-print {
     top: var(--portrait);
     translate: calc(-1 * var(--x)) calc(-1 * var(--portrait));
-  }
-  .guardian,
-  .cut {
-    width: min(88vw, 55vh);
-    left: 50%;
-    top: 48%;
   }
   .chapter-copy {
     width: 90vw;
@@ -301,12 +283,10 @@
   .chapter-label {
     font-size: min(6.8vw, 5.5vh);
   }
-  .chapter-title,
-  .showdown .chapter-title {
+  .chapter-title {
     font-size: min(16vh, calc(162vw / var(--letters)));
   }
-  .transcript,
-  .showdown .transcript {
+  .transcript {
     margin-top: 2.8vh;
     width: 91%;
     font-size: clamp(14px, min(4.5vw, 3vh), 24px);

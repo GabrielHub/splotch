@@ -271,6 +271,9 @@ test(
     await guest.next('state', (m) => m.data.phase === 'playing' && m.data.wave === 5)
     live.game.remaining = 0
     cull(live.game)
+    // The boss takes its time to fall. Skip to the end of it.
+    await guest.next('state', (m) => m.data.phase === 'playing' && m.data.timer > 1)
+    live.game.timer = 0.05
     const opened = await guest.next('state', (m) => m.data.phase === 'draft')
     const { offer, spots } = opened.data.draft!
     const visit = (id: string) => {

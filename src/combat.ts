@@ -59,11 +59,13 @@ import {
   WEAK_BOOST,
   type Matchup,
 } from './systems/rules.ts'
+import { pageOver } from './pages.ts'
 import {
   answer,
   climateOf,
   echo,
   floats,
+  flung,
   freezing,
   isAnswer,
   skids,
@@ -134,6 +136,13 @@ export function opposed(game: Game, from: string, to: Combatant) {
   return allied !== (to.kind === 'player')
 }
 
+function resting<T extends Point>(game: Game, p: T): T | undefined {
+  const { pages } = layout(game)
+  if (!pages || pages.whole) return p
+  const k = pageOver(pages, p.x, p.z) * 2
+  if (k >= 0) return { ...p, x: p.x - pages.off[k], z: p.z - pages.off[k + 1] }
+}
+
 export function paint(
   game: Game,
   source: string,
@@ -155,7 +164,9 @@ export function paint(
     time: game.time,
     death,
   }
-  game.paint.push(stain)
+  // The floor remembers a stain by where it is when the floor is whole.
+  const at = game.shift ? resting(game, stain) : stain
+  if (at) game.paint.push(at)
   if (game.paint.length > 600) game.paint.shift()
   return stain
 }
@@ -1107,6 +1118,7 @@ function strikeActor(
   else if (ctx.wash === 'vines') force *= heavy ? -0.25 : -1
   if (target.kind === 'player') force *= ctx.mods.shove
   const slides = ctx.waxed && skids(game, target)
+  if (game.shift && flung(game, target)) force *= WEATHER.loose.shove
   if (
     Math.abs(force) > (slides ? WEATHER.lane.least : 7.6) &&
     ctx.wash !== 'stream' &&
