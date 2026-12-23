@@ -813,7 +813,7 @@ export function inkMaterial(core: number, cloth: number, glow: number) {
           base = mix(base,mix(orb,dyes[i]*.3,smoothstep(.84,.9,miss)),(.55+.45*murk)*(1.-smoothstep(1.-brink,1.,miss)));
         }
         vec3 bounce = reflect(-eye,normal);
-        float window_ = smoothstep(.9,.925,dot(bounce,normalize(vec3(-.42,.72,.55))));
+        float window_ = smoothstep(.955,.97,dot(bounce,normalize(vec3(-.6,.79,.12))));
         base += vec3(1.,.98,.95)*(.72*window_+.22*smoothstep(.55,.95,1.-face)*smoothstep(-.1,.7,facet));
         base += ink;
       }

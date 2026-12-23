@@ -142,6 +142,12 @@ export class EffectDraw {
     680,
   )
   star = new Batch(new T.OctahedronGeometry(1), flat, 2400)
+  // Wet paint and slime. Smooth, and one bright glint each.
+  goo = new Batch(
+    new T.IcosahedronGeometry(1, 3),
+    new T.MeshPhongMaterial({ shininess: 150, specular: '#ffffff' }),
+    720,
+  )
   chip = new Batch(new T.DodecahedronGeometry(1), new T.MeshLambertMaterial({ flatShading: true }), 380)
   // Blocks of metal type, thrown up by the Hellbox.
   type = new Batch(new T.BoxGeometry(), new T.MeshLambertMaterial({ flatShading: true }), 560)
@@ -200,6 +206,7 @@ export class EffectDraw {
     this.fan,
     this.ring,
     this.core,
+    this.goo,
     this.drops,
     this.star,
     this.beam,

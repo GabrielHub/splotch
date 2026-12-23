@@ -37,7 +37,7 @@ export const dollopLook = {
         const x = boss.x + Math.sin(a) * r,
           z = boss.z + Math.cos(a) * r
         const y = boss.y + boss.scale * (0.35 + 0.5 * f)
-        fx.core.put(x, y, z, s, s, s, dye(k.beat + i))
+        fx.goo.put(x, y, z, s, s, s, dye(k.beat + i))
         m.stamp('glow', x, y, z, 0.9, dye(k.beat + i), 0.3 + 0.3 * f)
       }
     }
@@ -61,7 +61,7 @@ export const dollopLook = {
         const h = y + 0.1 + 9.5 * f * (0.62 * throw_ - f * 0.62)
         if (h < y) continue
         const s = (0.17 + 0.15 * hash(i * 5 + e.id)) * (1 - 0.6 * f)
-        fx.core.put(
+        fx.goo.put(
           e.x + Math.sin(a) * r,
           h,
           e.z + Math.cos(a) * r,
@@ -82,7 +82,7 @@ export const dollopLook = {
         const r = e.r * (0.2 + f * (0.6 + 0.6 * hash(i + e.id)))
         const s = 0.2 * fade * (0.6 + hash(i * 3 + e.id))
         const h = top + 8 * f * (0.7 - f) * (0.5 + hash(i * 7 + e.id))
-        fx.core.put(
+        fx.goo.put(
           e.x + Math.sin(a) * r,
           Math.max(y, h),
           e.z + Math.cos(a) * r,
@@ -101,7 +101,7 @@ export const dollopLook = {
       const q = saturate(f * 1.5 - i * 0.05)
       const s = 0.2 * (1 - q) * (0.6 + hash(i + e.id))
       const off = (hash(i * 3 + e.id) - 0.5) * 1.1 * (1 - q)
-      fx.core.put(e.x + e.dx * q + off, y + 0.4 + 2.6 * q, e.z + e.dz * q - off, s, s, s, c)
+      fx.goo.put(e.x + e.dx * q + off, y + 0.4 + 2.6 * q, e.z + e.dz * q - off, s, s, s, c)
     }
     shape.x = e.x
     shape.z = e.z
