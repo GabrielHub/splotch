@@ -318,13 +318,13 @@ test('a song hands over on its last step without a gap', () => {
   clock.start(0, true)
   const heard: number[] = []
   let now = 0
-  while (!clock.schedule('riso', now, (_, time) => heard.push(time), 32)) now += 1 / 60
+  while (!clock.schedule('nightmarket', now, (_, time) => heard.push(time), 32)) now += 1 / 60
   assert.equal(heard.length, 32)
   const from = clock.follow()
   const next: number[] = []
   clock.schedule('ninepins', now + 0.3, (_, time) => next.push(time))
   assert.equal(next[0], from)
-  assert.ok(next[0] - heard[31] > 0.1 && next[0] - heard[31] < 0.13)
+  assert.ok(next[0] - heard[31] > 0.11 && next[0] - heard[31] < 0.14)
 })
 
 test('each stage and boss brings its own songs, and Shuffle avoids what was just heard', () => {

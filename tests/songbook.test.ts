@@ -79,7 +79,7 @@ test('every stage has its songs, and the menu plays without the recorded band', 
 })
 
 test('instruments made on the spot are in tune', () => {
-  const skins = ['thump', 'conga', 'taiko', 'clap', 'brush', 'tick']
+  const skins = ['thump', 'conga', 'brush', 'tick']
   const rate = 32000
   for (const [name, { roots, seconds, render }] of Object.entries(orchestra)) {
     if (skins.includes(name)) continue

@@ -8,12 +8,9 @@ export const songs = {
   hothouse: { name: 'Hothouse', bpm: 132, swing: straight },
   ninepins: { name: 'Ninepins', bpm: 176, swing: [0, 0, 0], grid: 3 },
   hotmetal: { name: 'Hot Metal', bpm: 100, swing: [0, 0.08, 0, 0.1] },
-  static: { name: 'Static', bpm: 166, swing: straight },
+  static: { name: 'Static', bpm: 144, swing: straight },
   vesper: { name: 'Vesper Ink', bpm: 72, swing: [0, 0, 0], grid: 3 },
-  papertiger: { name: 'Paper Tiger', bpm: 158, swing: straight },
   nightmarket: { name: 'Night Market', bpm: 116, swing: [0, 0.05, 0, 0.05] },
-  riso: { name: 'Riso', bpm: 126, swing: straight },
-  blackletter: { name: 'Blackletter', bpm: 132, swing: [0, 0, 0], grid: 3 },
   stoppress: { name: 'Stop Press', bpm: 150, swing: straight },
   redink: { name: 'Red Ink', bpm: 132, swing: straight },
   blankpage: { name: 'Blank Page', bpm: 78, swing: [0, 0.2, 0, 0.22] },
@@ -43,17 +40,15 @@ export const FIGHTS: readonly Written[] = [
   'hotmetal',
   'static',
   'vesper',
-  'papertiger',
   'nightmarket',
-  'riso',
 ]
-export const BOSS_SONGS: readonly Written[] = ['blackletter', 'stoppress', 'redink']
+export const BOSS_SONGS: readonly Written[] = ['stoppress', 'redink']
 export const STAGE_SONGS: Readonly<Record<string, readonly Written[]>> = {
   // Everyone hears the first floor most, so it has the most to choose from.
-  Floodgate: ['wetplate', 'nightmarket', 'papertiger', 'riso'],
-  Spillway: ['coldpress', 'riso'],
+  Floodgate: ['wetplate', 'nightmarket', 'hothouse'],
+  Spillway: ['coldpress', 'nightmarket'],
   Glasshouse: ['hothouse', 'wetplate'],
-  'Skittle Alley': ['ninepins', 'papertiger'],
+  'Skittle Alley': ['ninepins', 'hotmetal'],
   'Type Foundry': ['hotmetal', 'nightmarket'],
   // Hush takes this one apart, a part at a time.
   'Choir Loft': ['vesper'],

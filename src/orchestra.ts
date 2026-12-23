@@ -95,10 +95,9 @@ type Held = {
   // Several players a few cents apart.
   players?: readonly number[]
   vibrato?: number
-  breath?: number
 }
 const held =
-  ({ partials, players = [0], vibrato = 0, breath = 0 }: Held): Render =>
+  ({ partials, players = [0], vibrato = 0 }: Held): Render =>
   (data, f) => {
     const table = period(partials, f)
     for (const [n, cents] of players.entries()) {
@@ -113,42 +112,10 @@ const held =
         data[i] += table[at] + (table[at + 1] - table[at]) * (phase - at)
       }
     }
-    if (breath) {
-      let low = 0,
-        slow = 0
-      for (let i = 0; i < data.length; i++) {
-        low += 0.45 * (random() - low)
-        slow += 0.12 * (low - slow)
-        data[i] += breath * (low - slow)
-      }
-    }
   }
 
 const saw = Array.from({ length: 40 }, (_, k) => 1 / (k + 1))
 const dull = (from: number, slope: number) => saw.map((v, k) => v / (1 + ((k + 1) / from) ** slope))
-// Peaks of a voice singing "ah", laid over a buzz.
-const sung = (f: number) =>
-  saw.map((v, k) => {
-    const at = f * (k + 1)
-    const peak = (hz: number, width: number, gain: number) => gain * Math.exp(-(((at - hz) / width) ** 2))
-    return v * (0.09 + peak(680, 190, 1) + peak(1120, 210, 0.8) + peak(2700, 380, 0.5))
-  })
-// A filter that opens on the attack and closes again.
-const squelch =
-  (from: number, to: number, decay: number, bite: number, players: readonly number[] = [0]): Render =>
-  (data, f) => {
-    held({ partials: saw, players })(data, f)
-    let low = 0,
-      band = 0
-    for (let i = 0; i < data.length; i++) {
-      const cutoff = to + (from - to) * Math.exp(-i / (decay * RATE))
-      const k = 2 * Math.sin((Math.PI * Math.min(cutoff, 5200)) / RATE)
-      low += k * band
-      band += k * (data[i] - low - bite * band)
-      data[i] = low
-    }
-    drive(data, 0.9)
-  }
 
 export const orchestra = {
   // Strings
@@ -160,16 +127,6 @@ export const orchestra = {
       plucked(0.13, 2.2, 0.3)(data, f)
       struck([[1, 0.55, 0.42]], 0.05)(data, f)
       soften(data, 1500)
-    },
-  },
-  twang: {
-    seconds: 1.9,
-    roots: [48, 53, 58, 63, 68, 73],
-    render: (data, f) => {
-      plucked(0.9, 3, 0.11)(data, f)
-      drive(data, 1.6)
-      // The amp's own tremolo.
-      for (let i = 0; i < data.length; i++) data[i] *= 0.82 + 0.18 * Math.cos((TAU * 7.2 * i) / RATE)
     },
   },
   // A root, its fifth and its octave through one overdriven amp.
@@ -198,18 +155,6 @@ export const orchestra = {
     },
   },
   // Bars and bells
-  marimba: {
-    seconds: 1.1,
-    roots: [53, 59, 65, 71, 77],
-    render: struck(
-      [
-        [1, 1, 0.3],
-        [3.93, 0.32, 0.07],
-        [9.4, 0.12, 0.025],
-      ],
-      0.25,
-    ),
-  },
   vibes: {
     seconds: 2.4,
     roots: [58, 64, 70, 76, 82],
@@ -223,30 +168,11 @@ export const orchestra = {
       0.42,
     ),
   },
-  bell: {
-    seconds: 1.9,
-    roots: [65, 71, 77, 83],
-    render: struck(
-      [
-        [1, 1, 0.55],
-        [2.004, 0.24, 0.4],
-        [3.01, 0.2, 0.22],
-        [5.43, 0.16, 0.09],
-      ],
-      0.05,
-    ),
-  },
   // Held
   strings: {
     seconds: 4,
     roots: [48, 55, 62, 69, 76],
     render: held({ partials: dull(5, 1.4), players: [-9, -3, 4, 10], vibrato: 0.0016 }),
-  },
-  choir: {
-    seconds: 4,
-    roots: [53, 58, 63, 68, 73, 78],
-    render: (data, f) =>
-      held({ partials: sung(f), players: [-8, 0, 7], vibrato: 0.0036, breath: 0.03 })(data, f),
   },
   organ: {
     seconds: 3.6,
@@ -258,35 +184,6 @@ export const orchestra = {
         data,
         f / 2,
       ),
-  },
-  accordion: {
-    seconds: 2.4,
-    roots: [58, 64, 70, 76, 82],
-    render: held({ partials: [1, 0.62, 0.7, 0.36, 0.34, 0.2, 0.2, 0.12, 0.1, 0.06], players: [-6, 8] }),
-  },
-  melodica: {
-    seconds: 2.4,
-    roots: [55, 61, 67, 73, 79],
-    render: held({ partials: [1, 0.5, 0.62, 0.2, 0.28, 0.09, 0.12], vibrato: 0.0032, breath: 0.08 }),
-  },
-  flute: {
-    seconds: 3,
-    roots: [60, 66, 72, 78, 84],
-    render: held({ partials: [1, 0.3, 0.12, 0.04], vibrato: 0.0042, breath: 0.16 }),
-  },
-  // Wires
-  square: {
-    seconds: 2,
-    roots: [58, 64, 70, 76, 82],
-    render: held({ partials: [1, 0, 0.3, 0, 0.16, 0, 0.09, 0, 0.05], players: [-3, 3], vibrato: 0.002 }),
-  },
-  acid: { seconds: 0.7, roots: [30, 36, 42, 48], render: squelch(2300, 260, 0.09, 0.42) },
-  growl: { seconds: 2.4, roots: [29, 34, 39, 44], render: squelch(900, 420, 0.5, 0.8, [-7, 0, 7]) },
-  synth: { seconds: 0.9, roots: [56, 63, 70, 77], render: squelch(4600, 700, 0.11, 0.6, [-6, 6]) },
-  sub: {
-    seconds: 2.6,
-    roots: [29, 35, 41],
-    render: held({ partials: [1, 0.22, 0.07] }),
   },
   // Skins and hands. The pitch is only a tuning.
   thump: {
@@ -312,39 +209,6 @@ export const orchestra = {
       ],
       0.5,
     ),
-  },
-  taiko: {
-    seconds: 1.3,
-    roots: [36, 43],
-    render: (data, f) => {
-      let phase = 0,
-        low = 0
-      for (let i = 0; i < data.length; i++) {
-        const t = i / RATE
-        phase += (TAU * f * (1 + 0.45 * Math.exp(-t / 0.03))) / RATE
-        low += 0.1 * (random() - low)
-        data[i] = Math.sin(phase) * Math.exp(-t / 0.3) + 1.9 * low * Math.exp(-t / 0.05)
-      }
-      drive(data, 1.4)
-    },
-  },
-  clap: {
-    seconds: 0.35,
-    roots: [60],
-    render: (data) => {
-      let a = 0,
-        b = 0
-      for (let i = 0; i < data.length; i++) {
-        const t = i / RATE
-        const hands = [0, 0.011, 0.021].reduce(
-          (sum, at) => sum + (t < at ? 0 : Math.exp((at - t) / (at === 0.021 ? 0.055 : 0.004))),
-          0,
-        )
-        a += 0.42 * (random() - a)
-        b += 0.13 * (a - b)
-        data[i] = (a - b) * hands
-      }
-    },
   },
   brush: {
     seconds: 0.3,

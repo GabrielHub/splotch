@@ -1,4 +1,4 @@
-// The songs, written out. Each has a tune, chords, a beat and a set of
+// The songs, written out for the jazz-funk band in band.ts, with a few guests. Each has a tune, chords, a beat and a set of
 // instruments of its own. All of them sit in keys that hold F, A flat, C and E
 // flat, the notes the elements sound, so a cast never lands off key.
 import { hz, instruments, type Instrument } from './band'
@@ -170,10 +170,10 @@ function read(song: Written): Sheet {
 // In a crowd the lead plays a phrase and leaves the next one to the fight. A
 // boss gets its whole tune, which is written low enough to stay out of the way.
 const resting = (at: number, bar: number, song: Written) =>
-  !['blackletter', 'stoppress', 'redink'].includes(song) && Math.floor(at / bar) % 4 > 1
+  !['stoppress', 'redink'].includes(song) && Math.floor(at / bar) % 4 > 1
 const TUNED: Partial<Record<Instrument | Player, number>> = {
   kick: 35, snare: 55, rim: 63, tip: 70, hat: 72, open: 70, shaker: 72, tom: 50, floor: 45, crash: 71, ghost: 54,
-  thump: 36, conga: 60, taiko: 38, clap: 60, brush: 60, tick: 60,
+  thump: 36, conga: 60, brush: 60, tick: 60,
 } // prettier-ignore
 
 export function sheet(song: Written) {
@@ -186,7 +186,7 @@ export const barOf = (song: Song) => (song in charts ? charts[song as Written].b
 export const lengthOf = (song: Written) => sheet(song).length
 export const playersOf = (song: Written) => sheet(song).players
 
-const percussion = new Set<string>(['thump', 'conga', 'taiko', 'clap', 'brush', 'tick'])
+const percussion = new Set<string>(['thump', 'conga', 'brush', 'tick'])
 for (const [name, { fallback }] of Object.entries(instruments))
   if (fallback === 'noise' || name === 'kick' || name === 'tom' || name === 'floor') percussion.add(name)
 
@@ -226,7 +226,7 @@ export function perform(play: Play, song: Written, step: number, energy: Energy,
 // ---- The songs
 
 const charts: Record<Written, Chart> = {
-  // Dub for a flooded lock: a one-drop, deep bass and an organ on the offbeat.
+  // Dub for a flooded lock: a one-drop, deep bass, organ on the offbeat and a sax.
   wetplate: {
     bar: 16,
     form: 'ABACAB',
@@ -236,39 +236,39 @@ const charts: Record<Written, Chart> = {
       C: 'Cm7 Cm7 Fm7 Fm7',
     },
     parts: [
-      { role: 'bass', voice: 'sub', level: 0.216, walk: ['r--.r-5-..r-7-5-', 'r-----..r.3-5-n-'], in: 'AC' },
-      { role: 'bass', voice: 'sub', level: 0.216, walk: ['r---..5-r---o-5-', 'r---..5-..r-5-n-'], in: 'B' },
-      { role: 'drums', voice: 'thump', level: 0.361, hits: '........X.......', to: 1 },
+      { role: 'bass', voice: 'bass', level: 0.188, walk: ['r--.r-5-..r-7-5-', 'r-----..r.3-5-n-'], in: 'AC' },
+      { role: 'bass', voice: 'bass', level: 0.188, walk: ['r---..5-r---o-5-', 'r---..5-..r-5-n-'], in: 'B' },
+      { role: 'drums', voice: 'kick', level: 0.534, hits: '........X.......', to: 1 },
       {
         role: 'drums',
-        voice: 'thump',
-        level: 0.361,
+        voice: 'kick',
+        level: 0.534,
         hits: ['x.......X.....o.', 'x.......X..o....'],
         from: 2,
         to: 2,
       },
-      { role: 'drums', voice: 'thump', level: 0.361, hits: 'X...x...X...x...', from: 3 },
+      { role: 'drums', voice: 'kick', level: 0.534, hits: 'X...x...X...x...', from: 3 },
       {
         role: 'drums',
         voice: 'rim',
-        level: 0.289,
+        level: 0.427,
         hits: ['........X.......', '........X..o..o.'],
         pan: -0.1,
       },
-      { role: 'drums', voice: 'hat', level: 0.156, hits: 'x.o.x.oox.o.x.o.', pan: 0.3 },
+      { role: 'drums', voice: 'hat', level: 0.231, hits: 'x.o.x.oox.o.x.o.', pan: 0.3 },
       {
         role: 'drums',
         voice: 'conga',
-        level: 0.108,
+        level: 0.16,
         hits: ['...o..x....o..x.', '...o..x..oxo....'],
         pan: -0.5,
         from: 2,
       },
-      { role: 'chords', voice: 'organ', level: 0.0859, low: 60, hits: '..X...X...X...X.', pan: -0.3 },
+      { role: 'chords', voice: 'organ', level: 0.082, low: 60, hits: '..X...X...X...X.', pan: -0.3 },
       {
         role: 'chords',
         voice: 'organ',
-        level: 0.0412,
+        level: 0.0393,
         low: 55,
         hits: 'X---------------',
         from: 0,
@@ -278,8 +278,8 @@ const charts: Record<Written, Chart> = {
       },
       {
         role: 'chords',
-        voice: 'clav',
-        level: 0.0859,
+        voice: 'mute',
+        level: 0.0984,
         low: 60,
         hits: '....X.......X...',
         pan: 0.45,
@@ -288,12 +288,12 @@ const charts: Record<Written, Chart> = {
       },
       {
         role: 'lead',
-        voice: 'melodica',
-        level: 0.12,
+        voice: 'sax',
+        level: 0.0798,
         pan: 0.12,
         echo: [3, 0.3],
         ring: 0.12,
-        attack: 0.014,
+        attack: 0.012,
         tune: {
           A: `_4 g4.2 bb4.2 c5.6 _2 | _2 eb5.2 d5.2 c5.2 bb4.4 g4.4 | _4 ab4.2 c5.2 eb5.6 _2 | d5.2 c5.8 _6 |
               _4 g4.2 bb4.2 c5.4 eb5.4 | f5.3 eb5.3 c5.6 _4 | _2 c5.2 ab4.2 f4.2 ab4.4 c5.4 | bb4.6 g4.6 _4`,
@@ -302,7 +302,7 @@ const charts: Record<Written, Chart> = {
       },
       {
         role: 'lead',
-        voice: 'vibes',
+        voice: 'grand',
         level: 0.126,
         pan: -0.15,
         echo: [3, 0.3],
@@ -314,7 +314,7 @@ const charts: Record<Written, Chart> = {
       },
     ],
   },
-  // Snow: a music box over slow strings, with the beat at half speed.
+  // Snow: electric piano figures falling slowly, with the beat at half speed.
   coldpress: {
     bar: 16,
     form: 'AABABA',
@@ -325,30 +325,29 @@ const charts: Record<Written, Chart> = {
     parts: [
       {
         role: 'bass',
-        voice: 'sub',
-        level: 0.217,
+        voice: 'bass',
+        level: 0.235,
         walk: ['r-------..r-5---', 'r---------r---n-'],
         ring: 0.15,
       },
-      { role: 'drums', voice: 'thump', level: 0.286, hits: ['X.....x...X.....', 'X.........X..o..'] },
-      { role: 'drums', voice: 'clap', level: 0.143, hits: '........X.......', pan: 0.05 },
-      { role: 'drums', voice: 'tick', level: 0.043, hits: 'x.oox.oxx.oox.ox', pan: 0.35 },
-      { role: 'drums', voice: 'shaker', level: 0.0477, hits: 'o.x.o.x.o.x.o.x.', pan: -0.4, from: 2 },
-      { role: 'drums', voice: 'thump', level: 0.153, hits: '..............xo', from: 3 },
+      { role: 'drums', voice: 'kick', level: 0.413, hits: ['X.....x...X.....', 'X.........X..o..'] },
+      { role: 'drums', voice: 'rim', level: 0.289, hits: '........X.......', pan: 0.05 },
+      { role: 'drums', voice: 'hat', level: 0.173, hits: 'x.oox.oxx.oox.ox', pan: 0.35 },
+      { role: 'drums', voice: 'shaker', level: 0.0689, hits: 'o.x.o.x.o.x.o.x.', pan: -0.4, from: 2 },
+      { role: 'drums', voice: 'kick', level: 0.221, hits: '..............xo', from: 3 },
       {
         role: 'chords',
-        voice: 'strings',
-        level: 0.0281,
+        voice: 'piano',
+        level: 0.0329,
         low: 55,
         hits: 'X---------------',
         from: 0,
-        attack: 0.22,
         ring: 0.5,
       },
       {
         role: 'chords',
-        voice: 'bell',
-        level: 0.0613,
+        voice: 'piano',
+        level: 0.0479,
         low: 68,
         figure: ['0.2.4.2.3.1.4.2.', '0.2.3.5.4.2.3.1.'],
         pan: 0.35,
@@ -357,8 +356,8 @@ const charts: Record<Written, Chart> = {
       },
       {
         role: 'chords',
-        voice: 'bell',
-        level: 0.0426,
+        voice: 'piano',
+        level: 0.0333,
         low: 68,
         figure: '0.....2.....3...',
         from: 0,
@@ -369,8 +368,8 @@ const charts: Record<Written, Chart> = {
       },
       {
         role: 'chords',
-        voice: 'marimba',
-        level: 0.0638,
+        voice: 'piano',
+        level: 0.0437,
         low: 56,
         figure: ['..0..2..1..3..2.', '..0..2..3..1..0.'],
         pan: -0.4,
@@ -378,10 +377,10 @@ const charts: Record<Written, Chart> = {
       },
       {
         role: 'lead',
-        voice: 'flute',
-        level: 0.104,
+        voice: 'sax',
+        level: 0.0576,
         pan: -0.1,
-        attack: 0.03,
+        attack: 0.012,
         ring: 0.18,
         tune: {
           A: `f5.12 db5.4 | bb4.12 _4 | ab4.4 db5.4 f5.4 ab5.4 | gb5.2 f5.2 eb5.12 |
@@ -390,8 +389,8 @@ const charts: Record<Written, Chart> = {
       },
       {
         role: 'lead',
-        voice: 'vibes',
-        level: 0.124,
+        voice: 'grand',
+        level: 0.103,
         pan: 0.1,
         ring: 0.7,
         tune: {
@@ -401,7 +400,7 @@ const charts: Record<Written, Chart> = {
       },
     ],
   },
-  // Bossa nova under glass: nylon guitar, hand drums and a flute.
+  // Bossa nova under glass, with hand drums.
   hothouse: {
     bar: 16,
     form: 'AABAAB',
@@ -410,20 +409,20 @@ const charts: Record<Written, Chart> = {
       B: 'Dbmaj7 Dbmaj7 Cm7 Cm7 Bbm7 Eb9 Abmaj7 C7',
     },
     parts: [
-      { role: 'bass', voice: 'upright', level: 0.212, walk: 'r-----5-5-----r-' },
-      { role: 'drums', voice: 'thump', level: 0.192, hits: 'X.....o.X.....o.' },
+      { role: 'bass', voice: 'bass', level: 0.17, walk: 'r-----5-5-----r-' },
+      { role: 'drums', voice: 'kick', level: 0.245, hits: 'X.....o.X.....o.' },
       {
         role: 'drums',
         voice: 'rim',
-        level: 0.142,
+        level: 0.181,
         hits: ['x..x..x...x..x..', 'x..x..x...x..x..'],
         pan: -0.3,
       },
-      { role: 'drums', voice: 'shaker', level: 0.0759, hits: 'x.oox.oox.oox.oo', pan: 0.4 },
+      { role: 'drums', voice: 'shaker', level: 0.0967, hits: 'x.oox.oox.oox.oo', pan: 0.4 },
       {
         role: 'drums',
         voice: 'conga',
-        level: 0.142,
+        level: 0.181,
         hits: ['..o...x...o...xx', '..o...x..o..x.x.'],
         note: 62,
         pan: -0.45,
@@ -432,25 +431,25 @@ const charts: Record<Written, Chart> = {
       {
         role: 'drums',
         voice: 'conga',
-        level: 0.152,
+        level: 0.194,
         hits: '......x.......xx',
         note: 54,
         pan: -0.25,
         from: 2,
       },
-      { role: 'drums', voice: 'clap', level: 0.091, hits: '....x.......x...', from: 3 },
+      { role: 'drums', voice: 'snare', level: 0.162, hits: '....x.......x...', from: 3 },
       {
         role: 'chords',
-        voice: 'nylon',
-        level: 0.0748,
+        voice: 'piano',
+        level: 0.0307,
         low: 57,
         hits: ['X-.X-.X-..X-.X-.', '..X-.X-..X-.X---'],
         pan: 0.25,
       },
       {
         role: 'chords',
-        voice: 'nylon',
-        level: 0.0775,
+        voice: 'piano',
+        level: 0.0318,
         low: 57,
         figure: '0---1---2---3---',
         from: 0,
@@ -460,8 +459,8 @@ const charts: Record<Written, Chart> = {
       },
       {
         role: 'chords',
-        voice: 'marimba',
-        level: 0.0775,
+        voice: 'piano',
+        level: 0.0238,
         low: 65,
         figure: ['..0.2.4...3.2.1.', '..3.2.0...1.2.4.'],
         pan: -0.5,
@@ -469,10 +468,10 @@ const charts: Record<Written, Chart> = {
       },
       {
         role: 'lead',
-        voice: 'flute',
-        level: 0.118,
+        voice: 'sax',
+        level: 0.0716,
         pan: -0.08,
-        attack: 0.02,
+        attack: 0.012,
         ring: 0.12,
         tune: {
           A: `_4 c5.2 eb5.2 g5.6 f5.2 | _2 eb5.2 f5.4 c5.6 _2 | _4 d5.2 f5.2 ab5.6 g5.2 | _2 f5.2 g5.4 d5.6 _2 |
@@ -481,8 +480,8 @@ const charts: Record<Written, Chart> = {
       },
       {
         role: 'lead',
-        voice: 'nylon',
-        level: 0.205,
+        voice: 'grand',
+        level: 0.124,
         pan: 0.05,
         ring: 0.4,
         tune: {
@@ -492,7 +491,7 @@ const charts: Record<Written, Chart> = {
       },
     ],
   },
-  // A café band in the bowling hall: swing guitar and accordion.
+  // The band swings in the bowling hall.
   ninepins: {
     bar: 12,
     form: 'AABACABA',
@@ -502,36 +501,35 @@ const charts: Record<Written, Chart> = {
       C: 'Fm6 C7 Fm6 C7 Bbm6 Fm6 G7 C7',
     },
     parts: [
-      { role: 'bass', voice: 'upright', level: 0.202, walk: 'r-----5-----', to: 1 },
-      { role: 'bass', voice: 'upright', level: 0.202, walk: ['r--3--5--n--', 'r--5--3--n--'], from: 2 },
-      { role: 'drums', voice: 'brush', level: 0.213, hits: '...X.....X.o', pan: -0.15 },
-      { role: 'drums', voice: 'tip', level: 0.178, hits: 'x..x.ox..x.o', pan: 0.35 },
-      { role: 'drums', voice: 'thump', level: 0.231, hits: 'x..o..x..o..' },
+      { role: 'bass', voice: 'bass', level: 0.17, walk: 'r-----5-----', to: 1 },
+      { role: 'bass', voice: 'bass', level: 0.17, walk: ['r--3--5--n--', 'r--5--3--n--'], from: 2 },
+      { role: 'drums', voice: 'brush', level: 0.265, hits: '...X.....X.o', pan: -0.15 },
+      { role: 'drums', voice: 'tip', level: 0.222, hits: 'x..x.ox..x.o', pan: 0.35 },
+      { role: 'drums', voice: 'kick', level: 0.287, hits: 'x..o..x..o..' },
       {
         role: 'drums',
         voice: 'rim',
-        level: 0.231,
+        level: 0.287,
         hits: ['............', '........x..x'],
         from: 2,
         pan: -0.4,
       },
-      { role: 'drums', voice: 'snare', level: 0.213, hits: '...x.....x..', from: 3 },
-      { role: 'chords', voice: 'nylon', level: 0.0883, low: 56, hits: 'x..X..x..X.o', pan: 0.35, ring: 0.02 },
+      { role: 'drums', voice: 'snare', level: 0.265, hits: '...x.....x..', from: 3 },
+      { role: 'chords', voice: 'piano', level: 0.0446, low: 56, hits: 'x..X..x..X.o', pan: 0.35, ring: 0.02 },
       {
         role: 'chords',
-        voice: 'accordion',
-        level: 0.0168,
+        voice: 'piano',
+        level: 0.0198,
         low: 56,
         hits: 'X-----------',
         from: 0,
         to: 0,
-        attack: 0.25,
         ring: 0.3,
       },
       {
         role: 'chords',
-        voice: 'vibes',
-        level: 0.0463,
+        voice: 'brass',
+        level: 0.0273,
         low: 65,
         hits: ['............', '..x-....x---'],
         from: 2,
@@ -540,8 +538,8 @@ const charts: Record<Written, Chart> = {
       },
       {
         role: 'lead',
-        voice: 'accordion',
-        level: 0.091,
+        voice: 'sax',
+        level: 0.0723,
         pan: -0.1,
         attack: 0.012,
         ring: 0.06,
@@ -552,8 +550,8 @@ const charts: Record<Written, Chart> = {
       },
       {
         role: 'lead',
-        voice: 'vibes',
-        level: 0.144,
+        voice: 'grand',
+        level: 0.126,
         pan: 0.12,
         ring: 0.4,
         tune: {
@@ -563,8 +561,8 @@ const charts: Record<Written, Chart> = {
       },
       {
         role: 'lead',
-        voice: 'nylon',
-        level: 0.222,
+        voice: 'brass',
+        level: 0.0882,
         pan: 0.1,
         ring: 0.25,
         tune: {
@@ -587,7 +585,7 @@ const charts: Record<Written, Chart> = {
       {
         role: 'bass',
         voice: 'bass',
-        level: 0.185,
+        level: 0.189,
         tune: {
           A: `f1.2 _1 f1.1 ab1.2 _2 f1.2 eb1.1 _1 f1.2 _2 | f1.2 _1 f1.1 ab1.2 _2 bb1.2 b1.2 c2.2 _2 |
               f1.2 _1 f1.1 ab1.2 _2 f1.2 eb1.1 _1 f1.2 _2 | f1.2 _1 f1.1 ab1.2 _2 eb2.3 c2.1 ab1.2 _2 |
@@ -599,23 +597,23 @@ const charts: Record<Written, Chart> = {
               f1.3 f1.1 _4 f1.2 ab1.2 bb1.2 c2.2 | f1.3 f1.1 _4 eb2.2 c2.2 bb1.2 ab1.2`,
         },
       },
-      { role: 'bass', voice: 'bass', level: 0.185, in: 'B', walk: ['r--r..r-..r-o-5-', 'r--r..r-..r-5-n-'] },
-      { role: 'drums', voice: 'kick', level: 0.338, hits: ['X..x....X.x.....', 'X..x......X..x..'] },
-      { role: 'drums', voice: 'snare', level: 0.266, hits: '....X.......X...', from: 2 },
-      { role: 'drums', voice: 'rim', level: 0.246, hits: '....X.......X...', to: 1 },
+      { role: 'bass', voice: 'bass', level: 0.189, in: 'B', walk: ['r--r..r-..r-o-5-', 'r--r..r-..r-5-n-'] },
+      { role: 'drums', voice: 'kick', level: 0.334, hits: ['X..x....X.x.....', 'X..x......X..x..'] },
+      { role: 'drums', voice: 'snare', level: 0.263, hits: '....X.......X...', from: 2 },
+      { role: 'drums', voice: 'rim', level: 0.243, hits: '....X.......X...', to: 1 },
       {
         role: 'drums',
         voice: 'ghost',
-        level: 0.102,
+        level: 0.101,
         hits: ['.......o.o.....o', '.......o.o....oo'],
         from: 2,
         pan: -0.12,
       },
-      { role: 'drums', voice: 'hat', level: 0.153, hits: 'x.o.x.o.x.o.x.o.', pan: 0.3 },
+      { role: 'drums', voice: 'hat', level: 0.151, hits: 'x.o.x.o.x.o.x.o.', pan: 0.3 },
       {
         role: 'drums',
         voice: 'floor',
-        level: 0.184,
+        level: 0.182,
         hits: ['................', '................', '................', '............x.xx'],
         from: 3,
         pan: 0.2,
@@ -623,7 +621,7 @@ const charts: Record<Written, Chart> = {
       {
         role: 'chords',
         voice: 'power',
-        level: 0.159,
+        level: 0.152,
         pan: -0.42,
         in: 'A',
         from: 2,
@@ -638,7 +636,7 @@ const charts: Record<Written, Chart> = {
       {
         role: 'chords',
         voice: 'power',
-        level: 0.129,
+        level: 0.123,
         pan: -0.42,
         in: 'B',
         from: 2,
@@ -650,7 +648,7 @@ const charts: Record<Written, Chart> = {
       {
         role: 'chords',
         voice: 'clav',
-        level: 0.106,
+        level: 0.101,
         low: 56,
         hits: ['x.oX..o.x.oX..o.', 'x.oX..o.xo.X.oo.'],
         pan: 0.42,
@@ -659,7 +657,7 @@ const charts: Record<Written, Chart> = {
       {
         role: 'chords',
         voice: 'organ',
-        level: 0.0394,
+        level: 0.0376,
         low: 56,
         hits: 'X---------------',
         from: 0,
@@ -670,7 +668,7 @@ const charts: Record<Written, Chart> = {
       {
         role: 'chords',
         voice: 'organ',
-        level: 0.0454,
+        level: 0.0434,
         low: 60,
         hits: 'X-------------..',
         in: 'B',
@@ -680,7 +678,7 @@ const charts: Record<Written, Chart> = {
       {
         role: 'lead',
         voice: 'brass',
-        level: 0.0726,
+        level: 0.0769,
         pan: 0.1,
         attack: 0.008,
         tune: {
@@ -691,7 +689,7 @@ const charts: Record<Written, Chart> = {
       {
         role: 'lead',
         voice: 'sax',
-        level: 0.0609,
+        level: 0.0645,
         pan: -0.1,
         attack: 0.012,
         ring: 0.1,
@@ -702,7 +700,7 @@ const charts: Record<Written, Chart> = {
       },
     ],
   },
-  // The storm on the roof: a fast broken beat under long, slow notes.
+  // The storm on the roof: a quick broken beat under long, slow notes.
   static: {
     bar: 16,
     form: 'AABBAAB',
@@ -711,35 +709,34 @@ const charts: Record<Written, Chart> = {
       B: 'Abmaj7 Abmaj7 Bb Bb Cm9 Cm9 Eb Gm7',
     },
     parts: [
-      { role: 'bass', voice: 'growl', level: 0.146, walk: ['r-----------..r-', '..r---5---7---n-'], in: 'A' },
-      { role: 'bass', voice: 'growl', level: 0.146, walk: ['r-----r---..o-r-', 'r---..5---..r-n-'], in: 'B' },
-      { role: 'drums', voice: 'thump', level: 0.238, hits: ['X.........X.....', 'X..o......X.....'] },
-      { role: 'drums', voice: 'snare', level: 0.153, hits: '....X.......X...' },
+      { role: 'bass', voice: 'bass', level: 0.183, walk: ['r-----------..r-', '..r---5---7---n-'], in: 'A' },
+      { role: 'bass', voice: 'bass', level: 0.183, walk: ['r-----r---..o-r-', 'r---..5---..r-n-'], in: 'B' },
+      { role: 'drums', voice: 'kick', level: 0.348, hits: ['X.........X.....', 'X..o......X.....'] },
+      { role: 'drums', voice: 'snare', level: 0.224, hits: '....X.......X...' },
       {
         role: 'drums',
         voice: 'ghost',
-        level: 0.0998,
+        level: 0.146,
         hits: ['.......o.o.....o', '..o....x.o....o.'],
         from: 2,
         pan: -0.15,
       },
-      { role: 'drums', voice: 'tick', level: 0.0384, hits: 'x.o.x.o.x.o.x.o.', pan: 0.35 },
-      { role: 'drums', voice: 'shaker', level: 0.046, hits: '.o.x.o.x.o.x.o.x', pan: -0.4, from: 2 },
-      { role: 'drums', voice: 'clap', level: 0.0998, hits: '....x.......x...', from: 3 },
+      { role: 'drums', voice: 'hat', level: 0.158, hits: 'x.o.x.o.x.o.x.o.', pan: 0.35 },
+      { role: 'drums', voice: 'shaker', level: 0.0673, hits: '.o.x.o.x.o.x.o.x', pan: -0.4, from: 2 },
+      { role: 'drums', voice: 'snare', level: 0.205, hits: '....x.......x...', from: 3 },
       {
         role: 'chords',
-        voice: 'strings',
+        voice: 'piano',
         level: 0.0314,
         low: 58,
         hits: 'X---------------',
         from: 0,
-        attack: 0.14,
         ring: 0.35,
       },
       {
         role: 'chords',
-        voice: 'synth',
-        level: 0.0576,
+        voice: 'piano',
+        level: 0.0383,
         low: 60,
         figure: ['0.2.4.1.3.0.2.4.', '1.3.5.2.4.1.3.0.'],
         pan: 0.4,
@@ -747,8 +744,8 @@ const charts: Record<Written, Chart> = {
       },
       {
         role: 'chords',
-        voice: 'synth',
-        level: 0.0524,
+        voice: 'piano',
+        level: 0.0349,
         low: 72,
         figure: '..0...2...1...3.',
         pan: -0.5,
@@ -757,10 +754,10 @@ const charts: Record<Written, Chart> = {
       },
       {
         role: 'lead',
-        voice: 'choir',
-        level: 0.0708,
+        voice: 'sax',
+        level: 0.0521,
         pan: 0,
-        attack: 0.05,
+        attack: 0.012,
         ring: 0.2,
         tune: {
           A: `g5.16 | f5.6 eb5.6 d5.4 | c5.16 | _8 c5.4 eb5.4 | ab5.12 g5.4 | f5.8 c5.8 | d5.16 | f5.8 d5.8`,
@@ -768,10 +765,10 @@ const charts: Record<Written, Chart> = {
       },
       {
         role: 'lead',
-        voice: 'square',
-        level: 0.0708,
+        voice: 'brass',
+        level: 0.0568,
         pan: 0.1,
-        attack: 0.01,
+        attack: 0.012,
         ring: 0.12,
         echo: [6, 0.3],
         tune: {
@@ -780,7 +777,7 @@ const charts: Record<Written, Chart> = {
       },
     ],
   },
-  // Evensong with a backbeat: organ, choir and piano in slow threes.
+  // Evensong with a backbeat: organ, piano and sax in slow threes.
   vesper: {
     bar: 12,
     form: 'ABAB',
@@ -789,16 +786,16 @@ const charts: Record<Written, Chart> = {
       B: 'Dbmaj7 Eb9 Cm7 Fm7 Bbm7 Eb9 Abmaj7 C7',
     },
     parts: [
-      { role: 'bass', voice: 'bass', level: 0.217, walk: ['r----5r--..5', 'r----5r--5-n'] },
+      { role: 'bass', voice: 'bass', level: 0.215, walk: ['r----5r--..5', 'r----5r--5-n'] },
       { role: 'drums', voice: 'kick', level: 0.465, hits: ['X....ox.....', 'X....ox..o..'] },
       { role: 'drums', voice: 'rim', level: 0.356, hits: '...X.....X..', to: 1 },
       { role: 'drums', voice: 'snare', level: 0.325, hits: '...X.....X..', from: 2 },
       { role: 'drums', voice: 'hat', level: 0.186, hits: 'xooxooxooxoo', pan: 0.3 },
-      { role: 'drums', voice: 'clap', level: 0.17, hits: '...x.....x..', from: 3, pan: -0.2 },
+      { role: 'drums', voice: 'snare', level: 0.238, hits: '...x.....x..', from: 3, pan: -0.2 },
       {
         role: 'chords',
         voice: 'organ',
-        level: 0.0357,
+        level: 0.0424,
         low: 56,
         hits: 'X----------.',
         from: 0,
@@ -809,7 +806,7 @@ const charts: Record<Written, Chart> = {
       {
         role: 'chords',
         voice: 'organ',
-        level: 0.0499,
+        level: 0.0593,
         low: 60,
         hits: '..x..x..x..x',
         from: 2,
@@ -817,19 +814,9 @@ const charts: Record<Written, Chart> = {
         ring: 0.03,
       },
       {
-        role: 'chords',
-        voice: 'choir',
-        level: 0.0357,
-        low: 60,
-        hits: 'X-----------',
-        in: 'B',
-        attack: 0.16,
-        ring: 0.3,
-      },
-      {
         role: 'lead',
         voice: 'grand',
-        level: 0.126,
+        level: 0.125,
         pan: 0.12,
         ring: 0.4,
         tune: {
@@ -840,96 +827,13 @@ const charts: Record<Written, Chart> = {
       {
         role: 'lead',
         voice: 'sax',
-        level: 0.0774,
+        level: 0.0765,
         pan: -0.12,
         attack: 0.012,
         ring: 0.12,
         tune: {
           B: `f5.6 ab5.3 c6.3 | bb5.6 g5.3 f5.3 | eb5.3 g5.6 bb4.3 | ab5.2 g5.1 f5.3 c5.6 |
               db5.3 f5.3 bb5.6 | ab5.2 g5.1 f5.3 db5.3 eb5.3 | c5.3 eb5.3 g5.3 ab5.3 | bb5.3 g5.3 e5.6`,
-        },
-      },
-    ],
-  },
-  // A chase scene for surf guitar.
-  papertiger: {
-    bar: 16,
-    form: 'AABAACAB',
-    sections: {
-      A: 'Fm Fm Eb Eb Db Db C7 C7',
-      B: 'Bbm Bbm Fm Fm Bbm Db C7 C7',
-      C: 'Fm Fm Fm Fm Db Db C7 C7',
-    },
-    parts: [
-      { role: 'bass', voice: 'bass', level: 0.187, walk: ['r.r.5.r.o.r.5.r.', 'r.r.5.r.o.5.3.n.'] },
-      { role: 'drums', voice: 'kick', level: 0.268, hits: 'X.......X.x.....' },
-      { role: 'drums', voice: 'snare', level: 0.185, hits: '....X.x.....X...', from: 2 },
-      { role: 'drums', voice: 'rim', level: 0.203, hits: '....X.x.....X...', to: 1 },
-      { role: 'drums', voice: 'tip', level: 0.101, hits: 'x.o.x.o.x.o.x.o.', pan: 0.35 },
-      {
-        role: 'drums',
-        voice: 'tom',
-        level: 0.157,
-        hits: ['................', '................', '................', '........x.xxx.xx'],
-        from: 2,
-        pan: -0.25,
-      },
-      { role: 'drums', voice: 'shaker', level: 0.0554, hits: '..x...x...x...x.', pan: -0.4, from: 3 },
-      {
-        role: 'chords',
-        voice: 'twang',
-        level: 0.0811,
-        low: 56,
-        hits: ['..X-..X-..X-..X-', '..X-..X-..X-X-X-'],
-        pan: 0.45,
-        ring: 0.03,
-      },
-      {
-        role: 'chords',
-        voice: 'twang',
-        level: 0.101,
-        low: 53,
-        hits: 'X---------------',
-        from: 0,
-        to: 0,
-        pan: 0.2,
-        ring: 0.6,
-      },
-      {
-        role: 'chords',
-        voice: 'organ',
-        level: 0.0422,
-        low: 60,
-        hits: 'X-------------..',
-        from: 2,
-        in: 'AC',
-        pan: -0.4,
-        attack: 0.02,
-      },
-      {
-        role: 'lead',
-        voice: 'twang',
-        level: 0.256,
-        pan: -0.12,
-        ring: 0.16,
-        echo: [2, 0.24],
-        tune: {
-          A: `f4.2 ab4.2 c5.2 f5.6 eb5.2 c5.2 | db5.2 c5.2 ab4.2 c5.6 _4 | eb4.2 g4.2 bb4.2 eb5.6 db5.2 bb4.2 | c5.2 bb4.2 g4.2 bb4.6 _4 |
-              db4.2 f4.2 ab4.2 db5.6 c5.2 ab4.2 | bb4.2 ab4.2 f4.2 ab4.6 _4 | c5.2 c5.2 db5.2 db5.2 e5.2 e5.2 g5.2 g5.2 | c5.8 _8`,
-          C: `f5.1 f5.1 f5.1 f5.1 f5.1 f5.1 f5.1 f5.1 ab5.1 ab5.1 ab5.1 ab5.1 g5.1 g5.1 f5.1 f5.1 | f5.8 c5.6 _2 | f5.1 f5.1 f5.1 f5.1 f5.1 f5.1 f5.1 f5.1 bb5.1 bb5.1 bb5.1 bb5.1 ab5.1 ab5.1 g5.1 g5.1 | f5.8 c5.6 _2 |
-              ab5.4 f5.4 db5.4 f5.4 | ab5.2 g5.2 f5.2 eb5.2 db5.6 _2 | e5.4 g5.4 c5.4 e5.4 | g5.2 e5.2 c5.10 _2`,
-        },
-      },
-      {
-        role: 'lead',
-        voice: 'organ',
-        level: 0.119,
-        pan: 0.15,
-        attack: 0.006,
-        ring: 0.05,
-        tune: {
-          B: `db5.3 f5.3 bb5.6 ab5.4 | f5.3 db5.3 bb4.6 _4 | c5.3 f5.3 ab5.6 g5.4 | f5.3 c5.3 ab4.6 _4 |
-              db5.3 f5.3 bb5.6 c6.4 | ab5.3 f5.3 db5.6 _4 | e5.4 g5.4 bb5.4 g5.4 | c5.10 _6`,
         },
       },
     ],
@@ -943,16 +847,16 @@ const charts: Record<Written, Chart> = {
       B: 'Bbm9 Cm7 Dbmaj7 Eb9 Bbm9 Cm7 Dbmaj7 Eb9',
     },
     parts: [
-      { role: 'bass', voice: 'bass', level: 0.164, walk: ['r-o.r-o.r-o.r-5.', 'r-o.r-o.r-o.5-n.'] },
-      { role: 'drums', voice: 'kick', level: 0.302, hits: 'X...X...X...X...' },
-      { role: 'drums', voice: 'clap', level: 0.142, hits: '....X.......X...', pan: -0.05 },
-      { role: 'drums', voice: 'open', level: 0.0519, hits: '..X...X...X...X.', pan: 0.3, from: 2 },
-      { role: 'drums', voice: 'hat', level: 0.104, hits: '..x...x...x...x.', pan: 0.3, to: 1 },
-      { role: 'drums', voice: 'tick', level: 0.0378, hits: 'xooxxooxxooxxoox', pan: -0.35 },
+      { role: 'bass', voice: 'bass', level: 0.16, walk: ['r-o.r-o.r-o.r-5.', 'r-o.r-o.r-o.5-n.'] },
+      { role: 'drums', voice: 'kick', level: 0.299, hits: 'X...X...X...X...' },
+      { role: 'drums', voice: 'snare', level: 0.197, hits: '....X.......X...', pan: -0.05 },
+      { role: 'drums', voice: 'open', level: 0.0513, hits: '..X...X...X...X.', pan: 0.3, from: 2 },
+      { role: 'drums', voice: 'hat', level: 0.103, hits: '..x...x...x...x.', pan: 0.3, to: 1 },
+      { role: 'drums', voice: 'hat', level: 0.105, hits: 'xooxxooxxooxxoox', pan: -0.35 },
       {
         role: 'drums',
         voice: 'conga',
-        level: 0.113,
+        level: 0.112,
         hits: ['...x..x....x..xx', '...x..x..x.x....'],
         pan: 0.5,
         from: 2,
@@ -960,7 +864,7 @@ const charts: Record<Written, Chart> = {
       {
         role: 'chords',
         voice: 'piano',
-        level: 0.035,
+        level: 0.0371,
         low: 56,
         hits: ['..X-.X-...X-.X--', 'X--X-...X-.X-...'],
         pan: -0.3,
@@ -969,7 +873,7 @@ const charts: Record<Written, Chart> = {
       {
         role: 'chords',
         voice: 'piano',
-        level: 0.0252,
+        level: 0.0267,
         low: 56,
         hits: 'X---------------',
         from: 0,
@@ -978,19 +882,19 @@ const charts: Record<Written, Chart> = {
       },
       {
         role: 'chords',
-        voice: 'strings',
-        level: 0.0252,
+        voice: 'brass',
+        level: 0.024,
         low: 65,
         hits: ['X-----------....', '........x-x.x---'],
         pan: 0.25,
-        attack: 0.03,
+        attack: 0.012,
         ring: 0.12,
         from: 2,
       },
       {
         role: 'chords',
-        voice: 'clav',
-        level: 0.035,
+        voice: 'mute',
+        level: 0.0445,
         low: 60,
         hits: '.x.o.x.x.o.x.xo.',
         pan: 0.55,
@@ -999,8 +903,8 @@ const charts: Record<Written, Chart> = {
       },
       {
         role: 'lead',
-        voice: 'vibes',
-        level: 0.119,
+        voice: 'sax',
+        level: 0.0597,
         pan: 0.1,
         ring: 0.5,
         tune: {
@@ -1010,10 +914,9 @@ const charts: Record<Written, Chart> = {
       },
       {
         role: 'lead',
-        voice: 'strings',
+        voice: 'grand',
         level: 0.0881,
         pan: -0.1,
-        attack: 0.05,
         ring: 0.16,
         tune: {
           B: `db5.4 f5.4 ab5.4 c6.4 | bb5.8 g5.4 eb5.4 | ab5.6 f5.2 c5.8 | f5.4 g5.4 bb5.8 |
@@ -1022,172 +925,7 @@ const charts: Record<Written, Chart> = {
       },
     ],
   },
-  // A two-color printer that learned to dance.
-  riso: {
-    bar: 16,
-    form: 'AABAABB',
-    sections: {
-      A: 'Bbm7 Gbmaj7 Db Ab Bbm7 Gbmaj7 Dbmaj7 Ab',
-      B: 'Ebm9 Fm7 Gbmaj7 Ab Ebm9 Fm7 Gbmaj7 Ab',
-    },
-    parts: [
-      { role: 'bass', voice: 'acid', level: 0.235, walk: ['r.rr.r.or.r..7o.', 'r.rr.r.or.r.5.n.'] },
-      { role: 'drums', voice: 'thump', level: 0.231, hits: ['X..x..X...x.....', 'X..x..X...x..x..'] },
-      { role: 'drums', voice: 'clap', level: 0.119, hits: '....X.......X...' },
-      { role: 'drums', voice: 'tick', level: 0.035, hits: 'x.xox.xox.xox.xo', pan: 0.3 },
-      { role: 'drums', voice: 'rim', level: 0.084, hits: '...x..x....x..x.', pan: -0.5, from: 2 },
-      { role: 'drums', voice: 'thump', level: 0.14, hits: '....x...x...x...', from: 3 },
-      {
-        role: 'chords',
-        voice: 'synth',
-        level: 0.0524,
-        low: 61,
-        figure: ['0123432101234321', '0213243543213210'],
-        pan: 0.4,
-        from: 2,
-      },
-      {
-        role: 'chords',
-        voice: 'synth',
-        level: 0.0576,
-        low: 61,
-        figure: '0.2.1.3.0.2.1.3.',
-        pan: 0.35,
-        to: 1,
-      },
-      {
-        role: 'chords',
-        voice: 'square',
-        level: 0.0209,
-        low: 56,
-        hits: 'X-------------..',
-        from: 0,
-        pan: -0.2,
-        attack: 0.06,
-        ring: 0.2,
-      },
-      {
-        role: 'lead',
-        voice: 'square',
-        level: 0.0812,
-        pan: -0.08,
-        attack: 0.005,
-        echo: [3, 0.26],
-        tune: {
-          A: `bb4.2 db5.2 f5.4 _2 f5.2 eb5.2 db5.2 | db5.6 bb4.2 f5.8 | ab5.2 f5.2 db5.4 _2 ab5.2 gb5.2 f5.2 | eb5.6 c5.2 ab4.8 |
-              bb4.2 db5.2 f5.4 _2 bb5.2 ab5.2 f5.2 | gb5.6 f5.2 db5.8 | f5.2 ab5.2 c6.4 ab5.4 f5.4 | eb5.12 _4`,
-        },
-      },
-      {
-        role: 'lead',
-        voice: 'bell',
-        level: 0.134,
-        pan: 0.1,
-        ring: 0.4,
-        echo: [3, 0.3],
-        tune: {
-          B: `gb5.4 f5.2 gb5.2 bb5.8 | ab5.4 eb5.2 f5.2 c5.8 | bb4.2 db5.2 f5.2 gb5.2 bb5.8 | c6.4 bb5.2 ab5.2 eb5.8 |
-              gb5.4 f5.2 gb5.2 bb5.8 | c6.4 ab5.2 f5.2 c5.8 | db5.2 f5.2 gb5.2 bb5.2 db6.8 | c6.4 ab5.4 eb5.8`,
-        },
-      },
-    ],
-  },
-  // Something enormous is walking this way: war drums, low brass and a choir.
-  blackletter: {
-    bar: 12,
-    form: 'AABAAB',
-    sections: {
-      A: 'Fm Fm Gb Fm Fm Fm Gb C7',
-      B: 'Bbm Fm Gb C7 Db Eb Gb C7',
-    },
-    parts: [
-      { role: 'bass', voice: 'growl', level: 0.14, walk: ['r--r--r--r--', 'r--r--r--5--'], from: 2 },
-      {
-        role: 'bass',
-        voice: 'growl',
-        level: 0.0987,
-        walk: 'r-----------',
-        from: 0,
-        to: 1,
-        attack: 0.1,
-        ring: 0.3,
-      },
-      { role: 'drums', voice: 'taiko', level: 0.258, hits: ['X..o.oX..x..', 'X..o.oX.xx.x'] },
-      {
-        role: 'drums',
-        voice: 'taiko',
-        level: 0.189,
-        hits: ['.....x.....x', '..x..x..x.xx'],
-        note: 45,
-        pan: 0.3,
-        from: 3,
-      },
-      {
-        role: 'drums',
-        voice: 'snare',
-        level: 0.0947,
-        hits: ['..o...X..o.o', '..o...X.oooo'],
-        pan: -0.15,
-        from: 2,
-      },
-      { role: 'drums', voice: 'tick', level: 0.0344, hits: 'xooxooxooxoo', pan: 0.35, from: 2 },
-      {
-        role: 'chords',
-        voice: 'strings',
-        level: 0.111,
-        low: 53,
-        figure: ['010210010210', '010210210120'],
-        pan: 0.3,
-        ring: 0.05,
-        attack: 0.008,
-      },
-      {
-        role: 'chords',
-        voice: 'choir',
-        level: 0.0385,
-        low: 56,
-        hits: 'X-----------',
-        from: 0,
-        pan: -0.2,
-        attack: 0.2,
-        ring: 0.4,
-      },
-      {
-        role: 'chords',
-        voice: 'power',
-        level: 0.111,
-        pan: -0.4,
-        from: 3,
-        tune: {
-          A: `f2.9 f2.3 | f2.9 f2.3 | gb2.9 gb2.3 | f2.12 | f2.9 f2.3 | f2.9 f2.3 | gb2.12 | c3.12`,
-          B: `bb2.12 | f2.12 | gb2.12 | c3.12 | db3.12 | eb3.12 | gb2.6 gb2.6 | c3.3 c3.3 c3.3 c3.3`,
-        },
-      },
-      {
-        role: 'lead',
-        voice: 'brass',
-        level: 0.168,
-        pan: -0.05,
-        attack: 0.02,
-        ring: 0.14,
-        tune: {
-          A: `f4.6 c5.6 | db5.3 c5.3 ab4.6 | gb4.3 bb4.3 db5.6 | c5.9 _3 | f4.3 ab4.3 c5.3 f5.3 | eb5.3 db5.3 c5.6 | db5.3 bb4.3 gb4.6 | g4.3 bb4.3 e5.6`,
-        },
-      },
-      {
-        role: 'lead',
-        voice: 'choir',
-        level: 0.139,
-        pan: 0.05,
-        attack: 0.04,
-        ring: 0.2,
-        tune: {
-          B: `f5.6 db5.6 | c5.6 ab4.6 | bb4.6 db5.6 | e5.6 g5.6 | f5.6 ab5.6 | g5.6 bb5.6 | bb5.6 gb5.6 | g5.6 e5.6`,
-        },
-      },
-    ],
-  },
-  // The press won't stop: palm-muted guitars at a gallop.
+  // The press won't stop: the band at a gallop behind an overdriven guitar.
   stoppress: {
     bar: 16,
     form: 'ABACAB',
@@ -1200,7 +938,7 @@ const charts: Record<Written, Chart> = {
       {
         role: 'bass',
         voice: 'bass',
-        level: 0.139,
+        level: 0.144,
         from: 2,
         tune: {
           A: `c2.1 c2.1 c2.2 eb2.2 c2.1 c2.1 c2.2 gb2.2 f2.2 eb2.2 | c2.1 c2.1 c2.2 eb2.2 c2.1 c2.1 bb1.4 b1.4 |
@@ -1209,8 +947,8 @@ const charts: Record<Written, Chart> = {
               c2.1 c2.1 c2.2 eb2.2 c2.1 c2.1 c2.2 gb2.2 f2.2 eb2.2 | bb1.8 ab1.4 bb1.4`,
         },
       },
-      { role: 'bass', voice: 'bass', level: 0.139, in: 'BC', walk: 'r.rrr.rrr.rrr.rr', from: 2 },
-      { role: 'bass', voice: 'bass', level: 0.125, walk: 'r---------------', to: 1, from: 0 },
+      { role: 'bass', voice: 'bass', level: 0.144, in: 'BC', walk: 'r.rrr.rrr.rrr.rr', from: 2 },
+      { role: 'bass', voice: 'bass', level: 0.129, walk: 'r---------------', to: 1, from: 0 },
       { role: 'drums', voice: 'kick', level: 0.261, hits: ['X..x..x.X..x..x.', 'X..x..x.X.x.x.x.'], to: 2 },
       { role: 'drums', voice: 'kick', level: 0.261, hits: 'X.xxX.xxX.xxX.xx', from: 3 },
       { role: 'drums', voice: 'snare', level: 0.218, hits: '....X.......X...', from: 2 },
@@ -1235,7 +973,7 @@ const charts: Record<Written, Chart> = {
       {
         role: 'chords',
         voice: 'power',
-        level: 0.13,
+        level: 0.126,
         pan: -0.35,
         from: 2,
         ring: 0.03,
@@ -1250,19 +988,18 @@ const charts: Record<Written, Chart> = {
       },
       {
         role: 'chords',
-        voice: 'strings',
-        level: 0.0282,
+        voice: 'piano',
+        level: 0.0327,
         low: 58,
         hits: 'X---------------',
         from: 0,
         pan: 0.3,
-        attack: 0.1,
         ring: 0.3,
       },
       {
         role: 'chords',
         voice: 'organ',
-        level: 0.0325,
+        level: 0.0314,
         low: 58,
         hits: '..X...X...X...X.',
         in: 'BC',
@@ -1271,8 +1008,8 @@ const charts: Record<Written, Chart> = {
       },
       {
         role: 'lead',
-        voice: 'twang',
-        level: 0.191,
+        voice: 'brass',
+        level: 0.0872,
         pan: 0.15,
         ring: 0.12,
         echo: [3, 0.25],
@@ -1284,10 +1021,10 @@ const charts: Record<Written, Chart> = {
       },
       {
         role: 'lead',
-        voice: 'strings',
-        level: 0.118,
+        voice: 'sax',
+        level: 0.0804,
         pan: 0.05,
-        attack: 0.03,
+        attack: 0.012,
         ring: 0.14,
         tune: {
           B: `c5.8 eb5.8 | ab5.12 g5.4 | f5.8 d5.8 | bb5.12 ab5.4 | g5.8 eb5.8 | c6.12 bb5.4 | b5.8 g5.8 | d5.4 f5.4 g5.4 b5.4`,
@@ -1304,17 +1041,16 @@ const charts: Record<Written, Chart> = {
       B: 'Gb Ab Bbm Bbm Ebm7 Gb F7 F7',
     },
     parts: [
-      { role: 'drums', voice: 'shaker', level: 0.046, hits: '.o.x.o.x.o.x.o', from: 2, pan: -0.4 },
-      { role: 'bass', voice: 'acid', level: 0.213, walk: ['r.r.o.r.r.o.7.', 'r.r.o.r.r.5.n.'] },
-      { role: 'bass', voice: 'sub', level: 0.126, walk: 'r-------------', from: 0, attack: 0.03 },
-      { role: 'drums', voice: 'thump', level: 0.253, hits: ['X.....x.X.....', 'X.....x.X..x..'] },
-      { role: 'drums', voice: 'snare', level: 0.153, hits: '....X......X..', from: 2 },
-      { role: 'drums', voice: 'rim', level: 0.153, hits: '....X......X..', to: 1 },
-      { role: 'drums', voice: 'tick', level: 0.0384, hits: 'x.x.x.x.x.x.x.', pan: 0.3 },
+      { role: 'drums', voice: 'shaker', level: 0.0599, hits: '.o.x.o.x.o.x.o', from: 2, pan: -0.4 },
+      { role: 'bass', voice: 'bass', level: 0.206, walk: ['r.r.o.r.r.o.7.', 'r.r.o.r.r.5.n.'] },
+      { role: 'drums', voice: 'kick', level: 0.33, hits: ['X.....x.X.....', 'X.....x.X..x..'] },
+      { role: 'drums', voice: 'snare', level: 0.199, hits: '....X......X..', from: 2 },
+      { role: 'drums', voice: 'rim', level: 0.199, hits: '....X......X..', to: 1 },
+      { role: 'drums', voice: 'hat', level: 0.141, hits: 'x.x.x.x.x.x.x.', pan: 0.3 },
       {
         role: 'drums',
-        voice: 'taiko',
-        level: 0.153,
+        voice: 'floor',
+        level: 0.199,
         hits: ['X.......x.x...', 'X.......x.xx.x'],
         note: 40,
         from: 3,
@@ -1322,8 +1058,8 @@ const charts: Record<Written, Chart> = {
       },
       {
         role: 'chords',
-        voice: 'synth',
-        level: 0.0838,
+        voice: 'piano',
+        level: 0.0604,
         low: 58,
         figure: ['0.2.1.3.0.2.4.', '1.3.2.4.1.3.2.'],
         pan: 0.4,
@@ -1331,19 +1067,18 @@ const charts: Record<Written, Chart> = {
       },
       {
         role: 'chords',
-        voice: 'strings',
-        level: 0.0363,
+        voice: 'piano',
+        level: 0.0393,
         low: 56,
         hits: 'X-------------',
         from: 0,
-        attack: 0.12,
         ring: 0.3,
         pan: -0.2,
       },
       {
         role: 'chords',
         voice: 'power',
-        level: 0.112,
+        level: 0.101,
         pan: -0.42,
         from: 3,
         ring: 0.05,
@@ -1353,8 +1088,8 @@ const charts: Record<Written, Chart> = {
       },
       {
         role: 'lead',
-        voice: 'melodica',
-        level: 0.101,
+        voice: 'sax',
+        level: 0.0706,
         pan: -0.05,
         attack: 0.012,
         ring: 0.1,
@@ -1364,10 +1099,10 @@ const charts: Record<Written, Chart> = {
       },
       {
         role: 'lead',
-        voice: 'strings',
-        level: 0.104,
+        voice: 'brass',
+        level: 0.0807,
         pan: 0.08,
-        attack: 0.03,
+        attack: 0.012,
         ring: 0.14,
         tune: {
           B: `bb5.8 gb5.6 | ab5.4 eb5.4 c5.6 | db5.4 f5.4 bb5.6 | db6.8 bb5.6 | gb5.8 eb5.6 | bb5.4 gb5.4 db5.6 | c5.4 eb5.4 f5.6 | a5.8 f5.6`,
