@@ -214,6 +214,26 @@ const COVERS: Record<string, (m: Sculpt) => void> = {
       m.face(gable, 184)
     }
   },
+  // Folded sheets in two tied bundles, waiting to be sewn.
+  Bindery(m) {
+    m.brick(0, -0.4, 0, 3.3, 0.5, 1.4, 35, 0.09)
+    m.brick(0, 0.1, 0, 3.5, 0.2, 1.5, 70, 0.08)
+    for (const [x, h, w] of [
+      [-0.88, 2.02, 1.6],
+      [0.86, 1.62, 1.62],
+    ]) {
+      for (let y = 0.3, i = 0; y < h - 0.1; i++) {
+        const t = 0.15 + 0.05 * (i % 3)
+        m.brick(x + 0.05 * ((i % 3) - 1), y, 0.03 * ((i % 2) * 2 - 1), w, t, 1.36, i % 2 ? 246 : 216, 0.02)
+        y += t + 0.02
+      }
+      m.brick(x, 0.3, 0, 0.12, h - 0.18, 1.5, 40)
+      m.brick(x, h, 0, w + 0.06, 0.12, 1.46, 226, 0.05, Face.foot)
+      m.brick(x, h + 0.1, 0, 0.5, 0.1, 0.18, 40, 0.05)
+    }
+    m.brick(0.86, 1.86, 0, 0.7, 0.42, 1.1, 176, 0.08)
+    m.brick(0.86, 2.28, 0, 0.9, 0.17, 1.2, 60, 0.08)
+  },
   // Poster type locked upright in an iron rack, faces to both sides.
   'Type Foundry'(m) {
     m.brick(0, -0.4, 0, 3.4, 0.7, 1.4, 35, 0.09)
@@ -464,6 +484,25 @@ const VESSELS: Record<string, (m: Sculpt) => void> = {
       m.face(leaf, i % 2 ? 255 : 215, Face.dye)
       m.face(leaf.toReversed(), 170, Face.dye)
     }
+  },
+  // A glue pot on its warmer, with a brush left standing in it.
+  Bindery(m) {
+    turned(m, 0, 0, [
+      [0, 0.58, 50],
+      [0.1, 0.58, 214],
+      [0.26, 0.5, 30],
+      [0.3, 0.54, 240],
+      [0.46, 0.6, 255, Face.dye],
+      [0.82, 0.6, 24],
+      [0.86, 0.58, 236],
+      [1.06, 0.52, 40],
+      [1.12, 0.56, 220],
+      [1.18, 0.56, 60],
+      [1.18, 0.46, 30],
+      [1.1, 0.46, 255, Face.dye],
+    ])
+    for (const s of [-1, 1]) m.brick(s * 0.6, 0.72, 0, 0.12, 0.34, 0.2, 60, 0.04)
+    m.brick(0.16, 1.08, 0.1, 0.12, 0.27, 0.12, 232, 0.02)
   },
   // A ladle of molten metal on a stand, with a lip to pour from.
   'Type Foundry'(m) {

@@ -4,6 +4,7 @@ import type { PropRow } from '../../ecs/world'
 import { GIMMICKS, type EventKind, type Game, type GameEvent, type Gimmick } from '../../model'
 import type { Boss } from '../../systems/bosses/kit'
 import type { EffectDraw } from '../draw'
+import { gutterLook } from './gutter'
 import { hushLook } from './hush'
 import { bellowsLook } from './bellows'
 import { kingpinLook } from './kingpin'
@@ -39,6 +40,8 @@ type BossEvent =
   | 'voice'
   | 'bowl'
   | 'strike'
+  | 'clamp'
+  | 'snap'
   | 'lunge'
   | 'flare'
   | 'fury'
@@ -54,6 +57,7 @@ const LOOKS = {
   maker: makerLook,
   hush: hushLook,
   kingpin: kingpinLook,
+  gutter: gutterLook,
   bellows: bellowsLook,
   lampblack: lampblackLook,
 } satisfies {
@@ -67,6 +71,7 @@ export const BOSS_LIFESPAN: Record<BossEvent, number> = {
   ...makerLook.bursts,
   ...hushLook.bursts,
   ...kingpinLook.bursts,
+  ...gutterLook.bursts,
   ...bellowsLook.bursts,
   ...lampblackLook.bursts,
   fury: 0.92,

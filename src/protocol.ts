@@ -28,11 +28,12 @@ import {
   type Role,
   type Spell,
 } from './model.ts'
+import { afloat, ashore, offsets, rolled, type Shift } from './pages.ts'
 import { CARD_IDS, type CardId, type Draft } from './systems/cards.ts'
 
 export const ROOM_KEYS = 'ABCDEFGHJKLMNPQRSTUVWXYZ23456789'
 // A tab left open across a deploy must reload before reading new delta rules.
-export const ROOM_PROTOCOL = 17
+export const ROOM_PROTOCOL = 18
 export const REJOIN_MS = { lobby: 5000, match: 15000 }
 export type RoomMode = Exclude<Mode, 'training'>
 export type Lobby = {
@@ -137,6 +138,7 @@ const KINDS = [
   'kingpin',
   'pin',
   'inkball',
+  'gutter',
   'bellows',
   'lampblack',
   'moth',
@@ -187,6 +189,10 @@ const EVENT_KINDS: readonly EventKind[] = [
   'voice',
   'bowl',
   'strike',
+  'plunge',
+  'clamp',
+  'snap',
+  'rift',
   'pop',
   'spines',
   'thud',
@@ -1749,9 +1755,15 @@ function writeHazard(w: Writer, h: Hazard, prevId: number, ids: IdCodec): Hazard
   const hasCharge = h.charge > 0
   // The kind's fourth bit rides above the flags.
   w.u8(
-    (kindIdx & 7) | ((kindIdx & 8) << 3) | (h.heavy ? 8 : 0) | (hasCharge ? 16 : 0) | (customColor ? 32 : 0),
+    (kindIdx & 7) |
+      ((kindIdx & 8) << 3) |
+      (h.heavy ? 8 : 0) |
+      (hasCharge ? 16 : 0) |
+      (customColor ? 32 : 0) |
+      (h.raft ? 128 : 0),
   )
   w.u8(spellIdx)
+  if (h.raft) w.u8(h.raft.page)
   if (customColor) w.str(h.color)
   const qx = qPos(h.x)
   const qz = qPos(h.z)
@@ -1769,6 +1781,7 @@ function writeHazard(w: Writer, h: Hazard, prevId: number, ids: IdCodec): Hazard
   if (hasCharge) w.u16(chargeQ)
   const ang = qAng / ANGLE_SCALE
   return {
+    ...(h.raft && { raft: { page: h.raft.page, x: 0, z: 0 } }),
     id: h.id,
     owner: h.owner,
     kind: h.kind,
@@ -1793,6 +1806,7 @@ function readHazard(r: Reader, prevId: number, ids: IdCodec): Hazard {
   const flags = r.u8()
   const kind = HAZARDS[(flags & 7) | ((flags >> 3) & 8)] ?? 'meteor'
   const spell = SPELLS[r.u8()] ?? 'ink'
+  const raft = flags & 128 ? { page: r.u8() & 3, x: 0, z: 0 } : undefined
   const color = flags & 32 ? r.str() : RECIPES[spell].color
   const x = r.i16() / POS_SCALE
   const z = r.i16() / POS_SCALE
@@ -1802,6 +1816,7 @@ function readHazard(r: Reader, prevId: number, ids: IdCodec): Hazard {
   const life = r.varuint() / 1000
   const charge = flags & 16 ? r.u16() / 1000 : 0
   return {
+    ...(raft && { raft }),
     id,
     owner,
     kind,
@@ -1827,8 +1842,9 @@ function writeField(w: Writer, f: Field, prevId: number, gameTime: number, ids: 
   const spellIdx = SPELL_IDX.get(f.spell) ?? 0
   const hasTurn = f.turn !== undefined
   const customColor = f.color !== RECIPES[f.spell].color
-  w.u8(kindIdx | (hasTurn ? 8 : 0) | (customColor ? 16 : 0) | (f.spent ? 32 : 0))
+  w.u8(kindIdx | (hasTurn ? 8 : 0) | (customColor ? 16 : 0) | (f.spent ? 32 : 0) | (f.raft ? 64 : 0))
   w.u8(spellIdx)
+  if (f.raft) w.u8(f.raft.page)
   if (customColor) w.str(f.color)
   const qx = qPos(f.x)
   const qz = qPos(f.z)
@@ -1859,6 +1875,7 @@ function writeField(w: Writer, f: Field, prevId: number, gameTime: number, ids: 
   }
   if (hasTurn) out.turn = qT / ANGLE_SCALE
   if (f.spent) out.spent = true
+  if (f.raft) out.raft = { page: f.raft.page, x: 0, z: 0 }
   return out
 }
 
@@ -1868,6 +1885,7 @@ function readField(r: Reader, prevId: number, gameTime: number, ids: IdCodec): F
   const flags = r.u8()
   const kind = FIELD_KINDS[flags & 7] ?? 'water'
   const spell = SPELLS[r.u8()] ?? 'ink'
+  const page = flags & 64 ? r.u8() & 3 : -1
   const color = flags & 16 ? r.str() : RECIPES[spell].color
   const x = r.i16() / POS_SCALE
   const z = r.i16() / POS_SCALE
@@ -1890,6 +1908,7 @@ function readField(r: Reader, prevId: number, gameTime: number, ids: IdCodec): F
   }
   if (turn !== undefined) out.turn = turn
   if (flags & 32) out.spent = true
+  if (page >= 0) out.raft = { page, x: 0, z: 0 }
   return out
 }
 
@@ -2897,6 +2916,21 @@ function readDeck(r: Reader, ids: IdCodec) {
   return { cards, draft }
 }
 
+// Where the pages of a loose floor are. Both ends roll a move forward, so it
+// is sent only when it changes or strays.
+const qShift = (s?: Shift): Shift | undefined => s && { from: s.from, to: s.to, t: qMs(s.t) / 1000 }
+const sameShift = (a?: Shift, b?: Shift) =>
+  a && b ? a.from === b.from && a.to === b.to && Math.abs(a.t - b.t) < 0.003 : a === b
+function writeShift(w: Writer, s?: Shift) {
+  w.u8(s ? s.from | (s.to << 4) : 0xff)
+  if (s) w.varuint(qMs(s.t))
+}
+function readShift(r: Reader): Shift | undefined {
+  const head = r.u8()
+  return head === 0xff ? undefined : { from: head & 7, to: (head >> 4) & 7, t: r.varuint() / 1000 }
+}
+const ahead = (s: Shift | undefined, dt: number) => s && rolled(s, dt)
+
 export class StateEncoder {
   private w = new Writer(8192)
   private ids = new IdCodec()
@@ -2917,6 +2951,7 @@ export class StateEncoder {
   private projectiles: Projectile[] = []
   private hazards: Hazard[] = []
   private fields: Field[] = []
+  private shift?: Shift
   private swarmA = createSwarmCache()
   private swarmB = createSwarmCache()
   private swarmPrev = this.swarmA
@@ -2947,7 +2982,11 @@ export class StateEncoder {
   private encodeFull(message: StateMessage, stateless: boolean): Uint8Array<ArrayBuffer> {
     const w = this.w
     w.reset()
-    const g = message.data
+    const g = { ...message.data }
+    if (g.shift) {
+      g.hazards = g.hazards.map(ashore)
+      g.fields = g.fields.map(ashore)
+    }
     const ids = this.ids
     ids.reset()
     const tableList: string[] = []
@@ -2995,8 +3034,14 @@ export class StateEncoder {
         (hasSwarm ? 128 : 0),
     )
     const deck = deckKey(g)
-    // Bit 7 is free.
-    w.u8(modeIdx | (diffIdx << 2) | (g.practiceBoss ? 16 : 0) | (message.first ? 32 : 0) | (deck ? 64 : 0))
+    w.u8(
+      modeIdx |
+        (diffIdx << 2) |
+        (g.practiceBoss ? 16 : 0) |
+        (message.first ? 32 : 0) |
+        (deck ? 64 : 0) |
+        (g.shift ? 128 : 0),
+    )
     w.varuint(timeMs)
     w.u32(g.layout >>> 0)
     w.u32(g.runSeed >>> 0)
@@ -3005,6 +3050,7 @@ export class StateEncoder {
       for (const s of tableList) w.str(s)
     }
     if (deck) writeDeck(w, g, ids)
+    if (g.shift) writeShift(w, g.shift)
     if (hasTimer) w.varuint(timerMs)
     if (hasWaveRem) {
       w.varuint(g.wave)
@@ -3083,6 +3129,7 @@ export class StateEncoder {
 
     if (!stateless) {
       this.hasPrev = true
+      this.shift = qShift(g.shift)
       this.mode = g.mode
       this.difficulty = g.difficulty
       this.practiceBoss = !!g.practiceBoss
@@ -3110,7 +3157,11 @@ export class StateEncoder {
   ): Uint8Array<ArrayBuffer> {
     const w = this.w
     w.reset()
-    const g = message.data
+    const g = { ...message.data }
+    if (g.shift) {
+      g.hazards = g.hazards.map(ashore)
+      g.fields = g.fields.map(ashore)
+    }
     const ids = this.ids
     const newIds: string[] = []
     collectMessageIds(message, ids, newIds)
@@ -3127,7 +3178,10 @@ export class StateEncoder {
     const layoutChanged = g.layout >>> 0 !== this.layout || g.runSeed >>> 0 !== this.runSeed
     const deck = deckKey(g)
     const deckChanged = deck !== this.deck
-    const hasMetaOrIds = newIds.length > 0 || modeChanged || layoutChanged || deckChanged
+    this.shift = ahead(this.shift, dt)
+    const shiftChanged = !sameShift(this.shift, g.shift)
+    if (shiftChanged) this.shift = qShift(g.shift)
+    const hasMetaOrIds = newIds.length > 0 || modeChanged || layoutChanged || deckChanged || shiftChanged
     const timerChanged = timerMs !== Math.max(0, this.timerMs - dtMs)
     const waveRemChanged = g.wave !== this.wave || g.remaining !== this.remaining
     const winnerChanged = g.winner !== this.winner
@@ -3185,7 +3239,11 @@ export class StateEncoder {
 
     if (hasMetaOrIds) {
       w.u8(
-        (newIds.length > 0 ? 1 : 0) | (modeChanged ? 2 : 0) | (layoutChanged ? 4 : 0) | (deckChanged ? 8 : 0),
+        (newIds.length > 0 ? 1 : 0) |
+          (modeChanged ? 2 : 0) |
+          (layoutChanged ? 4 : 0) |
+          (deckChanged ? 8 : 0) |
+          (shiftChanged ? 16 : 0),
       )
       if (newIds.length > 0) {
         w.u8(newIds.length)
@@ -3201,6 +3259,7 @@ export class StateEncoder {
         w.u32(g.runSeed >>> 0)
       }
       if (deckChanged) writeDeck(w, g, ids)
+      if (shiftChanged) writeShift(w, this.shift)
     }
     if (timerChanged) w.varuint(timerMs)
     if (waveRemChanged) {
@@ -3332,6 +3391,7 @@ export class StateEncoder {
             item.kind !== prev.kind ||
             item.spell !== prev.spell ||
             item.color !== prev.color ||
+            item.raft?.page !== prev.raft?.page ||
             !!item.heavy !== !!prev.heavy ||
             Math.abs(item.x - prev.x) > 0.01 ||
             Math.abs(item.z - prev.z) > 0.01 ||
@@ -3402,6 +3462,7 @@ export class StateEncoder {
             item.kind !== prev.kind ||
             item.spell !== prev.spell ||
             item.color !== prev.color ||
+            item.raft?.page !== prev.raft?.page ||
             Math.abs(item.x - prev.x) > 0.01 ||
             Math.abs(item.z - prev.z) > 0.01 ||
             Math.abs(item.r - prev.r) > 0.01 ||
@@ -3507,6 +3568,7 @@ export class StateDecoder {
   private projectiles: Projectile[] = []
   private hazards: Hazard[] = []
   private fields: Field[] = []
+  private shift?: Shift
   private swarmA = createSwarmCache()
   private swarmB = createSwarmCache()
   private swarmPrev = this.swarmA
@@ -3574,6 +3636,7 @@ export class StateDecoder {
     }
 
     const deck = mdb & 64 ? readDeck(r, ids) : { cards: [] }
+    const shift = mdb & 128 ? readShift(r) : undefined
     const timerMs = hasTimer ? r.varuint() : 0
     const wave = hasWaveRem ? r.varuint() : 0
     const remaining = hasWaveRem ? r.varuint() : 0
@@ -3646,6 +3709,7 @@ export class StateDecoder {
     }
 
     this.hasPrev = true
+    this.shift = shift
     this.mode = mode
     this.difficulty = difficulty
     this.practiceBoss = practiceBoss
@@ -3664,6 +3728,7 @@ export class StateDecoder {
     this.fields = fields
     this.swarmPrev = this.swarmA
 
+    const off = offsets(shift)
     const data: Game = {
       mode,
       difficulty,
@@ -3677,8 +3742,9 @@ export class StateDecoder {
       actors,
       swarm,
       projectiles: projectiles.map((p) => ({ ...p })),
-      hazards: hazards.map((h) => ({ ...h })),
-      fields: fields.map((f) => ({ ...f })),
+      hazards: hazards.map((h) => afloat(h, off)),
+      fields: fields.map((f) => afloat(f, off)),
+      ...(shift && { shift: { ...shift } }),
       events,
       damage,
       paint,
@@ -3705,6 +3771,7 @@ export class StateDecoder {
     const gameTime = this.timeMs / 1000
 
     const ids = this.ids
+    this.shift = ahead(this.shift, dt)
     if (h0 & 128) {
       const mb = r.u8()
       if (mb & 1) {
@@ -3726,6 +3793,7 @@ export class StateDecoder {
         this.runSeed = r.u32()
       }
       if (mb & 8) this.deck = readDeck(r, ids)
+      if (mb & 16) this.shift = readShift(r)
     }
     this.timerMs = h0 & 8 ? r.varuint() : Math.max(0, this.timerMs - dtMs)
     if (h0 & 16) {
@@ -3959,6 +4027,7 @@ export class StateDecoder {
       swarm = []
     }
 
+    const off = offsets(this.shift)
     const data: Game = {
       mode: this.mode,
       difficulty: this.difficulty,
@@ -3972,8 +4041,9 @@ export class StateDecoder {
       actors,
       swarm,
       projectiles: this.projectiles.map((p) => ({ ...p })),
-      hazards: this.hazards.map((h) => ({ ...h })),
-      fields: this.fields.map((f) => ({ ...f })),
+      hazards: this.hazards.map((h) => afloat(h, off)),
+      fields: this.fields.map((f) => afloat(f, off)),
+      ...(this.shift && { shift: { ...this.shift } }),
       events,
       damage,
       paint,

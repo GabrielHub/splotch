@@ -35,8 +35,16 @@ import { lean, rideTime, rush } from './ascent'
 import { SMOTHER } from './systems/bosses/lampblack'
 import { handIndex } from './systems/bosses/maker'
 import { bossFall, RIDE } from './systems/tower'
+import { layout } from './terrain'
+import { pageOver } from './pages'
 import { veilAround } from './veil'
 import type { Body } from './stagecraft/stage'
+
+// Between two parted pages there is nothing to cast a shadow on.
+function overGap(game: Game, at: { x: number; z: number }) {
+  const { pages } = layout(game)
+  return !!pages && !pages.whole && pageOver(pages, at.x, at.z) < 0
+}
 
 const vector = new T.Vector3()
 const pointer = new T.Vector2()
@@ -185,6 +193,12 @@ function bossFrame(game: Game, boss: Actor): Subject[] {
     return [
       { ...still, id: '', x: -11.8, z: -7.5 },
       { ...still, id: '', x: 11.8, z: 8 },
+    ]
+  // Everywhere the pages may drag someone, held still.
+  if (boss.gutter)
+    return [
+      { ...still, id: '', x: boss.x - 8, z: boss.z - 7 },
+      { ...still, id: '', x: boss.x + 8, z: boss.z + 7 },
     ]
   if (boss.hellbox) return [{ ...still, id: boss.id, x: boss.x, z: boss.z }]
   const parts = game.actors.filter((a) => a.prop?.owner === boss.id && a.hp > 0)
@@ -1008,7 +1022,7 @@ export class MatchWorld {
           model.position.set(a.x, a.y + shift, a.z)
           if (shift < -1) continue
         }
-        if (blobCount < this.blobs.instanceMatrix.count) {
+        if (blobCount < this.blobs.instanceMatrix.count && !overGap(game, model.position)) {
           const floor = ground(game, model.position)
           const gap = Math.max(0, model.position.y - floor)
           const contact = a.scale / (1 + gap * 0.52)

@@ -13,6 +13,7 @@ import { playerActions, enemyActions } from './systems/decisions.ts'
 import { broods, swarmActions } from './systems/swarm.ts'
 import { bosses, orphans } from './systems/bosses/index.ts'
 import { climates } from './systems/climate.ts'
+import { drifts, overture, plunges } from './systems/drift.ts'
 import { movement } from './systems/motion.ts'
 export { predictMotion } from './systems/motion.ts'
 export { actor, createGame, createBossPractice, standoff } from './systems/match.ts'
@@ -53,6 +54,7 @@ function tick(game: Game, inputs: Record<string, Input>, dt: number, first: bool
   if (game.phase === 'intro') {
     const before = game.timer
     game.timer -= dt
+    overture(game, dt)
     if (isBossWave(game.wave)) {
       const boss = ecs(game).monsters.find((a) => isBoss(a.kind))
       const at = boss && CRUSH[boss.kind as BossKind]
@@ -92,7 +94,9 @@ function tick(game: Game, inputs: Record<string, Input>, dt: number, first: bool
   enemyActions(game, dt)
   swarmActions(game, dt, previousTime)
   climates(game, dt)
+  drifts(game, dt)
   movement(game, dt)
+  plunges(game)
   // A body thrown into a prop, or a swarm gnawing at one, sets it off here.
   blasts()
   projectiles(game, dt)
