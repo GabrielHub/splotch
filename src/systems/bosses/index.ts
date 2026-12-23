@@ -46,7 +46,7 @@ export function orphans(game: Game) {
 export function bosses(game: Game, dt: number) {
   const world = ecs(game)
   for (const kind of GIMMICKS) {
-    const list = world.gimmicks[kind]
+    const list = world.gimmick(kind)
     if (!list.length) continue
     const m = mod(kind)!
     for (let i = 0; i < list.length; i++) {
@@ -101,7 +101,7 @@ export function botPlan(game: Game, a: Actor, target: Combatant | undefined): Bo
   for (const kind of GIMMICKS) {
     const m = mod(kind)!
     if (!m.bot) continue
-    const list = world.gimmicks[kind]
+    const list = world.gimmick(kind)
     for (let i = 0; i < list.length; i++) {
       if (list[i].hp <= 0) continue
       const plan = m.bot(game, list[i] as Boss<Gimmick>, a, target)

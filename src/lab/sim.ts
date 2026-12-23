@@ -202,7 +202,7 @@ function gimmicks(game: Game) {
   const w = ecs(game)
   const out: Record<string, string | number | boolean>[] = []
   for (const kind of GIMMICKS)
-    for (const a of w.gimmicks[kind]) {
+    for (const a of w.gimmick(kind)) {
       if (a.hp <= 0) continue
       const s: Record<string, string | number | boolean> = { kind, id: a.id }
       // Every replicated number, and local due times as seconds from now.

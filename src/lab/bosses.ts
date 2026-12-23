@@ -20,7 +20,9 @@ import { fell } from './sim.ts'
 const horde = ['horde'] as const
 
 function live<K extends Gimmick>(game: Game, kind: K) {
-  return ecs(game).gimmicks[kind].filter((a) => a.hp > 0) as Boss<K>[]
+  return ecs(game)
+    .gimmick(kind)
+    .filter((a) => a.hp > 0) as Boss<K>[]
 }
 
 // An entry for every live boss of a kind. `run` returns a count for the note.

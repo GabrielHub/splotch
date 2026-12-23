@@ -21,7 +21,7 @@ function garden(roster = [me, ally], difficulty: Difficulty = 'normal') {
   const game = bossRun('thicket', roster, 3, difficulty)
   const world = ecs(game)
   for (const a of world.team) a.invuln = 1e4
-  const boss = world.gimmicks.thicket[0]
+  const boss = world.gimmick('thicket')[0]
   for (const a of world.monsters) if (a !== boss) a.stun = 1e4
   // Bare of vines unless a test raises them.
   boss.thicket!.until = 1e4
@@ -63,7 +63,12 @@ test('Thicket arrives bare and plants pods', () => {
   const game = bossRun('thicket', [me])
   game.actors[0].invuln = 1e4
   const thicket = game.actors.find((a) => a.kind === 'thicket')!
-  assert.ok(thicket.thicket && ecs(game).gimmicks.thicket.some((b) => b === thicket))
+  assert.ok(
+    thicket.thicket &&
+      ecs(game)
+        .gimmick('thicket')
+        .some((b) => b === thicket),
+  )
   assert.equal(thicket.thicket.pods, 0)
   thicket.thicket.next = game.time
   step(game, {}, 1 / 30)
@@ -240,7 +245,7 @@ test('the garden stays out of Versus and training', () => {
     const game = createGame(mode, [me, ally], 3)
     run(game, 3)
     assert.equal(ecs(game).props.length, 0, mode)
-    assert.equal(ecs(game).gimmicks.thicket.length, 0, mode)
+    assert.equal(ecs(game).gimmick('thicket').length, 0, mode)
   }
 })
 

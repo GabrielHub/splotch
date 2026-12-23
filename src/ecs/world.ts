@@ -51,7 +51,8 @@ type Components = {
   shot: Omit<Projectile, keyof Point | keyof Velocity | 'life' | 'y'>
   mark: Omit<Hazard, keyof Point | keyof Facing | 'life'>
   field: Omit<Field, keyof Point | 'life'>
-} & { [K in Gimmick]: Pick<Gimmicks, K> }
+  gimmick: Partial<Gimmicks>
+}
 
 const body = ['position', 'elevation', 'velocity', 'facing', 'health', 'body', 'conditions'] as const
 const fighter = [...body, 'solid', 'fighter', 'casting', 'score'] as const
@@ -78,10 +79,9 @@ export class CombatWorld extends Registry<Schema> {
   readonly dummies = this.query(...fighter, 'dummy')
   readonly spawners = this.query(...fighter, 'brood')
   readonly props = this.query(...prop) as readonly PropRow[]
-  // The fighters carrying each boss gimmick.
-  readonly gimmicks = Object.fromEntries(GIMMICKS.map((k) => [k, this.query(...fighter, k)])) as {
-    readonly [K in Gimmick]: readonly (Actor & Pick<Gimmicks, K>)[]
-  }
+  // Every boss with a gimmick shares one component, whichever fields it holds.
+  // A mask has 32 bits, so one for each kind would run out.
+  readonly keepers = this.query(...fighter, 'gimmick')
   readonly swarm = this.query(...biter)
   readonly rushing = this.query(...biter, 'rush')
   readonly hunters = this.query(...biter, 'seeking')
@@ -116,8 +116,13 @@ export class CombatWorld extends Registry<Schema> {
           : this.dummyMask
     this.spawnByMask(a, mask)
     if (a.brood) this.add(a, 'brood', { brood: a.brood })
-    for (const k of GIMMICKS) if (a[k]) this.add(a, k, { [k]: a[k] } as Pick<Gimmicks, typeof k>)
+    if (GIMMICKS.some((k) => a[k])) this.add(a, 'gimmick', {})
     return a
+  }
+  // The fighters carrying one boss's gimmick.
+  gimmick<K extends Gimmick>(kind: K) {
+    const list = this.keepers.length ? this.keepers.filter((a) => a[kind]) : this.keepers
+    return list as readonly Actor[] as readonly (Actor & Pick<Gimmicks, K>)[]
   }
   // Spawn a boss's prop through spawnProp in src/systems/bosses/index.ts.
   spawnProp(a: PropRow) {

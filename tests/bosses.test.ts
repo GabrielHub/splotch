@@ -34,7 +34,13 @@ test('a guardian opens on the boss wave of its own stage, and arrives equipped h
   for (const kind of GIMMICKS) {
     const game = createGame('horde', [me], 3)
     const [boss] = spawn(game, kind, 1, 'center')
-    assert.ok(boss[kind] && ecs(game).gimmicks[kind].includes(boss as never), kind)
+    assert.ok(
+      boss[kind] &&
+        ecs(game)
+          .gimmick(kind)
+          .includes(boss as never),
+      kind,
+    )
   }
 })
 
@@ -73,7 +79,7 @@ test('props are solid bodies that never act, count or earn a kill, and leave wit
 test('a guardian felled by the blow that clears the run takes its props with it', () => {
   const game = bossRun('maker', [me])
   const world = ecs(game)
-  const boss = world.gimmicks.maker[0]
+  const boss = world.gimmick('maker')[0]
   world.remove(world.monsters.filter((a) => a !== boss))
   game.remaining = 0
   // Only a Maker leaning in can be felled at all.
