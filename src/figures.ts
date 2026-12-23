@@ -549,9 +549,11 @@ export class Figure extends Carved {
     baton.rotation.x = playing ? -0.55 + 0.6 * Math.abs(Math.sin(beat)) : -0.1 + 0.1 * Math.sin(t * 2)
     baton.rotation.z = -low * 0.8 + playing * 0.25 * Math.sin(beat)
     if (rig) {
-      // The hand comes away from its face, and both go up when it sings.
-      shush.rotation.z += 0.9 * rig.part + 0.9 * rig.sing
-      shush.rotation.x += 0.5 * rig.part - 1.1 * rig.sing
+      // The hand swings out from its face, clear of the chest, and both go up
+      // when it sings.
+      shush.rotation.z -= 0.3 * rig.part
+      shush.rotation.y += 1.2 * rig.part
+      shush.rotation.x += 0.35 * rig.part - 1.3 * rig.sing
       baton.rotation.z -= 1.5 * rig.sing
       mask.rotation.x -= 0.3 * rig.sing
       jaw.rotation.x = mask.rotation.x
@@ -619,13 +621,16 @@ export class Figure extends Carved {
     this.skin.rotation.x += ((state === HOVER ? -0.28 : 0) - this.skin.rotation.x) * 0.15
     this.skin.position.y = fight * 0.05 * Math.abs(Math.sin(t * 17))
     // The sleeve runs back over the north rim to a shoulder off the page.
+    // On stage it comes up from below the edge, where the rest of it hangs.
     const root = this.root
     const s = root.scale.x || 1
+    const hung = rig ? 1 - rig.court : 0
+    const mix = (a: number, b: number) => a + (b - a) * hung
     wrist.set(0, 0.26, -0.7)
     shoulder.set(
-      ((actor ? (i - 1.5) * 3.4 : 0) - root.position.x) / s,
-      (4 - root.position.y) / s,
-      (-25 - root.position.z) / s,
+      (mix(actor ? (i - 1.5) * 3.4 : 0, root.position.x * 0.75) - root.position.x) / s,
+      (mix(4, -9) - root.position.y) / s,
+      (mix(-25, -19) - root.position.z) / s,
     )
     if (!actor) shoulder.set(0, 0.8, -3)
     // The arm hangs from the hand's own tilt, so undo it. Otherwise a hand

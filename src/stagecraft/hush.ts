@@ -34,7 +34,7 @@ export const hush: Staging = {
       s.film(
         [
           { at: 0, eye: [-1.5, 2.3, 13.5], look: [0, 4.4, 0], toEye: [-0.8, 2.6, 10.8], toLook: [0, 4.3, 0] },
-          { at: 3, eye: [0.7, 3.9, 8], look: [0, 4.7, 0], toEye: [-0.5, 4.4, 5.7], toLook: [0, 5.8, 0] },
+          { at: 3, eye: [0.7, 3.9, 8], look: [0, 4.7, 0], toEye: [-0.5, 4.4, 6.8], toLook: [0, 5.9, 0] },
         ],
         [LAND + 0.55, 5.6],
       )
