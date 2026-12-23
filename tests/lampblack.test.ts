@@ -15,6 +15,7 @@ import {
   AIM,
   CAUGHT,
   LAMPBLACK,
+  LUNGE,
   PROWL,
   SMOTHER,
   STALK,
@@ -31,8 +32,8 @@ const dt = 1 / 60
 const lead = { id: 'p1', name: 'p1', role: 'mage' as const, skin: 0 }
 
 // The boss alone with one mage, holding still until a case says otherwise.
-function room() {
-  const game = bossRun('lampblack', [lead])
+function room(seed = 3) {
+  const game = bossRun('lampblack', [lead], seed)
   const world = ecs(game)
   const boss = world.gimmick('lampblack')[0] as Boss<'lampblack'>
   world.remove(world.monsters.filter((a) => a !== boss))
@@ -184,10 +185,36 @@ test('it only lunges where its lane can be seen', () => {
     Object.assign(me, { x: b.x, z: b.z + b.d / 2 + 3 })
     Object.assign(boss.lampblack, { state: PROWL, beat: 0, next: 0, again: 0 })
     step(game, {}, dt)
-    if (boss.lampblack.state === PROWL) waited++
+    if (boss.lampblack.state !== AIM) waited++
     else assert.ok(distance(boss, boss.lampblack) > LAMPBLACK.lunge.least - 0.5)
   }
   assert.ok(waited > 3)
+})
+
+test('nothing on the court is a safe place from it', () => {
+  for (const seed of [3, 7, 12])
+    for (const hides of [false, true])
+      for (let i = 0; i < 40; i += 3) {
+        const { game, boss, me } = room(seed)
+        const b = layout(game).covers[i]
+        if (!b) break
+        boss.lampblack.next = 0
+        let quiet = 0
+        for (let t = 0; t < 45 && quiet < 15; t += dt) {
+          // Behind it, standing still or keeping it between them.
+          const d = hides ? distance(boss, b) || 1 : 1
+          const ux = hides ? (b.x - boss.x) / d : 0,
+            uz = hides ? (b.z - boss.z) / d : 1
+          const r = (hides ? Math.max(b.w, b.d) : b.d) / 2 + 0.8
+          const x = b.x + ux * r - me.x,
+            z = b.z + uz * r - me.z
+          const by = t ? Math.min(1, (6 * dt) / (Math.hypot(x, z) || 1)) : 1
+          Object.assign(me, { x: me.x + x * by, z: me.z + z * by, hp: 1e4, stun: 0 })
+          step(game, {}, dt)
+          quiet = [SMOTHER, LUNGE].includes(boss.lampblack.state) ? 0 : quiet + dt
+        }
+        assert.ok(quiet < 15, `seed ${seed}, cover ${b.id}, ${hides ? 'hiding' : 'standing'}`)
+      }
 })
 
 test('at half health it swallows every light once', () => {

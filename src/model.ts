@@ -297,6 +297,9 @@ export const GIMMICK_FIELDS = {
     beat: 'local',
     again: 'local',
     gulped: 'local',
+    ram: 'local',
+    seek: 'local',
+    cold: 'local',
   },
 } as const satisfies Record<string, Record<string, Wire>>
 export type Gimmick = keyof typeof GIMMICK_FIELDS

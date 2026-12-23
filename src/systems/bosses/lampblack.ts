@@ -2,7 +2,7 @@
 // in the dark and land where light falls. It lunges out of the shadows, then
 // goes to smother a flame. Feed that flame and the flare catches it.
 import { distance, hasContactMeta, radius, route } from '../../collision.ts'
-import { crack, emit } from '../../combat.ts'
+import { crack, emit, fracture } from '../../combat.ts'
 import { ecs } from '../../ecs/world.ts'
 import type { Actor, Block, Combatant, Element, Game, Point } from '../../model.ts'
 import { activeIn, clampTarget, layout } from '../../terrain.ts'
@@ -29,6 +29,8 @@ export const LAMPBLACK = {
   aim: 0.95,
   lunge: { speed: 21, seconds: 0.5, width: 1.25, damage: 19, least: 4.5 },
   again: 0.5,
+  // Damage a second to cover that stands in its way.
+  shove: 60,
   rest: 1.75,
   // Fire or Spark that a flare takes, for one player. A team brings more.
   feed: 0.25,
@@ -65,33 +67,60 @@ function closest(game: Game, p: Point, burning: boolean) {
   return best
 }
 
+// What a ram goes straight through.
+const gives = (b: Block) => b.kind === 'cover' && !b.lamp && !b.blank
+
+const touching = (game: Game, boss: Actor, by: number) =>
+  layout(game).structMeta.filter((m) => gives(m.block) && hasContactMeta(boss, radius(boss) + by, m))
+
 // The lane stops at whatever stands in it, so cover ends a lunge.
-function clear(game: Game, boss: Actor, ux: number, uz: number) {
+function clear(game: Game, boss: Boss<'lampblack'>, ux: number, uz: number, from: Point) {
   const { structMeta, blocks } = layout(game)
   const p = { x: 0, z: 0 }
   for (let d = 0.2; d < lungeLength; d += 0.2) {
-    p.x = boss.x + ux * d
-    p.z = boss.z + uz * d
+    p.x = from.x + ux * d
+    p.z = from.z + uz * d
     for (const m of structMeta) {
       const b = m.block
       if ((game.damage[b.id] ?? 0) >= b.hp || (b.gate !== undefined && !activeIn(game, blocks, b))) continue
+      if (boss.lampblack.ram && gives(b)) continue
       // Already pressed against it. Only what lies ahead counts.
-      if (hasContactMeta(p, radius(boss), m) && !hasContactMeta(boss, radius(boss) + 0.05, m)) return d - 0.2
+      if (hasContactMeta(p, radius(boss), m) && !hasContactMeta(from, radius(boss) + 0.05, m)) return d - 0.2
     }
   }
   return lungeLength
 }
 // Where a lunge at them would end: at cover, or at the edge of the court.
-function reach(game: Game, boss: Actor, prey: Actor) {
-  const d = distance(boss, prey) || 1
-  const ux = (prey.x - boss.x) / d,
-    uz = (prey.z - boss.z) / d
-  const l = clear(game, boss, ux, uz)
-  return clampTarget(game, { x: boss.x + ux * l, z: boss.z + uz * l })
+function reach(game: Game, boss: Boss<'lampblack'>, prey: Actor, from: Point = boss) {
+  const d = distance(from, prey) || 1
+  const ux = (prey.x - from.x) / d,
+    uz = (prey.z - from.z) / d
+  const l = clear(game, boss, ux, uz, from)
+  return clampTarget(game, { x: from.x + ux * l, z: from.z + uz * l })
 }
 // Whether there is a run at them. Its own body hides a lane much shorter.
-const run = (game: Game, boss: Actor, prey: Actor) =>
-  distance(boss, reach(game, boss, prey)) >= LAMPBLACK.lunge.least
+const run = (game: Game, boss: Boss<'lampblack'>, prey: Actor, from: Point = boss) =>
+  distance(from, reach(game, boss, prey, from)) >= LAMPBLACK.lunge.least
+// The nearest place on the circle round them that has a run at them. A corner
+// or the edge of the court can leave it none where it stands.
+function vantage(game: Game, boss: Boss<'lampblack'>, prey: Actor) {
+  const k = boss.lampblack
+  const facing = Math.atan2(boss.x - prey.x, boss.z - prey.z)
+  // Keep to the last one while it is good, or it would dither.
+  if (k.seek && distance(boss, k) > 1 && run(game, boss, prey, k)) return
+  k.seek = 0
+  for (let i = 0; i < 12 && !k.seek; i++) {
+    const turn = facing + (i % 2 ? 1 : -1) * Math.ceil(i / 2) * (Math.PI / 6)
+    const at = {
+      x: prey.x + Math.sin(turn) * LAMPBLACK.prowl.orbit,
+      z: prey.z + Math.cos(turn) * LAMPBLACK.prowl.orbit,
+    }
+    if (distance(at, clampTarget(game, at)) > 0.3 || !run(game, boss, prey, at)) continue
+    k.x = at.x
+    k.z = at.z
+    k.seek = 1
+  }
+}
 function aim(game: Game, boss: Boss<'lampblack'>, prey: Actor) {
   const k = boss.lampblack
   const end = reach(game, boss, prey)
@@ -103,7 +132,7 @@ function aim(game: Game, boss: Boss<'lampblack'>, prey: Actor) {
 function prowl(game: Game, boss: Boss<'lampblack'>, wait: number) {
   const k = boss.lampblack
   k.state = PROWL
-  k.clock = k.flare = 0
+  k.clock = k.flare = k.seek = 0
   k.next = game.time + wait
 }
 
@@ -134,14 +163,33 @@ const feed = (game: Game, boss: Boss<'lampblack'>, share = 1) => {
   )
 }
 
+function stalk(boss: Boss<'lampblack'>, lamp: number) {
+  const k = boss.lampblack
+  k.state = STALK
+  k.lamp = lamp
+  k.clock = LAMPBLACK.stalk.seconds
+}
+
 function choose(game: Game, boss: Boss<'lampblack'>, prey: Actor) {
   const k = boss.lampblack
   const lamp = closest(game, boss, true)
   k.beat = (k.beat + 1) % 200
-  if (!lamp || k.beat % 2) {
-    // Something is in the way. Keep circling until it isn't.
-    if (!run(game, boss, prey)) {
-      k.beat--
+  k.ram = k.cold = 0
+  let open = run(game, boss, prey)
+  // Whoever hides behind cover loses the lamps first, then the cover.
+  if (!lamp && !open) {
+    k.ram = 1
+    open = run(game, boss, prey)
+  }
+  if (!lamp || (k.beat % 2 && open)) {
+    // A dark lamp hides nobody either: the snuffer comes down on it as it is.
+    const post = open ? 0 : closest(game, prey, false)
+    if (post && distance(layout(game).lamps[post - 1], prey) < LAMPBLACK.smother.r) {
+      k.cold = 1
+      return stalk(boss, post)
+    }
+    if (!open) {
+      vantage(game, boss, prey)
       k.next = game.time + 0.3
       return
     }
@@ -149,15 +197,18 @@ function choose(game: Game, boss: Boss<'lampblack'>, prey: Actor) {
     lunge(game, boss, prey)
     return
   }
-  k.state = STALK
-  k.lamp = lamp
-  k.clock = LAMPBLACK.stalk.seconds
+  k.beat -= k.beat % 2
+  stalk(boss, lamp)
 }
 
 function step(game: Game, boss: Boss<'lampblack'>, goal: Point, speed: number, dt: number) {
   const next = route(game, boss, goal as Combatant, layout(game))
   look(boss, next.x - boss.x, next.z - boss.z)
   walk(game, boss, boss.dx, boss.dz, speed, dt)
+  // It wears down what it walks into, so no gap can hold it.
+  for (const { block } of touching(game, boss, 0.05))
+    if ((block.x - boss.x) * boss.dx + (block.z - boss.z) * boss.dz > 0)
+      fracture(game, block, boss.id, 'ink', LAMPBLACK.shove * dt, boss.dx, boss.dz)
 }
 
 const spot = { x: 0, z: 0 }
@@ -189,12 +240,13 @@ export const lampblack: BossModule<'lampblack'> = {
       const { orbit, speed } = LAMPBLACK.prowl
       spot.x = prey.x + Math.sin(turn) * orbit
       spot.z = prey.z + Math.cos(turn) * orbit
-      step(game, boss, clampTarget(game, spot), speed, dt)
+      if (k.seek) step(game, boss, k, LAMPBLACK.stalk.speed, dt)
+      else step(game, boss, clampTarget(game, spot), speed, dt)
       look(boss, prey.x - boss.x, prey.z - boss.z)
     } else if (k.state === STALK) {
       const lamp = lampOf(game, boss)
       // Somebody put it out first, or it can't get there.
-      if (!lamp || !lit(game, lamp) || !k.clock) return prowl(game, boss, 0.3)
+      if (!lamp || (!k.cold && !lit(game, lamp)) || !k.clock) return prowl(game, boss, 0.3)
       if (distance(boss, lamp) > LAMPBLACK.stalk.reach)
         return step(game, boss, lamp, LAMPBLACK.stalk.speed, dt)
       k.state = SMOTHER
@@ -203,15 +255,16 @@ export const lampblack: BossModule<'lampblack'> = {
       k.z = lamp.z
       k.flare = 0
       // The flame shrinks under the snuffer. More oil or a spark brings it up again.
-      game.damage[lamp.id] = 1
+      if (lit(game, lamp)) game.damage[lamp.id] = 1
     } else if (k.state === SMOTHER) {
       walk(game, boss, 0, 0, 0, dt)
       const lamp = lampOf(game, boss)
-      if (!lamp || !lit(game, lamp)) return prowl(game, boss, asked(game, 1))
+      if (!lamp || (!k.cold && !lit(game, lamp))) return prowl(game, boss, asked(game, 1))
       look(boss, lamp.x - boss.x, lamp.z - boss.z)
       if (fuel(game, lamp) > 1) {
         feed(game, boss)
         game.damage[lamp.id] = 1
+        k.cold = 0
       }
       if (k.flare >= 1) return flare(game, boss, lamp)
       if (k.clock) return
@@ -238,6 +291,9 @@ export const lampblack: BossModule<'lampblack'> = {
       const pace = Math.min(speed, left / dt)
       boss.vx = boss.dx * pace
       boss.vz = boss.dz * pace
+      if (k.ram)
+        for (const { block } of touching(game, boss, 0.6))
+          fracture(game, block, boss.id, 'ink', block.hp, boss.dx, boss.dz)
       for (const p of ecs(game).team)
         if (distance(p, boss) < width + radius(p)) batter(game, boss, p, damage, 'ink', boss.dx, boss.dz, 9)
       if (k.clock && left > 0.3) return
