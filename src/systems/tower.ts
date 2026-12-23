@@ -3,22 +3,26 @@ import type { Game } from '../model.ts'
 // Every stage of the tower and where it may stand. Each run climbs its own mix of
 // them, so a stage never knows its floor or its neighbours. One row here puts a
 // stage in the draw. Every other table about stages is keyed by the same names.
-//   foot   can open a run, or stand on any floor below the top
-//   any    floors two to six
-//   crown  the last floor of every run
+// Stages are grouped by how much they ask of a party, so the tower gets harder:
+//   foot    floors one and two, and gentle enough to open a run
+//   low     floor two, never the first
+//   middle  floors three and four
+//   high    floors five and six
+//   crown   the last floor of every run
 const STANDS = {
   Floodgate: 'foot',
   Spillway: 'foot',
-  Glasshouse: 'foot',
-  'Skittle Alley': 'any',
-  'Type Foundry': 'any',
-  'Choir Loft': 'any',
-  'Lamp House': 'any',
+  Glasshouse: 'middle',
+  'Skittle Alley': 'middle',
+  'Type Foundry': 'high',
+  'Choir Loft': 'high',
+  'Lamp House': 'high',
   'Crown Press': 'crown',
-} as const satisfies Record<string, 'foot' | 'any' | 'crown'>
+} as const satisfies Record<string, 'foot' | 'low' | 'middle' | 'high' | 'crown'>
 export type Place = keyof typeof STANDS
 export const PLACES = Object.keys(STANDS) as Place[]
-export const FEET = PLACES.filter((place) => STANDS[place] === 'foot')
+const group = (...names: string[]) => PLACES.filter((place) => names.includes(STANDS[place]))
+export const FEET = group('foot')
 // A run climbs FLOORS floors. Each floor is FLOOR_WAVES waves and the
 // last of them is the boss. Floor and position are derived from game.wave.
 // This stays free of the enemy table so the menu can read it at boot.
@@ -31,6 +35,10 @@ export const waveInFloor = (wave: number) => ((Math.max(1, wave) - 1) % FLOOR_WA
 // How far enemies have grown, on the scale of a 25-wave climb. The top of the
 // tower is as hard however many floors lead to it.
 export const grade = (wave: number) => 1 + ((wave - 1) * 24) / (RUN_WAVES - 1)
+// What a hostile blow and an ordinary monster's health are multiplied by. The
+// foot of the tower stays as it is, and each floor above asks for more.
+export const might = (wave: number) => 1 + 0.05 * (grade(wave) - 1)
+export const bulk = (wave: number) => 1 + 0.065 * (grade(wave) - 1)
 export const isBossWave = (wave: number) => wave > 0 && wave % FLOOR_WAVES === 0
 
 // A boss has this long to make its entrance, and comes down on the court with
@@ -78,10 +86,24 @@ export function shuffled<T>(seed: number, lap: number, roster: readonly T[]) {
 // the run's seed, so everyone climbs the same tower.
 export function climb(runSeed: number): readonly Place[] {
   if (climbed?.runSeed === runSeed) return climbed.places
-  const [foot] = shuffled(runSeed ^ 0x51ed270b, 0, FEET)
-  const middle = PLACES.filter((place) => place !== foot && STANDS[place] !== 'crown')
-  const crown = PLACES.filter((place) => STANDS[place] === 'crown')
-  const places = [foot, ...shuffled(runSeed ^ 0x51ed270b, 1, middle).slice(0, FLOORS - 2), ...crown]
+  // Stir the seed for each draw, or short lists would all turn over together.
+  const deal = (lap: number, from: Place[]) => {
+    let s = Math.imul(runSeed ^ (runSeed >>> 16) ^ Math.imul(lap + 1, 0x9e3779b9), 0x21f0aaad)
+    s = Math.imul(s ^ (s >>> 15), 0x735a2d97)
+    return shuffled(s ^ (s >>> 15), lap, from)
+  }
+  const [foot] = deal(0, FEET)
+  const [second] = deal(
+    1,
+    group('foot', 'low').filter((place) => place !== foot),
+  )
+  const places = [
+    foot,
+    second,
+    ...deal(2, group('middle')).slice(0, 2),
+    ...deal(3, group('high')).slice(0, 2),
+    ...group('crown'),
+  ]
   climbed = { runSeed, places }
   return places
 }

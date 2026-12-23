@@ -29,6 +29,7 @@ export const lampblack: Staging = {
       rig.land = jolt(t, LAND, 0.7)
       // It opens its eyes, and blinks once.
       rig.lamp = span(t, EYES, EYES + 0.18) * (1 - Math.max(0, 1 - Math.abs(t - 3.02) / 0.09))
+      s.dark = 0.8 * span(t, 1.9, 2.3) * (1 - ramp(t, LAND - 0.05, LAND + 0.05))
       s.film(
         [
           {
@@ -39,7 +40,7 @@ export const lampblack: Staging = {
             toLook: [0, 0, -1],
             about: middle,
           },
-          { at: 2.2, eye: [1.4, 1.5, 9.5], look: [0, 1.8, 0], toEye: [1, 1.5, 8], toLook: [0, 2.4, 0] },
+          { at: 2.2, eye: [1.4, 1.5, 9.5], look: [0, 1.1, 0], toEye: [1, 1.5, 8], toLook: [0, 1.9, 0] },
           { at: 3.35, eye: [2.6, 1.5, 11], look: [0, 3, 0], toEye: [1.6, 1.9, 11.6], toLook: [0, 3.6, 0] },
         ],
         [LAND + 0.72, 5.5],
