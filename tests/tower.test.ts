@@ -76,8 +76,10 @@ test('each run climbs its own mix, opening gently and ending at the press', () =
   // Two orders of each pair, until more stages join.
   assert.ok(orders.size >= 8)
   assert.deepEqual([...first].toSorted(), FEET.toSorted())
-  // Every stage gets its turn, on both floors of its group.
-  for (const place of PLACES) assert.equal(seen.get(place)?.size, place === 'Crown Press' ? 1 : 2, place)
+  // Every stage gets its turn, on both floors of its group. One that can't
+  // open a run has only the second.
+  const once: string[] = ['Color Kitchen', 'Crown Press']
+  for (const place of PLACES) assert.equal(seen.get(place)?.size, once.includes(place) ? 1 : 2, place)
   assert.deepEqual(mix(77), mix(77))
 })
 
