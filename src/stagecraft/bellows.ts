@@ -13,7 +13,6 @@ import { jolt, mix, ramp, span, type Stage, type Staging } from './stage'
 
 const BREATHS = [1.7, 2.45, 3.2]
 const POP = 1.25
-const GLINT = 0.3
 const quills = ['#fff3d2', '#f1ead9', '#ffffff']
 
 // How far it is through its three breaths, each drawn in fast and then held.
@@ -88,7 +87,6 @@ function column(fx: EffectDraw, x: number, z: number, age: number, n: number, li
       z + Math.sin(a) * d,
       0.12 + 0.3 * hash(i * 11) ** 2,
       (1 - f) * 1.6,
-      GLINT,
     )
   }
 }
@@ -108,7 +106,7 @@ function inhale(s: Stage, fx: EffectDraw) {
       const x = body.x + Math.sin(a) * d,
         z = body.z + Math.cos(a) * d,
         y = Math.max(0.15, mouth + lift * near)
-      if (i % 2) bubble(fx, x, y, z, 0.08 + 0.14 * hash(i * 7), pull * saturate((1 - near) * 5), GLINT)
+      if (i % 2) bubble(fx, x, y, z, 0.08 + 0.14 * hash(i * 7), pull * saturate((1 - near) * 5))
       else
         fx.line(
           x,
@@ -155,10 +153,10 @@ export const bellows: Staging = {
       s.film(
         [
           { at: 0, eye: [1.4, 2.6, 6.6], look: [1.6, 2.9, 0], toEye: [0.5, 2.7, 4.2], toLook: [0, 2.8, 0] },
-          { at: 1.62, eye: [0.7, 2.5, 5.4], look: [0, 2.8, 0], toEye: [2.4, 1.7, 15], toLook: [0, 3.9, 0] },
+          { at: 1.62, eye: [0.7, 2.5, 5.4], look: [0, 2.8, 0], toEye: [2.4, 1.7, 15.8], toLook: [0, 3.9, 0] },
           {
             at: LAND,
-            eye: [-3.8, 1.9, 15],
+            eye: [-4, 1.9, 16.6],
             look: [0, 4, 0],
             toEye: [-4.2, 2.6, 14.4],
             toLook: [0, 3, 0],
