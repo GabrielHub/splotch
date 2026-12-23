@@ -373,7 +373,7 @@ function coin() {
   }
 }
 
-const WIDE = { far: 6.4, near: 7.4, lever: 4.4 }
+const WIDE = { far: 6.4, near: 6.8, lever: 4.4 }
 export class Rewards {
   readonly root = new Group()
   private readonly stations = [0, 1, 2].map((i) => ({
@@ -428,6 +428,8 @@ export class Rewards {
     const opened = settling ? this.settled : 0
     const lens = camera as PerspectiveCamera
     const narrow = lens.aspect < 1
+    // The other signs step back while somebody reads one.
+    const reading = Math.max(...this.stations.map((s) => s.near))
     for (let i = 0; i < 3; i++) {
       const s = this.stations[i]
       const { x, z } = spots[i]
@@ -481,10 +483,12 @@ export class Rewards {
         : 1
       s.sign.near = s.near
       const width =
-        (s.model.pulls ? WIDE.lever : MathUtils.lerp(WIDE.far, WIDE.near, s.near)) * (narrow ? 0.86 : 1)
+        (s.model.pulls ? WIDE.lever : MathUtils.lerp(WIDE.far, WIDE.near, s.near)) *
+        (narrow ? 0.86 : 1) *
+        (1 - 0.4 * Math.max(0, reading - s.near))
       s.sign.pose(width, s.near, shown * leave, !s.model.pulls)
       // Clear of the chest behind it, and of the coin once that rises.
-      const above = s.model.pulls ? 2.9 : 3.5 + (mine ? 1.6 * ease(opened / 0.4) : 1.5 * s.near)
+      const above = s.model.pulls ? 2.9 : 3.5 + (mine ? 1.6 * ease(opened / 0.4) : 1.9 * s.near)
       s.sign.root.position.set(
         x,
         floor + above + (calm ? 0 : 0.06 * Math.sin(this.elapsed * 1.7 + i)),

@@ -186,9 +186,10 @@ function control(
   const { mx, mz, ax, az } = input
   // Include a final element sampled on the trigger release in the aim
   // decision, especially when it changes a shot into a heal or mortar.
-  // Under Wild Card the fourth hand is dealt, and stays until it is cast.
+  // Under Wild Card the fourth hand is dealt, and stays until it is cast. A
+  // held stream counts as cast from its first drop, so let it run out first.
   const dealt = wildTurn(game, a)
-  if (dealt) deal(game, a)
+  if (dealt && !pouring(a)) deal(game, a)
   if (first && !input.clear && !dealt && input.press.length) {
     // A new color cuts a running stream short and starts the next mix.
     if (pouring(a)) endPour(a)

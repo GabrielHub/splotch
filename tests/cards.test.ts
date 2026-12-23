@@ -609,6 +609,18 @@ test('Black Hole drags in enemies and teammates that a heavy blow did not reach'
   assert.ok(monster < 2.5 && friend < 3.5)
 })
 
+test('Wild Card waits for a held stream to end before it deals, and never fires by itself', () => {
+  const { game, me } = court('wildCard')
+  me.casts = 2
+  me.queue = ['x']
+  const held = { ...idle(), light: true }
+  for (let i = 0; i < 30; i++) step(game, { p1: held }, dt)
+  assert.deepEqual([me.casts, me.queue], [3, ['x']])
+  step(game, {}, 1)
+  assert.equal(me.queue.length, 4)
+  assert.equal(me.casts, 3)
+})
+
 test('Wild Card deals every fourth hand, which cannot be changed or thrown away', () => {
   const { game, me } = court('wildCard')
   const hands: string[] = []

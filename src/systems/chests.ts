@@ -38,7 +38,7 @@ const PLACES: readonly Point[] = [
   { x: 0, z: -6.6 },
 ]
 // Chests stand a sign's width apart where the court has room for it.
-const CLEAR = { wide: 8, gap: 4.4, cover: 1.6, rim: 1.2, far: 10.5 }
+const CLEAR = { wide: 8, gap: 4.4, cover: 2, rim: 1.2, far: 10.5 }
 
 // Whether a station fits here: whole ground all round it, off the lift, out of
 // the cover, apart from the others, and not on top of somebody.
