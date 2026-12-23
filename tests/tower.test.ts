@@ -73,11 +73,11 @@ test('each run climbs its own mix, opening gently and ending at the press', () =
     first.add(places[0])
     places.forEach((place, i) => seen.set(place, (seen.get(place) ?? new Set()).add(i)))
   }
-  assert.ok(orders.size > 150)
+  // Two orders of each pair, until more stages join.
+  assert.ok(orders.size >= 8)
   assert.deepEqual([...first].toSorted(), FEET.toSorted())
-  // Every stage gets its turn, on every floor it may stand on.
-  for (const place of PLACES)
-    assert.equal(seen.get(place)?.size, place === 'Crown Press' ? 1 : FEET.includes(place) ? 6 : 5, place)
+  // Every stage gets its turn, on both floors of its group.
+  for (const place of PLACES) assert.equal(seen.get(place)?.size, place === 'Crown Press' ? 1 : 2, place)
   assert.deepEqual(mix(77), mix(77))
 })
 
