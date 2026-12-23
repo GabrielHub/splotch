@@ -142,6 +142,11 @@ const KINDS = [
   'inkball',
   'gutter',
   'bellows',
+  'dollop',
+  'tideslime',
+  'emberslime',
+  'sparkslime',
+  'rootslime',
 ] as const satisfies readonly Kind[]
 const HAZARDS: readonly HazardKind[] = [
   'meteor',
@@ -200,6 +205,9 @@ const EVENT_KINDS: readonly EventKind[] = [
   'bite',
   'shard',
   'swallow',
+  'splat',
+  'spit',
+  'gulp',
 ]
 const REAGENTS: readonly Reagent[] = ['water', 'fire', 'spark', 'growth']
 const SPELLS = Object.keys(RECIPES) as Spell[]

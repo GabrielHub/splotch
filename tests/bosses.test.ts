@@ -160,6 +160,7 @@ test('gimmick state and props cross full frames, deltas and keyframes', () => {
     if (boss.hellbox) Object.assign(boss.hellbox, { heat: 0.81, near: 0.4, ox: 3.127, oz: -2.5 })
     if (boss.hush)
       Object.assign(boss.hush, { state: 2, left: 1.1, song: 31.4, bar: 7, z: -2.2, rung: 1, voices: 2 })
+    if (boss.dollop) Object.assign(boss.dollop, { state: 1, clock: 0.8, beat: 7, load: 3, x: -2.25, z: 4.5 })
     if (boss.kingpin) Object.assign(boss.kingpin, { state: 1, clock: 1.2, ball: 2, x: 3.11, z: -4.2 })
     if (boss.bellows)
       Object.assign(boss.bellows, { state: 2, clock: 1.4, air: 0.62, x: 3.4, z: -2.7, turn: 1.3 })
@@ -196,6 +197,9 @@ test('the reserved boss events cross the wire with their payloads', () => {
     'voice',
     'bowl',
     'strike',
+    'splat',
+    'spit',
+    'gulp',
     'crack',
     'hit',
   ]

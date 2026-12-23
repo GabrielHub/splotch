@@ -22,6 +22,7 @@ import { puppet as body } from './puppets'
 import { Carved } from './carved'
 import { CameraKick, ImpactFrames } from './impactFrames'
 import { Impacts } from './impacts'
+import { isSlime } from './systems/bosses/dollop'
 import { HitHold } from './hitHold'
 import { lit, REFLECTED } from './layers'
 import { warmMagicTextures } from './magic'
@@ -777,12 +778,19 @@ export class MatchWorld {
       if (e.small) continue
       const puppet = this.cast.get(e.target ?? e.owner)
       this.kick.event(e, !!puppet?.local, this.host.camera)
+      // A slime hit with its own color. Nothing about it moves.
+      const shrugged =
+        e.kind === 'hit' &&
+        !!e.resist &&
+        !e.value &&
+        puppet?.hero instanceof Figure &&
+        isSlime(puppet.hero.kind)
       if (showNumbers) {
         const plate = e.kind === 'hit' && puppet && puppet.armor > 0 ? puppet.armor : 0
         const held = plate > 0 && (game.actors.find((a) => a.id === e.target)?.armor ?? 0) >= plate
-        this.damage.event(e, self, held)
+        this.damage.event(e, self, held, shrugged)
       }
-      if (!puppet) continue
+      if (!puppet || shrugged) continue
       if (e.kind === 'cast' || e.kind === 'rake' || e.kind === 'stamp' || e.kind === 'fury')
         puppet.hero.attack(!!e.heavy)
       if (e.kind === 'crack') puppet.hit = 1
@@ -1174,6 +1182,7 @@ export class MatchWorld {
               dash: Math.min(1, a.dash * 7),
               compression: calm ? 0 : Math.max(compression, jolt),
               gauge: a.prop?.fill,
+              time: game.time + this.drift,
             }
           : {},
         placed?.actor ?? a,

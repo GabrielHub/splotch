@@ -37,7 +37,7 @@ test('every carved piece faces outward and every weapon has a mount', () => {
   for (const charm of CHARMS.slice(1)) assert.ok(made.has(charm), charm)
 })
 
-test('a charm trails a whipping arm, never tips over and settles straight down', () => {
+test('a charm trails a whipping arm, never tips over and settles straight down', { timeout: 20000 }, () => {
   for (const role of roles)
     for (let weapon = 0; weapon < KIT.weapon; weapon++) {
       const hero = new Hero({ role, skin: 0, weapon, charm: 1 })

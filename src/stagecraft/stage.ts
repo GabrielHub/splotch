@@ -181,9 +181,10 @@ export class Stage {
     // court first. The Maker never stands on it.
     if (leaving && boss.kind !== 'maker') this.body.y = mix(boss.y, ground(game, boss), ramp(t, 0, 0.18) ** 2)
     const { rig } = this
-    rig.grabs = rig.legs = undefined
+    rig.grabs = rig.legs = rig.load = undefined
     for (const key in rig)
-      if (key !== 'grabs' && key !== 'legs') rig[key as Exclude<keyof Rig, 'grabs' | 'legs'>] = 0
+      if (key !== 'grabs' && key !== 'legs' && key !== 'load')
+        rig[key as Exclude<keyof Rig, 'grabs' | 'legs' | 'load'>] = 0
     rig.lamp = 1
     this.eye.set(boss.x, 6, boss.z + 12)
     this.look.set(boss.x, 3, boss.z)

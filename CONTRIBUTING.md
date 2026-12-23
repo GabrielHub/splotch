@@ -87,6 +87,7 @@ While a boss with a gimmick lives, the panel adds a **Bosses** group. Each entry
 | `kingpin.bowl`   | Kingpin: bowl now              | The next bowl falls due                                               |
 | `bellows.fill`   | Bellows: one hit from bursting | It is full of air. The next hit pops it                               |
 | `bellows.move`   | Bellows: next attack now       | It gulps, or does what its size is good for                           |
+| `dollop.spit`    | Dollop: spit now               | It swells on the next tick, then spits                                |
 | `hellbox.heat`   | Hellbox: heat it through       | Hot enough for a Water quench                                         |
 | `hellbox.leap`   | Hellbox: leap now              | The next leap falls due                                               |
 | `hush.hang`      | Hush: hang the notes           | The current bar ends now and leaves its notes hanging                 |
@@ -134,6 +135,8 @@ The [street](art/concepts/street.png) and [arena](art/concepts/arena.png) sheets
 ```sh
 blender --background --factory-startup --python art/fighter.py
 ```
+
+Edges are softened when the model loads ([chamfer.ts](src/chamfer.ts)), so model hard edges and keep the download small. Enemies skip it, because they come in crowds and stay far from the camera. Outlines, silhouettes and raycasts use the shape from before that step, through `shapeOf`. [clear.ts](src/emotes/clear.ts) keeps hands and weapons out of the body, and the helmet out of the collar, in emotes and in fights, and measures each outfit by itself. After adding an outfit or weapon, run `vp test run tests/clearance.test.ts`.
 
 ## Browser checks
 
