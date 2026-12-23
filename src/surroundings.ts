@@ -8,7 +8,8 @@ import {
   Object3D,
 } from 'three'
 import { SHAFT } from './ascent'
-import { floorCards } from './floorCards'
+import { cardOf } from './floorCards'
+import { placeAt, type Place } from './systems/tower'
 import { noise } from './pigment.ts'
 import type { printMaterial } from './printMaterial.ts'
 import { Face, Sculpt, flywheel, orrery, skerry, tower, type V } from './stands.ts'
@@ -558,7 +559,7 @@ const rocks = (count: number): Piece => ({
 // What stands around each court, by floor. The camera looks down, so the mass sits
 // from the rim of the court into the depths and little rises above it.
 // Angles run from the near side, 0, to the far side, pi.
-const stages: Record<(typeof floorCards)[number]['name'], Piece[]> = {
+const stages: Record<Place, Piece[]> = {
   Floodgate: [
     {
       geometry: sluice,
@@ -822,8 +823,9 @@ export class Surroundings {
     this.seed = seed
     this.clear()
     const random = noise(seed * 0.618)
-    const { name: place, color } = floorCards[floor - 1] ?? {}
-    const dye = color ? new Color(color) : undefined
+    const place = placeAt(floor)
+    const card = cardOf(place)
+    const dye = card && new Color(card.color)
     // Floodgate stands among the old spires, like the courts of Versus.
     if (floor < 2) this.skyline(random, dye)
     for (const piece of place ? stages[place] : [rocks(96)]) {

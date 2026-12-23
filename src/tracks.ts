@@ -13,9 +13,8 @@ import {
 } from 'three'
 import { onPaving } from './floorCast.ts'
 import type { Footfall } from './footfalls.ts'
-import { CLIMATES } from './systems/climate.ts'
 import type { Actor } from './model.ts'
-import { weather } from './weather.ts'
+import { FORECAST, weather } from './weather.ts'
 
 // What a boot leaves on the stone. Wet and sooty prints are carried out of a
 // pool or a fire. The others are pressed into what the stage lays on its paving.
@@ -51,7 +50,7 @@ export class Soles {
       if (--sole.left <= 0) this.carried.delete(id)
       return { track: sole.track, strength }
     }
-    const climate = CLIMATES[weather.value - 1]
+    const climate = FORECAST[weather.value - 1]
     if (climate === 'freeze') return { track: 'rime', strength: 1 }
     if (climate === 'overgrowth') return { track: 'moss', strength: 1 }
     if (climate === 'echo') return { track: 'dust', strength: 1 }

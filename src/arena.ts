@@ -21,8 +21,8 @@ import { printMaterial } from './printMaterial.ts'
 import { makeClouds } from './clouds'
 import { COVER, worldColor } from './worldColor.ts'
 import { makeLift } from './lift'
-import { floorCards } from './floorCards'
-import { floorOf, floorSeed, RIDE } from './systems/tower'
+import { cardOf } from './floorCards'
+import { CLIMB as STOREYS, floorOf, floorSeed, placeAt, RIDE, type Place } from './systems/tower'
 import { FLOOR_INK } from './layers'
 import { REFLECTED } from './waterMirror'
 import { gate, bumper, slab, parapet } from './stands.ts'
@@ -48,7 +48,20 @@ const holding = {
 }
 // Seconds a prop takes to come up through the floor.
 const STAND = 0.55
-const inks = floorCards.map((c) => new Color(c.color))
+// Inlaid lanes, petals, crossbars and a ring around the press, by a stone's
+// distance from the middle each way. Keep the centre pale so fresh spells read
+// against the stone.
+const INLAYS: Record<Place, (x: number, z: number) => boolean> = {
+  Floodgate: (x, z) => x === 2 && z >= 6,
+  Spillway: (x, z) => z === 4 && x >= 4,
+  Glasshouse: (x, z) => x + z === 10,
+  'Skittle Alley': (x, z) => x === 4 && z <= 12,
+  'Type Foundry': (_, z) => z === 6 || z === 12,
+  // Five lines across the court, ruled for music.
+  'Choir Loft': (x, z) => z % 4 === 0 && z <= 8 && x >= 4,
+  'Crown Press': (x, z) => Math.abs(Math.hypot(x, z) - 8) < 1,
+}
+const inks = STOREYS.map((place) => new Color(cardOf(place)!.color))
 const up = new Vector3(0, 1, 0),
   axle = new Vector3(),
   lie = new Quaternion()
@@ -98,6 +111,7 @@ export class Arena {
   readonly print = this.court.map
   private readonly lift = makeLift(this.pigment.depth)
   private floor = 0
+  private place?: Place
   private enamel?: Color
   // What a crate or a gate looks like once a fight has reached it.
   private readonly restored = new Color(COVER)
@@ -251,15 +265,17 @@ export class Arena {
       this.map = map
       const floor = game.mode === 'horde' && !game.practiceBoss ? floorOf(game.wave) : 0
       if (floor !== this.floor) {
-        const stage = floor ? floorCards[floor - 1].name : undefined
+        const stage = placeAt(floor)
         this.props.reshape(chapterCover(stage))
         if (stage) this.vessels.reshape(vessel(stage))
       }
       this.floor = floor
-      this.court.stamp(this.floor)
-      this.enamel = this.floor ? new Color(floorCards[this.floor - 1].color) : undefined
+      this.place = placeAt(floor)
+      this.court.stamp(this.place)
+      const card = cardOf(this.place)
+      this.enamel = card && new Color(card.color)
       this.restored.set(this.enamel ?? COVER)
-      this.world.set(this.floor ? floorCards[this.floor - 1].name : undefined)
+      this.world.set(this.place)
     }
     this.shift(game, calm)
     // The drawing of the clouds is laid flat, so its up is the world's -Z.
@@ -344,7 +360,7 @@ export class Arena {
       this.around.carry(0)
       this.around.climb(undefined, from, from)
       this.clouds.tint(floor ? from : undefined)
-      const here = daylight(floor ? floorCards[floor - 1].name : undefined)
+      const here = daylight(this.place)
       this.light.set(here, here, 0)
       return
     }
@@ -360,7 +376,7 @@ export class Arena {
     this.around.climb(height, low, high)
     this.clouds.tint(this.sky.copy(low).lerp(high, height / CLIMB))
     const next = leaving ? floor : floor - 1
-    this.light.set(daylight(floorCards[next - 1]?.name), daylight(floorCards[next]?.name), height / CLIMB)
+    this.light.set(daylight(placeAt(next)), daylight(placeAt(next + 1)), height / CLIMB)
   }
 
   private height(b: Block) {
@@ -374,28 +390,8 @@ export class Arena {
     return -(other ? 17 : 4.8) * (1 - t) ** 3 + 0.21 * Math.sin(t * Math.PI)
   }
 
-  // Inlaid lanes, petals, crossbars and a ring around the press. Keep the
-  // centre pale so fresh spells read against the stone.
   private inlay(b: Block) {
-    if (!this.floor) return
-    const x = Math.abs(b.x),
-      z = Math.abs(b.z)
-    const stripe =
-      this.floor === 1
-        ? x === 2 && z >= 6
-        : this.floor === 2
-          ? z === 4 && x >= 4
-          : this.floor === 3
-            ? x + z === 10
-            : this.floor === 4
-              ? x === 4 && z <= 12
-              : this.floor === 5
-                ? z === 6 || z === 12
-                : this.floor === 6
-                  ? // Five lines across the court, ruled for music.
-                    z % 4 === 0 && z <= 8 && x >= 4
-                  : Math.abs(Math.hypot(x, z) - 8) < 1
-    return stripe ? this.enamel : undefined
+    if (this.place && INLAYS[this.place](Math.abs(b.x), Math.abs(b.z))) return this.enamel
   }
 
   private pave(map: Layout) {
