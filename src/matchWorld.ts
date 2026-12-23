@@ -1049,7 +1049,7 @@ export class MatchWorld {
       // Giant takes hold of everyone at once, and they swell into it.
       if (a.kind === 'player' && Math.abs(model.scale.x - a.scale) > 0.001)
         model.scale.setScalar(calm ? a.scale : T.MathUtils.damp(model.scale.x, a.scale, 2.6, dt))
-      if (p.dead === 0 && a.hp > 0) {
+      if (p.dead === 0 && up) {
         p.hold.restore(model.position)
         const drift = a.id === self ? 0 : this.drift
         model.position.lerp(
