@@ -107,7 +107,7 @@ export const DAYLIGHT: Readonly<Record<string, Daylight>> = {
     key: '#ffeac6',
     ink: '#8f9fe0',
     haze: '#232741',
-    pattern: 8,
+    pattern: 9,
     shade: 0.95,
     gloom: true,
   },

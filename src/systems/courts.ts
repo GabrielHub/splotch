@@ -1,6 +1,7 @@
 import type { Reagent } from '../model.ts'
+import type { Place } from './tower.ts'
 
-// The main court of each Horde stage, in floor order. A run rolls its edge,
+// The main court of each Horde stage. A run rolls its edge,
 // its cover and the places its props can stand from the layout seed, so every
 // client and the room server build the same one. A stage keeps its own
 // proportions and its own way of setting cover, so it is still recognizable.
@@ -49,9 +50,9 @@ const facing: Turn = (_, x, z) => Math.atan2(x, z)
 // starts with `full` steps of oil. Its `hp` is far above that, so no blow ever
 // breaks one. See lamps.ts.
 export const LAMP = { w: 1.3, d: 1.3, h: 1.25, hp: 99, count: 5, r: 5, apart: 7, full: 8 }
-export const COURTS: readonly Court[] = [
-  // Floodgate: straw bales dropped wherever the water left them. They burn.
-  {
+export const COURTS: Readonly<Record<Place, Court>> = {
+  // Straw bales dropped wherever the water left them. They burn.
+  Floodgate: {
     sizes: [
       [6, 5],
       [5, 6],
@@ -71,8 +72,8 @@ export const COURTS: readonly Court[] = [
     holds: ['water'],
     clear: 5,
   },
-  // Spillway: long, low pipes, nearly all running with the hall.
-  {
+  // Long, low pipes, nearly all running with the hall.
+  Spillway: {
     sizes: [
       [7, 5],
       [6, 5],
@@ -83,8 +84,8 @@ export const COURTS: readonly Court[] = [
     holds: ['spark'],
     clear: 5,
   },
-  // Glasshouse: beds in rings around the middle, where Thicket stands.
-  {
+  // Beds in rings around the middle, where Thicket stands.
+  Glasshouse: {
     sizes: [
       [6, 6],
       [6, 5],
@@ -95,9 +96,9 @@ export const COURTS: readonly Court[] = [
     holds: ['growth'],
     clear: 5.6,
   },
-  // Skittle Alley: a long floor with bumpers at angles, set for bank shots.
+  // A long floor with bumpers at angles, set for bank shots.
   // Its casks roll.
-  {
+  'Skittle Alley': {
     sizes: [
       [6, 7],
       [7, 7],
@@ -114,8 +115,8 @@ export const COURTS: readonly Court[] = [
     rolls: true,
     bare: true,
   },
-  // Type Foundry: tall racks of type squared to the walls. They topple.
-  {
+  // Tall racks of type squared to the walls. They topple.
+  'Type Foundry': {
     sizes: [
       [5, 7],
       [5, 6],
@@ -134,10 +135,10 @@ export const COURTS: readonly Court[] = [
     holds: ['fire'],
     clear: 5,
   },
-  // Choir Loft: low ranks of organ pipes round the middle, and blank forks.
+  // Low ranks of organ pipes round the middle, and blank forks.
   // Hush writes its music over the floor inside 11.5 by 8 and stands at one
   // end of it, so the clipped corners stay outside that.
-  {
+  'Choir Loft': {
     sizes: [[7, 6]],
     cuts: [1, 2, 3],
     bites: 2,
@@ -148,8 +149,8 @@ export const COURTS: readonly Court[] = [
     free: (x, z) => Math.abs(x) > 8.5 && Math.abs(z) < 5.7,
     bare: true,
   },
-  // Crown Press: rolls of paper on end at every angle, and all four inks.
-  {
+  // Rolls of paper on end at every angle, and all four inks.
+  'Crown Press': {
     sizes: [[7, 7]],
     cuts: [4, 5, 6],
     bites: 2,
@@ -165,8 +166,8 @@ export const COURTS: readonly Court[] = [
     holds: ['water', 'spark', 'growth', 'fire'],
     clear: 5,
   },
-  // Lamp House: soot cupboards square to the walls, and lamps well apart.
-  {
+  // Soot cupboards square to the walls, and lamps well apart.
+  'Lamp House': {
     sizes: [
       [6, 6],
       [7, 5],
@@ -179,7 +180,7 @@ export const COURTS: readonly Court[] = [
     clear: 5,
     lamps: LAMP.count,
   },
-]
+}
 
 // A prop is this wide, and low enough to see over and throw over.
 export const VESSEL = { w: 1.2, d: 1.2, h: 1.35 }

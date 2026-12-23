@@ -32,6 +32,7 @@ import {
   RUN_WAVES,
   onDeck,
   floorOf,
+  placeAt,
   floorSeed,
   introSeconds,
   isBossWave,
@@ -170,7 +171,7 @@ function spawn(game: Game, openingSlot?: number) {
   const pack = ecs(game).monsters.filter((a) => a.hp > 0)
   const cap = game.difficulty === 'hard' ? 3 : 2
   const can = (kind: Kind, n: number) => pack.filter((p) => p.kind === kind).length < n
-  const stage = STAGES[floorOf(wave) - 1]
+  const stage = STAGES[placeAt(floorOf(wave))!]
   const at = waveInFloor(wave)
   let kind: EnemyKind = stage.lead
   if (openingSlot === 0 && game.practiceBoss) kind = 'monolith'
@@ -372,7 +373,7 @@ function newWave(game: Game) {
   emit(game, 'wave', '', { x: 0, z: 0 }, 'ink', { value: game.wave })
   const pack = Math.min(game.remaining, boss ? 2 : game.difficulty === 'easy' ? count + 1 : count + 2)
   for (let i = 0; i < pack; i++) spawn(game, i)
-  const loose = STAGES[floorOf(game.wave) - 1].strays
+  const loose = STAGES[placeAt(floorOf(game.wave))!].strays
   if (loose && !boss && waveInFloor(game.wave) >= loose.from)
     strays(game, Math.round(loose.count * tier.pack))
   if (mods(game).bounty && !game.practiceBoss) spawnElite(game)

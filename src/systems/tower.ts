@@ -1,13 +1,28 @@
 import type { Game } from '../model.ts'
 
-// A Horde run climbs FLOORS floors. Each floor is FLOOR_WAVES waves and the
+// The stages of a Horde run, from the foot of the tower up. Every table about a
+// stage is keyed by its name, so this list alone says where each one stands.
+export const CLIMB = [
+  'Floodgate',
+  'Spillway',
+  'Glasshouse',
+  'Skittle Alley',
+  'Type Foundry',
+  'Lamp House',
+  'Choir Loft',
+  'Crown Press',
+] as const
+export type Place = (typeof CLIMB)[number]
+// A run climbs FLOORS floors. Each floor is FLOOR_WAVES waves and the
 // last of them is the boss. Floor and position are derived from game.wave.
 // This stays free of the enemy table so the menu can read it at boot.
-export const FLOORS = 8
+export const FLOORS = CLIMB.length
 export const FLOOR_WAVES = 5
 export const RUN_WAVES = FLOORS * FLOOR_WAVES
 
 export const floorOf = (wave: number) => Math.max(1, Math.ceil(wave / FLOOR_WAVES))
+// The stage on a floor. There is none outside the tower.
+export const placeAt = (floor: number): Place | undefined => CLIMB[floor - 1]
 export const waveInFloor = (wave: number) => ((Math.max(1, wave) - 1) % FLOOR_WAVES) + 1
 // How far enemies have grown, on the scale of a 25-wave climb. The top of the
 // tower is as hard however many floors lead to it.
@@ -33,6 +48,10 @@ export const onDeck = (p: { x: number; z: number }) => p.x * p.x + p.z * p.z <= 
 // Draw terrain independently of combat RNG. Keep the original court at the foot of the tower.
 const floorOffset = (floor: number) => Math.imul(floor - 1, 0x9e3779b9)
 export const floorSeed = (seed: number, floor: number) => (seed + floorOffset(floor)) >>> 0
+
+// Where a match is played: a stage of the tower, or the court outside it.
+export const placeOf = (game: Pick<Game, 'mode' | 'practiceBoss' | 'wave'>): Place | undefined =>
+  game.mode === 'horde' && !game.practiceBoss ? placeAt(floorOf(game.wave)) : undefined
 
 // The recap and the score follow a whole match, even if a client rejoins
 // upstairs. The replica has the current layout and wave in every snapshot.

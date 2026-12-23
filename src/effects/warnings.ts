@@ -381,6 +381,23 @@ export function drawWindup(fx: EffectDraw, g: Game, a: Actor) {
       warnShape.turn = 0
       m.mark('sanctuary', warnShape, 1, lacquer, 0.95, 1 - saturate(a.windup))
     }
+  } else if (a.kind === 'moth' && a.attack === 'heavy') {
+    // Dust from its wings settles over the flame. It threatens nobody.
+    const d = a.range ?? 0
+    for (let i = 0; i < 6; i++) {
+      const q = (t * 1.1 + i / 6) % 1
+      m.stamp(
+        'smoke',
+        x + dx * d + 0.5 * Math.sin(i * 2.4 + t),
+        y + 2.5 - 1.1 * q,
+        z + dz * d + 0.5 * Math.cos(i * 2.4 + t),
+        0.35 + 0.5 * a.charge,
+        '#5d5870',
+        0.8 * Math.sin(Math.PI * q),
+        q,
+        i,
+      )
+    }
   } else if (a.kind === 'pouncer' || (species && 'seed' in species)) {
     const distance = a.range ?? 0
     warnPt.x = x + dx * distance

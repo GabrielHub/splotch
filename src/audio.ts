@@ -1,13 +1,12 @@
 import type { Element, Game, GameEvent } from './model'
 import { rideTime } from './ascent'
 import { bossFor, isBoss } from './enemies'
-import { FLOORS, RIDE, floorOf, isBossWave, openingLayout, waveInFloor } from './systems/tower'
+import { FLOORS, RIDE, floorOf, isBossWave, openingLayout, placeAt, waveInFloor } from './systems/tower'
 import { HushClock, hushScore } from './hushScore'
 import type { Profile } from './profile'
 import { intensity, score, songs, thin, arrangements, type Energy, type Song } from './music'
 import { chime, effect, footfall, hoist, menuCue, mix, pulse, stageCue, tone } from './sfx'
 import { place } from './ambience'
-import { floorCards } from './floorCards'
 import { BEAT, LOW } from './heartbeat'
 import type { Footfall } from './footfalls'
 import { OPEN_AIR, Synth, type Play } from './synth'
@@ -76,7 +75,7 @@ const inLoft = (game?: Game) =>
 export function whereabouts(game: Game) {
   if (game.mode !== 'horde' || game.practiceBoss) return
   const ride = game.phase === 'ascend' ? (rideTime(game) ?? 0) : 0
-  return floorCards[floorOf(game.wave) - (ride > RIDE / 2 ? 0 : 1)]?.name
+  return placeAt(floorOf(game.wave) + (ride > RIDE / 2 ? 1 : 0))
 }
 
 // How close the one player this screen follows is to a knockout, 0 to 1.
@@ -100,6 +99,8 @@ const warnings = new Set<GameEvent['kind']>([
   'voice',
   'bowl',
   'strike',
+  'lunge',
+  'flare',
 ])
 const spacing: Partial<Record<GameEvent['kind'], number>> = {
   heal: 0.66,

@@ -25,6 +25,7 @@ import type { Boss } from './systems/bosses/kit'
 import { HUSH } from './systems/bosses/hush'
 import { OPEN, PLAYING, WRITING } from './systems/bosses/staff'
 import { DOWN, stateOf } from './systems/bosses/maker'
+import * as keeper from './systems/bosses/lampblack'
 import { AIM as BOWLING, FLAT, SET } from './systems/bosses/kingpin'
 import { AIM, BEACHED, UNDER } from './systems/bosses/undertow'
 import { COUNTERS, MANA } from './systems/rules'
@@ -114,6 +115,14 @@ function gimmickLine(boss: Actor, actors: readonly Actor[]) {
     if (state === BOWLING) return set('Bowling · hit the red ball first', 'danger', -1, clock)
     if (!pins) return set('Now bowl it over', 'hot')
     return set('Knock a ball into the pins · ' + pins + ' left', '')
+  }
+  if (boss.lampblack) {
+    const { state, clock, flare } = boss.lampblack
+    if (state === keeper.CAUGHT) return set('Caught in the light · attack', 'open', -1, clock)
+    if (state === keeper.SMOTHER) return set('Feed the lamp Fire or Spark', 'hot', flare)
+    if (state === keeper.AIM) return set('Lunge · step off the lane', 'danger', -1, clock)
+    if (state === keeper.GULP) return set('Every light is going out', 'danger', -1, clock)
+    return set('Fight it where there is light', '')
   }
   if (boss.maker) {
     const { lean, pins } = boss.maker

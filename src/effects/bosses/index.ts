@@ -7,6 +7,7 @@ import type { EffectDraw } from '../draw'
 import { hushLook } from './hush'
 import { kingpinLook } from './kingpin'
 import { hellboxLook } from './hellbox'
+import { lampblackLook } from './lampblack'
 import { makerLook } from './maker'
 import { thicketLook } from './thicket'
 import { monolithLook } from './monolith'
@@ -37,6 +38,8 @@ type BossEvent =
   | 'voice'
   | 'bowl'
   | 'strike'
+  | 'lunge'
+  | 'flare'
   | 'fury'
 
 const LOOKS = {
@@ -47,6 +50,7 @@ const LOOKS = {
   maker: makerLook,
   hush: hushLook,
   kingpin: kingpinLook,
+  lampblack: lampblackLook,
 } satisfies {
   [K in Gimmick]: BossLook<K>
 }
@@ -58,6 +62,7 @@ export const BOSS_LIFESPAN: Record<BossEvent, number> = {
   ...makerLook.bursts,
   ...hushLook.bursts,
   ...kingpinLook.bursts,
+  ...lampblackLook.bursts,
   fury: 0.92,
 }
 const byEvent = new Map<EventKind, BossLook<Gimmick, BossEvent>['burst']>()

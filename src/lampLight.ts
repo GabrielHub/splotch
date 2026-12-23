@@ -21,13 +21,21 @@ export const flame = (id: number) => flames.get(id)?.level ?? 0
 export const goneBy = (i: number) => 4.1 - i * 0.62
 export function showing(game: Game, i: number) {
   const { lamps } = layout(game)
-  if (
-    game.phase === 'intro' &&
-    game.actors.some((a) => (a.kind as string) === 'lampblack' && a.hp > 0) &&
-    game.timer > goneBy(i)
-  )
+  if (game.phase === 'intro' && game.actors.some((a) => a.lampblack && a.hp > 0) && game.timer > goneBy(i))
     return LAMP.full
   return fuel(game, lamps[i])
+}
+
+// How much of this light falls on a spot, 0 to 1, as of the last picture.
+let shown: LampLight | undefined
+export function brightness(x: number, z: number) {
+  if (!shown?.lamps.value && !shown?.count.value) return 1
+  let dark = 1
+  for (let i = 0; i < shown.count.value; i++) {
+    const p = shown.pools[i]
+    dark *= 1 - p.w * Math.min(1, Math.max(0, 1.3 * (1 - Math.hypot(p.x - x, p.y - z) / p.z)))
+  }
+  return 1 - dark
 }
 
 export class LampLight {
@@ -59,6 +67,7 @@ export class LampLight {
     // The house stays lit once nothing is left to put it out.
     const over = game.phase === 'draft' || game.phase === 'exit' || game.phase === 'ascend'
     this.dawn.value += (Number(over) - this.dawn.value) * (1 - Math.exp(-1.1 * dt))
+    shown = this
     if (!map.lamps.length) return flames.clear()
 
     map.lamps.forEach((b, i) => {

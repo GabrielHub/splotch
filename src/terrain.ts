@@ -1,6 +1,6 @@
 import type { Game, Block, Point } from './model.ts'
 import { COURTS, LAMP, plan, type Piece } from './systems/courts.ts'
-import { floorOf } from './systems/tower.ts'
+import { floorOf, placeAt } from './systems/tower.ts'
 
 // Two-metre stones. A single seed plus sparse damage is enough to reconstruct
 // the entire citadel, including which of its counterweight lifts are raised.
@@ -34,7 +34,8 @@ const VESSEL_HP = 60
 
 function generate(seed: number, floor: number) {
   // Versus, training and boss practice share a court outside the tower.
-  const court = COURTS[floor - 1]
+  const place = placeAt(floor)
+  const court = place && COURTS[place]
   function pick(n: number) {
     seed = (seed + 0x9e3779b9) | 0
     let hash = Math.imul(seed ^ (seed >>> 16), 0x21f0aaad)

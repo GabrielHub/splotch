@@ -23,6 +23,7 @@ import { ecs, type CombatWorld } from '../ecs/world.ts'
 import { BEATS, rivals, rand } from './rules.ts'
 import { mods } from './cards.ts'
 import { walk, look, movePlayer } from './motion.ts'
+import { flutter } from './moths.ts'
 import { botPlan, busy } from './bosses/index.ts'
 import { grade, onDeck } from './tower.ts'
 
@@ -491,6 +492,8 @@ function monster(game: Game, world: CombatWorld, map: Layout, a: Actor, dt: numb
   }
   const tier = horde[game.difficulty]
   const duration = species.windup * tier.windup
+  const speed = species.speed * tier.speed * Math.min(1.5, 1 + 0.024 * (grade(game.wave) - 1))
+  if ('flame' in species && flutter(game, a, speed, dt)) return
   // The tether follows its packmate. Range and facing carry it to replicas.
   if (a.windup > 0 && 'mend' in species && a.attack === 'light') {
     const mate = a.lock === undefined ? undefined : world.fighter(a.lock)
@@ -595,7 +598,6 @@ function monster(game: Game, world: CombatWorld, map: Layout, a: Actor, dt: numb
       : 'mimic' in species
         ? Math.sin(game.time * 1.4 + a.id.length + a.skin) * species.strafe
         : 0
-  const speed = species.speed * tier.speed * Math.min(1.5, 1 + 0.024 * (grade(game.wave) - 1))
   if (next !== target) {
     look(a, next.x - a.x, next.z - a.z)
     return walk(game, a, a.dx, a.dz, speed, dt)

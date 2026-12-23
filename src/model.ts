@@ -241,6 +241,23 @@ export const GIMMICK_FIELDS = {
     beat: 'local',
     again: 'local',
   },
+  // state: 0 prowling, 1 going to a lamp, 2 over it, 3 aiming a lunge, 4 lunging,
+  // 5 caught in a flare, 6 drawing in every light. clock: seconds left of it.
+  // x, z: where the snuffer or the lunge lands. lamp: which one it wants, from
+  // 1. flare: how close that lamp is to flaring, 0 to 1.
+  lampblack: {
+    fury: 'count',
+    state: 'count',
+    clock: 'timer',
+    x: 'coord',
+    z: 'coord',
+    lamp: 'count',
+    flare: 'unit',
+    next: 'local',
+    beat: 'local',
+    again: 'local',
+    gulped: 'local',
+  },
 } as const satisfies Record<string, Record<string, Wire>>
 export type Gimmick = keyof typeof GIMMICK_FIELDS
 export const GIMMICKS = Object.keys(GIMMICK_FIELDS) as Gimmick[]
@@ -359,6 +376,8 @@ export type EventKind =
   | 'strike'
   // A lamp of the Lamp House catches, or goes out.
   | 'kindle'
+  | 'lunge'
+  | 'flare'
   | 'snuff'
 export type GameEvent = Point & {
   id: number

@@ -18,7 +18,7 @@ export const SCHEMES: Readonly<Record<string, Scheme>> = {
   'Crown Press': { motif: 5, ground: '#b7b9da', second: '#e4d29c', accent: '#f7f1e2' },
   'Skittle Alley': { motif: 6, ground: '#f6dfc0', second: '#f0cad7', accent: '#cfe6df' },
   'Choir Loft': { motif: 7, ground: '#d3d8f0', second: '#aeb0d4', accent: '#f5e8c4' },
-  'Lamp House': { motif: 8, ground: '#e3d3bd', second: '#b9aebb', accent: '#f6e6c0' },
+  'Lamp House': { motif: 9, ground: '#e3d3bd', second: '#b9aebb', accent: '#f6e6c0' },
 }
 // Enamel for crates and gates where the floor has no color card of its own.
 export const COVER = '#e58a6c'

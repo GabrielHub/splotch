@@ -1,6 +1,6 @@
 import type { Actor, Attack, Element, Health, Reagent, Role } from './model.ts'
 import { STAGES } from './systems/stages.ts'
-import { grade } from './systems/tower.ts'
+import { grade, placeAt } from './systems/tower.ts'
 
 // `glance` is the share of a plain hit that gets through plating.
 export const horde = {
@@ -375,6 +375,26 @@ export const enemies = {
   },
   // Spells barely scratch it. See systems/bosses/kingpin.ts.
   kingpin: { ...guardian, name: 'Kingpin', hp: 2100, scale: 2.3, free: true },
+  // Hits land on it only where light falls. See systems/bosses/lampblack.ts.
+  lampblack: { ...guardian, name: 'Lampblack', hp: 2100, scale: 2.2, knockback: 0 },
+  moth: {
+    name: 'Moth',
+    role: 'warrior',
+    hp: 24,
+    scale: 0.95,
+    knockback: 1.2,
+    speed: 3.7,
+    engage: 1.6,
+    reach: 1.8,
+    windup: 0.55,
+    damage: 7,
+    recovery: 1.6,
+    attack: 'light',
+    queue: [],
+    interruptedRecovery: 1.2,
+    // It would rather put a lamp out than bite. See systems/moths.ts.
+    flame: { reach: 1.7, seconds: 2 },
+  },
   pin: { ...prop, name: 'Pin', hp: 100, scale: 1.2, free: true, rolls: true },
   // `rolls` keeps the speed a strike gives it, where other props stand still.
   inkball: { ...prop, name: 'Ink ball', hp: 100, scale: 2, knockback: 1.2, free: true, rolls: true },
@@ -398,8 +418,8 @@ const ROLLS = new Set((Object.keys(enemies) as EnemyKind[]).filter((k) => 'rolls
 export const isRolling = (kind: string) => ROLLS.has(kind as EnemyKind)
 export const isFree = (kind: string) => FREE.has(kind as EnemyKind)
 
-// Each stage has its own keeper. The order tells the story, so it never changes.
-export const bossFor = (floor: number): BossKind => STAGES[floor - 1].boss
+// Each stage has its own keeper.
+export const bossFor = (floor: number): BossKind => STAGES[placeAt(floor)!].boss
 
 // Swarm practice is a short drill. Its Monolith has this share of the tower's health.
 export const DRILL = 0.45

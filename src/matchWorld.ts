@@ -30,6 +30,7 @@ import { compileShadowAsync } from './shadowWarm'
 import { SwarmArt } from './swarmArt'
 import { Air } from './weather'
 import { lean, rideTime, rush } from './ascent'
+import { SMOTHER } from './systems/bosses/lampblack'
 import { bossFall, RIDE } from './systems/tower'
 import { veilAround } from './veil'
 
@@ -177,6 +178,11 @@ function bossFrame(game: Game, boss: Actor): Subject[] {
       x: a.x,
       z: a.z,
     }))
+  // Hold the lamp it is after in view, so the choice to go there is a fair one.
+  if (boss.lampblack) {
+    const { state, x, z } = boss.lampblack
+    return state === SMOTHER ? [boss, { ...still, id: 'lamp', x, z }] : [boss]
+  }
   if (!boss.undertow) return [boss, ...parts]
   // The head and the soft end. What lies between follows.
   return [boss, ...parts.slice(-1)].map((a) => ({ ...still, id: a.id, x: a.x, z: a.z }))

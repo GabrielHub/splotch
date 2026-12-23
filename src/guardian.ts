@@ -72,6 +72,13 @@ export function arrival(game: Game, boss: Actor): Entrance {
       at.yaw *= leap
       at.top = 3.4
       return at
+    case 'lampblack':
+      // The lamps go out one after another, and it stands up out of the dark.
+      at.y += -4.6 + lift * 3.4 + leap * 1.2
+      at.top = 1.6 + 1.6 * lift
+      at.back = 1.35
+      at.pitch = 0.3
+      return at
     case 'maker':
       // It rises over the rim, looks the team over and ducks back off the page.
       at.y += -4 + lift * 11 - leap * 7

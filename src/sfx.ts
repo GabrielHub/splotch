@@ -10,8 +10,7 @@ import { POUR } from './systems/rules'
 import type { Footfall } from './footfalls'
 import { isBoss } from './enemies'
 import { pitch } from './hushScore'
-import { STAGES } from './systems/stages.ts'
-import { FLOORS, floorOf, isBossWave, RIDE, waveInFloor } from './systems/tower.ts'
+import { FLOORS, floorOf, isBossWave, placeAt, RIDE, waveInFloor } from './systems/tower.ts'
 
 // A contact, the weight behind it, and sometimes a trail. Let each
 // one-shot decay on its own. The synth varies playback slightly per hit.
@@ -348,7 +347,7 @@ export function effect(play: Play, e: GameEvent, owner: Actor | undefined, mine:
       return chime(play, [60, 65, 68, 75], 0.064, 0.089)
     case 'wave':
       // Where the other bosses are drummed in, the air goes out of the room.
-      if (isBossWave(e.value ?? 0) && STAGES[floorOf(e.value!) - 1]?.boss === 'hush') {
+      if (isBossWave(e.value ?? 0) && placeAt(floorOf(e.value!)) === 'Choir Loft') {
         play('noise', 7800, 70, 1.9, 0.17, 0, 0.5)
         play('sine', 220, 30, 1.7, 0.13, 0.1, 0.3)
         return
@@ -365,7 +364,7 @@ export function effect(play: Play, e: GameEvent, owner: Actor | undefined, mine:
       // Nothing carries in Choir Loft, and the last floor is the press.
       if (waveInFloor(e.value ?? 0) === 1 && (e.value ?? 0) > 1) {
         const near = floorOf(e.value!)
-        if (near < FLOORS && STAGES[near - 1].boss !== 'hush') impression(play, 0.04 + 0.04 * near)
+        if (near < FLOORS && placeAt(near) !== 'Choir Loft') impression(play, 0.04 + 0.04 * near)
       }
       return chime(play, [53, 60, 65], 0, 0.117)
     case 'quench':
@@ -453,6 +452,26 @@ export function effect(play: Play, e: GameEvent, owner: Actor | undefined, mine:
       for (let i = 0; i < 6; i++) touch(play, 'wood', 0.15 - i * 0.012, 1.7 - i * 0.12, 0.05 + i * 0.055)
       if (e.heavy) chime(play, [72, 76, 79, 84], 0.25, 0.09)
       return
+    // Oil catches: a soft thump of air, then a crackle.
+    case 'kindle':
+      play('noise', 260, 1500, 0.36, 0.1, 0, 0.05)
+      weight(play, 0.085, 150, 0.24)
+      return touch(play, 'leaves', 0.07, 1.8, 0.08)
+    // A hiss on a wet thumb.
+    case 'snuff':
+      play('noise', 3400, 420, 0.42, 0.075, 0, 0.012)
+      return weight(play, 0.06, 96, 0.3)
+    // A rush of cloth out of the dark.
+    case 'lunge':
+      play('noise', 420, 2400, 0.34, 0.17, 0, 0.09)
+      touch(play, 'brush', 0.2, 0.62)
+      return weight(play, 0.16, 118, 0.4)
+    // The lamp roars up, and it has been seen.
+    case 'flare':
+      play('noise', 300, 5200, 0.9, 0.2, 0, 0.05)
+      weight(play, 0.24, 128, 0.8)
+      touch(play, 'glass', 0.13, 0.9, 0.06)
+      return chime(play, [60, 65, 68, 72], 0.12, 0.06)
     // A pod bursts: a woody pop, a rush of leaves, and the wet inside.
     case 'bloom':
       touch(play, 'wood', 0.165, 0.69)
