@@ -6,7 +6,7 @@ import type { Game, Player } from '../src/model.ts'
 import { jump, stageWave } from '../src/lab/sim.ts'
 import { createBossPractice, createGame, step } from '../src/sim.ts'
 import { STAGES } from '../src/systems/stages.ts'
-import { settleDraft, walkToLift, watchFall } from './climb.ts'
+import { settleDraft, rideUp, watchFall } from './climb.ts'
 import {
   FLOORS,
   FLOOR_WAVES,
@@ -43,7 +43,7 @@ function climb(game: Game) {
     settleDraft(game)
     // The tower alone is under test here.
     game.cards = []
-    walkToLift(game)
+    rideUp(game)
   }
   return sent
 }

@@ -29,11 +29,21 @@ import type { Resolution } from './resolution'
 import { createGame } from './sim'
 import { compileShadowAsync } from './shadowWarm'
 import { SwarmArt } from './swarmArt'
+import { Rewards } from './rewards'
+import { RINGS, type Draft } from './systems/chests'
 import { Air } from './weather'
 import { lean, rideTime, rush } from './ascent'
 import { bossFall, RIDE } from './systems/tower'
+import { layout } from './terrain'
+import { pageOver } from './pages'
 import { veilAround } from './veil'
 import type { Body } from './stagecraft/stage'
+
+// Between two parted pages there is nothing to cast a shadow on.
+function overGap(game: Game, at: { x: number; z: number }) {
+  const { pages } = layout(game)
+  return !!pages && !pages.whole && pageOver(pages, at.x, at.z) < 0
+}
 
 const vector = new T.Vector3()
 const pointer = new T.Vector2()
@@ -183,6 +193,12 @@ function bossFrame(game: Game, boss: Actor): Subject[] {
       { ...still, id: '', x: -11.8, z: -7.5 },
       { ...still, id: '', x: 11.8, z: 8 },
     ]
+  // Everywhere the pages may drag someone, held still.
+  if (boss.gutter)
+    return [
+      { ...still, id: '', x: boss.x - 8, z: boss.z - 7 },
+      { ...still, id: '', x: boss.x + 8, z: boss.z + 7 },
+    ]
   if (boss.hellbox) return [{ ...still, id: boss.id, x: boss.x, z: boss.z }]
   const parts = game.actors.filter((a) => a.prop?.owner === boss.id && a.hp > 0)
   // The balls matter wherever they roll. The pins stand beside the boss.
@@ -198,6 +214,18 @@ function bossFrame(game: Game, boss: Actor): Subject[] {
   return [boss, ...parts.slice(-1)].map((a) => ({ ...still, id: a.id, x: a.x, z: a.z }))
 }
 
+// What the camera keeps in frame between floors: every station, or just the one
+// a lone player is standing at. A tall screen shows so little across that it
+// comes in sooner.
+function stationsInView({ spots, won }: Draft, me: Actor | undefined, aspect: number): Subject[] {
+  const all = spots.map((p) => ({ id: '', x: p.x, z: p.z, vx: 0, vz: 0, y: 1.2 }))
+  if (won !== undefined) return [all[won]]
+  if (!me) return all
+  const away = (i: number) => Math.hypot(me.x - spots[i].x, me.z - spots[i].z)
+  const near = [0, 1, 2].reduce((a, b) => (away(b) < away(a) ? b : a))
+  return away(near) < (aspect < 1 ? 4.2 : RINGS[near] + 0.5) ? [all[near]] : all
+}
+
 export class MatchWorld {
   private host: MatchHost
   private effects!: Effects
@@ -209,6 +237,7 @@ export class MatchWorld {
   private impact!: ImpactFrames
   private glow = new Glow()
   private kick = new CameraKick()
+  private rewards!: Rewards
   // The entrances and deaths of bosses.
   private director = new Director()
   private blobs!: T.InstancedMesh
@@ -284,6 +313,8 @@ export class MatchWorld {
 
     // Slice 2: arena geometry, stands and procedural court/crack/mist textures.
     this.arena = new Arena()
+    this.rewards = new Rewards()
+    this.arena.root.add(this.rewards.root)
     host.progress(0.1)
     await host.yieldFrame()
 
@@ -799,10 +830,11 @@ export class MatchWorld {
       this.felled = 0
     } else this.felled += dt
     const falling = !boss && game.phase === 'playing' && this.felled < bossFall(game.wave)
-    const exit = game.phase === 'exit' || game.phase === 'ascend'
+    const { draft } = game
+    const exit = game.phase === 'ascend'
     const ride = rideTime(game)
     const tilt = ride === undefined || calm ? 0 : lean(ride)
-    const group = !this.spotlight && (!!game.tutorial || shared || !!boss || falling || exit)
+    const group = !this.spotlight && (!!game.tutorial || shared || !!boss || falling || exit || !!draft)
     const me = players.find((a) => a.id === self)
     // Keep a knocked-out player's position in frame during short Versus
     // respawns. Otherwise each KO zooms straight to the survivor and back.
@@ -822,7 +854,11 @@ export class MatchWorld {
           ? [...party, ...this.fallen]
           : exit
             ? [...party, { x: 0, z: 0, id: '', vx: 0, vz: 0, y: 1.8 }]
-            : party
+            : draft
+              ? [...party, ...stationsInView(draft, shared ? undefined : me, camera.aspect)]
+              : party
+    // Step up to a chest and the view comes in close enough to read its sign.
+    const leaning = !!draft && !boss && !falling && !shared && subjects.length === party.length + 1
     let left = Infinity,
       right = -Infinity,
       back = Infinity,
@@ -856,7 +892,9 @@ export class MatchWorld {
     const angle = T.MathUtils.lerp(this.pitch, 0.5, tilt),
       c = Math.cos(angle),
       s = Math.sin(angle)
-    let target = this.spotlight ? 13.5 : Math.max(20.2, 5.95 / (slope * camera.aspect))
+    let target = this.spotlight
+      ? 13.5
+      : Math.max(leaning ? 13.5 : 20.2, (leaning ? 3.9 : 5.95) / (slope * camera.aspect))
     if (group)
       for (const a of subjects) {
         // Project head and feet independently. The near plane consumes more room.
@@ -938,6 +976,7 @@ export class MatchWorld {
     this.sky.update(dt, game, this.focus, high, calm)
     this.arena.update(dt, game, camera, this.host.reducedMotion.matches)
     this.arena.light.shine(scene, sun, sky, this.arena.groundTone)
+    this.rewards.update(game, dt, camera, calm, shared ? undefined : self, (x, z) => this.arena.offset(x, z))
     this.swarm.update(game, this.drift, stage?.bugs)
     let blobCount = 0
     for (const a of game.actors) {
@@ -980,6 +1019,9 @@ export class MatchWorld {
       }
       p.armor = a.armor ?? 0
       const model = p.hero.root
+      // Giant takes hold of everyone at once, and they swell into it.
+      if (a.kind === 'player' && Math.abs(model.scale.x - a.scale) > 0.001)
+        model.scale.setScalar(calm ? a.scale : T.MathUtils.damp(model.scale.x, a.scale, 2.6, dt))
       if (p.dead === 0 && a.hp > 0) {
         p.hold.restore(model.position)
         const drift = a.id === self ? 0 : this.drift
@@ -1000,7 +1042,7 @@ export class MatchWorld {
           model.position.set(a.x, a.y + shift, a.z)
           if (shift < -1) continue
         }
-        if (blobCount < this.blobs.instanceMatrix.count) {
+        if (blobCount < this.blobs.instanceMatrix.count && !overGap(game, model.position)) {
           const floor = ground(game, model.position)
           const gap = Math.max(0, model.position.y - floor)
           const contact = a.scale / (1 + gap * 0.52)

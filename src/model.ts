@@ -1,6 +1,7 @@
 import type { Reaction } from './alchemy.ts'
 import { enemies, isBoss, type EnemyKind } from './enemies.ts'
-import type { CardId, Draft } from './systems/cards.ts'
+import type { CardId } from './systems/cards.ts'
+import type { Draft } from './systems/chests.ts'
 // The browser and the room server share this protocol. Times are in seconds.
 import { RECIPES, recipe, type Element, type HazardKind, type Spell } from './recipes.ts'
 export * from './recipes.ts'
@@ -125,6 +126,10 @@ export type Fighter = Player & {
   backlashUntil?: number
   // Felled by a reaction, so a body that splits leaves nothing behind.
   boiled?: boolean
+  // Second Printing: a heavy cast waiting to go off again. Authority only.
+  again?: { at: number; queue: Element[]; charge: number; range?: number; dx: number; dz: number }
+  // Paint Trail: what a dash still has to lay, and where it last did.
+  trail?: { spell: Spell; left: number; x: number; z: number }
   // A Bounty elite. Only the authority needs this. Its name and size travel.
   elite?: boolean
 }
@@ -241,6 +246,20 @@ export const GIMMICK_FIELDS = {
     beat: 'local',
     again: 'local',
   },
+  // state: 0 under the floor, 1 climbing, 2 holding the pages apart, 3 caught
+  // between them, 4 slipping away. clock: seconds left of it. hands: how many
+  // still hold. strain: how close the next is to giving, 0 to 1.
+  gutter: {
+    fury: 'count',
+    state: 'count',
+    clock: 'timer',
+    hands: 'count',
+    strain: 'unit',
+    snap: 'timer',
+    drag: 'local',
+    beat: 'local',
+    shut: 'local',
+  },
   // state: 0 swimming, 1 gulping, 2 up over somebody, 3 about to loose its
   // spines, 4 tearing about, 5 flat. clock: seconds left of it. air: 0..1, how
   // full it is. x, z: where it will land. turn: the first spine's bearing.
@@ -323,6 +342,8 @@ export type Hazard = Point & {
   power: number
   heavy: boolean
   charge: number
+  // The loose page it is on. See drift.ts.
+  raft?: import('./pages.ts').Raft
 }
 export type Paint = Point & {
   id: number
@@ -342,6 +363,8 @@ export type Field = Paint & {
   // Horde only. What a reaction leaves behind still burns or shocks, but it
   // cannot set off another one.
   spent?: boolean
+  // The loose page it lies on. It ends at that page's edge.
+  raft?: import('./pages.ts').Raft
 }
 export type EventKind =
   | 'cast'
@@ -371,16 +394,28 @@ export type EventKind =
   | 'pin'
   // A strip of water, fire or vines leaves the caster. `r` is how far it got.
   | 'wash'
-  // The team settled on a card. `value` is its place in CARD_IDS.
+  // The team settled on a chest. `value` is its card's place in CARD_IDS, or
+  // NO_CARD for the lever.
   | 'draft'
   | 'ring'
   | 'chord'
   | 'voice'
   | 'bowl'
   | 'strike'
+  // Somebody fell between two pages.
+  | 'plunge'
+  // The Gutter: the pages closing on it, and one hand torn loose.
+  | 'clamp'
+  | 'snap'
+  | 'rift'
   | 'pop'
   | 'spines'
   | 'thud'
+  // What the cards add: Growth snaps at `target`, plating flies at it, and a
+  // heavy blow drags in everyone within `r`.
+  | 'bite'
+  | 'shard'
+  | 'swallow'
 export type GameEvent = Point & {
   id: number
   kind: EventKind
@@ -410,7 +445,7 @@ export type Game = {
   tutorial?: import('./tutorial.ts').Tutorial
   mode: Mode
   difficulty: Difficulty
-  phase: 'playing' | 'break' | 'over' | 'intro' | 'exit' | 'draft' | 'ascend'
+  phase: 'playing' | 'break' | 'over' | 'intro' | 'draft' | 'ascend'
   time: number
   timer: number
   wave: number
@@ -435,6 +470,8 @@ export type Game = {
   seq: number
   remaining: number
   nextSpawn: number
+  // Where the four pages of a loose floor are. See pages.ts.
+  shift?: import('./pages.ts').Shift
 }
 export const PVP_KILLS = 5
 export const PVP_TIME = 180
@@ -468,7 +505,8 @@ const WASHES = {
   lash: { length: [7, 2], half: [0.6, 0], spread: 0 },
   vines: { length: [7, 3], half: [1.1, 0.4], spread: 0.04 },
 } as const
-export function lane(spell: Spell, heavy: boolean, charge: number): Lane | undefined {
+// `size` is the caster's own, which only a card changes.
+export function lane(spell: Spell, heavy: boolean, charge: number, size = 1): Lane | undefined {
   const delivery = form(spell, 'mage', heavy ? 'heavy' : 'light')
   const kind =
     delivery === 'cone' && heavy
@@ -480,7 +518,7 @@ export function lane(spell: Spell, heavy: boolean, charge: number): Lane | undef
           : undefined
   if (!kind) return
   const { length, half, spread } = WASHES[kind]
-  const scale = spell.length === 2 ? 1.15 : 1
+  const scale = (spell.length === 2 ? 1.15 : 1) * size
   return {
     length: (length[0] + length[1] * charge) * scale,
     half: (half[0] + half[1] * charge) * scale,
@@ -513,12 +551,13 @@ export function workSize(spell: Spell, role: Role, heavy: boolean, charge: numbe
 export function attackRange(a: Actor) {
   if (a.kind === 'monolith' && a.attack === 'heavy') return enemies.monolith.heavy.reach
   if (a.kind !== 'player') return enemies[a.kind].reach
-  if (a.role === 'warrior') return a.attack === 'heavy' ? 3.55 + 1.1 * a.charge : 3.15 + 0.75 * a.charge
+  if (a.role === 'warrior')
+    return a.scale * (a.attack === 'heavy' ? 3.55 + 1.1 * a.charge : 3.15 + 0.75 * a.charge)
   const spell = recipe(a.queue)
   const delivery = form(spell, a.role, a.attack)
   if (delivery === 'dud') return 0
   if (delivery === 'beam') return 12 + 6 * a.charge
-  const strip = a.role === 'mage' && lane(spell, a.attack === 'heavy', a.charge)
+  const strip = a.role === 'mage' && lane(spell, a.attack === 'heavy', a.charge, a.scale)
   if (strip) return strip.length
   if (spell === 'xa') return a.range ?? 0
   if (a.queue.length >= 3 || delivery === 'mortar') return a.range ?? 7 + 4 * a.charge
@@ -537,6 +576,9 @@ export type Block = Point & {
   d: number
   h: number
   yaw: number
+  // On loose pages, its place while the floor is whole. x and z move.
+  hx?: number
+  hz?: number
   gate?: number
   link?: number
   hp: number
