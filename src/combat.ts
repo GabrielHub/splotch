@@ -62,7 +62,7 @@ import {
 import { answer, climateOf, echo, floats, isAnswer, skids, WEATHER } from './systems/climate.ts'
 import { WORKS, WORK_UNIT, workSpots, type Blow, type Work } from './works.ts'
 import { bossSealed, bossWard, type Hit } from './systems/bosses/index.ts'
-import { call, calling } from './systems/revive.ts'
+import { call, calling, canRevive, REVIVE } from './systems/revive.ts'
 import { CASK, tumble } from './systems/casks.ts'
 import { contents, FALL, falling, filled } from './systems/props.ts'
 import {
@@ -397,7 +397,7 @@ function hurtFast(
   }
   const warded = kind !== 'roach' && kind !== 'player' && game.mode === 'horde'
   if (warded) power = ward(game, owner, target, kind, power, spell, dx, dz, reaction, !silent)
-  else if (fighter && !friendly) power *= mods(game).harm
+  else if (fighter && !friendly) power *= mods(game).harm * (canRevive(game) ? REVIVE.harm : 1)
   const value = Math.min(target.hp, power)
   target.hp -= value
   if (!friendly) {

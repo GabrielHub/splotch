@@ -31,6 +31,8 @@ export const REVIVE = {
   health: 0.4,
   r: 3,
   power: 44,
+  // A team that can call each other back takes this much more damage in return.
+  harm: 1.3,
 }
 
 // Three different colors only ever fizzle as a spell, so every order of three
