@@ -74,16 +74,14 @@ export const floorCards = {
 export const chapter = (game: Game, floor = floorOf(game.wave)) => floorCards[placeAt(game, floor)!]
 export const cardOf = (place: Place | undefined) => place && floorCards[place]
 
-export const guardians: Record<BossKind, { color: string; tip: string }> = {
-  monolith: { color: '#ff553c', tip: 'Dodge across the swarm. Cast Steam into its jaws.' },
-  undertow: { color: '#4d8dff', tip: 'Only the tail is soft. Chase it round, and get off the red.' },
-  hellbox: { color: '#ffa04a', tip: 'Heat the metal with Fire. When it glows, hit it with Water.' },
-  maker: { color: '#ffd84a', tip: 'Pin each fallen hand with the element that beats its glove.' },
-  hush: {
-    color: '#aab2ff',
-    tip: 'Read the notes before they drop. Ring the colored ones with their own color.',
-  },
-  gutter: { color: '#e4574d', tip: 'Hit it until every hand lets go. Then the pages shut on it.' },
-  kingpin: { color: '#ff4d5e', tip: 'Knock the ink balls into its pins, then bowl it over.' },
-  thicket: { color: '#7be986', tip: 'Run with the vines. Burn the pods before they bloom.' },
+// The colour of each boss's life bar.
+export const guardians: Record<BossKind, string> = {
+  monolith: '#ff553c',
+  undertow: '#4d8dff',
+  hellbox: '#ffa04a',
+  maker: '#ffd84a',
+  hush: '#aab2ff',
+  gutter: '#e4574d',
+  kingpin: '#ff4d5e',
+  thicket: '#7be986',
 }

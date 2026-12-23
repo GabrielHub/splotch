@@ -9,9 +9,9 @@ import { ecs } from '../../ecs/world.ts'
 import { RECIPES, type Game } from '../../model.ts'
 import { LOOSE, PART, PULL, REST, SLIDES, pageOver, placed } from '../../pages.ts'
 import { layout } from '../../terrain.ts'
-import { grade } from '../tower.ts'
+import { might } from '../tower.ts'
 import { horde } from '../../enemies.ts'
-import { send } from '../drift.ts'
+import { hasten, send } from '../drift.ts'
 import { look } from '../motion.ts'
 import { rand } from '../rules.ts'
 import { nearest } from '../swarm.ts'
@@ -76,7 +76,7 @@ function snap(game: Game, boss: Boss<'gutter'>) {
       duration: seconds,
       dx: (p.x - boss.x) / d,
       dz: (p.z - boss.z) / d,
-      power: power * (1 + 0.035 * (grade(game.wave) - 1)) * horde[game.difficulty].damage,
+      power: power * might(game.wave) * horde[game.difficulty].damage,
       heavy: true,
       charge: 0.3,
     })
@@ -148,13 +148,19 @@ export const gutter: BossModule<'gutter'> = {
           g.drag = out ? 0.4 : (g.fury ? fury : every) * 0.5
         }
       }
+      // A slide under way is finished first.
       if (!g.clock) {
-        send(game, REST)
-        enter(game, boss, SINK, GUTTER.sink)
+        if (placed(game.shift)) {
+          send(game, REST)
+          enter(game, boss, SINK, GUTTER.sink)
+        } else hasten(game, dt)
       }
     } else if (g.state === CAUGHT) {
       boss.y = 0.35
-      if (g.shut && placed(game.shift)) {
+      if (g.shut && !placed(game.shift)) {
+        if (game.shift.to !== PULL) hasten(game, dt)
+      } else if (g.shut && game.shift.to !== PULL) send(game, PULL)
+      else if (g.shut) {
         g.shut = 0
         const owner = boss.lastHit || boss.id
         crack(game, owner, boss, 'ink', 0, 0)
@@ -185,7 +191,6 @@ export const gutter: BossModule<'gutter'> = {
         emit(game, 'snap', hit.owner, boss, 'ink', { y: 1.2, r: 1.6, value: g.hands, target: boss.id })
       }
       if (!g.hands) {
-        send(game, PULL)
         g.shut = 1
         g.strain = 0
         enter(game, boss, CAUGHT, paced(game, GUTTER.caught))

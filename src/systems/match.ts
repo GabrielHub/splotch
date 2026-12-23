@@ -504,6 +504,21 @@ export function takeCard(game: Game, card: CardId) {
   emit(game, 'draft', '', { x: 0, z: 0 }, 'ink', { value: CARD_IDS.indexOf(card) })
 }
 
+// Whatever came with a boss goes when it does, so its fall is the end of the
+// fight. Nobody is credited for these.
+function rout(game: Game) {
+  const world = ecs(game)
+  for (const foes of [world.monsters, world.swarm])
+    for (let i = 0; i < foes.length; i++) {
+      const a = foes[i]
+      if (a.hp <= 0) continue
+      a.hp = 0
+      if (a.kind === 'roach') world.destroy(a)
+      else emit(game, 'death', a.id, a, 'ink', { target: a.id, y: a.y, r: a.scale * 2 })
+    }
+  world.flush()
+}
+
 export function objectives(game: Game, dt: number, inputs: Record<string, Input>) {
   const world = ecs(game)
   const team = world.team
@@ -533,11 +548,12 @@ export function objectives(game: Game, dt: number, inputs: Record<string, Input>
       }
     if (
       game.phase === 'playing' &&
-      game.remaining &&
-      isBossWave(game.wave) &&
+      (game.practiceBoss ? !game.timer : game.remaining && isBossWave(game.wave)) &&
       !world.monsters.some((a) => isBoss(a.kind) && a.hp > 0)
-    )
+    ) {
       game.remaining = 0
+      rout(game)
+    }
     if (!anyAlive) game.phase = 'over'
     else if (game.phase === 'draft') {
       const card = vote(game, world.humans, world.rivals, inputs, dt)
@@ -557,7 +573,7 @@ export function objectives(game: Game, dt: number, inputs: Record<string, Input>
         for (let i = 0; i < foes.length && !foeAlive; i++) foeAlive = foes[i].hp > 0
       if (!foeAlive) {
         // Nobody is asked anything until the boss has finished falling.
-        if (isBossWave(game.wave) && !game.practiceBoss) {
+        if (isBossWave(game.wave) || game.practiceBoss) {
           if (!game.timer) {
             game.timer = bossFall(game.wave)
             world.clearSpells()

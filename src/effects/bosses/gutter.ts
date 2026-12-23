@@ -2,47 +2,69 @@
 // climb between, and the pages snapping shut on it.
 import { UNDER, HOLD, CAUGHT, RISE } from '../../systems/bosses/gutter'
 import { layout } from '../../terrain'
+import type { Pages } from '../../pages'
 import { ground } from '../../collision'
-import { alert, hash, pale, saturate, tau } from '../draw'
+import { alert, hash, pale, saturate, tau, type EffectDraw } from '../draw'
 import type { BossLook } from './index'
 import { impact, opened } from './parts'
 
 const red = '#e4574d'
+export { red as thread }
+
+// Three threads from its middle to each page a hand still has hold of. `grabs`
+// is how far each hand has reached. The last one held shakes with `strain`.
+export function cords(
+  fx: EffectDraw,
+  pages: Pages,
+  bx: number,
+  by: number,
+  bz: number,
+  grabs: readonly number[],
+  strain: number,
+) {
+  const last = grabs.findLastIndex((grab) => grab > 0)
+  for (let i = 0; i <= last; i++) {
+    const grip = grabs[i]
+    if (grip <= 0) continue
+    const tight = i === last
+    const jolt = tight ? strain * 0.12 * Math.sin(fx.clock * 47) : 0
+    const sx = i & 1 ? 1 : -1,
+      sz = i & 2 ? 1 : -1
+    const x = pages.x + pages.off[i * 2] + sx * 0.9,
+      z = pages.z + pages.off[i * 2 + 1] + sz * 0.9
+    const y = 1.9 + by,
+      hx = bx + sx * 0.8,
+      hz = bz + sz * 0.8
+    for (const [ox, oz] of [
+      [0, 0],
+      [sx * 1.1, 0],
+      [0, sz * 1.1],
+    ])
+      fx.line(
+        hx,
+        y + jolt,
+        hz,
+        (x + ox - hx) * grip,
+        (0.06 - y) * grip,
+        (z + oz - hz) * grip,
+        0.09 + 0.03 * strain,
+        tight && strain > 0.5 ? alert : red,
+      )
+    fx.magic.circle(x, z, 0, 0.42, red, 0.8 * grip, 1)
+  }
+}
+const grabs = [0, 0, 0, 0]
 export const gutterLook = {
   draw(fx, g, boss) {
     const k = boss.gutter
     const { pages } = layout(g)
-    if (!pages) return
+    // Its entrance draws its own.
+    if (!pages || g.phase === 'intro') return
     if (k.state === CAUGHT && boss.exposed) opened(fx, boss, 1.1)
     if (k.state === UNDER || (k.state !== HOLD && k.state !== RISE)) return
-    const t = fx.clock
     const grip = k.state === HOLD ? 1 : saturate(1 + boss.y / 3)
-    for (let i = 0; i < 4; i++) {
-      const held = i < k.hands
-      if (!held) continue
-      // The one about to give shakes.
-      const last = i === k.hands - 1
-      const jolt = last ? k.strain * 0.12 * Math.sin(t * 47) : 0
-      const sx = i & 1 ? 1 : -1,
-        sz = i & 2 ? 1 : -1
-      const x = pages.x + pages.off[i * 2] + sx * 0.9,
-        z = pages.z + pages.off[i * 2 + 1] + sz * 0.9
-      const y = 1.9 + boss.y
-      const hx = boss.x + sx * 0.8,
-        hz = boss.z + sz * 0.8
-      for (const [ox, oz] of [
-        [0, 0],
-        [sx * 1.1, 0],
-        [0, sz * 1.1],
-      ]) {
-        const dx = (x + ox - hx) * grip,
-          dy = (0.06 - y) * grip,
-          dz = (z + oz - hz) * grip
-        const w = 0.09 + 0.03 * k.strain
-        fx.line(hx, y + jolt, hz, dx, dy, dz, w, last && k.strain > 0.5 ? alert : red)
-      }
-      fx.magic.circle(x, z, 0, 0.42, red, 0.8 * grip, 1)
-    }
+    for (let i = 0; i < 4; i++) grabs[i] = i < k.hands ? grip : 0
+    cords(fx, pages, boss.x, boss.y, boss.z, grabs, k.strain)
   },
   bursts: { clamp: 1.1, snap: 0.6 },
   burst(fx, g, e, f) {

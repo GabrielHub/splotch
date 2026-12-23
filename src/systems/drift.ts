@@ -14,13 +14,12 @@ import {
   pageOver,
   placed,
   rolled,
-  seconds,
   settled,
   type Pages,
   type Raft,
 } from '../pages.ts'
 import { clampTarget, layout, tileAtXY } from '../terrain.ts'
-import { VAULT, placeOf } from './tower.ts'
+import { ENTRANCE, fallTime, isBossWave, placeOf } from './tower.ts'
 import { COURTS } from './courts.ts'
 
 // A floor of loose pages. It is cut along two seams into four, which part,
@@ -39,6 +38,11 @@ export const DRIFT = {
   grace: 1.5,
   // The widest gap a monster or a bot will jump.
   leap: 4.4,
+  // A boss of the fold: when its floor loosens and parts in its entrance, and
+  // when the pages come together on it once it has fallen.
+  loosen: 0.7,
+  open: 2.45,
+  fall: 1.55,
 }
 
 export function adrift(game: Pick<Game, 'mode' | 'practiceBoss' | 'wave' | 'runSeed'>) {
@@ -76,8 +80,19 @@ export function send(game: Game, to: number, wait = 0, turn = 0) {
   if (to !== REST && to !== PULL) sound(game, to)
 }
 
-function schedule(game: Game) {
+// Runs the current move out sooner. Pages can't change their mind halfway.
+export const hasten = (game: Game, dt: number) => advance(game, dt * 3)
+
+function schedule(game: Game, dt: number) {
   const s = game.shift!
+  // They shut on what held them open.
+  const fallen = isBossWave(game.wave) ? fallTime(game) : undefined
+  if (fallen !== undefined) {
+    if (settled(s)) return
+    if (!placed(s)) return s.to === PULL ? undefined : hasten(game, dt)
+    if (fallen >= DRIFT.fall) send(game, PULL)
+    return
+  }
   if (!placed(s)) return
   // A boss of loose pages moves them itself.
   if (game.phase === 'playing' && ecs(game).keepers.some((a) => a.gutter && a.hp > 0)) return
@@ -174,7 +189,7 @@ export function drifts(game: Game, dt: number) {
     return
   }
   game.shift ??= { ...rolled(), wait: DRIFT.first, turn: 0 }
-  schedule(game)
+  schedule(game, dt)
   advance(game, dt)
   if (!settled(game.shift)) for (const a of ecs(game).actors) if (a.kind !== 'player' || a.bot) leap(game, a)
 }
@@ -184,9 +199,10 @@ export function overture(game: Game, dt: number) {
   if (!adrift(game) || !ecs(game).keepers.some((a) => a.gutter)) return
   const s = (game.shift ??= { ...rolled(), wait: 0, turn: 0 })
   if (placed(s)) {
-    if (settled(s) && s.to !== LOOSE && game.timer < VAULT + seconds({ ...s, to: LOOSE }) - 0.1)
-      send(game, LOOSE)
-    else if (s.to !== PART && game.timer < VAULT - 0.1) send(game, PART)
+    const t = ENTRANCE - game.timer
+    if (settled(s) && s.to !== LOOSE) {
+      if (t >= DRIFT.loosen) send(game, LOOSE)
+    } else if (s.to !== PART && t >= DRIFT.open) send(game, PART)
   }
   advance(game, dt)
 }

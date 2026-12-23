@@ -57,6 +57,17 @@ const CUES = {
   ),
 } satisfies Record<string, Feel>
 export type Cue = keyof typeof CUES
+// The shake of a boss's entrance or death, felt by everyone. A phone leaves
+// the small ones to the screen.
+export const quake = (shake: number): Feel =>
+  feel(
+    shake > 0.6 ? 3 : 1,
+    [
+      p(0, 90 + 130 * shake, 0.25 + 0.75 * shake, 0.45 * shake),
+      p(90 + 130 * shake, 160 * shake, 0.3 * shake, 0),
+    ],
+    shake > 0.6 ? [Math.round(80 * shake)] : undefined,
+  )
 export const cue = (name: Cue): Feel => CUES[name]
 
 // How each element leaves the hand: a swell, a roar that dies down, two snaps

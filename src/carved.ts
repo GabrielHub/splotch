@@ -1,6 +1,6 @@
 // A rigid, jointed body on one skinned surface. Guardians and every other
 // carved figure share the fighter's ink, contour, hit flash and exit.
-import { Bone, Box3, Group, Skeleton, SkinnedMesh, Vector3, type Material, type Mesh } from 'three'
+import { Bone, Group, Skeleton, SkinnedMesh, Vector3, type Material, type Mesh } from 'three'
 import type { Carving } from './beasts'
 import { inkMaterial } from './fighterArt'
 import type { Pose } from './hero'
@@ -16,23 +16,39 @@ export const ease = (x: number) => {
   return t * t * (3 - 2 * t)
 }
 
-// How far through its entrance a boss is. See arrival in guardian.ts.
-export type Entrance = {
-  elapsed: number
-  lift: number
-  leap: number
+// What a boss's body does in its entrance or its death, on top of where it
+// stands. The staging in src/stagecraft sets these, each from 0 to 1 or so,
+// and a body answers the ones it has a part for.
+export type Rig = {
+  // Jaws, petals or eye thrown wide.
+  roar: number
+  // The jolt of coming down.
   land: number
+  air: number
+  limp: number
+  // How bright its eyes or furnace burn. 1 is as in the fight.
+  lamp: number
+  flash: number
+  // Legs and arms thrashing.
+  kick: number
+  // Its hands taken away from its face.
+  part: number
+  look: number
+  // How closed its eye is.
+  shut: number
+  // Reaching for something overhead, at this height, with each claw this far there.
+  hang: number
   top: number
-  // When the camera starts to leave the close-up and when it is back over the
-  // court, how far back it stands and how steeply it looks down.
-  cut: [number, number]
-  back: number
-  pitch: number
-  gate: { x: number; z: number }
-  x: number
-  y: number
-  z: number
-  yaw: number
+  grabs?: readonly number[]
+  // Legs drawn in, together or one by one.
+  fold: number
+  legs?: readonly number[]
+  heat: number
+  crown: number
+  sing: number
+  grip: number
+  // 1 once it stands as it does in the fight.
+  court: number
 }
 
 // How white a hit prints a big body. The first blow after a lull is bright.
@@ -91,7 +107,7 @@ export abstract class Carved {
     }
     skin.bind(new Skeleton(Object.values(this.bone)))
   }
-  abstract animate(dt: number, pose?: Pose, actor?: Actor, entry?: Entrance, owner?: Actor): void
+  abstract animate(dt: number, pose?: Pose, actor?: Actor, rig?: Rig, owner?: Actor): void
   standOut() {
     this.key = outlineKey()
     this.contour = outline(this.skin, this.key, true)
@@ -138,20 +154,6 @@ export abstract class Carved {
     link.subVectors(end, a)
     b.scale.y = link.length()
     b.quaternion.setFromUnitVectors(up, link.normalize())
-  }
-  // Frame the posed silhouette, including antennae, at the same position in
-  // the existing title art. The viewport and camera light stay unchanged.
-  portrait() {
-    this.animate(0.05, { menu: true, gauge: 0.8 })
-    this.root.rotation.set(0.21, -0.31, 0)
-    this.root.updateMatrixWorld(true)
-    this.skin.skeleton.update()
-    const box = new Box3().setFromObject(this.root, true)
-    const size = box.getSize(new Vector3())
-    const scale = 2.52 / Math.max(size.x, size.y)
-    this.root.scale.setScalar(scale)
-    this.root.position.copy(box.getCenter(new Vector3())).multiplyScalar(-scale)
-    this.root.position.y += 1.15
   }
   dispose() {
     this.root.removeFromParent()
