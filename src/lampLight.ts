@@ -12,6 +12,7 @@ import { fuel } from './systems/lamps.ts'
 export const POOLS = 44
 const SHADOWS = 3
 export const CASTERS = 40
+const WHITE = new Color(1, 1, 1)
 const OIL = new Color(1, 0.72, 0.4)
 const FLAME = new Color(1, 0.55, 0.24)
 const SPARK = new Color(0.62, 0.42, 1)
@@ -61,7 +62,7 @@ export class LampLight {
 
   private pool(x: number, z: number, r: number, light: number, hue: Color) {
     if (this.count.value >= POOLS || r <= 0.1 || light <= 0.01) return
-    this.hues[this.count.value].copy(hue)
+    this.hues[this.count.value].copy(hue).lerp(WHITE, 0.16)
     this.pools[this.count.value++].set(x, z, r, Math.min(1, light))
   }
   private caster(x: number, z: number, r: number) {
