@@ -147,4 +147,6 @@ Run `node tools/loading.mjs <label>` after `vp run build` to time a first visit:
 
 Run `node tools/emotes.mjs` to film the entrances, dances and sulks on the start screen, in the closet, on the couch and after a match. Add `--stills` for screenshots.
 
+With the dev server running, `node tools/listen.mjs <outdir> [song,song]` renders songs from the [songbook](src/songbook.ts) to WAV, rising from a quiet fight to a loud one. A song is a chart: sections of chords, and parts that play a tune, a rhythm, a figure or a bass line over them. Keep it in a key that holds F, A flat, C and E flat, which the elements sound.
+
 The main screen's trailer is filmed from the game. With the dev server running, `node tools/trailer/film.mjs` films every shot in [shots.mjs](tools/trailer/shots.mjs), and `--only=` picks a few. `node tools/trailer/cut.mjs` then cuts them to the music. Copy both files from `output/trailer` to `src`. Refilm when the look of the game changes.
