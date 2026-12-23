@@ -181,6 +181,7 @@ float henyey(float c,float g){
   float k=1.+g*g-2.*g*c;
   return (1.-g*g)/(12.566*k*sqrt(k));
 }
+float body(float rho){ return smoothstep(.1,.9,rho); }
 float grain(vec2 p){
   return fract(52.9829189*fract(dot(p,vec2(.06711056,.00583715))));
 }
@@ -241,7 +242,10 @@ void main(){
         float powder=1.-.7*exp(-2.6*(od+rho*.5));
         float open=clamp((p.y-crest(p.xz,outside(p.xz))+4.)/4.2,0.,1.);
         vec3 ambient=mix(LOWSKY,HIGHSKY,open)*(.25+.75*open);
-        vec3 glow=lit*powder*6.+ambient;
+        // Where little cloud is in the way the sun comes right through and the
+        // edge burns gold.
+        float thin=exp(-3.2*od)*(1.-.75*body(rho));
+        vec3 glow=lit*powder*5.4+ambient+RIM*thin*(.35+.65*smoothstep(-.4,.7,c));
         // Air between the eye and the cloud takes on the color of the sky.
         glow=mix(glow,mix(HAZE,SUNHAZE,pow(max(0.,c),4.)),1.-exp(-t*t*.00005));
         float pass=exp(-sigma*ds);
@@ -254,9 +258,9 @@ void main(){
         // Thin air that shows where the light comes through.
         vec2 ray=(p.xz-sun.xz/sun.y*p.y)/SPAN+.5;
         float through=texture2D(shade,ray).r;
-        float thick=.0011*exp(-max(0.,p.y)*.2)*smoothstep(9.,5.,p.y)*min(ds,62.-t);
+        float thick=.0017*exp(-max(0.,p.y)*.2)*smoothstep(9.,5.,p.y)*min(ds,62.-t);
         float pass=exp(-thick);
-        whole.rgb+=whole.a*(1.-pass)*(SHAFT*through*through*(.55+2.2*pow(max(0.,c),3.))+HAZE*.12);
+        whole.rgb+=whole.a*(1.-pass)*(SHAFT*through*through*through*(.55+2.2*pow(max(0.,c),3.))+HAZE*.12);
         whole.a*=pass;
       }
       t+=ds;
@@ -311,7 +315,7 @@ void main(){
   if(q.w<=0.||old.x<0.||old.y<0.||old.x>1.||old.y>1.) hold=0.;
   vec4 slack=(hi-lo)*.25+.01,fslack=(fhi-flo)*.25+.01;
   vec4 ow=clamp(texture2D(oldWhole,old),lo-slack,hi+slack),of=clamp(texture2D(oldFront,old),flo-fslack,fhi+fslack);
-  float k=own ? hold*.86 : hold*.97;
+  float k=own ? hold*.92 : hold*.97;
   gl_FragColor=mix(w,ow,k);
   nearSheet=mix(f,of,k);
 }`
@@ -322,8 +326,8 @@ uniform vec2 texel;
 varying vec2 st;
 void main(){
   // Four taps hide the grid of the small picture and the grain of the march.
-  vec4 c=.25*(texture2D(sheet,st+texel*vec2(.36,.12))+texture2D(sheet,st+texel*vec2(-.12,.36))
-    +texture2D(sheet,st+texel*vec2(-.36,-.12))+texture2D(sheet,st+texel*vec2(.12,-.36)));
+  vec4 c=.25*(texture2D(sheet,st+texel*vec2(.5,.17))+texture2D(sheet,st+texel*vec2(-.17,.5))
+    +texture2D(sheet,st+texel*vec2(-.5,-.17))+texture2D(sheet,st+texel*vec2(.17,-.5)));
   if(c.a<.003) discard;
   vec3 x=c.rgb/max(c.a,1e-3);
   // Film response, then display values.
@@ -405,10 +409,11 @@ export class Cloudscape {
       defines: {
         SPAN: '90.',
         SHAFT: 'vec3(1.,.5,.2)*2.6',
-        SUNLIT: 'vec3(1.,.62,.3)*4.6',
-        DEEPLIT: 'vec3(1.,.36,.22)*1.25',
-        HIGHSKY: 'vec3(.12,.15,.36)',
-        LOWSKY: 'vec3(.06,.045,.15)',
+        RIM: 'vec3(1.,.56,.2)*2.1',
+        SUNLIT: 'vec3(1.,.62,.3)*4.2',
+        DEEPLIT: 'vec3(1.,.34,.24)*1.05',
+        HIGHSKY: 'vec3(.085,.12,.33)',
+        LOWSKY: 'vec3(.045,.03,.13)',
         HAZE: 'vec3(.3,.16,.2)',
         SUNHAZE: 'vec3(.95,.42,.15)',
       },

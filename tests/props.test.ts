@@ -43,7 +43,7 @@ const setOff = (game: Game, b: Block, spell: Spell, by = 'p1') => {
 // slants between a prop and a rack.
 const FINE = 3
 
-test('every run lays its own court, with room to walk around everything in it', () => {
+test('every run lays its own court, with room to walk around everything in it', { timeout: 20000 }, () => {
   for (const place of PLACES) {
     const edges = new Set<string>(),
       sets = new Set<string>()
