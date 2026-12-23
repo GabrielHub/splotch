@@ -343,6 +343,7 @@ export class Thicket extends Creature {
       late * 0.35,
       0.05 * Math.sin(t * 1.3 + 1) * awake + 0.16 * slump,
     )
+    house.scale.setScalar(1 - 0.14 * bud)
     house.position.y += 0.02 * breath + 0.1 * wind - 0.12 * slump
 
     const shake = (0.03 * wind + 0.05 * roar) * Math.sin(t * 43)
@@ -355,12 +356,16 @@ export class Thicket extends Creature {
       let open = 0.02 + 0.07 * breath * (1 - bud) + 0.16 * wind + 0.5 * roar
       if (i === 1 || i === PETALS - 1) open += 0.34
       if (front) open = 1.42 + 0.08 * breath + 0.12 * roar
-      open = mix(mix(open, front ? 1.65 : flop, slump), -0.3, bud)
-      const x = this.petals[i].to(open, dt)
+      // The front one draws in before it folds out, or the roots would catch it.
+      const shut = front ? smooth(bud * 2.2) : bud
+      open = mix(mix(open, front ? 1.65 : flop, slump), -0.3, shut)
+      const swung = this.petals[i].to(open, dt)
+      // The roots stop it.
+      const x = front ? Math.min(1.5, swung) : swung
       petal.quaternion.setFromAxisAngle(HINGES[i], x + shake * (i % 2 ? 1 : -1))
       if (front) {
         // It hangs out over the roots like a lip.
-        petal.scale.setScalar(mix(0.52, 1, bud))
+        petal.scale.setScalar(mix(0.52, 1, smooth((bud - 0.45) / 0.55)))
         petal.position.y += 0.1 * (1 - bud)
         petal.position.z += 0.08 * (1 - bud)
       }

@@ -144,7 +144,7 @@ export const undertow: Staging = {
       const { t, body, rig } = s
       ride(s, t, body)
       // Only the fins along its back show until it jumps.
-      body.shown = t > SURFACE - 0.2
+      body.shown = t > SURFACE - 0.1
       const up = span(t, LAND - 0.3, LAND + 0.1)
       if (t > RISE - 0.1) {
         s.body.yaw = Math.atan2(s.boss.dx, s.boss.dz)
@@ -193,6 +193,11 @@ export const undertow: Staging = {
       const late = mix(0.105, 0.066, span(s.t, SURFACE - 0.3, SURFACE + 0.1)) * (i + 1)
       ride(s, s.t - late, at)
       at.y -= 0.5 * (1 - span(s.t, SURFACE - 0.7, SURFACE - 0.3))
+      // All of it is under before any of it jumps.
+      if (s.t - late < SURFACE - 0.1) {
+        at.y -= 3 * ramp(s.t, SURFACE - 0.7, SURFACE - 0.35)
+        at.shown = s.t < SURFACE - 0.35
+      }
       at.sunk = 1
       // The body settles in behind the head.
       const k = span(s.t, LAND - 0.1, LAND + 0.65)
