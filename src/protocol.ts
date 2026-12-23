@@ -2897,6 +2897,7 @@ export class StateEncoder {
   private practiceBoss = false
   private deck = ''
   private layout = 0
+  private runSeed = 0
   private timeMs = 0
   private timerMs = 0
   private wave = 0
@@ -2989,6 +2990,7 @@ export class StateEncoder {
     w.u8(modeIdx | (diffIdx << 2) | (g.practiceBoss ? 16 : 0) | (message.first ? 32 : 0) | (deck ? 64 : 0))
     w.varuint(timeMs)
     w.u32(g.layout >>> 0)
+    w.u32(g.runSeed >>> 0)
     if (hasIds) {
       w.u8(tableList.length)
       for (const s of tableList) w.str(s)
@@ -3077,6 +3079,7 @@ export class StateEncoder {
       this.practiceBoss = !!g.practiceBoss
       this.deck = deck
       this.layout = g.layout >>> 0
+      this.runSeed = g.runSeed >>> 0
       this.timeMs = timeMs
       this.timerMs = timerMs
       this.wave = g.wave
@@ -3112,7 +3115,7 @@ export class StateEncoder {
 
     const modeChanged =
       g.mode !== this.mode || g.difficulty !== this.difficulty || !!g.practiceBoss !== this.practiceBoss
-    const layoutChanged = g.layout >>> 0 !== this.layout
+    const layoutChanged = g.layout >>> 0 !== this.layout || g.runSeed >>> 0 !== this.runSeed
     const deck = deckKey(g)
     const deckChanged = deck !== this.deck
     const hasMetaOrIds = newIds.length > 0 || modeChanged || layoutChanged || deckChanged
@@ -3184,7 +3187,10 @@ export class StateEncoder {
         const diffIdx = Math.max(0, DIFFS.indexOf(g.difficulty))
         w.u8(modeIdx | (diffIdx << 2) | (g.practiceBoss ? 16 : 0))
       }
-      if (layoutChanged) w.u32(g.layout >>> 0)
+      if (layoutChanged) {
+        w.u32(g.layout >>> 0)
+        w.u32(g.runSeed >>> 0)
+      }
       if (deckChanged) writeDeck(w, g, ids)
     }
     if (timerChanged) w.varuint(timerMs)
@@ -3463,6 +3469,7 @@ export class StateEncoder {
     this.practiceBoss = !!g.practiceBoss
     this.deck = deck
     this.layout = g.layout >>> 0
+    this.runSeed = g.runSeed >>> 0
     this.timeMs = timeMs
     this.timerMs = timerMs
     this.wave = g.wave
@@ -3480,6 +3487,7 @@ export class StateDecoder {
   private practiceBoss = false
   private deck: Pick<Game, 'cards' | 'draft'> = { cards: [] }
   private layout = 0
+  private runSeed = 0
   private timeMs = 0
   private timerMs = 0
   private wave = 0
@@ -3543,6 +3551,7 @@ export class StateDecoder {
     const timeMs = r.varuint()
     const gameTime = timeMs / 1000
     const layout = r.u32()
+    const runSeed = r.u32()
 
     const ids = this.ids
     ids.reset()
@@ -3633,6 +3642,7 @@ export class StateDecoder {
     this.practiceBoss = practiceBoss
     this.deck = deck
     this.layout = layout
+    this.runSeed = runSeed
     this.timeMs = timeMs
     this.timerMs = timerMs
     this.wave = wave
@@ -3665,7 +3675,7 @@ export class StateDecoder {
       paint,
       layout,
       seed: 0,
-      runSeed: 0,
+      runSeed,
       seq: 0,
       remaining,
       nextSpawn: 0,
@@ -3702,7 +3712,10 @@ export class StateDecoder {
         this.difficulty = DIFFS[(mdb >> 2) & 3] ?? 'normal'
         this.practiceBoss = !!(mdb & 16)
       }
-      if (mb & 4) this.layout = r.u32()
+      if (mb & 4) {
+        this.layout = r.u32()
+        this.runSeed = r.u32()
+      }
       if (mb & 8) this.deck = readDeck(r, ids)
     }
     this.timerMs = h0 & 8 ? r.varuint() : Math.max(0, this.timerMs - dtMs)
@@ -3957,7 +3970,7 @@ export class StateDecoder {
       paint,
       layout: this.layout,
       seed: 0,
-      runSeed: 0,
+      runSeed: this.runSeed,
       seq: 0,
       remaining: this.remaining,
       nextSpawn: 0,

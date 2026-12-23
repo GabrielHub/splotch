@@ -1,7 +1,7 @@
 // What a finished match has to say for itself. This reads the game without
 // advancing it, so local and online matches share the same account.
 import { PVP_KILLS, type Actor, type Game, type GameEvent, type Player, type Spell } from './model.ts'
-import { FLOOR_WAVES, floorOf, openingLayout, waveInFloor } from './systems/tower.ts'
+import { FLOOR_WAVES, floorOf, waveInFloor } from './systems/tower.ts'
 
 export type Ending = 'ko' | 'time' | 'forfeit' | 'wipe' | 'clear'
 export function ending(game: Game): Ending {
@@ -36,7 +36,7 @@ export class Series {
   private settled = false
   // A reconnect resumes the match in progress. It doesn't start a round.
   begin(game: Game) {
-    const match = openingLayout(game)
+    const match = game.runSeed
     if (this.match === match && !this.settled) return false
     const players = game.actors.filter((a) => a.kind === 'player')
     const key = [game.mode, ...players.map((a) => a.id).sort()].join('/')

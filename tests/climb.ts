@@ -2,7 +2,7 @@ import assert from 'node:assert/strict'
 import { idle, type Element, type Game } from '../src/model.ts'
 import { step } from '../src/sim.ts'
 import { DRAFT, VOTE_KEYS } from '../src/systems/cards.ts'
-import { bossFall, RIDE } from '../src/systems/tower.ts'
+import { bossFall, climb, RIDE, type Place } from '../src/systems/tower.ts'
 
 // Wait for a felled boss to finish falling.
 export function watchFall(game: Game) {
@@ -36,4 +36,10 @@ export function walkToLift(game: Game, who = game.actors[0]) {
   for (let i = 0; i < 60 * RIDE + 2 && game.phase === 'ascend'; i++) step(game, {}, 1 / 60)
   assert.equal(game.wave, wave + 1)
   assert.equal(game.phase, 'intro')
+}
+
+// The first seed from here on whose run opens on this stage.
+export function opening(place: Place, seed = 0) {
+  while (climb(seed)[0] !== place) seed++
+  return seed
 }

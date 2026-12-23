@@ -60,6 +60,14 @@ export async function controller(p, url, choose, snap) {
   await p.locator('[data-stage=water]').waitFor()
   send()
   send(16384)
+  // On slow frames the dashes can end past the Sentinel, out of reach. Walk
+  // back until the lesson offers the cast.
+  await p
+    .locator('[data-stage=water]')
+    .filter({ hasText: /LT|Move closer/ })
+    .waitFor()
+  if (await p.locator('[data-stage=water]').filter({ hasText: 'Move closer' }).count())
+    send(0, 0, 0, 0, -32768)
   await p.locator('[data-stage=water]').filter({ hasText: 'LT' }).waitFor()
   send()
   await snap(p, 'tutorial-pad')
