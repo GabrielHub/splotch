@@ -304,7 +304,7 @@ export class Orchestra {
     const away = await this.send(voice, root)
     const data = away ?? draw(voice, root)
     const buffer = this.ctx.createBuffer(1, data.length, RATE)
-    buffer.copyToChannel(data, 0)
+    buffer.getChannelData(0).set(data)
     return buffer
   }
 
