@@ -102,15 +102,24 @@ export const undertow: Staging = {
       )
       rig.land = 0.4 * jolt(t, LAND, 0.4)
       s.dark = 0.5 * span(t, 0, 0.5) * (1 - span(t, LAND, LAND + 0.8))
+      const about = { x: 0, z: 0 }
       s.film(
         [
-          { at: 0, eye: [-3, 5.6, 21], look: [0, 0.2, 12], toEye: [2.5, 3.4, 20.5], toLook: [1, 0.3, 11] },
           {
+            about,
+            at: 0,
+            eye: [-3, 5.6, 10],
+            look: [0, 0.2, 1],
+            toEye: [2.5, 3.4, 9.5],
+            toLook: [1, 0.3, 0],
+          },
+          {
+            about,
             at: 2.1,
-            eye: [1.5, 1.5, 18.5],
-            look: [-5.5, 2, 8],
-            toEye: [2, 1.7, 18.8],
-            toLook: [2.5, 4.2, 8],
+            eye: [1.5, 1.5, 7.5],
+            look: [-5.5, 2, -3],
+            toEye: [2, 1.7, 7.8],
+            toLook: [2.5, 4.2, -3],
           },
           { at: 3.88, eye: [3, 1.6, 9.5], look: [0, 1.4, 0], toEye: [2, 2, 8], toLook: [0, 2.6, 0] },
         ],

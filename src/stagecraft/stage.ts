@@ -5,7 +5,7 @@ import { Vector3 } from 'three'
 import type { Rig } from '../carved'
 import { ease } from '../carved'
 import type { EffectDraw } from '../effects/draw'
-import type { Actor, Block, Game } from '../model'
+import type { Actor, Block, Game, Point } from '../model'
 import { CUES, type Cue } from './cues'
 import type { BossKind } from '../enemies'
 import { ground } from '../collision'
@@ -41,7 +41,8 @@ export type Staging = { enter: Act; leave: Act }
 
 // One camera set-up, held or moved until the next one. Points are metres right
 // of, above and in front of where the boss stands.
-export type Shot = { at: number; eye: V; look: V; toEye?: V; toLook?: V }
+// With `about` they are from that point on the court instead, facing south.
+export type Shot = { at: number; eye: V; look: V; toEye?: V; toLook?: V; about?: Point }
 
 // 0 before `from`, 1 after `to`, eased between.
 export const span = (t: number, from: number, to: number) => ease((t - from) / (to - from))
@@ -184,12 +185,13 @@ export class Stage {
   }
   // A point given in metres right of, above and in front of the boss. The
   // height is taken from the floor, so a body in the air can't lift the camera.
-  spot([across, height, ahead]: V, out: Vector3, side = 1) {
+  spot([across, height, ahead]: V, out: Vector3, side = 1, about?: Point) {
     const right = across * side
-    const yaw = Math.atan2(this.boss.dx, this.boss.dz)
+    const { x, z } = about ?? this.boss
+    const yaw = about ? 0 : Math.atan2(this.boss.dx, this.boss.dz)
     const s = Math.sin(yaw),
       c = Math.cos(yaw)
-    return out.set(this.boss.x + right * c + ahead * s, height, this.boss.z - right * s + ahead * c)
+    return out.set(x + right * c + ahead * s, height, z - right * s + ahead * c)
   }
   private stepBack(from: Vector3, to: Vector3) {
     if (this.back > 1) from.sub(to).multiplyScalar(this.back).add(to)
@@ -212,8 +214,14 @@ export class Stage {
     const shot = shots[i]
     const open = ([side, up]: Stand) =>
       [0, 0.5, 1].every((k) => {
-        this.spot(shot.eye, eye, side).lerp(this.spot(shot.toEye ?? shot.eye, a, side), k)
-        this.spot(shot.look, look, side).lerp(this.spot(shot.toLook ?? shot.look, a, side), k)
+        this.spot(shot.eye, eye, side, shot.about).lerp(
+          this.spot(shot.toEye ?? shot.eye, a, side, shot.about),
+          k,
+        )
+        this.spot(shot.look, look, side, shot.about).lerp(
+          this.spot(shot.toLook ?? shot.look, a, side, shot.about),
+          k,
+        )
         this.stepBack(eye, look).y += up
         return !solid.some((o) => blocks(o, eye, look))
       })
@@ -230,10 +238,10 @@ export class Stage {
     // Never quite still, never a jolt at either end.
     const u = mix(k, ease(k), 0.6)
     const [side, up] = this.stand(shots, i)
-    this.spot(shot.eye, this.eye, side)
-    if (shot.toEye) this.eye.lerp(this.spot(shot.toEye, a, side), u)
-    this.spot(shot.look, this.look, side)
-    if (shot.toLook) this.look.lerp(this.spot(shot.toLook, b, side), u)
+    this.spot(shot.eye, this.eye, side, shot.about)
+    if (shot.toEye) this.eye.lerp(this.spot(shot.toEye, a, side, shot.about), u)
+    this.spot(shot.look, this.look, side, shot.about)
+    if (shot.toLook) this.look.lerp(this.spot(shot.toLook, b, side, shot.about), u)
     this.stepBack(this.eye, this.look).y += up
     this.court = span(this.t, ...home)
     if (this.leaving) this.court = Math.max(this.court, 1 - span(this.t, 0, 0.45))

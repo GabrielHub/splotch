@@ -41,22 +41,41 @@ export const monolith: Staging = {
       rig.land = land
       rig.lamp = 0.25 + 0.75 * span(t, 1.7, 2.1)
       s.dark = 0.45 * (1 - span(t, LAND, LAND + 0.7))
+      const about = { x: gate.x, z: gate.z + 2.5 }
       s.film(
         [
-          { at: 0, eye: [2.6, 1, 8.5], look: [0, 1.6, -3], toEye: [2, 1.3, 6.4], toLook: [0, gate.h, -4] },
           {
+            about,
+            at: 0,
+            eye: [2.6, 1, 8.5],
+            look: [0, 1.6, -3],
+            toEye: [2, 1.3, 6.4],
+            toLook: [0, gate.h, -4],
+          },
+          {
+            about,
             at: 1.35,
             eye: [-2.6, 4.2, 4.6],
             look: [0.3, 5, -4.5],
             toEye: [-2, 5.2, 3.4],
             toLook: [0, 7, -4.5],
           },
-          { at: 2.78, eye: [5.2, 1.5, 8.6], look: [0, 6, -4], toEye: [4.6, 1.7, 9.4], toLook: [0, 3.4, 0] },
+          {
+            about,
+            at: 2.78,
+            eye: [5.2, 1.5, 8.6],
+            look: [0, 6, -4],
+            toEye: [4.6, 1.7, 9.4],
+            toLook: [0, 3.4, 0],
+          },
           { at: LAND, eye: [4.6, 1.9, 9.6], look: [0, 3.3, 0.4], toEye: [3.4, 2.4, 9], toLook: [0, 3.6, 0] },
         ],
         [LAND + 0.72, 5.5],
       )
-      if (leap > 0 && leap < 1) s.look.y = mix(s.look.y, body.y + 2.8, 0.7 * Math.sin(Math.PI * leap))
+      if (leap > 0 && leap < 1) {
+        s.look.x = mix(s.look.x, body.x, 0.8)
+        s.look.y = mix(s.look.y, body.y + 2.8, 0.7 * Math.sin(Math.PI * leap))
+      }
       // They pour out from under the gate and past the camera.
       for (let i = 0; i < 170; i++) {
         const age = t - 0.12 - 2.6 * hash(i + 3)

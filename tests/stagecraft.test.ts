@@ -1,4 +1,5 @@
 import assert from 'node:assert/strict'
+import { PerspectiveCamera, Vector3 } from 'three'
 import { test } from 'vite-plus/test'
 import { BOSSES, bossFor, isBoss } from '../src/enemies.ts'
 import { bossWave, cull, jump } from '../src/lab/sim.ts'
@@ -134,4 +135,58 @@ test('a late snapshot never sends an online entrance backwards', () => {
     last = d.stage.t
   }
   assert.ok(Math.abs(last - (ENTRANCE - game.timer)) < 0.06)
+})
+
+test('the boss is in the picture on every layout, wide and tall', () => {
+  // The moments an act turns on.
+  const moments: Partial<Record<(typeof BOSSES)[number], number[]>> = {
+    monolith: [2, 2.4, 3.3, 3.8],
+    undertow: [2.6, 2.9, 3.2],
+    kingpin: [3.9],
+    hellbox: [2.4, 3.4],
+    maker: [3.6],
+    hush: [3.6],
+  }
+  const lost: string[] = []
+  for (const kind of BOSSES)
+    for (let seed = 1; seed <= 24; seed++)
+      for (const aspect of [16 / 9, 0.5]) {
+        const team = Array.from({ length: 1 + (seed % 4) }, (_, i) => ({ ...roster[0], id: 'p' + i }))
+        const game = createGame('horde', team, seed)
+        jump(game, bossWave(kind))
+        step(game, {}, tick)
+        const camera = new PerspectiveCamera(aspect < 1.15 ? 54 : 43, aspect, 0.1, 200)
+        const look = (d: Director, name: string) => {
+          const { stage } = d
+          camera.position.copy(stage.eye)
+          camera.lookAt(stage.look)
+          camera.updateMatrixWorld()
+          // The chest, which hangs below the feet once a boss is on its back.
+          const { x, y, z, roll } = stage.body
+          const chest = (kind === 'hush' ? 4.2 : 2.6) * Math.cos(roll)
+          const p = new Vector3(x, y + chest, z).project(camera)
+          if (Math.abs(p.x) > 0.85 || Math.abs(p.y) > 0.9 || p.z > 1)
+            lost.push(
+              `${kind} ${name} seed ${seed} ${aspect.toFixed(1)}: ${p.x.toFixed(2)} ${p.y.toFixed(2)}`,
+            )
+        }
+        const d = new Director()
+        d.stage.back = Math.min(2, Math.max(1, 1.15 / aspect))
+        for (const t of [...(moments[kind] ?? []), 4.4, 4.8]) {
+          game.timer = ENTRANCE - t
+          d.update(tick, game, false, false)
+          look(d, 'enters ' + t)
+        }
+        game.timer = 0
+        game.phase = 'playing'
+        d.update(tick, game, false, false)
+        cull(game)
+        step(game, {}, tick)
+        for (const t of [1, 1.6]) {
+          game.timer = bossFall(game.wave) - t - 0.4
+          d.update(tick, game, false, false)
+          if (d.stage.body.shown) look(d, 'falls ' + t)
+        }
+      }
+  assert.deepEqual(lost, [])
 })
