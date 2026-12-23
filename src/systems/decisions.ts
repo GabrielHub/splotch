@@ -359,9 +359,12 @@ function bot(game: Game, world: CombatWorld, map: Layout, a: Actor, dt: number) 
     t.mx = ((goal.x - a.x) / far) * skill.pace
     t.mz = ((goal.z - a.z) / far) * skill.pace
   }
-  if (mate && isWhole(mate) && !a.attack && a.stun <= 0 && a.cooldown <= 0 && rand(game) < dt * 1.5) {
-    t.press.push(...codeOf(game, mate))
-    t.light = true
+  if (mate && isWhole(mate) && !a.attack) {
+    // Fighting waits while it loads the call, which takes it about as long as a person.
+    if (a.stun <= 0 && a.cooldown <= 0 && rand(game) < dt * 1.5) {
+      t.press.push(...codeOf(game, mate))
+      t.light = true
+    }
   } else if (
     !plan?.hold &&
     !a.attack &&

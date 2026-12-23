@@ -18,9 +18,9 @@ import { place } from './match.ts'
 // fast with a teammate within `near`. Once it is whole, anyone standing can
 // load its three colors in order and cast to call it back from the sky.
 export const REVIVE = {
-  wait: [5, 8, 12, 16],
+  wait: [6, 10, 15, 20],
   near: 3.2,
-  haste: 3,
+  haste: 2,
   crawl: 2.8,
   // Seconds in the air, and how fast the falling player can steer meanwhile.
   drop: 1.15,
@@ -28,7 +28,7 @@ export const REVIVE = {
   // Where a caller with no aim of their own sends it, and the farthest anyone can.
   reach: 5,
   far: 12,
-  health: 0.5,
+  health: 0.4,
   r: 3,
   power: 44,
 }
