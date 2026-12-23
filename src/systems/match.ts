@@ -19,6 +19,7 @@ import { emit } from '../combat.ts'
 import { MANA, rivals, rand } from './rules.ts'
 import { equipBrood, strays } from './swarm.ts'
 import { equipBoss } from './bosses/index.ts'
+import { isDropping, rise } from './revive.ts'
 import { restock } from './props.ts'
 import { STAGES, debut } from './stages.ts'
 import { CARD_IDS, mods, openDraft, vote, type CardId } from './cards.ts'
@@ -146,7 +147,7 @@ export function respawn(game: Game, a: Actor) {
 
 // Reset movement and casting on the registered fighter, retaining identity,
 // equipment and scores. Only a respawn restores all health.
-function place(game: Game, a: Actor, pos: Point, hp: number) {
+export function place(game: Game, a: Actor, pos: Point, hp: number) {
   const { id, name, role, skin, bot, kind, maxHp, kills, deaths, damage, casts } = a
   Object.assign(a, actor({ id, name, role, skin, bot }, pos, kind, maxHp), {
     y: ground(game, pos),
@@ -356,6 +357,7 @@ function newWave(game: Game) {
       // where they stand while the rest of the floor is built around them.
       const { x, z, dx, dz } = a
       place(game, a, riding ? { x, z } : seat(i, count), a.hp)
+      a.falls = 0
       if (riding) Object.assign(a, { dx, dz })
     })
     if (riding) emit(game, 'impact', '', { x: 0, z: 0 }, 'ink', { heavy: true, r: 3.5, charge: 1 })
@@ -514,7 +516,7 @@ export function objectives(game: Game, dt: number, inputs: Record<string, Input>
   if (game.mode === 'horde') {
     let anyAlive = false
     for (let i = 0; i < team.length; i++)
-      if (team[i].hp > 0) {
+      if (team[i].hp > 0 || isDropping(team[i])) {
         anyAlive = true
         break
       }
@@ -575,10 +577,8 @@ export function objectives(game: Game, dt: number, inputs: Record<string, Input>
         world.clearSpells()
         for (let i = 0; i < team.length; i++) {
           const a = team[i]
-          if (a.hp <= 0) {
-            respawn(game, a)
-            if (!cleared && !rest) a.hp = RALLY * a.maxHp
-          } else a.hp = Math.min(a.maxHp, a.hp + (cleared ? FLOOR_HEAL : BREAK.heal * rest) * a.maxHp)
+          if (a.hp <= 0) rise(game, a, !cleared && !rest ? RALLY : 1)
+          else a.hp = Math.min(a.maxHp, a.hp + (cleared ? FLOOR_HEAL : BREAK.heal * rest) * a.maxHp)
           a.mana = MANA.max
           a.burn = 0
           a.fieldHeat = undefined

@@ -4,7 +4,7 @@ import { BOSSES } from '../enemies.ts'
 import { FLOORS, RUN_WAVES } from '../systems/tower.ts'
 import { registerLab, type LabArg, type LabEntry } from './registry.ts'
 import { SPEEDS } from './scenario.ts'
-import { KINDS } from './sim.ts'
+import { fellMate, KINDS } from './sim.ts'
 
 const where: LabArg = { type: 'choice', label: 'at', options: () => ['player', 'center'] }
 const horde = ['horde'] as const
@@ -66,6 +66,13 @@ registerLab(
     label: 'God mode',
     pressed: (lab) => lab.state().god,
     run: (lab) => lab.god(),
+  },
+  {
+    id: 'team.fell',
+    group: 'Team',
+    label: 'Knock out a teammate',
+    modes: horde,
+    run: (lab) => void lab.act(fellMate),
   },
   { id: 'team.heal', group: 'Team', label: 'Heal, revive, refill', run: (lab) => lab.heal() },
   {

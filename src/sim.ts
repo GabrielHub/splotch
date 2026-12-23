@@ -10,6 +10,7 @@ import { statuses } from './systems/status.ts'
 import { playerActions, enemyActions } from './systems/decisions.ts'
 import { broods, swarmActions } from './systems/swarm.ts'
 import { bosses, orphans } from './systems/bosses/index.ts'
+import { revivals } from './systems/revive.ts'
 import { climates } from './systems/climate.ts'
 import { movement } from './systems/motion.ts'
 export { predictMotion } from './systems/motion.ts'
@@ -52,6 +53,7 @@ function tick(game: Game, inputs: Record<string, Input>, dt: number, first: bool
   statuses(game, dt)
   // During a draft the team stands still. Its presses are votes.
   playerActions(game, game.phase === 'draft' ? {} : inputs, dt, first)
+  revivals(game, inputs, dt)
   broods(game, dt)
   bosses(game, dt)
   enemyActions(game, dt)

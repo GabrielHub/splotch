@@ -125,6 +125,8 @@ export type Fighter = Player & {
   backlashUntil?: number
   // Felled by a reaction, so a body that splits leaves nothing behind.
   boiled?: boolean
+  // Knockouts on this floor. Only the authority needs it. See revive.ts.
+  falls?: number
   // A Bounty elite. Only the authority needs this. Its name and size travel.
   elite?: boolean
 }
@@ -357,6 +359,8 @@ export type EventKind =
   | 'voice'
   | 'bowl'
   | 'strike'
+  // A fallen teammate is called back. `small` when it is still too early.
+  | 'recall'
 export type GameEvent = Point & {
   id: number
   kind: EventKind

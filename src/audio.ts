@@ -182,9 +182,14 @@ export class CombatMix {
   admit(e: GameEvent, now: number, mine: boolean, incoming: boolean, boss: boolean) {
     const kind = e.kind
     if (!mine && !incoming && (kind === 'hit' || kind === 'heal')) return
-    const priority = warnings.has(kind) || kind === 'crack' || (kind === 'death' && (incoming || !!e.heavy))
+    const priority =
+      warnings.has(kind) ||
+      kind === 'crack' ||
+      kind === 'recall' ||
+      (kind === 'spawn' && !!e.heavy && e.owner === e.target && !boss) ||
+      (kind === 'death' && (incoming || !!e.heavy))
     const distant = !priority && !mine && !incoming && !boss && kind !== 'wave' && kind !== 'draft'
-    const release = mine && (kind === 'cast' || kind === 'dash' || kind === 'dud')
+    const release = mine && (kind === 'cast' || kind === 'dash' || kind === 'dud' || kind === 'recall')
     const source = release ? e.owner : incoming ? 'incoming' : mine ? 'local' : boss ? 'boss' : 'arena'
     const accent = !!e.heavy || !!e.hazard
     // Secondary blows can't take the place of the next full impact.
@@ -360,7 +365,7 @@ export class Sound {
 
   event(e: GameEvent, game: Game, focusX: number) {
     // Skip roach splashes before looking up their owners.
-    if (e.small && e.kind !== 'impact') return
+    if (e.small && e.kind !== 'impact' && e.kind !== 'recall') return
     const mine = this.locals.has(e.owner)
     const incoming = !!e.target && this.locals.has(e.target)
     if ((mine && (e.kind === 'cast' || e.kind === 'wash')) || (e.kind === 'hit' && (incoming || mine)))

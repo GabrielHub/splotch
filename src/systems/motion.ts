@@ -17,6 +17,7 @@ import { tickDash, tickConditions, tickCooldowns } from './status.ts'
 import { DECK, onDeck } from './tower.ts'
 import { DASH_COOLDOWN } from './rules.ts'
 import { mods } from './cards.ts'
+import { canRevive, crawl } from './revive.ts'
 
 export function look(a: Combatant, dx: number, dz: number) {
   const d2 = dx * dx + dz * dz
@@ -271,10 +272,18 @@ export function movement(game: Game, dt: number) {
   }
 }
 
+// A splotch, or a fall being steered. Getting up is left to the room.
+function predictCrawl(game: Game, a: Actor, input: Input, seconds: number) {
+  if ((game.phase !== 'playing' && game.phase !== 'break') || !canRevive(game)) return
+  const n = Math.ceil(seconds * 60)
+  for (let i = 0; i < n; i++) crawl(game, a, input.mx, input.mz, seconds / n)
+}
+
 // The client advances a private actor copy only. Launches can fracture
 // scenery and deal damage on impact, so leave those to the room.
 export function predictMotion(game: Game, a: Actor, input: Input, seconds: number, time: number) {
-  if (a.hp <= 0 || a.launch || game.phase === 'over' || game.phase === 'intro') return
+  if (a.hp <= 0) return predictCrawl(game, a, input, seconds)
+  if (a.launch || game.phase === 'over' || game.phase === 'intro') return
   if (game.phase === 'ascend' && !onDeck(a)) return
   // Nobody walks while the team is choosing a card.
   if (game.phase === 'draft') input = { ...input, mx: 0, mz: 0, dash: false }

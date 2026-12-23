@@ -1,3 +1,4 @@
+import { drawRecall, drawReturn } from './revive'
 import { RECIPES, type Game, type GameEvent, type Spell } from '../model'
 import { ground } from '../collision'
 import { family, type Footprint } from '../footprint'
@@ -60,6 +61,7 @@ export const lifespan: Record<GameEvent['kind'], number> = {
   crack: 0.72,
   wash: 0.5,
   draft: 0,
+  recall: 0.6,
   ...BOSS_LIFESPAN,
 }
 
@@ -202,6 +204,8 @@ export function drawBurst(fx: EffectDraw, b: Burst, g: Game) {
   if (b.e.kind === 'beam') return lance(fx, b, g)
   if (b.e.kind === 'wash') return drawWash(fx, g, b.e, b.t / b.life)
   if (drawBossBurst(fx, g, b.e, b.t / b.life)) return
+  if (b.e.kind === 'recall') return drawRecall(fx, g, b.e, b.t / b.life)
+  if (b.e.kind === 'spawn' && b.e.heavy) return drawReturn(fx, g, b.e, b.t / b.life)
   const frame = burstFrame(b, g)
   const { kind, x, y, z, shape, f, fade, r, dx, dz, id, c } = frame
   const m = fx.magic

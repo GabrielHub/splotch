@@ -22,6 +22,7 @@ import { activeIn, layout, type Layout } from '../terrain.ts'
 import { ecs, type CombatWorld } from '../ecs/world.ts'
 import { BEATS, rivals, rand } from './rules.ts'
 import { mods } from './cards.ts'
+import { calling, codeOf, isSplotch, isWhole, matched, REVIVE } from './revive.ts'
 import { walk, look, movePlayer } from './motion.ts'
 import { botPlan, busy } from './bosses/index.ts'
 import { grade, onDeck } from './tower.ts'
@@ -207,7 +208,7 @@ function control(
     const point =
       aim &&
       input.aimDistance !== undefined &&
-      a.role !== 'warrior' &&
+      (a.role !== 'warrior' || !!calling(game, a)) &&
       (bloom || a.queue.length >= 3 || form(spell, a.role, attack) === 'mortar')
     let target = bloom
       ? point
@@ -255,6 +256,23 @@ function control(
       a.charge + (a.attack === 'heavy' ? (dt * mods(game).heavyCharge) / 1.05 : dt / 0.66),
     )
   else if (a.cooldown <= 0) cast(game, a, a.attack)
+}
+
+// The fallen teammate this bot sees to: the closest one it is the closest bot to.
+function tend(game: Game, world: CombatWorld, a: Actor) {
+  let best: Actor | undefined
+  for (const mate of world.team) {
+    if (mate.hp > 0 || !isSplotch(game, mate)) continue
+    if (best && distance(a, best) <= distance(a, mate)) continue
+    const taken = world.rivals.some(
+      (b) =>
+        b !== a &&
+        b.hp > 0 &&
+        (distance(b, mate) < distance(a, mate) || matched(codeOf(game, mate), b.queue) === 3),
+    )
+    if (!taken) best = mate
+  }
+  return best
 }
 
 // The rune for each element, the rune that beats it, and the rune that
@@ -334,7 +352,17 @@ function bot(game: Game, world: CombatWorld, map: Layout, a: Actor, dt: number) 
     t.mz = far > 0.3 ? ((goal.z - a.z) / far) * skill.pace : 0
     if (plan.dash && a.dashCd <= 0) t.dash = true
   }
-  if (
+  const mate = game.mode === 'horde' ? tend(game, world, a) : undefined
+  if (mate && !plan?.move && !isWhole(mate) && distance(a, mate) > REVIVE.near * 0.8) {
+    const goal = route(game, a, mate, map)
+    const far = Math.max(0.01, distance(a, goal))
+    t.mx = ((goal.x - a.x) / far) * skill.pace
+    t.mz = ((goal.z - a.z) / far) * skill.pace
+  }
+  if (mate && isWhole(mate) && !a.attack && a.stun <= 0 && a.cooldown <= 0 && rand(game) < dt * 1.5) {
+    t.press.push(...codeOf(game, mate))
+    t.light = true
+  } else if (
     !plan?.hold &&
     !a.attack &&
     a.stun <= 0 &&

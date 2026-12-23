@@ -62,6 +62,7 @@ import {
 import { answer, climateOf, echo, isAnswer, skids, WEATHER } from './systems/climate.ts'
 import { WORKS, WORK_UNIT, workSpots, type Blow, type Work } from './works.ts'
 import { bossSealed, bossWard, type Hit } from './systems/bosses/index.ts'
+import { call, calling } from './systems/revive.ts'
 import { CASK, tumble } from './systems/casks.ts'
 import { contents, FALL, falling, filled } from './systems/props.ts'
 import {
@@ -458,6 +459,8 @@ function hurtFast(
     fighter.attack = null
     fighter.charge = 0
     fighter.windup = 0
+    fighter.falls = (fighter.falls ?? 0) + 1
+    fighter.queue = []
     if (reaction) fighter.boiled = true
   }
   // A prop has no fighter row, so felling one scores no kill.
@@ -1316,7 +1319,7 @@ function context(game: Game, world: CombatWorld, map: Layout, strike: Strike, is
   }
 }
 
-function impact(...args: Parameters<typeof land>) {
+export function impact(...args: Parameters<typeof land>) {
   land(...args)
   blasts()
 }
@@ -2255,6 +2258,8 @@ function backfire(game: Game, a: Actor, { spell, heavy, charge: c, dx, dz }: Str
 export function cast(game: Game, a: Actor, attack: Attack) {
   // Leave the release buffered like a normal cooldown. Clear can still cancel it.
   if (a.mana < MANA[attack]) return
+  const mate = calling(game, a)
+  if (mate) return call(game, a, mate, attack, MANA[attack])
   a.mana -= MANA[attack]
   const strike = playerStrike(a, attack)
   const { spell, dx, dz, heavy, charge: c } = strike

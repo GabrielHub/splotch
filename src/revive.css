@@ -1,0 +1,96 @@
+/* Over a fallen teammate: who it is, the three colors that call them back and
+   how whole they are. */
+.rally {
+  position: absolute;
+  left: 0;
+  top: 0;
+  display: grid;
+  justify-items: center;
+  gap: 0.22em;
+  font-size: clamp(14px, 2.1vmin, 26px);
+  will-change: transform;
+}
+.rally strong {
+  font: var(--head);
+  font-size: 1em;
+  color: var(--crew);
+  text-shadow:
+    0 1px 3px black,
+    0 0 4px black;
+}
+.rally .code {
+  display: flex;
+  gap: 0.28em;
+  padding: 0.3em 0.4em;
+  background: var(--black);
+  transform: skew(-8deg);
+}
+.rally .code > * {
+  transform: skew(8deg);
+  opacity: 0.55;
+  border-radius: 50%;
+}
+.rally.whole .code > * {
+  opacity: 0.85;
+}
+.rally .code > .lit,
+.rally.whole .code > .lit {
+  opacity: 1;
+  box-shadow:
+    0 0 0 0.16em #fff,
+    0 0 0.7em #fff;
+}
+.rally s {
+  width: 100%;
+  height: 0.42em;
+  padding: 0.08em;
+  background: var(--black);
+  transform: skew(-8deg);
+}
+#hud .rally s i {
+  display: block;
+  height: 100%;
+  background: var(--crew);
+  transform-origin: left;
+}
+.rally.whole .code {
+  outline: 0.14em solid var(--crew);
+  animation: rally-call 0.5s ease-in-out infinite alternate;
+}
+@keyframes rally-call {
+  to {
+    outline-color: #fff;
+    translate: 0 -0.22em;
+  }
+}
+.rally small {
+  font: var(--head);
+  font-size: 0.82em;
+  color: #fff;
+  text-shadow:
+    0 1px 3px black,
+    0 0 4px black;
+}
+.rally small:empty {
+  display: none;
+}
+#out s {
+  width: 100%;
+  height: 0.34em;
+  background: #ffffff2e;
+}
+#out s[hidden] {
+  display: none;
+}
+#hud #out s i,
+#out s i {
+  display: block;
+  height: 100%;
+  background: var(--yellow);
+  transform-origin: left;
+}
+@media (prefers-reduced-motion: reduce) {
+  .rally.whole .code {
+    animation: none;
+  }
+}
