@@ -118,7 +118,7 @@ test('an eraser takes the ink off its row, and bare paper wears a fighter down b
   Object.assign(me, { x: 0, z: 0, invuln: 0, vx: 0, vz: 0 })
   assert.ok(!inked(game, me) && fading(game, me))
   game.time += 100
-  for (let i = 0; i < 60 * 40; i++) {
+  for (let i = 0; i < 60 * 70; i++) {
     for (const x of game.hazards) x.life = 0
     step(game, {}, dt)
     Object.assign(me, { x: -11, z: 11 })

@@ -401,8 +401,10 @@ function bot(game: Game, world: CombatWorld, map: Layout, a: Actor, dt: number) 
     t.mx = ((goal.x - a.x) / far) * skill.pace
     t.mz = ((goal.z - a.z) / far) * skill.pace
   }
-  // A card can turn the team's own floor on it. Step off before anything else.
-  const hot = plan?.hold ? undefined : scorched(game, a)
+  // A card can turn the team's own floor on it. Step off before anything else,
+  // unless the target is out of reach beyond it. A fire can lie there for good.
+  const beyond = d > (melee ? 4 : strip ? strip.length : 15)
+  const hot = plan?.hold || beyond ? undefined : scorched(game, a)
   if (hot) {
     const far = distance(a, hot) || 1
     t.mx = (a.x - hot.x) / far
@@ -705,7 +707,15 @@ function stroll(game: Game, map: Layout, a: Actor, i: number): Input {
   if (distance(a, goal) < 0.35) return IDLE
   const next = route(game, a, goal as Combatant, map)
   const d = Math.max(0.01, distance(a, next))
-  return { ...IDLE, mx: (0.8 * (next.x - a.x)) / d, mz: (0.8 * (next.z - a.z)) / d }
+  let mx = (next.x - a.x) / d,
+    mz = (next.z - a.z) / d
+  // Walk around cover that stands in the way, on the side it already leans to.
+  const block = obstacle(game, a, next, map)
+  if (block && distance(a, block) < Math.hypot(block.w, block.d) / 2 + radius(a) + 0.6) {
+    const turn = (block.x - a.x) * mz - (block.z - a.z) * mx < 0 ? 1 : -1
+    ;[mx, mz] = [turn * mz, -turn * mx]
+  }
+  return { ...IDLE, mx: 0.8 * mx, mz: 0.8 * mz }
 }
 
 export function playerActions(game: Game, inputs: Record<string, Input>, dt: number, first: boolean) {
