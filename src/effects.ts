@@ -217,6 +217,7 @@ export class Effects {
     age: number,
     couch: boolean,
     elevation: T.Texture,
+    offset: (x: number, z: number) => number,
     high = true,
     staged?: (draw: EffectDraw) => void,
   ) {
@@ -249,7 +250,7 @@ export class Effects {
       }
     }
     drawStreams(this.draw, this.streams)
-    drawSeams(this.draw, g)
+    drawSeams(this.draw, g, offset)
     if (g.phase !== 'intro') drawBosses(this.draw, g)
     drawStations(this.draw, g)
     staged?.(this.draw)

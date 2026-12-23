@@ -1,6 +1,7 @@
 import { label, guestMix } from './bindings'
 import { chapter, guardians } from './floorCards'
 import { FIELD_SECONDS, openings, reagent, type Reaction } from './alchemy'
+import { EARSHOT, stationAt } from './systems/chests'
 import { tags, type Couch } from './couch'
 import { affinity, isBoss, enraged } from './enemies'
 import { isNote } from './systems/bosses/hush'
@@ -877,7 +878,11 @@ export class Hud {
     const bugs = g.swarm.length
     const exit = g.phase === 'draft' || g.phase === 'ascend'
     // Out of the way of the signs once somebody has walked up to one.
-    const reading = !!g.draft && (g.draft.won !== undefined || Object.keys(g.draft.votes).length > 0)
+    const { draft } = g
+    const reading =
+      !!draft &&
+      (draft.won !== undefined ||
+        g.actors.some((a) => a.kind === 'player' && a.hp > 0 && stationAt(draft, a, EARSHOT) !== undefined))
     el.ascent.classList.toggle('aside', reading)
     const statusHidden = g.mode === 'training' || exit
     this.markMs = mods(g).mark * 1000
@@ -1212,8 +1217,11 @@ export class Hud {
       const nx = Math.round(rawX * 2) * 0.5
       const ny = Math.round(y * 2) * 0.5
       // The team votes on what the signs say, so nothing is written over them.
+      // It has to get well clear before it comes back, so it can't flicker at the edge.
+      const slack = mark.hushed ? vh * 0.012 : 0
+      const half = mark.wide / 2 + slack
       const hushed =
-        !!g.draft && !off && world.signed(rawX - mark.wide / 2, y - mark.tall, rawX + mark.wide / 2, y)
+        !!g.draft && !off && world.signed(rawX - half, y - mark.tall - slack, rawX + half, y + slack)
       if (mark.hushed !== hushed) {
         mark.hushed = hushed
         mark.node.classList.toggle('hushed', hushed)

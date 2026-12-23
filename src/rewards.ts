@@ -26,7 +26,17 @@ import { ecs } from './ecs/world'
 import { REFLECTED } from './layers'
 import type { Game } from './model'
 import { CARDS, type CardId } from './systems/cards'
-import { leading, LEVER, REVEAL, RINGS, standing, VOTE, votersOf, type Draft } from './systems/chests'
+import {
+  EARSHOT,
+  leading,
+  LEVER,
+  REVEAL,
+  RINGS,
+  standing,
+  VOTE,
+  votersOf,
+  type Draft,
+} from './systems/chests'
 
 const corner = new Vector3()
 const GOLD = 0xffc02e
@@ -202,6 +212,8 @@ class Sign {
   private readonly face
   private readonly strip
   near = 0
+  // How far it floats above or below where it hangs.
+  bob = 0
   constructor() {
     this.canvas.width = SIGN.w
     this.canvas.height = SIGN.h
@@ -282,7 +294,10 @@ class Sign {
     if (!this.root.visible) return false
     const tall = SIGN.face / SIGN.w / 2
     const low = this.strip.visible ? this.strip.position.y - (SIGN.h - SIGN.face) / SIGN.w / 2 : -tall
+    // Measured where it hangs, so its bobbing never uncovers anything.
+    this.root.position.y -= this.bob
     this.root.updateWorldMatrix(true, false)
+    this.root.position.y += this.bob
     // It faces the camera, so two corners give the whole of it.
     const a = this.root.localToWorld(corner.set(-0.5, Math.min(low, -tall), 0)).project(camera)
     const { x, y } = a
@@ -468,7 +483,7 @@ export class Rewards {
         (a) =>
           a.hp > 0 &&
           (self === undefined ? !a.bot : a.id === self) &&
-          Math.hypot(a.x - x, a.z - z) < RINGS[i] + 0.5,
+          Math.hypot(a.x - x, a.z - z) < RINGS[i] + EARSHOT,
       )
       const close = !settling && visitor && arrived === 1 ? 1 : 0
       s.near = calm ? close : MathUtils.damp(s.near, close, 9, dt)
@@ -503,11 +518,8 @@ export class Rewards {
       s.sign.pose(width, s.near, shown * leave, !s.model.pulls)
       // Clear of the chest behind it, and of the coin once that rises.
       const above = s.model.pulls ? 2.9 : 3.5 + (mine ? 1.6 * ease(opened / 0.4) : 1.9 * s.near)
-      s.sign.root.position.set(
-        x,
-        floor + above + (calm ? 0 : 0.06 * Math.sin(this.elapsed * 1.7 + i)),
-        z - 0.5,
-      )
+      s.sign.bob = calm ? 0 : 0.06 * Math.sin(this.elapsed * 1.7 + i)
+      s.sign.root.position.set(x, floor + above + s.sign.bob, z - 0.5)
       s.sign.root.quaternion.copy(camera.quaternion)
 
       const { uniforms, mesh } = s.ring

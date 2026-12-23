@@ -1214,7 +1214,8 @@ export class MatchWorld {
         if (contact) contacts.push(contact)
       }
     }
-    this.effects.update(dt, game, camera, self, this.drift, couch, this.arena.elevation, high, (fx) =>
+    const offset = (x: number, z: number) => this.arena.offset(x, z)
+    this.effects.update(dt, game, camera, self, this.drift, couch, this.arena.elevation, offset, high, (fx) =>
       director.paint(fx, game, calm),
     )
     this.air.update(dt, game, this.arena.contactMap, high, this.arena.heaps.root.visible)
