@@ -213,7 +213,7 @@ function clear(game: Game, foe: Actor) {
   for (let i = 0; i < 12; i++) {
     let held = false
     for (const m of gates) {
-      const hit = contactMeta(foe, BROAD, m)
+      const hit = contactMeta(foe, foe.kind === 'monolith' ? 4.7 : BROAD, m)
       if (!hit) continue
       held ||= hit.depth > 0.05
       foe.x += hit.x * hit.depth

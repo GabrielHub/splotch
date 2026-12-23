@@ -27,12 +27,13 @@ const CRUSH: Partial<Record<BossKind, number>> = {
   bellows: TOUCHDOWN,
 }
 const BREADTH = 3.8
+const SPREAD: Partial<Record<BossKind, number>> = { monolith: 4.7, hellbox: 5.4 }
 function crush(game: Game, boss: Actor) {
   const { blocks, structMeta } = layout(game)
   for (const m of structMeta) {
     const b = m.block
     if (b.kind !== 'cover' || broken(game, b) || !activeIn(game, blocks, b)) continue
-    if (!hasContactMeta(boss, boss.kind === 'monolith' ? 4.7 : BREADTH, m)) continue
+    if (!hasContactMeta(boss, SPREAD[boss.kind as BossKind] ?? BREADTH, m)) continue
     // What it held is crushed with it, so nothing spills on the party.
     game.damage[b.id] = contents(game, b) ? b.hp + 1 : b.hp
     const dx = b.x - boss.x,

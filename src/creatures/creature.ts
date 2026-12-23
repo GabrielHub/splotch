@@ -168,7 +168,7 @@ export abstract class Creature extends Carved {
   // Bends a limb carved hanging straight down so that its end reaches `to`.
   // The middle joint points towards `pole`. Both are in the frame of the body,
   // as is `turn`, which the end is held at if given.
-  protected reach(names: readonly [string, string, string], to: Vector3, pole: Vector3, turn?: Quaternion) {
+  protected reach(names: readonly string[], to: Vector3, pole: Vector3, turn?: Quaternion) {
     const [a, b, c] = names.map((n) => this.bone[n])
     this.frame(a.parent!.name, chain)
     back.copy(chain).invert()

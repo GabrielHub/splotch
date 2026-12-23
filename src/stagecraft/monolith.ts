@@ -25,7 +25,7 @@ export const monolith: Staging = {
       body.x = mix(gate.x, boss.x, leap)
       body.z = mix(gate.z - 4.4 + 2.07 * rise, boss.z, leap)
       body.shown = t > 0.4
-      body.y = mix(gate.h - 6.4 + rise * 5.9 - crouch * 0.9, boss.y, leap) + 13 * leap * (1 - leap)
+      body.y = mix(gate.h - 7.4 + rise * 6.9 - crouch * 0.9, boss.y, leap) + 13 * leap * (1 - leap)
       body.pitch = leap ? -0.5 * (1 - leap) + 0.5 * Math.sin(Math.PI * leap) * leap : -0.12 * rise
       body.yaw *= leap
       const land = jolt(t, LAND, 0.5)
@@ -35,6 +35,8 @@ export const monolith: Staging = {
       rig.hang = 1 - span(t, LEAP, LEAP + 0.35)
       rig.grabs = [span(t, 0.42, 0.75), span(t, 0.88, 1.2)]
       rig.top = gate.h
+      rig.grip = gate.z - body.z
+      rig.air = Math.sin(Math.PI * leap)
       rig.roar = Math.max(
         span(t, 2, 2.2) * (1 - span(t, 2.6, 2.85)),
         span(t, LAND + 0.25, LAND + 0.4) * (1 - span(t, LAND + 0.95, LAND + 1.2)),
@@ -56,20 +58,26 @@ export const monolith: Staging = {
           {
             about,
             at: 1.35,
-            eye: [-2.6, 4.2, 4.6],
+            eye: [-3.2, 4.2, 6.2],
             look: [0.3, 5, -4.5],
-            toEye: [-2, 5.2, 3.4],
+            toEye: [-2.6, 5.2, 5],
             toLook: [0, 7, -4.5],
           },
           {
             about,
             at: 2.78,
-            eye: [5.2, 1.5, 8.6],
+            eye: [6.4, 1.5, 11.6],
             look: [0, 6, -4],
-            toEye: [4.6, 1.7, 9.4],
+            toEye: [6, 1.7, 13],
             toLook: [0, 3.4, 0],
           },
-          { at: LAND, eye: [4.6, 1.9, 9.6], look: [0, 3.3, 0.4], toEye: [3.4, 2.4, 9], toLook: [0, 3.6, 0] },
+          {
+            at: LAND,
+            eye: [5.6, 1.9, 12.4],
+            look: [0, 3.3, 0.4],
+            toEye: [4.4, 2.4, 11.4],
+            toLook: [0, 3.6, 0],
+          },
         ],
         [LAND + 0.72, 5.5],
       )
@@ -115,7 +123,7 @@ export const monolith: Staging = {
       const over = span(t, 0.4, 1.05)
       body.roll = Math.PI * over + 0.1 * Math.sin(t * 19) * span(t, 1.1, 1.3)
       body.y += 4.3 * (1 - Math.cos(body.roll)) * 0.5 + 6 * over * (1 - over)
-      body.pitch = -0.35 * span(t, 0, 0.25) * (1 - over)
+      body.pitch = -0.2 * span(t, 0, 0.25) * (1 - over)
       // Away from the gate, which its claws would reach.
       body.x += 0.9 * s.boss.dx * over
       body.z += 0.9 * s.boss.dz * over
@@ -124,14 +132,14 @@ export const monolith: Staging = {
       body.tall = 1 - 0.18 * jolt(t, 1.05, 0.4) + 0.12 * swell
       body.shown = t < 2.05
       rig.roar = 1 - over * 0.7
-      rig.kick = span(t, 0.9, 1.2)
+      rig.kick = span(t, 0.7, 1.1)
       rig.flash = 0.75 * swell
       rig.lamp = 1 + swell
       s.dark = 0.4 * span(t, 0.2, 1) * (1 - span(t, 2, 2.3))
       s.film(
         [
-          { at: 0, eye: [4.8, 3.4, 9.4], look: [0, 2.4, 0], toEye: [4, 2.6, 8.4], toLook: [0, 2.2, 0] },
-          { at: 2.05, eye: [4, 2.6, 8.4], look: [0, 2.4, 0], toEye: [5, 5, 11.5], toLook: [0, 3.4, 0] },
+          { at: 0, eye: [6, 3.6, 12], look: [0, 2.8, 0], toEye: [6.6, 7.4, 11], toLook: [0, 2, 1] },
+          { at: 2.05, eye: [6.6, 7.4, 11], look: [0, 2, 1], toEye: [6, 6, 13], toLook: [0, 3.4, 0] },
         ],
         [2.5, 3.15],
       )

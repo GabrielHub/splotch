@@ -5,7 +5,7 @@ import { hash, tau } from '../effects/draw'
 import type { EffectDraw } from '../effects/draw'
 import type { Game } from '../model'
 import { LAND } from './cues'
-import { axis, crash, howl, scatter, turn } from './debris'
+import { axis, clear, crash, howl, scatter, turn } from './debris'
 import { jolt, ramp, span, type Staging } from './stage'
 
 const CRATE = 1.75,
@@ -38,7 +38,9 @@ function rain(
     const fall = age < 0 ? -age * 21 : Math.abs(Math.sin(age * 9)) * 0.9 * Math.exp(-age * 5)
     axis.set(hash(i) - 0.5, 0.4, hash(i + 1) - 0.5).normalize()
     turn.setFromAxisAngle(axis, i + Math.min(age, 0.45) * 8)
-    fx.type.put(px, ground(g, { x: px, z: pz }) + s * 0.5 + fall, pz, s, s, s * 0.8, lead[i % 4], turn)
+    const py = ground(g, { x: px, z: pz }) + s * 0.5 + fall,
+      k = s * clear(px, py, pz)
+    if (k > 0) fx.type.put(px, py, pz, k, k, k * 0.8, lead[i % 4], turn)
   }
 }
 
@@ -74,15 +76,15 @@ export const hellbox: Staging = {
       s.dark = 0.62 * span(t, 0.2, 1.4) * (1 - span(t, LAND, LAND + 0.7))
       s.film(
         [
-          { at: 0, eye: [3.6, 1.5, 11], look: [0, 1.4, 1], toEye: [1.9, 1.2, 8.8], toLook: [0, 2.8, 0] },
+          { at: 0, eye: [3.6, 1.5, 11], look: [0, 1.4, 1], toEye: [2.1, 1.2, 10.6], toLook: [0, 2.8, 0] },
           {
             at: CRATE + 0.45,
-            eye: [-1.6, 1.7, 7.6],
+            eye: [-1.8, 1.7, 9.2],
             look: [0, 1.7, 0],
-            toEye: [-1.1, 1.6, 6.2],
+            toEye: [-1.2, 1.6, 7.6],
             toLook: [0, 1.9, 0],
           },
-          { at: 3, eye: [-3, 1.1, 8.4], look: [0, 2, 0], toEye: [-3.4, 1.4, 9.4], toLook: [0, 3.1, 0] },
+          { at: 3, eye: [-3.4, 1.1, 10.2], look: [0, 2, 0], toEye: [-3.9, 1.4, 11.6], toLook: [0, 3.1, 0] },
         ],
         [LAND + 0.72, 5.5],
       )
@@ -173,7 +175,7 @@ export const hellbox: Staging = {
       s.dark = 0.6 * span(t, 0.2, 1.4) * (1 - span(t, BLAST, BLAST + 0.12))
       s.film(
         [
-          { at: 0, eye: [3.8, 2.4, 9.4], look: [0, 2.6, 0], toEye: [2.6, 1.7, 7.4], toLook: [0, 2.3, 0] },
+          { at: 0, eye: [4.4, 2.4, 11.6], look: [0, 2.6, 0], toEye: [3.1, 1.8, 9.4], toLook: [0, 2.3, 0] },
           { at: BLAST, eye: [3, 1.9, 9], look: [0, 2.6, 0], toEye: [4, 3, 13], toLook: [0, 4, 1] },
         ],
         [2.5, 3.18],
