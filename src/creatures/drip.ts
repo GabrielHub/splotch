@@ -5,15 +5,11 @@ import type { Rig } from '../carved'
 import type { Pose } from '../hero'
 import type { Actor } from '../model'
 import { CORE, CORE2, INK, Sculpt, STEEL, VISOR, WHITE, type Bend } from '../sculpt'
-import { clamp, Creature, Lag, mix, Spring, toward } from './creature'
+import { clamp, Creature, Lag, mix, smooth, Spring, toward } from './creature'
 import { eyes, glove } from './parts'
 
 const TAU = Math.PI * 2
 const LIP = 0.62
-const smooth = (x: number) => {
-  const t = clamp(x)
-  return t * t * (3 - 2 * t)
-}
 const ARM = 0.25,
   FORE = 0.24
 

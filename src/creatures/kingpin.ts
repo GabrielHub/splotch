@@ -6,16 +6,10 @@ import type { Pose } from '../hero'
 import type { Actor } from '../model'
 import { CLOTH, CLOTH2, CORE, CORE2, GLOW2, RUBBER, Sculpt, VISOR, WHITE, type Bend } from '../sculpt'
 import { AIM, FLAT, GUARD, KINGPIN, SET } from '../systems/bosses/kingpin'
-import { clamp, Creature, Lag, mix, Plant, Spring, toward } from './creature'
+import { clamp, Creature, Lag, mix, Plant, ramp, smooth, Spring, toward } from './creature'
 import { eyes, glove, glyphs } from './parts'
 
 const TAU = Math.PI * 2
-const smooth = (x: number) => {
-  const t = clamp(x)
-  return t * t * (3 - 2 * t)
-}
-// 0 up to `from`, 1 from `to` on.
-const ramp = (x: number, from: number, to: number) => smooth((x - from) / (to - from))
 
 const SHOULDER = [0.88, 1.36, 0] as const
 const ARM = 0.6,
@@ -284,13 +278,11 @@ const home = new Vector3(),
   goal = new Vector3(),
   other = new Vector3(),
   pole = new Vector3()
-const level = new Quaternion(),
-  loose = new Quaternion(),
+const loose = new Quaternion(),
   wound = new Quaternion()
 const across = new Vector3(1, 0, 0),
   up = new Vector3(0, 1, 0)
-const world = new Matrix4(),
-  torso = new Matrix4()
+const torso = new Matrix4()
 
 export class Kingpin extends Creature {
   private state = -1
@@ -503,7 +495,7 @@ export class Kingpin extends Creature {
   ) {
     const { root } = this
     root.updateMatrixWorld()
-    world.copy(root.matrixWorld).invert()
+    const world = this.world.copy(root.matrixWorld).invert()
     const size = root.scale.x || 1
     const { over, rig } = p
     const free = Math.max(
@@ -525,7 +517,7 @@ export class Kingpin extends Creature {
       goal.copy(fist.at).applyMatrix4(world)
       goal.y += CLEAR + 0.55 * fist.lift
       pole.set(s * 0.75, 0.25, -0.8)
-      level.setFromAxisAngle(up, s * -0.28)
+      this.level.setFromAxisAngle(up, s * -0.28)
       let grip = 1.2,
         tips = 1.5
 
@@ -589,7 +581,7 @@ export class Kingpin extends Creature {
         slack = Math.max(slack, this.flail)
       }
       goal.y = Math.max(goal.y, CLEAR)
-      this.reach(LIMBS[s], goal, pole, level)
+      this.reach(LIMBS[s], goal, pole, this.level)
       if (slack) {
         // Ease the wrist from flat on the floor to straight along the arm.
         const hand = this.bone['hand' + s]

@@ -12,6 +12,12 @@ export const mix = (a: number, b: number, k: number) => a + (b - a) * k
 // The share of the way to a target covered in `dt` at this rate a second.
 export const toward = (rate: number, dt: number) => 1 - Math.exp(-rate * dt)
 export const clamp = (x: number, low = 0, high = 1) => Math.min(high, Math.max(low, x))
+export const smooth = (x: number) => {
+  const t = clamp(x)
+  return t * t * (3 - 2 * t)
+}
+// 0 up to `from`, 1 from `to` on.
+export const ramp = (x: number, from: number, to: number) => smooth((x - from) / (to - from))
 
 // A value on a spring: `hz` swings a second, `damp` under 1. Solved exactly,
 // so 60 and 240 frames a second land on the same curve.
@@ -131,6 +137,9 @@ const upper = new Quaternion(),
 
 export abstract class Creature extends Carved {
   private readonly rest: Record<string, Vector3> = {}
+  // Scratch space for a pose, one of each to a body.
+  protected readonly world = new Matrix4()
+  protected readonly level = new Quaternion()
   constructor(inks: Inks, cast: Cast) {
     super(inks, cast)
     for (const key in this.bone) this.rest[key] = this.bone[key].position.clone()

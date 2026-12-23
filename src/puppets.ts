@@ -6,13 +6,19 @@ import { Figure, isFigure } from './figures'
 import { Guardian } from './guardian'
 import { Hero } from './hero'
 import { Drip } from './creatures/drip'
+import { Hellbox } from './creatures/hellbox'
 import { Kingpin } from './creatures/kingpin'
 
+const creatures: Record<string, (new () => Carved) | undefined> = {
+  drip: Drip,
+  hellbox: Hellbox,
+  kingpin: Kingpin,
+}
 const beasts: readonly string[] = ['monolith', 'thicket'] satisfies BeastKind[]
 
 export function carved(kind: string): Carved | undefined {
-  if (kind === 'kingpin') return new Kingpin()
-  if (kind === 'drip') return new Drip()
+  const made = creatures[kind]
+  if (made) return new made()
   if (isFigure(kind)) return new Figure(kind)
   if (beasts.includes(kind)) return new Guardian(kind as BeastKind)
 }

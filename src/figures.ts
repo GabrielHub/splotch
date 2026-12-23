@@ -1,5 +1,5 @@
 // Carved bodies that do not walk on the guardians' frame: the serpent and
-// its stretches of body, the Hellbox, the Maker and the Maker's hands. Each has a sculpt and a pose. Forward is +Z at rest.
+// its stretches of body, the Maker and the Maker's hands. Each has a sculpt and a pose. Forward is +Z at rest.
 import { Color, Quaternion, Vector3, type Material } from 'three'
 import { Carving, eye, fang, fangs, ink, iron, light, scale, shell, white } from './beasts'
 import { Carved, type Cast, type Inks, type Rig } from './carved'
@@ -17,7 +17,6 @@ const sides = [-1, 1]
 export type FigureKind =
   | 'undertow'
   | 'coil'
-  | 'hellbox'
   | 'maker'
   | 'tidehand'
   | 'emberhand'
@@ -34,7 +33,6 @@ export type FigureKind =
 const inks: Record<FigureKind, Inks> = {
   undertow: [0x2f6bff, 0x1d1b4d, 0x7dfff0],
   coil: [0x2f6bff, 0x1d1b4d, 0xff5fd2],
-  hellbox: [0x858a9c, 0x3b3446, 0xff8a2b],
   maker: [0xf4ecdd, 0x241d33, 0xffd23e],
   tidehand: [0x1fb4f0, 0x241d33, 0xa8f3ff],
   emberhand: [0xff5a2a, 0x241d33, 0xffd08a],
@@ -105,65 +103,6 @@ function coil(m: Carving) {
     m.blade(shell, [0, 0.56, -0.8], [s * 0.42, 1, -1.05], [s * 0.66, 1.2, -1.72], [s * 0.2, 0.62, -1.3])
     m.blade(scale, [0, 0.5, -0.8], [s * 0.5, 0.42, -1.1], [s * 0.72, 0.3, -1.66], [s * 0.2, 0.4, -1.26])
   }
-}
-
-// The bin broken type is thrown in to be melted: an iron crate with a
-// furnace for a face, walking on stacks of type and heaped with letters.
-function hellbox(m: Carving) {
-  m.joint('body', [0, 1.05, 0])
-  m.block(shell, [0, 1.1, 0], [1.9, 1.02, 1.42])
-  // Riveted straps hold it shut at the rim, the foot and the corners.
-  for (const y of [0.64, 1.56]) m.block(iron, [0, y, 0], [2.06, 0.2, 1.58])
-  for (const x of sides)
-    for (const z of sides) {
-      m.block(iron, [x * 0.92, 1.1, z * 0.68], [0.24, 1.06, 0.24])
-      for (const y of [0.86, 1.34]) m.gem(fang, x * 0.92, y, z * 0.82, 0.05, 0.05, 0.05, 6)
-    }
-  // Seams that fill with light as the metal heats.
-  const seam = (z: number, ...at: [number, number, number][]) =>
-    m.horn(light, ...at.map(([x, y, r]): [number, number, number, number] => [x, y, z, r]))
-  seam(0.72, [-0.8, 1.44, 0.03], [-0.62, 1.2, 0.05], [-0.74, 0.98, 0.04], [-0.6, 0.76, 0])
-  seam(0.72, [0.8, 0.76, 0.05], [0.64, 1, 0.05], [0.76, 1.22, 0.035], [0.66, 1.42, 0])
-  seam(-0.72, [-0.5, 1.44, 0.05], [-0.2, 1.1, 0.06], [-0.4, 0.8, 0])
-  seam(-0.72, [0.7, 0.76, 0.05], [0.3, 1.12, 0.06], [0.52, 1.42, 0])
-  for (const s of sides)
-    m.horn(light, [s * 0.96, 0.76, 0.3, 0.06], [s * 0.96, 1.1, -0.02, 0.06], [s * 0.96, 1.42, 0.2, 0])
-  m.joint('mask', [0, 1.12, 0.72])
-  for (const s of sides) {
-    m.gem(iron, s * 0.42, 1.28, 0.74, 0.25, 0.2, 0.08, 8)
-    m.gem(ink, s * 0.42, 1.28, 0.8, 0.19, 0.145, 0.06, 8)
-    m.gem(light, s * 0.4, 1.26, 0.85, 0.12, 0.085, 0.05, 6)
-    m.blade(iron, [s * 0.1, 1.32, 0.9], [s * 0.62, 1.58, 0.86], [s * 0.72, 1.46, 0.84], [s * 0.14, 1.2, 0.9])
-  }
-  // The furnace door is a grate, and the bars are its teeth.
-  m.block(iron, [0, 0.88, 0.76], [1.06, 0.42, 0.12])
-  m.block(ink, [0, 0.88, 0.82], [0.92, 0.3, 0.06])
-  m.block(light, [0, 0.86, 0.835], [0.84, 0.2, 0.05])
-  for (let i = 0; i < 6; i++) m.block(iron, [-0.375 + i * 0.15, 0.88, 0.88], [0.055, 0.32, 0.06])
-  // The heap. It shifts and rattles over the rim.
-  m.joint('jaw', [0, 1.6, 0])
-  m.gem(light, 0, 1.6, 0, 0.84, 0.16, 0.6, 10)
-  const heap: [string, number, number, number, number, number, number][] = [
-    ['E', -0.56, 1.86, 0.24, 0.62, 0.3, 0.24],
-    ['H', 0.1, 1.9, 0.34, 0.6, -0.14, -0.16],
-    ['T', 0.66, 1.84, 0.12, 0.58, -0.5, -0.38],
-    ['L', -0.3, 2.04, -0.22, 0.72, 0.5, -0.3],
-    ['U', 0.4, 2.16, -0.2, 0.76, -0.28, 0.22],
-    ['F', -0.76, 1.8, -0.3, 0.54, 0.9, 0.5],
-    ['E', 0.02, 2.48, -0.1, 0.56, 0.16, 0.42],
-  ]
-  for (const [letter, x, y, z, size, yaw, roll] of heap)
-    m.block(shell, [x, y, z], [size * 0.86, size, size * 0.8], yaw, roll, letter, 0.62)
-  // Four legs, each a short stack of type standing on its printing face.
-  for (const sx of sides)
-    for (const sz of sides) {
-      m.joint('leg' + sx + ':' + sz, [sx * 0.72, 0.62, sz * 0.5])
-      const x = sx * 0.88,
-        z = sz * 0.66
-      m.block(iron, [x, 0.56, z], [0.34, 0.26, 0.34], 0.1 * sx)
-      m.block(shell, [x + sx * 0.07, 0.34, z + sz * 0.05], [0.44, 0.24, 0.44], -0.16 * sx)
-      m.block(scale, [x + sx * 0.1, 0.12, z + sz * 0.08], [0.6, 0.24, 0.6], 0.12 * sx, 0, sx > 0 ? 'H' : 'T')
-    }
 }
 
 // Whoever runs the press. A hood of wet black, a crown of type and a blank
@@ -437,7 +376,6 @@ type Mould = (m: Carving) => Cast | void
 const moulds: Record<FigureKind, Mould> = {
   undertow,
   coil,
-  hellbox,
   maker,
   tidehand: hand,
   emberhand: hand,
@@ -508,9 +446,6 @@ export class Figure extends Carved {
       case 'coil':
         this.stretch(t, pose, actor)
         break
-      case 'hellbox':
-        this.crate(dt, t, pose, actor, rig)
-        break
       case 'maker':
         this.face(t, pose, actor, rig)
         break
@@ -571,48 +506,6 @@ export class Figure extends Carved {
     tail.position.y += 0.05 * Math.sin(t * 3.2 - phase)
     this.art.effects.power.value = last * (0.2 + 0.14 * Math.sin(t * 9)) + (pose.hit ?? 0) * 0.2
     this.art.effects.pigment.value.set(0xff5fd2)
-  }
-  private crate(dt: number, t: number, pose: Pose, actor?: Actor, rig?: Rig) {
-    const k = actor?.hellbox
-    const heat = rig ? rig.heat : (k?.heat ?? 0)
-    const open = !rig && (k?.open ?? 0) > 0
-    const fx = this.art.effects
-    const { body, mask, jaw } = this.bone
-    // Dull lead, then cherry, then nearly white. Quenched it goes pale.
-    const lead = fx.palette.value[shell].set(inks.hellbox[0])
-    if (open) lead.set(0xb4c4d8)
-    else lead.lerp(HOT.set(heat < 0.75 ? 0xd8330f : 0xff5a12), heat)
-    fx.palette.value[fang].set(0xf1ead9).lerp(HOT.set(0xffe27a), open ? 0 : heat)
-    fx.palette.value[light].set(open ? 0x6ff0ff : 0x5a2c1c).lerp(HOT.set(0xfff0b8), open ? 0 : heat)
-    fx.power.value = heat > 0.75 ? 0.24 + 0.14 * Math.sin(t * 9) : 0
-    fx.pigment.value.set(0xff7a1c)
-    // It crouches before it leaves and folds up in the air.
-    const air = rig ? rig.air : actor ? Math.min(1, Math.max(0, actor.y) / 3) : 0
-    const crouch = !rig && k?.leap && air < 0.05 ? 1 : 0
-    const jolt = Math.max(0, 1 - this.attackTime / 0.6)
-    this.squash +=
-      (crouch * 0.24 - air * 0.12 + (rig?.land ?? 0) * 0.3 - this.squash) * (1 - Math.exp(-14 * dt))
-    this.skin.scale.set(1 + this.squash * 0.4, 1 - this.squash, 1 + this.squash * 0.4)
-    const tilt = open ? 0.26 : 0.03 * Math.sin(t * 2.2)
-    for (const b of [body, mask, jaw]) b.rotation.z = tilt
-    // The load keeps moving after the crate stops.
-    const loose = Math.max(jolt * jolt, (rig?.roar ?? 0) * 0.8, rig?.land ?? 0)
-    jaw.position.y += loose * 0.5 * Math.abs(Math.sin((rig ? t : this.attackTime) * 13)) + air * 0.22
-    jaw.rotation.z = tilt * 1.6 + (loose * 0.2 + heat * 0.02) * Math.sin(t * 31)
-    jaw.rotation.x = air * 0.12 + (open ? 0.2 : 0)
-    for (const sx of sides)
-      for (const sz of sides) {
-        const leg = this.bone['leg' + sx + ':' + sz]
-        leg.rotation.z = sx * (air * 0.75 - crouch * 0.2 - (open ? 0.45 : 0))
-        leg.rotation.x = -sz * air * 0.5
-        // Sat down, its legs are inside the crate.
-        const fold = rig ? (rig.legs?.[(sx + 1) / 2 + sz + 1] ?? rig.fold) : 0
-        if (fold) {
-          leg.position.y += 0.5 * fold
-          leg.position.x -= sx * 0.2 * fold
-          leg.scale.setScalar(1 - 0.35 * fold)
-        }
-      }
   }
   private choirmaster(dt: number, t: number, pose: Pose, actor?: Actor, rig?: Rig) {
     const h = actor?.hush
