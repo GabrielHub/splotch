@@ -27,6 +27,7 @@ import { OPEN, PLAYING, WRITING } from './systems/bosses/staff'
 import { CAUGHT, GUTTER, HOLD, RISE as CLIMBING } from './systems/bosses/gutter'
 import { DOWN, stateOf } from './systems/bosses/maker'
 import { BRISTLE, BURST, FLAT as SPENT, GULP, RISE } from './systems/bosses/bellows'
+import { LEVEL, SENTENCE, WEIGHING, low, uneven } from './systems/bosses/verdict'
 import { FLAT as FLATTENED, SWELL, isSlime } from './systems/bosses/dollop'
 import { AIM as BOWLING, FLAT, SET } from './systems/bosses/kingpin'
 import { AIM as PAWING, CHARGE as RUNNING, LEAP, OVER, SNEEZE, SNUFFLE } from './systems/bosses/piggy'
@@ -146,6 +147,19 @@ function gimmickLine(boss: Actor, actors: readonly Actor[]) {
     if (state === BRISTLE) return set('Spines · stand between the lines', 'danger', air, clock)
     if (air > 0.75) return set('Nearly full · one more push', 'hot', air)
     return set('Hit it to fill it with air', '', air)
+  }
+  if (boss.verdict) {
+    const v = boss.verdict
+    if (v.state === LEVEL) return set('Level · attack now', 'open', -1, v.clock)
+    if (v.state === SENTENCE) return set('Get to the high side', 'danger', -1, v.clock)
+    if (v.state !== WEIGHING || !(v.east + v.west)) return set('Raising a weight', '')
+    if (!uneven(v)) return set('Level · hold it there', 'hot')
+    const load = Math.max(v.east, v.west)
+    return set(
+      `Hit the ${low(v) ? 'left' : 'right'} pan · ${Math.abs(v.east - v.west)} to go`,
+      v.clock < 5 ? 'hot' : '',
+      Math.min(v.east, v.west) / load,
+    )
   }
   if (boss.dollop) {
     const { state, clock, load } = boss.dollop
@@ -1112,7 +1126,7 @@ export class Hud {
       // Creatures are still rising into place while a floor is introduced.
       if (!staged && actor.kind !== 'player') continue
       if (actor === boss && isBoss(actor.kind) && !affinity(actor.kind) && !actor.mark) continue
-      if (actor.kind === 'inkball' || actor.kind === 'pin') continue
+      if (actor.kind === 'inkball' || actor.kind === 'pin' || actor.kind === 'pan') continue
       // Only the coil that can be hurt is worth a badge.
       if (actor.kind === 'coil' && (!actor.prop?.fill || actor.y < -1)) continue
       if (actor.undertow && actor.undertow.state !== BEACHED) continue

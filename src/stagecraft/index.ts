@@ -12,6 +12,7 @@ import { monolith } from './monolith'
 import { piggy } from './piggy'
 import { thicket } from './thicket'
 import { undertow } from './undertow'
+import { verdict } from './verdict'
 
 export { Stage, type Act, type Body } from './stage'
 export type { Cue } from './cues'
@@ -22,6 +23,7 @@ export const STAGINGS: Record<BossKind, Staging> = {
   kingpin,
   hellbox,
   hush,
+  verdict,
   gutter,
   dollop,
   maker,

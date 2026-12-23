@@ -8,6 +8,7 @@ import {
   Object3D,
 } from 'three'
 import { SHAFT } from './ascent'
+import { SOLID } from './layers.ts'
 import { cardOf } from './floorCards'
 import { Shoal } from './shoal'
 import type { Place } from './systems/tower'
@@ -475,6 +476,90 @@ function page() {
   return m.geometry()
 }
 
+// High Court. A hall of white columns with no walls and no floor under it,
+// standing in the cloud. The middle bay is the only one with its roof on.
+function column(m: Sculpt, x: number, z: number, foot: number, top: number, r = 0.82) {
+  const h = top - foot
+  m.brick(x, foot - 0.5, z, r * 3, 0.5, r * 3, 214, 0.12)
+  drum(m, [x, foot + 0.18, z], r * 1.24, 0.36, 'y', 236, Face.stone, 12)
+  for (let i = 0; i < 12; i++) {
+    // Flutes: every other face of the shaft is cut back.
+    const a = (i * TAU) / 12,
+      b = ((i + 1) * TAU) / 12
+    const at = (t: number, y: number, k: number): V => [x + r * k * Math.sin(t), y, z + r * k * Math.cos(t)]
+    m.face(
+      [at(a, foot + 0.36, 1), at(b, foot + 0.36, 1), at(b, top, 0.84), at(a, top, 0.84)],
+      i % 2 ? 250 : 206,
+    )
+  }
+  drum(m, [x, foot + h - 0.1, z], r * 0.98, 0.24, 'y', 230, Face.dye, 12)
+  drum(m, [x, foot + h + 0.18, z], r * 1.25, 0.34, 'y', 244, Face.stone, 12)
+  m.brick(x, foot + h + 0.35, z, r * 2.9, 0.36, r * 2.9, 232, 0.08)
+}
+function temple() {
+  const m = new Sculpt()
+  for (let i = 0; i < 4; i++)
+    m.brick(0, -5.4 + i * 0.7, 1.2 - i * 0.7, 21 - i * 0.9, 0.7, 12 - i * 1.2, 214 + i * 10, 0.1)
+  m.brick(0, -7, -1, 17, 1.6, 8, 150, 0.8)
+  for (const x of [-7.6, -4.6, -1.6, 1.6, 4.6, 7.6]) column(m, x, 2.2, -2.1, 5)
+  m.brick(0, -2.6, -2.6, 13, 8, 0.6, 120)
+  m.brick(0, -2.1, -2.2, 3.2, 6, 0.3, 44)
+  m.brick(0, 5.7, 0, 18.4, 0.9, 7, 238, 0.1)
+  m.brick(0, 6.6, 0, 19, 0.34, 7.6, 235, 0.1, Face.dye)
+  const gable = (z: number, w: number, y: number, h: number): V[] => [
+    [-w, y, z],
+    [w, y, z],
+    [0, y + h, z],
+  ]
+  const f = gable(3.8, 9.5, 6.94, 3.5),
+    b = gable(-3.8, 9.5, 6.94, 3.5)
+  m.face(f, 226)
+  m.face([b[1], b[0], b[2]], 150)
+  m.face([f[1], b[1], b[2], f[2]], 250)
+  m.face([b[0], f[0], f[2], b[2]], 196)
+  m.face(gable(3.86, 7.4, 7.3, 2.6), 90)
+  // The balance in the gable.
+  m.brick(0, 7.4, 3.9, 0.22, 1.9, 0.14, 235, 0, Face.dye)
+  m.brick(0, 9.05, 3.9, 4.6, 0.2, 0.14, 235, 0, Face.dye)
+  for (const s of [-1, 1]) {
+    m.brick(s * 2.2, 8.0, 3.9, 0.08, 1.1, 0.1, 235, 0, Face.dye)
+    m.brick(s * 2.2, 7.85, 3.9, 1.3, 0.2, 0.14, 235, 0, Face.dye)
+  }
+  return m.geometry()
+}
+function colonnade() {
+  const m = new Sculpt()
+  // The footings stop short. Deep walls would show through the cloud's soft edge.
+  m.brick(0, -4.8, 0, 11, 1.2, 3.2, 150, 0.6)
+  m.brick(0, -3.6, 0, 13, 0.8, 4, 238, 0.2)
+  for (const x of [-4.8, -1.6, 1.6, 4.8]) column(m, x, 0, -2.3, 3.6, 0.7)
+  m.brick(0, 4.3, 0, 12.4, 0.8, 2.4, 240, 0.1)
+  m.brick(0, 5.1, 0, 12.8, 0.26, 2.8, 235, 0.1, Face.dye)
+  // Long cloth between the columns.
+  for (const x of [-3.2, 3.2]) {
+    m.brick(x, -1.6, 0.3, 1.5, 5.7, 0.1, 200, 0, Face.dye)
+    m.brick(x, 4, 0.3, 2.4, 0.2, 0.3, 60)
+  }
+  return m.geometry()
+}
+// A piece of the hall that has come away, with two columns still up.
+function islet() {
+  const m = new Sculpt()
+  const loop = (y: number, r: number): V[] =>
+    Array.from({ length: 9 }, (_, i): V => {
+      const a = (i * TAU) / 9
+      const w = r * (1 + 0.16 * Math.sin(i * 2.7))
+      return [w * Math.sin(a), y, w * Math.cos(a)]
+    })
+  m.join(loop(-6, 0.5), loop(-2.6, 2.5), 104)
+  m.join(loop(-2.6, 2.5), loop(-0.5, 3.4), 140)
+  m.join(loop(-0.5, 3.4), loop(0, 3.2), 236)
+  m.face(loop(0, 3.2), 246)
+  column(m, -1.2, -0.6, 0.5, 4.6, 0.5)
+  drum(m, [1.3, 0.8, 0.5], 0.62, 1.6, 'y', 240, Face.stone, 12)
+  drum(m, [0.7, 0.5, 2], 0.5, 1.7, 'x', 224, Face.stone, 12)
+  return m.geometry()
+}
 // Counting House. Money piled up from somewhere far below, never quite straight.
 function hoard() {
   const m = new Sculpt()
@@ -1006,6 +1091,36 @@ const stages: Record<Place, Piece[]> = {
     },
     rocks(16),
   ],
+  'High Court': [
+    { geometry: temple, limit: 1, lay: (put) => put(0, -1.5, -33, 0, 1.1) },
+    {
+      geometry: colonnade,
+      limit: 8,
+      lay(put) {
+        for (const s of [-1, 1])
+          for (const [i, a] of [2.56, 2.06, 1.6].entries())
+            around(put, Math.PI + s * (Math.PI - a), 27 + i, -1 - i * 1.3)
+      },
+    },
+    {
+      geometry: islet,
+      limit: 14,
+      lay(put, random) {
+        for (let i = 0; i < 14; i++) {
+          const a = i * 2.4 + 0.4,
+            r = 21 + random() * 15
+          const near = Math.cos(a) > 0.1
+          put(
+            Math.sin(a) * r,
+            (near ? -8 : -4) - random() * 4,
+            Math.cos(a) * r,
+            random() * TAU,
+            0.7 + random() * 0.6,
+          )
+        }
+      },
+    },
+  ],
   'Color Kitchen': [
     {
       geometry: basin,
@@ -1193,6 +1308,7 @@ export class Surroundings {
       place === 'Drowned Quarter' ||
       place === 'Color Kitchen' ||
       place === 'Choir Loft' ||
+      place === 'High Court' ||
       place === 'Crown Press'
     )
       return
@@ -1216,6 +1332,7 @@ export class Surroundings {
   private add(to: Raised, { geometry, limit }: Piece, group = to.stage) {
     const b = batch(geometry(), 4, limit, this.material)
     to.pieces.push(b)
+    b.mesh.layers.enable(SOLID)
     group.add(b.mesh)
     return b
   }

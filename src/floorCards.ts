@@ -69,6 +69,14 @@ export const floorCards = {
     line: 'Too quiet. A big blast echoes here and hits a second time.',
     reply: 'Jinx · You’re going quiet, Rook. Watch the floor.',
   },
+  'High Court': {
+    name: 'High Court',
+    color: '#ffc27a',
+    seal: 'M12 3V20M7 21H17M4 7Q12 3 20 7M4 7L1.5 14H6.5ZM20 7L17.5 14H22.5ZM1.5 14Q4 18 6.5 14M17.5 14Q20 18 22.5 14',
+    voice: 'Jinx',
+    line: 'We’re in the clouds! The wind carries every pool and fire with it.',
+    reply: 'Rook · Somebody up here is keeping score.',
+  },
   'Counting House': {
     name: 'Counting House',
     color: '#ffc861',
@@ -109,6 +117,7 @@ export const guardians: Record<BossKind, string> = {
   kingpin: '#ff4d5e',
   dollop: '#c77dff',
   thicket: '#7be986',
+  verdict: '#ffc27a',
   bellows: '#ff9cc0',
   piggy: '#ff9fb2',
 }

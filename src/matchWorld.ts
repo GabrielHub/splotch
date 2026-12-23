@@ -3,6 +3,8 @@ import { reagent } from './alchemy'
 import { Arena } from './arena'
 import { Atmosphere } from './atmosphere'
 import { ground, radius } from './collision'
+import { SOLID } from './layers'
+import { drift, slope as tipped } from './systems/climate'
 import { tileAt } from './terrain'
 import { pouring } from './combat'
 import { ecs } from './ecs/world'
@@ -194,6 +196,14 @@ function bossFrame(game: Game, boss: Actor): Subject[] {
       { ...still, id: '', x: -11.8, z: -7.5 },
       { ...still, id: '', x: 11.8, z: 8 },
     ]
+  // The beam from end to end. It fills the back of the court.
+  if (boss.verdict)
+    return [
+      { ...still, id: '', x: -8.2, z: -8 },
+      { ...still, id: '', x: 8.2, z: -8 },
+      { ...still, id: boss.id, x: 0, z: boss.z },
+      { ...still, id: '', x: 0, z: 4 },
+    ]
   // Everywhere the pages may drag someone, held still.
   if (boss.gutter)
     return [
@@ -215,6 +225,9 @@ function bossFrame(game: Game, boss: Actor): Subject[] {
   return [boss, ...parts.slice(-1)].map((a) => ({ ...still, id: a.id, x: a.x, z: a.z }))
 }
 
+// How far the camera rolls when the court is tipped all the way.
+const TIP = 0.115
+const DEPTH = new T.Vector3(0, 0, 1)
 // What the camera keeps in frame between floors: every station, or just the one
 // a lone player is standing at. A tall screen shows so little across that it
 // comes in sooner.
@@ -228,6 +241,8 @@ function stationsInView({ spots, won }: Draft, me: Actor | undefined, aspect: nu
 }
 
 export class MatchWorld {
+  private tip = 0
+  private readonly roll = new T.Quaternion()
   private host: MatchHost
   private effects!: Effects
   private swarm!: SwarmArt
@@ -701,9 +716,9 @@ export class MatchWorld {
 
   aim(game: Game, x: number, y: number) {
     ray.setFromCamera(pointer.set((2 * x) / innerWidth - 1, 1 - (2 * y) / innerHeight), this.host.camera)
-    // An ink ball stands well above the floor behind it. Aim at the ball.
+    // An ink ball or a pan stands well above the floor behind it. Aim at it.
     for (const a of game.actors) {
-      if (a.kind !== 'inkball') continue
+      if (a.kind !== 'inkball' && a.kind !== 'pan') continue
       const r = radius(a)
       if (ray.ray.distanceSqToPoint(vector.set(a.x, a.y + r, a.z)) < r * r) return vector
     }
@@ -821,8 +836,11 @@ export class MatchWorld {
   ) {
     const high = this.host.resolution.fullEffects
     const moving = online || game.time !== this.packet
+    const shown = game.time === this.packet ? this.drift : 0
     this.drift = online && game.phase !== 'over' ? snapshotAge(this.drift, dt, game.time - this.packet) : 0
     this.packet = game.time
+    // A snapshot holds its own copy of every pool. Carry them on until the next.
+    if (this.drift > shown) drift(game, this.drift - shown)
     const players = game.actors.filter((a) => a.kind === 'player' && !a.bot)
     const live = players.filter((a) => a.hp > 0)
     const boss = game.actors.find((a) => isBoss(a.kind) && a.hp > 0)
@@ -895,7 +913,8 @@ export class MatchWorld {
     this.focus.lerp(focus, this.intro > 0 ? 1 - Math.exp(-dt * (group ? 5.6 : 8.5)) : 1)
     const slope = Math.tan((camera.fov * Math.PI) / 360)
     // Look across the shaft while it goes by, and down again as the court lands.
-    const level = group ? 1.04 : 0.99
+    // Verdict is as tall as its court is deep, so stand lower to see its face.
+    const level = boss?.verdict ? 0.86 : group ? 1.04 : 0.99
     this.pitch = this.intro > 0 ? T.MathUtils.damp(this.pitch, level, 3, dt) : level
     const angle = T.MathUtils.lerp(this.pitch, 0.5, tilt),
       c = Math.cos(angle),
@@ -950,6 +969,15 @@ export class MatchWorld {
         camera.rotateZ(force * 0.07 * Math.sin(t * 0.83 + 2))
       }
     } else camera.lookAt(this.focus)
+    // The court hangs from the scales. The camera leans with it, and the world
+    // outside is leaned back, so what moves on the screen is the floor.
+    this.tip += ((calm || stage ? 0 : tipped(game)) - this.tip) * (1 - Math.exp(-dt * 5))
+    if (Math.abs(this.tip) > 1e-3) {
+      const roll = this.tip * TIP
+      camera.position.applyAxisAngle(DEPTH, roll)
+      camera.quaternion.premultiply(this.roll.setFromAxisAngle(DEPTH, roll))
+      this.arena.lean(roll)
+    } else this.arena.lean(0)
     if (shake && ride !== undefined) {
       const rattle = 0.035 * rush(ride)
       camera.position.x += rattle * Math.sin(ride * 61)
@@ -1004,7 +1032,10 @@ export class MatchWorld {
           x: a.x,
           z: a.z,
         }
-        p.hero.root.traverse((part) => part.layers.enable(REFLECTED))
+        p.hero.root.traverse((part) => {
+          part.layers.enable(REFLECTED)
+          part.layers.enable(SOLID)
+        })
         this.cast.set(a.id, p)
         if (local && p.hero instanceof Hero) p.hero.trackThroughCover()
         // A big boss must not swallow a teammate.
@@ -1173,7 +1204,7 @@ export class MatchWorld {
     this.effects.update(dt, game, camera, self, this.drift, couch, this.arena.elevation, high, (fx) =>
       director.paint(fx, game, calm),
     )
-    this.air.update(dt, game, this.arena.contactMap, high)
+    this.air.update(dt, game, this.arena.contactMap, high, this.arena.heaps.root.visible)
     if (this.host.numbers()) this.damage.update(dt, camera, dist)
     else this.damage.clear()
     this.impact.update(dt, camera, shake)
@@ -1191,6 +1222,7 @@ export class MatchWorld {
     if (!skip && host.resolution.measure(dt)) host.resize()
     const high = this.stageFrame(dt, game, self, online, couch, host.scene, host.camera, host.sun, host.sky)
     this.arena.upload(host.renderer)
+    this.arena.foresee(game, host.renderer, host.scene, host.camera)
     if (skip) return this.effects.contacts
     this.arena.light.render(host.renderer, dt, host.reducedMotion.matches)
     host.scene.updateMatrixWorld()
@@ -1218,6 +1250,7 @@ export class MatchWorld {
         const shadowReach = 0.65 * (Math.max(0, root.position.y) + 2.5 * root.scale.x)
         if (root.visible && !inView(this.view, p, shadowReach)) root.visible = false
       }
+      this.arena.heaps.render(host.renderer, host.scene, host.camera, this.arena.now, high)
       this.glow.render(host.renderer, host.scene, host.camera, this.effects.emitters, high)
       host.renderer.render(host.scene, host.camera)
     } finally {

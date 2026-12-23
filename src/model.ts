@@ -141,10 +141,10 @@ export type Fighter = Player & {
 export type Brood = {
   brood: { next: number; ranks: number; width: number; sent: number; interval: number }
 }
-// How a field of a boss gimmick travels. 'unit' is 0..1 in a byte, 'timer'
+// How a field of a boss gimmick travels. 'unit' is 0..1 in a byte, 'lean' -1..1, 'timer'
 // is seconds at 1/64 s, 'count' a byte, 'coord' a signed floor position. A 'local' field
 // stays with the authority and reads 0 on a replica.
-export type Wire = 'unit' | 'timer' | 'count' | 'coord' | 'angle' | 'local'
+export type Wire = 'unit' | 'lean' | 'timer' | 'count' | 'coord' | 'angle' | 'local'
 // Each boss with a gimmick carries one component named after its kind. Its
 // rules live in src/systems/bosses/<kind>.ts. The protocol sends the fields
 // in this order, so add a field here and it travels.
@@ -305,6 +305,28 @@ export const GIMMICK_FIELDS = {
     struck: 'local',
     by: 'local',
   },
+  // state: 0 at rest, 1 weighing, 2 level and open, 3 passing sentence. clock:
+  // seconds left of it. tilt: how far the court leans, 1 is all the way east.
+  // east, west: what lies in each pan. side: the pan it acts on, 1 is east.
+  // falls: seconds until a weight lands there. x, z: where the sword is aimed.
+  // cut: seconds until it lands.
+  verdict: {
+    fury: 'count',
+    state: 'count',
+    clock: 'timer',
+    tilt: 'lean',
+    east: 'count',
+    west: 'count',
+    side: 'count',
+    falls: 'timer',
+    x: 'coord',
+    z: 'coord',
+    cut: 'timer',
+    held: 'local',
+    next: 'local',
+    again: 'local',
+    heard: 'local',
+  },
   // state: 0 resting, 1 in the air, 2 swelling up to spit, 3 flat after it.
   // clock: seconds left of it. x, z: where it comes down. beat: how many
   // slimes it has spat, which says what color the next ones are.
@@ -458,6 +480,10 @@ export type EventKind =
   | 'pop'
   | 'spines'
   | 'thud'
+  | 'weigh'
+  | 'poise'
+  | 'cleave'
+  | 'doom'
   // What the cards add: Growth snaps at `target`, plating flies at it, and a
   // heavy blow drags in everyone within `r`.
   | 'bite'

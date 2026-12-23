@@ -12,6 +12,7 @@ import { hellbox } from './hellbox.ts'
 import { hush } from './hush.ts'
 import { piggy } from './piggy.ts'
 import { maker } from './maker.ts'
+import { verdict } from './verdict.ts'
 import { undertow } from './undertow.ts'
 import { GIMMICKS, type Actor, type Combatant, type Game, type Gimmick } from '../../model.ts'
 import type { Boss, BossModule, BotPlan, Hit } from './kit.ts'
@@ -36,6 +37,7 @@ const mod = (kind: string) =>
     gutter,
     bellows,
     dollop,
+    verdict,
   })[kind as Gimmick] as Any | undefined
 
 // The wave spawner calls this for every new monster.

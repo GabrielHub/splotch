@@ -155,6 +155,10 @@ const warnings = new Set<GameEvent['kind']>([
   'pop',
   'spines',
   'thud',
+  'weigh',
+  'poise',
+  'cleave',
+  'doom',
   'splat',
   'spit',
   'gulp',
@@ -171,6 +175,8 @@ const spacing: Partial<Record<GameEvent['kind'], number>> = {
   gulp: 0.07,
   // A rack goes over pin by pin.
   bowl: 0.04,
+  // Every hit on a pan is counted out loud.
+  weigh: 0.05,
   // A handful of coins picked up in one sweep is a run of notes.
   coin: 0.05,
   mint: 0.09,

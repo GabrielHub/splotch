@@ -175,6 +175,30 @@ export const CUES: Record<BossKind, { enter: readonly Cue[]; leave: readonly Cue
       { at: 2.2, sound: 'drone', shake: 0.35 },
     ],
   },
+  verdict: {
+    enter: [
+      { at: 0.15, sound: 'song', pitch: 0.75, gain: 0.6 },
+      { at: 1.15, sound: 'clank', pitch: 1.3, gain: 0.7, shake: 0.12 },
+      { at: 1.5, sound: 'clank', pitch: 1.1, gain: 0.7, shake: 0.12 },
+      { at: 2.3, sound: 'song', pitch: 1, gain: 0.7 },
+      { at: 3.55, sound: 'swish', pitch: 0.4 },
+      { at: LAND, sound: 'boom', shake: 1 },
+      { at: LAND + 0.05, sound: 'clank', pitch: 0.6, gain: 0.8 },
+      { at: LAND + 0.45, sound: 'creak', pitch: 0.6, shake: 0.1 },
+    ],
+    // For once the blank page weighs less.
+    leave: [
+      { at: 0.1, sound: 'creak', pitch: 0.7, shake: 0.2 },
+      { at: 0.65, sound: 'creak', pitch: 0.5, shake: 0.25 },
+      { at: 1.1, sound: 'clank', pitch: 0.7, shake: 0.5 },
+      { at: 1.4, sound: 'clank', pitch: 0.6, shake: 0.6 },
+      { at: 1.75, sound: 'breath', pitch: 0.7 },
+      { at: 2.15, sound: 'pop', shake: 0.8 },
+      { at: 2.17, sound: 'boom', pitch: 1.2, gain: 0.6 },
+      { at: 2.2, sound: 'pages' },
+      { at: 2.3, sound: 'song', pitch: 1.335, gain: 0.7 },
+    ],
+  },
   gutter: {
     // The floor itself is heard shaking and parting.
     enter: [
