@@ -445,7 +445,7 @@ export class Cloudscape {
       depthWrite: false,
     })
     this.quad.frustumCulled = false
-    for (const [i, depthFunc] of [T.LessEqualDepth, T.GreaterDepth].entries()) {
+    for (const depthFunc of [T.LessEqualDepth, T.GreaterDepth]) {
       const sheet = new T.Mesh(
         this.quad.geometry,
         new T.ShaderMaterial({
