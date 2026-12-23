@@ -61,6 +61,7 @@ export const STAGE_SONGS: Readonly<Record<Place, readonly Written[]> & Record<st
   Bindery: ['static', 'nightmarket'],
   'High Court': ['giltedge'],
   'Lamp House': ['lowwick'],
+  'Color Kitchen': ['ninepins', 'hothouse'],
   // Hush takes this one apart, a part at a time.
   'Choir Loft': ['vesper'],
   'Crown Press': ['static', 'hotmetal'],

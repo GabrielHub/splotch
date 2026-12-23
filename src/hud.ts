@@ -27,6 +27,7 @@ import { OPEN, PLAYING, WRITING } from './systems/bosses/staff'
 import { CAUGHT, GUTTER, HOLD, RISE as CLIMBING } from './systems/bosses/gutter'
 import { DOWN, stateOf } from './systems/bosses/maker'
 import { BRISTLE, BURST, FLAT as SPENT, GULP, RISE } from './systems/bosses/bellows'
+import { FLAT as FLATTENED, SWELL, isSlime } from './systems/bosses/dollop'
 import { AIM as BOWLING, FLAT, SET } from './systems/bosses/kingpin'
 import { AIM as PAWING, CHARGE as RUNNING, LEAP, OVER, SNEEZE, SNUFFLE } from './systems/bosses/piggy'
 import { AIM, BEACHED, UNDER } from './systems/bosses/undertow'
@@ -145,6 +146,15 @@ function gimmickLine(boss: Actor, actors: readonly Actor[]) {
     if (state === BRISTLE) return set('Spines · stand between the lines', 'danger', air, clock)
     if (air > 0.75) return set('Nearly full · one more push', 'hot', air)
     return set('Hit it to fill it with air', '', air)
+  }
+  if (boss.dollop) {
+    const { state, clock, load } = boss.dollop
+    if (state === FLATTENED) return set('Flat · attack now', 'open', -1, clock)
+    if (state === SWELL) return set('Spitting · ' + plural(load, 'slime'), 'danger', -1, clock)
+    let loose = 0
+    for (let i = 0; i < actors.length; i++) if (actors[i].hp > 0 && isSlime(actors[i].kind)) loose++
+    if (loose) return set('Pop the slimes · ' + loose + ' left', 'hot')
+    return set('Get out from under it', '')
   }
   if (boss.maker) {
     const { lean, pins } = boss.maker

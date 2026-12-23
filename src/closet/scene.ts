@@ -17,7 +17,7 @@ import {
   type PerspectiveCamera,
   type Scene,
 } from 'three'
-import { joints, type Joint } from '../fighterArt.ts'
+import { joints, paintOf, shapeOf, type Joint } from '../fighterArt.ts'
 import { Hero } from '../hero.ts'
 import { outline } from '../outline.ts'
 import { SKINS } from '../wardrobe.ts'
@@ -80,13 +80,13 @@ function cutout(source: BufferGeometry, part: Part, eyes = false) {
   if (geometry && !eyes) return geometry
   const wanted = new Set(cuts[part].map((name) => joints.indexOf(name)))
   const { skinIndex, art } = source.attributes
-  const all = source.index!
+  const all = shapeOf(source).index!
   const kept: number[] = []
   for (let i = 0; i < all.count; i += 3) {
     const v = all.getX(i)
     // A seam blends into its moving cuff, so either bone claims the triangle.
     if (!wanted.has(skinIndex.getX(v)) && !(skinIndex.getY(v) && wanted.has(skinIndex.getY(v)))) continue
-    if (eyes && art.getX(v) !== VISOR && art.getX(v) !== NEON) continue
+    if (eyes && paintOf(art, v) !== VISOR && paintOf(art, v) !== NEON) continue
     kept.push(v, all.getX(i + 1), all.getX(i + 2))
   }
   geometry = new BufferGeometry()
@@ -101,7 +101,7 @@ const point = new Vector3()
 function bounds(body: SkinnedMesh, low: Vector3, high: Vector3) {
   low.setScalar(Infinity)
   high.setScalar(-Infinity)
-  const index = body.geometry.index!
+  const index = shapeOf(body.geometry).index!
   for (let i = 0; i < index.count; i++) {
     body.getVertexPosition(index.getX(i), point)
     low.min(point)
@@ -141,7 +141,9 @@ export function tracePart({ model, loose }: Hero, look: Look, part: Part): Trace
     stamp = skin
   }
   stamp.frustumCulled = false
-  const line = outline(stamp, KEY, true)
+  // The wrist hides just under its sleeve, so leaning its line would print it
+  // through the cloth.
+  const line = outline(stamp, KEY, true, cuts[part] === hand || part === 'charm' ? 0 : undefined)
   stamp.renderOrder = 4
   line.renderOrder = 5
   return { stamp, line }
@@ -158,7 +160,7 @@ export function partAt(hit: Intersection, hero: Hero, look: Look, current: Part)
   const { skinIndex, art } = hero.model.geometry.attributes
   const joint = joints[skinIndex.getX(hit.face!.a)]
   if (joint === 'head' || joint === 'crest') {
-    const slot = art.getX(hit.face!.a)
+    const slot = paintOf(art, hit.face!.a)
     return slot === VISOR || slot === NEON ? 'face' : 'avatar'
   }
   if (joint === 'charm') return 'charm'

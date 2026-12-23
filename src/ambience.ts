@@ -214,6 +214,26 @@ export const PLACES: Readonly<Record<string, Place>> = {
     ],
     sole: 'wood',
   },
+  // Vats turning over slowly, with a fat bubble now and then.
+  'Color Kitchen': {
+    room: { seconds: 0.62, tone: 5600, early: 0.013 },
+    air: [
+      { hz: 170, q: 0.8, level: 0.085, swell: 5.6, drift: 40 },
+      { hz: 760, q: 1.4, level: 0.016, swell: 3.7, drift: 190 },
+    ],
+    calls: [
+      {
+        every: [7, 19],
+        play: (play, r) => {
+          const pan = r() * 1.6 - 0.8
+          const hz = 90 + 70 * r()
+          play('sine', hz, hz * 2.3, 0.16, 0.05, 0, 0.03, pan)
+          play('sine', hz * 2.1, hz * 3.6, 0.06, 0.028, 0.15, 0.002, pan)
+        },
+      },
+    ],
+    sole: 'tile',
+  },
   // Weather round the top of the tower.
   'Crown Press': {
     room: { seconds: 0.75, tone: 6500, early: 0.028 },

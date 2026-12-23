@@ -20,6 +20,7 @@ export type Climate =
   | 'lane'
   | 'furnace'
   | 'echo'
+  | 'vivid'
   | 'storm'
   | 'lean'
   | 'loose'
@@ -31,6 +32,7 @@ export const CLIMATES: Readonly<Record<Place, Climate>> = {
   'Drowned Quarter': 'float',
   'Type Foundry': 'furnace',
   'Choir Loft': 'echo',
+  'Color Kitchen': 'vivid',
   'Crown Press': 'storm',
   // Mana has to be earned. See coins.ts.
   'Counting House': 'lean',
@@ -59,6 +61,8 @@ export const WEATHER = {
   // A blast of radius `least` or more is heard again on the same spot. `r` and
   // `power` are shares of the first. `apart` keeps a barrage to one echo a spot.
   echo: { delay: 0.6, r: 0.75, power: 0.35, least: 1.8, apart: 1.6, push: 5 },
+  // Color never dries. A mark stays on a monster until something reacts with it.
+  vivid: { mark: 60 },
   // The sky answers a Spark on the spot it struck.
   storm: { delay: 0.62, r: 1.7, power: 0.6, apart: 2.4 },
   // Every shove carries a monster this much farther, and off an edge.

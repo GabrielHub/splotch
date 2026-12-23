@@ -63,6 +63,8 @@ const INLAYS: Record<Place, (x: number, z: number) => boolean> = {
   'Type Foundry': (_, z) => z === 6 || z === 12,
   // Five lines across the court, ruled for music.
   'Choir Loft': (x, z) => z % 4 === 0 && z <= 8 && x >= 4,
+  // Drops let fall in rows.
+  'Color Kitchen': (x, z) => x % 4 === 2 && z % 4 === 2,
   'Crown Press': (x, z) => Math.abs(Math.hypot(x, z) - 8) < 1,
   // Columns, ruled for figures.
   'Counting House': (x) => x === 4 || x === 10,
