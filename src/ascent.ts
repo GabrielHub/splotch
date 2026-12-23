@@ -89,3 +89,11 @@ export const sunk = (t: number) =>
   44 * (t < TURN ? ease((t - 0.3) / (TURN - 0.4)) : 1 - ease((t - TURN) / 1.9))
 // Where the hand that turns it has got to, from one side to the other.
 export const turning = (t: number) => clamp((t - 0.1) / 2.5)
+// The chests and then the lever drop onto the court in turn. Each meets the
+// floor partway through its fall, and spends the rest of it on one bounce.
+export const DROP = 0.62
+export const BOUNCE = 1.36
+export const DROPS = [0, 1, 2].map((i) => {
+  const from = 0.25 + i * 0.16
+  return { from, lands: from + DROP / BOUNCE }
+})

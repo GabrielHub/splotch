@@ -83,7 +83,7 @@ for (const kind of BOSSES)
       assert.ok(d.holds(boss.id))
       if (game.timer && game.timer < 0.1) {
         // The last one goes straight to the end of the run, so its picture holds.
-        if (kind !== 'maker') assert.ok(d.stage.court > 0.95, 'the camera is back before the cards')
+        if (kind !== 'maker') assert.ok(d.stage.court > 0.95, 'the camera is back before the chests')
         assert.ok(!d.place(boss.id)?.body.shown, 'nothing is left of it')
       }
       step(game, {}, tick)

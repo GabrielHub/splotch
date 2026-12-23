@@ -33,6 +33,7 @@ import {
   TURN,
   type Place,
 } from './systems/tower'
+import { VOTE } from './systems/chests'
 import { REFLECTED } from './waterMirror'
 import { gate, bumper, slab, parapet } from './stands.ts'
 import { chapterCover, COVER_UNIT, tipped, vessel } from './stageProps.ts'
@@ -61,7 +62,9 @@ import { isBare } from './systems/crown.ts'
 import { colored, IN_PERSON } from './systems/bosses/maker.ts'
 import { Town } from './town.ts'
 import { upright } from './systems/upright.ts'
-import { active, CARDINAL, key, layout, tileAt, type Layout } from './terrain.ts'
+import { active, CARDINAL, homeX, homeZ, key, layout, tileAt, type Layout } from './terrain.ts'
+import { turnPages } from './floorPages.ts'
+import { pageAt, shaking } from './pages.ts'
 const shardLimit = 240
 const scratch = new Object3D()
 const shardColor = new Color()
@@ -84,6 +87,8 @@ const INLAYS: Record<Place, (x: number, z: number) => boolean> = {
   // Kerbs either side of a street, and the lane that crosses it.
   'Drowned Quarter': (x, z) => (x === 4 && z >= 4) || (z === 4 && x >= 6),
   'Skittle Alley': (x, z) => x === 4 && z <= 12,
+  // The stitching holes down each fold.
+  Bindery: (x, z) => (x <= 2 && z % 4 === 0 && z > 2) || (z <= 2 && x % 4 === 0 && x > 2),
   'Type Foundry': (_, z) => z === 6 || z === 12,
   // Five lines across the court, ruled for music.
   'Choir Loft': (x, z) => z % 4 === 0 && z <= 8 && x >= 4,
@@ -173,7 +178,10 @@ export class Arena {
   readonly tools = new PageTools(this.material)
   private readonly town = new Town(this.material)
   private ride?: number
-  private turn?: number
+  // Where the page turn has got to, while one is turning. See ascent.ts.
+  private leaf?: number
+  // The layout seed of the court that has been laid out ahead.
+  private ready?: number
   private readonly clouds = makeClouds()
   readonly light = new StageLight()
   private readonly sky = new Color()
@@ -208,6 +216,10 @@ export class Arena {
   private started = false
   private sceneryDirty = true
   private shifting = false
+  // Whether the pages of a loose floor moved this frame.
+  private turning = false
+  private posed = ''
+  private rattle = 0
 
   constructor() {
     for (const mesh of [this.chips, this.props.mesh, this.vessels.mesh, this.locks.mesh, this.outline])
@@ -242,7 +254,7 @@ export class Arena {
     this.rolling.clear()
     this.cutaway.clear()
     this.dyes.clear()
-    this.ride = this.turn = undefined
+    this.ride = this.leaf = undefined
     this.tools.reset()
     this.splashes.length = 0
     this.damage.fill(0)
@@ -290,7 +302,14 @@ export class Arena {
   // `age` is how long ago the splash landed.
   paint(p: Paint, age = 0) {
     this.pigment.stamp(p, age > DRY)
-    this.splashes.push({ x: p.x, z: p.z, r: p.death ? p.r * 1.25 : p.r })
+    // Paint is told where it lies on the closed floor.
+    const pages = this.map?.pages
+    const k = pages ? pageAt(pages, p.x, p.z) * 2 : 0
+    this.splashes.push({
+      x: p.x + (pages?.off[k] ?? 0),
+      z: p.z + (pages?.off[k + 1] ?? 0),
+      r: p.death ? p.r * 1.25 : p.r,
+    })
   }
 
   // The Maker lets go, `age` seconds ago and at this point, and the whole town comes back.
@@ -324,11 +343,12 @@ export class Arena {
     const maker = game.actors.find((a) => a.maker)?.maker
     const bare = isBare(game) ? 27 : maker?.act === IN_PERSON ? 23 - 5.75 * colored(maker) : 0
     this.world.bare.value += Math.max(-30 * dt, Math.min(30 * dt, bare - this.world.bare.value))
+    this.turn(game, calm)
     // The drawing of the clouds is laid flat, so its up is the world's -Z.
     this.clouds.sunward.copy(this.light.toSun).multiplyScalar(1.6)
     this.clouds.sunward.y *= -1
     this.lift.update(game, dt, calm)
-    this.tools.update(dt, game, age, this.enamel, this.turn)
+    this.tools.update(dt, game, age, this.enamel, this.leaf)
     for (let i = 0; i < this.splashes.length; i++) {
       const hit = this.splashes[i]
       for (let j = 0; j < map.structures.length; j++) {
@@ -343,7 +363,7 @@ export class Arena {
     this.time.value += dt
     this.drained.value += (drain(game) - this.drained.value) * (1 - Math.exp(-2.4 * dt))
     this.clouds.time.value = this.time.value
-    let repave = !this.started || this.collapsing.size > 0 || this.shifting,
+    let repave = !this.started || this.collapsing.size > 0 || this.shifting || this.turning,
       contacts = !this.started
     for (let i = 0; i < map.blocks.length; i++) {
       const b = map.blocks[i]
@@ -382,7 +402,7 @@ export class Arena {
   // Metres between a piece of the court and its place while the tower moves.
   // The deck never leaves the lift.
   offset(x: number, z: number) {
-    if (this.turn !== undefined) {
+    if (this.leaf !== undefined) {
       const over = this.flip(x, z)
       return -16 * over * over
     }
@@ -396,7 +416,7 @@ export class Arena {
 
   // How far over a stone of the page is while it turns. See ascent.ts.
   private flip(x: number, z: number) {
-    const t = this.turn
+    const t = this.leaf
     return t === undefined || x * x + z * z < 25 ? 0 : flipped(t, x, scatter(x, z))
   }
 
@@ -404,7 +424,7 @@ export class Arena {
   // across it, and lie down again as the next one.
   private turnOver(game: Game, t: number) {
     this.shifting = this.sceneryDirty = true
-    this.turn = t < TURN + TURNED ? t : undefined
+    this.leaf = t < TURN + TURNED ? t : undefined
     this.ride = undefined
     const leaving = t < TURN
     const k = ease(t / (TURN * 1.3))
@@ -421,12 +441,12 @@ export class Arena {
   private shift(game: Game, calm: boolean) {
     const turning = calm ? undefined : turnTime(game)
     if (turning !== undefined) return this.turnOver(game, turning)
-    if (this.turn !== undefined) this.shifting = this.sceneryDirty = true
+    if (this.leaf !== undefined) this.shifting = this.sceneryDirty = true
     const t = rideTime(game)
     const moving = !calm && t !== undefined
     // Repave for one more frame after the last stone lands.
-    this.shifting = moving || this.ride !== undefined || this.turn !== undefined
-    this.turn = undefined
+    this.shifting = moving || this.ride !== undefined || this.leaf !== undefined
+    this.leaf = undefined
     this.sceneryDirty ||= this.shifting
     this.ride = moving && t < RIDE + LAID ? t : undefined
     // The deck gives its color back before the next floor's page arrives.
@@ -441,6 +461,7 @@ export class Arena {
       )
       const here = daylight(this.place)
       this.light.set(here, this.dawn ? DAWN : here, this.dawn)
+      this.prepare(game)
       return
     }
     const leaving = t < RIDE
@@ -460,8 +481,42 @@ export class Arena {
     this.light.set(daylight(below), daylight(next), height / CLIMB)
   }
 
+  // While the team picks a chest, lay out the next court and raise what stands
+  // around it. The ride then finds both ready.
+  private prepare(game: Game) {
+    if (game.phase !== 'draft') return
+    const seed = courtSeed(game.runSeed, game.wave + 1)
+    // The clock only runs once somebody has walked up to a station. By then the
+    // chests have landed. One part a frame.
+    if (game.draft!.won === undefined && game.timer >= VOTE.patience) return
+    if (this.ready === seed) return this.around.prepare(placeAfter(game), seed)
+    this.ready = seed
+    layout({ ...game, wave: game.wave + 1, layout: seed })
+  }
+
+  private turn(game: Game, calm: boolean) {
+    const pages = this.map!.pages
+    turnPages(pages)
+    if (!pages) {
+      this.turning = false
+      return
+    }
+    const rattle = calm || !game.shift ? 0 : shaking(game.shift)
+    const posed = pages.off.join()
+    this.turning = posed !== this.posed || rattle > 0 || this.rattle > 0
+    this.posed = posed
+    this.rattle = rattle
+    this.sceneryDirty ||= this.turning
+  }
+
   private height(b: Block) {
-    if (b.gate === undefined) return 0
+    if (b.gate === undefined) {
+      if (!this.rattle) return 0
+      // Each page jumps on its own.
+      const k = pageAt(this.map!.pages!, homeX(b), homeZ(b))
+      const t = this.time.value
+      return -0.075 * this.rattle * (0.5 + 0.5 * Math.sin(t * (31 + 5 * k) + k * 2) * Math.sin(t * 13 + k))
+    }
     const lock = this.map!.blocks[b.gate]
     const other = b.link === undefined ? undefined : this.map!.blocks[b.link]
     if (!this.gone.has(lock) || (other && !this.gone.has(other))) return other ? -32 : -4.8
@@ -472,10 +527,11 @@ export class Arena {
   }
 
   private inlay(b: Block) {
-    if (this.place && INLAYS[this.place](Math.abs(b.x), Math.abs(b.z))) return this.enamel
+    if (this.place && INLAYS[this.place](Math.abs(homeX(b)), Math.abs(homeZ(b)))) return this.enamel
   }
 
   private pave(map: Layout) {
+    const { pages } = map
     this.paving.mesh.count = this.rubble.mesh.count = this.edges.mesh.count = 0
     for (const b of map.floors) {
       const over = this.flip(b.x, b.z)
@@ -494,8 +550,13 @@ export class Arena {
       // A stone in flight shows its own legs only once it is nearly home.
       if (shift < -1.5 || over) continue
       for (const [nx, nz] of CARDINAL) {
-        const other = map.tiles.get(key(b.x + 2 * nx, b.z + 2 * nz))
-        if (other && this.height(other) + this.offset(other.x, other.z) >= y - 0.1) continue
+        const other = map.tiles.get(key(homeX(b) + 2 * nx, homeZ(b) + 2 * nz))
+        const torn =
+          other &&
+          pages &&
+          !pages.whole &&
+          pageAt(pages, homeX(b), homeZ(b)) !== pageAt(pages, homeX(other), homeZ(other))
+        if (other && !torn && this.height(other) + this.offset(other.x, other.z) >= y - 0.1) continue
         scratch.position.set(b.x + nx, y, b.z + nz)
         scratch.rotation.set(0, Math.atan2(nx, nz), 0)
         this.edges.put(scratch, dye)

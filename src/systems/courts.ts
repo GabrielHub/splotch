@@ -1,4 +1,5 @@
 import type { Reagent } from '../model.ts'
+import { pageAt } from '../pages.ts'
 import type { Place } from './tower.ts'
 
 // The main court of each Horde stage. A run rolls its edge,
@@ -41,6 +42,8 @@ export type Court = {
   set?: (pick: Pick) => Piece[]
   // How much its cover takes, when it isn't the usual.
   hp?: number
+  // It is four pages that come apart. See drift.ts.
+  loose?: boolean
 }
 
 const QUARTER = Math.PI / 4
@@ -141,6 +144,23 @@ export const COURTS: Readonly<Record<Place, Court>> = {
     free: (x, z) => Math.hypot(x, z) > 13.9 || KINGPIN_POSTS.some((p) => Math.hypot(x - p.x, z - p.z) < 5),
     rolls: true,
     bare: true,
+  },
+  // Low stacks of folded sheets, out toward the corners of four loose pages.
+  Bindery: {
+    sizes: [
+      [6, 6],
+      [7, 6],
+      [6, 7],
+      [7, 7],
+    ],
+    cuts: [1, 2, 3],
+    bites: 3,
+    cover: { least: 4, most: 4, w: 3, d: 1.5, h: 1.7, turn: (pick) => pick(2) * 2 * QUARTER },
+    holds: ['water', 'fire', 'spark', 'growth'],
+    clear: 5.5,
+    // The Gutter reaches out over the middle.
+    bare: true,
+    loose: true,
   },
   // Rowing boats that came down keel up, wherever the water let go of them.
   'Drowned Quarter': {
@@ -336,6 +356,8 @@ function roll(court: Court, pick: Pick) {
   for (let i = -width; i <= width; i++)
     for (let j = -depth; j <= depth; j++) if (joined.has(at(i, j))) tiles.push({ i, j })
 
+  // The seams run between two rows of stones, a step to one side of the middle.
+  const seam = court.loose ? { x: pick(2) * 2 - 1, z: pick(2) * 2 - 1 } : undefined
   const pieces: Piece[] = []
   const floored = (p: { x: number; z: number }) => joined.has(at(Math.round(p.x / 2), Math.round(p.z / 2)))
   function fits(p: Piece, clear: number) {
@@ -345,7 +367,9 @@ function roll(court: Court, pick: Pick) {
     const edge = corners(p, 0)
     if (edge.some((q) => Math.hypot(q.x, q.z) < clear)) return false
     // A lane runs behind every piece, so the rim never makes a dead end.
-    if (!corners(p, GAP).every(floored)) return false
+    const around = corners(p, GAP)
+    if (!around.every(floored)) return false
+    if (seam && around.some((q) => pageAt(seam, q.x, q.z) !== pageAt(seam, p.x, p.z))) return false
     return pieces.every(
       (o) => edge.every((q) => away(o, q) > GAP) && corners(o, 0).every((q) => away(p, q) > GAP),
     )
@@ -385,5 +409,5 @@ function roll(court: Court, pick: Pick) {
     court.free,
   )
   const sockets = scatter(SOCKETS, VESSEL, () => 0, 4.7)
-  return { width, depth, tiles, covers, sockets }
+  return { width, depth, tiles, covers, sockets, seam }
 }
