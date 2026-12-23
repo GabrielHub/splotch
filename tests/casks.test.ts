@@ -2,7 +2,7 @@ import assert from 'node:assert/strict'
 import { test } from 'vite-plus/test'
 import { fracture } from '../src/combat.ts'
 import { ecs } from '../src/ecs/world.ts'
-import { bossWave, jump } from '../src/lab/sim.ts'
+import { jump, stageWave } from '../src/lab/sim.ts'
 import { broken, type Game, type Player } from '../src/model.ts'
 import { createStateDecoder, createStateEncoder } from '../src/protocol.ts'
 import { createGame, step } from '../src/sim.ts'
@@ -11,11 +11,10 @@ import { layout } from '../src/terrain.ts'
 
 const lead: Player = { id: 'p1', name: 'Lead', role: 'ranger', skin: 0 }
 const dt = 1 / 60
-const FIRST = bossWave('kingpin') - 4
 // An alley with one cask, one player and one monster, all held still.
 function alley(seed = 5) {
   const game = createGame('horde', [lead], seed)
-  jump(game, FIRST)
+  jump(game, stageWave(game, 'Skittle Alley'))
   step(game, {}, dt)
   step(game, {}, game.timer)
   game.remaining = 0

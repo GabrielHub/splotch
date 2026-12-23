@@ -1898,7 +1898,7 @@ function summon(game: Game, a: Actor, strike: Strike, range: number, preview?: H
     (kind === 'meteor' || kind === 'nova' ? 0.57 : 0.32) + (boss ? boss.summon.delay : heavy ? 0.22 : 0)
   const [base, bonus] = SUMMON_DAMAGE[a.role][heavy ? 'heavy' : 'light']
   const damage = boss
-    ? (boss.summon.damage + game.wave * boss.summon.damagePerWave) * horde[game.difficulty].damage
+    ? boss.summon.damage * horde[game.difficulty].damage
     : (base + bonus * charge) * (heavy ? 1 : mods(game).light)
   const power = damage * (spell.length === 4 ? FOUR_BOOST : 1)
   const marks = preview ?? game.hazards

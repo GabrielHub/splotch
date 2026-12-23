@@ -212,7 +212,7 @@ test('the lamps come back on when it falls', () => {
 
 test('a moth smothers the nearest flame, a stun stops it, and in the dark it bites', () => {
   const { game, me } = room()
-  jump(game, bossWave('lampblack') - 4)
+  jump(game, bossWave(game, 'lampblack') - 4)
   step(game, {}, dt)
   step(game, {}, game.timer)
   const world = ecs(game)

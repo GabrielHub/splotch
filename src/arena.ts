@@ -20,8 +20,8 @@ import { printMaterial } from './printMaterial.ts'
 import { makeClouds } from './clouds'
 import { COVER, worldColor } from './worldColor.ts'
 import { makeLift } from './lift'
-import { cardOf } from './floorCards'
-import { CLIMB as STOREYS, floorOf, floorSeed, placeAt, RIDE, type Place } from './systems/tower'
+import { cardOf, floorCards } from './floorCards'
+import { floorOf, floorSeed, placeAt, placeOf, PLACES, RIDE, type Place } from './systems/tower'
 import { REFLECTED } from './waterMirror'
 import { gate, bumper, slab, parapet } from './stands.ts'
 import { brazier, chapterCover, COVER_UNIT, tipped, vessel } from './stageProps.ts'
@@ -37,7 +37,6 @@ import { active, CARDINAL, key, layout, tileAt, type Layout } from './terrain.ts
 const shardLimit = 240
 const scratch = new Object3D()
 const shardColor = new Color()
-const scratchColor = new Color()
 // A prop is always the color of what it holds.
 const holding = {
   water: new Color(RECIPES.x.color),
@@ -63,7 +62,9 @@ const INLAYS: Record<Place, (x: number, z: number) => boolean> = {
   'Crown Press': (x, z) => Math.abs(Math.hypot(x, z) - 8) < 1,
   'Lamp House': (x, z) => x === 6 || z === 6,
 }
-const inks = STOREYS.map((place) => new Color(cardOf(place)!.color))
+const PAPER = new Color(0x939393)
+const inks = new Map(PLACES.map((place) => [place, new Color(floorCards[place].color)]))
+const inkOf = (place?: Place) => (place && inks.get(place)) ?? PAPER
 const up = new Vector3(0, 1, 0),
   axle = new Vector3(),
   lie = new Quaternion()
@@ -112,7 +113,6 @@ export class Arena {
   private readonly court = court()
   readonly print = this.court.map
   private readonly lift = makeLift()
-  private floor = 0
   private place?: Place
   private enamel?: Color
   // What a crate or a gate looks like once a fight has reached it.
@@ -272,14 +272,12 @@ export class Arena {
     if (this.map && map !== this.map) this.reset()
     if (!this.map) {
       this.map = map
-      const floor = game.mode === 'horde' && !game.practiceBoss ? floorOf(game.wave) : 0
-      if (floor !== this.floor) {
-        const stage = placeAt(floor)
-        this.props.reshape(chapterCover(stage))
-        if (stage) this.vessels.reshape(vessel(stage))
+      const place = placeOf(game)
+      if (place !== this.place) {
+        this.props.reshape(chapterCover(place))
+        if (place) this.vessels.reshape(vessel(place))
       }
-      this.floor = floor
-      this.place = placeAt(floor)
+      this.place = place
       this.court.stamp(this.place)
       const card = cardOf(this.place)
       this.enamel = card && new Color(card.color)
@@ -368,31 +366,31 @@ export class Arena {
     this.ride = moving && t < RIDE + LAID ? t : undefined
     // The deck gives its color back before the next floor's page arrives.
     this.pigment.tide.value = moving && t < RIDE ? EBBED * ease((t - 0.8) / (RIDE - 1.3)) : 0
-    const floor = this.floor
-    const paper = scratchColor.set(0x939393)
-    const from = floor ? inks[floor - 1] : paper
+    const from = inkOf(this.place)
     if (!moving) {
-      this.around.build(floor, game.layout)
+      this.around.build(this.place, game.layout)
       this.around.carry(0)
       this.around.climb(undefined, from, from)
-      this.clouds.tint(floor ? from : undefined)
+      this.clouds.tint(this.place ? from : undefined)
       const here = daylight(this.place)
       this.light.set(here, here, 0)
       return
     }
     const leaving = t < RIDE
     const height = climbed(t)
-    const low = leaving ? from : inks[floor - 2]
-    const high = leaving ? inks[floor] : from
+    const floor = floorOf(game.wave)
+    const below = leaving ? this.place : placeAt(game, floor - 1)
+    const next = leaving ? placeAt(game, floor + 1) : this.place
+    const low = inkOf(below)
+    const high = inkOf(next)
     // Trade the skylines while the walls of the shaft hide both.
     const above = height > (SHAFT.from + SHAFT.to) / 2
-    if (leaving && above) this.around.build(floor + 1, floorSeed(game.layout, 2))
-    else this.around.build(floor, game.layout)
+    if (leaving && above) this.around.build(next, floorSeed(game.runSeed, floor + 1))
+    else this.around.build(this.place, game.layout)
     this.around.carry(above ? CLIMB - height : -height)
     this.around.climb(height, low, high)
     this.clouds.tint(this.sky.copy(low).lerp(high, height / CLIMB))
-    const next = leaving ? floor : floor - 1
-    this.light.set(daylight(placeAt(next)), daylight(placeAt(next + 1)), height / CLIMB)
+    this.light.set(daylight(below), daylight(next), height / CLIMB)
   }
 
   private height(b: Block) {
@@ -546,7 +544,7 @@ export class Arena {
     this.lamps.flush()
     this.locks.flush()
     this.outline.count = this.props.mesh.count
-    this.outline.visible = this.floor === 0 && this.outline.count > 0
+    this.outline.visible = !this.place && this.outline.count > 0
   }
 
   // A cask lies on its side and turns by the ground it covers. Online its

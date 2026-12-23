@@ -48,7 +48,9 @@ export const WEATHER = {
   dark: { lit: 1.3 },
 }
 
-export function climateOf(game: Pick<Game, 'mode' | 'practiceBoss' | 'wave'>): Climate | undefined {
+export function climateOf(
+  game: Pick<Game, 'mode' | 'practiceBoss' | 'wave' | 'runSeed'>,
+): Climate | undefined {
   const place = placeOf(game)
   return place && CLIMATES[place]
 }

@@ -3,7 +3,7 @@ import { BEAT, LOW } from './heartbeat.ts'
 import { form, type Actor, type Game, type GameEvent } from './model.ts'
 import type { Feel, Level, Pulse } from './motors.ts'
 import { RECIPES, recipe, type Element, type Spell } from './recipes.ts'
-import { RIDE, TOUCHDOWN, floorOf, isBossWave, placeAt } from './systems/tower.ts'
+import { RIDE, TOUCHDOWN, isBossWave } from './systems/tower.ts'
 
 // Everything the game says through a controller or a phone. Phones only speak
 // up for what a thumb on glass can't tell by itself and for what matters.
@@ -224,7 +224,7 @@ export function buzz(e: GameEvent, id: string, game: Pick<Game, 'actors'>): Feel
       return feel(2, [p(0, 45, 0, 0.4), p(64, 120, 0.4, 0.5)], [12, 45, 28])
     case 'wave': {
       if (!isBossWave(value)) return feel(1, [p(0, 110, 0.3, 0.06)])
-      if (placeAt(floorOf(value)) !== 'Choir Loft') return cue('boss')
+      if (!game.actors.some((a) => a.hush)) return cue('boss')
       // The air goes out of the room, and the hand empties with it.
       return feel(
         2,

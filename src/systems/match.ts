@@ -13,7 +13,7 @@ import {
   type Difficulty,
 } from '../model.ts'
 import { ecs } from '../ecs/world.ts'
-import { ground, hasContactMeta, distance, confine } from '../collision.ts'
+import { ground, hasContactMeta, distance, confine, noteSubsidence } from '../collision.ts'
 import { activeIn, clampTarget, layout } from '../terrain.ts'
 import { emit } from '../combat.ts'
 import { MANA, rivals, rand } from './rules.ts'
@@ -32,7 +32,7 @@ import {
   RUN_WAVES,
   onDeck,
   floorOf,
-  placeAt,
+  placeOf,
   floorSeed,
   introSeconds,
   isBossWave,
@@ -164,6 +164,9 @@ function place(game: Game, a: Actor, pos: Point, hp: number) {
   })
 }
 
+// Swarm practice stands outside the tower, with Monolith's own crowd.
+const stageOf = (game: Game) => STAGES[placeOf(game) ?? 'Floodgate']
+
 function spawn(game: Game, openingSlot?: number) {
   const wave = game.wave
   const n = rand(game)
@@ -171,7 +174,7 @@ function spawn(game: Game, openingSlot?: number) {
   const pack = ecs(game).monsters.filter((a) => a.hp > 0)
   const cap = game.difficulty === 'hard' ? 3 : 2
   const can = (kind: Kind, n: number) => pack.filter((p) => p.kind === kind).length < n
-  const stage = STAGES[placeAt(floorOf(wave))!]
+  const stage = stageOf(game)
   const at = waveInFloor(wave)
   let kind: EnemyKind = stage.lead
   if (openingSlot === 0 && game.practiceBoss) kind = 'monolith'
@@ -327,7 +330,9 @@ function ride(game: Game, dt: number) {
   // The deck mends itself before it docks.
   for (const tile of layout(game).floors) {
     const lost = game.damage[tile.id]
-    if (lost && Math.hypot(tile.x, tile.z) < 5) game.damage[tile.id] = Math.max(0, lost - tile.hp * dt)
+    if (!lost || Math.hypot(tile.x, tile.z) >= 5) continue
+    game.damage[tile.id] = Math.max(0, lost - tile.hp * dt)
+    noteSubsidence(game, tile)
   }
   if (game.timer <= 0) newWave(game)
 }
@@ -373,7 +378,7 @@ function newWave(game: Game) {
   emit(game, 'wave', '', { x: 0, z: 0 }, 'ink', { value: game.wave })
   const pack = Math.min(game.remaining, boss ? 2 : game.difficulty === 'easy' ? count + 1 : count + 2)
   for (let i = 0; i < pack; i++) spawn(game, i)
-  const loose = STAGES[placeAt(floorOf(game.wave))!].strays
+  const loose = stageOf(game).strays
   if (loose && !boss && waveInFloor(game.wave) >= loose.from)
     strays(game, Math.round(loose.count * tier.pack))
   if (mods(game).bounty && !game.practiceBoss) spawnElite(game)
