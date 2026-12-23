@@ -161,6 +161,9 @@ function fit(
     ctx.font = `${style} ${size}px ${FONT}`
     if (wrap(ctx, text, width).length <= most) break
   }
+  // Even out the lines, so no word is left alone on the last one.
+  const { length } = wrap(ctx, text, width)
+  while (width > 200 && wrap(ctx, text, width - 20).length === length) width -= 20
   return { size, lines: wrap(ctx, text, width) }
 }
 function slab(
@@ -312,11 +315,11 @@ function ring() {
         float c=fract(a*8.+turn), wing=abs(c-.5)*2.;
         float arrow=(1.-smoothstep(.2,.26,wing))*line(r-1.15+wing*.16,.035);
         float disc=(1.-smoothstep(filled-.02,filled,r/.93))*step(.001,filled);
-        float edge=line(r/.93-filled,.022)*step(.001,filled);
+        float edge=line(r/.93-filled,.022)*step(.001,filled), hem=line(r/.93-filled,.05)*step(.001,filled);
         float haze=(1.-smoothstep(.2,1.,r))*.12;
-        vec3 color=mix(vec3(.06,.05,.09),tone,max(rim*mix(.42,1.,on),max(arrow,max(disc,haze*4.))));
+        vec3 color=mix(vec3(.06,.05,.09),tone,max(rim*mix(.42,1.,on),max(arrow,max(disc*(1.-hem),haze*4.))));
         color=mix(color,vec3(1.,.99,.93),max(edge,rim*on*.35));
-        float alpha=max(max(dark,arrow*.9),max(disc*.42,max(edge,haze)));
+        float alpha=max(max(dark,arrow*.9),max(disc*.5,max(max(edge,hem*.8),haze)));
         gl_FragColor=vec4(color,alpha*shown);
         #include <colorspace_fragment>
       }`,
@@ -369,7 +372,7 @@ function coin() {
   }
 }
 
-const WIDE = { far: 5, near: 6.6, lever: 3.6 }
+const WIDE = { far: 6.4, near: 7.4, lever: 4.4 }
 const DROP = 0.62
 export class Rewards {
   readonly root = new Group()
@@ -479,8 +482,9 @@ export class Rewards {
       s.sign.near = s.near
       const width =
         (s.model.pulls ? WIDE.lever : MathUtils.lerp(WIDE.far, WIDE.near, s.near)) * (narrow ? 0.86 : 1)
-      s.sign.pose(width, mine ? 1 : s.near, shown * leave, !s.model.pulls)
-      const above = s.model.pulls ? 2.7 : 3.1 + 0.5 * s.near
+      s.sign.pose(width, s.near, shown * leave, !s.model.pulls)
+      // Clear of the chest behind it, and of the coin once that rises.
+      const above = s.model.pulls ? 2.9 : 3.5 + (mine ? 1.6 * ease(opened / 0.4) : 1.5 * s.near)
       s.sign.root.position.set(
         x,
         floor + above + (calm ? 0 : 0.06 * Math.sin(this.elapsed * 1.7 + i)),

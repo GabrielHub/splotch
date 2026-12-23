@@ -37,14 +37,22 @@ const PLACES: readonly Point[] = [
   { x: 5.4, z: -2.4 },
   { x: 0, z: -6.6 },
 ]
-const CLEAR = { gap: 4.4, cover: 1.6, rim: 1.2, far: 10.5 }
+// Chests stand a sign's width apart where the court has room for it.
+const CLEAR = { wide: 8, gap: 4.4, cover: 1.6, rim: 1.2, far: 10.5 }
 
 // Whether a station fits here: whole ground all round it, off the lift, out of
 // the cover, apart from the others, and not on top of somebody.
-function fits(game: Game, map: Layout, p: Point, taken: readonly Point[], team: readonly Point[]) {
+function fits(
+  game: Game,
+  map: Layout,
+  p: Point,
+  taken: readonly Point[],
+  team: readonly Point[],
+  gap: number,
+) {
   const d = Math.hypot(p.x, p.z)
   if (d < DECK + 1.3 || d > CLEAR.far) return false
-  for (const o of taken) if (Math.hypot(p.x - o.x, p.z - o.z) < CLEAR.gap) return false
+  for (const o of taken) if (Math.hypot(p.x - o.x, p.z - o.z) < gap) return false
   for (const a of team) if (Math.hypot(p.x - a.x, p.z - a.z) < RINGS[0] + 0.3) return false
   for (let x = -1; x <= 1; x++)
     for (let z = -1; z <= 1; z++) {
@@ -65,13 +73,18 @@ function place(game: Game): Draft['spots'] {
   for (const ideal of PLACES) {
     let best: Point | undefined,
       least = Infinity
+    const lone = spots.length === 1 ? CLEAR.wide : CLEAR.gap
     // First clear of everyone, then clear of the scenery alone.
-    for (const crowd of [team, []]) {
+    for (const [crowd, gap] of [
+      [team, lone],
+      [[], lone],
+      [[], CLEAR.gap],
+    ] as const) {
       if (best) break
       for (let x = -10; x <= 10; x += 0.5)
         for (let z = -10; z <= 10; z += 0.5) {
           const d = Math.hypot(x - ideal.x, z - ideal.z)
-          if (d >= least || !fits(game, map, { x, z }, spots, crowd)) continue
+          if (d >= least || !fits(game, map, { x, z }, spots, crowd, gap)) continue
           least = d
           best = { x, z }
         }
