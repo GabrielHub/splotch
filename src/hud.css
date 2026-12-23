@@ -410,6 +410,7 @@
   background: var(--black);
   text-align: center;
   box-shadow: 0.16em 0.16em var(--yellow);
+  transition: opacity 0.18s;
 }
 #ascent b {
   color: var(--yellow);
@@ -417,6 +418,9 @@
 }
 #ascent .sole {
   margin: 0;
+}
+#ascent.aside {
+  opacity: 0;
 }
 @media (max-width: 780px) {
   #ascent b {

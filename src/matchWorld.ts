@@ -185,14 +185,15 @@ function bossFrame(game: Game, boss: Actor): Subject[] {
 }
 
 // What the camera keeps in frame between floors: every station, or just the one
-// a lone player is standing at. A tall screen has room for the nearest alone.
+// a lone player is standing at. A tall screen shows so little across that it
+// comes in sooner.
 function stationsInView({ spots, won }: Draft, me: Actor | undefined, aspect: number): Subject[] {
   const all = spots.map((p) => ({ id: '', x: p.x, z: p.z, vx: 0, vz: 0, y: 1.2 }))
   if (won !== undefined) return [all[won]]
   if (!me) return all
   const away = (i: number) => Math.hypot(me.x - spots[i].x, me.z - spots[i].z)
   const near = [0, 1, 2].reduce((a, b) => (away(b) < away(a) ? b : a))
-  return aspect < 1 || away(near) < RINGS[near] + 0.5 ? [all[near]] : all
+  return away(near) < (aspect < 1 ? 4.2 : RINGS[near] + 0.5) ? [all[near]] : all
 }
 
 export class MatchWorld {

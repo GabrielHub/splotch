@@ -817,6 +817,9 @@ export class Hud {
     const timer = pvp && !staged ? PVP_TIME : Math.max(0, Math.ceil(g.timer))
     const bugs = g.swarm.length
     const exit = g.phase === 'draft' || g.phase === 'ascend'
+    // Out of the way of the signs once somebody has walked up to one.
+    const reading = !!g.draft && (g.draft.won !== undefined || Object.keys(g.draft.votes).length > 0)
+    el.ascent.classList.toggle('aside', reading)
     const statusHidden = g.mode === 'training' || exit
     this.markMs = mods(g).mark * 1000
     this.deck.update(g)
