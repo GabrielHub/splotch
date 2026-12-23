@@ -7,9 +7,10 @@ import { PVP_KILLS, RECIPES, type GameEvent, type Spell } from '../src/model.ts'
 import { BOSS_SONGS, FIGHTS, STAGE_SONGS } from '../src/trackMeta.ts'
 import { arrangements, intensity, score, tracks, type Energy, type Song } from '../src/music.ts'
 import { effect, footfall, hoist } from '../src/sfx.ts'
-import { RIDE, placeAt } from '../src/systems/tower.ts'
+import { RIDE } from '../src/systems/tower.ts'
 import { createGame, step } from '../src/sim.ts'
 import type { Play } from '../src/synth.ts'
+import { climb } from '../src/systems/tower.ts'
 
 const player = { id: 'p1', name: 'Rook', role: 'mage', skin: 0 } as const
 const locals = new Set([player.id])
@@ -329,11 +330,11 @@ test('a song hands over on its last step without a gap', () => {
 
 test('each stage and boss brings its own songs, and Shuffle avoids what was just heard', () => {
   const g = createGame('horde', [player], 12, 'easy')
-  assert.equal(repertoire(g), STAGE_SONGS[placeAt(g, 1)!])
+  assert.equal(repertoire(g), STAGE_SONGS[climb(g.runSeed)[0]])
   g.wave = 5
   assert.equal(repertoire(g), BOSS_SONGS)
   g.phase = 'ascend'
-  assert.equal(repertoire(g), STAGE_SONGS[placeAt(g, 2)!])
+  assert.equal(repertoire(g), STAGE_SONGS[climb(g.runSeed)[1]])
   assert.equal(repertoire(createGame('pvp', [player, { ...player, id: 'p2' }])), FIGHTS)
 
   const shelf = new Shelf()
