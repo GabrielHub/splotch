@@ -840,13 +840,13 @@ export class Figure extends Carved {
   // Out on the page it is as blank as the page, and every element it takes in
   // stays on it: water in the coat, fire in the apron, Spark in the eyes and
   // Growth in the eyeshade.
-  private fillIn(m: NonNullable<Actor['maker']>, t: number) {
+  private fillIn(m: NonNullable<Actor['maker']>, t: number, full: boolean) {
     const { palette, power, pigment } = this.art.effects
     const slots = [CLOTH, CLOTH2, GLOW, CORE2]
     const colors = [0x1fa4ec, 0xff4a2a, 0xffd21f, 0x57c93d]
     const paper = [0xc9c4c6, 0xf7f4ee, 0x8d8892, 0xe4e0da]
     for (let i = 0; i < 4; i++) {
-      const k = taken(m, i)
+      const k = full ? 1 : taken(m, i)
       palette.value[slots[i]].set(paper[i]).lerp(HOT.set(colors[i]), k >= 0.99 ? 1 : k * 0.55)
     }
     power.value = m.stamp ? 0.2 + 0.12 * Math.sin(t * 22) : 0
@@ -857,7 +857,8 @@ export class Figure extends Carved {
     const here = m?.act === IN_PERSON
     // Looking over the top of the page, all of it below the chest is behind the page.
     const over = !rig && m?.act === ON_EDGE
-    if (here) this.fillIn(m, t)
+    // The blow that fills it ends the fight, and a room may not send that last color.
+    if (here) this.fillIn(m, t, !!rig)
     const lean = !rig && m?.lean ? 1 : 0
     const { body, coat, mask, jaw, glare, hurt, wink, lid, crown } = this.bone
     this.squash += (lean - this.squash) * (1 - Math.exp(-4 * dt))

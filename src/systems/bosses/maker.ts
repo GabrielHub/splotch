@@ -273,8 +273,9 @@ function stride(game: Game, boss: Boss<'maker'>, dt: number) {
     boss.x = to.x
     boss.z = to.z
   }
-  if (game.time >= m.next && d < stamp.r + 2.5) m.stamp = paced(game, stamp.warn)
-  if (game.time < m.work || sent(game, 'press') || sent(game, 'wash') || sent(game, 'rub')) return
+  // One ring at a time: nobody can stand in the hole of a plate and out of a stamp.
+  if (game.time >= m.next && d < stamp.r + 2.5 && !sent(game, 'press')) m.stamp = paced(game, stamp.warn)
+  if (m.stamp || game.time < m.work || sent(game, 'press') || sent(game, 'wash') || sent(game, 'rub')) return
   // Everything it knows, in turn.
   m.work = game.time + asked(game, MAKER.works)
   const n = m.last++ % 3
