@@ -1,7 +1,7 @@
 import type { Element, Game, GameEvent } from './model'
 import { rideTime } from './ascent'
 import { bossFor, isBoss } from './enemies'
-import { FLOORS, RIDE, floorOf, isBossWave, openingLayout, waveInFloor } from './systems/tower'
+import { FLOORS, RIDE, floorOf, isBossWave, openingLayout, placeAt, waveInFloor } from './systems/tower'
 import { HushClock, hushScore } from './hushScore'
 import type { Profile } from './profile'
 import { intensity, isWritten, score, type Energy } from './music'
@@ -9,7 +9,6 @@ import { barOf, lengthOf, playersOf } from './songbook'
 import { BOSS_SONGS, FIGHTS, STAGE_SONGS, gridOf, songs, stepSeconds, type Song } from './trackMeta'
 import { chime, effect, footfall, hoist, menuCue, mix, pulse, stageCue, tone } from './sfx'
 import { place } from './ambience'
-import { floorCards } from './floorCards'
 import { BEAT, LOW } from './heartbeat'
 import type { Footfall } from './footfalls'
 import { OPEN_AIR, Synth, type Play } from './synth'
@@ -92,7 +91,7 @@ const inLoft = (game?: Game) =>
 export function whereabouts(game: Game) {
   if (game.mode !== 'horde' || game.practiceBoss) return
   const ride = game.phase === 'ascend' ? (rideTime(game) ?? 0) : 0
-  return floorCards[floorOf(game.wave) - (ride > RIDE / 2 ? 0 : 1)]?.name
+  return placeAt(floorOf(game.wave) + (ride > RIDE / 2 ? 1 : 0))
 }
 
 // The songs that suit what is on screen. Every client picks its own.

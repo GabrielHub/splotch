@@ -1,4 +1,5 @@
 import type { BossKind, EnemyKind } from '../enemies.ts'
+import type { Place } from './tower.ts'
 
 // Who lives on each floor. The story behind the order is in docs/TOWER.md.
 // Weights are relative. A kind joins the draw on wave `from` of its floor,
@@ -14,8 +15,8 @@ export type Stage = {
   strays?: { from: number; count: number }
 }
 
-export const STAGES: readonly Stage[] = [
-  {
+export const STAGES: Readonly<Record<Place, Stage>> = {
+  Floodgate: {
     boss: 'monolith',
     lead: 'grunt',
     residents: [
@@ -26,7 +27,7 @@ export const STAGES: readonly Stage[] = [
     // A few of Monolith's brood get out ahead of it.
     strays: { from: 3, count: 14 },
   },
-  {
+  Spillway: {
     boss: 'undertow',
     lead: 'drip',
     residents: [
@@ -35,7 +36,7 @@ export const STAGES: readonly Stage[] = [
       { kind: 'arcwing', weight: 3, from: 2 },
     ],
   },
-  {
+  Glasshouse: {
     boss: 'thicket',
     lead: 'grunt',
     residents: [
@@ -45,7 +46,7 @@ export const STAGES: readonly Stage[] = [
       { kind: 'binder', weight: 2, from: 3, fewer: 1 },
     ],
   },
-  {
+  'Skittle Alley': {
     // Mostly small and close together, like something set up to be bowled at.
     boss: 'kingpin',
     lead: 'grunt',
@@ -57,7 +58,7 @@ export const STAGES: readonly Stage[] = [
       { kind: 'pouncer', weight: 2, from: 4 },
     ],
   },
-  {
+  'Type Foundry': {
     boss: 'hellbox',
     lead: 'brute',
     residents: [
@@ -68,7 +69,7 @@ export const STAGES: readonly Stage[] = [
       { kind: 'shellac', weight: 2, from: 3, fewer: 1 },
     ],
   },
-  {
+  'Choir Loft': {
     boss: 'hush',
     lead: 'arcwing',
     residents: [
@@ -79,7 +80,7 @@ export const STAGES: readonly Stage[] = [
       { kind: 'shellac', weight: 2, from: 4, fewer: 1 },
     ],
   },
-  {
+  'Crown Press': {
     boss: 'maker',
     lead: 'misprint',
     residents: [
@@ -90,7 +91,7 @@ export const STAGES: readonly Stage[] = [
       { kind: 'binder', weight: 1, from: 4, fewer: 1 },
     ],
   },
-]
+}
 
 // The creature a wave introduces, if any. The lead already introduces itself.
 export const debut = (stage: Stage, wave: number) =>

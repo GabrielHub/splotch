@@ -1,8 +1,8 @@
 import { Color } from 'three'
 import assert from 'node:assert/strict'
 import { test } from 'vite-plus/test'
-import { floorCards } from '../src/floorCards.ts'
 import { RECIPES } from '../src/model.ts'
+import { CLIMB } from '../src/systems/tower.ts'
 import { SCHEMES } from '../src/worldColor.ts'
 
 const chroma = (hex: string) => {
@@ -11,12 +11,9 @@ const chroma = (hex: string) => {
 }
 
 test('every stage in the tower has a picture of its own to bring back', () => {
-  const motifs = floorCards.map(({ name }) => SCHEMES[name]?.motif)
-  assert.ok(
-    motifs.every(Boolean),
-    'missing: ' + floorCards.filter((c) => !SCHEMES[c.name]).map((c) => c.name),
-  )
-  assert.equal(new Set(motifs).size, floorCards.length)
+  const motifs = CLIMB.map((place) => SCHEMES[place]?.motif)
+  assert.ok(motifs.every(Boolean), 'missing: ' + CLIMB.filter((place) => !SCHEMES[place]))
+  assert.equal(new Set(motifs).size, CLIMB.length)
 })
 
 test('restored ground stays duller than the elements cast on it', () => {
