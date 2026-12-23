@@ -18,6 +18,15 @@ const PAN = [1.15, 1.5],
 // The end of the beam a pan hangs from, 1 for the east.
 const side = (x: number) => (x > 0 ? 1 : -1)
 
+// A pan on its way down, and the ring its chains meet in.
+const height = (t: number, i: number) => {
+  const land = PAN[i % 2]
+  return (
+    14 * (1 - ramp(t, land - 1, land)) ** 2 + 0.3 * jolt(t, land, 0.4) * Math.abs(Math.sin((t - land) * 9))
+  )
+}
+const chained = (t: number, i: number) => height(t, i) + 4.7
+
 export const verdict: Staging = {
   enter: {
     play(s) {
@@ -45,8 +54,7 @@ export const verdict: Staging = {
     },
     prop(s, pan, i, at) {
       const land = PAN[i % 2]
-      const down = ramp(s.t, land - 1, land)
-      at.y += 14 * (1 - down) ** 2 + 0.35 * jolt(s.t, land, 0.4) * Math.sin((s.t - land) * 18)
+      at.y += height(s.t, i)
       at.yaw += 1.3 * side(pan.x) * (1 - span(s.t, land - 1, land + 0.3))
     },
     paint(s, fx, g) {
@@ -61,11 +69,11 @@ export const verdict: Staging = {
         m.strip(line, 4.4 - i * 0.6, gold, 0.09 * lit, false, 'beam')
       }
       fx.light(boss.x, 4.5, boss.z + 4, gold, 34 * lit)
-      // Each chain runs up out of sight until the beam takes it.
-      const held = 1 - span(t, LAND - 0.1, LAND + 0.1)
+      // Each chain runs up out of sight, and through the fist that comes down it.
+      const slack = 26 * (1 - span(t, LAND - 0.5, LAND))
       for (const [i, sign] of [-1, 1].entries()) {
         const x = sign * VERDICT.pans.x
-        if (t > PAN[i] - 1) fx.line(x, 14, VERDICT.pans.z, 0, 16 * held, 0, 0.09, gold)
+        if (t > PAN[i] - 1) fx.line(x, chained(t, i), VERDICT.pans.z, 0, slack, 0, 0.13, '#2c2540')
         crash(fx, g, x, VERDICT.pans.z, t - PAN[i], 1.3)
       }
       for (let i = 0; i < 46; i++) {
@@ -140,14 +148,14 @@ export const verdict: Staging = {
       for (let i = 0; i < 14 && t < AWAY; i++) {
         const a = (i * tau) / 14 + 0.3 * hash(i),
           l = (3 + 6 * hash(i + 5)) * lit
-        fx.line(boss.x, body.y + 4.2, boss.z, Math.sin(a) * l, Math.cos(a) * l, 0.6 * l, 0.13 * lit, gold)
+        fx.line(boss.x, body.y + 5.6, boss.z, Math.sin(a) * l, Math.cos(a) * l, 0.6 * l, 0.13 * lit, gold)
       }
       fx.light(boss.x, body.y + 4.5, boss.z + 3, gold, 20 + 70 * lit * (1 - span(t, AWAY, AWAY + 0.8)))
       const pop = t - AWAY + 0.05
       if (pop > 0 && pop < 0.7) {
         const k = 1 - pop / 0.7
-        m.stamp('flash', boss.x, 4.6, boss.z, 16 * k, '#fff6dc', k, pop, 4, 0.5)
-        m.stamp('glow', boss.x, 4.6, boss.z, 7, gold, k)
+        m.stamp('flash', boss.x, 5.6, boss.z, 16 * k, '#fff6dc', k, pop, 4, 0.5)
+        m.stamp('glow', boss.x, 5.6, boss.z, 7, gold, k)
       }
       const age = t - AWAY
       if (age <= 0) return

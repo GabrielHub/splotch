@@ -43,7 +43,7 @@ export const verdictLook = {
     const v = boss.verdict
     if (v.state === LEVEL) {
       opened(fx, boss, 0.9)
-      m.stamp('glow', boss.x, boss.y + 5.4, boss.z + 0.8, 2.6 + 0.3 * Math.sin(t * 7), exposed, 0.4)
+      m.stamp('glow', boss.x, boss.y + 6.3, boss.z + 0.8, 2.6 + 0.3 * Math.sin(t * 7), exposed, 0.4)
     }
     if (v.falls > 0) lump(fx, g, v.side ? 1 : -1, v.falls)
     if (v.state === WEIGHING && v.east + v.west > 0 && uneven(v)) {
@@ -128,7 +128,7 @@ export const verdictLook = {
     }
     if (e.kind === 'poise') {
       // The beam rings from end to end.
-      const y = 6.2
+      const y = 4.75
       for (let i = 0; i < 26; i++) {
         const x = (i / 25 - 0.5) * 2 * VERDICT.pans.x
         const lag = saturate(f * 2.2 - Math.abs(x) / 9)
@@ -144,7 +144,7 @@ export const verdictLook = {
         const l = 1.5 + 5 * Math.sqrt(f)
         fx.line(
           e.x + Math.cos(a) * l,
-          5.4 + Math.sin(a) * l,
+          6.2 + Math.sin(a) * l,
           e.z - 0.6,
           Math.cos(a) * 2 * fade,
           Math.sin(a) * 2 * fade,
@@ -153,7 +153,7 @@ export const verdictLook = {
           i % 2 ? gold : pale,
         )
       }
-      fx.light(e.x, 5.5, e.z + 3, exposed, 46 * fade)
+      fx.light(e.x, 6.2, e.z + 3, exposed, 46 * fade)
       return
     }
     if (e.kind === 'cleave') {

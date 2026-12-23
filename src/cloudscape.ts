@@ -293,14 +293,15 @@ void main(){
   bool own=((c.x-c.y-phase)&1)==0;
   vec4 w,f,lo=vec4(1e9),hi=vec4(-1e9),flo=lo,fhi=hi;
   vec4 sum=vec4(0.),fsum=vec4(0.);
-  float far=0.;
+  float far=0.,least=1e9,most=0.;
   // The marched texels round this one: itself and the corners, or the four sides.
   for(int i=0;i<4;i++){
     ivec2 o=own ? ivec2((i&1)*2-1,(i>>1)*2-1) : ivec2(i<2 ? i*2-1 : 0,i<2 ? 0 : i*2-5);
     vec4 a=fresh(whole,c+o,size),b=fresh(front,c+o,size);
     sum+=a; fsum+=b;
     lo=min(lo,a); hi=max(hi,a); flo=min(flo,b); fhi=max(fhi,b);
-    far+=fresh(where,c+o,size).r*.25;
+    float d=fresh(where,c+o,size).r;
+    far+=d*.25; least=min(least,d); most=max(most,d);
   }
   if(own){
     w=fresh(whole,c,size); f=fresh(front,c,size);
@@ -313,7 +314,11 @@ void main(){
   vec2 old=q.xy/q.w*.5+.5;
   float hold=keep;
   if(q.w<=0.||old.x<0.||old.y<0.||old.x>1.||old.y>1.) hold=0.;
-  vec4 slack=(hi-lo)*.25+.01,fslack=(fhi-flo)*.25+.01;
+  // Forget sooner where stone cuts across the cloud and while the view moves,
+  // or the edge it had a moment ago stays behind as an outline.
+  hold*=1.-.35*smoothstep(.1,.4,(most-least)/max(least,1.));
+  hold*=1.-.3*smoothstep(.3,2.5,length((old-st)*vec2(size)));
+  vec4 slack=(hi-lo)*.12+.006,fslack=(fhi-flo)*.12+.006;
   vec4 ow=clamp(texture2D(oldWhole,old),lo-slack,hi+slack),of=clamp(texture2D(oldFront,old),flo-fslack,fhi+fslack);
   float k=own ? hold*.92 : hold*.97;
   gl_FragColor=mix(w,ow,k);
