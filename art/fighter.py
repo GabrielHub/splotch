@@ -447,24 +447,15 @@ for s,tag in [(-1,'R'),(1,'L')]:
                    for z,x,y,w,h in rows],paint,**kw)
     pad([(-9,0,0,37,39),(4,0,0,46,48),(30,0,0,48,50),(38,0,0,41,44)],
         lambda r,i:'Rubber' if r==2 else ('Core',1.08,.18),base='Rubber')
-    pad([(34,0,0,41,44),(59,2,1,55,59),(100,3,0,51,60),(118,4,0,42,52),(124,6,0,28,37)],
+    pad([(34,0,0,41,44),(59,2,1,55,59),(103,1,0,56,63),(128,3,0,45,53),(137,6,0,28,37)],
         lambda r,i:('Core',[1.06,1.03,.93,.84][r]*[1.2,1.1,1.,.81,.63,.73,.85,1.][i],
                     lambda v:max(0,.42-v.y*.012)),cap=('Core',.95,.25),line=4)
-    pad([(47,-36,30,15,17),(69,-52,35,17,20),(95,-59,24,15,21),(113,-57,9,12,15)],
+    pad([(49,-33,22,15,20),(71,-45,27,23,27),(103,-49,18,22,29),(123,-42,7,17,21)],
         ('Core',1.07,.08),cap=('Core',.85,.31),line=3.1)
-    # Three fat fingers curl over the knuckles and back into the palm.
-    def finger(y,path):
-        secs=[]
-        for i,(x,z,w,h) in enumerate(path):
-            p,q=path[max(i-1,0)],path[min(i+1,len(path)-1)]
-            dx,dz=q[0]-p[0],q[1]-p[1]
-            l=(dx*dx+dz*dz)**.5
-            secs.append([(s*(x+u*w*dz/l),y+v*h,z-u*w*dx/l) for u,v in
-                         [(1,.45),(.55,1),(-.6,1),(-1,.4),(-1,-.4),(-.6,-1),(.55,-1),(1,-.45)]])
-        loft(hand,secs,lambda r,i:('Core',[1.12,1.04,1.,.86][min(r,3)]*[1.,1.14,1.,1.,1.,.8,.76,.94][i],
-             .3 if y<0 and i in (4,5,6) else .12 if i in (4,5,6) else 0),base='Core',cap=('Core',.8,.2),line=2.7)
-    for y,k in ((31,.94),(0,1.03),(-31,.92)):
-        finger(y,[(34*k,98,14,15),(26*k,128,15,15.4),(-2,142*k**.4,15,15.6),(-32*k,132,14,15),(-46*k,104,12,14)])
+    # Two tapered creases on the curled side of the knuckle pad.
+    for y in (-17,14):
+        plaque(hand,[(-42*s,y-4),(-42*s,y+4),(-22*s,y+2),(8*s,y-2),(-22*s,y-3)],
+               lambda x,y:137-max(0,abs(x)-22)*.45,'Ink',1.5)
     # A strap with a raised tab closes the cuff on the back of the hand.
     pad([(8,0,0,48,50),(11,0,0,51,53),(24,0,0,52,54),(27,0,0,49,51)],
         lambda r,i:('Cloth',[.7,1.,.7][r]*[1.1,1.12,1.,.8,.66,.74,.86,1.][i],0),base='Rubber',line=2.4)

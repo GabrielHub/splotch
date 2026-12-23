@@ -115,7 +115,7 @@ function measure(geometry: BufferGeometry): Shape {
   shape = {
     solids,
     weapon: balls(tips),
-    mitt: 63 * PX,
+    mitt: 66 * PX,
     sleeve: 0.84 * sleeve,
     bell: 0.7 * Math.max(sleeve, bell),
   }
