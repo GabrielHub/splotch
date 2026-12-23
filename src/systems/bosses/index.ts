@@ -4,6 +4,7 @@
 import { ecs } from '../../ecs/world.ts'
 import { emit } from '../../combat.ts'
 import { monolith } from './monolith.ts'
+import { bellows } from './bellows.ts'
 import { kingpin } from './kingpin.ts'
 import { hellbox } from './hellbox.ts'
 import { hush } from './hush.ts'
@@ -21,9 +22,9 @@ export { asked, attach, paced, propSpots, propsOf, spawnProp } from './kit.ts'
 let MODULES: { [K in Gimmick]: BossModule<K> } | undefined
 type Any = BossModule<Gimmick>
 const mod = (kind: string) =>
-  (MODULES ??= { monolith, thicket, undertow, hellbox, maker, hush, kingpin, lampblack })[kind as Gimmick] as
-    | Any
-    | undefined
+  (MODULES ??= { monolith, thicket, undertow, hellbox, maker, hush, kingpin, bellows, lampblack })[
+    kind as Gimmick
+  ] as Any | undefined
 
 // The wave spawner calls this for every new monster.
 export function equipBoss(game: Game, a: Actor) {

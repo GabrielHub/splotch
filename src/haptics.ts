@@ -140,6 +140,13 @@ const WORLD: Partial<Record<GameEvent['kind'], Carried>> = {
     pulses: [0, 1, 2, 3].map((i) => p(i * 60, 45, 0.1, 0.5)).concat(p(290, 110, 0.6, 0.3)),
     phone: [10, 50, 10, 50, 30],
   },
+  pop: {
+    reach: FAR,
+    pulses: [p(0, 90, 1, 0.8), p(90, 520, 0.12, 0.42), p(610, 300, 0.06, 0.18)],
+    phone: [60],
+  },
+  spines: { reach: 12, pulses: [p(0, 60, 0.15, 0.7), p(60, 90, 0.05, 0.3)] },
+  thud: { reach: 13, pulses: [p(0, 190, 0.8, 0.12), p(190, 160, 0.25, 0.04)], phone: [40] },
   lunge: { reach: 9, pulses: [p(0, 60, 0.2, 0.3), p(60, 150, 0.7, 0.25)], phone: [35] },
   flare: { reach: FAR, pulses: [p(0, 110, 0.8, 0.6), p(110, 360, 0.3, 0.4)], phone: [55] },
   kindle: { reach: 3, pulses: [p(0, 80, 0.22, 0.2)] },

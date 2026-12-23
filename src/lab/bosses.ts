@@ -86,6 +86,15 @@ registerLab(
     boss.kingpin.next = game.time
     return 1
   }),
+  entry('bellows', 'fill', 'Bellows: one hit from bursting', (game, boss) => {
+    boss.bellows.air = 0.99
+    boss.bellows.struck = game.time
+    return 1
+  }),
+  entry('bellows', 'move', 'Bellows: next attack now', (game, boss) => {
+    boss.bellows.next = game.time
+    return 1
+  }),
   entry('lampblack', 'light', 'Lampblack: light every lamp', (game, boss) => {
     const { lamps } = layout(game)
     for (const b of lamps) kindle(game, b, boss.id)

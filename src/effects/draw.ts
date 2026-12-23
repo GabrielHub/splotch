@@ -144,6 +144,43 @@ export class EffectDraw {
     }),
     680,
   )
+  // Bubbles of air, which are all edge: clear in the middle, bright round the
+  // rim, with an ink line that keeps them off a pale floor. Each faces the eye.
+  bubbles = new Batch(
+    new T.PlaneGeometry(2.2, 2.2),
+    new T.ShaderMaterial({
+      transparent: true,
+      depthWrite: false,
+      vertexShader: /* glsl */ `
+      varying vec2 at;
+      varying vec3 shade;
+      void main(){
+        at=position.xy;
+        shade=sqrt(instanceColor);
+        vec4 p=modelViewMatrix*vec4(instanceMatrix[3].xyz,1.);
+        p.xy+=at*vec2(length(instanceMatrix[0].xyz),length(instanceMatrix[1].xyz));
+        gl_Position=projectionMatrix*p;
+      }`,
+      fragmentShader: /* glsl */ `
+      varying vec2 at;
+      varying vec3 shade;
+      void main(){
+        float r=length(at),soft=fwidth(r);
+        float body=1.-smoothstep(1.-soft,1.+soft,r);
+        if(body<=0.)discard;
+        float line=smoothstep(.93-soft,.93+soft,r);
+        float rim=smoothstep(.5,.93,r);
+        // Light comes in at the top left and pools at the bottom right.
+        float glint=1.-smoothstep(.13-soft,.13+soft,length((at-vec2(-.38,.42))*vec2(1.,1.25)));
+        float pool=smoothstep(.62,.72,r)*(1.-smoothstep(.8,.86,r))*smoothstep(.55,.85,dot(at/max(r,.001),vec2(.68,-.73)));
+        vec3 color=mix(shade,vec3(1.),max(glint,pool));
+        float cover=max(.07+.5*rim*rim,max(glint,pool*.9));
+        color=mix(color,vec3(.05,.13,.2),line);
+        gl_FragColor=vec4(color,body*mix(cover,.72,line));
+      }`,
+    }),
+    420,
+  )
   star = new Batch(new T.OctahedronGeometry(1), flat, 2400)
   chip = new Batch(new T.DodecahedronGeometry(1), new T.MeshLambertMaterial({ flatShading: true }), 380)
   // Blocks of metal type, thrown up by the Hellbox.
@@ -204,6 +241,7 @@ export class EffectDraw {
     this.ring,
     this.core,
     this.drops,
+    this.bubbles,
     this.star,
     this.beam,
     this.chip,
@@ -225,7 +263,7 @@ export class EffectDraw {
     this.root.add(...this.all)
     for (const b of this.all) b.renderOrder = 4
     // Opaque things draw first, so beads wait for the court behind them.
-    this.drops.renderOrder = 9.5
+    this.drops.renderOrder = this.bubbles.renderOrder = 9.5
     this.drops.onBeforeRender = this.magic.backdrop.before
     Object.values(this.sheet).forEach((b, i) => (b.renderOrder = 13 + i * 0.1))
   }

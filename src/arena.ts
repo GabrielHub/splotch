@@ -55,6 +55,8 @@ const INLAYS: Record<Place, (x: number, z: number) => boolean> = {
   Floodgate: (x, z) => x === 2 && z >= 6,
   Spillway: (x, z) => z === 4 && x >= 4,
   Glasshouse: (x, z) => x + z === 10,
+  // Kerbs either side of a street, and the lane that crosses it.
+  'Drowned Quarter': (x, z) => (x === 4 && z >= 4) || (z === 4 && x >= 6),
   'Skittle Alley': (x, z) => x === 4 && z <= 12,
   'Type Foundry': (_, z) => z === 6 || z === 12,
   // Five lines across the court, ruled for music.
@@ -136,7 +138,7 @@ export class Arena {
   private readonly lamps = batch(brazier(), 2.75, 8, this.material)
   private readonly locks = batch(gate(), 2, 4, this.material)
   private readonly edges = batch(parapet(), 3, 512, this.material)
-  private readonly around = new Surroundings(this.material)
+  private readonly around = new Surroundings(this.material, this.time)
   private ride?: number
   private readonly clouds = makeClouds()
   readonly light = new StageLight()

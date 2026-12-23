@@ -241,6 +241,27 @@ export const GIMMICK_FIELDS = {
     beat: 'local',
     again: 'local',
   },
+  // state: 0 swimming, 1 gulping, 2 up over somebody, 3 about to loose its
+  // spines, 4 tearing about, 5 flat. clock: seconds left of it. air: 0..1, how
+  // full it is. x, z: where it will land. turn: the first spine's bearing.
+  // again: 1 on the second go of an angry one.
+  bellows: {
+    fury: 'count',
+    state: 'count',
+    clock: 'timer',
+    air: 'unit',
+    x: 'coord',
+    z: 'coord',
+    turn: 'angle',
+    again: 'count',
+    fx: 'local',
+    fz: 'local',
+    veer: 'local',
+    beat: 'local',
+    next: 'local',
+    struck: 'local',
+    by: 'local',
+  },
   // state: 0 prowling, 1 going to a lamp, 2 over it, 3 aiming a lunge, 4 lunging,
   // 5 caught in a flare, 6 drawing in every light. clock: seconds left of it.
   // x, z: where the snuffer or the lunge lands. lamp: which one it wants, from
@@ -374,6 +395,9 @@ export type EventKind =
   | 'voice'
   | 'bowl'
   | 'strike'
+  | 'pop'
+  | 'spines'
+  | 'thud'
   // A lamp of the Lamp House catches, or goes out.
   | 'kindle'
   | 'lunge'

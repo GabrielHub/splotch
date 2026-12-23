@@ -44,8 +44,9 @@ const setOff = (game: Game, b: Block, spell: Spell, by = 'p1') => {
 // slants between a prop and a rack.
 const FINE = 3
 
-test('every run lays its own court, with room to walk around everything in it', () => {
-  for (const place of PLACES) {
+// One test for each stage, so that every new one brings its own time limit.
+for (const place of PLACES)
+  test(`every run lays its own court in ${place}, with room to walk around everything in it`, () => {
     const edges = new Set<string>(),
       sets = new Set<string>()
     for (let seed = 0; seed < 40; seed++) {
@@ -83,8 +84,7 @@ test('every run lays its own court, with room to walk around everything in it', 
     }
     assert.equal(edges.size, 40)
     assert.equal(sets.size, 40)
-  }
-})
+  })
 
 test('a broken prop spills what it holds, and an element that mixes sets it off at a touch', () => {
   const plain = on('Floodgate')
