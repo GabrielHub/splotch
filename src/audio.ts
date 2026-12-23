@@ -145,6 +145,9 @@ const warnings = new Set<GameEvent['kind']>([
   'voice',
   'bowl',
   'strike',
+  'snort',
+  'sneeze',
+  'jackpot',
   'rift',
   'plunge',
   'snap',
@@ -152,6 +155,13 @@ const warnings = new Set<GameEvent['kind']>([
   'pop',
   'spines',
   'thud',
+  'weigh',
+  'poise',
+  'cleave',
+  'doom',
+  'splat',
+  'spit',
+  'gulp',
 ])
 const spacing: Partial<Record<GameEvent['kind'], number>> = {
   heal: 0.66,
@@ -161,8 +171,15 @@ const spacing: Partial<Record<GameEvent['kind'], number>> = {
   crack: 0.32,
   // One reaction can ring two of Hush's notes at once. Sound both.
   ring: 0,
+  // One landing can take back several slimes.
+  gulp: 0.07,
   // A rack goes over pin by pin.
   bowl: 0.04,
+  // Every hit on a pan is counted out loud.
+  weigh: 0.05,
+  // A handful of coins picked up in one sweep is a run of notes.
+  coin: 0.05,
+  mint: 0.09,
 }
 
 // A shared allowance for the rest of the arena. Separate cooldowns keep

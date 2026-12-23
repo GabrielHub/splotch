@@ -10,7 +10,13 @@ import { DOWN, DRAG, HOVER, PINNED, REACH, handIndex, stateOf } from './systems/
 import { BEAT, OPEN, PLAYING } from './systems/bosses/staff'
 import { BELLOWS, BRISTLE, BURST, FLAT as SPENT, GULP, RISE } from './systems/bosses/bellows'
 import { AIM as BOWLING, BOWLED, FLAT, KINGPIN, SET, dyeOf, dyes } from './systems/bosses/kingpin'
+import { LEVEL, SENTENCE, VERDICT, east } from './systems/bosses/verdict'
 import { BEACHED, CHARGE } from './systems/bosses/undertow'
+import { judge, pan } from './creatures/verdict'
+import { Sculpt } from './sculpt'
+import { MOODS, sculpt, type Mood, type SlimeKind } from './slimes'
+import { hopping } from './enemies'
+import { DOLLOP, FLAT as FLATTENED, HOP, SWELL, isSlime, slimeAt } from './systems/bosses/dollop'
 import { veiled } from './veil'
 
 const sides = [-1, 1]
@@ -33,6 +39,9 @@ export type FigureKind =
   | 'pin'
   | 'inkball'
   | 'bellows'
+  | 'verdict'
+  | 'pan'
+  | SlimeKind
 const inks: Record<FigureKind, Inks> = {
   undertow: [0x2f6bff, 0x1d1b4d, 0x7dfff0],
   coil: [0x2f6bff, 0x1d1b4d, 0xff5fd2],
@@ -52,6 +61,13 @@ const inks: Record<FigureKind, Inks> = {
   pin: [0xfff1d6, 0xff3148, 0xffffff],
   inkball: [0x3b3350, 0x1c1728, 0x8a7ca8],
   bellows: [0xf58fb4, 0x7d3f78, 0xfff3d2],
+  verdict: [0xfff3df, 0x2c2540, 0xffd05a],
+  pan: [0xfff3df, 0x2c2540, 0xffd05a],
+  dollop: [0xb25cff, 0x5a2bb0, 0xfff6d8],
+  tideslime: [0x2fb8f5, 0x1767c4, 0x9be4ff],
+  emberslime: [0xff5a2a, 0xc41f3a, 0xffd24a],
+  sparkslime: [0xffd21f, 0xe08a00, 0xffee6b],
+  rootslime: [0x5fd03c, 0x1f8a4a, 0xc9f04e],
 }
 export const isFigure = (kind: string): kind is FigureKind => kind in inks
 
@@ -613,7 +629,8 @@ function bellows(m: Carving) {
   m.blade(light, [-0.02, 0.54, -0.06], [0.02, 0.8, -0.26], [0, 0.78, -0.46], [0, 0.5, -0.34])
 }
 
-const moulds: Record<FigureKind, (m: Carving) => void> = {
+type Sculpted = 'verdict' | 'pan'
+const moulds: Record<Exclude<FigureKind, Sculpted | SlimeKind>, (m: Carving) => void> = {
   undertow,
   coil,
   hellbox,
@@ -635,7 +652,30 @@ const moulds: Record<FigureKind, (m: Carving) => void> = {
 }
 // The four hands share one carving, as the four notes do, and differ only in ink.
 const carvings = new Map<(m: Carving) => void, ReturnType<Carving['finish']>>()
+// The ones cut in the creature style bring three inks of their own.
+const sculpted = {
+  verdict: { cut: judge, inks: [0xffc23d, 0x2c2540, 0xffc23d] },
+  pan: { cut: pan, inks: [0xffc23d, 0x2c2540, 0xffc23d] },
+} satisfies Record<Sculpted, { cut: (m: Sculpt) => void; inks: number[] }>
+const sculptures = new Map<Sculpted, ReturnType<Sculpt['finish']>>()
+const isSculpted = (kind: FigureKind): kind is Sculpted => kind in sculpted
+const isJelly = (kind: FigureKind): kind is SlimeKind => isSlime(kind) || kind === 'dollop'
+const lumps = new Map<SlimeKind, ReturnType<typeof sculpt>>()
 function art(kind: FigureKind) {
+  if (isSculpted(kind)) {
+    let model = sculptures.get(kind)
+    if (!model) {
+      const m = new Sculpt()
+      sculpted[kind].cut(m)
+      sculptures.set(kind, (model = m.finish()))
+    }
+    return model
+  }
+  if (isJelly(kind)) {
+    const lump = lumps.get(kind) ?? sculpt(kind)
+    lumps.set(kind, lump)
+    return lump
+  }
   const mould = moulds[kind]
   let model = carvings.get(mould)
   if (!model) {
@@ -659,6 +699,9 @@ export class Figure extends Carved {
   private grip = 0
   private squash = 0
   private spinning = 0
+  private wobble = 0
+  private girth = 0
+  private airborne = false
   private readonly spin = new Quaternion()
   // A part of a bigger creature, drawn as one with it.
   get limb() {
@@ -667,7 +710,10 @@ export class Figure extends Carved {
   constructor(kind: FigureKind) {
     super(inks[kind], art(kind))
     this.kind = kind
+    if (isSculpted(kind))
+      sculpted[kind].inks.forEach((ink, i) => this.art.effects.palette.value[10 + i].set(ink))
     if (handIndex(kind) >= 0) veiled(this.art.material)
+    if (isJelly(kind)) this.art.effects.jelly.value = 1
     this.animate(0)
   }
   standOut() {
@@ -728,6 +774,21 @@ export class Figure extends Carved {
       case 'inkball':
         this.tumble(dt, pose, actor)
         break
+      case 'verdict':
+        this.judge(dt, t, pose, actor, rig)
+        break
+      case 'pan':
+        this.dish(dt, t, pose, actor, rig, owner)
+        break
+      case 'dollop':
+        this.heap(dt, t, pose, actor, rig)
+        break
+      case 'tideslime':
+      case 'emberslime':
+      case 'sparkslime':
+      case 'rootslime':
+        this.blob(dt, t, pose, actor)
+        break
       case 'drip':
         this.drop(t, pose, actor)
         break
@@ -735,7 +796,8 @@ export class Figure extends Carved {
         this.glove(dt, t, pose, actor, rig, owner)
     }
     lamp.multiplyScalar((1 - fall) * (rig?.lamp ?? 1))
-    this.sink(fall, this.kind === 'drip' ? 0 : 0.62)
+    if (this.dead >= 0 && (isSlime(this.kind) || this.kind === 'dollop')) this.melt()
+    else this.sink(fall, this.kind === 'drip' ? 0 : 0.62)
   }
   private serpent(t: number, pose: Pose, actor?: Actor, rig?: Rig) {
     const { mask, jaw, body } = this.bone
@@ -971,6 +1033,72 @@ export class Figure extends Carved {
     this.art.effects.power.value = k?.fury ? 0.12 + 0.08 * Math.sin(t * 6) : 0
     this.art.effects.pigment.value.set(0xff3148)
   }
+  private judge(dt: number, t: number, pose: Pose, actor?: Actor, rig?: Rig) {
+    const v = actor?.verdict
+    const open = !rig && v?.state === LEVEL
+    const { body, mask, blind, shut, halo, beam, sword } = this.bone
+    this.grip += ((open ? 1 : 0) - this.grip) * (1 - Math.exp(-(open ? 6 : 4) * dt))
+    // In its death the blindfold comes off.
+    const see = rig ? rig.roar : this.grip
+    if (open) this.clean(0.25)
+    const hit = pose.hit ?? 0
+    const tilt = pose.menu ? -0.1 : rig ? rig.look : (v?.tilt ?? 0)
+    // Up as the stroke is aimed, down as it lands. It bends back to lift the
+    // blade and comes down behind it.
+    const raise = pose.menu ? 0.15 : v?.cut || v?.state === SENTENCE ? 1 : 0
+    this.squash = rig
+      ? rig.grip
+      : this.squash + (raise - this.squash) * (1 - Math.exp(-(raise ? 4 : 20) * dt))
+    const lift = this.squash
+    const chop = !raise && !rig ? Math.min(1, lift * 2) : 0
+    body.rotation.x =
+      0.015 * Math.sin(t * 1.1) - 0.11 * lift + 0.3 * chop + 0.17 * see + 0.4 * (rig?.limp ?? 0)
+    // The judge leans with its own scales, a little less than the beam does.
+    body.rotation.z = -0.07 * tilt + 0.03 * see * Math.sin(t * 23) * hit
+    body.scale.y = 1 - 0.12 * (rig?.land ?? 0)
+    // It listens for the lighter side.
+    mask.rotation.z = (0.2 * tilt + 0.03 * Math.sin(t * 0.7)) * (1 - see)
+    mask.rotation.y = -0.22 * tilt * (1 - see) + 0.05 * Math.sin(t * 0.5) * (1 - see)
+    // Level, it has to look up at whoever is in front of it.
+    mask.rotation.x = 0.1 - 0.16 * lift - (rig ? 0.05 : 0.62) * see
+    blind.position.y += 0.15 * see
+    shut.position.y -= 0.07 * see
+    halo.rotation.z = -tilt * 0.4 + 0.02 * Math.sin(t * 0.8)
+    halo.scale.setScalar(1 + 0.16 * see + 0.05 * see * Math.sin(t * 8))
+    beam.rotation.z = -tilt * Math.asin(VERDICT.travel / VERDICT.pans.x)
+    // The needle leans the way the beam does until it is drawn.
+    sword.rotation.x = -2.8 * lift - 0.17 * see
+    sword.scale.setScalar(1 + 0.4 * lift)
+    sword.rotation.z = 0.16 * tilt * (1 - lift) + 0.02 * Math.sin(t * 1.3)
+    // The knot trails behind every move of the head, and the wind has the rest.
+    const drag = mask.rotation.z + body.rotation.z
+    this.spinning += (drag - this.spinning) * (1 - Math.exp(-3 * dt))
+    for (const s of sides) {
+      const end = this.bone['knot' + s]
+      end.rotation.z = 0.16 * Math.sin(t * 3.1 + s) + s * 0.12 + 2.4 * (this.spinning - drag)
+      end.rotation.y = s * (0.35 + 0.2 * Math.sin(t * 4.3 + s * 2)) + 0.5 * chop * s
+    }
+    const fx = this.art.effects
+    fx.power.value = open ? 0.06 + 0.05 * Math.sin(t * 8) : v?.fury ? 0.04 : 0
+    fx.pigment.value.set(0xffc23d)
+  }
+  private dish(dt: number, t: number, pose: Pose, actor?: Actor, rig?: Rig, owner?: Actor) {
+    const { body, load } = this.bone
+    const tilt = rig ? rig.look : (owner?.verdict?.tilt ?? 0)
+    const side = actor && east(actor) ? 1 : -1
+    // However far the beam tips, a pan stops at the floor.
+    const rise = Math.max(0.02, 0.5 - (tilt * side * VERDICT.travel) / 2)
+    // It swings from the fist on its chains when it is hit.
+    this.grip = Math.max(this.grip - dt * 1.6, pose.hit ?? 0)
+    this.skin.position.y = rise
+    const sway = Math.max(this.grip, rig?.kick ?? 0)
+    body.rotation.z = 0.05 * sway * Math.sin(t * (rig ? 5 : 11)) + 0.014 * Math.sin(t * 1.7 + side)
+    body.rotation.x = 0.035 * sway * Math.cos(t * (rig ? 4 : 9)) + 0.01 * Math.sin(t * 1.3 + side)
+    load.scale.setScalar(Math.max(0.001, Math.min(1.05, Math.sqrt(this.gauge * 3.4))))
+    this.clean(0.1)
+    this.art.effects.power.value = 0.1 * this.grip
+    this.art.effects.pigment.value.set(0xffffff)
+  }
   // Show no more than this much heat and soot.
   private clean(most: number) {
     const { heat, scorch } = this.art.effects
@@ -1105,6 +1233,162 @@ export class Figure extends Carved {
     fx.palette.value[shell].set(bowled ? dyes[code] : inks.inkball[0])
     fx.power.value = bowled ? 0.18 : 0
     fx.pigment.value.set(0xff124e)
+  }
+  // Jelly on a spring. It is pulled toward `rest` and carries on past it.
+  private jiggle(dt: number, rest: number, stiff: number, damp: number) {
+    // Short steps, or a slow frame would throw it across the court.
+    for (let left = Math.min(dt, 0.1); left > 0; left -= 0.012) {
+      const step = Math.min(left, 0.012)
+      this.wobble += ((rest - this.squash) * stiff - this.wobble * damp) * step
+      this.squash += this.wobble * step
+    }
+    this.squash = Math.min(0.62, Math.max(-0.45, this.squash))
+    return this.squash
+  }
+  // Squash is a share of its height. The sides take up what the top loses.
+  private press(squash: number, size = 1) {
+    const high = 1 - squash
+    this.skin.scale.set(size / Math.sqrt(high), size * high, size / Math.sqrt(high))
+  }
+  // How many colors it is carrying, eased, so the rest make room.
+  private full = 0
+  // Lights one shape in the glass and puts out the rest. `open` narrows it.
+  private say(mood: Mood, open = 1, lift = 0) {
+    for (const key of MOODS) {
+      const b = this.bone[key]
+      if (!b) continue
+      b.scale.set(key === mood ? 1 : 0.001, key === mood ? Math.max(0.12, open) : 0.001, 1)
+      b.position.y += lift
+      // Out of sight behind the glass.
+      if (key !== mood) b.position.z -= 0.2
+    }
+    this.bone.visor.position.y += lift
+  }
+  private heap(dt: number, t: number, pose: Pose, actor?: Actor, rig?: Rig) {
+    const k = rig ? undefined : actor?.dollop
+    const { crown, bail } = this.bone
+    const flat = k?.state === FLATTENED
+    const swell = k?.state === SWELL ? 1 : 0
+    const high = rig ? 0 : (actor?.y ?? 0) / DOLLOP.height
+    const air = high > 0.03
+    if (this.airborne && !air) this.wobble += 7
+    this.airborne = air
+    this.wobble += (pose.hit ?? 0) > 0.95 ? 0.5 : 0
+    this.grip += (swell - this.grip) * (1 - Math.exp(-(swell ? 2.4 : 11) * dt))
+    const crouch = k?.state === HOP && !air ? 0.27 : 0
+    const rest = flat ? 0.36 : air ? -0.2 : crouch + 0.03 * Math.sin(t * 2.3) - this.grip * 0.1
+    const s = this.jiggle(dt, rest, 150, flat ? 9 : 7)
+    // The match steps its size down as it is worn away. Ease between steps.
+    const size = actor?.scale ?? DOLLOP.size[0]
+    this.girth = this.girth ? this.girth + (size - this.girth) * (1 - Math.exp(-4 * dt)) : size
+    this.press(s, (this.girth / size) * (1 + 0.17 * this.grip + 0.02 * this.grip * Math.sin(t * 34)))
+    this.skin.rotation.z = flat ? 0.05 * Math.sin(t * 9) : 0.03 * Math.sin(t * 1.9)
+    // The tin is always a moment behind, and its handle a moment behind that.
+    const tip = -this.wobble * 0.05 + 0.05 * Math.sin(t * 2.1)
+    crown.rotation.z = bail.rotation.z = tip
+    crown.rotation.x = this.wobble * 0.03 + (flat ? 0.12 : 0)
+    crown.position.y += Math.max(0, -this.wobble) * 0.02
+    bail.rotation.x = crown.rotation.x + 0.12 * Math.sin(t * 3.1) - Math.abs(this.wobble) * 0.09
+    // Two calm bars. Wide before it spits, narrow in a rage, crossed out when
+    // it is winded.
+    const roar = rig?.roar ?? 0
+    const mood =
+      flat || (rig && this.dead < 0 && rig.limp > 0.5)
+        ? 'dizzy'
+        : swell || roar > 0.3 || pose.menu
+          ? 'wide'
+          : (k?.fury ?? false)
+            ? 'angry'
+            : 'calm'
+    const blink = Math.sin(t * 0.83) > 0.988 ? 0.1 : 1
+    this.say(
+      mood,
+      (1 - 0.9 * (rig?.shut ?? 0)) * (1 + 0.35 * roar + 0.2 * this.grip) * (mood === 'calm' ? blink : 1),
+      0.02 * Math.sin(t * 2.3 + 1),
+    )
+    // Popped: only the tin is left, somewhere above the floor.
+    if (rig?.fold) {
+      for (const key of ['body', 'visor', ...MOODS]) {
+        this.bone[key].scale.setScalar(0.001)
+        this.bone[key].position.y = -2
+      }
+      for (const b of [crown, bail]) {
+        b.position.y += rig.crown / size - this.pivots.crown[1]
+        b.rotation.set(rig.look * 0.7, rig.look * 0.4, rig.look)
+      }
+    }
+    const { cores, dyes: inside } = this.art.effects
+    const load = rig?.load?.length ?? (pose.menu ? 4 : (k?.load ?? 0))
+    // They hang in a row across its brow, in the order they will come out,
+    // where neither its face nor its tin is in the way.
+    const count = Math.min(load, cores.value.length)
+    this.full = this.full ? this.full + (count - this.full) * (1 - Math.exp(-6 * dt)) : count
+    const risen = rig ? rig.court : 1
+    for (let i = 0; i < cores.value.length; i++) {
+      const c = cores.value[i]
+      const x =
+        (i - (this.full - 1) / 2) * Math.min(0.25, 0.86 / Math.max(1, this.full)) * (1 - 0.12 * this.grip)
+      const want = i < load ? Math.min(0.12, 0.5 / count) + 0.025 * this.grip : 0
+      c.set(
+        x,
+        // The camera is low for an entrance or a death, so they sink below its face.
+        0.17 + 0.38 * risen + 0.03 * Math.sin(t * 1.3 + i * 2.1),
+        0.26 - 0.12 * risen - 0.7 * x * x + 0.02 * Math.sin(t * 1.7 + i),
+        c.w + (want - c.w) * (1 - Math.exp(-6 * dt)),
+      )
+      // An entrance or a death sets them outright.
+      if (rig?.load) c.w = 0.12 * (rig.load[i] ?? 0)
+      if (i < load) inside.value[i].set(inks[slimeAt((actor?.dollop?.beat ?? 0) + i)][0])
+    }
+    this.art.effects.power.value = k?.fury ? 0.1 + 0.06 * Math.sin(t * 6) : 0
+    this.art.effects.pigment.value.set(0xff4fd0)
+    // The time to hit it is no time to lose it in smoke.
+    this.bare(flat)
+    this.clean(0.3)
+  }
+  private blob(dt: number, t: number, pose: Pose, actor?: Actor) {
+    const phase = actor ? Number(actor.id.slice(4)) : 0
+    const { crown } = this.bone
+    const wind = actor?.attack ? Math.min(1, actor.charge) : 0
+    const still = !actor || wind > 0 || actor.stun > 0
+    const beat = still ? undefined : hopping(actor.kind as SlimeKind, actor.id, pose.time ?? t)
+    const thrown = actor && actor.y > 0.5
+    const lift = beat && !thrown ? beat.lift : 0
+    const air = !!thrown || lift > 0.02
+    if (this.airborne && !air) this.wobble += 5.5
+    this.airborne = air
+    const lunge = Math.max(0, 1 - this.attackTime / 0.3)
+    const s = this.jiggle(dt, air ? -0.14 : wind * 0.36 - lunge * 0.3 + (pose.hit ?? 0) * 0.16, 260, 11)
+    this.press(s)
+    this.skin.position.y = lift * 0.62
+    this.skin.rotation.x = air ? 0.22 * Math.cos((beat?.u ?? 0) * 5) : -wind * 0.25 + lunge * 0.4
+    // Seen from above, what is on its head has to stand out.
+    crown.scale.setScalar(1.35)
+    crown.rotation.z = 0.16 * Math.sin(t * 4 + phase) - this.wobble * 0.05
+    crown.rotation.x = this.wobble * 0.06
+    this.say(
+      (actor?.stun ?? 0) > 0 ? 'dizzy' : wind > 0 ? 'angry' : 'calm',
+      Math.sin(t * 0.9 + phase * 2.4) > 0.985 ? 0.15 : 1,
+    )
+    const core = this.art.effects.cores.value[0]
+    core.set(
+      0.05 * Math.sin(t * 2 + phase),
+      0.42 + 0.06 * Math.sin(t * 2.7 + phase),
+      -0.02,
+      0.2 + 0.05 * wind,
+    )
+    this.art.effects.dyes.value[0].set(inks[this.kind][1])
+  }
+  // It has no bones to fall over. It spreads out and is gone.
+  private melt() {
+    const small = isSlime(this.kind)
+    const f = Math.min(1, this.dead / (small ? 0.34 : 1.5))
+    const out = small ? 1 + 0.9 * f : 1 + 0.75 * ease(f)
+    const high = Math.max(0.001, small ? (1 - f) * (1 + f) : 1 - ease(f * 1.02))
+    this.skin.scale.set(out, high, out)
+    this.skin.visible = f < 1
+    this.skin.position.y = 0
+    if (this.contour) this.contour.visible = false
   }
   private drop(t: number, pose: Pose, actor?: Actor) {
     const run = Math.min(1, (pose.speed ?? 0) * 0.4)

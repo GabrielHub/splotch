@@ -69,6 +69,22 @@ def rect(x,y,z,w,d,b=0.3):
 def block(j,sections,paint,**kw):
     loft(j,[rect(*s) for s in sections],paint,**kw)
 
+def soft(j,sections,paint,**kw):
+    # Bodies and limbs are round: every corner of a rect gets one more point,
+    # and both halves keep the paint of the corner they came from.
+    def curve(sec):
+        out=[]
+        for i,p in enumerate(sec):
+            out.append(p)
+            if i%2:
+                before,after,q=V(sec[i-1]),V(sec[(i+2)%8]),V(sec[(i+1)%8])
+                a,b=V(p),q
+                out.append((a+b)*.5+((a-before).normalized()+(b-after).normalized())*(b-a).length*.15)
+        return out
+    face=[0,1,1,2,3,3,4,5,5,6,7,7]
+    loft(j,[curve(sec) for sec in sections],
+         (lambda r,i:paint(r,face[i])) if callable(paint) else paint,**kw)
+
 def ring(c,r,n=8):
     x,y,z=c
     return [(x+r*cos(a*2*pi/n),y,z+r*sin(a*2*pi/n)) for a in range(n)]
@@ -110,7 +126,25 @@ def shell(avatar, rear, edge):
         contour(scale(edge,.98),facez),contour(inner,facez),contour(scale(inner,.95),lambda x,y:facez(x,y)-11),
         contour(scale(inner,.92),lambda x,y:facez(x,y)-13)
         ],helmetpaint,cap='Visor',line=4.6,base=('Core',lambda v:.81+(v.y-539)*.003,lambda v:.93-(v.y-551)/84-(119-abs(v.x))*.011))
+# A vented plate and two lights across the back, the side a player sees most.
+def backplate(avatar,y,w):
+    j='head__'+avatar
+    def edge(k,dz): return contour([(-w*k,y+34*k),(-w*.72*k,y-34*k),(w*.72*k,y-34*k),(w*k,y+34*k)],dz)
+    loft(j,[edge(1,-114),edge(1,-127),edge(.9,-131)],lambda r,i:('Rubber',1.5,0),cap=('Rubber',1.9,0),line=2.2)
+    for i in range(3):
+        h=y+17-i*17
+        r=w*(.52-.05*i)
+        loft(j,[contour([(-r,h+4),(-r+3,h-4),(r-3,h-4),(r,h+4)],z) for z in (-130,-133)],'Ink',line=0)
+    loft(j,[contour([(-w*.5,y-23),(w*.5,y-23),(w*.46,y-29),(-w*.46,y-29)],z) for z in (-130,-133)],'Neon',line=0)
+# A round port on each cheek, square to the slope of the shell.
+def port(avatar,s,x,y,z=-46):
+    c,nrm=V((s*x,y,z)),V((s*.93,-.37,0))
+    for a,b,r,paint in [(-12,9,30,('Rubber',1.6,0)),(9,13,22,('Core',1.05,0)),(13,15,12,'Ink')]:
+        shaft('head__'+avatar,c+nrm*a,c+nrm*b,r,r-3,paint,10,2.4 if a<0 else 0)
 shell('Pulse',back,outer)
+backplate('Pulse',618,62)
+port('Pulse',1,121,604)
+port('Pulse',-1,122,604)
 def lensz(x,y): return facez(x,y)-12
 # Keep the menu swatches registered to the same cut paths as the visor.
 glyphs={}
@@ -158,6 +192,7 @@ def mirror(pts,s): return [(x*s,y) for x,y in pts]
 # Rook's thick plated brow, central keystone and two curling ram horns.
 ram=[(-159,668),(-134,721),(-79,743),(112,743),(159,684),(137,551),(43,515),(-40,515),(-135,551)]
 shell('Rook',scale(ram,.96,618),ram)
+backplate('Rook',612,64)
 def brow(x,y):return facez(x,y)+8
 for s in [-1,1]:
     j='head__Rook'
@@ -222,6 +257,7 @@ fin(j,[-6,704,17,26,33,-3],[-15,735,12,17,26,-11],[26,774,-3,1,1,1],'Cloth')
 # and three gill slots in each of the wide cheek plates.
 shark=[(-166,648),(-130,692),(-59,712),(111,704),(171,652),(142,548),(77,512),(-68,512),(-144,546)]
 shell('Reef',scale(shark,.91),shark)
+backplate('Reef',612,64)
 j='head__Reef'
 def dorsal(y,front,rear,r):
     mid=.4*front+.6*rear
@@ -242,6 +278,8 @@ plaque(j,[(-119,673),(-102,684),(-4,695),(-76,683)],facez,'Flash',3)
 # Skip. The shorter ear folds down and forward over the top of its socket.
 hare=[(-154,647),(-123,698),(-58,720),(113,709),(155,656),(126,541),(69,510),(-55,510),(-124,541)]
 shell('Skip',scale(hare,.95),hare)
+backplate('Skip',612,64)
+for s in (-1,1): port('Skip',s,131,606)
 j='head__Skip'
 for s,outline,inlay in [
     (-1,[(36,686),(43,834),(86,890),(124,887),(148,841),(99,683)],
@@ -265,6 +303,8 @@ plaque(j,[(-120,675),(-101,695),(-30,705),(-90,691)],facez,'Flash',3)
 # inside plane that keeps the negative space clear at arena scale.
 beetle=[(-171,643),(-126,698),(-90,713),(117,711),(173,651),(127,545),(76,512),(-73,512),(-131,542)]
 shell('Stag',scale(beetle,.98),beetle)
+backplate('Stag',612,64)
+for s in (-1,1): port('Stag',s,142,606)
 j='head__Stag'
 for s in (-1,1):
     horn=mirror([(74,683),(135,745),(98,797),(149,789),(145,817),
@@ -286,6 +326,8 @@ plaque(j,[(-46,739),(0,732),(24,736),(-39,728)],lambda x,y:brow(x,y)+2,'Flash')
 # Pip. A squat amphibian shell with two recessed circular beacons.
 frog=[(-182,628),(-153,675),(-80,705),(130,695),(185,630),(140,543),(82,511),(-80,511),(-139,542)]
 shell('Pip',scale(frog,.94),frog)
+backplate('Pip',612,64)
+for s in (-1,1): port('Pip',s,152,602)
 j='head__Pip'
 for s in (-1,1):
     def pod(z,r):
@@ -301,6 +343,7 @@ plaque(j,[(-77,691),(-52,696),(25,692),(-33,691)],facez,'Flash',3)
 # and a five-bar meter recessed inside each stepped speaker rim.
 phones=[(-141,649),(-111,686),(-85,718),(87,718),(146,656),(110,543),(62,510),(-57,510),(-113,540)]
 shell('Beat',scale(phones,.94),phones)
+backplate('Beat',612,64)
 j='head__Beat'
 def band(a,r,z):
     return (r*sin(a),646+r*.88*cos(a),z)
@@ -325,17 +368,41 @@ for s in (-1,1):
 plaque(j,[(-94,685),(-65,695),(39,693),(-53,689)],facez,'Flash',3)
 
 # Neck, black base layer, flared jacket, split lapels and zip.
-block('chest',[(0,412,0,55,53),(0,527,0,56,52)],'Rubber',line=2.8)
+block('chest',[(0,412,0,55,53),(0,527,0,56,52),(0,560,0,50,46)],'Rubber',line=2.8)
 block('chest__Classic',[(0,287,0,55,42),(0,322,0,92,57),(0,354,0,97,65),(0,424,0,72,53)],'Rubber')
 def coatpaint(i,k):
     if i==0:return 'Ink'
-    if k in (0,4):return ('Cloth',1.04 if i==1 else .53,.0)
+    if k in (0,4):return ('Cloth',1.04 if i<4 else .9,.0)
     return ('Cloth',[1,.64,.75,.8,1,.76,.77,.95][k],lambda v:max(0,1.17-abs(abs(v.x)-104)*.012-max(v.y-352,0)*.021))
-block('coat__Classic',[(0,332,0,99,68,.20),(0,346,0,104,78,.19),(0,426,0,84,70,.20),(0,457,0,92,69,.24)],coatpaint,line=4.3)
-plaque('coat__Classic',[(-4,344),(-2,453),(2,453),(4,344)],lambda x,y:79-(y-346)*.076,'Ink')
+# A pelvis closes the gap between the shorts under every outfit.
+soft('chest',[rect(0,256,0,26,34),rect(0,284,0,60,47),rect(0,330,0,84,58)],('Rubber',1.1,0),line=2.8)
+soft('coat__Classic',[rect(0,332,0,96,68,.24),rect(0,346,0,105,79,.24),rect(0,388,0,101,80,.26),
+                      rect(0,428,0,99,75,.3),rect(0,452,0,90,68,.34),rect(0,466,0,66,54,.36)],coatpaint,line=4.3)
+def coatz(y):
+    # How far out the front of the jacket is at each height.
+    for (a,p),(b,q) in zip(COAT,COAT[1:]):
+        if y<=b: return p+(q-p)*max(0,y-a)/(b-a)
+    return COAT[-1][1]
+COAT=[(346,79),(388,80),(428,75),(452,68)]
+def seam(j,x0,x1,w,side=1):
+    # A line down the jacket that bends where the jacket does.
+    ys=[346,388,428,450]
+    for a,b in zip(ys,ys[1:]):
+        def at(y): return x0+(x1-x0)*(y-346)/104
+        plaque(j,[(at(a)-w,a),(at(b)-w,b),(at(b)+w,b),(at(a)+w,a)],lambda x,y:side*coatz(y)-(.4 if side>0 else -.4),'Ink',2.4*side)
+seam('coat__Classic',0,0,3)
+# Ribbed waistband, one rib to a stripe, and a pull that hangs off the zip.
+soft('coat__Classic',[rect(0,327,0,97,71,.24),rect(0,331,0,104,79,.24),rect(0,346,0,107,82,.24),rect(0,350,0,101,76,.24)],
+      lambda r,i:('Cloth',[.5,.62,.5][r]*(1 if i%4 else 1.12),.0),line=3)
+for i in range(-3,4):
+    if i: plaque('coat__Classic',[(i*22-1.6,333),(i*22+1.6,333),(i*22+1.6,345),(i*22-1.6,345)],80.5,'Ink',1.4)
+loft('coat__Classic',[contour([(-6,440),(6,440),(8,418),(0,410),(-8,418)],z) for z in (74,82)],'Core',line=1.8)
 for s in (-1,1):
-    plaque('coat__Classic',mirror([(43,398),(82,384),(83,350)],s),lambda x,y:79-(y-346)*.096,('Cloth',.58,lambda v:max(0,1.-(v.y-350)*.02)))
-    plaque('coat__Classic',mirror([(69,448),(80,449),(99,353)],s),lambda x,y:78-(y-346)*.095,'Ink')
+    # Slanted welt pockets with a bright lip.
+    loft('coat__Classic',[contour(mirror([(44,382),(54,388),(80,362),(72,354)],s),z) for z in (76,82)],('Core',.96,0),line=1.9)
+    loft('coat__Classic',[contour(mirror([(50,381),(54,384),(75,363),(72,360)],s),z) for z in (82,83.5)],'Ink',line=0)
+for s in (-1,1):
+    seam('coat__Classic',62*s,54*s,2.2)
     # A rolled collar curling up in front and folding down behind the neck.
     collar=[
       [(1,438,96),(28,480,103),(36,502,105),(34,507,84),(1,452,82)],
@@ -344,16 +411,20 @@ for s in (-1,1):
       [(123,479,-23),(143,504,-29),(147,514,-23),(118,529,-17),(88,461,-25)],
       [(91,446,-76),(116,490,-93),(121,504,-81),(95,516,-72),(79,448,-55)],
       [(0,465,-105),(0,518,-115),(0,531,-107),(0,535,-85),(0,483,-64)]]
-    loft('chest__Jacket',[[(x*s,y,z) for x,y,z in row] for row in collar],
+    # It opens outward under the chin and stays below the helmet's rim.
+    def opened(x,y,z):
+        up=max(0,y-478)
+        return (x*s*(1+up*.0016),y-5-up*(.22+.36*max(0,min(1,-z/60))),z*(1+up*.0016))
+    loft('chest__Jacket',[[opened(*p) for p in row] for row in collar],
         lambda r,i:('Cloth', [.49,1.26,.78,.39,.5][i],.19 if r==2 and i==0 else 0) if i!=4 else 'Ink',
         cap=('Cloth',.71,0),base='Ink',line=3.7)
-    plaque('chest__Jacket',mirror([(7,446),(37,497),(52,477)],s),lambda x,y:106-(y-462)*.12,('Cloth',.88,0))
+    plaque('chest__Jacket',mirror([(7,440),(37,482),(52,468)],s),lambda x,y:107-(y-462)*.12,('Cloth',.88,0))
 # Rear crest follows the taper of the jacket.
-plaque('coat__Classic',[(13,465),(-52,465),(-7,423),(-38,425),(38,345),(18,403),(46,398)],lambda x,y:-79+(y-346)*.080,'Core',d=-1)
+plaque('coat__Classic',[(13,465),(-52,465),(-7,423),(-38,425),(38,345),(18,403),(46,398)],lambda x,y:-80+max(0,y-388)*.13,'Core',d=-2)
 
 # Wrapped collar. The knot and streamers can be worn with any outfit.
 j='chest__Wrap'
-for floor,tilt in [(458,.105),(482,-.12),(502,.06)]:
+for floor,tilt in [(455,.08),(473,-.08),(488,.03)]:
     loft(j,[[(x,y+tilt*x,z) for x,y,z in ring((0,floor+u,0),w,12)]
         for u,w in [(-15,100),(-7,118),(13,113),(21,86)]],
         lambda r,i:('Cloth',[.4,1.13,.65][r],.2 if r==0 else 0),line=2.8)
@@ -388,6 +459,77 @@ shaft(j,(0,404,111),(0,404,122),25,22,'Rubber')
 shaft(j,(0,404,122),(0,404,127),19,16,'Neon',6,0)
 plaque(j,[(-22,368),(22,368),(30,339),(-30,339)],90,'Core',10,2)
 
+# Sneakers. One outline of a foot, seen from above, from the toe round the outer
+# side to the heel and back. U runs outward and T from heel to toe.
+last=[(.06,1.),(.5,.93),(.84,.74),(1.,.42),(.95,.05),(.8,-.35),(.8,-.72),(.5,-.96),
+      (0,-1.03),(-.5,-.96),(-.76,-.72),(-.68,-.35),(-.74,.05),(-.88,.42),(-.8,.76),(-.42,.95)]
+# Height, heel, toe, half width and how round the outline has become.
+shape_=[(38,-78,136,63,0),(60,-80,138,65,0),(78,-79,128,62,0),(93,-76,100,56,.2),
+       (110,-72,74,51,.5),(130,-67,60,50,.8),(150,-66,57,54,.95)]
+def toed(s,u,y,z):
+    # Toes point a little outward.
+    return (s*(92+u*cos(.2)+z*sin(.2)),y,z*cos(.2)-u*sin(.2))
+def last_at(y,out=0,rows=shape_,lift=0,tilt=0):
+    n=0
+    while n<len(rows)-2 and y>rows[n+1][0]: n+=1
+    a,b=rows[n],rows[n+1]
+    f=max(0,min(1,(y-a[0])/(b[0]-a[0])))
+    heel,toe,w,oval_=[p+(q-p)*f for p,q in zip(a[1:],b[1:])]
+    points=[]
+    for i,(u,t) in enumerate(last):
+        angle=i*pi/8
+        u,t=u+(sin(angle)-u)*oval_,t+(cos(angle)-t)*oval_
+        z=(heel+toe)/2+t*((toe-heel)/2+out)
+        points.append((u*(w+out),y+lift*max(0,(z-60)/80)**2-tilt*z,z))
+    return points
+def sneaker(j,s):
+    light=[1.16,1.12,1.04,.98,.94,.86,.76,.68,.62,.66,.72,.78,.86,.94,1.06,1.14]
+    def wear(rows,paint,**kw):
+        loft(j,[[toed(s,*p) for p in row] for row in rows],paint,**kw)
+    def cut(rows,keep,paint,deep=16,**kw):
+        # A panel over part of the upper, closed behind so that it has an edge.
+        secs=[]
+        for row in rows:
+            arc=[row[i%16] for i in keep]
+            back=[(u*.72,y,z+(deep if arc[0][2]<0 else -deep)) for u,y,z in (arc[-1],arc[0])]
+            secs.append(arc+back)
+        n=len(keep)
+        wear(secs,lambda r,i:(paint,light[keep[i]%16]*1.02 if i<n-1 else .8,0) if isinstance(paint,str) else paint(r,i),**kw)
+    # Grippy outsole, a fat midsole that lifts at the toe, and a stripe.
+    sole=[(0,-80,136,64,0),(12,-84,142,68,0),(26,-90,149,73,0),(44,-85,141,67,0)]
+    wear([last_at(y,0,sole,8) for y in (3,13)],('Rubber',1.2,0),line=3.6)
+    wear([last_at(y,0,sole,8) for y in (13,26,44)],
+         lambda r,i:('Sole',light[i]*(.92 if r==0 else 1.06),.5 if r==0 and 4<i<13 else 0),line=3.6,cap='Ink')
+    wear([last_at(y,1.6,sole,8) for y in (21,28)],'Cloth',line=0)
+    wear([last_at(y) for y in (38,60,78,93,110,130,150)],
+         lambda r,i:('Cloth',light[i]*1.04,lambda v:max(0,.95-(v.y-44)*.02) if 4<i<13 else 0),line=3.4)
+    # Rubber toe cap and a heel counter, one curved piece each.
+    cut([last_at(y,o,shape_,3) for y,o in [(40,5),(60,6),(74,5),(81,1)]],[13,14,15,16,17,18,19],
+        lambda r,i:('Sole',[1.12,1.08,1.,.94,.98,1.08,.8,.8,.8][i]*[.94,1.05,1.16][r],.45 if r==0 and i==3 else 0),line=2.9)
+    cut([last_at(y,o) for y,o in [(42,4),(64,6),(100,5),(108,1)]],[5,6,7,8,9,10,11],'Core',line=2.8)
+    # Padded collar, higher behind the ankle.
+    wear([last_at(y,o,shape_,0,.13) for y,o in [(134,1),(139,7),(150,7),(155,0)]],
+         lambda r,i:('Rubber',[1.2,1.8,1.5][r]*light[i],0),line=2.8,cap='Ink')
+    # A dark tongue with a pale padded tip, and three fat laces across it.
+    def pad(y,z,w,d):
+        return [toed(s,u*w,y,z+q*d) for u,q in [(-1,-.4),(-.7,.7),(-.3,1),(.3,1),(.7,.7),(1,-.4)]]
+    loft(j,[pad(y,z,w,d) for y,z,w,d in [(88,96,28,13),(108,70,28,13),(132,56,29,14),(148,57,30,14)]],('Rubber',1.7,0),line=2.4)
+    loft(j,[pad(y,z,w,d) for y,z,w,d in [(144,57,31,16),(151,59,33,18),(166,63,30,16),(171,64,22,10)]],
+         lambda r,i:('Sole',[.95,1.1,1.2][r],0),line=2.8)
+    for y,z in [(97,99),(114,82),(132,75)]:
+        rows=[]
+        for u,dy,dz in [(-39,-7,-17),(-22,0,-1),(0,2,3),(22,0,-1),(39,-7,-17)]:
+            rows.append([toed(s,u,y+dy+a,z+dz+b) for a,b in [(-5.5,1),(0,6),(5.5,-1),(0,-7)]])
+        loft(j,rows,lambda r,i:('Sole',[.8,1.15,1.2,.8][i],0),line=2.2)
+    # The bolt runs down the outer side, on the curve of the upper.
+    def side(z,y,out):
+        row=last_at(y,out)[2:8]
+        for (u,_,a),(v,_,b) in zip(row,row[1:]):
+            if b<=z<=a: return toed(s,u+(v-u)*(a-z)/(a-b),y,z)
+        return toed(s,row[-1][0],y,z)
+    for patch in [[(-22,112),(-4,112),(18,82),(-6,82)],[(-6,90),(34,90),(22,72),(4,72)],[(4,78),(30,78),(52,48),(36,48)]]:
+        loft(j,[[side(z,y,o) for z,y in patch] for o in (0,3.4)],'Rubber',line=0)
+
 def tilted(x,y,z,w,d,s,tilt,b=.34):
     return [(s*(x+u*cos(tilt)),y+u*sin(tilt),z+v) for u,_,v in rect(0,0,0,w,d,b)]
 
@@ -395,11 +537,13 @@ for s,tag in [(-1,'R'),(1,'L')]:
     upper,hand,thigh,shin=['%s%s'%(part,tag) for part in ('arm','hand','thigh','shin')]
     def section(rows):return [(x*s,y,*rest) for x,y,*rest in rows]
     shaft(upper,(127*s,411,0),(181*s,341,7),27,29,'Rubber')
-    sleeve=[(77,433,0,38,41),(111,419,0,56,59),(137,398,0,57,55),(140,384,0,52,52),(144,377,0,43,45)]
-    loft('sleeve'+tag+'__Classic',[tilted(*row,s,.66) for row in sleeve],
+    sleeve=[(70,440,0,36,46),(100,430,0,57,63),(130,404,0,60,60),(140,386,0,54,54),(144,377,0,43,45)]
+    soft('sleeve'+tag+'__Classic',[tilted(*row,s,.66) for row in sleeve],
         lambda r,i:('Cloth',[.46,1.1,.53,.22][r]*([1,1.1,1,.68,1,.64,.6,.68][i]),.19 if r==2 else 0),
         line=3.8,base='Rubber',cap='Ink')
-    loft(upper+'__Flightsuit',[tilted(*row,s,.66) for row in [(96,444,0,50,66),(113,431,0,66,73),(139,405,0,67,67),(148,397,0,61,62)]],
+    soft('sleeve'+tag+'__Classic',[tilted(*row,s,.66) for row in [(139,386,0,52,52),(141,383,0,57,57),(148,374,0,55,55),(150,371,0,48,48)]],
+        lambda r,i:('Cloth',[.62,.78,.5][r]*(1. if i%2 else .82),0),line=2.6,cap='Ink')
+    soft(upper+'__Flightsuit',[tilted(*row,s,.66) for row in [(96,444,0,50,66),(113,431,0,66,73),(139,405,0,67,67),(148,397,0,61,62)]],
         lambda r,i:'Core' if r==1 else 'Rubber',line=3.8)
     plaque(upper+'__Flightsuit',mirror([(105,427),(123,442),(158,416),(135,410)],s),73,'Rubber')
     # Glove space: +Z runs from the elbow to the knuckle pad, +Y exits
@@ -418,6 +562,15 @@ for s,tag in [(-1,'R'),(1,'L')]:
     for y in (-17,14):
         plaque(hand,[(-42*s,y-4),(-42*s,y+4),(-22*s,y+2),(8*s,y-2),(-22*s,y-3)],
                lambda x,y:137-max(0,abs(x)-22)*.45,'Ink',1.5)
+    # A strap with a raised tab closes the cuff on the back of the hand.
+    pad([(8,0,0,48,50),(11,0,0,51,53),(24,0,0,52,54),(27,0,0,49,51)],
+        lambda r,i:('Cloth',[.7,1.,.7][r]*[1.1,1.12,1.,.8,.66,.74,.86,1.][i],0),base='Rubber',line=2.4)
+    loft(hand,[[(s*x,y+dy,z+dz) for dy,dz in [(-17,-11),(17,-11),(17,11),(-17,11)]] for x,y,z in [(48,0,17.5),(57,0,17.5)]],
+         ('Rubber',1.8,0),line=2.)
+    loft(hand,[[(s*x,y+dy,z+dz) for dy,dz in [(-9,-4),(9,-4),(9,4),(-9,4)]] for x,y,z in [(56,0,17.5),(59.5,0,17.5)]],'Core',line=0)
+    # A stitched pad protects the back of the mitt.
+    loft(hand,[[(s*x,y*k,79+(z-79)*k) for y,z in [(-20,58),(20,58),(27,79),(18,100),(-18,100),(-27,79)]] for x,k in [(50,1),(61,1),(64,.8)]],
+         ('Cloth',.86,0),cap=('Cloth',1.08,0),line=2.4)
     shaft(hand+'__Rook',(s*32,0,52),(s*65,0,59),54,51,'Rubber')
     shaft(hand+'__Rook',(s*65,0,59),(s*74,0,60),42,38,'Core')
     shaft(hand+'__Rook',(s*74,0,60),(s*82,0,61),28,25,'Rubber',4)
@@ -425,40 +578,30 @@ for s,tag in [(-1,'R'),(1,'L')]:
     for n in [-1,0,1]:
         shaft(hand+'__Jinx',(s*31,n*27,119),(s*20,n*30,172-abs(n)*10),14,1,'Sole',5,2.2)
     # Wide shorts with a slanted hem, leggings.
-    shaft(shin,(65*s,226,0),(87*s,104,-2),33,35,'Rubber')
-    loft(thigh+'__Classic',[tilted(*row,s,.17,.18) for row in [(72,198,0,51,53),(70,206,0,54,55),(49,319,0,44,55),(46,342,0,42,53)]],
-        lambda r,i:'Ink' if r==0 else ('Rubber',[1.06,1.32,1.,.83,1.,.84,.58,.76][i],0),line=3.4)
+    # Knee, calf and ankle.
+    loft(shin,[ring((x*s,y,z),w) for x,y,z,w in [(65,230,0,32),(69,205,2,37),(76,170,-5,40),(83,132,-5,33),(87,104,-3,29)]],
+         ('Rubber',1.1,0),line=2.8)
+    soft(thigh+'__Classic',[tilted(*row,s,.17,.3) for row in [(72,198,0,51,53),(70,206,0,54,55),(49,319,0,44,55),(46,342,0,42,53)]],
+        lambda r,i:'Ink' if r==0 else ('Rubber',[1.5,1.9,1.4,1.1,1.3,1.1,.8,1.1][i],0),line=3.4)
+    soft(thigh+'__Classic',[tilted(*row,s,.17,.3) for row in [(71,203,0,55,57),(70.6,206,0,58,60),(68,222,0,57,59),(67.6,225,0,53,55)]],
+        lambda r,i:('Rubber',[1.7,2.3,1.9,1.5,1.7,1.4,1.1,1.4][i]*(.8 if r==0 else 1.12),0),line=2.6)
+    # A piped side seam and a slanted pocket on the front.
+    loft(thigh+'__Classic',[[(s*(x+k),y,z) for k,z in [(-4,-8),(2.5,-7),(2.5,7),(-4,8)]] for x,y in [(119,228),(94,322)]],'Core',line=1.4)
+    plaque(thigh+'__Classic',mirror([(42,306),(47,307),(68,276),(63,273)],s),lambda x,y:56.5-(y-290)*.02,'Ink',2)
     foot='foot'+tag
-    # Leather hi-tops with reinforced toe, white tongue and lightning detail.
-    block(foot,section([(117,5,23,101,97,.27),(117,12,23,100,98,.24),(115,38,24,96,96,.24),(114,43,24,94,93,.27)]),
-        lambda r,i:('Sole',[.29,1.,.78][r],.66 if i==1 else 0),line=4.1,cap='Ink')
-    block(foot,section([(113,42,24,90,92,.22),(108,78,23,84,83,.28),(96,108,4,65,60,.25),(90,146,-2,63,55,.18),(89,152,-2,56,47,.20)]),
-        lambda r,i:('Cloth',.7 if r==3 else .65 if i in (2,6) else 1,lambda v:max(0,.94-(v.y-52)*.023) if i in (1,2,4,6,7) else 0),line=3.1)
-    # White toe and outer side patch share a sloping seam.
-    block(foot,section([(147,40,84,58,42,.23),(146,63,79,54,43,.24),(139,80,78,47,38,.24)]),
-        lambda r,i:('Sole',.87 if r==0 else 1,.52 if i==1 else 0),line=2.9)
-    tongue=[(116,110,49,33,20),(120,156,42,33,22),(119,166,39,26,21)]
-    loft(foot,[tilted(*row,s,.14) for row in tongue],'Ink',line=0)
-    loft(foot,[tilted(*row,s,.14) for row in [(115,115,53,31,20),(121,154,44,31,22),(119,165,42,24,20)]],
-        lambda r,i:('Sole',lambda v:.74+.006*(v.y-110),0) if i==0 else 'Sole',line=2.7)
-    plaque(foot,mirror([(40,78),(62,78),(85,64),(71,63),(93,40),(67,40),(38,61),(50,61)],s),lambda x,y:119-(y-42)*.28,'Rubber',d=.95)
-    plaque(foot,mirror([(35,99),(62,78),(40,78)],s),lambda x,y:109-(y-78)*1.32,'Rubber',d=.95)
-    # A broad reflective bolt continues across the side of the high-top.
-    def outside(y):
-        return 203-(y-42)*.306 if y<=78 else 192-(y-78)*1.033
-    for patch in [[(0,47),(32,78),(59,78),(26,47)],[(32,78),(13,78),(54,107),(43,86),(65,86),(59,78)]]:
-        loft(foot,[[(s*(outside(y)+u),y,z) for z,y in patch] for u in [-1,3]],'Rubber',line=0)
+    sneaker(foot,s)
     # Rook's armored knee plates and Jinx's striped anklets.
-    block(foot+'__Rook',section([(91,96,10,73,73),(90,129,6,72,69),(88,169,3,70,67),(88,179,3,62,61)]),
+    block(foot+'__Rook',section([(97,92,8,66,76),(96,118,8,68,78),(95,157,7,66,77),(95,170,7,58,72)]),
         lambda r,i:'Rubber' if r==0 else 'Steel' if r==2 else 'Core',line=3.6)
-    plaque(foot+'__Rook',mirror([(103,88),(43,126),(89,177),(138,138)],s),85,'Rubber',5,2)
-    plaque(foot+'__Rook',mirror([(102,104),(65,128),(91,161),(124,135)],s),91,'Cloth')
+    plaque(foot+'__Rook',mirror([(103,78),(47,114),(89,162),(136,126)],s),88,'Rubber',5,2)
+    plaque(foot+'__Rook',mirror([(102,92),(67,116),(91,147),(122,123)],s),94,'Cloth')
     shaft(shin+'__Jinx',(74*s,200,0),(83*s,142,0),39,38,'Sole',8,2.4)
     for h in [157,178]:
         shaft(shin+'__Jinx',((83-(h-143)*.16)*s,h,0),((81-(h-143)*.16)*s,h+10,0),40,40,'Cloth',8,0)
-    for i in range(2):
-        plaque(foot+'__Jinx',mirror([(77,85+i*12),(146,85+i*12),(139,92+i*12),(86,92+i*12)],s),
-               lambda x,y:108-(y-78)*1.38,'Sole',4,1.5)
+    # Claws over the toe, to match the mitts.
+    for u,z in [(-30,122),(2,136),(34,120)]:
+        a,b=toed(s,u,58,z-8),toed(s,u*1.12,36,z+34)
+        shaft(foot+'__Jinx',a,b,17,2,('Core',1.05,0),5,2.6)
 
 # Fitted outfits replace the classic coat, sleeves and shorts together.
 # Use the same bind pivots and put front and back details on their parent
@@ -467,18 +610,18 @@ def clothbody(j,paint,width=103,depth=78,waist=95):
     def shade(r,k):
         return (paint,[.71,1,1.08,.83][r]*(.7 if k%4 else 1),
                 lambda v:max(0,.93-(v.y-320)*.014) if k%4 else 0)
-    block(j,[(0,305,0,waist-8,depth-6),(0,324,0,waist,depth),
-             (0,412,0,width,depth),(0,455,0,width+6,depth),
-             (0,478,0,width-11,depth-15)],shade,line=3.9)
+    soft(j,[rect(0,305,0,waist-8,depth-6),rect(0,324,0,waist,depth),
+            rect(0,412,0,width,depth),rect(0,455,0,width+4,depth-2,.34),
+            rect(0,478,0,width-16,depth-17,.36)],shade,line=3.9)
 
 def banded(j,rows,paints,depth):
-    block(j,[(0,y,0,w,depth,.21) for y,w in rows],lambda r,k:paints[r],line=2.9)
+    soft(j,[rect(0,y,0,w,depth,.26) for y,w in rows],lambda r,k:paints[r],line=2.9)
 
 def shorts(j,s,rows,paint):
-    loft(j,[tilted(x,y,0,w,d,s,.17,.18) for x,y,w,d in rows],paint,line=3.6)
+    soft(j,[tilted(x,y,0,w,d,s,.17,.3) for x,y,w,d in rows],paint,line=3.6)
 
 def sleeve(j,s,rows,paint,line=3.5):
-    loft(j,[tilted(x,y,0,w,d,s,.66) for x,y,w,d in rows],paint,line=line)
+    soft(j,[tilted(x,y,0,w,d,s,.66) for x,y,w,d in rows],paint,line=line)
 
 def disk(j,x,y,z,r,paint,n=10):
     shaft(j,(x,y,z),(x,y,z+3),r,r,paint,n,line=0)
@@ -521,8 +664,8 @@ j='coat__Parka'
 def puff(r,k):
     return ('Cloth',[.48,.85,1.14,.74][r],lambda v:.72 if k%4 else .08)
 for y,h,w in [(282,48,122),(326,74,132),(397,70,122)]:
-    block(j,[(0,y,0,w-20,76),(0,y+.18*h,0,w-5,92),(0,y+.43*h,0,w,97),
-             (0,y+.81*h,0,w-4,95),(0,y+h,0,w-20,75)],puff,line=3.1)
+    soft(j,[rect(0,y,0,w-20,76,.34),rect(0,y+.18*h,0,w-5,92,.34),rect(0,y+.43*h,0,w,97,.34),
+            rect(0,y+.81*h,0,w-4,95,.34),rect(0,y+h,0,w-20,75,.34)],puff,line=3.1)
 plaque(j,[(-11,288),(-11,462),(11,462),(11,288)],98,'Rubber',4,2)
 for y in range(301,432,13):
     plaque(j,[(-7,y),(7,y),(7,y+4),(-7,y+4)],103,'Glass')
@@ -534,7 +677,8 @@ for s in (-1,1):
                                 (120,464,60),(129,477,23),(134,476,-20),(116,472,-54),
                                 (92,465,-74),(65,471,-85),(36,463,-94),(0,466,-97)]):
         a=i*pi/11
-        size=16 if i==0 else 33+6*(i%2)
+        size=16 if i==0 else 28+5*(i%2)
+        y-=6
         ruff.append([(s*(x+u*sin(a)),y+v*size,z+u*cos(a)) for u,v in
                      [(-21,-.61),(10,-1),(26,-.19),(18,.64),(-4,1),(-22,.52)]])
     loft(j,ruff,lambda r,k:('Sole',[.48,.73,1.18,1.14,.79,.55][k],.46 if k==1 else 0),
@@ -631,7 +775,7 @@ for s,tag in [(-1,'R'),(1,'L')]:
     j=leg+'Dojo'
     shorts(j,s,[(72,195,55,59),(69,210,57,60),(46,319,48,58),(45,335,45,55)],
            lambda r,k:('Sole',.79 if r==0 or k else 1,.16))
-    shorts(j,s,[(64,245,68,84),(62,253,68,85),(45,321,54,73)],
+    shorts(j,s,[(66,245,61,84),(65,253,61,85),(47,321,50,73)],
            lambda r,k:'Rubber' if not r else ('Sole',1.09 if not k else .83,.09))
     # Racer. Twin rows of checks wrap all the way around each sleeve.
     j=arm+'Racer'
@@ -646,11 +790,11 @@ for s,tag in [(-1,'R'),(1,'L')]:
     loft(j,[checked(108,421),checked(120,408),checked(132,395)],
          lambda r,k:'Sole' if (r+k)%2 else 'Ink',cap='Ink',base='Ink',line=0)
     j=leg+'Racer'
-    shorts(j,s,[(77,176,34,38),(71,202,50,49),(58,261,56,56),(45,319,47,58)],
+    shorts(j,s,[(77,190,36,40),(71,210,50,49),(58,261,56,56),(45,319,47,58)],
            lambda r,k:'Cloth' if k==2 else ('Rubber',1.72 if not k else .95,.18))
     for d in (-1,1):
-        plaque(j,mirror([(89,179),(108,198),(100,259),(84,302),(67,302),(78,253),(81,207)],s),
-               lambda x,y:d*min(59,40+(y-176)*.42),'Cloth',3*d)
+        plaque(j,mirror([(90,192),(108,206),(100,259),(84,302),(67,302),(78,253),(80,212)],s),
+               lambda x,y:d*min(59,42+(y-190)*.5),'Cloth',3*d)
     # Knight. Three flared lames and a bevel on each hip guard. Rigid
     # plates rotate on the arm and thigh rather than the moving cuffs.
     j='arm'+tag+'__Knight'
@@ -707,9 +851,9 @@ for s in (-1,1):
     shaft(j,p,q,26,21,'Core',6)
     shaft(j,q,z,22,7,'Core',6)
     shaft(j,z,(-209,360,-55),3,3,'Ink',4,line=0)
-    shaft('chest__ranger',(s*44,267,-92),(s*44,532,-98),34,35,'Rubber')
-    shaft('chest__ranger',(s*44,492,-97),(s*44,514,-97),39,39,'Core')
-    shaft('chest__ranger',(s*44,312,-96),(s*44,474,-96),36,36,'Cloth')
+    shaft('chest__ranger',(s*44,338,-94),(s*44,500,-98),34,35,'Rubber')
+    shaft('chest__ranger',(s*44,464,-97),(s*44,485,-97),39,39,'Core')
+    shaft('chest__ranger',(s*44,356,-96),(s*44,460,-96),36,36,'Cloth')
 
 def rail_point(x,y,z):
     return V(((x+209)*.8,y-222,144+z*.85))

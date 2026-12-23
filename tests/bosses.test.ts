@@ -130,7 +130,7 @@ test('gimmick state and props cross full frames, deltas and keyframes', () => {
       else
         assert.ok(
           (wire === 'angle' ? Math.abs(Math.sin((got! - v) / 2)) : Math.abs(got! - v)) <=
-            { timer: 1 / 64, unit: 1 / 255, coord: 1 / 512, angle: 1e-4, count: 0 }[wire],
+            { timer: 1 / 64, unit: 1 / 255, lean: 1 / 127, coord: 1 / 512, angle: 1e-4, count: 0 }[wire],
           name,
         )
     }
@@ -160,9 +160,21 @@ test('gimmick state and props cross full frames, deltas and keyframes', () => {
     if (boss.hellbox) Object.assign(boss.hellbox, { heat: 0.81, near: 0.4, ox: 3.127, oz: -2.5 })
     if (boss.hush)
       Object.assign(boss.hush, { state: 2, left: 1.1, song: 31.4, bar: 7, z: -2.2, rung: 1, voices: 2 })
+    if (boss.dollop) Object.assign(boss.dollop, { state: 1, clock: 0.8, beat: 7, load: 3, x: -2.25, z: 4.5 })
     if (boss.kingpin) Object.assign(boss.kingpin, { state: 1, clock: 1.2, ball: 2, x: 3.11, z: -4.2 })
     if (boss.bellows)
       Object.assign(boss.bellows, { state: 2, clock: 1.4, air: 0.62, x: 3.4, z: -2.7, turn: 1.3 })
+    if (boss.verdict)
+      Object.assign(boss.verdict, {
+        state: 1,
+        clock: 9,
+        tilt: -0.37,
+        east: 9,
+        west: 14,
+        x: 3.11,
+        z: 4.2,
+        cut: 1,
+      })
     if (boss.maker) Object.assign(boss.maker, { s0: 2, t0: 3.2, s2: 4, t2: 1.1, pins: 1 })
     run(game, 0.6)
     const seen = sync().actors.find((a) => a.id === boss.id)!
@@ -196,7 +208,14 @@ test('the reserved boss events cross the wire with their payloads', () => {
     'voice',
     'bowl',
     'strike',
+    'splat',
+    'spit',
+    'gulp',
     'crack',
+    'weigh',
+    'poise',
+    'cleave',
+    'doom',
     'hit',
   ]
   for (const [i, kind] of kinds.entries())
