@@ -7,7 +7,7 @@ import { floorPages, THREAD } from '../floorPages'
 import type { Pose } from '../hero'
 import type { Actor } from '../model'
 import { BONE, CLOTH, CLOTH2, CORE, CORE2, GLOW, GLOW2, Sculpt, STEEL, VISOR } from '../sculpt'
-import { CAUGHT } from '../systems/bosses/gutter'
+import { CAUGHT, RISE, SINK } from '../systems/bosses/gutter'
 import { glyphs, mitt } from './parts'
 
 const CLOTHBOUND = 0xc23b54,
@@ -199,6 +199,8 @@ export class Gutter extends Carved {
   private open = 0.3
   // How far the seam has burst.
   private burst = 0
+  // Pressed flat like a leaf, to slip down through a fold that has closed.
+  private flat = 0
   private lag = 0
   private yaw = 0
   constructor() {
@@ -238,8 +240,12 @@ export class Gutter extends Carved {
     }
 
     const strain = g?.strain ?? 0
-    const goal = rig ? rig.roar + (0.9 - rig.roar) * rig.court : crushed ? 0.06 : 0.9
-    this.open += (goal - this.open) * (1 - Math.exp(-(crushed ? 16 : 7) * dt))
+    // Nothing wider than the fold gets through it, so it comes and goes shut.
+    const sinking = !rig && g?.state === SINK
+    const folded = sinking || (!rig && g?.state === RISE && this.root.position.y < -0.9)
+    this.flat += ((sinking ? 1 : 0) - this.flat) * (1 - Math.exp(-(sinking ? 12 : 30) * dt))
+    const goal = rig ? rig.roar + (0.9 - rig.roar) * rig.court : folded ? 0 : crushed ? 0.42 : 0.9
+    this.open += (goal - this.open) * (1 - Math.exp(-(crushed || folded ? 16 : 7) * dt))
     this.burst += ((crushed ? 1 : 0) - this.burst) * (1 - Math.exp(-14 * dt))
     const { open, burst } = this
     // Folded shut, its whole face draws in.
@@ -256,7 +262,7 @@ export class Gutter extends Carved {
     )
     // The pages squeeze it tall and thin.
     const squeeze = crushed ? 0.14 + 0.04 * Math.sin(t * 11) : (rig?.land ?? 0) * -0.2
-    this.skin.scale.set(1 - squeeze, 1 + squeeze * 0.6, 1 - squeeze)
+    this.skin.scale.set((1 - squeeze) * (1 - 0.72 * this.flat), 1 + squeeze * 0.6, 1 - squeeze)
 
     // It looks up at whoever reads it.
     const tilt = crushed ? -0.12 : -0.3 - 0.03 * breath
@@ -303,8 +309,8 @@ export class Gutter extends Carved {
     const glow = burst * (1 + 0.14 * Math.sin(t * 13))
     light.scale.set(Math.max(0.001, 1.7 * glow), Math.max(0.001, 1.15 * glow), 1)
     // Shut, all that shows of it is what leaks out between the boards.
-    light.position.z += 1.02 * burst
-    mouth.position.z += 0.7 * burst
+    light.position.z += 1.02 * burst * (1 - open)
+    mouth.position.z += 0.7 * burst * (1 - open)
 
     // The ribbon trails whichever way it turns.
     const yaw = this.root.rotation.y
@@ -340,7 +346,7 @@ export class Gutter extends Carved {
       const held = !!rig || !g || (k < g.hands && !caught)
       const last = !!g && k === g.hands - 1
       // Below the floor its hands are drawn in. They come up ahead of it.
-      const reach = rig?.grabs?.[k] ?? ease((this.root.position.y + 6.5) / 3)
+      const reach = (rig?.grabs?.[k] ?? ease((this.root.position.y + 6.5) / 3)) * (1 - this.flat)
       let x = sx * 1.3,
         y = 0,
         z = sz * 0.9
@@ -371,8 +377,10 @@ export class Gutter extends Carved {
       shoulder.set(0.42 * Math.sin(a), sz < 0 ? 1.05 : 0.75, 0.34 * Math.cos(a) - 0.12)
       const long = Math.hypot(wrist.x - shoulder.x, wrist.z - shoulder.z)
       // Elbows high, like a spider's, until the page is too far for it.
-      elbow.lerpVectors(shoulder, wrist, 0.5)
-      elbow.y = Math.max(shoulder.y, wrist.y) + Math.max(0.12, 0.62 - 0.2 * long) + jolt
+      // With the rest of it still below, the arm hooks over the edge instead.
+      const hang = Math.min(1, Math.max(0, wrist.y - shoulder.y) / 1.2)
+      elbow.lerpVectors(shoulder, wrist, 0.5 - 0.34 * hang)
+      elbow.y = Math.max(shoulder.y, wrist.y) + Math.max(0.12, 0.62 - 0.2 * long) * (1 - 0.6 * hang) + jolt
       this.aim(this.bone['upper' + k], shoulder, elbow)
       this.bone['elbow' + k].position.copy(elbow)
       const fore = this.bone['fore' + k],

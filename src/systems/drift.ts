@@ -303,8 +303,15 @@ export function plunges(game: Game) {
   }
 }
 
+// Whether something solid stands where this one would.
+export const blocked = (game: Game, a: Combatant, at: Point) =>
+  layout(game).structures.some(
+    (s) => (game.damage[s.id] ?? 0) < s.hp && distance(s, at) < s.w / 2 + radius(a) + 0.4,
+  )
+
 // A stone well inside the nearest page, clear of cover.
-function footing(game: Game, a: Combatant): Point {
+// `apart` are others it may not share a spot with.
+export function footing(game: Game, a: Combatant, apart: readonly Actor[] = []): Point {
   const map = layout(game)
   const pages = map.pages!
   let best = clampTarget(game, a),
@@ -315,12 +322,7 @@ function footing(game: Game, a: Combatant): Point {
     if (inset < 1.5 || page < 0) continue
     const d = distance(b, a) + (inset < 2.5 ? 0.6 : 0)
     if (d >= score) continue
-    if (
-      map.structures.some(
-        (s) => (game.damage[s.id] ?? 0) < s.hp && distance(s, b) < s.w / 2 + radius(a) + 0.4,
-      )
-    )
-      continue
+    if (blocked(game, a, b) || apart.some((o) => o !== a && distance(o, b) < 1.4)) continue
     score = d
     best = { x: b.x, z: b.z }
   }

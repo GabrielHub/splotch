@@ -11,7 +11,7 @@ import { LOOSE, PART, PULL, REST, SLIDES, pageOver, placed } from '../../pages.t
 import { layout } from '../../terrain.ts'
 import { might } from '../tower.ts'
 import { horde } from '../../enemies.ts'
-import { hasten, send } from '../drift.ts'
+import { blocked, footing, hasten, send } from '../drift.ts'
 import { look } from '../motion.ts'
 import { rand } from '../rules.ts'
 import { nearest } from '../swarm.ts'
@@ -27,7 +27,7 @@ export const GUTTER = {
   // Seconds the floor is whole while it is underneath.
   under: 3.6,
   // Loosening, then parting with its hands on the edges.
-  rise: 3.4,
+  rise: 3.7,
   hold: 19,
   caught: 6.5,
   sink: 1.3,
@@ -104,6 +104,7 @@ export const gutter: BossModule<'gutter'> = {
       const n = crowd[(dx < 0 ? 0 : 1) + (dz < 0 ? 0 : 2)]++
       p.x = boss.x + Math.sign(dx || 1) * (Math.max(3.4, Math.abs(dx)) + 1.6 * (n % 2))
       p.z = boss.z + Math.sign(dz || 1) * (Math.max(3.4, Math.abs(dz)) + 1.6 * (n >> 1))
+      if (blocked(game, p, p)) Object.assign(p, footing(game, p, ecs(game).team))
     }
   },
   tick(game, boss, dt) {
@@ -117,8 +118,9 @@ export const gutter: BossModule<'gutter'> = {
     const deep = -GUTTER.depth
     const prey = nearest(ecs(game).team, boss)
     // It is open to the front like any book, so it only turns so far.
-    if (prey && g.state !== CAUGHT)
-      look(boss, prey.x - boss.x, Math.max(Math.abs(prey.x - boss.x) * 2 + 0.5, prey.z - boss.z))
+    // In the fold, and caught in it, it faces along it.
+    if (g.state !== HOLD) look(boss, 0, 1)
+    else if (prey) look(boss, prey.x - boss.x, Math.max(Math.abs(prey.x - boss.x) * 2 + 0.5, prey.z - boss.z))
     if (g.state === UNDER) {
       boss.y = deep
       spare(boss)
@@ -129,7 +131,7 @@ export const gutter: BossModule<'gutter'> = {
       enter(game, boss, RISE, GUTTER.rise)
     } else if (g.state === RISE) {
       if (game.shift.to === LOOSE && placed(game.shift)) send(game, PART)
-      const f = Math.min(1, Math.max(0, 1 - g.clock / 1.5))
+      const f = Math.min(1, Math.max(0, 1 - g.clock / 1.25))
       boss.y = deep * (1 - f * f * (3 - 2 * f))
       if (boss.y < -1) spare(boss)
       if (!g.clock) enter(game, boss, HOLD, GUTTER.hold)

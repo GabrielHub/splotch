@@ -48,7 +48,7 @@ export const gutter: Staging = {
       body.sunk = 1
       // Two pulls. The first only gets its eyes over the edge.
       body.y +=
-        -8.4 + 1.1 * span(t, 2.6, 3.3) + 7.3 * heave + 0.7 * Math.sin(Math.PI * ramp(t, 3.9, LAND + 0.2))
+        -9.6 + 1.3 * span(t, 2.9, 3.4) + 8.3 * heave + 0.7 * Math.sin(Math.PI * ramp(t, 3.9, LAND + 0.2))
       body.roll = 0.09 * Math.sin(t * 9) * heave * (1 - span(t, 4, LAND + 0.2))
       const open = span(t, LAND - 0.05, LAND + 0.25)
       rig.grabs = GRABS.map((at) => span(t, at - 0.22, at))
@@ -123,7 +123,7 @@ export const gutter: Staging = {
       s.dark = 0.35 * slip * (1 - span(t, SHUT, SHUT + 0.5))
       s.film(
         [
-          { at: 0, eye: [3.4, 2.4, 14], look: [0, 3.6, 0], toEye: [1.8, 2.2, 12.5], toLook: [0, 3.4, 0] },
+          { at: 0, eye: [3.4, 2.4, 14], look: [0, 3.6, 0], toEye: [1.8, 2.6, 15.5], toLook: [0, 4, 0] },
           { at: SHUT, eye: [2, 3, 10.5], look: [0, 2, 0], toEye: [3, 6.5, 13.5], toLook: [0, 2.4, 0] },
         ],
         [2.5, 3.18],
