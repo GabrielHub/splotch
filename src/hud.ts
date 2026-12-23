@@ -339,6 +339,7 @@ export class Hud {
   private floorVal = -1
   private countText = ''
   private bossNameText = ''
+  private bossKind?: Actor['kind']
   private swarmText = ''
   private hpText = ''
   private mixText = ''
@@ -736,7 +737,7 @@ export class Hud {
     }
     if (!me) return
     const el = this.el
-    const staged = g.phase !== 'intro'
+    const staged = g.phase !== 'intro' && !world.staging
     if (this.staged !== staged) {
       this.staged = staged
       if (staged) this.enter()
@@ -916,12 +917,14 @@ export class Hud {
     }
     if (!bossHidden) {
       el.boss.classList.toggle('fury', !!boss && enraged(boss))
-      const bossName = boss?.name ?? 'Clear the swarm'
-      if (this.bossNameText !== bossName) {
+      // The bar says that it is a boss, never what it is called.
+      const bossName = boss ? '' : 'Clear the swarm'
+      if (this.bossNameText !== bossName || this.bossKind !== boss?.kind) {
         this.bossNameText = bossName
+        this.bossKind = boss?.kind
         el.bossName.textContent = bossName
-        el.boss.classList.toggle('guardian-bar', !!boss && climb)
-        if (boss && isBoss(boss.kind)) el.boss.style.setProperty('--boss-ink', guardians[boss.kind].color)
+        el.boss.classList.toggle('guardian-bar', !!boss)
+        if (boss && isBoss(boss.kind)) el.boss.style.setProperty('--boss-ink', guardians[boss.kind])
       }
       const bossHpHidden = !boss
       if (this.bossHpHidden !== bossHpHidden) {

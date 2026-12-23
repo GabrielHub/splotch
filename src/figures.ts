@@ -3,7 +3,7 @@
 // Drip. Each has a sculpt and a pose. Forward is +Z at rest.
 import { Color, Quaternion, Vector3, type Material } from 'three'
 import { Carving, eye, fang, fangs, ink, iron, light, scale, shell, white } from './beasts'
-import { Carved, ease, type Entrance, type Inks } from './carved'
+import { Carved, ease, type Inks, type Rig } from './carved'
 import type { Pose } from './hero'
 import type { Actor } from './model'
 import { DOWN, DRAG, HOVER, PINNED, REACH, handIndex, stateOf } from './systems/bosses/maker'
@@ -811,13 +811,13 @@ export class Figure extends Carved {
     super.standOut()
     if (handIndex(this.kind) >= 0) veiled(this.contour!.material as Material)
   }
-  animate(dt: number, pose: Pose = {}, actor?: Actor, entry?: Entrance, owner?: Actor) {
+  animate(dt: number, pose: Pose = {}, actor?: Actor, rig?: Rig, owner?: Actor) {
     const t = (this.clock += dt)
     this.attackTime += dt
     const fx = this.art.effects
     const hit = pose.hit ?? 0
     const fall = this.dead >= 0 ? ease((this.dead += dt) / 1.45) : 0
-    fx.hitFlash.value = Math.max(this.flash.update(dt, hit), entry?.land ? entry.land * 0.3 : 0)
+    fx.hitFlash.value = Math.max(this.flash.update(dt, hit), rig?.flash ?? 0)
     fx.shock.value = Math.min(1, Math.max(0, (this.shockTime -= dt)) * 8)
     fx.scorch.value = Math.max(pose.heat ?? 0, fx.scorch.value - dt * 1.15)
     fx.heat.value = pose.heat ?? 0
@@ -832,19 +832,19 @@ export class Figure extends Carved {
     lamp.set(inks[this.kind][2])
     switch (this.kind) {
       case 'undertow':
-        this.serpent(t, pose, actor, entry)
+        this.serpent(t, pose, actor, rig)
         break
       case 'coil':
         this.stretch(t, pose, actor)
         break
       case 'hellbox':
-        this.crate(dt, t, pose, actor, entry)
+        this.crate(dt, t, pose, actor, rig)
         break
       case 'maker':
-        this.face(t, pose, actor, entry)
+        this.face(t, pose, actor, rig)
         break
       case 'hush':
-        this.choirmaster(dt, t, pose, actor)
+        this.choirmaster(dt, t, pose, actor, rig)
         break
       case 'tidenote':
       case 'embernote':
@@ -854,7 +854,7 @@ export class Figure extends Carved {
         this.skin.rotation.z = 0.12 * Math.sin(t * 1.9)
         break
       case 'kingpin':
-        this.king(dt, t, pose, actor, entry)
+        this.king(dt, t, pose, actor, rig)
         break
       case 'pin':
         this.skittle(t, pose, actor)
@@ -863,34 +863,26 @@ export class Figure extends Carved {
         this.tumble(dt, pose, actor)
         break
       case 'verdict':
-        this.judge(dt, t, pose, actor, entry)
+        this.judge(dt, t, pose, actor, rig)
         break
       case 'pan':
-        this.dish(dt, t, pose, actor, owner)
+        this.dish(dt, t, pose, actor, rig, owner)
         break
       case 'drip':
         this.drop(t, pose, actor)
         break
       default:
-        this.glove(dt, t, pose, actor, owner)
+        this.glove(dt, t, pose, actor, rig, owner)
     }
-    lamp.multiplyScalar(1 - fall)
+    lamp.multiplyScalar((1 - fall) * (rig?.lamp ?? 1))
     this.sink(fall, this.kind === 'drip' ? 0 : 0.62)
   }
-  private serpent(t: number, pose: Pose, actor?: Actor, entry?: Entrance) {
+  private serpent(t: number, pose: Pose, actor?: Actor, rig?: Rig) {
     const { mask, jaw, body } = this.bone
     const u = actor?.undertow
-    const open = u?.state === BEACHED
-    const gape = pose.menu
-      ? 0.62
-      : entry
-        ? Math.sin(Math.PI * entry.leap)
-        : u?.state === CHARGE || u?.state === 1
-          ? 0.8
-          : open
-            ? 0.35
-            : 0.14
-    const lift = pose.menu ? 0 : 0.1 * Math.sin(t * 2.6)
+    const open = !rig && u?.state === BEACHED
+    const gape = rig ? 0.14 + rig.roar : u?.state === CHARGE || u?.state === 1 ? 0.8 : open ? 0.35 : 0.14
+    const lift = 0.1 * Math.sin(t * 2.6)
     body.rotation.z = open ? 0.75 : 0.1 * Math.sin(t * 2.1)
     mask.rotation.x = -0.5 * gape + lift * 0.4
     mask.rotation.z = body.rotation.z
@@ -898,8 +890,6 @@ export class Figure extends Carved {
     jaw.rotation.x = 0.62 * gape
     jaw.rotation.z = body.rotation.z
     jaw.position.y += lift - (open ? 0.22 : 0)
-    // Rearing up out of the water leads with the snout.
-    this.skin.rotation.x = entry ? -0.9 * Math.cos(Math.PI * entry.leap) * (1 - entry.leap) : 0
     for (const s of sides) {
       const fin = this.bone['fin' + s]
       fin.rotation.z = s * (0.18 * Math.sin(t * 5 + s) + gape * 0.4 - (open ? 0.7 : 0))
@@ -920,10 +910,10 @@ export class Figure extends Carved {
     this.art.effects.power.value = last * (0.2 + 0.14 * Math.sin(t * 9)) + (pose.hit ?? 0) * 0.2
     this.art.effects.pigment.value.set(0xff5fd2)
   }
-  private crate(dt: number, t: number, pose: Pose, actor?: Actor, entry?: Entrance) {
+  private crate(dt: number, t: number, pose: Pose, actor?: Actor, rig?: Rig) {
     const k = actor?.hellbox
-    const heat = pose.menu ? 0.7 : (k?.heat ?? 0)
-    const open = (k?.open ?? 0) > 0
+    const heat = rig ? rig.heat : (k?.heat ?? 0)
+    const open = !rig && (k?.open ?? 0) > 0
     const fx = this.art.effects
     const { body, mask, jaw } = this.bone
     // Dull lead, then cherry, then nearly white. Quenched it goes pale.
@@ -935,17 +925,17 @@ export class Figure extends Carved {
     fx.power.value = heat > 0.75 ? 0.24 + 0.14 * Math.sin(t * 9) : 0
     fx.pigment.value.set(0xff7a1c)
     // It crouches before it leaves and folds up in the air.
-    const air = entry ? 1 - entry.leap : actor ? Math.min(1, Math.max(0, actor.y) / 3) : 0
-    const crouch = k?.leap && air < 0.05 ? 1 : 0
+    const air = rig ? rig.air : actor ? Math.min(1, Math.max(0, actor.y) / 3) : 0
+    const crouch = !rig && k?.leap && air < 0.05 ? 1 : 0
     const jolt = Math.max(0, 1 - this.attackTime / 0.6)
     this.squash +=
-      (crouch * 0.24 - air * 0.12 + (entry?.land ?? 0) * 0.3 - this.squash) * (1 - Math.exp(-14 * dt))
+      (crouch * 0.24 - air * 0.12 + (rig?.land ?? 0) * 0.3 - this.squash) * (1 - Math.exp(-14 * dt))
     this.skin.scale.set(1 + this.squash * 0.4, 1 - this.squash, 1 + this.squash * 0.4)
     const tilt = open ? 0.26 : 0.03 * Math.sin(t * 2.2)
     for (const b of [body, mask, jaw]) b.rotation.z = tilt
     // The load keeps moving after the crate stops.
-    const loose = jolt * jolt
-    jaw.position.y += loose * 0.5 * Math.abs(Math.sin(this.attackTime * 13)) + air * 0.22
+    const loose = Math.max(jolt * jolt, (rig?.roar ?? 0) * 0.8, rig?.land ?? 0)
+    jaw.position.y += loose * 0.5 * Math.abs(Math.sin((rig ? t : this.attackTime) * 13)) + air * 0.22
     jaw.rotation.z = tilt * 1.6 + (loose * 0.2 + heat * 0.02) * Math.sin(t * 31)
     jaw.rotation.x = air * 0.12 + (open ? 0.2 : 0)
     for (const sx of sides)
@@ -953,19 +943,26 @@ export class Figure extends Carved {
         const leg = this.bone['leg' + sx + ':' + sz]
         leg.rotation.z = sx * (air * 0.75 - crouch * 0.2 - (open ? 0.45 : 0))
         leg.rotation.x = -sz * air * 0.5
+        // Sat down, its legs are inside the crate.
+        const fold = rig ? (rig.legs?.[(sx + 1) / 2 + sz + 1] ?? rig.fold) : 0
+        if (fold) {
+          leg.position.y += 0.5 * fold
+          leg.position.x -= sx * 0.2 * fold
+          leg.scale.setScalar(1 - 0.35 * fold)
+        }
       }
   }
-  private choirmaster(dt: number, t: number, pose: Pose, actor?: Actor) {
+  private choirmaster(dt: number, t: number, pose: Pose, actor?: Actor, rig?: Rig) {
     const h = actor?.hush
-    const open = h?.state === OPEN ? 1 : 0
-    const playing = h?.state === PLAYING ? 1 : 0
+    const open = !rig && h?.state === OPEN ? 1 : 0
+    const playing = !rig && h?.state === PLAYING ? 1 : 0
     const { body, mask, jaw, shush, baton } = this.bone
     this.squash += (open - this.squash) * (1 - Math.exp(-9 * dt))
     const low = this.squash
     // It floats until the silence breaks, and beats time with its baton.
     const beat = h ? (h.song / BEAT) * Math.PI : t * 3
     const bob = playing ? 0.07 * Math.abs(Math.sin(beat)) : 0.08 * Math.sin(t * 1.7)
-    this.skin.position.y = pose.menu ? 0 : (0.42 + bob) * (1 - low) - 0.12 * low
+    this.skin.position.y = (0.42 + bob) * (1 - low) - 0.12 * low
     this.skin.rotation.x = 0.36 * low
     body.rotation.y = 0.07 * Math.sin(t * 1.1)
     mask.rotation.z = jaw.rotation.z = 0.1 * Math.sin(t * 1.3) + 0.24 * low
@@ -973,42 +970,55 @@ export class Figure extends Carved {
     jaw.position.y -= 0.1 * low
     // The dot of the fermata is its eye. It pinches shut when it is hurt.
     jaw.scale.set(1, Math.max(0.12, 1 - 0.75 * (pose.hit ?? 0)) * (1 + 0.5 * low), 1)
+    if (rig) jaw.scale.y *= 1 - 0.94 * rig.shut
     // While it writes the finger stays up. Broken open, both hands cover its ears.
     shush.rotation.z = low * 1.05
     shush.rotation.x = -low * 0.7
     baton.rotation.x = playing ? -0.55 + 0.6 * Math.abs(Math.sin(beat)) : -0.1 + 0.1 * Math.sin(t * 2)
     baton.rotation.z = -low * 0.8 + playing * 0.25 * Math.sin(beat)
+    if (rig) {
+      // The hand comes away from its face, and both go up when it sings.
+      shush.rotation.z += 0.9 * rig.part + 0.9 * rig.sing
+      shush.rotation.x += 0.5 * rig.part - 1.1 * rig.sing
+      baton.rotation.z -= 1.5 * rig.sing
+      mask.rotation.x -= 0.3 * rig.sing
+      jaw.rotation.x = mask.rotation.x
+    }
     // Its pipes tremble with every part that comes back.
-    const loud = (h?.voices ?? 0) * 0.012 + low * 0.03
+    const loud = (h?.voices ?? 0) * 0.012 + low * 0.03 + (rig?.sing ?? 0) * 0.05
     for (let i = 0; i < 6; i++) this.bone['pipe' + i].rotation.z = loud * Math.sin(t * (19 + i * 3) + i)
     this.art.effects.power.value = low * (0.12 + 0.1 * Math.sin(t * 11))
     this.art.effects.pigment.value.set(0xfff0c2)
   }
-  private face(t: number, pose: Pose, actor?: Actor, entry?: Entrance) {
+  private face(t: number, pose: Pose, actor?: Actor, rig?: Rig) {
     const m = actor?.maker
-    const lean = m?.lean ? 1 : 0
+    const lean = !rig && m?.lean ? 1 : 0
     const { mask, jaw, lid, crown } = this.bone
     this.squash += (lean - this.squash) * 0.06
     const nod = 0.03 * Math.sin(t * 1.3)
     // Leaning in, it lifts its face to the light, and to the camera above.
-    this.skin.rotation.x = pose.menu ? 0 : 0.26 - this.squash * 0.7
+    this.skin.rotation.x = 0.26 - this.squash * 0.7
     for (const b of [mask, crown]) b.rotation.x = nod
     // The eye tracks slowly along the court and widens when it is hurt.
-    const look = pose.menu ? 0.1 : 0.11 * Math.sin(t * 0.7)
-    jaw.position.x += look
+    const look = 0.11 * Math.sin(t * 0.7)
+    jaw.position.x += rig ? 0.17 * rig.look : look
     jaw.position.y -= 0.05
-    jaw.scale.setScalar(1 - 0.3 * lean + 0.1 * Math.sin(t * 2) + (pose.hit ?? 0) * 0.3)
+    jaw.scale.setScalar(
+      1 - 0.3 * lean + 0.1 * Math.sin(t * 2) + (pose.hit ?? 0) * 0.3 + (rig?.roar ?? 0) * 0.3,
+    )
     const blink = Math.max(0, Math.sin(t * 0.9) - 0.985) * 60
-    const shut = entry ? 1 - entry.leap : 0
-    lid.position.y -= Math.min(0.42, 0.3 * blink + 0.42 * shut) - lean * 0.12
+    const shut = rig?.shut ?? 0
+    // Closed, the lid covers the whole eye.
+    lid.scale.y = 1 + 2.1 * shut
+    lid.position.y -= Math.min(0.42, 0.3 * blink + 0.3 * shut) - lean * 0.12
     crown.position.y += 0.04 * Math.sin(t * 2.4)
   }
-  private glove(dt: number, t: number, pose: Pose, actor?: Actor, owner?: Actor) {
+  private glove(dt: number, t: number, pose: Pose, actor?: Actor, rig?: Rig, owner?: Actor) {
     const i = actor ? handIndex(actor.kind) : 1
-    const state = owner?.maker ? stateOf(owner as never, i) : 0
+    const state = owner?.maker && !rig ? stateOf(owner as never, i) : 0
     const fill = actor?.prop?.fill ?? 0
     // Curled while it waits, spread wide over its mark, flat once it lands.
-    const goal = pose.menu ? 0.2 : [0.62, 0.12, 0, 0.3, 0.05, 0.42][state]
+    const goal = rig ? rig.grip * 0.55 : [0.62, 0.12, 0, 0.3, 0.05, 0.42][state]
     this.grip += (goal - this.grip) * (1 - Math.exp(-(state === DOWN ? 26 : 7) * dt))
     const fight = state === PINNED ? 1 : 0
     const spread = state === HOVER || state === DOWN ? 0.16 : state === REACH || state === DRAG ? 0.02 : 0.07
@@ -1045,7 +1055,7 @@ export class Figure extends Carved {
       (4 - root.position.y) / s,
       (-25 - root.position.z) / s,
     )
-    if (!actor || pose.menu) shoulder.set(0, 0.8, -3)
+    if (!actor) shoulder.set(0, 0.8, -3)
     // The arm hangs from the hand's own tilt, so undo it. Otherwise a hand
     // on its edge rolls the far end of the sleeve through the floor.
     else shoulder.sub(this.skin.position).applyQuaternion(TILT.copy(this.skin.quaternion).invert())
@@ -1057,20 +1067,20 @@ export class Figure extends Carved {
     if (fight) fx.palette.value[shell].lerp(HOT.set(0x6f6680), 0.62)
   }
   // It rocks like a pin that has just been brushed, and goes over like one.
-  private king(dt: number, t: number, pose: Pose, actor?: Actor, entry?: Entrance) {
+  private king(dt: number, t: number, pose: Pose, actor?: Actor, rig?: Rig) {
     const k = actor?.kingpin
-    const flat = k?.state === FLAT
+    const flat = !rig && k?.state === FLAT
     // Its time on the floor is the time to hit it, so no blast may hide it and
     // no soot may cover its face.
     this.bare(flat)
     if (flat) this.clean(0.25)
     this.grip += ((flat ? 1 : 0) - this.grip) * (1 - Math.exp(-(flat ? 9 : 5) * dt))
-    const aim = k?.state === BOWLING ? 1 : 0
+    const aim = rig ? rig.look : k?.state === BOWLING ? 1 : 0
     this.gauge = pose.hit ?? 0
-    const nervous = k && !flat && k.state !== SET ? (6 - k.pins) / 6 : 0
+    const nervous = k && !rig && !flat && k.state !== SET ? (6 - k.pins) / 6 : 0
     const sway =
       (0.035 + 0.05 * nervous) * Math.sin(t * (2 + 3 * nervous)) + 0.16 * this.gauge * Math.sin(t * 24)
-    const hop = entry?.land ?? 0
+    const hop = rig?.land ?? 0
     const over = this.grip
     // Everything rides on one body, so tip the skin about its base.
     this.skin.rotation.set(-1.42 * over, 0, sway * (1 - over) + 0.12 * over * Math.sin(t * 7))
@@ -1082,22 +1092,27 @@ export class Figure extends Carved {
     jaw.scale.y = 1 + 0.5 * Math.max(aim, over) + 0.12 * Math.sin(t * 9) * aim
     crown.position.y += 0.1 * this.gauge + 0.06 * hop
     crown.rotation.z = 0.12 * Math.sin(t * 2.2) + 0.4 * over
+    if (rig) {
+      crown.position.y += rig.crown
+      crown.rotation.x += rig.crown * 1.6
+    }
     for (const s of sides) {
       const arm = this.bone['arm' + s]
       // It points at the ball it has picked, and flails on its back.
       arm.rotation.x = -(s > 0 ? 1.5 : 0.35) * aim * (1 - over) - over * (1.6 + 0.5 * Math.sin(t * 11 + s))
       arm.rotation.z = s * (0.12 * Math.sin(t * 2.6 + s) + 0.5 * over)
-      if (pose.menu) arm.rotation.x = s > 0 ? -1.2 : -0.2
+      if (rig?.kick) arm.rotation.x -= rig.kick * (1.5 + 1.1 * Math.sin(t * 15 + s * 1.5))
     }
     this.art.effects.power.value = k?.fury ? 0.12 + 0.08 * Math.sin(t * 6) : 0
     this.art.effects.pigment.value.set(0xff3148)
   }
-  private judge(dt: number, t: number, pose: Pose, actor?: Actor, entry?: Entrance) {
+  private judge(dt: number, t: number, pose: Pose, actor?: Actor, rig?: Rig) {
     const v = actor?.verdict
-    const open = v?.state === LEVEL
+    const open = !rig && v?.state === LEVEL
     const { mask, blind, post, beam, palm, sword } = this.bone
     this.grip += ((open ? 1 : 0) - this.grip) * (1 - Math.exp(-(open ? 6 : 4) * dt))
-    const see = this.grip
+    // In its death the blindfold comes off.
+    const see = rig ? rig.roar : this.grip
     if (open) this.clean(0.25)
     // It is stone. Only the head and the arms ever move, and slowly.
     const nod = 0.02 * Math.sin(t * 0.9)
@@ -1109,12 +1124,15 @@ export class Figure extends Carved {
     post.rotation.x = mask.rotation.x * 0.4
     this.skin.rotation.x = 0.13 * see
     this.skin.position.y = -0.16 * see + 0.05 * see * Math.sin(t * 13) * (pose.hit ?? 0)
-    this.skin.scale.set(1, 1 - 0.14 * (entry?.land ?? 0), 1)
-    const tilt = pose.menu ? -0.1 : (v?.tilt ?? 0)
+    this.skin.scale.set(1, 1 - 0.14 * (rig?.land ?? 0), 1)
+    this.skin.rotation.x += 0.5 * (rig?.limp ?? 0)
+    const tilt = pose.menu ? -0.1 : rig ? rig.look : (v?.tilt ?? 0)
     beam.rotation.z = -tilt * Math.asin(VERDICT.travel / VERDICT.pans.x)
     // Up as the stroke is aimed, down as it lands.
     const raise = pose.menu ? 0.2 : v?.cut || v?.state === SENTENCE ? 1 : 0
-    this.squash += (raise - this.squash) * (1 - Math.exp(-(raise ? 5 : 22) * dt))
+    this.squash = rig
+      ? rig.grip
+      : this.squash + (raise - this.squash) * (1 - Math.exp(-(raise ? 5 : 22) * dt))
     sword.rotation.x = -2.75 * this.squash - 0.35 * see
     sword.rotation.z = 0.12 * this.squash + 0.03 * Math.sin(t * 1.1)
     // The palm turns toward the pan it is about to fill.
@@ -1124,15 +1142,17 @@ export class Figure extends Carved {
     fx.power.value = open ? 0.1 + 0.07 * Math.sin(t * 8) : v?.fury ? 0.05 : 0
     fx.pigment.value.set(0xffc23d)
   }
-  private dish(dt: number, t: number, pose: Pose, actor?: Actor, owner?: Actor) {
+  private dish(dt: number, t: number, pose: Pose, actor?: Actor, rig?: Rig, owner?: Actor) {
     const { body, load } = this.bone
-    const tilt = owner?.verdict?.tilt ?? 0
+    const tilt = rig ? rig.look : (owner?.verdict?.tilt ?? 0)
     const side = actor && east(actor) ? 1 : -1
     const rise = 0.5 - (tilt * side * VERDICT.travel) / 2
     // It swings a little on its chains when it is hit.
     this.grip = Math.max(this.grip - dt * 1.6, pose.hit ?? 0)
     this.skin.position.y = rise
-    body.rotation.z = load.rotation.z = 0.05 * this.grip * Math.sin(t * 13) + 0.012 * Math.sin(t * 1.7 + side)
+    body.rotation.z = load.rotation.z =
+      0.05 * Math.max(this.grip, rig?.kick ?? 0) * Math.sin(t * (rig ? 5 : 13)) +
+      0.012 * Math.sin(t * 1.7 + side)
     load.scale.setScalar(Math.max(0.001, Math.min(1.05, Math.sqrt(this.gauge * 3.4))))
     this.clean(0.1)
     this.art.effects.power.value = 0.1 * this.grip
