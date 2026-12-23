@@ -24,6 +24,7 @@ import { HELLBOX } from './systems/bosses/hellbox'
 import type { Boss } from './systems/bosses/kit'
 import { HUSH } from './systems/bosses/hush'
 import { OPEN, PLAYING, WRITING } from './systems/bosses/staff'
+import { CAUGHT, GUTTER, HOLD, RISE as CLIMBING } from './systems/bosses/gutter'
 import { DOWN, stateOf } from './systems/bosses/maker'
 import { BRISTLE, BURST, FLAT as SPENT, GULP, RISE } from './systems/bosses/bellows'
 import { AIM as BOWLING, FLAT, SET } from './systems/bosses/kingpin'
@@ -116,6 +117,14 @@ function gimmickLine(boss: Actor, actors: readonly Actor[]) {
     if (state === BOWLING) return set('Bowling · hit the red ball first', 'danger', -1, clock)
     if (!pins) return set('Now bowl it over', 'hot')
     return set('Knock a ball into the pins · ' + pins + ' left', '')
+  }
+  if (boss.gutter) {
+    const { state, clock, hands, strain, shut } = boss.gutter
+    if (state === CAUGHT && !shut) return set('Caught · attack now', 'open', -1, clock)
+    if (state === HOLD)
+      return set('Holding on · tear off ' + plural(hands, 'hand'), 'hot', 1 - (hands - strain) / GUTTER.hands)
+    if (state === CLIMBING) return set('Coming up · get off the folds', 'danger', -1, clock)
+    return set(state === CAUGHT ? '' : 'Under the floor · catch your breath', '')
   }
   if (boss.bellows) {
     const { state, clock, air } = boss.bellows

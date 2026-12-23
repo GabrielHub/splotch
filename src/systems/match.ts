@@ -14,6 +14,7 @@ import {
   broken,
 } from '../model.ts'
 import { ecs } from '../ecs/world.ts'
+import { settled } from '../pages.ts'
 import { ground, hasContactMeta, contactMeta, distance, confine, noteSubsidence } from '../collision.ts'
 import { activeIn, clampTarget, layout } from '../terrain.ts'
 import { emit } from '../combat.ts'
@@ -120,7 +121,9 @@ function safest(game: Game, r: number, guardian = false): Point {
     }
     // Prefer a clear landing just inside the gate, away from the party.
     const score =
-      (gap < 14 ? gap : 14) + rand(game) * 3 - (guardian ? distance(candidate, walls[2]) * 0.87 : 0)
+      (gap < 14 ? gap : 14) +
+      rand(game) * 3 -
+      (guardian && walls[2] ? distance(candidate, walls[2]) * 0.87 : 0)
     if (score > best) {
       best = score
       p = { x: candidate.x, z: candidate.z }
@@ -316,6 +319,11 @@ function waveSize(wave: number, players: number, difficulty: Difficulty, pack: n
 const seat = (i: number, count: number) => polar((i * PI2) / count, 2)
 
 function waitForParty(game: Game, dt: number, inputs: Record<string, Input>) {
+  // The deck is in the middle, where loose pages meet. Let them close first.
+  if (game.shift && !settled(game.shift)) {
+    game.timer = LIFT_WAIT
+    return
+  }
   let standing = 0,
     aboard = 0,
     stepped = false

@@ -10,6 +10,7 @@ import { POUR } from './systems/rules'
 import type { Footfall } from './footfalls'
 import { isBoss } from './enemies'
 import { pitch } from './hushScore'
+import { LOOSE, REST } from './pages.ts'
 import type { Cue } from './stagecraft/cues'
 import { FLOORS, floorOf, isBossWave, RIDE, waveInFloor, type Place } from './systems/tower.ts'
 
@@ -559,6 +560,35 @@ export function effect(
       for (let i = 0; i < 6; i++) touch(play, 'wood', 0.15 - i * 0.012, 1.7 - i * 0.12, 0.05 + i * 0.055)
       if (e.heavy) chime(play, [72, 76, 79, 84], 0.25, 0.09)
       return
+    // The pages of a loose floor: stone working free, thread running out, and
+    // the thud as they meet again.
+    case 'rift':
+      if (e.value === LOOSE) {
+        for (let i = 0; i < 5; i++) touch(play, 'rubble', 0.07 + i * 0.018, 0.8 - i * 0.06, i * 0.26)
+        return play('triangle', 38, 52, 1.5, 0.13, 0, 0.5)
+      }
+      if (e.value === REST) {
+        weight(play, 0.23, 92, 0.7)
+        return touch(play, 'slap', 0.13, 0.6)
+      }
+      touch(play, 'brush', 0.15, 0.55)
+      touch(play, 'rubble', 0.12, 0.5, 0.05)
+      return play('noise', 240, 90, 1.4, 0.07, 0, 0.3)
+    // Down between the pages: a falling whistle, thinning out.
+    case 'plunge':
+      play('sine', 620, 90, 0.7, 0.12, 0, 0.02)
+      return touch(play, 'brush', 0.12, 0.6)
+    // One of its hands lets go: the thread twangs and flies.
+    case 'snap':
+      play('triangle', 330, 82, 0.5, 0.17, 0, 0.002)
+      touch(play, 'slap', 0.2, 1.6)
+      return touch(play, 'leaves', 0.13, 1.4, 0.05)
+    // Four pages shut on it at once.
+    case 'clamp':
+      weight(play, 0.29, 122, 1)
+      touch(play, 'slap', 0.25, 0.45)
+      touch(play, 'rubble', 0.2, 0.6, 0.04)
+      return chime(play, [60, 67, 72], 0.24, 0.08)
     // A let-go balloon: a crack, then a long rude breath that sinks in pitch.
     case 'pop':
       weight(play, 0.24, 150, 0.4)

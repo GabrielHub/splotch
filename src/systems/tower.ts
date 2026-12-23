@@ -17,6 +17,7 @@ const STANDS = {
   'Skittle Alley': 'middle',
   'Type Foundry': 'high',
   'Choir Loft': 'high',
+  Bindery: 'high',
   'Crown Press': 'crown',
 } as const satisfies Record<string, 'foot' | 'low' | 'middle' | 'high' | 'crown'>
 export type Place = keyof typeof STANDS
