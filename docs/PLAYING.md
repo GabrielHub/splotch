@@ -164,13 +164,13 @@ Then you recover extra health and the lift is ready. **Stand on the ring in the 
 
 Every stage has its own residents, and they get tougher as you climb. A newcomer leads the wave that introduces it. Dash out of the Pouncer's landing zone or root it before it lands. Slip between the Arcwing's three sparks. Close in on the Sower as it backs away to lob rooting spores.
 
-Look at the floor as you arrive, because each stage changes how spells behave. Water spreads in the flooded Floodgate and freezes in the snowy Spillway. Vines creep in the Glasshouse, shoved creatures slide and bowl each other over in the Skittle Alley, fires keep burning in the Foundry, big blasts echo a beat later in the Choir Loft and lightning strikes twice in the storm at the top. Hush swallows the echoes, and each part of the music you win back makes them stronger. Mixes still make what they always make.
+Look at the floor as you arrive, because each stage changes how spells behave. Water spreads in the flooded Floodgate and freezes in the snowy Spillway. Vines creep in the Glasshouse, shoved creatures slide and bowl each other over in the Skittle Alley, fires keep burning in the Foundry, big blasts echo a beat later in the Choir Loft, the wind carries pools and fires across the High Court and lightning strikes twice in the storm at the top. Hush swallows the echoes, and each part of the music you win back makes them stronger. Mixes still make what they always make.
 
 Smudges and roaches fall to anything. The creatures that arrive later reward a plan. Read the creature's element, mark it, detonate the mark and crack armor before you spend a big mix. These rules belong to Horde. Versus, the tutorial and Free practice keep the rules from [Casting](#casting).
 
 ### Read the element
 
-A creature that attacks with an element belongs to it. Smudges, Blots, Shellacs, Misprints, Monolith, Kingpin, Hellbox and Hush have none. Each element beats the next around the wheel.
+A creature that attacks with an element belongs to it. Smudges, Blots, Shellacs, Misprints, Monolith, Kingpin, Hellbox, Hush and Verdict have none. Each element beats the next around the wheel.
 
 You don't have to remember the wheel in a fight. The arrow-shaped badge beside a creature's health bar shows the element it is weak to, in the color of that button on your bar. **How to play → Tips** shows the whole wheel.
 
@@ -212,7 +212,7 @@ Each of these creatures asks a different question, and each shows its move befor
 
 ### Bosses
 
-A boss guards the last wave of every floor: Monolith, Undertow, Thicket, Kingpin, Hellbox, Hush and the Maker, in that order. No two are fought the same way. Watch for **Boss approaching** after the fourth wave. The name and a combat tip fill the screen while the boss makes its entrance, and combat resumes after it lands. Watch the warning under its health bar and the red marks on the floor. At half health the boss enters **Phase II** for the rest of the fight.
+A boss guards the last wave of every floor: Monolith, Undertow, Thicket, Kingpin, Hellbox, Hush, Verdict or, at the top, the Maker. No two are fought the same way. Watch for **Boss approaching** after the fourth wave. The name and a combat tip fill the screen while the boss makes its entrance, and combat resumes after it lands. Watch the warning under its health bar and the red marks on the floor. At half health the boss enters **Phase II** for the rest of the fight.
 
 **Monolith** sends out ink roaches. When it draws a red fan, dash sideways or drop a blast across its path. Waves of tiny roaches rush out and circle back toward the nearest living player. Survivors stack up between volleys and keep biting after the boss falls. Try a Warrior heavy spin, a Mage heavy mortar or the Ranger's double Fire. Mix Water and Fire for a wide Steam blast. Hit the open jaws with Steam to stop the remaining ranks and stagger Monolith. Dodge the two claw strikes after each full volley. In Phase II the claws can strike first. Get out of the middle before they close.
 
@@ -226,9 +226,11 @@ A boss guards the last wave of every floor: Monolith, Undertow, Thicket, Kingpin
 
 **Hush** takes the sound and the color out of the room. It writes a bar of music on the floor, then a bright line sweeps along it and every note strikes the circle drawn under it. Move off the circles before the line reaches them. Between bars three stolen notes hang in the air. Hit each with its own color, alone or in a reaction. When all three have rung, Hush is stunned and takes full damage for a few seconds. At any other time it shrugs most hits off. Every quarter of its health brings back one part of the music. In Phase II a second voice follows two beats behind the first, mirrored. The whole fight can be played with the sound off.
 
+**Verdict** holds a pair of scales as wide as the court, and shrugs most hits off. It drops a weight into one pan, the floor tips that way and everyone slides downhill. Hit the pan hanging high to load it. A heavy hit counts for more than a light one, and the line under its health bar says how many are left. When the scales are level, Verdict is stunned and takes full damage for a few seconds. Too many hits tip the floor the other way, so stop in time. Step off the red line before its sword comes down. If its patience runs out, the low half of the court turns red: climb to the high side. In Phase II the sword cuts two lines and a second weight falls just before the scales are level.
+
 **The Maker** stands off the page and reaches in with four hands, each gloved in one element. A hand slams down on a marked spot or drags across a whole row. It then lies flat for a moment, and that is when the element that beats its glove can pin it. Pin all four and the Maker leans in over the edge, the only time it can be hurt. In Phase II the hands come two at a time.
 
-Undertow's coils, Thicket's pods, Kingpin's pins and ink balls, Hush's notes and the Maker's hands never count toward the foes left, and they fall with their boss.
+Undertow's coils, Thicket's pods, Kingpin's pins and ink balls, Hush's notes, Verdict's pans and the Maker's hands never count toward the foes left, and they fall with their boss.
 
 Choose **Training → Swarm practice** to face Monolith alone on the selected difficulty. Practice keeps the uninterrupted swarms and leaves out the Steam counter and claw strikes. You can practice cracking its armor between volleys. Clear the boss and every last roach to win. Practice awards no XP or Horde records.
 

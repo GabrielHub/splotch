@@ -75,22 +75,24 @@ Scripts drive the same actions through `window.__lab`. Actions apply between sim
 
 While a boss with a gimmick lives, the panel adds a **Bosses** group. Each entry sets that boss's own state so its own rule acts on the next tick, or deals damage through the normal path. Script it with `__lab.run(id)`.
 
-| Id               | Entry                          | Effect                                                                |
-| ---------------- | ------------------------------ | --------------------------------------------------------------------- |
-| `<kind>.phase2`  | Enter phase II                 | Drops that boss to half health                                        |
-| `undertow.shed`  | Undertow: cut the tail         | Fells the last coil, credited to player 1                             |
-| `undertow.beach` | Undertow: beach it             | Fells every coil. The next tick beaches the head                      |
-| `undertow.dive`  | Undertow: dive now             | The next dive falls due                                               |
-| `thicket.plant`  | Thicket: plant now             | The next planting falls due, up to the live cap                       |
-| `thicket.ripen`  | Thicket: ripen all pods        | Every pod blooms on the next tick, healing Thicket and rooting nearby |
-| `kingpin.clear`  | Kingpin: clear its pins        | Every pin falls. The next ball puts it over                           |
-| `kingpin.bowl`   | Kingpin: bowl now              | The next bowl falls due                                               |
-| `hellbox.heat`   | Hellbox: heat it through       | Hot enough for a Water quench                                         |
-| `hellbox.leap`   | Hellbox: leap now              | The next leap falls due                                               |
-| `hush.hang`      | Hush: hang the notes           | The current bar ends now and leaves its notes hanging                 |
-| `hush.chord`     | Hush: break the silence        | Counts as three rung notes. The next tick opens it                    |
-| `maker.drop`     | Maker: lay the free hands down | Free hands lie flat where they hang, ready for their counter          |
-| `maker.lean`     | Maker: lean in                 | Counts as four pins. The next tick leans it in                        |
+| Id                | Entry                          | Effect                                                                |
+| ----------------- | ------------------------------ | --------------------------------------------------------------------- |
+| `<kind>.phase2`   | Enter phase II                 | Drops that boss to half health                                        |
+| `undertow.shed`   | Undertow: cut the tail         | Fells the last coil, credited to player 1                             |
+| `undertow.beach`  | Undertow: beach it             | Fells every coil. The next tick beaches the head                      |
+| `undertow.dive`   | Undertow: dive now             | The next dive falls due                                               |
+| `thicket.plant`   | Thicket: plant now             | The next planting falls due, up to the live cap                       |
+| `thicket.ripen`   | Thicket: ripen all pods        | Every pod blooms on the next tick, healing Thicket and rooting nearby |
+| `kingpin.clear`   | Kingpin: clear its pins        | Every pin falls. The next ball puts it over                           |
+| `kingpin.bowl`    | Kingpin: bowl now              | The next bowl falls due                                               |
+| `hellbox.heat`    | Hellbox: heat it through       | Hot enough for a Water quench                                         |
+| `hellbox.leap`    | Hellbox: leap now              | The next leap falls due                                               |
+| `hush.hang`       | Hush: hang the notes           | The current bar ends now and leaves its notes hanging                 |
+| `hush.chord`      | Hush: break the silence        | Counts as three rung notes. The next tick opens it                    |
+| `verdict.level`   | Verdict: level the scales      | The beam comes level and the next tick opens it                       |
+| `verdict.condemn` | Verdict: pass sentence         | Its patience runs out now, against the low half                       |
+| `maker.drop`      | Maker: lay the free hands down | Free hands lie flat where they hang, ready for their counter          |
+| `maker.lean`      | Maker: lean in                 | Counts as four pins. The next tick leans it in                        |
 
 The **Cards** group opens a draft on the current floor (`cards.draft`) or adds a card to the run (`cards.take` with its id).
 
