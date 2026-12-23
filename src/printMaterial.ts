@@ -76,6 +76,7 @@ export function printMaterial(
       restored: { value: paint.ground },
       tones: world.tones,
       motif: world.motif,
+      bare: world.bare,
       contact: { value: paint.occlusion.map },
       ...sunlightUniforms,
       keyTint: sunlight.keyTint,
@@ -130,7 +131,7 @@ export function printMaterial(
       /* glsl */ `
       uniform sampler2D art, seal, cracks, wet, contact, restored;
       uniform vec3 spot;
-      uniform float seconds, pen, wane, tide, drained;
+      uniform float seconds, pen, wane, tide, drained, bare;
       ${courtShader}
       ${weatheredShader}
       ${worldColorShader}
@@ -250,6 +251,13 @@ export function printMaterial(
         albedo*=1.-.37*smoothstep(.03,1.2,-worldP.y);
         float sheen=0.;
         if(style==1.) albedo=weathered(albedo,worldP.xz,1.-max(abs(localP.x),abs(localP.z)),seconds,sheen);
+        if(bare>.1) {
+          // Wiped clean, down to paper and the faintest line between sheets.
+          float r=length(worldP.xz)+.7*sin(worldP.x*1.3+sin(worldP.z*1.7))+.4*sin(worldP.z*2.9);
+          float rim=max(abs(localP.x),abs(localP.z));
+          vec3 paper=vec3(.93,.925,.91)*(1.-.12*smoothstep(.93,.985,rim))*(1.-.4*smoothstep(.1,1.4,-worldP.y));
+          albedo=mix(albedo,paper,1.-smoothstep(bare-.3,bare,r));
+        }
         float pool=0.;
         if(tint.a>.02){
           vec4 cut=thin(cutPaint(field,wash));

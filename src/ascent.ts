@@ -1,5 +1,15 @@
 import type { Game } from './model.ts'
-import { RIDE, TURN, floorOf, introSeconds, turnsTo, waveInFloor } from './systems/tower.ts'
+import {
+  RIDE,
+  TURN,
+  floorOf,
+  introSeconds,
+  moveSeconds,
+  placeAfter,
+  placeOf,
+  turnsTo,
+  waveInFloor,
+} from './systems/tower.ts'
 
 // The ride between floors, read from the replicated phase and timer alone.
 // A late join, a pause and a slow lab run all land on the same frame. The
@@ -23,6 +33,12 @@ export function rideTime(game: Game) {
   if (game.mode !== 'horde' || game.practiceBoss || game.phase !== 'intro') return
   if (floorOf(game.wave) > 1 && waveInFloor(game.wave) === 1)
     return RIDE + introSeconds(game.wave) - game.timer
+}
+
+// The name of the stage whose walls stand around the party. The next stage
+// takes over halfway up the ride.
+export function whereabouts(game: Game) {
+  return game.phase === 'ascend' && game.timer < moveSeconds(game.wave) / 2 ? placeAfter(game) : placeOf(game)
 }
 
 // The lift jolts free, runs fast through the shaft and settles just after

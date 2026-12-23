@@ -22,6 +22,7 @@ export type FigureKind =
   | 'emberhand'
   | 'sparkhand'
   | 'roothand'
+  | 'barehand'
   | 'drip'
   | 'hush'
   | 'tidenote'
@@ -40,6 +41,8 @@ const inks: Record<FigureKind, Inks> = {
   emberhand: [0xff5a2a, 0x241d33, 0xffd08a],
   sparkhand: [0xffd21f, 0x241d33, 0xfff7b0],
   roothand: [0x54c93a, 0x241d33, 0xd8ff9a],
+  // Without a glove, for the work it does itself.
+  barehand: [0xf4ecdd, 0x241d33, 0xffd23e],
   drip: [0x3fb7ea, 0x2a3f8f, 0xfaffff],
   hush: [0x3a3566, 0x17122a, 0xfff0c2],
   tidenote: [0x1fb4f0, 0x241d33, 0xa8f3ff],
@@ -524,6 +527,7 @@ const moulds: Record<FigureKind, (m: Carving) => void> = {
   emberhand: hand,
   sparkhand: hand,
   roothand: hand,
+  barehand: hand,
   drip,
   hush,
   tidenote: quaver,

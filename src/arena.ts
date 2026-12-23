@@ -57,6 +57,8 @@ import {
   turnTime,
 } from './ascent'
 
+import { isBare } from './systems/crown.ts'
+import { upright } from './systems/upright.ts'
 import { active, CARDINAL, key, layout, tileAt, type Layout } from './terrain.ts'
 const shardLimit = 240
 const scratch = new Object3D()
@@ -297,8 +299,12 @@ export class Arena {
       this.enamel = card && new Color(card.color)
       this.restored.set(this.enamel ?? COVER)
       this.world.set(this.place)
+      this.world.bare.value = this.place === 'Clean Sheet' ? 27 : 0
     }
     this.shift(game, calm)
+    // Bare paper spreads from the middle, and color comes back the same way.
+    const bare = isBare(game) ? 27 : 0
+    this.world.bare.value += Math.max(-30 * dt, Math.min(30 * dt, bare - this.world.bare.value))
     // The drawing of the clouds is laid flat, so its up is the world's -Z.
     this.clouds.sunward.copy(this.light.toSun).multiplyScalar(1.6)
     this.clouds.sunward.y *= -1
@@ -695,14 +701,17 @@ export class Arena {
     for (let i = 0; i < this.shards.length; i++) {
       const s = this.shards[i]
       s.age += dt
-      if (s.age > 3 || s.y < -6) continue
-      s.vy -= 19 * dt
+      if (s.age > 3 || s.y < -6 || s.z > 24) continue
+      // With the page on its edge, down is its foot and it all just falls.
+      const edge = upright(game)
+      if (edge) s.vz += 26 * dt
+      else s.vy -= 19 * dt
       s.x += s.vx * dt
       s.y += s.vy * dt
       s.z += s.vz * dt
       const size = s.size * Math.min(1, (3 - s.age) * 1.6)
       const floor = ground(game, s) + size * 0.51
-      if (s.y < floor && s.vy < 0 && tileAt(game, s)) {
+      if (!edge && s.y < floor && s.vy < 0 && tileAt(game, s)) {
         s.y = floor
         s.vy *= -0.34
         s.vx *= 0.68

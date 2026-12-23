@@ -112,7 +112,7 @@ const along = (h: Pick<Hazard, 'x' | 'z' | 'dx' | 'dz'>, p: Point) => (p.x - h.x
 // Whether something still standing breaks the water for whoever is behind it.
 export function sheltered(game: Game, h: Pick<Hazard, 'x' | 'z' | 'dx' | 'dz'>, p: Point) {
   for (const b of layout(game).covers) {
-    if (broken(game, b)) continue
+    if (b.holds || broken(game, b)) continue
     const c = Math.abs(Math.cos(b.yaw)),
       s = Math.abs(Math.sin(b.yaw))
     const across = Math.abs(h.dz) * (b.w * c + b.d * s) + Math.abs(h.dx) * (b.w * s + b.d * c)

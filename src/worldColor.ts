@@ -31,6 +31,8 @@ export function worldColor() {
   const tones = [new Color(), new Color(), new Color()]
   const motif = { value: 0 }
   return {
+    // Metres from the middle to which the page has been wiped blank.
+    bare: { value: 0 },
     tones: { value: tones },
     motif,
     set(stage?: string) {

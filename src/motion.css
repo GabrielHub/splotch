@@ -235,11 +235,9 @@
 }
 
 /* Match HUD. A pale bar trails the real one, so a glance shows what a hit took. */
-.life,
 #bossLife {
   display: grid;
 }
-.life > *,
 #bossLife > * {
   grid-area: 1 / 1;
 }
@@ -256,12 +254,6 @@
   background: #fff4e6;
   transform-origin: left center;
   transition: transform 0.34s 0.34s cubic-bezier(0.6, 0, 0.8, 0.4);
-}
-.stamina {
-  display: grid;
-}
-.stamina > * {
-  grid-area: 1 / 1;
 }
 #vitals,
 .seat {
@@ -281,9 +273,6 @@
 .seat.low header span {
   color: #ff7a9b;
   animation: alarm 0.62s steps(2, jump-none) infinite alternate;
-}
-#hud .low .life i {
-  background: #ff3b69;
 }
 .dash {
   isolation: isolate;

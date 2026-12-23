@@ -1,5 +1,5 @@
 import type { Element, Game, GameEvent } from './model'
-import { rideTime, turnTime } from './ascent'
+import { rideTime, whereabouts } from './ascent'
 import { isBoss } from './enemies'
 import { isBossWave, moveSeconds, placeAfter, placeOf, RIDE, waveInFloor } from './systems/tower'
 import { HushClock, hushScore } from './hushScore'
@@ -81,12 +81,6 @@ const FADING = [
 ]
 const HUSHED = [520, 1100, 2600, 7000, OPEN_AIR]
 const inLoft = (game?: Game) => !!game && placeOf(game) === 'Choir Loft'
-
-// The name of the stage whose walls stand around the party. The next stage
-// takes over halfway up the ride.
-export function whereabouts(game: Game) {
-  return game.phase === 'ascend' && game.timer < moveSeconds(game.wave) / 2 ? placeAfter(game) : placeOf(game)
-}
 
 // The songs that suit what is on screen. Every client picks its own.
 export function repertoire(game: Game): readonly Song[] {

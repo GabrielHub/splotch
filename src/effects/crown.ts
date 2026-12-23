@@ -4,6 +4,9 @@ import { broken } from '../model'
 import { layout } from '../terrain'
 import { alert, hash, pale, saturate, type EffectDraw } from './draw'
 
+const stroke = (fx: EffectDraw, x: number, z: number, tx: number, tz: number) =>
+  fx.line(x, 0.12, z, tx - x, 0, tz - z, 0.17, alert)
+
 // The ground the top floor's hazards cover, and the water in one of them. The
 // solid parts are in pageTools.ts.
 export function drawPage(fx: EffectDraw, g: Game, h: Hazard) {
@@ -32,42 +35,35 @@ export function drawPage(fx: EffectDraw, g: Game, h: Hazard) {
     const lanes = wash ? [-12, -8, -4, 0, 4, 8, 12] : [0]
     const half = wash ? 0.9 : RUB.half * 0.8
     const run = (fx.clock * 7) % 4.2
-    const color = alert
     for (const lane of lanes)
       for (let s = -15; s < 15; s += 4.2) {
         const d = s + run
         if (wash && d > -15 + f * 34) continue
         const x = h.x + h.dx * d + h.dz * lane,
           z = h.z + h.dz * d - h.dx * lane
-        const tail = wash && sheltered(g, h, { x, z })
+        if (wash && sheltered(g, h, { x, z })) continue
         for (const e of [-1, 1])
-          fx.line(
-            x + h.dz * e * half * 0.5,
-            0.12,
-            z - h.dx * e * half * 0.5,
-            h.dx * half + h.dz * e * half * -0.95,
-            0,
-            h.dz * half + h.dx * e * half * 0.95,
-            0.17,
-            tail ? pale : color,
+          stroke(
+            fx,
+            x + h.dx * half * 0.5,
+            z + h.dz * half * 0.5,
+            x - h.dx * half * 0.4 + h.dz * e * half,
+            z - h.dz * half * 0.4 - h.dx * e * half,
           )
       }
     if (!wash)
       for (const e of [-1, 1])
-        fx.line(
-          h.x + h.dz * e * RUB.half,
-          0.1,
-          h.z - h.dx * e * RUB.half,
-          h.dx * 30 * f,
-          0,
-          h.dz * 30 * f,
-          0.16,
-          color,
+        stroke(
+          fx,
+          h.x - h.dx * 15 + h.dz * e * RUB.half,
+          h.z - h.dz * 15 - h.dx * e * RUB.half,
+          h.x + h.dx * (30 * f - 15) + h.dz * e * RUB.half,
+          h.z + h.dz * (30 * f - 15) - h.dx * e * RUB.half,
         )
     else
       for (const b of layout(g).covers) {
         // Somewhere to stand, behind each house that is still up.
-        if (broken(g, b)) continue
+        if (b.holds || broken(g, b)) continue
         const back =
           (Math.abs(h.dx) > 0.5
             ? b.w * Math.abs(Math.cos(b.yaw)) + b.d * Math.abs(Math.sin(b.yaw))
