@@ -9,7 +9,8 @@ import { jolt, mix, ramp, span, type Body, type Staging } from './stage'
 // The edge the hands take hold of.
 const RIM = { y: 0.35, z: -13.6 }
 const colors = ['#1fb4f0', '#ff5a2a', '#ffd21f', '#54c93a']
-const reach = (i: number) => (i - 1.5) * 5.2
+// Either side of the gate.
+const reach = (i: number) => [-8.8, -4.8, 4.8, 8.8][i]
 // They land outside first, then inside.
 const ORDER = [0, 2, 3, 1]
 const slap = (i: number) => 0.45 + ORDER[i] * 0.4

@@ -437,6 +437,15 @@ function inkball(m: Carving) {
   ])
 }
 
+// How far the quills of a pufferfish reach at this much air, and how high its
+// middle floats so that they clear the floor. In metres at its full stretch.
+export function puffed(air: number) {
+  const held = BELLOWS.size.least + (BELLOWS.size.most - BELLOWS.size.least) * air
+  const h = 0.74 + 0.36 * air,
+    r = 0.97 * h * (0.62 + 0.4 * air)
+  return { r: held * r, mid: held * Math.max(BALL * h + 0.22, r + 0.08) }
+}
+
 // A pufferfish. Every part hangs off the skin of one ball, so that filling
 // the ball carries its face and fins out with it. See `puffer`.
 const BALL = 0.62
@@ -468,6 +477,10 @@ function bellows(m: Carving) {
     const x = r * Math.sin(a),
       z = r * Math.cos(a)
     if (z > 0.5 && Math.abs(x) < 0.75 && Math.abs(y) < 0.62) continue
+    // And none where a fin or the tail has to swing.
+    if (Math.abs(x) > 0.8 && Math.abs(y) < 0.32) continue
+    if (z < -0.78 && Math.abs(y) < 0.45) continue
+    if (z < 0 && y > 0.6 && Math.abs(x) < 0.24) continue
     const at = (d: number, w: number): [number, number, number, number] => [x * d, y * d, z * d, w]
     m.horn(fang, at(0.5, 0.062), at(0.74, 0.038), at(0.97, 0))
   }
@@ -574,6 +587,10 @@ export class Figure extends Carved {
   private squash = 0
   private spinning = 0
   private readonly spin = new Quaternion()
+  // A part of a bigger creature, drawn as one with it.
+  get limb() {
+    return this.kind === 'coil' || handIndex(this.kind) >= 0
+  }
   constructor(kind: FigureKind) {
     super(inks[kind], art(kind))
     this.kind = kind
@@ -971,57 +988,67 @@ export class Figure extends Carved {
   // steps, so ease between them here.
   private puffer(dt: number, t: number, pose: Pose, actor?: Actor, rig?: Rig) {
     const b = actor?.bellows
-    const state = b?.state ?? 0
+    // On stage only the rig counts: `air` fills it, `roar` opens its mouth,
+    // `look` its eyes, `kick` shakes it and `limp` lets it sag.
+    const state = rig ? 0 : (b?.state ?? 0)
     const flat = state === SPENT
     this.bare(flat)
     if (flat) this.clean(0.25)
-    const goal = pose.menu ? 0.8 : rig ? rig.puff : (b?.air ?? 0.25)
-    this.grip += (goal - this.grip) * (1 - Math.exp(-(flat ? 11 : 8) * dt))
+    const goal = b?.air ?? 0.25
+    this.grip = rig ? rig.air : this.grip + (goal - this.grip) * (1 - Math.exp(-(flat ? 11 : 8) * dt))
     const air = this.grip
     this.gauge = pose.hit ?? 0
-    this.squash += ((flat ? 1 : 0) - this.squash) * (1 - Math.exp(-9 * dt))
+    this.squash = rig ? rig.limp : this.squash + ((flat ? 1 : 0) - this.squash) * (1 - Math.exp(-9 * dt))
     const sag = this.squash
     const size = this.root.scale.x || 1
     const held = BELLOWS.size.least + (BELLOWS.size.most - BELLOWS.size.least) * air
-    this.skin.scale.setScalar(actor && !rig ? held / size : 1)
+    // On stage the root may be stretched, and that has to show.
+    this.skin.scale.setScalar(actor ? held / (rig ? actor.scale : size) : 1)
     // Each hit rings through it like a drum. Full, it strains and trembles.
     const ring = this.gauge * 0.1 * Math.sin(t * 34) + Math.max(0, air - 0.82) * 0.12 * Math.sin(t * 41)
     const breath = 0.025 * Math.sin(t * 2.2)
-    const total = b ? Math.max(b.clock, 0) : 0
-    const strain = state === BRISTLE ? 0.1 * Math.sin(t * 47) * Math.max(0, 1 - total) : 0
+    const total = b && !rig ? Math.max(b.clock, 0) : 0
+    const strain =
+      state === BRISTLE
+        ? 0.1 * Math.sin(t * 47) * Math.max(0, 1 - total)
+        : (rig?.kick ?? 0) * 0.08 * Math.sin(t * 47)
     const flap = state === BURST ? 0.14 * Math.sin(t * 29) : 0
     const w = (0.8 + 0.3 * air + breath + ring + strain) * (1 + 0.75 * sag),
       h = (0.74 + 0.36 * air + breath - ring + strain) * (1 - 0.6 * sag),
       l = (1.06 + 0.04 * air + flap) * (1 + 0.45 * sag)
+    const out = (0.62 + 0.4 * air) * (1 - 0.18 * sag)
+    const loosed = Math.max(0, 1 - this.attackTime / 0.5)
+    const spike = out * (1 + (state === BRISTLE ? 0.16 : 0) - 0.3 * loosed)
     const bob = 0.07 * Math.sin(t * 1.9)
     // Afloat it clears the floor. Spent, it lies on it.
-    const y = (BALL * h + 0.22 + bob) * (1 - sag) + BALL * h * 0.9 * sag
+    const y = (Math.max(BALL * h + 0.22, 0.97 * h * spike + 0.08) + bob) * (1 - sag) + BALL * h * 0.9 * sag
     for (const key in this.bone) {
       const p = this.pivots[key]
       this.bone[key].position.set(p[0] * w, p[1] * h + y, p[2] * l)
     }
     const { body, quills, jaw, tail, back } = this.bone
     body.scale.set(w, h, l)
-    const out = (0.62 + 0.4 * air) * (1 - 0.18 * sag)
-    const loosed = Math.max(0, 1 - this.attackTime / 0.5)
-    const spike = out * (1 + (state === BRISTLE ? 0.16 : 0) - 0.3 * loosed)
     quills.scale.set(w * spike, h * spike, l * spike)
-    const gape = pose.menu
-      ? 0.5
+    const gape = rig
+      ? rig.roar
       : state === GULP
         ? 1 + 0.12 * Math.sin(t * 17)
         : state === BURST
           ? 0.8 + 0.3 * Math.sin(t * 38)
           : 0
-    jaw.scale.set(1 + 1.05 * gape - 0.12 * air * (gape ? 0 : 1), 1 + 1.5 * gape + 0.35 * sag, 1 + 0.2 * gape)
+    jaw.scale.set(1 + 0.7 * gape - 0.12 * air * (gape ? 0 : 1), 1 + 1.15 * gape + 0.35 * sag, 1 + 0.2 * gape)
+    // The mouth opens downwards, clear of the eyes.
+    jaw.position.y -= 0.12 * gape * h
     const cross = b?.fury || state === GULP || state === BRISTLE ? 1 : 0
-    const wide = state === BURST || state === RISE ? 1 : 0
+    const wide = rig ? rig.look : state === BURST || state === RISE ? 1 : 0
     for (const s of sides) {
       const eye = this.bone['eye' + s],
         lid = this.bone['lid' + s],
         fin = this.bone['fin' + s]
       const pop = 1 + 0.16 * air + 0.22 * wide - 0.1 * sag
       eye.scale.setScalar(pop)
+      eye.position.y += 0.05 * gape
+      lid.position.y += 0.05 * gape
       const blink = Math.max(0, Math.sin(t * 0.8 + 1) - 0.985) * 66
       lid.position.y -= 0.1 * sag + 0.14 * Math.min(1, blink) - 0.06 * wide
       lid.position.z += 0.05 * air

@@ -149,6 +149,8 @@ Run `node tools/loading.mjs <label>` after `vp run build` to time a first visit:
 
 Run `node tools/bosses.mjs <outdir>` to film the entrance and death of every boss one picture at a time. `--bosses` narrows it, `--size=540x960` checks a phone held upright, and `--calm` turns on reduced motion.
 
+Run `node tools/clipping.mjs` to measure how far each boss goes into the floor, the gates and the cover during its entrance and death, and whether a part comes too near the camera. `--bosses` and `--seeds` narrow it. Some lines are meant: the Monolith holds on to its gate, and Thicket comes up through the floor.
+
 Run `node tools/emotes.mjs` to film the entrances, dances and sulks on the start screen, in the closet, on the couch and after a match. Add `--stills` for screenshots.
 
 With the dev server running, `node tools/listen.mjs <outdir> [song,song]` renders songs from the [songbook](src/songbook.ts) to WAV, rising from a quiet fight to a loud one. A song is a chart: sections of chords, and parts that play a tune, a rhythm, a figure or a bass line over them. Keep it in a key that holds F, A flat, C and E flat, which the elements sound.

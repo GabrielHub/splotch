@@ -146,6 +146,7 @@ test('the boss is in the picture on every layout, wide and tall', () => {
     hellbox: [2.4, 3.4],
     maker: [3.6],
     hush: [3.6],
+    bellows: [2.9, 3.8],
   }
   const lost: string[] = []
   for (const kind of BOSSES)

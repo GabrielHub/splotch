@@ -1,9 +1,10 @@
 import { ecs } from './ecs/world.ts'
-import { PVP_TIME, type Game, type Input } from './model.ts'
+import { broken, PVP_TIME, type Actor, type Game, type Input } from './model.ts'
 import { blasts, projectiles, emit, fracture } from './combat.ts'
-import { isBoss } from './enemies.ts'
-import { refill } from './systems/props.ts'
-import { layout } from './terrain.ts'
+import { isBoss, type BossKind } from './enemies.ts'
+import { hasContactMeta } from './collision.ts'
+import { contents, refill } from './systems/props.ts'
+import { activeIn, layout } from './terrain.ts'
 import { isBossWave, TOUCHDOWN } from './systems/tower.ts'
 import { reinforcements, objectives, spills } from './systems/match.ts'
 import { statuses } from './systems/status.ts'
@@ -16,6 +17,32 @@ import { movement } from './systems/motion.ts'
 export { predictMotion } from './systems/motion.ts'
 export { actor, createGame, createBossPractice, standoff } from './systems/match.ts'
 
+// When each boss first puts its weight on the court, as seconds left of the
+// introduction. The cover it lands on doesn't survive it.
+const CRUSH: Partial<Record<BossKind, number>> = {
+  monolith: TOUCHDOWN,
+  undertow: TOUCHDOWN + 0.3,
+  thicket: 3.7,
+  kingpin: TOUCHDOWN,
+  hellbox: 3.85,
+  bellows: TOUCHDOWN,
+}
+const BREADTH = 3.8
+function crush(game: Game, boss: Actor) {
+  const { blocks, structMeta } = layout(game)
+  for (const m of structMeta) {
+    const b = m.block
+    if (b.kind !== 'cover' || broken(game, b) || !activeIn(game, blocks, b)) continue
+    if (!hasContactMeta(boss, boss.kind === 'monolith' ? 4.7 : BREADTH, m)) continue
+    // What it held is crushed with it, so nothing spills on the party.
+    game.damage[b.id] = contents(game, b) ? b.hp + 1 : b.hp
+    const dx = b.x - boss.x,
+      dz = b.z - boss.z,
+      d = Math.hypot(dx, dz) || 1
+    emit(game, 'break', boss.id, b, 'ink', { block: b.id, dx: dx / d, dz: dz / d, r: b.w * 0.5, y: b.h / 2 })
+  }
+}
+
 // Phase order is shared by local play, the tutorial, and every room.
 // Damage resolves immediately. A slain caster cannot start another rank.
 // Boss gimmicks run beside the brood, before ordinary decisions.
@@ -26,6 +53,11 @@ function tick(game: Game, inputs: Record<string, Input>, dt: number, first: bool
   if (game.phase === 'intro') {
     const before = game.timer
     game.timer -= dt
+    if (isBossWave(game.wave)) {
+      const boss = ecs(game).monsters.find((a) => isBoss(a.kind))
+      const at = boss && CRUSH[boss.kind as BossKind]
+      if (boss && at !== undefined && game.timer <= at) crush(game, boss)
+    }
     if (before > TOUCHDOWN && game.timer <= TOUCHDOWN && isBossWave(game.wave)) {
       const boss = ecs(game).monsters.find((a) => isBoss(a.kind))
       // Hush makes no noise, and the Maker never sets foot on the court.

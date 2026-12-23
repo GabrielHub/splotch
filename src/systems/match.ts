@@ -11,9 +11,10 @@ import {
   type Point,
   type Player,
   type Difficulty,
+  broken,
 } from '../model.ts'
 import { ecs } from '../ecs/world.ts'
-import { ground, hasContactMeta, distance, confine, noteSubsidence } from '../collision.ts'
+import { ground, hasContactMeta, contactMeta, distance, confine, noteSubsidence } from '../collision.ts'
 import { activeIn, clampTarget, layout } from '../terrain.ts'
 import { emit } from '../combat.ts'
 import { MANA, rivals, rand } from './rules.ts'
@@ -209,6 +210,32 @@ function spawn(game: Game, openingSlot?: number) {
   game.remaining--
 }
 
+// A guardian is broad. Stand it clear of the gates, so no part of it starts
+// inside one. Cover in its way is crushed when it lands.
+const BROAD = 3.8
+function clear(game: Game, foe: Actor) {
+  const { structMeta, blocks } = layout(game)
+  const gates = structMeta.filter(
+    (m) => m.block.kind === 'wall' && !broken(game, m.block) && activeIn(game, blocks, m.block),
+  )
+  for (let i = 0; i < 12; i++) {
+    let held = false
+    for (const m of gates) {
+      const hit = contactMeta(foe, BROAD, m)
+      if (!hit) continue
+      held ||= hit.depth > 0.05
+      foe.x += hit.x * hit.depth
+      foe.z += hit.z * hit.depth
+    }
+    confine(game, foe)
+    if (!held) return
+    // Between a gate and the edge there is no room, so come further in.
+    const d = Math.hypot(foe.x, foe.z) || 1
+    foe.x -= (foe.x / d) * 0.6
+    foe.z -= (foe.z / d) * 0.6
+  }
+}
+
 // A kind arrives with the health and plating of this wave and team, and
 // with any capability its entry carries, such as Monolith's brood. The dev
 // lab spawns through here too. It draws nothing from the match generator.
@@ -238,7 +265,10 @@ export function spawnFoe(game: Game, kind: EnemyKind, p: Point, cooldown: number
     kind,
     Math.round(enemyHp(kind, game.wave, count) * scale * (isBoss(kind) ? bossHp : 1)),
   )
-  if (isBoss(kind)) confine(game, foe)
+  if (isBoss(kind)) {
+    confine(game, foe)
+    clear(game, foe)
+  }
   foe.y = ground(game, foe)
   foe.armor = foe.maxArmor = Math.round(enemyArmor(kind, game.wave, count) * scale + plating * foe.maxHp)
   foe.cooldown = isBoss(kind) ? 0 : cooldown

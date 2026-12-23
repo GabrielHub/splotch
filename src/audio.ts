@@ -1,7 +1,7 @@
 import type { Element, Game, GameEvent } from './model'
 import { rideTime, whereabouts } from './ascent'
 import { isBoss } from './enemies'
-import { isBossWave, moveSeconds, placeAfter, placeOf, RIDE, waveInFloor } from './systems/tower'
+import { isBossWave, placeAfter, placeOf, RIDE, waveInFloor } from './systems/tower'
 import { HushClock, hushScore } from './hushScore'
 import type { Profile } from './profile'
 import { intensity, isWritten, score, type Energy } from './music'
