@@ -3,13 +3,14 @@ import { test } from 'vite-plus/test'
 import { hurt } from '../src/combat.ts'
 import { ecs } from '../src/ecs/world.ts'
 import { idle, type Game, type Player } from '../src/model.ts'
-import { PART, REST, closed, pageOver, settled, pose, type Pages } from '../src/pages.ts'
+import { PART, REST, closed, pageOver, placed, settled, pose, type Pages } from '../src/pages.ts'
 import { createStateDecoder, createStateEncoder, decodeMessage, encodeState } from '../src/protocol.ts'
 import { createGame, predictMotion, step } from '../src/sim.ts'
 import { GUTTER, CAUGHT, HOLD } from '../src/systems/bosses/gutter.ts'
 import { DRIFT, send } from '../src/systems/drift.ts'
 import { spawnFoe } from '../src/systems/match.ts'
-import { bossWave, bossWaveOf, jump, stageWave } from '../src/lab/sim.ts'
+import { bossFall } from '../src/systems/tower.ts'
+import { bossWave, bossWaveOf, cull, jump, stageWave } from '../src/lab/sim.ts'
 import { layout, tileAtXY } from '../src/terrain.ts'
 
 const me: Player = { id: 'p', name: 'Kit', skin: 2, role: 'mage' }
@@ -292,4 +293,42 @@ test('the Gutter opens the floor as it comes up, with nobody over the fold', () 
   run(game, 0.5)
   assert.equal(game.phase, 'playing')
   assert.ok(p.y > -0.1 && ecs(game).keepers[0].gutter!.state === HOLD)
+})
+
+// Pages that change their mind halfway would leave whoever rides them behind.
+test('tearing off the last hand, or felling it, never makes a page jump', () => {
+  for (const fell of [false, true])
+    for (let wait = 1; wait < 6; wait += 0.37) {
+      const game = createGame('horde', [me], 9)
+      jump(game, bossWave(game, 'gutter'))
+      step(game, {}, 1 / 60)
+      run(game, 6, () => game.phase === 'playing')
+      const world = ecs(game)
+      const boss = world.keepers[0]
+      world.fighter('p')!.invuln = 1e4
+      run(game, wait)
+      const { pages } = layout(game)
+      let was = [...pages!.off]
+      const smooth = () => {
+        const { off } = layout(game).pages!
+        for (let i = 0; i < 8; i++)
+          assert.ok(Math.abs(off[i] - was[i]) < 0.6, `page jumped ${Math.abs(off[i] - was[i])} m`)
+        was = [...off]
+        return false
+      }
+      if (fell) {
+        cull(game)
+        step(game, {}, 1 / 60)
+        smooth()
+        // Closed well before the cards, with nobody left in the gap.
+        run(game, bossFall(game.wave) - 1.6, smooth)
+        assert.ok(settled(game.shift!) && placed(game.shift!))
+        assert.equal(game.phase, 'playing')
+      } else {
+        for (let i = 0; i < 80 && boss.gutter!.hands; i++) hurt(game, 'p', boss, 40, 'y', 0, 1)
+        assert.equal(boss.gutter!.state, CAUGHT)
+        run(game, 1.5, smooth)
+        assert.ok(settled(game.shift!) && boss.exposed! > 3)
+      }
+    }
 })

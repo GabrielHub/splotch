@@ -25,7 +25,7 @@ function folds(fx: EffectDraw, x: number, z: number, age: number, high: number, 
   for (let i = 0; i < n; i++) {
     const along = (hash(i * 3 + 1) * 2 - 1) * REACH,
       off = (hash(i * 5 + 2) - 0.5) * (0.6 + 2.4 * f)
-    const s = 0.3 * (1 - f) * (0.5 + hash(i))
+    const s = Math.min(0.3, 0.1 + 0.1 * high) * (1 - f) * (0.5 + hash(i))
     fx.chip.put(
       x + (i % 2 ? along : off),
       0.1 + high * (0.4 + hash(i + 7)) * 4 * f * (1 - f),
@@ -57,10 +57,12 @@ export const gutter: Staging = {
         [
           { at: 0, eye: [5.4, 2.8, 10], look: [0, 0, 0], toEye: [2.6, 1.7, 7.6], toLook: [0, 0.1, -0.5] },
           { at: 2.45, eye: [1.8, 9.5, 8.6], look: [0, -0.6, 0], toEye: [1, 8, 8], toLook: [0, -0.4, 0] },
-          { at: 3.38, eye: [-2.6, 1.3, 11.5], look: [0, 1.7, 0], toEye: [0.8, 2.2, 13], toLook: [0, 4, 0] },
+          { at: 3.38, eye: [-2.6, 1.3, 11.5], look: [0, 2.4, 0], toEye: [0.8, 2.2, 14], toLook: [0, 4.2, 0] },
         ],
         [LAND + 0.72, 5.5],
       )
+      // Keep the face in the picture on its way up.
+      if (t > 3.38) s.look.y = mix(s.look.y, Math.max(2.4, body.y + 4.4), 0.8 * (1 - s.court))
     },
     paint(s, fx, g) {
       const { t, boss, body, rig } = s
