@@ -25,11 +25,11 @@ export const PIGGY = {
   // How far it notices a coin, and how close it follows the team without one.
   trot: { speed: 3.3, nose: 9, keep: 3.4 },
   aim: 1,
-  charge: { speed: 17, length: 15, width: 1.5, damage: 17, stone: 90 },
+  charge: { speed: 17, length: 15, width: 1.5, damage: 21, stone: 90 },
   // One coin every `every` seconds from anywhere in reach.
   snuffle: { seconds: 2.7, every: 0.16, reach: 13, least: 3 },
   sneeze: { seconds: 0.9, count: 5, perAlly: 2, fury: 3 },
-  leap: { seconds: 1.45, crouch: 0.3, height: 6.5, r: 3.7, damage: 17 },
+  leap: { seconds: 1.45, crouch: 0.3, height: 6.5, r: 3.7, damage: 22 },
   // It is stuffed after this many coins, and jumps to shake them out.
   belly: 14,
   rest: 1.9,

@@ -14,7 +14,7 @@ import type { Actor, Combatant, Game, Hazard, Point } from '../model.ts'
 import { activeIn, clampTarget, layout } from '../terrain.ts'
 import { climateOf } from './climate.ts'
 import { MANA, rand } from './rules.ts'
-import { grade } from './tower.ts'
+import { might } from './tower.ts'
 
 export const COIN = {
   // Seconds in the air, and seconds in all before it is gone.
@@ -31,7 +31,7 @@ export const COIN = {
   per: 30,
   fall: 1,
   limit: 44,
-  hot: { flight: 1.05, cool: 1.5, r: 1, damage: 9 },
+  hot: { flight: 1.05, cool: 1.5, r: 1, damage: 11 },
 }
 export const LEAN = {
   // What everyone has when they arrive and when the boss does.
@@ -96,7 +96,7 @@ export function toss(game: Game, from: Point, turn: number, far: number, owner =
     duration: COIN.life,
     life: COIN.life,
     r: COIN.hot.r,
-    power: hot ? COIN.hot.damage * (1 + 0.035 * (grade(game.wave) - 1)) * horde[game.difficulty].damage : 0,
+    power: hot ? COIN.hot.damage * might(game.wave) * horde[game.difficulty].damage : 0,
   })
 }
 

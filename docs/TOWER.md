@@ -14,27 +14,27 @@ Nobody they meet on the way is a villain. Each boss does a job in the tower, or 
 
 ## The stages
 
-| Stands | Stage              | What the place is                                                             | Who lives there                              | Boss     |
+| Group  | Stage              | What the place is                                                             | Who lives there                              | Boss     |
 | ------ | ------------------ | ----------------------------------------------------------------------------- | -------------------------------------------- | -------- |
 | foot   | **Floodgate**      | Where washed-off pages collect                                                | Smudge, Pouncer, Blot                        | Monolith |
 | foot   | **Spillway**       | The pump hall. Black ink is drawn up through the pipes                        | Pouncer, Arcwing, Drip                       | Undertow |
-| foot   | **Glasshouse**     | A garden grown around one house saved from an earlier printing                | Sower, Binder, Arcwing, Smudge               | Thicket  |
-| any    | **Skittle Alley**  | Where the press crew played between printings, until they were washed off too | Smudge, Drip, Blot, Binder, Pouncer          | Kingpin  |
-| any    | **Type Foundry**   | Where the letters that print the town are cast and melted down                | Spit, Wick, Shellac, Blot, Pouncer           | Hellbox  |
-| any    | **Choir Loft**     | The room every sound in the town was put away in                              | Arcwing, Pouncer, Spit, Binder, Shellac      | Hush     |
-| any    | **Counting House** | Where ink is counted out to the presses, one drop at a time                   | Magpie, Smudge, Blot, Pouncer, Drip, Shellac | Pigment  |
+| middle | **Glasshouse**     | A garden grown around one house saved from an earlier printing                | Sower, Binder, Arcwing, Smudge               | Thicket  |
+| middle | **Skittle Alley**  | Where the press crew played between printings, until they were washed off too | Smudge, Drip, Blot, Binder, Pouncer          | Kingpin  |
+| middle | **Counting House** | Where ink is counted out to the presses, one drop at a time                   | Magpie, Smudge, Blot, Pouncer, Drip, Shellac | Pigment  |
+| high   | **Type Foundry**   | Where the letters that print the town are cast and melted down                | Spit, Wick, Shellac, Blot, Pouncer           | Hellbox  |
+| high   | **Choir Loft**     | The room every sound in the town was put away in                              | Arcwing, Pouncer, Spit, Binder, Shellac      | Hush     |
 | crown  | **Crown Press**    | The press bed at the top. The court is the page being printed                 | Misprint, with the hardest of the climb      | Maker    |
 
-A run is seven of these. A _foot_ stage can open a run or stand on any floor below the top, an _any_ stage takes floors two to six, and the Crown Press is always last. [`climb`](../src/systems/tower.ts) deals them from the run's seed, so everyone in a room gets the same tower. A run also varies through its courts, its packs and what the team brings. Each stage keeps its proportions and its way of setting cover, and rolls the rest: [courts.ts](../src/systems/courts.ts) has an entry for each.
+A run is seven of these, and it gets harder as it climbs because the stages are grouped by how much they ask of a party. Floors one and two come from the _foot_ and _low_ groups, and only a _foot_ stage can open a run. Floors three and four come from _middle_, five and six from _high_, and the Crown Press is always last. [`climb`](../src/systems/tower.ts) deals them from the run's seed, so everyone in a room gets the same tower. A run also varies through its courts, its packs and what the team brings. Each stage keeps its proportions and its way of setting cover, and rolls the rest: [courts.ts](../src/systems/courts.ts) has an entry for each.
 
-**Difficulty belongs to the floor, not the stage.** The size of a wave and the health and damage of everything in it come from the wave number, and a boss on the first two floors has less health than it would higher up. The bot runs in `tools/horde.mjs` report each stage low and high in the tower, so one that is out of line shows.
+**Numbers belong to the floor, not the stage.** A group says where a stage goes. It never scales it. The size of a wave and the health and damage of everything in it come from the wave number, and a boss on the first two floors has less health than it would higher up. The bot runs in `tools/horde.mjs` report each stage low and high in the tower, so one that is out of line shows. Horde is meant to be hard to finish. The aim is that the bots clear about one Normal run in four and one Hard run in fifteen, with few losses before floor five.
 
 **The story has to work in any order.** Never have a line, a sign or a creature refer to the stage before or after it, or to a floor number. Each room tells its own part, and the parts that build up are tied to the climb itself: the shadow of the hand, the press getting louder, the hands at the top.
 
 ### Adding a stage
 
 1. Give it a name and a row in `STANDS` in [tower.ts](../src/systems/tower.ts). That alone puts it in the draw. The type checker then lists the tables that need an entry.
-2. Make it `any` unless its first wave is gentle enough to open a run on. A `foot` stage also needs a print for the opening spread in [chapterArt.ts](../src/chapterArt.ts).
+2. Pick its group by what it asks. A boss with one simple question goes low. One that asks for several things at once, or a stage that takes something away, goes high. `foot` is for a low stage with a gentle first wave, and it also needs a print for the opening spread in [chapterArt.ts](../src/chapterArt.ts).
 3. Give its boss, and any props it raises, the health they should have from floor three up. Never scale by stage.
 4. Try it with `?boss=<kind>` in the dev lab, which moves to a run that has it, then run the bots.
 
