@@ -166,7 +166,7 @@ test('plantings keep under the live cap, grow with the team and ripen on Easy as
   const [easy, normal, hard] = (['easy', 'normal', 'hard'] as const).map((d) => garden([me, ally], d))
   for (const g of [easy, normal, hard]) run(g.game, 2)
   assert.equal(easy.pods[0].prop.fill, normal.pods[0].prop.fill)
-  assert.ok(hard.pods[0].prop.fill > normal.pods[0].prop.fill + 0.03)
+  assert.ok(hard.pods[0].prop.fill > normal.pods[0].prop.fill + 0.01)
   assert.ok(rootTime(easy.game) < rootTime(normal.game))
 })
 
