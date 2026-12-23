@@ -7,7 +7,7 @@ import { PARTS, label as partLabel, lookOf, nameOf, price, worn, type Look, type
 import { icon, sigil, type Icon } from './icons'
 import { BEATS } from './systems/rules'
 import { RUN_WAVES, floorOf, waveInFloor } from './systems/tower'
-import { tracks, songs, type Track } from './trackMeta'
+import { songs } from './trackMeta'
 import type { Finale } from './finale'
 import { ROOM_KEYS, cleanName } from './roomMeta'
 import type { Lobby } from './protocol'
@@ -106,13 +106,9 @@ const audio = () => btn('audio', 'Audio', undefined, data.sound ? '' : 'Muted')
 function volume(key: 'musicVolume' | 'effectsVolume', label: string) {
   return `<label class="row"><span>${label}</span><input type="range" aria-label="${label}" id="${key}" min="0" max="100" step="5" value="${data[key]}" style="--fill:${data[key]}%"><em>${data[key]}%</em></label>`
 }
-function track(key: Track) {
-  const song = key === 'shuffle' ? undefined : songs[key]
-  const checked = data.track === key
-  return `<button class="row" data-act="track:${key}" aria-pressed="${checked}">
-    <span><b>${checked ? icon('check') : ''}</b>${song?.name ?? 'Shuffle'}</span>
-    <em>${song ? song.bpm + ' BPM' : 'Per match'}</em></button>`
-}
+// One row for the whole songbook. Left and right turn the page.
+const soundtrack = () =>
+  `<button class="row" data-act="track:next" id="soundtrack"><span>Song</span><em><i data-act="track:back">${icon('left')}</i><b>${data.track === 'shuffle' ? 'Shuffle' : songs[data.track].name}</b><i>${icon('right')}</i></em></button>`
 const iconBar = () =>
   `<aside><button data-act="pads" id="padMini">Connect pad</button><button data-act="trailer" class="chip" aria-label="Trailer" title="Trailer">${icon('film')}<kbd>X</kbd><span>Trailer</span></button>${square('sound', data.sound ? 'sound' : 'mute', data.sound ? 'Mute' : 'Unmute')}${square('screen', 'screen', 'Full screen')}</aside>`
 const rolePicker = () =>
@@ -351,9 +347,8 @@ function content(page: Page, info: Info): [string, string] {
         btn('sound', 'Master sound', data.sound ? 'sound' : 'mute', data.sound ? 'On' : 'Off') +
           volume('musicVolume', 'Music') +
           volume('effectsVolume', 'SFX') +
-          '<div class="divider">Soundtrack</div>' +
-          track('shuffle') +
-          tracks.map(track).join(''),
+          soundtrack() +
+          '<p class="playing" id="playing"></p>',
       ]
     case 'bindings':
       return [
@@ -513,7 +508,7 @@ const depth: Partial<Record<Page, number>> = {
   lobby: 5,
 }
 // Which way a control turns the value beside it.
-const turn = (act: string) => (/(prev|left|-1|up)$/.test(act) ? -1 : 1)
+const turn = (act: string) => (/(prev|left|back|-1|up)$/.test(act) ? -1 : 1)
 // What each control says now, to spot the ones a press just changed.
 const readout = () =>
   new Map([...ui.querySelectorAll<HTMLElement>('[data-act]')].map((el) => [el.dataset.act!, el.textContent]))
@@ -685,6 +680,12 @@ export class Menu {
         code.value = code.value.toUpperCase().replace(/[^A-Z0-9]/g, '')
       }
   }
+  // The song that Shuffle has come to.
+  playing(title: string) {
+    const line = ui.querySelector('#playing')
+    const text = title && data.track === 'shuffle' ? 'Playing ' + title : ''
+    if (line && line.textContent !== text) line.textContent = text
+  }
   // How far the match has loaded, from 0 to 1.
   progress(amount: number) {
     const bar = this.page === 'loading' && ui.querySelector<HTMLElement>('.progress')
@@ -721,7 +722,8 @@ export class Menu {
         if (k === 'left' || k === 'prev') range.stepDown()
         else range.stepUp()
         range.dispatchEvent(new Event('input', { bubbles: true }))
-      }
+      } else if (this.buttons[this.selected].id === 'soundtrack')
+        this.act(k === 'left' || k === 'prev' ? 'track:back' : 'track:next')
       return
     }
     if (this.page === 'style') {

@@ -1,7 +1,8 @@
 import { InstancedMesh, Matrix4, PlaneGeometry, ShaderMaterial, Vector2, Vector3, type IUniform } from 'three'
 import type { Game } from './model.ts'
+import { whereabouts } from './ascent.ts'
 import { gusts, gustShader } from './gusts.ts'
-import { CLIMATES, climateOf, gale } from './systems/climate.ts'
+import { CLIMATES, gale } from './systems/climate.ts'
 
 // Shaders know a climate by its number in this list. 0 is none.
 export const FORECAST = Object.values(CLIMATES)
@@ -136,7 +137,9 @@ export class Air {
   }
 
   update(dt: number, game: Game, focus: Vector3, high: boolean, calm: boolean) {
-    const climate = climateOf(game)
+    // The air changes with the skyline, halfway up the ride.
+    const place = whereabouts(game)
+    const climate = place && CLIMATES[place]
     weather.value = climate ? FORECAST.indexOf(climate) + 1 : 0
     this.mesh.visible = weather.value > 0
     this.mesh.count = high && !calm ? COUNT : COUNT >> 2
