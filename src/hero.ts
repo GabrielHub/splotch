@@ -709,6 +709,7 @@ export class Hero {
       this.gradeZ =
         0
     this.body.skeleton.pose()
+    this.clearance?.reset()
     for (const swing of this.swings) swing.hang()
     this.animate(0)
   }
