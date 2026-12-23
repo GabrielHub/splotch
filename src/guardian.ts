@@ -66,6 +66,14 @@ export function arrival(game: Game, boss: Actor): Entrance {
       at.back = boss.kind === 'kingpin' ? 1.55 : 1.3
       at.pitch = 0.4 - 0.22 * (1 - leap)
       return at
+    case 'bellows':
+      // It sinks out of the open water above, filling as it comes.
+      at.y += 9 * (1 - lift) + 3.4 * (1 - leap)
+      at.yaw *= leap
+      at.top = Math.max(1.4, at.y * 0.8)
+      at.back = 1.35
+      at.pitch = 0.36
+      return at
     case 'hush':
       // No crash and no leap. It drifts down facing the team, then turns to its staff.
       at.y += 5 * (1 - lift) + 0.9 * (1 - leap)

@@ -14,16 +14,17 @@ Nobody they meet on the way is a villain. Each boss does a job in the tower, or 
 
 ## The stages
 
-| Group  | Stage              | What the place is                                                             | Who lives there                              | Boss     |
-| ------ | ------------------ | ----------------------------------------------------------------------------- | -------------------------------------------- | -------- |
-| foot   | **Floodgate**      | Where washed-off pages collect                                                | Smudge, Pouncer, Blot                        | Monolith |
-| foot   | **Spillway**       | The pump hall. Black ink is drawn up through the pipes                        | Pouncer, Arcwing, Drip                       | Undertow |
-| middle | **Glasshouse**     | A garden grown around one house saved from an earlier printing                | Sower, Binder, Arcwing, Smudge               | Thicket  |
-| middle | **Skittle Alley**  | Where the press crew played between printings, until they were washed off too | Smudge, Drip, Blot, Binder, Pouncer          | Kingpin  |
-| middle | **Counting House** | Where ink is counted out to the presses, one drop at a time                   | Magpie, Smudge, Blot, Pouncer, Drip, Shellac | Penny    |
-| high   | **Type Foundry**   | Where the letters that print the town are cast and melted down                | Spit, Wick, Shellac, Blot, Pouncer           | Hellbox  |
-| high   | **Choir Loft**     | The room every sound in the town was put away in                              | Arcwing, Pouncer, Spit, Binder, Shellac      | Hush     |
-| crown  | **Crown Press**    | The press bed at the top. The court is the page being printed                 | Misprint, with the hardest of the climb      | Maker    |
+| Group  | Stage               | What the place is                                                             | Who lives there                              | Boss     |
+| ------ | ------------------- | ----------------------------------------------------------------------------- | -------------------------------------------- | -------- |
+| foot   | **Floodgate**       | Where washed-off pages collect                                                | Smudge, Pouncer, Blot                        | Monolith |
+| foot   | **Spillway**        | The pump hall. Black ink is drawn up through the pipes                        | Pouncer, Arcwing, Drip                       | Undertow |
+| low    | **Drowned Quarter** | A street that was washed off with its lamps still lit, and never drained      | Smudge, Drip, Arcwing, Binder, Spit, Pouncer | Bellows  |
+| middle | **Glasshouse**      | A garden grown around one house saved from an earlier printing                | Sower, Binder, Arcwing, Smudge               | Thicket  |
+| middle | **Skittle Alley**   | Where the press crew played between printings, until they were washed off too | Smudge, Drip, Blot, Binder, Pouncer          | Kingpin  |
+| middle | **Counting House**  | Where ink is counted out to the presses, one drop at a time                   | Magpie, Smudge, Blot, Pouncer, Drip, Shellac | Penny    |
+| high   | **Type Foundry**    | Where the letters that print the town are cast and melted down                | Spit, Wick, Shellac, Blot, Pouncer           | Hellbox  |
+| high   | **Choir Loft**      | The room every sound in the town was put away in                              | Arcwing, Pouncer, Spit, Binder, Shellac      | Hush     |
+| crown  | **Crown Press**     | The press bed at the top. The court is the page being printed                 | Misprint, with the hardest of the climb      | Maker    |
 
 A run is seven of these, and it gets harder as it climbs because the stages are grouped by how much they ask of a party. Floors one and two come from the _foot_ and _low_ groups, and only a _foot_ stage can open a run. Floors three and four come from _middle_, five and six from _high_, and the Crown Press is always last. [`climb`](../src/systems/tower.ts) deals them from the run's seed, so everyone in a room gets the same tower. A run also varies through its courts, its packs and what the team brings. Each stage keeps its proportions and its way of setting cover, and rolls the rest: [courts.ts](../src/systems/courts.ts) has an entry for each.
 
@@ -42,16 +43,17 @@ A run is seven of these, and it gets harder as it climbs because the stages are 
 
 Each place does one thing to a spell, usually to one element, and looks like it does before anyone casts. It acts after a spell lands and never changes what two elements make. Friend, foe and boss meet the same weather, except that only ordinary monsters lose their feet on the waxed lane.
 
-| Stage          | What it looks like              | What it does                                                                                   |
-| -------------- | ------------------------------- | ---------------------------------------------------------------------------------------------- |
-| Floodgate      | Standing water, drips           | Water pools spread wide and stay. Ground fire gutters out                                      |
-| Spillway       | Rime in the joints, snow        | Water sets as slippery ice and freezes a dry monster. It is still wet                          |
-| Glasshouse     | Moss, drifting seed             | Growth creeps outward and drags at whoever it was not planted for                              |
-| Skittle Alley  | Long waxed boards               | A shoved monster slides and bowls over whatever monster it hits                                |
-| Type Foundry   | Hot joints, soot, rising cinder | Ground fire keeps burning. Water boils off into mist                                           |
-| Choir Loft     | Still dust, shaken into figures | A big blast echoes once, smaller, a beat later. Hush swallows echoes until its parts come back |
-| Counting House | Dry ledger paper, gold dust     | Mana barely comes back. Every hit knocks out coins, and a coin is mana                         |
-| Crown Press    | Dark wet stone, driving rain    | The sky answers each Spark with a second bolt on the same spot                                 |
+| Stage           | What it looks like                               | What it does                                                                                   |
+| --------------- | ------------------------------------------------ | ---------------------------------------------------------------------------------------------- |
+| Floodgate       | Standing water, drips                            | Water pools spread wide and stay. Ground fire gutters out                                      |
+| Spillway        | Rime in the joints, snow                         | Water sets as slippery ice and freezes a dry monster. It is still wet                          |
+| Glasshouse      | Moss, drifting seed                              | Growth creeps outward and drags at whoever it was not planted for                              |
+| Skittle Alley   | Long waxed boards                                | A shoved monster slides and bowls over whatever monster it hits                                |
+| Drowned Quarter | Light through deep water, fish overhead, bubbles | A monster knocked off its feet floats up and sinks slowly, helpless until it lands             |
+| Type Foundry    | Hot joints, soot, rising cinder                  | Ground fire keeps burning. Water boils off into mist                                           |
+| Choir Loft      | Still dust, shaken into figures                  | A big blast echoes once, smaller, a beat later. Hush swallows echoes until its parts come back |
+| Counting House  | Dry ledger paper, gold dust                      | Mana barely comes back. Every hit knocks out coins, and a coin is mana                         |
+| Crown Press     | Dark wet stone, driving rain                     | The sky answers each Spark with a second bolt on the same spot                                 |
 
 ## The bosses
 
@@ -64,6 +66,8 @@ Each boss moves, threatens and opens in a way no other does.
 **Thicket: the garden.** It never leaves its spot, because it is wrapped around the house. Long vines sweep the court like clock hands while pods ripen between them. Burn the crop and the vines drop and it goes limp. _Question: can you garden while you dodge?_ Drawn from Cuphead's rooted flower.
 
 **Kingpin: the alley.** The crew that ran the press bowled here with their ink balls, the round leather pads that type is inked with. Nobody has come up for a game since they were washed off. The biggest pin still sets the rack, still takes its turn, and will not let anyone leave before the game is over. Spells glance off it and its pins but shove the ink balls. Clear the pins, roll a ball into it and it falls flat. It bowls back. _Question: what can you knock into what?_ Drawn from pool, bowling and the volleys of Ganon in Zelda.
+
+**Bellows: the held breath.** When the street went under, a pufferfish swallowed the last of its air, and has held it ever since for whoever comes back. Everyone who hits it makes it hold on harder. Each hit fills it, and it does more with its body the bigger it is: small, it bristles and looses its quills in straight lines, and past half full it rises and drops on somebody. It gulps for more, which drags everyone in front of it towards its mouth and leaves its mouth open to a spell. Full, it bursts, tears round the court on its own breath and bowls over its own escorts, then lies flat. _Question: how big do you dare let it get, and where will you be when it goes?_ Drawn from the way King Dedede and Kirby inhale, and from every balloon ever let go in a room.
 
 **Hellbox: the furnace.** In a print shop, the hellbox is the bin where broken type waits to be melted. This one got up and walked. It is an iron crate on legs of stacked type, heaped with letters. It leaps, stamps down on a marked spot, and each landing drives a wave of type out through the floor. Hits glance off cold metal. Heat it with Fire until it glows, then shock it with Water and it cracks. _Question: who heats it, who quenches it, and can you keep your footing meanwhile?_ Story: every name in every washed-off town has been through it.
 

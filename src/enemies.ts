@@ -396,6 +396,9 @@ export const enemies = {
     // and how often it turns round to peck. See systems/magpies.ts.
     thief: { hold: 4, nerve: 7.5, peck: { every: 7, seconds: 2.6 } },
   },
+  // A pufferfish. Hits fill it with air, and its size goes with that.
+  // See systems/bosses/bellows.ts.
+  bellows: { ...guardian, name: 'Bellows', hp: 2280, scale: 2.2, free: true },
 } as const satisfies Record<string, EnemyStats & Record<string, unknown>>
 
 export type EnemyKind = keyof typeof enemies

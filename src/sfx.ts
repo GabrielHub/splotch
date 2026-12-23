@@ -487,6 +487,20 @@ export function effect(
       for (let i = 0; i < (e.heavy ? 12 : 7); i++)
         touch(play, 'glass', 0.09 - i * 0.005, 1.9 + 0.17 * ((i * 5) % 7), 0.08 + i * 0.06)
       return chime(play, [72, 77, 80, 84], 0.16, 0.07)
+    // A let-go balloon: a crack, then a long rude breath that sinks in pitch.
+    case 'pop':
+      weight(play, 0.24, 150, 0.4)
+      touch(play, 'splash', 0.24, 0.7)
+      for (let i = 0; i < 9; i++) touch(play, 'splash', 0.15 - i * 0.012, 2 - i * 0.13, 0.08 + i * 0.09)
+      return chime(play, [79, 76, 72], 0.2, 0.08)
+    // Quills leave all at once.
+    case 'spines':
+      for (let i = 0; i < 4; i++) touch(play, 'wood', 0.15 - i * 0.02, 2.2 - i * 0.2, i * 0.018)
+      return touch(play, 'leaves', 0.16, 1.7)
+    // Soft and heavy, the fuller the lower.
+    case 'thud':
+      weight(play, 0.16 + 0.14 * (e.charge ?? 0), 120 - 40 * (e.charge ?? 0), 0.5)
+      return touch(play, 'splash', 0.12 + 0.1 * (e.charge ?? 0), 0.7)
     // A pod bursts: a woody pop, a rush of leaves, and the wet inside.
     case 'bloom':
       touch(play, 'wood', 0.165, 0.69)
