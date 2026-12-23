@@ -11,7 +11,7 @@ import {
   type Material,
 } from 'three'
 import { patchTwoBoneSkinning, shapeOf } from './fighterArt.ts'
-import { LOCAL_INK } from './layers.ts'
+import { FLOOR_INK } from './layers.ts'
 
 patchTwoBoneSkinning()
 
@@ -44,7 +44,7 @@ function shell(source: BufferGeometry) {
 
 let used = 0
 export function outlineKey() {
-  used = (used % (LOCAL_INK - 1)) + 1
+  used = (used % (FLOOR_INK - 1)) + 1
   return used
 }
 

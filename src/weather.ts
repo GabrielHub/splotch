@@ -1,4 +1,13 @@
-import { InstancedMesh, Matrix4, PlaneGeometry, ShaderMaterial, Vector2, Vector3, type IUniform } from 'three'
+import {
+  DataTexture,
+  InstancedMesh,
+  Matrix4,
+  PlaneGeometry,
+  ShaderMaterial,
+  Vector2,
+  Vector3,
+  type IUniform,
+} from 'three'
 import type { Game } from './model.ts'
 import { whereabouts } from './ascent.ts'
 import { gusts, gustShader } from './gusts.ts'
@@ -184,10 +193,45 @@ export const rainfall = () =>
       ? 2.2
       : 0
 
+// `grit` at the four corners of every cell, one in each channel, so that a
+// patch of noise takes one read instead of four rolls of the dice.
+const GRAIN = 512
+function grains() {
+  const fract = (v: number) => v - Math.floor(v)
+  const rolls = new Uint8Array(GRAIN * GRAIN)
+  for (let j = 0, i = 0; j < GRAIN; j++)
+    for (let k = 0; k < GRAIN; k++, i++) {
+      // The upper half of the sheet stands for the cells below zero.
+      const x = fract((k < GRAIN / 2 ? k : k - GRAIN) * 0.1031)
+      const y = fract((j < GRAIN / 2 ? j : j - GRAIN) * 0.1031)
+      const mixed = x * (y + 33.33) + y * (x + 33.33) + x * (x + 33.33)
+      rolls[i] = Math.round(255 * fract((x + y + 2 * mixed) * (x + mixed)))
+    }
+  const corners = new Uint8Array(rolls.length * 4)
+  for (let j = 0, i = 0; j < GRAIN; j++) {
+    const row = j * GRAIN,
+      below = ((j + 1) % GRAIN) * GRAIN
+    for (let k = 0; k < GRAIN; k++) {
+      const next = (k + 1) % GRAIN
+      corners[i++] = rolls[row + k]
+      corners[i++] = rolls[row + next]
+      corners[i++] = rolls[below + k]
+      corners[i++] = rolls[below + next]
+    }
+  }
+  const map = new DataTexture(corners, GRAIN, GRAIN)
+  map.needsUpdate = true
+  return map
+}
+// Drawn once. Every variant of a shader asks for it.
+let grain: IUniform<DataTexture> | undefined
+export const weatheredUniforms = () => ({ weather, grain: (grain ??= { value: grains() }) })
+
 // What the weather does to bare paving. Quiet and grayed, because full color
 // on the ground means live magic. `seam` is 0 at the joint between two slabs.
 export const weatheredShader = /* glsl */ `
 uniform float weather;
+uniform sampler2D grain;
 uniform vec2 carried;
 ${names}
 float grit(vec2 p){
@@ -198,7 +242,8 @@ float grit(vec2 p){
 float patches(vec2 p){
   vec2 i=floor(p), f=fract(p);
   f=f*f*(3.-2.*f);
-  return mix(mix(grit(i),grit(i+vec2(1.,0.)),f.x),mix(grit(i+vec2(0.,1.)),grit(i+1.),f.x),f.y);
+  vec4 c=texelFetch(grain,ivec2(i)&${GRAIN - 1},0);
+  return mix(mix(c.x,c.y,f.x),mix(c.z,c.w,f.x),f.y);
 }
 vec3 weathered(vec3 stone,vec2 p,float seam,float clock,inout float sheen){
   if(weather<.5) return stone;

@@ -244,16 +244,24 @@ export class Effects {
       if (a.hp > 0 && g.phase !== 'intro') {
         const tag =
           couch && a.kind === 'player' ? tags[Number(a.id.slice(1)) - 1] : a.id === self ? tags[0] : undefined
+        m.cue(a.id)
         drawActor(this.draw, g, a, tag)
         if (a.kind === 'player') holdStream(this.streams, g, a, t)
       }
     }
     drawStreams(this.draw, this.streams)
     drawSeams(this.draw, g)
+    // A boss marks several spots at once, so a new spot is not an old one moved.
+    m.cue('boss', 3)
     if (g.phase !== 'intro') drawBosses(this.draw, g)
+    m.cue()
     drawStations(this.draw, g)
     staged?.(this.draw)
-    for (let i = 0; i < g.hazards.length; i++) drawHazard(this.draw, g, g.hazards[i])
+    for (let i = 0; i < g.hazards.length; i++) {
+      m.cue('hazard ' + g.hazards[i].id)
+      drawHazard(this.draw, g, g.hazards[i])
+    }
+    m.cue()
     let nb = 0
     for (let i = 0; i < this.bursts.length; i++) {
       const b = this.bursts[i]
