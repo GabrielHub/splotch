@@ -9,6 +9,8 @@ export const sunlight = {
   // Where the sun gets through to the court, and how much it loses elsewhere.
   gobo: { value: null as Texture | null },
   veil: { value: 0 },
+  // 1 where the place has no sun at all, and everything past the court is dark.
+  gloom: { value: 0 },
   // How far light travels across the court for each metre it falls.
   slant: { value: new Vector2(0.5, -0.4) },
   keyTint: { value: new Color(1, 1, 1) },
@@ -24,6 +26,7 @@ export const sunlightShader = /* glsl */ `
 uniform sampler2D gobo;
 uniform float veil;
 uniform vec2 slant;
+uniform float gloom;
 float sunlight(vec3 p){
   if(veil<=0.) return 1.;
   return 1.-veil*(1.-texture2D(gobo,(p.xz+slant*p.y)/float(${FIELD})+.5).r);
@@ -34,5 +37,13 @@ const sunward = 'normalize(vec3(-slant.x,1.,-slant.y))'
 export const sunwardShader = `uniform vec2 slant;\nvec3 sunward(){return ${sunward};}\n`
 export const sunwardHere = `(mat3(viewMatrix)*${sunward})`
 // The same for a fragment of any lit three.js material.
+// How much of its own color a body keeps with no sun over it. Never so little
+// that it is lost, because a monster in the dark still has to be read.
+export const gloomHere = 'mix(1.,.42+.58*sunlight(cameraPosition-vViewPosition*mat3(viewMatrix)),gloom)'
 export const sunlightHere = 'sunlight(cameraPosition-vViewPosition*mat3(viewMatrix))'
-export const sunlightUniforms = { gobo: sunlight.gobo, veil: sunlight.veil, slant: sunlight.slant }
+export const sunlightUniforms = {
+  gobo: sunlight.gobo,
+  veil: sunlight.veil,
+  slant: sunlight.slant,
+  gloom: sunlight.gloom,
+}

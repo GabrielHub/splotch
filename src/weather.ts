@@ -51,6 +51,7 @@ export class Air {
         float sway=0., share=.5;
         if(IS_STORM){ drift=vec3(-5.5,-21.,2.); size=vec2(.044,.7); share=1.; }
         else if(IS_ECHO || IS_LANE){ drift=vec3(.07,-.05,.05); size=vec2(.028+.022*pick); sway=.16; share=IS_ECHO?.7:.2; }
+        else if(IS_DARK){ drift=vec3(.12,-.4-.3*pick,.08); size=vec2(.05+.05*pick); sway=.5; share=.35; }
         else if(IS_FURNACE){ drift=vec3(.5,1.5+pick,-.3); size=vec2(.13+.07*pick); sway=.45; share=.55; }
         else if(IS_OVERGROWTH){ drift=vec3(.7,-.34-.3*pick,.36); size=vec2(.05+.035*pick,.09+.05*pick); sway=.8; share=.42; }
         else if(IS_FREEZE){ drift=vec3(-1.3,-1.25-pick,.5); size=vec2(.075+.075*pick); sway=.5; share=1.; }
@@ -85,6 +86,7 @@ export class Air {
         vec3 c;
         if(IS_STORM){ c=vec3(.2,.24,.46); alpha=.8*(1.-abs(at.x))*(1.-at.y*at.y); }
         else if(IS_ECHO || IS_LANE){ c=mix(vec3(.5,.5,.6),vec3(.93,.92,.96),step(.4,pick)); alpha=.7*(1.-smoothstep(.55,1.,r)); }
+        else if(IS_DARK){ c=vec3(.3,.29,.37); alpha=.6*(1.-smoothstep(.5,.9,r)); }
         else if(IS_FURNACE){
           // A hot heart in a soft glow, and a few dead flakes of soot.
           float dead=step(.78,pick);
@@ -227,6 +229,15 @@ vec3 weathered(vec3 stone,vec2 p,float seam,float clock,inout float sheen){
     sheen=max(sheen,.28+.4*gloss);
     wood=mix(wood,vec3(1.,.98,.94),gloss*.3+scuff*.16);
     return mix(wood,vec3(.2,.16,.16),(1.-smoothstep(.012,.03+px*.6,gap))*.6);
+  }
+  if(IS_DARK){
+    // Soot lies in drifts and in the joints. Feet have kept the middle of each
+    // slab clean, with a few long scuffs.
+    float drift=smoothstep(.42,.74,broad+.16*(fine-.5));
+    float joint=1.-smoothstep(.03,.16+.2*fine,seam);
+    float scuff=smoothstep(.76,.82,patches(vec2(p.x*1.1+p.y*.8,(p.y-p.x)*6.)));
+    float soot=max(drift*.5,joint*.62)*(1.-.7*scuff);
+    return mix(stone*vec3(1.,.97,.93),stone*vec3(.36,.34,.39),soot);
   }
   if(IS_ECHO){
     // Dust that a note once shook into lines, a figure to every few slabs.

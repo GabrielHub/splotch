@@ -63,6 +63,7 @@ import { answer, climateOf, echo, isAnswer, skids, WEATHER } from './systems/cli
 import { WORKS, WORK_UNIT, workSpots, type Blow, type Work } from './works.ts'
 import { bossSealed, bossWard, type Hit } from './systems/bosses/index.ts'
 import { CASK, tumble } from './systems/casks.ts'
+import { inLight, kindle, snuff, touch } from './systems/lamps.ts'
 import { contents, FALL, falling, filled } from './systems/props.ts'
 import {
   ground,
@@ -160,6 +161,12 @@ export function fracture(
   dz: number,
 ) {
   if (!active(game, b) || broken(game, b)) return
+  if (b.lamp) {
+    const does = touch(spell)
+    if (does === 'light') kindle(game, b, owner, spell)
+    else if (does) snuff(game, b, owner, spell)
+    return
+  }
   // An element that mixes with what a prop holds sets it off at a touch.
   const held = contents(game, b)
   const landed = reagent(spell)
@@ -310,6 +317,7 @@ function ward(
   const card = mods(game)
   power *= card.power
   if (card.surge) power *= surged(card.surge, spell, reaction)
+  if (!isBoss(kind) && climateOf(game) === 'dark' && inLight(game, target)) power *= WEATHER.dark.lit
   // A boss gimmick may reshape the hit, or seal the body against plating and marks.
   hit.owner = owner
   hit.spell = spell

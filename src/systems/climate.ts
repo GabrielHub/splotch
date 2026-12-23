@@ -11,7 +11,7 @@ import { floorOf } from './tower.ts'
 // What each Horde stage does to a spell once it has landed. A climate never changes what two elements make. It acts on fields and impacts, so a
 // boss, a prop and a fighter all meet the same weather. Both sides derive it
 // from the wave, so none of it travels.
-export type Climate = 'flood' | 'freeze' | 'overgrowth' | 'lane' | 'furnace' | 'echo' | 'storm'
+export type Climate = 'flood' | 'freeze' | 'overgrowth' | 'lane' | 'furnace' | 'echo' | 'storm' | 'dark'
 // One for each floor, from the foot of the tower up.
 export const CLIMATES: readonly Climate[] = [
   'flood',
@@ -21,6 +21,7 @@ export const CLIMATES: readonly Climate[] = [
   'furnace',
   'echo',
   'storm',
+  'dark',
 ]
 
 // Parts of the music Hush can give back before it falls.
@@ -44,6 +45,8 @@ export const WEATHER = {
   echo: { delay: 0.6, r: 0.75, power: 0.35, least: 1.8, apart: 1.6, push: 5 },
   // The sky answers a Spark on the spot it struck.
   storm: { delay: 0.62, r: 1.7, power: 0.6, apart: 2.4 },
+  // A monster that light falls on takes this share of a hit. See lamps.ts.
+  dark: { lit: 1.3 },
 }
 
 export function climateOf(game: Pick<Game, 'mode' | 'practiceBoss' | 'wave'>): Climate | undefined {

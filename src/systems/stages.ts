@@ -90,6 +90,18 @@ export const STAGES: readonly Stage[] = [
       { kind: 'binder', weight: 1, from: 4, fewer: 1 },
     ],
   },
+  {
+    // Wicks and Spits carry a light around with them. Pouncers put one out.
+    boss: 'hellbox',
+    lead: 'wick',
+    residents: [
+      { kind: 'grunt', weight: 4, from: 1 },
+      { kind: 'wick', weight: 3, from: 1, fewer: 1 },
+      { kind: 'pouncer', weight: 3, from: 1 },
+      { kind: 'gunner', weight: 2, from: 2, fewer: 1 },
+      { kind: 'brute', weight: 2, from: 3, fewer: 1 },
+    ],
+  },
 ]
 
 // The creature a wave introduces, if any. The lead already introduces itself.

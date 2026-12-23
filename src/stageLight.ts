@@ -14,6 +14,7 @@ import {
   type Scene,
   type WebGLRenderer,
 } from 'three'
+import { CASTERS, LampLight, POOLS } from './lampLight.ts'
 import { FIELD, sunlight as uniforms } from './sunlight.ts'
 
 // The light each place has. `sun` points at the lamp or the sky it comes from.
@@ -32,6 +33,8 @@ export type Daylight = {
   // How much of the sun the pattern takes where it is darkest. Go lighter where
   // the weather already draws on the stone.
   shade: number
+  // No sun: only what burns in the match gives light. See lampLight.ts.
+  gloom?: true
 }
 const COURT: Daylight = {
   sun: [-0.42, 0.84, 0.34],
@@ -99,6 +102,15 @@ export const DAYLIGHT: Readonly<Record<string, Daylight>> = {
     pattern: 5,
     shade: 0.2,
   },
+  'Lamp House': {
+    sun: [0.24, 0.93, 0.27],
+    key: '#ffeac6',
+    ink: '#8f9fe0',
+    haze: '#232741',
+    pattern: 8,
+    shade: 0.95,
+    gloom: true,
+  },
 }
 export const daylight = (stage?: string) => (stage && DAYLIGHT[stage]) || COURT
 
@@ -107,7 +119,27 @@ const SIZE = 512
 const pattern = /* glsl */ `
 varying vec2 vUv;
 uniform vec2 toSun;
-uniform float time, shape;
+uniform float time, shape, dawn;
+uniform vec4 pools[${POOLS}], casters[${CASTERS}];
+uniform int lamps, count, blockers;
+// Light from one lamp, less what the bodies around it keep off the floor.
+float lampAt(vec2 p,vec4 lamp){
+  vec2 ray=p-lamp.xy;
+  float d=length(ray);
+  if(d>=lamp.z) return 0.;
+  float f=d/lamp.z;
+  float light=lamp.w*(1.-smoothstep(.34,1.,f));
+  ray/=max(d,.001);
+  for(int i=0;i<blockers;i++){
+    vec2 to=casters[i].xy-lamp.xy;
+    float along=dot(to,ray), r=casters[i].z;
+    if(along<.5 || d<along+r*.5) continue;
+    float off=abs(to.x*ray.y-to.y*ray.x);
+    float soft=.05+.035*(d-along);
+    light*=1.-.9*(1.-smoothstep(r-soft,r+soft,off))*(1.-smoothstep(2.4,6.,d-along));
+  }
+  return light;
+}
 float hash(vec2 p){
   vec3 q=fract(vec3(p.xyx)*.1031);
   q+=dot(q,q.yzx+33.33);
@@ -162,7 +194,7 @@ void main(){
     vec2 d=(fract(cell+.5)-.5)*vec2(8.5,9.5);
     d+=.16*vec2(sin(time*.6+floor(cell.y+.5)*2.),0.);
     lit=1.-smoothstep(3.4,4.9,length(d));
-  } else {
+  } else if(shape<7.5){
     // Choir Loft: tall windows laid across the floor.
     float bay=v/5.4;
     float side=(fract(bay)-.5)*5.4;
@@ -172,6 +204,15 @@ void main(){
     float pane=arch-abs(side);
     float bars=min(abs(side)-.1,abs(mod(along+1.2,3.1)-1.55)-.08);
     lit=smoothstep(0.,.3,min(pane,along+8.2))*smoothstep(0.,.17,bars);
+  } else {
+    // Lamp House: whatever is burning, and the shadows round each lamp.
+    float dark=1.;
+    for(int i=0;i<count;i++){
+      vec4 pool=pools[i];
+      if(i<lamps) dark*=1.-min(1.,lampAt(p,pool));
+      else dark*=1.-pool.w*(1.-smoothstep(.25,1.,length(p-pool.xy)/pool.z));
+    }
+    lit=mix(1.-dark,1.,.8*dawn);
   }
   gl_FragColor=vec4(lit,0.,0.,1.);
 }`
@@ -187,10 +228,17 @@ export class StageLight {
   private readonly key = new Color()
   private readonly ink = new Color()
   private readonly haze = new Color()
+  readonly lamps = new LampLight()
   private readonly own = {
     toSun: { value: new Vector2(1, 0) },
     time: { value: 0 },
     shape: { value: 0 },
+    pools: { value: this.lamps.pools },
+    casters: { value: this.lamps.casters },
+    lamps: this.lamps.lamps,
+    count: this.lamps.count,
+    blockers: this.lamps.blockers,
+    dawn: this.lamps.dawn,
   }
   private age = Infinity
   private readonly lens = new OrthographicCamera(-1, 1, 1, -1, 0, 1)
@@ -237,6 +285,7 @@ export class StageLight {
     // One pattern goes before the other comes. The walls of the shaft are
     // solid, so nothing falls through them halfway.
     uniforms.veil.value = near.shade * Math.min(1, Math.abs(2 * k - 1) * 1.6)
+    uniforms.gloom.value = (from.gloom ? 1 - k : 0) + (to.gloom ? k : 0)
     uniforms.slant.value.set(-this.sun.x, -this.sun.z).divideScalar(this.sun.y)
     uniforms.keyTint.value.copy(this.key)
     uniforms.inkTint.value.copy(this.ink)
@@ -287,6 +336,6 @@ export class StageLight {
 
   // Nothing hangs over the menu.
   leave() {
-    uniforms.veil.value = 0
+    uniforms.veil.value = uniforms.gloom.value = 0
   }
 }

@@ -22,6 +22,7 @@ import { drawImpact } from './impacts'
 import { drawWash } from './washes'
 import { drawBlow } from './works'
 import { BOSS_LIFESPAN, drawBossBurst } from './bosses'
+import { drawLampBurst, LAMP_LIFESPAN } from './lamps'
 export type Burst = { e: GameEvent; t: number; life: number; slash: boolean }
 export type BurstFrame = {
   shape: Footprint
@@ -60,6 +61,7 @@ export const lifespan: Record<GameEvent['kind'], number> = {
   crack: 0.72,
   wash: 0.5,
   draft: 0,
+  ...LAMP_LIFESPAN,
   ...BOSS_LIFESPAN,
 }
 
@@ -201,6 +203,7 @@ function burstFrame(b: Burst, g: Game): BurstFrame {
 export function drawBurst(fx: EffectDraw, b: Burst, g: Game) {
   if (b.e.kind === 'beam') return lance(fx, b, g)
   if (b.e.kind === 'wash') return drawWash(fx, g, b.e, b.t / b.life)
+  if (b.e.kind === 'kindle' || b.e.kind === 'snuff') return drawLampBurst(fx, b.e, b.t / b.life)
   if (drawBossBurst(fx, g, b.e, b.t / b.life)) return
   const frame = burstFrame(b, g)
   const { kind, x, y, z, shape, f, fade, r, dx, dz, id, c } = frame

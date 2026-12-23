@@ -244,6 +244,23 @@ const COVERS: Record<string, (m: Sculpt) => void> = {
       m.face(round(x, h + 0.006, 0, 0.17, 12, sz), 16)
     }
   },
+  // A cupboard of soot trays, two of them pulled out and heaped.
+  'Lamp House'(m) {
+    m.brick(0, -0.4, 0, 3.4, 0.6, 1.4, 35, 0.09)
+    m.brick(0, 0.2, 0, 3.3, 2, 1.2, 92, 0.06)
+    m.brick(0, 2.2, 0, 3.5, 0.2, 1.5, 206, 0.09)
+    m.brick(0, 1.98, 0, 3.4, 0.1, 1.36, 214, 0.06, Face.foot)
+    for (let i = 0; i < 6; i++) {
+      const x = ((i % 3) - 1) * 1.05
+      const y = i < 3 ? 0.36 : 1.14
+      for (const s of [-1, 1]) {
+        const out = (i * 7 + (s > 0 ? 1 : 0)) % 5 === 0 ? 0.2 : 0.02
+        m.brick(x, y, s * (0.58 + out / 2), 0.92, 0.66, 0.1 + out, 170, 0.03)
+        m.brick(x, y + 0.26, s * (0.66 + out), 0.3, 0.12, 0.08, 244)
+        if (out > 0.1) m.brick(x, y + 0.64, s * (0.6 + out / 2), 0.7, 0.14, 0.2, 10, 0.06)
+      }
+    }
+  },
 }
 
 export function chapterCover(stage?: string) {
@@ -423,6 +440,51 @@ const VESSELS: Record<string, (m: Sculpt) => void> = {
     )
     for (const s of [-1, 1]) m.brick(0, 0.46, s * 0.56, 0.36, 0.36, 0.06, 250, 0.1)
   },
+  // An oil can with a spout and a handle.
+  'Lamp House'(m) {
+    turned(m, 0, 0, [
+      [0, 0.5, 60],
+      [0.08, 0.53, 236],
+      [0.24, 0.53, 24],
+      [0.28, 0.55, 255, Face.dye],
+      [0.62, 0.55, 24],
+      [0.66, 0.53, 236],
+      [0.8, 0.5, 206],
+      [1.06, 0.22, 24],
+      [1.12, 0.24, 255, Face.dye],
+      [1.24, 0.2, 255, Face.dye],
+    ])
+    m.join(m.ring(0.42, 0.6, 0, 0.2, 0.2, 0.04), m.ring(0.66, 1.3, 0, 0.12, 0.12, 0.03), 210)
+    for (const [x, y, w, h] of [
+      [-0.52, 0.5, 0.2, 0.12],
+      [-0.64, 0.5, 0.1, 0.62],
+      [-0.4, 1.02, 0.5, 0.12],
+    ])
+      m.brick(x, y, 0, w, h, 0.16, 40)
+  },
+}
+// An iron brazier on three legs. The oil in it takes the color of its flame.
+export function brazier() {
+  const m = new Sculpt()
+  m.brick(0, 0, 0, 0.9, 0.12, 0.9, 58, 0.24)
+  turned(m, 0, 0, [
+    [0.12, 0.13, 90],
+    [0.6, 0.11, 226],
+    [0.66, 0.2, 40],
+    [0.72, 0.2, 120],
+    [0.86, 0.5, 196],
+    [1.12, 0.62, 236],
+    [1.25, 0.65, 60],
+    [1.25, 0.53, 20],
+    [1.14, 0.5, 255, Face.dye],
+  ])
+  for (let i = 0; i < 3; i++) {
+    const a = (i * TAU) / 3
+    const at = (r: number, y: number): V[] => m.ring(Math.sin(a) * r, y, Math.cos(a) * r, 0.13, 0.13, 0.03)
+    m.join(at(0.56, 0), at(0.2, 0.62), 70)
+    m.join(at(0.2, 0.62), at(0.58, 1.16), 150)
+  }
+  return m.geometry()
 }
 export function vessel(stage?: string) {
   const m = new Sculpt()

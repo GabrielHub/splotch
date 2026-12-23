@@ -522,6 +522,56 @@ function house() {
   return m.geometry()
 }
 
+// Lamp House. A tall flue with a tin hood, and the flame it was built to catch
+// the soot of. Most have gone out.
+function flue(burning: boolean) {
+  const m = new Sculpt()
+  m.brick(0, -30, -0.8, 4.4, 30, 3, 74, 0.2)
+  for (let i = 0; i < 7; i++) m.brick(0, -27 + i * 4, -0.7, 4.8, 0.5, 3.3, i % 2 ? 128 : 52, 0.2)
+  m.brick(0, 5.2, -0.8, 2.2, 7, 2, 96, 0.2)
+  m.brick(0, 12, -0.8, 2.9, 0.7, 2.7, 190, 0.2)
+  m.join(m.ring(0, 2, 0.4, 5, 5, 1), m.ring(0, 5.4, -0.6, 1.9, 1.7, 0.3), 168)
+  m.join(m.ring(0, 1.7, 0.4, 5.2, 5.2, 1), m.ring(0, 2, 0.4, 5, 5, 1), 224)
+  // The soot it has caught, thick under the lip.
+  m.face(m.ring(0, 1.72, 0.4, 5.1, 5.1, 1).toReversed(), 8)
+  m.brick(0, -0.2, 0.6, 2.6, 0.5, 2.6, 60, 0.4)
+  if (burning) {
+    m.join(m.ring(0, 0.3, 0.6, 0.7, 0.7, 0.2), m.ring(0, 0.9, 0.6, 0.86, 0.86, 0.24), 255, Face.crystal)
+    m.join(m.ring(0, 0.9, 0.6, 0.86, 0.86, 0.24), m.ring(0, 1.7, 0.6, 0.06, 0.06, 0.02), 255, Face.crystal)
+  }
+  return m.geometry()
+}
+// Shelves of black ink in jars, stoppered and never used.
+function shelves() {
+  const m = new Sculpt()
+  const random = noise(0.519)
+  for (const s of [-1, 1]) m.brick(s * 4.4, -20, 0, 0.6, 24, 2.4, 86, 0.1)
+  m.brick(0, -20, -1, 8.6, 24, 0.3, 30)
+  for (let row = 0; row < 5; row++) {
+    const y = -11 + row * 3
+    m.brick(0, y, 0, 8.8, 0.3, 2.4, 168)
+    for (let i = 0; i < 5; i++) {
+      if (random() < 0.2) continue
+      const x = -3.4 + i * 1.7 + (random() - 0.5) * 0.3
+      const h = 1 + random() * 0.8
+      m.brick(x, y + 0.3, 0, 1.1, h, 1.1, 22, 0.3)
+      m.brick(x, y + 0.3 + h, 0, 0.6, 0.3, 0.6, 208, 0.15)
+      m.brick(x, y + 0.6, 0.54, 0.6, 0.5, 0.08, 232)
+    }
+  }
+  return m.geometry()
+}
+// A lamp on a long chain, hung out over the drop.
+function pendant() {
+  const m = new Sculpt()
+  for (let i = 0; i < 14; i++)
+    m.brick(0, 1.6 + i * 1.3, 0, i % 2 ? 0.34 : 0.12, 1.1, i % 2 ? 0.12 : 0.34, 120)
+  m.join(m.ring(0, 0.4, 0, 2.6, 2.6, 0.6), m.ring(0, 1.7, 0, 0.5, 0.5, 0.1), 150)
+  m.brick(0, -0.5, 0, 0.9, 0.9, 0.9, 255, 0.2, Face.crystal)
+  m.brick(0, -0.8, 0, 1.3, 0.3, 1.3, 60, 0.3)
+  return m.geometry()
+}
+
 type Put = (x: number, y: number, z: number, yaw: number, size?: number | V, dyed?: boolean) => void
 // Whatever lies under the court or on the near side would sweep across the
 // camera on its way down, so `under` and near pieces come up from below.
@@ -782,6 +832,45 @@ const stages: Record<(typeof floorCards)[number]['name'], Piece[]> = {
       },
     },
   ],
+  // Little rises near the court, so its own lamps are what the eye goes to.
+  'Lamp House': [
+    {
+      geometry: () => flue(false),
+      limit: 9,
+      lay(put, random) {
+        for (let i = 0; i < 9; i++) {
+          const a = 1.3 + (i / 8) * 3.68
+          if (i % 3 !== 1) around(put, a, 27 + (i % 2) * 6, -4 - random() * 3, 0.9 + random() * 0.3, false)
+        }
+      },
+    },
+    {
+      geometry: () => flue(true),
+      limit: 3,
+      lay(put, random) {
+        for (const i of [1, 4, 7]) around(put, 1.3 + (i / 8) * 3.68, 26 + i, -4 - random() * 2)
+      },
+    },
+    {
+      geometry: shelves,
+      limit: 12,
+      lay(put, random) {
+        for (let i = 0; i < 12; i++) around(put, 1.05 + (i / 11) * 4.18, 22 + (i % 2) * 9, -7 - random() * 5)
+      },
+    },
+    {
+      geometry: pendant,
+      under: true,
+      limit: 16,
+      lay(put, random) {
+        for (let i = 0; i < 16; i++) {
+          const r = 17 + random() * 14
+          put(Math.sin(i * 2.4) * r, -13 - random() * 12, Math.cos(i * 2.4) * r, random() * 6, 0.9)
+        }
+      },
+    },
+    rocks(20),
+  ],
 }
 
 const spires: Piece = {
@@ -839,7 +928,8 @@ export class Surroundings {
       far?.flush()
       near.flush()
     }
-    if (place === 'Glasshouse' || place === 'Choir Loft' || place === 'Crown Press') return
+    if (place === 'Glasshouse' || place === 'Choir Loft' || place === 'Crown Press' || place === 'Lamp House')
+      return
     const far = this.add(spindles),
       near = this.add(spindles, this.near)
     for (let i = 0; i < 8; i++) {

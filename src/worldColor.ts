@@ -18,6 +18,7 @@ export const SCHEMES: Readonly<Record<string, Scheme>> = {
   'Crown Press': { motif: 5, ground: '#b7b9da', second: '#e4d29c', accent: '#f7f1e2' },
   'Skittle Alley': { motif: 6, ground: '#f6dfc0', second: '#f0cad7', accent: '#cfe6df' },
   'Choir Loft': { motif: 7, ground: '#d3d8f0', second: '#aeb0d4', accent: '#f5e8c4' },
+  'Lamp House': { motif: 8, ground: '#e3d3bd', second: '#b9aebb', accent: '#f6e6c0' },
 }
 // Enamel for crates and gates where the floor has no color card of its own.
 export const COVER = '#e58a6c'
@@ -91,13 +92,20 @@ vec3 worldColor(vec2 p){
     vec2 q=abs(mod(vec2(p.x+p.y,p.x-p.y)*.7071,12.)-6.)-3.;
     second=abs(q.x)<abs(q.y) ? q.x*sign(q.y) : q.y*sign(q.x);
     accent=.62-abs(q.x)-abs(q.y);
-  } else {
+  } else if(motif<7.5) {
     // Choir Loft: tall pointed windows, laid flat by the light behind them.
     float row=floor(p.y/11.);
     vec2 q=vec2(abs(mod(p.x+4.*mod(row,2.),8.)-4.),mod(p.y,11.));
     float lancet=min(min(2.7-q.x,9.8-q.y),(q.y-1.2-.42*q.x*q.x)*.6);
     second=lancet;
     accent=min(.17-abs(lancet-.55),.4);
+  } else {
+    // Lamp House: a floor of worn boards laid in bays, with a brass line between.
+    vec2 q=mod(p+vec2(5.*mod(floor((p.y+4.)/8.),2.),4.),vec2(10.,8.));
+    float bay=min(min(q.x,10.-q.x),min(q.y,8.-q.y));
+    second=.9-abs(mod(q.x+q.y*.5,4.)-2.);
+    second=min(second,bay-.7);
+    accent=.13-abs(bay-.35);
   }
   return mix(mix(tones[0],tones[1],plate(second)),tones[2],plate(accent));
 }

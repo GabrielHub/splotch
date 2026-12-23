@@ -15,6 +15,7 @@ import { drawHazard } from './effects/warnings'
 import { drawBurst, lifespan, type Burst } from './effects/bursts'
 import { drawBosses } from './effects/bosses'
 import { clearFieldCache, drawField, pruneFieldCache } from './effects/fields'
+import { drawLamps } from './effects/lamps'
 import { drawProjectile } from './effects/projectiles'
 
 const rand = Math.random
@@ -241,6 +242,7 @@ export class Effects {
     }
     drawStreams(this.draw, this.streams)
     if (g.phase !== 'intro') drawBosses(this.draw, g)
+    drawLamps(this.draw, g)
     for (let i = 0; i < g.hazards.length; i++) drawHazard(this.draw, g, g.hazards[i])
     let nb = 0
     for (let i = 0; i < this.bursts.length; i++) {
@@ -275,6 +277,10 @@ export class Effects {
     this.lighting.update(this.draw.lights)
     for (let i = 0; i < this.draw.all.length; i++) this.draw.all[i].flush()
     m.end()
+  }
+
+  get lights() {
+    return this.draw.lights
   }
 
   // Run the waves once, so the first pool of a match needs no new program.

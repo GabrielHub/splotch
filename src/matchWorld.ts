@@ -1044,6 +1044,7 @@ export class MatchWorld {
       }
     }
     this.effects.update(dt, game, camera, self, this.drift, couch, this.arena.elevation, high)
+    this.arena.light.lamps.update(game, dt, this.intro, this.effects.lights, calm)
     this.air.update(dt, game, this.arena.contactMap, high)
     if (this.host.numbers()) this.damage.update(dt, camera, dist)
     else this.damage.clear()

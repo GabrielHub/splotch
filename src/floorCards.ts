@@ -60,6 +60,14 @@ export const floorCards = [
     line: 'Last floor, and a storm. Every Spark calls down a second bolt.',
     reply: 'Jinx · Two waves to the final boss!',
   },
+  {
+    name: 'Lamp House',
+    color: '#ffc26b',
+    seal: 'M8 21H16M12 21V17M6 13H18L16 17H8ZM12 13Q7 10 10 6Q11 8 12 3Q17 8 14 10Q14 12 12 13M3 8L5 9M21 8L19 9M4 3L6 5M20 3L18 5',
+    voice: 'Jinx',
+    line: 'I can’t see a thing. Fire and Spark light the lamps, and light hurts them.',
+    reply: 'Rook · Keep one burning. They only like it dark.',
+  },
 ] as const
 export const chapter = (wave: number) => floorCards[floorOf(wave) - 1]
 

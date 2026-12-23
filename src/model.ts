@@ -357,6 +357,9 @@ export type EventKind =
   | 'voice'
   | 'bowl'
   | 'strike'
+  // A lamp of the Lamp House catches, or goes out.
+  | 'kindle'
+  | 'snuff'
 export type GameEvent = Point & {
   id: number
   kind: EventKind
@@ -526,6 +529,8 @@ export type Block = Point & {
   weak?: Reagent
   // Tall cover comes down on whatever is behind it. See topple in combat.ts.
   falls?: boolean
+  // Never breaks. Its damage is the oil it has left. See src/systems/lamps.ts.
+  lamp?: boolean
 }
 export function broken(game: Game, block: Block) {
   return (game.damage[block.id] ?? 0) >= block.hp

@@ -3,7 +3,7 @@ import type { Game } from '../model.ts'
 // A Horde run climbs FLOORS floors. Each floor is FLOOR_WAVES waves and the
 // last of them is the boss. Floor and position are derived from game.wave.
 // This stays free of the enemy table so the menu can read it at boot.
-export const FLOORS = 7
+export const FLOORS = 8
 export const FLOOR_WAVES = 5
 export const RUN_WAVES = FLOORS * FLOOR_WAVES
 
