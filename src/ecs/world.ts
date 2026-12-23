@@ -157,8 +157,11 @@ export class CombatWorld extends Registry<Schema> {
   field(id: string | number) {
     return this.getByMask<Field>(id, this.fieldMask)
   }
-  clearSpells(keepHealing = false) {
-    for (const e of this.timed) if (!keepHealing || this.field(e.id)?.kind !== 'heal') this.destroy(e)
+  clearSpells(keep?: (field: Field) => boolean) {
+    for (const e of this.timed) {
+      const field = keep && this.field(e.id)
+      if (!field || !keep(field)) this.destroy(e)
+    }
     this.flush()
   }
 }

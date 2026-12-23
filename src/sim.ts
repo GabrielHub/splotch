@@ -12,6 +12,7 @@ import { playerActions, enemyActions } from './systems/decisions.ts'
 import { broods, swarmActions } from './systems/swarm.ts'
 import { bosses, orphans } from './systems/bosses/index.ts'
 import { climates } from './systems/climate.ts'
+import { boons } from './systems/boons.ts'
 import { drifts, overture, plunges } from './systems/drift.ts'
 import { movement } from './systems/motion.ts'
 export { predictMotion } from './systems/motion.ts'
@@ -85,8 +86,8 @@ function tick(game: Game, inputs: Record<string, Input>, dt: number, first: bool
   if (reinforcements(game, dt)) return
   refill(game, previousTime)
   statuses(game, dt)
-  // During a draft the team stands still. Its presses are votes.
-  playerActions(game, game.phase === 'draft' ? {} : inputs, dt, first)
+  playerActions(game, inputs, dt, first)
+  boons(game, dt)
   broods(game, dt)
   bosses(game, dt)
   enemyActions(game, dt)
@@ -106,7 +107,7 @@ function tick(game: Game, inputs: Record<string, Input>, dt: number, first: bool
   spills(game)
   orphans(game)
   world.flush()
-  objectives(game, dt, inputs)
+  objectives(game, dt)
 }
 
 // Server and local play use identical integration. Preserve all events across

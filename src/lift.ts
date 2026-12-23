@@ -1,13 +1,15 @@
 import { CanvasTexture, Group, Mesh, MeshBasicMaterial, PlaneGeometry, SRGBColorSpace } from 'three'
 import { ground } from './collision'
 import type { Game } from './model'
-import { DECK, LIFT_WAIT } from './systems/tower'
+import { REVEAL } from './systems/chests'
+import { DECK } from './systems/tower'
 
 const ORIGIN = { x: 0, z: 0 }
 const SIZE = 2 * DECK + 1.6
 
-// The head of the lift, inked onto the middle of a cleared court: a ring to
-// stand in, chevrons that lead to it, and a plate that fills as it readies.
+// The head of the lift, inked onto the middle of a cleared court once the team
+// has chosen: a ring, chevrons that lead to it, and a plate that fills as it
+// readies. It takes everyone along, wherever they stand.
 export function makeLift() {
   const canvas = document.createElement('canvas')
   canvas.width = 1536
@@ -88,8 +90,9 @@ export function makeLift() {
   return {
     group,
     update(g: Game, dt: number, calm: boolean) {
-      group.visible = g.phase === 'exit'
-      if (!group.visible) {
+      const won = g.draft?.won
+      group.visible = won !== undefined
+      if (won === undefined) {
         elapsed = 0
         clear = 1
         return
@@ -97,7 +100,7 @@ export function makeLift() {
       elapsed += dt
       const rise = calm ? 1 : Math.min(1, elapsed * 2)
       const beat = calm ? 0 : Math.sin(elapsed * 4.2)
-      const ready = Math.max(0, 1 - g.timer / LIFT_WAIT)
+      const ready = Math.max(0, 1 - g.timer / REVEAL[won])
       const y = ground(g, ORIGIN)
       ring.position.y = 0.09
       ring.scale.setScalar((calm ? 1 : 1.5 - 0.5 * rise) + 0.018 * beat)

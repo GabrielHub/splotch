@@ -160,9 +160,9 @@ Each floor has props filled with one element, and the color on a prop tells you 
 
 Cover has habits too. Fire makes short work of the straw bales in the Floodgate. The type racks in the Foundry and the paper rolls in the Crown Press are tall, and they fall away from the blow that breaks them. The mark on the floor shows where one will land. Drop it on a crowd.
 
-Clear the boss and every last creature and the team picks one of two cards. It lasts for the rest of the run, and each has an upside and a price. Press the Water button for the left card or the Fire button for the right one, or tap a card. The card with more votes wins, and chance settles a tie. The cards you hold sit under the wave counter, and the pause screen names them.
+Clear the boss and every last creature and the court goes quiet. The team recovers extra health and two treasure chests drop in, each with a card that changes how you play for the rest of the run. The sign over a chest says what its card does. Walk up to it to read the price. **Stand in the ring around a chest to vote for it**, or by the lever at the back to leave both shut. The ring fills while everyone agrees, and walking off stops it. The most votes win, and chance settles a tie. Nothing happens until somebody votes, so take your time. The cards you hold sit in the corner, and the pause screen names them.
 
-Then you recover extra health and the lift is ready. **Stand on the ring in the middle of the court** when you're ready. It leaves sooner with everyone aboard, and stepping off cancels it. Any player can bring the whole team up, and stragglers are tossed aboard. You can walk and dash on the deck while the tower goes by. The next floor has a fresh layout and intact cover. Clear the Crown Press to finish the run.
+Then the lift takes everyone up, wherever they stand. Stragglers are tossed aboard. You can walk and dash on the deck while the tower goes by. The next floor has a fresh layout and intact cover. Clear the Crown Press to finish the run.
 
 Every stage has its own residents, and they get tougher as you climb. A newcomer leads the wave that introduces it. Dash out of the Pouncer's landing zone or root it before it lands. Slip between the Arcwing's three sparks. Close in on the Sower as it backs away to lob rooting spores.
 

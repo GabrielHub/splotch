@@ -1,18 +1,34 @@
 import assert from 'node:assert/strict'
 import { test } from 'vite-plus/test'
+import { placeField } from '../src/alchemy.ts'
 import { cardGlyph } from '../src/cardArt.ts'
-import { cast, crack, hurt } from '../src/combat.ts'
+import { contact, ground } from '../src/collision.ts'
+import { cast, hurt } from '../src/combat.ts'
 import { ecs } from '../src/ecs/world.ts'
-import { enemies, enemyHp, horde, type EnemyKind } from '../src/enemies.ts'
+import { enemies, type EnemyKind } from '../src/enemies.ts'
 import { cull, jump, spawn } from '../src/lab/sim.ts'
-import { idle, type Actor, type Element, type Game, type Input, type Player } from '../src/model.ts'
+import {
+  RECIPES,
+  broken,
+  idle,
+  recipe,
+  type Actor,
+  type Element,
+  type Game,
+  type Input,
+  type Player,
+  type Spell,
+} from '../src/model.ts'
 import { createStateDecoder, createStateEncoder, decodeMessage, encodeState } from '../src/protocol.ts'
 import { actor, createGame, predictMotion, step } from '../src/sim.ts'
-import { CARDS, CARD_IDS, DRAFT, mods, offerFor, openDraft, type CardId } from '../src/systems/cards.ts'
-import { takeCard } from '../src/systems/match.ts'
+import { CARDS, CARD_IDS, mods, offerFor, type CardId } from '../src/systems/cards.ts'
+import { LEVER, openDraft, REVEAL, RINGS, VOTE, type Station } from '../src/systems/chests.ts'
+import { footing } from '../src/systems/climate.ts'
+import { respawn, takeCard } from '../src/systems/match.ts'
 import { DASH_COOLDOWN, EXPOSED_SECONDS, MARK_SECONDS } from '../src/systems/rules.ts'
-import { bossFall, FLOORS } from '../src/systems/tower.ts'
-import { settleDraft, watchFall, opening } from './climb.ts'
+import { bossFall, DECK, FLOORS } from '../src/systems/tower.ts'
+import { active, layout, tileAt } from '../src/terrain.ts'
+import { opening, rideUp, settleDraft, watchFall } from './climb.ts'
 
 const player: Player = { id: 'p1', name: 'Kit', role: 'mage', skin: 0 }
 const roster = (n: number) => Array.from({ length: n }, (_, i) => ({ ...player, id: 'p' + (i + 1) }))
@@ -71,30 +87,78 @@ test('the offer is a pure function of seed and floor, and no card comes round tw
       Array.from({ length: FLOORS - 1 }, (_, i) => offerFor(seed, i + 1)),
     )
     assert.equal(new Set(run.flat()).size, 2 * (FLOORS - 1))
-    assert.ok(run.flat().filter((id) => id.startsWith('surge')).length <= 1)
     for (const id of run.flat()) seen.add(id)
   }
   assert.equal(seen.size, CARD_IDS.length)
 })
 
-test('each boss but the last opens a draft, and solo one press settles it', () => {
+// Put someone beside a station, or out in the open.
+function stand(game: Game, id: string, at?: Station) {
+  const a = game.actors.find((a) => a.id === id)!
+  const p = at === undefined ? { x: 0, z: 2.5 } : game.draft!.spots[at]
+  Object.assign(a, { x: p.x, z: p.z + (at === undefined ? 0 : 1.4), vx: 0, vz: 0 })
+}
+
+test('each boss but the last leaves two chests, and one player settles it by walking over', () => {
   for (let floor = 1; floor < FLOORS; floor++) {
     const game = drafting([player], floor)
     assert.equal(game.phase, 'draft')
     assert.deepEqual(game.draft!.offer, offerFor(game.runSeed, floor))
-    const spot = { x: game.actors[0].x, z: game.actors[0].z }
-    // The cast still in hand as the boss falls is not a vote, and nobody walks off.
-    step(game, { p1: { ...press('b'), mx: 1, dash: true } }, dt)
+    // Presses, casts and time alone settle nothing.
+    step(game, { p1: { ...press('b'), light: true } }, 40)
     assert.deepEqual(game.draft!.votes, {})
-    assert.ok(Math.hypot(game.actors[0].x - spot.x, game.actors[0].z - spot.z) < 0.2)
+    assert.deepEqual([game.actors[0].queue, game.projectiles.length, game.fields.length], [[], 0, 0])
     assert.equal(settleDraft(game, 1), offerFor(game.runSeed, floor)[1])
-    assert.equal(game.draft, undefined)
-    assert.deepEqual(game.actors[0].queue, [])
+    rideUp(game)
   }
   assert.equal(drafting([player], FLOORS).phase, 'over')
 })
 
-test('a felled boss gets its moment before the cards, and nothing can undo the win', () => {
+test('the lever leaves both chests shut and the run climbs on without a card', () => {
+  const game = drafting(roster(2))
+  assert.equal(settleDraft(game, LEVER), undefined)
+  assert.deepEqual(game.cards, [])
+  rideUp(game)
+})
+
+test('the stations stand on level, open ground on every stage, clear of the lift and of each other', () => {
+  for (let seed = 1; seed < 40; seed++)
+    for (let floor = 1; floor < FLOORS; floor++) {
+      const game = createGame('horde', roster(3), seed)
+      jump(game, floor * 5)
+      step(game, {}, dt)
+      const map = layout(game)
+      for (const tile of map.floors) if (tile.id % 3) game.damage[tile.id] = tile.hp
+      openDraft(game)
+      const { spots } = game.draft!
+      for (const [i, p] of spots.entries()) {
+        const at = `seed ${seed}, floor ${floor}, station ${i}`
+        assert.ok(tileAt(game, p), at)
+        assert.equal(ground(game, p), 0, at)
+        assert.ok(Math.hypot(p.x, p.z) > DECK + 1, at)
+        assert.ok(!map.structures.some((b) => active(game, b) && !broken(game, b) && contact(p, 1.4, b)), at)
+        for (const o of spots.slice(i + 1))
+          assert.ok(Math.hypot(p.x - o.x, p.z - o.z) >= RINGS[0] + RINGS[2], at)
+      }
+    }
+})
+
+test('nobody walks through a chest, online or on the way a client predicts it', () => {
+  const game = drafting([player])
+  const [me] = game.actors
+  const [spot] = game.draft!.spots
+  Object.assign(me, { x: spot.x, z: spot.z + 3, vx: 0, vz: 0, y: 0 })
+  const guess = { ...me }
+  const input = { ...idle(), mz: -1 }
+  for (let i = 0; i < 90; i++) {
+    predictMotion(game, guess, input, dt, game.time)
+    step(game, { p1: input }, dt)
+    for (const a of [me, guess]) assert.ok(Math.hypot(a.x - spot.x, a.z - spot.z) > 1.3)
+  }
+  assert.ok(Math.hypot(me.x - guess.x, me.z - guess.z) < 0.01)
+})
+
+test('a felled boss gets its moment before the chests, and nothing can undo the win', () => {
   const game = createGame('horde', roster(2), 9)
   jump(game, 5)
   step(game, {}, dt)
@@ -113,74 +177,88 @@ test('a felled boss gets its moment before the cards, and nothing can undo the w
   assert.equal(game.phase, 'draft')
 })
 
-test('a majority wins, a vote can change, and silence or a tie goes to the seed', () => {
-  const vote = (game: Game, keys: (Element | undefined)[]) =>
-    step(game, Object.fromEntries(keys.flatMap((k, i) => (k ? [['p' + (i + 1), press(k)]] : []))), dt)
-
+test('a majority wins, a vote can change, and a tie goes to the seed', () => {
   const majority = drafting(roster(3))
   const { offer } = majority.draft!
-  step(majority, {}, DRAFT.settle)
-  vote(majority, ['x', 'b'])
+  stand(majority, 'p1', 0)
+  stand(majority, 'p2', 1)
+  stand(majority, 'p3')
   step(majority, {}, 5)
-  assert.equal(majority.phase, 'draft')
-  // The first player comes round to the other card.
-  vote(majority, ['b', undefined, 'x'])
-  step(majority, {}, DRAFT.linger + dt)
-  assert.equal(majority.phase, 'exit')
+  assert.equal(majority.draft!.won, undefined)
+  // The last player joins the second, so it is settled before patience runs out.
+  stand(majority, 'p3', 1)
+  step(majority, {}, VOTE.agreed + dt)
+  assert.equal(majority.draft!.won, 1)
   assert.deepEqual(majority.cards, [offer[1]])
 
   const outcomes = new Set<number>()
   for (let seed = 1; seed < 30; seed++) {
     const tie = drafting(roster(2), 1, seed)
-    const sides = tie.draft!.offer
-    step(tie, {}, DRAFT.settle)
-    vote(tie, ['x', 'b'])
+    stand(tie, 'p1', 0)
+    stand(tie, 'p2', LEVER)
     const replay = structuredClone(tie)
     // Long enough for someone to notice and switch.
     for (const g of [tie, replay]) {
-      step(g, {}, DRAFT.linger + dt)
-      assert.equal(g.phase, 'draft')
-      step(g, {}, DRAFT.tie - DRAFT.linger)
+      step(g, {}, VOTE.agreed + 1)
+      assert.equal(g.draft!.won, undefined)
+      step(g, {}, VOTE.tied - VOTE.agreed)
     }
     assert.deepEqual(tie, replay)
-    outcomes.add(sides.indexOf(tie.cards[0]))
+    outcomes.add(tie.draft!.won!)
   }
-  assert.equal(outcomes.size, 2)
-
-  const lone = drafting(roster(2))
-  step(lone, {}, DRAFT.settle)
-  vote(lone, [undefined, 'b'])
-  step(lone, {}, DRAFT.seconds - DRAFT.settle - 1)
-  assert.equal(lone.phase, 'draft')
-  step(lone, {}, 1)
-  assert.deepEqual(lone.cards, [offerFor(9, 1)[1]])
-
-  const silent = drafting(roster(2))
-  step(silent, {}, DRAFT.seconds + dt)
-  assert.equal(silent.cards.length, 1)
+  assert.deepEqual([...outcomes].sort(), [0, 2])
 })
 
-test('a leaver takes their vote along, and bots follow the people', () => {
+test('one player at a chest hurries the rest, and walking off winds the clock back', () => {
+  const game = drafting(roster(2))
+  stand(game, 'p1')
+  stand(game, 'p2', 1)
+  step(game, {}, VOTE.patience - 1)
+  assert.equal(game.draft!.won, undefined)
+  stand(game, 'p2')
+  step(game, {}, dt)
+  assert.equal(game.timer, VOTE.patience)
+  stand(game, 'p1', 1)
+  stand(game, 'p2', 1)
+  step(game, {}, VOTE.agreed / 2)
+  stand(game, 'p2')
+  step(game, {}, VOTE.agreed)
+  assert.equal(game.draft!.won, undefined)
+  // Someone who never decides holds the others up only so long.
+  step(game, {}, VOTE.patience)
+  assert.equal(game.draft?.won ?? game.cards.length, 1)
+})
+
+test('a leaver takes their vote along, and bots walk with the people but do not count', () => {
   const game = drafting([
     ...roster(3),
     { ...player, id: 'cpu', bot: true },
     { ...player, id: 'cpu2', bot: true },
   ])
-  const [left, right] = game.draft!.offer
-  assert.notEqual(left, right)
-  step(game, {}, DRAFT.settle)
-  step(game, { p1: press('b'), p2: press('x') }, dt)
+  const [, right] = game.draft!.offer
+  stand(game, 'p1', 1)
+  stand(game, 'p2', 0)
+  stand(game, 'p3')
+  step(game, {}, dt)
   assert.deepEqual(game.draft!.votes, { p1: 1, p2: 0 })
   const world = ecs(game)
   world.remove([world.fighter('p2')!])
-  step(game, {}, dt)
-  const { cpu, cpu2 } = { ...game.draft!.votes } as Record<string, number>
-  assert.deepEqual([cpu, cpu2], [1, 1])
-  assert.equal(game.phase, 'draft')
+  step(game, {}, 3)
+  assert.deepEqual(game.draft!.votes, { p1: 1 })
+  for (const id of ['cpu', 'cpu2']) {
+    const a = world.fighter(id)!
+    assert.ok(Math.hypot(a.x - game.draft!.spots[1].x, a.z - game.draft!.spots[1].z) < 2.6, id)
+  }
   // The last undecided player leaves too, which completes the vote.
   world.remove([world.fighter('p3')!])
-  step(game, {}, DRAFT.linger + dt)
+  step(game, {}, VOTE.agreed + dt)
   assert.deepEqual(game.cards, [right])
+})
+
+test('a team of bots makes up its own mind', () => {
+  const game = drafting(roster(3).map((p) => ({ ...p, bot: true })))
+  step(game, {}, 12)
+  assert.equal(game.cards.length, 1)
 })
 
 test('the draft and the cards survive full frames, deltas and a rejoin', () => {
@@ -207,21 +285,16 @@ test('the draft and the cards survive full frames, deltas and a rejoin', () => {
     return live.data
   }
   sync(true)
-  step(game, {}, DRAFT.settle)
-  sync()
-  step(game, { p2: press('b') }, dt)
+  stand(game, 'p1')
+  stand(game, 'p2', 1)
+  step(game, {}, dt)
   assert.deepEqual(sync().draft!.votes, { p2: 1 })
-  // A replica waiting on the vote does not predict its own footsteps.
-  const wire = sync()
-  const hero = { ...wire.actors[0] }
-  predictMotion(wire, hero, { ...idle(), mx: 1, dash: true }, 0.2, wire.time)
-  assert.ok(Math.hypot(hero.x - wire.actors[0].x, hero.z - wire.actors[0].z) < 0.05)
-  assert.equal(hero.dash, 0)
-  step(game, { p1: press('b') }, dt)
-  step(game, {}, DRAFT.linger + dt)
-  assert.equal(game.phase, 'exit')
+  settleDraft(game, 1)
+  assert.equal(sync().draft!.won, 1)
+  step(game, {}, REVEAL[1] + dt)
+  assert.equal(game.phase, 'ascend')
   sync()
-  takeCard(game, 'glass')
+  takeCard(game, 'giant')
   sync()
   for (const id of CARD_IDS) takeCard(game, id)
   assert.equal(sync().cards.length, CARD_IDS.length)
@@ -272,16 +345,6 @@ test('Volatile Ink ends when a marked body cannot be touched', () => {
   assert.equal(out.hp, out.maxHp)
 })
 
-test('Glass Cannon trades health for damage, and keeps the trade across a revive', () => {
-  const { game, me } = court()
-  const full = me.maxHp
-  me.hp = full / 2
-  takeCard(game, 'glass')
-  assert.equal(me.maxHp, Math.round(full * 0.6))
-  near(me.hp / me.maxHp, 0.5)
-  near(hit(game, foe(game), 'y'), 15)
-})
-
 test('Leech heals on a detonation and takes the rest between waves', () => {
   const { game, me } = court('leech')
   me.hp = 50
@@ -291,32 +354,101 @@ test('Leech heals on a detonation and takes the rest between waves', () => {
   assert.equal(me.hp, 50)
   target.mark = 'water'
   tap(game, me, 'y')
-  assert.equal(me.hp, 56)
+  assert.equal(me.hp, 54)
   game.remaining = 0
   cull(game)
   step(game, {}, dt)
   assert.equal(game.phase, 'break')
-  assert.equal(me.hp, 56)
+  assert.equal(me.hp, 54)
 })
 
-test('Conductor adds a link to the chain, and live water bites the team', () => {
-  const links = (...cards: CardId[]) => {
+// A pool of one element under the fighter, laid by them.
+const lay = (game: Game, me: Actor, spell: Spell, at: { x: number; z: number } = me, r = 2.4) => {
+  const spot = { x: at.x, z: at.z, r, id: ++game.seq, owner: me.id, spell, color: '', time: game.time }
+  placeField(game, spot)
+  return game.fields.at(-1)!
+}
+
+test('Everburning keeps the team fire through the break, and it burns them', () => {
+  const plain = court()
+  lay(plain.game, plain.me, 'b')
+  step(plain.game, {}, 1)
+  assert.equal(plain.me.hp, plain.me.maxHp)
+  assert.ok(plain.game.fields.length)
+  step(plain.game, {}, 9)
+  assert.equal(plain.game.fields.length, 0)
+
+  const { game, me } = court('everburn')
+  const fire = lay(game, me, 'b')
+  step(game, {}, 1)
+  assert.ok(me.hp < me.maxHp)
+  me.x = 8
+  step(game, {}, 20)
+  assert.ok(game.fields.includes(fire))
+  // It outlasts the wave, but not the floor, and Water still puts it out.
+  game.remaining = 0
+  step(game, {}, dt)
+  assert.equal(game.phase, 'break')
+  assert.ok(game.fields.includes(fire))
+  Object.assign(me, { x: fire.x, z: fire.z - 6 })
+  placeField(game, { ...fire, spell: 'xb', id: ++game.seq, time: game.time })
+  assert.ok(!game.fields.includes(fire))
+  // A court full of fire drops the oldest.
+  for (let i = 0; i < 40; i++)
+    lay(game, me, 'b', { x: -12 + (i % 8) * 3.4, z: -9 + Math.floor(i / 8) * 4 }, 0.8)
+  assert.ok(game.fields.filter((f) => f.kind === 'fire').length <= 12)
+})
+
+test('Cold Snap freezes dry enemies and the floor on any stage', () => {
+  const freeze = (...cards: CardId[]) => {
     const { game, me } = court(...cards)
-    for (const [i, x] of [0, 2.5, 5, 7.5].entries()) foe(game, 'grunt', x, -2 - (i % 2))
+    const target = foe(game)
+    target.stun = 0
+    tap(game, me, 'x')
+    const { stun } = target
+    const slick = lay(game, me, 'x')
+    return { stun, grip: footing(game, { ...me, x: slick.x, z: slick.z }).grip }
+  }
+  const plain = freeze(),
+    cold = freeze('coldSnap')
+  assert.equal(plain.grip, 1)
+  assert.ok(cold.grip < 0.3)
+  assert.ok(cold.stun > plain.stun + 0.3)
+})
+
+test('Live Wire leaves live floor behind a Spark, and it bites both sides', () => {
+  const spark = (...cards: CardId[]) => {
+    const { game, me } = court(...cards)
+    const target = foe(game, 'grunt', 0, -4)
     tap(game, me, 'y')
-    return game.events.filter((e) => e.kind === 'chain').length
+    step(game, {}, 0.3)
+    return { game, me, target, floor: game.fields.find((f) => f.kind === 'storm') }
   }
-  assert.equal(links('conductor'), links() + 1)
-  const wade = (...cards: CardId[]) => {
-    const { game, me } = court(...cards)
-    const r = 3
-    const at = { x: me.x, z: me.z, r, time: game.time, life: 1, duration: 1 }
-    ecs(game).spawnField({ ...at, id: ++game.seq, owner: me.id, spell: 'xy', color: '', kind: 'storm' })
-    step(game, {}, 0.5)
-    return me.maxHp - me.hp
-  }
-  assert.equal(wade(), 0)
-  assert.ok(wade('conductor') > 2)
+  assert.equal(spark().floor, undefined)
+  const { game, me, target, floor } = spark('liveWire')
+  assert.ok(floor && floor.duration > 3)
+  const before = target.hp
+  Object.assign(me, { x: floor.x, z: floor.z + 0.6 })
+  Object.assign(target, { x: floor.x, z: floor.z - 0.6, vz: 0 })
+  step(game, {}, 0.5)
+  assert.ok(target.hp < before)
+  assert.ok(me.hp < me.maxHp)
+})
+
+test('Man-Eaters bite the nearest body, prime it, and do not know their gardener', () => {
+  const { game, me } = court('manEaters')
+  const patch = lay(game, me, 'a', { x: 0, z: -6 })
+  const target = foe(game, 'grunt', 0.5, -6)
+  Object.assign(me, { x: 0, z: 0 })
+  step(game, {}, 1)
+  assert.ok(target.hp < target.maxHp)
+  assert.equal(target.mark, 'growth')
+  assert.ok(game.fields.includes(patch))
+  assert.equal(me.hp, me.maxHp)
+  Object.assign(target, { x: 9, z: -9 })
+  Object.assign(me, { x: 0, z: -5.6, invuln: 0 })
+  step(game, {}, 1)
+  assert.ok(me.hp < me.maxHp)
 })
 
 test('Wildfire bursts what burns, and every body leaves a fire that hurts the team', () => {
@@ -334,11 +466,18 @@ test('Wildfire bursts what burns, and every body leaves a fire that hurts the te
   assert.ok(me.hp < me.maxHp)
 })
 
-test('Crack Shot holds a crack open twice as long on enemies that all wear plating', () => {
-  const { game } = court('crackshot')
-  const target = foe(game)
-  crack(game, 'p1', target, 'y', 0, 1)
-  assert.equal(target.exposed, EXPOSED_SECONDS * 2)
+test('Shatter sends broken plating into the plating around it, on enemies that all wear some', () => {
+  const { game } = court('shatter')
+  const line = [0, 3, 6, 9].map((x) => foe(game, 'grunt', x, -3))
+  for (const a of line) a.armor = a.maxArmor = 30
+  const [first, , , last] = line
+  first.armor = 1
+  hurt(game, 'p1', first, 10, 'by', 0, 1, { reaction: 'by' })
+  assert.deepEqual(
+    line.map((a) => a.armor),
+    [0, 0, 0, 0],
+  )
+  assert.equal(last.exposed, EXPOSED_SECONDS)
   const armor = (g: Game, kind: EnemyKind) => spawn(g, kind)[0].armor!
   assert.equal(armor(court().game, 'grunt'), 0)
   for (const kind of ['grunt', 'brute'] as const) assert.ok(armor(game, kind) > armor(court().game, kind))
@@ -368,85 +507,135 @@ test('Bounty adds one armored elite to every wave, and its fall heals the team',
   for (const a of ecs(game).team) near(a.hp, 10 + 0.2 * a.maxHp)
 })
 
-test('Tithe thins bosses and thickens ordinary waves', () => {
-  const wave = (n: number, ...cards: CardId[]) => {
-    const game = createGame('horde', [player], 4)
-    for (const card of cards) takeCard(game, card)
-    jump(game, n)
-    step(game, {}, dt)
-    const [first] = ecs(game).monsters
-    return { size: ecs(game).monsters.length + game.remaining, hp: first.maxHp, kind: first.kind, game }
-  }
-  assert.ok(wave(7, 'tithe').size > wave(7).size)
-  assert.equal(wave(7, 'tithe').hp, wave(7).hp)
-  const { hp, kind, size, game } = wave(10, 'tithe')
-  assert.equal(size, wave(10).size)
-  assert.equal(hp, Math.round(enemyHp(kind as EnemyKind, 10, 1) * horde[game.difficulty].hp * 0.7))
-})
-
-test('Heavy Ink charges heavies faster and softens lights only', () => {
-  const run = (attack: 'light' | 'heavy', ...cards: CardId[]) => {
+test('Second Printing fires every heavy again for free, and charges them slower', () => {
+  const run = (...cards: CardId[]) => {
     const { game, me } = court(...cards)
-    const target = foe(game)
-    step(game, { p1: { ...idle(), [attack]: true } }, 0.3)
+    step(game, { p1: { ...idle(), heavy: true } }, 0.3)
     const { charge } = me
-    tap(game, me, 'y', attack)
-    return { charge, damage: target.maxHp - target.hp }
+    me.charge = 0
+    const target = foe(game, 'grunt', 0, -4)
+    tap(game, me, 'b', 'heavy')
+    const mana = me.mana
+    const once = target.maxHp - target.hp
+    me.queue = ['x']
+    let casts = 0
+    for (let i = 0; i < 60; i++) {
+      // Held in place, so that both reach it.
+      Object.assign(target, { x: 0, z: -4, vx: 0, vz: 0 })
+      step(game, {}, dt)
+      casts += game.events.filter((e) => e.kind === 'cast').length
+    }
+    assert.deepEqual(me.queue, ['x'])
+    assert.ok(me.mana >= mana)
+    return { charge, casts, once, damage: target.maxHp - target.hp }
   }
-  near(run('heavy', 'heavy').charge, run('heavy').charge * 1.6)
-  near(run('light', 'heavy').charge, run('light').charge)
-  near(run('heavy', 'heavy').damage, run('heavy').damage)
-  near(run('light', 'heavy').damage, run('light').damage * 0.7)
+  const plain = run(),
+    twice = run('encore')
+  near(twice.charge, plain.charge * 0.7)
+  assert.deepEqual([plain.casts, twice.casts], [0, 1])
+  assert.ok(twice.damage > plain.damage * 1.5)
+  // A light cast is over once it is cast.
+  const { game, me } = court('encore')
+  tap(game, me, 'b')
+  assert.equal(me.again, undefined)
 })
 
-test('Featherweight halves the dash timer and doubles the knockback a hit deals', () => {
-  const shove = (...cards: CardId[]) => {
+test('Paint Trail lays the loaded color behind a dash, which comes back slower', () => {
+  const dash = (spell: Element | undefined, ...cards: CardId[]) => {
     const { game, me } = court(...cards)
+    me.queue = spell ? [spell] : []
     step(game, { p1: { ...idle(), dash: true, mx: 1 } }, dt)
     const { dashCd } = me
-    Object.assign(me, { x: 0, z: 0, vx: 0, vz: 0, invuln: 0, dash: 0, launch: undefined })
-    const brute = foe(game, 'brute', 0, -1.5)
-    Object.assign(brute, { stun: 0, dx: 0, dz: 1, attack: 'heavy', windup: 1e-9, charge: 1 })
-    step(game, {}, dt)
-    assert.ok(me.hp < me.maxHp)
-    return { dashCd, speed: Math.hypot(me.vx, me.vz) }
+    step(game, {}, 0.4)
+    return { dashCd, kinds: game.fields.map((f) => f.kind), queue: me.queue }
   }
-  const plain = shove(),
-    light = shove('feather')
-  near(plain.dashCd, DASH_COOLDOWN)
-  near(light.dashCd, DASH_COOLDOWN / 2)
-  assert.ok(light.speed > plain.speed * 1.7)
+  assert.deepEqual(dash('b').kinds, [])
+  const wet = dash('x', 'trail')
+  assert.ok(wet.kinds.length >= 2)
+  assert.deepEqual(new Set(wet.kinds), new Set(['water']))
+  assert.deepEqual(wet.queue, ['x'])
+  assert.deepEqual(new Set(dash('y', 'trail').kinds), new Set(['storm']))
+  assert.deepEqual(dash(undefined, 'trail').kinds, [])
+  assert.ok(wet.dashCd > DASH_COOLDOWN * 1.4)
 })
 
-test('Break Shot throws monsters farther and lets them hit harder', () => {
-  const trade = (...cards: CardId[]) => {
+test('Billiards slides a struck enemy into the next, and hits throw the team farther', () => {
+  const bowl = (...cards: CardId[]) => {
     const { game, me } = court(...cards)
-    const target = foe(game)
-    target.stun = 30
-    tap(game, me, 'x', 'light')
-    step(game, {}, 0.6)
-    const thrown = -2 - target.z
-    assert.ok(thrown > 0.1)
-    const before = me.hp
-    me.invuln = 0
-    hurt(game, target.id, me, 10, 'ink', 0, 1)
-    return { thrown, lost: before - me.hp }
+    const [cue, ball] = [foe(game), foe(game, 'grunt', 0, -5)]
+    tap(game, me, 'x', 'heavy')
+    ball.hp = ball.maxHp
+    ball.z = -6
+    ball.vx = ball.vz = 0
+    step(game, {}, 1.2)
+    assert.ok(cue.z < -3)
+    return ball.hp < ball.maxHp
   }
-  const plain = trade(),
-    card = trade('breakShot')
-  assert.ok(card.thrown > plain.thrown * 1.4)
-  near(card.lost, plain.lost * 1.15)
+  assert.deepEqual([bowl(), bowl('billiards')], [false, true])
+  assert.equal(mods(court('billiards').game).shove, 2)
 })
 
-test('Surge heats one element and cools the one that beats it, reactions included', () => {
-  const { game } = court('surgeFire')
-  const target = foe(game)
-  near(hit(game, target, 'b'), 14)
-  near(hit(game, target, 'x'), 6)
-  near(hit(game, target, 'y'), 10)
-  const before = target.hp
-  hurt(game, 'p1', target, 10, 'by', 0, 1, { reaction: 'by' })
-  near(before - target.hp, 14)
+test('Giant grows the team, its spells and its shadow, and survives a revive', () => {
+  const swing = (...cards: CardId[]) => {
+    const { game, me } = court(...cards)
+    Object.assign(me, { role: 'warrior' })
+    const target = foe(game, 'grunt', 0, -4.9)
+    tap(game, me, 'b')
+    return { hit: target.hp < target.maxHp, scale: me.scale, game, me }
+  }
+  assert.deepEqual([swing().hit, swing().scale], [false, 1])
+  const { hit: reached, scale, game, me } = swing('giant')
+  assert.ok(reached)
+  assert.equal(scale, CARDS.giant.mods.giant)
+  me.hp = 0
+  respawn(game, me)
+  assert.equal(me.scale, scale)
+})
+
+test('Black Hole drags in enemies and teammates that a heavy blow did not reach', () => {
+  const heavy = (...cards: CardId[]) => {
+    const { game, me } = court(...cards)
+    const far = foe(game, 'grunt', 4, -4)
+    const hero = ecs(game).spawnFighter(actor({ ...player, id: 'p2' }, { x: -4, z: -4 }))
+    foe(game, 'grunt', 0, -4)
+    tap(game, me, 'b', 'heavy')
+    assert.equal(far.hp, far.maxHp)
+    step(game, {}, 0.7)
+    assert.equal(hero.hp, hero.maxHp)
+    return [Math.hypot(far.x, far.z + 4), Math.hypot(hero.x, hero.z + 4)]
+  }
+  for (const x of heavy()) assert.ok(x > 3.5)
+  const [monster, friend] = heavy('blackHole')
+  assert.ok(monster < 2.5 && friend < 3.5)
+})
+
+test('Wild Card waits for a held stream to end before it deals, and never fires by itself', () => {
+  const { game, me } = court('wildCard')
+  me.casts = 2
+  me.queue = ['x']
+  const held = { ...idle(), light: true }
+  for (let i = 0; i < 30; i++) step(game, { p1: held }, dt)
+  assert.deepEqual([me.casts, me.queue], [3, ['x']])
+  step(game, {}, 1)
+  assert.equal(me.queue.length, 4)
+  assert.equal(me.casts, 3)
+})
+
+test('Wild Card deals every fourth hand, which cannot be changed or thrown away', () => {
+  const { game, me } = court('wildCard')
+  const hands: string[] = []
+  for (let i = 0; i < 12; i++) {
+    step(game, { p1: { ...idle(), press: ['b'] } }, dt)
+    step(game, { p1: { ...idle(), press: ['b'], clear: true } }, dt)
+    hands.push(me.queue.join(''))
+    me.casts++
+    me.queue = []
+  }
+  assert.deepEqual(
+    hands.map((h) => h.length),
+    [0, 0, 0, 4, 0, 0, 0, 4, 0, 0, 0, 4],
+  )
+  for (const h of hands.filter(Boolean)) assert.equal(RECIPES[recipe([...h] as Element[])].dud, undefined)
 })
 
 test('a run with every card replays exactly and finishes its waves with bots at the wheel', () => {
@@ -456,7 +645,7 @@ test('a run with every card replays exactly and finishes its waves with bots at 
     role: (['mage', 'ranger', 'warrior'] as const)[i],
   }))
   const game = createGame('horde', bots, 12, 'easy')
-  for (const id of Object.keys(CARDS) as CardId[]) if (id !== 'glass') takeCard(game, id)
+  for (const id of Object.keys(CARDS) as CardId[]) takeCard(game, id)
   jump(game, 6)
   step(game, {}, dt)
   for (let i = 0; i < 60 * 8; i++) step(game, {}, dt)
@@ -468,7 +657,7 @@ test('a run with every card replays exactly and finishes its waves with bots at 
   assert.deepEqual(clone, game)
   assert.ok(ecs(game).team.every((a) => Number.isFinite(a.hp)))
   openDraft(game)
-  step(game, {}, DRAFT.settle + DRAFT.linger + 0.1)
+  step(game, {}, 15)
   assert.notEqual(game.phase, 'draft')
 })
 

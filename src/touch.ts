@@ -51,7 +51,7 @@ export class Touch {
       void ensureTouchCss()
       wake()
       if (!playing() || !(e.target instanceof Element)) return
-      const button = e.target.closest<HTMLElement>('#thumbs button, #palette [data-k], #draft [data-k]')
+      const button = e.target.closest<HTMLElement>('#thumbs button, #palette [data-k]')
       if (!button) {
         if (e.target instanceof HTMLCanvasElement) e.preventDefault()
         return
