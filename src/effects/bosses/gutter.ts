@@ -4,12 +4,10 @@ import { UNDER, HOLD, CAUGHT, RISE } from '../../systems/bosses/gutter'
 import { layout } from '../../terrain'
 import type { Pages } from '../../pages'
 import { ground } from '../../collision'
+import { THREAD } from '../../floorPages'
 import { alert, hash, pale, saturate, tau, type EffectDraw } from '../draw'
 import type { BossLook } from './index'
 import { impact, opened } from './parts'
-
-const red = '#e4574d'
-export { red as thread }
 
 // Three threads from its middle to each page a hand still has hold of. `grabs`
 // is how far each hand has reached. The last one held shakes with `strain`.
@@ -48,9 +46,9 @@ export function cords(
         (0.06 - y) * grip,
         (z + oz - hz) * grip,
         0.09 + 0.03 * strain,
-        tight && strain > 0.5 ? alert : red,
+        tight && strain > 0.5 ? alert : THREAD,
       )
-    fx.magic.circle(x, z, 0, 0.42, red, 0.8 * grip, 1)
+    fx.magic.circle(x, z, 0, 0.42, THREAD, 0.8 * grip, 1)
   }
 }
 const grabs = [0, 0, 0, 0]
@@ -83,12 +81,12 @@ export const gutterLook = {
           Math.sin(f * 14 + i) * 0.4 * fade,
           Math.sin(a + f * 9) * 0.7 * fade,
           0.07 * fade,
-          i % 3 ? red : pale,
+          i % 3 ? THREAD : pale,
         )
       }
       return
     }
-    impact(fx, g, e, f, red, 18)
+    impact(fx, g, e, f, THREAD, 18)
     // Dust and scraps shot up all along both seams.
     const y = ground(g, e)
     for (let i = 0; i < 36; i++) {
@@ -104,7 +102,7 @@ export const gutterLook = {
         s,
         s * 0.3,
         s,
-        i % 4 ? '#f2e8d2' : red,
+        i % 4 ? '#f2e8d2' : THREAD,
       )
     }
   },

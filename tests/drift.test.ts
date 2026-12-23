@@ -185,7 +185,9 @@ test('the floor closes when the wave is over and is whole for the lift', () => {
   const game = alone()
   run(game, 12, () => !settled(game.shift!))
   game.remaining = 0
-  run(game, 8)
+  // The rest between two waves, after which it may loosen again.
+  run(game, 3.4)
+  assert.equal(game.phase, 'break')
   assert.ok(settled(game.shift!))
   assert.equal(game.shift!.to, REST)
   assert.ok(tileAtXY(game, layout(game), 0, 0))
@@ -331,4 +333,30 @@ test('tearing off the last hand, or felling it, never makes a page jump', () => 
         assert.ok(settled(game.shift!) && boss.exposed! > 3)
       }
     }
+})
+
+test('a won floor is whole again before the next wave, wherever its pages were', () => {
+  for (let wait = 8; wait < 26; wait += 0.7) {
+    const game = alone()
+    ecs(game).fighter('p')!.invuln = 1e4
+    run(game, wait)
+    game.remaining = 0
+    run(game, 0.1)
+    assert.equal(game.phase, 'break')
+    run(game, 3.2)
+    assert.equal(game.phase, 'break')
+    assert.ok(settled(game.shift!), JSON.stringify(game.shift))
+  }
+})
+
+test('friends standing on the fold are each moved to a spot of their own', () => {
+  const crew = ['p', 'q', 'r', 's'].map((id) => ({ ...me, id }))
+  const game = createGame('horde', crew, 9)
+  jump(game, stageWave(game, 'Bindery'))
+  step(game, {}, 1 / 60)
+  const team = ecs(game).team
+  for (const p of team) Object.assign(p, { x: 0.4, z: 0.4 })
+  const boss = spawnFoe(game, 'gutter', { x: 0, z: 0 }, 0)
+  assert.ok(boss.gutter)
+  for (const a of team) for (const b of team) if (a !== b) assert.ok(Math.hypot(a.x - b.x, a.z - b.z) > 1.4)
 })

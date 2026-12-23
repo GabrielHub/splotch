@@ -24,7 +24,7 @@ import { HELLBOX } from './systems/bosses/hellbox'
 import type { Boss } from './systems/bosses/kit'
 import { HUSH } from './systems/bosses/hush'
 import { OPEN, PLAYING, WRITING } from './systems/bosses/staff'
-import { CAUGHT, GUTTER, HOLD } from './systems/bosses/gutter'
+import { CAUGHT, GUTTER, HOLD, RISE } from './systems/bosses/gutter'
 import { DOWN, stateOf } from './systems/bosses/maker'
 import { AIM as BOWLING, FLAT, SET } from './systems/bosses/kingpin'
 import { AIM, BEACHED, UNDER } from './systems/bosses/undertow'
@@ -122,6 +122,7 @@ function gimmickLine(boss: Actor, actors: readonly Actor[]) {
     if (state === CAUGHT && !shut) return set('Caught · attack now', 'open', -1, clock)
     if (state === HOLD)
       return set('Holding on · tear off ' + plural(hands, 'hand'), 'hot', 1 - (hands - strain) / GUTTER.hands)
+    if (state === RISE) return set('Coming up · get off the folds', 'danger', -1, clock)
     return set(state === CAUGHT ? '' : 'Under the floor · catch your breath', '')
   }
   if (boss.maker) {

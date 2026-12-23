@@ -93,11 +93,11 @@ function schedule(game: Game, dt: number) {
     if (fallen >= DRIFT.fall) send(game, PULL)
     return
   }
-  if (!placed(s)) return
-  // A boss of loose pages moves them itself.
-  if (game.phase === 'playing' && ecs(game).keepers.some((a) => a.gutter && a.hp > 0)) return
   // A floor that is won closes at once and stays shut.
   const live = game.phase === 'playing' && (game.remaining > 0 || ecs(game).monsters.some((a) => a.hp > 0))
+  if (!placed(s)) return live || settled(s) ? undefined : hasten(game, dt)
+  // A boss of loose pages moves them itself.
+  if (game.phase === 'playing' && ecs(game).keepers.some((a) => a.gutter && a.hp > 0)) return
   if (!live) {
     if (settled(s)) return
     return send(game, s.to === PART ? REST : PART, DRIFT.first)

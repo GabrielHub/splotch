@@ -1,8 +1,9 @@
 // The floor comes loose before anything is on it. Then it parts, four hands
 // find the edges, and what lives in the fold hauls itself out between them.
-import { cords, thread } from '../effects/bosses/gutter'
+import { cords } from '../effects/bosses/gutter'
 import { hash, pale, saturate } from '../effects/draw'
 import type { EffectDraw } from '../effects/draw'
+import { THREAD } from '../floorPages'
 import { DRIFT } from '../systems/drift'
 import { layout } from '../terrain'
 import { LAND } from './cues'
@@ -15,7 +16,7 @@ const DROPS = [0.3, 0.55, 0.8, 1]
 // The pages meet on it. See DRIFT.fall: the last blow plays slowly, so this is
 // earlier than it is on the clock of the match.
 const SHUT = 1.57
-const sheets = ['#fffaf0', '#f3ead8', '#e4574d']
+const sheets = ['#fffaf0', '#f3ead8', THREAD]
 const REACH = 12
 
 // Dust and scraps thrown up all along both folds.
@@ -57,7 +58,7 @@ export const gutter: Staging = {
         [
           { at: 0, eye: [5.4, 2.8, 10], look: [0, 0, 0], toEye: [2.6, 1.7, 7.6], toLook: [0, 0.1, -0.5] },
           { at: 2.45, eye: [1.8, 9.5, 8.6], look: [0, -0.6, 0], toEye: [1, 8, 8], toLook: [0, -0.4, 0] },
-          { at: 3.38, eye: [-2.6, 1.3, 11.5], look: [0, 2.4, 0], toEye: [0.8, 2.2, 14], toLook: [0, 4.2, 0] },
+          { at: 3.38, eye: [-2.6, 1.3, 13], look: [0, 2.4, 0], toEye: [0.8, 2.2, 15], toLook: [0, 4.2, 0] },
         ],
         [LAND + 0.72, 5.5],
       )
@@ -75,7 +76,7 @@ export const gutter: Staging = {
       // Something down there is looking up.
       const watch = span(t, 2.5, 2.9) * (1 - span(t, 3.4, 3.8))
       for (const side of [-1, 1])
-        m.stamp('glow', boss.x + side * 1.4, body.y + 5, boss.z + 1, 1.7, thread, 0.8 * watch)
+        m.stamp('glow', boss.x + side * 1.4, body.y + 5, boss.z + 1, 1.7, THREAD, 0.8 * watch)
       for (let k = 0; k < 4; k++) {
         const age = t - GRABS[k]
         if (age < 0) continue
@@ -96,7 +97,7 @@ export const gutter: Staging = {
       cords(fx, floor, body.x, body.y, body.z, rig.grabs!, 0)
       const age = t - LAND
       pages(fx, g, boss.x, 3.4, boss.z, age, { n: 44, out: 7, rise: 5, life: 2.1 })
-      howl(fx, boss.x, 4.4, boss.z, boss.dx, boss.dz, age - 0.12, thread, 1.3)
+      howl(fx, boss.x, 4.4, boss.z, boss.dx, boss.dz, age - 0.12, THREAD, 1.3)
     },
   },
   // Every hand comes off, and the floor it was holding open shuts.
@@ -119,7 +120,7 @@ export const gutter: Staging = {
       s.dark = 0.35 * slip * (1 - span(t, SHUT, SHUT + 0.5))
       s.film(
         [
-          { at: 0, eye: [3.4, 2.4, 11.5], look: [0, 3.2, 0], toEye: [1.8, 1.9, 10], toLook: [0, 2.6, 0] },
+          { at: 0, eye: [3.4, 2.4, 14], look: [0, 3.6, 0], toEye: [1.8, 2.2, 12.5], toLook: [0, 3.4, 0] },
           { at: SHUT, eye: [2, 3, 10.5], look: [0, 2, 0], toEye: [3, 6.5, 13.5], toLook: [0, 2.4, 0] },
         ],
         [2.5, 3.18],
@@ -131,7 +132,7 @@ export const gutter: Staging = {
       if (floor && body.shown) cords(fx, floor, body.x, body.y, body.z, rig.grabs!, 0.7)
       const age = t - SHUT
       if (age < 0) return
-      crash(fx, g, boss.x, boss.z, age, 3.6, thread)
+      crash(fx, g, boss.x, boss.z, age, 3.6, THREAD)
       folds(fx, boss.x, boss.z, age, 3, 90)
       // All that was left of it goes up like a dropped manuscript.
       pages(fx, g, boss.x, 0.6, boss.z, age, { n: 110, out: 8, rise: 9, life: 2.6 })
@@ -145,8 +146,8 @@ export const gutter: Staging = {
           b = i & 2 ? 0 : d * side
         const w = 0.55 * pull
         // A stitch lies across its fold.
-        if (i & 2) fx.line(boss.x + a - 0.16, 0.09, boss.z - w, 0.32, 0, 2 * w, 0.09, thread)
-        else fx.line(boss.x - w, 0.09, boss.z + b - 0.16, 2 * w, 0, 0.32, 0.09, thread)
+        if (i & 2) fx.line(boss.x + a - 0.16, 0.09, boss.z - w, 0.32, 0, 2 * w, 0.09, THREAD)
+        else fx.line(boss.x - w, 0.09, boss.z + b - 0.16, 2 * w, 0, 0.32, 0.09, THREAD)
       }
     },
   },

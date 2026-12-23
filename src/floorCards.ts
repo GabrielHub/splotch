@@ -81,7 +81,7 @@ export const guardians: Record<BossKind, string> = {
   hellbox: '#ffa04a',
   maker: '#ffd84a',
   hush: '#aab2ff',
-  gutter: '#e4574d',
+  gutter: '#43e0c8',
   kingpin: '#ff4d5e',
   thicket: '#7be986',
 }

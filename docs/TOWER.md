@@ -42,16 +42,16 @@ A run is seven of these, and it gets harder as it climbs because the stages are 
 
 Each place does one thing to a spell, usually to one element, and looks like it does before anyone casts. It acts after a spell lands and never changes what two elements make. Friend, foe and boss meet the same weather, except that only ordinary monsters lose their feet on the waxed lane.
 
-| Stage         | What it looks like               | What it does                                                                                    |
-| ------------- | -------------------------------- | ----------------------------------------------------------------------------------------------- |
-| Floodgate     | Standing water, drips            | Water pools spread wide and stay. Ground fire gutters out                                       |
-| Spillway      | Rime in the joints, snow         | Water sets as slippery ice and freezes a dry monster. It is still wet                           |
-| Glasshouse    | Moss, drifting seed              | Growth creeps outward and drags at whoever it was not planted for                               |
-| Skittle Alley | Long waxed boards                | A shoved monster slides and bowls over whatever monster it hits                                 |
-| Type Foundry  | Hot joints, soot, rising cinder  | Ground fire keeps burning. Water boils off into mist                                            |
-| Bindery       | Red thread across two long folds | The floor comes apart in four pages that slide and close again. What falls between them is gone |
-| Choir Loft    | Still dust, shaken into figures  | A big blast echoes once, smaller, a beat later. Hush swallows echoes until its parts come back  |
-| Crown Press   | Dark wet stone, driving rain     | The sky answers each Spark with a second bolt on the same spot                                  |
+| Stage         | What it looks like              | What it does                                                                                    |
+| ------------- | ------------------------------- | ----------------------------------------------------------------------------------------------- |
+| Floodgate     | Standing water, drips           | Water pools spread wide and stay. Ground fire gutters out                                       |
+| Spillway      | Rime in the joints, snow        | Water sets as slippery ice and freezes a dry monster. It is still wet                           |
+| Glasshouse    | Moss, drifting seed             | Growth creeps outward and drags at whoever it was not planted for                               |
+| Skittle Alley | Long waxed boards               | A shoved monster slides and bowls over whatever monster it hits                                 |
+| Type Foundry  | Hot joints, soot, rising cinder | Ground fire keeps burning. Water boils off into mist                                            |
+| Bindery       | Thread across two long folds    | The floor comes apart in four pages that slide and close again. What falls between them is gone |
+| Choir Loft    | Still dust, shaken into figures | A big blast echoes once, smaller, a beat later. Hush swallows echoes until its parts come back  |
+| Crown Press   | Dark wet stone, driving rain    | The sky answers each Spark with a second bolt on the same spot                                  |
 
 ## The bosses
 

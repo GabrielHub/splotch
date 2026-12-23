@@ -1,11 +1,11 @@
-// The red thread that sews a loose floor together. It lies flat across the
+// The thread that sews a loose floor together. It lies flat across the
 // folds, runs out as the pages part and sings when they pull it tight.
 import { EffectDraw, pale } from './draw'
 import type { Game } from '../model'
 import { offsets, shaking } from '../pages'
+import { THREAD } from '../floorPages'
 import { key, layout } from '../terrain'
 
-const thread = '#e4574d'
 const PLACES = [2.2, 5.2, 8.2, 11.2]
 // How far apart its two ends can be before it is taut.
 const SLACK = 3.4
@@ -49,7 +49,7 @@ export function drawSeams(fx: EffectDraw, g: Game) {
           const nx = p.x + dx * f,
             nz = p.z + dz * f
           const ny = 0.05 - (sag - hum) * 4 * f * (1 - f)
-          fx.line(x, y, z, nx - x, ny - y, nz - z, width, pull > 0.75 ? pale : thread)
+          fx.line(x, y, z, nx - x, ny - y, nz - z, width, pull > 0.75 ? pale : THREAD)
           x = nx
           y = ny
           z = nz

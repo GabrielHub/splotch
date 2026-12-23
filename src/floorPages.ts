@@ -3,6 +3,8 @@ import { pageAt, type Pages } from './pages.ts'
 
 // Where the pages of a moving floor are. Every texture laid on the court is
 // kept as if the floor were whole, and the shaders look it up through these.
+// The color of whatever is sewn: the folds, and the boss that sewed them.
+export const THREAD = '#43e0c8'
 export const floorPages = {
   pages: { value: Array.from({ length: 4 }, () => new Vector2()) },
   // The two seams, and whether the floor is apart.

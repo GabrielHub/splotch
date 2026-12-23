@@ -95,12 +95,15 @@ export const gutter: BossModule<'gutter'> = {
     // It comes up holding on. Nobody stands where the fold will open.
     enter(game, boss as Boss<'gutter'>, HOLD, GUTTER.hold)
     look(boss, 0, 1)
+    const crowd = [0, 0, 0, 0]
     for (const p of ecs(game).team) {
       const dx = p.x - boss.x,
         dz = p.z - boss.z
       if (Math.max(Math.abs(dx), Math.abs(dz)) > 4.4) continue
-      p.x = boss.x + Math.sign(dx || 1) * Math.max(3.4, Math.abs(dx))
-      p.z = boss.z + Math.sign(dz || 1) * Math.max(3.4, Math.abs(dz))
+      // Friends who stood together end up side by side, not in one spot.
+      const n = crowd[(dx < 0 ? 0 : 1) + (dz < 0 ? 0 : 2)]++
+      p.x = boss.x + Math.sign(dx || 1) * (Math.max(3.4, Math.abs(dx)) + 1.6 * (n % 2))
+      p.z = boss.z + Math.sign(dz || 1) * (Math.max(3.4, Math.abs(dz)) + 1.6 * (n >> 1))
     }
   },
   tick(game, boss, dt) {
@@ -115,7 +118,7 @@ export const gutter: BossModule<'gutter'> = {
     const prey = nearest(ecs(game).team, boss)
     // It is open to the front like any book, so it only turns so far.
     if (prey && g.state !== CAUGHT)
-      look(boss, prey.x - boss.x, Math.max(Math.abs(prey.x - boss.x) * 1.1 + 0.5, prey.z - boss.z))
+      look(boss, prey.x - boss.x, Math.max(Math.abs(prey.x - boss.x) * 2 + 0.5, prey.z - boss.z))
     if (g.state === UNDER) {
       boss.y = deep
       spare(boss)
