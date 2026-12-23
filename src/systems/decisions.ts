@@ -359,9 +359,11 @@ function bot(game: Game, world: CombatWorld, map: Layout, a: Actor, dt: number) 
     t.mx = ((goal.x - a.x) / far) * skill.pace
     t.mz = ((goal.z - a.z) / far) * skill.pace
   }
-  if (mate && isWhole(mate) && !a.attack) {
+  // A bot leaves the first try to a person, if one is standing.
+  const polite = !!mate && world.humans.some((b) => b.hp > 0 && b !== mate)
+  if (mate && isWhole(mate) && !a.attack && (!polite || rand(game) < dt * 0.9)) {
     // Fighting waits while it loads the call, which takes it about as long as a person.
-    if (a.stun <= 0 && a.cooldown <= 0 && rand(game) < dt * 1.5) {
+    if (a.stun <= 0 && a.cooldown <= 0 && (polite || rand(game) < dt * 1.5)) {
       t.press.push(...codeOf(game, mate))
       t.light = true
     }

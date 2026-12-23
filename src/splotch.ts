@@ -2,7 +2,7 @@ import * as T from 'three'
 import { tags } from './couch.ts'
 import type { Actor, Game } from './model.ts'
 import { ground } from './collision.ts'
-import { isDropping, isSplotch } from './systems/revive.ts'
+import { isDropping, isSplotch, REVIVE } from './systems/revive.ts'
 
 // What is left of a fallen teammate: a puddle of ink with a rim in their own
 // color and two eyes that look where it is going. It swells as it gathers.
@@ -16,18 +16,23 @@ export const seatColor = (game: Pick<Game, 'actors'>, id: string) => {
   ]
 }
 // How high above its landing a called fighter still is.
-export const altitude = (a: Actor) => (isDropping(a) ? 12 * a.windup : 0)
+// They come down faster and faster.
+export const altitude = (a: Actor) =>
+  isDropping(a) ? 9.5 * (1 - (1 - Math.min(1, a.windup / REVIVE.drop)) ** 2) : 0
 // The knocked-out body lies there this long before it melts, and is gone by `MELT.end`.
 export const MELT = { start: 0.5, end: 0.95 }
 
 const pool = new T.RingGeometry(0.001, 1, 60, 12).rotateX(-Math.PI / 2)
 const ball = new T.SphereGeometry(1, 16, 12)
-const white = new T.MeshBasicMaterial({ color: 0xfffdf0 })
-const black = new T.MeshBasicMaterial({ color: 0x120d18 })
+const white = new T.MeshBasicMaterial({ color: 0xfffdf0, transparent: true })
+const black = new T.MeshBasicMaterial({ color: 0x120d18, transparent: true })
 
+const OVER = 30
 const ink = () =>
   new T.ShaderMaterial({
     side: T.DoubleSide,
+    // Drawn after flames and smoke, so they never hide a teammate.
+    transparent: true,
     uniforms: {
       splotchTime: { value: 0 },
       splotchRim: { value: new T.Color() },
@@ -94,6 +99,7 @@ class Puddle {
       pupil.scale.set(0.068, 0.1, 0.05)
       this.face.add(eye, pupil)
     }
+    this.root.traverse((part) => (part.renderOrder = OVER))
     this.root.visible = false
   }
 }
@@ -115,7 +121,7 @@ export class Splotches {
     }
   }
   // `lain` is how long each body has been down, by fighter.
-  update(dt: number, game: Game, lain: (id: string) => number, drift: number, calm: boolean) {
+  update(dt: number, game: Game, lain: (id: string) => number, drift: (id: string) => number, calm: boolean) {
     let seat = 0
     for (const a of game.actors) {
       if (a.kind !== 'player') continue
@@ -134,8 +140,10 @@ export class Splotches {
       uniforms.splotchRim.value.set(tags[(seat - 1) % tags.length])
       uniforms.splotchDrift.value.set(a.vx, a.vz).multiplyScalar(0.3)
       if (out) {
-        const x = a.x + a.vx * drift,
-          z = a.z + a.vz * drift
+        // Your own crawl is already predicted.
+        const ahead = drift(a.id),
+          x = a.x + a.vx * ahead,
+          z = a.z + a.vz * ahead
         p.root.position.set(x, ground(game, { x, z }) + 0.03, z)
       }
       p.root.scale.setScalar(p.size * (0.86 + 0.16 * a.charge))

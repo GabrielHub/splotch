@@ -890,7 +890,7 @@ export class MatchWorld {
     fog.far = fog.near + 32
     const dim = game.hazards.some((h) => (h.kind !== 'work' && h.kind !== 'cask') || h.spell === 'yyyy')
       ? 0.42
-      : game.actors.some((a) => a.kind === 'player' && a.charge > 0.48)
+      : game.actors.some((a) => a.kind === 'player' && a.hp > 0 && a.charge > 0.48)
         ? 0.57
         : 0.72
     // Reduced motion trades the ride for a fade through the dark.
@@ -1072,7 +1072,13 @@ export class MatchWorld {
         if (contact) contacts.push(contact)
       }
     }
-    this.splotches.update(dt, game, (id) => this.cast.get(id)?.dead ?? 0, this.drift, calm)
+    this.splotches.update(
+      dt,
+      game,
+      (id) => this.cast.get(id)?.dead ?? 0,
+      (id) => (id === self ? 0 : this.drift),
+      calm,
+    )
     this.effects.update(dt, game, camera, self, this.drift, couch, this.arena.elevation, high)
     this.air.update(dt, game, this.arena.contactMap, high)
     if (this.host.numbers()) this.damage.update(dt, camera, dist)

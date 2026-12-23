@@ -25,6 +25,11 @@
   background: var(--black);
   transform: skew(-8deg);
 }
+#hud .rally .ball {
+  width: 1.96em;
+  height: 1.96em;
+  flex: none;
+}
 .rally .code > * {
   transform: skew(8deg);
   opacity: 0.55;

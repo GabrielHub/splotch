@@ -4,7 +4,7 @@ import type { Actor, Game, GameEvent } from '../model'
 import { ground } from '../collision'
 import type { Footprint } from '../footprint'
 import { altitude, seatColor } from '../splotch'
-import { isDropping, isWhole, landing, REVIVE } from '../systems/revive'
+import { isDropping, isSplotch, isWhole, landing, REVIVE } from '../systems/revive'
 import { type EffectDraw, hash, pale, path, saturate, tau } from './draw'
 
 const shape: Footprint = { x: 0, z: 0, r: 1, spell: 'ink', turn: 0 }
@@ -15,13 +15,32 @@ const at = (x: number, z: number, r: number) => {
   return shape
 }
 
+// A splotch is low and flat. A ring around it shows through a crowd, and a
+// thin light over it marks the spot in a fire.
+function beacon(fx: EffectDraw, g: Game, a: Actor) {
+  const color = seatColor(g, a.id)
+  const age = a.id === fx.self ? 0 : fx.age
+  const x = a.x + a.vx * age,
+    z = a.z + a.vz * age,
+    y = ground(g, a)
+  const beat = 0.5 + 0.5 * Math.sin(fx.clock * (isWhole(a) ? 10 : 3.4))
+  const r = 1.25 + 0.12 * beat
+  fx.magic.circle(x, z, r, r + 0.12, color, 0.75 + 0.25 * beat, 1)
+  fx.behind(x, y + 0.15, z, r, color)
+  for (let i = 0; i < path.length; i++)
+    path[i].set(x, y + 0.5 + (i / (path.length - 1)) * (isWhole(a) ? 3.6 : 2.4), z)
+  fx.magic.strip(path, 0.3, color, 0.4 + 0.35 * beat, true, 'beam')
+}
+
 export function drawFall(fx: EffectDraw, g: Game, a: Actor) {
+  if (isSplotch(g, a)) return beacon(fx, g, a)
   if (!isDropping(a)) return
   const { magic: m, clock: t } = fx
   const color = seatColor(g, a.id)
   const due = saturate(a.windup / REVIVE.drop)
-  const x = a.x + a.vx * fx.age,
-    z = a.z + a.vz * fx.age,
+  const age = a.id === fx.self ? 0 : fx.age
+  const x = a.x + a.vx * age,
+    z = a.z + a.vz * age,
     floor = ground(g, a),
     high = floor + altitude(a)
   m.mark('sanctuary', at(x, z, REVIVE.r), 1, color, 0.95, 1 - due)
@@ -93,8 +112,8 @@ export function drawReturn(fx: EffectDraw, g: Game, e: GameEvent, f: number) {
     fade,
     e.id,
   )
-  m.mark('wave', shape, 0.4 + front, pale, fade, f, e.id)
+  m.mark('wave', shape, 0.4 + front, pale, fade * 0.45, f, e.id)
   m.mark('wave', shape, 0.2 + front * 1.3, color, fade, f, e.id + 1)
-  m.stamp('flash', e.x, floor + 0.9, e.z, 5.2, color, (1 - f) ** 7, f, e.id, hash(e.id) - 0.5)
+  m.stamp('flash', e.x, floor + 0.9, e.z, 4, color, 0.7 * (1 - f) ** 9, f, e.id, hash(e.id) - 0.5)
   if (f < 0.4) fx.light(e.x, floor + 1.4, e.z, color, 80 * (1 - f / 0.4))
 }

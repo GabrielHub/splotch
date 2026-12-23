@@ -50,8 +50,8 @@ export class ReviveHud {
         const node = document.createElement('div')
         node.className = 'rally'
         node.style.setProperty('--crew', seatColor(g, a.id))
-        node.innerHTML = `<strong></strong><div class="code">${code.map((k) => (mixed ? sigil(reagent(k)!) : ball(k, pad))).join('')}</div><s><i></i></s><small></small>`
-        const name = node.firstElementChild as HTMLElement
+        node.innerHTML = `<small></small><strong></strong><div class="code">${code.map((k) => (mixed ? sigil(reagent(k)!) : ball(k, pad))).join('')}</div><s><i></i></s>`
+        const name = node.querySelector('strong')!
         name.textContent = a.name
         labels.append(node)
         note = {
@@ -68,10 +68,12 @@ export class ReviveHud {
         stamp(node, 1.6, 260)
       }
       note.seen = frame
-      const at = world.spot(a, 1.15)
+      const at = world.spot(a, 1.5)
       const edge = Math.max(74, innerHeight * 0.1)
       const x = Math.max(edge, Math.min(innerWidth - edge, at.x)),
-        y = Math.max(edge * 1.2, Math.min(innerHeight - edge * 0.4, at.y))
+        // Its own height, and the wave counter in the top left corner.
+        tall = 6 * Math.max(14, Math.min(26, 0.021 * Math.min(innerWidth, innerHeight))),
+        y = Math.max(tall + (x < innerWidth / 2 ? 52 : 10), Math.min(innerHeight - edge * 0.4, at.y))
       note.node.style.transform = `translate(-50%,-100%) translate(${Math.round(x)}px,${Math.round(y)}px)`
       let lit = 0
       for (const mate of couch ? g.actors : [me])
