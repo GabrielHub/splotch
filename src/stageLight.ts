@@ -83,6 +83,14 @@ export const DAYLIGHT: Readonly<Record<string, Daylight>> = {
     pattern: 6,
     shade: 0.2,
   },
+  'High Court': {
+    sun: [0.64, 0.72, 0.26],
+    key: '#fff0da',
+    ink: '#dcc9ff',
+    haze: '#c98f97',
+    pattern: 10,
+    shade: 0.2,
+  },
   'Choir Loft': {
     sun: [0.52, 0.76, 0.39],
     key: '#fff6e6',
@@ -162,6 +170,11 @@ void main(){
     vec2 d=(fract(cell+.5)-.5)*vec2(8.5,9.5);
     d+=.16*vec2(sin(time*.6+floor(cell.y+.5)*2.),0.);
     lit=1.-smoothstep(3.4,4.9,length(d));
+  } else if(shape>9.5){
+    // High Court: the long shadows of a colonnade, and small clouds crossing.
+    float bay=abs(fract(v/6.2)-.5)*6.2;
+    float columns=smoothstep(.62,.95,bay)+smoothstep(5.,9.,abs(mod(u+6.,34.)-17.));
+    lit=min(1.,columns)*smoothstep(.3,.42,banks(vec2(u*.11-time*.12,v*.13)));
   } else {
     // Choir Loft: tall windows laid across the floor.
     float bay=v/5.4;

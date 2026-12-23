@@ -146,6 +146,24 @@ export const PLACES: Readonly<Record<string, Place>> = {
     ],
     sole: 'wood',
   },
+  // Open sky. Soft wind, and a flag somewhere.
+  'High Court': {
+    room: { seconds: 0.35, tone: 9000, early: 0.04 },
+    air: [
+      { hz: 420, q: 0.8, level: 0.05, swell: 9.1, drift: 160 },
+      { hz: 1700, q: 1.4, level: 0.01, swell: 6.3, drift: 420 },
+    ],
+    calls: [
+      {
+        every: [16, 38],
+        play: (play, r) => {
+          const pan = r() * 1.4 - 0.7
+          for (let i = 0; i < 3; i++) play('leaves', 0.5, 0.4, 0.16, 0.03, i * 0.13, 0.02, pan)
+        },
+      },
+    ],
+    sole: 'tile',
+  },
   // Weather round the top of the tower.
   'Crown Press': {
     room: { seconds: 0.75, tone: 6500, early: 0.028 },

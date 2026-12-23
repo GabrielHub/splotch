@@ -52,7 +52,8 @@ export class Air {
         vec3 drift=vec3(.2,-1.,.1)*9.;
         vec2 size=vec2(.044,.4);
         float sway=0., share=.5;
-        if(IS_STORM){ drift=vec3(-5.5,-21.,2.); size=vec2(.044,.7); share=1.; }
+        if(IS_WIND){ drift=vec3(5.2,-.25,1.6); size=vec2(.05+.05*pick,.03+.03*pick); sway=.7; share=.34; }
+        else if(IS_STORM){ drift=vec3(-5.5,-21.,2.); size=vec2(.044,.7); share=1.; }
         else if(IS_ECHO || IS_LANE){ drift=vec3(.07,-.05,.05); size=vec2(.028+.022*pick); sway=.16; share=IS_ECHO?.7:.2; }
         else if(IS_FURNACE){ drift=vec3(.5,1.5+pick,-.3); size=vec2(.13+.07*pick); sway=.45; share=.55; }
         else if(IS_OVERGROWTH){ drift=vec3(.7,-.34-.3*pick,.36); size=vec2(.05+.035*pick,.09+.05*pick); sway=.8; share=.42; }
@@ -86,7 +87,13 @@ export class Air {
       void main(){
         float r=length(at), alpha;
         vec3 c;
-        if(IS_STORM){ c=vec3(.2,.24,.46); alpha=.8*(1.-abs(at.x))*(1.-at.y*at.y); }
+        if(IS_WIND){
+          // Torn flakes of gold leaf, and down.
+          float gold=step(.55,pick);
+          c=mix(vec3(1.,.97,.93),vec3(.93,.68,.26),gold);
+          alpha=.85*(1.-smoothstep(.7,.9,max(abs(at.x),abs(at.y)+.2*sin(at.x*5.+pick*9.))));
+        }
+        else if(IS_STORM){ c=vec3(.2,.24,.46); alpha=.8*(1.-abs(at.x))*(1.-at.y*at.y); }
         else if(IS_ECHO || IS_LANE){ c=mix(vec3(.5,.5,.6),vec3(.93,.92,.96),step(.4,pick)); alpha=.7*(1.-smoothstep(.55,1.,r)); }
         else if(IS_FURNACE){
           // A hot heart in a soft glow, and a few dead flakes of soot.
@@ -230,6 +237,27 @@ vec3 weathered(vec3 stone,vec2 p,float seam,float clock,inout float sheen){
     sheen=max(sheen,.28+.4*gloss);
     wood=mix(wood,vec3(1.,.98,.94),gloss*.3+scuff*.16);
     return mix(wood,vec3(.2,.16,.16),(1.-smoothstep(.012,.03+px*.6,gap))*.6);
+  }
+  if(IS_WIND){
+    // White marble with a gold thread in it. Cloud blows across the floor and
+    // lies thick in the joints, in the same flat tones as the banks outside.
+    vec2 warp=vec2(patches(p*.5+3.),patches(p*.5+11.));
+    float vein=abs(patches(p*.42+warp*2.1)-.5);
+    float thread=(1.-smoothstep(.0,.012+px*.25,vein))*smoothstep(.45,.6,patches(p*.7+5.));
+    vec3 marble=mix(vec3(dot(stone,vec3(.3,.59,.11))),stone,.8)*mix(1.06,.95,smoothstep(.02,.16,vein)*.6+fine*.3);
+    marble=mix(marble,vec3(.86,.66,.33),thread*.7);
+    vec2 run=vec2(p.x*.95+p.y*.3,p.y*.95-p.x*.3);
+    vec2 blown=vec2(run.x*.2-clock*.24,run.y*.36+.5*sin(run.x*.3));
+    float h=patches(blown)*.6+patches(blown*2.3+vec2(-clock*.1,4.))*.28+patches(blown*5.1+9.)*.12;
+    h+=.16*(1.-smoothstep(0.,.3,seam))+.01;
+    float up=patches(blown+vec2(.12,-.07))*.6+patches((blown+vec2(.12,-.07))*2.3+vec2(-clock*.1,4.))*.28+patches(blown*5.1+9.)*.12;
+    float w=max(.008,fwidth(h));
+    float body=smoothstep(-w,w,h-.6);
+    float lit=smoothstep(-.02,.02,h-up+.012);
+    vec3 cloud=mix(vec3(.82,.75,.93),vec3(1.12,1.07,1.02),max(lit,smoothstep(.02,.1,h-.6)));
+    float rim=1.-smoothstep(w,2.*w+.012,abs(h-.6));
+    cloud=mix(cloud,vec3(.66,.55,.78),rim*.6);
+    return mix(marble,cloud,body*.92);
   }
   if(IS_ECHO){
     // Dust that a note once shook into lines, a figure to every few slabs.

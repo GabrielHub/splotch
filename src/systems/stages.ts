@@ -80,6 +80,18 @@ export const STAGES: Readonly<Record<Place, Stage>> = {
       { kind: 'shellac', weight: 2, from: 4, fewer: 1 },
     ],
   },
+  'High Court': {
+    // Nearly everything up here flies, or throws from a distance.
+    boss: 'maker',
+    lead: 'arcwing',
+    residents: [
+      { kind: 'pouncer', weight: 3, from: 1 },
+      { kind: 'arcwing', weight: 4, from: 1 },
+      { kind: 'gunner', weight: 2, from: 1, fewer: 1 },
+      { kind: 'wick', weight: 2, from: 2, fewer: 1 },
+      { kind: 'shellac', weight: 2, from: 3, fewer: 1 },
+    ],
+  },
   'Crown Press': {
     boss: 'maker',
     lead: 'misprint',

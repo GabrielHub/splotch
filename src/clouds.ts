@@ -10,12 +10,14 @@ const slate = new Color(0x8f93ad)
 export function makeClouds() {
   const time = { value: 0 }
   const tint = { value: new Color() }
+  // 1 where the court stands above the weather, with the low sun on it.
+  const dusk = { value: 0 }
   // One step across the drawing towards the sun.
   const sunward = { value: new Vector2(-1.3, -1) }
   const mesh = new Mesh(
     new PlaneGeometry(SPAN, SPAN),
     new ShaderMaterial({
-      uniforms: { time, tint, sunward, pen: penWeight },
+      uniforms: { time, tint, dusk, sunward, pen: penWeight },
       vertexShader: /* glsl */ `
       varying vec2 at;
       void main(){
@@ -23,7 +25,7 @@ export function makeClouds() {
         gl_Position=projectionMatrix*modelViewMatrix*vec4(position,1.);
       }`,
       fragmentShader: /* glsl */ `
-      uniform float time, pen;
+      uniform float time, pen, dusk;
       uniform vec3 tint;
       uniform vec2 sunward;
       varying vec2 at;
@@ -62,9 +64,15 @@ export function makeClouds() {
         vec3 color=mix(vec3(.03,.025,.075)+tint*.04,vec3(.085,.085,.17)+tint*.11,a);
         color=mix(color,vec3(.18,.185,.29)+tint*.2,b);
         color=mix(color,vec3(.33,.34,.46)+tint*.32,c);
+        if(dusk>0.){
+          vec3 warm=mix(vec3(.43,.34,.62),vec3(.68,.49,.68),a);
+          warm=mix(warm,vec3(.93,.64,.63),b);
+          warm=mix(warm,vec3(1.,.84,.68),c);
+          color=mix(color,warm,dusk);
+        }
         float line=abs(h-CREST)/max(.0001,fwidth(h));
         float nib=pen*(.7+2.3*smoothstep(-.02,.1,lit));
-        color=mix(color,vec3(.02,.01,.06),.95*(1.-smoothstep(nib-.6,nib+.6,line)));
+        color=mix(color,mix(vec3(.02,.01,.06),vec3(.4,.24,.46),dusk),(.95-.45*dusk)*(1.-smoothstep(nib-.6,nib+.6,line)));
         gl_FragColor=vec4(color,1.);
       }`,
       defines: { LOW: '.36', MID: '.52', HIGH: '.68', CREST: '.5' },
@@ -75,6 +83,7 @@ export function makeClouds() {
   return {
     mesh,
     time,
+    dusk,
     sunward: sunward.value,
     tint(color?: Color) {
       tint.value.copy(color ?? slate).convertLinearToSRGB()

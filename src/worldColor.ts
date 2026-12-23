@@ -17,6 +17,7 @@ export const SCHEMES: Readonly<Record<string, Scheme>> = {
   'Type Foundry': FOUNDRY,
   'Crown Press': { motif: 5, ground: '#b7b9da', second: '#e4d29c', accent: '#f7f1e2' },
   'Skittle Alley': { motif: 6, ground: '#f6dfc0', second: '#f0cad7', accent: '#cfe6df' },
+  'High Court': { motif: 10, ground: '#ffe3cd', second: '#d3cdf3', accent: '#ffe9b0' },
   'Choir Loft': { motif: 7, ground: '#d3d8f0', second: '#aeb0d4', accent: '#f5e8c4' },
 }
 // Enamel for crates and gates where the floor has no color card of its own.
@@ -91,6 +92,15 @@ vec3 worldColor(vec2 p){
     vec2 q=abs(mod(vec2(p.x+p.y,p.x-p.y)*.7071,12.)-6.)-3.;
     second=abs(q.x)<abs(q.y) ? q.x*sign(q.y) : q.y*sign(q.x);
     accent=.62-abs(q.x)-abs(q.y);
+  } else if(motif>9.5) {
+    // High Court: a key pattern, folded round the court in wide bands.
+    vec2 q=abs(p.x)>abs(p.y) ? vec2(p.y,abs(p.x)) : vec2(p.x,abs(p.y));
+    q=vec2(mod(q.x+2.5,5.)-2.5,mod(q.y-1.2,7.)-2.5);
+    #define KEY(cx,cy,hx,hy) max(abs(q.x-(cx))-(hx),abs(q.y-(cy))-(hy))
+    float key=min(KEY(0.,2.,2.5,.32),min(KEY(-1.9,.2,.32,2.1),KEY(-.1,-1.6,2.1,.32)));
+    key=min(key,min(KEY(1.7,-.6,.32,1.3),KEY(.6,.5,1.2,.32)));
+    second=-key;
+    accent=.12-abs(abs(q.y-.2)-2.7);
   } else {
     // Choir Loft: tall pointed windows, laid flat by the light behind them.
     float row=floor(p.y/11.);

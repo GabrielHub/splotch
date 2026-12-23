@@ -68,6 +68,34 @@ const COVERS: Record<string, (m: Sculpt) => void> = {
     bale(-0.28, 1.2, 1.9, 1.14, 1.36, 232)
     bale(1.18, 1.2, 0.94, 0.92, 1.2, 176)
   },
+  // A drum of a fallen column on its side, and the stump it came off.
+  'High Court'(m) {
+    m.brick(0, -0.4, 0, 3.5, 0.62, 1.5, 214, 0.12)
+    m.brick(0, 0.22, 0, 3.36, 0.14, 1.42, 236, 0.1, Face.foot)
+    const flute = (x: number, r: number): V[] =>
+      Array.from({ length: 16 }, (_, i): V => {
+        const a = (i * TAU) / 16,
+          k = i % 2 ? r : r * 0.9
+        return [x, 1.32 + k * Math.cos(a), k * Math.sin(a) * 0.76]
+      })
+    for (const [x0, x1] of [
+      [-1.72, -0.62],
+      [-0.56, 0.62],
+    ]) {
+      m.join(flute(x0, 0.97), flute(x1, 0.97), 240)
+      m.face(flute(x0, 0.97).reverse(), 170)
+      m.face(flute(x1, 0.97), 226)
+    }
+    for (const x of [-0.59]) m.join(flute(x - 0.04, 1.02), flute(x + 0.04, 1.02), 232, Face.foot)
+    turned(m, 1.18, 0, [
+      [0.36, 0.7, 236],
+      [0.6, 0.7, 60],
+      [0.66, 0.56, 244],
+      [2.02, 0.5, 232, Face.foot],
+      [2.12, 0.62, 246],
+      [2.45, 0.62, 246],
+    ])
+  },
   'Skittle Alley'(m) {
     m.brick(0, -0.4, 0, 3.5, 0.7, 1.5, 35, 0.09)
     m.brick(0, 0.3, 0, 3.38, 0.16, 1.43, 189, 0.09, Face.foot)
@@ -273,6 +301,34 @@ const VESSELS: Record<string, (m: Sculpt) => void> = {
       [1.33, 0.4, 24],
       [1.24, 0.4, 255, Face.dye],
     ])
+  },
+  // A tall jar with two handles, open at the neck.
+  'High Court'(m) {
+    turned(
+      m,
+      0,
+      0,
+      [
+        [0, 0.3, 236],
+        [0.1, 0.34, 40],
+        [0.16, 0.22, 240],
+        [0.42, 0.48, 255, Face.dye],
+        [0.78, 0.59, 24],
+        [0.84, 0.59, 244],
+        [1.02, 0.46, 24],
+        [1.06, 0.42, 240],
+        [1.2, 0.3, 236],
+        [1.3, 0.46, 250],
+        [1.35, 0.46, 60],
+        [1.35, 0.34, 24],
+        [1.26, 0.34, 255, Face.dye],
+      ],
+      12,
+    )
+    for (const s of [-1, 1]) {
+      m.brick(s * 0.56, 0.9, 0, 0.1, 0.36, 0.14, 236)
+      m.brick(s * 0.46, 1.18, 0, 0.3, 0.1, 0.14, 246)
+    }
   },
   // A cask bound with iron, sealed at both ends so it can roll.
   'Skittle Alley'(m) {
