@@ -29,6 +29,8 @@ export type Player = {
   finish?: number
   charm?: number
   bot?: boolean
+  // The color worn in Versus, 0 to 3. The same color is a team. See crews.ts.
+  crew?: number
 }
 export type Input = {
   mx: number
@@ -128,6 +130,10 @@ export type Fighter = Player & {
   backlashUntil?: number
   // Felled by a reaction, so a body that splits leaves nothing behind.
   boiled?: boolean
+  // Knockouts on this floor. Only the authority needs it. See revive.ts.
+  falls?: number
+  // When this splotch was whole. Bots give people a moment from there. Authority only.
+  ripe?: number
   // Second Printing: a heavy cast waiting to go off again. Authority only.
   again?: { at: number; queue: Element[]; charge: number; range?: number; dx: number; dz: number }
   // Paint Trail: what a dash still has to lay, and where it last did.
@@ -500,6 +506,8 @@ export type EventKind =
   | 'pop'
   | 'spines'
   | 'thud'
+  // A fallen teammate is called back. `small` when it is still too early.
+  | 'recall'
   | 'weigh'
   | 'poise'
   | 'cleave'

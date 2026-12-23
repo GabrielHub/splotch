@@ -1,12 +1,13 @@
 // What a finished match has to say for itself. This reads the game without
 // advancing it, so local and online matches share the same account.
-import { PVP_KILLS, type Actor, type Game, type GameEvent, type Player, type Spell } from './model.ts'
+import { type Actor, type Game, type GameEvent, type Player, type Spell } from './model.ts'
+import { crewsOf, goal, victor } from './crews.ts'
 import { FLOOR_WAVES, floorOf, waveInFloor } from './systems/tower.ts'
 
 export type Ending = 'ko' | 'time' | 'forfeit' | 'wipe' | 'clear'
 export function ending(game: Game): Ending {
   if (game.mode !== 'pvp') return game.winner ? 'clear' : 'wipe'
-  if (game.actors.some((a) => a.kind === 'player' && a.kills >= PVP_KILLS)) return 'ko'
+  if (crewsOf(game).some((c) => c.kills >= goal(game))) return 'ko'
   return game.timer <= 0 ? 'time' : 'forfeit'
 }
 
@@ -24,7 +25,12 @@ export function standings(game: Game) {
     b.damage - a.damage
   return game.actors
     .filter((a) => a.kind === 'player')
-    .sort((a, b) => Number(b.id === game.winner) - Number(a.id === game.winner) || rank(a, b))
+    .sort(
+      (a, b) =>
+        Number(victor(game, b.id)) - Number(victor(game, a.id)) ||
+        Number(b.id === game.winner) - Number(a.id === game.winner) ||
+        rank(a, b),
+    )
 }
 
 // Rematches between the same fighters count as rounds of one series.
@@ -50,10 +56,11 @@ export class Series {
     this.round++
     return true
   }
-  finish(winner: string | null) {
+  // Everyone in the winner's color takes the round.
+  finish(winner: string | null, side: readonly { id: string }[] = winner ? [{ id: winner }] : []) {
     if (this.settled) return
     this.settled = true
-    if (winner) this.wins.set(winner, this.won(winner) + 1)
+    for (const { id } of side) this.wins.set(id, this.won(id) + 1)
   }
   won(id: string) {
     return this.wins.get(id) ?? 0
@@ -72,6 +79,10 @@ export class Recap {
   private fighter(id?: string) {
     return this.roster.find((p) => p.id === id)
   }
+  private sided(a: string, b: string) {
+    const crew = this.fighter(b)?.crew
+    return a === b || (crew !== undefined && this.fighter(a)?.crew === crew)
+  }
   record(events: GameEvent[], winner: string | null = null) {
     for (const e of events) {
       if (e.small) continue
@@ -85,7 +96,7 @@ export class Recap {
         if (this.fighter(e.target)) this.lastFall = this.blow(e)
         // Two fighters can fall on the last tick. Credit the one who won. A
         // monster's fall belongs to whichever teammate landed it.
-        if (this.fighter(e.owner) && (!winner || e.owner === winner || !this.fighter(e.target)))
+        if (this.fighter(e.owner) && (!winner || this.sided(e.owner, winner) || !this.fighter(e.target)))
           this.lastKnockout = this.blow(e)
       }
     }
@@ -95,7 +106,8 @@ export class Recap {
   }
   finisher(game: Game) {
     const how = ending(game)
-    if (how === 'ko') return this.lastKnockout?.owner === game.winner ? this.lastKnockout : undefined
+    if (how === 'ko')
+      return this.lastKnockout && victor(game, this.lastKnockout.owner) ? this.lastKnockout : undefined
     if (how === 'clear') return this.lastKnockout
     return how === 'wipe' ? this.lastFall : undefined
   }

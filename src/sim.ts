@@ -12,6 +12,7 @@ import { statuses } from './systems/status.ts'
 import { playerActions, enemyActions } from './systems/decisions.ts'
 import { broods, swarmActions } from './systems/swarm.ts'
 import { bosses, orphans } from './systems/bosses/index.ts'
+import { revivals } from './systems/revive.ts'
 import { climates } from './systems/climate.ts'
 import { boons } from './systems/boons.ts'
 import { drifts, overture, plunges } from './systems/drift.ts'
@@ -90,6 +91,7 @@ function tick(game: Game, inputs: Record<string, Input>, dt: number, first: bool
   burn(game, previousTime)
   statuses(game, dt)
   playerActions(game, inputs, dt, first)
+  revivals(game, inputs, dt)
   boons(game, dt)
   broods(game, dt)
   bosses(game, dt)

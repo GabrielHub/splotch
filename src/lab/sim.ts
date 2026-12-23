@@ -162,6 +162,16 @@ export function wipe(game: Game) {
   }
 }
 
+// Knock out the last teammate standing, so player 1 has somebody to call back.
+export function fellMate(game: Game) {
+  const mate = ecs(game)
+    .team.slice(1)
+    .findLast((a) => a.hp > 0)
+  if (!mate) return
+  mate.invuln = 0
+  fell(game, 'mob-0', mate, 'ink')
+}
+
 // Players and Horde allies shrug everything off while the flag is renewed
 // before each step. Uses the same window a respawn grants.
 export function shield(game: Game) {

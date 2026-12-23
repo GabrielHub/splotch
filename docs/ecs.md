@@ -36,10 +36,12 @@ When a player reconnects mid-match, the next broadcast starts a fresh baseline f
 Each input sample is split into steps of at most 1/60 s. The first step consumes discrete controls. All steps contribute to the same outgoing event list.
 
 1. Retire fallen enemies, advance wave scheduling and handle respawns.
-2. Apply ground effects, burn and countdowns. Resolve player and rival inputs.
+2. Apply ground effects, burn and countdowns. Resolve player and rival inputs, then gather, crawl and land [fallen teammates](../src/systems/revive.ts).
 3. Advance brood warnings and releases, boss gimmicks, ordinary enemy decisions and swarm steering. Each newly emitted insect moves on the release step. Damage stops subsequent ranks as soon as their source dies.
 4. Separate solids in a spatial grid, integrate bodies, constrain movement to the arena and resolve contact with cover. Tiny bodies share terrain and navigation with fighters.
 5. Advance shots, detonate committed hazards, expire temporary entities and remove dead insects. Resolve team wipes, victory, wave breaks and revivals.
+
+Sides come from [`crews.ts`](../src/crews.ts). In Versus a fighter's `crew` is their color and equal colors are allies. In every other mode players face monsters. Ask `opposed`, `friend` or `allied`, never the mode.
 
 ## Courts and props
 

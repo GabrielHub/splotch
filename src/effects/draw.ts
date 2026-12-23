@@ -476,7 +476,10 @@ export class EffectDraw {
   // Friendly marks step back so that enemies and their warnings stand out.
   // On a shared couch in Versus, everybody's marks are a warning to someone.
   quiet(g: Game, owner: string) {
-    if (g.mode === 'pvp') return !this.couch && owner === this.self ? 0.5 : 1
+    if (g.mode === 'pvp') {
+      const [me, by] = [this.actorById.get(this.self), this.actorById.get(owner)]
+      return !this.couch && (owner === this.self || (me && by && me.crew === by.crew)) ? 0.5 : 1
+    }
     return this.hostile(g, owner) ? 1 : 0.5
   }
   // A spell outlives the monster that cast it and is still aimed at players.

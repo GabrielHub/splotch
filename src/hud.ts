@@ -1,7 +1,8 @@
 import { label, guestMix } from './bindings'
 import { chapter, guardians } from './floorCards'
 import { FIELD_SECONDS, openings, reagent, type Reaction } from './alchemy'
-import { tags, type Couch } from './couch'
+import type { Couch } from './couch'
+import { allied, CREW_NAMES, crewsOf, goal, teamed } from './crews.ts'
 import { affinity, isBoss, enraged } from './enemies'
 import { outlined } from './lampLight'
 import { isNote } from './systems/bosses/hush'
@@ -36,6 +37,9 @@ import { AIM as PAWING, CHARGE as RUNNING, LEAP, OVER, SNEEZE, SNUFFLE } from '.
 import { AIM, BEACHED, UNDER } from './systems/bosses/undertow'
 import { COUNTERS, MANA } from './systems/rules'
 import { mods } from './systems/cards'
+import { calling, canRevive, helped, isDropping, isWhole } from './systems/revive'
+import { ReviveHud } from './reviveHud'
+import { seatColor } from './splotch'
 import { DeckHud } from './draft'
 import { FLOORS, FLOOR_WAVES, floorOf, isBossWave, waveInFloor } from './systems/tower'
 import { available } from './tutorial'
@@ -293,6 +297,7 @@ type HudRefs = {
   out: HTMLElement
   outBy: HTMLElement
   outWait: HTMLElement
+  outBar: HTMLElement
   hp: HTMLElement
   vitals: HTMLElement
   ink: InkBar
@@ -366,6 +371,9 @@ export class Hud {
   private marks = new Map<string, Mark>()
   private frame = 0
   private markMs = 0
+  private rally = new ReviveHud()
+  // The fallen teammate the bar is calling, instead of a spell.
+  private callee?: string
   private deck = new DeckHud()
   private pageWidth = 0
   private panels: { node: HTMLElement; box?: DOMRect; over: boolean; hold: number; glass: boolean }[] = []
@@ -465,9 +473,11 @@ export class Hud {
     <div id="vitals"><header><strong id="hp"></strong>${dashRing()}</header><div class="life" id="life"></div>${manaBar()}</div>
     <div id="party"></div>
     <div id="load"><div id="palette"></div><div id="formula"><div class="slots" id="slots"></div><div class="delivery"><div id="mix"></div><small id="delivery"></small></div></div><div id="charge"><i id="power"></i></div></div>
-    <div id="out" role="status" hidden><strong>Knocked out</strong><span></span><b></b></div>
+    <div id="out" role="status" hidden><strong>Knocked out</strong><span></span><b></b><s hidden><i></i></s></div>
     <div id="help"></div><div id="training" role="status"></div>
     <button id="stop" aria-label="Pause">${icon('pause')}</button>${touchMarkup}`
+    this.rally.begin()
+    this.callee = undefined
     this.deck.begin()
     this.el = {
       damage: view.firstElementChild as HTMLElement,
@@ -491,6 +501,7 @@ export class Hud {
       out: get('out'),
       outBy: get('out').querySelector('span')!,
       outWait: get('out').querySelector('b')!,
+      outBar: get('out').querySelector('s')!,
       hp: get('hp'),
       vitals: get('vitals'),
       ink: new InkBar(get('life'), 'life'),
@@ -518,11 +529,12 @@ export class Hud {
 
   events(events: GameEvent[], self: string) {
     let linked: string | undefined
+    this.rally.events(events, (id) => id === self || (!!this.shared && /^p\d$/.test(id)))
     for (let i = 0; i < events.length; i++) {
       const e = events[i]
       // An arc announces its target just before it lands there.
       if (e.kind === 'chain') linked = e.target
-      if (e.kind === 'cast' || e.kind === 'dud') this.fired.add(e.owner)
+      if (e.kind === 'cast' || e.kind === 'dud' || (e.kind === 'recall' && !e.small)) this.fired.add(e.owner)
       if (e.kind === 'death' && e.target === self) this.killer = e.owner
       if (e.kind === 'hit') {
         const mark = e.target && this.marks.get(e.target)
@@ -572,12 +584,23 @@ export class Hud {
     // The camera frames every teammate still standing.
     const up = g.actors.filter((a) => a.kind === 'player' && !a.bot && a.hp > 0)
     const seen = up.length > 1 ? 'your team' : up[0]?.name
-    const wait =
-      g.mode === 'pvp'
+    const back = canRevive(g, me)
+    const home = g.mode === 'pvp' && !isDropping(me) ? ' · Back in ' + Math.ceil(me.respawn) : ''
+    if (back) (el.outBar.firstElementChild as HTMLElement).style.transform = `scaleX(${me.charge.toFixed(3)})`
+    el.outBar.hidden = !back || isDropping(me)
+    const wait = back
+      ? (isDropping(me)
+          ? 'Steer your landing'
+          : isWhole(me)
+            ? 'Ready! Waiting for a call'
+            : helped(g, me)
+              ? 'Coming together fast'
+              : 'Crawl to a teammate') + home
+      : g.mode === 'pvp'
         ? 'Back in ' + Math.ceil(me.respawn)
         : 'Back when the wave is clear' + (seen ? ' · Watching ' + seen : '')
     if (this.wait === wait) return
-    if (this.wait && g.mode === 'pvp') stamp(el.outWait, 1.2, 200)
+    if (this.wait && g.mode === 'pvp' && !back) stamp(el.outWait, 1.2, 200)
     this.wait = wait
     el.outWait.textContent = wait
   }
@@ -588,7 +611,7 @@ export class Hud {
     let target: Actor | undefined,
       best = Infinity
     for (const a of g.actors) {
-      if (a === me || a.hp <= 0 || a.prop || (g.mode !== 'pvp' && a.kind === 'player')) continue
+      if (a === me || a.hp <= 0 || a.prop || (a.kind === 'player' && allied(g, me, a))) continue
       const dx = a.x - me.x,
         dz = a.z - me.z
       const d = Math.hypot(dx, dz)
@@ -614,7 +637,10 @@ export class Hud {
     const selected = recipe(me.queue)
     const element = reagent(selected)
     const next = element && open[element]
-    const text = RECIPES[selected].name + (next ? ' → ' + RECIPES[next].name : '')
+    const mate = calling(g, me)
+    const text = mate
+      ? 'Call back ' + mate.name
+      : RECIPES[selected].name + (next ? ' → ' + RECIPES[next].name : '')
     if (this.mixText !== text) {
       this.mixText = text
       this.el.mix.textContent = text
@@ -627,7 +653,7 @@ export class Hud {
       el.innerHTML = couch.seats
         .map(
           (_, i) =>
-            `<div style="--tag:${tags[i]}" class="seat"><header><b>P${i + 1}</b><span id="hp${i}"></span>${dashRing(String(i))}<em id="spell${i}"></em></header><div class="stamina" id="life${i}"></div>${manaBar(String(i))}<div class="hand"><div class="slots" id="queue${i}"></div><small id="method${i}"></small></div><div class="force"><i id="force${i}"></i></div></div>`,
+            `<div style="--tag:${seatColor(g, 'p' + (i + 1))}" class="seat"><header><b>P${i + 1}</b><span id="hp${i}"></span>${dashRing(String(i))}<em id="spell${i}"></em></header><div class="stamina" id="life${i}"></div>${manaBar(String(i))}<div class="hand"><div class="slots" id="queue${i}"></div><small id="method${i}"></small></div><div class="force"><i id="force${i}"></i></div></div>`,
         )
         .join('')
       for (let i = 0; i < couch.seats.length; i++) {
@@ -664,7 +690,10 @@ export class Hud {
       }
       if (!a) continue
       const selected = recipe(a.queue)
-      const mix = RECIPES[selected]
+      const mate = calling(g, a)
+      const mix = mate
+        ? { ...RECIPES.ink, name: 'Call ' + mate.name, color: seatColor(g, mate.id) }
+        : RECIPES[selected]
       const hpText =
         a.hp <= 0 ? (g.mode === 'pvp' ? Math.ceil(a.respawn) + 's' : 'Down') : Math.ceil(a.hp) + ' HP'
       if (seat.hpText !== hpText) {
@@ -676,7 +705,7 @@ export class Hud {
         seat.spellText = spellText
         seat.spell.textContent = spellText
       }
-      const methodText = a.attack && !mix.dud ? form(selected, a.role, a.attack) : ''
+      const methodText = a.attack && !mix.dud && !mate ? form(selected, a.role, a.attack) : ''
       if (seat.methodText !== methodText) {
         seat.methodText = methodText
         seat.method.textContent = methodText
@@ -911,7 +940,7 @@ export class Hud {
     const phaseText = g.practiceBoss
       ? 'Practice'
       : pvp
-        ? Math.floor(timer / 60) + ':' + String(timer % 60).padStart(2, '0') + '  ·  First to 5'
+        ? Math.floor(timer / 60) + ':' + String(timer % 60).padStart(2, '0') + '  ·  First to ' + goal(g)
         : climb
           ? 'Floor ' +
             floorOf(g.wave) +
@@ -940,11 +969,14 @@ export class Hud {
     let countText: string
     if (pvp) {
       countText = ''
-      for (let i = 0; i < g.actors.length; i++) {
-        const a = g.actors[i]
-        if (a.kind !== 'player') continue
+      const teams = teamed(g)
+      for (const { crew, members, kills } of crewsOf(g)) {
         if (countText) countText += '  /  '
-        countText += (a.id === id && !couch ? 'You' : a.name) + (couch ? ' · ' : ' ') + a.kills
+        const mine = !couch && members.some((a) => a.id === id)
+        countText +=
+          (teams ? CREW_NAMES[crew] + (mine ? ' (you)' : '') : mine ? 'You' : members[0].name) +
+          (couch && !teams ? ' · ' : ' ') +
+          kills
       }
     } else {
       countText =
@@ -1070,7 +1102,9 @@ export class Hud {
     const key = me.queue.join('')
     const selected = recipe(me.queue)
     const spell = RECIPES[selected]
-    if (key !== this.lastMix) {
+    const mate = calling(g, me)
+    if (key !== this.lastMix || this.callee !== mate?.id) {
+      this.callee = mate?.id
       const added = key.length > this.lastMix.length ? key.at(-1) : undefined
       this.lastMix = key
       if (added) stamp(el.mix, 1.12 + key.length * 0.07, 210)
@@ -1081,7 +1115,7 @@ export class Hud {
         btn.classList.toggle('double', key === k + k)
         if (k === added) stamp(btn.querySelector('.ball'), 0.62, 200)
       }
-      const miscast = !!spell.dud
+      const miscast = !!spell.dud && !mate
       if (this.miscast !== miscast) {
         this.miscast = miscast
         el.formula.classList.toggle('miscast', miscast)
@@ -1092,20 +1126,24 @@ export class Hud {
         if (!key && filled(el.slots)) fling(el.slots, this.fired.has(me.id))
         renderSlots(el.slots, me.queue, pad)
       }
-      el.load.style.setProperty('--pigment', spell.color)
+      el.load.style.setProperty('--pigment', mate ? seatColor(g, mate.id) : spell.color)
     }
     this.hints(g, me)
     const light = form(selected, me.role, 'light')
     const heavy = form(selected, me.role, 'heavy')
-    const deliveryText = spell.dud
-      ? touch
-        ? 'Tap Clear'
-        : (pad ? 'LB' : label('clear')) + ' · Clear'
-      : me.attack
-        ? form(selected, me.role, me.attack)
-        : light === heavy
-          ? light
-          : light + ' / ' + heavy
+    const deliveryText = mate
+      ? isWhole(mate)
+        ? 'Cast now'
+        : 'Too early'
+      : spell.dud
+        ? touch
+          ? 'Tap Clear'
+          : (pad ? 'LB' : label('clear')) + ' · Clear'
+        : me.attack
+          ? form(selected, me.role, me.attack)
+          : light === heavy
+            ? light
+            : light + ' / ' + heavy
     if (this.deliveryText !== deliveryText) {
       this.deliveryText = deliveryText
       el.delivery.textContent = deliveryText
@@ -1122,6 +1160,7 @@ export class Hud {
       el.power.style.transform = 'scaleX(' + powerVal + ')'
     }
     this.fired.clear()
+    this.rally.update(g, me, world, pad, el.labels, couch)
 
     const vw = innerWidth
     const vh = innerHeight
@@ -1166,7 +1205,12 @@ export class Hud {
         node.className = 'tag' + (mine ? ' self' : actor.kind === 'player' && !pvp ? ' friend' : '')
         if (local) {
           node.className = 'tag local'
-          node.style.setProperty('--tag', tags[Number(actor.id.slice(1)) - 1])
+          node.style.setProperty('--tag', seatColor(g, actor.id))
+        } else if (pvp && actor.kind === 'player') {
+          // Rivals and teammates alike go by the color they picked.
+          node.classList.add('crew')
+          node.classList.toggle('friend', allied(g, me, actor))
+          node.style.setProperty('--tag', seatColor(g, actor.id))
         }
         const foe = g.mode === 'horde' && actor.kind !== 'player'
         const own = foe ? affinity(actor.kind as Exclude<Actor['kind'], 'player'>) : undefined
