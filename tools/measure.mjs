@@ -9,7 +9,7 @@ import path from 'node:path'
 import { chromium } from 'playwright'
 import { createServer } from 'vite-plus'
 import { STAGES } from '../src/systems/stages.ts'
-import { CLIMB, FLOOR_WAVES } from '../src/systems/tower.ts'
+import { PLACES } from '../src/systems/tower.ts'
 
 const args = process.argv.slice(2),
   label = args.find((a) => !a.startsWith('--')) ?? 'run'
@@ -17,7 +17,7 @@ const flag = (n) => args.includes('--' + n),
   val = (n, d) => args.find((a) => a.startsWith(`--${n}=`))?.split('=')[1] ?? d
 const only = val('only', 'intro,fight').split(','),
   out = val('out', 'output/perf')
-const bosses = val('bosses', CLIMB.map((place) => STAGES[place].boss).join()).split(',')
+const bosses = val('bosses', PLACES.map((place) => STAGES[place].boss).join()).split(',')
 mkdirSync(out, { recursive: true })
 const server = await createServer({ server: { host: '127.0.0.1', port: 0, hmr: false }, logLevel: 'error' })
 await server.listen()
@@ -249,8 +249,10 @@ const prof = async (cdp, fn) => {
 if (only.includes('intro') || only.includes('fight'))
   for (const boss of bosses) {
     const { b, p, cdp } = await fresh()
-    const wave = FLOOR_WAVES * (1 + CLIMB.findIndex((place) => STAGES[place].boss === boss))
-    await enter(p, 'wave=' + (wave - 1))
+    // Stand on the wave before, with the boss's court already up.
+    await enter(p, 'boss=' + boss)
+    await p.evaluate(() => __lab.jump(__lab.game.wave - 1))
+    await p.waitForTimeout(3500)
     const gpu = await p.evaluate(() => {
       const g = document.querySelector('#scene').getContext('webgl2')
       return g.getParameter(g.getExtension('WEBGL_debug_renderer_info').UNMASKED_RENDERER_WEBGL)

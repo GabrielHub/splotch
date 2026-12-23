@@ -21,6 +21,7 @@ import { isBoss } from '../src/enemies.ts'
 import { distance, ground } from '../src/collision.ts'
 import { tileAt } from '../src/terrain.ts'
 import { WORKS } from '../src/works.ts'
+import { opening } from './climb.ts'
 
 const player = (role: Role = 'mage', id = 'p', bot = false): Player => ({ id, name: id, role, skin: 0, bot })
 const act = (g: Game, seconds: number, action: Partial<Input> = {}) =>
@@ -273,7 +274,11 @@ test('fresh Bloom heals allies, then dries without removing the visible stain', 
 })
 
 test('horde revives fallen allies between waves, reaches a telegraphed boss, then ends on a wipe', () => {
-  const g = createGame('horde', [player('mage', 'p', true), player('ranger', 'ally', true)], 12)
+  const g = createGame(
+    'horde',
+    [player('mage', 'p', true), player('ranger', 'ally', true)],
+    opening('Floodgate', 12),
+  )
   const [first, second] = g.actors
   second.hp = 0
   for (let n = 0; n < 9000 && !g.actors.some((a) => isBoss(a.kind) && a.windup > 0); n++) step(g, {}, 1 / 30)

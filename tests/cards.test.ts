@@ -12,7 +12,7 @@ import { CARDS, CARD_IDS, DRAFT, mods, offerFor, openDraft, type CardId } from '
 import { takeCard } from '../src/systems/match.ts'
 import { DASH_COOLDOWN, EXPOSED_SECONDS, MARK_SECONDS } from '../src/systems/rules.ts'
 import { bossFall, FLOORS } from '../src/systems/tower.ts'
-import { settleDraft, watchFall } from './climb.ts'
+import { settleDraft, watchFall, opening } from './climb.ts'
 
 const player: Player = { id: 'p1', name: 'Kit', role: 'mage', skin: 0 }
 const roster = (n: number) => Array.from({ length: n }, (_, i) => ({ ...player, id: 'p' + (i + 1) }))
@@ -22,7 +22,7 @@ const press = (k: Element): Input => ({ ...idle(), press: [k] })
 
 // A quiet court with one Horde fighter and the given cards.
 function court(...cards: CardId[]) {
-  const game = createGame('horde', [player], 5)
+  const game = createGame('horde', [player], opening('Floodgate', 7))
   const world = ecs(game)
   if (game.phase === 'intro') step(game, {}, game.timer)
   world.remove([...world.monsters])

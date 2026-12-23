@@ -21,13 +21,13 @@ const tower = (g: Game) => g.mode === 'horde' && !g.practiceBoss
 export function waveCall(g: Game) {
   const step = 'Wave ' + waveInFloor(g.wave) + '/' + FLOOR_WAVES
   if (g.practiceBoss) return { title: 'Boss practice', note: '', seconds: 1.5 }
-  return { title: step, note: chapter(g.wave).name, seconds: 1.25 }
+  return { title: step, note: chapter(g).name, seconds: 1.25 }
 }
 export function restCall(g: Game) {
   const report = waveInFloor(g.wave) === 2
   return {
     title: 'Wave ' + waveInFloor(g.wave) + '/' + FLOOR_WAVES + ' clear',
-    note: report ? chapter(g.wave).reply : isBossWave(g.wave + 1) ? 'Boss approaching' : '',
+    note: report ? chapter(g).reply : isBossWave(g.wave + 1) ? 'Boss approaching' : '',
     seconds: report ? 3.1 : 1.8,
   }
 }

@@ -75,7 +75,7 @@ export function updateBanner(dt: number, game: Game, renderer: WebGLRenderer) {
       introWave = game.wave
       // Upstairs the court is being laid around the party. Name the floor
       // and leave the view open.
-      const stage = chapter(game.wave)
+      const stage = chapter(game)
       const boss = isBossWave(game.wave)
       spread = !boss && floorOf(game.wave) === 1
       // A boss needs no introduction but its own.

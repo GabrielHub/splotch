@@ -1,22 +1,22 @@
 import assert from 'node:assert/strict'
 import { PerspectiveCamera, Vector3 } from 'three'
 import { test } from 'vite-plus/test'
-import { BOSSES, bossFor, isBoss } from '../src/enemies.ts'
+import { BOSSES, isBoss } from '../src/enemies.ts'
 import { bossWave, cull, jump } from '../src/lab/sim.ts'
 import type { Game, Player } from '../src/model.ts'
 import { createGame, step } from '../src/sim.ts'
 import { Director, slowed } from '../src/stagecraft/director.ts'
 import { CUES } from '../src/stagecraft/cues.ts'
-import { bossFall, ENTRANCE, floorOf, RUN_WAVES } from '../src/systems/tower.ts'
+import { bossFall, ENTRANCE, RUN_WAVES } from '../src/systems/tower.ts'
 
 const roster: Player[] = [{ id: 'p', name: 'Kit', skin: 0, role: 'mage' }]
 const tick = 1 / 60
 function arrive(kind: (typeof BOSSES)[number]) {
   const game = createGame('horde', roster, 7)
-  jump(game, bossWave(kind))
+  jump(game, bossWave(game, kind))
   step(game, {}, tick)
   assert.equal(game.phase, 'intro')
-  assert.equal(bossFor(floorOf(game.wave)), kind)
+  assert.ok(game.actors.some((a) => a.kind === kind))
   return game
 }
 const numbers = (o: object): number[] =>
@@ -153,7 +153,7 @@ test('the boss is in the picture on every layout, wide and tall', () => {
       for (const aspect of [16 / 9, 0.5]) {
         const team = Array.from({ length: 1 + (seed % 4) }, (_, i) => ({ ...roster[0], id: 'p' + i }))
         const game = createGame('horde', team, seed)
-        jump(game, bossWave(kind))
+        jump(game, bossWave(game, kind))
         step(game, {}, tick)
         const camera = new PerspectiveCamera(aspect < 1.15 ? 54 : 43, aspect, 0.1, 200)
         const look = (d: Director, name: string) => {

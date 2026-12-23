@@ -9,7 +9,7 @@ import glasshouse from './chapters/glasshouse.avif'
 import spillway from './chapters/spillway.avif'
 import type { Game } from './model'
 import { face } from './portraits'
-import { FLOOR_WAVES, placeAt } from './systems/tower'
+import { FLOOR_WAVES, climb, FEET } from './systems/tower'
 
 // Keep the action inside the torn edge when the frame crops a print.
 const scenes = {
@@ -24,16 +24,21 @@ const scenes = {
 type Stage = (typeof floorCards)[keyof typeof floorCards]
 const printed = (stage: Stage): stage is Stage & { name: keyof typeof scenes } => stage.name in scenes
 
-// Fetch the opening print while the player is choosing a mode.
-export function preloadChapter(floor: number) {
-  const stage = floorCards[placeAt(floor)!]
-  if (!printed(stage)) return
-  const image = new Image()
-  image.fetchPriority = 'low'
-  image.src = scenes[stage.name].src
+// Fetch the opening print while the player is choosing a mode. In a lobby the
+// server has yet to roll the run, so fetch each one it could open on.
+const fetched = new Set<string>()
+export function preloadChapter(runSeed?: number) {
+  for (const place of runSeed === undefined ? FEET : climb(runSeed).slice(0, 1)) {
+    const stage = floorCards[place]
+    if (!printed(stage) || fetched.has(place)) continue
+    fetched.add(place)
+    const image = new Image()
+    image.fetchPriority = 'low'
+    image.src = scenes[stage.name].src
+  }
 }
 
-// Only the foot of the tower opens on its print. Skittle Alley has none.
+// Only the first floor of a run opens on its print. Skittle Alley has none.
 function landscape(stage: Stage) {
   if (!printed(stage)) return ''
   const { src, x, y, portrait } = scenes[stage.name]
@@ -69,7 +74,7 @@ export function rehearseSpread() {
   const root = document.createElement('div')
   root.ariaHidden = 'true'
   root.className = 'rehearsal'
-  const stage = floorCards[placeAt(1)!]
+  const stage = floorCards[FEET[0]]
   root.innerHTML = spread(stage, landscape(stage))
   document.body.append(root)
   setTimeout(() => root.remove(), 600)
@@ -77,6 +82,6 @@ export function rehearseSpread() {
 
 // The page a run opens on. The higher floors are walked into.
 export function introduce(root: HTMLElement, g: Game, renderer: WebGLRenderer) {
-  const stage = chapter(g.wave)
+  const stage = chapter(g)
   root.innerHTML = spread(stage, landscape(stage), `<img src="${face(renderer, stage.voice)}" alt="">`)
 }
