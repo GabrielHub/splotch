@@ -1,12 +1,12 @@
 import { Matrix4, Quaternion, Vector3, type Bone, type BufferGeometry, type Object3D } from 'three'
-import { bind, hinges, joints, palm, type Joint } from '../fighterArt.ts'
+import { bind, hinges, joints, palm, shapeOf, type Joint } from '../fighterArt.ts'
 import { settle } from '../limbs.ts'
 
 type Rig = Record<Joint, Bone>
 // A box around one slice of a body part, measured from its own bone.
 type Box = { low: Vector3; high: Vector3 }
 type Ball = { at: Vector3; radius: number }
-type Shape = { solids: Map<Joint, Box[]>; weapon: Ball[]; mitt: number; sleeve: number }
+type Shape = { solids: Map<Joint, Box[]>; weapon: Ball[]; mitt: number; sleeve: number; bell: number }
 
 const PX = 1 / 375
 // How each part is sliced, by height in the bind pose. Slices follow the taper
@@ -26,6 +26,15 @@ const cuts: Partial<Record<Joint, number[]>> = {
 const grip = palm.handR.clone().multiplyScalar(PX)
 const origin = (name: Joint) => bind[name in hinges ? hinges[name as keyof typeof hinges].of : name]
 
+// Where the sleeves and forearms hang from before anything moves them.
+const sockets = {
+  armL: new Vector3(103, 92, 0),
+  armR: new Vector3(-103, 92, 0),
+  handL: new Vector3(59, -65, 8),
+  handR: new Vector3(-59, -65, 8),
+}
+for (const at of Object.values(sockets)) at.multiplyScalar(PX)
+
 const shapes = new WeakMap<BufferGeometry, Shape>()
 // Measure what this outfit really fills, so a wide hood or a pair of horns
 // gets the room it needs.
@@ -33,7 +42,7 @@ function measure(geometry: BufferGeometry): Shape {
   let shape = shapes.get(geometry)
   if (shape) return shape
   const { position, skinIndex, skinWeight } = geometry.attributes
-  const index = geometry.index!
+  const index = shapeOf(geometry).index!
   const solids = new Map<Joint, Box[]>()
   for (const [name, at] of Object.entries(cuts))
     solids.set(
@@ -49,8 +58,10 @@ function measure(geometry: BufferGeometry): Shape {
   const p = new Vector3(),
     q = new Vector3()
   const [prop, coat, crease] = [joints.indexOf('prop'), joints.indexOf('coat'), 338]
-  const arm = joints.indexOf('armL')
-  let sleeve = 0
+  const arm = joints.indexOf('armL'),
+    cuff = joints.indexOf('sleeveL')
+  let sleeve = 0,
+    bell = 0
   const boneOf = (n: number) => (skinWeight.getY(n) > 0.5 ? skinIndex.getY(n) : skinIndex.getX(n))
   for (let i = 0; i < index.count; i += 3) {
     const n = index.getX(i)
@@ -72,6 +83,7 @@ function measure(geometry: BufferGeometry): Shape {
     }
     for (let k = 0; k < 3; k++) ends[k].fromBufferAttribute(position, index.getX(i + k))
     if (bone === arm) sleeve = Math.max(sleeve, ends[0].z)
+    if (bone === cuff) bell = Math.max(bell, ends[0].z)
     // A loose hem counts as whatever it hangs over.
     const name = bone !== coat ? joints[bone] : ends[0].y > crease * PX ? 'ribs' : 'chest'
     const boxes = solids.get(name)
@@ -100,7 +112,13 @@ function measure(geometry: BufferGeometry): Shape {
       name,
       boxes.filter(({ low, high }) => low.x < high.x),
     )
-  shape = { solids, weapon: balls(tips), mitt: 63 * PX, sleeve: 0.84 * sleeve }
+  shape = {
+    solids,
+    weapon: balls(tips),
+    mitt: 63 * PX,
+    sleeve: 0.84 * sleeve,
+    bell: 0.7 * Math.max(sleeve, bell),
+  }
   shapes.set(geometry, shape)
   return shape
 }
@@ -142,7 +160,8 @@ const local = new Vector3(),
   was = new Vector3(),
   lever = new Vector3(),
   axis = new Vector3(),
-  middle = new Vector3()
+  middle = new Vector3(),
+  muzzle = new Vector3()
 const swing = new Quaternion(),
   parent = new Quaternion(),
   own = new Quaternion(),
@@ -180,6 +199,8 @@ export class Clearance {
   private fade = 0
   private follow = 1
   private pace = 0
+  // Below one for the stances of a fight, where the arms should never dart.
+  private calm = 1
   private fresh = true
 
   constructor(rig: Rig, figure: Object3D, geometry: BufferGeometry) {
@@ -258,15 +279,30 @@ export class Clearance {
   }
 
   // Settle the arms, once the legs, the spine and the head are where they go.
-  arms(strength: number, dt: number) {
+  arms(strength: number, dt: number, level = false) {
     this.fade = Math.exp(-9 * dt)
-    this.follow = this.fresh ? 1 : 1 - Math.exp(-36 * dt)
-    this.pace = this.fresh ? Infinity : 6 * dt
+    this.follow = this.fresh ? 1 : 1 - Math.exp(-36 * this.calm * dt)
+    this.pace = this.fresh ? Infinity : 6 * this.calm * dt
     if (this.fresh) this.tilt.identity()
     this.fresh = false
     this.pose()
     torso.copy(this.from.get('ribs')!)
-    if (strength > 0) for (const s of ['L', 'R'] as const) this.arm(s, strength)
+    if (strength > 0) for (const s of ['L', 'R'] as const) this.arm(s, strength, level && s === 'R')
+  }
+
+  // Both together for the ordinary stances, which only turn the arms. A levelled
+  // barrel moves aside without losing its aim.
+  settle(dt: number, level = false) {
+    const { rig } = this
+    for (const name of ['armL', 'armR', 'handL', 'handR'] as const) rig[name].position.copy(sockets[name])
+    for (const name of ['fistR', 'prop'] as const) {
+      rig[name].position.set(0, 0, 0)
+      rig[name].quaternion.identity()
+    }
+    this.calm = 0.42
+    this.arms(1, dt, level)
+    this.calm = 1
+    if (!level) this.wrist(1, 1)
   }
 
   // How far the figure has to rise for its lowest part to rest on the floor.
@@ -287,7 +323,7 @@ export class Clearance {
     return from.lerp(to, Math.min(this.follow, this.pace / Math.max(far, 1e-6)))
   }
 
-  private arm(s: 'L' | 'R', strength: number) {
+  private arm(s: 'L' | 'R', strength: number, level: boolean) {
     const { rig, shape, mitts } = this
     const upper = rig[`arm${s}`],
       hand = rig[`hand${s}`]
@@ -318,6 +354,16 @@ export class Clearance {
         mitt.addScaledVector(total, 0.8)
         moved = true
       }
+      if (level)
+        // The aim is fixed, so the whole arm carries a long barrel clear.
+        for (const { at, radius } of shape.weapon)
+          if (
+            at.lengthSq() > 0.0144 &&
+            this.out(muzzle.copy(at).applyQuaternion(own).add(mitt), 0.7 * radius, body, side, total)
+          ) {
+            mitt.addScaledVector(total, 0.5)
+            moved = true
+          }
       const drop = shape.mitt + this.level - mitt.dot(this.floor)
       if (drop > 0) mitt.addScaledVector(this.floor, drop)
       if (s === 'R') {
@@ -326,6 +372,10 @@ export class Clearance {
         if (d < 2 * shape.mitt) mitt.addScaledVector(gap, (2 * shape.mitt - d) / Math.max(d, 1e-3))
       }
       if (this.out(joint, shape.sleeve + 4 * PX, upperBody, side, total)) {
+        joint.addScaledVector(total, 0.8)
+        moved = true
+      }
+      if (this.out(joint, shape.bell, legs, side, total)) {
         joint.addScaledVector(total, 0.8)
         moved = true
       }
@@ -338,7 +388,8 @@ export class Clearance {
         moved = true
       }
       // The forearm keeps its length. The sleeve gives instead.
-      joint.sub(mitt).normalize().multiplyScalar(reach).add(mitt)
+      if (level) joint.copy(mitt).addScaledVector(start, -reach)
+      else joint.sub(mitt).normalize().multiplyScalar(reach).add(mitt)
       if (!moved) break
     }
     mitt
@@ -418,7 +469,9 @@ export class Clearance {
     // there is a much shorter way.
     if (turn(turned) > 0.4 && this.clear(direct.identity(), pivot) && turn(direct) < turn(turned) - 0.4)
       turned.copy(direct)
-    turned.copy(this.tilt.slerp(turned, this.follow)).slerp(own.identity(), 1 - strength)
+    // Swing over to a new side instead of jumping there.
+    const far = this.tilt.angleTo(turned)
+    turned.copy(this.tilt.slerp(turned, Math.min(this.follow, (1.6 * this.pace) / Math.max(far, 1e-6)))).slerp(own.identity(), 1 - strength)
     // The mitt turns with it while it has hold of the grip. Out of the hand,
     // the weapon turns alone.
     own.setFromRotationMatrix(held).premultiply(turned)
@@ -444,6 +497,7 @@ export class Clearance {
 // What sleeves keep out of, what may touch the floor, and what hands and weapons
 // keep out of.
 const upperBody: readonly Joint[] = ['head']
+const legs: readonly Joint[] = ['thighL', 'thighR']
 const grounded: readonly Joint[] = ['head', 'crest', 'chest', 'ribs', 'footL', 'footR']
 const body: readonly Joint[] = [
   'head',

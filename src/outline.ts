@@ -10,7 +10,7 @@ import {
   type BufferGeometry,
   type Material,
 } from 'three'
-import { patchTwoBoneSkinning } from './fighterArt.ts'
+import { patchTwoBoneSkinning, shapeOf } from './fighterArt.ts'
 import { LOCAL_INK } from './layers.ts'
 
 patchTwoBoneSkinning()
@@ -34,7 +34,7 @@ function shell(source: BufferGeometry) {
   let copy = shells.get(source)
   if (!copy) {
     copy = new InstancedBufferGeometry()
-    copy.index = source.index
+    copy.index = shapeOf(source).index
     copy.attributes = source.attributes
     copy.instanceCount = COPIES
     shells.set(source, copy)

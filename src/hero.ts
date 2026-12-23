@@ -19,6 +19,7 @@ import {
   rivals,
   seams,
   fighterArt,
+  shapeOf,
   clothName,
   heldBy,
   type Hinge,
@@ -28,6 +29,7 @@ import {
 import { mounts } from './arsenal.ts'
 import { poseArms } from './arms.ts'
 import { bend, plant } from './limbs.ts'
+import { Clearance } from './emotes/clear.ts'
 import { Performer, type Room } from './emotes/performer.ts'
 import { duration, type Hit, type Move } from './emotes/pose.ts'
 import { Tumble } from './tumble.ts'
@@ -121,6 +123,8 @@ const parents: Partial<Record<Joint, Joint>> = {
   lamp: 'prop',
 }
 const holds: Record<string, Hold> = { warrior: 'blade', ranger: 'level' }
+// The shortest a leg folds, from the hip to the ankle.
+const TUCK = 172 / 375
 const axisY = new Vector3(0, 1, 0)
 const turn = new Quaternion(),
   slope = new Quaternion(),
@@ -159,6 +163,7 @@ export class Hero {
   private readonly held?: string
   private readonly swings: Dangle[] = []
   private performer?: Performer
+  private readonly clearance?: Clearance
   private readonly crest?: Crest
   // A move puts something down hard: a boot, a body or a weapon.
   onHit?: (hit: Hit) => void
@@ -203,6 +208,13 @@ export class Hero {
     if (!geometry.boundingSphere) geometry.computeBoundingSphere()
     this.body.boundingSphere = geometry.boundingSphere!.clone()
     this.body.frustumCulled = false
+    // A pointer finds the shape. It has no use for the rims.
+    const shape = shapeOf(geometry)
+    this.body.raycast = (ray, hits) => {
+      this.body.geometry = shape
+      SkinnedMesh.prototype.raycast.call(this.body, ray, hits)
+      this.body.geometry = geometry
+    }
     this.body.renderOrder = 2
     this.body.castShadow = this.body.receiveShadow = true
     this.root.add(this.body)
@@ -228,6 +240,7 @@ export class Hero {
     }
     if (kind === 'player') this.crest = new Crest(this.rig)
     if (!(kind in creatures)) {
+      this.clearance = new Clearance(this.rig, this.body, geometry)
       this.cloth = new Cloth(
         kind === 'player' ? clothName(gear, accessory) : kind in rivals ? rivals[kind].hem : 'Jacket',
         effects,
@@ -358,8 +371,8 @@ export class Hero {
       0.011 * breath -
       0.089 * running +
       kick * kick * 0.076 -
-      0.19 * compression -
-      0.1 * dash -
+      0.16 * compression -
+      0.06 * dash -
       0.041 * windup -
       0.052 * cheer -
       (mood === 'lose' ? 0.06 : 0)
@@ -452,6 +465,10 @@ export class Hero {
       thigh.position.set((side * 48) / 375 + 0.021 * kick, 325 / 375 + lift, 0)
       const gradeHeight = side * width * gradeX - reach * gradeZ
       goal.set(side * width, (121 / 375) * sole + gradeHeight + step * 0.105 + 0.22 * Math.abs(pitch), -reach)
+      // Tuck a lifted boot no higher than the hem of the shorts.
+      const across = Math.hypot(goal.x - thigh.position.x, goal.z - thigh.position.z)
+      const over = goal.y - thigh.position.y + Math.sqrt(Math.max(0, TUCK * TUCK - across * across))
+      goal.y -= Math.max(0, Math.min(over, 0.1)) * step
       plant(thigh, shin, foot, goal, angle, pitch, slope)
       if (spinning) {
         thigh.position.applyQuaternion(turn)
@@ -468,6 +485,9 @@ export class Hero {
       }
       for (const hit of this.performer.update(step, dt)) this.onHit?.(hit)
     }
+    // The stances are keyed once for everyone. Bend each arm around whatever
+    // this fighter wears. A move does the same for itself.
+    else this.clearance?.settle(dt, this.hold === 'level')
     this.crest?.update(dt)
     this.cloth?.update(dt, this.rig, { ground, heat, slow, fields })
     for (const swing of this.swings) swing.update(dt)
@@ -590,7 +610,7 @@ export class Hero {
       markSilhouette(this.body, LOCAL_INK)
       if (this.cloth?.mesh) markSilhouette(this.cloth.mesh, LOCAL_INK)
     }
-    const silhouette = new SkinnedMesh(this.body.geometry, teammate ? behind.team : behind.local)
+    const silhouette = new SkinnedMesh(shapeOf(this.body.geometry), teammate ? behind.team : behind.local)
     silhouette.boundingSphere = this.body.boundingSphere
     silhouette.bind(this.body.skeleton, this.body.bindMatrix)
     silhouette.renderOrder = 1

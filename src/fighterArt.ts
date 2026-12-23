@@ -8,6 +8,7 @@ import {
   Vector3,
 } from 'three'
 import { DANGLE, GLOW, TINT, TRIM, arsenal, mounts } from './arsenal.ts'
+import { chamfer, chamferGently, type ChamferedRun } from './chamfer.ts'
 import { clearPanels, readPanelGrid } from './cloth.ts'
 import {
   CORE_FILTERS,
@@ -228,6 +229,10 @@ export const creatures: Record<string, typeof bind> = {
 }
 const source = new BufferGeometry()
 const triangles = new Map<string, number[]>()
+// The same parts without their rims, for passes that only need the shape.
+const plain = new Map<string, number[]>()
+const shapes = new WeakMap<BufferGeometry, BufferGeometry>()
+export const shapeOf = (geometry: BufferGeometry) => shapes.get(geometry) ?? geometry
 const variants = new Map<string, BufferGeometry>()
 
 let coreData: DecodedFighter | undefined
@@ -287,6 +292,12 @@ function flex(joint: Joint, filter: string, armed: boolean) {
       to: 'ribs',
       by: (_: number, y: number) => (strapped.has(filter) ? 1 : ramp(338, 428, y)),
     } as const
+  // The hem of the shorts tips halfway with the knee, clear of the boot.
+  if (joint === 'thighL' || joint === 'thighR')
+    return {
+      to: joint === 'thighL' ? 'shinL' : 'shinR',
+      by: (_: number, y: number) => 0.5 * ramp(262, 206, y),
+    } as const
   if (joint === 'head' && floppy.has(filter))
     return { to: 'crest', by: (_: number, y: number) => 0.9 * ramp(628, 760, y) } as const
   if (joint === 'handR' && armed) return { to: 'prop', by: () => 1 } as const
@@ -328,10 +339,13 @@ function gloves(model: DecodedFighter): DecodedFighter {
   }
 }
 
+let carved: DecodedFighter | undefined
+const rack = () => (carved ??= chamfer(arsenal((name) => joints.indexOf(name))))
+
 // Combine the fitted pieces into a shared skinned mesh. Loose fabric is
 // batched separately because its positions are unique to each fighter.
 function commit(models: DecodedFighter[]) {
-  const chunks = [...models, ...models.map(gloves), arsenal((name) => joints.indexOf(name))]
+  const chunks = [...models.map(chamfer), ...models.map(gloves).map(chamfer), rack()]
   let totalVerts = 0
   for (const chunk of chunks) totalVerts += chunk.vertCount
   const positions = new Float32Array(totalVerts * 3)
@@ -341,6 +355,7 @@ function commit(models: DecodedFighter[]) {
   const weights = new Float32Array(totalVerts * 4)
 
   triangles.clear()
+  plain.clear()
   clearPanels()
   let chunkOffset = 0
   for (const chunk of chunks) {
@@ -361,7 +376,9 @@ function commit(models: DecodedFighter[]) {
       if (!indices) {
         indices = []
         triangles.set(part, indices)
+        plain.set(part, [])
       }
+      const lean = plain.get(part)!
       const anchor =
         jointName in seams
           ? joints.indexOf(jointName === 'coat' ? 'ribs' : seams[jointName as keyof typeof seams])
@@ -398,7 +415,8 @@ function commit(models: DecodedFighter[]) {
           weights[v4 + 1] = free
         }
       }
-      for (let i = 0; i < run.indices.length; i++) indices.push(baseVert + run.indices[i])
+      for (const i of run.indices) indices.push(baseVert + i)
+      for (const i of (run as ChamferedRun).lean ?? run.indices) lean.push(baseVert + i)
     }
     chunkOffset += chunk.vertCount
   }
@@ -412,9 +430,17 @@ function commit(models: DecodedFighter[]) {
   // Keep any previously constructed variants sharing the same uploaded attributes.
   for (const [key, geometry] of variants) {
     for (const [name, attr] of Object.entries(source.attributes)) geometry.setAttribute(name, attr)
-    geometry.setIndex(key.split('+').flatMap((name) => triangles.get(name) ?? []))
+    dress(geometry, key.split('+'))
     geometry.boundingSphere = null
   }
+}
+
+function dress(geometry: BufferGeometry, parts: string[]) {
+  geometry.setIndex(parts.flatMap((name) => triangles.get(name) ?? []))
+  const shape = shapes.get(geometry) ?? new BufferGeometry()
+  shape.attributes = geometry.attributes
+  shape.setIndex(parts.flatMap((name) => plain.get(name) ?? []))
+  shapes.set(geometry, shape)
 }
 
 // Outfits share the same uploaded attributes. Only triangle indices vary.
@@ -447,7 +473,7 @@ function outfit(
   if (!triangles.size) throw new Error('Call loadHero() before creating a fighter.')
   geometry = new BufferGeometry()
   for (const [name, attr] of Object.entries(source.attributes)) geometry.setAttribute(name, attr)
-  geometry.setIndex(parts.flatMap((name) => triangles.get(name) ?? []))
+  dress(geometry, parts)
   variants.set(key, geometry)
   return geometry
 }
@@ -470,6 +496,7 @@ export function resetHero() {
   rosterPromise = undefined
   rosterLoaded = false
   triangles.clear()
+  plain.clear()
   variants.clear()
   eyeGlyphs.clear()
   equipmentTips.clear()
@@ -492,6 +519,7 @@ export function loadHeroCore(data?: ArrayBuffer): Promise<void> {
       const buf = await fetchBinary('/fighter-core.bin')
       if (buf && isSplf(buf)) {
         coreData = decodeSplf(buf)
+        await chamferGently(coreData)
         if (!rosterLoaded) commit([coreData])
       } else {
         commit([decodeGlb(await fetchGlb())])
@@ -524,7 +552,10 @@ export function loadHeroRoster(data?: ArrayBuffer): Promise<void> {
       const [, rosterBuf] = await Promise.all([coreTask, fetchBinary('/fighter-roster.bin')])
       if (rosterLoaded) return
       if (rosterBuf && isSplf(rosterBuf) && coreData) {
-        commit([coreData, decodeSplf(rosterBuf)])
+        const roster = decodeSplf(rosterBuf)
+        await chamferGently(roster)
+        if (rosterLoaded) return
+        commit([coreData, roster])
       } else {
         commit([decodeGlb(await fetchGlb())])
       }
@@ -557,7 +588,9 @@ export function loadHero(data?: ArrayBuffer): Promise<void> {
         fetchBinary('/fighter-roster.bin'),
       ])
       if (coreBuf && isSplf(coreBuf) && rosterBuf && isSplf(rosterBuf)) {
-        commit([decodeSplf(coreBuf), decodeSplf(rosterBuf)])
+        const models = [decodeSplf(coreBuf), decodeSplf(rosterBuf)]
+        for (const model of models) await chamferGently(model)
+        commit(models)
       } else {
         commit([decodeGlb(await fetchGlb())])
       }

@@ -162,7 +162,7 @@ test('packFighter SPLF round-trips every vertex, normal, UV, index, and cloth pa
   const rosterBr = brotli11(roster)
   assert.ok(coreBr.byteLength < 35 * 1024, `fighter-core.bin.br too large: ${coreBr.byteLength}`)
   assert.ok(
-    coreBr.byteLength + rosterBr.byteLength < 145 * 1024,
+    coreBr.byteLength + rosterBr.byteLength < 165 * 1024,
     `combined .br too large: ${coreBr.byteLength + rosterBr.byteLength}`,
   )
 

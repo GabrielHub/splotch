@@ -17,7 +17,7 @@ import {
   type PerspectiveCamera,
   type Scene,
 } from 'three'
-import { joints, type Joint } from '../fighterArt.ts'
+import { joints, shapeOf, type Joint } from '../fighterArt.ts'
 import { Hero } from '../hero.ts'
 import { outline } from '../outline.ts'
 import { SKINS } from '../wardrobe.ts'
@@ -80,7 +80,7 @@ function cutout(source: BufferGeometry, part: Part, eyes = false) {
   if (geometry && !eyes) return geometry
   const wanted = new Set(cuts[part].map((name) => joints.indexOf(name)))
   const { skinIndex, art } = source.attributes
-  const all = source.index!
+  const all = shapeOf(source).index!
   const kept: number[] = []
   for (let i = 0; i < all.count; i += 3) {
     const v = all.getX(i)
@@ -101,7 +101,7 @@ const point = new Vector3()
 function bounds(body: SkinnedMesh, low: Vector3, high: Vector3) {
   low.setScalar(Infinity)
   high.setScalar(-Infinity)
-  const index = body.geometry.index!
+  const index = shapeOf(body.geometry).index!
   for (let i = 0; i < index.count; i++) {
     body.getVertexPosition(index.getX(i), point)
     low.min(point)
