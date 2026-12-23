@@ -217,7 +217,8 @@ function tick(room: Room) {
   if (++room.frame % 3 === 0 || room.game?.phase === 'over') snapshot(room)
 }
 
-export function serveRooms(server: HTTPServer) {
+// `begun` sees each match as it starts, for tools that need it further along.
+export function serveRooms(server: HTTPServer, begun?: (game: Game) => void) {
   const rooms = new Map<string, Room>()
   function removePeer(r: Room, p: Peer) {
     r.peers = r.peers.filter((q) => q !== p)
@@ -404,6 +405,7 @@ export function serveRooms(server: HTTPServer) {
           r.difficulty,
         )
         if (r.mode === 'pvp') standoff(r.game)
+        begun?.(r.game)
         r.events.push(...r.game.events)
         snapshot(r, true)
       } else if (msg.type === 'dress' && !r.game && msg.player && typeof msg.player === 'object') {
