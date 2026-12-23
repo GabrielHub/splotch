@@ -93,6 +93,7 @@ for (const kind of [
   'thicket',
   'kingpin',
   'bellows',
+  'dollop',
   'hellbox',
   'hush',
   'verdict',

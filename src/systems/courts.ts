@@ -192,6 +192,34 @@ export const COURTS: Readonly<Record<Place, Court>> = {
     // Verdict and the two pans of its scales. See `VERDICT` in its module.
     free: (x, z) => [0, 6.8, -6.8].some((at) => Math.hypot(x - at, z + (at ? 7 : 8.8)) < 2.6),
   },
+  // Safes squared to the walls, with long runs between them for a charge.
+  'Counting House': {
+    sizes: [
+      [6, 6],
+      [7, 6],
+      [6, 7],
+    ],
+    cuts: [1, 2],
+    bites: 2,
+    cover: { least: 4, most: 5, w: 3, d: 1.7, h: 2.2, turn: (pick) => pick(2) * 2 * QUARTER },
+    holds: ['water', 'fire', 'spark', 'growth'],
+    clear: 6,
+  },
+  // Stacks of paint tins, and jars of all four colors.
+  'Color Kitchen': {
+    sizes: [
+      [7, 6],
+      [6, 7],
+      [6, 6],
+    ],
+    cuts: [2, 3],
+    bites: 2,
+    cover: { least: 4, most: 5, w: 3.4, d: 1.7, h: 2.1, turn: (pick) => pick(4) * QUARTER },
+    holds: ['fire', 'growth', 'water', 'spark'],
+    clear: 5,
+    // Dollop drops in at the far end of the middle, and it is wide.
+    free: (x, z) => z < -5 && Math.abs(x) < 2.6,
+  },
   // Rolls of paper on end at every angle, and all four inks.
   'Crown Press': {
     sizes: [[7, 7]],

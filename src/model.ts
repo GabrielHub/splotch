@@ -73,6 +73,8 @@ export type Conditions = {
   markTime?: number
   exposed?: number
   rearm?: number
+  // Coins this body still owes the team in the Counting House, in fractions.
+  purse?: number
 }
 export function vitality(hp: number): Health & Conditions {
   return {
@@ -132,6 +134,8 @@ export type Fighter = Player & {
   trail?: { spell: Spell; left: number; x: number; z: number }
   // A Bounty elite. Only the authority needs this. Its name and size travel.
   elite?: boolean
+  // A slime Dollop spat out, and whose body it still belongs to. Authority only.
+  kin?: string
 }
 // A spawner can be equipped independently of the host's normal attacks.
 export type Brood = {
@@ -246,6 +250,26 @@ export const GIMMICK_FIELDS = {
     beat: 'local',
     again: 'local',
   },
+  // state: 0 trotting, 1 aiming a charge, 2 charging, 3 breathing in, 4 about to
+  // sneeze, 5 in the air, 6 on its back. clock: seconds left of it. x, z: where
+  // the charge or the jump ends. fill: how full of coins it is.
+  // stone: the block a charge will hit, from 1. choke: a reaction went up its nose.
+  piggy: {
+    fury: 'count',
+    state: 'count',
+    clock: 'timer',
+    x: 'coord',
+    z: 'coord',
+    fill: 'unit',
+    fx: 'local',
+    fz: 'local',
+    next: 'local',
+    beat: 'local',
+    again: 'local',
+    bite: 'local',
+    stone: 'local',
+    choke: 'local',
+  },
   // state: 0 under the floor, 1 climbing, 2 holding the pages apart, 3 caught
   // between them, 4 slipping away. clock: seconds left of it. hands: how many
   // still hold. strain: how close the next is to giving, 0 to 1.
@@ -302,6 +326,21 @@ export const GIMMICK_FIELDS = {
     next: 'local',
     again: 'local',
     heard: 'local',
+  },
+  // state: 0 resting, 1 in the air, 2 swelling up to spit, 3 flat after it.
+  // clock: seconds left of it. x, z: where it comes down. beat: how many
+  // slimes it has spat, which says what color the next ones are.
+  dollop: {
+    fury: 'count',
+    state: 'count',
+    clock: 'timer',
+    x: 'coord',
+    z: 'coord',
+    beat: 'count',
+    load: 'count',
+    fx: 'local',
+    fz: 'local',
+    hops: 'local',
   },
 } as const satisfies Record<string, Record<string, Wire>>
 export type Gimmick = keyof typeof GIMMICK_FIELDS
@@ -424,6 +463,14 @@ export type EventKind =
   | 'voice'
   | 'bowl'
   | 'strike'
+  // Coins fly out of something, and one is picked up. `value` counts them.
+  | 'mint'
+  | 'coin'
+  // A cast that nobody had the mana for.
+  | 'broke'
+  | 'snort'
+  | 'sneeze'
+  | 'jackpot'
   // Somebody fell between two pages.
   | 'plunge'
   // The Gutter: the pages closing on it, and one hand torn loose.
@@ -442,6 +489,9 @@ export type EventKind =
   | 'bite'
   | 'shard'
   | 'swallow'
+  | 'splat'
+  | 'spit'
+  | 'gulp'
 export type GameEvent = Point & {
   id: number
   kind: EventKind

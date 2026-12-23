@@ -167,6 +167,12 @@ const WORLD: Partial<Record<GameEvent['kind'], Carried>> = {
   },
   cleave: { reach: 6, pulses: [p(0, 60, 0.15, 0.6), p(60, 160, 0.75, 0.2)], phone: [40] },
   doom: { reach: FAR, pulses: [p(0, 260, 1, 0.5), p(260, 260, 0.4, 0.15)], phone: [90] },
+  sneeze: { reach: 12, pulses: [p(0, 60, 0.1, 0.4), p(60, 150, 0.7, 0.4)] },
+  jackpot: {
+    reach: FAR,
+    pulses: [p(0, 150, 0.9, 0.4), ...[0, 1, 2, 3, 4].map((i) => p(170 + i * 60, 45, 0.06, 0.5 - 0.07 * i))],
+    phone: [50, 40, 10, 40, 10, 40, 10],
+  },
   snap: { reach: 14, pulses: [p(0, 45, 0.2, 0.8), p(55, 130, 0.4, 0.3)], phone: [18] },
   clamp: { reach: FAR, pulses: [p(0, 190, 1, 0.6), p(190, 260, 0.45, 0.2)], phone: [80] },
   strike: {

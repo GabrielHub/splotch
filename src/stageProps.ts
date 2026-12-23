@@ -321,6 +321,74 @@ const COVERS: Record<string, (m: Sculpt) => void> = {
       for (const s of [-1, 1]) m.brick(x, 0.95, s * 0.47, 0.28, 0.5, 0.05, 14)
     }
   },
+  // A strongbox with a wheel on each face. It has been run into before.
+  'Counting House'(m) {
+    m.brick(0, -0.4, 0, 3.3, 0.6, 1.4, 35, 0.09)
+    for (const x of [-1.4, 1.4]) m.brick(x, 0.1, 0, 0.44, 0.24, 1.5, 230, 0.08)
+    m.brick(0, 0.32, 0, 3.4, 1.9, 1.26, 66, 0.1)
+    m.brick(0, 2.18, 0, 3.52, 0.24, 1.42, 196, 0.1, Face.foot)
+    m.brick(0, 2.42, 0, 2.9, 0.08, 1, 48, 0.1)
+    for (const s of [-1, 1]) {
+      const z = s * 0.66
+      m.brick(0, 0.46, z, 3, 1.6, 0.14, 190, 0.08, Face.foot)
+      m.brick(0, 0.6, z + s * 0.05, 2.7, 1.32, 0.12, 40, 0.06)
+      // Hinges, a keyhole and the wheel.
+      for (const y of [0.74, 1.5]) m.brick(-1.42 * s, y, z + s * 0.07, 0.24, 0.3, 0.16, 236)
+      m.brick(0.86 * s, 0.98, z + s * 0.12, 0.26, 0.42, 0.06, 232)
+      m.brick(0.86 * s, 1.06, z + s * 0.15, 0.09, 0.24, 0.05, 10)
+      const hub = z + s * 0.17
+      for (let i = 0; i < 12; i++) {
+        const a = (i * TAU) / 12
+        m.brick(
+          -0.3 * s + Math.sin(a) * 0.46,
+          1.17 + Math.cos(a) * 0.46,
+          hub,
+          0.2,
+          0.15,
+          0.1,
+          i % 3 ? 226 : 150,
+        )
+      }
+      m.brick(-0.3 * s, 0.84, hub, 0.09, 0.82, 0.07, 214)
+      m.brick(-0.3 * s, 1.2, hub, 0.82, 0.09, 0.07, 214)
+      m.brick(-0.3 * s, 1.13, hub + s * 0.04, 0.24, 0.24, 0.09, 250)
+    }
+  },
+  // Tins of paint, two broad and a small one up on top, run down their sides.
+  'Color Kitchen'(m) {
+    m.brick(0, -0.4, 0, 3.4, 0.5, 1.4, 35, 0.09)
+    m.brick(0, 0.1, 0, 3.5, 0.14, 1.5, 52, 0.08)
+    const tin = (x: number, y: number, r: number, h: number, sz: number) => {
+      turned(
+        m,
+        x,
+        0,
+        [
+          [y, r, 60],
+          [y + 0.1, r - 0.03, 236],
+          [y + h * 0.28, r - 0.03, 24],
+          [y + h * 0.3, r, 214, Face.foot],
+          [y + h * 0.76, r, 24],
+          [y + h * 0.78, r - 0.03, 240],
+          [y + h - 0.1, r, 70],
+          [y + h, r, 226],
+          [y + h, r - 0.1, 30],
+          [y + h - 0.07, r - 0.1, 236, Face.foot],
+        ],
+        14,
+        sz,
+      )
+    }
+    tin(-0.9, 0.24, 0.84, 1.36, 0.86)
+    tin(0.92, 0.24, 0.82, 1.24, 0.88)
+    tin(-0.12, 1.6, 0.62, 0.85, 1)
+    for (const [x, z, w, h] of [
+      [-1.2, 0.68, 0.17, 0.7],
+      [-0.86, 0.74, 0.12, 0.42],
+      [1.16, 0.7, 0.15, 0.56],
+    ])
+      for (const s of [-1, 1]) m.brick(x * s, 1.56 - h, z * s, w, h, 0.1, 206, 0.03, Face.foot)
+  },
   // Three rolls of paper on end, wrapped in the stage's color.
   'Crown Press'(m) {
     m.brick(0, -0.4, 0, 3.4, 0.5, 1.4, 35, 0.09)
@@ -584,6 +652,55 @@ const VESSELS: Record<string, (m: Sculpt) => void> = {
       m.brick(s * 0.34, 0.64, 0, 0.2, 0.71, 0.34, 255, 0.05, Face.dye)
       m.brick(s * 0.34, 1.12, 0, 0.23, 0.05, 0.37, 26)
     }
+  },
+  // A desk inkwell in a brass collar, with its lid tipped back.
+  'Counting House'(m) {
+    m.brick(0, 0, 0, 1.18, 0.16, 1.18, 60, 0.14)
+    turned(
+      m,
+      0,
+      0,
+      [
+        [0.16, 0.48, 226],
+        [0.24, 0.58, 24],
+        [0.44, 0.59, 255, Face.dye],
+        [0.84, 0.59, 24],
+        [0.98, 0.46, 232],
+        [1.06, 0.38, 60],
+        [1.18, 0.44, 236],
+        [1.26, 0.44, 40],
+        [1.26, 0.34, 24],
+        [1.18, 0.34, 255, Face.dye],
+      ],
+      8,
+    )
+    m.brick(0, 1.2, -0.5, 0.62, 0.14, 0.12, 214, 0.03)
+    m.brick(0, 0.5, 0.57, 0.3, 0.26, 0.08, 246, 0.05)
+  },
+  // A stoppered glass jar, showing a deep band of what is in it.
+  'Color Kitchen'(m) {
+    turned(
+      m,
+      0,
+      0,
+      [
+        [0, 0.5, 40],
+        [0.07, 0.57, 238],
+        [0.2, 0.59, 24],
+        [0.23, 0.58, 255, Face.dye],
+        [0.72, 0.58, 255, Face.dye],
+        [0.92, 0.46, 24],
+        [0.95, 0.44, 236],
+        [1.04, 0.38, 30],
+        [1.07, 0.47, 246],
+        [1.16, 0.47, 60],
+        [1.16, 0.36, 255, Face.dye],
+        [1.35, 0.27, 255, Face.dye],
+      ],
+      12,
+    )
+    m.brick(0, 0.34, 0.56, 0.5, 0.36, 0.08, 246, 0.05)
+    m.brick(0, 0.34, -0.56, 0.5, 0.36, 0.08, 246, 0.05)
   },
   // A drum of printer's ink with a broad label and an open top.
   'Crown Press'(m) {

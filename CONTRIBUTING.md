@@ -87,6 +87,7 @@ While a boss with a gimmick lives, the panel adds a **Bosses** group. Each entry
 | `kingpin.bowl`    | Kingpin: bowl now              | The next bowl falls due                                               |
 | `bellows.fill`    | Bellows: one hit from bursting | It is full of air. The next hit pops it                               |
 | `bellows.move`    | Bellows: next attack now       | It gulps, or does what its size is good for                           |
+| `dollop.spit`     | Dollop: spit now               | It swells on the next tick, then spits                                |
 | `hellbox.heat`    | Hellbox: heat it through       | Hot enough for a Water quench                                         |
 | `hellbox.leap`    | Hellbox: leap now              | The next leap falls due                                               |
 | `hush.hang`       | Hush: hang the notes           | The current bar ends now and leaves its notes hanging                 |
@@ -95,6 +96,10 @@ While a boss with a gimmick lives, the panel adds a **Bosses** group. Each entry
 | `verdict.condemn` | Verdict: pass sentence         | Its patience runs out now, against the low half                       |
 | `maker.drop`      | Maker: lay the free hands down | Free hands lie flat where they hang, ready for their counter          |
 | `maker.lean`      | Maker: lean in                 | Counts as four pins. The next tick leans it in                        |
+| `piggy.charge`    | Penny: charge now              | Its next move is a charge, and falls due                              |
+| `piggy.sneeze`    | Penny: sneeze now              | Its next move is a sneeze, and falls due                              |
+| `piggy.stuff`     | Penny: stuff it full           | Fills it, so its next move is the leap                                |
+| `piggy.tip`       | Penny: tip it over             | A reaction catches it breathing in                                    |
 
 The **Cards** group opens a draft on the current floor (`cards.draft`) or adds a card to the run (`cards.take` with its id).
 

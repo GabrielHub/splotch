@@ -21,7 +21,9 @@ export type Climate =
   | 'furnace'
   | 'echo'
   | 'wind'
+  | 'vivid'
   | 'storm'
+  | 'lean'
   | 'loose'
 export const CLIMATES: Readonly<Record<Place, Climate>> = {
   Floodgate: 'flood',
@@ -32,7 +34,10 @@ export const CLIMATES: Readonly<Record<Place, Climate>> = {
   'Type Foundry': 'furnace',
   'Choir Loft': 'echo',
   'High Court': 'wind',
+  'Color Kitchen': 'vivid',
   'Crown Press': 'storm',
+  // Mana has to be earned. See coins.ts.
+  'Counting House': 'lean',
   Bindery: 'loose',
 }
 
@@ -61,6 +66,8 @@ export const WEATHER = {
   // Metres a second the air carries whatever lies on the floor, and how much
   // faster when the floor itself is tipped as far as it goes. `slide` is for people.
   wind: { speed: 1.15, tipped: 3.2, slide: 3.1 },
+  // Color never dries. A mark stays on a monster until something reacts with it.
+  vivid: { mark: 60 },
   // The sky answers a Spark on the spot it struck.
   storm: { delay: 0.62, r: 1.7, power: 0.6, apart: 2.4 },
   // Every shove carries a monster this much farther, and off an edge.

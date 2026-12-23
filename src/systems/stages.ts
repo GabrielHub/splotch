@@ -116,6 +116,19 @@ export const STAGES: Readonly<Record<Place, Stage>> = {
       { kind: 'shellac', weight: 2, from: 3, fewer: 1 },
     ],
   },
+  'Color Kitchen': {
+    // The colors come in a pair at a time, before the thing they are pieces of.
+    boss: 'dollop',
+    lead: 'tideslime',
+    residents: [
+      { kind: 'grunt', weight: 2, from: 1 },
+      { kind: 'tideslime', weight: 3, from: 1 },
+      { kind: 'emberslime', weight: 3, from: 1 },
+      { kind: 'sparkslime', weight: 3, from: 2 },
+      { kind: 'rootslime', weight: 3, from: 3 },
+      { kind: 'brute', weight: 2, from: 4, fewer: 1 },
+    ],
+  },
   'Crown Press': {
     boss: 'maker',
     lead: 'misprint',
@@ -125,6 +138,19 @@ export const STAGES: Readonly<Record<Place, Stage>> = {
       { kind: 'wick', weight: 1, from: 2, fewer: 1 },
       { kind: 'shellac', weight: 1, from: 3, fewer: 1 },
       { kind: 'binder', weight: 1, from: 4, fewer: 1 },
+    ],
+  },
+  'Counting House': {
+    // Big slow purses to work on, and thieves that make off with what falls out.
+    boss: 'piggy',
+    lead: 'magpie',
+    residents: [
+      { kind: 'grunt', weight: 4, from: 1 },
+      { kind: 'magpie', weight: 3, from: 1, fewer: 1 },
+      { kind: 'brute', weight: 3, from: 1, fewer: 1 },
+      { kind: 'pouncer', weight: 2, from: 2 },
+      { kind: 'drip', weight: 2, from: 3, fewer: 1 },
+      { kind: 'shellac', weight: 2, from: 4, fewer: 1 },
     ],
   },
 }
