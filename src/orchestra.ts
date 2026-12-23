@@ -8,7 +8,12 @@ const TAU = 2 * Math.PI
 type Render = (data: Float32Array, hz: number) => void
 type Instrument = { seconds: number; roots: readonly number[]; render: Render }
 
-const random = () => 2 * Math.random() - 1
+// Noise from a fixed seed, so an instrument sounds the same on every visit.
+let seed = 1
+const random = () => {
+  seed = (Math.imul(seed, 1664525) + 1013904223) >>> 0
+  return seed / 2147483648 - 1
+}
 // A gentle shoulder. Loud partials that line up round off instead of clipping.
 const drive = (data: Float32Array, amount: number) => {
   for (let i = 0; i < data.length; i++) data[i] = Math.tanh(data[i] * amount)

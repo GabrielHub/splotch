@@ -97,10 +97,11 @@ export function whereabouts(game: Game) {
 // The songs that suit what is on screen. Every client picks its own.
 export function repertoire(game: Game): readonly Song[] {
   const tower = game.mode === 'horde' && !game.practiceBoss
-  if ((tower && isBossWave(game.wave)) || game.actors.some((a) => isBoss(a.kind) && a.hp > 0))
-    return BOSS_SONGS
   // The next stage's song carries the ride up to it.
-  return (tower && STAGE_SONGS[floorCards[floorOf(game.wave) - 1]?.name]) || FIGHTS
+  const riding = game.phase === 'ascend'
+  if ((tower && isBossWave(game.wave) && !riding) || game.actors.some((a) => isBoss(a.kind) && a.hp > 0))
+    return BOSS_SONGS
+  return (tower && STAGE_SONGS[placeAt(floorOf(game.wave) + (riding ? 1 : 0)) ?? '']) || FIGHTS
 }
 
 // A boss's song holds something back until the fight turns.

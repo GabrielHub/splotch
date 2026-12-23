@@ -332,7 +332,6 @@ test('each stage and boss brings its own songs, and Shuffle avoids what was just
   assert.equal(repertoire(g), STAGE_SONGS.Floodgate)
   g.wave = 5
   assert.equal(repertoire(g), BOSS_SONGS)
-  g.wave = 6
   g.phase = 'ascend'
   assert.equal(repertoire(g), STAGE_SONGS.Spillway)
   assert.equal(repertoire(createGame('pvp', [player, { ...player, id: 'p2' }])), FIGHTS)

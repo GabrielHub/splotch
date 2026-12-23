@@ -1,3 +1,5 @@
+import type { Place } from './systems/tower.ts'
+
 // Track metadata shared by settings, profile storage and the adaptive score.
 // `grid` is how many steps make a beat, 4 unless the song counts in threes.
 type Meta = { name: string; bpm: number; swing: readonly number[]; grid?: 3 }
@@ -45,7 +47,7 @@ export const FIGHTS: readonly Written[] = [
   'nightmarket',
 ]
 export const BOSS_SONGS: readonly Written[] = ['stoppress', 'redink']
-export const STAGE_SONGS: Readonly<Record<string, readonly Written[]>> = {
+export const STAGE_SONGS: Readonly<Record<Place, readonly Written[]> & Record<string, readonly Written[]>> = {
   // Everyone hears the first floor most, so it has the most to choose from.
   Floodgate: ['wetplate', 'nightmarket', 'hothouse'],
   Spillway: ['coldpress', 'nightmarket'],

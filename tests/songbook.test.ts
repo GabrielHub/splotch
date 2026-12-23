@@ -1,11 +1,11 @@
 import assert from 'node:assert/strict'
 import { test } from 'vite-plus/test'
 import { hz, instruments } from '../src/band.ts'
-import { floorCards } from '../src/floorCards.ts'
 import { isWritten, score, type Energy } from '../src/music.ts'
 import { orchestra } from '../src/orchestra.ts'
 import { chord, perform, playersOf, sheet, tune } from '../src/songbook.ts'
 import type { Play } from '../src/synth.ts'
+import { CLIMB } from '../src/systems/tower.ts'
 import { BOSS_SONGS, FIGHTS, STAGE_SONGS, tracks } from '../src/trackMeta.ts'
 
 const written = tracks.filter(isWritten)
@@ -67,7 +67,7 @@ test('Hush can take a song apart and leave the bass until last', () => {
 })
 
 test('every stage has its songs, and the menu plays without the recorded band', () => {
-  for (const { name } of floorCards) assert.ok(STAGE_SONGS[name]?.length, name)
+  for (const place of CLIMB) assert.ok(STAGE_SONGS[place].length, place)
   const placed = new Set([...FIGHTS, ...BOSS_SONGS, 'blankpage'])
   assert.deepEqual(new Set(written), placed)
   for (const pool of Object.values(STAGE_SONGS)) for (const song of pool) assert.ok(FIGHTS.includes(song))
