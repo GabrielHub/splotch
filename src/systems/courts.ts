@@ -156,6 +156,8 @@ export const COURTS: Readonly<Record<Place, Court>> = {
     cover: { least: 4, most: 5, w: 3.6, d: 1.5, h: 2.4, turn: (pick) => pick(2) * 2 * QUARTER },
     holds: ['spark', 'water', 'growth', 'fire'],
     clear: 5.4,
+    // Verdict and the two pans of its scales. See `VERDICT` in its module.
+    free: (x, z) => [0, 7.6, -7.6].some((at) => Math.hypot(x - at, z + (at ? 6.4 : 9.6)) < 2.6),
   },
   // Rolls of paper on end at every angle, and all four inks.
   'Crown Press': {

@@ -42,6 +42,9 @@ export const WEATHER = {
   // A blast of radius `least` or more is heard again on the same spot. `r` and
   // `power` are shares of the first. `apart` keeps a barrage to one echo a spot.
   echo: { delay: 0.6, r: 0.75, power: 0.35, least: 1.8, apart: 1.6, push: 5 },
+  // Metres a second the air carries whatever lies on the floor, and how much
+  // faster when the floor itself is tipped as far as it goes. `slide` is for people.
+  wind: { speed: 1.15, tipped: 3.2, slide: 3.1 },
   // The sky answers a Spark on the spot it struck.
   storm: { delay: 0.62, r: 1.7, power: 0.6, apart: 2.4 },
 }
@@ -161,6 +164,48 @@ export function echo(
 // Nobody aims the weather, so neither of these touches the caster's team.
 export const isWeather = (h: Pick<Hazard, 'kind' | 'spell'>) => h.kind === 'echo' || isAnswer(h)
 
+// Which way the wind is blowing and how hard. It comes round between waves.
+// While Verdict holds the court on its scales, everything runs downhill.
+const air = { x: 0, z: 0 }
+export function gale(game: Game) {
+  const { speed, tipped } = WEATHER.wind
+  if (game.actors.some((a) => a.verdict && a.hp > 0)) {
+    air.x = slope(game) * tipped
+    air.z = 0
+    return air
+  }
+  let n = Math.imul(game.layout ^ Math.imul(game.wave, 0x9e3779b9), 0x21f0aaad)
+  n = Math.imul(n ^ (n >>> 15), 0x735a2d97)
+  const turn = (((n ^ (n >>> 15)) >>> 0) / 4294967296) * Math.PI * 2
+  air.x = Math.sin(turn) * speed
+  air.z = Math.cos(turn) * speed
+  return air
+}
+
+// How far the whole court leans to the east while its scales are uneven.
+export function slope(game: Game) {
+  if (game.mode !== 'horde') return 0
+  for (const a of game.actors) if (a.verdict && a.hp > 0) return a.verdict.tilt
+  return 0
+}
+
+// Water, fire and steam go where the air goes. Growth has roots. A replica
+// runs this between snapshots, so a pool glides there as well.
+export function drift(game: Game, dt: number) {
+  if (climateOf(game) !== 'wind' || !game.fields.length) return
+  const { x, z } = gale(game)
+  if (!x && !z) return
+  const map = layout(game)
+  for (const f of game.fields) {
+    if (f.kind === 'growth' || f.kind === 'heal') continue
+    const nx = f.x + x * dt,
+      nz = f.z + z * dt
+    // It piles up at the rim instead of blowing out over nothing.
+    if (tileAtXY(game, map, nx, f.z)) f.x = nx
+    if (tileAtXY(game, map, f.x, nz)) f.z = nz
+  }
+}
+
 // The slow half of the weather: shoots creep and warm pools boil away.
 const GOLDEN = Math.PI * (3 - Math.sqrt(5))
 export function climates(game: Game, dt: number) {
@@ -168,6 +213,7 @@ export function climates(game: Game, dt: number) {
   if (climate === 'lane') bowl(game)
   if (!game.fields.length) return
   if (climate === 'overgrowth') creep(game, dt)
+  else if (climate === 'wind') drift(game, dt)
   else if (climate === 'furnace') boil(game, dt)
 }
 

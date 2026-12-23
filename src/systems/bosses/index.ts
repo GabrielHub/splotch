@@ -8,6 +8,7 @@ import { kingpin } from './kingpin.ts'
 import { hellbox } from './hellbox.ts'
 import { hush } from './hush.ts'
 import { maker } from './maker.ts'
+import { verdict } from './verdict.ts'
 import { undertow } from './undertow.ts'
 import { GIMMICKS, type Actor, type Combatant, type Game, type Gimmick } from '../../model.ts'
 import type { Boss, BossModule, BotPlan, Hit } from './kit.ts'
@@ -20,7 +21,7 @@ export { asked, attach, paced, propSpots, propsOf, spawnProp } from './kit.ts'
 let MODULES: { [K in Gimmick]: BossModule<K> } | undefined
 type Any = BossModule<Gimmick>
 const mod = (kind: string) =>
-  (MODULES ??= { monolith, thicket, undertow, hellbox, maker, hush, kingpin })[kind as Gimmick] as
+  (MODULES ??= { monolith, thicket, undertow, hellbox, maker, hush, kingpin, verdict })[kind as Gimmick] as
     | Any
     | undefined
 

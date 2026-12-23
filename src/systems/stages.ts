@@ -82,7 +82,7 @@ export const STAGES: Readonly<Record<Place, Stage>> = {
   },
   'High Court': {
     // Nearly everything up here flies, or throws from a distance.
-    boss: 'maker',
+    boss: 'verdict',
     lead: 'arcwing',
     residents: [
       { kind: 'pouncer', weight: 3, from: 1 },

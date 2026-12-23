@@ -132,10 +132,10 @@ export type Fighter = Player & {
 export type Brood = {
   brood: { next: number; ranks: number; width: number; sent: number; interval: number }
 }
-// How a field of a boss gimmick travels. 'unit' is 0..1 in a byte, 'timer'
+// How a field of a boss gimmick travels. 'unit' is 0..1 in a byte, 'lean' -1..1, 'timer'
 // is seconds at 1/64 s, 'count' a byte, 'coord' a signed floor position. A 'local' field
 // stays with the authority and reads 0 on a replica.
-export type Wire = 'unit' | 'timer' | 'count' | 'coord' | 'angle' | 'local'
+export type Wire = 'unit' | 'lean' | 'timer' | 'count' | 'coord' | 'angle' | 'local'
 // Each boss with a gimmick carries one component named after its kind. Its
 // rules live in src/systems/bosses/<kind>.ts. The protocol sends the fields
 // in this order, so add a field here and it travels.
@@ -240,6 +240,28 @@ export const GIMMICK_FIELDS = {
     respot: 'local',
     beat: 'local',
     again: 'local',
+  },
+  // state: 0 at rest, 1 weighing, 2 level and open, 3 passing sentence. clock:
+  // seconds left of it. tilt: how far the court leans, 1 is all the way east.
+  // east, west: what lies in each pan. side: the pan it acts on, 1 is east.
+  // falls: seconds until a weight lands there. x, z: where the sword is aimed.
+  // cut: seconds until it lands.
+  verdict: {
+    fury: 'count',
+    state: 'count',
+    clock: 'timer',
+    tilt: 'lean',
+    east: 'count',
+    west: 'count',
+    side: 'count',
+    falls: 'timer',
+    x: 'coord',
+    z: 'coord',
+    cut: 'timer',
+    held: 'local',
+    next: 'local',
+    again: 'local',
+    heard: 'local',
   },
 } as const satisfies Record<string, Record<string, Wire>>
 export type Gimmick = keyof typeof GIMMICK_FIELDS
@@ -357,6 +379,10 @@ export type EventKind =
   | 'voice'
   | 'bowl'
   | 'strike'
+  | 'weigh'
+  | 'poise'
+  | 'cleave'
+  | 'doom'
 export type GameEvent = Point & {
   id: number
   kind: EventKind
