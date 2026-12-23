@@ -25,6 +25,7 @@ import { Controls, type Device, type Nav } from './controls'
 import { ensureTouchCss, touchActive } from './touch'
 import { Couch, deviceName, tags } from './couch'
 import { roles, data, player, reward, save } from './profile'
+import { tracks } from './trackMeta'
 import {
   change,
   PARTS,
@@ -164,8 +165,8 @@ async function start() {
     event(e: GameEvent, g: Game, focusX: number) {
       sound?.event(e, g, focusX)
     },
-    track(g: Game | undefined, preview: boolean) {
-      sound?.track(g, preview)
+    track(g: Game | undefined, scene?: 'menu' | 'audio') {
+      sound?.track(g, scene)
     },
   }
 
@@ -694,7 +695,9 @@ async function start() {
     else if (['back', 'quit', 'leave'].includes(cmd)) audio.select('back')
     else audio.select('confirm')
     if (cmd.startsWith('track:')) {
-      data.track = cmd.slice(6) as typeof data.track
+      const list = ['shuffle', ...tracks] as const
+      const to = list.indexOf(data.track) + (cmd === 'track:back' ? -1 : 1)
+      data.track = list[(to + list.length) % list.length]
       save()
       show('audio')
       return
@@ -1037,7 +1040,11 @@ async function start() {
         }
       }
     }
-    audio.track(fight() ? game : undefined, menu.page === 'audio')
+    if (menu.page === 'audio') menu.playing(sound?.title ?? '')
+    audio.track(
+      fight() ? game : undefined,
+      menu.page === 'audio' ? 'audio' : game || trailer.showing() ? undefined : 'menu',
+    )
     if (menu.page === 'pads')
       for (const [device, buttons, light, heavy] of ctrl.pressed()) {
         for (const i of buttons) {
