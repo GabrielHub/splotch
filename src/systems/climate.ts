@@ -22,6 +22,7 @@ export type Climate =
   | 'echo'
   | 'vivid'
   | 'storm'
+  | 'lean'
   | 'loose'
 export const CLIMATES: Readonly<Record<Place, Climate>> = {
   Floodgate: 'flood',
@@ -33,6 +34,8 @@ export const CLIMATES: Readonly<Record<Place, Climate>> = {
   'Choir Loft': 'echo',
   'Color Kitchen': 'vivid',
   'Crown Press': 'storm',
+  // Mana has to be earned. See coins.ts.
+  'Counting House': 'lean',
   Bindery: 'loose',
 }
 

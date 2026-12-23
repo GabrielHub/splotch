@@ -11,6 +11,7 @@ import { HELLBOX } from '../systems/bosses/hellbox.ts'
 import { HUSH } from '../systems/bosses/hush.ts'
 import { OPEN, PLAYING } from '../systems/bosses/staff.ts'
 import { AWAY, DOWN, MAKER } from '../systems/bosses/maker.ts'
+import { SNUFFLE, TROT } from '../systems/bosses/piggy.ts'
 import { SWIM } from '../systems/bosses/undertow.ts'
 import type { LabApi } from './index.ts'
 import { registerLab, type LabEntry } from './registry.ts'
@@ -72,6 +73,32 @@ registerLab(
   entry('undertow', 'dive', 'Undertow: dive now', (game, boss) => {
     if (boss.undertow.state !== SWIM) return 0
     boss.undertow.sound = game.time
+    return 1
+  }),
+  // Moves come in a fixed order. The next one falls due, at this step of it.
+  ...(
+    [
+      ['charge', 'charge now', 0],
+      ['sneeze', 'sneeze now', 1],
+    ] as const
+  ).map(([id, label, beat]) =>
+    entry('piggy', id, 'Penny: ' + label, (game, boss) => {
+      if (boss.piggy.state !== TROT) return 0
+      boss.piggy.beat = beat
+      boss.piggy.next = game.time
+      return 1
+    }),
+  ),
+  // Full to the slot. Its next move is the leap.
+  entry('piggy', 'stuff', 'Penny: stuff it full', (_game, boss) => {
+    boss.piggy.fill = 1
+    return 1
+  }),
+  // It breathes in, and a reaction has just caught it.
+  entry('piggy', 'tip', 'Penny: tip it over', (_game, boss) => {
+    boss.piggy.state = SNUFFLE
+    boss.piggy.clock = 1
+    boss.piggy.choke = 1
     return 1
   }),
   // Every pin counts as down. The next ball puts it over.

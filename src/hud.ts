@@ -29,6 +29,7 @@ import { DOWN, stateOf } from './systems/bosses/maker'
 import { BRISTLE, BURST, FLAT as SPENT, GULP, RISE } from './systems/bosses/bellows'
 import { FLAT as FLATTENED, SWELL, isSlime } from './systems/bosses/dollop'
 import { AIM as BOWLING, FLAT, SET } from './systems/bosses/kingpin'
+import { AIM as PAWING, CHARGE as RUNNING, LEAP, OVER, SNEEZE, SNUFFLE } from './systems/bosses/piggy'
 import { AIM, BEACHED, UNDER } from './systems/bosses/undertow'
 import { COUNTERS, MANA } from './systems/rules'
 import { mods } from './systems/cards'
@@ -118,6 +119,15 @@ function gimmickLine(boss: Actor, actors: readonly Actor[]) {
     if (state === BOWLING) return set('Bowling · hit the red ball first', 'danger', -1, clock)
     if (!pins) return set('Now bowl it over', 'hot')
     return set('Knock a ball into the pins · ' + pins + ' left', '')
+  }
+  if (boss.piggy) {
+    const { state, clock, fill } = boss.piggy
+    if (state === OVER) return set('Knocked over · attack now', 'open', -1, clock)
+    if (state === PAWING || state === RUNNING) return set('Charge · step off the lane', 'danger', fill, clock)
+    if (state === LEAP) return set('Leap · leave the circle', 'danger', fill, clock)
+    if (state === SNEEZE) return set('Hot coins · keep moving', 'danger', fill, clock)
+    if (state === SNUFFLE) return set('Inhaling · use a reaction', 'hot', fill)
+    return set('Bait it into a safe', '', fill)
   }
   if (boss.gutter) {
     const { state, clock, hands, strain, shut } = boss.gutter

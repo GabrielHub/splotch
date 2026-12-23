@@ -166,7 +166,7 @@ Then the lift takes everyone up, wherever they stand. Stragglers are tossed aboa
 
 Every stage has its own residents, and they get tougher as you climb. A newcomer leads the wave that introduces it. Dash out of the Pouncer's landing zone or root it before it lands. Slip between the Arcwing's three sparks. Close in on the Sower as it backs away to lob rooting spores.
 
-Look at the floor as you arrive, because each stage changes how spells behave. Water spreads in the flooded Floodgate and freezes in the snowy Spillway. Vines creep in the Glasshouse, shoved creatures slide and bowl each other over in the Skittle Alley, creatures knocked off their feet float in the Drowned Quarter, fires keep burning in the Foundry, the floor of the Bindery comes apart, big blasts echo a beat later in the Choir Loft, marks never dry in the Color Kitchen and lightning strikes twice in the storm at the top. Hush swallows the echoes, and each part of the music you win back makes them stronger. Mixes still make what they always make.
+Look at the floor as you arrive, because each stage changes how spells behave. Water spreads in the flooded Floodgate and freezes in the snowy Spillway. Vines creep in the Glasshouse, shoved creatures slide and bowl each other over in the Skittle Alley, creatures knocked off their feet float in the Drowned Quarter, fires keep burning in the Foundry, the floor of the Bindery comes apart, big blasts echo a beat later in the Choir Loft, marks never dry in the Color Kitchen and lightning strikes twice in the storm at the top. Hush swallows the echoes, and each part of the music you win back makes them stronger. In the Counting House mana hardly comes back by itself, so pick up the coins your hits knock loose. Mixes still make what they always make.
 
 The Bindery's floor is four loose pages. They shake first, then part, slide past each other and close again. Everything on a page goes with it, and a pool lying across a fold is torn in two. Dash over a gap or wait for the pages to come round. Fall in and you lose some health and land on the nearest page. Monsters don't come back, so knock them in.
 
@@ -174,7 +174,7 @@ Smudges and roaches fall to anything. The creatures that arrive later reward a p
 
 ### Read the element
 
-A creature that attacks with an element belongs to it. Smudges, Blots, Shellacs, Misprints, Monolith, Kingpin, Gutter, Bellows, Hellbox, Hush and Dollop have none. Each element beats the next around the wheel.
+A creature that attacks with an element belongs to it. Smudges, Blots, Shellacs, Misprints, Monolith, Kingpin, Gutter, Bellows, Hellbox, Penny, Magpies, Hush and Dollop have none. Each element beats the next around the wheel.
 
 You don't have to remember the wheel in a fight. The arrow-shaped badge beside a creature's health bar shows the element it is weak to, in the color of that button on your bar. **How to play → Tips** shows the whole wheel.
 
@@ -214,6 +214,10 @@ Each of these creatures asks a different question, and each shows its move befor
 - **Drip** is a heavy bead of Water. Finish it plainly and it splashes into two Smudges. Finish it with a reaction and it boils away whole.
 - **Misprint** wears the look of somebody on your team, drained of color. It throws back the last element its target loaded, so keep an eye on what you leave on your bar.
 
+### Magpie
+
+**Magpie** steals coins in the Counting House. With a coin in its beak it stays out of reach and only comes in to peck now and then. Beat it and it drops everything it took, with extra.
+
 ### Bosses
 
 A boss guards the last wave of every floor: Monolith, Undertow, Thicket, Kingpin, Bellows, Gutter, Hellbox, Hush or the Maker. The order changes with every run, and the Maker is always last. No two are fought the same way. Watch for **Boss approaching** after the fourth wave. The camera follows the boss while it makes its entrance, and combat resumes after it lands. Watch the warning under its health bar and the red marks on the floor. At half health the boss enters **Phase II** for the rest of the fight.
@@ -233,6 +237,8 @@ A boss guards the last wave of every floor: Monolith, Undertow, Thicket, Kingpin
 **Hellbox** is an iron furnace crate heaped with broken metal type. It leaps onto a marked spot and stamps, and each landing drives a wave of type out across the court. Dash through the wave or put cover between you and the crate. Hits glance off cold metal. Heat it with Fire until it glows, then hit it with Water to crack it open. Water on cold metal only cools it further. After three leaps it settles for a while, which is the time to work on it. In Phase II every landing stamps twice.
 
 **Hush** takes the sound and the color out of the room. It writes a bar of music on the floor, then a bright line sweeps along it and every note strikes the circle drawn under it. Move off the circles before the line reaches them. Between bars three stolen notes hang in the air. Hit each with its own color, alone or in a reaction. When all three have rung, Hush is stunned and takes full damage for a few seconds. At any other time it shrugs most hits off. Every quarter of its health brings back one part of the music. In Phase II a second voice follows two beats behind the first, mirrored. The whole fight can be played with the sound off.
+
+**Penny** is a giant china piggy bank, and it guards the Counting House. You start with enough mana for a couple of casts and only a trickle comes back. Hit the pig and coins fly out of the slot in its back. Each coin is mana, and the emptier your bar, the farther away you can grab one from. In a team, coins go to whoever needs them. Step off the red lane before it charges. If a safe stands in that lane it crashes and rolls over, stunned, with everything it was holding on the floor. When it breathes in to swallow coins, a reaction tips it over too. It also sneezes red-hot coins. Keep out of the red circles and pick the coins up when they turn gold. The meter under its name shows how full it is. When it is stuffed it leaps on you and scatters the lot. In Phase II it charges twice in a row.
 
 **Dollop** is a giant slime, and slow. It moves in single bounces, so get out of the red circle before it lands. The violet ring around that only slows you. The colors inside it are the slimes it will spit next. Each one is immune to its own element and weak to the one on its badge. Slimes are pieces of Dollop, so it loses health and shrinks when it spits, and swallows any it lands on to get that health back. Pop them first. It lies flat for a few seconds after spitting, which is when hits land in full. In Phase II it spits more often, and more at a time. When it goes, its slimes go with it.
 

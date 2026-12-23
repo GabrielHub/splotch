@@ -66,6 +66,8 @@ const INLAYS: Record<Place, (x: number, z: number) => boolean> = {
   // Drops let fall in rows.
   'Color Kitchen': (x, z) => x % 4 === 2 && z % 4 === 2,
   'Crown Press': (x, z) => Math.abs(Math.hypot(x, z) - 8) < 1,
+  // Columns, ruled for figures.
+  'Counting House': (x) => x === 4 || x === 10,
 }
 const PAPER = new Color(0x939393)
 const inks = new Map(PLACES.map((place) => [place, new Color(floorCards[place].color)]))

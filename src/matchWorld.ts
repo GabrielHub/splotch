@@ -962,7 +962,9 @@ export class MatchWorld {
     const fog = scene.fog as T.Fog
     fog.near = dist + 8 + (front - back) * 0.35
     fog.far = fog.near + 32
-    const dim = game.hazards.some((h) => (h.kind !== 'work' && h.kind !== 'cask') || h.spell === 'yyyy')
+    const dim = game.hazards.some(
+      (h) => (h.kind !== 'work' && h.kind !== 'cask' && h.kind !== 'coin') || h.spell === 'yyyy',
+    )
       ? 0.42
       : game.actors.some((a) => a.kind === 'player' && a.charge > 0.48)
         ? 0.57

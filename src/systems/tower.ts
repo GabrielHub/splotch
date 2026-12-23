@@ -18,6 +18,7 @@ const STANDS = {
   'Skittle Alley': 'middle',
   'Type Foundry': 'high',
   'Choir Loft': 'high',
+  'Counting House': 'middle',
   Bindery: 'high',
   'Crown Press': 'crown',
 } as const satisfies Record<string, 'foot' | 'low' | 'middle' | 'high' | 'crown'>

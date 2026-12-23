@@ -176,6 +176,19 @@ export const COURTS: Readonly<Record<Place, Court>> = {
     free: (x, z) => Math.abs(x) > 8.5 && Math.abs(z) < 5.7,
     bare: true,
   },
+  // Safes squared to the walls, with long runs between them for a charge.
+  'Counting House': {
+    sizes: [
+      [6, 6],
+      [7, 6],
+      [6, 7],
+    ],
+    cuts: [1, 2],
+    bites: 2,
+    cover: { least: 4, most: 5, w: 3, d: 1.7, h: 2.2, turn: (pick) => pick(2) * 2 * QUARTER },
+    holds: ['water', 'fire', 'spark', 'growth'],
+    clear: 6,
+  },
   // Stacks of paint tins, and jars of all four colors.
   'Color Kitchen': {
     sizes: [

@@ -94,6 +94,10 @@ While a boss with a gimmick lives, the panel adds a **Bosses** group. Each entry
 | `hush.chord`     | Hush: break the silence        | Counts as three rung notes. The next tick opens it                    |
 | `maker.drop`     | Maker: lay the free hands down | Free hands lie flat where they hang, ready for their counter          |
 | `maker.lean`     | Maker: lean in                 | Counts as four pins. The next tick leans it in                        |
+| `piggy.charge`   | Penny: charge now              | Its next move is a charge, and falls due                              |
+| `piggy.sneeze`   | Penny: sneeze now              | Its next move is a sneeze, and falls due                              |
+| `piggy.stuff`    | Penny: stuff it full           | Fills it, so its next move is the leap                                |
+| `piggy.tip`      | Penny: tip it over             | A reaction catches it breathing in                                    |
 
 The **Cards** group opens a draft on the current floor (`cards.draft`) or adds a card to the run (`cards.take` with its id).
 
