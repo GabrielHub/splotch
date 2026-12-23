@@ -20,7 +20,7 @@ export const thicket: Staging = {
       // First only the bud, clenched. Then the stem under it, and it opens.
       const bud = span(t, BUD - 0.15, BUD + 0.45),
         stem = span(t, 3.1, LAND - 0.1)
-      body.y += -8 + bud * 4.1 + stem * 3.9
+      body.y += -8 + bud * 5.2 + stem * 2.8
       body.wide = mix(0.62, 1, stem) * (1 + 0.14 * jolt(t, LAND, 0.5))
       body.tall = mix(0.85, 1, stem) * (1 + 0.1 * Math.sin(Math.PI * stem))
       body.yaw += 1.4 * (1 - span(t, 2, LAND)) + 0.05 * Math.sin(t * 34) * bud * (1 - stem)

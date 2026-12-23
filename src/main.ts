@@ -1006,7 +1006,8 @@ async function start() {
       if (live || world.stale) {
         const hidden = menu.page === 'fight' && m.updateBanner(dt, game, world.renderer)
         const contacts = world.draw(live ? dt : 0.001, game, self, !!socket, !!couch, hidden)
-        m.letterbox(world.cinema && menu.page === 'fight' && game.phase !== 'over')
+        const watching = menu.page === 'fight' && game.phase !== 'over'
+        m.letterbox(watching && world.cinema, watching && world.staging)
         if (live && menu.page === 'fight')
           for (const beat of world.beats) {
             sound?.scenery(beat)

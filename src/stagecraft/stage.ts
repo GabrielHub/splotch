@@ -68,10 +68,19 @@ const STANDS: readonly Stand[] = [
   [0.15, 0],
   [1, 1.8],
   [-1, 1.8],
+  [0.5, 0.9],
+  [-0.5, 0.9],
   [0.15, 3.4],
 ]
+// What has to be seen of the subject, as metres to its side and up, and how
+// much it matters. The middle first, then both feet.
+const PARTS = [
+  [0, 0, 6],
+  [-1.9, -1.2, 1],
+  [1.9, -1.2, 1],
+] as const
 type Solid = Pick<Block, 'x' | 'z' | 'w' | 'd' | 'h' | 'yaw'>
-// Whether something stands between the camera and most of the way to the subject.
+// Whether something stands between the camera and most of the way to a point.
 function blocks(o: Solid, from: Vector3, to: Vector3) {
   const c = Math.cos(o.yaw),
     s = Math.sin(o.yaw)
@@ -133,6 +142,7 @@ export class Stage {
     crown: 0,
     sing: 0,
     grip: 0,
+    court: 0,
   }
   // 1 hands the camera back to the fight.
   court = 0
@@ -212,8 +222,9 @@ export class Stage {
     for (const p of this.game.actors)
       if (p.kind === 'player' && p.hp > 0) solid.push({ x: p.x, z: p.z, w: 0.3, d: 0.3, h: 2.2, yaw: 0 })
     const shot = shots[i]
-    const open = ([side, up]: Stand) =>
-      [0, 0.5, 1].every((k) => {
+    const hidden = ([side, up]: Stand) => {
+      let sum = 0
+      for (const k of [0, 0.5, 1]) {
         this.spot(shot.eye, eye, side, shot.about).lerp(
           this.spot(shot.toEye ?? shot.eye, a, side, shot.about),
           k,
@@ -223,9 +234,26 @@ export class Stage {
           k,
         )
         this.stepBack(eye, look).y += up
-        return !solid.some((o) => blocks(o, eye, look))
-      })
-    return (this.stands[i] = [before, ...STANDS].find(open) ?? STANDS[STANDS.length - 1])
+        a.set(eye.z - look.z, 0, look.x - eye.x).normalize()
+        for (const [across, over, worth] of PARTS) {
+          b.copy(look).addScaledVector(a, across)
+          b.y = Math.max(0.6, b.y + over)
+          if (solid.some((o) => blocks(o, eye, b))) sum += worth
+        }
+      }
+      return sum
+    }
+    let best = before,
+      least = hidden(before)
+    for (const other of STANDS) {
+      if (!least) break
+      const sum = hidden(other)
+      if (sum < least) {
+        best = other
+        least = sum
+      }
+    }
+    return (this.stands[i] = best)
   }
   // Cuts between shots. The last one eases into the camera of the fight over
   // `home`, and a death eases out of it first.

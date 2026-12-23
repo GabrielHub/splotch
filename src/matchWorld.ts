@@ -243,6 +243,10 @@ export class MatchWorld {
   get cinema() {
     return this.director.cinema
   }
+  // The same, up to the first moment of the fight.
+  get staging() {
+    return this.director.cinema || this.director.entering
+  }
   get focusX() {
     return this.focus.x
   }
@@ -1038,10 +1042,15 @@ export class MatchWorld {
       const placed = last ?? director.place(id)
       p.hero.root.visible =
         p.dead < 2.45 && p.hero.root.position.y > -24 && (placed ? placed.body.shown : !held)
+      // Its escorts have gone down with it, and this is not about them.
+      if (director.leaving && director.cinema && p.dead && !placed) p.hero.root.visible = false
       // Nobody stands with their back against the lens.
       if (director.cinema && a && a !== boss) {
         const { x, z } = p.hero.root.position
-        if (Math.hypot(x - camera.position.x, z - camera.position.z) < 2.4 + 1.6 * radius(a))
+        if (
+          Math.hypot(x - camera.position.x, z - camera.position.z) <
+          (a.kind === 'player' ? 4.2 : 2.4) + 1.6 * radius(a)
+        )
           p.hero.root.visible = false
       }
       p.hit = Math.max(0, p.hit - dt * 6)

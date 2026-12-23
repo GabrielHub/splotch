@@ -1,7 +1,7 @@
 // Fins circle the party. Then all of it comes out of the floor at once, over
 // the court and under again, and the head rises where it means to fight.
 import { ground } from '../collision'
-import { hash, tau } from '../effects/draw'
+import { hash, path as rope, saturate, tau } from '../effects/draw'
 import type { EffectDraw } from '../effects/draw'
 import type { Footprint } from '../footprint'
 import type { Game } from '../model'
@@ -55,33 +55,56 @@ function ride(s: Stage, t: number, at: Body) {
     at.pitch = -Math.atan2(dy, flat)
   }
 }
-function fountain(fx: EffectDraw, g: Game, x: number, z: number, age: number, size: number) {
-  if (age < 0) return
-  const throwIt = { batch: 'drops' as const, colors: water, life: 1.25 }
-  scatter(fx, g, x, 0.2, z, age, {
-    ...throwIt,
-    n: 90,
-    out: 3.4 * size,
-    rise: 13 * size,
-    size: 0.3,
-    stretch: 1.6,
+// Water thrown up in a crown of ropes, with a wave rolling out from under it.
+function fountain(fx: EffectDraw, g: Game, x: number, z: number, age: number, size: number, seed = 0) {
+  if (age < 0 || age > 1.5) return
+  const m = fx.magic
+  here.x = x
+  here.z = z
+  const floor = ground(g, here)
+  for (let i = 0; i < 11; i++) {
+    const a = (tau * (i + 0.7 * hash(i + seed))) / 11,
+      lean = i % 3 ? 0.16 + 0.3 * hash(i + seed + 2) : 0.05,
+      speed = size * (12.5 - 11 * lean) * (0.8 + 0.3 * hash(i + seed + 4))
+    // Every rope is one jet. Its tip left first, its root is still leaving.
+    for (let j = 0; j < rope.length; j++) {
+      const born = 0.42 * (1 - j / (rope.length - 1))
+      const u = Math.max(0, age - born)
+      const d = 0.5 * size + speed * lean * u
+      rope[j].set(x + Math.sin(a) * d, floor + Math.max(-0.3, speed * u - 11 * u * u), z + Math.cos(a) * d)
+    }
+    const fade = saturate(age * 9) * (1 - span(age, 0.75, 1.15))
+    if (fade > 0)
+      m.strip(rope, size * (i % 3 ? 1.05 : 1.7), i % 2 ? water[0] : '#0a8fe6', fade, 'jet', 'wave')
+  }
+  const f = age / 1.5
+  m.breakers.wave(water[0], 1.1 * size, (u, crest) => {
+    // The seam is at the back.
+    const a = (u + 0.5) * tau,
+      r = size * (1.2 + 6.4 * (1 - (1 - f) ** 2))
+    crest.x = x + Math.sin(a) * r
+    crest.z = z + Math.cos(a) * r
+    crest.y = ground(g, crest) + 0.03
+    crest.dx = Math.sin(a)
+    crest.dz = Math.cos(a)
+    crest.girth = 1
+    crest.height = size * 1.5 * Math.sin(Math.PI * Math.sqrt(f)) * (0.9 + 0.12 * Math.sin(a * 5 + seed))
+    return saturate((1 - f) * 4)
   })
-  scatter(fx, g, x, 0.2, z, age, { ...throwIt, n: 60, out: 7 * size, rise: 6 * size, size: 0.24, seed: 4 })
-  if (age > 1.2) return
+  const beads = { batch: 'drops' as const, colors: water, life: 1.2, stretch: 1.5, seed }
+  scatter(fx, g, x, 0.2, z, age, { ...beads, n: 70, out: 4 * size, rise: 14 * size, size: 0.13 })
+  scatter(fx, g, x, 0.2, z, age, {
+    ...beads,
+    n: 50,
+    out: 8 * size,
+    rise: 7 * size,
+    size: 0.1,
+    seed: seed + 4,
+  })
   shape.x = x
   shape.z = z
   shape.r = 3.4 * size
-  fx.magic.mark('foam', shape, 0.4 + age * 1.1, '#7fe0ff', 1 - age / 1.2, age)
-  fx.magic.surfaces.sheet(
-    shape,
-    0.5 + age,
-    2.4 * Math.sin(Math.PI * Math.sqrt(age / 1.2)),
-    water[0],
-    age / 1.2,
-    true,
-    1 - age / 1.2,
-    5,
-  )
+  m.mark('foam', shape, 0.4 + age * 1.1, '#7fe0ff', 1 - f, age)
 }
 
 export const undertow: Staging = {
@@ -116,9 +139,9 @@ export const undertow: Staging = {
           {
             about,
             at: 2.1,
-            eye: [1.5, 1.5, 7.5],
+            eye: [1.5, 1.4, 9],
             look: [-5.5, 2, -3],
-            toEye: [2, 1.7, 7.8],
+            toEye: [2, 1.6, 9.2],
             toLook: [2.5, 4.2, -3],
           },
           { at: 3.88, eye: [3, 1.6, 9.5], look: [0, 1.4, 0], toEye: [2, 2, 8], toLook: [0, 2.6, 0] },
@@ -134,10 +157,12 @@ export const undertow: Staging = {
       }
     },
     prop(s, coil, i, at) {
-      ride(s, s.t - 0.105 * (i + 1), at)
+      // Closer together at speed, so no daylight shows between them.
+      const late = mix(0.105, 0.066, span(s.t, SURFACE - 0.3, SURFACE + 0.1)) * (i + 1)
+      ride(s, s.t - late, at)
       // The body settles in behind the head.
       const k = span(s.t, LAND - 0.1, LAND + 0.65)
-      if (s.t - 0.105 * (i + 1) < DIVE + 0.2 && s.t < DIVE + 0.6) return
+      if (s.t - late < DIVE + 0.2 && s.t < DIVE + 0.6) return
       at.x = coil.x
       at.z = coil.z
       at.yaw = Math.atan2(coil.dx, coil.dz)
@@ -193,9 +218,9 @@ export const undertow: Staging = {
             here.x + (hash(i + 3) - 0.5) * 2,
             here.y - 9 * age * age,
             here.z + (hash(i + 5) - 0.5) * 2,
-            0.13,
-            0.26,
-            0.13,
+            0.07,
+            0.17,
+            0.07,
             water[i % 3],
           )
         }
@@ -209,10 +234,10 @@ export const undertow: Staging = {
       const { t, body, rig } = s
       const up = span(t, 0.1, 0.9),
         drop = ramp(t, 1.55, 1.95) ** 2
-      body.y += 4.4 * up * (1 - drop) - 1.2 * drop
+      body.y += 4.4 * up * (1 - drop) - 5.5 * drop
       body.pitch = -1.05 * up + 2.1 * span(t, 1.45, 1.9)
       body.roll = 0.22 * Math.sin(t * 9) * up * (1 - span(t, 1.2, 1.5))
-      body.shown = t < 1.97
+      body.shown = t < 2.05
       rig.roar = 1 - span(t, 1.1, 1.5)
       rig.lamp = 1 - span(t, 1, 1.6)
       s.dark = 0.35 * up * (1 - span(t, 2, 2.6))
@@ -233,25 +258,39 @@ export const undertow: Staging = {
     paint(s, fx, g) {
       const { t, boss } = s
       for (const [i, c] of s.props.entries())
-        scatter(fx, g, c.x, 0.8, c.z, t - 0.25 - 0.16 * (s.props.length - i), {
-          batch: 'drops',
-          n: 26,
-          out: 4,
-          rise: 8,
-          size: 0.3,
-          life: 1,
-          colors: water,
-          seed: i,
-        })
+        fountain(fx, g, c.x, c.z, t - 0.25 - 0.16 * (s.props.length - i), 0.55, i)
       // The column that holds it up.
-      if (t > 0.3 && t < 1.7)
-        for (let i = 0; i < 70; i++) {
+      const force = span(t, 0.12, 0.5) * (1 - span(t, 1.5, 1.8))
+      if (force > 0) {
+        const top = s.body.y + 1.2
+        for (let i = 0; i < 9; i++) {
+          // Four carry it. The rest spill over and fall away around them.
+          const spill = i > 3,
+            a = (i * tau) / (spill ? 5 : 4) + t * (spill ? 0.8 : 5)
+          for (let j = 0; j < rope.length; j++) {
+            const u = j / (rope.length - 1)
+            const twist = a + u * (spill ? 0.6 : 2.6),
+              d = spill ? 0.8 + 2.6 * u * u + 0.15 * Math.sin(t * 17 + u * 9 + i) : 0.75 - 0.3 * u
+            const h = spill ? top * (0.75 + 0.5 * u - 1.35 * u * u) : top * u
+            rope[j].set(boss.x + Math.sin(twist) * d, Math.max(0.05, h), boss.z + Math.cos(twist) * d)
+          }
+          fx.magic.strip(rope, spill ? 1.1 : 1.9, i % 2 ? water[0] : '#0a8fe6', force, 'jet', 'wave')
+        }
+        for (let i = 0; i < 60; i++) {
           const f = (t * 1.9 + hash(i)) % 1,
             a = i * 2.4,
-            r = 0.5 + 1.5 * f * f
-          const h = (s.body.y + 0.6) * Math.sin(Math.PI * Math.min(0.5, f * 0.8)) * (1 - f * f * 0.5)
-          fx.drops.put(boss.x + Math.sin(a) * r, h, boss.z + Math.cos(a) * r, 0.22, 0.42, 0.22, water[i % 3])
+            d = 0.8 + 2.4 * f
+          fx.drops.put(
+            boss.x + Math.sin(a) * d,
+            Math.max(0.1, top * (0.8 + 0.6 * f - 1.4 * f * f)),
+            boss.z + Math.cos(a) * d,
+            0.07,
+            0.13,
+            0.07,
+            water[i % 3],
+          )
         }
+      }
       fountain(fx, g, boss.x, boss.z, t - 1.92, 1.5)
       crash(fx, g, boss.x, boss.z, t - 1.95, 4.2, '#7fe0ff')
       // It keeps running outward after the rest has gone quiet.

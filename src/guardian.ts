@@ -35,7 +35,7 @@ export class Guardian extends Carved {
     const power = Math.max(pose.charge ?? 0, hiss, actor?.monolith?.rake ? 1 : 0, sweeping)
     const fall = this.dead >= 0 ? ease((this.dead += dt) / 1.45) : 0
     const roar = rig ? rig.roar : Math.max(strike, power, open, Math.sin(fall * Math.PI))
-    const pitch = rig ? -0.09 : -0.37
+    const pitch = -0.37 + 0.28 * (rig ? 1 - rig.court : 0)
     const hit = pose.hit ?? 0
     const breathe = Math.sin(t * (rage ? 6 : 3.5))
     const limp = rig?.limp ?? 0

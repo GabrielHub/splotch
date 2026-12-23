@@ -47,6 +47,8 @@ export type Rig = {
   crown: number
   sing: number
   grip: number
+  // 1 once it stands as it does in the fight.
+  court: number
 }
 
 // How white a hit prints a big body. The first blow after a lull is bright.

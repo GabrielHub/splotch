@@ -12,9 +12,9 @@ export const kingpin: Staging = {
   enter: {
     play(s) {
       const { t, body, rig } = s
-      const drop = ramp(t, 2.95, LAND)
-      body.y += 24 * (1 - drop * drop)
-      body.shown = t > 2.95
+      const drop = ramp(t, 2.8, LAND)
+      body.y += 17 * (1 - drop * drop)
+      body.shown = t > 2.8
       const land = jolt(t, LAND, 0.4)
       // Head first, so nobody looks up into the hollow of it.
       body.pitch = 0.85 * (1 - drop ** 3)
@@ -29,20 +29,20 @@ export const kingpin: Staging = {
       }
       rig.air = 1 - span(t, LAND, LAND + 0.1)
       // The crown was only following.
-      rig.crown = age < 0 ? 0.9 : 1.5 * Math.max(0, 1 - ramp(t, LAND, LAND + 0.72) ** 2)
+      rig.crown = age < 0 ? 0.5 : 1.5 * Math.max(0, 1 - ramp(t, LAND, LAND + 0.72) ** 2)
       rig.look = jolt(t, LAND + 0.72, 0.5)
       s.dark = 0.45 * span(t, 1.8, 2.6) * (1 - span(t, LAND, LAND + 0.5))
       s.film(
         [
           { at: 0, eye: [3.4, 1.3, 9.4], look: [0, 1.4, 3.4], toEye: [2, 1.1, 9], toLook: [0, 1.3, 3.2] },
           { at: 2.2, eye: [1.6, 1.4, 11], look: [0, 1.6, 2], toEye: [1.4, 1.2, 11.6], toLook: [0, 3.2, 0] },
-          { at: LAND, eye: [3.2, 5.4, 11.4], look: [0, 3, 0], toEye: [2.2, 5.2, 9.8], toLook: [0, 3.6, 0] },
+          { at: LAND, eye: [7.4, 4.6, 8.6], look: [0, 3, 0], toEye: [6.6, 4.4, 7.4], toLook: [0, 3.6, 0] },
         ],
         [LAND + 0.82, 5.55],
       )
       // Look up to see what is throwing the shadow, and follow it down.
-      const up = span(t, 2.7, 3.15)
-      if (t < LAND) s.look.y = mix(s.look.y, Math.min(20, body.y + 3), up)
+      const up = span(t, 2.66, 2.95)
+      if (t < LAND) s.look.y = mix(s.look.y, Math.min(20, body.y + 3.9), up)
     },
     prop(s, prop, i, at) {
       const { t } = s
@@ -115,16 +115,15 @@ export const kingpin: Staging = {
       body.roll += 1.5 * over - bounce
       body.y += 1.1 * over
       const melt = span(t, 2.55, 3.1)
-      body.tall = 1 + 0.05 * melt
-      body.wide = 1 - melt
-      body.y -= 1.2 * melt
+      body.tall = body.wide = 1 - melt
+      body.y -= 1.1 * melt
       body.shown = t < 3.1
       rig.crown = 2.2 * ramp(t, 1.4, 2) * (1 + 0.4 * span(t, 1.9, 2.3))
       rig.look = Math.max(jolt(t, FALL, 0.4), span(t, 0.3, 1.2) * (1 - over))
       rig.kick = span(t, 0.2, 0.6) * (1 - over)
       s.film(
         [
-          { at: 0, eye: [-2.4, 5.2, 11], look: [0, 3, 0], toEye: [-3, 4.6, 10.4], toLook: [-0.4, 3, 0] },
+          { at: 0, eye: [6.4, 4.8, 8.8], look: [0, 3, 0], toEye: [6, 4.4, 8.4], toLook: [-0.4, 3, 0] },
           {
             at: 1.35,
             eye: [-3, 4.6, 10.4],

@@ -720,7 +720,7 @@ export class Hud {
     }
     if (!me) return
     const el = this.el
-    const staged = g.phase !== 'intro'
+    const staged = g.phase !== 'intro' && !world.staging
     if (this.staged !== staged) {
       this.staged = staged
       if (staged) this.enter()

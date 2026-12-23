@@ -43,6 +43,10 @@ export class Director {
     return !!this.act && this.stage.court < 0.5
   }
 
+  get entering() {
+    return !!this.act && !this.leaving
+  }
+
   // Returns true on the frame a boss falls.
   update(dt: number, game: Game, calm: boolean, online: boolean) {
     this.beats.length = 0
@@ -100,6 +104,7 @@ export class Director {
     if (calm && leaving) return
     const act = STAGINGS[boss.kind as BossKind][leaving ? 'leave' : 'enter']
     act.play(stage)
+    stage.rig.court = stage.court
     if (calm) {
       stage.dark = 0
       stage.bugs.length = 0

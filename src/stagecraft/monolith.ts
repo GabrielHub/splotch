@@ -30,7 +30,8 @@ export const monolith: Staging = {
       body.yaw *= leap
       const land = jolt(t, LAND, 0.5)
       body.tall = 1 - 0.26 * land + 0.08 * Math.sin(Math.PI * leap)
-      body.wide = 1 + 0.16 * land
+      // Drawn in behind the gate, so only the claws show.
+      body.wide = 1 + 0.16 * land - 0.3 * (1 - span(t, 0.9, 1.35))
       rig.hang = 1 - span(t, LEAP, LEAP + 0.35)
       rig.grabs = [span(t, 0.42, 0.75), span(t, 0.88, 1.2)]
       rig.top = gate.h
@@ -151,14 +152,28 @@ export const monolith: Staging = {
         fx.light(x, 3, z, '#ff6a4a', 90 * (1 - age / 0.35))
       }
       scatter(fx, g, x, 2.2, z, age, {
-        batch: 'chip',
-        n: 46,
+        batch: 'crystal',
+        n: 40,
         out: 8,
         rise: 11,
-        size: 0.5,
-        life: 1.5,
-        colors: ['#ff3219', '#372034', '#ff6a4a', '#1a1420'],
+        size: 0.75,
+        life: 1.7,
+        colors: ['#ff3219', '#372034', '#e02a14', '#1a1420'],
         spread: 2,
+        stretch: 0.45,
+      })
+      // Teeth and claws.
+      scatter(fx, g, x, 2.6, z, age, {
+        batch: 'crystal',
+        n: 26,
+        out: 9,
+        rise: 13,
+        size: 0.24,
+        life: 1.9,
+        colors: ['#fff6ea', '#e6ddd2'],
+        spread: 1.6,
+        stretch: 3,
+        seed: 8,
       })
       pages(fx, g, x, 2, z, age, { n: 110, out: 9, rise: 8, life: 3.4, size: 0.62 })
     },

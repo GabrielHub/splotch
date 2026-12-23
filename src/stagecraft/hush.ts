@@ -22,7 +22,10 @@ export const hush: Staging = {
       // It takes its time turning round.
       const round = span(t, 2.3, 3.5)
       body.yaw += Math.PI * (1 - round)
-      body.roll = 0.03 * Math.sin(t * 1.1)
+      // Then it leans in, as you would to a child.
+      const lean = span(t, 3.5, LAND + 0.3) * (1 - span(t, LAND + 0.55, 5.5))
+      body.pitch = 0.13 * lean
+      body.roll = 0.03 * Math.sin(t * 1.1) - 0.09 * lean
       rig.lamp = span(t, 3.1, 3.3)
       rig.shut = 1 - span(t, 3.1, 3.35)
       // The finger comes up last.
@@ -31,10 +34,12 @@ export const hush: Staging = {
       s.film(
         [
           { at: 0, eye: [-1.5, 2.3, 13.5], look: [0, 4.4, 0], toEye: [-0.8, 2.6, 10.8], toLook: [0, 4.3, 0] },
-          { at: 3, eye: [0.7, 3.9, 8], look: [0, 4.7, 0], toEye: [0.4, 4.3, 7.4], toLook: [0, 5.6, 0] },
+          { at: 3, eye: [0.7, 3.9, 8], look: [0, 4.7, 0], toEye: [-0.5, 4.4, 5.7], toLook: [0, 5.8, 0] },
         ],
         [LAND + 0.55, 5.6],
       )
+      // Follow it down.
+      if (t < 3) s.look.y = mix(s.look.y, body.y + 4.3, 0.85)
     },
     paint(s, fx) {
       const { t, boss, body } = s

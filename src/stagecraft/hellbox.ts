@@ -75,7 +75,7 @@ export const hellbox: Staging = {
       s.dark = 0.62 * span(t, 0.2, 1.4) * (1 - span(t, LAND, LAND + 0.7))
       s.film(
         [
-          { at: 0, eye: [3.6, 1.5, 11], look: [0, 1.4, 1], toEye: [2.6, 1.3, 10.4], toLook: [0, 2.4, 0] },
+          { at: 0, eye: [3.6, 1.5, 11], look: [0, 1.4, 1], toEye: [1.9, 1.2, 8.8], toLook: [0, 2.8, 0] },
           {
             at: CRATE + 0.45,
             eye: [-1.6, 1.7, 7.6],
@@ -90,7 +90,18 @@ export const hellbox: Staging = {
     },
     paint(s, fx, g) {
       const { t, boss, body } = s
-      rain(fx, g, boss.x, boss.z + 3, t, 46, 0.25, 1.2, 0.46)
+      rain(fx, g, boss.x, boss.z + 3, t, 60, 0.12, 1.4, 0.5)
+      rain(fx, g, boss.x, boss.z + 1, t, 14, 0.5, 1, 1.05)
+      // Its shadow gets there first.
+      const under = span(t, 0.35, CRATE) * (1 - span(t, CRATE, CRATE + 0.1))
+      if (under > 0)
+        fx.magic.mark(
+          'wave',
+          { x: boss.x, z: boss.z, r: 1, spell: 'ink' },
+          5.6 - 2.4 * under,
+          '#0d0814',
+          under,
+        )
       crash(fx, g, boss.x, boss.z, t - CRATE, 5, '#ffa04a')
       scatter(fx, g, boss.x, 4.2, boss.z, t - CRATE, {
         batch: 'type',

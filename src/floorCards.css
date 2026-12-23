@@ -26,10 +26,10 @@
   max-width: 86vw;
   white-space: normal;
 }
-.playing:has(#banner .chapter-art, #letterbox.on) #hud > :not(#stop) {
+.playing:has(#banner .chapter-art, #letterbox.bare) #hud > :not(#stop) {
   visibility: hidden;
 }
-.playing:has(#banner .chapter-art, #letterbox.on) #stop {
+.playing:has(#banner .chapter-art, #letterbox.bare) #stop {
   z-index: 2;
   box-shadow: 0 0 0 2px #fffaf0;
 }

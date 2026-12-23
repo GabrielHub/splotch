@@ -100,9 +100,11 @@ export function updateBanner(dt: number, game: Game, renderer: WebGLRenderer) {
   }
   return false
 }
-// Black bars and no HUD while the camera belongs to a boss.
-export function letterbox(on: boolean) {
+// Black bars while the camera belongs to a boss. The HUD stays away until the
+// fight itself, so it comes in once.
+export function letterbox(on: boolean, bare = on) {
   bars.classList.toggle('on', on)
+  bars.classList.toggle('bare', bare)
 }
 // Stays up until the result screen replaces it.
 export function stamp(title: string, note: string, color: string) {
