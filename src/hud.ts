@@ -255,7 +255,8 @@ function renderSlots(el: HTMLElement, queue: Hue[], pad: boolean, arrows = false
   el.innerHTML = html
 }
 
-const dashRing = (id = '') => `<span class="dash" role="img" id="dash${id}">${icon('dash')}</span>`
+const dashRing = (id = '') =>
+  `<span class="dash" role="img" id="dash${id}"><svg class="ring" viewBox="0 0 32 32" aria-hidden="true"><circle cx="16" cy="16" r="8" pathLength="100"/></svg>${icon('dash')}</span>`
 const manaBar = (id = '') =>
   `<div class="reserve">Mana<div class="mana" role="meter" aria-label="Mana" aria-valuemin="0" aria-valuemax="${MANA.max}" id="mana${id}"></div></div>`
 
@@ -276,7 +277,7 @@ function updateGauges(el: ReturnType<typeof gauges>, a: Actor, cooldown: number,
   const dash = a.hp > 0 ? Math.max(0, 100 - Math.ceil((100 * a.dashCd) / cooldown)) : 0
   if (el.dashVal !== dash) {
     el.dashVal = dash
-    el.dash.style.setProperty('--progress', dash + '%')
+    el.dash.style.setProperty('--progress', String(dash))
     el.dash.classList.toggle('ready', dash === 100)
     el.dash.setAttribute('aria-label', dash === 100 ? 'Dash ready' : 'Dash')
   }
