@@ -214,7 +214,7 @@ Each of these creatures asks a different question, and each shows its move befor
 
 ### Bosses
 
-A boss guards the last wave of every floor: Monolith, Undertow, Thicket, Kingpin, Hellbox, Hush and the Maker, in that order. No two are fought the same way. Watch for **Boss approaching** after the fourth wave. The name and a combat tip fill the screen while the boss makes its entrance, and combat resumes after it lands. Watch the warning under its health bar and the red marks on the floor. At half health the boss enters **Phase II** for the rest of the fight.
+A boss guards the last wave of every floor: Monolith, Undertow, Thicket, Kingpin, Bellows, Hellbox, Hush or the Maker. The order changes with every run, and the Maker is always last. No two are fought the same way. Watch for **Boss approaching** after the fourth wave. The camera follows the boss while it makes its entrance, and combat resumes after it lands. Watch the warning under its health bar and the red marks on the floor. At half health the boss enters **Phase II** for the rest of the fight.
 
 **Monolith** sends out ink roaches. When it draws a red fan, dash sideways or drop a blast across its path. Waves of tiny roaches rush out and circle back toward the nearest living player. Survivors stack up between volleys and keep biting after the boss falls. Try a Warrior heavy spin, a Mage heavy mortar or the Ranger's double Fire. Mix Water and Fire for a wide Steam blast. Hit the open jaws with Steam to stop the remaining ranks and stagger Monolith. Dodge the two claw strikes after each full volley. In Phase II the claws can strike first. Get out of the middle before they close.
 

@@ -3,6 +3,7 @@ import { reagent } from './alchemy'
 import { Arena } from './arena'
 import { Atmosphere } from './atmosphere'
 import { ground, radius } from './collision'
+import { tileAt } from './terrain'
 import { pouring } from './combat'
 import { ecs } from './ecs/world'
 import { Effects } from './effects'
@@ -11,11 +12,11 @@ import { Figure } from './figures'
 import { Footwork } from './footfalls'
 import { Hero } from './hero'
 import { Glow } from './glow'
-import { arrival } from './guardian'
+import { Director } from './stagecraft/director'
 import { rehearseSpread } from './chapterArt'
 import { warmPortraits } from './portraits'
 import { puppet as body } from './puppets'
-import type { Carved } from './carved'
+import { Carved } from './carved'
 import { CameraKick, ImpactFrames } from './impactFrames'
 import { Impacts } from './impacts'
 import { HitHold } from './hitHold'
@@ -32,6 +33,7 @@ import { Air } from './weather'
 import { lean, rideTime, rush } from './ascent'
 import { bossFall, RIDE } from './systems/tower'
 import { veilAround } from './veil'
+import type { Body } from './stagecraft/stage'
 
 const vector = new T.Vector3()
 const pointer = new T.Vector2()
@@ -139,9 +141,23 @@ type Puppet = {
   hit: number
   armor: number
   hold: HitHold
+  // Set while an entrance or a death moves it.
+  staged?: boolean
   // Where the match had the body on the last frame.
   x: number
   z: number
+}
+
+// Puts a body where a scene wants it, or back on its feet.
+function stand(p: Puppet, a: Actor, at?: Body) {
+  const { root } = p.hero
+  p.staged = !!at
+  if (p.hero instanceof Carved) p.hero.stage(!!at)
+  if (at) {
+    root.position.set(at.x, at.y, at.z)
+    root.rotation.set(at.pitch, at.yaw, at.roll, 'YXZ')
+  } else root.rotation.x = root.rotation.z = 0
+  root.scale.set(a.scale * (at?.wide ?? 1), a.scale * (at?.tall ?? 1), a.scale * (at?.wide ?? 1))
 }
 
 // How far a blow can stop a body. A boss doesn't budge.
@@ -193,6 +209,8 @@ export class MatchWorld {
   private impact!: ImpactFrames
   private glow = new Glow()
   private kick = new CameraKick()
+  // The entrances and deaths of bosses.
+  private director = new Director()
   private blobs!: T.InstancedMesh
   private cast = new Map<string, Puppet>()
   private view = new T.Frustum()
@@ -220,6 +238,17 @@ export class MatchWorld {
   private attached = false
   ready = false
 
+  // What an entrance or a death set off this frame.
+  get beats() {
+    return this.director.beats
+  }
+  get cinema() {
+    return this.director.cinema
+  }
+  // The same, up to the first moment of the fight.
+  get staging() {
+    return this.director.cinema || this.director.entering
+  }
   get focusX() {
     return this.focus.x
   }
@@ -337,6 +366,7 @@ export class MatchWorld {
     const game = rehearsal(players)
     const self = game.actors[0].id
     let monster: Hero | undefined
+    let hand: Figure | undefined
 
     try {
       this.arena.root.add(this.air.root)
@@ -361,6 +391,10 @@ export class MatchWorld {
       monster.standOut()
       monster.root.traverse((part) => part.layers.enable(REFLECTED))
       monster.root.position.set(0, 0, -2)
+      // The Maker's hands thin out in front of a fighter, which nothing else does.
+      hand = new Figure('tidehand')
+      hand.standOut()
+      monster.root.add(hand.root)
       warmScene.add(monster.root)
       this.events(game.events, game, self)
       this.stageFrame(1 / 60, game, self, false, false, warmScene, warmCam, warmSun, warmSky)
@@ -567,7 +601,10 @@ export class MatchWorld {
     } finally {
       for (const p of this.cast.values()) p.hero.dispose()
       this.cast.clear()
-      if (monster && !this.keep.includes(monster)) monster.dispose()
+      if (monster && !this.keep.includes(monster)) {
+        hand?.dispose()
+        monster.dispose()
+      }
       this.arena.root.add(this.air.root)
       this.air.root.visible = true
       this.arena.reset()
@@ -582,6 +619,7 @@ export class MatchWorld {
   }
 
   begin() {
+    this.director.reset()
     this.felled = Infinity
     this.layoutSeed = undefined
     this.attachToMainScene()
@@ -712,6 +750,11 @@ export class MatchWorld {
         puppet.dead = 0.001
         if (!calm) puppet.hold.hit(0, e.dx, e.dz, 0, true)
         if (reagent(e.spell) === 'fire') puppet.hero.scorch()
+        // A boss and its parts have a death of their own.
+        if (!this.host.reducedMotion.matches && this.director.stars(e.target ?? '')) {
+          puppet.dead = 0
+          continue
+        }
         const victim = game.actors.find((a) => a.id === e.target)
         // A prop does not tumble. It goes with its ink burst.
         if (victim?.prop) puppet.dead = 2.45
@@ -745,7 +788,10 @@ export class MatchWorld {
     const live = players.filter((a) => a.hp > 0)
     const boss = game.actors.find((a) => isBoss(a.kind) && a.hp > 0)
     const calm = this.host.reducedMotion.matches
-    const entry = boss && !calm && game.phase === 'intro' ? arrival(game, boss) : undefined
+    const { director } = this
+    director.stage.back = T.MathUtils.clamp(1.15 / camera.aspect, 1, 2)
+    if (director.update(dt, game, calm, online)) this.impact.finish(director.stage.boss)
+    const stage = director.act && director.stage
     const shared = couch && players.length > 1
     // The camera stays with a boss while it goes down.
     if (boss) {
@@ -846,16 +892,17 @@ export class MatchWorld {
     }
     const shake = !calm && this.host.shake()
     camera.position.set(this.focus.x, this.focus.y + dist * s, this.focus.z + dist * c)
-    if (entry) {
-      const blend = T.MathUtils.smoothstep(entry.elapsed, ...entry.cut)
-      const close = Math.max(10.7, 5.2 / (camera.aspect * slope)) * entry.back
-      const height = entry.top + 1.38 + entry.lift * 0.67
-      const at = vector.set(entry.gate.x, height, entry.gate.z - 1.6)
-      camera.position.lerp(
-        new T.Vector3(at.x + 1.2, at.y + close * entry.pitch, at.z + close * 0.88),
-        1 - blend,
-      )
-      camera.lookAt(at.lerp(this.focus, blend))
+    if (stage && stage.court < 1) {
+      const { eye, look, court } = stage
+      camera.position.lerpVectors(eye, vector.copy(camera.position), court)
+      camera.lookAt(vector.lerpVectors(look, this.focus, court))
+      if (shake) {
+        const force = stage.shake * 0.24,
+          t = this.intro * 41
+        camera.position.x += force * Math.sin(t)
+        camera.position.y += force * Math.sin(t * 1.31 + 1)
+        camera.rotateZ(force * 0.07 * Math.sin(t * 0.83 + 2))
+      }
     } else camera.lookAt(this.focus)
     if (shake && ride !== undefined) {
       const rattle = 0.035 * rush(ride)
@@ -865,7 +912,7 @@ export class MatchWorld {
     if (shake) this.kick.apply(camera, dt, group)
     else this.kick.clear()
     camera.updateMatrixWorld()
-    if (boss?.maker) veilAround(entry ? [] : live, camera, this.host.renderer)
+    if (boss?.maker || stage?.boss.maker) veilAround(stage ? [] : live, camera, this.host.renderer)
     const fog = scene.fog as T.Fog
     fog.near = dist + 8 + (front - back) * 0.35
     fog.far = fog.near + 32
@@ -877,8 +924,9 @@ export class MatchWorld {
     // Reduced motion trades the ride for a fade through the dark.
     const dark = calm && ride !== undefined ? 1 - Math.min(1, Math.abs(ride - RIDE) / 0.8) : 0
     this.intensity += (dim - this.intensity) * (1 - Math.exp(-dt * 6))
-    sun.intensity = this.intensity * 2.1 * (1 - dark)
-    sky.intensity = this.intensity * 1.4 * (1 - dark)
+    const shade = (1 - dark) * (1 - (stage?.dark ?? 0))
+    sun.intensity = this.intensity * 2.1 * shade
+    sky.intensity = this.intensity * 1.4 * shade
     // Anything already on the court when this player arrives has dried.
     const joining = this.inkId < 0
     for (const p of game.paint) {
@@ -890,7 +938,7 @@ export class MatchWorld {
     this.sky.update(dt, game, this.focus, high, calm)
     this.arena.update(dt, game, camera, this.host.reducedMotion.matches)
     this.arena.light.shine(scene, sun, sky, this.arena.groundTone)
-    this.swarm.update(game, this.drift)
+    this.swarm.update(game, this.drift, stage?.bugs)
     let blobCount = 0
     for (const a of game.actors) {
       let p = this.cast.get(a.id)
@@ -926,13 +974,13 @@ export class MatchWorld {
         p.hero.root.position.set(a.x, a.y, a.z)
         p.dead = 0
       }
-      if (a.hp <= 0 && p.dead === 0) {
+      if (a.hp <= 0 && p.dead === 0 && !(director.holds(a.id) && !calm)) {
         if (!a.prop) p.hero.fall(a.vx, a.vz, 5.8, (x, z) => ground(game, { x, z }))
         p.dead = a.prop ? 2.45 : 0.001
       }
       p.armor = a.armor ?? 0
       const model = p.hero.root
-      if (p.dead === 0) {
+      if (p.dead === 0 && a.hp > 0) {
         p.hold.restore(model.position)
         const drift = a.id === self ? 0 : this.drift
         model.position.lerp(
@@ -942,15 +990,12 @@ export class MatchWorld {
         const delta = Math.atan2(a.dx, a.dz) - model.rotation.y
         model.rotation.y +=
           Math.atan2(Math.sin(delta), Math.cos(delta)) * (1 - Math.exp(-dt * (a.attack ? 22 : 14)))
-        if (entry && a === boss) {
-          model.position.set(entry.x, entry.y, entry.z)
-          model.rotation.y = entry.yaw
-          if (entry.leap < 0.86) continue
-        }
-        // Its parts come up, or down, with it.
-        if (entry && a.prop?.owner === boss!.id) model.position.y += entry.y - boss!.y
+        const placed = director.place(a.id)
+        if (placed) stand(p, a, placed.body)
+        else if (p.staged) stand(p, a)
+        if (p.staged && !placed!.body.shown) continue
         // Creatures come up on the stone they stand on.
-        const shift = a.kind === 'player' ? 0 : this.arena.offset(a.x, a.z)
+        const shift = a.kind === 'player' || placed ? 0 : this.arena.offset(a.x, a.z)
         if (shift) {
           model.position.set(a.x, a.y + shift, a.z)
           if (shift < -1) continue
@@ -988,7 +1033,10 @@ export class MatchWorld {
         p.hero.fall()
         p.dead = 0.001
       }
-      if (!a && !p.dead) {
+      const held = !calm && !p.dead && director.holds(id)
+      const last = held ? director.place(id) : undefined
+      if (last) stand(p, last.actor, last.body)
+      if (!a && !p.dead && !last) {
         p.hero.dispose()
         this.cast.delete(id)
         continue
@@ -1001,14 +1049,32 @@ export class MatchWorld {
           continue
         }
       }
-      p.hero.root.visible = p.dead < 2.45 && p.hero.root.position.y > -24
+      const placed = last ?? director.place(id)
+      p.hero.root.visible =
+        p.dead < 2.45 && p.hero.root.position.y > -24 && (placed ? placed.body.shown : !held)
+      // Its escorts have gone down with it, and this is not about them.
+      if (director.leaving && director.cinema && p.dead && !placed) p.hero.root.visible = false
+      // Nobody stands with their back against the lens.
+      if (director.cinema && a && a !== boss) {
+        const { x, z } = p.hero.root.position
+        if (
+          Math.hypot(x - camera.position.x, z - camera.position.z) <
+          (a.kind === 'player' ? 4.2 : 2.4) + 1.6 * radius(a)
+        )
+          p.hero.root.visible = false
+      }
       p.hit = Math.max(0, p.hit - dt * 6)
       const compression = p.feet.compression(dt)
       const pace = p.hold.update(dt, a ? a.x - p.x : 0, a ? a.z - p.z : 0)
       if (a) {
         p.x = a.x
         p.z = a.z
-        if (!p.dead) p.hold.place(p.hero.root.position)
+        if (!p.dead && !p.staged) p.hold.place(p.hero.root.position)
+      }
+      const owner = placed ? stage?.boss : a?.prop && actors.get(a.prop.owner)
+      if (owner && p.hero instanceof Figure && p.hero.limb) {
+        const whole = this.cast.get(owner.id)?.hero
+        if (whole instanceof Carved) p.hero.join(whole)
       }
       const foot = p.hero.animate(
         dt * pace,
@@ -1034,16 +1100,26 @@ export class MatchWorld {
               gauge: a.prop?.fill,
             }
           : {},
-        a,
-        a === boss ? entry : undefined,
-        a?.prop && actors.get(a.prop.owner),
+        placed?.actor ?? a,
+        placed && stage?.rig,
+        owner,
       )
+      if (placed?.body.shown && placed.body.sunk < 1 && p.hero instanceof Carved)
+        p.hero.root.position.y +=
+          p.hero.depth((x, z) => {
+            vector.set(x, 0, z)
+            return tileAt(game, vector) ? ground(game, vector) : undefined
+          }) *
+          (1 - placed.body.sunk) *
+          (1 - director.stage.court)
       if (a && moving && !p.dead && !this.spotlight) {
         const contact = p.feet.contact(a, foot?.getWorldPosition(vector))
         if (contact) contacts.push(contact)
       }
     }
-    this.effects.update(dt, game, camera, self, this.drift, couch, this.arena.elevation, high)
+    this.effects.update(dt, game, camera, self, this.drift, couch, this.arena.elevation, high, (fx) =>
+      director.paint(fx, game, calm),
+    )
     this.air.update(dt, game, this.arena.contactMap, high)
     if (this.host.numbers()) this.damage.update(dt, camera, dist)
     else this.damage.clear()
