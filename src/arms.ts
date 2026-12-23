@@ -21,7 +21,7 @@ const angles = new Euler(),
 
 // The hand bone starts at the elbow. Place the elbow with the upper arm,
 // then turn the entire cuff and mitt together in the chest's frame.
-function arm(
+export function arm(
   upper: Bone,
   hand: Bone,
   reach: number,
