@@ -33,13 +33,13 @@ export const hush: Staging = {
       s.dark = 0.86 * span(t, 0.1, 1.1) * (1 - 0.75 * span(t, LAND + 0.5, 5.6))
       s.film(
         [
-          { at: 0, eye: [-1.5, 2.3, 13.5], look: [0, 4.4, 0], toEye: [-0.8, 2.6, 10.8], toLook: [0, 4.3, 0] },
-          { at: 3, eye: [0.7, 3.9, 8], look: [0, 4.7, 0], toEye: [-0.5, 4.4, 6.8], toLook: [0, 5.9, 0] },
+          { at: 0, eye: [-1.8, 2.3, 17], look: [0, 5, 0], toEye: [-1, 2.8, 14.4], toLook: [0, 4.9, 0] },
+          { at: 3, eye: [0.9, 3.9, 12], look: [0, 5.4, 0], toEye: [-0.6, 5, 9.6], toLook: [0, 6.6, 0] },
         ],
         [LAND + 0.55, 5.6],
       )
       // Follow it down.
-      if (t < 3) s.look.y = mix(s.look.y, body.y + 4.3, 0.85)
+      if (t < 3) s.look.y = mix(s.look.y, body.y + 5, 0.85)
     },
     paint(s, fx) {
       const { t, boss, body } = s
@@ -89,8 +89,8 @@ export const hush: Staging = {
       s.dark = 0.72 * (1 - span(t, 0.7, AWAY + 0.5))
       s.film(
         [
-          { at: 0, eye: [1.6, 2.6, 10], look: [0, 3.6, 0], toEye: [-0.6, 2.6, 11], toLook: [0, 7.2, 0] },
-          { at: AWAY, eye: [-0.6, 2.6, 11], look: [0, 7.2, 0], toEye: [-1.4, 5, 14], toLook: [0, 4, 3] },
+          { at: 0, eye: [2.2, 3, 14], look: [0, 4.8, 0], toEye: [-0.8, 3, 16.5], toLook: [0, 8, 0] },
+          { at: AWAY, eye: [-0.8, 3, 16.5], look: [0, 8, 0], toEye: [-1.4, 5, 14], toLook: [0, 4, 3] },
         ],
         [2.5, 3.18],
       )

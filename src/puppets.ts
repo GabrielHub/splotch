@@ -7,25 +7,31 @@ import { Guardian } from './guardian'
 import { Hero } from './hero'
 import { Drip } from './creatures/drip'
 import { Hellbox } from './creatures/hellbox'
+import { Hush, Note } from './creatures/hush'
 import { Kingpin } from './creatures/kingpin'
 import { Monolith } from './creatures/monolith'
 import { Thicket } from './creatures/thicket'
 import { Coil, Undertow } from './creatures/undertow'
 
-const creatures: Record<string, (new () => Carved) | undefined> = {
+const creatures: Record<string, (new (kind: string) => Carved) | undefined> = {
   coil: Coil,
   drip: Drip,
+  embernote: Note,
   hellbox: Hellbox,
+  hush: Hush,
   kingpin: Kingpin,
   monolith: Monolith,
+  rootnote: Note,
+  sparknote: Note,
   thicket: Thicket,
+  tidenote: Note,
   undertow: Undertow,
 }
 const beasts: readonly string[] = ['monolith', 'thicket'] satisfies BeastKind[]
 
 export function carved(kind: string): Carved | undefined {
   const made = creatures[kind]
-  if (made) return new made()
+  if (made) return new made(kind)
   if (isFigure(kind)) return new Figure(kind)
   if (beasts.includes(kind)) return new Guardian(kind as BeastKind)
 }
