@@ -9,7 +9,7 @@ import type { Finale } from './finale'
 import type { Hud } from './hud'
 import type { Lab } from './lab/index.ts'
 import type { Element, Mode, Game, Player, GameEvent } from './model'
-import { Pulsebeat, buzz, cue, sample, strain, type Cue } from './haptics'
+import { Pulsebeat, buzz, cue, quake, sample, strain, type Cue } from './haptics'
 import { STRENGTHS } from './motors'
 import type { Prediction } from './prediction'
 import type { Lobby, RoomMode } from './protocol'
@@ -1003,6 +1003,12 @@ async function start() {
       if (live || world.stale) {
         const hidden = menu.page === 'fight' && m.updateBanner(dt, game, world.renderer)
         const contacts = world.draw(live ? dt : 0.001, game, self, !!socket, !!couch, hidden)
+        m.letterbox(world.cinema && menu.page === 'fight' && game.phase !== 'over')
+        if (live && menu.page === 'fight')
+          for (const beat of world.beats) {
+            sound?.scenery(beat)
+            if (beat.shake) for (const [, device] of hands()) ctrl.feel(quake(beat.shake), device)
+          }
         if (contacts?.length && fight()) sound?.footfalls(contacts, world.focusX)
         if (game.tutorial?.briefing && fight()) show('radio')
         if (live && !root.hidden) hud!.update(game, self, ctrl.pad, world, dt, couch)

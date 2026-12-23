@@ -10,6 +10,7 @@ import { POUR } from './systems/rules'
 import type { Footfall } from './footfalls'
 import { isBoss } from './enemies'
 import { pitch } from './hushScore'
+import type { Cue } from './stagecraft/cues'
 import { FLOORS, floorOf, isBossWave, placeAt, RIDE, waveInFloor } from './systems/tower.ts'
 
 // A contact, the weight behind it, and sometimes a trail. Let each
@@ -108,6 +109,105 @@ export function hoist(play: Play, previous: number | undefined, elapsed: number)
   const hum = 40 + 34 * speed
   const interval = 0.36 - 0.23 * speed
   play('triangle', hum, hum * 0.93, interval + 0.18, 0.068, 0, 0.044, 0, interval - 0.07)
+}
+
+// The beats of a boss's entrance and death. `pitch` makes the thing bigger or
+// smaller, so a few materials cover seven very different bodies.
+export function staged(play: Play, { sound, pitch: k = 1, gain: g = 1 }: Cue) {
+  switch (sound) {
+    case 'thud':
+      weight(play, 0.22 * g, 104 * k, 0.6)
+      return touch(play, 'slap', 0.18 * g, 0.62 * k)
+    case 'boom':
+      weight(play, 0.27 * g, 86 * k, 1.1)
+      touch(play, 'rubble', 0.22 * g, 0.55 * k)
+      touch(play, 'slap', 0.16 * g, 0.5 * k, 0.02)
+      return play('noise', 420 * k, 70, 0.9, 0.12 * g, 0.03, 0.02)
+    case 'tock':
+      touch(play, 'wood', 0.17 * g, 1.1 * k)
+      return weight(play, 0.09 * g, 190 * k, 0.12)
+    case 'claw':
+      touch(play, 'slap', 0.15 * g, 0.9 * k)
+      touch(play, 'rubble', 0.2 * g, 0.85 * k, 0.02)
+      return play('noise', 2600 * k, 900 * k, 0.3, 0.06 * g, 0.05, 0.02)
+    // Hundreds of feet on stone.
+    case 'skitter':
+      for (let i = 0; i < 16; i++)
+        touch(
+          play,
+          i % 3 ? 'wood' : 'leaves',
+          0.045 * g * Math.sin((Math.PI * (i + 1)) / 17),
+          (2 + 0.5 * Math.sin(i * 7.7)) * k,
+          i * 0.075 + 0.02 * Math.sin(i * 5.1),
+        )
+      return
+    case 'roar':
+      for (const [i, f] of [58, 73, 87].entries())
+        play('reed', f * k * 1.15, f * k * 0.8, 1.05, 0.075 * g, i * 0.012, 0.09)
+      play('noise', 900 * k, 260 * k, 1, 0.16 * g, 0, 0.11)
+      return play('triangle', 112 * k, 49 * k, 0.95, 0.13 * g, 0, 0.07)
+    case 'hiss':
+      return play('noise', 5200 * k, 1100 * k, 1.1, 0.13 * g, 0, 0.09)
+    case 'splash':
+      touch(play, 'splash', 0.24 * g, k)
+      play('noise', 1500 * k, 320 * k, 0.8, 0.1 * g, 0.03, 0.05)
+      return weight(play, 0.14 * g, 105 * k + 20, 0.5)
+    case 'swish':
+      touch(play, 'brush', 0.2 * g, k)
+      return play('noise', 380 * k + 60, 1900 * k + 100, 0.5, 0.08 * g, 0, 0.2)
+    case 'creak':
+      for (let i = 0; i < 6; i++) touch(play, 'wood', 0.075 * g, (0.52 + 0.035 * i) * k, i * i * 0.017)
+      return play('reed', 82 * k, 104 * k, 0.6, 0.03 * g, 0, 0.12)
+    case 'clank':
+      touch(play, 'slap', 0.17 * g, 1.5 * k)
+      play('triangle', 392 * k, 371 * k, 0.24, 0.05 * g)
+      play('sine', 1085 * k, 1052 * k, 0.17, 0.028 * g)
+      return weight(play, 0.12 * g, 122 * k, 0.24)
+    // Loose type pouring over stone.
+    case 'letters':
+      for (let i = 0; i < 5; i++)
+        touch(play, 'wood', 0.1 * g * (1 - i * 0.13), (1.6 + 0.22 * ((i * 3) % 5)) * k, i * 0.055)
+      return touch(play, 'slap', 0.05 * g, 2.1 * k, 0.1)
+    case 'leaves':
+      touch(play, 'leaves', 0.19 * g, 0.85 * k)
+      return touch(play, 'brush', 0.09 * g, 0.7 * k, 0.09)
+    case 'bloom':
+      touch(play, 'leaves', 0.21 * g, 0.6 * k)
+      play('noise', 320, 3600 * k, 0.55, 0.08 * g, 0, 0.25)
+      return chime(play, [60, 65, 72], 0.08, 0.06)
+    case 'breath':
+      return play('noise', 260 * k, 1250 * k, 1.35, 0.1 * g, 0, 0.6)
+    case 'pages':
+      for (let i = 0; i < 8; i++)
+        touch(
+          play,
+          i % 2 ? 'leaves' : 'brush',
+          0.085 * g * (1 - i * 0.08),
+          1.5 + 0.3 * Math.sin(i * 4),
+          i * 0.09,
+        )
+      return
+    case 'pop':
+      weight(play, 0.22 * g, 190 * k, 0.3)
+      touch(play, 'slap', 0.2 * g, 1.1 * k)
+      return touch(play, 'splash', 0.2 * g, 0.8 * k, 0.02)
+    // Two voices a fifth apart, let out slowly.
+    case 'song':
+      for (const [midi, level] of [
+        [53, 0.06],
+        [60, 0.05],
+        [68, 0.03],
+      ])
+        play('reed', hz(midi) * k, hz(midi) * k, 1.5, level * g, 0, 0.28)
+      return
+    case 'lid':
+      touch(play, 'splash', 0.1 * g, 1.7 * k)
+      return play('sine', 210 * k, 330 * k, 0.2, 0.07 * g, 0, 0.03)
+    // The whole tower hums.
+    case 'drone':
+      for (const f of [41, 61.5, 82]) play('triangle', f * k, f * k * 0.97, 2.2, 0.11 * g, 0, 0.3)
+      return touch(play, 'rubble', 0.13 * g, 0.42 * k)
+  }
 }
 
 export function footfall(play: Play, { surface, kind }: Footfall, sole: Sole = 'stone') {

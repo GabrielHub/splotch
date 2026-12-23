@@ -215,6 +215,7 @@ export class Effects {
     couch: boolean,
     elevation: T.Texture,
     high = true,
+    staged?: (draw: EffectDraw) => void,
   ) {
     this.draw.high = high
     this.draw.flowers.castShadow = this.draw.grasses.castShadow = high
@@ -241,6 +242,7 @@ export class Effects {
     }
     drawStreams(this.draw, this.streams)
     if (g.phase !== 'intro') drawBosses(this.draw, g)
+    staged?.(this.draw)
     for (let i = 0; i < g.hazards.length; i++) drawHazard(this.draw, g, g.hazards[i])
     let nb = 0
     for (let i = 0; i < this.bursts.length; i++) {

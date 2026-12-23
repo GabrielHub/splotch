@@ -2,7 +2,7 @@ import type { WebGLRenderer } from 'three'
 import type { Game } from './model'
 import { introduce } from './chapterArt'
 import { chapter } from './floorCards'
-import { floorOf, introSeconds, isBossWave, VAULT } from './systems/tower'
+import { floorOf, introSeconds, isBossWave } from './systems/tower'
 import { play } from './motion'
 import './floorCards.css'
 
@@ -10,6 +10,9 @@ import './floorCards.css'
 // replicated phase and clock, including on reconnect and lab jumps.
 type Tone = 'call' | 'finish' | 'arrival'
 const banner = document.querySelector<HTMLElement>('#banner')!
+const bars = document.createElement('div')
+bars.id = 'letterbox'
+banner.before(bars)
 const rays = Array.from({ length: 22 }, (_, i) => {
   const angle = (i / 22) * Math.PI * 2 + Math.sin(i * 12.9) * 0.11
   const reach = 0.72 + 0.28 * Math.abs(Math.sin(i * 7.3))
@@ -31,6 +34,7 @@ export function clearBanner() {
   left = 0
   introWave = 0
   banner.replaceChildren()
+  letterbox(false)
 }
 function put(title: string, note = '', tone: Tone = 'call', color = '') {
   banner.innerHTML = `<div class="call ${tone}">${tone === 'finish' ? burst : ''}<b>${title}</b>${note ? '<span>' + note + '</span>' : ''}</div>`
@@ -72,13 +76,15 @@ export function updateBanner(dt: number, game: Game, renderer: WebGLRenderer) {
       // Upstairs the court is being laid around the party. Name the floor
       // and leave the view open.
       const stage = chapter(game.wave)
-      spread = floorOf(game.wave) === 1 || isBossWave(game.wave)
+      const boss = isBossWave(game.wave)
+      spread = !boss && floorOf(game.wave) === 1
+      // A boss needs no introduction but its own.
+      if (boss) return false
       if (!spread) put(stage.name, stage.line, 'arrival', stage.color)
       else introduce(banner, game, renderer)
     }
-    const entry = isBossWave(game.wave) ? VAULT : 0
-    const remaining = Math.max(0, game.timer - entry)
-    banner.style.setProperty('--remaining', String(remaining / (introSeconds(game.wave) - entry)))
+    const remaining = Math.max(0, game.timer)
+    banner.style.setProperty('--remaining', String(remaining / introSeconds(game.wave)))
     banner.style.setProperty('--reveal', String(Math.min(1, remaining / 0.32)))
     return spread && remaining > 0.4
   }
@@ -93,6 +99,10 @@ export function updateBanner(dt: number, game: Game, renderer: WebGLRenderer) {
     else if (staying && left <= OUT) dismiss()
   }
   return false
+}
+// Black bars and no HUD while the camera belongs to a boss.
+export function letterbox(on: boolean) {
+  bars.classList.toggle('on', on)
 }
 // Stays up until the result screen replaces it.
 export function stamp(title: string, note: string, color: string) {

@@ -9,6 +9,7 @@ import { idle, recipe, SWARM_LIMIT, vitality, type Element, type Input, type Pla
 import { encodeState, decodeMessage } from '../src/protocol.ts'
 import { tileAt } from '../src/terrain.ts'
 import { statuses } from '../src/systems/status.ts'
+import { watchFall } from './climb.ts'
 
 const player: Player = { id: 'p', name: 'Kit', skin: 0, role: 'warrior' }
 const dt = 1 / 60
@@ -80,7 +81,7 @@ test('the first boss wave locks its aim, releases individual bodies and keeps sp
   assert.deepEqual(resumed, game)
 })
 
-test('a one-HP body can die alone, survivors converge and bite, and a spin clears the wave after the boss dies', () => {
+test('a one-HP body can die alone, survivors converge and bite, and all of them fall with the boss', () => {
   const g = createBossPractice(player, 42)
   const [me, boss] = g.actors
   step(g, {}, 2.35)
@@ -92,27 +93,29 @@ test('a one-HP body can die alone, survivors converge and bite, and a spin clear
   assert.equal(first.hp, 0)
   assert.equal(second.hp, 1)
   assert.equal(me.kills, 1)
-  // A plain strike glances off the Monolith's plating, so overkill.
-  hurt(g, me.id, boss, boss.maxHp * 3, 'ink', 0, 1)
   step(g, {}, 2.4)
-  assert.equal(g.phase, 'playing')
-  assert.equal(ecs(g).spawners.length, 0)
   assert.equal(g.swarm.length, total - 1)
   assert.ok(me.hp < me.maxHp)
   assert.deepEqual([me.x, me.z], [0, 2])
   assert.ok(g.swarm.filter((b) => distance(b, me) < 3).length > total * 0.95)
   step(g, { p: { ...idle(), press: ['x', 'b'], heavy: true } }, 0.2)
   step(g, {}, dt)
+  const spun = me.swarmKills ?? 0
+  const splashes = g.events.reduce((sum, e) => sum + (e.small ? e.value! : 0), 0)
+  assert.ok(spun > total * 0.9)
+  // A plain strike glances off the Monolith's plating, so overkill.
+  hurt(g, me.id, boss, boss.maxHp * 3, 'ink', 0, 1)
+  step(g, {}, dt)
   assert.equal(g.swarm.length, 0)
-  assert.equal(me.swarmKills, total)
-  assert.equal(me.damage, total + boss.maxHp)
+  assert.equal(ecs(g).spawners.length, 0)
+  // Nobody is credited for the ones that went with it.
+  assert.equal(me.swarmKills, spun)
+  watchFall(g)
+  assert.equal(me.damage, spun + boss.maxHp)
   assert.equal(g.winner, me.id)
   assert.equal(g.phase, 'over')
   assert.ok(g.paint.length < total / 4)
-  assert.equal(
-    g.events.reduce((sum, e) => sum + (e.small ? e.value! : 0), 0),
-    total - 1,
-  )
+  assert.equal(splashes, total - 1)
   assert.equal(ecs(g).hunters.length, 0)
 })
 

@@ -5,7 +5,6 @@ import { costs, data, faceCosts, type reward } from './profile'
 import { PVP_KILLS, RECIPES, type Actor, type Element, type Game, type Player, type Spell } from './model'
 import { deckList } from './draft'
 import { ending, progress, reached, standings, type Recap, type Series } from './results'
-import { isBoss } from './enemies'
 import { FLOOR_WAVES, RUN_WAVES, floorOf, isBossWave, waveInFloor } from './systems/tower'
 import type { Standee } from './world'
 
@@ -20,9 +19,8 @@ const tower = (g: Game) => g.mode === 'horde' && !g.practiceBoss
 
 // The calls that open and close each wave of a climb.
 export function waveCall(g: Game) {
-  const boss = g.actors.find((a) => isBoss(a.kind) && a.hp > 0)
   const step = 'Wave ' + waveInFloor(g.wave) + '/' + FLOOR_WAVES
-  if (g.practiceBoss) return { title: boss?.name ?? 'Practice', note: 'Practice', seconds: 1.5 }
+  if (g.practiceBoss) return { title: 'Boss practice', note: '', seconds: 1.5 }
   return { title: step, note: chapter(g.wave).name, seconds: 1.25 }
 }
 export function restCall(g: Game) {
