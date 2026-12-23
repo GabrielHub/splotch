@@ -7,7 +7,7 @@ import { PVP_KILLS, RECIPES, type GameEvent, type Spell } from '../src/model.ts'
 import { BOSS_SONGS, FIGHTS, STAGE_SONGS } from '../src/trackMeta.ts'
 import { arrangements, intensity, score, tracks, type Energy, type Song } from '../src/music.ts'
 import { effect, footfall, hoist } from '../src/sfx.ts'
-import { RIDE } from '../src/systems/tower.ts'
+import { RIDE, placeAt } from '../src/systems/tower.ts'
 import { createGame, step } from '../src/sim.ts'
 import type { Play } from '../src/synth.ts'
 
