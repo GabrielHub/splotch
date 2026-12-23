@@ -6,6 +6,7 @@ export const CLIMB = [
   'Floodgate',
   'Spillway',
   'Glasshouse',
+  'Drowned Quarter',
   'Skittle Alley',
   'Type Foundry',
   'Choir Loft',

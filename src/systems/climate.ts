@@ -11,12 +11,13 @@ import { placeOf, type Place } from './tower.ts'
 // What each Horde stage does to a spell once it has landed. A climate never changes what two elements make. It acts on fields and impacts, so a
 // boss, a prop and a fighter all meet the same weather. Both sides derive it
 // from the wave, so none of it travels.
-export type Climate = 'flood' | 'freeze' | 'overgrowth' | 'lane' | 'furnace' | 'echo' | 'storm'
+export type Climate = 'flood' | 'freeze' | 'overgrowth' | 'float' | 'lane' | 'furnace' | 'echo' | 'storm'
 export const CLIMATES: Readonly<Record<Place, Climate>> = {
   Floodgate: 'flood',
   Spillway: 'freeze',
   Glasshouse: 'overgrowth',
   'Skittle Alley': 'lane',
+  'Drowned Quarter': 'float',
   'Type Foundry': 'furnace',
   'Choir Loft': 'echo',
   'Crown Press': 'storm',
@@ -36,6 +37,9 @@ export const WEATHER = {
   // Whatever a spell shoves harder than `least` slides for `seconds`. It bowls
   // over a monster it meets faster than `strike`, which slides on in turn.
   lane: { least: 3.6, seconds: 1.15, drag: 1.5, strike: 3.5, power: 1.6, stun: 0.6, bounce: 0.55 },
+  // A monster thrown off its feet hangs in the water and sinks slowly. It can't
+  // act until it lands. `gravity` is its own, and `rise` its least throw.
+  float: { seconds: 2.4, gravity: 6, rise: 3.6, drag: 1.1 },
   // Fire keeps. Water boils off early in a cloud of steam.
   furnace: { fire: 1.7, water: 0.42 },
   // A blast of radius `least` or more is heard again on the same spot. `r` and
@@ -165,6 +169,7 @@ const GOLDEN = Math.PI * (3 - Math.sqrt(5))
 export function climates(game: Game, dt: number) {
   const climate = climateOf(game)
   if (climate === 'lane') bowl(game)
+  else if (climate === 'float') drift(game)
   if (!game.fields.length) return
   if (climate === 'overgrowth') creep(game, dt)
   else if (climate === 'furnace') boil(game, dt)
@@ -172,12 +177,19 @@ export function climates(game: Game, dt: number) {
 
 // Only a monster loses its feet. A fighter keeps the stick, and a boss, its
 // props and the balls it plays with have rules of their own.
-export const skids = (game: Game, a: Combatant) =>
-  climateOf(game) === 'lane' &&
+const loose = (a: Combatant) =>
   a.kind !== 'player' &&
   a.kind !== 'roach' &&
   !isBoss(a.kind) &&
   (a as Partial<PropRow>).prop === undefined
+export const skids = (game: Game, a: Combatant) => climateOf(game) === 'lane' && loose(a)
+export const floats = (game: Game, a: Combatant) => climateOf(game) === 'float' && loose(a)
+
+// Adrift, it can only wave its arms.
+function drift(game: Game) {
+  for (const a of ecs(game).monsters)
+    if (a.launch && a.hp > 0 && a.y > 0.4 && floats(game, a)) a.stun = Math.max(a.stun, 0.1)
+}
 
 function bowl(game: Game) {
   const { strike, seconds, power, stun, bounce } = WEATHER.lane

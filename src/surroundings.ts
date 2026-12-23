@@ -10,6 +10,7 @@ import {
 import { SHAFT } from './ascent'
 import { cardOf } from './floorCards'
 import { placeAt, type Place } from './systems/tower'
+import { Shoal } from './shoal'
 import { noise } from './pigment.ts'
 import type { printMaterial } from './printMaterial.ts'
 import { Face, Sculpt, flywheel, orrery, skerry, tower, type V } from './stands.ts'
@@ -523,6 +524,72 @@ function house() {
   return m.geometry()
 }
 
+// Drowned Quarter. Tall houses of the street the court used to be part of,
+// their windows dark, and the lamps that stood along it.
+function terrace() {
+  const m = new Sculpt()
+  m.brick(0, -26, 0, 5.4, 27, 4.6, 118)
+  m.brick(0, 0.6, 0, 5.9, 0.6, 5.1, 214)
+  for (let row = 0; row < 7; row++) {
+    const y = -1.9 - row * 3.4
+    for (const x of [-1.55, 0, 1.55]) {
+      // A few have lost their shutters.
+      const open = (row * 5 + x * 2) % 3 !== 0
+      m.brick(x, y - 0.6, 2.24, 0.95, 1.9, 0.16, 12)
+      m.brick(x, y - 0.78, 2.3, 1.25, 0.2, 0.36, 206)
+      if (open) for (const s of [-1, 1]) m.brick(x + s * 0.62, y - 0.6, 2.3, 0.3, 1.9, 0.1, 235, 0, Face.dye)
+    }
+    if (row % 2) m.brick(0, y + 2, 0, 5.7, 0.24, 4.9, 182)
+  }
+  const gable = (z: number): V[] => [
+    [-2.95, 1.2, z],
+    [2.95, 1.2, z],
+    [0, 4.9, z],
+  ]
+  const f = gable(2.55),
+    b = gable(-2.55)
+  m.face(f, 196)
+  m.face([b[1], b[0], b[2]], 90)
+  m.face([f[1], b[1], b[2], f[2]], 235, Face.dye)
+  m.face([b[0], f[0], f[2], b[2]], 150, Face.dye)
+  // Half the slates went with the flood.
+  for (let i = 0; i < 4; i++) m.brick(0.75 + i * 0.52, 3.6 - i * 0.66, 0.6 - (i % 2) * 1.7, 0.7, 0.3, 1.3, 26)
+  m.brick(0, 2.3, 2.5, 0.9, 1, 0.14, 12, 0.2)
+  m.brick(-1.5, 2.6, -0.8, 0.9, 3, 0.9, 84)
+  m.brick(-1.5, 5.6, -0.8, 1.2, 0.3, 1.2, 214)
+  return m.geometry()
+}
+function streetlamp() {
+  const m = new Sculpt()
+  drum(m, [0, -9, 0], 0.2, 20, 'y', 60, Face.stone, 8)
+  for (const y of [-6, -2, 0.7]) drum(m, [0, y, 0], 0.34, 0.3, 'y', 214, Face.stone, 8)
+  m.brick(0, 1.1, 0, 0.7, 0.16, 0.7, 40)
+  m.join(m.ring(0, 1.26, 0, 0.6, 0.6), m.ring(0, 2.3, 0, 0.96, 0.96), 255, Face.crystal)
+  m.join(m.ring(0, 2.3, 0, 1.2, 1.2), m.ring(0, 2.8, 0, 0.3, 0.3), 30)
+  m.brick(0, 2.8, 0, 0.16, 0.34, 0.16, 220)
+  return m.geometry()
+}
+// Branches that fork flat, like a fan held up to the light.
+function coral() {
+  const m = new Sculpt()
+  const grow = (x: number, y: number, z: number, a: number, r: number, l: number, depth: number) => {
+    const nx = x + Math.sin(a) * l,
+      ny = y + Math.cos(a) * l,
+      nz = z + (depth % 2 ? 0.2 : -0.15)
+    const style = depth < 2 ? Face.dye : Face.stone
+    m.join(m.ring(x, y, z, r * 2, r * 2, r * 0.6), m.ring(nx, ny, nz, r * 1.4, r * 1.4, r * 0.4), 236 - depth * 32, style)
+    if (!depth) {
+      m.face(m.ring(nx, ny, nz, r * 1.4, r * 1.4, r * 0.4), 255, style)
+      return
+    }
+    grow(nx, ny, nz, a - 0.55, r * 0.72, l * 0.82, depth - 1)
+    grow(nx, ny, nz, a + 0.45, r * 0.72, l * 0.86, depth - 1)
+  }
+  grow(-0.3, 0, 0, -0.25, 0.42, 1.5, 3)
+  grow(0.5, 0, 0.3, 0.35, 0.36, 1.2, 3)
+  return m.geometry()
+}
+
 type Put = (x: number, y: number, z: number, yaw: number, size?: number | V, dyed?: boolean) => void
 // Whatever lies under the court or on the near side would sweep across the
 // camera on its way down, so `under` and near pieces come up from below.
@@ -637,6 +704,42 @@ const stages: Record<Place, Piece[]> = {
     },
     { geometry: homestead, limit: 1, lay: (put) => put(-21, -0.5, -24, 0.72, 1.15) },
     rocks(24),
+  ],
+  'Drowned Quarter': [
+    {
+      geometry: terrace,
+      limit: 15,
+      lay(put, random) {
+        // The far side of the street stands. The near side went down with it.
+        for (let i = 0; i < 9; i++) {
+          const a = 1.72 + (i / 8) * 2.84
+          around(put, a, 27 + (i % 3) * 3.4, -3.4 + (i % 2) * 2.2 + random() * 1.4, 0.95 + random() * 0.3)
+        }
+        for (let i = 0; i < 6; i++) {
+          const a = -1.3 + i * 0.52
+          put(Math.sin(a) * 25, -15 - random() * 3, Math.cos(a) * 25, a + random() - 0.5, 1)
+        }
+      },
+    },
+    {
+      geometry: streetlamp,
+      limit: 8,
+      lay(put) {
+        for (const a of [1.75, 2.32, 2.82, 3.46, 3.96, 4.53]) around(put, a, 19.6, -1)
+      },
+    },
+    {
+      geometry: coral,
+      limit: 44,
+      lay(put, random) {
+        for (let i = 0; i < 44; i++) {
+          const a = i * 2.4
+          const r = 15.5 + random() * 11
+          put(Math.sin(a) * r, -7 - random() * 5, Math.cos(a) * r, random() * TAU, 1 + random() * 1.5, i % 3 !== 0)
+        }
+      },
+    },
+    rocks(48),
   ],
   'Skittle Alley': [
     {
@@ -803,13 +906,17 @@ export class Surroundings {
   private readonly bays: Batch
   private readonly strokes: Batch
   private spires?: Batch
+  // Whatever lives in the water of the Drowned Quarter.
+  readonly shoal: Shoal
   private pieces: Batch[] = []
   private readonly material: ReturnType<typeof printMaterial>
   private floor = -1
   private seed = -1
 
-  constructor(material: ReturnType<typeof printMaterial>) {
+  constructor(material: ReturnType<typeof printMaterial>, seconds: { value: number }) {
     this.material = material
+    this.shoal = new Shoal(seconds)
+    this.near.add(this.shoal.root)
     this.bays = batch(shaft(), 4, 144, material)
     this.strokes = batch(stroke(), 4, 64, material)
     this.root.add(this.stage, this.near, this.bays.mesh, this.strokes.mesh)
@@ -824,6 +931,7 @@ export class Surroundings {
     this.clear()
     const random = noise(seed * 0.618)
     const place = placeAt(floor)
+    this.shoal.root.visible = place === 'Drowned Quarter'
     const card = cardOf(place)
     const dye = card && new Color(card.color)
     // Floodgate stands among the old spires, like the courts of Versus.
@@ -841,7 +949,7 @@ export class Surroundings {
       far?.flush()
       near.flush()
     }
-    if (place === 'Glasshouse' || place === 'Choir Loft' || place === 'Crown Press') return
+    if (place === 'Glasshouse' || place === 'Drowned Quarter' || place === 'Choir Loft' || place === 'Crown Press') return
     const far = this.add(spindles),
       near = this.add(spindles, this.near)
     for (let i = 0; i < 8; i++) {
@@ -951,6 +1059,7 @@ export class Surroundings {
 
   dispose() {
     this.clear()
+    this.shoal.dispose()
     for (const { mesh } of [this.bays, this.strokes]) {
       mesh.geometry.dispose()
       mesh.dispose()

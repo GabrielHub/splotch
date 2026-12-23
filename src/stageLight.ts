@@ -75,6 +75,14 @@ export const DAYLIGHT: Readonly<Record<string, Daylight>> = {
     pattern: 4,
     shade: 0.16,
   },
+  'Drowned Quarter': {
+    sun: [-0.24, 0.92, -0.18],
+    key: '#f0fffb',
+    ink: '#a5d8ee',
+    haze: '#3f8396',
+    pattern: 8,
+    shade: 0.3,
+  },
   'Skittle Alley': {
     sun: [-0.2, 0.93, 0.3],
     key: '#fff2da',
@@ -162,6 +170,18 @@ void main(){
     vec2 d=(fract(cell+.5)-.5)*vec2(8.5,9.5);
     d+=.16*vec2(sin(time*.6+floor(cell.y+.5)*2.),0.);
     lit=1.-smoothstep(3.4,4.9,length(d));
+  } else if(shape>7.5) {
+    // Drowned Quarter: a net of light from the surface, and now and then the
+    // shadow of something very large going over.
+    vec2 q=p*.34+vec2(time*.05,-time*.03), i=q;
+    float net=0.;
+    for(int n=0;n<4;n++){
+      float t=time*.42*(1.-.32/float(n+1));
+      i=q+vec2(cos(t-i.x)+sin(t+i.y),sin(t-i.y)+cos(t+i.x));
+      net+=1./length(q/(vec2(sin(i.x+t),cos(i.y+t))*60.+.001));
+    }
+    net=pow(abs(1.17-pow(net*.25*9.,1.4)*.02),8.);
+    lit=net;
   } else {
     // Choir Loft: tall windows laid across the floor.
     float bay=v/5.4;
