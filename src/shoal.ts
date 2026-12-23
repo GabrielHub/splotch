@@ -56,12 +56,11 @@ class Flesh {
         const k = 1 + this.nib / Math.max(d, this.nib)
         const end = i === 0 ? 1 : i === loops.length - 1 ? -1 : 0
         const next = core[i === 0 ? 1 : i - 1]
-        const run = end ? Math.hypot(core[i][0] - next[0], core[i][1] - next[1], core[i][2] - next[2]) || 1 : 1
+        const run = end
+          ? Math.hypot(core[i][0] - next[0], core[i][1] - next[1], core[i][2] - next[2]) || 1
+          : 1
         return [0, 1, 2].map(
-          (j) =>
-            core[i][j] +
-            (p[j] - core[i][j]) * k +
-            (end ? ((core[i][j] - next[j]) / run) * this.nib : 0),
+          (j) => core[i][j] + (p[j] - core[i][j]) * k + (end ? ((core[i][j] - next[j]) / run) * this.nib : 0),
         ) as V
       }),
     )
@@ -70,12 +69,22 @@ class Flesh {
     for (let i = 1; i < loops.length; i++)
       for (let j = 0; j < n; j++) {
         const [a, b, c] = [loops[i - 1][j], loops[i - 1][(j + 1) % n], loops[i][(j + 1) % n]]
-        const [ux, uy, uz, vx, vy, vz] = [b[0] - a[0], b[1] - a[1], b[2] - a[2], c[0] - a[0], c[1] - a[1], c[2] - a[2]]
+        const [ux, uy, uz, vx, vy, vz] = [
+          b[0] - a[0],
+          b[1] - a[1],
+          b[2] - a[2],
+          c[0] - a[0],
+          c[1] - a[1],
+          c[2] - a[2],
+        ]
         const o = core[i - 1]
         out +=
-          (uy * vz - uz * vy) * (a[0] - o[0]) + (uz * vx - ux * vz) * (a[1] - o[1]) + (ux * vy - uy * vx) * (a[2] - o[2])
+          (uy * vz - uz * vy) * (a[0] - o[0]) +
+          (uz * vx - ux * vz) * (a[1] - o[1]) +
+          (ux * vy - uy * vx) * (a[2] - o[2])
       }
-    const tri = (a: V, b: V, c: V, shade: number) => (out < 0 ? this.tri(a, c, b, shade) : this.tri(a, b, c, shade))
+    const tri = (a: V, b: V, c: V, shade: number) =>
+      out < 0 ? this.tri(a, c, b, shade) : this.tri(a, b, c, shade)
     for (let i = 1; i < loops.length; i++)
       for (let j = 0; j < n; j++) {
         const k = (j + 1) % n
@@ -90,7 +99,10 @@ class Flesh {
   }
   // A thin plate, drawn on both sides with an ink edge.
   fin(rim: readonly V[], shade = 3) {
-    const c = rim.reduce<V>((s, p) => [s[0] + p[0] / rim.length, s[1] + p[1] / rim.length, s[2] + p[2] / rim.length], [0, 0, 0])
+    const c = rim.reduce<V>(
+      (s, p) => [s[0] + p[0] / rim.length, s[1] + p[1] / rim.length, s[2] + p[2] / rim.length],
+      [0, 0, 0],
+    )
     for (let i = 0; i < rim.length; i++) {
       const a = rim[i],
         b = rim[(i + 1) % rim.length]
@@ -129,22 +141,59 @@ const belly = (n: number) => (_: number, side: number) => (Math.abs(side - (n - 
 function darter() {
   const m = new Flesh(TAIL, 0.035)
   m.body(
-    [loop(-0.62, 0.03, 0.05), loop(-0.2, 0.12, 0.2), loop(0.18, 0.16, 0.25), loop(0.44, 0.1, 0.15), loop(0.6, 0.01, 0.02)],
+    [
+      loop(-0.62, 0.03, 0.05),
+      loop(-0.2, 0.12, 0.2),
+      loop(0.18, 0.16, 0.25),
+      loop(0.44, 0.1, 0.15),
+      loop(0.6, 0.01, 0.02),
+    ],
     (i, side) => (i === 2 ? 3 : belly(6)(i, side)),
   )
-  m.fin([[0, 0, -0.52], [0, 0.32, -0.98], [0, 0, -0.84], [0, -0.32, -0.98]])
+  m.fin([
+    [0, 0, -0.52],
+    [0, 0.32, -0.98],
+    [0, 0, -0.84],
+    [0, -0.32, -0.98],
+  ])
   return m.geometry()
 }
 // Tall and flat, with long trailing fins and a band behind the eye.
 function angel() {
   const m = new Flesh(TAIL, 0.045)
   m.body(
-    [loop(-0.62, 0.04, 0.12), loop(-0.3, 0.11, 0.52), loop(0.1, 0.15, 0.66), loop(0.42, 0.13, 0.42), loop(0.72, 0.03, 0.1)],
+    [
+      loop(-0.62, 0.04, 0.12),
+      loop(-0.3, 0.11, 0.52),
+      loop(0.1, 0.15, 0.66),
+      loop(0.42, 0.13, 0.42),
+      loop(0.72, 0.03, 0.1),
+    ],
     (i, side) => (i === 1 || i === 3 ? 3 : belly(6)(i, side)),
   )
-  m.fin([[0, 0.08, -0.56], [0, 0.44, -1.04], [0, 0, -0.9], [0, -0.44, -1.04], [0, -0.08, -0.56]])
-  m.fin([[0, 0.6, 0.16], [0, 1.24, -0.86], [0, 0.42, -0.44]], 0)
-  m.fin([[0, -0.6, 0.16], [0, -0.42, -0.44], [0, -1.24, -0.86]], 0)
+  m.fin([
+    [0, 0.08, -0.56],
+    [0, 0.44, -1.04],
+    [0, 0, -0.9],
+    [0, -0.44, -1.04],
+    [0, -0.08, -0.56],
+  ])
+  m.fin(
+    [
+      [0, 0.6, 0.16],
+      [0, 1.24, -0.86],
+      [0, 0.42, -0.44],
+    ],
+    0,
+  )
+  m.fin(
+    [
+      [0, -0.6, 0.16],
+      [0, -0.42, -0.44],
+      [0, -1.24, -0.86],
+    ],
+    0,
+  )
   return m.geometry()
 }
 // A ray four metres across. It is the one that makes people look up.
@@ -167,8 +216,18 @@ function ray() {
     [1.5, 0.02, -0.72, 0.05],
     [2.1, -0.62, -0.72, 0.01],
   ]
-  m.body(span.map((s) => at(...s)).toReversed(), (i, side) => (side === 2 || side === 3 ? 1 : i === 4 ? 3 : 0))
-  for (const s of [-1, 1]) m.fin([[s * 0.24, 0, 0.8], [s * 0.46, 0.05, 1.2], [s * 0.4, 0, 0.74]], 0)
+  m.body(span.map((s) => at(...s)).toReversed(), (i, side) =>
+    side === 2 || side === 3 ? 1 : i === 4 ? 3 : 0,
+  )
+  for (const s of [-1, 1])
+    m.fin(
+      [
+        [s * 0.24, 0, 0.8],
+        [s * 0.46, 0.05, 1.2],
+        [s * 0.4, 0, 0.74],
+      ],
+      0,
+    )
   m.body([loop(-2.5, 0.01, 0.01, 0, 4), loop(-0.85, 0.05, 0.05, 0, 4)], () => 0)
   return m.geometry()
 }
@@ -181,7 +240,14 @@ function jelly() {
       return [r * Math.sin(a), y, r * Math.cos(a)]
     })
   m.body(
-    [ring(-0.06, 0.4), ring(-0.02, 0.7), ring(0.18, 0.74), ring(0.44, 0.6), ring(0.62, 0.32), ring(0.68, 0.02)],
+    [
+      ring(-0.06, 0.4),
+      ring(-0.02, 0.7),
+      ring(0.18, 0.74),
+      ring(0.44, 0.6),
+      ring(0.62, 0.32),
+      ring(0.68, 0.02),
+    ],
     (i, side) => (i === 1 ? 1 : i === 2 || side % 2 ? 3 : 0),
   )
   for (let i = 0; i < 6; i++) {
@@ -217,8 +283,27 @@ function whale() {
     ],
     (i, side) => (side >= 3 && side <= 6 && i > 2 ? (side % 2 ? 1 : 0.7) : 0),
   )
-  m.fin([[0, 0.12, -7.8], [2.9, 0.12, -10], [1.1, 0.12, -9.6], [0, 0.12, -9], [-1.1, 0.12, -9.6], [-2.9, 0.12, -10]], 0)
-  for (const s of [-1, 1]) m.fin([[s * 1.8, -0.8, 3.6], [s * 5, -1.7, 0.7], [s * 4, -1.5, 0.4], [s * 1.8, -0.9, 1.9]], 0)
+  m.fin(
+    [
+      [0, 0.12, -7.8],
+      [2.9, 0.12, -10],
+      [1.1, 0.12, -9.6],
+      [0, 0.12, -9],
+      [-1.1, 0.12, -9.6],
+      [-2.9, 0.12, -10],
+    ],
+    0,
+  )
+  for (const s of [-1, 1])
+    m.fin(
+      [
+        [s * 1.8, -0.8, 3.6],
+        [s * 5, -1.7, 0.7],
+        [s * 4, -1.5, 0.4],
+        [s * 1.8, -0.9, 1.9],
+      ],
+      0,
+    )
   return m.geometry()
 }
 // A stalk one unit tall with a leaf at every joint.
@@ -229,11 +314,27 @@ function weed() {
     const y = k / joints,
       h = 1 / joints
     const w = 0.013 * (1.2 - y)
-    m.fin([[-w, y, 0], [w, y, 0], [w, y + h * 1.04, 0], [-w, y + h * 1.04, 0]], 0)
+    m.fin(
+      [
+        [-w, y, 0],
+        [w, y, 0],
+        [w, y + h * 1.04, 0],
+        [-w, y + h * 1.04, 0],
+      ],
+      0,
+    )
     const s = k % 2 ? 1 : -1
     const l = 0.13 * (1.15 - y)
     const z = (k % 3) * 0.03 - 0.03
-    m.fin([[0, y + h * 0.3, 0], [s * l * 0.6, y + h * 0.9, z], [s * l, y + h * 2, z], [s * l * 0.3, y + h * 1.2, z]], k % 3 ? 0 : 3)
+    m.fin(
+      [
+        [0, y + h * 0.3, 0],
+        [s * l * 0.6, y + h * 0.9, z],
+        [s * l, y + h * 2, z],
+        [s * l * 0.3, y + h * 1.2, z],
+      ],
+      k % 3 ? 0 : 3,
+    )
   }
   return m.geometry()
 }
@@ -252,7 +353,10 @@ function coral() {
         return [p[0] + x * Math.cos(a), p[1] - x * Math.sin(a), p[2] + z]
       })
     const tip: V = [to[0] + way[0] * r, to[1] + way[1] * r, to[2] + way[2] * r]
-    m.body(left ? [ring(from, r), ring(to, r * 0.74)] : [ring(from, r), ring(to, r * 0.95), ring(tip, r * 0.4)], (i) => (left ? 0 : i > 1 ? 1 : 3))
+    m.body(
+      left ? [ring(from, r), ring(to, r * 0.74)] : [ring(from, r), ring(to, r * 0.95), ring(tip, r * 0.4)],
+      (i) => (left ? 0 : i > 1 ? 1 : 3),
+    )
     if (!left) return
     grow(to, a - 0.42 - 0.1 * left, b + 0.22, r * 0.74, l * 0.8, left - 1)
     grow(to, a + 0.5, b - 0.2, r * 0.7, l * 0.88, left - 1)
@@ -351,7 +455,10 @@ void main(){
   #include <colorspace_fragment>
 }`
 
-export type Swimmer = { mesh: InstancedMesh; put: (route: Four, place: Four, tint: Four, second: Four) => void }
+export type Swimmer = {
+  mesh: InstancedMesh
+  put: (route: Four, place: Four, tint: Four, second: Four) => void
+}
 type Four = readonly [number, number, number, number]
 export const hue = (hex: number, a = 0): Four => {
   const c = [16, 8, 0].map((s) => (((hex >> s) & 255) / 255) ** 2.2)
@@ -413,7 +520,12 @@ export class Shoal {
         for (let i = 0; i < limit; i++) {
           const pair = i >> 1
           put(
-            [17 + (pair % 4) * 3, -4 + (pair % 3) * 3.6, pair * 0.83, (pair % 2 ? -1 : 1) * (0.055 + 0.01 * (pair % 3))],
+            [
+              17 + (pair % 4) * 3,
+              -4 + (pair % 3) * 3.6,
+              pair * 0.83,
+              (pair % 2 ? -1 : 1) * (0.055 + 0.01 * (pair % 3)),
+            ],
             [i % 2 ? 1.1 : 0, i % 2 ? 0.4 : 0, i % 2 ? -1.6 : 0, 0.9 + random() * 0.5],
             hue([0xfff0cf, 0xffd36e, 0xe9ddff][pair % 3]),
             hue([0x2c3a78, 0x7a3f8a, 0xe0603f][pair % 3]),

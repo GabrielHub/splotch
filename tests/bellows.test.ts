@@ -45,7 +45,7 @@ test('hits barely mark Bellows but fill it, Water fastest, and it grows with the
   const dry = b.air - BELLOWS.start
   assert.ok(dry > 0.05)
   const before = b.air
-  hurt(game, me.id, boss, 30, 'a', 0, -1)
+  hurt(game, me.id, boss, 30, 'x', 0, -1)
   assert.ok(b.air - before > dry * 1.4)
   run(game, 0.05)
   assert.ok(boss.scale > scale)
@@ -75,7 +75,7 @@ test('filled to the brim it bursts, tears round the court and lies flat and soft
   })
   assert.equal(b.state, FLAT)
   assert.ok(far > 5 && far < 14, `it stays on the court: ${far}`)
-  assert.ok(boss.exposed > 4)
+  assert.ok((boss.exposed ?? 0) > 4)
   const hp = boss.hp
   hurt(game, me.id, boss, 40, 'b', 0, -1)
   assert.ok(hp - boss.hp > 25)
@@ -144,12 +144,20 @@ test('nothing reaches it overhead, and it lands on whoever stays under it', () =
 
 test('a client sees its air, its size and what it is up to', () => {
   const { game, b, boss } = deep()
-  const encode = createStateEncoder(),
-    decode = createStateDecoder()
-  decode(encode(game))
+  const enc = createStateEncoder(),
+    dec = createStateDecoder()
+  let seq = 0
+  const sync = () => {
+    const out = dec.decode(
+      enc.encode({ type: 'state', first: !seq, ack: { p: { seq: ++seq, held: 0 } }, data: game }),
+    )
+    assert.ok(out.type === 'state')
+    return out.data.actors.find((a) => a.kind === 'bellows')!
+  }
+  sync()
   Object.assign(b, { state: RISE, clock: 1.2, air: 0.6, x: 3.1, z: -4.2 })
   boss.scale = sizeOf(0.6)
-  const seen = decode(encode(game)).actors.find((a) => a.kind === 'bellows')!
+  const seen = sync()
   assert.equal(seen.bellows!.state, RISE)
   assert.ok(Math.abs(seen.bellows!.air - 0.6) < 0.01)
   assert.ok(Math.abs(seen.scale - boss.scale) < 0.02)

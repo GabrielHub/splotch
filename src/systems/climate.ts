@@ -49,7 +49,9 @@ export const WEATHER = {
   storm: { delay: 0.62, r: 1.7, power: 0.6, apart: 2.4 },
 }
 
-export function climateOf(game: Pick<Game, 'mode' | 'practiceBoss' | 'wave'>): Climate | undefined {
+export function climateOf(
+  game: Pick<Game, 'mode' | 'practiceBoss' | 'wave' | 'runSeed'>,
+): Climate | undefined {
   const place = placeOf(game)
   return place && CLIMATES[place]
 }
@@ -178,10 +180,7 @@ export function climates(game: Game, dt: number) {
 // Only a monster loses its feet. A fighter keeps the stick, and a boss, its
 // props and the balls it plays with have rules of their own.
 const loose = (a: Combatant) =>
-  a.kind !== 'player' &&
-  a.kind !== 'roach' &&
-  !isBoss(a.kind) &&
-  (a as Partial<PropRow>).prop === undefined
+  a.kind !== 'player' && a.kind !== 'roach' && !isBoss(a.kind) && (a as Partial<PropRow>).prop === undefined
 export const skids = (game: Game, a: Combatant) => climateOf(game) === 'lane' && loose(a)
 export const floats = (game: Game, a: Combatant) => climateOf(game) === 'float' && loose(a)
 

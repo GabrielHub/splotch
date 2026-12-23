@@ -9,8 +9,8 @@ import {
 } from 'three'
 import { SHAFT } from './ascent'
 import { cardOf } from './floorCards'
-import { placeAt, type Place } from './systems/tower'
 import { Shoal } from './shoal'
+import type { Place } from './systems/tower'
 import { noise } from './pigment.ts'
 import type { printMaterial } from './printMaterial.ts'
 import { Face, Sculpt, flywheel, orrery, skerry, tower, type V } from './stands.ts'
@@ -880,7 +880,7 @@ export class Surroundings {
   readonly shoal: Shoal
   private pieces: Batch[] = []
   private readonly material: ReturnType<typeof printMaterial>
-  private floor = -1
+  private place?: Place | null = null
   private seed = -1
 
   constructor(material: ReturnType<typeof printMaterial>, seconds: { value: number }) {
@@ -892,20 +892,19 @@ export class Surroundings {
     this.root.add(this.stage, this.near, this.bays.mesh, this.strokes.mesh)
   }
 
-  // Everything here comes from the floor and its layout seed, so the next
+  // Everything here comes from the stage and its layout seed, so the next
   // stage can be raised before the match has moved on to it.
-  build(floor: number, seed: number) {
-    if (floor === this.floor && seed === this.seed) return
-    this.floor = floor
+  build(place: Place | undefined, seed: number) {
+    if (place === this.place && seed === this.seed) return
+    this.place = place
     this.seed = seed
     this.clear()
     const random = noise(seed * 0.618)
-    const place = placeAt(floor)
     this.shoal.root.visible = place === 'Drowned Quarter'
     const card = cardOf(place)
     const dye = card && new Color(card.color)
     // Floodgate stands among the old spires, like the courts of Versus.
-    if (floor < 2) this.skyline(random, dye)
+    if (!place || place === 'Floodgate') this.skyline(random, dye)
     for (const piece of place ? stages[place] : [rocks(96)]) {
       const far = piece.under ? undefined : this.add(piece)
       const near = this.add(piece, this.near)
@@ -919,7 +918,13 @@ export class Surroundings {
       far?.flush()
       near.flush()
     }
-    if (place === 'Glasshouse' || place === 'Drowned Quarter' || place === 'Choir Loft' || place === 'Crown Press') return
+    if (
+      place === 'Glasshouse' ||
+      place === 'Drowned Quarter' ||
+      place === 'Choir Loft' ||
+      place === 'Crown Press'
+    )
+      return
     const far = this.add(spindles),
       near = this.add(spindles, this.near)
     for (let i = 0; i < 8; i++) {

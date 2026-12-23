@@ -74,7 +74,8 @@ const COVERS: Record<string, (m: Sculpt) => void> = {
     const rib = (x: number, y: number, k: number): V[] => {
       // Narrow at the bow, square at the stern, highest along the keel.
       const t = (x + 1.75) / 3.5
-      const beam = 0.75 * (t < 0.25 ? 0.82 + t * 0.72 : Math.sqrt(Math.max(0, 1 - ((t - 0.25) / 0.75) ** 2.6)))
+      const beam =
+        0.75 * (t < 0.25 ? 0.82 + t * 0.72 : Math.sqrt(Math.max(0, 1 - ((t - 0.25) / 0.75) ** 2.6)))
       const w = Math.max(0.03, beam * k)
       return [
         [x, y, -w],
@@ -91,7 +92,7 @@ const COVERS: Record<string, (m: Sculpt) => void> = {
       [2.2, 0.2, 60],
     ]
     for (let s = 1; s < strakes.length; s++) {
-      const [y0, k0, , ] = strakes[s - 1],
+      const [y0, k0, ,] = strakes[s - 1],
         [y1, k1, gray, style] = strakes[s]
       for (let i = 1; i < xs.length; i++) {
         const sink = (x: number, y: number) => (y > 1 ? y - 0.22 * Math.max(0, (x - 0.4) / 1.35) ** 2 : y)
@@ -116,10 +117,16 @@ const COVERS: Record<string, (m: Sculpt) => void> = {
       [-1.2, 1.1, -0.68, 0.14],
       [-0.9, 1.4, -0.58, 0.1],
     ])
-      turned(m, x, z, [
-        [y - 0.1, r, 226],
-        [y + 0.16, r * 0.55, 20],
-      ], 6)
+      turned(
+        m,
+        x,
+        z,
+        [
+          [y - 0.1, r, 226],
+          [y + 0.16, r * 0.55, 20],
+        ],
+        6,
+      )
   },
   'Skittle Alley'(m) {
     m.brick(0, -0.4, 0, 3.5, 0.7, 1.5, 35, 0.09)

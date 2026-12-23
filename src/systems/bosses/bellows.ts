@@ -83,7 +83,12 @@ function burst(game: Game, boss: Boss<'bellows'>, owner: string) {
   through = true
   hurt(game, owner || boss.id, boss, boss.maxHp * BELLOWS.toll, 'ink', 0, 0)
   through = false
-  emit(game, 'pop', owner || boss.id, boss, 'ink', { target: boss.id, r: boss.scale * 1.2, y: boss.scale * 0.6, heavy: true })
+  emit(game, 'pop', owner || boss.id, boss, 'ink', {
+    target: boss.id,
+    r: boss.scale * 1.2,
+    y: boss.scale * 0.6,
+    heavy: true,
+  })
 }
 // Its own toll passes its ward.
 let through = false
@@ -161,7 +166,13 @@ function bristle(game: Game, boss: Boss<'bellows'>, half: boolean) {
       break
     }
   }
-  emit(game, 'spines', boss.id, boss, 'ink', { r: reach, dx: Math.sin(turn), dz: Math.cos(turn), heavy: half, y: 0.7 })
+  emit(game, 'spines', boss.id, boss, 'ink', {
+    r: reach,
+    dx: Math.sin(turn),
+    dz: Math.cos(turn),
+    heavy: half,
+    y: 0.7,
+  })
 }
 
 function land(game: Game, boss: Boss<'bellows'>) {
@@ -183,7 +194,8 @@ function mind(game: Game, boss: Boss<'bellows'>, dt: number) {
   if (b.clock > 0) b.clock = Math.max(0, b.clock - dt)
   switch (b.state) {
     case SWIM: {
-      if (game.time - b.struck > BELLOWS.leak.rest) b.air = Math.max(BELLOWS.start, b.air - BELLOWS.leak.rate * dt)
+      if (game.time - b.struck > BELLOWS.leak.rest)
+        b.air = Math.max(BELLOWS.start, b.air - BELLOWS.leak.rate * dt)
       if (!target) return
       swim(game, boss, target, dt)
       if (game.time < b.next) return
@@ -285,7 +297,8 @@ function mind(game: Game, boss: Boss<'bellows'>, dt: number) {
       // Whoever let it go gets the credit for what it runs over.
       const owner = b.by ? boss.lastHit : ''
       for (const foe of ecs(game).monsters) {
-        if (foe === boss || foe.hp <= 0 || foe.invuln > 0 || distance(foe, boss) > radius(foe) + radius(boss)) continue
+        if (foe === boss || foe.hp <= 0 || foe.invuln > 0 || distance(foe, boss) > radius(foe) + radius(boss))
+          continue
         const dx = foe.x - boss.x,
           dz = foe.z - boss.z
         const d = Math.hypot(dx, dz) || 1

@@ -562,9 +562,21 @@ function bellows(m: Carving) {
     m.joint('lid' + s, [s * 0.33, 0.38, 0.44])
     m.gem(scale, s * 0.33, 0.385, 0.47, 0.215, 0.05, 0.16, 9, -s * 0.2)
     m.joint('fin' + s, [s * 0.58, -0.06, 0.08])
-    m.blade(light, [s * 0.54, 0.05, 0.1], [s * 0.86, 0.17, 0.02], [s * 1, 0, -0.06], [s * 0.88, -0.2, -0.04], [s * 0.54, -0.14, 0.08])
+    m.blade(
+      light,
+      [s * 0.54, 0.05, 0.1],
+      [s * 0.86, 0.17, 0.02],
+      [s * 1, 0, -0.06],
+      [s * 0.88, -0.2, -0.04],
+      [s * 0.54, -0.14, 0.08],
+    )
     for (const y of [0.09, -0.02, -0.12])
-      m.horn(scale, [s * 0.56, y * 0.5 - 0.03, 0.11, 0.022], [s * 0.86, y, 0.05, 0.012], [s * 0.94, y * 1.1, 0.02, 0])
+      m.horn(
+        scale,
+        [s * 0.56, y * 0.5 - 0.03, 0.11, 0.022],
+        [s * 0.86, y, 0.05, 0.012],
+        [s * 0.94, y * 1.1, 0.02, 0],
+      )
   }
   // Fat lips round a small beak.
   m.joint('jaw', [0, -0.12, 0.58])
@@ -577,7 +589,13 @@ function bellows(m: Carving) {
   m.joint('tail', [0, 0.02, -0.6])
   m.horn(shell, [0, 0.02, -0.48, 0.2], [0, 0.02, -0.72, 0.12], [0, 0.03, -0.86, 0.08])
   for (const s of sides)
-    m.blade(light, [0, 0.03 + s * 0.02, -0.8], [0.02, s * 0.14, -0.98], [0, s * 0.34, -1.24], [-0.02, s * 0.05, -1.14])
+    m.blade(
+      light,
+      [0, 0.03 + s * 0.02, -0.8],
+      [0.02, s * 0.14, -0.98],
+      [0, s * 0.34, -1.24],
+      [-0.02, s * 0.05, -1.14],
+    )
   m.joint('back', [0, 0.56, -0.2])
   m.blade(light, [-0.02, 0.54, -0.06], [0.02, 0.8, -0.26], [0, 0.78, -0.46], [0, 0.5, -0.34])
 }
@@ -931,7 +949,11 @@ export class Figure extends Carved {
     const flat = state === SPENT
     this.bare(flat)
     if (flat) this.clean(0.25)
-    const goal = pose.menu ? 0.8 : entry ? 0.25 + 0.75 * entry.leap * (1 - (entry.land ?? 0) * 0.3) : (b?.air ?? 0.25)
+    const goal = pose.menu
+      ? 0.8
+      : entry
+        ? 0.25 + 0.75 * entry.leap * (1 - (entry.land ?? 0) * 0.3)
+        : (b?.air ?? 0.25)
     this.grip += (goal - this.grip) * (1 - Math.exp(-(flat ? 11 : 8) * dt))
     const air = this.grip
     this.gauge = pose.hit ?? 0
@@ -962,7 +984,13 @@ export class Figure extends Carved {
     const loosed = Math.max(0, 1 - this.attackTime / 0.5)
     const spike = out * (1 + (state === BRISTLE ? 0.16 : 0) - 0.3 * loosed)
     quills.scale.set(w * spike, h * spike, l * spike)
-    const gape = pose.menu ? 0.5 : state === GULP ? 1 + 0.12 * Math.sin(t * 17) : state === BURST ? 0.8 + 0.3 * Math.sin(t * 38) : 0
+    const gape = pose.menu
+      ? 0.5
+      : state === GULP
+        ? 1 + 0.12 * Math.sin(t * 17)
+        : state === BURST
+          ? 0.8 + 0.3 * Math.sin(t * 38)
+          : 0
     jaw.scale.set(1 + 1.05 * gape - 0.12 * air * (gape ? 0 : 1), 1 + 1.5 * gape + 0.35 * sag, 1 + 0.2 * gape)
     const cross = b?.fury || state === GULP || state === BRISTLE ? 1 : 0
     const wide = state === BURST || state === RISE ? 1 : 0
@@ -980,19 +1008,27 @@ export class Figure extends Carved {
       fin.rotation.y = s * (0.3 + 0.5 * Math.sin(t * beat + (s > 0 ? 0 : 0.6))) * (1 - sag)
       fin.rotation.z = -s * 0.5 * sag
     }
-    tail.rotation.y = (state === BURST ? 0.7 : 0.34) * Math.sin(t * (state === BURST ? 33 : 4.6)) * (1 - sag * 0.8)
+    tail.rotation.y =
+      (state === BURST ? 0.7 : 0.34) * Math.sin(t * (state === BURST ? 33 : 4.6)) * (1 - sag * 0.8)
     back.rotation.x = -0.5 * sag
     back.rotation.z = 0.1 * Math.sin(t * 4.6)
     // Let go, it spins like a balloon. Dropping on somebody, it looks down.
     if (state === BURST) this.spinning += dt * 13
     else this.spinning = 0
-    this.skin.rotation.set(state === RISE ? 0.42 : state === GULP ? -0.06 : 0, 0, state === BURST ? this.spinning : 0.05 * Math.sin(t * 1.3))
+    this.skin.rotation.set(
+      state === RISE ? 0.42 : state === GULP ? -0.06 : 0,
+      0,
+      state === BURST ? this.spinning : 0.05 * Math.sin(t * 1.3),
+    )
     // Turn it about its middle.
     const mid = y * this.skin.scale.x
     const roll = this.skin.rotation.z
     this.skin.position.set(mid * Math.sin(roll), mid * (1 - Math.cos(roll)), 0)
     const fx = this.art.effects
-    fx.power.value = state === BRISTLE ? 0.16 + 0.12 * Math.sin(t * 20) : Math.max(0, air - 0.8) * 0.8 * (0.6 + 0.4 * Math.sin(t * 14))
+    fx.power.value =
+      state === BRISTLE
+        ? 0.16 + 0.12 * Math.sin(t * 20)
+        : Math.max(0, air - 0.8) * 0.8 * (0.6 + 0.4 * Math.sin(t * 14))
     fx.pigment.value.set(0xfff3d2)
   }
   private skittle(t: number, pose: Pose, actor?: Actor) {

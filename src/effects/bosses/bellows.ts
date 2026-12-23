@@ -2,16 +2,7 @@
 // will land in, and the air it loses when somebody finally pops it.
 import { ground, radius } from '../../collision'
 import type { Footprint } from '../../footprint'
-import {
-  BELLOWS,
-  BRISTLE,
-  BURST,
-  FLAT,
-  GULP,
-  RISE,
-  slamRadius,
-  spine,
-} from '../../systems/bosses/bellows'
+import { BELLOWS, BRISTLE, BURST, FLAT, GULP, RISE, slamRadius, spine } from '../../systems/bosses/bellows'
 import { paced } from '../../systems/bosses/kit'
 import { alert, hash, pale, saturate, tau, type EffectDraw } from '../draw'
 import type { BossLook } from './index'
@@ -55,7 +46,16 @@ export const bellowsLook = {
         if (i % 3 === 0) bubble(fx, x, y, z, 0.12 + 0.2 * hash(i * 5), show)
         else {
           const long = (0.7 + 2 * q) * show
-          fx.line(x, y, z, -Math.sin(a) * long, ((mid - 0.3) * long) / reach, -Math.cos(a) * long, 0.055, i % 3 === 1 ? foam : air)
+          fx.line(
+            x,
+            y,
+            z,
+            -Math.sin(a) * long,
+            ((mid - 0.3) * long) / reach,
+            -Math.cos(a) * long,
+            0.055,
+            i % 3 === 1 ? foam : air,
+          )
         }
       }
       // The edges of the pull, and the bite at the end of it.
@@ -64,7 +64,16 @@ export const bellowsLook = {
         for (let i = 0; i < 7; i++) {
           const u = (i / 7 + (1 - ((t * 0.5) % 1)) / 7) % 1
           const d = r + 1 + (reach - r - 1) * u
-          fx.line(boss.x + Math.sin(a) * d, 0.12, boss.z + Math.cos(a) * d, -Math.sin(a) * 0.8, 0, -Math.cos(a) * 0.8, 0.06 * strength, pale)
+          fx.line(
+            boss.x + Math.sin(a) * d,
+            0.12,
+            boss.z + Math.cos(a) * d,
+            -Math.sin(a) * 0.8,
+            0,
+            -Math.cos(a) * 0.8,
+            0.06 * strength,
+            pale,
+          )
         }
       }
       m.circle(boss.x, boss.z, r * 0.9, r + BELLOWS.gulp.bite + 0.3, alert, 0.75 * strength, 1)
@@ -81,7 +90,17 @@ export const bellowsLook = {
         const x = Math.sin(a),
           z = Math.cos(a)
         const far = BELLOWS.bristle.reach
-        telegraph(fx, boss.x + x * r, y, boss.z + z * r, boss.x + x * far, y, boss.z + z * far, f, BELLOWS.bristle.width)
+        telegraph(
+          fx,
+          boss.x + x * r,
+          y,
+          boss.z + z * r,
+          boss.x + x * far,
+          y,
+          boss.z + z * far,
+          f,
+          BELLOWS.bristle.width,
+        )
       }
     }
     if (b.state === BURST) {
@@ -118,7 +137,16 @@ export const bellowsLook = {
         // Long quills that shoot out and stick, then fade where they stand.
         for (let k = 0; k < 3; k++) {
           const d = Math.min(1, f * 3.4) * (e.r - 1.4) * (0.45 + k * 0.275)
-          fx.line(e.x + x * (d + 1), y + 0.5 - 0.1 * k, e.z + z * (d + 1), x * 1.8, -0.1, z * 1.8, 0.17 * fade, k % 2 ? pale : '#ffe0a8')
+          fx.line(
+            e.x + x * (d + 1),
+            y + 0.5 - 0.1 * k,
+            e.z + z * (d + 1),
+            x * 1.8,
+            -0.1,
+            z * 1.8,
+            0.17 * fade,
+            k % 2 ? pale : '#ffe0a8',
+          )
         }
       }
       m.stamp('flash', e.x, e.y, e.z, 4.5, pale, saturate(1 - f * 4), f, e.id, 0.3)
@@ -130,7 +158,14 @@ export const bellowsLook = {
       for (let i = 0; i < n; i++) {
         const a = (i * tau) / n + e.id
         const d = e.r * (0.7 + 0.9 * Math.sqrt(f)) * (0.8 + 0.4 * hash(i + e.id))
-        bubble(fx, e.x + Math.cos(a) * d, y + 0.2 + 2.4 * f * hash(i * 3), e.z + Math.sin(a) * d, 0.12 + 0.2 * hash(i * 7), fade)
+        bubble(
+          fx,
+          e.x + Math.cos(a) * d,
+          y + 0.2 + 2.4 * f * hash(i * 3),
+          e.z + Math.sin(a) * d,
+          0.12 + 0.2 * hash(i * 7),
+          fade,
+        )
       }
       return
     }
@@ -143,12 +178,28 @@ export const bellowsLook = {
     for (let i = 0; i < 40; i++) {
       const a = i * 2.4
       const d = e.r * (0.3 + 1.7 * Math.sqrt(f) * hash(i + e.id))
-      bubble(fx, e.x + Math.cos(a) * d, e.y + (6 * hash(i * 5) + 1) * f - 0.4, e.z + Math.sin(a) * d, 0.12 + 0.34 * hash(i * 3) ** 2, saturate(fade * 1.6))
+      bubble(
+        fx,
+        e.x + Math.cos(a) * d,
+        e.y + (6 * hash(i * 5) + 1) * f - 0.4,
+        e.z + Math.sin(a) * d,
+        0.12 + 0.34 * hash(i * 3) ** 2,
+        saturate(fade * 1.6),
+      )
     }
     for (let i = 0; i < 12; i++) {
       const a = (i * tau) / 12 + 0.3
       const l = e.r * (0.6 + 1.3 * Math.sqrt(f))
-      fx.line(e.x + Math.cos(a) * l, e.y, e.z + Math.sin(a) * l, Math.cos(a) * 1.6 * fade, 0.3, Math.sin(a) * 1.6 * fade, 0.16 * fade, i % 2 ? '#ffb14a' : pale)
+      fx.line(
+        e.x + Math.cos(a) * l,
+        e.y,
+        e.z + Math.sin(a) * l,
+        Math.cos(a) * 1.6 * fade,
+        0.3,
+        Math.sin(a) * 1.6 * fade,
+        0.16 * fade,
+        i % 2 ? '#ffb14a' : pale,
+      )
     }
     if (f < 0.4) fx.light(e.x, y + 1.5, e.z, foam, 34 * (1 - f / 0.4))
   },
