@@ -334,8 +334,11 @@ export class InkBar {
     // A part that was just knocked off sits where it was for a moment, tucked
     // under the front so nothing shows between them.
     ctx.fillStyle = PALE
-    for (const p of this.pieces)
-      if (p.wait > 0 && p.w) ctx.fillRect(p.x - p.w / 2 - h * 0.6, 0, p.w + h * 0.6, h)
+    for (const p of this.pieces) {
+      if (p.wait <= 0 || !p.w) continue
+      const from = Math.max(0, p.x - p.w / 2 - h * 0.6)
+      ctx.fillRect(from, 0, p.x + p.w / 2 - from, h)
+    }
     // Spent mana is drawn back into the tube as a thinning film.
     ctx.fillStyle = this.color
     for (const f of this.films) {
