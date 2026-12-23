@@ -2,6 +2,7 @@
 // the guardians' frame, or a carved figure with a frame of its own.
 import type { BeastKind } from './beasts'
 import type { Carved } from './carved'
+import { Gutter } from './creatures/gutter'
 import { Figure, isFigure } from './figures'
 import { Guardian } from './guardian'
 import { Hero } from './hero'
@@ -9,6 +10,7 @@ import { Hero } from './hero'
 const beasts: readonly string[] = ['monolith', 'thicket'] satisfies BeastKind[]
 
 export function carved(kind: string): Carved | undefined {
+  if (kind === 'gutter') return new Gutter()
   if (isFigure(kind)) return new Figure(kind)
   if (beasts.includes(kind)) return new Guardian(kind as BeastKind)
 }

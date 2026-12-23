@@ -1,0 +1,26 @@
+// Which entrance and death each boss has, and the one stage they share.
+import type { BossKind } from '../enemies'
+import type { Staging } from './stage'
+import { gutter } from './gutter'
+import { bellows } from './bellows'
+import { hellbox } from './hellbox'
+import { hush } from './hush'
+import { kingpin } from './kingpin'
+import { maker } from './maker'
+import { monolith } from './monolith'
+import { thicket } from './thicket'
+import { undertow } from './undertow'
+
+export { Stage, type Act, type Body } from './stage'
+export type { Cue } from './cues'
+export const STAGINGS: Record<BossKind, Staging> = {
+  monolith,
+  undertow,
+  thicket,
+  kingpin,
+  hellbox,
+  hush,
+  gutter,
+  maker,
+  bellows,
+}

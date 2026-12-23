@@ -2,6 +2,7 @@ import * as T from 'three'
 import { floorShader } from './floorCast'
 import { family, type Footprint } from './footprint'
 import { contourShader, FAMILIES, fireShader } from './inkShaders'
+import { floorPages } from './floorPages.ts'
 import { penWeight } from './resolution'
 import { LOCAL_INK } from './layers'
 import { type Backdrop, waterLight, waterShader } from './water'
@@ -373,7 +374,13 @@ export class SpellSurfaces {
       new T.PlaneGeometry(1, 1, 64, 8),
       sheetVertex,
       sheetFragment,
-      { flow: { value: flow }, elevation: this.elevation, ...backdrop.uniforms, ...waterLight },
+      {
+        flow: { value: flow },
+        elevation: this.elevation,
+        ...floorPages,
+        ...backdrop.uniforms,
+        ...waterLight,
+      },
       48,
       true,
     )

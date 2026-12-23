@@ -6,6 +6,7 @@ import { SpellSurfaces } from './spellSurfaces'
 import { GLOWING } from './layers'
 import { floorShader, onPaving, settleShader } from './floorCast'
 import { CUT, FloorMarks, type Shape } from './floorMarks'
+import { floorPages } from './floorPages.ts'
 import { SURFACE_HEIGHT, WaterMirror } from './waterMirror'
 import { Breakers } from './breakers'
 import { Backdrop, waterLight, waterShader } from './water'
@@ -736,6 +737,7 @@ export class Magic {
       flow: { value: flow },
       seal: { value: seal },
       clock: { value: 0 },
+      ...floorPages,
     }
     const surfaceUniforms = {
       ...this.mirror.uniforms,
@@ -748,6 +750,7 @@ export class Magic {
       elevation: this.uniforms.elevation,
       flow: this.uniforms.flow,
       clock: this.uniforms.clock,
+      ...floorPages,
       weather,
     }
     this.ground = new T.InstancedMesh(

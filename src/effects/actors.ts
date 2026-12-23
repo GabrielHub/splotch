@@ -23,7 +23,9 @@ import {
   path,
 } from './draw'
 
+import { ground } from '../collision'
 import { type Footprint } from '../footprint'
+import { FALL_OFF } from '../pages'
 import { FLAT } from '../systems/bosses/kingpin'
 import { skids } from '../systems/climate'
 import { FROST, isIcy } from '../weather'
@@ -31,7 +33,8 @@ import { drawAim, drawWindup } from './warnings'
 
 const actorShape: Footprint = { x: 0, z: 0, r: 1, spell: 'x', turn: 0 }
 export function drawActor(fx: EffectDraw, g: Game, a: Actor, tag?: string) {
-  if (tag) drawAim(fx, g, a, tag)
+  // Someone falling between two pages has no floor to mark.
+  if (tag && !(g.shift && a.y < ground(g, a) - FALL_OFF)) drawAim(fx, g, a, tag)
   if (a.windup > 0) drawWindup(fx, g, a)
 
   if (a.burn > 0 || a.slow > 0 || a.root > 0 || a.stun > STAGGER) drawStatus(fx, a)

@@ -10,6 +10,7 @@ import {
 } from 'three'
 import { ground } from './collision'
 import { onPaving, settleShader } from './floorCast'
+import { floorPages } from './floorPages'
 import type { Game } from './model'
 import { DECK, LIFT_WAIT } from './systems/tower'
 
@@ -95,6 +96,7 @@ export function makeLift(elevation: Texture) {
         uniforms: {
           map: { value: map },
           elevation: { value: elevation },
+          ...floorPages,
           column: { value: column },
           opacity: { value: 1 },
           size: { value: size },

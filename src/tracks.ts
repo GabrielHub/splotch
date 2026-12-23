@@ -14,6 +14,8 @@ import {
 import { onPaving } from './floorCast.ts'
 import type { Footfall } from './footfalls.ts'
 import type { Actor } from './model.ts'
+import { floorPages, pagesShader } from './floorPages.ts'
+import { closed, type Pages } from './pages.ts'
 import { FORECAST, weather } from './weather.ts'
 
 // What a boot leaves on the stone. Wet and sooty prints are carried out of a
@@ -78,7 +80,7 @@ export class Tracks {
     this.mesh = new InstancedMesh(
       plane,
       new ShaderMaterial({
-        uniforms: { clock: this.clock },
+        uniforms: { clock: this.clock, ...floorPages },
         transparent: true,
         depthWrite: false,
         ...onPaving,
@@ -88,13 +90,18 @@ export class Tracks {
         vertexShader: /* glsl */ `
         attribute vec4 mark; // track, when, how long, strength
         uniform float clock;
+        ${pagesShader}
         varying vec2 at;
         flat varying vec4 look;
         void main(){
           float age=(clock-mark.y)/max(mark.z,.01);
           at=vec2(position.x,-position.z);
           look=vec4(mark.x,age,mark.w,fract(mark.y*7.31));
-          gl_Position=age<1. ? projectionMatrix*viewMatrix*instanceMatrix*vec4(position,1.) : vec4(2.,2.,2.,1.);
+          // A print stays on the page it was left on.
+          vec4 p=instanceMatrix*vec4(position,1.);
+          vec2 side=step(seam.xy,instanceMatrix[3].xz);
+          if(seam.z>.5) p.xz+=pages[int(side.x+2.*side.y+.5)];
+          gl_Position=age<1. ? projectionMatrix*viewMatrix*p : vec4(2.,2.,2.,1.);
         }`,
         fragmentShader: /* glsl */ `
         varying vec2 at;
@@ -151,14 +158,16 @@ export class Tracks {
     floor: number,
     track: Track,
     strength: number,
+    pages?: Pages,
   ) {
+    const home = pages ? closed(pages, step) : step
     const i = this.next
     this.next = (i + 1) % COUNT
     // A dash drags the print out behind it.
     const skid = step.kind === 'dash' ? 2.3 : 1
     turn.setFromAxisAngle(up, Math.atan2(-vx, -vz))
     matrix.compose(
-      at.set(step.x, floor + 0.025, step.z),
+      at.set(home.x, floor + 0.025, home.z),
       turn,
       size.set(0.24 * scale, 1, 0.35 * scale * skid),
     )

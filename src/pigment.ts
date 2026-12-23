@@ -34,6 +34,7 @@ import { floorCards } from './floorCards'
 import { FLOOR_CELLS } from './floorCast.ts'
 import type { Place } from './systems/tower'
 import { FIELD } from './sunlight.ts'
+import { homeX, homeZ } from './terrain.ts'
 
 const TAU = Math.PI * 2
 const CENTER = (FLOOR_CELLS - 1) / 2
@@ -807,7 +808,7 @@ export class Pigment {
   }
 
   private sample(b: Block, channel: number, value: number) {
-    const i = 2 * (b.x / 2 + CENTER + FLOOR_CELLS * (b.z / 2 + CENTER)) + channel
+    const i = 2 * (homeX(b) / 2 + CENTER + FLOOR_CELLS * (homeZ(b) / 2 + CENTER)) + channel
     if (this.samples[i] === value) return
     this.samples[i] = value
     this.depth.needsUpdate = true
@@ -952,7 +953,7 @@ export class Pigment {
     for (const b of props) {
       if (b.kind === 'floor' || gone.has(b)) continue
       ctx.save()
-      ctx.translate(b.x, b.z)
+      ctx.translate(homeX(b), homeZ(b))
       ctx.rotate(-b.yaw)
       for (let i = 0; i < 2; i++) {
         ctx.fillStyle = i === 0 ? '#333' : '#111'

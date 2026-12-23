@@ -1,6 +1,15 @@
 // A rigid, jointed body on one skinned surface. Guardians and every other
 // carved figure share the fighter's ink, contour, hit flash and exit.
-import { Bone, Box3, Group, Skeleton, SkinnedMesh, Vector3, type Material, type Mesh } from 'three'
+import {
+  type BufferGeometry,
+  Bone,
+  Group,
+  Skeleton,
+  SkinnedMesh,
+  Vector3,
+  type Material,
+  type Mesh,
+} from 'three'
 import type { Carving } from './beasts'
 import { inkMaterial } from './fighterArt'
 import type { Pose } from './hero'
@@ -16,23 +25,40 @@ export const ease = (x: number) => {
   return t * t * (3 - 2 * t)
 }
 
-// How far through its entrance a boss is. See arrival in guardian.ts.
-export type Entrance = {
-  elapsed: number
-  lift: number
-  leap: number
+// What a boss's body does in its entrance or its death, on top of where it
+// stands. The staging in src/stagecraft sets these, each from 0 to 1 or so,
+// and a body answers the ones it has a part for.
+export type Rig = {
+  // Jaws, petals or eye thrown wide.
+  roar: number
+  // The jolt of coming down.
   land: number
+  // How far off the ground, or how full of it.
+  air: number
+  limp: number
+  // How bright its eyes or furnace burn. 1 is as in the fight.
+  lamp: number
+  flash: number
+  // Legs and arms thrashing.
+  kick: number
+  // Its hands taken away from its face.
+  part: number
+  look: number
+  // How closed its eye is.
+  shut: number
+  // Reaching for something overhead, at this height, with each claw this far there.
+  hang: number
   top: number
-  // When the camera starts to leave the close-up and when it is back over the
-  // court, how far back it stands and how steeply it looks down.
-  cut: [number, number]
-  back: number
-  pitch: number
-  gate: { x: number; z: number }
-  x: number
-  y: number
-  z: number
-  yaw: number
+  grabs?: readonly number[]
+  // Legs drawn in, together or one by one.
+  fold: number
+  legs?: readonly number[]
+  heat: number
+  crown: number
+  sing: number
+  grip: number
+  // 1 once it stands as it does in the fight.
+  court: number
 }
 
 // How white a hit prints a big body. The first blow after a lull is bright.
@@ -58,6 +84,34 @@ export class HitFlash {
     return Math.max(this.level, this.quiet > 0.05 ? hit : 0)
   }
 }
+
+// The points of a carving that can touch something first: for every bone, the
+// ones that reach furthest each way. Found once for each model.
+const reaches = new WeakMap<BufferGeometry, number[]>()
+function reach(geometry: BufferGeometry) {
+  let found = reaches.get(geometry)
+  if (found) return found
+  const { position, skinIndex, skinWeight } = geometry.attributes
+  const best = new Map<string, { i: number; far: number }>()
+  for (let i = 0; i < position.count; i++) {
+    let bone = 0
+    for (let j = 1; j < 4; j++) if (skinWeight.getComponent(i, j) > skinWeight.getComponent(i, bone)) bone = j
+    bone = skinIndex.getComponent(i, bone)
+    for (let x = -1; x <= 1; x++)
+      for (let y = -1; y <= 1; y++)
+        for (let z = -1; z <= 1; z++) {
+          if (!x && !y && !z) continue
+          const far = position.getX(i) * x + position.getY(i) * y + position.getZ(i) * z
+          const key = [bone, x, y, z].join()
+          const held = best.get(key)
+          if (!held || far > held.far) best.set(key, { i, far })
+        }
+  }
+  found = [...new Set([...best.values()].map((b) => b.i))]
+  reaches.set(geometry, found)
+  return found
+}
+const point = new Vector3()
 
 export abstract class Carved {
   readonly root = new Group()
@@ -91,10 +145,32 @@ export abstract class Carved {
     }
     skin.bind(new Skeleton(Object.values(this.bone)))
   }
-  abstract animate(dt: number, pose?: Pose, actor?: Actor, entry?: Entrance, owner?: Actor): void
+  abstract animate(dt: number, pose?: Pose, actor?: Actor, rig?: Rig, owner?: Actor): void
   standOut() {
     this.key = outlineKey()
     this.contour = outline(this.skin, this.key, true)
+  }
+  // Parts of one creature share one outline, with no seams where they meet.
+  join(whole: Carved) {
+    if (this.key === whole.key || !this.contour) return
+    this.key = whole.key
+    this.bare(false)
+  }
+  // How far its lowest part is under the floor, as it is posed now. `floor`
+  // knows the height at a point, or nothing where there is no court.
+  depth(floor: (x: number, z: number) => number | undefined) {
+    this.root.updateMatrixWorld(true)
+    let deep = 0
+    for (const i of reach(this.skin.geometry)) {
+      this.skin.getVertexPosition(i, point).applyMatrix4(this.skin.matrixWorld)
+      const y = floor(point.x, point.z)
+      if (y !== undefined) deep = Math.max(deep, y - point.y)
+    }
+    return deep
+  }
+  // In a fight its edge shows through smoke and water. In a scene they cover it.
+  stage(on: boolean) {
+    if (this.contour) this.contour.renderOrder = on ? 8 : 12
   }
   // Clouds of flame and soot leave this body's pixels alone while it is bared,
   // as they do the local fighter's.
@@ -138,20 +214,6 @@ export abstract class Carved {
     link.subVectors(end, a)
     b.scale.y = link.length()
     b.quaternion.setFromUnitVectors(up, link.normalize())
-  }
-  // Frame the posed silhouette, including antennae, at the same position in
-  // the existing title art. The viewport and camera light stay unchanged.
-  portrait() {
-    this.animate(0.05, { menu: true, gauge: 0.8 })
-    this.root.rotation.set(0.21, -0.31, 0)
-    this.root.updateMatrixWorld(true)
-    this.skin.skeleton.update()
-    const box = new Box3().setFromObject(this.root, true)
-    const size = box.getSize(new Vector3())
-    const scale = 2.52 / Math.max(size.x, size.y)
-    this.root.scale.setScalar(scale)
-    this.root.position.copy(box.getCenter(new Vector3())).multiplyScalar(-scale)
-    this.root.position.y += 1.15
   }
   dispose() {
     this.root.removeFromParent()

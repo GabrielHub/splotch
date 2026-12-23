@@ -1,9 +1,10 @@
 import { RECIPES, type Point, type Spell } from './model.ts'
+import { pageAt, type Raft } from './pages.ts'
 
 // The outline of a spell on the ground. The rules, the live field, its
 // warning and the stain it leaves all cut the same shape, so a tongue of
 // flame reaches exactly as far as it burns.
-export type Footprint = Point & { r: number; spell: Spell; turn?: number }
+export type Footprint = Point & { r: number; spell: Spell; turn?: number; raft?: Raft }
 export type Family = 'force' | 'water' | 'fire' | 'spark' | 'growth' | 'heal' | 'frost'
 
 // Number of waves around the edge, their height, the cut (0 is smooth, 1
@@ -93,8 +94,9 @@ export function family(spell: Spell): Family {
 
 // Angles match Math.atan2(x, z), like an actor's heading.
 export function outline(f: Footprint, angle: number) {
-  const x = f.x,
-    z = f.z
+  // A shape that rides on a page keeps the edge it landed with.
+  const x = f.x - (f.raft ? f.raft.x : 0),
+    z = f.z - (f.raft ? f.raft.z : 0)
   const a = angle - (f.turn ?? 0)
   let r = 1 + THROW[0] * Math.cos(a) + THROW[1] * Math.cos(2 * a)
   const waves = SPELL_SHAPES[f.spell]
@@ -115,6 +117,9 @@ export function covers(f: Footprint, p: Point, margin = 0) {
   const d2 = dx * dx + dz * dz
   const maxR = f.r * REACH.max + margin
   if (maxR < 0 || d2 > maxR * maxR) return false
+  const { raft } = f
+  if (raft?.sx !== undefined && pageAt({ x: raft.sx, z: raft.sz! }, p.x - raft.x, p.z - raft.z) !== raft.page)
+    return false
   const minR = f.r * REACH.min + margin
   if (minR >= 0 && d2 <= minR * minR) return true
   return Math.sqrt(d2) - margin <= f.r * outline(f, Math.atan2(dx, dz))

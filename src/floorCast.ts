@@ -1,5 +1,6 @@
 import { EqualStencilFunc, ReplaceStencilOp, type Material, type Mesh } from 'three'
 import { CRATER } from './collision.ts'
+import { pagesShader } from './floorPages.ts'
 import { FLOOR_INK } from './layers.ts'
 import { FIELD } from './sunlight.ts'
 
@@ -28,13 +29,15 @@ export function layPaving(mesh: Mesh, material: Material, scenery = false) {
   }
 }
 
-// Red holds how far each stone has sunk, green whether there is one.
+// Red holds how far each stone has sunk, green whether there is one. Both are
+// kept for the closed floor. Give the material `floorPages` as uniforms too.
 export const FLOOR_CELLS = 25
 
 export const floorShader = /* glsl */ `
+${pagesShader}
 uniform sampler2D elevation;
 float floorAt(vec2 p){
-  return -textureLod(elevation,p/float(${FIELD})+.5,0.).r*float(${CRATER});
+  return -textureLod(elevation,board(p).xy/float(${FIELD})+.5,0.).r*float(${CRATER});
 }
 `
 
@@ -76,7 +79,10 @@ bool stoneAt(ivec2 at){
 }
 // The curb straddles the rim, so a mark runs on over all of it.
 bool paved(vec2 p){
-  vec2 q=p*.5+.5;
+  // Nothing lies on the air between two pages.
+  vec3 on=board(p);
+  if(on.z<.5) return false;
+  vec2 q=on.xy*.5+.5;
   ivec2 cell=ivec2(floor(q));
   if(stoneAt(cell)) return true;
   vec2 f=q-floor(q);
