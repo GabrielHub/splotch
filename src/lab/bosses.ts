@@ -84,6 +84,15 @@ registerLab(
     boss.kingpin.next = game.time
     return 1
   }),
+  entry('bellows', 'fill', 'Bellows: one hit from bursting', (game, boss) => {
+    boss.bellows.air = 0.99
+    boss.bellows.struck = game.time
+    return 1
+  }),
+  entry('bellows', 'move', 'Bellows: next attack now', (game, boss) => {
+    boss.bellows.next = game.time
+    return 1
+  }),
   // The heat a Water strike quenches.
   entry('hellbox', 'heat', 'Hellbox: heat it through', (_game, boss) => {
     if (boss.hellbox.open > 0) return 0

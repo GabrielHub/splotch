@@ -35,14 +35,14 @@ export const kingpin: Staging = {
       s.film(
         [
           { at: 0, eye: [3.4, 1.3, 9.4], look: [0, 1.4, 3.4], toEye: [2, 1.1, 9], toLook: [0, 1.3, 3.2] },
-          { at: 2.2, eye: [1.6, 1.4, 11], look: [0, 1.6, 2], toEye: [1.4, 1.2, 11.6], toLook: [0, 3.2, 0] },
-          { at: LAND, eye: [7.4, 4.6, 8.6], look: [0, 3, 0], toEye: [6.6, 4.4, 7.4], toLook: [0, 3.6, 0] },
+          { at: 2.2, eye: [1.6, 1.4, 12.5], look: [0, 1.6, 2], toEye: [1.4, 1.2, 14], toLook: [0, 3.2, 0] },
+          { at: LAND, eye: [7.4, 6.2, 8], look: [0, 3, 0], toEye: [6.6, 6, 6.9], toLook: [0, 3.6, 0] },
         ],
         [LAND + 0.82, 5.55],
       )
       // Look up to see what is throwing the shadow, and follow it down.
       const up = span(t, 2.66, 2.95)
-      if (t < LAND) s.look.y = mix(s.look.y, Math.min(20, body.y + 3.9), up)
+      if (t < LAND) s.look.y = mix(s.look.y, Math.min(20, body.y + 4.4), up)
     },
     prop(s, prop, i, at) {
       const { t } = s
@@ -115,8 +115,9 @@ export const kingpin: Staging = {
       body.roll += 1.5 * over - bounce
       body.y += 1.1 * over
       const melt = span(t, 2.55, 3.1)
-      body.tall = body.wide = 1 - melt
-      body.y -= 1.1 * melt
+      // The alley drops everything into the pit, as it always does.
+      body.y -= 5.5 * melt * melt
+      body.sunk = span(t, 2.5, 2.6)
       body.shown = t < 3.1
       rig.crown = 2.2 * ramp(t, 1.4, 2) * (1 + 0.4 * span(t, 1.9, 2.3))
       rig.look = Math.max(jolt(t, FALL, 0.4), span(t, 0.3, 1.2) * (1 - over))
@@ -146,9 +147,10 @@ export const kingpin: Staging = {
       const over = ramp(t, FALL + 0.03 + i * 0.07, FALL + 0.35 + i * 0.07)
       at.pitch = 1.5 * over * over * (hash(i) > 0.5 ? 1 : -1)
       at.y += 0.4 * over
-      at.wide = 1 - span(t, 2.6, 3)
-      at.tall = at.wide
-      at.shown = at.wide > 0.02
+      const pit = span(t, 2.55 + i * 0.03, 2.9 + i * 0.03)
+      at.y -= 3 * pit * pit
+      at.sunk = pit && 1
+      at.shown = pit < 1
     },
     paint(s, fx, g) {
       const { t, boss } = s
@@ -165,6 +167,7 @@ export const kingpin: Staging = {
         colors: ['#e8c48a', '#8a5a34', '#fff1d6', '#ff3148'],
         spread: 3,
       })
+      crash(fx, g, x, z, t - 2.7, 3.4)
       // Every strike gets its confetti.
       scatter(fx, g, x, 1, z, t - FALL - 0.12, {
         batch: 'type',

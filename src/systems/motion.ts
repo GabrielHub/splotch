@@ -13,7 +13,7 @@ import { GRID_CELLS, GRID_HALF, GRID_SIZE, activeIn, layout, type Layout } from 
 import { ecs } from '../ecs/world.ts'
 import { FALL_OFF, pageOver, rolled } from '../pages.ts'
 import { isFree, isRolling } from '../enemies.ts'
-import { footing, skids, WEATHER } from './climate.ts'
+import { floats, footing, skids, WEATHER } from './climate.ts'
 import { tickDash, tickConditions, tickCooldowns } from './status.ts'
 import { DECK, onDeck } from './tower.ts'
 import { DASH_COOLDOWN } from './rules.ts'
@@ -136,7 +136,7 @@ function physics(game: Game, a: Combatant, dt: number, map: Layout, sub: Subside
   const az = (a.z += a.vz * dt)
   // A dodge carries its height over a gap.
   if (loose && a.dash > 0 && a.y > -0.05) a.vy = 0
-  else a.vy -= 26 * dt
+  else a.vy -= (a.launch && floats(game, a) ? WEATHER.float.gravity : 26) * dt
   a.y += a.vy * dt
   const ix = Math.round(ax * 0.5) + GRID_HALF
   const iz = Math.round(az * 0.5) + GRID_HALF

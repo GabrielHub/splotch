@@ -17,7 +17,7 @@ function arc(path: string, at: number, span: number, size: number) {
   </g>`
 }
 
-type Printed = Exclude<keyof typeof floorCards, 'Skittle Alley' | 'Bindery'>
+type Printed = Exclude<keyof typeof floorCards, 'Skittle Alley' | 'Bindery' | 'Drowned Quarter'>
 function details(name: Printed) {
   switch (name) {
     case 'Floodgate':

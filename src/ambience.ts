@@ -115,6 +115,35 @@ export const PLACES: Readonly<Record<string, Place>> = {
     ],
     sole: 'metal',
   },
+  // The whole weight of the water, and something far off that sings.
+  'Drowned Quarter': {
+    room: { seconds: 1.15, tone: 1900, early: 0.02 },
+    air: [
+      { hz: 160, q: 0.6, level: 0.12, swell: 9.5, drift: 40 },
+      { hz: 620, q: 1.4, level: 0.02, swell: 6.1, drift: 160 },
+    ],
+    calls: [
+      {
+        every: [7, 19],
+        play: (play, r) => {
+          const pan = r() * 1.6 - 0.8
+          for (let i = 0, n = 2 + Math.floor(r() * 4); i < n; i++) {
+            const hz = 260 + 340 * r()
+            play('sine', hz, hz * 2.1, 0.08, 0.026, i * 0.075 + 0.03 * r(), 0.004, pan)
+          }
+        },
+      },
+      {
+        every: [40, 95],
+        play: (play, r) => {
+          const pan = r() - 0.5
+          play('sine', 174, 262, 1.6, 0.022, 0, 0.5, pan)
+          play('sine', 262, 131, 2.4, 0.026, 1.5, 0.4, pan)
+        },
+      },
+    ],
+    sole: 'stone',
+  },
   // A low hall with pins falling a few lanes over.
   'Skittle Alley': {
     room: { seconds: 0.6, tone: 3800, early: 0.011 },

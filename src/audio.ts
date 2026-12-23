@@ -137,6 +137,9 @@ const warnings = new Set<GameEvent['kind']>([
   'plunge',
   'snap',
   'clamp',
+  'pop',
+  'spines',
+  'thud',
 ])
 const spacing: Partial<Record<GameEvent['kind'], number>> = {
   heal: 0.66,

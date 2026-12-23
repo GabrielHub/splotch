@@ -60,7 +60,7 @@ import {
   type Matchup,
 } from './systems/rules.ts'
 import { pageOver } from './pages.ts'
-import { answer, climateOf, echo, flung, isAnswer, skids, WEATHER } from './systems/climate.ts'
+import { answer, climateOf, echo, floats, flung, isAnswer, skids, WEATHER } from './systems/climate.ts'
 import { WORKS, WORK_UNIT, workSpots, type Blow, type Work } from './works.ts'
 import { bossSealed, bossWard, type Hit } from './systems/bosses/index.ts'
 import { CASK, tumble } from './systems/casks.ts'
@@ -1004,6 +1004,7 @@ type ImpactCtx = {
   frostStun: number
   freezes: boolean
   waxed: boolean
+  buoyant: boolean
   launchUntil: number
   // A strip pushes along itself, and vines pull toward the caster.
   wash?: ReturnType<typeof form>
@@ -1121,6 +1122,11 @@ function strikeActor(
   if (ctx.lifts) {
     target.vy = Math.max(target.vy, ctx.baseLiftVy * resist * (blow?.lift ?? 1))
     target.stun = Math.max(target.stun, ctx.baseLiftStun * resist)
+  }
+  // Off its feet under water, it goes up slowly and comes down slower.
+  if (ctx.buoyant && target.launch && resist > 0 && floats(game, target)) {
+    target.launch.until = game.time + WEATHER.float.seconds
+    target.vy = Math.max(target.vy, WEATHER.float.rise * Math.min(1, resist))
   }
   if (blow?.stun) target.stun = Math.max(target.stun, blow.stun * resist)
   // Every blow that lands knocks a monster off its stride. A stream only
@@ -1322,6 +1328,7 @@ function context(game: Game, world: CombatWorld, map: Layout, strike: Strike, is
     frostStun: 0.52 + charge * 0.36,
     freezes: element === 'water' && !strike.reaction && climate === 'freeze',
     waxed: climate === 'lane',
+    buoyant: climate === 'float',
     launchUntil: game.time + (eruption ? 0.9 : 0.58),
   }
 }

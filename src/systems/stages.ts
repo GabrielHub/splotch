@@ -70,6 +70,18 @@ export const STAGES: Readonly<Record<Place, Stage>> = {
       { kind: 'binder', weight: 2, from: 4, fewer: 1 },
     ],
   },
+  'Drowned Quarter': {
+    boss: 'bellows',
+    lead: 'drip',
+    residents: [
+      { kind: 'grunt', weight: 3, from: 1 },
+      { kind: 'drip', weight: 3, from: 1, fewer: 1 },
+      { kind: 'arcwing', weight: 3, from: 1 },
+      { kind: 'binder', weight: 2, from: 2, fewer: 1 },
+      { kind: 'gunner', weight: 2, from: 3, fewer: 1 },
+      { kind: 'pouncer', weight: 2, from: 4 },
+    ],
+  },
   'Type Foundry': {
     boss: 'hellbox',
     lead: 'brute',

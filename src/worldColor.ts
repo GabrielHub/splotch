@@ -16,6 +16,7 @@ export const SCHEMES: Readonly<Record<string, Scheme>> = {
   Glasshouse: { motif: 3, ground: '#cdd9ab', second: '#f7ecce', accent: '#ecc0bc' },
   'Type Foundry': FOUNDRY,
   'Crown Press': { motif: 5, ground: '#b7b9da', second: '#e4d29c', accent: '#f7f1e2' },
+  'Drowned Quarter': { motif: 8, ground: '#e8dcc0', second: '#b9d9d3', accent: '#f3c9b6' },
   'Skittle Alley': { motif: 6, ground: '#f6dfc0', second: '#f0cad7', accent: '#cfe6df' },
   Bindery: { motif: 12, ground: '#efe3cb', second: '#d8c0ae', accent: '#c9d3d6' },
   'Choir Loft': { motif: 7, ground: '#d3d8f0', second: '#aeb0d4', accent: '#f5e8c4' },
@@ -99,6 +100,12 @@ vec3 worldColor(vec2 p){
     float rows=abs(mod(p.y,2.)-1.)-.42;
     second=min(block,rows);
     accent=.13-abs(block+.75);
+  } else if(motif>7.5 && motif<8.5) {
+    // Drowned Quarter: sand combed by the tide, over the bands of an old street.
+    float bend=p.y+1.5*sin(p.x*.27+.6)+.5*sin(p.x*.71+p.y*.2);
+    float dune=abs(mod(bend,9.)-4.5);
+    second=dune-2.6;
+    accent=.2-abs(dune-1.7-.35*sin(p.x*.5));
   } else {
     // Choir Loft: tall pointed windows, laid flat by the light behind them.
     float row=floor(p.y/11.);

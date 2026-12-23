@@ -138,6 +138,29 @@ export const CUES: Record<BossKind, { enter: readonly Cue[]; leave: readonly Cue
       ...every(5, 2.05, 0.22, { sound: 'letters', gain: 0.8 }),
     ],
   },
+  bellows: {
+    // Three breaths, each one bigger, and then what they were for.
+    enter: [
+      { at: 0.35, sound: 'swish', pitch: 1.7, gain: 0.35 },
+      { at: 1.7, sound: 'breath', pitch: 1.5, gain: 0.7 },
+      { at: 2.45, sound: 'breath', pitch: 1.15, gain: 0.9, shake: 0.1 },
+      { at: 3.2, sound: 'breath', pitch: 0.8, shake: 0.2 },
+      { at: 3.75, sound: 'creak', pitch: 1.3, shake: 0.15 },
+      { at: LAND, sound: 'boom', shake: 0.9 },
+      { at: LAND + 0.06, sound: 'claw', pitch: 1.4 },
+      { at: LAND + 0.55, sound: 'hiss', pitch: 0.7, gain: 0.7 },
+    ],
+    leave: [
+      { at: 0.15, sound: 'breath', pitch: 0.75 },
+      { at: 0.7, sound: 'creak', pitch: 1.2, shake: 0.12 },
+      { at: 1.0, sound: 'creak', pitch: 1.5, shake: 0.2 },
+      { at: 1.25, sound: 'pop', shake: 1 },
+      { at: 1.27, sound: 'boom', gain: 0.7 },
+      { at: 1.4, sound: 'hiss', pitch: 1.3 },
+      { at: 1.95, sound: 'swish', pitch: 1.2 },
+      { at: 2.35, sound: 'swish', pitch: 1.5 },
+    ],
+  },
   hush: {
     // Nobody hears it come.
     enter: [
