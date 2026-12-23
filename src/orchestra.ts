@@ -172,7 +172,7 @@ export const orchestra = {
   strings: {
     seconds: 4,
     roots: [48, 55, 62, 69, 76],
-    render: held({ partials: dull(5, 1.4), players: [-9, -3, 4, 10], vibrato: 0.0016 }),
+    render: held({ partials: dull(5, 1.4), players: [-6, 6], vibrato: 0.0016 }),
   },
   organ: {
     seconds: 3.6,

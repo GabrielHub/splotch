@@ -590,7 +590,7 @@ export class Sound {
   private fits(song: Song, game: Game | undefined, scene?: 'menu' | 'audio') {
     if (!game && scene === 'menu') return song === 'blankpage'
     if (this.settings.track !== 'shuffle') return song === this.settings.track
-    return game ? repertoire(game).includes(song) : song !== 'blankpage'
+    return (game ? repertoire(game) : [...FIGHTS, ...BOSS_SONGS]).includes(song)
   }
 
   // Look for a reason to move on: the song is over, or the fight has gone
@@ -617,7 +617,7 @@ export class Sound {
     if (!game && scene === 'menu') return 'blankpage'
     if (this.settings.track !== 'shuffle') return this.settings.track
     // Settings opened from a pause keep the song of the fight behind them.
-    if (!game && !after) return this.fought ?? this.shelf.pick(FIGHTS)
+    if (!game && !after && this.fought && this.fits(this.fought, game, scene)) return this.fought
     const pool = game ? repertoire(game) : FIGHTS
     if (!after && this.fought && pool.includes(this.fought)) return this.fought
     const others = pool.filter((song) => song !== after)
