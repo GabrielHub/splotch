@@ -3,6 +3,7 @@ import { ease } from './carved.ts'
 import type { Glow } from './effects/draw.ts'
 import { broken, type Game } from './model.ts'
 import { active, layout } from './terrain.ts'
+import { paced } from './systems/bosses/kit.ts'
 import { CAUGHT, LAMPBLACK, SMOTHER } from './systems/bosses/lampblack.ts'
 import { LAMP } from './systems/courts.ts'
 import { fuel } from './systems/lamps.ts'
@@ -108,9 +109,11 @@ export class LampLight {
       if (oil && at.level < 0.15) at.flare = 1
       at.flare *= Math.exp(-3.2 * dt)
       const over = keeper?.lampblack
-      if (over?.state === SMOTHER && over.lamp === i + 1)
-        at.room = Math.max(0.02, held(1 - over.clock / LAMPBLACK.smother.seconds))
-      else if (oil || at.level < 0.02) at.room += (1 - at.room) * (1 - Math.exp(-9 * dt))
+      if (over?.state === SMOTHER && over.lamp === i + 1) {
+        // Gone just before the metal gets there, or it would show through it.
+        const f = 1 - over.clock / paced(game, LAMPBLACK.smother.seconds)
+        at.room = Math.max(0.01, held(f) * Math.min(1, (0.94 - f) / 0.1))
+      } else if (oil || at.level < 0.02) at.room += (1 - at.room) * (1 - Math.exp(-9 * dt))
       // The last of the oil burns low.
       const want = oil ? 0.72 + 0.28 * Math.min(1, oil / 4) : 0
       at.level += (want - at.level) * (1 - Math.exp(-(want ? 11 : 7) * dt))

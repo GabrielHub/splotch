@@ -23,7 +23,7 @@ import {
   type V,
 } from '../sculpt'
 import { LAMP } from '../systems/courts'
-import { AIM, CAUGHT, GULP, LAMPBLACK, LUNGE, SMOTHER } from '../systems/bosses/lampblack'
+import { AIM, CAUGHT, GULP, LUNGE, SMOTHER } from '../systems/bosses/lampblack'
 import { clamp, Creature, Lag, mix, ramp, smooth, Spring, toward } from './creature'
 import { eyes, glove, glyphs, mitt } from './parts'
 
@@ -378,6 +378,8 @@ export const gaze = { turn: 0 }
 
 export class Lampblack extends Creature {
   private state = -1
+  // How long the state it is in lasts, as first seen.
+  private length = 1
   // How far it is into each thing it does, eased in and out.
   private sight = 0
   private dash = 0
@@ -410,13 +412,16 @@ export class Lampblack extends Creature {
     const k = rig ? undefined : actor?.lampblack
     const state = k?.state ?? 0
     if (state !== this.state) {
-      if (this.state === SMOTHER && state !== CAUGHT) {
+      // Down, unless the lamp went out by itself and it gave up halfway.
+      if (this.state === SMOTHER && state !== CAUGHT && this.open > 0.9) {
+        this.open = 1
         this.since = 0
         this.press.v -= 1.5
       }
       if (state === CAUGHT) this.lid.v += 5
       if (this.state === CAUGHT || this.state === GULP) this.lid.v -= 2
       this.state = state
+      this.length = Math.max(0.1, k?.clock ?? 1)
     }
     this.since += dt
     this.lull += dt
@@ -512,7 +517,7 @@ export class Lampblack extends Creature {
     dazed.scale.setScalar(out ? 1 + 0.12 * Math.sin(t * 13) : 0.001)
 
     // Its two flames. Neither burns until it is caught, or has eaten a room.
-    const meal = on(GULP) ? 1 - (k?.clock ?? 0) / LAMPBLACK.gulp : 0
+    const meal = on(GULP) ? 1 - (k?.clock ?? 0) / this.length : 0
     const waver = 1 + 0.1 * Math.sin(t * 23) + 0.07 * Math.sin(t * 37)
     const lit = Math.max(caught, gulp * clamp(meal) * 0.9, 0.55 * fed)
     heart.scale.set(Math.max(0.001, lit * 1.05), Math.max(0.001, lit * waver), Math.max(0.001, lit * 1.05))
@@ -612,7 +617,7 @@ export class Lampblack extends Creature {
       if (k?.state === SMOTHER) {
         // Lamps stand on a post. Anywhere else it goes to the floor.
         this.spot.set(k.x, root.position.y + (k.lamp ? LAMP.h + 0.12 : 0.08), k.z)
-        this.open = clamp(1 - k.clock / LAMPBLACK.smother.seconds)
+        this.open = clamp(1 - k.clock / this.length)
       }
       this.skin.worldToLocal(this.mark.copy(this.spot))
       const far = Math.hypot(this.mark.x, this.mark.z) || 1
@@ -620,7 +625,7 @@ export class Lampblack extends Creature {
       this.mark.x *= keep
       this.mark.z *= keep
       // Up, a slow way down with the flame pushing back, then all at once.
-      const f = this.since < 9 && k?.state !== SMOTHER ? 1 : this.open
+      const f = this.open
       const lift = held(f)
       const shove = this.fed * (0.12 + 0.05 * Math.sin(t * 29))
       pull(
@@ -633,12 +638,13 @@ export class Lampblack extends Creature {
         this.mark.z,
       )
     }
-    pull(raise, 0.62, 0.95, 0.72, 0.3, 2.85, 1.15)
+    pull(raise, 0.62, 0.95, 0.72, 0.3, 2.7, 1.15)
     pull(down, 0.4, 1.0, 0.8, 0, BELL + 0.03, 1.1)
     // Round the brim on its way back up.
     const round = 4 * down * (1 - down) * (1 - raise)
     grip.x += 0.3 * round
     grip.y -= 0.12 * round
+    hook.y += 0.7 * round
     this.lay()
     // The bell hangs plumb and swings.
     const { bell, pole } = this.bone
