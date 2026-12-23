@@ -10,7 +10,7 @@ import { POUR } from './systems/rules'
 import type { Footfall } from './footfalls'
 import { isBoss } from './enemies'
 import { pitch } from './hushScore'
-import { FLOORS, floorOf, isBossWave, placeAt, RIDE, waveInFloor } from './systems/tower.ts'
+import { FLOORS, floorOf, isBossWave, RIDE, waveInFloor, type Place } from './systems/tower.ts'
 
 // A contact, the weight behind it, and sometimes a trail. Let each
 // one-shot decay on its own. The synth varies playback slightly per hit.
@@ -236,7 +236,14 @@ function impact(play: Play, e: GameEvent) {
   if (field === 'heal') touch(play, 'splash', 0.101, 1.3, 0.04)
 }
 
-export function effect(play: Play, e: GameEvent, owner: Actor | undefined, mine: boolean, incoming: boolean) {
+export function effect(
+  play: Play,
+  e: GameEvent,
+  owner: Actor | undefined,
+  mine: boolean,
+  incoming: boolean,
+  at?: Place,
+) {
   switch (e.kind) {
     case 'cast':
       return cast(play, e.spell, !!e.heavy, owner)
@@ -347,7 +354,7 @@ export function effect(play: Play, e: GameEvent, owner: Actor | undefined, mine:
       return chime(play, [60, 65, 68, 75], 0.064, 0.089)
     case 'wave':
       // Where the other bosses are drummed in, the air goes out of the room.
-      if (isBossWave(e.value ?? 0) && placeAt(floorOf(e.value!)) === 'Choir Loft') {
+      if (isBossWave(e.value ?? 0) && at === 'Choir Loft') {
         play('noise', 7800, 70, 1.9, 0.17, 0, 0.5)
         play('sine', 220, 30, 1.7, 0.13, 0.1, 0.3)
         return
@@ -364,7 +371,7 @@ export function effect(play: Play, e: GameEvent, owner: Actor | undefined, mine:
       // Nothing carries in Choir Loft, and the last floor is the press.
       if (waveInFloor(e.value ?? 0) === 1 && (e.value ?? 0) > 1) {
         const near = floorOf(e.value!)
-        if (near < FLOORS && placeAt(near) !== 'Choir Loft') impression(play, 0.04 + 0.04 * near)
+        if (near < FLOORS && at !== 'Choir Loft') impression(play, 0.04 + 0.04 * near)
       }
       return chime(play, [53, 60, 65], 0, 0.117)
     case 'quench':
@@ -452,6 +459,20 @@ export function effect(play: Play, e: GameEvent, owner: Actor | undefined, mine:
       for (let i = 0; i < 6; i++) touch(play, 'wood', 0.15 - i * 0.012, 1.7 - i * 0.12, 0.05 + i * 0.055)
       if (e.heavy) chime(play, [72, 76, 79, 84], 0.25, 0.09)
       return
+    // A let-go balloon: a crack, then a long rude breath that sinks in pitch.
+    case 'pop':
+      weight(play, 0.24, 150, 0.4)
+      touch(play, 'splash', 0.24, 0.7)
+      for (let i = 0; i < 9; i++) touch(play, 'splash', 0.15 - i * 0.012, 2 - i * 0.13, 0.08 + i * 0.09)
+      return chime(play, [79, 76, 72], 0.2, 0.08)
+    // Quills leave all at once.
+    case 'spines':
+      for (let i = 0; i < 4; i++) touch(play, 'wood', 0.15 - i * 0.02, 2.2 - i * 0.2, i * 0.018)
+      return touch(play, 'leaves', 0.16, 1.7)
+    // Soft and heavy, the fuller the lower.
+    case 'thud':
+      weight(play, 0.16 + 0.14 * (e.charge ?? 0), 120 - 40 * (e.charge ?? 0), 0.5)
+      return touch(play, 'splash', 0.12 + 0.1 * (e.charge ?? 0), 0.7)
     // A pod bursts: a woody pop, a rush of leaves, and the wet inside.
     case 'bloom':
       touch(play, 'wood', 0.165, 0.69)

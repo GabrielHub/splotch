@@ -1,31 +1,44 @@
 import type { Game } from '../model.ts'
 
-// The stages of a Horde run, from the foot of the tower up. Every table about a
-// stage is keyed by its name, so this list alone says where each one stands.
-export const CLIMB = [
-  'Floodgate',
-  'Spillway',
-  'Glasshouse',
-  'Skittle Alley',
-  'Type Foundry',
-  'Choir Loft',
-  'Crown Press',
-] as const
-export type Place = (typeof CLIMB)[number]
+// Every stage of the tower and where it may stand. Each run climbs its own mix of
+// them, so a stage never knows its floor or its neighbours. One row here puts a
+// stage in the draw. Every other table about stages is keyed by the same names.
+// Stages are grouped by how much they ask of a party, so the tower gets harder:
+//   foot    floors one and two, and gentle enough to open a run
+//   low     floor two, never the first
+//   middle  floors three and four
+//   high    floors five and six
+//   crown   the last floor of every run
+const STANDS = {
+  Floodgate: 'foot',
+  Spillway: 'foot',
+  'Drowned Quarter': 'low',
+  Glasshouse: 'middle',
+  'Skittle Alley': 'middle',
+  'Type Foundry': 'high',
+  'Choir Loft': 'high',
+  'Crown Press': 'crown',
+} as const satisfies Record<string, 'foot' | 'low' | 'middle' | 'high' | 'crown'>
+export type Place = keyof typeof STANDS
+export const PLACES = Object.keys(STANDS) as Place[]
+const group = (...names: string[]) => PLACES.filter((place) => names.includes(STANDS[place]))
+export const FEET = group('foot')
 // A run climbs FLOORS floors. Each floor is FLOOR_WAVES waves and the
 // last of them is the boss. Floor and position are derived from game.wave.
 // This stays free of the enemy table so the menu can read it at boot.
-export const FLOORS = CLIMB.length
+export const FLOORS = 7
 export const FLOOR_WAVES = 5
 export const RUN_WAVES = FLOORS * FLOOR_WAVES
 
 export const floorOf = (wave: number) => Math.max(1, Math.ceil(wave / FLOOR_WAVES))
-// The stage on a floor. There is none outside the tower.
-export const placeAt = (floor: number): Place | undefined => CLIMB[floor - 1]
 export const waveInFloor = (wave: number) => ((Math.max(1, wave) - 1) % FLOOR_WAVES) + 1
 // How far enemies have grown, on the scale of a 25-wave climb. The top of the
 // tower is as hard however many floors lead to it.
 export const grade = (wave: number) => 1 + ((wave - 1) * 24) / (RUN_WAVES - 1)
+// What a hostile blow and an ordinary monster's health are multiplied by. The
+// foot of the tower stays as it is, and each floor above asks for more.
+export const might = (wave: number) => 1 + 0.05 * (grade(wave) - 1)
+export const bulk = (wave: number) => 1 + 0.065 * (grade(wave) - 1)
 export const isBossWave = (wave: number) => wave > 0 && wave % FLOOR_WAVES === 0
 
 export const VAULT = 2.8
@@ -48,15 +61,6 @@ export const onDeck = (p: { x: number; z: number }) => p.x * p.x + p.z * p.z <= 
 const floorOffset = (floor: number) => Math.imul(floor - 1, 0x9e3779b9)
 export const floorSeed = (seed: number, floor: number) => (seed + floorOffset(floor)) >>> 0
 
-// Where a match is played: a stage of the tower, or the court outside it.
-export const placeOf = (game: Pick<Game, 'mode' | 'practiceBoss' | 'wave'>): Place | undefined =>
-  game.mode === 'horde' && !game.practiceBoss ? placeAt(floorOf(game.wave)) : undefined
-
-// The recap and the score follow a whole match, even if a client rejoins
-// upstairs. The replica has the current layout and wave in every snapshot.
-export const openingLayout = (game: Game) =>
-  game.mode === 'horde' ? (game.layout - floorOffset(floorOf(game.wave))) >>> 0 : game.layout
-
 export function shuffled<T>(seed: number, lap: number, roster: readonly T[]) {
   let s = (Math.imul(seed ^ 0x5bd1e995, 0x9e3779b1) + Math.imul(lap + 1, 0x85ebca6b)) >>> 0
   const order = [...roster]
@@ -67,3 +71,36 @@ export function shuffled<T>(seed: number, lap: number, roster: readonly T[]) {
   }
   return order
 }
+
+// The stages of one run, from the foot of the tower up. Everyone in a room has
+// the run's seed, so everyone climbs the same tower.
+export function climb(runSeed: number): readonly Place[] {
+  if (climbed?.runSeed === runSeed) return climbed.places
+  // Stir the seed for each draw, or short lists would all turn over together.
+  const deal = (lap: number, from: Place[]) => {
+    let s = Math.imul(runSeed ^ (runSeed >>> 16) ^ Math.imul(lap + 1, 0x9e3779b9), 0x21f0aaad)
+    s = Math.imul(s ^ (s >>> 15), 0x735a2d97)
+    return shuffled(s ^ (s >>> 15), lap, from)
+  }
+  const [foot] = deal(0, FEET)
+  const [second] = deal(
+    1,
+    group('foot', 'low').filter((place) => place !== foot),
+  )
+  const places = [
+    foot,
+    second,
+    ...deal(2, group('middle')).slice(0, 2),
+    ...deal(3, group('high')).slice(0, 2),
+    ...group('crown'),
+  ]
+  climbed = { runSeed, places }
+  return places
+}
+let climbed: { runSeed: number; places: readonly Place[] } | undefined
+
+type Run = Pick<Game, 'mode' | 'practiceBoss' | 'wave' | 'runSeed'>
+// The stage on a floor of this run. There is none outside the tower.
+export const placeAt = (game: Run, floor: number): Place | undefined =>
+  game.mode === 'horde' && !game.practiceBoss ? climb(game.runSeed)[floor - 1] : undefined
+export const placeOf = (game: Run) => placeAt(game, floorOf(game.wave))

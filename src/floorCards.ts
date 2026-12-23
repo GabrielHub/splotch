@@ -1,4 +1,5 @@
 import type { BossKind } from './enemies'
+import type { Game } from './model'
 import { floorOf, placeAt, type Place } from './systems/tower'
 
 // A report on arrival, which says what the place does to a spell, and a reply midway up each floor. Each seal is
@@ -28,6 +29,14 @@ export const floorCards = {
     line: 'Everything grows here. Growth spreads and drags at them.',
     reply: 'Jinx · Save some cover for the boss!',
   },
+  'Drowned Quarter': {
+    name: 'Drowned Quarter',
+    color: '#3fd8c4',
+    seal: 'M2 12Q8 4 16 11L22 6V18L16 13Q8 20 2 12ZM7 11V12M12 9Q14 12 12 15M4 3Q6 1 8 3T12 3M14 22Q16 20 18 22',
+    voice: 'Rook',
+    line: 'We’re underwater? Knock them up and they float.',
+    reply: 'Jinx · The fish are flying. I’m not asking.',
+  },
   'Skittle Alley': {
     name: 'Skittle Alley',
     color: '#ff8fc4',
@@ -42,7 +51,7 @@ export const floorCards = {
     seal: 'M3 21V8H16V21ZM3 8L8 3H21L16 8M21 3V16L16 21M6 18L9.5 11L13 18M7.5 15.5H11.5',
     voice: 'Jinx',
     line: 'Hot floor! Fire keeps burning and Water boils off into mist.',
-    reply: 'Rook · Almost there. Two floors left above us.',
+    reply: 'Rook · It melts down whatever it can’t use.',
   },
   'Choir Loft': {
     name: 'Choir Loft',
@@ -61,7 +70,8 @@ export const floorCards = {
     reply: 'Jinx · Two waves to the final boss!',
   },
 } as const satisfies Record<Place, { name: Place } & Record<string, string>>
-export const chapter = (wave: number) => floorCards[placeAt(floorOf(wave))!]
+// The card of this floor of a run, or of another.
+export const chapter = (game: Game, floor = floorOf(game.wave)) => floorCards[placeAt(game, floor)!]
 export const cardOf = (place: Place | undefined) => place && floorCards[place]
 
 export const guardians: Record<BossKind, { color: string; tip: string }> = {
@@ -74,5 +84,6 @@ export const guardians: Record<BossKind, { color: string; tip: string }> = {
     tip: 'Read the notes before they drop. Ring the colored ones with their own color.',
   },
   kingpin: { color: '#ff4d5e', tip: 'Knock the ink balls into its pins, then bowl it over.' },
+  bellows: { color: '#ff9cc0', tip: 'Every hit fills it with air. Pop it, then hit it while it’s flat.' },
   thicket: { color: '#7be986', tip: 'Run with the vines. Burn the pods before they bloom.' },
 }

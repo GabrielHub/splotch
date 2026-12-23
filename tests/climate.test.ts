@@ -18,10 +18,9 @@ import { CLIMATES, WEATHER, climateOf, echo, isAnswer, skids, type Climate } fro
 import { RUNE, voiceOf, type NoteKind } from '../src/systems/bosses/hush.ts'
 import { propsOf, type Boss } from '../src/systems/bosses/kit.ts'
 import { contents } from '../src/systems/props.ts'
-import { STAGES } from '../src/systems/stages.ts'
-import type { BossKind } from '../src/enemies.ts'
+import { stageWave } from '../src/lab/sim.ts'
 import { spawnFoe } from '../src/systems/match.ts'
-import { CLIMB, FLOORS, FLOOR_WAVES, RUN_WAVES } from '../src/systems/tower.ts'
+import { FLOOR_WAVES, PLACES, RUN_WAVES, climb } from '../src/systems/tower.ts'
 import { layout } from '../src/terrain.ts'
 import { bossRun } from './bossRun.ts'
 
@@ -32,7 +31,11 @@ function court(climate?: Climate, mode: Mode = 'horde') {
   game.timer = 0
   game.remaining = 1
   game.nextSpawn = 1e9
-  if (climate) game.wave = CLIMB.findIndex((place) => CLIMATES[place] === climate) * FLOOR_WAVES + 1
+  if (climate)
+    game.wave = stageWave(
+      game,
+      PLACES.find((place) => CLIMATES[place] === climate)!,
+    )
   const world = ecs(game)
   for (const a of world.monsters) world.destroy(a)
   world.flush()
@@ -57,18 +60,13 @@ function shoot(game: Game, press: Input['press']) {
   step(game, { p1: { ...idle(), ...aim, light: true } }, 1 / 60)
   for (let i = 0; i < 24; i++) step(game, { p1: { ...idle(), ...aim } }, 1 / 60)
 }
-const bossWave = (boss: BossKind) =>
-  (CLIMB.findIndex((place) => STAGES[place].boss === boss) + 1) * FLOOR_WAVES
-
 describe('stage weather', () => {
   test('each floor has its own, and only in a Horde run', () => {
     const { game } = court()
     const seen = Array.from({ length: RUN_WAVES }, (_, i) => climateOf({ ...game, wave: i + 1 }))
-    expect(new Set(seen).size).toBe(FLOORS)
-    expect(seen.slice(5, 10)).toEqual(Array(5).fill('freeze'))
-    expect(climateOf({ ...game, wave: bossWave('kingpin') })).toBe('lane')
-    expect(climateOf({ ...game, wave: bossWave('hush') })).toBe('echo')
-    expect(climateOf({ ...game, wave: bossWave('maker') })).toBe('storm')
+    const places = climb(game.runSeed)
+    expect(seen).toEqual(places.flatMap((place) => Array(FLOOR_WAVES).fill(CLIMATES[place])))
+    expect(seen.at(-1)).toBe('storm')
     expect(climateOf(court(undefined, 'pvp').game)).toBeUndefined()
     expect(climateOf(court(undefined, 'training').game)).toBeUndefined()
   })
@@ -366,6 +364,32 @@ describe('stage weather', () => {
     expect(dry.bowled).toBe(0)
     expect(lane.a.launch).toBeUndefined()
     expect(lane.b.launch).toBeUndefined()
+  })
+
+  test('a monster knocked off its feet floats in deep water, helpless until it lands', () => {
+    const lift = (climate: Climate) => {
+      const { game } = court(climate)
+      const a = foe(game, 0, 5)
+      strike(game, { x: 0, z: 4.6, dx: 0, dz: 1, spell: 'b', kind: 'quake', r: 2.4, power: 20 })
+      let high = 0,
+        aloft = 0,
+        awake = 0
+      for (let i = 0; i < 300; i++) {
+        step(game, { p1: idle() }, 1 / 60)
+        high = Math.max(high, a.y)
+        if (a.y > 0.5) {
+          aloft += 1 / 60
+          if (a.stun <= 0) awake++
+        }
+      }
+      return { high, aloft, awake, y: a.y }
+    }
+    const deep = lift('float'),
+      dry = lift('storm')
+    expect(deep.aloft).toBeGreaterThan(dry.aloft + 0.5)
+    expect(deep.high).toBeGreaterThan(1)
+    expect(deep.awake).toBe(0)
+    expect(deep.y).toBeLessThan(0.1)
   })
 
   test('fighters, balls, pins and Kingpin keep their feet on the lane', () => {
