@@ -1,13 +1,16 @@
 import {
+  BufferAttribute,
   BufferGeometry,
   Color,
   Float32BufferAttribute,
+  type InterleavedBufferAttribute,
   MeshLambertMaterial,
   ShaderChunk,
   Uint16BufferAttribute,
   Vector3,
 } from 'three'
 import { DANGLE, GLOW, TINT, TRIM, arsenal, mounts } from './arsenal.ts'
+import { chamfer, chamferGently, type ChamferedRun } from './chamfer.ts'
 import { clearPanels, readPanelGrid } from './cloth.ts'
 import {
   CORE_FILTERS,
@@ -228,6 +231,10 @@ export const creatures: Record<string, typeof bind> = {
 }
 const source = new BufferGeometry()
 const triangles = new Map<string, number[]>()
+// The same parts without their rims, for passes that only need the shape.
+const plain = new Map<string, number[]>()
+const shapes = new WeakMap<BufferGeometry, BufferGeometry>()
+export const shapeOf = (geometry: BufferGeometry) => shapes.get(geometry) ?? geometry
 const variants = new Map<string, BufferGeometry>()
 
 let coreData: DecodedFighter | undefined
@@ -287,6 +294,12 @@ function flex(joint: Joint, filter: string, armed: boolean) {
       to: 'ribs',
       by: (_: number, y: number) => (strapped.has(filter) ? 1 : ramp(338, 428, y)),
     } as const
+  // The hem of the shorts tips halfway with the knee, clear of the boot.
+  if (joint === 'thighL' || joint === 'thighR')
+    return {
+      to: joint === 'thighL' ? 'shinL' : 'shinR',
+      by: (_: number, y: number) => 0.5 * ramp(262, 206, y),
+    } as const
   if (joint === 'head' && floppy.has(filter))
     return { to: 'crest', by: (_: number, y: number) => 0.9 * ramp(628, 760, y) } as const
   if (joint === 'handR' && armed) return { to: 'prop', by: () => 1 } as const
@@ -328,10 +341,13 @@ function gloves(model: DecodedFighter): DecodedFighter {
   }
 }
 
+let carved: DecodedFighter | undefined
+const rack = () => (carved ??= chamfer(arsenal((name) => joints.indexOf(name))))
+
 // Combine the fitted pieces into a shared skinned mesh. Loose fabric is
 // batched separately because its positions are unique to each fighter.
 function commit(models: DecodedFighter[]) {
-  const chunks = [...models, ...models.map(gloves), arsenal((name) => joints.indexOf(name))]
+  const chunks = [...models.map(chamfer), ...models.map(gloves).map(chamfer), rack()]
   let totalVerts = 0
   for (const chunk of chunks) totalVerts += chunk.vertCount
   const positions = new Float32Array(totalVerts * 3)
@@ -341,6 +357,7 @@ function commit(models: DecodedFighter[]) {
   const weights = new Float32Array(totalVerts * 4)
 
   triangles.clear()
+  plain.clear()
   clearPanels()
   let chunkOffset = 0
   for (const chunk of chunks) {
@@ -361,7 +378,9 @@ function commit(models: DecodedFighter[]) {
       if (!indices) {
         indices = []
         triangles.set(part, indices)
+        plain.set(part, [])
       }
+      const lean = plain.get(part)!
       const anchor =
         jointName in seams
           ? joints.indexOf(jointName === 'coat' ? 'ribs' : seams[jointName as keyof typeof seams])
@@ -374,7 +393,7 @@ function commit(models: DecodedFighter[]) {
         const dstV = baseVert + i
         const v3 = dstV * 3
         const v4 = dstV * 4
-        artwork[v3] = slot
+        artwork[v3] = slot + 16 * ((chunk as { facing?: Uint8Array }).facing?.[srcV] ?? 0)
         artwork[v3 + 1] = chunk.uvs[srcV * 2]
         artwork[v3 + 2] = chunk.uvs[srcV * 2 + 1]
         if (anchor < 0) {
@@ -398,7 +417,8 @@ function commit(models: DecodedFighter[]) {
           weights[v4 + 1] = free
         }
       }
-      for (let i = 0; i < run.indices.length; i++) indices.push(baseVert + run.indices[i])
+      for (const i of run.indices) indices.push(baseVert + i)
+      for (const i of (run as ChamferedRun).lean ?? run.indices) lean.push(baseVert + i)
     }
     chunkOffset += chunk.vertCount
   }
@@ -409,12 +429,43 @@ function commit(models: DecodedFighter[]) {
   source.setAttribute('skinIndex', new Uint16BufferAttribute(bones, 4))
   source.setAttribute('skinWeight', new Float32BufferAttribute(weights, 4))
 
+  source.boundingSphere = null
+
   // Keep any previously constructed variants sharing the same uploaded attributes.
   for (const [key, geometry] of variants) {
     for (const [name, attr] of Object.entries(source.attributes)) geometry.setAttribute(name, attr)
-    geometry.setIndex(key.split('+').flatMap((name) => triangles.get(name) ?? []))
-    geometry.boundingSphere = null
+    dress(geometry, key.split('+'))
+    geometry.boundingSphere = girth()
   }
+}
+
+// Every outfit shares the same vertices, so they share the sphere around them.
+function girth() {
+  if (!source.boundingSphere) source.computeBoundingSphere()
+  return source.boundingSphere!.clone()
+}
+
+function gather(from: Map<string, number[]>, parts: string[]) {
+  const runs = parts.map((name) => from.get(name) ?? [])
+  const all = new Uint32Array(runs.reduce((n, run) => n + run.length, 0))
+  let at = 0
+  for (const run of runs) {
+    all.set(run, at)
+    at += run.length
+  }
+  return new BufferAttribute(all, 1)
+}
+
+// Enemies come in crowds and are only seen from a distance, where softened
+// edges are too thin to show.
+const FAR = 'far'
+
+function dress(geometry: BufferGeometry, parts: string[]) {
+  geometry.setIndex(gather(parts[0] === FAR ? plain : triangles, parts))
+  const shape = shapes.get(geometry) ?? new BufferGeometry()
+  shape.attributes = geometry.attributes
+  shape.setIndex(gather(plain, parts))
+  shapes.set(geometry, shape)
 }
 
 // Outfits share the same uploaded attributes. Only triangle indices vary.
@@ -428,26 +479,30 @@ function outfit(
   charm: number,
 ) {
   const suit = outfitName(gear)
-  const parts = rivals[kind]?.parts.flatMap((name) => (name === 'base' ? ['base', 'hands'] : name)) ?? [
-    'base',
-    ...(weapon === 'Gloves' ? [] : ['hands']),
-    kind,
-    ...(hems[suit] ? ['Classic'] : []),
-    'player',
-    FACES[face] ?? 'Grin',
-    AVATARS[avatar] ?? 'Pulse',
-    suit,
-    backName(accessory),
-    weapon,
-    ...(charm && CHARMS[charm] ? [CHARMS[charm]] : []),
-  ]
+  const rival = rivals[kind]?.parts.flatMap((name) => (name === 'base' ? ['base', 'hands'] : name))
+  const parts = rival
+    ? [FAR, ...rival]
+    : [
+        'base',
+        ...(weapon === 'Gloves' ? [] : ['hands']),
+        kind,
+        ...(hems[suit] ? ['Classic'] : []),
+        'player',
+        FACES[face] ?? 'Grin',
+        AVATARS[avatar] ?? 'Pulse',
+        suit,
+        backName(accessory),
+        weapon,
+        ...(charm && CHARMS[charm] ? [CHARMS[charm]] : []),
+      ]
   const key = parts.join('+')
   let geometry = variants.get(key)
   if (geometry) return geometry
   if (!triangles.size) throw new Error('Call loadHero() before creating a fighter.')
   geometry = new BufferGeometry()
   for (const [name, attr] of Object.entries(source.attributes)) geometry.setAttribute(name, attr)
-  geometry.setIndex(parts.flatMap((name) => triangles.get(name) ?? []))
+  dress(geometry, parts)
+  geometry.boundingSphere = girth()
   variants.set(key, geometry)
   return geometry
 }
@@ -470,6 +525,7 @@ export function resetHero() {
   rosterPromise = undefined
   rosterLoaded = false
   triangles.clear()
+  plain.clear()
   variants.clear()
   eyeGlyphs.clear()
   equipmentTips.clear()
@@ -492,6 +548,7 @@ export function loadHeroCore(data?: ArrayBuffer): Promise<void> {
       const buf = await fetchBinary('/fighter-core.bin')
       if (buf && isSplf(buf)) {
         coreData = decodeSplf(buf)
+        await chamferGently(coreData)
         if (!rosterLoaded) commit([coreData])
       } else {
         commit([decodeGlb(await fetchGlb())])
@@ -524,7 +581,10 @@ export function loadHeroRoster(data?: ArrayBuffer): Promise<void> {
       const [, rosterBuf] = await Promise.all([coreTask, fetchBinary('/fighter-roster.bin')])
       if (rosterLoaded) return
       if (rosterBuf && isSplf(rosterBuf) && coreData) {
-        commit([coreData, decodeSplf(rosterBuf)])
+        const roster = decodeSplf(rosterBuf)
+        await chamferGently(roster)
+        if (rosterLoaded) return
+        commit([coreData, roster])
       } else {
         commit([decodeGlb(await fetchGlb())])
       }
@@ -557,7 +617,9 @@ export function loadHero(data?: ArrayBuffer): Promise<void> {
         fetchBinary('/fighter-roster.bin'),
       ])
       if (coreBuf && isSplf(coreBuf) && rosterBuf && isSplf(rosterBuf)) {
-        commit([decodeSplf(coreBuf), decodeSplf(rosterBuf)])
+        const models = [decodeSplf(coreBuf), decodeSplf(rosterBuf)]
+        for (const model of models) await chamferGently(model)
+        commit(models)
       } else {
         commit([decodeGlb(await fetchGlb())])
       }
@@ -574,6 +636,10 @@ export function loadHero(data?: ArrayBuffer): Promise<void> {
 }
 
 const MISPRINT: [number, number, number] = [0xd9d4cf, 0x6b6670, 0xffffff]
+// The paint a corner wears. The same number also carries which way it faces.
+export const paintOf = (art: BufferAttribute | InterleavedBufferAttribute, vertex: number) =>
+  art.getX(vertex) % 16
+
 export type Kit = { weapon?: number; tint?: number; finish?: number; charm?: number }
 export const heldBy = (role: string, weapon = 0) => {
   const rack = WEAPONS[role as keyof typeof WEAPONS] ?? WEAPONS.mage
@@ -701,14 +767,14 @@ export function inkMaterial(core: number, cloth: number, glow: number) {
       #include <begin_vertex>
       rest = position;
       fitted=step(${joints.indexOf('coat') - 0.5},skinIndex.y)*step(skinIndex.y,${joints.indexOf('sleeveR') + 0.5});
-      int slot = int(art.x+0.5);
+      int code = int(art.x+0.5), slot = code%16, facing = code/16;
       paint = palette[slot];
-      printData = art;
+      printData = vec3(float(slot), art.yz);
       // Per-facet planar projection in bind space keeps the dots registered
       // to the surface as the fighter moves or changes screen size.
       vec3 n = abs(normal);
-      vec2 plane = n.x > n.z && n.x > n.y ? position.zy
-                 : n.y > n.z ? position.xz : position.xy;
+      if (facing==0) facing = n.x > n.z && n.x > n.y ? 1 : n.y > n.z ? 2 : 3;
+      vec2 plane = facing==1 ? position.zy : facing==2 ? position.xz : position.xy;
       printCoord = mat2(.866,.50,-.50,.866) * plane * grain;
     `,
       )
@@ -754,7 +820,11 @@ export function inkMaterial(core: number, cloth: number, glow: number) {
         float gloss = slot==1?1.:slot==2?.21:.62;
         vec3 reflection = reflect(-eye,normal);
         float glint = pow(max(0.,dot(reflection,normalize(vec3(-.3,.73,.61)))),27.);
-        float strip = smoothstep(.72,.75,reflection.y)*(1.-smoothstep(.77,.79,reflection.y));
+        // A softened edge sweeps past the band within a pixel or two. Spread it
+        // out there, or it breaks into dashes.
+        float sweep = fwidth(reflection.y);
+        float strip = smoothstep(.72-sweep,.75+sweep,reflection.y)*(1.-smoothstep(.77-sweep,.79+sweep,reflection.y))/(1.+24.*sweep);
+        glint /= 1.+6.*sweep;
         base += vec3(.98,.94,.91)*(.31*glint+.085*rim+.18*strip)*gloss;
         // Light wraps the edge that faces the sun and leaves the other in ink.
         base += keyTint*.2*rim*smoothstep(.1,.7,facet)*gloss;

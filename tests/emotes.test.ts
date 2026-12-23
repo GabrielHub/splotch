@@ -121,7 +121,7 @@ test('every weapon survives every move and comes back to the hand', { timeout: 6
         }
         hero.perform(undefined)
         hero.animate(0, { menu: true })
-        assert.ok(at('prop').distanceTo(at('handR')) < 1e-5, `${move.name} keeps the ${rack[weapon].name}`)
+        assert.ok(at('prop').distanceTo(at('fistR')) < 1e-5, `${move.name} keeps the ${rack[weapon].name}`)
         assert.ok(hero.offset.length() < 1e-6)
       }
       hero.dispose()

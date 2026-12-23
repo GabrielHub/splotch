@@ -75,6 +75,7 @@ const tempers: Record<string, Temper> = {
     arms(rig, strike, 0.95, 0.5, 0.35, 0.35, 0.1)
   },
   // Blot: all weight. It rolls over each foot, heaves back and drops on you.
+  // Its fists go up in front of its shoulder plates, not through them.
   brute(rig, { clock, run, windup, strike, kick, swing, hit }, out) {
     const calm = 1 - Math.max(windup, strike)
     const heave = Math.sin(clock * 1.5)
@@ -90,7 +91,7 @@ const tempers: Record<string, Temper> = {
     )
     look(rig, -0.12 * calm + 0.3 * windup - 0.5 * strike, 0.12 * kick * run)
     arms(rig, 0.8 * calm, 0.18, 1.02 + 0.03 * heave, 0.62, 0.35, 0.28, 0.3 * swing)
-    arms(rig, smooth(windup * 1.35), 2.15, 0.98, -1.2 + 0.03 * Math.sin(clock * 27), 0.25, 0.15)
+    arms(rig, smooth(windup * 1.35), 2.2, 0.6, -1.2 + 0.03 * Math.sin(clock * 27), -0.6, 0)
     arms(rig, strike, 0.62, 0.52, 0.8, 0.3, 0)
   },
   // Spit: never still, looks everywhere, and its own gun kicks it back.
