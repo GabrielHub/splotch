@@ -79,7 +79,8 @@ body:not(.playing) #banner {
 }
 :root:has(.call.finish) #hud {
   opacity: 0;
-  transition: opacity 0.15s;
+  /* The last of a fighter's health is still spilling. */
+  transition: opacity 0.15s 0.42s;
 }
 #curtain {
   inset: -10% -30%;
