@@ -191,7 +191,6 @@
   width: 1.35em;
   transform: skew(6deg);
 }
-#hud .stamina i,
 #hud .local i {
   background: var(--tag);
 }
