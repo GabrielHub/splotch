@@ -82,7 +82,7 @@ for (const kind of BOSSES)
       heard += d.beats.length
       assert.ok(d.holds(boss.id))
       if (game.timer && game.timer < 0.1) {
-        assert.ok(d.stage.court > 0.95, 'the camera is back before the cards')
+        assert.ok(d.stage.court > 0.95, 'the camera is back before the chests')
         assert.ok(!d.place(boss.id)?.body.shown, 'nothing is left of it')
       }
       step(game, {}, tick)

@@ -183,7 +183,7 @@ function prepare(g: Game, stage: Lesson) {
   })
   // Keep the same arena and stains. Clear committed spells between exercises
   // so an old volley cannot complete a fresh objective.
-  ecs(g).clearSpells(stage === 'wildfire')
+  ecs(g).clearSpells(stage === 'wildfire' ? (f) => f.kind === 'heal' : undefined)
   const me = g.actors[0]
   me.queue = []
   me.attack = null

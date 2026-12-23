@@ -117,7 +117,7 @@ function omen(fx: EffectDraw, g: Game) {
 
 const props: PropRow[] = []
 export function drawBosses(fx: EffectDraw, g: Game) {
-  if (g.phase === 'exit') omen(fx, g)
+  if (g.phase === 'draft') omen(fx, g)
   else fell.wave = 0
   for (let i = 0; i < g.actors.length; i++) {
     const boss = g.actors[i]

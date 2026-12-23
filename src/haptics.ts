@@ -4,6 +4,7 @@ import { LOOSE, REST } from './pages.ts'
 import { form, type Actor, type Game, type GameEvent } from './model.ts'
 import type { Feel, Level, Pulse } from './motors.ts'
 import { RECIPES, recipe, type Element, type Spell } from './recipes.ts'
+import { NO_CARD } from './systems/cards.ts'
 import { RIDE, TOUCHDOWN, isBossWave } from './systems/tower.ts'
 
 // Everything the game says through a controller or a phone. Phones only speak
@@ -148,6 +149,8 @@ const WORLD: Partial<Record<GameEvent['kind'], Carried>> = {
   },
   spines: { reach: 12, pulses: [p(0, 60, 0.15, 0.7), p(60, 90, 0.05, 0.3)] },
   thud: { reach: 13, pulses: [p(0, 190, 0.8, 0.12), p(190, 160, 0.25, 0.04)], phone: [40] },
+  bite: { reach: LOCAL, pulses: [p(0, 45, 0.15, 0.4)] },
+  swallow: { reach: 9, pulses: [p(0, 260, 0.2, 0.05), p(300, 110, 0.6, 0.2)] },
   lunge: { reach: 9, pulses: [p(0, 60, 0.2, 0.3), p(60, 150, 0.7, 0.25)], phone: [35] },
   flare: { reach: FAR, pulses: [p(0, 110, 0.8, 0.6), p(110, 360, 0.3, 0.4)], phone: [55] },
   kindle: { reach: 3, pulses: [p(0, 80, 0.22, 0.2)] },
@@ -242,6 +245,7 @@ export function buzz(e: GameEvent, id: string, game: Pick<Game, 'actors'>): Feel
         return feel(2, [p(0, 80, 0.06, 0.16), p(80, 80, 0.14, 0.3), p(160, 110, 0.36, 0.5)], [10, 50, 24])
       return
     case 'draft':
+      if (value === NO_CARD) return feel(1, [p(0, 50, 0.2, 0.3), p(100, 60, 0.4, 0.1)], [16])
       return feel(2, [p(0, 45, 0, 0.4), p(64, 120, 0.4, 0.5)], [12, 45, 28])
     case 'wave': {
       if (!isBossWave(value)) return feel(1, [p(0, 110, 0.3, 0.06)])

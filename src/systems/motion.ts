@@ -19,6 +19,7 @@ import { DECK, onDeck } from './tower.ts'
 import { DASH_COOLDOWN } from './rules.ts'
 import { carry } from './drift.ts'
 import { mods } from './cards.ts'
+import { shoo } from './chests.ts'
 
 export function look(a: Combatant, dx: number, dz: number) {
   const d2 = dx * dx + dz * dz
@@ -108,7 +109,9 @@ export function movePlayer(
     return { dx, dz }
   }
   const mobility = a.role === 'warrior' ? 0.92 : 0.82
-  walk(game, a, mx, mz, SPEED[a.role] * (attacking ? mobility : 1), dt)
+  // A giant is a slow one.
+  const pace = a.scale > 1 ? 0.88 : 1
+  walk(game, a, mx, mz, SPEED[a.role] * pace * (attacking ? mobility : 1), dt)
 }
 
 function collide(game: Game, a: Combatant, block: Block, nx: number, nz: number, depth: number) {
@@ -159,6 +162,7 @@ function physics(game: Game, a: Combatant, dt: number, map: Layout, sub: Subside
       if (n) collide(game, a, b, n.x, n.z, n.depth)
     }
   }
+  if (game.draft) shoo(game, a)
   if (loose) {
     // A person can walk off. Everyone else has to be thrown.
     const careful = a.kind !== 'player' || !!(a as Actor).bot
@@ -293,8 +297,6 @@ export function predictMotion(game: Game, a: Actor, input: Input, seconds: numbe
     return
   }
   if (game.phase === 'ascend' && !onDeck(a)) return
-  // Nobody walks while the team is choosing a card.
-  if (game.phase === 'draft') input = { ...input, mx: 0, mz: 0, dash: false }
   const map = layout(game)
   const sub = syncSubsidence(game, map)
   const n = Math.ceil(seconds * 60)
@@ -311,7 +313,7 @@ export function predictMotion(game: Game, a: Actor, input: Input, seconds: numbe
       input,
       dt,
       i === 0,
-      game.phase !== 'exit' && game.phase !== 'ascend' && !!(a.attack || input.light || input.heavy),
+      game.phase !== 'draft' && game.phase !== 'ascend' && !!(a.attack || input.light || input.heavy),
       mods(game).dash,
     )
     physics(game, a, dt, map, sub)

@@ -1,6 +1,7 @@
 import type { Reaction } from './alchemy.ts'
 import { enemies, isBoss, type EnemyKind } from './enemies.ts'
-import type { CardId, Draft } from './systems/cards.ts'
+import type { CardId } from './systems/cards.ts'
+import type { Draft } from './systems/chests.ts'
 // The browser and the room server share this protocol. Times are in seconds.
 import { RECIPES, recipe, type Element, type HazardKind, type Spell } from './recipes.ts'
 export * from './recipes.ts'
@@ -125,6 +126,10 @@ export type Fighter = Player & {
   backlashUntil?: number
   // Felled by a reaction, so a body that splits leaves nothing behind.
   boiled?: boolean
+  // Second Printing: a heavy cast waiting to go off again. Authority only.
+  again?: { at: number; queue: Element[]; charge: number; range?: number; dx: number; dz: number }
+  // Paint Trail: what a dash still has to lay, and where it last did.
+  trail?: { spell: Spell; left: number; x: number; z: number }
   // A Bounty elite. Only the authority needs this. Its name and size travel.
   elite?: boolean
 }
@@ -406,7 +411,8 @@ export type EventKind =
   | 'pin'
   // A strip of water, fire or vines leaves the caster. `r` is how far it got.
   | 'wash'
-  // The team settled on a card. `value` is its place in CARD_IDS.
+  // The team settled on a chest. `value` is its card's place in CARD_IDS, or
+  // NO_CARD for the lever.
   | 'draft'
   | 'ring'
   | 'chord'
@@ -422,6 +428,11 @@ export type EventKind =
   | 'pop'
   | 'spines'
   | 'thud'
+  // What the cards add: Growth snaps at `target`, plating flies at it, and a
+  // heavy blow drags in everyone within `r`.
+  | 'bite'
+  | 'shard'
+  | 'swallow'
   // A lamp of the Lamp House catches, or goes out.
   | 'kindle'
   | 'lunge'
@@ -456,7 +467,7 @@ export type Game = {
   tutorial?: import('./tutorial.ts').Tutorial
   mode: Mode
   difficulty: Difficulty
-  phase: 'playing' | 'break' | 'over' | 'intro' | 'exit' | 'draft' | 'ascend'
+  phase: 'playing' | 'break' | 'over' | 'intro' | 'draft' | 'ascend'
   time: number
   timer: number
   wave: number
@@ -516,7 +527,8 @@ const WASHES = {
   lash: { length: [7, 2], half: [0.6, 0], spread: 0 },
   vines: { length: [7, 3], half: [1.1, 0.4], spread: 0.04 },
 } as const
-export function lane(spell: Spell, heavy: boolean, charge: number): Lane | undefined {
+// `size` is the caster's own, which only a card changes.
+export function lane(spell: Spell, heavy: boolean, charge: number, size = 1): Lane | undefined {
   const delivery = form(spell, 'mage', heavy ? 'heavy' : 'light')
   const kind =
     delivery === 'cone' && heavy
@@ -528,7 +540,7 @@ export function lane(spell: Spell, heavy: boolean, charge: number): Lane | undef
           : undefined
   if (!kind) return
   const { length, half, spread } = WASHES[kind]
-  const scale = spell.length === 2 ? 1.15 : 1
+  const scale = (spell.length === 2 ? 1.15 : 1) * size
   return {
     length: (length[0] + length[1] * charge) * scale,
     half: (half[0] + half[1] * charge) * scale,
@@ -561,12 +573,13 @@ export function workSize(spell: Spell, role: Role, heavy: boolean, charge: numbe
 export function attackRange(a: Actor) {
   if (a.kind === 'monolith' && a.attack === 'heavy') return enemies.monolith.heavy.reach
   if (a.kind !== 'player') return enemies[a.kind].reach
-  if (a.role === 'warrior') return a.attack === 'heavy' ? 3.55 + 1.1 * a.charge : 3.15 + 0.75 * a.charge
+  if (a.role === 'warrior')
+    return a.scale * (a.attack === 'heavy' ? 3.55 + 1.1 * a.charge : 3.15 + 0.75 * a.charge)
   const spell = recipe(a.queue)
   const delivery = form(spell, a.role, a.attack)
   if (delivery === 'dud') return 0
   if (delivery === 'beam') return 12 + 6 * a.charge
-  const strip = a.role === 'mage' && lane(spell, a.attack === 'heavy', a.charge)
+  const strip = a.role === 'mage' && lane(spell, a.attack === 'heavy', a.charge, a.scale)
   if (strip) return strip.length
   if (spell === 'xa') return a.range ?? 0
   if (a.queue.length >= 3 || delivery === 'mortar') return a.range ?? 7 + 4 * a.charge

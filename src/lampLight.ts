@@ -85,7 +85,7 @@ export class LampLight {
     const map = layout(game)
     this.count.value = this.blockers.value = this.lamps.value = 0
     // The house stays lit once nothing is left to put it out.
-    const over = game.phase === 'draft' || game.phase === 'exit' || game.phase === 'ascend'
+    const over = game.phase === 'draft' || game.phase === 'ascend'
     this.dawn.value += (Number(over) - this.dawn.value) * (1 - Math.exp(-1.1 * dt))
     show(this)
     if (!map.lamps.length) return flames.clear()

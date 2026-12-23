@@ -1,3 +1,4 @@
+import { mods } from '../systems/cards'
 import { lane, recipe, type Actor, type Game, type GameEvent } from '../model'
 import { pouring, traceLane, washPlan } from '../combat'
 import { family } from '../footprint'
@@ -43,7 +44,7 @@ export type Stream = Pick<Actor, 'x' | 'y' | 'z' | 'dx' | 'dz'> & {
 export function holdStream(streams: Map<string, Stream>, g: Game, a: Actor, t: number) {
   if (!pouring(a)) return
   const spell = recipe(a.queue)
-  const strip = lane(spell, false, a.charge)!
+  const strip = lane(spell, false, a.charge, a.scale)!
   const { length, block } = traceLane(g, a, strip)
   const { x, y, z, dx, dz } = a
   let jet = streams.get(a.id)
@@ -125,14 +126,17 @@ function drawStream(fx: EffectDraw, jet: Stream, released: number) {
 
 export function drawWash(fx: EffectDraw, g: Game, e: GameEvent, f: number) {
   const kind = family(e.spell)
-  if (kind === 'fire') return flames(fx, e, f)
+  if (kind === 'fire') return flames(fx, g, e, f)
   if (kind === 'growth') return vines(fx, g, e, f)
   if (e.heavy) surge(fx, g, e, f)
 }
 
-function flames(fx: EffectDraw, e: GameEvent, f: number) {
+// The strip was as big as its caster.
+const size = (g: Game, e: GameEvent) => (e.owner.startsWith('mob-') ? 1 : mods(g).giant)
+
+function flames(fx: EffectDraw, g: Game, e: GameEvent, f: number) {
   const { x, y, z, dx, dz, r, id } = e
-  const strip = lane(e.spell, !!e.heavy, e.charge ?? 0)!
+  const strip = lane(e.spell, !!e.heavy, e.charge ?? 0, size(g, e))!
   const m = fx.magic
   const near = Math.min(palmReach * 0.49, r * 0.5)
   const front = 1 - (1 - saturate(f * 2.7)) ** 3
@@ -190,7 +194,7 @@ function flames(fx: EffectDraw, e: GameEvent, f: number) {
 
 function surge(fx: EffectDraw, g: Game, e: GameEvent, f: number) {
   const { x, z, dx, dz, r, id, color: c } = e
-  const strip = lane(e.spell, true, e.charge ?? 0)!
+  const strip = lane(e.spell, true, e.charge ?? 0, size(g, e))!
   const m = fx.magic
   const run = saturate(f * 1.35)
   const near = Math.min(r, palmReach)
@@ -245,7 +249,7 @@ function surge(fx: EffectDraw, g: Game, e: GameEvent, f: number) {
 
 function vines(fx: EffectDraw, g: Game, e: GameEvent, f: number) {
   const { x, z, dx, dz, r, id } = e
-  const strip = lane(e.spell, !!e.heavy, e.charge ?? 0)!
+  const strip = lane(e.spell, !!e.heavy, e.charge ?? 0, size(g, e))!
   const m = fx.magic
   // Shoot out, hold on, then draw back into the floor.
   const grow = 1 - (1 - saturate(f * 4.5)) ** 2
