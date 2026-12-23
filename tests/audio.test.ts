@@ -1,14 +1,16 @@
 import assert from 'node:assert/strict'
 import { test } from 'vite-plus/test'
 import { Footwork } from '../src/footfalls.ts'
-import { CombatMix, ScoreClock } from '../src/audio.ts'
+import { CombatMix, ScoreClock, Shelf, bossEnergy, repertoire } from '../src/audio.ts'
 import { BOSSES } from '../src/enemies.ts'
 import { PVP_KILLS, RECIPES, type GameEvent, type Spell } from '../src/model.ts'
+import { BOSS_SONGS, FIGHTS, STAGE_SONGS } from '../src/trackMeta.ts'
 import { arrangements, intensity, score, tracks, type Energy, type Song } from '../src/music.ts'
 import { effect, footfall, hoist } from '../src/sfx.ts'
 import { RIDE } from '../src/systems/tower.ts'
 import { createGame, step } from '../src/sim.ts'
 import type { Play } from '../src/synth.ts'
+import { climb } from '../src/systems/tower.ts'
 
 const player = { id: 'p1', name: 'Rook', role: 'mage', skin: 0 } as const
 const locals = new Set([player.id])
@@ -169,13 +171,14 @@ test('peak combat leaves space in the lead without interrupting the bass groove'
       for (let step = start; step < start + 128; step++) score(play, song, step, energy, 11)
     })
   }
-  for (const song of tracks) {
+  // The menu's song never meets a crowd.
+  for (const song of tracks.filter((s) => s !== 'blankpage')) {
     const quiet = bars(song, 0, 0)
     const normal = bars(song, 1, 0)
     const busy = bars(song, 2, 0)
     const peak = bars(song, 3, 0)
-    assert.ok(quiet.length < normal.length && normal.length < busy.length)
-    if (song === 'classic') continue
+    assert.ok(quiet.length < normal.length && normal.length < busy.length, song)
+    if (!(arrangements as readonly Song[]).includes(song)) continue
     const lead = ([voice]: Parameters<Play>) => voice === 'grand' || voice === 'sax' || voice === 'brass'
     const bass = ([voice]: Parameters<Play>) => voice === 'bass'
     assert.ok(peak.filter(lead).length < busy.filter(lead).length)
@@ -309,4 +312,44 @@ test('each playable recipe has a distinct release and each summon family its own
   }
   assert.equal(new Set(hazards.values()).size, hazards.size)
   assert.equal(new Set(failures.values()).size, failures.size)
+})
+
+test('a song hands over on its last step without a gap', () => {
+  const clock = new ScoreClock()
+  clock.start(0, true)
+  const heard: number[] = []
+  let now = 0
+  while (!clock.schedule('nightmarket', now, (_, time) => heard.push(time), 32)) now += 1 / 60
+  assert.equal(heard.length, 32)
+  const from = clock.follow()
+  const next: number[] = []
+  clock.schedule('ninepins', now + 0.3, (_, time) => next.push(time))
+  assert.equal(next[0], from)
+  assert.ok(next[0] - heard[31] > 0.11 && next[0] - heard[31] < 0.14)
+})
+
+test('each stage and boss brings its own songs, and Shuffle avoids what was just heard', () => {
+  const g = createGame('horde', [player], 12, 'easy')
+  assert.equal(repertoire(g), STAGE_SONGS[climb(g.runSeed)[0]])
+  g.wave = 5
+  assert.equal(repertoire(g), BOSS_SONGS)
+  g.phase = 'ascend'
+  assert.equal(repertoire(g), STAGE_SONGS[climb(g.runSeed)[1]])
+  assert.equal(repertoire(createGame('pvp', [player, { ...player, id: 'p2' }])), FIGHTS)
+
+  const shelf = new Shelf()
+  const first = FIGHTS.map(() => shelf.pick(FIGHTS))
+  assert.equal(new Set(first).size, FIGHTS.length)
+  assert.equal(shelf.pick(FIGHTS), first[0])
+})
+
+test('a boss song saves its last layer for the second half of the fight', () => {
+  const g = createGame('horde', [player], 5, 'easy')
+  g.phase = 'playing'
+  const boss = g.actors[0]
+  boss.kind = BOSSES[0]
+  assert.equal(bossEnergy(g, 3), 2)
+  boss.hp = boss.maxHp * 0.4
+  assert.equal(bossEnergy(g, 3), 3)
+  assert.equal(bossEnergy(g, 0), 0)
 })
