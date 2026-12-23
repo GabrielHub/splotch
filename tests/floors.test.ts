@@ -58,7 +58,7 @@ test('floor and boss introductions freeze the whole fight and discard discrete i
     assert.equal(restored.timer, wire.timer)
     if (boss) {
       assert.ok(ecs(restored).props.length > 0)
-      assert.equal(ecs(restored).gimmicks.undertow[0].undertow.coils, ecs(game).props.length)
+      assert.equal(ecs(restored).gimmick('undertow')[0].undertow.coils, ecs(game).props.length)
     }
     step(game, { p1: input }, game.timer)
     assert.equal(game.phase, 'playing')
@@ -90,7 +90,7 @@ test('a cleared floor waits for a human to take the lift and regroups the whole 
   // Leave a real escort behind after the boss dies. A clear requires the
   // stragglers to fall too, including any reinforcements still due.
   game.remaining = 0
-  world.gimmicks.undertow[0].hp = 0
+  world.gimmick('undertow')[0].hp = 0
   step(game, {}, dt)
   assert.equal(game.phase, 'playing')
   assert.equal(world.props.length, 0)

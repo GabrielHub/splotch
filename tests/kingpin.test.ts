@@ -19,7 +19,7 @@ function alley() {
   const world = ecs(game)
   world.remove(world.monsters.filter((a) => a.kind !== 'kingpin'))
   game.remaining = 0
-  const boss = world.gimmicks.kingpin[0] as Boss<'kingpin'>
+  const boss = world.gimmick('kingpin')[0] as Boss<'kingpin'>
   boss.kingpin.next = 1e4
   for (const [i, a] of world.team.entries()) Object.assign(a, { invuln: 1e4, x: -11 + i, z: 5 })
   const props = [...propsOf(game, boss)]

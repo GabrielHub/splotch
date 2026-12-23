@@ -138,7 +138,7 @@ test('boss entries show while their boss lives and act through its own rules', (
     shown(hellbox).map((e) => e.id),
     ['hellbox.phase2', 'hellbox.heat', 'hellbox.leap'],
   )
-  const crate = ecs(hellbox).gimmicks.hellbox[0]
+  const crate = ecs(hellbox).gimmick('hellbox')[0]
   run(hellbox, 'hellbox.heat')
   run(hellbox, 'hellbox.leap')
   tick(hellbox)
@@ -149,7 +149,7 @@ test('boss entries show while their boss lives and act through its own rules', (
 
   const undertow = bossRun('undertow', [player])
   undertow.actors[0].invuln = 1e4
-  const eel = ecs(undertow).gimmicks.undertow[0]
+  const eel = ecs(undertow).gimmick('undertow')[0]
   const length = ecs(undertow).props.length
   run(undertow, 'undertow.shed')
   tick(undertow)
@@ -164,7 +164,7 @@ test('boss entries show while their boss lives and act through its own rules', (
   assert.equal(run(maker, 'maker.drop'), hands)
   run(maker, 'maker.lean')
   tick(maker)
-  assert.ok(ecs(maker).gimmicks.maker[0].maker.lean > 0)
+  assert.ok(ecs(maker).gimmick('maker')[0].maker.lean > 0)
   // A kill leaves the props to their boss: the minions go, the hands stay.
   cull(maker, 'minions')
   tick(maker)
@@ -172,7 +172,7 @@ test('boss entries show while their boss lives and act through its own rules', (
 
   const hush = bossRun('hush', [player])
   hush.actors[0].invuln = 1e4
-  const singer = ecs(hush).gimmicks.hush[0]
+  const singer = ecs(hush).gimmick('hush')[0]
   run(hush, 'hush.hang')
   tick(hush)
   assert.equal(ecs(hush).props.length, 3)
@@ -182,7 +182,7 @@ test('boss entries show while their boss lives and act through its own rules', (
 
   const thicket = bossRun('thicket', [player])
   thicket.actors[0].invuln = 1e4
-  const garden = ecs(thicket).gimmicks.thicket[0]
+  const garden = ecs(thicket).gimmick('thicket')[0]
   garden.thicket!.next = thicket.time + 1e3
   run(thicket, 'thicket.plant')
   tick(thicket)
