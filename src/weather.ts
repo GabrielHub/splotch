@@ -247,41 +247,15 @@ float patches(vec2 p){
   vec4 c=texelFetch(grain,ivec2(i)&${GRAIN - 1},0);
   return mix(mix(c.x,c.y,f.x),mix(c.z,c.w,f.x),f.y);
 }
-// Noise, and the one height each kind of weather needs the slope of. Call it
-// outside any branch. See the note in printMaterial.ts.
-struct Ground { float broad, fine, px, level; vec2 slope; };
-Ground survey(vec2 p,float seam,float clock){
-  Ground g=Ground(0.,0.,0.,0.,vec2(0.));
-  if(weather<.5) return g;
-  g.broad=patches(p*.31)*.7+patches(p*.93+7.)*.3;
-  g.fine=patches(p*3.7)*.6+patches(p*9.1)*.4;
-  vec2 change=fwidth(p);
-  g.px=max(.004,change.x+change.y);
-  if(IS_FLOOD || IS_STORM) g.level=g.broad+.1*(1.-smoothstep(0.,.16,seam))-(IS_FLOOD?.53:.6);
-  if(IS_VIVID) g.level=g.broad+.035*sin(p.x*1.9+sin(p.y*1.3))-.6;
-  if(IS_WIND){
-    // It goes exactly as fast as the pools do.
-    vec2 run=p-carried;
-    vec2 blown=vec2(run.x*.22,run.y*.32+.4*sin(run.x*.3));
-    vec2 curl=vec2(clock*.05,4.-clock*.04);
-    g.level=patches(blown)*.6+patches(blown*2.3+curl)*.28+patches(blown*5.1+9.)*.12;
-    g.level+=.16*(1.-smoothstep(0.,.3,seam))+.01;
-  }
-  if(IS_ECHO){
-    vec2 cell=p/5.6, id=floor(cell), q=(fract(cell)-.5)*3.14159*2.;
-    float n=1.+floor(grit(id)*2.), m=n+1.+floor(grit(id+5.)*2.);
-    g.level=cos(n*q.x)*cos(m*q.y)-cos(m*q.x)*cos(n*q.y);
-  }
-  g.slope=vec2(dFdx(g.level),dFdy(g.level));
-  if(IS_LEAN) g.px=max(length(change),.001);
-  return g;
-}
-vec3 weathered(vec3 stone,vec2 p,float seam,float clock,Ground ground,inout float sheen){
+vec3 weathered(vec3 stone,vec2 p,float seam,float clock,inout float sheen){
   if(weather<.5) return stone;
-  float broad=ground.broad, fine=ground.fine, px=ground.px, level=ground.level;
+  float broad=patches(p*.31)*.7+patches(p*.93+7.)*.3;
+  float fine=patches(p*3.7)*.6+patches(p*9.1)*.4;
+  float px=max(.004,fwidth(p.x)+fwidth(p.y));
   if(IS_FLOOD || IS_STORM){
     // Standing water. It lies in the low places and in the joints, darkens the
     // stone around it and holds a picture of the sky.
+    float level=broad+.1*(1.-smoothstep(0.,.16,seam))-(IS_FLOOD?.53:.6);
     float damp=smoothstep(-.07,.0,level);
     float puddle=smoothstep(-.004,max(.02,px*.6),level);
     if(damp<=0.) return stone*(IS_FLOOD?.96:.9);
@@ -292,7 +266,7 @@ vec3 weathered(vec3 stone,vec2 p,float seam,float clock,Ground ground,inout floa
     vec2 tilt=drop/max(from,.01)*sin(wave*62.)*exp(-abs(wave)*17.)*(1.-beat)*.42;
     tilt+=.13*(vec2(patches(p*2.3+clock*.45),patches(p*2.3+vec2(9.,4.)-clock*.4))-.5);
     // The brim is rounded, so it catches the light all the way around.
-    tilt+=.5*(1.-smoothstep(0.,.03,level))*vec2(ground.slope.x,-ground.slope.y)/px;
+    tilt+=.5*(1.-smoothstep(0.,.03,level))*vec2(dFdx(level),-dFdy(level))/px;
     vec3 eye=normalize(cameraPosition-vec3(p.x,0.,p.y));
     vec3 n=normalize(vec3(-tilt.x,1.,-tilt.y)), sky=reflect(-eye,n);
     vec2 up=sky.xz/(.3+max(0.,sky.y))*2.4;
@@ -326,7 +300,6 @@ vec3 weathered(vec3 stone,vec2 p,float seam,float clock,Ground ground,inout floa
     // Moss keeps to the joints and spreads where it is damp.
     float reach=.02+.62*smoothstep(.5,.8,broad);
     float edge=reach*(.35+1.1*fine)-seam;
-    if(edge<-.03) return stone;
     float moss=smoothstep(-.015,.02,edge);
     // Round tufts, lit from the same side as the stone.
     vec2 tuft=p*4.3+vec2(fine,broad)*1.4;
@@ -340,7 +313,7 @@ vec3 weathered(vec3 stone,vec2 p,float seam,float clock,Ground ground,inout floa
   if(IS_VIVID){
     // Spills of paint with a skin on them that never set. They have rounded
     // brims and folds of a second shade, and are nearly drained of color.
-    if(level<-.05) return stone;
+    float level=broad+.035*sin(p.x*1.9+sin(p.y*1.3))-.6;
     float w=max(.012,px*.5);
     float spill=smoothstep(-w,w,level);
     float shadow=1.-smoothstep(0.,.05,-level);
@@ -350,7 +323,7 @@ vec3 weathered(vec3 stone,vec2 p,float seam,float clock,Ground ground,inout floa
     float which=patches(p*.12+20.);
     vec3 pot=mix(vec3(.62,.72,.74),vec3(.76,.68,.74),smoothstep(.42,.58,which));
     vec3 skin=mix(pot,pot*1.17,smoothstep(-.12,.12,fold));
-    vec2 tilt=vec2(ground.slope.x,-ground.slope.y)/px;
+    vec2 tilt=vec2(dFdx(level),-dFdy(level))/px;
     float lit=clamp(dot(normalize(vec3(-tilt*2.,1.)),normalize(vec3(-.45,.5,.75))),0.,1.);
     skin*=mix(1.,.72+.5*lit,brim);
     skin+=brim*.3*smoothstep(.86,.97,lit);
@@ -375,6 +348,7 @@ vec3 weathered(vec3 stone,vec2 p,float seam,float clock,Ground ground,inout floa
   if(IS_LEAN){
     // Dry as blotting paper. Faint feint lines run across every slab, and old
     // sums have soaked in and been rubbed out.
+    float px=max(length(fwidth(p)),.001);
     float line=abs(fract(p.y/.62)-.5)*.62;
     float feint=1.-smoothstep(.012,.028+px,.31-line);
     float blot=smoothstep(.66,.76,broad+.1*(fine-.5));
@@ -406,13 +380,14 @@ vec3 weathered(vec3 stone,vec2 p,float seam,float clock,Ground ground,inout floa
     float thread=(1.-smoothstep(.0,.012+px*.25,vein))*smoothstep(.45,.6,patches(p*.7+5.));
     vec3 marble=mix(vec3(dot(stone,vec3(.3,.59,.11))),stone,.8)*mix(1.06,.95,smoothstep(.02,.16,vein)*.6+fine*.3);
     marble=mix(marble,vec3(.86,.66,.33),thread*.7);
-    float h=level;
-    float w=max(.008,abs(ground.slope.x)+abs(ground.slope.y));
-    if(h-.6<=-w) return marble;
+    // It goes exactly as fast as the pools do.
     vec2 run=p-carried;
     vec2 blown=vec2(run.x*.22,run.y*.32+.4*sin(run.x*.3));
     vec2 curl=vec2(clock*.05,4.-clock*.04);
+    float h=patches(blown)*.6+patches(blown*2.3+curl)*.28+patches(blown*5.1+9.)*.12;
+    h+=.16*(1.-smoothstep(0.,.3,seam))+.01;
     float up=patches(blown+vec2(.12,-.07))*.6+patches((blown+vec2(.12,-.07))*2.3+curl)*.28+patches(blown*5.1+9.)*.12;
+    float w=max(.008,fwidth(h));
     float body=smoothstep(-w,w,h-.6);
     float lit=smoothstep(-.02,.02,h-up+.012);
     vec3 cloud=mix(vec3(.82,.75,.93),vec3(1.12,1.07,1.02),max(lit,smoothstep(.02,.1,h-.6)));
@@ -432,8 +407,10 @@ vec3 weathered(vec3 stone,vec2 p,float seam,float clock,Ground ground,inout floa
   if(IS_ECHO){
     // Dust that a note once shook into lines, a figure to every few slabs.
     // It stays grayer than any warning and never closes into a ring of color.
-    vec2 cell=p/5.6;
-    float line=abs(level)/max(.35,length(ground.slope)/max(px,.0001));
+    vec2 cell=p/5.6, id=floor(cell), q=(fract(cell)-.5)*3.14159*2.;
+    float n=1.+floor(grit(id)*2.), m=n+1.+floor(grit(id+5.)*2.);
+    float wave=cos(n*q.x)*cos(m*q.y)-cos(m*q.x)*cos(n*q.y);
+    float line=abs(wave)/max(.35,length(vec2(dFdx(wave),dFdy(wave)))/max(px,.0001));
     float dust=1.-smoothstep(.02+.05*fine,.07+.09*fine+px,line);
     // Each figure thins out before the next one starts, which has other lines.
     vec2 rim=.5-abs(fract(cell)-.5);

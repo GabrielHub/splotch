@@ -59,12 +59,11 @@ export function worldColor() {
 export const worldColorShader = /* glsl */ `
 uniform vec3 tones[3];
 uniform float motif;
-float plate(float d,float change){
-  float w=max(.012,.7*change);
+float plate(float d){
+  float w=max(.012,.7*fwidth(d));
   return smoothstep(-w,w,d);
 }
-// How far inside the second tone and the accent a point lies.
-vec2 worldShapes(vec2 p){
+vec3 worldColor(vec2 p){
   float r=length(p), a=atan(p.y,p.x);
   float second, accent;
   if(motif>13.5){
@@ -179,10 +178,6 @@ vec2 worldShapes(vec2 p){
     second=min(second,bay-.7);
     accent=.13-abs(bay-.35);
   }
-  return vec2(second,accent);
-}
-// 'change' is the fwidth of the shapes. See the note in printMaterial.ts.
-vec3 worldColor(vec2 shapes,vec2 change){
-  return mix(mix(tones[0],tones[1],plate(shapes.x,change.x)),tones[2],plate(shapes.y,change.y));
+  return mix(mix(tones[0],tones[1],plate(second)),tones[2],plate(accent));
 }
 `
