@@ -152,6 +152,16 @@ export const CUES: Record<BossKind, { enter: readonly Cue[]; leave: readonly Cue
       { at: 2.2, sound: 'drone', shake: 0.35 },
     ],
   },
+  bellows: {
+    enter: [
+      { at: 0.4, sound: 'breath', pitch: 1.2 },
+      { at: LAND, sound: 'splash', pitch: 0.7, shake: 0.5 },
+    ],
+    leave: [
+      { at: 0.1, sound: 'hiss' },
+      { at: 2, sound: 'pop', shake: 0.6 },
+    ],
+  },
   maker: {
     enter: [
       ...Array.from({ length: 4 }, (_, i): Cue => ({

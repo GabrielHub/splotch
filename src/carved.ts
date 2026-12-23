@@ -47,6 +47,8 @@ export type Rig = {
   crown: number
   sing: number
   grip: number
+  // How much air it holds.
+  puff: number
   // 1 once it stands as it does in the fight.
   court: number
 }
