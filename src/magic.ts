@@ -11,7 +11,7 @@ import { SURFACE_HEIGHT, WaterMirror } from './waterMirror'
 import { Breakers } from './breakers'
 import { Backdrop, waterLight, waterShader } from './water'
 import { SpellLights } from './spellLights'
-import { weather } from './weather'
+import { glazed } from './weather'
 
 // Seamless turbulence in R, cell edges in G. The same coordinates advect
 // flames, mist and the web of foam on a wave. Generated lazily on first use.
@@ -616,7 +616,7 @@ export class Magic {
       flow: this.uniforms.flow,
       clock: this.uniforms.clock,
       ...floorPages,
-      weather,
+      glazed,
     }
     this.ground = new T.InstancedMesh(
       new T.PlaneGeometry(2, 2, 4, 4),

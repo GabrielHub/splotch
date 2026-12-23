@@ -7,20 +7,9 @@ import { broken, idle, type Game } from '../src/model.ts'
 import { createStateDecoder, createStateEncoder, decodeMessage, encodeState } from '../src/protocol.ts'
 import { Series } from '../src/results.ts'
 import { createGame, predictMotion, step } from '../src/sim.ts'
-import {
-  DECK,
-  FLOORS,
-  FLOOR_WAVES,
-  LIFT_READY,
-  LIFT_WAIT,
-  RIDE,
-  climb,
-  floorOf,
-  floorSeed,
-  placeOf,
-} from '../src/systems/tower.ts'
+import { DECK, FLOORS, FLOOR_WAVES, RIDE, climb, floorOf, floorSeed, placeOf } from '../src/systems/tower.ts'
 import { active, layout, tileAt } from '../src/terrain.ts'
-import { settleDraft, walkToLift, watchFall } from './climb.ts'
+import { settleDraft, rideUp, watchFall } from './climb.ts'
 import { onlyProps } from './stageProps.ts'
 
 const lead = { id: 'p1', role: 'mage', name: 'Kit', skin: 1, gear: 2 } as const
@@ -86,7 +75,7 @@ test('floor and boss introductions freeze the whole fight and discard discrete i
   }
 })
 
-test('a cleared floor waits for a human to take the lift and regroups the whole party on clean stone', () => {
+test('a cleared floor waits for the vote, then regroups the whole party on clean stone', () => {
   const roster = [lead, { ...lead, id: 'p2' }, { ...lead, id: 'bot', bot: true }]
   const game = createGame('horde', roster, 91)
   jump(game, bossWave(game, 'undertow'))
@@ -112,21 +101,15 @@ test('a cleared floor waits for a human to take the lift and regroups the whole 
   assert.equal(p1.hp, p1.maxHp)
   assert.ok(p2.hp < p2.maxHp && p2.hp > p2.maxHp / 2)
   assert.ok(game.paint.length)
-  const saved = reconnect(game)
-  assert.equal(saved.phase, 'exit')
-  // Bots gather on the lift, and a human can be left standing there. Neither starts it.
+  // Whoever comes back while a chest opens finds the same one open.
+  assert.deepEqual(reconnect(game).draft, game.draft)
   Object.assign(p1, { x: 9, z: 0 })
-  Object.assign(p2, { x: 1, z: 0 })
   Object.assign(bot, { x: 0, z: 9 })
-  step(game, { bot: { ...idle(), mz: -1 } }, LIFT_WAIT + 1)
-  assert.ok(Math.hypot(bot.x, bot.z) < DECK)
-  assert.equal(game.phase, 'exit')
-  assert.equal(game.timer, LIFT_WAIT)
   const before = { hp: p2.hp, damage: p2.damage, kills: p2.kills, gear: p2.gear }
   const oldDamage = game.damage
   const replay = structuredClone(game)
-  walkToLift(game, p2)
-  walkToLift(replay, replay.actors[1])
+  rideUp(game)
+  rideUp(replay)
   assert.deepEqual(game, replay)
   assert.equal(ecs(game), world)
   assert.equal(world.team[1], p2)
@@ -220,7 +203,7 @@ test('each floor has a distinct, stable court with safe starts and a clear deck 
       step(game, {}, dt)
       watchFall(game)
       settleDraft(game)
-      walkToLift(game)
+      rideUp(game)
     }
     assert.equal(courts.size, FLOORS)
   }
@@ -239,32 +222,13 @@ function cleared(roster = [lead, { ...lead, id: 'p2' }]) {
   return game
 }
 
-test('the lift waits for the party, leaves sooner with everyone aboard and resets when abandoned', () => {
-  const game = cleared()
-  const [a, b] = game.actors
-  Object.assign(a, { x: 1, z: 0 })
-  Object.assign(b, { x: 9, z: 0 })
-  const nudge = { ...idle(), mx: 0.01 }
-  step(game, { p1: nudge }, dt)
-  assert.ok(game.timer < LIFT_WAIT && game.timer > LIFT_READY)
-  Object.assign(a, { x: 9, z: 2 })
-  step(game, {}, dt)
-  assert.equal(game.timer, LIFT_WAIT)
-  Object.assign(a, { x: 1, z: 0 })
-  Object.assign(b, { x: -1, z: 0 })
-  step(game, { p1: nudge }, dt)
-  assert.ok(game.timer <= LIFT_READY)
-  step(game, {}, LIFT_READY)
-  assert.equal(game.phase, 'ascend')
-})
-
 test('the ride carries stragglers aboard, holds everyone on the deck and arrives where they stand', () => {
   const game = cleared()
   const [a, b] = game.actors
   Object.assign(a, { x: 1, z: 0 })
   Object.assign(b, { x: 9, z: 0 })
   game.damage[layout(game).tiles.get(0)!.id] = 50
-  step(game, { p1: { ...idle(), mx: 0.01 } }, LIFT_WAIT + dt)
+  step(game, {}, game.timer + 0.001)
   assert.equal(game.phase, 'ascend')
   assert.equal(game.events.filter((e) => e.kind === 'spawn').length, 0)
   step(game, {}, 0.3)

@@ -5,6 +5,7 @@ import type { Foley } from './foley'
 import type { Play } from './synth'
 import type { Sole } from './ambience'
 import { reagent } from './alchemy'
+import { NO_CARD } from './systems/cards.ts'
 import { steams } from './footprint'
 import { POUR } from './systems/rules'
 import type { Footfall } from './footfalls'
@@ -337,6 +338,13 @@ function impact(play: Play, e: GameEvent) {
   if (field === 'heal') touch(play, 'splash', 0.101, 1.3, 0.04)
 }
 
+// A chest comes down on the court and rattles as it settles.
+export function chestLanding(play: Play, delay: number, light: boolean) {
+  weight(play, light ? 0.1 : 0.2, light ? 150 : 104, 0.4, delay)
+  touch(play, 'wood', light ? 0.12 : 0.22, light ? 1.1 : 0.66, delay)
+  touch(play, 'wood', 0.09, 0.9, delay + 0.17)
+}
+
 export function effect(
   play: Play,
   e: GameEvent,
@@ -450,9 +458,25 @@ export function effect(
     case 'heal':
       return chime(play, [68, 72], 0, 0.063)
     case 'draft':
-      touch(play, 'brush', 0.158, 1.5)
-      touch(play, 'slap', 0.143, 1.43, 0.044)
-      return chime(play, [60, 65, 68, 75], 0.064, 0.089)
+      touch(play, 'wood', 0.2, 0.62)
+      // The lever goes over with a clunk. A lid creaks up, then the coin rings.
+      if (e.value === NO_CARD) {
+        touch(play, 'wood', 0.16, 1.5, 0.1)
+        return weight(play, 0.16, 118, 0.3, 0.1)
+      }
+      touch(play, 'brush', 0.13, 0.7, 0.06)
+      touch(play, 'glass', 0.1, 1.5, 0.2)
+      return chime(play, [60, 65, 68, 75, 80], 0.2, 0.089)
+    // Man-Eaters: teeth meet over a rustle.
+    case 'bite':
+      touch(play, 'leaves', 0.15, 1.4)
+      return touch(play, 'wood', 0.17, 1.9, 0.05)
+    case 'shard':
+      return touch(play, 'glass', 0.11, 1.5)
+    // Everything nearby goes in, with a thump as it arrives.
+    case 'swallow':
+      play('noise', 260, 2600, 0.36, 0.12, 0, 0.3)
+      return weight(play, 0.2, 88, 0.5, 0.3)
     case 'wave':
       // Where the other bosses are drummed in, the air goes out of the room.
       if (isBossWave(e.value ?? 0) && at === 'Choir Loft') {
