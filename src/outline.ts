@@ -10,7 +10,7 @@ import {
   type BufferGeometry,
   type Material,
 } from 'three'
-import { patchTwoBoneSkinning } from './fighterArt.ts'
+import { patchTwoBoneSkinning, shapeOf } from './fighterArt.ts'
 import { FLOOR_INK } from './layers.ts'
 
 patchTwoBoneSkinning()
@@ -34,7 +34,7 @@ function shell(source: BufferGeometry) {
   let copy = shells.get(source)
   if (!copy) {
     copy = new InstancedBufferGeometry()
-    copy.index = source.index
+    copy.index = shapeOf(source).index
     copy.attributes = source.attributes
     copy.instanceCount = COPIES
     shells.set(source, copy)
@@ -59,7 +59,9 @@ export function markSilhouette(source: Mesh, key: number) {
 
 // Monsters stay traced through flames and smoke. Rival players keep their
 // cover when they step into a cloud.
-export function outline(source: Mesh, key: number, through: boolean) {
+// `lean` brings the line toward the camera so the paving doesn't swallow the
+// feet.
+export function outline(source: Mesh, key: number, through: boolean, lean = 0.07) {
   const own = markSilhouette(source, key)
   const material = new MeshBasicMaterial({
     color: 0xfffbe8,
@@ -76,14 +78,14 @@ export function outline(source: Mesh, key: number, through: boolean) {
   })
   material.onBeforeCompile = (shader) => {
     shader.uniforms.nudge = nudge
+    shader.uniforms.lean = { value: lean }
     shader.vertexShader =
-      'uniform vec2 nudge;\n' +
+      'uniform vec2 nudge;uniform float lean;\n' +
       shader.vertexShader.replace('#include <skinnormal_vertex>', '').replace(
         '#include <project_vertex>',
         `#include <project_vertex>
         float spoke=float(gl_InstanceID)*${((Math.PI * 2) / COPIES).toFixed(6)};
-        // Lean toward the camera so the paving doesn't swallow the feet.
-        vec4 near=projectionMatrix*vec4(mvPosition.xyz+vec3(0.,0.,.07),1.);
+        vec4 near=projectionMatrix*vec4(mvPosition.xyz+vec3(0.,0.,lean),1.);
         gl_Position.z=near.z/near.w*gl_Position.w;
         gl_Position.xy+=vec2(cos(spoke),sin(spoke))*nudge*gl_Position.w;`,
       )

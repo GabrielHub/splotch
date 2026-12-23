@@ -8,6 +8,7 @@ import {
   Object3D,
 } from 'three'
 import { SHAFT } from './ascent'
+import { SOLID } from './layers.ts'
 import { cardOf } from './floorCards'
 import { Shoal } from './shoal'
 import type { Place } from './systems/tower'
@@ -18,6 +19,7 @@ import { Face, Sculpt, flywheel, orrery, skerry, tower, type V } from './stands.
 
 const scratch = new Object3D()
 const TAU = Math.PI * 2
+const tint = new Color()
 
 export function batch(
   geo: BufferGeometry,
@@ -476,6 +478,209 @@ function page() {
   return m.geometry()
 }
 
+// High Court. A hall of white columns with no walls and no floor under it,
+// standing in the cloud. The middle bay is the only one with its roof on.
+function column(m: Sculpt, x: number, z: number, foot: number, top: number, r = 0.82) {
+  const h = top - foot
+  m.brick(x, foot - 0.5, z, r * 3, 0.5, r * 3, 214, 0.12)
+  drum(m, [x, foot + 0.18, z], r * 1.24, 0.36, 'y', 236, Face.stone, 12)
+  for (let i = 0; i < 12; i++) {
+    // Flutes: every other face of the shaft is cut back.
+    const a = (i * TAU) / 12,
+      b = ((i + 1) * TAU) / 12
+    const at = (t: number, y: number, k: number): V => [x + r * k * Math.sin(t), y, z + r * k * Math.cos(t)]
+    m.face(
+      [at(a, foot + 0.36, 1), at(b, foot + 0.36, 1), at(b, top, 0.84), at(a, top, 0.84)],
+      i % 2 ? 250 : 206,
+    )
+  }
+  drum(m, [x, foot + h - 0.1, z], r * 0.98, 0.24, 'y', 230, Face.dye, 12)
+  drum(m, [x, foot + h + 0.18, z], r * 1.25, 0.34, 'y', 244, Face.stone, 12)
+  m.brick(x, foot + h + 0.35, z, r * 2.9, 0.36, r * 2.9, 232, 0.08)
+}
+function temple() {
+  const m = new Sculpt()
+  for (let i = 0; i < 4; i++)
+    m.brick(0, -5.4 + i * 0.7, 1.2 - i * 0.7, 21 - i * 0.9, 0.7, 12 - i * 1.2, 214 + i * 10, 0.1)
+  m.brick(0, -7, -1, 17, 1.6, 8, 150, 0.8)
+  for (const x of [-7.6, -4.6, -1.6, 1.6, 4.6, 7.6]) column(m, x, 2.2, -2.1, 5)
+  m.brick(0, -2.6, -2.6, 13, 8, 0.6, 120)
+  m.brick(0, -2.1, -2.2, 3.2, 6, 0.3, 44)
+  m.brick(0, 5.7, 0, 18.4, 0.9, 7, 238, 0.1)
+  m.brick(0, 6.6, 0, 19, 0.34, 7.6, 235, 0.1, Face.dye)
+  const gable = (z: number, w: number, y: number, h: number): V[] => [
+    [-w, y, z],
+    [w, y, z],
+    [0, y + h, z],
+  ]
+  const f = gable(3.8, 9.5, 6.94, 3.5),
+    b = gable(-3.8, 9.5, 6.94, 3.5)
+  m.face(f, 226)
+  m.face([b[1], b[0], b[2]], 150)
+  m.face([f[1], b[1], b[2], f[2]], 250)
+  m.face([b[0], f[0], f[2], b[2]], 196)
+  m.face(gable(3.86, 7.4, 7.3, 2.6), 90)
+  // The balance in the gable.
+  m.brick(0, 7.4, 3.9, 0.22, 1.9, 0.14, 235, 0, Face.dye)
+  m.brick(0, 9.05, 3.9, 4.6, 0.2, 0.14, 235, 0, Face.dye)
+  for (const s of [-1, 1]) {
+    m.brick(s * 2.2, 8.0, 3.9, 0.08, 1.1, 0.1, 235, 0, Face.dye)
+    m.brick(s * 2.2, 7.85, 3.9, 1.3, 0.2, 0.14, 235, 0, Face.dye)
+  }
+  return m.geometry()
+}
+function colonnade() {
+  const m = new Sculpt()
+  // The footings stop short. Deep walls would show through the cloud's soft edge.
+  m.brick(0, -4.8, 0, 11, 1.2, 3.2, 150, 0.6)
+  m.brick(0, -3.6, 0, 13, 0.8, 4, 238, 0.2)
+  for (const x of [-4.8, -1.6, 1.6, 4.8]) column(m, x, 0, -2.3, 3.6, 0.7)
+  m.brick(0, 4.3, 0, 12.4, 0.8, 2.4, 240, 0.1)
+  m.brick(0, 5.1, 0, 12.8, 0.26, 2.8, 235, 0.1, Face.dye)
+  // Long cloth between the columns.
+  for (const x of [-3.2, 3.2]) {
+    m.brick(x, -1.6, 0.3, 1.5, 5.7, 0.1, 200, 0, Face.dye)
+    m.brick(x, 4, 0.3, 2.4, 0.2, 0.3, 60)
+  }
+  return m.geometry()
+}
+// A piece of the hall that has come away, with two columns still up.
+function islet() {
+  const m = new Sculpt()
+  const loop = (y: number, r: number): V[] =>
+    Array.from({ length: 9 }, (_, i): V => {
+      const a = (i * TAU) / 9
+      const w = r * (1 + 0.16 * Math.sin(i * 2.7))
+      return [w * Math.sin(a), y, w * Math.cos(a)]
+    })
+  m.join(loop(-6, 0.5), loop(-2.6, 2.5), 104)
+  m.join(loop(-2.6, 2.5), loop(-0.5, 3.4), 140)
+  m.join(loop(-0.5, 3.4), loop(0, 3.2), 236)
+  m.face(loop(0, 3.2), 246)
+  column(m, -1.2, -0.6, 0.5, 4.6, 0.5)
+  drum(m, [1.3, 0.8, 0.5], 0.62, 1.6, 'y', 240, Face.stone, 12)
+  drum(m, [0.7, 0.5, 2], 0.5, 1.7, 'x', 224, Face.stone, 12)
+  return m.geometry()
+}
+// Counting House. Money piled up from somewhere far below, never quite straight.
+function hoard() {
+  const m = new Sculpt()
+  let x = 0,
+    z = 0
+  for (let i = 0; i < 26; i++) {
+    x += 0.32 * Math.sin(i * 2.3)
+    z += 0.26 * Math.cos(i * 1.7)
+    const top = i === 25
+    drum(m, [x, i * 1.02 - 26, z], 2.7, 0.94, 'y', i % 4 === 1 ? 92 : 214, i % 4 ? Face.stone : Face.dye, 16)
+    if (top) {
+      drum(m, [x, i * 1.02 - 25.5, z], 2.2, 0.08, 'y', 120, Face.stone, 16)
+      drum(m, [x, i * 1.02 - 25.44, z], 1.1, 0.1, 'y', 250, Face.dye, 10)
+    }
+  }
+  return m.geometry()
+}
+// A wall of little drawers, each with a name on it. A few were left open.
+function drawers() {
+  const m = new Sculpt()
+  m.brick(0, -26, -0.7, 11.6, 31, 3, 52, 0.2)
+  m.brick(0, 5, -0.5, 12.6, 0.8, 4, 224, 0.2)
+  m.brick(0, 5.8, -0.6, 10.6, 0.5, 3, 200, 0.2, Face.dye)
+  for (let row = 0; row < 8; row++)
+    for (let i = 0; i < 5; i++) {
+      const x = (i - 2) * 2.16,
+        y = 2.9 - row * 1.86
+      const out = (row * 7 + i * 3) % 11 === 0 ? 1.1 : 0
+      m.brick(x, y, 0.8 + out / 2, 1.96, 1.62, 0.5 + out, row % 2 ? 168 : 188, 0.06)
+      if (out) m.brick(x, y + 1.6, 0.95 + out / 2, 1.6, 0.05, 0.3 + out, 16)
+      m.brick(x, y + 0.86, 1.08 + out, 1.1, 0.42, 0.08, 246, 0)
+      m.brick(x, y + 0.4, 1.12 + out, 0.4, 0.2, 0.24, 240, 0, Face.dye)
+    }
+  return m.geometry()
+}
+// A counting frame as tall as a house, stopped halfway through a sum.
+function abacus() {
+  const m = new Sculpt()
+  for (const x of [-5.6, 5.6]) m.brick(x, -24, 0, 0.9, 32, 1.4, 44, 0.12)
+  m.brick(0, 7.6, 0, 13.2, 1, 1.7, 226, 0.14)
+  for (let row = 0; row < 8; row++) {
+    const y = 5.8 - row * 2.1
+    drum(m, [0, y, 0], 0.14, 11, 'x', 190, Face.stone, 6)
+    const across = (row * 5 + 3) % 8
+    for (let i = 0; i < 8; i++) {
+      const x = i < across ? -4.7 + i * 0.78 : 4.7 - (7 - i) * 0.78
+      drum(m, [x, y, 0], 0.86, 0.62, 'x', i === 3 || i === 4 ? 40 : 222, row % 3 ? Face.stone : Face.dye, 10)
+    }
+  }
+  return m.geometry()
+}
+// Every pot holds one of the four colors, each duller than a live spell.
+const PIGMENTS = ['#5fa9c4', '#d0705c', '#dcbf62', '#86b56a']
+// Color Kitchen. A mixing bowl on a ring stand, brimming, with a runnel of
+// paint down its side.
+function basin() {
+  const m = new Sculpt()
+  const r = (y: number) => 5.2 * Math.sqrt(Math.max(0.02, 1 - ((y - 3.4) / 6.4) ** 2))
+  drum(m, [0, -13.4, 0], 2.7, 21, 'y', 64, Face.stone, 12)
+  drum(m, [0, -3.2, 0], 3.9, 0.8, 'y', 190, Face.stone, 16)
+  const ring = (y: number, s: number) =>
+    Array.from({ length: 16 }, (_, i): V => [s * Math.sin((i * TAU) / 16), y, s * Math.cos((i * TAU) / 16)])
+  const steps = [-2.8, -1.8, -0.4, 1.4, 3.2]
+  for (let i = 1; i < steps.length; i++)
+    m.join(ring(steps[i - 1], r(steps[i - 1])), ring(steps[i], r(steps[i])), i % 2 ? 214 : 236)
+  drum(m, [0, 3.35, 0], 5.6, 0.5, 'y', 246, Face.stone, 16)
+  drum(m, [0, 3.62, 0], 5, 0.12, 'y', 255, Face.dye, 16)
+  // Whoever was stirring let go halfway. Two arms of it still show.
+  const swirl = (arm: number, i: number, edge: number): V => {
+    const a = arm * Math.PI + i * 0.42
+    const r = 0.35 + i * 0.36 + edge * (0.1 + i * 0.045)
+    return [r * Math.sin(a), 3.7, r * Math.cos(a)]
+  }
+  for (const arm of [0, 1])
+    for (let i = 0; i < 11; i++)
+      m.face([swirl(arm, i, 0), swirl(arm, i, 1), swirl(arm, i + 1, 1), swirl(arm, i + 1, 0)], 150, Face.dye)
+  for (const [a, w, drop] of [
+    [0.2, 0.9, 6.5],
+    [0.62, 0.5, 3.4],
+    [-0.5, 0.6, 4.6],
+  ]) {
+    const x = Math.sin(a) * 5.5,
+      z = Math.cos(a) * 5.5
+    m.brick(x, 3.7 - drop, z, w, drop, 0.5, 255, 0.12, Face.dye)
+    m.brick(x, 3.2 - drop, z, w * 1.3, 0.8, 0.7, 255, 0.2, Face.dye)
+  }
+  return m.geometry()
+}
+// A tube of paint as tall as a house, squeezed flat and rolled at one end.
+function tube() {
+  const m = new Sculpt()
+  drum(m, [0, 6.6, 0], 0.9, 1.5, 'y', 30, Face.stone, 10)
+  drum(m, [0, 7.3, 0], 1.05, 0.3, 'y', 212, Face.stone, 10)
+  m.join(m.ring(0, 4.9, 0, 4.4, 3.6, 1.1), m.ring(0, 5.9, 0, 1.8, 1.8, 0.5), 226)
+  m.join(m.ring(0, -2.2, 0, 4.8, 2.6, 0.8), m.ring(0, 4.9, 0, 4.4, 3.6, 1.1), 244)
+  m.join(m.ring(0, -0.6, 0, 4.86, 3.1, 0.9), m.ring(0, 2.7, 0, 4.7, 3.5, 1), 255, Face.dye)
+  m.join(m.ring(0, -7.4, 0, 5.4, 0.8, 0.2), m.ring(0, -2.2, 0, 4.8, 2.6, 0.8), 206)
+  for (let i = 0; i < 3; i++)
+    m.brick(0, -8.1 - i * 0.55, 0.2 - i * 0.2, 5.6, 0.7, 1.2 - i * 0.2, i % 2 ? 90 : 170, 0.2)
+  m.brick(0, -30, 0, 4, 20.6, 1.6, 50, 0.3)
+  return m.geometry()
+}
+// Tins stacked three deep, lids off.
+function tins() {
+  const m = new Sculpt()
+  for (const [x, y, z, r, h] of [
+    [-1.6, 0, 0.2, 1.5, 2.6],
+    [1.6, 0, -0.1, 1.5, 2.6],
+    [0.1, 2.7, 0, 1.35, 2.3],
+  ]) {
+    drum(m, [x, y + h / 2, z], r, h, 'y', 226, Face.stone, 12)
+    drum(m, [x, y + h * 0.46, z], r + 0.06, h * 0.5, 'y', 255, Face.dye, 12)
+    drum(m, [x, y + h, z], r + 0.12, 0.2, 'y', 80, Face.stone, 12)
+    drum(m, [x, y + h + 0.09, z], r - 0.12, 0.08, 'y', 255, Face.dye, 12)
+  }
+  m.brick(0, -14, 0, 6.6, 14, 3.6, 60, 0.3)
+  return m.geometry()
+}
+
 // Crown Press. A stand of rollers with the sheet running between them.
 function rollers() {
   const m = new Sculpt()
@@ -573,7 +778,7 @@ function streetlamp() {
 }
 // Branches that fork flat, like a fan held up to the light.
 
-type Put = (x: number, y: number, z: number, yaw: number, size?: number | V, dyed?: boolean) => void
+type Put = (x: number, y: number, z: number, yaw: number, size?: number | V, dyed?: boolean | string) => void
 // Whatever lies under the court or on the near side would sweep across the
 // camera on its way down, so `under` and near pieces come up from below.
 type Piece = {
@@ -583,8 +788,14 @@ type Piece = {
   lay: (put: Put, random: () => number) => void
 }
 // Face the middle of the court from `r` metres away.
-const around = (put: Put, a: number, r: number, y: number, size?: number | V, dyed = true) =>
-  put(Math.sin(a) * r, y, Math.cos(a) * r, a + Math.PI, size, dyed)
+const around = (
+  put: Put,
+  a: number,
+  r: number,
+  y: number,
+  size?: number | V,
+  dyed: boolean | string = true,
+) => put(Math.sin(a) * r, y, Math.cos(a) * r, a + Math.PI, size, dyed)
 
 const rocks = (count: number): Piece => ({
   geometry: skerry,
@@ -750,6 +961,35 @@ const stages: Record<Place, Piece[]> = {
     },
     rocks(26),
   ],
+  'Counting House': [
+    {
+      geometry: drawers,
+      limit: 6,
+      lay(put) {
+        for (const a of [2.08, 2.5, 3.78, 4.2]) around(put, a, 30, -1.5)
+      },
+    },
+    { geometry: abacus, limit: 1, lay: (put) => around(put, Math.PI, 31, 0, 1.1) },
+    {
+      geometry: hoard,
+      limit: 34,
+      lay(put, random) {
+        for (let i = 0; i < 34; i++) {
+          const a = i * 2.4
+          // Beside and behind the court they stand tall. In front they stay low.
+          const back = 0.5 - 0.5 * Math.cos(a)
+          around(
+            put,
+            a + random() * 0.3,
+            17.5 + (i % 6) * 3.3,
+            -11 + back * 9 - random() * 5,
+            0.55 + random() * 0.5,
+          )
+        }
+      },
+    },
+    rocks(22),
+  ],
   Bindery: [
     {
       geometry: sheet,
@@ -852,6 +1092,83 @@ const stages: Record<Place, Piece[]> = {
       },
     },
     rocks(16),
+  ],
+  'High Court': [
+    { geometry: temple, limit: 1, lay: (put) => put(0, -1.5, -33, 0, 1.1) },
+    {
+      geometry: colonnade,
+      limit: 8,
+      lay(put) {
+        for (const s of [-1, 1])
+          for (const [i, a] of [2.56, 2.06, 1.6].entries())
+            around(put, Math.PI + s * (Math.PI - a), 27 + i, -1 - i * 1.3)
+      },
+    },
+    {
+      geometry: islet,
+      limit: 14,
+      lay(put, random) {
+        for (let i = 0; i < 14; i++) {
+          const a = i * 2.4 + 0.4,
+            r = 21 + random() * 15
+          const near = Math.cos(a) > 0.1
+          put(
+            Math.sin(a) * r,
+            (near ? -8 : -4) - random() * 4,
+            Math.cos(a) * r,
+            random() * TAU,
+            0.7 + random() * 0.6,
+          )
+        }
+      },
+    },
+  ],
+  'Color Kitchen': [
+    {
+      geometry: basin,
+      limit: 8,
+      lay(put, random) {
+        for (let i = 0; i < 7; i++) {
+          const a = 1.4 + (i / 6) * 3.48
+          around(put, a, 28 + (i % 2) * 5, -6.5 + (i % 2) * 4, 0.85 + random() * 0.35, PIGMENTS[(i * 3) % 4])
+        }
+      },
+    },
+    {
+      geometry: tube,
+      limit: 7,
+      lay(put, random) {
+        for (let i = 0; i < 6; i++)
+          around(put, 1.7 + i * 0.58, 21.5 + random() * 2, -6 - random() * 3, 0.7, PIGMENTS[(i + 1) % 4])
+      },
+    },
+    {
+      geometry: tins,
+      limit: 16,
+      lay(put, random) {
+        for (let i = 0; i < 16; i++)
+          around(
+            put,
+            (i / 16) * TAU + 0.2,
+            17.5 + (i % 3) * 3.4,
+            -11 - (i % 3) * 2.2,
+            0.8 + random() * 0.4,
+            PIGMENTS[(i * 3 + 2) % 4],
+          )
+      },
+    },
+    {
+      geometry: pool,
+      under: true,
+      limit: 60,
+      lay(put, random) {
+        for (let i = 0; i < 60; i++) {
+          const r = 6 * Math.sqrt(i)
+          put(Math.sin(i * 2.4) * r, -25 - random(), Math.cos(i * 2.4) * r, random() * 3, 3.6)
+        }
+      },
+    },
+    rocks(20),
   ],
   'Crown Press': [
     // Keep the far rim low. The last guardian reaches over it.
@@ -975,12 +1292,15 @@ export class Surroundings {
     for (const piece of place ? stages[place] : [rocks(96)]) {
       const far = piece.under ? undefined : this.add(to, piece)
       const near = this.add(to, piece, to.near)
-      piece.lay((x, y, z, yaw, size = 1, dyed = true) => {
+      piece.lay((x, y, z, yaw, size = 1, dyed: boolean | string = true) => {
         scratch.position.set(x, y, z)
         scratch.rotation.set(0, yaw, 0)
         if (typeof size === 'number') scratch.scale.setScalar(size)
         else scratch.scale.set(...size)
-        ;(far && z < 4 ? far : near).put(scratch, dyed ? dye : undefined)
+        ;(far && z < 4 ? far : near).put(
+          scratch,
+          typeof dyed === 'string' ? tint.set(dyed) : dyed ? dye : undefined,
+        )
       }, random)
       far?.flush()
       near.flush()
@@ -988,7 +1308,9 @@ export class Surroundings {
     if (
       place === 'Glasshouse' ||
       place === 'Drowned Quarter' ||
+      place === 'Color Kitchen' ||
       place === 'Choir Loft' ||
+      place === 'High Court' ||
       place === 'Crown Press'
     )
       return
@@ -1012,6 +1334,7 @@ export class Surroundings {
   private add(to: Raised, { geometry, limit }: Piece, group = to.stage) {
     const b = batch(geometry(), 4, limit, this.material)
     to.pieces.push(b)
+    b.mesh.layers.enable(SOLID)
     group.add(b.mesh)
     return b
   }

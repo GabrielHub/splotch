@@ -33,6 +33,7 @@ const forms: Record<string, string> = {
   T: '20 40 48 68 6a 0a 08 28',
   V: '20 40 6a 4a 33 2a 0a',
   W: '10 20 34 40 50 6a 4a 44 3a 24 2a 0a',
+  U: '02 20 40 62 6a 4a 42 22 2a 0a',
   X: '00 20 33 40 60 45 6a 4a 37 2a 0a 25',
   C: '02 10 60 63 43 42 22 28 48 47 67 6a 1a 08',
   R: '00 20 24 34 40 60 54 65 69 5a 0a/26 28 48 46',
@@ -129,7 +130,25 @@ export class Impacts {
   }
 
   // `glance` is a hit that plating turned. The event alone can't tell.
-  event(e: GameEvent, self: string, glance = false) {
+  // `immune` is one that does nothing to what it hit.
+  event(e: GameEvent, self: string, glance = false, immune = false) {
+    if (immune) {
+      if (this.live.some((p) => p.who === e.target && p.age < 0.7)) return
+      if (this.live.length >= 32) this.live.shift()
+      this.live.push({
+        x: e.x,
+        y: e.y,
+        z: e.z,
+        age: 0,
+        side: 0,
+        who: e.target,
+        label: 'IMMUNE',
+        color: 0x9b93b4,
+        size: 0.62,
+        life: 0.9,
+      })
+      return
+    }
     if (e.kind === 'crack') {
       if (this.live.length >= 32) this.live.shift()
       this.live.push({

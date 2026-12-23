@@ -1,9 +1,9 @@
-import { InstancedMesh, Matrix4, PlaneGeometry, ShaderMaterial, Vector3, type IUniform } from 'three'
+import { InstancedMesh, Matrix4, PlaneGeometry, ShaderMaterial, Vector2, Vector3, type IUniform } from 'three'
 import type { Game } from './model.ts'
 import { whereabouts } from './ascent.ts'
 import { gusts, gustShader } from './gusts.ts'
 import { mods } from './systems/cards.ts'
-import { CLIMATES } from './systems/climate.ts'
+import { CLIMATES, gale } from './systems/climate.ts'
 
 // Shaders know a climate by its number in this list. 0 is none.
 export const FORECAST = Object.values(CLIMATES)
@@ -12,6 +12,9 @@ export const FORECAST = Object.values(CLIMATES)
 // its index in FORECAST. The paving, the live water and the air share it, so
 // a cold stage can't snow over wet pools.
 export const weather: IUniform<number> = { value: 0 }
+// How far the wind has carried the air since the page opened. It is added up
+// rather than worked out from a clock, so a turn of the wind never jumps.
+export const carried = { value: new Vector2() }
 // 1 while water sets as ice, on a cold stage or wherever a card brings it.
 export const glazed = { value: 0 }
 export const isIcy = () => glazed.value > 0
@@ -28,6 +31,7 @@ const BOX = new Vector3(44, 13, 38)
 export class Air {
   private uniforms = {
     weather,
+    carried,
     gusts,
     clock: { value: 0 },
     focus: { value: new Vector3() },
@@ -43,6 +47,7 @@ export class Air {
       uniform float weather, clock;
       ${names}
       uniform vec3 focus, box;
+      uniform vec2 carried;
       ${gustShader}
       varying vec2 at;
       varying float fade, pick;
@@ -55,13 +60,17 @@ export class Air {
         vec3 drift=vec3(.2,-1.,.1)*9.;
         vec2 size=vec2(.044,.4);
         float sway=0., share=.5;
-        if(IS_STORM){ drift=vec3(-5.5,-21.,2.); size=vec2(.044,.7); share=1.; }
+        if(IS_WIND){ drift=vec3(0.,-.25,0.); size=vec2(.05+.05*pick,.03+.03*pick); sway=.7; share=.34; }
+        else if(IS_STORM){ drift=vec3(-5.5,-21.,2.); size=vec2(.044,.7); share=1.; }
+        else if(IS_LEAN){ drift=vec3(.05,-.09,.04); size=vec2(.024+.022*pick); sway=.2; share=.3; }
         else if(IS_ECHO || IS_LANE){ drift=vec3(.07,-.05,.05); size=vec2(.028+.022*pick); sway=.16; share=IS_ECHO?.7:.2; }
         else if(IS_FLOAT){ drift=vec3(.12,.7+1.5*pick*pick,-.08); size=vec2(.035+.14*pick*pick*pick); sway=.3; share=.5; }
         else if(IS_FURNACE){ drift=vec3(.5,1.5+pick,-.3); size=vec2(.13+.07*pick); sway=.45; share=.55; }
         else if(IS_OVERGROWTH){ drift=vec3(.7,-.34-.3*pick,.36); size=vec2(.05+.035*pick,.09+.05*pick); sway=.8; share=.42; }
+        else if(IS_VIVID){ drift=vec3(.12,.5+.5*pick,.08); size=vec2(.05+.07*pick*pick); sway=.3; share=.34; }
         else if(IS_FREEZE){ drift=vec3(-1.3,-1.25-pick,.5); size=vec2(.075+.075*pick); sway=.5; share=1.; }
         vec3 p=seed*box+drift*clock;
+        if(IS_WIND) p.xz+=carried*(3.4+1.6*pick);
         p.x+=sway*sin(clock*1.3+id);
         p.z+=sway*cos(clock*1.1+id*1.7);
         vec3 corner=focus-vec3(.5*box.x,.5,.5*box.z);
@@ -90,7 +99,14 @@ export class Air {
       void main(){
         float r=length(at), alpha;
         vec3 c;
-        if(IS_STORM){ c=vec3(.2,.24,.46); alpha=.8*(1.-abs(at.x))*(1.-at.y*at.y); }
+        if(IS_WIND){
+          // Torn flakes of gold leaf, and down.
+          float gold=step(.55,pick);
+          c=mix(vec3(1.,.97,.93),vec3(.93,.68,.26),gold);
+          alpha=.85*(1.-smoothstep(.7,.9,max(abs(at.x),abs(at.y)+.2*sin(at.x*5.+pick*9.))));
+        }
+        else if(IS_STORM){ c=vec3(.2,.24,.46); alpha=.8*(1.-abs(at.x))*(1.-at.y*at.y); }
+        else if(IS_LEAN){ c=mix(vec3(.62,.5,.26),vec3(.96,.84,.5),step(.55,pick)); alpha=.75*(1.-smoothstep(.5,1.,r)); }
         else if(IS_ECHO || IS_LANE){ c=mix(vec3(.5,.5,.6),vec3(.93,.92,.96),step(.4,pick)); alpha=.7*(1.-smoothstep(.55,1.,r)); }
         else if(IS_FLOAT){
           // A bubble is a bright rim, a glint and almost nothing between.
@@ -111,6 +127,13 @@ export class Air {
           c=mix(vec3(.66,.72,.4),vec3(.88,.86,.66),step(.6,pick));
           c*=1.-.45*(1.-smoothstep(.05,.14,abs(at.x)));
           alpha=.8*(1.-smoothstep(.82,.96,d));
+        }else if(IS_VIVID){
+          // Beads of paint, each with a window of light on it.
+          float hue=fract(pick*7.);
+          c=hue<.25?vec3(.42,.62,.72):hue<.5?vec3(.78,.5,.44):hue<.75?vec3(.82,.76,.48):vec3(.5,.68,.46);
+          c*=1.-.45*smoothstep(.5,.92,r);
+          c=mix(c,vec3(.98),1.-smoothstep(.16,.26,length(at-vec2(-.3,.36))));
+          alpha=.8*(1.-smoothstep(.86,.98,r));
         }else if(IS_FREEZE){
           float a=mod(atan(at.y,at.x)+.5236,1.0472)-.5236;
           float arm=abs(r*sin(a));
@@ -123,6 +146,8 @@ export class Air {
     }),
     COUNT,
   )
+
+  private readonly wind = new Vector2()
 
   constructor() {
     const still = new Matrix4()
@@ -142,6 +167,12 @@ export class Air {
     this.mesh.count = high && !calm ? COUNT : COUNT >> 2
     this.uniforms.clock.value += dt * (calm ? 0.25 : 1)
     this.uniforms.focus.value.copy(focus)
+    if (climate !== 'wind') return
+    const { x, z } = gale(game)
+    const k = 1 - Math.exp(-1.6 * dt)
+    this.wind.x += (x - this.wind.x) * k
+    this.wind.y += (z - this.wind.y) * k
+    carried.value.addScaledVector(this.wind, dt * (calm ? 0.25 : 1))
   }
 }
 
@@ -157,6 +188,7 @@ export const rainfall = () =>
 // on the ground means live magic. `seam` is 0 at the joint between two slabs.
 export const weatheredShader = /* glsl */ `
 uniform float weather;
+uniform vec2 carried;
 ${names}
 float grit(vec2 p){
   vec3 q=fract(vec3(p.xyx)*.1031);
@@ -231,6 +263,26 @@ vec3 weathered(vec3 stone,vec2 p,float seam,float clock,inout float sheen){
     float rim=1.-smoothstep(.0,.03,abs(edge));
     return mix(mix(stone,green,moss*.8),vec3(.1,.12,.11),rim*.5*step(.06,reach));
   }
+  if(IS_VIVID){
+    // Spills of paint with a skin on them that never set. They have rounded
+    // brims and folds of a second shade, and are nearly drained of color.
+    float level=broad+.035*sin(p.x*1.9+sin(p.y*1.3))-.6;
+    float w=max(.012,px*.5);
+    float spill=smoothstep(-w,w,level);
+    float shadow=1.-smoothstep(0.,.05,-level);
+    float brim=1.-smoothstep(0.,.045,level);
+    vec2 q=p*.8+vec2(sin(p.y*1.1),cos(p.x*.9));
+    float fold=sin(q.x*2.1+1.6*sin(q.y*1.7)+.4*sin(clock*.25));
+    float which=patches(p*.12+20.);
+    vec3 pot=mix(vec3(.62,.72,.74),vec3(.76,.68,.74),smoothstep(.42,.58,which));
+    vec3 skin=mix(pot,pot*1.17,smoothstep(-.12,.12,fold));
+    vec2 tilt=vec2(dFdx(level),-dFdy(level))/px;
+    float lit=clamp(dot(normalize(vec3(-tilt*2.,1.)),normalize(vec3(-.45,.5,.75))),0.,1.);
+    skin*=mix(1.,.72+.5*lit,brim);
+    skin+=brim*.3*smoothstep(.86,.97,lit);
+    sheen=max(sheen,spill*.4);
+    return mix(stone*mix(1.,.74,shadow*.8),skin,spill*.9);
+  }
   if(IS_LANE){
     // Long boards under wax. Broken streaks of light lie along them, and the
     // odd scuff shows which way things slide.
@@ -246,6 +298,18 @@ vec3 weathered(vec3 stone,vec2 p,float seam,float clock,inout float sheen){
     wood=mix(wood,vec3(1.,.98,.94),gloss*.3+scuff*.16);
     return mix(wood,vec3(.2,.16,.16),(1.-smoothstep(.012,.03+px*.6,gap))*.6);
   }
+  if(IS_LEAN){
+    // Dry as blotting paper. Faint feint lines run across every slab, and old
+    // sums have soaked in and been rubbed out.
+    float px=max(length(fwidth(p)),.001);
+    float line=abs(fract(p.y/.62)-.5)*.62;
+    float feint=1.-smoothstep(.012,.028+px,.31-line);
+    float blot=smoothstep(.66,.76,broad+.1*(fine-.5));
+    float dry=smoothstep(.3,.7,fine);
+    vec3 leaf=mix(stone,stone*vec3(1.05,1.03,.95),.5*dry);
+    leaf=mix(leaf,vec3(.46,.6,.66),feint*.34*smoothstep(.02,.12,seam));
+    return mix(leaf,leaf*vec3(.8,.8,.87),blot*.4);
+  }
   if(IS_FLOAT){
     // Sand has come in over the paving. It lies in ripples and fills the joints.
     // The net of light over it is the sun's. See stageLight.ts.
@@ -260,6 +324,29 @@ vec3 weathered(vec3 stone,vec2 p,float seam,float clock,inout float sheen){
     vec3 color=mix(stone*vec3(.8,.93,.95),sand*(.62+.38*high),drifts*.8);
     // Everything down here is seen through a few metres of blue.
     return color*vec3(.85,.96,.94);
+  }
+  if(IS_WIND){
+    // White marble with a gold thread in it. Cloud blows across the floor and
+    // lies thick in the joints, in the same flat tones as the banks outside.
+    vec2 warp=vec2(patches(p*.5+3.),patches(p*.5+11.));
+    float vein=abs(patches(p*.42+warp*2.1)-.5);
+    float thread=(1.-smoothstep(.0,.012+px*.25,vein))*smoothstep(.45,.6,patches(p*.7+5.));
+    vec3 marble=mix(vec3(dot(stone,vec3(.3,.59,.11))),stone,.8)*mix(1.06,.95,smoothstep(.02,.16,vein)*.6+fine*.3);
+    marble=mix(marble,vec3(.86,.66,.33),thread*.7);
+    // It goes exactly as fast as the pools do.
+    vec2 run=p-carried;
+    vec2 blown=vec2(run.x*.22,run.y*.32+.4*sin(run.x*.3));
+    vec2 curl=vec2(clock*.05,4.-clock*.04);
+    float h=patches(blown)*.6+patches(blown*2.3+curl)*.28+patches(blown*5.1+9.)*.12;
+    h+=.16*(1.-smoothstep(0.,.3,seam))+.01;
+    float up=patches(blown+vec2(.12,-.07))*.6+patches((blown+vec2(.12,-.07))*2.3+curl)*.28+patches(blown*5.1+9.)*.12;
+    float w=max(.008,fwidth(h));
+    float body=smoothstep(-w,w,h-.6);
+    float lit=smoothstep(-.02,.02,h-up+.012);
+    vec3 cloud=mix(vec3(.82,.75,.93),vec3(1.12,1.07,1.02),max(lit,smoothstep(.02,.1,h-.6)));
+    float rim=1.-smoothstep(w,2.*w+.012,abs(h-.6));
+    cloud=mix(cloud,vec3(.66,.55,.78),rim*.6);
+    return mix(marble,cloud,body*.92);
   }
   if(IS_ECHO){
     // Dust that a note once shook into lines, a figure to every few slabs.

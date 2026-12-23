@@ -6,10 +6,13 @@ import { emit } from '../../combat.ts'
 import { gutter } from './gutter.ts'
 import { monolith } from './monolith.ts'
 import { bellows } from './bellows.ts'
+import { dollop, melts } from './dollop.ts'
 import { kingpin } from './kingpin.ts'
 import { hellbox } from './hellbox.ts'
 import { hush } from './hush.ts'
+import { piggy } from './piggy.ts'
 import { maker } from './maker.ts'
+import { verdict } from './verdict.ts'
 import { undertow } from './undertow.ts'
 import { GIMMICKS, type Actor, type Combatant, type Game, type Gimmick } from '../../model.ts'
 import type { Boss, BossModule, BotPlan, Hit } from './kit.ts'
@@ -22,9 +25,20 @@ export { asked, attach, paced, propSpots, propsOf, spawnProp } from './kit.ts'
 let MODULES: { [K in Gimmick]: BossModule<K> } | undefined
 type Any = BossModule<Gimmick>
 const mod = (kind: string) =>
-  (MODULES ??= { monolith, thicket, undertow, hellbox, maker, hush, kingpin, gutter, bellows })[
-    kind as Gimmick
-  ] as Any | undefined
+  (MODULES ??= {
+    monolith,
+    thicket,
+    undertow,
+    hellbox,
+    maker,
+    hush,
+    kingpin,
+    piggy,
+    gutter,
+    bellows,
+    dollop,
+    verdict,
+  })[kind as Gimmick] as Any | undefined
 
 // The wave spawner calls this for every new monster.
 export function equipBoss(game: Game, a: Actor) {
@@ -41,6 +55,7 @@ export function orphans(game: Game) {
     const owner = world.fighter(props[i].prop.owner)
     if (!owner || owner.hp <= 0) world.destroy(props[i])
   }
+  melts(game)
 }
 
 // Each gimmick advances.
