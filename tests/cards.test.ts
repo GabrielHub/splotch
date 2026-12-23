@@ -354,12 +354,12 @@ test('Leech heals on a detonation and takes the rest between waves', () => {
   assert.equal(me.hp, 50)
   target.mark = 'water'
   tap(game, me, 'y')
-  assert.equal(me.hp, 56)
+  assert.equal(me.hp, 54)
   game.remaining = 0
   cull(game)
   step(game, {}, dt)
   assert.equal(game.phase, 'break')
-  assert.equal(me.hp, 56)
+  assert.equal(me.hp, 54)
 })
 
 // A pool of one element under the fighter, laid by them.
@@ -396,7 +396,7 @@ test('Everburning keeps the team fire through the break, and it burns them', () 
   // A court full of fire drops the oldest.
   for (let i = 0; i < 40; i++)
     lay(game, me, 'b', { x: -12 + (i % 8) * 3.4, z: -9 + Math.floor(i / 8) * 4 }, 0.8)
-  assert.ok(game.fields.filter((f) => f.kind === 'fire').length <= 14)
+  assert.ok(game.fields.filter((f) => f.kind === 'fire').length <= 12)
 })
 
 test('Cold Snap freezes dry enemies and the floor on any stage', () => {
@@ -605,7 +605,8 @@ test('Black Hole drags in enemies and teammates that a heavy blow did not reach'
     return [Math.hypot(far.x, far.z + 4), Math.hypot(hero.x, hero.z + 4)]
   }
   for (const x of heavy()) assert.ok(x > 3.5)
-  for (const x of heavy('blackHole')) assert.ok(x < 2.5)
+  const [monster, friend] = heavy('blackHole')
+  assert.ok(monster < 2.5 && friend < 3.5)
 })
 
 test('Wild Card deals every fourth hand, which cannot be changed or thrown away', () => {

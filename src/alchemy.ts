@@ -111,7 +111,7 @@ function fieldKind(spell: Spell): Field['kind'] | undefined {
 }
 // Everburning: long enough to outlast any run, and as many as a court can hold
 // without turning into one sheet of fire.
-const EVERBURN = { seconds: 3600, limit: 14 }
+const EVERBURN = { seconds: 3600, limit: 12 }
 // Live Wire: how long the floor stays electrified after a Spark.
 const LIVE = 4
 export function electrify(game: Game, stain: Paint) {

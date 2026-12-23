@@ -94,7 +94,7 @@ export const CARDS = {
     name: 'Leech',
     boon: 'Detonations heal you.',
     cost: 'No healing between waves.',
-    mods: { leech: 6, rest: 0 },
+    mods: { leech: 4, rest: 0 },
   },
   bounty: {
     name: 'Bounty',

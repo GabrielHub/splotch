@@ -792,7 +792,7 @@ export function tickPaintPrepared(
       prepared!.pvp,
       stray ? '' : p.owner,
       a,
-      8 * intensity * dt,
+      (stray ? 2.2 : 8) * intensity * dt,
       p.spell,
       0,
       0,
@@ -1519,7 +1519,8 @@ function land(
 }
 
 // Black Hole: a heavy blow drags in whoever it did not reach, the team too.
-const HOLE = { reach: 5, pace: 3.4, top: 15 }
+// It holds a monster there for a moment. A player only stumbles towards it.
+const HOLE = { reach: 5, pace: 3.4, top: 15, hold: 0.8, ours: 0.6 }
 function swallow(game: Game, ctx: ImpactCtx, p: Point, splash: number) {
   const { owner, spell } = ctx.strike
   emit(game, 'swallow', owner, p, spell, { r: splash + HOLE.reach })
@@ -1528,12 +1529,13 @@ function swallow(game: Game, ctx: ImpactCtx, p: Point, splash: number) {
     const d = distance(a, p)
     if (d < 0.4 || d > splash + HOLE.reach || (a.kind !== 'player' && d < splash)) continue
     // Just fast enough to arrive.
-    const pull = Math.min(HOLE.top, d * HOLE.pace) / d
+    const ours = a.kind === 'player'
+    const pull = (Math.min(HOLE.top, d * HOLE.pace) / d) * (ours ? HOLE.ours : 1)
     a.vx = (p.x - a.x) * pull
     a.vz = (p.z - a.z) * pull
     a.vy = Math.max(a.vy, 2.4)
     // Off their feet, or a player would stop it within a step.
-    a.stun = Math.max(a.stun, a.kind === 'player' ? 0.22 : 0.35)
+    a.stun = Math.max(a.stun, ours ? 0.22 : HOLE.hold)
   }
 }
 
