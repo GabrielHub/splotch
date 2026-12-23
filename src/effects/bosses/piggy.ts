@@ -16,7 +16,7 @@ export const piggyLook = {
     const k = boss.piggy
     const { dx, dz } = boss
     // The end of its snout.
-    const reach = boss.scale * 1.28
+    const reach = boss.scale * PIGGY.snout
     const nx = boss.x + dx * reach,
       nz = boss.z + dz * reach,
       ny = boss.y + boss.scale * 0.6

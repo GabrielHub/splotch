@@ -13,7 +13,6 @@ import {
   GLOW,
   GLOW2,
   INK,
-  RUBBER,
   Sculpt,
   STEEL,
   VISOR,
@@ -226,11 +225,14 @@ function pig() {
       // The head: black glass under a heavy brow.
       m.joint('head', [0, 0, 0.72], 'hull')
       m.at([0, 0.02, 0.92], [0.06, 0, 0], () => {
+        // A rolled neck, deep enough to fill the gap when the head goes down.
         m.turned(
-          RUBBER,
+          [CLOTH2, 1],
           [
-            [-0.3, 0.62],
-            [0.06, 0.6],
+            [-0.5, 0.6],
+            [-0.3, 0.68],
+            [-0.08, 0.68],
+            [0.12, 0.6],
           ],
           { n: 10, turn: [Math.PI / 2, 0, 0] },
         )
@@ -678,7 +680,7 @@ export class Penny extends Creature {
     const jolt = -gained * 0.012 + hull.rotation.x * 0.5
     const ear = this.ear.to(jolt - 0.55 * gallop + 0.42 * draw - 0.2 * run * Math.sin(beat * 2), dt)
     const tail = this.tail.to(jolt + 0.3 * run * Math.sin(beat), dt)
-    const tag = this.tag.to(jolt * 1.4 - 0.9 * gallop - 0.4 * run * Math.sin(beat * 2 + 1), dt)
+    const tag = this.tag.to(0.8 * gallop - jolt * 1.4 + 0.4 * run * Math.sin(beat * 2 + 1), dt)
     for (const s of [1, -1]) {
       bone['ear' + s].rotation.set(
         ear + 0.06 * Math.sin(t * 2.7 + s),
@@ -687,7 +689,7 @@ export class Penny extends Creature {
       )
     }
     bone.tag.rotation.set(
-      tag - head.rotation.x - hull.rotation.x,
+      tag - ear - head.rotation.x - hull.rotation.x,
       0,
       -hull.rotation.z + 0.1 * Math.sin(t * 2.2),
     )

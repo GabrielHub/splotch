@@ -50,7 +50,9 @@ export function drawCoin(fx: EffectDraw, g: Game, h: Hazard) {
     const over = bank?.piggy?.state === OVER
     const mouth = bank ? bank.scale * (h.heavy ? 0.6 : over ? 0.95 : 1.6) : 1.7
     const rise = h.heavy ? 5.2 : over ? 0.7 : 2.4
-    const y = floor + 0.4 + mouth * (1 - f) + 4 * rise * f * (1 - f)
+    // From its own height, not from that of the floor the coin will land on.
+    const start = (bank ? bank.y : floor) + mouth
+    const y = floor + 0.4 + (start - floor - 0.4) * (1 - f) + 4 * rise * f * (1 - f)
     coin(fx, x, y, z, seed * tau, age * (14 + 6 * seed), h.heavy ? 0.52 : 0.4, h.heavy ? HOT : GOLD)
     if (h.heavy) {
       fx.magic.circle(h.x, h.z, 0, h.r, alert, 0.5 + 0.5 * f, f)

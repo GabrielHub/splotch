@@ -116,10 +116,11 @@ export const piggy: Staging = {
         scatter(fx, g, boss.x, SLOT * size(at), boss.z, t - at, {
           batch: 'coin',
           n: 5 + i * 5,
-          out: 2 + i,
-          rise: 3 + i,
+          out: 2.5 + i,
+          rise: 5 + i,
           size: 0.32,
-          life: 1.7,
+          // Gone before they come down, or it would grow into them.
+          life: 0.5 + 0.08 * i,
           colors: GOLD,
           spread: 0.2,
           seed: i + 3,
@@ -146,14 +147,32 @@ export const piggy: Staging = {
         slid = span(t, 0.05, 0.6)
       body.x += (to.x - boss.x) * slid
       body.z += (to.z - boss.z) * slid
+      // Down with the slot to the near edge, as in the fight.
+      const side = boss.dx < 0 ? -1 : 1,
+        yaw = (side * Math.PI) / 2
+      body.yaw += Math.atan2(Math.sin(yaw - body.yaw), Math.cos(yaw - body.yaw)) * slid
       body.x += 0.05 * strain * Math.sin(t * 71)
       body.tall = body.wide = 1 + 0.06 * split + 0.07 * strain
       rig.lamp = 1 - 0.8 * span(t, 0.4, 1.4)
       body.shown = t < BREAK
       s.film(
         [
-          { at: 0, eye: [4, 4.2, 9.4], look: [0, 1.9, 0], toEye: [2.6, 3.4, 8], toLook: [0, 1.5, 0] },
-          { at: 1.84, eye: [2.6, 3.4, 9.6], look: [0, 1.6, 0], toEye: [2, 3, 10.4], toLook: [0, 1.2, 0] },
+          {
+            at: 0,
+            about: to,
+            eye: [3.4, 5.4, 9.6],
+            look: [0, 1.9, 0],
+            toEye: [2, 4.4, 8.4],
+            toLook: [0, 1.7, 0],
+          },
+          {
+            at: 1.84,
+            about: to,
+            eye: [2.6, 3.8, 10.4],
+            look: [0, 1.6, 0],
+            toEye: [2, 3.4, 11.2],
+            toLook: [0, 1.2, 0],
+          },
         ],
         [2.6, 3.2],
       )

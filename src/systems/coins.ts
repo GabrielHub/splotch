@@ -108,10 +108,16 @@ export function toss(game: Game, from: Point, turn: number, far: number, owner =
 export function scatter(game: Game, from: Combatant, count: number, near = 1.3, far = 2.6) {
   // On its side the slot faces the near edge, so that is where they go.
   const bank = from.kind === 'piggy' ? (from as Actor).piggy : undefined
-  const back = bank ? (from.stun > 0 ? 0 : Math.atan2(-from.dx, -from.dz)) : undefined
+  const down = !!bank && from.stun > 0
+  const at = down ? { x: from.x, z: from.z + 0.62 * from.scale } : from
+  if (down) {
+    near = 1
+    far = 4.4
+  }
+  const back = bank ? (down ? 0 : Math.atan2(-from.dx, -from.dz)) : undefined
   for (let i = 0; i < count; i++) {
     const turn = back === undefined ? rand(game) * Math.PI * 2 : back + (rand(game) - 0.5) * 1.5
-    toss(game, from, turn, near + rand(game) * (far - near), bank ? from.id : '')
+    toss(game, at, turn, near + rand(game) * (far - near), bank ? from.id : '')
   }
   if (count) emit(game, 'mint', from.id, from, 'ink', { value: count, y: from.y + from.scale, r: from.scale })
 }

@@ -41,6 +41,8 @@ export const PIGGY = {
   // run out of the slot. It lies on its side with the slot this far out.
   jackpot: 5,
   pour: { after: 0.5, every: 0.13, slot: 0.62 },
+  // How far ahead of its middle the end of its snout is, for its size.
+  snout: 1.28,
 }
 type Pig = Boss<'piggy'>
 
@@ -111,6 +113,8 @@ function tip(game: Game, boss: Pig) {
   k.again = count
   k.bite = game.time + PIGGY.pour.after
   boss.vx = boss.vz = 0
+  k.fx = boss.x
+  k.fz = boss.z
   crack(game, boss.lastHit || boss.id, boss, 'ink', -boss.dx, -boss.dz)
   boss.stun = boss.exposed = k.clock
   emit(game, 'jackpot', boss.id, boss, 'ink', { target: boss.id, value: count, r: boss.scale * 1.4, y: 0.4 })
@@ -156,6 +160,10 @@ function choose(game: Game, boss: Pig, prey: Actor) {
 function sneeze(game: Game, boss: Pig) {
   const { team } = ecs(game)
   const { count, perAlly, fury } = PIGGY.sneeze
+  const nose = {
+    x: boss.x + boss.dx * PIGGY.snout * boss.scale,
+    z: boss.z + boss.dz * PIGGY.snout * boss.scale,
+  }
   const n = count + perAlly * (team.length - 1) + (boss.piggy.fury ? fury : 0)
   emit(game, 'sneeze', boss.id, boss, 'b', { dx: boss.dx, dz: boss.dz, r: 5, y: boss.scale * 0.5 })
   for (let i = 0; i < n; i++) {
@@ -163,9 +171,9 @@ function sneeze(game: Game, boss: Pig) {
     const p = team[i % team.length]
     const near = i < team.length ? 0 : 1.6 + rand(game) * 2.8
     const turn = rand(game) * Math.PI * 2
-    const x = p.x + Math.sin(turn) * near - boss.x,
-      z = p.z + Math.cos(turn) * near - boss.z
-    toss(game, boss, Math.atan2(x, z), Math.min(15, Math.hypot(x, z)), boss.id, true)
+    const x = p.x + Math.sin(turn) * near - nose.x,
+      z = p.z + Math.cos(turn) * near - nose.z
+    toss(game, nose, Math.atan2(x, z), Math.min(15, Math.hypot(x, z)), boss.id, true)
   }
 }
 
@@ -273,7 +281,11 @@ export const piggy: BossModule<'piggy'> = {
       land(game, boss)
       trot(game, boss, asked(game, PIGGY.rest))
     } else {
+      // Too heavy to shove about once it is down.
       walk(game, boss, 0, 0, 0, dt)
+      boss.x = k.fx
+      boss.z = k.fz
+      boss.vx = boss.vz = 0
       if (k.again > 0 && game.time >= k.bite) pour(game, boss)
       if (k.clock) return
       boss.stun = boss.exposed = 0
