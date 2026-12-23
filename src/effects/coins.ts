@@ -4,7 +4,7 @@
 import { Quaternion, Vector3 } from 'three'
 import { ground } from '../collision'
 import type { BurstFrame } from './bursts'
-import type { Game, GameEvent, Hazard } from '../model'
+import type { Game, Hazard } from '../model'
 import { OVER } from '../systems/bosses/piggy'
 import { COIN, flightOf, isHot, thrown } from '../systems/coins'
 import { alert, hash, pale, saturate, tau, up, type EffectDraw } from './draw'
@@ -48,7 +48,7 @@ export function drawCoin(fx: EffectDraw, g: Game, h: Hazard) {
     // Out of the slot, wherever that is now, or out of its snout.
     const bank = fx.actorById.get(h.owner)
     const over = bank?.piggy?.state === OVER
-    const mouth = bank ? bank.scale * (h.heavy ? 0.42 : over ? 0.7 : 1.45) : 1.7
+    const mouth = bank ? bank.scale * (h.heavy ? 0.6 : over ? 0.95 : 1.6) : 1.7
     const rise = h.heavy ? 5.2 : over ? 0.7 : 2.4
     const y = floor + 0.4 + mouth * (1 - f) + 4 * rise * f * (1 - f)
     coin(fx, x, y, z, seed * tau, age * (14 + 6 * seed), h.heavy ? 0.52 : 0.4, h.heavy ? HOT : GOLD)
@@ -134,26 +134,4 @@ export function drawMoney(fx: EffectDraw, frame: BurstFrame) {
     )
   }
   for (const s of [-1, 1]) fx.line(px - 0.32, py + 0.32 * s, pz, 0.64, -0.64 * s, 0, 0.05 * fade, DROP)
-}
-
-// A shower of money with nothing behind it but the look of it.
-export function fountain(fx: EffectDraw, e: GameEvent, f: number, count: number, wide: number, high: number) {
-  for (let i = 0; i < count; i++) {
-    const late = 0.22 * hash(i + e.id)
-    const q = saturate((f - late) / (1 - late))
-    if (q <= 0 || q >= 1) continue
-    const a = i * 2.4 + e.id
-    const d = q * wide * (0.35 + 0.65 * hash(i * 3 + e.id))
-    const y = e.y + 0.6 + 4 * high * (0.55 + 0.45 * hash(i * 7)) * q * (1 - q)
-    coin(
-      fx,
-      e.x + Math.cos(a) * d,
-      y,
-      e.z + Math.sin(a) * d,
-      a,
-      q * 17 + i,
-      0.36 * Math.min(1, (1 - q) * 5),
-      GOLD,
-    )
-  }
 }

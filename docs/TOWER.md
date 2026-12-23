@@ -94,6 +94,6 @@ Hints are for the second or third run. None of them stops play.
 - The press comes down once, somewhere above, as each stage begins. It is a little louder every floor. Only the Choir Loft shuts it out. The last floor is the press.
 - The Glasshouse is the only stage with a home in it, and its boss is the only one that never comes to meet you.
 - The music sounds farther off with every wave in the Choir Loft. The melody goes first, then the chords, then the drums, and the bass stops when Hush arrives. The tune it attacks with is the one that plays when it is gone.
-- Penny has a mend down one side and a flower painted on the other. Its cork has never been pulled.
+- Penny has a mend down one side and a flower painted on the other. Somebody tied a pawn ticket to its ear and never came back. When it breaks, one coin is still rolling.
 - Misprints wear the team's own heads and outfits without their color.
 - Beaten, the Maker's hands let go of the page instead of bleeding ink.

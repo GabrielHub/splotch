@@ -3,7 +3,7 @@
 import { ground, radius } from '../../collision'
 import { paced } from '../../systems/bosses/kit'
 import { AIM, LEAP, OVER, PIGGY, SNEEZE, SNUFFLE } from '../../systems/bosses/piggy'
-import { fountain, GOLD } from '../coins'
+import { GOLD } from '../coins'
 import { alert, hash, pale, saturate } from '../draw'
 import type { BossLook } from './index'
 import { telegraph } from './lanes'
@@ -16,10 +16,10 @@ export const piggyLook = {
     const k = boss.piggy
     const { dx, dz } = boss
     // The end of its snout.
-    const reach = boss.scale * 0.8
+    const reach = boss.scale * 1.28
     const nx = boss.x + dx * reach,
       nz = boss.z + dz * reach,
-      ny = boss.y + boss.scale * 0.42
+      ny = boss.y + boss.scale * 0.6
     if (k.state === OVER) opened(fx, boss, 0.95)
     if (k.state === AIM) {
       const f = saturate(1 - k.clock / paced(g, PIGGY.aim))
@@ -75,7 +75,7 @@ export const piggyLook = {
         const hop = Math.abs(Math.sin(t * 7 + i * 2.1))
         fx.star.put(
           boss.x - dx * (0.1 + 0.16 * i) * s,
-          boss.y + s * (1.42 + 0.22 * hop),
+          boss.y + s * (1.66 + 0.22 * hop),
           boss.z - dz * (0.1 + 0.16 * i) * s,
           0.08,
           0.2,
@@ -92,8 +92,6 @@ export const piggyLook = {
     if (e.kind === 'jackpot') {
       const hit = saturate(f * 2.2)
       if (hit < 1) impact(fx, g, e, hit, GOLD, 12)
-      // Its last fall empties it.
-      fountain(fx, e, f, e.heavy ? 54 : 14, e.heavy ? 9 : 4, e.heavy ? 6.5 : 3.4)
       if (f < 0.5) fx.light(e.x, e.y + 2, e.z, GOLD, 30 * (1 - f * 2))
       return
     }

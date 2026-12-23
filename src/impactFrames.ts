@@ -1,5 +1,5 @@
 import * as T from 'three'
-import type { GameEvent } from './model'
+import type { Actor, GameEvent } from './model'
 
 // Damage is capped at remaining HP. Recognize a charged finisher even when
 // its victim only had one HP, but never trigger on a miss or friendly fire.
@@ -167,6 +167,12 @@ export class ImpactFrames {
     this.elapsed = Infinity
     this.slip = this.pending.length = 0
     this.root.visible = false
+  }
+
+  // The blow that ends a boss always prints, however light it was.
+  finish(a: Pick<Actor, 'x' | 'z' | 'scale'>) {
+    const hit = { x: a.x, y: a.scale, z: a.z, color: '#ffce4a' } as GameEvent
+    this.pending.push({ hit, point: hit, damage: Infinity })
   }
 
   // Print the next frames out of register, further apart for a harder blow.

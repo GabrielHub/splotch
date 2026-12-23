@@ -27,7 +27,8 @@ function tick(game: Game, inputs: Record<string, Input>, dt: number, first: bool
     game.timer -= dt
     if (before > TOUCHDOWN && game.timer <= TOUCHDOWN && isBossWave(game.wave)) {
       const boss = ecs(game).monsters.find((a) => isBoss(a.kind))
-      if (boss) {
+      // Hush makes no noise, and the Maker never sets foot on the court.
+      if (boss && boss.kind !== 'hush' && boss.kind !== 'maker') {
         emit(game, 'impact', boss.id, boss, 'ink', { heavy: true, r: 3.5, y: boss.y, charge: 1 })
         for (const tile of layout(game).floors) {
           const dx = tile.x - boss.x,
