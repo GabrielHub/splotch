@@ -48,7 +48,7 @@ export const bellowsLook = {
       const f = saturate(1 - b.clock / paced(g, BELLOWS.gulp.seconds))
       const strength = saturate(f * 5) * saturate(b.clock * 4)
       const reach = BELLOWS.gulp.reach
-      for (let i = 0; i < 34; i++) {
+      for (let i = 0; i < 44; i++) {
         const q = (t * 0.85 + hash(i)) % 1
         const near = 1 - q * q
         const a = turn + (hash(i * 3 + 1) * 2 - 1) * half * (0.35 + 0.6 * near)
@@ -57,7 +57,7 @@ export const bellowsLook = {
           z = boss.z + Math.cos(a) * d
         const y = 0.3 + (mid - 0.3) * (1 - near) + 0.5 * hash(i * 7) * near
         const show = strength * saturate((1 - near) * 5)
-        if (i % 3 === 0) bubble(fx, x, y, z, 0.12 + 0.2 * hash(i * 5), show)
+        if (i % 2 === 0) bubble(fx, x, y, z, 0.17 + 0.26 * hash(i * 5), show)
         else {
           const long = (0.7 + 2 * q) * show
           fx.line(
@@ -68,7 +68,7 @@ export const bellowsLook = {
             ((mid - 0.3) * long) / reach,
             -Math.cos(a) * long,
             0.055,
-            i % 3 === 1 ? foam : air,
+            i % 4 === 1 ? foam : air,
           )
         }
       }

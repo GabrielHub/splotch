@@ -81,7 +81,6 @@ function burst(game: Game, boss: Boss<'bellows'>, owner: string) {
   boss.vz = Math.cos(a) * BELLOWS.burst.speed
   b.veer = rand(game) < 0.5 ? -1 : 1
   b.air = 1
-  boss.y = 0
   crack(game, owner || boss.id, boss, 'ink', 0, 0)
   through = true
   hurt(game, owner || boss.id, boss, boss.maxHp * BELLOWS.toll, 'ink', 0, 0)
@@ -102,6 +101,16 @@ function rest(game: Game, boss: Boss<'bellows'>, seconds: number) {
   boss.bellows.next = game.time + asked(game, seconds)
 }
 
+// Move there, but never further in one step than it could swim or fly. A wall
+// or the rim can ask for much more.
+function glide(boss: Actor, x: number, z: number, most: number) {
+  const dx = x - boss.x,
+    dz = z - boss.z
+  const k = Math.min(1, most / (Math.hypot(dx, dz) || 1))
+  boss.x += dx * k
+  boss.z += dz * k
+}
+
 function swim(game: Game, boss: Boss<'bellows'>, target: Combatant, dt: number) {
   const b = boss.bellows
   const { light, heavy } = BELLOWS.swim
@@ -120,8 +129,8 @@ function swim(game: Game, boss: Boss<'bellows'>, target: Combatant, dt: number) 
   const r = Math.hypot(to.x, to.z)
   const pen = r > 11 ? 11 / r : 1
   if (pen < 1) b.veer = -b.veer || 1
-  boss.x = to.x * pen
-  boss.z = to.z * pen
+  // Dropped out by the rim, it swims back in.
+  glide(boss, to.x * pen, to.z * pen, 5 * dt)
   turnTo(boss, dx, dz, 3.4 * dt)
 }
 function turnTo(boss: Actor, dx: number, dz: number, k: number) {
@@ -289,7 +298,13 @@ function mind(game: Game, boss: Boss<'bellows'>, dt: number) {
       boss.vx = Math.sin(a) * v
       boss.vz = Math.cos(a) * v
       const size = boss.scale
-      if (roll(game, boss, dt, LOOSE, boss.id) > 5) {
+      const { x, z } = boss
+      const knock = roll(game, boss, dt, LOOSE, boss.id)
+      const to = { x: boss.x, z: boss.z }
+      boss.x = x
+      boss.z = z
+      glide(boss, to.x, to.z, 1.5 * speed * dt)
+      if (knock > 5) {
         b.veer = -b.veer
         emit(game, 'impact', boss.id, boss, 'ink', { r: 0.9 * size * 0.5, y: 0.8, small: true })
       }

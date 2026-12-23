@@ -160,6 +160,22 @@ test('angry, it drops twice, and leaves the floor smoothly both times', () => {
   assert.equal(drops, 2)
 })
 
+test('dropped by the rim, it swims back in rather than snapping there', () => {
+  const { game, boss, hero } = deep()
+  hero.invuln = 1e4
+  Object.assign(hero, { x: 0, z: -5 })
+  Object.assign(boss, { x: -10.4, z: -12.4 })
+  let x = boss.x,
+    z = boss.z
+  for (let i = 0; i < 240; i++) {
+    step(game, {}, 1 / 60)
+    assert.ok(Math.hypot(boss.x - x, boss.z - z) < 0.2, 'no jump')
+    x = boss.x
+    z = boss.z
+  }
+  assert.ok(Math.hypot(x, z) < 12)
+})
+
 test('a client sees its air, its size and what it is up to', () => {
   const { game, b, boss } = deep()
   const enc = createStateEncoder(),
