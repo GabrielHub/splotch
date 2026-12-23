@@ -442,6 +442,9 @@ export const enemies = {
   // A pufferfish. Hits fill it with air, and its size goes with that.
   // See systems/bosses/bellows.ts.
   bellows: { ...guardian, name: 'Bellows', hp: 2280, scale: 2.2, free: true },
+  // It can only be hurt while its scales are level. See systems/bosses/verdict.ts.
+  verdict: { ...guardian, name: 'Verdict', hp: 2100, scale: 2.25, free: true },
+  pan: { ...prop, name: 'Pan', hp: 100, scale: 2, free: true },
 } as const satisfies Record<string, EnemyStats & Record<string, unknown>>
 
 export type EnemyKind = keyof typeof enemies

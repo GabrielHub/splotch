@@ -13,6 +13,7 @@ import { hellboxLook } from './hellbox'
 import { makerLook } from './maker'
 import { thicketLook } from './thicket'
 import { monolithLook } from './monolith'
+import { verdictLook } from './verdict'
 import { piggyLook } from './piggy'
 import { undertowLook } from './undertow'
 import { FLOORS, floorOf } from '../../systems/tower'
@@ -41,6 +42,10 @@ type BossEvent =
   | 'voice'
   | 'bowl'
   | 'strike'
+  | 'weigh'
+  | 'poise'
+  | 'cleave'
+  | 'doom'
   | 'snort'
   | 'sneeze'
   | 'jackpot'
@@ -65,6 +70,7 @@ const LOOKS = {
   piggy: piggyLook,
   gutter: gutterLook,
   bellows: bellowsLook,
+  verdict: verdictLook,
   dollop: dollopLook,
 } satisfies {
   [K in Gimmick]: BossLook<K>
@@ -80,6 +86,7 @@ export const BOSS_LIFESPAN: Record<BossEvent, number> = {
   ...piggyLook.bursts,
   ...gutterLook.bursts,
   ...bellowsLook.bursts,
+  ...verdictLook.bursts,
   ...dollopLook.bursts,
   fury: 0.92,
 }

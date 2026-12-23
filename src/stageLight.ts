@@ -91,6 +91,14 @@ export const DAYLIGHT: Readonly<Record<string, Daylight>> = {
     pattern: 6,
     shade: 0.2,
   },
+  'High Court': {
+    sun: [0.64, 0.72, 0.26],
+    key: '#fff0da',
+    ink: '#dcc9ff',
+    haze: '#c98f97',
+    pattern: 10,
+    shade: 0.2,
+  },
   Bindery: {
     sun: [-0.36, 0.86, 0.36],
     key: '#fff4e0',
@@ -232,6 +240,11 @@ void main(){
     manta=max(manta,.16-ray.y-step(3.,ray.x)-step(ray.x,-9.));
     lit*=1.-.85*smoothstep(0.,.35,manta);
     lit=min(1.,lit);
+  } else if(shape>9.5 && shape<10.5){
+    // High Court: the long shadows of a colonnade, and small clouds crossing.
+    float bay=abs(fract(v/6.2)-.5)*6.2;
+    float columns=smoothstep(.62,.95,bay)+smoothstep(5.,9.,abs(mod(u+6.,34.)-17.));
+    lit=min(1.,columns)*smoothstep(.3,.42,banks(vec2(u*.11-time*.12,v*.13)));
   } else if(shape>10.5 && shape<11.5){
     // Color Kitchen: ladles and jars on a rack, turning on their hooks.
     float row=floor(v/7.+.5);

@@ -38,8 +38,13 @@ function clearRect(data: Uint8Array, rect: Rect) {
   }
 }
 
+// A pool on the wind moves every frame. Redraw it only once it has gone far
+// enough to see, about a third of a texel.
+const STEP = 24
+const snap = (v: number) => Math.round(v * STEP) / STEP
+
 function traceKey(p: Field) {
-  return `${p.x},${p.z},${p.r},${p.spell},${p.turn}`
+  return `${snap(p.x)},${snap(p.z)},${p.r},${p.spell},${p.turn}`
 }
 
 function opacity(p: Field, age: number) {
@@ -60,8 +65,8 @@ function shore(p: Field, age: number, fade: number) {
 // Distance in from the drawn edge at every texel under a field. The outline
 // is traced once and then reused while the field spreads, burns and dries.
 function trace(p: Field) {
-  const cx = size / 2 + p.x * unit - 0.5,
-    cz = size / 2 + p.z * unit - 0.5
+  const cx = size / 2 + snap(p.x) * unit - 0.5,
+    cz = size / 2 + snap(p.z) * unit - 0.5
   const radius = p.r * unit,
     extent = radius * REACH.max + 3
   const left = Math.max(0, Math.floor(cx - extent)),
@@ -194,7 +199,7 @@ export class GroundFields {
       const fade = opacity(p, age)
       if (fade <= 0) continue
       this.wet ||= p.kind === 'water' || p.kind === 'storm'
-      const entry = `${p.kind},${p.x},${p.z},${p.r},${p.spell},${p.turn},${p.raft?.page},${fade},${shore(p, age, fade)};`
+      const entry = `${p.kind},${snap(p.x)},${snap(p.z)},${p.r},${p.spell},${p.turn},${p.raft?.page},${fade},${shore(p, age, fade)};`
       if (p.kind === 'heal' || p.kind === 'growth') gardenKey += entry
       else mainKey += entry
     }
