@@ -946,9 +946,9 @@ export class Figure extends Carved {
     const total = b ? Math.max(b.clock, 0) : 0
     const strain = state === BRISTLE ? 0.1 * Math.sin(t * 47) * Math.max(0, 1 - total) : 0
     const flap = state === BURST ? 0.14 * Math.sin(t * 29) : 0
-    const w = (0.8 + 0.3 * air + breath + ring + strain) * (1 + 0.42 * sag),
-      h = (0.74 + 0.36 * air + breath - ring + strain) * (1 - 0.62 * sag),
-      l = (1.06 + 0.04 * air + flap) * (1 + 0.2 * sag)
+    const w = (0.8 + 0.3 * air + breath + ring + strain) * (1 + 0.75 * sag),
+      h = (0.74 + 0.36 * air + breath - ring + strain) * (1 - 0.6 * sag),
+      l = (1.06 + 0.04 * air + flap) * (1 + 0.45 * sag)
     const bob = 0.07 * Math.sin(t * 1.9)
     // Afloat it clears the floor. Spent, it lies on it.
     const y = (BALL * h + 0.22 + bob) * (1 - sag) + BALL * h * 0.9 * sag

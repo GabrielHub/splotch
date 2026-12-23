@@ -113,6 +113,7 @@ class Flesh {
     const g = new BufferGeometry()
     g.setAttribute('position', new Float32BufferAttribute(this.position, 3))
     g.setAttribute('finish', new Float32BufferAttribute(this.finish, 2))
+    g.setIndex(Array.from({ length: this.position.length / 3 }, (_, i) => i))
     return g
   }
 }

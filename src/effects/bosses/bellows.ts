@@ -22,11 +22,10 @@ const shape: Footprint = { x: 0, z: 0, r: 1, spell: 'x', turn: 0 }
 const foam = '#dffcff'
 const air = '#9fe9f2'
 
-// A bubble: a pale bead with a brighter one riding on it.
+// A bubble bends what is behind it, as a bead of water does.
 function bubble(fx: EffectDraw, x: number, y: number, z: number, r: number, fade = 1) {
-  if (r * fade < 0.015) return
-  fx.magic.stamp('glow', x, y, z, r * 2.6, air, 0.32 * fade)
-  fx.core.put(x, y, z, r * 0.62 * fade, r * 0.62 * fade, r * 0.62 * fade, foam)
+  const size = r * Math.min(1, fade * 2)
+  if (size > 0.02) fx.drops.put(x, y, z, size, size, size, foam)
 }
 
 export const bellowsLook = {
@@ -53,7 +52,7 @@ export const bellowsLook = {
           z = boss.z + Math.cos(a) * d
         const y = 0.3 + (mid - 0.3) * (1 - near) + 0.5 * hash(i * 7) * near
         const show = strength * saturate((1 - near) * 5)
-        if (i % 3 === 0) bubble(fx, x, y, z, 0.1 + 0.13 * hash(i * 5), show)
+        if (i % 3 === 0) bubble(fx, x, y, z, 0.12 + 0.2 * hash(i * 5), show)
         else {
           const long = (0.7 + 2 * q) * show
           fx.line(x, y, z, -Math.sin(a) * long, ((mid - 0.3) * long) / reach, -Math.cos(a) * long, 0.055, i % 3 === 1 ? foam : air)
@@ -98,7 +97,7 @@ export const bellowsLook = {
           boss.x - ux * back - uz * wide,
           mid + (hash(i * 5) - 0.4) * 1.3 * q + 1.2 * q * q,
           boss.z - uz * back + ux * wide,
-          0.1 + 0.26 * hash(i * 3),
+          0.14 + 0.34 * hash(i * 3) ** 2,
           (1 - q) * (0.4 + 0.6 * b.air),
         )
       }

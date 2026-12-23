@@ -235,6 +235,7 @@ function mind(game: Game, boss: Boss<'bellows'>, dt: number) {
       const fall = Math.max(0, (f - 0.84) / 0.16)
       boss.y = BELLOWS.rise.high * Math.sin((Math.min(1, f / 0.6) * Math.PI) / 2) * (1 - fall * fall)
       if (boss.y > 1) spare(boss)
+      turnTo(boss, b.x - boss.x, b.z - boss.z + 0.5, 2 * dt)
       if (b.clock) return
       land(game, boss)
       if (b.fury && !b.again && target) {
@@ -298,6 +299,8 @@ function mind(game: Game, boss: Boss<'bellows'>, dt: number) {
       if (b.clock) return
       b.air = 0
       boss.vx = boss.vz = 0
+      // It comes down looking at the sky, and at whoever is watching.
+      look(boss, 0, 1)
       b.state = FLAT
       b.clock = paced(game, BELLOWS.flat)
       boss.stun = boss.exposed = b.clock
