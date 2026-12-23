@@ -18,12 +18,13 @@ import { clamp, contact, ground, subsidence } from './collision.ts'
 import { court, DRY, EBBED, fractures, insignia, Pigment } from './pigment.ts'
 import { printMaterial } from './printMaterial.ts'
 import { makeClouds } from './clouds'
-import { Cumulus, driftClouds } from './cumulus.ts'
+import { Cloudscape } from './cloudscape.ts'
 import { COVER, worldColor } from './worldColor.ts'
 import { makeLift } from './lift'
 import { cardOf } from './floorCards'
 import { CLIMB as STOREYS, floorOf, floorSeed, placeAt, RIDE, type Place } from './systems/tower'
 import { REFLECTED } from './waterMirror'
+import { SOLID } from './layers.ts'
 import { gate, bumper, slab, parapet } from './stands.ts'
 import { chapterCover, COVER_UNIT, tipped, vessel } from './stageProps.ts'
 import { pace } from './systems/casks.ts'
@@ -112,6 +113,9 @@ export class Arena {
     return this.pigment.depth
   }
   private readonly time = { value: 0 }
+  get now() {
+    return this.time.value
+  }
   // How much of its color the place has lost to Hush, 0 to 1.
   private readonly drained = { value: 0 }
   private readonly court = court()
@@ -143,8 +147,7 @@ export class Arena {
   private readonly around = new Surroundings(this.material)
   private ride?: number
   private readonly clouds = makeClouds()
-  // The court in the sky has cloud where the others have a parapet.
-  private readonly shore = new Cumulus(320, 1)
+  readonly heaps = new Cloudscape()
   readonly light = new StageLight()
   private readonly sky = new Color()
   private readonly batches = [this.paving, this.rubble, this.props, this.vessels, this.locks, this.edges]
@@ -180,6 +183,7 @@ export class Arena {
   constructor() {
     for (const mesh of [this.chips, this.props.mesh, this.vessels.mesh, this.locks.mesh, this.outline])
       mesh.layers.enable(REFLECTED)
+    for (const { mesh } of this.batches) mesh.layers.enable(SOLID)
     this.chips.castShadow = true
     this.chips.receiveShadow = true
     this.chips.frustumCulled = false
@@ -193,7 +197,7 @@ export class Arena {
       this.clouds.mesh,
       this.clouds.heaven,
       this.around.root,
-      this.shore.mesh,
+      this.heaps.root,
       ...this.batches.map((b) => b.mesh),
       this.outline,
       this.chips,
@@ -298,7 +302,8 @@ export class Arena {
     this.drained.value += (drain(game) - this.drained.value) * (1 - Math.exp(-2.4 * dt))
     this.clouds.time.value = this.time.value
     this.clouds.heaven.visible = this.clouds.dusk.value > 0
-    driftClouds(this.time.value)
+    this.heaps.root.visible = this.clouds.heaven.visible
+    this.clouds.mesh.visible = !this.heaps.root.visible
     let repave = !this.started || this.collapsing.size > 0 || this.shifting,
       contacts = !this.started
     for (let i = 0; i < map.blocks.length; i++) {
@@ -401,7 +406,6 @@ export class Arena {
 
   private pave(map: Layout) {
     this.paving.mesh.count = this.rubble.mesh.count = this.edges.mesh.count = 0
-    this.shore.clear()
     const sky = aloft(this.place)
     for (const b of map.floors) {
       const shift = this.offset(b.x, b.z)
@@ -419,21 +423,8 @@ export class Arena {
       for (const [nx, nz] of CARDINAL) {
         const other = map.tiles.get(key(b.x + 2 * nx, b.z + 2 * nz))
         if (other && this.height(other) + this.offset(other.x, other.z) >= y - 0.1) continue
-        if (sky && b.gate === undefined) {
-          // Low on the near side, where a heap would stand over a fighter.
-          const roll = (n: number) => Math.abs(Math.sin(b.x * 12.9 + b.z * 78.2 + nx * 3 + n) * 43758.5) % 1
-          const s = 1.15 + 0.5 * roll(1)
-          const out = 1.75 + 0.35 * roll(2)
-          this.shore.put(
-            b.x + nx * out,
-            y - 0.78 - 0.4 * Math.max(0, nz),
-            b.z + nz * out,
-            roll(3) * 6.3,
-            s,
-            s * 0.85,
-          )
-          continue
-        }
+        // The court in the sky has cloud where the others have a parapet.
+        if (sky && b.gate === undefined) continue
         scratch.position.set(b.x + nx, y, b.z + nz)
         scratch.rotation.set(0, Math.atan2(nx, nz), 0)
         this.edges.put(scratch, dye)
@@ -442,7 +433,7 @@ export class Arena {
     this.paving.flush()
     this.rubble.flush()
     this.edges.flush()
-    this.shore.flush()
+    if (sky) this.heaps.outline((x, z) => map.tiles.has(key(x, z)))
   }
 
   private scenery(game: Game, camera: Camera, dt: number) {
@@ -734,7 +725,7 @@ export class Arena {
     this.cracks.dispose()
     this.pigment.dispose()
     this.clouds.dispose()
-    this.shore.dispose()
+    this.heaps.dispose()
     this.root.clear()
   }
 }

@@ -3,6 +3,7 @@ import { reagent } from './alchemy'
 import { Arena } from './arena'
 import { Atmosphere } from './atmosphere'
 import { ground, radius } from './collision'
+import { SOLID } from './layers'
 import { drift, slope as leaning } from './systems/climate'
 import { pouring } from './combat'
 import { ecs } from './ecs/world'
@@ -935,7 +936,10 @@ export class MatchWorld {
           x: a.x,
           z: a.z,
         }
-        p.hero.root.traverse((part) => part.layers.enable(REFLECTED))
+        p.hero.root.traverse((part) => {
+          part.layers.enable(REFLECTED)
+          part.layers.enable(SOLID)
+        })
         this.cast.set(a.id, p)
         if (local && p.hero instanceof Hero) p.hero.trackThroughCover()
         // A big boss must not swallow a teammate.
@@ -1072,7 +1076,7 @@ export class MatchWorld {
       }
     }
     this.effects.update(dt, game, camera, self, this.drift, couch, this.arena.elevation, high)
-    this.air.update(dt, game, this.arena.contactMap, high)
+    this.air.update(dt, game, this.arena.contactMap, high, this.arena.heaps.root.visible)
     if (this.host.numbers()) this.damage.update(dt, camera, dist)
     else this.damage.clear()
     this.impact.update(dt, camera, shake)
@@ -1117,6 +1121,7 @@ export class MatchWorld {
         const shadowReach = 0.65 * (Math.max(0, root.position.y) + 2.5 * root.scale.x)
         if (root.visible && !inView(this.view, p, shadowReach)) root.visible = false
       }
+      this.arena.heaps.render(host.renderer, host.scene, host.camera, this.arena.now, high)
       this.glow.render(host.renderer, host.scene, host.camera, this.effects.emitters, high)
       host.renderer.render(host.scene, host.camera)
     } finally {

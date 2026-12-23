@@ -8,7 +8,7 @@ import {
   Object3D,
 } from 'three'
 import { SHAFT } from './ascent'
-import { Cumulus } from './cumulus.ts'
+import { SOLID } from './layers.ts'
 import { cardOf } from './floorCards'
 import { placeAt, type Place } from './systems/tower'
 import { noise } from './pigment.ts'
@@ -498,7 +498,7 @@ function temple() {
   const m = new Sculpt()
   for (let i = 0; i < 4; i++)
     m.brick(0, -5.4 + i * 0.7, 1.2 - i * 0.7, 21 - i * 0.9, 0.7, 12 - i * 1.2, 214 + i * 10, 0.1)
-  m.brick(0, -14, -1, 17, 8.6, 8, 150, 0.8)
+  m.brick(0, -7, -1, 17, 1.6, 8, 150, 0.8)
   for (const x of [-7.6, -4.6, -1.6, 1.6, 4.6, 7.6]) column(m, x, 2.2, -2.1, 5)
   m.brick(0, -2.6, -2.6, 13, 8, 0.6, 120)
   m.brick(0, -2.1, -2.2, 3.2, 6, 0.3, 44)
@@ -527,7 +527,8 @@ function temple() {
 }
 function colonnade() {
   const m = new Sculpt()
-  m.brick(0, -13, 0, 11, 9.4, 3.2, 150, 0.6)
+  // The footings stop short. Deep walls would show through the cloud's soft edge.
+  m.brick(0, -4.8, 0, 11, 1.2, 3.2, 150, 0.6)
   m.brick(0, -3.6, 0, 13, 0.8, 4, 238, 0.2)
   for (const x of [-4.8, -1.6, 1.6, 4.8]) column(m, x, 0, -2.3, 3.6, 0.7)
   m.brick(0, 4.3, 0, 12.4, 0.8, 2.4, 240, 0.1)
@@ -919,7 +920,6 @@ export class Surroundings {
   private readonly strokes: Batch
   private spires?: Batch
   private pieces: Batch[] = []
-  private readonly banks: Cumulus[] = []
   private readonly material: ReturnType<typeof printMaterial>
   private floor = -1
   private seed = -1
@@ -957,7 +957,6 @@ export class Surroundings {
       far?.flush()
       near.flush()
     }
-    if (place === 'High Court') this.heap(random)
     if (place === 'Glasshouse' || place === 'Choir Loft' || place === 'High Court' || place === 'Crown Press')
       return
     const far = this.add(spindles),
@@ -977,28 +976,10 @@ export class Surroundings {
     near.flush()
   }
 
-  // Cloud piled round the hall and far below it. The biggest lie deepest.
-  private heap(random: () => number) {
-    const far = (this.banks[0] ??= new Cumulus(110)),
-      near = (this.banks[1] ??= new Cumulus(110))
-    this.stage.add(far.mesh)
-    this.near.add(near.mesh)
-    for (let i = 0; i < 150; i++) {
-      const a = i * 2.39996
-      const r = 13 + 4.1 * Math.sqrt(i)
-      const x = Math.sin(a) * r,
-        z = Math.cos(a) * r
-      const s = 2.6 + random() * 3.2 + r * 0.05
-      const y = -7.5 - random() * 9 - (z > 0 ? 3 : 0)
-      ;(z < 4 ? far : near).put(x, y, z, random() * TAU, s, s * (0.7 + random() * 0.35), s)
-    }
-    far.flush()
-    near.flush()
-  }
-
   private add({ geometry, limit }: Piece, group = this.stage) {
     const b = batch(geometry(), 4, limit, this.material)
     this.pieces.push(b)
+    b.mesh.layers.enable(SOLID)
     group.add(b.mesh)
     return b
   }
@@ -1081,7 +1062,6 @@ export class Surroundings {
       mesh.geometry.dispose()
       mesh.dispose()
     }
-    for (const bank of this.banks) bank.clear()
     this.pieces = []
     this.spires = undefined
     this.gears = []
@@ -1089,7 +1069,6 @@ export class Surroundings {
 
   dispose() {
     this.clear()
-    for (const bank of this.banks) bank.dispose()
     for (const { mesh } of [this.bays, this.strokes]) {
       mesh.geometry.dispose()
       mesh.dispose()

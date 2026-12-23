@@ -1,5 +1,9 @@
-import { BackSide, Color, Mesh, PlaneGeometry, ShaderMaterial, SphereGeometry, Vector2 } from 'three'
+import { BackSide, Color, Mesh, PlaneGeometry, ShaderMaterial, SphereGeometry, Vector2, Vector3 } from 'three'
 import { penWeight } from './resolution.ts'
+
+// Towards the sun that lights the sky and the clouds. It hangs lower than the
+// one that lights the stone.
+export const LOW_SUN = new Vector3(0.5, 0.2, -0.82).normalize()
 
 const SPAN = 180
 const slate = new Color(0x8f93ad)
@@ -80,14 +84,13 @@ export function makeClouds() {
   )
   mesh.rotation.x = -Math.PI / 2
   mesh.position.y = -31
-  // Above the weather there is a sky to look at. It is drawn like the clouds,
-  // in flat bands with a dotted edge, and only where nothing stands before it.
+  // The sky that lights the clouds. Only where nothing stands before it.
   const heaven = new Mesh(
     new SphereGeometry(150, 32, 16),
     new ShaderMaterial({
       side: BackSide,
       depthWrite: false,
-      uniforms: { time },
+      uniforms: { time, sun: { value: LOW_SUN } },
       vertexShader: /* glsl */ `
       varying vec3 way;
       void main(){
@@ -96,6 +99,7 @@ export function makeClouds() {
       }`,
       fragmentShader: /* glsl */ `
       uniform float time;
+      uniform vec3 sun;
       varying vec3 way;
       float hash(vec2 p){
         vec3 q=fract(vec3(p.xyx)*.1031);
@@ -107,34 +111,28 @@ export function makeClouds() {
         f=f*f*(3.-2.*f);
         return mix(mix(hash(i),hash(i+vec2(1.,0.)),f.x),mix(hash(i+vec2(0.,1.)),hash(i+1.),f.x),f.y);
       }
+      float wisps(vec2 p){
+        float v=0.,a=.5;
+        for(int i=0;i<5;i++){ v+=a*noise(p); p=mat2(1.7,1.1,-1.1,1.7)*p+3.; a*=.52; }
+        return v;
+      }
       void main(){
         vec3 d=normalize(way);
-        // Measured from the edge of the clouds rather than the true horizon.
-        float up=d.y+.16;
-        float turn=atan(d.x,-d.z);
-        vec2 at=vec2(turn*9.,up*22.);
-        // Long thin cloud lies across the bands and catches the light below.
-        float streak=noise(vec2(at.x*.55+time*.02,at.y*1.5))*.6+noise(vec2(at.x*1.6-time*.03,at.y*3.7))*.4;
-        float near=max(0.,cos(turn-.62));
-        float h=up*1.55-.16*near*near+.05*(streak-.5);
-        vec2 grid=mat2(.92,.39,-.39,.92)*gl_FragCoord.xy/7.;
-        h+=.022*(length(fract(grid)-.5)-.38);
-        float w=fwidth(h)*.8+.0004;
-        vec3 color=vec3(1.,.86,.6);
-        color=mix(color,vec3(1.,.72,.5),smoothstep(-w,w,h-.07));
-        color=mix(color,vec3(.98,.57,.52),smoothstep(-w,w,h-.17));
-        color=mix(color,vec3(.84,.46,.6),smoothstep(-w,w,h-.29));
-        color=mix(color,vec3(.6,.4,.66),smoothstep(-w,w,h-.43));
-        color=mix(color,vec3(.38,.33,.62),smoothstep(-w,w,h-.6));
-        // The sun, half behind the last bank of cloud.
-        vec2 s=vec2(turn-.62,d.y+.035);
-        float disc=length(s)-.105;
-        float e=fwidth(disc);
-        color=mix(color,color+vec3(.12,.1,.05),1.-smoothstep(-e,e,disc-.055));
-        color=mix(color,vec3(1.,.97,.84),1.-smoothstep(-e,e,disc));
-        float ribbon=smoothstep(.6,.63,streak)*smoothstep(.02,.12,up)*(1.-smoothstep(.45,.7,up));
-        color=mix(color,mix(vec3(1.,.8,.66),vec3(.93,.62,.68),smoothstep(.1,.4,up)),ribbon*.85);
-        gl_FragColor=vec4(color,1.);
+        float c=max(0.,dot(d,sun));
+        float up=max(0.,d.y+.03);
+        // Thick air near the horizon keeps only the warm end of the light.
+        vec3 color=mix(vec3(.95,.36,.1),vec3(.52,.18,.2),smoothstep(0.,.16,up));
+        color=mix(color,vec3(.17,.12,.3),smoothstep(.08,.36,up));
+        color=mix(color,vec3(.035,.055,.2),smoothstep(.26,.85,up));
+        color=mix(color*vec3(.62,.6,.85),color*1.25,.5+.5*dot(normalize(d.xz),normalize(sun.xz)));
+        color+=vec3(1.,.42,.12)*(.3*pow(c,6.)+.5*pow(c,40.));
+        color+=vec3(1.,.75,.45)*(1.2*pow(c,420.)+7.*smoothstep(.99955,.9998,c));
+        // High ice cloud, lit from under its edge.
+        vec2 at=d.xz/(up+.12)*vec2(1.1,2.4)+vec2(time*.004,0.);
+        float ice=smoothstep(.5,.86,wisps(at+wisps(at*.6)*1.4))*smoothstep(.02,.2,up);
+        color=mix(color,vec3(1.,.56,.4)*(.42+1.4*pow(c,5.))+.03,ice*.6);
+        color=(color*(2.51*color+.03))/(color*(2.43*color+.59)+.14);
+        gl_FragColor=vec4(pow(clamp(color,0.,1.),vec3(1./2.2)),1.);
       }`,
     }),
   )
