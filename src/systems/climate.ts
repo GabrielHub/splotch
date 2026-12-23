@@ -6,22 +6,21 @@ import { covers, REACH } from '../footprint.ts'
 import { distance, obstacle } from '../collision.ts'
 import { layout, tileAtXY } from '../terrain.ts'
 import { RECIPES, type Combatant, type Field, type Game, type Hazard, type Point } from '../model.ts'
-import { floorOf } from './tower.ts'
+import { placeOf, type Place } from './tower.ts'
 
 // What each Horde stage does to a spell once it has landed. A climate never changes what two elements make. It acts on fields and impacts, so a
 // boss, a prop and a fighter all meet the same weather. Both sides derive it
 // from the wave, so none of it travels.
 export type Climate = 'flood' | 'freeze' | 'overgrowth' | 'lane' | 'furnace' | 'echo' | 'storm'
-// One for each floor, from the foot of the tower up.
-export const CLIMATES: readonly Climate[] = [
-  'flood',
-  'freeze',
-  'overgrowth',
-  'lane',
-  'furnace',
-  'echo',
-  'storm',
-]
+export const CLIMATES: Readonly<Record<Place, Climate>> = {
+  Floodgate: 'flood',
+  Spillway: 'freeze',
+  Glasshouse: 'overgrowth',
+  'Skittle Alley': 'lane',
+  'Type Foundry': 'furnace',
+  'Choir Loft': 'echo',
+  'Crown Press': 'storm',
+}
 
 // Parts of the music Hush can give back before it falls.
 const VOICES = 3
@@ -47,7 +46,8 @@ export const WEATHER = {
 }
 
 export function climateOf(game: Pick<Game, 'mode' | 'practiceBoss' | 'wave'>): Climate | undefined {
-  return game.mode === 'horde' && !game.practiceBoss ? CLIMATES[floorOf(game.wave) - 1] : undefined
+  const place = placeOf(game)
+  return place && CLIMATES[place]
 }
 
 // A field as it settles on this stage.

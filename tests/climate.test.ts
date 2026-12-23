@@ -21,7 +21,7 @@ import { contents } from '../src/systems/props.ts'
 import { STAGES } from '../src/systems/stages.ts'
 import type { BossKind } from '../src/enemies.ts'
 import { spawnFoe } from '../src/systems/match.ts'
-import { FLOORS, FLOOR_WAVES, RUN_WAVES } from '../src/systems/tower.ts'
+import { CLIMB, FLOORS, FLOOR_WAVES, RUN_WAVES } from '../src/systems/tower.ts'
 import { layout } from '../src/terrain.ts'
 import { bossRun } from './bossRun.ts'
 
@@ -32,7 +32,7 @@ function court(climate?: Climate, mode: Mode = 'horde') {
   game.timer = 0
   game.remaining = 1
   game.nextSpawn = 1e9
-  if (climate) game.wave = CLIMATES.indexOf(climate) * FLOOR_WAVES + 1
+  if (climate) game.wave = CLIMB.findIndex((place) => CLIMATES[place] === climate) * FLOOR_WAVES + 1
   const world = ecs(game)
   for (const a of world.monsters) world.destroy(a)
   world.flush()
@@ -57,14 +57,14 @@ function shoot(game: Game, press: Input['press']) {
   step(game, { p1: { ...idle(), ...aim, light: true } }, 1 / 60)
   for (let i = 0; i < 24; i++) step(game, { p1: { ...idle(), ...aim } }, 1 / 60)
 }
-const bossWave = (boss: BossKind) => (STAGES.findIndex((s) => s.boss === boss) + 1) * FLOOR_WAVES
+const bossWave = (boss: BossKind) =>
+  (CLIMB.findIndex((place) => STAGES[place].boss === boss) + 1) * FLOOR_WAVES
 
 describe('stage weather', () => {
   test('each floor has its own, and only in a Horde run', () => {
     const { game } = court()
     const seen = Array.from({ length: RUN_WAVES }, (_, i) => climateOf({ ...game, wave: i + 1 }))
     expect(new Set(seen).size).toBe(FLOORS)
-    expect(CLIMATES.length).toBe(FLOORS)
     expect(seen.slice(5, 10)).toEqual(Array(5).fill('freeze'))
     expect(climateOf({ ...game, wave: bossWave('kingpin') })).toBe('lane')
     expect(climateOf({ ...game, wave: bossWave('hush') })).toBe('echo')
@@ -378,31 +378,34 @@ describe('stage weather', () => {
     expect(skids(game, foe(game, 0, 5))).toBe(true)
   })
 
-  test.each(CLIMATES)('a %s replica decodes the same ground and predicts the same steps', (climate) => {
-    const { game } = court(climate)
-    const encoder = new StateEncoder(),
-      decoder = new StateDecoder()
-    const send = () => {
-      const message = decoder.decode(encoder.encode({ type: 'state', data: game, first: false, ack: {} }))
-      if (message.type !== 'state') throw new Error('Expected a state')
-      return message.data
-    }
-    pour(game, 'x', 'p1', 0, 0, 4)
-    pour(game, 'aa', 'mob-3', 1, 0, 4)
-    pour(game, 'bb', 'p1', 9)
-    send()
-    const walk = { ...idle(), mx: 1 }
-    for (let i = 0; i < 150; i++) {
-      step(game, { p1: walk }, 1 / 60)
-      if (i % 3 !== 2) continue
-      const copy = send()
-      expect(copy.fields.map((f) => [f.id, f.kind])).toEqual(game.fields.map((f) => [f.id, f.kind]))
-      if (i !== 8) continue
-      const ghost = { ...copy.actors[0] }
-      predictMotion(copy, ghost, walk, 0.1, copy.time)
-      const ahead = structuredClone({ ...game, tutorial: undefined }) as Game
-      for (let j = 0; j < 6; j++) step(ahead, { p1: walk }, 1 / 60)
-      expect(ghost.x).toBeCloseTo(ahead.actors[0].x, 1)
-    }
-  })
+  test.each(Object.values(CLIMATES))(
+    'a %s replica decodes the same ground and predicts the same steps',
+    (climate) => {
+      const { game } = court(climate)
+      const encoder = new StateEncoder(),
+        decoder = new StateDecoder()
+      const send = () => {
+        const message = decoder.decode(encoder.encode({ type: 'state', data: game, first: false, ack: {} }))
+        if (message.type !== 'state') throw new Error('Expected a state')
+        return message.data
+      }
+      pour(game, 'x', 'p1', 0, 0, 4)
+      pour(game, 'aa', 'mob-3', 1, 0, 4)
+      pour(game, 'bb', 'p1', 9)
+      send()
+      const walk = { ...idle(), mx: 1 }
+      for (let i = 0; i < 150; i++) {
+        step(game, { p1: walk }, 1 / 60)
+        if (i % 3 !== 2) continue
+        const copy = send()
+        expect(copy.fields.map((f) => [f.id, f.kind])).toEqual(game.fields.map((f) => [f.id, f.kind]))
+        if (i !== 8) continue
+        const ghost = { ...copy.actors[0] }
+        predictMotion(copy, ghost, walk, 0.1, copy.time)
+        const ahead = structuredClone({ ...game, tutorial: undefined }) as Game
+        for (let j = 0; j < 6; j++) step(ahead, { p1: walk }, 1 / 60)
+        expect(ghost.x).toBeCloseTo(ahead.actors[0].x, 1)
+      }
+    },
+  )
 })

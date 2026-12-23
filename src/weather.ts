@@ -3,15 +3,18 @@ import type { Game } from './model.ts'
 import { gusts, gustShader } from './gusts.ts'
 import { CLIMATES, climateOf } from './systems/climate.ts'
 
+// Shaders know a climate by its number in this list. 0 is none.
+export const FORECAST = Object.values(CLIMATES)
+
 // The stage's weather as the shaders read it: 0 for none, then one more than
-// its index in CLIMATES. The paving, the live water and the air share it, so
+// its index in FORECAST. The paving, the live water and the air share it, so
 // a cold stage can't snow over wet pools.
 export const weather: IUniform<number> = { value: 0 }
-const ICY = CLIMATES.indexOf('freeze') + 1
+const ICY = FORECAST.indexOf('freeze') + 1
 export const isIcy = () => weather.value === ICY
 export const FROST = '#9be9ff'
 // Lets a shader ask for a climate by name, as in `if(IS_STORM)`.
-const names = CLIMATES.map((c, i) => `#define IS_${c.toUpperCase()} (abs(weather-${i + 1}.)<.5)`).join('\n')
+const names = FORECAST.map((c, i) => `#define IS_${c.toUpperCase()} (abs(weather-${i + 1}.)<.5)`).join('\n')
 
 const COUNT = 260
 // Everything in the air wraps through this box around the camera's focus.
@@ -119,7 +122,7 @@ export class Air {
 
   update(dt: number, game: Game, focus: Vector3, high: boolean, calm: boolean) {
     const climate = climateOf(game)
-    weather.value = climate ? CLIMATES.indexOf(climate) + 1 : 0
+    weather.value = climate ? FORECAST.indexOf(climate) + 1 : 0
     this.mesh.visible = weather.value > 0
     this.mesh.count = high && !calm ? COUNT : COUNT >> 2
     this.uniforms.clock.value += dt * (calm ? 0.25 : 1)
@@ -129,9 +132,9 @@ export class Air {
 
 // Drops falling on each square metre of water in a second.
 export const rainfall = () =>
-  weather.value === CLIMATES.indexOf('flood') + 1
+  weather.value === FORECAST.indexOf('flood') + 1
     ? 0.5
-    : weather.value === CLIMATES.indexOf('storm') + 1
+    : weather.value === FORECAST.indexOf('storm') + 1
       ? 2.2
       : 0
 

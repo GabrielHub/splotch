@@ -6,7 +6,15 @@ import type { Game, Player } from '../src/model.ts'
 import { createBossPractice, createGame, step } from '../src/sim.ts'
 import { STAGES } from '../src/systems/stages.ts'
 import { settleDraft, walkToLift, watchFall } from './climb.ts'
-import { FLOORS, FLOOR_WAVES, RUN_WAVES, floorOf, isBossWave, waveInFloor } from '../src/systems/tower.ts'
+import {
+  CLIMB,
+  FLOORS,
+  FLOOR_WAVES,
+  RUN_WAVES,
+  floorOf,
+  isBossWave,
+  waveInFloor,
+} from '../src/systems/tower.ts'
 
 const player: Player = { id: 'p', name: 'Kit', skin: 0, role: 'warrior' }
 
@@ -93,8 +101,9 @@ test('bosses guard the fifth wave of every floor, one to a stage, and clearing t
 test('every stage sends only its own residents, debuts each on its wave and keeps its own boss', () => {
   const game = createGame('horde', [player, { ...player, id: 'q' }], 3, 'hard')
   for (const a of game.actors) a.invuln = 1e4
-  assert.deepEqual(STAGES.map((s) => s.boss).toSorted(), BOSSES.toSorted())
-  for (const [floor, stage] of STAGES.entries()) {
+  assert.deepEqual(CLIMB.map((place) => STAGES[place].boss).toSorted(), BOSSES.toSorted())
+  for (const [floor, place] of CLIMB.entries()) {
+    const stage = STAGES[place]
     const debuts = new Map<string, number>()
     for (let at = 1; at <= FLOOR_WAVES; at++) {
       assert.deepEqual([floorOf(game.wave), waveInFloor(game.wave)], [floor + 1, at])

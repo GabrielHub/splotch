@@ -1,6 +1,6 @@
 import type { Actor, Attack, Element, Health, Reagent, Role } from './model.ts'
 import { STAGES } from './systems/stages.ts'
-import { grade } from './systems/tower.ts'
+import { grade, placeAt } from './systems/tower.ts'
 
 // `glance` is the share of a plain hit that gets through plating.
 export const horde = {
@@ -398,8 +398,8 @@ const ROLLS = new Set((Object.keys(enemies) as EnemyKind[]).filter((k) => 'rolls
 export const isRolling = (kind: string) => ROLLS.has(kind as EnemyKind)
 export const isFree = (kind: string) => FREE.has(kind as EnemyKind)
 
-// Each stage has its own keeper. The order tells the story, so it never changes.
-export const bossFor = (floor: number): BossKind => STAGES[floor - 1].boss
+// Each stage has its own keeper.
+export const bossFor = (floor: number): BossKind => STAGES[placeAt(floor)!].boss
 
 // Swarm practice is a short drill. Its Monolith has this share of the tower's health.
 export const DRILL = 0.45
