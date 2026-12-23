@@ -142,6 +142,24 @@ test('nothing reaches it overhead, and it lands on whoever stays under it', () =
   assert.ok(hero.hp < 100)
 })
 
+test('angry, it drops twice, and leaves the floor smoothly both times', () => {
+  const { game, boss, b, hero } = deep()
+  hero.invuln = 1e4
+  Object.assign(b, { fury: 1, air: 0.8, beat: 1, next: 0 })
+  boss.hp = boss.maxHp * 0.4
+  let last = boss.y,
+    drops = 0
+  for (let i = 0; i < 400; i++) {
+    b.struck = game.time
+    if (drops) b.next = 1e4
+    step(game, {}, 1 / 60)
+    assert.ok(boss.y - last < 0.4, `it jumps ${boss.y - last} in one tick`)
+    if (last > 0 && boss.y === 0) drops++
+    last = boss.y
+  }
+  assert.equal(drops, 2)
+})
+
 test('a client sees its air, its size and what it is up to', () => {
   const { game, b, boss } = deep()
   const enc = createStateEncoder(),

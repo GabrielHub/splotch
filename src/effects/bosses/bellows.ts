@@ -2,7 +2,17 @@
 // will land in, and the air it loses when somebody finally pops it.
 import { ground, radius } from '../../collision'
 import type { Footprint } from '../../footprint'
-import { BELLOWS, BRISTLE, BURST, FLAT, GULP, RISE, slamRadius, spine } from '../../systems/bosses/bellows'
+import {
+  BELLOWS,
+  BRISTLE,
+  BURST,
+  FLAT,
+  GULP,
+  RISE,
+  riseSeconds,
+  slamRadius,
+  spine,
+} from '../../systems/bosses/bellows'
 import { paced } from '../../systems/bosses/kit'
 import { alert, hash, pale, saturate, tau, type EffectDraw } from '../draw'
 import type { BossLook } from './index'
@@ -13,10 +23,14 @@ const shape: Footprint = { x: 0, z: 0, r: 1, spell: 'x', turn: 0 }
 const foam = '#dffcff'
 const air = '#9fe9f2'
 
-// A bubble bends what is behind it, as a bead of water does.
+// A bubble bends what is behind it, as a bead of water does. The white in it
+// keeps it clear of a floor the color of water.
 function bubble(fx: EffectDraw, x: number, y: number, z: number, r: number, fade = 1) {
   const size = r * Math.min(1, fade * 2)
-  if (size > 0.02) fx.drops.put(x, y, z, size, size, size, foam)
+  if (size <= 0.02) return
+  fx.drops.put(x, y, z, size, size, size, foam)
+  const white = size * 0.58
+  fx.core.put(x - size * 0.12, y + size * 0.16, z, white, white, white, foam)
 }
 
 export const bellowsLook = {
@@ -79,7 +93,7 @@ export const bellowsLook = {
       m.circle(boss.x, boss.z, r * 0.9, r + BELLOWS.gulp.bite + 0.3, alert, 0.75 * strength, 1)
     }
     if (b.state === RISE) {
-      const f = saturate(1 - b.clock / paced(g, BELLOWS.rise.seconds))
+      const f = saturate(1 - b.clock / riseSeconds(g, b.again))
       m.circle(b.x, b.z, 0, slamRadius(b.air), alert, 0.5 + 0.5 * f, f)
     }
     if (b.state === BRISTLE) {

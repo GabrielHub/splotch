@@ -55,6 +55,9 @@ const LOOSE: Roll = { drag: 0, brake: 0, top: 20, bounce: 0.95, smash: 0, gentle
 // eases between steps.
 export const sizeOf = (air: number) =>
   Math.round((BELLOWS.size.least + (BELLOWS.size.most - BELLOWS.size.least) * air) * 5) / 5
+// Seconds from the floor and back to it. The second drop of an angry pair is quicker.
+export const riseSeconds = (game: Game, again: number) =>
+  paced(game, BELLOWS.rise.seconds) * (again ? 0.8 : 1)
 export const slamRadius = (air: number) => BELLOWS.rise.r + BELLOWS.rise.more * air
 // Where a line of spines runs. `turn` is the way the first one points.
 export const spine = (turn: number, i: number, half: boolean) =>
@@ -205,7 +208,8 @@ function mind(game: Game, boss: Boss<'bellows'>, dt: number) {
         b.clock = paced(game, BELLOWS.gulp.seconds)
       } else if (b.air >= BELLOWS.heavy) {
         b.state = RISE
-        b.clock = paced(game, BELLOWS.rise.seconds)
+        b.again = 0
+        b.clock = riseSeconds(game, 0)
         b.x = target.x
         b.z = target.z
         b.fx = boss.x
@@ -228,7 +232,7 @@ function mind(game: Game, boss: Boss<'bellows'>, dt: number) {
       rest(game, boss, 0.55)
       return
     case RISE: {
-      const total = paced(game, BELLOWS.rise.seconds)
+      const total = riseSeconds(game, b.again)
       const f = 1 - b.clock / total
       if (b.clock > paced(game, BELLOWS.rise.lock)) {
         const prey = nearest(team, { x: b.x, z: b.z } as Combatant)
@@ -253,7 +257,7 @@ function mind(game: Game, boss: Boss<'bellows'>, dt: number) {
       if (b.fury && !b.again && target) {
         // Angry, it bounces straight into a second one.
         b.again = 1
-        b.clock = total * 0.8
+        b.clock = riseSeconds(game, 1)
         b.fx = boss.x
         b.fz = boss.z
         b.x = target.x

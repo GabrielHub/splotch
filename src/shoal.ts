@@ -381,7 +381,11 @@ varying float deep;
 vec3 path(float t){
   float a=route.z+t*route.w;
   float r=route.x+2.6*sin(a*3.+route.z*7.)+1.3*sin(a*5.+route.z);
-  return vec3(sin(a)*r,route.y+.9*sin(a*2.+route.z*3.),cos(a)*r*.86);
+  // The camera looks in from the near side. There they swing wide and low, so
+  // that nothing ever swims between it and the fight.
+  float near=smoothstep(-.35,.5,cos(a))*(1.-smoothstep(24.,30.,route.x));
+  r+=near*10.;
+  return vec3(sin(a)*r,route.y-near*max(0.,route.y+5.)+.9*sin(a*2.+route.z*3.),cos(a)*r*.86);
 }
 void main(){
   vec3 p=position;
@@ -531,7 +535,7 @@ export class Shoal {
         const shoals = [
           { r: 19, y: 1.5, w: 0.17, c: 0xffb59a, s: 0xf26a4b },
           { r: 25, y: -5, w: -0.12, c: 0xffe39a, s: 0x3c4c8c },
-          { r: 13, y: 4.6, w: 0.21, c: 0xbfe8ee, s: 0x2f6f9c },
+          { r: 14.5, y: 4.6, w: 0.21, c: 0xbfe8ee, s: 0x2f6f9c },
           { r: 27, y: 2.5, w: 0.13, c: 0xf6c4d4, s: 0xa04c86 },
           { r: 18, y: -9, w: 0.15, c: 0xffb59a, s: 0xf26a4b },
           { r: 16, y: 5.4, w: -0.18, c: 0xffe39a, s: 0xe58a3c },
@@ -568,8 +572,8 @@ export class Shoal {
         }
       },
       ray(put) {
-        put([14.5, 5.4, 0.6, 0.12], [0, 0, 0, 1.15], hue(0x54709e), hue(0x86a6cf))
-        put([14.5, 5.9, 0.3, 0.12], [1.5, 0.4, -1, 0.72], hue(0x54709e), hue(0x86a6cf))
+        put([18, 5.4, 2.6, 0.12], [0, 0, 0, 1.15], hue(0x54709e), hue(0x86a6cf))
+        put([18, 5.9, 2.3, 0.12], [1.5, 0.4, -1, 0.72], hue(0x54709e), hue(0x86a6cf))
         put([24, -6, 3.4, -0.08], [0, 0, 0, 1.5], hue(0x4a5f8c), hue(0x7390ba))
       },
       jelly(put, limit) {

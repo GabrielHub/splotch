@@ -78,7 +78,7 @@ export const DAYLIGHT: Readonly<Record<string, Daylight>> = {
   'Drowned Quarter': {
     sun: [-0.24, 0.92, -0.18],
     key: '#f0fffb',
-    ink: '#a5d8ee',
+    ink: '#acdbe0',
     haze: '#3f8396',
     pattern: 8,
     shade: 0.36,

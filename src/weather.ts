@@ -253,7 +253,7 @@ vec3 weathered(vec3 stone,vec2 p,float seam,float clock,inout float sheen){
     sand*=mix(vec3(1.),stone/max(.1,high),.5);
     vec3 color=mix(stone*vec3(.8,.93,.95),sand*(.62+.38*high),drifts*.8);
     // Everything down here is seen through a few metres of blue.
-    return color*vec3(.78,.94,.97);
+    return color*vec3(.85,.96,.94);
   }
   if(IS_ECHO){
     // Dust that a note once shook into lines, a figure to every few slabs.
