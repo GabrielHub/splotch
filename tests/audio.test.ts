@@ -7,7 +7,7 @@ import { PVP_KILLS, RECIPES, type GameEvent, type Spell } from '../src/model.ts'
 import { BOSS_SONGS, FIGHTS, STAGE_SONGS } from '../src/trackMeta.ts'
 import { arrangements, intensity, score, tracks, type Energy, type Song } from '../src/music.ts'
 import { effect, footfall, hoist } from '../src/sfx.ts'
-import { RIDE } from '../src/systems/tower.ts'
+import { climb, RIDE } from '../src/systems/tower.ts'
 import { createGame, step } from '../src/sim.ts'
 import type { Play } from '../src/synth.ts'
 
@@ -329,17 +329,18 @@ test('a song hands over on its last step without a gap', () => {
 
 test('each stage and boss brings its own songs, and Shuffle avoids what was just heard', () => {
   const g = createGame('horde', [player], 12, 'easy')
-  assert.equal(repertoire(g), STAGE_SONGS.Floodgate)
+  const [first, second] = climb(g.runSeed)
+  assert.equal(repertoire(g), STAGE_SONGS[first])
   g.wave = 5
   assert.equal(repertoire(g), BOSS_SONGS)
   g.phase = 'ascend'
-  assert.equal(repertoire(g), STAGE_SONGS.Spillway)
+  assert.equal(repertoire(g), STAGE_SONGS[second])
   assert.equal(repertoire(createGame('pvp', [player, { ...player, id: 'p2' }])), FIGHTS)
 
   const shelf = new Shelf()
-  const first = FIGHTS.map(() => shelf.pick(FIGHTS))
-  assert.equal(new Set(first).size, FIGHTS.length)
-  assert.equal(shelf.pick(FIGHTS), first[0])
+  const heard = FIGHTS.map(() => shelf.pick(FIGHTS))
+  assert.equal(new Set(heard).size, FIGHTS.length)
+  assert.equal(shelf.pick(FIGHTS), heard[0])
 })
 
 test('a boss song saves its last layer for the second half of the fight', () => {
