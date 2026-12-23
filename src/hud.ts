@@ -760,6 +760,12 @@ export class Hud {
     }
   }
 
+  private busy = false
+  // A panel comes in from its edge, or is just there on a computer that would
+  // drop frames over it.
+  private slide(...from: Parameters<typeof arrive>) {
+    if (!this.busy) arrive(...from)
+  }
   // The panels come in from their own edges once the introduction is over.
   private enter() {
     const { status, vitals, load, help, party, training } = this.el
@@ -767,14 +773,14 @@ export class Hud {
       ink.open()
       gauges.ink.open()
     }
-    arrive(status, '-40vw', '0')
-    arrive(vitals, '-32vw', '0', 60)
-    arrive(load, '0', '30vh', 110)
-    arrive(help, '30vw', '0', 160)
-    arrive(party, '0', '30vh', 60)
-    arrive(training, '0', '-20vh')
-    arrive(get('stop'), '16vw', '0')
-    arrive(get('deck'), '-40vw', '0', 40)
+    this.slide(status, '-40vw', '0')
+    this.slide(vitals, '-32vw', '0', 60)
+    this.slide(load, '0', '30vh', 110)
+    this.slide(help, '30vw', '0', 160)
+    this.slide(party, '0', '30vh', 60)
+    this.slide(training, '0', '-20vh')
+    this.slide(get('stop'), '16vw', '0')
+    this.slide(get('deck'), '-40vw', '0', 40)
   }
   // The boss bar fills as it drops in, and tips off its nail when the boss goes.
   private boss(hidden: boolean) {
@@ -783,7 +789,7 @@ export class Hud {
     this.felling = undefined
     if (!hidden) {
       boss.hidden = false
-      arrive(boss, '0', '-24vh', 80)
+      this.slide(boss, '0', '-24vh', 80)
       play(bossLife, [{ clipPath: 'inset(0 100% 0 0)' }, { clipPath: 'inset(0 0 0 0)' }], {
         duration: 620,
         delay: 300,
@@ -830,6 +836,7 @@ export class Hud {
     }
     if (!me) return
     const el = this.el
+    this.busy = world.resolution.busy
     const staged = g.phase !== 'intro' && !world.staging
     if (this.staged !== staged) {
       this.staged = staged
