@@ -166,7 +166,9 @@ Cover has habits too. Fire makes short work of the straw bales in the Floodgate.
 
 Clear the boss and every last creature and the court goes quiet. The team recovers extra health and two treasure chests drop in, each with a card that changes how you play for the rest of the run. The sign over a chest says what its card does. Walk up to it to read the price. **Stand in the ring around a chest to vote for it**, or by the lever at the back to leave both shut. The ring fills while everyone agrees, and walking off stops it. The most votes win, and chance settles a tie. Nothing happens until somebody votes, so take your time. The cards you hold sit in the corner, and the pause screen names them.
 
-Then the lift takes everyone up, wherever they stand. Stragglers are tossed aboard. You can walk and dash on the deck while the tower goes by. The next floor has a fresh layout and intact cover. Clear the Crown Press to finish the run.
+Then the lift takes everyone up, wherever they stand. Stragglers are tossed aboard. You can walk and dash on the deck while the tower goes by. The next floor has a fresh layout and intact cover.
+
+The top floor has no lift and no cards. Each of its five waves is fought on a page of its own, and the page turns under your feet when a wave is done. The first is pressed flat, so stand in the holes of the plate. The second stands on its edge: push up to jump, push down to drop through a ledge, and if you fall off you come back with less health. On the third, hide behind a house when the wave comes. On the fourth, bare paper wears you down, so cast at the floor and stand in the ink. The last page is the Maker's.
 
 Every stage has its own residents, and they get tougher as you climb. A newcomer leads the wave that introduces it. Dash out of the Pouncer's landing zone or root it before it lands. Slip between the Arcwing's three sparks. Close in on the Sower as it backs away to lob rooting spores.
 
@@ -254,7 +256,7 @@ A boss guards the last wave of every floor: Monolith, Undertow, Thicket, Kingpin
 
 **Dollop** is a giant slime, and slow. It moves in single bounces, so get out of the red circle before it lands. The violet ring around that only slows you. The colors inside it are the slimes it will spit next. Each one is immune to its own element and weak to the one on its badge. Slimes are pieces of Dollop, so it loses health and shrinks when it spits, and swallows any it lands on to get that health back. Pop them first. It lies flat for a few seconds after spitting, which is when hits land in full. In Phase II it spits more often, and more at a time. When it goes, its slimes go with it.
 
-**The Maker** stands off the page and reaches in with four hands, each gloved in one element. A hand slams down on a marked spot or drags across a whole row. It then lies flat for a moment, and that is when the element that beats its glove can pin it. Pin all four and the Maker leans in over the edge, the only time it can be hurt. In Phase II the hands come two at a time.
+**The Maker** stands off the page and reaches in with four hands, each gloved in one element. A hand slams down on a marked spot or drags across a whole row. It then lies flat for a moment, and that is when the element that beats its glove can pin it. Pin as many as the bar asks for and the Maker leans in over the edge, where it can be hurt. Hurt it enough and it tries another way to be rid of you: it stands the page on its edge, then it wipes it blank, and at last it walks onto the page itself. Out there it has no color, and it can only be beaten by filling it with all four elements. The bar shows how many it holds. Each time it changes its mind, everyone gets some health back and anyone who is down gets up.
 
 Undertow's coils, Thicket's pods, Kingpin's pins and ink balls, Hush's notes, Verdict's pans and the Maker's hands never count toward the foes left, and they fall with their boss.
 

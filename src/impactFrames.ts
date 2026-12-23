@@ -45,6 +45,8 @@ export class CameraKick {
     if (e.kind === 'impact' && (e.heavy || e.hazard))
       force = e.hazard && e.hazard !== 'echo' ? 0.18 : 0.045 + 0.06 * (e.charge ?? 0)
     if (e.kind === 'wash' && e.heavy) force = 0.05 + 0.08 * (e.charge ?? 0)
+    if (e.kind === 'press' || e.kind === 'shift') force = 0.5
+    if (e.kind === 'tint') force = 0.3
     if (force <= this.strength) return
     const p = project(e, camera)
     if (!p) return

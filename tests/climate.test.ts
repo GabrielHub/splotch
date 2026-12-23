@@ -20,7 +20,7 @@ import { propsOf, type Boss } from '../src/systems/bosses/kit.ts'
 import { contents } from '../src/systems/props.ts'
 import { stageWave } from '../src/lab/sim.ts'
 import { spawnFoe } from '../src/systems/match.ts'
-import { FLOOR_WAVES, PLACES, RUN_WAVES, climb } from '../src/systems/tower.ts'
+import { CROWN, FLOOR_WAVES, PLACES, RUN_WAVES, climb } from '../src/systems/tower.ts'
 import { layout } from '../src/terrain.ts'
 import { bossRun } from './bossRun.ts'
 
@@ -64,9 +64,11 @@ describe('stage weather', () => {
   test('each floor has its own, and only in a Horde run', () => {
     const { game } = court()
     const seen = Array.from({ length: RUN_WAVES }, (_, i) => climateOf({ ...game, wave: i + 1 }))
-    const places = climb(game.runSeed)
-    expect(seen).toEqual(places.flatMap((place) => Array(FLOOR_WAVES).fill(CLIMATES[place])))
-    expect(seen.at(-1)).toBe('storm')
+    const floors = climb(game.runSeed)
+      .slice(0, -1)
+      .flatMap((place) => Array(FLOOR_WAVES).fill(CLIMATES[place]))
+    expect(seen).toEqual([...floors, ...CROWN.map((place) => CLIMATES[place])])
+    expect(CLIMATES[CROWN[0]]).toBe('storm')
     expect(climateOf(court(undefined, 'pvp').game)).toBeUndefined()
     expect(climateOf(court(undefined, 'training').game)).toBeUndefined()
   })

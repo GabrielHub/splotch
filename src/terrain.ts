@@ -91,8 +91,8 @@ function generate(seed: number, place?: Place) {
   // Offset bridge throats lead into differently shaped expansion districts.
   // The first locked row matches its gate exactly, then fans out or doglegs.
   const pattern = pick(4)
-  // Loose pages stand clear of everything, so nothing locks onto them.
-  const moored = !court?.loose
+  // Loose pages and the pages of the top floor stand clear of everything.
+  const moored = !court?.loose && !court?.sealed
   for (const [side, [nx, nz]] of moored ? CARDINAL.entries() : []) {
     const edge = nx ? width : depth
     const throat = 1 + pick(2)
@@ -176,7 +176,7 @@ function generate(seed: number, place?: Place) {
     const put = (p: Piece, hp: number) => add('cover', p.x, p.z, p.w, p.d, p.h, p.yaw, hp)
     for (const p of stage.lamps) lamps.push(Object.assign(put(p, LAMP.hp), { lamp: true }))
     const { weak, falls } = court.cover
-    for (const p of stage.covers) Object.assign(put(p, 62), { weak, falls })
+    for (const p of stage.covers) Object.assign(put(p, p.hp ?? court.hp ?? 62), { weak, falls })
     stage.sockets.forEach((p, i) => {
       const block = put(p, VESSEL_HP)
       block.rolls = court.rolls

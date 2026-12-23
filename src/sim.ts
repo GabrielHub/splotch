@@ -14,6 +14,7 @@ import { broods, swarmActions } from './systems/swarm.ts'
 import { bosses, orphans } from './systems/bosses/index.ts'
 import { revivals } from './systems/revive.ts'
 import { climates } from './systems/climate.ts'
+import { crown } from './systems/crown.ts'
 import { boons } from './systems/boons.ts'
 import { drifts, overture, plunges } from './systems/drift.ts'
 import { movement } from './systems/motion.ts'
@@ -98,6 +99,7 @@ function tick(game: Game, inputs: Record<string, Input>, dt: number, first: bool
   enemyActions(game, dt)
   swarmActions(game, dt, previousTime)
   climates(game, dt)
+  crown(game, dt, previousTime)
   drifts(game, dt)
   movement(game, dt)
   plunges(game)

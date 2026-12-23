@@ -9,6 +9,7 @@ import { createGame, step } from '../src/sim.ts'
 import { spawn } from '../src/lab/sim.ts'
 import { bossRun } from './bossRun.ts'
 import { watchFall } from './climb.ts'
+import { IN_PERSON } from '../src/systems/bosses/maker.ts'
 import { STAGES } from '../src/systems/stages.ts'
 import { isBossWave, placeOf } from '../src/systems/tower.ts'
 
@@ -83,8 +84,8 @@ test('a guardian felled by the blow that clears the run takes its props with it'
   const boss = world.gimmick('maker')[0]
   world.remove(world.monsters.filter((a) => a !== boss))
   game.remaining = 0
-  // Only a Maker leaning in can be felled at all.
-  boss.maker.pins = 4
+  // Only a Maker out on the page, with every color in it, can be felled at all.
+  Object.assign(boss.maker, { act: IN_PERSON, u0: 1, u1: 1, u2: 1, u3: 1 })
   run(game, 1.5)
   boss.hp = 1
   assert.ok(world.props.length > 0)

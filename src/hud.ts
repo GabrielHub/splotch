@@ -1,5 +1,5 @@
 import { label, guestMix } from './bindings'
-import { chapter, guardians } from './floorCards'
+import { guardians, upcoming } from './floorCards'
 import { FIELD_SECONDS, openings, reagent, type Reaction } from './alchemy'
 import { EARSHOT, stationAt } from './systems/chests'
 import type { Couch } from './couch'
@@ -28,7 +28,7 @@ import type { Boss } from './systems/bosses/kit'
 import { HUSH } from './systems/bosses/hush'
 import { OPEN, PLAYING, WRITING } from './systems/bosses/staff'
 import { CAUGHT, GUTTER, HOLD, RISE as CLIMBING } from './systems/bosses/gutter'
-import { DOWN, stateOf } from './systems/bosses/maker'
+import { colored, DOWN, handIndex, IN_PERSON, MAKER, stateOf } from './systems/bosses/maker'
 import { BRISTLE, BURST, FLAT as SPENT, GULP, RISE } from './systems/bosses/bellows'
 import { LEVEL, SENTENCE, WEIGHING, low, uneven } from './systems/bosses/verdict'
 import { FLAT as FLATTENED, SWELL, isSlime } from './systems/bosses/dollop'
@@ -42,7 +42,7 @@ import { calling, canRevive, helped, isDropping, isWhole } from './systems/reviv
 import { ReviveHud } from './reviveHud'
 import { seatColor } from './splotch'
 import { DeckHud } from './draft'
-import { FLOORS, FLOOR_WAVES, floorOf, isBossWave, waveInFloor } from './systems/tower'
+import { FLOORS, FLOOR_WAVES, floorOf, isBossWave, turnsTo, waveInFloor } from './systems/tower'
 import { available } from './tutorial'
 import { lessonMarkup } from './lessonHud'
 import { data } from './profile'
@@ -188,14 +188,20 @@ function gimmickLine(boss: Actor, actors: readonly Actor[]) {
     return set('Fight it where there is light', '')
   }
   if (boss.maker) {
-    const { lean, pins } = boss.maker
+    const { lean, pins, act, stamp } = boss.maker
     if (lean > 0) return set('Leaning in · attack', 'open', -1, lean)
+    if (act === IN_PERSON) {
+      if (stamp > 0) return set('Stamping · leave the ring', 'danger', -1, stamp)
+      const full = colored(boss.maker)
+      return set('Fill it with every element · ' + full + ' of 4', '', full / 4)
+    }
+    const wanted = MAKER.pins[act]
     let down = false
     for (let i = 0; i < 4; i++) down ||= stateOf(boss as Boss<'maker'>, i) === DOWN
     return set(
-      down ? 'Hand down · hit it with its counter' : 'Pin the hands · ' + pins + ' of 4',
+      down ? 'Hand down · hit it with its counter' : 'Pin the hands · ' + pins + ' of ' + wanted,
       down ? 'hot' : '',
-      pins / 4,
+      pins / wanted,
     )
   }
   if (boss.hush) {
@@ -932,7 +938,7 @@ export class Hud {
     const ascentText = !exit
       ? ''
       : g.phase === 'ascend'
-        ? `<b>Going up</b>${chapter(g, floorOf(g.wave) + 1).name}`
+        ? `<b>${turnsTo(g.wave + 1) ? 'Hold on' : 'Going up'}</b>${upcoming(g).name}`
         : `<b class="sole">Floor ${floorOf(g.wave)} clear</b>`
     if (this.ascentText !== ascentText) {
       this.ascentText = ascentText
@@ -1193,6 +1199,8 @@ export class Hud {
       if (actor.undertow && actor.undertow.state !== BEACHED) continue
       // A stolen note has no health to wear down. It rings or it doesn't.
       if (isNote(actor.kind)) continue
+      // Held for good, the hands have nothing left to answer.
+      if (boss?.maker?.act === IN_PERSON && handIndex(actor.kind) >= 0) continue
       const mine = !couch && actor.id === id
       const local = couch && actor.kind === 'player'
       const low = !!g.draft && !mine && actor.kind === 'player'

@@ -1,12 +1,23 @@
 // Carved bodies that do not walk on the guardians' frame: the serpent and
 // its stretches of body, the Hellbox, the Maker and the Maker's hands, and the
 // Drip. Each has a sculpt and a pose. Forward is +Z at rest.
-import { Color, Quaternion, Vector3, type Material } from 'three'
+import { Color, Euler, Quaternion, Vector3, type Material } from 'three'
 import { Carving, eye, fang, fangs, ink, iron, light, scale, shell, white } from './beasts'
 import { Carved, ease, type Inks, type Rig } from './carved'
+import { hand, maker, SOLES } from './creatures/maker'
 import type { Pose } from './hero'
 import type { Actor } from './model'
-import { DOWN, DRAG, HOVER, PINNED, REACH, handIndex, stateOf } from './systems/bosses/maker'
+import {
+  DOWN,
+  DRAG,
+  HOVER,
+  IN_PERSON,
+  PINNED,
+  REACH,
+  handIndex,
+  stateOf,
+  taken,
+} from './systems/bosses/maker'
 import { BEAT, OPEN, PLAYING } from './systems/bosses/staff'
 import { BELLOWS, BRISTLE, BURST, FLAT as SPENT, GULP, RISE } from './systems/bosses/bellows'
 import { brightness } from './lampLight'
@@ -15,7 +26,8 @@ import { AIM as BOWLING, BOWLED, FLAT, KINGPIN, SET, dyeOf, dyes } from './syste
 import { LEVEL, SENTENCE, VERDICT, east } from './systems/bosses/verdict'
 import { BEACHED, CHARGE } from './systems/bosses/undertow'
 import { judge, pan } from './creatures/verdict'
-import { Sculpt } from './sculpt'
+import { CLOTH, CLOTH2, CORE2, GLOW, Sculpt } from './sculpt'
+import { ON_EDGE } from './systems/upright'
 import { MOODS, sculpt, type Mood, type SlimeKind } from './slimes'
 import { hopping } from './enemies'
 import { DOLLOP, FLAT as FLATTENED, HOP, SWELL, isSlime, slimeAt } from './systems/bosses/dollop'
@@ -31,6 +43,7 @@ export type FigureKind =
   | 'emberhand'
   | 'sparkhand'
   | 'roothand'
+  | 'barehand'
   | 'drip'
   | 'hush'
   | 'tidenote'
@@ -46,6 +59,9 @@ export type FigureKind =
   | SlimeKind
   | 'lampblack'
   | 'moth'
+// The Maker's eyeshade and apron.
+const SHADE = 0x3fae4a,
+  APRON = 0xfff1dc
 const inks: Record<FigureKind, Inks> = {
   undertow: [0x2f6bff, 0x1d1b4d, 0x7dfff0],
   coil: [0x2f6bff, 0x1d1b4d, 0xff5fd2],
@@ -55,6 +71,8 @@ const inks: Record<FigureKind, Inks> = {
   emberhand: [0xff5a2a, 0x241d33, 0xffd08a],
   sparkhand: [0xffd21f, 0x241d33, 0xfff7b0],
   roothand: [0x54c93a, 0x241d33, 0xd8ff9a],
+  // Without a glove, for the work it does itself.
+  barehand: [0xf4ecdd, 0x241d33, 0xffd23e],
   drip: [0x3fb7ea, 0x2a3f8f, 0xfaffff],
   hush: [0x3a3566, 0x17122a, 0xfff0c2],
   tidenote: [0x1fb4f0, 0x241d33, 0xa8f3ff],
@@ -190,106 +208,6 @@ function hellbox(m: Carving) {
       m.block(shell, [x + sx * 0.07, 0.34, z + sz * 0.05], [0.44, 0.24, 0.44], -0.16 * sx)
       m.block(scale, [x + sx * 0.1, 0.12, z + sz * 0.08], [0.6, 0.24, 0.6], 0.12 * sx, 0, sx > 0 ? 'H' : 'T')
     }
-}
-
-// Whoever runs the press. A hood of wet black, a crown of type and a blank
-// sheet for a face with one wide eye behind a loupe.
-function maker(m: Carving) {
-  m.joint('body', [0, 0.4, 0])
-  m.gem(scale, 0, 0.35, -0.3, 1.5, 0.75, 0.7, 10)
-  m.gem(ink, 0, 0.1, -0.2, 1.7, 0.6, 0.6, 10)
-  for (const s of sides) {
-    m.horn(scale, [s * 0.8, 0.7, -0.3, 0.5], [s * 1.5, 0.45, -0.25, 0.42], [s * 2.1, -0.3, -0.1, 0.3])
-    for (let i = 0; i < 4; i++)
-      m.blade(
-        i % 2 ? scale : iron,
-        [s * (0.3 + i * 0.3), 0.92 - i * 0.12, 0.1],
-        [s * (0.62 + i * 0.32), 0.86 - i * 0.14, 0.16],
-        [s * (0.7 + i * 0.34), 0.1 - i * 0.12, 0.32],
-        [s * (0.34 + i * 0.3), 0.2 - i * 0.12, 0.34],
-      )
-  }
-  m.joint('mask', [0, 1.15, 0])
-  m.gem(scale, 0, 1.55, -0.2, 0.86, 0.92, 0.62, 12)
-  m.gem(ink, 0, 1.5, 0.16, 0.72, 0.78, 0.34, 12)
-  m.gem(shell, 0, 1.48, 0.32, 0.6, 0.68, 0.26, 12)
-  for (let i = 0; i < 3; i++) {
-    // Faint setting lines. The page was wiped, not clean.
-    m.gem(9, -0.16 + i * 0.06, 1.02 + i * 0.07, 0.565, 0.2 - i * 0.03, 0.012, 0.02, 4)
-  }
-  m.gem(ink, 0, 1.56, 0.5, 0.35, 0.33, 0.12, 14)
-  m.gem(white, 0, 1.56, 0.56, 0.29, 0.27, 0.09, 14)
-  m.gem(iron, 0.4, 1.9, 0.5, 0.06, 0.2, 0.05, 6, -0.6)
-  m.joint('jaw', [0, 1.56, 0.62])
-  m.gem(light, 0, 1.56, 0.62, 0.19, 0.19, 0.07, 12)
-  m.gem(ink, 0, 1.56, 0.68, 0.085, 0.12, 0.05, 8)
-  m.joint('lid', [0, 1.84, 0.5])
-  m.gem(scale, 0, 1.84, 0.56, 0.38, 0.12, 0.17, 8)
-  m.joint('crown', [0, 2.2, -0.1])
-  for (let i = 0; i < 7; i++) {
-    const a = ((i - 3) / 3) * 1.15
-    const x = 0.7 * Math.sin(a),
-      z = 0.42 * Math.cos(a) - 0.2
-    const h = 0.42 + 0.16 * ((i * 5) % 3)
-    m.horn(iron, [x, 2.12, z, 0.13], [x * 1.12, 2.2 + h, z, 0.13])
-    m.gem(light, x * 1.12, 2.22 + h, z, 0.115, 0.06, 0.115, 4, 0.78)
-  }
-}
-
-// A left or right hand, gloved in one element, with a sleeve that runs back
-// off the page. Palm down at rest, fingers toward the court.
-function hand(m: Carving) {
-  m.joint('body', [0, 0.18, -0.35])
-  m.gem(shell, 0, 0.24, -0.02, 0.58, 0.22, 0.56, 10)
-  m.gem(ink, 0, 0.08, 0, 0.52, 0.12, 0.5, 10)
-  // The rune printed on the back of the glove.
-  m.gem(ink, 0, 0.44, -0.04, 0.27, 0.05, 0.27, 8)
-  m.gem(light, 0, 0.48, -0.04, 0.2, 0.05, 0.2, 8)
-  for (const s of sides) m.gem(scale, s * 0.36, 0.36, 0.3, 0.13, 0.1, 0.14, 6)
-  m.gem(iron, 0, 0.26, -0.56, 0.46, 0.3, 0.14, 10)
-  m.gem(light, 0, 0.26, -0.68, 0.41, 0.27, 0.06, 10)
-  for (let i = 0; i < 4; i++) {
-    const x = -0.42 + i * 0.28,
-      z = 0.42 - 0.07 * Math.abs(i - 1.4),
-      l = [0.5, 0.62, 0.64, 0.52][i]
-    m.joint('finger' + i, [x, 0.22, z])
-    m.horn(
-      shell,
-      [x, 0.22, z - 0.05, 0.13],
-      [x * 1.12, 0.3, z + l * 0.55, 0.125],
-      [x * 1.16, 0.26, z + l, 0.115],
-    )
-    m.joint('tip' + i, [x * 1.16, 0.26, z + l])
-    m.horn(
-      shell,
-      [x * 1.16, 0.26, z + l - 0.03, 0.12],
-      [x * 1.2, 0.2, z + l * 1.5, 0.11],
-      [x * 1.22, 0.1, z + l * 1.85, 0.075],
-    )
-    m.horn(fang, [x * 1.21, 0.18, z + l * 1.66, 0.07], [x * 1.24, 0.04, z + l * 2.15, 0])
-  }
-  m.joint('thumb', [0.48, 0.2, -0.12])
-  m.horn(
-    shell,
-    [0.44, 0.2, -0.14, 0.16],
-    [0.86, 0.26, 0.1, 0.14],
-    [1.02, 0.18, 0.44, 0.11],
-    [1.02, 0.06, 0.62, 0.05],
-  )
-  // The arm is one unit long and carved at the origin, so stretching it to
-  // the rim in the pose never moves the end that meets the wrist.
-  m.joint('arm', [0, 0, 0])
-  m.horn(scale, [0, 0, 0, 0.2], [0.04, 0.12, 0, 0.24], [-0.04, 0.5, 0, 0.28], [0, 1, 0, 0.36])
-  for (let i = 0; i < 5; i++)
-    m.lathe(
-      iron,
-      [
-        [0.1 + i * 0.17, 0.24 + i * 0.02],
-        [0.115 + i * 0.17, 0.28 + i * 0.02],
-        [0.14 + i * 0.17, 0.25 + i * 0.02],
-      ],
-      8,
-    )
 }
 
 // A bead of wet ink too heavy to hold its shape.
@@ -772,16 +690,16 @@ function moth(m: Carving) {
   }
 }
 
-type Sculpted = 'verdict' | 'pan'
-const moulds: Record<Exclude<FigureKind, Sculpted | SlimeKind>, (m: Carving) => void> = {
+const moulds: Record<Exclude<FigureKind, SlimeKind>, ((m: Carving) => void) | ((m: Sculpt) => void)> = {
   undertow,
   coil,
   hellbox,
   maker,
-  tidehand: hand,
-  emberhand: hand,
-  sparkhand: hand,
-  roothand: hand,
+  tidehand: hand('tide'),
+  emberhand: hand('ember'),
+  sparkhand: hand('spark'),
+  roothand: hand('root'),
+  barehand: hand(),
   drip,
   hush,
   tidenote: quaver,
@@ -792,30 +710,33 @@ const moulds: Record<Exclude<FigureKind, Sculpted | SlimeKind>, (m: Carving) => 
   pin,
   inkball,
   bellows,
+  verdict: judge,
+  pan,
   lampblack,
   moth,
 }
-// The four hands share one carving, as the four notes do, and differ only in ink.
-const carvings = new Map<(m: Carving) => void, ReturnType<Carving['finish']>>()
-// The ones cut in the creature style bring three inks of their own.
-const sculpted = {
-  verdict: { cut: judge, inks: [0xffc23d, 0x2c2540, 0xffc23d] },
-  pan: { cut: pan, inks: [0xffc23d, 0x2c2540, 0xffc23d] },
-} satisfies Record<Sculpted, { cut: (m: Sculpt) => void; inks: number[] }>
-const sculptures = new Map<Sculpted, ReturnType<Sculpt['finish']>>()
-const isSculpted = (kind: FigureKind): kind is Sculpted => kind in sculpted
+// Cut in the drawn style of docs/ART_DIRECTION.md, not carved.
+const sculpted = new Set<FigureKind>([
+  'maker',
+  'tidehand',
+  'emberhand',
+  'sparkhand',
+  'roothand',
+  'barehand',
+  'verdict',
+  'pan',
+])
+// A creature's own three inks, on top of the ones in `inks`.
+const extra: Partial<Record<FigureKind, Inks>> = {
+  maker: [SHADE, APRON, 0xffd23e],
+  verdict: [0xffc23d, 0x2c2540, 0xffc23d],
+  pan: [0xffc23d, 0x2c2540, 0xffc23d],
+}
+// The four notes share one carving and differ only in ink.
+const carvings = new Map<unknown, ReturnType<Carving['finish']>>()
 const isJelly = (kind: FigureKind): kind is SlimeKind => isSlime(kind) || kind === 'dollop'
 const lumps = new Map<SlimeKind, ReturnType<typeof sculpt>>()
 function art(kind: FigureKind) {
-  if (isSculpted(kind)) {
-    let model = sculptures.get(kind)
-    if (!model) {
-      const m = new Sculpt()
-      sculpted[kind].cut(m)
-      sculptures.set(kind, (model = m.finish()))
-    }
-    return model
-  }
   if (isJelly(kind)) {
     const lump = lumps.get(kind) ?? sculpt(kind)
     lumps.set(kind, lump)
@@ -824,8 +745,8 @@ function art(kind: FigureKind) {
   const mould = moulds[kind]
   let model = carvings.get(mould)
   if (!model) {
-    const m = new Carving()
-    mould(m)
+    const m = sculpted.has(kind) ? new Sculpt() : new Carving()
+    mould(m as Carving & Sculpt)
     carvings.set(mould, (model = m.finish()))
   }
   return model
@@ -834,7 +755,8 @@ function art(kind: FigureKind) {
 const HOT = new Color()
 const turn = new Quaternion(),
   spindle = new Vector3()
-const TILT = new Quaternion()
+const TILT = new Quaternion(),
+  LOOK = new Quaternion()
 const wrist = new Vector3(),
   shoulder = new Vector3()
 
@@ -842,6 +764,8 @@ export class Figure extends Carved {
   readonly kind: FigureKind
   private gauge = 0
   private grip = 0
+  private readonly head = new Euler()
+  private apart = 3.4
   private squash = 0
   private spinning = 0
   private wobble = 0
@@ -855,8 +779,7 @@ export class Figure extends Carved {
   constructor(kind: FigureKind) {
     super(inks[kind], art(kind))
     this.kind = kind
-    if (isSculpted(kind))
-      sculpted[kind].inks.forEach((ink, i) => this.art.effects.palette.value[10 + i].set(ink))
+    extra[kind]?.forEach((value, i) => this.art.effects.palette.value[CORE2 + i].set(value))
     if (handIndex(kind) >= 0) veiled(this.art.material)
     if (isJelly(kind)) this.art.effects.jelly.value = 1
     this.animate(0)
@@ -895,7 +818,7 @@ export class Figure extends Carved {
         this.crate(dt, t, pose, actor, rig)
         break
       case 'maker':
-        this.face(t, pose, actor, rig)
+        this.face(dt, t, pose, actor, rig)
         break
       case 'hush':
         this.choirmaster(dt, t, pose, actor, rig)
@@ -1065,28 +988,109 @@ export class Figure extends Carved {
     this.art.effects.power.value = low * (0.12 + 0.1 * Math.sin(t * 11))
     this.art.effects.pigment.value.set(0xfff0c2)
   }
-  private face(t: number, pose: Pose, actor?: Actor, rig?: Rig) {
+  // Out on the page it is as blank as the page, and every element it takes in
+  // stays on it: water in the coat, fire in the apron, Spark in the eyes and
+  // Growth in the eyeshade.
+  private fillIn(m: NonNullable<Actor['maker']>, t: number, full: boolean) {
+    const { palette, power, pigment } = this.art.effects
+    const slots = [CLOTH, CLOTH2, GLOW, CORE2]
+    const colors = [0x1fa4ec, 0xff4a2a, 0xffd21f, 0x57c93d]
+    const paper = [0xc9c4c6, 0xf7f4ee, 0x8d8892, 0xe4e0da]
+    for (let i = 0; i < 4; i++) {
+      const k = full ? 1 : taken(m, i)
+      palette.value[slots[i]].set(paper[i]).lerp(HOT.set(colors[i]), k >= 0.99 ? 1 : k * 0.55)
+    }
+    power.value = m.stamp ? 0.2 + 0.12 * Math.sin(t * 22) : 0
+    pigment.value.set(0xffffff)
+  }
+  private face(dt: number, t: number, pose: Pose, actor?: Actor, rig?: Rig) {
     const m = actor?.maker
+    const here = m?.act === IN_PERSON
+    // Looking over the top of the page, all of it below the chest is behind the page.
+    const over = !rig && m?.act === ON_EDGE
+    // The blow that fills it ends the fight, and a room may not send that last color.
+    if (here) this.fillIn(m, t, !!rig)
     const lean = !rig && m?.lean ? 1 : 0
-    const { mask, jaw, lid, crown } = this.bone
-    this.squash += (lean - this.squash) * 0.06
-    const nod = 0.03 * Math.sin(t * 1.3)
+    const { body, coat, mask, jaw, glare, hurt, wink, lid, crown } = this.bone
+    this.squash += (lean - this.squash) * (1 - Math.exp(-4 * dt))
+    // Both arms go up, stay there, and come down on somebody.
+    const stamp = rig ? rig.sing : m?.stamp ? Math.min(1, (1.3 - m.stamp) / 0.4) : 0
+    this.grip += (stamp - this.grip) * (1 - Math.exp(-(stamp ? 9 : 24) * dt))
+    const up = this.grip
+    const pace = here ? (pose.speed ?? 0) : 0
+    const step = t * 5.2
+    const stride = Math.min(1, pace)
+    // On the page it stands in its boots. Behind the edge they are not there.
+    const size = here ? 0.62 : over ? 0.78 : 1
+    this.skin.scale.setScalar(size)
+    this.skin.position.y = here ? size * (SOLES + 0.07 * stride * Math.abs(Math.sin(step)) + 0.12 * up) : 0
     // Leaning in, it lifts its face to the light, and to the camera above.
-    this.skin.rotation.x = 0.26 - this.squash * 0.7
-    for (const b of [mask, crown]) b.rotation.x = nod
-    // The eye tracks slowly along the court and widens when it is hurt.
-    const look = 0.11 * Math.sin(t * 0.7)
-    jaw.position.x += rig ? 0.17 * rig.look : look
-    jaw.position.y -= 0.05
-    jaw.scale.setScalar(
-      1 - 0.3 * lean + 0.1 * Math.sin(t * 2) + (pose.hit ?? 0) * 0.3 + (rig?.roar ?? 0) * 0.3,
+    this.skin.rotation.x = here ? 0.1 * stride - 0.12 * up : 0.26 - (over ? 0 : this.squash * 0.7)
+    this.skin.rotation.z = here ? 0.05 * stride * Math.sin(step) : 0
+    const breath = 0.012 * Math.sin(t * 1.7)
+    body.scale.set(1 + breath, 1 + breath * 2, 1 + breath)
+    coat.rotation.x = -0.06 * stride
+    coat.scale.setScalar(over ? 0.001 : 1)
+    for (const s of sides) {
+      const boot = this.bone['boot' + s],
+        arm = this.bone['arm' + s],
+        string = this.bone['string' + s]
+      string.scale.setScalar(over ? 0.001 : 1)
+      const swing = Math.sin(step + (s > 0 ? 0 : Math.PI))
+      boot.scale.setScalar(here ? 1 : 0.001)
+      arm.scale.setScalar(here ? 1 : 0.001)
+      boot.position.y += 0.26 * stride * Math.max(0, swing)
+      boot.position.z += 0.4 * stride * Math.cos(step + (s > 0 ? 0 : Math.PI))
+      boot.rotation.x = -0.35 * stride * Math.max(0, swing)
+      arm.rotation.x = (1 - up) * (0.5 * stride * swing - 0.08) - 2.7 * up
+      arm.rotation.z = s * (0.06 + 0.04 * Math.sin(t * 1.7) + 0.2 * up)
+      string.rotation.set(
+        0.14 * Math.sin(t * 2.3 + s) + 0.5 * stride,
+        0,
+        s * (0.1 * Math.sin(t * 1.9) + 0.25 * up),
+      )
+    }
+    // The head turns to follow what it is looking at, and tips when it is hit.
+    const hit = pose.hit ?? 0
+    const look = rig ? rig.look : 0.55 * Math.sin(t * 0.7)
+    const head = this.head.set(
+      -0.5 + 0.85 * (rig?.bow ?? 0) + 0.04 * Math.sin(t * 1.3) - 0.12 * up - 0.12 * hit,
+      look * 0.42,
+      0.08 * look,
     )
-    const blink = Math.max(0, Math.sin(t * 0.9) - 0.985) * 60
+    const turned = LOOK.setFromEuler(head)
+    const neck = this.pivots.mask
+    for (const [name, b] of [
+      ['mask', mask],
+      ['jaw', jaw],
+      ['glare', glare],
+      ['hurt', hurt],
+      ['wink', wink],
+      ['lid', lid],
+      ['crown', crown],
+    ] as const) {
+      const p = this.pivots[name]
+      b.position
+        .set(p[0] - neck[0], p[1] - neck[1], p[2] - neck[2])
+        .applyQuaternion(turned)
+        .add(mask.position)
+      b.quaternion.copy(turned)
+    }
+    // Whichever shape is lit says what it is doing: a round eye at work, a
+    // narrow one about to strike, a cross when it is hurt.
     const shut = rig?.shut ?? 0
-    // Closed, the lid covers the whole eye.
-    lid.scale.y = 1 + 2.1 * shut
-    lid.position.y -= Math.min(0.42, 0.3 * blink + 0.3 * shut) - lean * 0.12
-    crown.position.y += 0.04 * Math.sin(t * 2.4)
+    const struck = hit > 0.35 ? 1 : 0
+    const cross = !struck && ((up > 0.2 && !rig) || (!rig && !!m && !lean && !here)) ? 1 : 0
+    const blink = Math.max(0, Math.sin(t * 0.9) - 0.985) * 60
+    const open = Math.max(0.05, 1 - Math.min(1, blink) - shut)
+    const wide = 1 + 0.06 * Math.sin(t * 2) + (rig?.roar ?? 0) * 0.35 + 0.15 * lean
+    const eye = (b: typeof jaw, on: number) => b.scale.set(on * wide || 0.001, on * wide * open || 0.001, 1)
+    eye(jaw, 1 - Math.max(struck, cross))
+    eye(glare, cross)
+    eye(hurt, struck)
+    wink.scale.set(1, open * (1 + 1.2 * lean), 1)
+    // Shut, the eyeshade comes right down.
+    lid.rotateX(0.7 * shut + 0.3 * up - 0.2 * this.squash)
   }
   private glove(dt: number, t: number, pose: Pose, actor?: Actor, rig?: Rig, owner?: Actor) {
     const i = actor ? handIndex(actor.kind) : 1
@@ -1097,13 +1101,13 @@ export class Figure extends Carved {
     this.grip += (goal - this.grip) * (1 - Math.exp(-(state === DOWN ? 26 : 7) * dt))
     const fight = state === PINNED ? 1 : 0
     const spread = state === HOVER || state === DOWN ? 0.16 : state === REACH || state === DRAG ? 0.02 : 0.07
-    for (let j = 0; j < 4; j++) {
+    for (let j = 0; j < 3; j++) {
       const wave =
         state === 0 ? 0.13 * Math.sin(t * 2.4 - j * 0.7 + i) : fight * 0.2 * Math.sin(t * 13 + j * 1.9)
       const curl = this.grip * 1.15 + wave
       const finger = this.bone['finger' + j],
         tip = this.bone['tip' + j]
-      finger.rotation.set(curl, (j - 1.5) * spread, 0)
+      finger.rotation.set(curl, (j - 1) * spread, 0)
       // The tip rides the end of its finger. The skeleton is flat.
       const p = this.pivots['tip' + j],
         q = this.pivots['finger' + j]
@@ -1111,7 +1115,7 @@ export class Figure extends Carved {
         .set(p[0] - q[0], p[1] - q[1], p[2] - q[2])
         .applyQuaternion(finger.quaternion)
         .add(finger.position)
-      tip.rotation.set(curl * 2.1, (j - 1.5) * spread, 0)
+      tip.rotation.set(curl * 2.1, (j - 1) * spread, 0)
     }
     const thumb = this.bone.thumb
     thumb.rotation.y = -this.grip * 0.7 + spread
@@ -1121,18 +1125,25 @@ export class Figure extends Carved {
     this.skin.rotation.z += (edge * way * (state === DRAG ? 0.35 : 0.8) - this.skin.rotation.z) * 0.2
     this.skin.rotation.x += ((state === HOVER ? -0.28 : 0) - this.skin.rotation.x) * 0.15
     this.skin.position.y = fight * 0.05 * Math.abs(Math.sin(t * 17))
-    // The sleeve runs back over the north rim to a shoulder off the page.
+    // The sleeve runs back over the north rim to a shoulder off the page. Once
+    // the Maker comes forward the sleeves keep clear of its face.
+    const maker = owner?.maker
+    const wide = maker && !rig && (maker.lean > 0 || maker.act > 0) ? 11 : 3.4
+    this.apart += (wide - this.apart) * (1 - Math.exp(-3 * dt))
     // On stage it comes up from below the edge, where the rest of it hangs.
     const root = this.root
     const s = root.scale.x || 1
     const hung = rig ? 1 - rig.court : 0
     const mix = (a: number, b: number) => a + (b - a) * hung
-    wrist.set(0, 0.26, -0.7)
-    shoulder.set(
-      (mix(actor ? (i - 1.5) * 3.4 : 0, root.position.x * 0.75) - root.position.x) / s,
-      (mix(4, -9) - root.position.y) / s,
-      (mix(-25, -19) - root.position.z) / s,
-    )
+    wrist.set(0, 0.25, -0.72)
+    shoulder
+      .set(
+        mix(actor ? (i - 1.5) * this.apart : 0, root.position.x * 0.75) - root.position.x,
+        mix(4, -9) - root.position.y,
+        mix(-25, -19) - root.position.z,
+      )
+      .applyQuaternion(TILT.copy(root.quaternion).invert())
+      .divideScalar(s)
     if (!actor) shoulder.set(0, 0.8, -3)
     // The arm hangs from the hand's own tilt, so undo it. Otherwise a hand
     // on its edge rolls the far end of the sleeve through the floor.

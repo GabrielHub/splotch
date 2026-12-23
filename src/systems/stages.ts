@@ -166,6 +166,47 @@ export const STAGES: Readonly<Record<Place, Stage>> = {
       { kind: 'gunner', weight: 2, from: 4, fewer: 1 },
     ],
   },
+  // Each of these is one wave long, so everyone on it is there from the start.
+  // Things that jump, fly and shoot along a ledge.
+  'Loose Leaf': {
+    boss: 'maker',
+    lead: 'pouncer',
+    residents: [
+      { kind: 'misprint', weight: 4, from: 1 },
+      { kind: 'grunt', weight: 4, from: 1 },
+      { kind: 'arcwing', weight: 2, from: 1, fewer: 1 },
+      { kind: 'gunner', weight: 1, from: 1, fewer: 1 },
+    ],
+  },
+  // Things with the weight to stand up to a wave.
+  'High Water': {
+    boss: 'maker',
+    lead: 'brute',
+    residents: [
+      { kind: 'grunt', weight: 4, from: 1 },
+      { kind: 'drip', weight: 3, from: 1 },
+      { kind: 'brute', weight: 2, from: 1, fewer: 1 },
+      { kind: 'misprint', weight: 1, from: 1 },
+      { kind: 'shellac', weight: 1, from: 1, fewer: 1 },
+    ],
+  },
+  // Copies of the team, rubbing it out.
+  'Clean Sheet': {
+    boss: 'maker',
+    lead: 'misprint',
+    residents: [
+      { kind: 'grunt', weight: 5, from: 1 },
+      { kind: 'misprint', weight: 3, from: 1 },
+      { kind: 'pouncer', weight: 2, from: 1 },
+      { kind: 'wick', weight: 1, from: 1, fewer: 1 },
+      { kind: 'binder', weight: 1, from: 1, fewer: 1 },
+    ],
+  },
+  'Final Proof': {
+    boss: 'maker',
+    lead: 'misprint',
+    residents: [{ kind: 'misprint', weight: 1, from: 1 }],
+  },
 }
 
 // The creature a wave introduces, if any. The lead already introduces itself.

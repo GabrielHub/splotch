@@ -128,6 +128,14 @@ const WORLD: Partial<Record<GameEvent['kind'], Carried>> = {
     pulses: [p(0, 180, 0.3, 0.1), p(180, 200, 0.55, 0.2), p(380, 300, 0.85, 0.4)],
     phone: [30, 40, 70],
   },
+  press: { reach: 60, pulses: [p(0, 220, 1, 0.6), p(220, 260, 0.5, 0.15)], phone: [90] },
+  sweep: { reach: 60, pulses: [0, 1, 2, 3, 4].map((i) => p(i * 150, 150, 0.2 + 0.08 * i, 0.12)) },
+  shift: {
+    reach: 60,
+    pulses: [p(0, 200, 0.4, 0.1), p(200, 400, 0.2, 0.3), p(900, 260, 0.8, 0.5)],
+    phone: [40, 60, 90],
+  },
+  tint: { reach: 60, pulses: [p(0, 120, 0.7, 0.6), p(120, 400, 0.2, 0.4)], phone: [50] },
   quench: { reach: FAR, pulses: [p(0, 120, 0.6, 0.8), p(120, 380, 0.15, 0.45)], phone: [60] },
   rake: { reach: LOCAL, pulses: [p(0, 170, 0.4, 0.3)] },
   stamp: {

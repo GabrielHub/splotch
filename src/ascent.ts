@@ -1,5 +1,15 @@
 import type { Game } from './model.ts'
-import { RIDE, floorOf, introSeconds, placeAt, waveInFloor } from './systems/tower.ts'
+import {
+  RIDE,
+  TURN,
+  floorOf,
+  introSeconds,
+  moveSeconds,
+  placeAfter,
+  placeOf,
+  turnsTo,
+  waveInFloor,
+} from './systems/tower.ts'
 
 // The ride between floors, read from the replicated phase and timer alone.
 // A late join, a pause and a slow lab run all land on the same frame. The
@@ -19,7 +29,7 @@ export const ease = (x: number) => {
 export function rideTime(game: Game) {
   // The wire rounds the last tick down to nothing. The old floor is still
   // up then, so the ride may not read as over until the phase turns.
-  if (game.phase === 'ascend') return RIDE - Math.max(0.001, game.timer)
+  if (game.phase === 'ascend') return turnsTo(game.wave + 1) ? undefined : RIDE - Math.max(0.001, game.timer)
   if (game.mode !== 'horde' || game.practiceBoss || game.phase !== 'intro') return
   if (floorOf(game.wave) > 1 && waveInFloor(game.wave) === 1)
     return RIDE + introSeconds(game.wave) - game.timer
@@ -28,8 +38,7 @@ export function rideTime(game: Game) {
 // The name of the stage whose walls stand around the party. The next stage
 // takes over halfway up the ride.
 export function whereabouts(game: Game) {
-  const ride = game.phase === 'ascend' ? (rideTime(game) ?? 0) : 0
-  return placeAt(game, floorOf(game.wave) + (ride > RIDE / 2 ? 1 : 0))
+  return game.phase === 'ascend' && game.timer < moveSeconds(game.wave) / 2 ? placeAfter(game) : placeOf(game)
 }
 
 // The lift jolts free, runs fast through the shaft and settles just after
@@ -59,6 +68,27 @@ export const lean = (t: number) => ease((t - 0.35) / 1.1) * (1 - ease((t - RIDE 
 // How fast the walls go by, from 0 to 1, for shake and lamps.
 export const rush = (t: number) => clamp((climbed(t + 0.05) - climbed(t - 0.05)) / 3.9)
 
+// At the top there is nowhere left to climb, so the page is turned instead.
+// Seconds since it began, running on through the next introduction like a ride.
+export const TURNED = 2.1
+export function turnTime(game: Game) {
+  if (game.mode !== 'horde' || game.practiceBoss) return
+  if (game.phase === 'ascend') return turnsTo(game.wave + 1) ? TURN - Math.max(0.001, game.timer) : undefined
+  if (game.phase === 'intro' && turnsTo(game.wave)) return TURN + introSeconds(game.wave) - game.timer
+}
+// How far over a stone at `x` is. It stands on its edge at 1 or -1, when the old
+// face has gone and the new one has yet to come. The sweep runs right to left.
+export function flipped(t: number, x: number, jitter: number) {
+  const across = clamp((16 - x) / 32)
+  return t < TURN
+    ? ease((t - 0.35 - 1.7 * across - 0.12 * jitter) / 0.72)
+    : ease((t - TURN - 1.2 * across - 0.1 * jitter) / 0.72) - 1
+}
+// Metres the skyline is down, out of sight between two pages.
+export const sunk = (t: number) =>
+  44 * (t < TURN ? ease((t - 0.3) / (TURN - 0.4)) : 1 - ease((t - TURN) / 1.9))
+// Where the hand that turns it has got to, from one side to the other.
+export const turning = (t: number) => clamp((t - 0.1) / 2.5)
 // The chests and then the lever drop onto the court in turn. Each meets the
 // floor partway through its fall, and spends the rest of it on one bounce.
 export const DROP = 0.62

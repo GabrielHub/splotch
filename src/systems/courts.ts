@@ -6,7 +6,7 @@ import type { Place } from './tower.ts'
 // its cover and the places its props can stand from the layout seed, so every
 // client and the room server build the same one. A stage keeps its own
 // proportions and its own way of setting cover, so it is still recognizable.
-export type Piece = { x: number; z: number; w: number; d: number; h: number; yaw: number }
+export type Piece = { x: number; z: number; w: number; d: number; h: number; yaw: number; hp?: number }
 type Turn = (pick: Pick, x: number, z: number) => number
 type Pick = (n: number) => number
 export type Court = {
@@ -36,6 +36,12 @@ export type Court = {
   rolls?: boolean
   // Its boss fight has no props.
   bare?: boolean
+  // A page has no gates in its sides and nothing beyond them.
+  sealed?: boolean
+  // Cover set by hand instead of scattered.
+  set?: (pick: Pick) => Piece[]
+  // How much its cover takes, when it isn't the usual.
+  hp?: number
   // It is four pages that come apart. See drift.ts.
   loose?: boolean
   // How many oil lamps stand on it. They are placed before anything else.
@@ -48,6 +54,33 @@ const KINGPIN_POSTS = [3, 5, 1].map((n) => ({
   x: 6.6 * Math.sin((n * Math.PI) / 3),
   z: 6.6 * Math.cos((n * Math.PI) / 3),
 }))
+// The page's ledges, drawn as it is seen from the front. The rows are a jump
+// apart. Anyone standing in the middle of the page comes down on something.
+export const ROW = 3.5
+// The bottom row can be marked but hardly broken, so there is always a floor.
+const GROUND = 1600
+function ledges(pick: Pick): Piece[] {
+  const nudge = () => (pick(5) - 2) * 0.25
+  const lean = pick(2) ? 1 : -1
+  const ledge = (x: number, row: number, w: number, d = 0.9, hp?: number): Piece => ({
+    hp,
+    x,
+    z: 9.2 - row * ROW,
+    w,
+    d,
+    h: 1.7,
+    yaw: 0,
+  })
+  return [
+    ledge(-6.6, 0, 9.2, 1.7, GROUND),
+    ledge(6.6, 0, 9.2, 1.7, GROUND),
+    ledge(nudge(), 1, 5.4),
+    ledge(-7.4 + nudge(), 2, 5),
+    ledge(7.4 + nudge(), 2, 5),
+    ledge(lean * 1.4, 3, 4.6),
+    ledge(-lean * 7.6 + nudge(), 4, 4.4),
+  ]
+}
 const facing: Turn = (_, x, z) => Math.atan2(x, z)
 // A lamp's light counts within `r` of it, and two stand this far `apart`. It
 // starts with `full` steps of oil. Its `hp` is far above that, so no blow ever
@@ -242,6 +275,56 @@ export const COURTS: Readonly<Record<Place, Court>> = {
     },
     holds: ['water', 'spark', 'growth', 'fire'],
     clear: 5,
+    sealed: true,
+  },
+  // A page on its edge. Its cover is ledges, and the bottom row is the ground.
+  'Loose Leaf': {
+    sizes: [[7, 7]],
+    cuts: [0],
+    bites: 0,
+    cover: { least: 0, most: 0, w: 5, d: 1, h: 1.7, turn: () => 0 },
+    holds: [],
+    clear: 0,
+    sealed: true,
+    set: ledges,
+    hp: 90,
+  },
+  // Rooftops with the sea coming over them. A house is wide enough to hide a team.
+  'High Water': {
+    sizes: [
+      [7, 6],
+      [7, 7],
+    ],
+    cuts: [2, 3],
+    bites: 2,
+    cover: { least: 5, most: 6, w: 3.6, d: 3.2, h: 2.4, turn: (pick) => pick(2) * 2 * QUARTER },
+    holds: ['spark', 'fire'],
+    clear: 4.4,
+    sealed: true,
+    hp: 150,
+  },
+  // Hardly anything is left on it.
+  'Clean Sheet': {
+    sizes: [[7, 7]],
+    cuts: [0, 1],
+    bites: 0,
+    cover: { least: 2, most: 3, w: 3, d: 1.3, h: 1.3, turn: (pick) => pick(4) * QUARTER },
+    holds: ['water', 'spark', 'growth', 'fire'],
+    clear: 6,
+    sealed: true,
+  },
+  // Low walls while the page lies flat, and ledges when it is stood up.
+  'Final Proof': {
+    sizes: [[7, 7]],
+    cuts: [0],
+    bites: 0,
+    cover: { least: 0, most: 0, w: 5, d: 1, h: 1.5, turn: () => 0 },
+    holds: [],
+    clear: 0,
+    sealed: true,
+    set: ledges,
+    hp: 160,
+    bare: true,
   },
   // Soot cupboards square to the walls, and lamps well apart.
   'Lamp House': {
@@ -300,7 +383,7 @@ export function plan(court: Court, pick: Pick) {
   let best = roll(court, pick)
   const full = (p: typeof best) =>
     p.sockets.length >= ENOUGH && p.covers.length >= court.cover.least && p.lamps.length >= (court.lamps ?? 0)
-  for (let i = 0; i < 7 && !full(best); i++) {
+  for (let i = 0; i < 7 && !court.set && !full(best); i++) {
     const next = roll(court, pick)
     const score = (p: typeof best) =>
       p.lamps.length * 99 + Math.min(p.covers.length, court.cover.least) * 9 + p.sockets.length
@@ -390,6 +473,7 @@ function roll(court: Court, pick: Pick) {
       )
     : []
   const { cover } = court
+  if (court.set) return { width, depth, tiles, covers: court.set(pick), sockets: [], lamps }
   const covers = scatter(
     cover.least + pick(cover.most - cover.least + 1),
     cover,

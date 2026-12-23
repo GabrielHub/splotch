@@ -82,7 +82,8 @@ for (const kind of BOSSES)
       heard += d.beats.length
       assert.ok(d.holds(boss.id))
       if (game.timer && game.timer < 0.1) {
-        assert.ok(d.stage.court > 0.95, 'the camera is back before the chests')
+        // The last one goes straight to the end of the run, so its picture holds.
+        if (kind !== 'maker') assert.ok(d.stage.court > 0.95, 'the camera is back before the chests')
         assert.ok(!d.place(boss.id)?.body.shown, 'nothing is left of it')
       }
       step(game, {}, tick)
@@ -90,7 +91,7 @@ for (const kind of BOSSES)
     assert.equal(fell, 1)
     assert.equal(heard, CUES[kind].leave.length)
     d.update(tick, game, false, false)
-    assert.ok(!d.cinema)
+    if (kind !== 'maker') assert.ok(!d.cinema)
   })
 
 test('every beat fits inside its act', () => {

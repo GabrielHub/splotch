@@ -516,6 +516,33 @@ export function effect(
       play('noise', 5800, 700, 1.15, 0.215, 0, 0.044)
       touch(play, 'splash', 0.177, 0.8)
       return touch(play, 'glass', 0.171, 1.17, 0.12)
+    // The top floor. A plate as big as the page meets it.
+    case 'press':
+      weight(play, 0.34, 66, 1.25)
+      touch(play, 'slap', 0.24, 0.42)
+      touch(play, 'rubble', 0.23, 0.46, 0.03)
+      return touch(play, 'wood', 0.15, 0.6, 0.12)
+    case 'sweep':
+      if (e.spell === 'x') {
+        play('noise', 380, 1500, 2.2, 0.21, 0, 0.7, 0, 0.9)
+        touch(play, 'splash', 0.23, 0.46, 0.25)
+        return touch(play, 'splash', 0.2, 0.62, 1.1)
+      }
+      for (let i = 0; i < 9; i++) touch(play, 'brush', 0.15, 0.7 + 0.12 * (i % 2), i * 0.17)
+      return
+    case 'tumble':
+      play('triangle', 620, 130, 0.5, 0.12, 0, 0.02)
+      return touch(play, 'leaves', 0.16, 0.8, 0.3)
+    // The Maker thinks again: the page creaks, and comes up out of its clamps.
+    case 'shift':
+      weight(play, 0.26, 70, 1.4)
+      touch(play, 'wood', 0.2, 0.42)
+      touch(play, 'wood', 0.18, 0.36, 0.5)
+      return touch(play, 'leaves', 0.2, 0.55, 0.9)
+    case 'tint':
+      weight(play, 0.2, 110, 0.9)
+      touch(play, 'splash', 0.2, 0.7)
+      return chime(play, [60, 65, 68, 72, 77].slice(0, 2 + (e.value ?? 1)), 0.05, 0.09)
     case 'fury':
       weight(play, 0.24, 115, 0.81)
       touch(play, 'rubble', 0.184, 0.69)

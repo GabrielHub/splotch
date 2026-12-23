@@ -29,7 +29,7 @@ const printed = (stage: Stage): stage is Stage & { name: keyof typeof scenes } =
 const fetched = new Set<string>()
 export function preloadChapter(runSeed?: number) {
   for (const place of runSeed === undefined ? FEET : climb(runSeed).slice(0, 1)) {
-    const stage = floorCards[place]
+    const stage: Stage = floorCards[place]
     if (!printed(stage) || fetched.has(place)) continue
     fetched.add(place)
     const image = new Image()

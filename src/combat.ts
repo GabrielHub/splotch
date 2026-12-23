@@ -83,6 +83,7 @@ import {
 } from './systems/climate.ts'
 import { WORKS, WORK_UNIT, workSpots, type Blow, type Work } from './works.ts'
 import { bossSealed, bossWard, type Hit } from './systems/bosses/index.ts'
+import { fallsOn, isPage, printed } from './systems/crown.ts'
 import { call, calling, canRevive, REVIVE } from './systems/revive.ts'
 import { friend, NONE, sideOf } from './crews.ts'
 import { lean, pay, tickCoin } from './systems/coins.ts'
@@ -2224,6 +2225,7 @@ function deliver(game: Game, h: Hazard, at: Facing & Point, b: Blow) {
 }
 // Whether a body standing here is about to be struck. For bots that dodge.
 export function looms(game: Game, h: Hazard, p: Point, soon: number) {
+  if (isPage(h)) return fallsOn(game, h, p, soon)
   const turn = Math.atan2(h.dx, h.dz)
   const w = h.kind === 'work' && WORKS[h.spell]
   if (!w) return h.life < soon && covers({ x: h.x, z: h.z, r: h.r, spell: h.spell, turn }, p)
@@ -2286,6 +2288,7 @@ function detonate(game: Game, h: Hazard, dt: number) {
     land(game, h, { ...h, spare: true }, h.r)
     return
   }
+  if (isPage(h)) return printed(game, h, dt)
   h.life = Math.max(0, h.life - dt)
   if (h.life === 0) {
     if (h.kind === 'echo') return resound(game, h)

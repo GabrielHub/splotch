@@ -7,7 +7,7 @@ import { broken, idle, type Game } from '../src/model.ts'
 import { createStateDecoder, createStateEncoder, decodeMessage, encodeState } from '../src/protocol.ts'
 import { Series } from '../src/results.ts'
 import { createGame, predictMotion, step } from '../src/sim.ts'
-import { DECK, FLOORS, FLOOR_WAVES, RIDE, climb, floorOf, floorSeed, placeOf } from '../src/systems/tower.ts'
+import { DECK, FLOORS, FLOOR_WAVES, RIDE, climb, courtSeed, placeOf } from '../src/systems/tower.ts'
 import { active, layout, tileAt } from '../src/terrain.ts'
 import { settleDraft, rideUp, watchFall } from './climb.ts'
 import { onlyProps } from './stageProps.ts'
@@ -117,7 +117,7 @@ test('a cleared floor waits for the vote, then regroups the whole party on clean
   onlyProps(game)
   assert.deepEqual(game.paint, [])
   assert.equal(world.timed.length, 0)
-  assert.equal(game.layout, floorSeed(game.runSeed, floorOf(game.wave)))
+  assert.equal(game.layout, courtSeed(game.runSeed, game.wave))
   assert.notEqual(layout(game), map)
   assert.deepEqual(layout(reconnect(game)).blocks, layout(game).blocks)
   assert.ok(world.team.every((a) => Math.hypot(a.x, a.z) <= DECK && !a.vx && !a.vz))
@@ -194,8 +194,9 @@ test('each floor has a distinct, stable court with safe starts and a clear deck 
       }
       jump(game, last)
       step(game, {}, dt)
-      assert.equal(layout(game), map)
+      // The top floor has turned a page for each wave since.
       if (floor === FLOORS) continue
+      assert.equal(layout(game), map)
       step(game, {}, game.timer)
       game.remaining = 0
       cull(game)
