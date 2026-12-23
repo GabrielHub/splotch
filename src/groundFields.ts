@@ -312,7 +312,7 @@ export const fieldShader = /* glsl */ `
 uniform sampler2D footprints, garden;
 uniform sampler2D reflection, paving;
 uniform mat4 reflectedView;
-uniform float weather;
+uniform float glazed;
 ${screenInkShader}
 ${spellLightShader}
 uniform sampler2D waves;
@@ -522,7 +522,7 @@ vec4 surface(){
   vec4 plants=texture2D(garden,uv);
   if(mask.y+mask.w+plants.y+plants.w==0.)discard;
   vec4 wet=vec4(0.),hot=vec4(0.);
-  if(mask.y>0.)wet=weather==2. ? ice(on.xy,mask.xy) : pool(on.xy,mask.xy);
+  if(mask.y>0.)wet=glazed>.5 ? ice(on.xy,mask.xy) : pool(on.xy,mask.xy);
   if(mask.w>0.)hot=coals(on.xy,mask.zw);
   vec4 result=wet;
   if(plants.y>0.){

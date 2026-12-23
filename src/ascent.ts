@@ -58,3 +58,12 @@ export function laying(t: number, r: number, jitter: number) {
 export const lean = (t: number) => ease((t - 0.35) / 1.1) * (1 - ease((t - RIDE + 0.35) / 1.9))
 // How fast the walls go by, from 0 to 1, for shake and lamps.
 export const rush = (t: number) => clamp((climbed(t + 0.05) - climbed(t - 0.05)) / 3.9)
+
+// The chests and then the lever drop onto the court in turn. Each meets the
+// floor partway through its fall, and spends the rest of it on one bounce.
+export const DROP = 0.62
+export const BOUNCE = 1.36
+export const DROPS = [0, 1, 2].map((i) => {
+  const from = 0.25 + i * 0.16
+  return { from, lands: from + DROP / BOUNCE }
+})

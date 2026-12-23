@@ -15,6 +15,7 @@ import { drawStreams, holdStream, type Stream } from './effects/washes'
 import { drawHazard } from './effects/warnings'
 import { drawBurst, lifespan, type Burst } from './effects/bursts'
 import { drawBosses } from './effects/bosses'
+import { drawStations } from './effects/boons'
 import { drawSeams } from './effects/seams'
 import { clearFieldCache, drawField, pruneFieldCache } from './effects/fields'
 import { drawProjectile } from './effects/projectiles'
@@ -254,6 +255,7 @@ export class Effects {
     m.cue('boss', 3)
     if (g.phase !== 'intro') drawBosses(this.draw, g)
     m.cue()
+    drawStations(this.draw, g)
     staged?.(this.draw)
     for (let i = 0; i < g.hazards.length; i++) {
       m.cue('hazard ' + g.hazards[i].id)

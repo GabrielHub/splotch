@@ -322,7 +322,7 @@ test('tearing off the last hand, or felling it, never makes a page jump', () => 
         cull(game)
         step(game, {}, 1 / 60)
         smooth()
-        // Closed well before the cards, with nobody left in the gap.
+        // Closed well before the chests, with nobody left in the gap.
         run(game, bossFall(game.wave) - 1.6, smooth)
         assert.ok(settled(game.shift!) && placed(game.shift!))
         assert.equal(game.phase, 'playing')
