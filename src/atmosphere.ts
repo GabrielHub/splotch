@@ -165,22 +165,24 @@ void main(){
  vec3 shade=mix(mistTint,abyss,layer.y)+shaft*beam;
  shade=mix(shade,vec3(.96,.94,1.),min(1.,vapor*3.));
  shade*=.59+.41*ao;
- vec3 light=vec3(0.);
- if(glow>0.){
-   // All three lights at once, one in each channel.
-   vec3 dx=vec3(sources[0].x,sources[1].x,sources[2].x)-p.x;
-   vec3 dy=vec3(sources[0].y,sources[1].y,sources[2].y)-p.y;
-   vec3 dz=vec3(sources[0].z,sources[1].z,sources[2].z)-p.z;
-   vec3 d=dx*dx+dy*dy+dz*dz;
-   vec3 gain=vec3(sources[0].w,sources[1].w,sources[2].w)*max(vec3(0.),1.-d*${FALLOFF})/(1.18+d);
-   vec3 toward=max(vec3(0.),-(eye.x*dx+eye.y*dy+eye.z*dz)*inversesqrt(max(d,vec3(1e-6))));
-   gain*=.17+.2*toward;
-   light=radiance[0]*gain.x+radiance[1]*gain.y+radiance[2]*gain.z;
+ float haze=1.-exp(-density*path);
+ // Leave early. A plain branch is not enough: some drivers work the lights out anyway.
+ if(glow<=0.){
+   gl_FragColor=vec4(shade,haze);
+   return;
  }
- float transmit=exp(-density*path);
+ // All three lights at once, one in each channel.
+ vec3 dx=vec3(sources[0].x,sources[1].x,sources[2].x)-p.x;
+ vec3 dy=vec3(sources[0].y,sources[1].y,sources[2].y)-p.y;
+ vec3 dz=vec3(sources[0].z,sources[1].z,sources[2].z)-p.z;
+ vec3 d=dx*dx+dy*dy+dz*dz;
+ vec3 gain=vec3(sources[0].w,sources[1].w,sources[2].w)*max(vec3(0.),1.-d*${FALLOFF})/(1.18+d);
+ vec3 toward=max(vec3(0.),-(eye.x*dx+eye.y*dy+eye.z*dz)*inversesqrt(max(d,vec3(1e-6))));
+ gain*=.17+.2*toward;
+ vec3 light=radiance[0]*gain.x+radiance[1]*gain.y+radiance[2]*gain.z;
  // Roll hot flashes into the mist without losing the light's hue.
  float energy=max(light.r,max(light.g,light.b));
- gl_FragColor=vec4(shade+light/(1.+.65*energy),1.-transmit);
+ gl_FragColor=vec4(shade+light/(1.+.65*energy),haze);
 }`
 export class Atmosphere {
   private uniforms = {

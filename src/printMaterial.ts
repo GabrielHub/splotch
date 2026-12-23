@@ -3,7 +3,7 @@ import { courtShader, SHORE, type Pigment } from './pigment.ts'
 import { CRATER } from './collision.ts'
 import { penWeight } from './resolution.ts'
 import { FIELD, sunlight, sunlightShader, sunlightUniforms } from './sunlight.ts'
-import { weather, weatheredShader } from './weather.ts'
+import { weatheredShader, weatheredUniforms } from './weather.ts'
 import { worldColorShader, type worldColor } from './worldColor.ts'
 
 // The stock filter trades its banding for noise. A pen shadow needs a
@@ -62,7 +62,7 @@ export function printMaterial(
   mat.onBeforeCompile = (shader) => {
     Object.assign(shader.uniforms, {
       seconds: time,
-      weather,
+      ...weatheredUniforms(),
       drained,
       pen: penWeight,
       level: { value: paint.depth },
@@ -449,7 +449,10 @@ export function printMaterial(
         IncidentLight lamp;
         bool lit=false;
         vec3 viewDir=vec3(0.);
-        for(int i=0;i<NUM_POINT_LIGHTS;i++){
+        // Most frames have no spell alight. Ask once, so the whole loop is skipped.
+        float ablaze=0.;
+        for(int i=0;i<NUM_POINT_LIGHTS;i++) ablaze+=dot(pointLights[i].color,vec3(1.));
+        if(ablaze>.001) for(int i=0;i<NUM_POINT_LIGHTS;i++){
           if(dot(pointLights[i].color,vec3(1.))<=.001) continue;
           vec3 delta=pointLights[i].position+vViewPosition;
           float d2=dot(delta,delta);
