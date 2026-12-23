@@ -130,6 +130,8 @@ export type Fighter = Player & {
   boiled?: boolean
   // Knockouts on this floor. Only the authority needs it. See revive.ts.
   falls?: number
+  // When this splotch was whole. Bots give people a moment from there. Authority only.
+  ripe?: number
   // Second Printing: a heavy cast waiting to go off again. Authority only.
   again?: { at: number; queue: Element[]; charge: number; range?: number; dx: number; dz: number }
   // Paint Trail: what a dash still has to lay, and where it last did.

@@ -38,6 +38,8 @@ export class ReviveHud {
 
   update(g: Game, me: Actor, world: World, pad: boolean, labels: HTMLElement, couch?: Couch) {
     const frame = ++this.frame
+    // Two who fell together would share one label.
+    const taken: { x: number; y: number }[] = []
     for (const a of g.actors) {
       if (!isSplotch(g, a) || g.phase === 'over' || !(couch || allied(g, me, a))) continue
       const code = codeOf(g, a)
@@ -71,10 +73,18 @@ export class ReviveHud {
       note.seen = frame
       const at = world.spot(a, 1.5)
       const edge = Math.max(74, innerHeight * 0.1)
-      const x = Math.max(edge, Math.min(innerWidth - edge, at.x)),
-        // Its own height, and the wave counter in the top left corner.
-        tall = 6 * Math.max(14, Math.min(26, 0.021 * Math.min(innerWidth, innerHeight))),
-        y = Math.max(tall + (x < innerWidth / 2 ? 52 : 10), Math.min(innerHeight - edge * 0.4, at.y))
+      let x = Math.max(edge, Math.min(innerWidth - edge, at.x))
+      // Its own height, and the wave counter in the top left corner.
+      const tall = 6 * Math.max(14, Math.min(26, 0.021 * Math.min(innerWidth, innerHeight))),
+        top = tall + (x < innerWidth / 2 ? 52 : 10),
+        // Up at the edge it hangs under the splotch instead of over it.
+        want = at.y < top ? world.spot(a, 0).y + tall * 1.35 : at.y,
+        y = Math.max(top, Math.min(innerHeight - edge * 0.4, want))
+      const wide = tall * 1.35
+      for (const other of taken)
+        if (Math.abs(other.x - x) < wide && Math.abs(other.y - y) < tall)
+          x = other.x + (x < other.x || other.x + wide > innerWidth - edge ? -wide : wide)
+      taken.push({ x, y })
       note.node.style.transform = `translate(-50%,-100%) translate(${Math.round(x)}px,${Math.round(y)}px)`
       let lit = 0
       for (const mate of couch ? g.actors : [me])

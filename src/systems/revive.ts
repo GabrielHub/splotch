@@ -29,6 +29,8 @@ export const REVIVE = {
   // Where a caller with no aim of their own sends it, and the farthest anyone can.
   reach: 5,
   far: 12,
+  // Seconds a bot leaves a call to the people standing, twice that once one is loading it.
+  turn: 2.5,
   health: 0.4,
   r: 3,
   power: 44,
@@ -92,6 +94,17 @@ export function matched(code: readonly Element[], queue: readonly Element[]) {
   for (let n = Math.min(code.length, queue.length); n > 0; n--)
     if (code.slice(0, n).every((k, i) => queue[queue.length - n + i] === k)) return n
   return 0
+}
+
+// Whether a bot should still leave this call to a person.
+export function yielded(game: Game, mate: Actor) {
+  const { humans } = ecs(game)
+  const code = codeOf(game, mate)
+  let turn = 0
+  for (const b of humans)
+    if (b.hp > 0 && b.id !== mate.id && allied(game, b as Actor, mate))
+      turn = Math.max(turn, REVIVE.turn * (matched(code, b.queue) ? 2 : 1))
+  return game.time - (mate.ripe ?? game.time) < turn
 }
 
 export function landing(game: Game, a: Actor): Point {
@@ -181,6 +194,7 @@ export function revivals(game: Game, inputs: Record<string, Input>, dt: number) 
     if (!(a.windup > 0)) {
       const wait = duel ? REVIVE.duel : REVIVE.wait[Math.min(REVIVE.wait.length, a.falls ?? 1) - 1]
       a.charge = Math.min(1, a.charge + (dt / wait) * (helped(game, a) ? REVIVE.haste : 1))
+      a.ripe = isWhole(a) ? (a.ripe ?? game.time) : undefined
       continue
     }
     a.windup -= dt

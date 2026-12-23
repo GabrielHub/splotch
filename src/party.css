@@ -487,6 +487,7 @@ p.set {
   height: 1.05em;
   padding: 0;
   background: var(--hue);
+  position: relative;
   opacity: 0.42;
   transition:
     scale 0.16s cubic-bezier(0.3, 1.6, 0.5, 1),
@@ -507,6 +508,21 @@ p.set {
 .lineup:has(.hues) .lane {
   gap: 0.2em;
 }
+/* A thumb needs more than a chip. */
+.hues button::before {
+  content: '';
+  position: absolute;
+  inset: -0.35em -0.17em;
+}
+@media (pointer: coarse) {
+  .hues {
+    gap: 0.5em;
+  }
+  .hues button {
+    width: 2.5em;
+    height: 1.7em;
+  }
+}
 /* The row a controller or the keys are on. */
 .hues.picking {
   background: var(--black);
@@ -517,12 +533,9 @@ p.set {
 .lane.dyeing .piece {
   opacity: 0.62;
 }
-.lane.ready .hues button:not([aria-pressed='true']) {
-  visibility: hidden;
-}
 :is(.couch, .lobby) .sides {
   position: absolute;
-  top: calc(max(5%, env(safe-area-inset-top)) + 5.6 * var(--unit));
+  top: calc(max(5%, env(safe-area-inset-top)) + 7.6 * var(--unit));
   left: 50%;
   transform: translateX(-50%) skew(-9deg);
   margin: 0;
@@ -540,6 +553,7 @@ p.set {
   height: 0.72em;
   margin-right: 0.5em;
   background: var(--hue);
+  box-shadow: 0 0 0 0.1em var(--black);
   transform: skew(-9deg);
 }
 @media (prefers-reduced-motion: reduce) {
@@ -550,6 +564,14 @@ p.set {
 @media (max-aspect-ratio: 0.88/1) {
   :is(.couch, .lobby) .sides {
     top: 23%;
+  }
+  .hues {
+    gap: 0.3em;
+    padding: 0.3em;
+  }
+  .hues button {
+    width: 1.5em;
+    height: 2em;
   }
   #ui:is(.couch, .lobby) .lineup:has(.hues) {
     top: 56%;

@@ -12,8 +12,7 @@ import { Figure } from './figures'
 import { Footwork } from './footfalls'
 import { Hero } from './hero'
 import { Glow } from './glow'
-import { allied } from './crews.ts'
-import { altitude, MELT, Splotches } from './splotch'
+import { altitude, MELT, seatColor, Splotches } from './splotch'
 import { canRevive, isDropping, isSplotch } from './systems/revive'
 import { Director } from './stagecraft/director'
 import { rehearseSpread } from './chapterArt'
@@ -1028,12 +1027,9 @@ export class MatchWorld {
         // A big boss must not swallow a teammate.
         else if (a.kind === 'player' && game.mode === 'horde' && p.hero instanceof Hero)
           p.hero.trackThroughCover(true)
-        // Everyone on a shared couch is somebody's friend.
-        else if (
-          a.kind !== 'player' ||
-          (game.mode === 'pvp' && !couch && !game.actors.some((b) => b.id === self && allied(game, a, b)))
-        )
-          p.hero.standOut()
+        else if (a.kind !== 'player') p.hero.standOut()
+        if (a.kind === 'player' && game.mode === 'pvp' && p.hero instanceof Hero && (couch || !local))
+          p.hero.standOut(seatColor(game, a.id), local)
         p.hero.root.scale.setScalar(a.scale)
         p.hero.root.position.set(a.x, a.y, a.z)
         p.hero.root.rotation.y = Math.atan2(a.dx, a.dz)

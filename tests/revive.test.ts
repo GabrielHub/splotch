@@ -188,6 +188,26 @@ test('bots go to a fallen teammate and call them back', () => {
   assert.ok(p.hp > 0, 'back within fifteen seconds')
 })
 
+test('bots leave a call to the people standing for a moment, then make it', () => {
+  for (const seed of [7, 8, 9, 10]) {
+    const g = createGame('horde', [player('p'), player('q', 'ranger', true), player('r')], seed)
+    step(g, {}, g.timer + 0.01)
+    const [p, , r] = g.actors
+    p.invuln = 0
+    hurt(g, 'mob-1', p, 9999, 'ink', 1, 0)
+    p.charge = 1
+    let t = 0
+    while (p.hp <= 0 && t < 12) {
+      r.hp = r.maxHp
+      g.actors[1].hp = g.actors[1].maxHp
+      step(g, {}, 1 / 60)
+      t += 1 / 60
+    }
+    assert.ok(t > REVIVE.turn + REVIVE.drop, 'a person had the first go')
+    assert.ok(t < 9, `called back after ${t.toFixed(1)} s`)
+  }
+})
+
 test('a room sends a splotch, its progress and its fall, and the client predicts the crawl', () => {
   const g = court()
   const [, q] = g.actors
