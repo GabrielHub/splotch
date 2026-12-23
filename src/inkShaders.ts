@@ -29,22 +29,18 @@ float contour(vec4 cut,float heading){
 // dye plate carries a strip of halftone where it meets the orange.
 export const fireShader = /* glsl */ `
 const vec3 KEY=vec3(.055,.034,.105);
-// 'change' is the fwidth of the heat. A shader that prints fire in only some of
-// its branches measures it outside them. See magic.ts.
-vec3 plates(float heat,float dots,float change){
-  float w=clamp(change*.6,.003,.05);
+vec3 plates(float heat,float dots){
+  float w=clamp(fwidth(heat)*.6,.003,.05);
   vec3 c=mix(KEY,vec3(.74,.055,.12),smoothstep(-w,w,heat-.13));
   c=mix(c,vec3(1.,.33,.045),smoothstep(-w,w,heat-.4+.1*dots));
   c=mix(c,vec3(1.,.76,.13),smoothstep(-w,w,heat-.61));
   return mix(c,vec3(1.,.98,.8),smoothstep(-w,w,heat-.83));
 }
-vec3 plates(float heat,float dots){ return plates(heat,dots,fwidth(heat)); }
 // Coverage of the key line and everything inside it.
-float plateEdge(float heat,float change){
-  float w=clamp(change*.6,.003,.05);
+float plateEdge(float heat){
+  float w=clamp(fwidth(heat)*.6,.003,.05);
   return smoothstep(-w,w,heat-.03);
 }
-float plateEdge(float heat){ return plateEdge(heat,fwidth(heat)); }
 // One on the paper between dots, minus one at the center of each.
 float halftone(vec2 p){
   vec2 cell=mat2(.92,.39,-.39,.92)*p;

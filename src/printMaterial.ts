@@ -9,7 +9,6 @@ import { worldColorShader, type worldColor } from './worldColor.ts'
 
 // The stock filter trades its banding for noise. A pen shadow needs a
 // steady edge, so weigh a 5 x 5 tent with nine bilinear comparisons.
-// Naming the only level lets a chip leave a read out, here and below.
 const penShadow = /* glsl */ `
 float penShadow(){
   #if defined(USE_SHADOWMAP) && defined(SHADOWMAP_TYPE_PCF) && NUM_DIR_LIGHT_SHADOWS > 0
@@ -32,14 +31,14 @@ float penShadow(){
     // Most of the court is wholly lit or wholly shaded. Its corners say so.
     float sum=0.;
     for(int j=0;j<3;j+=2) for(int i=0;i<3;i+=2)
-      sum+=wx[i]*wy[j]*textureLod(directionalShadowMap[0],vec3(base+vec2(ox[i],oy[j]),at.z),0.);
+      sum+=wx[i]*wy[j]*texture(directionalShadowMap[0],vec3(base+vec2(ox[i],oy[j]),at.z));
     if(sum<.001) return 0.;
     if(sum>24.999) return 1.;
     for(int k=1;k<9;k+=2){
       int i=k%3, j=k/3;
-      sum+=wx[i]*wy[j]*textureLod(directionalShadowMap[0],vec3(base+vec2(ox[i],oy[j]),at.z),0.);
+      sum+=wx[i]*wy[j]*texture(directionalShadowMap[0],vec3(base+vec2(ox[i],oy[j]),at.z));
     }
-    sum+=49.*textureLod(directionalShadowMap[0],vec3(base+vec2(ox[1],oy[1]),at.z),0.);
+    sum+=49.*texture(directionalShadowMap[0],vec3(base+vec2(ox[1],oy[1]),at.z));
     return sum/144.;
   #else
     return 1.;
@@ -207,7 +206,7 @@ export function printMaterial(
           float run=flood.z-length(p-flood.xy)+.5*sin(p.x*1.7+sin(p.y*2.1))+.3*sin(p.y*3.3);
           if(run>0.) return 1.;
         }
-        float d=(textureLod(restored,p/float(${FIELD})+.5,0.).r-.5)*float(${2 * SHORE})-tide;
+        float d=(texture2D(restored,p/float(${FIELD})+.5).r-.5)*float(${2 * SHORE})-tide;
         if(d<-1.2) return 0.;
         d+=.2*sin(p.x*1.9+1.3*sin(p.y*1.1))+.16*sin(p.y*2.7+1.7*sin(p.x*1.6));
         float w=max(.02,fwidth(d));
@@ -238,7 +237,7 @@ export function printMaterial(
       vec4 wash=vec4(0.);
       float alive=0.;
       if(KIND<3.5){
-        wash=textureLod(wet,field,0.);
+        wash=texture2D(wet,field);
         tint=thin(wash);
         alive=revived(worldP.xz);
       }
@@ -254,7 +253,7 @@ export function printMaterial(
       if (KIND < .5) {
         vec2 inks = texture2D(art,field).rg;
         vec3 printColor = courtPrint(inks,spot);
-        float ao = textureLod(contact,field,0.).r;
+        float ao = texture2D(contact,field).r;
         float tile = fract(dot(floor(worldP.xz*.5+.5),vec2(3.43,4.67)));
         float relief = .16 + .85*printColor.r;
         if (style == 1.) albedo*=printColor;
@@ -295,7 +294,7 @@ export function printMaterial(
           // Rotate from the nib's axes back to the paving's XZ axes.
           vec2 along=vec2(.00084,.0012);
           vec2 across=vec2(-along.y,along.x);
-          vec2 slope=tint.a-wane*vec2(textureLod(wet,field-along,0.).a,textureLod(wet,field-across,0.).a);
+          vec2 slope=tint.a-wane*vec2(texture2D(wet,field-along).a,texture2D(wet,field-across).a);
           paintSlope=mat2(normalize(along),normalize(across))*slope;
           float bead=max(0.,slope.x);
           // Pigment only gathers at an edge, not across a stain that has faded.
