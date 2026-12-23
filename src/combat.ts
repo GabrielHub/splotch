@@ -83,8 +83,11 @@ import {
 } from './systems/climate.ts'
 import { WORKS, WORK_UNIT, workSpots, type Blow, type Work } from './works.ts'
 import { bossSealed, bossWard, type Hit } from './systems/bosses/index.ts'
+import { call, calling, canRevive, REVIVE } from './systems/revive.ts'
+import { friend, NONE, sideOf } from './crews.ts'
 import { lean, pay, tickCoin } from './systems/coins.ts'
 import { CASK, tumble } from './systems/casks.ts'
+import { inLight, kindle, snuff, touch } from './systems/lamps.ts'
 import { contents, FALL, falling, filled } from './systems/props.ts'
 import {
   ground,
@@ -138,7 +141,7 @@ export function emit(
 
 export function opposed(game: Game, from: string, to: Combatant) {
   if (from === to.id || to.hp <= 0) return false
-  if (game.mode === 'pvp') return true
+  if (game.mode === 'pvp') return !friend(sideOf(game, ecs(game).fighter(from)), true, to)
   // A projectile may outlive its owner. Preserve allegiance on disconnect
   // and when a slain monster leaves the actor list.
   const source = ecs(game).body(from)
@@ -191,6 +194,12 @@ export function fracture(
   dz: number,
 ) {
   if (!active(game, b) || broken(game, b)) return
+  if (b.lamp) {
+    const does = touch(spell)
+    if (does === 'light') kindle(game, b, owner, spell)
+    else if (does) snuff(game, b, owner, spell)
+    return
+  }
   // An element that mixes with what a prop holds sets it off at a touch.
   const held = contents(game, b)
   const landed = reagent(spell)
@@ -326,6 +335,7 @@ function ward(
 ) {
   met = versus(kind, spell, reaction)
   if (met) power *= met === 'weak' ? WEAK_BOOST : immune(kind, reagent(spell)) ? 0 : RESIST_SCALE
+  if (!isBoss(kind) && climateOf(game) === 'dark' && inLight(game, target)) power *= WEATHER.dark.lit
   // A boss gimmick may reshape the hit, or seal the body against plating and marks.
   hit.owner = owner
   hit.spell = spell
@@ -393,7 +403,7 @@ function hurtFast(
   map: Layout | undefined,
   source: Actor | undefined,
   ownerAllied: boolean,
-  pvp: boolean,
+  side: number,
   owner: string,
   target: Combatant,
   power: number,
@@ -414,7 +424,7 @@ function hurtFast(
   }
   const kind = target.kind
   const fighter = kind === 'roach' ? undefined : world.fighter(target.id)
-  const friendly = owner === target.id || (!pvp && ownerAllied === (kind === 'player'))
+  const friendly = owner === target.id || friend(side, ownerAllied, target)
   if (friendly) {
     if (
       !fighter ||
@@ -429,6 +439,7 @@ function hurtFast(
   }
   const warded = kind !== 'roach' && kind !== 'player' && game.mode === 'horde'
   if (warded) power = ward(game, owner, target, kind, power, spell, dx, dz, reaction, !silent)
+  else if (fighter && !friendly && game.mode === 'horde' && canRevive(game)) power *= REVIVE.harm
   const value = Math.min(target.hp, power)
   target.hp -= value
   if (!friendly) {
@@ -487,10 +498,19 @@ function hurtFast(
   if (target.hp > 0) return
   if (fighter) {
     fighter.deaths++
-    fighter.respawn = game.mode === 'training' && !fighter.bot ? 2 : game.mode === 'pvp' ? 3 : 0
+    fighter.respawn =
+      game.mode === 'training' && !fighter.bot
+        ? 2
+        : game.mode === 'pvp'
+          ? canRevive(game, fighter)
+            ? REVIVE.away
+            : 3
+          : 0
     fighter.attack = null
     fighter.charge = 0
     fighter.windup = 0
+    fighter.falls = (fighter.falls ?? 0) + 1
+    fighter.queue = []
     if (reaction) fighter.boiled = true
   }
   // A prop has no fighter row, so felling one scores no kill.
@@ -567,7 +587,7 @@ export function hurt(
   if (target.hp <= 0 || target.invuln > 0 || power <= 0) return
   const world = ecs(game)
   const source = world.fighter(owner)
-  const pvp = game.mode === 'pvp'
+  const side = sideOf(game, source)
   const sourceBody = source ?? world.body(owner)
   const ownerAllied = sourceBody ? sourceBody.kind === 'player' : !owner.startsWith('mob-')
   hurtFast(
@@ -576,7 +596,7 @@ export function hurt(
     undefined,
     source,
     ownerAllied,
-    pvp,
+    side,
     owner,
     target,
     power,
@@ -607,6 +627,7 @@ export function restore(game: Game, source: Combatant, amount: number, silent = 
 type PreparedField = {
   field: Field
   source: Actor | undefined
+  side: number
   ownerAllied: boolean
   strength: number
   minR2: number
@@ -680,7 +701,7 @@ export function prepareFields(game: Game, world = ecs(game)): PreparedFields {
     const isHeal = kind === 'heal'
     const isWater = kind === 'water'
     const strength = kind === 'fire' ? fireHeat(remaining) : kind === 'storm' ? 1 : 0
-    const source = strength > 0 ? world.fighter(p.owner) : undefined
+    const source = strength > 0 || pvp ? world.fighter(p.owner) : undefined
     let ownerAllied = false
     if (!pvp) {
       const sourceBody = source ?? world.body(p.owner)
@@ -695,6 +716,7 @@ export function prepareFields(game: Game, world = ecs(game)): PreparedFields {
       entry = {
         field: p,
         source,
+        side: sideOf(game, source),
         ownerAllied,
         strength,
         minR2: 0,
@@ -708,6 +730,7 @@ export function prepareFields(game: Game, world = ecs(game)): PreparedFields {
     } else {
       entry.field = p
       entry.source = source
+      entry.side = sideOf(game, source)
       entry.ownerAllied = ownerAllied
       entry.strength = strength
       entry.isSteam = isSteam
@@ -781,7 +804,6 @@ export function tickPaintPrepared(
         (a.kind === 'roach' || a.y - (sub ? groundFromGrid(sub, ax, az) : ground(game, a)) <= 0.6)
       ) {
         const list = isPlayer ? prepared.playerFields : prepared.mobFields
-        const pvp = prepared.pvp
         for (let i = 0; i < count; i++) {
           const entry = list[i]
           const p = entry.field
@@ -794,7 +816,7 @@ export function tickPaintPrepared(
             a.burn = 0
             continue
           }
-          const isOpposed = pvp ? p.owner !== a.id : entry.live || entry.ownerAllied !== isPlayer
+          const isOpposed = entry.live || !friend(entry.side, entry.ownerAllied, a)
           if (!isOpposed) {
             if (entry.isHeal) heal = true
           } else {
@@ -821,7 +843,7 @@ export function tickPaintPrepared(
       map,
       stray ? undefined : harm.source,
       harm.ownerAllied && !stray,
-      prepared!.pvp,
+      harm.side,
       stray ? '' : p.owner,
       a,
       (stray ? 2.2 : 8) * intensity * dt,
@@ -833,7 +855,6 @@ export function tickPaintPrepared(
     if (p.kind === 'fire' && a.hp < before) a.fieldHeat = intensity
   }
   if (a.burn > 0) {
-    const pvp = prepared ? prepared.pvp : game.mode === 'pvp'
     const source = world.fighter(a.burnBy)
     const sourceBody = source ?? world.body(a.burnBy)
     const ownerAllied = sourceBody ? sourceBody.kind === 'player' : !a.burnBy.startsWith('mob-')
@@ -843,7 +864,7 @@ export function tickPaintPrepared(
       map,
       source,
       ownerAllied,
-      pvp,
+      sideOf(game, source),
       a.burnBy,
       a,
       6 * Math.min(a.burn, dt),
@@ -930,7 +951,7 @@ function chain(
   map: Layout,
   source: Actor | undefined,
   ownerAllied: boolean,
-  pvp: boolean,
+  side: number,
   first: Combatant,
   strike: Strike,
   visited: Set<Combatant>,
@@ -952,7 +973,7 @@ function chain(
     for (let j = 0; j < bodies.length; j++) {
       const enemy = bodies[j]
       if (enemy.hp <= 0 || enemy.invuln > 0 || enemy.id === owner) continue
-      if (!pvp && ownerAllied === (enemy.kind === 'player')) continue
+      if (friend(side, ownerAllied, enemy)) continue
       if (visited.has(enemy)) continue
       const dx = enemy.x - lx,
         dz = enemy.z - lz
@@ -976,7 +997,7 @@ function chain(
       map,
       source,
       ownerAllied,
-      pvp,
+      side,
       owner,
       next,
       power * 0.56 * Math.pow(0.86, i) * (planned && foe(next) ? PAYOFF : 1),
@@ -999,7 +1020,7 @@ type ImpactCtx = {
   source: Actor | undefined
   ownerAllied: boolean
   ownerIsWarrior: boolean
-  pvp: boolean
+  side: number
   horde: boolean
   strike: Strike
   mods: Mods
@@ -1044,7 +1065,7 @@ function strikeActor(
   isOpposed: boolean,
 ) {
   if (target.hp <= 0) return false
-  const { world, map, source, ownerAllied, ownerIsWarrior, pvp, strike } = ctx
+  const { world, map, source, ownerAllied, ownerIsWarrior, side, strike } = ctx
   const { owner, spell, power, heavy, charge } = strike
   if (!isOpposed) {
     if (ctx.isSteam || reagent(spell) === 'water') target.burn = 0
@@ -1061,7 +1082,7 @@ function strikeActor(
     }
     if (target.kind !== 'player' || (owner === target.id && ownerIsWarrior)) return false
     const before = target.hp
-    hurtFast(game, world, map, source, ownerAllied, pvp, owner, target, power * strength, spell, dx, dz)
+    hurtFast(game, world, map, source, ownerAllied, side, owner, target, power * strength, spell, dx, dz)
     if (target.hp === before) return false
     // A glancing bounce makes a mistake legible without stun-locks, roots,
     // knockback collision damage, forced chains or lingering burns.
@@ -1090,7 +1111,7 @@ function strikeActor(
     target.kind !== 'player' &&
     immune(target.kind as EnemyKind, ctx.element)
   ) {
-    hurtFast(game, world, map, source, ownerAllied, pvp, owner, target, power * strength, spell, dx, dz)
+    hurtFast(game, world, map, source, ownerAllied, ctx.side, owner, target, power * strength, spell, dx, dz)
     return false
   }
   let force = ctx.baseForce * strength * resist
@@ -1175,7 +1196,7 @@ function strikeActor(
     map,
     source,
     ownerAllied,
-    pvp,
+    side,
     owner,
     target,
     damage,
@@ -1261,7 +1282,7 @@ function resolve(
       // Sweeps and ground bursts can catch a soaked fighter even after
       // they have stepped out of the water.
       const map = layout(game)
-      const pvp = game.mode === 'pvp'
+      const side = sideOf(game, world.fighter(strike.owner))
       const bodies = world.bodies
       const px = p.x,
         pz = p.z
@@ -1269,7 +1290,7 @@ function resolve(
       for (let i = 0; i < bodies.length; i++) {
         const actor = bodies[i]
         if (actor.hp <= 0 || actor.invuln > 0 || actor.id === strike.owner) continue
-        if (!pvp && ownerAllied === (actor.kind === 'player')) continue
+        if (friend(side, ownerAllied, actor)) continue
         // Horde monsters answer to their mark alone, which was settled above.
         if (marks && foe(actor)) continue
         const dx = actor.x - px,
@@ -1318,7 +1339,7 @@ function resolve(
 function context(game: Game, world: CombatWorld, map: Layout, strike: Strike, isPrimer: boolean): ImpactCtx {
   const { owner, spell, heavy, charge, hazard } = strike
   const source = world.fighter(owner)
-  const pvp = game.mode === 'pvp'
+  const side = sideOf(game, source)
   const sourceBody = source ?? world.body(owner)
   const ownerAllied = sourceBody ? sourceBody.kind === 'player' : !owner.startsWith('mob-')
   const ownerIsWarrior = source?.role === 'warrior'
@@ -1335,7 +1356,7 @@ function context(game: Game, world: CombatWorld, map: Layout, strike: Strike, is
     source,
     ownerAllied,
     ownerIsWarrior,
-    pvp,
+    side,
     horde: game.mode === 'horde',
     strike,
     mods: card,
@@ -1369,7 +1390,7 @@ function context(game: Game, world: CombatWorld, map: Layout, strike: Strike, is
   }
 }
 
-function impact(...args: Parameters<typeof land>) {
+export function impact(...args: Parameters<typeof land>) {
   land(...args)
   blasts()
 }
@@ -1400,7 +1421,7 @@ function land(
   const map = layout(game)
   const { owner, spell, power, heavy, charge, dx, dz, hazard } = strike
   const ctx = context(game, world, map, strike, !!primer)
-  const { source, pvp, ownerAllied, ownerIsWarrior, electric, eruption, element } = ctx
+  const { source, side, ownerAllied, ownerIsWarrior, electric, eruption, element } = ctx
   const structural = power * (eruption ? 2.2 : 1)
   const paintRadius = Math.max(splash, pool(spell) ? 2 : heavy ? 1.75 : reagent(spell) ? 1.45 : 0.95)
   const center = sweep ? { x: p.x + dx * splash * 0.57, z: p.z + dz * splash * 0.57 } : p
@@ -1411,8 +1432,7 @@ function land(
   let origin: Combatant | undefined
   if (strike.reaction) emit(game, 'reaction', owner, center, spell, { r: splash, dx, dz, y, heavy, charge })
   if (primary) {
-    const primaryOpposed =
-      primary.hp > 0 && primary.id !== owner && (pvp || ownerAllied !== (primary.kind === 'player'))
+    const primaryOpposed = primary.hp > 0 && primary.id !== owner && !friend(side, ownerAllied, primary)
     if (strikeActor(game, ctx, primary, dx, dz, 1, primaryOpposed)) origin = primary
     if (touched) touched.add(primary)
     hit = true
@@ -1449,7 +1469,7 @@ function land(
     const isSelf = target.id === owner
     if (isSelf && skipSelf) continue
     const isPlayer = target.kind === 'player'
-    const isOpposed = !isSelf && (pvp || ownerAllied !== isPlayer)
+    const isOpposed = !isSelf && !friend(side, ownerAllied, target)
     if (!isOpposed && (!isPlayer || strike.spare)) continue
     // A blade sweeps a true arc. Everything else lands in the outline drawn
     // by its warning and by the ground it leaves behind.
@@ -1504,14 +1524,14 @@ function land(
       const gap = distance(to, target)
       const nx = gap > 0.01 ? (target.x - to.x) / gap : dx,
         nz = gap > 0.01 ? (target.z - to.z) / gap : dz
-      const isOpposed = target.id !== owner && (pvp || ownerAllied !== (target.kind === 'player'))
+      const isOpposed = target.id !== owner && !friend(side, ownerAllied, target)
       if (!isOpposed && strike.spare) continue
       if (strikeActor(game, ctx, target, nx, nz, 0.55, isOpposed)) origin ??= target
       touched!.add(target)
       hit = true
     }
   }
-  if (origin) chain(game, world, map, source, ownerAllied, pvp, origin, strike, touched!)
+  if (origin) chain(game, world, map, source, ownerAllied, side, origin, strike, touched!)
   if (ctx.mods.hole && heavy && ownerAllied && !primer && !ctx.isHeal && (!blow || blow.loud))
     swallow(game, ctx, center, splash)
   if (strike.planned) {
@@ -2106,7 +2126,7 @@ function resound(game: Game, h: Hazard) {
       map,
       source,
       ownerAllied,
-      false,
+      NONE,
       h.owner,
       target,
       h.power * strength,
@@ -2279,8 +2299,8 @@ function haul(game: Game, h: Hazard, at: Point & { r: number }, dt: number, spin
   {
     const world = ecs(game)
     const bodies = world.bodies
-    const pvp = game.mode === 'pvp'
-    const source = pvp ? undefined : world.body(h.owner)
+    const side = sideOf(game, world.fighter(h.owner))
+    const source = world.body(h.owner)
     const ownerAllied = source ? source.kind === 'player' : !h.owner.startsWith('mob-')
     const mark = { x: at.x, z: at.z, r: at.r, spell: h.spell, turn: Math.atan2(h.dx, h.dz) }
     const hx = at.x,
@@ -2290,7 +2310,7 @@ function haul(game: Game, h: Hazard, at: Point & { r: number }, dt: number, spin
     for (let i = 0; i < bodies.length; i++) {
       const a = bodies[i]
       if (a.hp <= 0 || a.invuln > 0 || a.id === h.owner) continue
-      if (!pvp && ownerAllied === (a.kind === 'player')) continue
+      if (friend(side, ownerAllied, a)) continue
       const ar = radius(a)
       const adx = a.x - hx,
         adz = a.z - hz
@@ -2353,6 +2373,8 @@ export function cast(game: Game, a: Actor, attack: Attack, repeat = false) {
     a.charge = 0
     return broke(game, a)
   }
+  const mate = repeat ? undefined : calling(game, a)
+  if (mate) return call(game, a, mate, attack, MANA[attack])
   a.mana -= MANA[attack]
   const strike = playerStrike(a, attack)
   const { spell, dx, dz, heavy, charge: c } = strike

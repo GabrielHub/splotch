@@ -1,4 +1,6 @@
 import * as T from 'three'
+import { drawFall } from './effects/revive'
+import { seatColor } from './splotch'
 import { type Game, type GameEvent, type Actor } from './model'
 import { family as footprintFamily } from './footprint'
 import { FROST, isIcy, rainfall } from './weather'
@@ -18,6 +20,7 @@ import { drawBosses } from './effects/bosses'
 import { drawStations } from './effects/boons'
 import { drawSeams } from './effects/seams'
 import { clearFieldCache, drawField, pruneFieldCache } from './effects/fields'
+import { drawLamps } from './effects/lamps'
 import { drawProjectile } from './effects/projectiles'
 
 const rand = Math.random
@@ -115,6 +118,7 @@ export class Effects {
       b.visible = false
     }
     for (const l of this.draw.lights) l.intensity = 0
+    this.draw.glows.length = 0
   }
   event(e: GameEvent, actors: readonly Actor[], calm = false) {
     // Water lands as ice on a cold stage and breaks up like it.
@@ -130,7 +134,7 @@ export class Effects {
       this.draw.light(x, y + 1, z, color, 16)
       return
     }
-    if (e.small) {
+    if (e.small && kind !== 'recall') {
       // Keep a local splash on each shell without a hero-sized flash or
       // a light, camera impulse and particle shower per member of a rank.
       if (ko)
@@ -152,6 +156,7 @@ export class Effects {
       return
     }
     const big = !!hazard || !!heavy
+    const back = kind === 'spawn' && !!heavy
     // A blow that lands in a pool rocks it.
     const { fields } = this.draw.magic
     if (impact && fields.surfaceAt(x, z) === 'water') fields.disturb(x, z, big ? 4 : 1.6)
@@ -168,6 +173,8 @@ export class Effects {
     }
     const slash = actor?.role === 'warrior' && !(isBoss(actor.kind) && !heavy)
     let life = lifespan[kind]
+    if (back) life = 0.8
+    const crew = back && e.target ? seatColor({ actors }, e.target) : color
     if (e.shock) life = 0.38
     if (impact && big) life *= 2
     if (slash) life = 0.33
@@ -177,14 +184,14 @@ export class Effects {
     if (ko || cast || impact) this.draw.light(x, Math.max(1.6, y), z, color, hazard ? 99 : big ? 47 : 13)
     // Each reaction is followed by its impact. Only that impact contributes
     // sparks and point lights, leaving the mixing cue clear of duplicate flashes.
-    const count = impact ? (hazard ? 72 : big ? 52 : 24) : (sparkCounts[kind] ?? 0)
+    const count = back ? 90 : impact ? (hazard ? 72 : big ? 52 : 24) : (sparkCounts[kind] ?? 0)
     for (let i = 0; i < count && this.sparks.length < 1900; i++) {
       const a = rand() * tau
       const speed = (2 + rand() * (impact ? Math.max(6, e.r * 4) : 7)) * (cast ? 0.55 : 1)
       const shard = kind === 'crack' && i % 2 === 0
       const dust = shard || (impact && big && i % 8 === 0) || (kind === 'break' && i % 3 === 0)
       const stone = shard ? plating : i % 3 ? '#68606c' : '#34303a'
-      const c = dust ? stone : fire ? sparkHot[i % 3] : i % 3 ? color : pale
+      const c = back ? (i % 4 ? crew : pale) : dust ? stone : fire ? sparkHot[i % 3] : i % 3 ? color : pale
       const thrust = cast ? 8 : kind === 'dash' ? -8 : kind === 'hit' ? 6 : 0
       this.sparks.push({
         x,
@@ -236,18 +243,21 @@ export class Effects {
       (x, z, size) => m.stamp('surface', x, 0, z, size, pale),
       layout(g).pages,
     )
-    const decay = Math.exp(-dt * 9.8)
-    for (let i = 0; i < this.draw.lights.length; i++) this.draw.lights[i].intensity *= decay
+    this.draw.dim(dt)
     for (let i = 0; i < this.draw.all.length; i++) this.draw.all[i].count = 0
     for (let i = 0; i < g.actors.length; i++) {
       const a = g.actors[i]
+      m.cue(a.id)
       if (a.hp > 0 && g.phase !== 'intro') {
         const tag =
-          couch && a.kind === 'player' ? tags[Number(a.id.slice(1)) - 1] : a.id === self ? tags[0] : undefined
-        m.cue(a.id)
+          a.kind === 'player' && (couch || g.mode === 'pvp')
+            ? seatColor(g, a.id)
+            : a.id === self
+              ? tags[0]
+              : undefined
         drawActor(this.draw, g, a, tag)
         if (a.kind === 'player') holdStream(this.streams, g, a, t)
-      }
+      } else drawFall(this.draw, g, a)
     }
     drawStreams(this.draw, this.streams)
     drawSeams(this.draw, g)
@@ -256,6 +266,7 @@ export class Effects {
     if (g.phase !== 'intro') drawBosses(this.draw, g)
     m.cue()
     drawStations(this.draw, g)
+    drawLamps(this.draw, g)
     staged?.(this.draw)
     for (let i = 0; i < g.hazards.length; i++) {
       m.cue('hazard ' + g.hazards[i].id)
@@ -295,6 +306,13 @@ export class Effects {
     this.lighting.update(this.draw.lights)
     for (let i = 0; i < this.draw.all.length; i++) this.draw.all[i].flush()
     m.end()
+  }
+
+  get glows() {
+    return this.draw.glows
+  }
+  get lights() {
+    return this.draw.lights
   }
 
   // Run the waves once, so the first pool of a match needs no new program.

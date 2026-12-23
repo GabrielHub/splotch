@@ -283,6 +283,28 @@ export const CUES: Record<BossKind, { enter: readonly Cue[]; leave: readonly Cue
       { at: 2.6, sound: 'clank', pitch: 1.8, gain: 0.5 },
     ],
   },
+  lampblack: {
+    // One lid for each lamp that goes. See `goneBy` in lampLight.ts.
+    enter: [
+      ...every(3, 0.7, 0.42, { sound: 'lid', pitch: 1.15 }),
+      { at: 2, sound: 'lid', pitch: 0.7, shake: 0.12 },
+      { at: 2.5, sound: 'breath', pitch: 0.6 },
+      { at: 3.1, sound: 'creak', pitch: 0.6 },
+      { at: LAND - 0.2, sound: 'swish', pitch: 0.5 },
+      { at: LAND, sound: 'boom', shake: 0.9 },
+      { at: LAND + 0.03, sound: 'clank', pitch: 0.6 },
+      { at: LAND + 0.18, sound: 'roar', pitch: 0.75, shake: 0.35 },
+    ],
+    leave: [
+      { at: 0.05, sound: 'roar', pitch: 1.4, gain: 0.8 },
+      { at: 0.4, sound: 'hiss', pitch: 0.7 },
+      { at: 1, sound: 'hiss', pitch: 1.1, shake: 0.15 },
+      { at: 1.75, sound: 'pop', shake: 0.8 },
+      { at: 1.78, sound: 'boom', gain: 0.7 },
+      { at: 1.85, sound: 'pages' },
+      { at: 2.5, sound: 'clank', pitch: 1.5, gain: 0.6 },
+    ],
+  },
   maker: {
     enter: [
       ...Array.from({ length: 4 }, (_, i): Cue => ({

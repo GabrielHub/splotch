@@ -23,11 +23,14 @@ import { ecs, type CombatWorld } from '../ecs/world.ts'
 import { BEATS, MANA, rivals, rand } from './rules.ts'
 import { lands } from './drift.ts'
 import { mods } from './cards.ts'
+import { allied } from '../crews.ts'
+import { calling, canRevive, codeOf, isSplotch, isWhole, matched, REVIVE, yielded } from './revive.ts'
 import { lean, nearestCoin } from './coins.ts'
 import { forage } from './magpies.ts'
 import { deal, streak, wildTurn } from './boons.ts'
 import { followed } from './chests.ts'
 import { walk, look, movePlayer } from './motion.ts'
+import { flutter } from './moths.ts'
 import { botPlan, busy } from './bosses/index.ts'
 import { DECK, grade, onDeck } from './tower.ts'
 
@@ -74,7 +77,7 @@ function targetFor(game: Game, world: CombatWorld, map: Layout, a: Actor, ax = 0
   for (let i = 0; i < list.length; i++) {
     const other = list[i] as Combatant & Partial<Prop>
     if (other.hp <= 0 || other.id === aid) continue
-    if (!pvp && isPlayer === (other.kind === 'player')) continue
+    if (pvp ? (other as Partial<Actor>).crew === a.crew : isPlayer === (other.kind === 'player')) continue
     if (props && other.prop) continue
     // A hand in the air or a serpent under the floor cannot be aimed at.
     if (isPlayer && !pvp && other.invuln > 0) continue
@@ -106,7 +109,7 @@ function targetFor(game: Game, world: CombatWorld, map: Layout, a: Actor, ax = 0
 // A thumbstick has no cursor depth. Prefer an injured ally along the
 // indicated line, or the most hurt nearby ally if the stick is neutral.
 function aidTarget(game: Game, world: CombatWorld, map: Layout, a: Actor, ax: number, az: number) {
-  if (game.mode !== 'horde') return
+  if (game.mode === 'training') return
   const aim = Math.sqrt(ax * ax + az * az)
   const invAim = aim > 0 ? 1 / aim : 0
   const team = world.team
@@ -114,7 +117,7 @@ function aidTarget(game: Game, world: CombatWorld, map: Layout, a: Actor, ax: nu
     target: Actor | undefined
   for (let i = 0; i < team.length; i++) {
     const other = team[i]
-    if (other === a || other.hp <= 0 || other.hp >= other.maxHp || other.kind !== 'player') continue
+    if (other === a || other.hp <= 0 || other.hp >= other.maxHp || !allied(game, a, other)) continue
     const dx = other.x - a.x,
       dz = other.z - a.z
     const d2 = dx * dx + dz * dz
@@ -216,7 +219,7 @@ function control(
     const point =
       aim &&
       input.aimDistance !== undefined &&
-      a.role !== 'warrior' &&
+      (a.role !== 'warrior' || !!calling(game, a)) &&
       (bloom || a.queue.length >= 3 || form(spell, a.role, attack) === 'mortar')
     let target = bloom
       ? point
@@ -267,6 +270,24 @@ function control(
       a.charge + (a.attack === 'heavy' ? (dt * mods(game).heavyCharge) / 1.05 : dt / 0.66),
     )
   else if (a.cooldown <= 0) cast(game, a, a.attack)
+}
+
+// The fallen teammate this bot sees to: the closest one it is the closest bot to.
+function tend(game: Game, world: CombatWorld, a: Actor) {
+  let best: Actor | undefined
+  for (const mate of world.team) {
+    if (mate.hp > 0 || !allied(game, a, mate) || !isSplotch(game, mate)) continue
+    if (best && distance(a, best) <= distance(a, mate)) continue
+    const taken = world.rivals.some(
+      (b) =>
+        b !== a &&
+        b.hp > 0 &&
+        allied(game, a, b) &&
+        (distance(b, mate) < distance(a, mate) || matched(codeOf(game, mate), b.queue) === 3),
+    )
+    if (!taken) best = mate
+  }
+  return best
 }
 
 // The rune for each element, the rune that beats it, and the rune that
@@ -365,6 +386,13 @@ function bot(game: Game, world: CombatWorld, map: Layout, a: Actor, dt: number) 
     t.mz = far > 0.3 ? ((goal.z - a.z) / far) * skill.pace : 0
     if (plan?.dash && a.dashCd <= 0) t.dash = true
   }
+  const mate = canRevive(game, a) ? tend(game, world, a) : undefined
+  if (mate && !plan?.move && !isWhole(mate) && distance(a, mate) > REVIVE.near * 0.8) {
+    const goal = route(game, a, mate, map)
+    const far = Math.max(0.01, distance(a, goal))
+    t.mx = ((goal.x - a.x) / far) * skill.pace
+    t.mz = ((goal.z - a.z) / far) * skill.pace
+  }
   // A card can turn the team's own floor on it. Step off before anything else.
   const hot = plan?.hold ? undefined : scorched(game, a)
   if (hot) {
@@ -372,7 +400,13 @@ function bot(game: Game, world: CombatWorld, map: Layout, a: Actor, dt: number) 
     t.mx = (a.x - hot.x) / far
     t.mz = (a.z - hot.z) / far
   }
-  if (
+  if (mate && isWhole(mate) && !a.attack && !yielded(game, mate)) {
+    // Fighting waits while it loads the call, which takes it about as long as a person.
+    if (a.stun <= 0 && a.cooldown <= 0 && rand(game) < dt * 1.5) {
+      t.press.push(...codeOf(game, mate))
+      t.light = true
+    }
+  } else if (
     !plan?.hold &&
     !a.attack &&
     a.stun <= 0 &&
@@ -546,6 +580,7 @@ function monster(game: Game, world: CombatWorld, map: Layout, a: Actor, dt: numb
     // It only covers ground while it is off it.
     speed = hopping(a.kind, a.id, game.time)!.up ? speed / species.hop.air : 0
   }
+  if ('flame' in species && flutter(game, a, speed, dt)) return
   if (a.kind === 'magpie' && forage(game, a, speed, dt)) return
   const target = targetFor(game, world, map, a)
   if (!target) return

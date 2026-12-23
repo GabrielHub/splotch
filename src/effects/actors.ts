@@ -29,12 +29,17 @@ import { FALL_OFF } from '../pages'
 import { FLAT } from '../systems/bosses/kingpin'
 import { skids } from '../systems/climate'
 import { FROST, isIcy } from '../weather'
+import { drawCall } from './revive'
+import { seatColor } from '../splotch'
+import { calling } from '../systems/revive'
 import { drawAim, drawWindup } from './warnings'
 
 const actorShape: Footprint = { x: 0, z: 0, r: 1, spell: 'x', turn: 0 }
 export function drawActor(fx: EffectDraw, g: Game, a: Actor, tag?: string) {
+  const mate = calling(g, a)
+  if (mate) drawCall(fx, g, a, mate)
   // Someone falling between two pages has no floor to mark.
-  if (tag && !(g.shift && a.y < ground(g, a) - FALL_OFF)) drawAim(fx, g, a, tag)
+  else if (tag && !(g.shift && a.y < ground(g, a) - FALL_OFF)) drawAim(fx, g, a, tag)
   if (a.windup > 0) drawWindup(fx, g, a)
 
   if (a.burn > 0 || a.slow > 0 || a.root > 0 || a.stun > STAGGER) drawStatus(fx, a)
@@ -202,12 +207,13 @@ function drawPlating(fx: EffectDraw, a: Actor) {
 function drawCharge(fx: EffectDraw, g: Game, a: Actor) {
   const { x, y, z, dx, dz, charge } = a
   const spell = recipe(a.queue),
-    c = ink(spell),
+    caller = calling(g, a),
+    c = caller ? seatColor(g, caller.id) : ink(spell),
     m = fx.magic,
     t = fx.clock
   const turn = Math.atan2(dx, dz)
   const quiet = fx.quiet(g, a.id)
-  const error = RECIPES[spell].dud
+  const error = caller ? undefined : RECIPES[spell].dud
   const bites = error === 'burst' || error === 'shock'
   if (bites) fx.misfire(x, z, 1.1 + 0.1 * Math.sin(t * 24), 0.84)
   if (!a.attack) {

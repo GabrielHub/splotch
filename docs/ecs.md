@@ -36,16 +36,20 @@ When a player reconnects mid-match, the next broadcast starts a fresh baseline f
 Each input sample is split into steps of at most 1/60 s. The first step consumes discrete controls. All steps contribute to the same outgoing event list.
 
 1. Retire fallen enemies, advance wave scheduling and handle respawns.
-2. Apply ground effects, burn and countdowns. Resolve player and rival inputs.
+2. Apply ground effects, burn and countdowns. Resolve player and rival inputs, then gather, crawl and land [fallen teammates](../src/systems/revive.ts).
 3. Advance brood warnings and releases, boss gimmicks, ordinary enemy decisions and swarm steering. Each newly emitted insect moves on the release step. Damage stops subsequent ranks as soon as their source dies.
 4. Separate solids in a spatial grid, integrate bodies, constrain movement to the arena and resolve contact with cover. Tiny bodies share terrain and navigation with fighters.
 5. Advance shots, detonate committed hazards, expire temporary entities and remove dead insects. Resolve team wipes, victory, wave breaks and revivals.
+
+Sides come from [`crews.ts`](../src/crews.ts). In Versus a fighter's `crew` is their color and equal colors are allies. In every other mode players face monsters. Ask `opposed`, `friend` or `allied`, never the mode.
 
 ## Courts and props
 
 [`COURTS`](../src/systems/courts.ts) describes each floor's main court. `plan` rolls one from the layout seed: its edge, its cover and up to nine places for a prop. It uses the layout's own generator and must stay free of `Math.random` and match state, because the room and every client build the court for themselves.
 
 A prop is a cover block with `holds`. An empty place is that block broken, so the damage map is the only state and it already reaches late joiners. [`restock`](../src/systems/props.ts) stands props up at the start of a wave, and `refill` adds one every few seconds of it. `fracture` breaks one and queues `spill`, which goes through `land` like any strike. A prop with `rolls` leaves its place and becomes a `cask` hazard, which [casks.ts](../src/systems/casks.ts) moves with the shared rolling physics. A `blank` prop can't be chipped, so its damage records which element filled it. Read what is inside any prop with `contents`. Don't give a prop rules of its own. Cover with `falls` leaves a delayed `quake` mark where it will come down, and cover with `weak` breaks faster to that element. The models are in [stageProps.ts](../src/stageProps.ts), looked up by the name on the floor's card.
+
+A lamp is a cover block with `lamp`, laid by a court's `lamps`. It never breaks: its entry in the damage map counts the oil left, and 0 is dark. [lamps.ts](../src/systems/lamps.ts) lights it, puts it out and burns it down, and `inLight` is the one question the rules ask about light. The picture is separate. [lampLight.ts](../src/lampLight.ts) gathers what glows each frame, and the stage's light pattern draws it, so lamps cost no light sources. Its red channel is how much light falls on a spot and the other three are its color. Everything a spell asks for with `fx.light` lands there too, and `fx.glow` lights the ground alone. Unlit stone is nearly black, and a monster there keeps only its eyes: `outlined` fades its outline and its health bar.
 
 A coin in the Counting House is a hazard of kind `coin` that threatens nobody. It never moves: its direction, charge and age say where it was thrown from and how far along it is, so it costs the wire almost nothing. [coins.ts](../src/systems/coins.ts) holds every rule about mana there. `pay` turns damage into coins, `lean` says whether the stage is short of mana, and `settleUp` hands out what is left when a wave ends.
 

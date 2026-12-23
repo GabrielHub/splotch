@@ -10,6 +10,7 @@ import { Gutter } from './creatures/gutter'
 import { Hellbox } from './creatures/hellbox'
 import { Hush, Note } from './creatures/hush'
 import { Kingpin } from './creatures/kingpin'
+import { Lampblack, Moth } from './creatures/lampblack'
 import { Monolith } from './creatures/monolith'
 import { Magpie, Penny } from './creatures/piggy'
 import { Thicket } from './creatures/thicket'
@@ -27,8 +28,10 @@ const creatures: Record<string, (new (kind: string) => Carved) | undefined> = {
   hellbox: Hellbox,
   hush: Hush,
   kingpin: Kingpin,
+  lampblack: Lampblack,
   magpie: Magpie,
   monolith: Monolith,
+  moth: Moth,
   pan: Pan,
   piggy: Penny,
   rootnote: Note,

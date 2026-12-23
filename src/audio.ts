@@ -1,3 +1,4 @@
+import { victor } from './crews.ts'
 import type { Element, Game, GameEvent } from './model'
 import { DROPS, rideTime, whereabouts } from './ascent'
 import { isBoss } from './enemies'
@@ -162,6 +163,8 @@ const warnings = new Set<GameEvent['kind']>([
   'splat',
   'spit',
   'gulp',
+  'lunge',
+  'flare',
 ])
 const spacing: Partial<Record<GameEvent['kind'], number>> = {
   heal: 0.66,
@@ -207,9 +210,14 @@ export class CombatMix {
   admit(e: GameEvent, now: number, mine: boolean, incoming: boolean, boss: boolean) {
     const kind = e.kind
     if (!mine && !incoming && (kind === 'hit' || kind === 'heal')) return
-    const priority = warnings.has(kind) || kind === 'crack' || (kind === 'death' && (incoming || !!e.heavy))
+    const priority =
+      warnings.has(kind) ||
+      kind === 'crack' ||
+      kind === 'recall' ||
+      (kind === 'spawn' && !!e.heavy && e.owner === e.target && !boss) ||
+      (kind === 'death' && (incoming || !!e.heavy))
     const distant = !priority && !mine && !incoming && !boss && kind !== 'wave' && kind !== 'draft'
-    const release = mine && (kind === 'cast' || kind === 'dash' || kind === 'dud')
+    const release = mine && (kind === 'cast' || kind === 'dash' || kind === 'dud' || kind === 'recall')
     const source = release ? e.owner : incoming ? 'incoming' : mine ? 'local' : boss ? 'boss' : 'arena'
     const accent = !!e.heavy || !!e.hazard
     // Secondary blows can't take the place of the next full impact.
@@ -398,7 +406,7 @@ export class Sound {
     if (!play) return
     // Outside versus the winner only marks the clear, which the whole team shares.
     const pvp = game.mode === 'pvp'
-    const win = pvp ? !!game.winner && this.locals.has(game.winner) : !!game.winner
+    const win = pvp ? [...this.locals].some((id) => victor(game, id)) : !!game.winner
     const draw = pvp && !game.winner
     chime(play, win ? [53, 60, 63, 68, 72, 77] : draw ? [65, 68, 65] : [65, 63, 60, 56, 53], 0.22, 0.135)
     if (unlocked) chime(play, [68, 72, 75, 80], 1.15, 0.067)
@@ -412,7 +420,7 @@ export class Sound {
 
   event(e: GameEvent, game: Game, focusX: number) {
     // Skip roach splashes before looking up their owners.
-    if (e.small && e.kind !== 'impact') return
+    if (e.small && e.kind !== 'impact' && e.kind !== 'recall') return
     const mine = this.locals.has(e.owner)
     const incoming = !!e.target && this.locals.has(e.target)
     if ((mine && (e.kind === 'cast' || e.kind === 'wash')) || (e.kind === 'hit' && (incoming || mine)))

@@ -101,6 +101,8 @@ While a boss with a gimmick lives, the panel adds a **Bosses** group. Each entry
 | `piggy.stuff`     | Penny: stuff it full           | Fills it, so its next move is the leap                                |
 | `piggy.tip`       | Penny: tip it over             | A reaction catches it breathing in                                    |
 
+The **Team** group knocks out a teammate (`team.fell`), ready to be called back.
+
 The **Cards** group opens a draft on the current floor (`cards.draft`) or adds a card to the run (`cards.take` with its id).
 
 Coils, hands and pods are props, not fighters. Spawn leaves them out, and they rise only beside a live boss through its own module. **All monsters** fells the boss and its props go with it. **All but bosses** leaves a boss's props standing. The readout lists each live boss's gimmick state and the prop count, and `state().bosses` carries the same.

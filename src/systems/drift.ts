@@ -119,7 +119,7 @@ export function carry(game: Game, from: Game['shift'], to: Game['shift'], self?:
   const riders: { p: Point; page: number }[] = []
   const add = (p: Point, page = pageOver(pages, p.x, p.z)) => page >= 0 && riders.push({ p, page })
   for (const a of game.actors)
-    if (a.id !== self?.id && a.hp > 0 && !isFree(a.kind) && grounded(game, a)) add(a)
+    if (a.id !== self?.id && (a.hp > 0 || a.kind === 'player') && !isFree(a.kind) && grounded(game, a)) add(a)
   if (self && grounded(game, self)) add(self)
   for (const a of game.swarm) if (grounded(game, a)) add(a)
   game.shift = to

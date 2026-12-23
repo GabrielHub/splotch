@@ -1,7 +1,7 @@
+import { allied, assign, crewsOf, goal, rankCrews } from '../crews.ts'
 import { DRILL, enemies, enemyArmor, enemyHp, horde, isBoss, type EnemyKind } from '../enemies.ts'
 import {
   PVP_TIME,
-  PVP_KILLS,
   vitality,
   type Game,
   type Actor,
@@ -19,8 +19,10 @@ import { emit } from '../combat.ts'
 import { MANA, rivals, rand } from './rules.ts'
 import { equipBrood, strays } from './swarm.ts'
 import { equipBoss } from './bosses/index.ts'
+import { isDropping, rise } from './revive.ts'
 import { lean, LEAN, settleUp } from './coins.ts'
 import { restock } from './props.ts'
+import { illuminate, trim } from './lamps.ts'
 import { STAGES, debut } from './stages.ts'
 import { NO_CARD, CARD_IDS, mods, type CardId } from './cards.ts'
 import { LEVER, openDraft, REVEAL, vote } from './chests.ts'
@@ -86,7 +88,7 @@ export function actor(player: Player, p: Point, kind: Kind = 'player', hp = HP[p
     lastHitAt: -10,
   }
 }
-function safest(game: Game, r: number, guardian = false): Point {
+function safest(game: Game, r: number, guardian = false, from?: Actor): Point {
   let p: Point = { x: 0, z: 0 },
     best = -Infinity
   const { floors, structMeta, blocks, walls } = layout(game)
@@ -113,7 +115,7 @@ function safest(game: Game, r: number, guardian = false): Point {
     let gap = 30
     for (let j = 0; j < solid.length; j++) {
       const a = solid[j]
-      if (a.hp <= 0) continue
+      if (a.hp <= 0 || (from && a.kind === 'player' && allied(game, from, a as Actor))) continue
       const d = distance(candidate, a)
       const weighted = a.kind === 'player' ? d : 2 * d
       if (weighted < gap) gap = weighted
@@ -141,7 +143,7 @@ export function respawn(game: Game, a: Actor) {
     game.mode === 'training'
       ? dummyPositions[Number(a.id.slice(-1))]
       : game.mode === 'pvp'
-        ? safest(game, 8.75)
+        ? safest(game, 8.75, false, a)
         : safest(game, 2)
   place(game, a, pos, a.maxHp)
   emit(game, 'spawn', a.id, a, 'ink', { target: a.id, r: a.scale })
@@ -149,7 +151,7 @@ export function respawn(game: Game, a: Actor) {
 
 // Reset movement and casting on the registered fighter, retaining identity,
 // equipment and scores. Only a respawn restores all health.
-function place(game: Game, a: Actor, pos: Point, hp: number) {
+export function place(game: Game, a: Actor, pos: Point, hp: number) {
   const { id, name, role, skin, bot, kind, maxHp, kills, deaths, damage, casts } = a
   Object.assign(a, actor({ id, name, role, skin, bot }, pos, kind, maxHp), {
     y: ground(game, pos),
@@ -375,6 +377,7 @@ function newWave(game: Game) {
       // where they stand while the rest of the floor is built around them.
       const { x, z, dx, dz } = a
       place(game, a, riding ? { x, z } : seat(i, count), a.hp)
+      a.falls = 0
       if (riding) Object.assign(a, { dx, dz })
     })
     if (riding) emit(game, 'impact', '', { x: 0, z: 0 }, 'ink', { heavy: true, r: 3.5, charge: 1 })
@@ -384,6 +387,7 @@ function newWave(game: Game) {
     for (const a of world.team) a.mana = LEAN.start
   // Before the pack arrives, so nobody lands on one.
   restock(game)
+  trim(game)
   const intro = !game.practiceBoss && (isBossWave(game.wave) || waveInFloor(game.wave) === 1)
   game.phase = intro ? 'intro' : 'playing'
   game.timer = intro ? introSeconds(game.wave) : 0
@@ -433,10 +437,18 @@ function start(
     remaining: 0,
     nextSpawn: 0,
   }
+  // Teammates start side by side.
+  const crews = mode === 'pvp' ? assign(roster) : undefined
+  const line = roster.map((_, i) => i)
+  if (crews && new Set(crews).size < roster.length) line.sort((a, b) => crews[a] - crews[b] || a - b)
   roster.forEach((player, i) => {
-    const start = polar((i * PI2) / roster.length, mode === 'pvp' ? 8.5 : mode === 'training' ? 3.1 : 2)
+    const start = polar(
+      (line.indexOf(i) * PI2) / roster.length,
+      mode === 'pvp' ? 8.5 : mode === 'training' ? 3.1 : 2,
+    )
     const p = actor(player, start)
-    if (mode === 'pvp') {
+    if (crews) {
+      p.crew = crews[i]
       p.invuln = 0.6
       if (p.bot) {
         p.hp = p.maxHp = Math.round(p.maxHp * rivals[difficulty].hp)
@@ -490,7 +502,7 @@ export function reinforcements(game: Game, dt: number) {
   const actors = world.actors
   for (let i = 0; i < actors.length; i++) {
     const a = actors[i]
-    if (a.hp <= 0 && a.respawn > 0 && (a.respawn -= dt) <= 0) respawn(game, a)
+    if (a.hp <= 0 && a.respawn > 0 && !isDropping(a) && (a.respawn -= dt) <= 0) respawn(game, a)
   }
 }
 
@@ -553,23 +565,20 @@ export function objectives(game: Game, dt: number) {
     game.timer = Math.max(0, game.timer - dt)
     let won = game.timer <= 0
     if (!won) {
-      for (let i = 0; i < team.length; i++)
-        if (team[i].kills >= PVP_KILLS) {
-          won = true
-          break
-        }
+      const enough = goal(game)
+      won = crewsOf(game).some((c) => c.kills >= enough)
     }
     if (won) {
       game.phase = 'over'
       const rank = (a: Actor, b: Actor) => b.kills - a.kills || a.deaths - b.deaths || b.damage - a.damage
-      const leaders = team.toSorted(rank)
-      game.winner = team.length > 1 && rank(leaders[0], leaders[1]) === 0 ? null : (leaders[0]?.id ?? null)
+      const [lead, next] = crewsOf(game).sort(rankCrews)
+      game.winner = !lead || (next && rankCrews(lead, next) === 0) ? null : lead.members.toSorted(rank)[0].id
     }
   }
   if (game.mode === 'horde') {
     let anyAlive = false
     for (let i = 0; i < team.length; i++)
-      if (team[i].hp > 0) {
+      if (team[i].hp > 0 || isDropping(team[i])) {
         anyAlive = true
         break
       }
@@ -596,6 +605,7 @@ export function objectives(game: Game, dt: number) {
         if (isBossWave(game.wave) || game.practiceBoss) {
           if (!game.timer) {
             game.timer = bossFall(game.wave)
+            illuminate(game)
             world.clearSpells()
             // The run is safe from here. A lingering burn can't take it back.
             for (const a of team) {
@@ -627,10 +637,8 @@ export function objectives(game: Game, dt: number) {
         for (let i = 0; i < team.length; i++) {
           const a = team[i]
           const purse = a.hp > 0 ? Math.max(a.mana, LEAN.start) : LEAN.start
-          if (a.hp <= 0) {
-            respawn(game, a)
-            if (!cleared && !rest) a.hp = RALLY * a.maxHp
-          } else a.hp = Math.min(a.maxHp, a.hp + (cleared ? FLOOR_HEAL : BREAK.heal * rest) * a.maxHp)
+          if (a.hp <= 0) rise(game, a, !cleared && !rest ? RALLY : 1)
+          else a.hp = Math.min(a.maxHp, a.hp + (cleared ? FLOOR_HEAL : BREAK.heal * rest) * a.maxHp)
           a.mana = poor ? purse : MANA.max
           a.burn = 0
           a.fieldHeat = undefined
