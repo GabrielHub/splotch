@@ -1101,7 +1101,7 @@ function strikeActor(
     target.kind !== 'player' &&
     immune(target.kind as EnemyKind, ctx.element)
   ) {
-    hurtFast(game, world, map, source, ownerAllied, pvp, owner, target, power * strength, spell, dx, dz)
+    hurtFast(game, world, map, source, ownerAllied, ctx.side, owner, target, power * strength, spell, dx, dz)
     return false
   }
   let force = ctx.baseForce * strength * resist
