@@ -50,6 +50,10 @@ float penShadow(){
 // heaved paving and fragments keep their registration when a slab breaks. On a
 // moving floor `worldP` is the place on the closed floor, and `adrift` is how
 // far that page has gone.
+//
+// Name the `kind` when everything the material covers is of one kind. The chip
+// then gets a shader with nothing in it for the others. A branch isn't enough:
+// many chips work out both sides.
 export function printMaterial(
   paint: Pigment,
   court: { map: Texture; spot: Color },
@@ -58,10 +62,12 @@ export function printMaterial(
   cracks: Texture,
   time: { value: number },
   drained: { value: number },
+  kind?: number,
 ) {
   // Derive each face normal from its final position, including heaved slabs
   // and rotating machinery. The cuts in stands.ts are already faceted.
   const mat = new MeshPhongMaterial({ specular: 0x414141, shininess: 32, flatShading: true })
+  if (kind !== undefined) mat.defines = { KIND: kind.toFixed(2) }
   mat.onBeforeCompile = (shader) => {
     Object.assign(shader.uniforms, {
       seconds: time,
@@ -143,6 +149,9 @@ export function printMaterial(
     shader.fragmentShader =
       shared +
       /* glsl */ `
+      #ifndef KIND
+        #define KIND surfaceData.z
+      #endif
       uniform sampler2D art, seal, cracks, wet, contact, restored;
       uniform vec3 spot, flood;
       uniform float seconds, pen, wane, tide, drained, bare;
@@ -227,7 +236,7 @@ export function printMaterial(
       vec4 tint=vec4(0.);
       vec4 wash=vec4(0.);
       float alive=0.;
-      if(surfaceData.z<3.5){
+      if(KIND<3.5){
         wash=texture2D(wet,field);
         tint=thin(wash);
         alive=revived(worldP.xz);
@@ -241,7 +250,7 @@ export function printMaterial(
       bool dyed=dye.r>=0.;
       vec3 albedo=vec3(shade);
       vec2 crackUV=faceUV;
-      if (surfaceData.z < .5) {
+      if (KIND < .5) {
         vec2 inks = texture2D(art,field).rg;
         vec3 printColor = courtPrint(inks,spot);
         float ao = texture2D(contact,field).r;
@@ -306,7 +315,7 @@ export function printMaterial(
           mat2 rotate=mat2(cos(angle),sin(angle),-sin(angle),cos(angle));
           crackUV=rotate*localP.xz*(.38+.18*tile)+.5;
         }
-      } else if (surfaceData.z < 1.5) {
+      } else if (KIND < 1.5) {
         vec3 p=localP;
         bool endcap=faceInfo.x>.55;
         vec2 face=vec2(endcap?p.z+.44*p.x:p.x*sign(p.z),p.y);
@@ -354,11 +363,11 @@ export function printMaterial(
           hard=.41;
         }
         // Props (2.75) keep their own color. It says what is inside.
-        if(surfaceData.z<3.5 && style!=6. && abs(surfaceData.z-2.75)>.1) {
+        if(KIND<3.5 && style!=6. && abs(KIND-2.75)>.1) {
           albedo=mix(albedo,tint.rgb*max(shade*1.34,.18),tint.a*.56);
           albedo*=.74+.26*smoothstep(.0,1.2,localP.y);
         }
-        if(surfaceData.z>=3.5) {
+        if(KIND>=3.5) {
           float fog = smoothstep(.0,19.,-worldP.y);
           albedo=mix(albedo*.81,vec3(.065),.04+.44*fog);
           if(style==10.) {
@@ -400,7 +409,7 @@ export function printMaterial(
       }
       // A pixel-weight nib around the cut faces. Don't trace the internal
       // triangles of the stone tops, the seal, or the bevels of the paving.
-      if(surfaceData.z>.5 && faceInfo.y>.5){
+      if(KIND>.5 && faceInfo.y>.5){
         vec2 pixel=max(fwidth(faceUV)*pen,vec2(.0001));
         vec2 border=min(faceUV,1.-faceUV)/pixel;
         float edge=min(border.x,border.y);
@@ -441,7 +450,7 @@ export function printMaterial(
         float nib=hatch(dot(paper,vec2(7.4,5.3))+.051*sin(14.*paper.x));
         float screen=dots(paper*.37,.37*darkness);
         float strokes=shadow>.001 ? hatch(dot(paper,vec2(-8.6,3.7))) : 0.;
-        float brush=style==6. ? .08 : surfaceData.z>.5 ? .68 : 1.;
+        float brush=style==6. ? .08 : KIND>.5 ? .68 : 1.;
         light*=1.-.84*darkness*nib*brush;
         light*=1.-(.49*screen+.28*strokes*shadow)*brush;
       }
@@ -450,9 +459,9 @@ export function printMaterial(
       light*=1.-.69*(1.-smoothstep(.03,.245,abs(visibility-.47)));
       // What hangs over the court shades it in a flat wash with a dotted edge
       // and no pen strokes. Hatching stays the mark of something solid.
-      float filtered=surfaceData.z<3.5 ? (1.-sunlight(worldP+vec3(adrift.x,0.,adrift.y)))*(1.-.8*darkness*(1.-gloom)) : 0.;
+      float filtered=KIND<3.5 ? (1.-sunlight(worldP+vec3(adrift.x,0.,adrift.y)))*(1.-.8*darkness*(1.-gloom)) : 0.;
       // With no sun the scenery is only a shape, but for the lamps in it.
-      if(gloom>0. && surfaceData.z>=3.5) filtered=style==8. ? 0. : gloom*min(1.-sunlight(worldP+vec3(adrift.x,0.,adrift.y)),.98);
+      if(gloom>0. && KIND>=3.5) filtered=style==8. ? 0. : gloom*min(1.-sunlight(worldP+vec3(adrift.x,0.,adrift.y)),.98);
       if(filtered>.001){
         float soft=min(1.,filtered/veil);
         float edge=dots((faceInfo.z>.6 ? worldP.xz : vec2(worldP.x+worldP.z,worldP.y))*.32,.72*soft);
@@ -468,11 +477,11 @@ export function printMaterial(
         fill=mix(fill,mix(thin,inkTint,smoothstep(.9,.99,filtered)),gloom);
       }
       // The stone throws its own color back at whatever stands on it.
-      if(surfaceData.z>.5 && surfaceData.z<3.5 && faceInfo.z<.6)
+      if(KIND>.5 && KIND<3.5 && faceInfo.z<.6)
         fill*=mix(vec3(1.),tones[0]*1.12,.5*(1.-smoothstep(0.,2.6,localP.y)));
       // Pick up pigment from the paving just outside a gate or bumper.
       // Tint the fill low on the face, leaving its black linework intact.
-      if(surfaceData.z>.5 && surfaceData.z<2.5 && faceInfo.z<.5 && localP.y<1.6){
+      if(KIND>.5 && KIND<2.5 && faceInfo.z<.5 && localP.y<1.6){
         vec2 outward=(normal*mat3(viewMatrix)).xz;
         vec4 stain=thin(textureLod(wet,field+outward*(.53/float(${FIELD})),0.));
         float bleed=stain.a*(1.-smoothstep(.05,1.6,localP.y));

@@ -99,3 +99,22 @@ test('at the pixel floor Auto can shed detail without resizing or changing fixed
   r.begin()
   assert.equal(r.fullEffects, true)
 })
+
+test('A computer counts as busy before Auto has to shed any detail', () => {
+  const r = new Resolution()
+  r.fit(1920, 1080, 1)
+  r.begin()
+  play(r, 4, 1 / 60)
+  assert.equal(r.busy, false)
+  play(r, 2, 1 / 52)
+  assert.equal(r.fullEffects, true)
+  assert.equal(r.busy, true)
+  play(r, 2, 1 / 60)
+  assert.equal(r.busy, false)
+  // Ultra is a choice, so nothing is left out.
+  r.quality = 'ultra'
+  play(r, 2, 1 / 30)
+  assert.equal(r.busy, false)
+  r.quality = 'low'
+  assert.equal(r.busy, true)
+})

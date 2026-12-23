@@ -117,12 +117,30 @@
   width: 1.55em;
   aspect-ratio: 1;
   border-radius: 50%;
-  background: conic-gradient(var(--yellow) var(--progress), #514c5a 0);
+  background: #514c5a;
   transform: skew(8deg);
   color: #ccc6d3;
   box-shadow: 0 0 0 0.14em var(--black);
 }
+/* A pie drawn as one thick stroke. The first conic gradient on a page stops
+   Chrome's graphics process for 0.1 s, just as a fight begins. */
+.dash .ring {
+  position: absolute;
+  inset: 0;
+  width: 100%;
+  height: 100%;
+  border-radius: 50%;
+  rotate: -90deg;
+  fill: none;
+  stroke: var(--yellow);
+  stroke-width: 16;
+  stroke-dasharray: var(--progress) 100;
+}
+.dash.ready .ring {
+  stroke-dasharray: none;
+}
 .dash .icon {
+  position: relative;
   width: 74%;
   height: 74%;
   border-radius: 50%;

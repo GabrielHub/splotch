@@ -183,23 +183,22 @@ export class Arena {
   private readonly world = worldColor()
   private readonly seal = insignia()
   private readonly cracks = fractures()
-  private readonly material = printMaterial(
-    this.pigment,
-    this.court,
-    this.world,
-    this.seal,
-    this.cracks,
-    this.time,
-    this.drained,
-  )
-  private readonly paving = batch(slab(false), 0, 512, this.material)
-  private readonly rubble = batch(slab(true), 0, 512, this.material)
+  private printed(kind?: number) {
+    const { pigment, court, world, seal, cracks, time, drained } = this
+    return printMaterial(pigment, court, world, seal, cracks, time, drained, kind)
+  }
+  private readonly material = this.printed()
+  // The two that cover most of the screen have a smaller shader of their own.
+  private readonly stone = this.printed(0)
+  private readonly beyond = this.printed(4)
+  private readonly paving = batch(slab(false), 0, 512, this.stone)
+  private readonly rubble = batch(slab(true), 0, 512, this.stone)
   private readonly props = batch(bumper(), 1, 8, this.material)
   private readonly vessels = batch(vessel(), 2.75, 20, this.material)
   private readonly lamps = batch(brazier(), 2.75, 8, this.material)
   private readonly locks = batch(gate(), 2, 4, this.material)
   private readonly edges = batch(parapet(), 3, 512, this.material)
-  private readonly around = new Surroundings(this.material, this.time)
+  private readonly around = new Surroundings(this.beyond, this.time)
   readonly tools = new PageTools(this.material)
   private readonly town = new Town(this.material)
   private ride?: number
@@ -266,7 +265,7 @@ export class Arena {
     ])
       mesh.layers.enable(REFLECTED)
     for (const { mesh } of this.batches) mesh.layers.enable(SOLID)
-    for (const { mesh } of [this.paving, this.rubble, this.edges]) layPaving(mesh, this.material)
+    for (const { mesh } of [this.paving, this.rubble, this.edges]) layPaving(mesh, mesh.material)
     this.chips.castShadow = true
     this.chips.receiveShadow = true
     this.chips.frustumCulled = false
@@ -929,7 +928,7 @@ export class Arena {
     this.outline.dispose()
     this.tools.dispose()
     this.town.dispose()
-    this.material.dispose()
+    for (const m of [this.material, this.stone, this.beyond]) m.dispose()
     this.court.dispose()
     this.seal.dispose()
     this.cracks.dispose()

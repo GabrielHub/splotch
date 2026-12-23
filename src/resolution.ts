@@ -13,6 +13,8 @@ const soft = [1700000, 1200000]
 const STALL = 0.09
 const SLOW = 1 / 48
 const WINDOW = 0.75
+// Past this Auto counts a computer as busy, though the picture still holds up.
+const BUSY = 1 / 57
 
 // Weight of a pen line in device pixels, relative to a 1080p frame.
 export const penWeight = { value: 1 }
@@ -27,11 +29,18 @@ export class Resolution {
   private last = 0
   private trim = false
   private depth = 0
+  private pace = 0
 
   // At 1080p and below Auto has no sharp step left. Use the lighter particle
   // and haze counts there if the device still misses the budget.
   get fullEffects() {
     return this.quality === 'ultra' || (this.quality === 'auto' && !this.trim)
+  }
+
+  // Whether this computer has no time to spare. Sliding the panels in costs a
+  // weak graphics chip several frames, so there they are simply put up.
+  get busy() {
+    return !this.fullEffects || (this.quality === 'auto' && this.pace > BUSY)
   }
 
   get pixels() {
@@ -69,7 +78,7 @@ export class Resolution {
     this.frames++
     this.elapsed += dt
     if (this.elapsed < WINDOW) return false
-    const mean = this.elapsed / this.frames
+    const mean = (this.pace = this.elapsed / this.frames)
     const before = this.pixels
     this.rest(0)
     if (mean < SLOW) return false

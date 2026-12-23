@@ -255,7 +255,8 @@ function renderSlots(el: HTMLElement, queue: Hue[], pad: boolean, arrows = false
   el.innerHTML = html
 }
 
-const dashRing = (id = '') => `<span class="dash" role="img" id="dash${id}">${icon('dash')}</span>`
+const dashRing = (id = '') =>
+  `<span class="dash" role="img" id="dash${id}"><svg class="ring" viewBox="0 0 32 32" aria-hidden="true"><circle cx="16" cy="16" r="8" pathLength="100"/></svg>${icon('dash')}</span>`
 const manaBar = (id = '') =>
   `<div class="reserve">Mana<div class="mana" role="meter" aria-label="Mana" aria-valuemin="0" aria-valuemax="${MANA.max}" id="mana${id}"></div></div>`
 
@@ -276,7 +277,7 @@ function updateGauges(el: ReturnType<typeof gauges>, a: Actor, cooldown: number,
   const dash = a.hp > 0 ? Math.max(0, 100 - Math.ceil((100 * a.dashCd) / cooldown)) : 0
   if (el.dashVal !== dash) {
     el.dashVal = dash
-    el.dash.style.setProperty('--progress', dash + '%')
+    el.dash.style.setProperty('--progress', String(dash))
     el.dash.classList.toggle('ready', dash === 100)
     el.dash.setAttribute('aria-label', dash === 100 ? 'Dash ready' : 'Dash')
   }
@@ -760,6 +761,12 @@ export class Hud {
     }
   }
 
+  private busy = false
+  // A panel comes in from its edge, or is just there on a computer that would
+  // drop frames over it.
+  private slide(...from: Parameters<typeof arrive>) {
+    if (!this.busy) arrive(...from)
+  }
   // The panels come in from their own edges once the introduction is over.
   private enter() {
     const { status, vitals, load, help, party, training } = this.el
@@ -767,14 +774,14 @@ export class Hud {
       ink.open()
       gauges.ink.open()
     }
-    arrive(status, '-40vw', '0')
-    arrive(vitals, '-32vw', '0', 60)
-    arrive(load, '0', '30vh', 110)
-    arrive(help, '30vw', '0', 160)
-    arrive(party, '0', '30vh', 60)
-    arrive(training, '0', '-20vh')
-    arrive(get('stop'), '16vw', '0')
-    arrive(get('deck'), '-40vw', '0', 40)
+    this.slide(status, '-40vw', '0')
+    this.slide(vitals, '-32vw', '0', 60)
+    this.slide(load, '0', '30vh', 110)
+    this.slide(help, '30vw', '0', 160)
+    this.slide(party, '0', '30vh', 60)
+    this.slide(training, '0', '-20vh')
+    this.slide(get('stop'), '16vw', '0')
+    this.slide(get('deck'), '-40vw', '0', 40)
   }
   // The boss bar fills as it drops in, and tips off its nail when the boss goes.
   private boss(hidden: boolean) {
@@ -783,7 +790,7 @@ export class Hud {
     this.felling = undefined
     if (!hidden) {
       boss.hidden = false
-      arrive(boss, '0', '-24vh', 80)
+      this.slide(boss, '0', '-24vh', 80)
       play(bossLife, [{ clipPath: 'inset(0 100% 0 0)' }, { clipPath: 'inset(0 0 0 0)' }], {
         duration: 620,
         delay: 300,
@@ -830,6 +837,7 @@ export class Hud {
     }
     if (!me) return
     const el = this.el
+    this.busy = world.resolution.busy
     const staged = g.phase !== 'intro' && !world.staging
     if (this.staged !== staged) {
       this.staged = staged
