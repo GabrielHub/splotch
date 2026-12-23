@@ -123,8 +123,8 @@ export const gutter: Staging = {
       s.dark = 0.35 * slip * (1 - span(t, SHUT, SHUT + 0.5))
       s.film(
         [
-          { at: 0, eye: [3.4, 2.4, 14], look: [0, 3.6, 0], toEye: [1.8, 2.6, 15.5], toLook: [0, 4, 0] },
-          { at: SHUT, eye: [2, 3, 10.5], look: [0, 2, 0], toEye: [3, 6.5, 13.5], toLook: [0, 2.4, 0] },
+          { at: 0, eye: [3.4, 2.4, 14], look: [0, 3.6, 0], toEye: [1.8, 2.6, 17], toLook: [0, 5, 0] },
+          { at: SHUT + 0.05, eye: [2, 3, 10.5], look: [0, 2, 0], toEye: [3, 6.5, 13.5], toLook: [0, 2.4, 0] },
         ],
         [2.5, 3.18],
       )
