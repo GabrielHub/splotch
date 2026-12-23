@@ -25,9 +25,9 @@ export const HELLBOX = {
   // Seconds of the marked jump, and how high it goes.
   leap: 1.35,
   height: 9,
-  slam: { r: 2.9, damage: 17 },
+  slam: { r: 2.9, damage: 14 },
   // A stamp's wave runs out this fast to this far. Its crest is this thick.
-  ring: { speed: 8.5, reach: 17, width: 0.35, damage: 11 },
+  ring: { speed: 8.5, reach: 17, width: 0.35, damage: 8 },
   // Phase II stamps twice, this far apart.
   echo: 0.62,
   // Jumps in a row, then a long rest that is the time to work on it.

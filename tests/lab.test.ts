@@ -69,7 +69,7 @@ test('a lab jump starts the wave a climb reaches, with its boss, sightings and s
   step(game, {}, 1 / 60)
   assert.equal(foes(game)[0].kind, 'grunt')
   const other = 'hellbox'
-  jump(game, bossWave(other))
+  jump(game, bossWave(game, other))
   step(game, {}, 1 / 60)
   assert.equal(foes(game)[0].kind, other)
   assert.ok(isBoss(foes(game)[0].kind))

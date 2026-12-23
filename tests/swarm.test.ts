@@ -9,6 +9,7 @@ import { idle, recipe, SWARM_LIMIT, vitality, type Element, type Input, type Pla
 import { encodeState, decodeMessage } from '../src/protocol.ts'
 import { tileAt } from '../src/terrain.ts'
 import { statuses } from '../src/systems/status.ts'
+import { opening } from './climb.ts'
 
 const player: Player = { id: 'p', name: 'Kit', skin: 0, role: 'warrior' }
 const dt = 1 / 60
@@ -40,7 +41,7 @@ test('component changes update existing joins, and batch destruction preserves s
 })
 
 test('the first boss wave locks its aim, releases individual bodies and keeps spawning regular foes', () => {
-  const game = createGame('horde', [player], 42)
+  const game = createGame('horde', [player], opening('Floodgate', 42))
   step(game, {}, game.timer)
   const w = ecs(game)
   for (let n = 0; n < 4; n++) {

@@ -2,9 +2,9 @@ import assert from 'node:assert/strict'
 import { MeshPhongMaterial } from 'three'
 import { test } from 'vite-plus/test'
 import { Surroundings } from '../src/surroundings.ts'
-import { FLOORS } from '../src/systems/tower.ts'
+import { PLACES } from '../src/systems/tower.ts'
 
-test('every floor of the tower has its own surroundings', () => {
+test('every stage of the tower has its own surroundings', () => {
   const around = new Surroundings(new MeshPhongMaterial())
   const seen = new Set<string>()
   const shape = () => {
@@ -17,11 +17,11 @@ test('every floor of the tower has its own surroundings', () => {
     })
     return pieces + ':' + points
   }
-  // Floor 0 is the open court of Versus.
-  for (let floor = 0; floor <= FLOORS; floor++) {
-    around.build(floor, 7)
-    assert.notEqual(shape(), '0:0', 'floor ' + floor)
+  // Versus has an open court of its own.
+  for (const place of [undefined, ...PLACES]) {
+    around.build(place, 7)
+    assert.notEqual(shape(), '0:0', place)
     seen.add(shape())
   }
-  assert.equal(seen.size, FLOORS + 1)
+  assert.equal(seen.size, PLACES.length + 1)
 })

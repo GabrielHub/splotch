@@ -265,9 +265,14 @@ async function start() {
     },
     true,
   )
+  // Rolled ahead, so the menu can fetch the print the next run opens on.
+  const roll = () => Math.floor(Math.random() * 0xffffffff)
+  let nextSeed = roll()
   function show(page: Page, rear = false) {
     capturing = undefined
-    if (page === 'play') void loadMatchRuntime().then((m) => m.preloadChapter(1))
+    const online = page === 'lobby' || (page === 'results' && !!socket)
+    if (online ? lobby?.mode !== 'pvp' : page === 'play' || page === 'couch' || page === 'results')
+      void loadMatchRuntime().then((m) => m.preloadChapter(online ? undefined : nextSeed))
     else if (page !== 'home' && !rt) void loadMatchRuntime()
     if ((page === 'style' || page === 'couch') && !hasHeroRoster()) void loadHeroRoster()
     if (page === 'audio') void loadAudio()
@@ -450,12 +455,8 @@ async function start() {
     whenReady(() => {
       if (!couch) return
       self = 'p1'
-      const g = rt!.createGame(
-        couch.mode,
-        couch.roster(),
-        Math.floor(Math.random() * 0xffffffff),
-        data.difficulty,
-      )
+      const g = rt!.createGame(couch.mode, couch.roster(), nextSeed, data.difficulty)
+      nextSeed = roll()
       begin(couch.mode === 'pvp' ? rt!.standoff(g) : g)
     })
     return true
@@ -500,7 +501,8 @@ async function start() {
     whenReady(() => {
       const m = rt!
       self = 'p1'
-      const seed = Math.floor(Math.random() * 0xffffffff)
+      const seed = nextSeed
+      nextSeed = roll()
       if (mode === 'brood') return begin(m.createBossPractice(player(), seed, data.difficulty))
       if (mode === 'tutorial') return begin(m.createTutorial(player(), seed))
       const rivals: Player[] =
