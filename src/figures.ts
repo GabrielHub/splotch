@@ -1000,20 +1000,18 @@ export class Figure extends Carved {
     const w = (0.8 + 0.3 * air + breath + ring + strain) * (1 + 0.75 * sag),
       h = (0.74 + 0.36 * air + breath - ring + strain) * (1 - 0.6 * sag),
       l = (1.06 + 0.04 * air + flap) * (1 + 0.45 * sag)
+    const out = (0.62 + 0.4 * air) * (1 - 0.18 * sag)
+    const loosed = Math.max(0, 1 - this.attackTime / 0.5)
+    const spike = out * (1 + (state === BRISTLE ? 0.16 : 0) - 0.3 * loosed)
     const bob = 0.07 * Math.sin(t * 1.9)
     // Afloat it clears the floor. Spent, it lies on it.
-    const y =
-      (Math.max(BALL * h + 0.22, 0.97 * h * (0.62 + 0.4 * air) + 0.08) + bob) * (1 - sag) +
-      BALL * h * 0.9 * sag
+    const y = (Math.max(BALL * h + 0.22, 0.97 * h * spike + 0.08) + bob) * (1 - sag) + BALL * h * 0.9 * sag
     for (const key in this.bone) {
       const p = this.pivots[key]
       this.bone[key].position.set(p[0] * w, p[1] * h + y, p[2] * l)
     }
     const { body, quills, jaw, tail, back } = this.bone
     body.scale.set(w, h, l)
-    const out = (0.62 + 0.4 * air) * (1 - 0.18 * sag)
-    const loosed = Math.max(0, 1 - this.attackTime / 0.5)
-    const spike = out * (1 + (state === BRISTLE ? 0.16 : 0) - 0.3 * loosed)
     quills.scale.set(w * spike, h * spike, l * spike)
     const gape = rig
       ? rig.roar
