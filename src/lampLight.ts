@@ -4,6 +4,7 @@ import { broken, type Game } from './model.ts'
 import { active, layout } from './terrain.ts'
 import { LAMP } from './systems/courts.ts'
 import { fuel } from './systems/lamps.ts'
+import { ENTRANCE, TOUCHDOWN } from './systems/tower.ts'
 
 // What lights the Lamp House, and what stands in the way. StageLight draws both
 // into the picture it already lays over the court, so a room full of lamps
@@ -23,15 +24,20 @@ const MOON = new Color(0.72, 0.8, 1)
 const flames = new Map<number, { level: number; flare: number }>()
 export const flame = (id: number) => flames.get(id)?.level ?? 0
 
-// The boss puts all but two out as it walks in. Its rows already say so, so
-// the match only holds the picture back. Seconds left of the introduction at
-// which each one goes.
-export const goneBy = (i: number) => 4.1 - i * 0.62
-export function showing(game: Game, i: number) {
+// The boss puts every lamp out as it comes. The match has its two burning all
+// along, so only the picture waits: the ones it keeps out go first, one by one,
+// then these two, which catch again as it strikes the floor. In seconds of the
+// introduction, for the cues in stagecraft/cues.ts.
+const goneBy = (n: number) => 0.7 + 0.42 * n
+const BLACKOUT = 2
+function showing(game: Game, i: number) {
   const { lamps } = layout(game)
-  if (game.phase === 'intro' && game.actors.some((a) => a.lampblack && a.hp > 0) && game.timer > goneBy(i))
-    return LAMP.full
-  return fuel(game, lamps[i])
+  const oil = fuel(game, lamps[i])
+  if (game.phase !== 'intro' || !game.actors.some((a) => a.lampblack && a.hp > 0)) return oil
+  const t = ENTRANCE - game.timer
+  if (oil) return t > BLACKOUT && t < ENTRANCE - TOUCHDOWN ? 0 : oil
+  const n = lamps.slice(0, i).filter((b) => !fuel(game, b)).length
+  return t < goneBy(n) ? LAMP.full : 0
 }
 
 // How much of this light falls on a spot, 0 to 1, as of the last picture.
