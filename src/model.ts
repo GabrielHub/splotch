@@ -28,6 +28,8 @@ export type Player = {
   finish?: number
   charm?: number
   bot?: boolean
+  // The color worn in Versus, 0 to 3. The same color is a team. See crews.ts.
+  crew?: number
 }
 export type Input = {
   mx: number

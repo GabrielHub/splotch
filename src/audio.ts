@@ -1,3 +1,4 @@
+import { victor } from './crews.ts'
 import type { Element, Game, GameEvent } from './model'
 import { rideTime, whereabouts } from './ascent'
 import { isBoss } from './enemies'
@@ -348,7 +349,7 @@ export class Sound {
     if (!play) return
     // Outside versus the winner only marks the clear, which the whole team shares.
     const pvp = game.mode === 'pvp'
-    const win = pvp ? !!game.winner && this.locals.has(game.winner) : !!game.winner
+    const win = pvp ? [...this.locals].some((id) => victor(game, id)) : !!game.winner
     const draw = pvp && !game.winner
     chime(play, win ? [53, 60, 63, 68, 72, 77] : draw ? [65, 68, 65] : [65, 63, 60, 56, 53], 0.22, 0.135)
     if (unlocked) chime(play, [68, 72, 75, 80], 1.15, 0.067)

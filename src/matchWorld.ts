@@ -12,6 +12,7 @@ import { Footwork } from './footfalls'
 import { Hero } from './hero'
 import { Glow } from './glow'
 import { arrival } from './guardian'
+import { allied } from './crews.ts'
 import { altitude, MELT, Splotches } from './splotch'
 import { canRevive, isDropping, isSplotch } from './systems/revive'
 import { rehearseSpread } from './chapterArt'
@@ -785,7 +786,7 @@ export class MatchWorld {
         ? game.mode === 'pvp' || !live.length || canRevive(game)
           ? players
           : live
-        : [me?.hp || (me && canRevive(game)) ? me : (live[0] ?? me!)]
+        : [me?.hp || (me && canRevive(game, me)) ? me : (live[0] ?? me!)]
     // Keep the boss and its destructible targets in view together.
     const subjects = this.spotlight
       ? [this.spotlight]
@@ -933,7 +934,11 @@ export class MatchWorld {
         else if (a.kind === 'player' && game.mode === 'horde' && p.hero instanceof Hero)
           p.hero.trackThroughCover(true)
         // Everyone on a shared couch is somebody's friend.
-        else if (a.kind !== 'player' || (game.mode === 'pvp' && !couch)) p.hero.standOut()
+        else if (
+          a.kind !== 'player' ||
+          (game.mode === 'pvp' && !couch && !game.actors.some((b) => b.id === self && allied(game, a, b)))
+        )
+          p.hero.standOut()
         p.hero.root.scale.setScalar(a.scale)
         p.hero.root.position.set(a.x, a.y, a.z)
         p.hero.root.rotation.y = Math.atan2(a.dx, a.dz)

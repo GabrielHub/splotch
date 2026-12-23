@@ -6,8 +6,11 @@ import { isDropping, isSplotch, REVIVE } from './systems/revive.ts'
 
 // What is left of a fallen teammate: a puddle of ink with a rim in their own
 // color and two eyes that look where it is going. It swells as it gathers.
+// In Versus that is their team's color.
 export const seatColor = (game: Pick<Game, 'actors'>, id: string) => {
   const team = game.actors.filter((a) => a.kind === 'player')
+  const crew = team.find((a) => a.id === id)?.crew
+  if (crew !== undefined) return tags[crew]
   return tags[
     Math.max(
       0,
@@ -137,7 +140,7 @@ export class Splotches {
       const speed = Math.hypot(a.vx, a.vz)
       uniforms.splotchTime.value = p.clock
       uniforms.splotchGather.value = a.charge
-      uniforms.splotchRim.value.set(tags[(seat - 1) % tags.length])
+      uniforms.splotchRim.value.set(seatColor(game, a.id))
       uniforms.splotchDrift.value.set(a.vx, a.vz).multiplyScalar(0.3)
       if (out) {
         // Your own crawl is already predicted.

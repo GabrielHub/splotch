@@ -1,4 +1,5 @@
-import { PVP_KILLS, type Game } from './model'
+import type { Game } from './model'
+import { crewsOf, goal } from './crews.ts'
 import { isBoss } from './enemies'
 import { hz, type Instrument } from './band'
 import type { Play } from './synth'
@@ -11,8 +12,15 @@ export function intensity(game: Game, locals: ReadonlySet<string>, active: boole
   if (game.phase !== 'playing') return 0
   if (game.mode === 'pvp' && game.timer <= 30) return 3
   let foes = 0
+  const near = new Set(
+    game.mode === 'pvp'
+      ? crewsOf(game)
+          .filter((c) => c.kills >= goal(game) - 1)
+          .map((c) => c.members[0].crew)
+      : [],
+  )
   for (const a of game.actors) {
-    if (game.mode === 'pvp' && a.kills >= PVP_KILLS - 1) return 3
+    if (game.mode === 'pvp' && near.has(a.crew)) return 3
     if (a.hp <= 0) continue
     if (isBoss(a.kind) || (locals.has(a.id) && a.hp <= a.maxHp * 0.25)) return 3
     if (a.kind !== 'player') foes++

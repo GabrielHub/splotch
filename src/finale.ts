@@ -1,8 +1,9 @@
-import { tags } from './couch'
+import { CREW_NAMES, goal, teamed, victor } from './crews.ts'
+import { seatColor } from './splotch'
 import { chapter } from './floorCards'
 import { FACES, SKINS } from './hero'
 import { costs, data, faceCosts, type reward } from './profile'
-import { PVP_KILLS, RECIPES, type Actor, type Element, type Game, type Player, type Spell } from './model'
+import { RECIPES, type Actor, type Element, type Game, type Player, type Spell } from './model'
 import { deckList } from './draft'
 import { ending, progress, reached, standings, type Recap, type Series } from './results'
 import { isBoss } from './enemies'
@@ -68,16 +69,18 @@ export function staging({ game: g, self, couch, result }: Finale) {
   const pvp = g.mode === 'pvp'
   const draw = pvp && !g.winner
   const won = !!g.winner || result.record
-  const lost = pvp ? !draw && !couch && g.winner !== self : !won
+  const lost = pvp ? !draw && !couch && !victor(g, self) : !won
   const fighters = draw ? order.slice(0, 2) : order
   const rank = ({ player }: Standee) => (player.id === order[0].id ? 0 : player.id === self ? 1 : 2)
   const cast: Standee[] = fighters.map((a) => ({
     player: a,
-    mood: draw ? undefined : (pvp ? a.id === g.winner : won) ? 'win' : 'lose',
+    mood: draw ? undefined : (pvp ? victor(g, a.id) : won) ? 'win' : 'lose',
   }))
   // Keep the local fighter in clear view beside the winner.
   if (!couch) cast.sort((a, b) => rank(a) - rank(b))
-  const [splash, accent] = hue(order[0])
+  const [paint, accent] = hue(order[0])
+  // A team wins in its own color.
+  const splash = teamed(g) ? seatColor(g, order[0].id) : paint
   return { cast, together: draw || !pvp, lost, splash, accent }
 }
 
@@ -88,13 +91,14 @@ const drops = (spell: Spell) =>
 
 function board(f: Finale, order: Actor[]) {
   const pvp = f.game.mode === 'pvp'
+  const enough = goal(f.game)
   const row = (a: Actor, i: number) => {
-    const color = f.couch ? tags[Number(a.id.slice(1)) - 1] : hue(a)[0]
+    const color = f.couch || pvp ? seatColor(f.game, a.id) : hue(a)[0]
     const pips = Array.from(
-      { length: PVP_KILLS },
+      { length: enough },
       (_, n) => `<i class="${n < a.kills ? 'on' : ''}" style="--n:${n}"></i>`,
     )
-    const lead = pvp ? a.id === f.game.winner : i === 0
+    const lead = pvp ? victor(f.game, a.id) : i === 0
     return `<tr class="${lead ? 'lead' : ''}" style="--tint:${color};--i:${i}">
       <th scope="row"><b>${a.name}</b><small>${!f.couch && a.id === f.self ? 'You · ' : !pvp && lead && a.damage ? 'MVP · ' : ''}${a.role}</small></th>
       <td class="kos">${pvp ? `<span class="pips" aria-hidden="true">${pips.join('')}</span>` : ''}<b>${a.kills}</b></td>
@@ -142,7 +146,9 @@ export function report(f: Finale, actions: string) {
   const practice = !!g.practiceBoss
   const [lead, tail] = pvp
     ? winner
-      ? [winner.name, 'wins']
+      ? teamed(g)
+        ? [CREW_NAMES[winner.crew ?? 0], 'wins']
+        : [winner.name, 'wins']
       : ['Draw', '']
     : practice
       ? winner
@@ -153,7 +159,7 @@ export function report(f: Finale, actions: string) {
         : ['Floor ' + floorOf(g.wave), 'Wave ' + waveInFloor(g.wave) + '/' + FLOOR_WAVES]
   const verdict = pvp
     ? winner && !couch
-      ? winner.id === self
+      ? victor(g, self)
         ? 'Victory'
         : 'Defeat'
       : how === 'time'

@@ -41,6 +41,8 @@ Each input sample is split into steps of at most 1/60 s. The first step consumes
 4. Separate solids in a spatial grid, integrate bodies, constrain movement to the arena and resolve contact with cover. Tiny bodies share terrain and navigation with fighters.
 5. Advance shots, detonate committed hazards, expire temporary entities and remove dead insects. Resolve team wipes, victory, wave breaks and revivals.
 
+Sides come from [`crews.ts`](../src/crews.ts). In Versus a fighter's `crew` is their color and equal colors are allies. In every other mode players face monsters. Ask `opposed`, `friend` or `allied`, never the mode.
+
 ## Courts and props
 
 [`COURTS`](../src/systems/courts.ts) describes each floor's main court. `plan` rolls one from the layout seed: its edge, its cover and up to nine places for a prop. It uses the layout's own generator and must stay free of `Math.random` and match state, because the room and every client build the court for themselves.

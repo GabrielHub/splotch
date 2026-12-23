@@ -1,7 +1,8 @@
 import { label, guestMix } from './bindings'
 import { chapter, guardians } from './floorCards'
 import { FIELD_SECONDS, openings, reagent, type Reaction } from './alchemy'
-import { tags, type Couch } from './couch'
+import type { Couch } from './couch'
+import { allied, CREW_NAMES, crewsOf, goal, teamed } from './crews.ts'
 import { affinity, isBoss, enraged } from './enemies'
 import { isNote } from './systems/bosses/hush'
 import {
@@ -526,22 +527,23 @@ export class Hud {
     // The camera frames every teammate still standing.
     const up = g.actors.filter((a) => a.kind === 'player' && !a.bot && a.hp > 0)
     const seen = up.length > 1 ? 'your team' : up[0]?.name
-    const back = canRevive(g)
+    const back = canRevive(g, me)
+    const home = g.mode === 'pvp' && !isDropping(me) ? ' · Back in ' + Math.ceil(me.respawn) : ''
     if (back) (el.outBar.firstElementChild as HTMLElement).style.transform = `scaleX(${me.charge.toFixed(3)})`
     el.outBar.hidden = !back || isDropping(me)
     const wait = back
-      ? isDropping(me)
-        ? 'Steer your landing'
-        : isWhole(me)
-          ? 'Ready! Waiting for a call'
-          : helped(g, me)
-            ? 'Coming together fast'
-            : 'Crawl to a teammate'
+      ? (isDropping(me)
+          ? 'Steer your landing'
+          : isWhole(me)
+            ? 'Ready! Waiting for a call'
+            : helped(g, me)
+              ? 'Coming together fast'
+              : 'Crawl to a teammate') + home
       : g.mode === 'pvp'
         ? 'Back in ' + Math.ceil(me.respawn)
         : 'Back when the wave is clear' + (seen ? ' · Watching ' + seen : '')
     if (this.wait === wait) return
-    if (this.wait && g.mode === 'pvp') stamp(el.outWait, 1.2, 200)
+    if (this.wait && g.mode === 'pvp' && !back) stamp(el.outWait, 1.2, 200)
     this.wait = wait
     el.outWait.textContent = wait
   }
@@ -552,7 +554,7 @@ export class Hud {
     let target: Actor | undefined,
       best = Infinity
     for (const a of g.actors) {
-      if (a === me || a.hp <= 0 || a.prop || (g.mode !== 'pvp' && a.kind === 'player')) continue
+      if (a === me || a.hp <= 0 || a.prop || (a.kind === 'player' && allied(g, me, a))) continue
       const dx = a.x - me.x,
         dz = a.z - me.z
       const d = Math.hypot(dx, dz)
@@ -594,7 +596,7 @@ export class Hud {
       el.innerHTML = couch.seats
         .map(
           (_, i) =>
-            `<div style="--tag:${tags[i]}" class="seat"><header><b>P${i + 1}</b><span id="hp${i}"></span>${dashRing(String(i))}<em id="spell${i}"></em></header><div class="stamina" id="life${i}"></div>${manaBar(String(i))}<div class="hand"><div class="slots" id="queue${i}"></div><small id="method${i}"></small></div><div class="force"><i id="force${i}"></i></div></div>`,
+            `<div style="--tag:${seatColor(g, 'p' + (i + 1))}" class="seat"><header><b>P${i + 1}</b><span id="hp${i}"></span>${dashRing(String(i))}<em id="spell${i}"></em></header><div class="stamina" id="life${i}"></div>${manaBar(String(i))}<div class="hand"><div class="slots" id="queue${i}"></div><small id="method${i}"></small></div><div class="force"><i id="force${i}"></i></div></div>`,
         )
         .join('')
       for (let i = 0; i < couch.seats.length; i++) {
@@ -879,7 +881,7 @@ export class Hud {
     const phaseText = g.practiceBoss
       ? 'Practice'
       : pvp
-        ? Math.floor(timer / 60) + ':' + String(timer % 60).padStart(2, '0') + '  ·  First to 5'
+        ? Math.floor(timer / 60) + ':' + String(timer % 60).padStart(2, '0') + '  ·  First to ' + goal(g)
         : climb
           ? 'Floor ' +
             floorOf(g.wave) +
@@ -908,11 +910,14 @@ export class Hud {
     let countText: string
     if (pvp) {
       countText = ''
-      for (let i = 0; i < g.actors.length; i++) {
-        const a = g.actors[i]
-        if (a.kind !== 'player') continue
+      const teams = teamed(g)
+      for (const { crew, members, kills } of crewsOf(g)) {
         if (countText) countText += '  /  '
-        countText += (a.id === id && !couch ? 'You' : a.name) + (couch ? ' · ' : ' ') + a.kills
+        const mine = !couch && members.some((a) => a.id === id)
+        countText +=
+          (teams ? CREW_NAMES[crew] + (mine ? ' (you)' : '') : mine ? 'You' : members[0].name) +
+          (couch && !teams ? ' · ' : ' ') +
+          kills
       }
     } else {
       countText =
@@ -1139,7 +1144,12 @@ export class Hud {
         node.className = 'tag' + (mine ? ' self' : actor.kind === 'player' && !pvp ? ' friend' : '')
         if (local) {
           node.className = 'tag local'
-          node.style.setProperty('--tag', tags[Number(actor.id.slice(1)) - 1])
+          node.style.setProperty('--tag', seatColor(g, actor.id))
+        } else if (pvp && actor.kind === 'player') {
+          // Rivals and teammates alike go by the color they picked.
+          node.classList.add('crew')
+          node.classList.toggle('friend', allied(g, me, actor))
+          node.style.setProperty('--tag', seatColor(g, actor.id))
         }
         const foe = g.mode === 'horde' && actor.kind !== 'player'
         const own = foe ? affinity(actor.kind as Exclude<Actor['kind'], 'player'>) : undefined

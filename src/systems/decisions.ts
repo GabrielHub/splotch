@@ -22,7 +22,8 @@ import { activeIn, layout, type Layout } from '../terrain.ts'
 import { ecs, type CombatWorld } from '../ecs/world.ts'
 import { BEATS, rivals, rand } from './rules.ts'
 import { mods } from './cards.ts'
-import { calling, codeOf, isSplotch, isWhole, matched, REVIVE } from './revive.ts'
+import { allied } from '../crews.ts'
+import { calling, canRevive, codeOf, isSplotch, isWhole, matched, REVIVE } from './revive.ts'
 import { walk, look, movePlayer } from './motion.ts'
 import { botPlan, busy } from './bosses/index.ts'
 import { grade, onDeck } from './tower.ts'
@@ -70,7 +71,7 @@ function targetFor(game: Game, world: CombatWorld, map: Layout, a: Actor, ax = 0
   for (let i = 0; i < list.length; i++) {
     const other = list[i] as Combatant & Partial<Prop>
     if (other.hp <= 0 || other.id === aid) continue
-    if (!pvp && isPlayer === (other.kind === 'player')) continue
+    if (pvp ? (other as Partial<Actor>).crew === a.crew : isPlayer === (other.kind === 'player')) continue
     if (props && other.prop) continue
     // A hand in the air or a serpent under the floor cannot be aimed at.
     if (isPlayer && !pvp && other.invuln > 0) continue
@@ -102,7 +103,7 @@ function targetFor(game: Game, world: CombatWorld, map: Layout, a: Actor, ax = 0
 // A thumbstick has no cursor depth. Prefer an injured ally along the
 // indicated line, or the most hurt nearby ally if the stick is neutral.
 function aidTarget(game: Game, world: CombatWorld, map: Layout, a: Actor, ax: number, az: number) {
-  if (game.mode !== 'horde') return
+  if (game.mode === 'training') return
   const aim = Math.sqrt(ax * ax + az * az)
   const invAim = aim > 0 ? 1 / aim : 0
   const team = world.team
@@ -110,7 +111,7 @@ function aidTarget(game: Game, world: CombatWorld, map: Layout, a: Actor, ax: nu
     target: Actor | undefined
   for (let i = 0; i < team.length; i++) {
     const other = team[i]
-    if (other === a || other.hp <= 0 || other.hp >= other.maxHp || other.kind !== 'player') continue
+    if (other === a || other.hp <= 0 || other.hp >= other.maxHp || !allied(game, a, other)) continue
     const dx = other.x - a.x,
       dz = other.z - a.z
     const d2 = dx * dx + dz * dz
@@ -262,12 +263,13 @@ function control(
 function tend(game: Game, world: CombatWorld, a: Actor) {
   let best: Actor | undefined
   for (const mate of world.team) {
-    if (mate.hp > 0 || !isSplotch(game, mate)) continue
+    if (mate.hp > 0 || !allied(game, a, mate) || !isSplotch(game, mate)) continue
     if (best && distance(a, best) <= distance(a, mate)) continue
     const taken = world.rivals.some(
       (b) =>
         b !== a &&
         b.hp > 0 &&
+        allied(game, a, b) &&
         (distance(b, mate) < distance(a, mate) || matched(codeOf(game, mate), b.queue) === 3),
     )
     if (!taken) best = mate
@@ -352,7 +354,7 @@ function bot(game: Game, world: CombatWorld, map: Layout, a: Actor, dt: number) 
     t.mz = far > 0.3 ? ((goal.z - a.z) / far) * skill.pace : 0
     if (plan.dash && a.dashCd <= 0) t.dash = true
   }
-  const mate = game.mode === 'horde' ? tend(game, world, a) : undefined
+  const mate = canRevive(game, a) ? tend(game, world, a) : undefined
   if (mate && !plan?.move && !isWhole(mate) && distance(a, mate) > REVIVE.near * 0.8) {
     const goal = route(game, a, mate, map)
     const far = Math.max(0.01, distance(a, goal))
