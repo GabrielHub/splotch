@@ -11,7 +11,7 @@ import { enemies, isBoss } from './enemies'
 import { icon } from './icons'
 import type { Game } from './model'
 import { face, portrait } from './portraits'
-import { FLOORS, FLOOR_WAVES, floorOf, isBossWave } from './systems/tower'
+import { FLOORS, FLOOR_WAVES, floorOf, isBossWave, placeAt } from './systems/tower'
 
 // Keep the action inside the torn edge when the frame crops a print.
 const scenes = {
@@ -23,12 +23,12 @@ const scenes = {
   'Crown Press': { src: crownPress, x: 52, y: 0, portrait: 51 },
 }
 
-type Stage = (typeof floorCards)[number]
+type Stage = (typeof floorCards)[keyof typeof floorCards]
 const printed = (stage: Stage): stage is Stage & { name: keyof typeof scenes } => stage.name in scenes
 
 // Fetch the opening print while the player is choosing a mode.
 export function preloadChapter(floor: number) {
-  const stage = floorCards[floor - 1]
+  const stage = floorCards[placeAt(floor)!]
   if (!printed(stage)) return
   const image = new Image()
   image.fetchPriority = 'low'

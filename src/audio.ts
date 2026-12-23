@@ -1,13 +1,14 @@
 import type { Element, Game, GameEvent } from './model'
 import { rideTime } from './ascent'
 import { bossFor, isBoss } from './enemies'
-import { FLOORS, RIDE, floorOf, isBossWave, openingLayout, waveInFloor } from './systems/tower'
+import { FLOORS, RIDE, floorOf, isBossWave, openingLayout, placeAt, waveInFloor } from './systems/tower'
 import { HushClock, hushScore } from './hushScore'
 import type { Profile } from './profile'
-import { intensity, score, songs, thin, arrangements, type Energy, type Song } from './music'
+import { intensity, isWritten, score, type Energy } from './music'
+import { barOf, lengthOf, playersOf } from './songbook'
+import { BOSS_SONGS, FIGHTS, STAGE_SONGS, gridOf, songs, stepSeconds, type Song } from './trackMeta'
 import { chime, effect, footfall, hoist, menuCue, mix, pulse, stageCue, tone } from './sfx'
 import { place } from './ambience'
-import { floorCards } from './floorCards'
 import { BEAT, LOW } from './heartbeat'
 import type { Footfall } from './footfalls'
 import { OPEN_AIR, Synth, type Play } from './synth'
@@ -21,21 +22,33 @@ export class ScoreClock {
   private lookahead = 0
   private step = 0
 
-  start(now: number, restart: boolean) {
+  start(now: number, restart: boolean, grid = 4) {
     this.next = now + 0.012
-    this.step = restart ? 0 : this.step - (this.step % 4)
+    this.step = restart ? 0 : this.step - (this.step % grid)
     this.lastFrame = now
     this.lookahead = 0.75
   }
 
-  // Beats since the song began, as heard rather than as queued.
-  beat(now: number, bpm: number) {
-    return (this.step - (this.next - now) / (15 / bpm)) / 4
+  // Begin the next song exactly where the last one stopped.
+  follow() {
+    this.step = 0
+    return this.next
   }
 
-  schedule(song: Song, now: number, emit: (step: number, time: number) => void) {
-    const { bpm, swing } = songs[song]
-    const tick = 15 / bpm
+  // The first step from here that starts a bar.
+  bar(steps: number) {
+    return Math.max(1, Math.ceil(this.step / steps)) * steps
+  }
+
+  // Beats since the song began, as heard rather than as queued.
+  beat(now: number, song: Song) {
+    return (this.step - (this.next - now) / stepSeconds(song)) / gridOf(song)
+  }
+
+  // Returns true once everything before `until` has been queued.
+  schedule(song: Song, now: number, emit: (step: number, time: number) => void, until = Infinity) {
+    const swing: readonly number[] = songs[song].swing
+    const tick = stepSeconds(song)
     // Keep roughly a beat queued for a sudden stall on the first cast.
     // Cover two frames during sustained slowdown, then ease back down.
     const elapsed = now - this.lastFrame
@@ -48,10 +61,12 @@ export class ScoreClock {
       this.step += skipped
     }
     while (this.next < now + this.lookahead) {
-      emit(this.step, this.next + tick * swing[this.step % 4])
+      if (this.step >= until) return true
+      emit(this.step, this.next + tick * swing[this.step % swing.length])
       this.step++
       this.next += tick
     }
+    return false
   }
 }
 
@@ -76,7 +91,36 @@ const inLoft = (game?: Game) =>
 export function whereabouts(game: Game) {
   if (game.mode !== 'horde' || game.practiceBoss) return
   const ride = game.phase === 'ascend' ? (rideTime(game) ?? 0) : 0
-  return floorCards[floorOf(game.wave) - (ride > RIDE / 2 ? 0 : 1)]?.name
+  return placeAt(floorOf(game.wave) + (ride > RIDE / 2 ? 1 : 0))
+}
+
+// The songs that suit what is on screen. Every client picks its own.
+export function repertoire(game: Game): readonly Song[] {
+  const tower = game.mode === 'horde' && !game.practiceBoss
+  // The next stage's song carries the ride up to it.
+  const riding = game.phase === 'ascend'
+  if ((tower && isBossWave(game.wave) && !riding) || game.actors.some((a) => isBoss(a.kind) && a.hp > 0))
+    return BOSS_SONGS
+  return (tower && STAGE_SONGS[placeAt(floorOf(game.wave) + (riding ? 1 : 0)) ?? '']) || FIGHTS
+}
+
+// A boss's song holds something back until the fight turns.
+export function bossEnergy(game: Game, energy: Energy): Energy {
+  const boss = game.actors.find((a) => isBoss(a.kind) && a.hp > 0)
+  return energy && boss ? (boss.hp <= boss.maxHp / 2 ? 3 : 2) : energy
+}
+
+// Shuffle plays whatever has gone unheard the longest.
+export class Shelf {
+  private heard: Song[] = []
+  pick(pool: readonly Song[], random = Math.random) {
+    const fresh = pool.filter((s) => !this.heard.includes(s))
+    const song = fresh.length
+      ? fresh[Math.floor(random() * fresh.length)]
+      : this.heard.find((s) => pool.includes(s))!
+    this.heard = [...this.heard.filter((s) => s !== song), song]
+    return song
+  }
 }
 
 // How close the one player this screen follows is to a knockout, 0 to 1.
@@ -176,13 +220,18 @@ export class Sound {
   private activeUntil = 0
   private lastTick = -1
   private seed = 0
-  private shuffled = arrangements[0]
+  private shelf = new Shelf()
+  // A song waiting for its instruments, and the one that follows it.
+  private opening?: Song
+  private coming?: Song
+  private until = Infinity
   private playing?: Song | 'hush'
   private hush = new HushClock()
   private hushed = NaN
   private transport?: ReturnType<Synth['stage']>
   private clock = new ScoreClock()
   private energy: Energy = 1
+  private fought?: Song
   private phase?: Game['phase']
   private ride?: number
   private lesson?: string
@@ -254,9 +303,8 @@ export class Sound {
     this.ride = rideTime(game)
     this.lesson = game.tutorial?.stage
     this.seed = openingLayout(game)
-    this.shuffled = arrangements[this.seed % arrangements.length]
-    this.playing = undefined
-    this.stop()
+    this.playing = this.fought = undefined
+    this.stop(0.18)
     if (this.settings.sound && this.settings.musicVolume && this.settings.track !== 'classic')
       void this.synth?.loadBand()
   }
@@ -305,8 +353,12 @@ export class Sound {
   get beat() {
     const now = this.synth?.ctx.currentTime
     if (!this.transport || now === undefined || !this.playing || this.playing === 'hush') return
-    const { bpm } = songs[this.playing]
-    return { pulse: this.clock.beat(now, bpm), tempo: bpm / 60 }
+    return { pulse: this.clock.beat(now, this.playing), tempo: songs[this.playing].bpm / 60 }
+  }
+
+  // What to call the song that is playing.
+  get title() {
+    return this.transport && this.playing && this.playing !== 'hush' ? songs[this.playing].name : ''
   }
 
   slam() {
@@ -428,7 +480,10 @@ export class Sound {
     }
   }
 
-  private stop() {
+  // `fade` is how slowly it goes, and `at` when it starts to.
+  private stop(fade = 0.024, at = 0) {
+    this.opening = this.coming = undefined
+    this.until = Infinity
     if (!this.transport) return
     // Retire this bus so already scheduled notes can't leak into the
     // next song or resume after a mute. All sources have finite lifetimes.
@@ -436,7 +491,7 @@ export class Sound {
     const now = output.context.currentTime
     if (this.duckUntil > now) output.gain.cancelScheduledValues(now)
     this.duckUntil = 0
-    output.gain.setTargetAtTime(0, now, 0.024)
+    output.gain.setTargetAtTime(0, Math.max(now, at), fade)
     this.transport = undefined
   }
 
@@ -495,7 +550,8 @@ export class Sound {
     this.throb = beat
   }
 
-  track(game: Game | undefined, preview: boolean) {
+  // `scene` is what is on screen when no fight is.
+  track(game: Game | undefined, scene?: 'menu' | 'audio') {
     if (game) this.progress(game)
     this.surround(game)
     this.muffle(game)
@@ -506,28 +562,104 @@ export class Sound {
       !this.settings.sound ||
       !this.settings.musicVolume ||
       document.hidden ||
-      (!game && !preview)
+      (!game && !scene)
     )
       return this.stop()
     if (game && inLoft(game) && isBossWave(game.wave) && game.phase !== 'over') return this.quiet(game, s)
-    const song = this.settings.track === 'shuffle' ? this.shuffled : this.settings.track
+    if (this.playing === 'hush') this.stop(0.3)
     const now = s.ctx.currentTime
-    const changed = this.playing !== song
-    if (changed) this.stop()
+    // Outside a fight nobody waits for the bar to end.
+    if (this.transport && !game && !this.fits(this.playing as Song, game, scene)) this.stop(0.12)
     if (!this.transport) {
-      if (song !== 'classic') {
-        void s.loadBand()
-        if (s.warmingUp) return
-      }
-      this.playing = song
-      this.transport = s.stage(song === 'classic')
-      this.clock.start(now, changed)
+      if (this.opening && !this.fits(this.opening, game, scene)) this.opening = undefined
+      const song = (this.opening ??= this.choose(game, scene))
+      if (!this.ready(song, s)) return
+      const changed = this.playing !== song
+      this.open(song, s)
+      this.clock.start(now, changed, gridOf(song))
     }
-    const { input } = this.transport
+    const song = this.playing as Song
+    this.plan(game, scene, song, s)
+    const { input } = this.transport!
     const parts = inLoft(game) && game!.phase !== 'over' ? 5 - waveInFloor(game!.wave) : 4
-    this.clock.schedule(song, now, (step, time) => {
-      if (step % 4 === 0) this.energy = game ? intensity(game, this.locals, game.time < this.activeUntil) : 2
-      score(thin(s.voice(input, time), parts), song, step, this.energy, this.seed)
-    })
+    const done = this.clock.schedule(
+      song,
+      now,
+      (step, time) => {
+        if (step % gridOf(song) === 0) {
+          this.energy = game
+            ? intensity(game, this.locals, game.time < this.activeUntil)
+            : scene === 'menu'
+              ? 1
+              : 2
+          if (game && isWritten(song)) this.energy = bossEnergy(game, this.energy)
+        }
+        score(s.voice(input, time), song, step, this.energy, this.seed, parts)
+      },
+      this.until,
+    )
+    if (!done) return
+    const next = this.coming
+    // Go round again if the next song isn't ready to play.
+    if (!next || !this.ready(next, s)) this.until = Infinity
+    else {
+      this.stop(0.3, this.clock.follow())
+      this.open(next, s)
+    }
+  }
+
+  private fits(song: Song, game: Game | undefined, scene?: 'menu' | 'audio') {
+    if (!game && scene === 'menu') return song === 'blankpage'
+    if (this.settings.track !== 'shuffle') return song === this.settings.track
+    return (game ? repertoire(game) : [...FIGHTS, ...BOSS_SONGS]).includes(song)
+  }
+
+  // Look for a reason to move on: the song is over, or the fight has gone
+  // somewhere it doesn't belong.
+  private plan(game: Game | undefined, scene: 'menu' | 'audio' | undefined, song: Song, s: Synth) {
+    const astray = !this.fits(song, game, scene)
+    if (this.coming && !this.fits(this.coming, game, scene)) {
+      this.coming = undefined
+      this.until = Infinity
+    }
+    const ends = isWritten(song) && song !== 'blankpage' && !BOSS_SONGS.includes(song)
+    if (!this.coming) {
+      if (!astray && (!ends || this.settings.track !== 'shuffle')) return
+      const next = this.choose(game, scene, song)
+      if (next === song) return
+      this.coming = next
+    }
+    if (!this.ready(this.coming, s)) return
+    if (astray) this.until = Math.min(this.until, this.clock.bar(barOf(song)))
+    else if (this.until === Infinity && ends) this.until = this.clock.bar(lengthOf(song))
+  }
+
+  private choose(game: Game | undefined, scene?: 'menu' | 'audio', after?: Song): Song {
+    if (!game && scene === 'menu') return 'blankpage'
+    if (this.settings.track !== 'shuffle') return this.settings.track
+    // Settings opened from a pause keep the song of the fight behind them.
+    if (!game && !after && this.fought && this.fits(this.fought, game, scene)) return this.fought
+    const pool = game ? repertoire(game) : FIGHTS
+    if (!after && this.fought && pool.includes(this.fought)) return this.fought
+    const others = pool.filter((song) => song !== after)
+    return others.length ? this.shelf.pick(others) : after!
+  }
+
+  private open(song: Song, s: Synth) {
+    this.playing = song
+    if (song !== 'blankpage') this.fought = song
+    this.transport = s.stage(song === 'classic')
+  }
+
+  private ready(song: Song, s: Synth) {
+    if (song !== 'classic' && song !== 'blankpage') {
+      void s.loadBand()
+      if (s.warmingUp) return false
+    }
+    if (!isWritten(song)) return true
+    const players = playersOf(song)
+    if (s.orchestra.has(players)) return true
+    s.orchestra.seat(players)
+    return false
   }
 }

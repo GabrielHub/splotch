@@ -10,8 +10,7 @@ import { POUR } from './systems/rules'
 import type { Footfall } from './footfalls'
 import { isBoss } from './enemies'
 import { pitch } from './hushScore'
-import { STAGES } from './systems/stages.ts'
-import { FLOORS, floorOf, isBossWave, RIDE, waveInFloor } from './systems/tower.ts'
+import { FLOORS, floorOf, isBossWave, placeAt, RIDE, waveInFloor } from './systems/tower.ts'
 
 // A contact, the weight behind it, and sometimes a trail. Let each
 // one-shot decay on its own. The synth varies playback slightly per hit.
@@ -348,7 +347,7 @@ export function effect(play: Play, e: GameEvent, owner: Actor | undefined, mine:
       return chime(play, [60, 65, 68, 75], 0.064, 0.089)
     case 'wave':
       // Where the other bosses are drummed in, the air goes out of the room.
-      if (isBossWave(e.value ?? 0) && STAGES[floorOf(e.value!) - 1]?.boss === 'hush') {
+      if (isBossWave(e.value ?? 0) && placeAt(floorOf(e.value!)) === 'Choir Loft') {
         play('noise', 7800, 70, 1.9, 0.17, 0, 0.5)
         play('sine', 220, 30, 1.7, 0.13, 0.1, 0.3)
         return
@@ -365,7 +364,7 @@ export function effect(play: Play, e: GameEvent, owner: Actor | undefined, mine:
       // Nothing carries in Choir Loft, and the last floor is the press.
       if (waveInFloor(e.value ?? 0) === 1 && (e.value ?? 0) > 1) {
         const near = floorOf(e.value!)
-        if (near < FLOORS && STAGES[near - 1].boss !== 'hush') impression(play, 0.04 + 0.04 * near)
+        if (near < FLOORS && placeAt(near) !== 'Choir Loft') impression(play, 0.04 + 0.04 * near)
       }
       return chime(play, [53, 60, 65], 0, 0.117)
     case 'quench':

@@ -211,24 +211,21 @@ section nav {
 .audio label.active {
   transform: none;
 }
-.audio .row b {
-  display: grid;
-  place-items: center;
-  height: 0.75em;
-  width: 0.75em;
-  border: 2px solid currentColor;
-  transform: skew(-9deg);
+#soundtrack em {
+  gap: 0.2em;
+  font-size: 0.72em;
 }
-.audio [aria-pressed='true'] b {
-  background: var(--pink);
-  color: white;
-  border-color: var(--black);
+#soundtrack b {
+  min-width: 7.2em;
+  text-align: center;
 }
-.audio .divider {
-  margin-top: 0.65em;
-  width: 92%;
-  border-top: 2px solid;
-  letter-spacing: 0.1em;
+#soundtrack i {
+  padding: 0.5em 0.35em;
+  line-height: 0;
+}
+.audio .playing {
+  min-height: 1.3em;
+  margin: 0.35em 0 0;
 }
 .audio label {
   pointer-events: auto;

@@ -32,6 +32,7 @@ import { RECIPES, type Block, type Paint } from './model.ts'
 import { reagent } from './alchemy.ts'
 import { outline, REACH } from './footprint.ts'
 import { floorCards } from './floorCards'
+import type { Place } from './systems/tower'
 import { FIELD } from './sunlight.ts'
 
 const TAU = Math.PI * 2
@@ -439,19 +440,19 @@ export function court(size = roomy() ? 4096 : 2048) {
   const levels = Math.log2(size / 64)
   const region = new Box2(new Vector2(), new Vector2())
   const at = new Vector2()
-  let last = -1
+  let last: Place | undefined | null = null
   let fresh = false
   return {
     map,
     spot: new Color(),
-    stamp(floor: number) {
-      if (last === floor) return
-      last = floor
+    stamp(place?: Place) {
+      if (last === place) return
+      last = place
       ink.save()
       ink.drawImage(blank, 0, 0)
       ink.translate(span / 2, span / 2)
-      if (floor) {
-        const { seal, color } = floorCards[floor - 1]
+      if (place) {
+        const { seal, color } = floorCards[place]
         this.spot.set(color)
         ink.scale(size / 204.8, size / 204.8)
         ink.rotate(-0.09)

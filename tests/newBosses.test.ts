@@ -28,7 +28,7 @@ const ally: Player = { id: 'q', name: 'Ash', skin: 0, role: 'ranger' }
 function duel<K extends 'undertow' | 'hellbox' | 'maker'>(kind: K, spare = true) {
   const game = bossRun(kind, [me, ally])
   const world = ecs(game)
-  const boss = world.gimmicks[kind][0] as unknown as Boss<K>
+  const boss = world.gimmick(kind)[0] as unknown as Boss<K>
   for (const a of world.monsters) if (a !== (boss as unknown)) a.stun = 1e4
   if (spare) for (const a of world.team) a.invuln = 1e4
   return { game, world, boss }
