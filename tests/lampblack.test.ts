@@ -125,6 +125,17 @@ test('left alone it puts the lamp out and hits whoever stands under the snuffer'
   assert.ok(me.hp < hp)
 })
 
+test('the flame under the snuffer lasts until it comes down', () => {
+  for (let late = 0; late < 4; late += 0.25) {
+    const { game, boss, me, lamps } = smothering()
+    game.time += late
+    Object.assign(me, { x: lamps[0].x, z: lamps[0].z + 1.6 })
+    const hp = me.hp
+    while (boss.lampblack.state === SMOTHER) step(game, {}, dt)
+    assert.ok(me.hp < hp, `no slam ${late} s into a step of oil`)
+  }
+})
+
 test('feeding the lamp it is smothering catches it in the flare', () => {
   const { game, boss, lamps } = smothering()
   for (let i = 0; i < 4; i++) {
