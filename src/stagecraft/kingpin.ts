@@ -1,7 +1,10 @@
 // Six pins are set, one at a time, with nobody there to set them. Then the
 // seventh comes down on both fists. It gets up slowly, and only then does its
 // crown catch up with it.
+import { hasContactMeta } from '../collision'
 import { hash } from '../effects/draw'
+import { broken, type Actor, type Game } from '../model'
+import { activeIn, layout } from '../terrain'
 import { LAND } from './cues'
 import { crash, scatter } from './debris'
 import { jolt, mix, ramp, span, type Staging } from './stage'
@@ -9,6 +12,28 @@ import { jolt, mix, ramp, span, type Staging } from './stage'
 const set = (i: number) => 0.35 + i * 0.3
 const FALL = 1.8,
   SWEPT = 2.62
+
+// How far round it reels before it goes over: the way with least to land on,
+// and a quarter turn when there is nothing in any of them.
+const REELS = [1.45, 1.2, 1.7, 0.9, 2, 0.6, 2.3]
+function reel(game: Game, boss: Actor) {
+  const { blocks, structMeta } = layout(game)
+  const yaw = Math.atan2(boss.dx, boss.dz)
+  let best = REELS[0],
+    least = Infinity
+  for (const turn of REELS) {
+    const x = -Math.sin(yaw + turn),
+      z = -Math.cos(yaw + turn)
+    let hits = 0
+    for (const m of structMeta) {
+      if (m.block.kind === 'floor' || broken(game, m.block) || !activeIn(game, blocks, m.block)) continue
+      for (const d of [1.2, 2.6, 4, 5.4])
+        if (hasContactMeta({ x: boss.x + x * d, z: boss.z + z * d }, 1.7, m)) hits++
+    }
+    if (hits < least) [best, least] = [turn, hits]
+  }
+  return { turn: best, x: -Math.sin(yaw + best), z: -Math.cos(yaw + best) }
+}
 
 // When the crown lands on it, and when it beats the floor once more.
 const CROWNED = LAND + 0.5,
@@ -125,7 +150,7 @@ export const kingpin: Staging = {
       // The state it died in may have had it lying down already.
       const sway = 0.07 + 0.2 * span(t, 0.2, 1.3),
         going = 1 - span(t, 1.3, 1.55)
-      body.yaw += 1.45 * span(t, 0.1, 1.3)
+      body.yaw += reel(s.game, s.boss).turn * span(t, 0.1, 1.3)
       body.pitch = sway * Math.cos(age * 5.4) * going
       body.roll = sway * Math.sin(age * 5.4) * going
       const over = ramp(t, 1.35, FALL) ** 2
@@ -171,8 +196,9 @@ export const kingpin: Staging = {
     },
     paint(s, fx, g) {
       const { t, boss } = s
-      const x = boss.x - 2.2 * boss.dz,
-        z = boss.z + 2.2 * boss.dx
+      const way = reel(g, boss)
+      const x = boss.x + 2.2 * way.x,
+        z = boss.z + 2.2 * way.z
       crash(fx, g, x, z, t - FALL, 5, '#ffd23e')
       scatter(fx, g, x, 0.2, z, t - FALL, {
         batch: 'chip',
