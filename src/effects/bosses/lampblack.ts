@@ -1,6 +1,7 @@
 // Lampblack: two eyes in the dark, the snuffer coming down on a lamp, the
 // flame that fights back, and the line it is about to lunge along.
 import { ground } from '../../collision'
+import { gaze } from '../../creatures/lampblack'
 import type { Footprint } from '../../footprint'
 import { LAMP } from '../../systems/courts'
 import { AIM, CAUGHT, GULP, LAMPBLACK, LUNGE, SMOTHER } from '../../systems/bosses/lampblack'
@@ -22,7 +23,9 @@ export const lampblackLook = {
     const t = fx.clock
     const k = boss.lampblack
     const s = boss.scale
-    const { dx, dz } = boss
+    const facing = Math.atan2(boss.dx, boss.dz) + gaze.turn
+    const dx = Math.sin(facing),
+      dz = Math.cos(facing)
     if (k.state === CAUGHT) opened(fx, boss, 1.1)
     else {
       // The eyes carry across an unlit room, and shut now and then.
@@ -31,9 +34,9 @@ export const lampblackLook = {
       for (const side of [-1, 1])
         m.stamp(
           'glow',
-          boss.x + (dx * 0.52 + dz * side * 0.16) * s,
-          boss.y + 1.66 * s,
-          boss.z + (dz * 0.52 - dx * side * 0.16) * s,
+          boss.x + (dx * 0.5 + dz * side * 0.16) * s,
+          boss.y + 1.75 * s,
+          boss.z + (dz * 0.5 - dx * side * 0.16) * s,
           0.34 * fierce * s,
           fierce > 1 ? alert : amber,
           0.85 * open,
