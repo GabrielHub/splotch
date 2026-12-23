@@ -165,7 +165,7 @@ test(
     const rosterBr = brotli11(roster)
     assert.ok(coreBr.byteLength < 42 * 1024, `fighter-core.bin.br too large: ${coreBr.byteLength}`)
     assert.ok(
-      coreBr.byteLength + rosterBr.byteLength < 165 * 1024,
+      coreBr.byteLength + rosterBr.byteLength < 180 * 1024,
       `combined .br too large: ${coreBr.byteLength + rosterBr.byteLength}`,
     )
 

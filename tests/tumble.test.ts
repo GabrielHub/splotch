@@ -117,6 +117,8 @@ test('an equipped fighter splits along the world impulse, lands inside a crater 
   const shoulder = body.skeleton.getBoneByName('armR')!
   const boot = body.skeleton.getBoneByName('footL')!
   const span = () => head.getWorldPosition(new Vector3()).distanceTo(chest.getWorldPosition(new Vector3()))
+  // The helmet settles on this collar first.
+  hero.animate(0)
   const upright = span()
   hero.attack(true)
   hero.animate(0.08, { speed: 4 })
