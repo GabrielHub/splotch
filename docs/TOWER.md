@@ -14,20 +14,21 @@ Nobody they meet on the way is a villain. Each boss does a job in the tower, or 
 
 ## The stages
 
-| Group  | Stage               | What the place is                                                             | Who lives there                              | Boss     |
-| ------ | ------------------- | ----------------------------------------------------------------------------- | -------------------------------------------- | -------- |
-| foot   | **Floodgate**       | Where washed-off pages collect                                                | Smudge, Pouncer, Blot                        | Monolith |
-| foot   | **Spillway**        | The pump hall. Black ink is drawn up through the pipes                        | Pouncer, Arcwing, Drip                       | Undertow |
-| low    | **Drowned Quarter** | A street that was washed off with its lamps still lit, and never drained      | Smudge, Drip, Arcwing, Binder, Spit, Pouncer | Bellows  |
-| low    | **Color Kitchen**   | Where the colors are mixed, for a press that only prints in black and white   | The four slimes, Smudge, Blot                | Dollop   |
-| middle | **Glasshouse**      | A garden grown around one house saved from an earlier printing                | Sower, Binder, Arcwing, Smudge               | Thicket  |
-| middle | **Skittle Alley**   | Where the press crew played between printings, until they were washed off too | Smudge, Drip, Blot, Binder, Pouncer          | Kingpin  |
-| middle | **High Court**      | A palace in the clouds where every finished town is weighed                   | Arcwing, Pouncer, Spit, Wick, Shellac        | Verdict  |
-| middle | **Counting House**  | Where ink is counted out to the presses, one drop at a time                   | Magpie, Smudge, Blot, Pouncer, Drip, Shellac | Penny    |
-| high   | **Type Foundry**    | Where the letters that print the town are cast and melted down                | Spit, Wick, Shellac, Blot, Pouncer           | Hellbox  |
-| high   | **Bindery**         | Where finished pages are folded and sewn into a book that never gets finished | Smudge, Pouncer, Spit, Arcwing, Binder       | Gutter   |
-| high   | **Choir Loft**      | The room every sound in the town was put away in                              | Arcwing, Pouncer, Spit, Binder, Shellac      | Hush     |
-| crown  | **Crown Press**     | The press bed at the top. The court is the page being printed                 | Misprint, with the hardest of the climb      | Maker    |
+| Group  | Stage               | What the place is                                                             | Who lives there                              | Boss      |
+| ------ | ------------------- | ----------------------------------------------------------------------------- | -------------------------------------------- | --------- |
+| foot   | **Floodgate**       | Where washed-off pages collect                                                | Smudge, Pouncer, Blot                        | Monolith  |
+| foot   | **Spillway**        | The pump hall. Black ink is drawn up through the pipes                        | Pouncer, Arcwing, Drip                       | Undertow  |
+| low    | **Drowned Quarter** | A street that was washed off with its lamps still lit, and never drained      | Smudge, Drip, Arcwing, Binder, Spit, Pouncer | Bellows   |
+| low    | **Color Kitchen**   | Where the colors are mixed, for a press that only prints in black and white   | The four slimes, Smudge, Blot                | Dollop    |
+| middle | **Glasshouse**      | A garden grown around one house saved from an earlier printing                | Sower, Binder, Arcwing, Smudge               | Thicket   |
+| middle | **Skittle Alley**   | Where the press crew played between printings, until they were washed off too | Smudge, Drip, Blot, Binder, Pouncer          | Kingpin   |
+| middle | **High Court**      | A palace in the clouds where every finished town is weighed                   | Arcwing, Pouncer, Spit, Wick, Shellac        | Verdict   |
+| middle | **Counting House**  | Where ink is counted out to the presses, one drop at a time                   | Magpie, Smudge, Blot, Pouncer, Drip, Shellac | Penny     |
+| high   | **Type Foundry**    | Where the letters that print the town are cast and melted down                | Spit, Wick, Shellac, Blot, Pouncer           | Hellbox   |
+| high   | **Bindery**         | Where finished pages are folded and sewn into a book that never gets finished | Smudge, Pouncer, Spit, Arcwing, Binder       | Gutter    |
+| high   | **Choir Loft**      | The room every sound in the town was put away in                              | Arcwing, Pouncer, Spit, Binder, Shellac      | Hush      |
+| high   | **Lamp House**      | A shut room where lamps burn day and night. Soot is what black ink is made of | Smudge, Moth, Wick, Pouncer, Blot, Spit      | Lampblack |
+| crown  | **Crown Press**     | The press bed at the top. The court is the page being printed                 | Misprint, with the hardest of the climb      | Maker     |
 
 A run is seven of these, and it gets harder as it climbs because the stages are grouped by how much they ask of a party. Floors one and two come from the _foot_ and _low_ groups, and only a _foot_ stage can open a run. Floors three and four come from _middle_, five and six from _high_, and the Crown Press is always last. [`climb`](../src/systems/tower.ts) deals them from the run's seed, so everyone in a room gets the same tower. A run also varies through its courts, its packs and what the team brings. Each stage keeps its proportions and its way of setting cover, and rolls the rest: [courts.ts](../src/systems/courts.ts) has an entry for each.
 
@@ -64,20 +65,21 @@ These pages are not in the draw. `CROWN` in [tower.ts](../src/systems/tower.ts) 
 
 Each place does one thing to a spell, usually to one element, and looks like it does before anyone casts. It acts after a spell lands and never changes what two elements make. Friend, foe and boss meet the same weather, except that only ordinary monsters lose their feet on the waxed lane.
 
-| Stage           | What it looks like                               | What it does                                                                                    |
-| --------------- | ------------------------------------------------ | ----------------------------------------------------------------------------------------------- |
-| Floodgate       | Standing water, drips                            | Water pools spread wide and stay. Ground fire gutters out                                       |
-| Spillway        | Rime in the joints, snow                         | Water sets as slippery ice and freezes a dry monster. It is still wet                           |
-| Glasshouse      | Moss, drifting seed                              | Growth creeps outward and drags at whoever it was not planted for                               |
-| Skittle Alley   | Long waxed boards                                | A shoved monster slides and bowls over whatever monster it hits                                 |
-| Drowned Quarter | Light through deep water, fish overhead, bubbles | A monster knocked off its feet floats up and sinks slowly, helpless until it lands              |
-| Type Foundry    | Hot joints, soot, rising cinder                  | Ground fire keeps burning. Water boils off into mist                                            |
-| Bindery         | Thread across two long folds                     | The floor comes apart in four pages that slide and close again. What falls between them is gone |
-| Choir Loft      | Still dust, shaken into figures                  | A big blast echoes once, smaller, a beat later. Hush swallows echoes until its parts come back  |
-| High Court      | Cloud blowing over the stone                     | Wind carries water, fire, steam and storms across the court. Growth has roots and stays         |
-| Counting House  | Dry ledger paper, gold dust                      | Mana barely comes back. Every hit knocks out coins, and a coin is mana                          |
-| Color Kitchen   | Spilled paint that never set                     | An element's mark stays on a monster until something reacts with it                             |
-| Crown Press     | Dark wet stone, driving rain                     | The sky answers each Spark with a second bolt on the same spot                                  |
+| Stage           | What it looks like                                | What it does                                                                                                                |
+| --------------- | ------------------------------------------------- | --------------------------------------------------------------------------------------------------------------------------- |
+| Floodgate       | Standing water, drips                             | Water pools spread wide and stay. Ground fire gutters out                                                                   |
+| Spillway        | Rime in the joints, snow                          | Water sets as slippery ice and freezes a dry monster. It is still wet                                                       |
+| Glasshouse      | Moss, drifting seed                               | Growth creeps outward and drags at whoever it was not planted for                                                           |
+| Skittle Alley   | Long waxed boards                                 | A shoved monster slides and bowls over whatever monster it hits                                                             |
+| Drowned Quarter | Light through deep water, fish overhead, bubbles  | A monster knocked off its feet floats up and sinks slowly, helpless until it lands                                          |
+| Type Foundry    | Hot joints, soot, rising cinder                   | Ground fire keeps burning. Water boils off into mist                                                                        |
+| Bindery         | Thread across two long folds                      | The floor comes apart in four pages that slide and close again. What falls between them is gone                             |
+| Choir Loft      | Still dust, shaken into figures                   | A big blast echoes once, smaller, a beat later. Hush swallows echoes until its parts come back                              |
+| High Court      | Cloud blowing over the stone                      | Wind carries water, fire, steam and storms across the court. Growth has roots and stays                                     |
+| Counting House  | Dry ledger paper, gold dust                       | Mana barely comes back. Every hit knocks out coins, and a coin is mana                                                      |
+| Color Kitchen   | Spilled paint that never set                      | An element's mark stays on a monster until something reacts with it                                                         |
+| Lamp House      | No daylight, soot in the air, five standing lamps | Creatures take more where light falls. Fire and Spark light a lamp, Water puts it out, and each burns down in half a minute |
+| Crown Press     | Dark wet stone, driving rain                      | The sky answers each Spark with a second bolt on the same spot                                                              |
 
 ## The bosses
 
@@ -100,6 +102,8 @@ Each boss moves, threatens and opens in a way no other does.
 **Hush: the silence.** It led the choir. Before each washing-off it climbed down to the town and carried every sound up here so that none would be lost. It never gave them back, because a page that makes no noise is one the Maker doesn't look at. It writes a bar of music across the floor, gives you time to read it, then plays it, and each note lands where it was written. Between bars three stolen notes hang in the air, and each answers only to its own color. Ring all three and the chord breaks the silence, which is the only time Hush can really be hurt. _Question: can you read the bar, and who has which note?_ Drawn from the duel of musical notes in Doctor Strange in the Multiverse of Madness. The tune is ours.
 
 The music is the health bar. Every quarter Hush loses gives one part back: bass, drums, chords and, when it falls, the melody it had been attacking with all along. The parts come back on Ink Rush's groove, so it's the game's own band returning. The scale brightens each time by raising one note a semitone, from a scale with a flat fourth and fifth to plain F minor, the key of the rest of the score. The elements sound F, A flat and C, all in that home chord. C is out of tune with the room until the third part comes back. The place loses its color with its sound and gets both back together. Nothing in the fight has to be heard: every note is drawn before it lands.
+
+**Lampblack: the dark.** Lampblack is soot scraped off the glass of an oil lamp, and it is what printers made black ink from. This one keeps the lamps, and is a heap of what they leave behind. It wants them out. In the dark a hit passes through it, and it is only solid where light falls. It lunges out of the shadows, then goes to a burning lamp and holds a snuffer over the flame. That is the moment: feed the lamp Fire or Spark and it flares, and the keeper is caught in its own light. At half health it swallows every flame in the room. Whoever hides behind cover loses the lamps, then the cover. _Question: which light do you keep, and do you stand by it when it comes?_ Drawn from the lantern rooms of Zelda and the light fights of Alan Wake. Story: somebody has to make the black, and nobody asked what it does to them.
 
 **Verdict: the scales.** Before a town is kept or washed off, somebody has to weigh it. Verdict puts each one in a pan with a blank page in the other, and in all its years the blank page has never lost. Its arms are the beam, its sword hangs down its robe like the needle of a balance, and it wears a blindfold so that it never has to see what it is weighing. The court hangs from the same beam, so a weight in one pan tips the whole floor and everyone slides toward it. Every hit on the other pan counts as a weight there. Level the beam and the judge has to look, which is the only time it can really be hurt. Hit too often and it tips the other way. Leave it uneven and the low half of the court is struck off. _Question: how much is enough, and who stops hitting?_ Drawn from Themis and the scales of Zeus, and from the tipping floors of platform games.
 

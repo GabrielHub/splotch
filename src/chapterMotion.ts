@@ -29,6 +29,7 @@ type Printed = Exclude<
   | 'High Water'
   | 'Clean Sheet'
   | 'Final Proof'
+  | 'Lamp House'
 >
 function details(name: Printed) {
   switch (name) {

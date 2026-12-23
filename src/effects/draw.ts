@@ -115,6 +115,9 @@ Object.assign(through, onPaving, { depthTest: true, stencilFunc: T.NotEqualStenc
 export const fanAngle = Math.acos(0.23)
 const band = (w: number) => new T.RingGeometry(1 - w, 1, 80).rotateX(Math.PI / 2)
 
+export type Glow = { x: number; z: number; intensity: number; color: T.Color }
+const GLOWS = 26
+
 export class EffectDraw {
   root = new T.Group()
 
@@ -279,6 +282,9 @@ export class EffectDraw {
     ...Object.values(this.sheet),
   ]
   lights: T.PointLight[]
+  // Every light a spell asked for of late. The scene has three real ones. The
+  // Lamp House draws all of these into its picture of the light.
+  readonly glows: Glow[] = []
 
   constructor(lights?: T.PointLight[]) {
     this.grasses.castShadow = this.flowers.castShadow = true
@@ -292,7 +298,28 @@ export class EffectDraw {
     Object.values(this.sheet).forEach((b, i) => (b.renderOrder = 13 + i * 0.1))
   }
 
+  glow(x: number, z: number, color: string, intensity: number) {
+    const { glows } = this
+    let at: Glow | undefined
+    for (const g of glows) if ((g.x - x) ** 2 + (g.z - z) ** 2 < 1.3) at = g
+    if (!at && glows.length < GLOWS) glows.push((at = { x, z, intensity: 0, color: new T.Color() }))
+    at ??= glows.reduce((a, b) => (b.intensity < a.intensity ? b : a))
+    if (at.intensity > intensity) return
+    at.x = x
+    at.z = z
+    at.intensity = intensity
+    at.color.copy(colorOf(color))
+  }
+
+  // Once a frame. A flash lingers for a moment after its spell stops asking.
+  dim(dt: number) {
+    const decay = Math.exp(-dt * 9.8)
+    for (const l of this.lights) l.intensity *= decay
+    for (const g of this.glows) g.intensity *= decay
+  }
+
   light(x: number, y: number, z: number, color: string, intensity: number) {
+    this.glow(x, z, color, intensity)
     let l = this.lights[0]
     for (let i = 0; i < this.lights.length; i++) {
       const v = this.lights[i]
@@ -352,6 +379,10 @@ export class EffectDraw {
       }
     }
     const width = (0.14 + 0.32 * power) * Math.min(1, 0.58 + 0.06 * length)
+    // A long arc lights the ground all the way along.
+    if (length > 1.4)
+      for (let i = 0, n = Math.ceil(length / 2.6); i <= n; i++)
+        this.glow(x + (dx * i) / n, z + (dz * i) / n, c, 38 * intensity)
     this.magic.strip(line, width, c, intensity, false, 'discharge')
     for (let i = 0; i < (long ? 6 : 3); i++) {
       const a = k + i * 8.23
@@ -445,7 +476,10 @@ export class EffectDraw {
   // Friendly marks step back so that enemies and their warnings stand out.
   // On a shared couch in Versus, everybody's marks are a warning to someone.
   quiet(g: Game, owner: string) {
-    if (g.mode === 'pvp') return !this.couch && owner === this.self ? 0.5 : 1
+    if (g.mode === 'pvp') {
+      const [me, by] = [this.actorById.get(this.self), this.actorById.get(owner)]
+      return !this.couch && (owner === this.self || (me && by && me.crew === by.crew)) ? 0.5 : 1
+    }
     return this.hostile(g, owner) ? 1 : 0.5
   }
   // A spell outlives the monster that cast it and is still aimed at players.

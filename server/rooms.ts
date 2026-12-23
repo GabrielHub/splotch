@@ -1,3 +1,4 @@
+import { assign, contested, CREWS } from '../src/crews.ts'
 import { ecs } from '../src/ecs/world.ts'
 import type { Server as HTTPServer } from 'node:http'
 import { randomInt, randomUUID } from 'node:crypto'
@@ -105,6 +106,7 @@ function fighter(wanted: Player, id: string, name: string): Player {
     tint: option(wanted.tint, KIT.tint),
     finish: option(wanted.finish, KIT.finish),
     charm: option(wanted.charm, KIT.charm),
+    ...(option(wanted.crew, CREWS) || wanted.crew === 0 ? { crew: wanted.crew } : {}),
   }
 }
 function send(peer: Peer, message: ServerMessage) {
@@ -381,6 +383,9 @@ export function serveRooms(server: HTTPServer, begun?: (game: Game) => void) {
         if (room.peers.length >= 4) return error('Room full')
         const taken = room.peers.map((q) => q.player.name)
         p.player = fighter(msg.player, p.player.id, unique(cleanName(msg.player.name), taken))
+        // Everybody walks in with a color of their own, and can change it.
+        delete p.player.crew
+        if (room.mode === 'pvp') p.player.crew = assign([...room.peers.map((q) => q.player), p.player]).at(-1)
         p.room = room
         room.peers.push(p)
         lobby(room)
@@ -391,6 +396,8 @@ export function serveRooms(server: HTTPServer, begun?: (game: Game) => void) {
       if (msg.type === 'start' && r.peers[0] === p && !r.game) {
         if (r.peers.some((q) => q.expires)) return error('Waiting for a player to reconnect')
         if (r.mode === 'pvp' && r.peers.length < 2) return error('Waiting for a rival')
+        if (r.mode === 'pvp' && !contested(r.peers.map((q) => q.player)))
+          return error('Somebody pick another color')
         r.frame = 0
         for (const q of r.peers) {
           q.ack = { seq: 0, held: 0 }
@@ -409,7 +416,10 @@ export function serveRooms(server: HTTPServer, begun?: (game: Game) => void) {
         r.events.push(...r.game.events)
         snapshot(r, true)
       } else if (msg.type === 'dress' && !r.game && msg.player && typeof msg.player === 'object') {
+        const { crew } = p.player
         p.player = fighter(msg.player, p.player.id, p.player.name)
+        if (r.mode === 'pvp') p.player.crew ??= crew
+        else delete p.player.crew
         p.ready = !!msg.ready
         lobby(r)
       } else if (msg.type === 'lobby' && (!r.game || r.game.phase === 'over')) {

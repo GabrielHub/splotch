@@ -153,6 +153,19 @@ export const STAGES: Readonly<Record<Place, Stage>> = {
       { kind: 'shellac', weight: 2, from: 4, fewer: 1 },
     ],
   },
+  'Lamp House': {
+    // Wicks and Spits bring a light with them. Pouncers put one out.
+    boss: 'lampblack',
+    lead: 'moth',
+    residents: [
+      { kind: 'grunt', weight: 4, from: 1 },
+      { kind: 'moth', weight: 3, from: 1 },
+      { kind: 'wick', weight: 2, from: 2, fewer: 1 },
+      { kind: 'pouncer', weight: 2, from: 2, fewer: 1 },
+      { kind: 'brute', weight: 2, from: 3, fewer: 1 },
+      { kind: 'gunner', weight: 2, from: 4, fewer: 1 },
+    ],
+  },
   // Each of these is one wave long, so everyone on it is there from the start.
   // Things that jump, fly and shoot along a ledge.
   'Loose Leaf': {

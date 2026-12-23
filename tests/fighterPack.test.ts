@@ -430,7 +430,7 @@ test('Sound defers band.mp3 fetch until match start or audio preview', () => {
       return {}
     }
     createBuffer(_ch: number, len: number) {
-      return { getChannelData: () => new Float32Array(len) }
+      return { getChannelData: () => new Float32Array(len), copyToChannel() {} }
     }
     resume() {
       return Promise.resolve()

@@ -159,6 +159,9 @@ const WORLD: Partial<Record<GameEvent['kind'], Carried>> = {
   thud: { reach: 13, pulses: [p(0, 190, 0.8, 0.12), p(190, 160, 0.25, 0.04)], phone: [40] },
   bite: { reach: LOCAL, pulses: [p(0, 45, 0.15, 0.4)] },
   swallow: { reach: 9, pulses: [p(0, 260, 0.2, 0.05), p(300, 110, 0.6, 0.2)] },
+  lunge: { reach: 9, pulses: [p(0, 60, 0.2, 0.3), p(60, 150, 0.7, 0.25)], phone: [35] },
+  flare: { reach: FAR, pulses: [p(0, 110, 0.8, 0.6), p(110, 360, 0.3, 0.4)], phone: [55] },
+  kindle: { reach: 3, pulses: [p(0, 80, 0.22, 0.2)] },
   shed: { reach: LOCAL, pulses: [p(0, 130, 0.5, 0.25)] },
   bloom: { reach: LOCAL, pulses: [p(0, 60, 0.15, 0.5), p(60, 140, 0.45, 0.2)] },
   ring: { reach: FAR, pulses: [p(0, 50, 0.1, 0.7), p(50, 160, 0.04, 0.26)], phone: [16] },
@@ -257,7 +260,20 @@ export function buzz(e: GameEvent, id: string, game: Pick<Game, 'actors'>): Feel
     case 'lash':
       if (met) return feel(2, [p(0, 50, 0.1, 0.9), p(50, 170, 0.5, 0.3)], [14, 25, 40])
       return
+    case 'recall':
+      // Your call goes up, or it is still too early. Theirs is felt by whoever it lifts.
+      if (e.small) return mine ? cue('locked') : undefined
+      if (mine) return feel(2, [p(0, 60, 0.1, 0.5), p(70, 60, 0.2, 0.6), p(140, 120, 0.5, 0.7)], [12, 30, 28])
+      if (met)
+        return feel(
+          2,
+          [0, 1, 2, 3, 4].map((i) => p(i * 200, 150, 0.06 + 0.09 * i, 0.1 + 0.12 * i)),
+          [20, 60, 30],
+        )
+      return
     case 'spawn':
+      // Down from the sky.
+      if (met && e.heavy) return feel(3, [p(0, 190, 1, 0.7), p(190, 220, 0.5, 0.25)], [75, 40, 30])
       // Back on your feet.
       if (met)
         return feel(2, [p(0, 80, 0.06, 0.16), p(80, 80, 0.14, 0.3), p(160, 110, 0.36, 0.5)], [10, 50, 24])

@@ -74,6 +74,7 @@ export class Air {
         else if(IS_LEAN){ drift=vec3(.05,-.09,.04); size=vec2(.024+.022*pick); sway=.2; share=.3; }
         else if(IS_ECHO || IS_LANE){ drift=vec3(.07,-.05,.05); size=vec2(.028+.022*pick); sway=.16; share=IS_ECHO?.7:.2; }
         else if(IS_FLOAT){ drift=vec3(.12,.7+1.5*pick*pick,-.08); size=vec2(.035+.14*pick*pick*pick); sway=.3; share=.5; }
+        else if(IS_DARK){ drift=vec3(.12,-.4-.3*pick,.08); size=vec2(.05+.05*pick); sway=.5; share=.35; }
         else if(IS_FURNACE){ drift=vec3(.5,1.5+pick,-.3); size=vec2(.13+.07*pick); sway=.45; share=.55; }
         else if(IS_OVERGROWTH){ drift=vec3(.7,-.34-.3*pick,.36); size=vec2(.05+.035*pick,.09+.05*pick); sway=.8; share=.42; }
         else if(IS_VIVID){ drift=vec3(.12,.5+.5*pick,.08); size=vec2(.05+.07*pick*pick); sway=.3; share=.34; }
@@ -125,6 +126,7 @@ export class Air {
           c=mix(vec3(.55,.86,.92),vec3(.97,1.,1.),max(glint,rim*.6));
           alpha=max(max(rim*.85,glint),max(under*.4,.1*(1.-step(1.,r))));
         }
+        else if(IS_DARK){ c=vec3(.3,.29,.37); alpha=.6*(1.-smoothstep(.5,.9,r)); }
         else if(IS_FURNACE){
           // A hot heart in a soft glow, and a few dead flakes of soot.
           float dead=step(.78,pick);
@@ -392,6 +394,15 @@ vec3 weathered(vec3 stone,vec2 p,float seam,float clock,inout float sheen){
     float rim=1.-smoothstep(w,2.*w+.012,abs(h-.6));
     cloud=mix(cloud,vec3(.66,.55,.78),rim*.6);
     return mix(marble,cloud,body*.92);
+  }
+  if(IS_DARK){
+    // Soot lies in drifts and in the joints. Feet have kept the middle of each
+    // slab clean, with a few long scuffs.
+    float drift=smoothstep(.42,.74,broad+.16*(fine-.5));
+    float joint=1.-smoothstep(.03,.16+.2*fine,seam);
+    float scuff=smoothstep(.76,.82,patches(vec2(p.x*1.1+p.y*.8,(p.y-p.x)*6.)));
+    float soot=max(drift*.5,joint*.62)*(1.-.7*scuff);
+    return mix(stone*vec3(1.,.97,.93),stone*vec3(.36,.34,.39),soot);
   }
   if(IS_ECHO){
     // Dust that a note once shook into lines, a figure to every few slabs.

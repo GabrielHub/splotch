@@ -21,6 +21,7 @@ const STANDS = {
   'Choir Loft': 'high',
   'Counting House': 'middle',
   Bindery: 'high',
+  'Lamp House': 'high',
   'Crown Press': 'crown',
   'Loose Leaf': 'crown',
   'High Water': 'crown',

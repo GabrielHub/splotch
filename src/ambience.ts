@@ -195,6 +195,25 @@ export const PLACES: Readonly<Record<string, Place>> = {
     ],
     sole: 'wood',
   },
+  // A shut room full of soot. The dark is thick, and something ticks as it cools.
+  'Lamp House': {
+    room: { seconds: 0.45, tone: 2600, early: 0.009 },
+    air: [
+      { hz: 170, q: 0.7, level: 0.075, swell: 9.5, drift: 40 },
+      { hz: 720, q: 1.4, level: 0.012, swell: 6.1, drift: 160 },
+    ],
+    calls: [
+      {
+        every: [16, 38],
+        play: (play, r) => {
+          const pan = r() * 1.4 - 0.7
+          for (let i = 0, n = 2 + Math.floor(r() * 3); i < n; i++)
+            play('wood', 1.9 + 0.4 * r(), 2, 0.05, 0.016, i * (0.16 + 0.1 * r()), 0.002, pan)
+        },
+      },
+    ],
+    sole: 'wood',
+  },
   // Open sky. Soft wind, and a flag somewhere.
   'High Court': {
     room: { seconds: 0.35, tone: 9000, early: 0.04 },

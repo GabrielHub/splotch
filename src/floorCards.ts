@@ -134,6 +134,14 @@ export const floorCards = {
     line: '',
     reply: '',
   },
+  'Lamp House': {
+    name: 'Lamp House',
+    color: '#ffc26b',
+    seal: 'M8 21H16M12 21V17M6 13H18L16 17H8ZM12 13Q7 10 10 6Q11 8 12 3Q17 8 14 10Q14 12 12 13M3 8L5 9M21 8L19 9M4 3L6 5M20 3L18 5',
+    voice: 'Jinx',
+    line: 'I can’t see! Fire and Spark light the lamps. Light hurts them.',
+    reply: 'Rook · Keep one burning. They only like it dark.',
+  },
 } as const satisfies Record<Place, { name: Place } & Record<string, string>>
 // The card of the stage a run is on, and of the one it is moving to.
 export const chapter = (game: Game) => floorCards[placeOf(game)!]
@@ -148,6 +156,7 @@ export const guardians: Record<BossKind, string> = {
   maker: '#ffd84a',
   hush: '#aab2ff',
   gutter: '#43e0c8',
+  lampblack: '#ffc26b',
   kingpin: '#ff4d5e',
   dollop: '#c77dff',
   thicket: '#7be986',

@@ -13,6 +13,9 @@ import { OPEN, PLAYING } from '../systems/bosses/staff.ts'
 import { VERDICT, WEIGHING, low } from '../systems/bosses/verdict.ts'
 import { AWAY, DOWN, MAKER } from '../systems/bosses/maker.ts'
 import { SNUFFLE, TROT } from '../systems/bosses/piggy.ts'
+import { CAUGHT, PROWL } from '../systems/bosses/lampblack.ts'
+import { layout } from '../terrain.ts'
+import { kindle } from '../systems/lamps.ts'
 import { SWIM } from '../systems/bosses/undertow.ts'
 import type { LabApi } from './index.ts'
 import { registerLab, type LabEntry } from './registry.ts'
@@ -143,6 +146,24 @@ registerLab(
     if (boss.dollop.state !== REST) return 0
     boss.dollop.hops = 9
     boss.dollop.clock = 0
+    return 1
+  }),
+  entry('lampblack', 'light', 'Lampblack: light every lamp', (game, boss) => {
+    const { lamps } = layout(game)
+    for (const b of lamps) kindle(game, b, boss.id)
+    return lamps.length
+  }),
+  // Its next move is the snuffer, on the nearest lamp that burns.
+  entry('lampblack', 'smother', 'Lampblack: go for a lamp', (game, boss) => {
+    const k = boss.lampblack
+    if (k.state !== PROWL) return 0
+    k.beat = 1
+    k.next = game.time
+    return 1
+  }),
+  entry('lampblack', 'caught', 'Lampblack: catch it in the light', (_game, boss) => {
+    boss.lampblack.state = CAUGHT
+    boss.stun = boss.exposed = boss.lampblack.clock = 5
     return 1
   }),
   // The heat a Water strike quenches.
