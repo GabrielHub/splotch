@@ -105,6 +105,8 @@ float crest(vec2 p,float d){
 // Below zero there is nothing here, and that much room before anything might be.
 float density(vec3 p,float far,bool fine){
   float d=outside(p.xz);
+  // Nothing hangs over the middle of the court.
+  if(d<-2.&&p.y>-.5) return d+1.;
   float h=crest(p.xz,d);
   float under=h-p.y;
   // A tower keeps its shape at a distance, so its lumps grow with it.
@@ -159,7 +161,8 @@ uniform mat4 unproject;
 uniform vec3 eye, sun;
 uniform vec2 texel;
 uniform float clock, tick;
-uniform int phase;
+uniform int phase, steps, rays;
+uniform float coarse, reach;
 uniform vec2 blown;
 layout(location=1) out vec4 nearSheet;
 layout(location=2) out vec4 where;
@@ -209,22 +212,22 @@ void main(){
     float jitter=fract(grain(vec2(cell))+tick*.61803);
     float t=t0;
     t+=.4*jitter;
-    for(int i=0;i<STEPS;i++){
+    for(int i=0;i<steps;i++){
       if(t>=t1||whole.a<.012) break;
       if(!passed&&t>=stop){ front=whole; passed=true; }
       vec3 p=eye+dir*t;
       float rho=density(p,t,t<90.);
       // Long strides through open air, and longer ones the farther away.
-      float ds=(.3+t*.011)*(1.+.6*jitter);
+      float ds=(.3+t*.011)*coarse*(1.+.6*jitter);
       if(rho<0.) ds=max(ds,-rho*.7);
       if(rho>.004){
         // How much cloud lies between here and the sun. The light comes in a
         // little higher than the sun hangs, so it reaches the tops.
         vec3 to=normalize(sun+vec3(0.,.2,0.));
         float od=0.,s=.22+t*.003;
-        for(int j=0;j<LIGHT;j++){
+        for(int j=0;j<rays;j++){
           od+=max(0.,density(p+to*s,t,j<1))*s;
-          s*=2.3;
+          s*=reach;
         }
         float sigma=2.1*rho;
         // Light that has bounced around inside spreads out and goes deeper.
@@ -251,7 +254,7 @@ void main(){
         // Thin air that shows where the light comes through.
         vec2 ray=(p.xz-sun.xz/sun.y*p.y)/SPAN+.5;
         float through=texture2D(shade,ray).r;
-        float thick=.0011*exp(-max(0.,p.y)*.2)*min(ds,62.-t);
+        float thick=.0011*exp(-max(0.,p.y)*.2)*smoothstep(9.,5.,p.y)*min(ds,62.-t);
         float pass=exp(-thick);
         whole.rgb+=whole.a*(1.-pass)*(SHAFT*through*through*(.55+2.2*pow(max(0.,c),3.))+HAZE*.12);
         whole.a*=pass;
@@ -349,6 +352,8 @@ export class Cloudscape {
     generateMipmaps: false,
   })
   private built = false
+  private asked = false
+  ready = false
   private readonly bytes = new Uint8Array(EDGE * EDGE)
   private readonly edge = new T.DataTexture(this.bytes, EDGE, EDGE, T.RedFormat)
   private readonly depth = new T.WebGLRenderTarget(1, 1, { depthTexture: new T.DepthTexture(1, 1) })
@@ -364,6 +369,13 @@ export class Cloudscape {
   private readonly unproject = new T.Matrix4()
   private readonly march: T.ShaderMaterial
   private readonly settle: T.ShaderMaterial
+  private readonly bake = new T.ShaderMaterial({
+    uniforms: { slice: { value: 0 } },
+    vertexShader: quadVertex,
+    fragmentShader: noiseFragment,
+    depthTest: false,
+    depthWrite: false,
+  })
   private readonly shafts: T.ShaderMaterial
 
   constructor() {
@@ -384,13 +396,15 @@ export class Cloudscape {
         clock: { value: 0 },
         tick: { value: 0 },
         phase: { value: 0 },
+        steps: { value: 80 },
+        rays: { value: 4 },
+        coarse: { value: 1 },
+        reach: { value: 2.3 },
         blown: carried,
       },
       defines: {
-        STEPS: 80,
         SPAN: '90.',
         SHAFT: 'vec3(1.,.5,.2)*2.6',
-        LIGHT: 4,
         SUNLIT: 'vec3(1.,.62,.3)*4.6',
         DEEPLIT: 'vec3(1.,.36,.22)*1.25',
         HIGHSKY: 'vec3(.12,.15,.36)',
@@ -490,20 +504,36 @@ export class Cloudscape {
   build(renderer: T.WebGLRenderer) {
     if (this.built) return
     this.built = true
-    const material = new T.ShaderMaterial({
-      uniforms: { slice: { value: 0 } },
-      vertexShader: quadVertex,
-      fragmentShader: noiseFragment,
-      depthTest: false,
-      depthWrite: false,
-    })
+    const material = this.bake
     const previous = renderer.getRenderTarget()
     for (let i = 0; i < NOISE; i++) {
       material.uniforms.slice.value = (i + 0.5) / NOISE
       this.draw(renderer, material, this.noise, i)
     }
     renderer.setRenderTarget(previous)
-    material.dispose()
+  }
+
+  // Compile everything away from the frame that first needs it. Until that is
+  // done `ready` is false and the plain cloud stands in.
+  prepare(renderer: T.WebGLRenderer, scene: T.Scene, camera: T.Camera) {
+    if (this.asked) return
+    this.asked = true
+    const previous = renderer.getRenderTarget()
+    const compile = (material: T.Material, to: T.WebGLRenderTarget) => {
+      this.quad.material = material
+      renderer.setRenderTarget(to)
+      return renderer.compileAsync(this.quad, this.lens)
+    }
+    const pending = [
+      compile(this.bake, this.noise),
+      compile(this.march, this.small),
+      compile(this.shafts, this.shade),
+      compile(this.settle, this.sheets[0]),
+    ]
+    renderer.setRenderTarget(previous)
+    pending.push(renderer.compileAsync(this.root, camera, scene))
+    const done = () => (this.ready = true)
+    void Promise.all(pending).then(done, done)
   }
 
   render(
@@ -538,6 +568,11 @@ export class Cloudscape {
       scene.overrideMaterial = null
       const u = this.march.uniforms
       u.clock.value = clock
+      // Weak devices take fewer, longer steps through a smaller picture.
+      u.steps.value = high ? 80 : 44
+      u.rays.value = high ? 4 : 2
+      u.coarse.value = high ? 1 : 1.7
+      u.reach.value = high ? 2.3 : 5
       this.unproject.multiplyMatrices(camera.matrixWorld, camera.projectionMatrixInverse)
       u.eye.value.setFromMatrixPosition(camera.matrixWorld)
       u.tick.value = this.frame % 8
@@ -579,6 +614,7 @@ export class Cloudscape {
     this.march.dispose()
     this.settle.dispose()
     this.shafts.dispose()
+    this.bake.dispose()
     this.stand.dispose()
     this.quad.geometry.dispose()
     for (const m of this.root.children) ((m as T.Mesh).material as T.Material).dispose()

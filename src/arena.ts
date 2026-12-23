@@ -10,6 +10,7 @@ import {
   MeshLambertMaterial,
   Object3D,
   Quaternion,
+  type Scene,
   Vector3,
   type WebGLRenderer,
 } from 'three'
@@ -22,7 +23,7 @@ import { Cloudscape } from './cloudscape.ts'
 import { COVER, worldColor } from './worldColor.ts'
 import { makeLift } from './lift'
 import { cardOf, floorCards } from './floorCards'
-import { floorOf, floorSeed, placeAt, placeOf, PLACES, RIDE, type Place } from './systems/tower'
+import { climb, floorOf, floorSeed, placeAt, placeOf, PLACES, RIDE, type Place } from './systems/tower'
 import { REFLECTED } from './waterMirror'
 import { SOLID } from './layers.ts'
 import { gate, bumper, slab, parapet } from './stands.ts'
@@ -230,6 +231,11 @@ export class Arena {
     }
   }
 
+  // Get the clouds ready while the team is still on its way to them.
+  foresee(game: Game, renderer: WebGLRenderer, scene: Scene, camera: Camera) {
+    if (game.mode === 'horde' && climb(game.runSeed).some(aloft)) this.heaps.prepare(renderer, scene, camera)
+  }
+
   upload(renderer: WebGLRenderer) {
     this.court.upload(renderer)
     this.pigment.upload(renderer)
@@ -300,7 +306,7 @@ export class Arena {
     this.drained.value += (drain(game) - this.drained.value) * (1 - Math.exp(-2.4 * dt))
     this.clouds.time.value = this.time.value
     this.clouds.heaven.visible = this.clouds.dusk.value > 0
-    this.heaps.root.visible = this.clouds.heaven.visible
+    this.heaps.root.visible = this.clouds.heaven.visible && this.heaps.ready
     this.clouds.mesh.visible = !this.heaps.root.visible
     let repave = !this.started || this.collapsing.size > 0 || this.shifting,
       contacts = !this.started

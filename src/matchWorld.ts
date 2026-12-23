@@ -1094,6 +1094,7 @@ export class MatchWorld {
     if (!skip && host.resolution.measure(dt)) host.resize()
     const high = this.stageFrame(dt, game, self, online, couch, host.scene, host.camera, host.sun, host.sky)
     this.arena.upload(host.renderer)
+    this.arena.foresee(game, host.renderer, host.scene, host.camera)
     if (skip) return this.effects.contacts
     this.arena.light.render(host.renderer, dt, host.reducedMotion.matches)
     host.scene.updateMatrixWorld()
