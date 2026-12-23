@@ -207,12 +207,24 @@ function spawn(game: Game, openingSlot?: number) {
 const BROAD = 3.8
 function clear(game: Game, foe: Actor) {
   const { structMeta, blocks } = layout(game)
-  for (const m of structMeta) {
-    if (m.block.kind !== 'wall' || broken(game, m.block) || !activeIn(game, blocks, m.block)) continue
-    const hit = contactMeta(foe, BROAD, m)
-    if (!hit) continue
-    foe.x += hit.x * hit.depth
-    foe.z += hit.z * hit.depth
+  const gates = structMeta.filter(
+    (m) => m.block.kind === 'wall' && !broken(game, m.block) && activeIn(game, blocks, m.block),
+  )
+  for (let i = 0; i < 12; i++) {
+    let held = false
+    for (const m of gates) {
+      const hit = contactMeta(foe, BROAD, m)
+      if (!hit) continue
+      held ||= hit.depth > 0.05
+      foe.x += hit.x * hit.depth
+      foe.z += hit.z * hit.depth
+    }
+    confine(game, foe)
+    if (!held) return
+    // Between a gate and the edge there is no room, so come further in.
+    const d = Math.hypot(foe.x, foe.z) || 1
+    foe.x -= (foe.x / d) * 0.6
+    foe.z -= (foe.z / d) * 0.6
   }
 }
 
@@ -246,8 +258,8 @@ export function spawnFoe(game: Game, kind: EnemyKind, p: Point, cooldown: number
     Math.round(enemyHp(kind, game.wave, count) * scale * (isBoss(kind) ? bossHp : 1)),
   )
   if (isBoss(kind)) {
-    clear(game, foe)
     confine(game, foe)
+    clear(game, foe)
   }
   foe.y = ground(game, foe)
   foe.armor = foe.maxArmor = Math.round(enemyArmor(kind, game.wave, count) * scale + plating * foe.maxHp)

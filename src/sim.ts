@@ -32,7 +32,7 @@ function crush(game: Game, boss: Actor) {
   for (const m of structMeta) {
     const b = m.block
     if (b.kind !== 'cover' || broken(game, b) || !activeIn(game, blocks, b)) continue
-    if (!hasContactMeta(boss, BREADTH, m)) continue
+    if (!hasContactMeta(boss, boss.kind === 'monolith' ? 4.7 : BREADTH, m)) continue
     // What it held is crushed with it, so nothing spills on the party.
     game.damage[b.id] = contents(game, b) ? b.hp + 1 : b.hp
     const dx = b.x - boss.x,
