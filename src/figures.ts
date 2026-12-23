@@ -1013,27 +1013,25 @@ export class Figure extends Carved {
     }
     const { cores, dyes: inside } = this.art.effects
     const load = rig?.load?.length ?? (pose.menu ? 4 : (k?.load ?? 0))
-    // They hang in an arc around its back and sides, clear of its face.
+    // They hang in a row across its brow, in the order they will come out,
+    // where neither its face nor its tin is in the way.
     const count = Math.min(load, cores.value.length)
     this.full = this.full ? this.full + (count - this.full) * (1 - Math.exp(-6 * dt)) : count
     const risen = rig ? rig.court : 1
     for (let i = 0; i < cores.value.length; i++) {
       const c = cores.value[i]
-      const a =
-        Math.PI +
-        (i - (this.full - 1) / 2) * Math.min(0.95, 3.6 / Math.max(1, this.full)) +
-        0.2 * Math.sin(t * 0.7)
-      const out = 0.35 - 0.12 * this.grip
-      const want = i < load ? 0.135 + 0.035 * this.grip : 0
+      const x =
+        (i - (this.full - 1) / 2) * Math.min(0.25, 0.86 / Math.max(1, this.full)) * (1 - 0.12 * this.grip)
+      const want = i < load ? Math.min(0.12, 0.5 / count) + 0.025 * this.grip : 0
       c.set(
-        out * Math.sin(a),
-        // The camera is low for an entrance or a death, so they sink below its mouth.
-        0.2 + 0.2 * risen + (0.04 + 0.09 * risen) * Math.sin(t * 1.3 + i * 2.1) + 0.12 * this.grip,
-        out * Math.cos(a) + 0.06,
+        x,
+        // The camera is low for an entrance or a death, so they sink below its face.
+        0.17 + 0.38 * risen + 0.03 * Math.sin(t * 1.3 + i * 2.1),
+        0.26 - 0.12 * risen - 0.7 * x * x + 0.02 * Math.sin(t * 1.7 + i),
         c.w + (want - c.w) * (1 - Math.exp(-6 * dt)),
       )
       // An entrance or a death sets them outright.
-      if (rig?.load) c.w = 0.135 * (rig.load[i] ?? 0)
+      if (rig?.load) c.w = 0.12 * (rig.load[i] ?? 0)
       if (i < load) inside.value[i].set(inks[slimeAt((actor?.dollop?.beat ?? 0) + i)][0])
     }
     this.art.effects.power.value = k?.fury ? 0.1 + 0.06 * Math.sin(t * 6) : 0
