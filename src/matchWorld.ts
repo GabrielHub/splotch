@@ -426,6 +426,8 @@ export class MatchWorld {
     const warmSky = new T.HemisphereLight(0xffffff, 0xe8dbe6, 1.4 * 0.72)
     const warmPoints = Array.from({ length: 3 }, () => new T.PointLight(0xffffff, 0, 10, 1.62))
     for (const light of [warmSun, warmRim, warmSky, ...warmPoints]) lit(light)
+    // Every group that attachToMainScene adds and that holds new materials belongs
+    // here too, or its shaders compile in front of the player.
     warmScene.add(
       warmSun,
       warmSun.target,
@@ -433,6 +435,7 @@ export class MatchWorld {
       warmSky,
       ...warmPoints,
       this.arena.root,
+      this.stand,
       this.blobs,
       this.effects.root,
       this.glow.root,
