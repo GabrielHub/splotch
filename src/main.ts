@@ -270,7 +270,9 @@ async function start() {
   let nextSeed = roll()
   function show(page: Page, rear = false) {
     capturing = undefined
-    if (page === 'play') void loadMatchRuntime().then((m) => m.preloadChapter(nextSeed))
+    const online = page === 'lobby' || (page === 'results' && !!socket)
+    if (online ? lobby?.mode !== 'pvp' : page === 'play' || page === 'couch' || page === 'results')
+      void loadMatchRuntime().then((m) => m.preloadChapter(online ? undefined : nextSeed))
     else if (page !== 'home' && !rt) void loadMatchRuntime()
     if ((page === 'style' || page === 'couch') && !hasHeroRoster()) void loadHeroRoster()
     if (page === 'audio') void loadAudio()
@@ -453,12 +455,8 @@ async function start() {
     whenReady(() => {
       if (!couch) return
       self = 'p1'
-      const g = rt!.createGame(
-        couch.mode,
-        couch.roster(),
-        Math.floor(Math.random() * 0xffffffff),
-        data.difficulty,
-      )
+      const g = rt!.createGame(couch.mode, couch.roster(), nextSeed, data.difficulty)
+      nextSeed = roll()
       begin(couch.mode === 'pvp' ? rt!.standoff(g) : g)
     })
     return true
