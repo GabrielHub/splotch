@@ -274,7 +274,7 @@ export function movement(game: Game, dt: number) {
 
 // A splotch, or a fall being steered. Getting up is left to the room.
 function predictCrawl(game: Game, a: Actor, input: Input, seconds: number) {
-  if ((game.phase !== 'playing' && game.phase !== 'break') || !canRevive(game)) return
+  if ((game.phase !== 'playing' && game.phase !== 'break') || !canRevive(game, a)) return
   const n = Math.ceil(seconds * 60)
   for (let i = 0; i < n; i++) crawl(game, a, input.mx, input.mz, seconds / n)
 }

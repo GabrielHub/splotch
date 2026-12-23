@@ -1,7 +1,7 @@
+import { allied, assign, crewsOf, goal, rankCrews } from '../crews.ts'
 import { DRILL, enemies, enemyArmor, enemyHp, horde, isBoss, type EnemyKind } from '../enemies.ts'
 import {
   PVP_TIME,
-  PVP_KILLS,
   vitality,
   type Game,
   type Input,
@@ -86,7 +86,7 @@ export function actor(player: Player, p: Point, kind: Kind = 'player', hp = HP[p
     lastHitAt: -10,
   }
 }
-function safest(game: Game, r: number, guardian = false): Point {
+function safest(game: Game, r: number, guardian = false, from?: Actor): Point {
   let p: Point = { x: 0, z: 0 },
     best = -Infinity
   const { floors, structMeta, blocks, walls } = layout(game)
@@ -113,7 +113,7 @@ function safest(game: Game, r: number, guardian = false): Point {
     let gap = 30
     for (let j = 0; j < solid.length; j++) {
       const a = solid[j]
-      if (a.hp <= 0) continue
+      if (a.hp <= 0 || (from && a.kind === 'player' && allied(game, from, a as Actor))) continue
       const d = distance(candidate, a)
       const weighted = a.kind === 'player' ? d : 2 * d
       if (weighted < gap) gap = weighted
@@ -139,7 +139,7 @@ export function respawn(game: Game, a: Actor) {
     game.mode === 'training'
       ? dummyPositions[Number(a.id.slice(-1))]
       : game.mode === 'pvp'
-        ? safest(game, 8.75)
+        ? safest(game, 8.75, false, a)
         : safest(game, 2)
   place(game, a, pos, a.maxHp)
   emit(game, 'spawn', a.id, a, 'ink', { target: a.id, r: a.scale })
@@ -418,10 +418,18 @@ function start(
     remaining: 0,
     nextSpawn: 0,
   }
+  // Teammates start side by side.
+  const crews = mode === 'pvp' ? assign(roster) : undefined
+  const line = roster.map((_, i) => i)
+  if (crews && new Set(crews).size < roster.length) line.sort((a, b) => crews[a] - crews[b] || a - b)
   roster.forEach((player, i) => {
-    const start = polar((i * PI2) / roster.length, mode === 'pvp' ? 8.5 : mode === 'training' ? 3.1 : 2)
+    const start = polar(
+      (line.indexOf(i) * PI2) / roster.length,
+      mode === 'pvp' ? 8.5 : mode === 'training' ? 3.1 : 2,
+    )
     const p = actor(player, start)
-    if (mode === 'pvp') {
+    if (crews) {
+      p.crew = crews[i]
       p.invuln = 0.6
       if (p.bot) {
         p.hp = p.maxHp = Math.round(p.maxHp * rivals[difficulty].hp)
@@ -475,7 +483,7 @@ export function reinforcements(game: Game, dt: number) {
   const actors = world.actors
   for (let i = 0; i < actors.length; i++) {
     const a = actors[i]
-    if (a.hp <= 0 && a.respawn > 0 && (a.respawn -= dt) <= 0) respawn(game, a)
+    if (a.hp <= 0 && a.respawn > 0 && !isDropping(a) && (a.respawn -= dt) <= 0) respawn(game, a)
   }
 }
 
@@ -505,17 +513,14 @@ export function objectives(game: Game, dt: number, inputs: Record<string, Input>
     game.timer = Math.max(0, game.timer - dt)
     let won = game.timer <= 0
     if (!won) {
-      for (let i = 0; i < team.length; i++)
-        if (team[i].kills >= PVP_KILLS) {
-          won = true
-          break
-        }
+      const enough = goal(game)
+      won = crewsOf(game).some((c) => c.kills >= enough)
     }
     if (won) {
       game.phase = 'over'
       const rank = (a: Actor, b: Actor) => b.kills - a.kills || a.deaths - b.deaths || b.damage - a.damage
-      const leaders = team.toSorted(rank)
-      game.winner = team.length > 1 && rank(leaders[0], leaders[1]) === 0 ? null : (leaders[0]?.id ?? null)
+      const [lead, next] = crewsOf(game).sort(rankCrews)
+      game.winner = !lead || (next && rankCrews(lead, next) === 0) ? null : lead.members.toSorted(rank)[0].id
     }
   }
   if (game.mode === 'horde') {

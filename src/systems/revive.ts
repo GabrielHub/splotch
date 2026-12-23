@@ -12,6 +12,7 @@ import { distance, ground } from '../collision.ts'
 import { clampTarget } from '../terrain.ts'
 import { emit, impact } from '../combat.ts'
 import { place } from './match.ts'
+import { allied } from '../crews.ts'
 
 // A fallen fighter is a splotch of ink. It crawls, and it pulls itself together
 // over `wait` seconds, longer with each fall on a floor and `haste` times as
@@ -33,6 +34,13 @@ export const REVIVE = {
   power: 44,
   // A team that can call each other back takes this much more damage in return.
   harm: 1.3,
+  // Versus gives nobody a wave to wait for. A splotch there gathers in `duel`
+  // seconds every time, comes back with more, and walks back in by itself after
+  // `away`, or `routed` once its whole color is down.
+  duel: 4.5,
+  duelHealth: 0.6,
+  away: 11,
+  routed: 3,
 }
 
 // Three different colors only ever fizzle as a spell, so every order of three
@@ -51,21 +59,31 @@ export function codeOf(game: Game, a: Actor): readonly Element[] {
 
 // A splotch keeps its progress in `charge` and its fall in `windup`. A fallen
 // fighter casts nothing, and both already travel to every replica.
-export const canRevive = (game: Game) => game.mode === 'horde' && ecs(game).team.length > 1
+// In Versus only a fighter with a teammate in their color has someone to call.
+export const canRevive = (game: Game, a?: Actor) =>
+  game.mode === 'horde'
+    ? ecs(game).team.length > 1
+    : game.mode === 'pvp' && !!a && ecs(game).team.some((mate) => mate !== a && allied(game, a, mate))
 export const isSplotch = (game: Game, a: Actor) =>
-  a.kind === 'player' && a.hp <= 0 && !(a.windup > 0) && canRevive(game)
+  a.kind === 'player' && a.hp <= 0 && !(a.windup > 0) && canRevive(game, a)
 export const isDropping = (a: Actor) => a.kind === 'player' && a.hp <= 0 && a.windup > 0
 export const isWhole = (a: Actor) => a.charge >= 1
 
 export function helped(game: Game, a: Actor) {
-  return ecs(game).team.some((mate) => mate !== a && mate.hp > 0 && distance(mate, a) <= REVIVE.near)
+  return ecs(game).team.some(
+    (mate) => mate !== a && mate.hp > 0 && allied(game, a, mate) && distance(mate, a) <= REVIVE.near,
+  )
 }
 
 // The teammate this caster's bar is calling. A color left over from before doesn't spoil it.
 export function calling(game: Game, a: Actor): Actor | undefined {
-  if (a.queue.length < 3 || !canRevive(game)) return
+  if (a.queue.length < 3 || !canRevive(game, a)) return
   return ecs(game).team.find(
-    (mate) => mate.id !== a.id && isSplotch(game, mate) && matched(codeOf(game, mate), a.queue) === 3,
+    (mate) =>
+      mate.id !== a.id &&
+      allied(game, a, mate) &&
+      isSplotch(game, mate) &&
+      matched(codeOf(game, mate), a.queue) === 3,
   )
 }
 
@@ -140,27 +158,34 @@ export function rise(game: Game, a: Actor, share: number, called = false) {
 }
 
 export function revivals(game: Game, inputs: Record<string, Input>, dt: number) {
-  if ((game.phase !== 'playing' && game.phase !== 'break') || !canRevive(game)) return
+  if ((game.phase !== 'playing' && game.phase !== 'break') || game.mode === 'training') return
   const { team, monsters } = ecs(game)
+  const duel = game.mode === 'pvp'
   for (const a of team) {
-    if (a.hp > 0) continue
+    if (a.hp > 0 || !canRevive(game, a)) continue
+    const mates = duel ? team.filter((mate) => allied(game, a, mate)) : team
+    if (duel && !mates.some((mate) => mate.hp > 0 || isDropping(mate)))
+      a.respawn = Math.min(a.respawn, REVIVE.routed)
     let mx = inputs[a.id]?.mx ?? 0,
       mz = inputs[a.id]?.mz ?? 0
     if (a.bot) {
-      const to = nearest(a, a.windup > 0 ? monsters : team)
+      const to = nearest(
+        a,
+        !(a.windup > 0) ? mates : duel ? team.filter((b) => !allied(game, a, b)) : monsters,
+      )
       const d = to ? distance(a, to) : 0
       mx = to && d > 1 ? (to.x - a.x) / d : 0
       mz = to && d > 1 ? (to.z - a.z) / d : 0
     }
     crawl(game, a, mx, mz, dt)
     if (!(a.windup > 0)) {
-      const wait = REVIVE.wait[Math.min(REVIVE.wait.length, a.falls ?? 1) - 1]
+      const wait = duel ? REVIVE.duel : REVIVE.wait[Math.min(REVIVE.wait.length, a.falls ?? 1) - 1]
       a.charge = Math.min(1, a.charge + (dt / wait) * (helped(game, a) ? REVIVE.haste : 1))
       continue
     }
     a.windup -= dt
     if (a.windup > 0) continue
-    rise(game, a, REVIVE.health, true)
+    rise(game, a, duel ? REVIVE.duelHealth : REVIVE.health, true)
     impact(
       game,
       a,

@@ -475,3 +475,76 @@ p.set {
     text-align: center;
   }
 }
+/* Versus: the four colors over each fighter's outfit. The one worn is whole, the rest are chips. */
+.hues {
+  display: flex;
+  gap: 0.34em;
+  padding: 0.3em 0.5em;
+  transform: skew(-9deg);
+}
+.hues button {
+  width: 1.5em;
+  height: 1.05em;
+  padding: 0;
+  background: var(--hue);
+  opacity: 0.42;
+  transition:
+    scale 0.16s cubic-bezier(0.3, 1.6, 0.5, 1),
+    opacity 0.16s;
+}
+.hues button:hover {
+  opacity: 0.8;
+}
+.hues button[aria-pressed='true'] {
+  opacity: 1;
+  scale: 1.25;
+  box-shadow: 0 0 0 0.14em var(--black);
+}
+/* The row a controller or the keys are on. */
+.hues.picking {
+  background: var(--black);
+}
+.hues.picking button[aria-pressed='true'] {
+  box-shadow: 0 0 0 0.14em #fff;
+}
+.lane.dyeing .piece {
+  opacity: 0.62;
+}
+.lane.ready .hues button:not([aria-pressed='true']) {
+  visibility: hidden;
+}
+:is(.couch, .lobby) .sides {
+  position: absolute;
+  top: calc(max(5%, env(safe-area-inset-top)) + 5.6 * var(--unit));
+  left: 50%;
+  transform: translateX(-50%) skew(-9deg);
+  margin: 0;
+  padding: 0.05em 0.7em 0.12em;
+  background: var(--yellow);
+  color: var(--black);
+  font: var(--head);
+  font-size: calc(2.6 * var(--unit));
+  text-transform: uppercase;
+  white-space: nowrap;
+}
+#ui.versus .row .hue {
+  display: inline-block;
+  width: 0.95em;
+  height: 0.72em;
+  margin-right: 0.5em;
+  background: var(--hue);
+  transform: skew(-9deg);
+}
+#ui.versus .row.crew em {
+  color: var(--hue);
+}
+@media (prefers-reduced-motion: reduce) {
+  .hues button {
+    transition: none;
+  }
+}
+@media (max-aspect-ratio: 0.88/1) {
+  :is(.couch, .lobby) .sides {
+    top: 23%;
+  }
+}

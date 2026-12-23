@@ -4,6 +4,7 @@ import type { World } from './world'
 import { reagent } from './alchemy'
 import { sigil } from './icons'
 import { ball } from './menu'
+import { allied } from './crews.ts'
 import { stamp } from './motion'
 import { seatColor } from './splotch'
 import { codeOf, isSplotch, isWhole, matched } from './systems/revive'
@@ -38,7 +39,7 @@ export class ReviveHud {
   update(g: Game, me: Actor, world: World, pad: boolean, labels: HTMLElement, couch?: Couch) {
     const frame = ++this.frame
     for (const a of g.actors) {
-      if (!isSplotch(g, a) || g.phase === 'over') continue
+      if (!isSplotch(g, a) || g.phase === 'over' || !(couch || allied(g, me, a))) continue
       const code = codeOf(g, a)
       // Friends on one couch can hold different things, so they get the elements.
       const mixed =
@@ -75,7 +76,8 @@ export class ReviveHud {
       note.node.style.transform = `translate(-50%,-100%) translate(${Math.round(x)}px,${Math.round(y)}px)`
       let lit = 0
       for (const mate of couch ? g.actors : [me])
-        if (mate.kind === 'player' && mate.hp > 0) lit = Math.max(lit, matched(code, mate.queue))
+        if (mate.kind === 'player' && mate.hp > 0 && allied(g, mate, a))
+          lit = Math.max(lit, matched(code, mate.queue))
       if (note.lit !== lit) {
         for (let i = 0; i < 3; i++) note.balls[i].classList.toggle('lit', i < lit)
         if (lit > note.lit && note.lit >= 0) stamp(note.balls[lit - 1], 1.5, 180)

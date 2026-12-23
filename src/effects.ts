@@ -239,7 +239,11 @@ export class Effects {
       const a = g.actors[i]
       if (a.hp > 0 && g.phase !== 'intro') {
         const tag =
-          couch && a.kind === 'player' ? tags[Number(a.id.slice(1)) - 1] : a.id === self ? tags[0] : undefined
+          a.kind === 'player' && (couch || g.mode === 'pvp')
+            ? seatColor(g, a.id)
+            : a.id === self
+              ? tags[0]
+              : undefined
         drawActor(this.draw, g, a, tag)
         if (a.kind === 'player') holdStream(this.streams, g, a, t)
       } else drawFall(this.draw, g, a)
