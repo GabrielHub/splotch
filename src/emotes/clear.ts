@@ -471,7 +471,9 @@ export class Clearance {
       turned.copy(direct)
     // Swing over to a new side instead of jumping there.
     const far = this.tilt.angleTo(turned)
-    turned.copy(this.tilt.slerp(turned, Math.min(this.follow, (1.6 * this.pace) / Math.max(far, 1e-6)))).slerp(own.identity(), 1 - strength)
+    turned
+      .copy(this.tilt.slerp(turned, Math.min(this.follow, (1.6 * this.pace) / Math.max(far, 1e-6))))
+      .slerp(own.identity(), 1 - strength)
     // The mitt turns with it while it has hold of the grip. Out of the hand,
     // the weapon turns alone.
     own.setFromRotationMatrix(held).premultiply(turned)
