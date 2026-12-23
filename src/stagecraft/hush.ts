@@ -22,6 +22,10 @@ export const hush: Staging = {
       // It takes its time turning round.
       const round = span(t, 2.3, 3.5)
       body.yaw += Math.PI * (1 - round)
+      // A step out from the wall, so that its pipes have room to turn.
+      const out = 0.6 * span(t, 1.9, 2.5) * (1 - span(t, LAND, 5.4))
+      body.x += s.boss.dx * out
+      body.z += s.boss.dz * out
       // Then it leans in, as you would to a child.
       const lean = span(t, 3.5, LAND + 0.3) * (1 - span(t, LAND + 0.55, 5.5))
       body.pitch = 0.13 * lean

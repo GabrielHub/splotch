@@ -159,7 +159,7 @@ export const kingpin: Staging = {
       rig.kick = span(t, 0.1, 0.4) * (1 - span(t, FALL, FALL + 0.25))
       rig.look = 1 - over
       rig.limp = t > FALL ? 1 : 0
-      rig.crown = 1.7 * ramp(t, 1.5, 2.1) * (1 - 0.2 * span(t, 2.1, 2.4))
+      rig.crown = ramp(t, 1.5, 2.3)
       rig.lamp = 1 - span(t, 2.2, 2.38) + 0.7 * jolt(t, 2.46, 0.1)
       // Then the lane is cleared.
       const pop = ramp(t, SWEPT, SWEPT + 0.13)
@@ -168,12 +168,12 @@ export const kingpin: Staging = {
       body.shown = t < SWEPT + 0.12
       s.film(
         [
-          { at: 0, eye: [6.4, 4.8, 8.8], look: [0, 3, 0], toEye: [6, 4.4, 8.4], toLook: [-0.4, 3, 0] },
+          { at: 0, eye: [8, 5.4, 11], look: [0, 3.7, 0], toEye: [7.6, 5, 10.6], toLook: [-0.4, 3.7, 0] },
           {
             at: 1.35,
-            eye: [-2.4, 5.6, 13],
-            look: [-0.4, 3, 0],
-            toEye: [-3.6, 5.8, 12.4],
+            eye: [-2.6, 6, 14.2],
+            look: [-0.4, 3.4, 0],
+            toEye: [-3.8, 6, 13.6],
             toLook: [-1.8, 1.3, 0],
           },
         ],

@@ -6,7 +6,19 @@ import type { Rig } from '../carved'
 import type { Pose } from '../hero'
 import type { Actor } from '../model'
 import { enraged } from '../enemies'
-import { BONE, CLOTH2, CORE, CORE2, CLOTH, GLOW, Sculpt, VISOR, type Tone, type V } from '../sculpt'
+import {
+  BONE,
+  CLOTH2,
+  CORE,
+  CORE2,
+  CLOTH,
+  GLOW,
+  Sculpt,
+  VISOR,
+  type Bend,
+  type Tone,
+  type V,
+} from '../sculpt'
 import { vineBearing } from '../systems/bosses/thicket'
 import { clamp, Creature, mix, smooth, Spring, toward } from './creature'
 import { eyes } from './parts'
@@ -30,7 +42,7 @@ const LEAVES = Array.from({ length: SEPALS }, (_, i) => hinge(leafAt(i)))
 
 // One petal or leaf standing at the edge of the bud, facing +Z.
 type Row = readonly [y: number, z: number, wide: number, bow: number]
-function blade(m: Sculpt, rows: readonly Row[], tip: V | undefined, paint: Tone, thick: number) {
+function blade(m: Sculpt, rows: readonly Row[], tip: V, paint: Tone, thick: number, bend?: Bend) {
   m.loft(
     [
       ...rows.map(([y, z, w, b]): V[] => [
@@ -41,9 +53,10 @@ function blade(m: Sculpt, rows: readonly Row[], tip: V | undefined, paint: Tone,
         [0, y, z - thick],
         [-w * 0.9, y, z - b - thick],
       ]),
-      ...(tip ? [[tip]] : []),
+      [tip],
     ],
     paint,
+    { bend },
   )
 }
 
@@ -163,27 +176,23 @@ function carve() {
     const a = (i / PETALS) * TAU
     m.at([0, 0, 0], [0, a, 0], () => {
       m.joint('petal' + i, [0, 0.98, 0.42], 'stem')
+      m.joint('curl' + i, [0, 1.82, 1.0], 'petal' + i)
+      m.on('petal' + i)
+      // One sheet from edge to tip, so no slit opens where it folds.
       blade(
         m,
         [
           [0.94, 0.5, 0.28, 0.08],
           [1.36, 0.96, 0.52, 0.2],
+          [1.6, 1.06, 0.57, 0.23],
           [1.84, 1.1, 0.58, 0.24],
-        ],
-        undefined,
-        [CORE2, i % 2 ? 0.86 : 1],
-        0.1,
-      )
-      m.joint('curl' + i, [0, 1.82, 1.0], 'petal' + i)
-      blade(
-        m,
-        [
-          [1.78, 1.1, 0.57, 0.24],
-          [2.24, 1.02, 0.42, 0.2],
+          [2.06, 1.08, 0.52, 0.22],
+          [2.28, 1.0, 0.41, 0.19],
         ],
         [0, 2.78, 0.66],
-        [CORE2, i % 2 ? 0.94 : 1.08],
-        0.09,
+        [CORE2, i % 2 ? 0.9 : 1.04],
+        0.1,
+        (p) => ['curl' + i, smooth((p.y - 1.5) / 0.64)],
       )
     })
   }
@@ -345,11 +354,16 @@ export class Thicket extends Creature {
       const flop = 1.35 + 0.22 * Math.sin(i * 2.7)
       let open = 0.02 + 0.07 * breath * (1 - bud) + 0.16 * wind + 0.5 * roar
       if (i === 1 || i === PETALS - 1) open += 0.34
-      if (front) open = 1.75 + 0.1 * breath + 0.25 * roar
-      open = mix(mix(open, front ? 2.1 : flop, slump), -0.3, bud)
+      if (front) open = 1.42 + 0.08 * breath + 0.12 * roar
+      open = mix(mix(open, front ? 1.65 : flop, slump), -0.3, bud)
       const x = this.petals[i].to(open, dt)
       petal.quaternion.setFromAxisAngle(HINGES[i], x + shake * (i % 2 ? 1 : -1))
-      if (front) petal.scale.setScalar(mix(0.52, 1, bud))
+      if (front) {
+        // It hangs out over the roots like a lip.
+        petal.scale.setScalar(mix(0.52, 1, bud))
+        petal.position.y += 0.1 * (1 - bud)
+        petal.position.z += 0.08 * (1 - bud)
+      }
       const bend = mix(
         mix(-0.06 + 0.55 * roar - 0.3 * wind + 0.08 * Math.sin(t * 1.9 - 0.9 + i), 0.55, slump),
         -0.5,

@@ -423,7 +423,7 @@ export class Kingpin extends Creature {
         0.34 * this.raise +
         nod * 0.5 +
         0.25 * land +
-        (rig ? 0.18 * rig.limp : 0) +
+        (rig ? -0.32 * rig.limp : 0) +
         0.4 * rouse * over,
       -chest.rotation.y * 0.9 + (flat ? 0.5 * Math.sin(t * 2.3) * (1 - rouse) : 0.05 * Math.sin(t * 0.7)),
       0.1 * back * THROW + 0.09 * Math.sin(t * 0.53) * up1 - sway * 0.5,
@@ -437,16 +437,33 @@ export class Kingpin extends Creature {
     else glare.scale.set(1 + 0.12 * (wide - 1), wide * blink, 1)
     dazed.scale.setScalar(out > 0.5 ? 1 + 0.12 * Math.sin(t * 11) : 0.001)
 
-    // The crown is only resting there.
-    const loft = rig?.crown ?? 0
+    // The crown is only resting there. `lost`, it lands on its points behind
+    // the head, tips over and settles flat on the floor.
+    const lost = clamp((rig?.crown ?? 0) * over)
+    const loft = (rig?.crown ?? 0) * up1
     const perch = Math.max(0, this.hat.to(0, dt))
-    crown.position.y += perch * 0.9 + loft + 0.5 * over * (1 - rouse * 0.4)
-    crown.position.z += (0.2 - 0.34 * clamp(loft)) * over
+    crown.position.y += perch * 0.9 + loft + 0.16 * over * (1 - rouse)
+    crown.position.z -= 0.08 * over
     crown.rotation.set(
-      perch * 1.2 + loft * 0.25 - 0.5 * over,
+      perch * 1.2 + loft * 0.25 - 0.2 * over,
       0,
-      0.05 * Math.sin(t * 1.3) - sway * 1.2 + loft * 0.18 + 0.3 * over,
+      0.05 * Math.sin(t * 1.3) - sway * 1.2 + loft * 0.18 + 0.12 * over,
     )
+    if (lost > 0) {
+      this.frame('head', torso).invert()
+      const down = ramp(lost, 0.35, 1)
+      const roll = Math.PI * (1 - down)
+      // Whatever way up it is, its lowest edge is on the floor or above it.
+      const high = 0.04 + 0.66 * Math.abs(Math.sin(roll)) + (roll > 1.57 ? 0.5 * -Math.cos(roll) : 0)
+      home.set(
+        0.45 * lost,
+        high + 1.4 * (1 - ramp(lost, 0, 0.45)),
+        this.bone.hips.position.z - 2.6 - 0.8 * lost,
+      )
+      crown.position.lerp(home.applyMatrix4(torso), ramp(lost, 0, 0.3))
+      loose.setFromRotationMatrix(torso).multiply(wound.setFromAxisAngle(across, -roll))
+      crown.quaternion.slerp(loose, ramp(lost, 0, 0.3))
+    }
 
     this.arms(dt, t, { back, through, settle, over, rouse, tremble, rig, leap })
 

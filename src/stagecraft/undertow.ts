@@ -81,7 +81,8 @@ function ride(s: Stage, t: number, at: Body) {
   at.z = here.z
   if (flat + Math.abs(dy) > 1e-4) {
     if (flat > 1e-3) at.yaw = Math.atan2(dx, dz)
-    at.pitch = -Math.atan2(dy, flat)
+    // It goes under level, so that no end of it is left standing in the floor.
+    at.pitch = t < SURFACE - 0.25 ? 0 : -Math.atan2(dy, flat)
   }
 }
 // Water thrown up in a crown of ropes, with a wave rolling out from under it.
@@ -142,8 +143,8 @@ export const undertow: Staging = {
     play(s) {
       const { t, body, rig } = s
       ride(s, t, body)
-      // Only the crest shows until it jumps.
-      body.y -= 2.7 * (1 - span(t, SURFACE - 0.7, SURFACE - 0.3))
+      // Only the fins along its back show until it jumps.
+      body.shown = t > SURFACE - 0.2
       const up = span(t, LAND - 0.3, LAND + 0.1)
       if (t > RISE - 0.1) {
         s.body.yaw = Math.atan2(s.boss.dx, s.boss.dz)
