@@ -6,6 +6,7 @@ import { emit } from '../../combat.ts'
 import { gutter } from './gutter.ts'
 import { monolith } from './monolith.ts'
 import { bellows } from './bellows.ts'
+import { dollop, melts } from './dollop.ts'
 import { kingpin } from './kingpin.ts'
 import { hellbox } from './hellbox.ts'
 import { hush } from './hush.ts'
@@ -22,7 +23,7 @@ export { asked, attach, paced, propSpots, propsOf, spawnProp } from './kit.ts'
 let MODULES: { [K in Gimmick]: BossModule<K> } | undefined
 type Any = BossModule<Gimmick>
 const mod = (kind: string) =>
-  (MODULES ??= { monolith, thicket, undertow, hellbox, maker, hush, kingpin, gutter, bellows })[
+  (MODULES ??= { monolith, thicket, undertow, hellbox, maker, hush, kingpin, gutter, bellows, dollop })[
     kind as Gimmick
   ] as Any | undefined
 
@@ -41,6 +42,7 @@ export function orphans(game: Game) {
     const owner = world.fighter(props[i].prop.owner)
     if (!owner || owner.hp <= 0) world.destroy(props[i])
   }
+  melts(game)
 }
 
 // Each gimmick advances.

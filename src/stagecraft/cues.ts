@@ -201,6 +201,38 @@ export const CUES: Record<BossKind, { enter: readonly Cue[]; leave: readonly Cue
       { at: 1.8, sound: 'skitter', gain: 0.6 },
     ],
   },
+  dollop: {
+    enter: [
+      ...Array.from({ length: 4 }, (_, i): Cue => ({
+        at: 0.35 + i * 0.34,
+        sound: 'pop',
+        pitch: 1.5 - i * 0.14,
+        shake: 0.12,
+      })),
+      { at: 1.95, sound: 'splash', pitch: 0.5, gain: 0.5 },
+      { at: 2.4, sound: 'breath', pitch: 0.6 },
+      ...every(3, 2.55, 0.2, { sound: 'lid', pitch: 0.7 }),
+      { at: 3.55, sound: 'swish', pitch: 0.5 },
+      { at: LAND, sound: 'splash', pitch: 0.42, shake: 1 },
+      { at: LAND + 0.03, sound: 'boom', pitch: 0.7, gain: 0.8 },
+      { at: LAND + 0.4, sound: 'lid', pitch: 0.5 },
+    ],
+    leave: [
+      { at: 0.05, sound: 'lid', pitch: 0.6 },
+      ...Array.from({ length: 4 }, (_, i): Cue => ({
+        at: 0.45 + i * 0.26,
+        sound: 'pop',
+        pitch: 0.8 + i * 0.2,
+        shake: 0.25,
+      })),
+      { at: 1.3, sound: 'breath', pitch: 1.6 },
+      { at: 1.65, sound: 'pop', pitch: 0.55, shake: 0.9 },
+      { at: 1.67, sound: 'splash', pitch: 0.5 },
+      { at: 1.8, sound: 'bloom' },
+      { at: 2.4, sound: 'clank', pitch: 1.5, shake: 0.12 },
+      { at: 2.6, sound: 'clank', pitch: 1.8, gain: 0.5 },
+    ],
+  },
   maker: {
     enter: [
       ...Array.from({ length: 4 }, (_, i): Cue => ({
