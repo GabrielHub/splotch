@@ -793,6 +793,7 @@ export function inkMaterial(core: number, cloth: number, glow: number) {
         base = mix(coat*1.04, mix(deep,coat,.32), smoothstep(.3,.95,face)*.72)*(.62+.4*illumination);
         base += coat*.5*pow(1.-face,2.)*smoothstep(.5,-.6,facet);
         float near = 1e3;
+        float grain = length(fwidth(rest));
         for (int i=0;i<${CORES};i++) {
           vec4 core = cores[i];
           if (core.w<.01) continue;
@@ -808,7 +809,7 @@ export function inkMaterial(core: number, cloth: number, glow: number) {
           vec3 at = normalize(ray*(along-sqrt(h))-to);
           float lit = .5+.5*dot(at,-ray);
           vec3 orb = dyes[i]*(.62+.6*lit)+vec3(1.)*.75*smoothstep(.93,.97,dot(at,normalize(vec3(-.4,.75,.5)-ray*.4)));
-          float brink = max(.02,fwidth(miss));
+          float brink = max(.02,grain/core.w);
           base = mix(base,mix(orb,dyes[i]*.3,smoothstep(.84,.9,miss)),(.55+.45*murk)*(1.-smoothstep(1.-brink,1.,miss)));
         }
         vec3 bounce = reflect(-eye,normal);
@@ -841,7 +842,7 @@ export function inkMaterial(core: number, cloth: number, glow: number) {
         base+=vec3(1.,.15,.012)*heat*(seam*1.45+rim*.61+.045);
         if (slot==8) base+=heat*vec3(1.,.53,.08);
       }
-      base = mix(base,vec3(1.,.94,.91),hitFlash*(slot==0?.18:.88));
+      base = mix(base,vec3(1.,.94,.91),hitFlash*(slot==0?.18:jelly>0.?.34:.88));
       outgoingLight=mix(base,vec3(.009,.003,.028)+vec3(.36,.23,1.)*rim,shock);
       #include <opaque_fragment>
     `,

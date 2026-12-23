@@ -57,8 +57,8 @@ const inks: Record<FigureKind, Inks> = {
   dollop: [0xb25cff, 0x5a2bb0, 0xffd9fb],
   tideslime: [0x2fb8f5, 0x1767c4, 0xd6f7ff],
   emberslime: [0xff5a2a, 0xc41f3a, 0xffd24a],
-  sparkslime: [0xffd21f, 0xe08a00, 0xfffbd0],
-  rootslime: [0x5fd03c, 0x1f8a4a, 0xf3ff9a],
+  sparkslime: [0xffd21f, 0xe08a00, 0xffee6b],
+  rootslime: [0x5fd03c, 0x1f8a4a, 0xc9f04e],
 }
 export const isFigure = (kind: string): kind is FigureKind => kind in inks
 
@@ -954,15 +954,17 @@ export class Figure extends Carved {
     jaw.scale.set(1 - 0.25 * this.grip, 0.3 + gape * 1.5, 1)
     const { cores, dyes: inside } = this.art.effects
     const load = pose.menu ? 4 : (k?.load ?? 0)
+    // They hang in an arc around its back and sides, clear of its face.
+    const count = Math.min(load, cores.value.length)
     for (let i = 0; i < cores.value.length; i++) {
       const c = cores.value[i]
-      const a = (i * tau) / Math.max(3, Math.min(load, cores.value.length)) + t * 0.42
+      const a = Math.PI + (i - (count - 1) / 2) * Math.min(0.95, 3.6 / count) + 0.2 * Math.sin(t * 0.7)
       const out = 0.3 - 0.1 * this.grip
       const want = i < load ? 0.135 + 0.035 * this.grip : 0
       c.set(
         out * Math.sin(a),
         0.44 + 0.13 * Math.sin(t * 1.3 + i * 2.1) + 0.12 * this.grip,
-        out * Math.cos(a) + 0.12,
+        out * Math.cos(a) + 0.02,
         c.w + (want - c.w) * (1 - Math.exp(-6 * dt)),
       )
       if (i < load) inside.value[i].set(inks[slimeAt((k?.beat ?? 0) + i)][0])

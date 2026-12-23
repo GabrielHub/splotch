@@ -22,7 +22,8 @@ const skirt: [number, number][] = [
 ]
 function body(m: Carving, top: [number, number][]) {
   m.joint('body', [0, 0, 0])
-  m.lathe(shell, [...skirt, ...top], 26)
+  // Closed underneath, or the sun shines through it and its shadow is a ring.
+  m.lathe(shell, [[0.004, 0], [0.004, 0.43], ...skirt, ...top], 26)
 }
 // How far out the skin is at a height, for setting a face into it.
 function skin(y: number) {
