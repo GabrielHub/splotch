@@ -417,7 +417,7 @@ export type Game = {
   readonly fields: readonly Field[]
   layout: number
   seed: number
-  // The seed the run started from. It picks each floor's boss and stays with the authority.
+  // The seed the run started from. It deals the stages of a climb, so it travels.
   runSeed: number
   seq: number
   remaining: number

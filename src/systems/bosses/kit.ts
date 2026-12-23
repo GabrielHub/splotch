@@ -18,7 +18,7 @@ import {
   type Spell,
 } from '../../model.ts'
 import { rand } from '../rules.ts'
-import { grade } from '../tower.ts'
+import { might } from '../tower.ts'
 import { actor } from '../match.ts'
 
 export type Boss<K extends Gimmick> = Actor & Pick<Gimmicks, K>
@@ -95,7 +95,7 @@ export function batter(
 ) {
   if (p.hp <= 0 || p.dash > 0 || p.invuln > 0) return false
   const d = Math.hypot(dx, dz) || 1
-  const power = base * (1 + 0.035 * (grade(game.wave) - 1)) * horde[game.difficulty].damage
+  const power = base * might(game.wave) * horde[game.difficulty].damage
   hurt(game, boss.id, p, power, spell, dx / d, dz / d)
   p.invuln = Math.max(p.invuln, 0.55)
   if (push) {
@@ -115,7 +115,7 @@ export const asked = (game: Game, seconds: number) =>
   seconds * Math.min(horde[game.difficulty].windup, horde.normal.windup)
 
 // A prop joins the world beside its boss and leaves with it. Default health
-// follows the wave and tier like an ordinary monster.
+// follows the floor and tier like its boss's.
 export function spawnProp(game: Game, boss: Actor, kind: PropKind, p: Point, hp?: number): PropRow {
   const species = enemies[kind]
   const health = hp ?? enemyHp(kind, game.wave, ecs(game).team.length) * horde[game.difficulty].hp

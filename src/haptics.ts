@@ -3,7 +3,8 @@ import { BEAT, LOW } from './heartbeat.ts'
 import { form, type Actor, type Game, type GameEvent } from './model.ts'
 import type { Feel, Level, Pulse } from './motors.ts'
 import { RECIPES, recipe, type Element, type Spell } from './recipes.ts'
-import { RIDE, TOUCHDOWN, floorOf, isBossWave, placeAt } from './systems/tower.ts'
+import { NO_CARD } from './systems/cards.ts'
+import { RIDE, TOUCHDOWN, isBossWave } from './systems/tower.ts'
 
 // Everything the game says through a controller or a phone. Phones only speak
 // up for what a thumb on glass can't tell by itself and for what matters.
@@ -129,6 +130,8 @@ const WORLD: Partial<Record<GameEvent['kind'], Carried>> = {
     pulses: [0, 1, 2, 3].map((i) => p(i * 60, 45, 0.1, 0.5)).concat(p(290, 110, 0.6, 0.3)),
     phone: [10, 50, 10, 50, 30],
   },
+  bite: { reach: LOCAL, pulses: [p(0, 45, 0.15, 0.4)] },
+  swallow: { reach: 9, pulses: [p(0, 260, 0.2, 0.05), p(300, 110, 0.6, 0.2)] },
   shed: { reach: LOCAL, pulses: [p(0, 130, 0.5, 0.25)] },
   bloom: { reach: LOCAL, pulses: [p(0, 60, 0.15, 0.5), p(60, 140, 0.45, 0.2)] },
   ring: { reach: FAR, pulses: [p(0, 50, 0.1, 0.7), p(50, 160, 0.04, 0.26)], phone: [16] },
@@ -218,10 +221,11 @@ export function buzz(e: GameEvent, id: string, game: Pick<Game, 'actors'>): Feel
         return feel(2, [p(0, 80, 0.06, 0.16), p(80, 80, 0.14, 0.3), p(160, 110, 0.36, 0.5)], [10, 50, 24])
       return
     case 'draft':
+      if (value === NO_CARD) return feel(1, [p(0, 50, 0.2, 0.3), p(100, 60, 0.4, 0.1)], [16])
       return feel(2, [p(0, 45, 0, 0.4), p(64, 120, 0.4, 0.5)], [12, 45, 28])
     case 'wave': {
       if (!isBossWave(value)) return feel(1, [p(0, 110, 0.3, 0.06)])
-      if (placeAt(floorOf(value)) !== 'Choir Loft') return cue('boss')
+      if (!game.actors.some((a) => a.hush)) return cue('boss')
       // The air goes out of the room, and the hand empties with it.
       return feel(
         2,

@@ -13,6 +13,8 @@ import { HELLBOX } from '../src/systems/bosses/hellbox.ts'
 import { bossRun } from './bossRun.ts'
 import { settleDraft, rideUp, watchFall } from './climb.ts'
 import { isBossWave } from '../src/systems/tower.ts'
+import { STAGES } from '../src/systems/stages.ts'
+import { placeOf } from '../src/systems/tower.ts'
 
 const player: Player = { id: 'p1', name: 'Kit', skin: 0, role: 'warrior' }
 const foes = (game: Game) => game.actors.filter((a) => a.kind !== 'player')
@@ -67,9 +69,9 @@ test('a lab jump starts the wave a climb reaches, with its boss, sightings and s
   }
   const game = createGame('horde', [player], 41)
   step(game, {}, 1 / 60)
-  assert.equal(foes(game)[0].kind, 'grunt')
+  assert.equal(foes(game)[0].kind, STAGES[placeOf(game)!].lead)
   const other = 'hellbox'
-  jump(game, bossWave(other))
+  jump(game, bossWave(game, other))
   step(game, {}, 1 / 60)
   assert.equal(foes(game)[0].kind, other)
   assert.ok(isBoss(foes(game)[0].kind))

@@ -7,7 +7,7 @@ import { broken, idle, type Game } from '../src/model.ts'
 import { createStateDecoder, createStateEncoder, decodeMessage, encodeState } from '../src/protocol.ts'
 import { Series } from '../src/results.ts'
 import { createGame, predictMotion, step } from '../src/sim.ts'
-import { DECK, FLOORS, FLOOR_WAVES, RIDE, floorSeed } from '../src/systems/tower.ts'
+import { DECK, FLOORS, FLOOR_WAVES, RIDE, climb, floorOf, floorSeed, placeOf } from '../src/systems/tower.ts'
 import { active, layout, tileAt } from '../src/terrain.ts'
 import { settleDraft, rideUp, watchFall } from './climb.ts'
 import { onlyProps } from './stageProps.ts'
@@ -39,7 +39,7 @@ test('floor and boss introductions freeze the whole fight and discard discrete i
   input.dash = true
   for (const boss of [false, true]) {
     if (boss) {
-      jump(game, bossWave('undertow'))
+      jump(game, bossWave(game, 'undertow'))
       step(game, {}, dt)
     }
     assert.equal(game.phase, 'intro')
@@ -78,7 +78,7 @@ test('floor and boss introductions freeze the whole fight and discard discrete i
 test('a cleared floor waits for the vote, then regroups the whole party on clean stone', () => {
   const roster = [lead, { ...lead, id: 'p2' }, { ...lead, id: 'bot', bot: true }]
   const game = createGame('horde', roster, 91)
-  jump(game, bossWave('undertow'))
+  jump(game, bossWave(game, 'undertow'))
   step(game, {}, dt)
   const world = ecs(game)
   const map = layout(game)
@@ -118,7 +118,7 @@ test('a cleared floor waits for the vote, then regroups the whole party on clean
   onlyProps(game)
   assert.deepEqual(game.paint, [])
   assert.equal(world.timed.length, 0)
-  assert.equal(game.layout, floorSeed(game.runSeed, 3))
+  assert.equal(game.layout, floorSeed(game.runSeed, floorOf(game.wave)))
   assert.notEqual(layout(game), map)
   assert.deepEqual(layout(reconnect(game)).blocks, layout(game).blocks)
   assert.ok(world.team.every((a) => Math.hypot(a.x, a.z) <= DECK && !a.vx && !a.vz))
@@ -135,6 +135,36 @@ test('rejoining upstairs resumes the same run even when the layout seed wraps', 
   }
   assert.equal(series.round, 1)
   assert.ok(series.begin(createGame('horde', [lead], 77)))
+})
+
+test('everyone in a room climbs the same stages, joining late or not, and again in a rematch', () => {
+  const encoder = createStateEncoder(),
+    decoder = createStateDecoder()
+  const orders = new Set<string>()
+  for (const [match, seed] of [3, 4, 0xfffffff1].entries()) {
+    const game = createGame('horde', [lead], seed)
+    const seen: string[] = []
+    for (let floor = 1; floor <= FLOORS; floor++) {
+      if (floor > 1) {
+        jump(game, (floor - 1) * FLOOR_WAVES + 1)
+        step(game, {}, dt)
+      }
+      const here = placeOf(game)!
+      const wire = decoder.decode(
+        encoder.encode({ type: 'state', data: game, first: !match && floor === 1, ack: {} }),
+      )
+      assert.ok(wire.type === 'state')
+      for (const client of [wire.data, reconnect(game)]) {
+        assert.equal(placeOf(client), here)
+        assert.deepEqual(climb(client.runSeed), climb(game.runSeed))
+        assert.deepEqual(layout(client).blocks, layout(game).blocks)
+      }
+      seen.push(here)
+    }
+    assert.deepEqual(seen, climb(game.runSeed))
+    orders.add(seen.join())
+  }
+  assert.equal(orders.size, 3)
 })
 
 test('each floor has a distinct, stable court with safe starts and a clear deck for the lift', () => {

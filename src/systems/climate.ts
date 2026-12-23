@@ -46,13 +46,15 @@ export const WEATHER = {
   storm: { delay: 0.62, r: 1.7, power: 0.6, apart: 2.4 },
 }
 
-export function climateOf(game: Pick<Game, 'mode' | 'practiceBoss' | 'wave'>): Climate | undefined {
+export function climateOf(
+  game: Pick<Game, 'mode' | 'practiceBoss' | 'wave' | 'runSeed'>,
+): Climate | undefined {
   const place = placeOf(game)
   return place && CLIMATES[place]
 }
 
 // A card can bring one stage's weather along to every other.
-type Run = Pick<Game, 'mode' | 'practiceBoss' | 'wave' | 'cards'>
+type Run = Pick<Game, 'mode' | 'practiceBoss' | 'runSeed' | 'wave' | 'cards'>
 export const freezing = (game: Run) => climateOf(game) === 'freeze' || mods(game).ice
 export const slippery = (game: Run) => climateOf(game) === 'lane' || mods(game).slide
 

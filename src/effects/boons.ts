@@ -5,7 +5,7 @@ import { ecs } from '../ecs/world'
 import type { Game, GameEvent } from '../model'
 import { CARD_IDS } from '../systems/cards'
 import { LEVER, REVEAL } from '../systems/chests'
-import { NO_CARD } from '../systems/match'
+import { NO_CARD } from '../systems/cards'
 import { hash, path, pale, saturate, tau, type EffectDraw } from './draw'
 import { ease } from '../ascent'
 

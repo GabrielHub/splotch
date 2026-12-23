@@ -3,12 +3,13 @@ import { test } from 'vite-plus/test'
 import { contact } from '../src/collision.ts'
 import { fracture, preview } from '../src/combat.ts'
 import { ecs } from '../src/ecs/world.ts'
-import { cull, jump } from '../src/lab/sim.ts'
+import { bossWave, cull, jump, stageWave } from '../src/lab/sim.ts'
 import { broken, idle, type Block, type Game, type Player, type Spell } from '../src/model.ts'
 import { createStateDecoder, createStateEncoder } from '../src/protocol.ts'
 import { createGame, step } from '../src/sim.ts'
 import { contents, FALL, REFILL, STOCK } from '../src/systems/props.ts'
-import { FLOORS, FLOOR_WAVES } from '../src/systems/tower.ts'
+import { COURTS } from '../src/systems/courts.ts'
+import { PLACES, type Place } from '../src/systems/tower.ts'
 import { CARDINAL, key, layout, tileAtXY } from '../src/terrain.ts'
 
 const lead: Player = { id: 'p1', name: 'Lead', role: 'ranger', skin: 0 }
@@ -16,9 +17,9 @@ const dt = 1 / 60
 const standing = (game: Game) => layout(game).vessels.filter((b) => !broken(game, b))
 const open = (game: Game) => layout(game).covers.filter((b) => b.gate === undefined && !b.holds && !b.blank)
 
-function on(floor: number, seed = 5) {
+function on(place: Place, seed = 5) {
   const game = createGame('horde', [lead], seed)
-  jump(game, (floor - 1) * FLOOR_WAVES + 1)
+  jump(game, stageWave(game, place))
   step(game, {}, dt)
   step(game, {}, game.timer)
   game.remaining = 0
@@ -43,12 +44,12 @@ const setOff = (game: Game, b: Block, spell: Spell, by = 'p1') => {
 const FINE = 3
 
 test('every run lays its own court, with room to walk around everything in it', () => {
-  for (let floor = 1; floor <= FLOORS; floor++) {
+  for (const place of PLACES) {
     const edges = new Set<string>(),
       sets = new Set<string>()
     for (let seed = 0; seed < 40; seed++) {
       const game = createGame('horde', [lead], seed * 7919)
-      jump(game, (floor - 1) * FLOOR_WAVES + 1)
+      jump(game, stageWave(game, place))
       step(game, {}, dt)
       const map = layout(game)
       edges.add(
@@ -58,7 +59,7 @@ test('every run lays its own court, with room to walk around everything in it', 
           .join(),
       )
       sets.add(JSON.stringify(open(game).map((b) => [b.x, b.z, b.yaw])))
-      assert.ok(open(game).length >= (floor === 6 ? 3 : 4), `cover on floor ${floor}, seed ${seed}`)
+      assert.ok(open(game).length >= COURTS[place].cover.least, `cover in ${place}, seed ${seed}`)
       assert.ok(standing(game).length >= Math.min(STOCK, map.vessels.length) - 1)
       assert.ok(map.vessels.length >= 3)
       // A player's body reaches every open stone from the middle, with every
@@ -77,7 +78,7 @@ test('every run lays its own court, with room to walk around everything in it', 
         }
       for (const b of map.floors)
         if (b.gate === undefined && free(b.x, b.z))
-          assert.ok(seen.has(key(b.x * FINE, b.z * FINE)), `floor ${floor}, seed ${seed}: ${b.x}, ${b.z}`)
+          assert.ok(seen.has(key(b.x * FINE, b.z * FINE)), `${place}, seed ${seed}: ${b.x}, ${b.z}`)
     }
     assert.equal(edges.size, 40)
     assert.equal(sets.size, 40)
@@ -85,7 +86,7 @@ test('every run lays its own court, with room to walk around everything in it', 
 })
 
 test('a broken prop spills what it holds, and an element that mixes sets it off at a touch', () => {
-  const plain = on(1)
+  const plain = on('Floodgate')
   const [barrel] = standing(plain)
   const foe = beside(plain, barrel)
   setOff(plain, barrel, 'x')
@@ -97,7 +98,7 @@ test('a broken prop spills what it holds, and an element that mixes sets it off 
   assert.equal(foe.mark, 'water')
   const soaked = 400 - foe.hp
 
-  const lit = on(1)
+  const lit = on('Floodgate')
   const target = beside(lit, barrel)
   setOff(lit, barrel, 'b')
   assert.ok(broken(lit, barrel))
@@ -107,7 +108,7 @@ test('a broken prop spills what it holds, and an element that mixes sets it off 
 })
 
 test('a prop a monster breaks turns on the team', () => {
-  const game = on(5)
+  const game = on('Type Foundry')
   const [ladle] = standing(game)
   const me = game.actors[0]
   const foe = beside(game, ladle, 5)
@@ -118,7 +119,7 @@ test('a prop a monster breaks turns on the team', () => {
 })
 
 test('aiming a mixing element at a prop previews what it would do', () => {
-  const game = on(1)
+  const game = on('Floodgate')
   const [barrel] = standing(game)
   ecs(game).remove(ecs(game).monsters.slice())
   const me = game.actors[0]
@@ -135,7 +136,8 @@ test('aiming a mixing element at a prop previews what it would do', () => {
 })
 
 test('empty places fill between waves, never under a fighter, and reach a client in the damage map', () => {
-  const game = on(1)
+  const game = on('Floodgate')
+  const { wave } = game
   const before = standing(game)
   assert.ok(before.length <= STOCK)
   for (const b of before) game.damage[b.id] = b.hp
@@ -148,7 +150,7 @@ test('empty places fill between waves, never under a fighter, and reach a client
   const [spot] = layout(game).vessels
   Object.assign(game.actors[0], { x: spot.x, z: spot.z + 0.9 })
   step(game, {}, game.timer + dt)
-  assert.equal(game.wave, 2)
+  assert.equal(game.wave, wave + 1)
   const after = standing(game)
   assert.ok(after.length >= Math.min(STOCK, layout(game).vessels.length - 1))
   assert.ok(!after.includes(spot))
@@ -160,7 +162,7 @@ test('empty places fill between waves, never under a fighter, and reach a client
 
 test('the same seed stands the same props up again', () => {
   const ids = () => {
-    const game = on(3, 91)
+    const game = on('Glasshouse', 91)
     cull(game)
     step(game, { p1: idle() }, dt)
     step(game, {}, game.timer + dt)
@@ -170,7 +172,7 @@ test('the same seed stands the same props up again', () => {
 })
 
 test('tall cover topples away from the blow, after a warning, on whatever is behind it', () => {
-  const game = on(5)
+  const game = on('Type Foundry')
   for (const b of standing(game)) game.damage[b.id] = b.hp
   const rack = open(game)[0]
   const nx = Math.sin(rack.yaw),
@@ -189,7 +191,7 @@ test('tall cover topples away from the blow, after a warning, on whatever is beh
 
   // From the other side it falls the other way, and a monster's blow is the
   // team's problem.
-  const other = on(5)
+  const other = on('Type Foundry')
   for (const b of standing(other)) other.damage[b.id] = b.hp
   const me = other.actors[0]
   const foe = beside(other, rack)
@@ -202,7 +204,7 @@ test('tall cover topples away from the blow, after a warning, on whatever is beh
 })
 
 test('straw burns faster than it breaks', () => {
-  const game = on(1)
+  const game = on('Floodgate')
   const [wet, dry] = open(game)
   fracture(game, wet, 'p1', 'x', 25, 0, 1)
   fracture(game, dry, 'p1', 'b', 25, 0, 1)
@@ -210,7 +212,7 @@ test('straw burns faster than it breaks', () => {
 })
 
 test('a blank fork takes the first element, and only one that mixes sets it off', () => {
-  const game = on(6)
+  const game = on('Choir Loft')
   const [fork] = standing(game)
   const foe = beside(game, fork)
   setOff(game, fork, 'ink')
@@ -229,7 +231,7 @@ test('a blank fork takes the first element, and only one that mixes sets it off'
 test('Hush gets a whole floor for its music, with no forks on it', () => {
   for (let seed = 0; seed < 40; seed++) {
     const game = createGame('horde', [lead], seed * 7919)
-    jump(game, 6 * FLOOR_WAVES)
+    jump(game, bossWave(game, 'hush'))
     step(game, {}, dt)
     const map = layout(game)
     assert.equal(standing(game).length, 0)
@@ -244,7 +246,7 @@ test('Hush gets a whole floor for its music, with no forks on it', () => {
 test('Kingpin gets a whole floor round its posts, no props, and bumpers clear of all three', () => {
   for (let seed = 0; seed < 40; seed++) {
     const game = createGame('horde', [lead], seed * 7919)
-    jump(game, 4 * FLOOR_WAVES)
+    jump(game, bossWave(game, 'kingpin'))
     step(game, {}, dt)
     const map = layout(game)
     assert.equal(standing(game).length, 0)
@@ -263,7 +265,7 @@ test('Kingpin gets a whole floor round its posts, no props, and bumpers clear of
 })
 
 test('another prop comes up every few seconds of a wave, and none once it is over', () => {
-  const game = on(1)
+  const game = on('Floodgate')
   const { vessels } = layout(game)
   for (const b of vessels) game.damage[b.id] = b.hp
   for (const a of ecs(game).monsters) a.stun = 99
@@ -280,7 +282,7 @@ test('another prop comes up every few seconds of a wave, and none once it is ove
 
 test('a new prop never comes straight back up where one just broke', () => {
   for (let seed = 0; seed < 20; seed++) {
-    const game = on(1, seed)
+    const game = on('Floodgate', seed)
     for (const a of ecs(game).monsters) a.stun = 99
     const [b] = standing(game)
     fracture(game, b, 'p1', 'x', b.hp, 0, 1)

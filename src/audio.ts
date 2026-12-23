@@ -1,13 +1,13 @@
 import type { Element, Game, GameEvent } from './model'
-import { rideTime } from './ascent'
-import { bossFor, isBoss } from './enemies'
-import { FLOORS, RIDE, floorOf, isBossWave, openingLayout, placeAt, waveInFloor } from './systems/tower'
+import { DROPS, rideTime, whereabouts } from './ascent'
+import { isBoss } from './enemies'
+import { RIDE, floorOf, isBossWave, placeAt, placeOf, waveInFloor } from './systems/tower'
 import { HushClock, hushScore } from './hushScore'
 import type { Profile } from './profile'
 import { intensity, isWritten, score, type Energy } from './music'
 import { barOf, lengthOf, playersOf } from './songbook'
 import { BOSS_SONGS, FIGHTS, STAGE_SONGS, gridOf, songs, stepSeconds, type Song } from './trackMeta'
-import { chime, effect, footfall, hoist, menuCue, mix, pulse, stageCue, tone } from './sfx'
+import { chestLanding, chime, effect, footfall, hoist, menuCue, mix, pulse, stageCue, tone } from './sfx'
 import { place } from './ambience'
 import { BEAT, LOW } from './heartbeat'
 import type { Footfall } from './footfalls'
@@ -80,19 +80,7 @@ const FADING = [
   [480, 2400],
 ]
 const HUSHED = [520, 1100, 2600, 7000, OPEN_AIR]
-const inLoft = (game?: Game) =>
-  game?.mode === 'horde' &&
-  !game.practiceBoss &&
-  floorOf(game.wave) <= FLOORS &&
-  bossFor(floorOf(game.wave)) === 'hush'
-
-// The name of the stage whose walls stand around the party. The next stage
-// takes over halfway up the ride.
-export function whereabouts(game: Game) {
-  if (game.mode !== 'horde' || game.practiceBoss) return
-  const ride = game.phase === 'ascend' ? (rideTime(game) ?? 0) : 0
-  return placeAt(floorOf(game.wave) + (ride > RIDE / 2 ? 1 : 0))
-}
+const inLoft = (game?: Game) => !!game && placeOf(game) === 'Choir Loft'
 
 // The songs that suit what is on screen. Every client picks its own.
 export function repertoire(game: Game): readonly Song[] {
@@ -101,7 +89,7 @@ export function repertoire(game: Game): readonly Song[] {
   const riding = game.phase === 'ascend'
   if ((tower && isBossWave(game.wave) && !riding) || game.actors.some((a) => isBoss(a.kind) && a.hp > 0))
     return BOSS_SONGS
-  return (tower && STAGE_SONGS[placeAt(floorOf(game.wave) + (riding ? 1 : 0)) ?? '']) || FIGHTS
+  return (tower && STAGE_SONGS[placeAt(game, floorOf(game.wave) + (riding ? 1 : 0)) ?? '']) || FIGHTS
 }
 
 // A boss's song holds something back until the fight turns.
@@ -281,7 +269,7 @@ export class Sound {
     this.phase = game.phase
     this.ride = rideTime(game)
     this.lesson = game.tutorial?.stage
-    this.seed = openingLayout(game)
+    this.seed = game.runSeed
     this.playing = this.fought = undefined
     this.stop(0.18)
     if (this.settings.sound && this.settings.musicVolume && this.settings.track !== 'classic')
@@ -372,8 +360,7 @@ export class Sound {
     const now = s.ctx.currentTime
     const lane = this.scene.admit(e, now, mine, incoming, boss)
     if (!lane) return
-    const pan =
-      e.kind === 'wave' || e.kind === 'draft' ? 0 : Math.max(-0.78, Math.min(0.78, (e.x - focusX) / 16))
+    const pan = e.kind === 'wave' ? 0 : Math.max(-0.78, Math.min(0.78, (e.x - focusX) / 16))
     // Blows past the edge of the screen lose their weight, then their edge.
     const me = mine || incoming ? undefined : game.actors.find((a) => this.locals.has(a.id))
     const away = me ? Math.max(0, Math.hypot(e.x - me.x, e.z - me.z) - 8) : 0
@@ -390,7 +377,7 @@ export class Sound {
       scale,
     )
     const play = this.scene.stroke(voice, e.kind, mine ? e.owner : boss ? 'boss' : 'arena', now)
-    effect(play, e, owner, mine, incoming)
+    effect(play, e, owner, mine, incoming, placeOf(game))
 
     // Move the crowd back for a warning. Keep the groove steady on
     // routine hits, and keep the player's volume controls independent.
@@ -439,6 +426,8 @@ export class Sound {
     if (game.phase === 'draft' && this.phase !== 'draft') {
       const play = this.cue()
       if (play) chime(play, [53, 60, 65, 68, 72], 0, 0.13)
+      // Someone who comes back late finds the chests standing.
+      if (play && this.phase === 'playing') DROPS.forEach((d, i) => chestLanding(play, d.lands, i === 2))
     } else if ((game.phase === 'break' && this.phase !== 'break') || (stage && stage !== this.lesson)) {
       const play = this.cue()
       if (play) chime(play, [60, 63, 68, 72])

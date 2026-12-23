@@ -146,6 +146,8 @@ export const CARDS = {
   },
 } as const satisfies Record<string, Card>
 export type CardId = keyof typeof CARDS
+// What a 'draft' event carries when the lever won.
+export const NO_CARD = 255
 export const CARD_IDS = Object.keys(CARDS) as CardId[]
 
 // A floor's two cards depend only on the run's seed. The whole deck is dealt

@@ -1,6 +1,5 @@
 import type { Actor, Attack, Element, Health, Reagent, Role } from './model.ts'
-import { STAGES } from './systems/stages.ts'
-import { grade, placeAt } from './systems/tower.ts'
+import { bulk, grade } from './systems/tower.ts'
 
 // `glance` is the share of a plain hit that gets through plating.
 export const horde = {
@@ -16,14 +15,14 @@ export const horde = {
     charge: 0.15,
   },
   normal: {
-    pack: 0.91,
+    pack: 0.97,
     hp: 0.9,
     glance: 0.4,
     speed: 0.94,
-    windup: 1.12,
-    spawn: 1.08,
-    recovery: 0.26,
-    damage: 0.84,
+    windup: 1.06,
+    spawn: 1,
+    recovery: 0.2,
+    damage: 0.92,
     charge: 0.48,
   },
   hard: {
@@ -92,7 +91,6 @@ const guardian = {
   role: 'warrior',
   scale: 2.5,
   knockback: 0.2,
-  hpPerWave: 0,
   hpPerAlly: 0.7,
   crackStun: 0.9,
   rearm: 9,
@@ -123,7 +121,7 @@ const prop = {
   queue: [],
   prop: true,
 } as const
-const glove = { ...prop, name: 'Hand', hp: 100, scale: 2.2, free: true } as const
+const glove = { ...prop, name: 'Hand', hp: 232, scale: 2.2, free: true } as const
 // A sound Hush took. It has no affinity: it answers to its own color.
 const note = { ...prop, name: 'Note', hp: 100, scale: 1.4, free: true } as const
 
@@ -243,15 +241,14 @@ export const enemies = {
   },
   monolith: {
     ...guardian,
-    hp: 1270,
-    hpPerWave: 20,
-    armor: 208,
+    hp: 2000,
+    armor: 250,
     name: 'Monolith',
     // Swarm practice keeps a plain duel beside the brood: volleys and a slam.
     queue: ['b', 'b', 'b', 'y'],
     palette: ['b', 'a', 'x', 'y'],
     heavy: { reach: 4.8, damage: 30 },
-    summon: { delay: 0.58, damage: 19, damagePerWave: 0.8 },
+    summon: { delay: 0.58, damage: 21 },
     ring: { count: 12, enragedCount: 16, speed: 9, splash: 1.1, life: 2.4, radius: 0.27 },
     brood: true,
   },
@@ -318,12 +315,12 @@ export const enemies = {
   // Rooted in the middle of its court. See systems/bosses/thicket.ts.
   thicket: { ...guardian, name: 'Thicket', hp: 2250, armor: 210, affinity: 'growth', free: true },
   // `free` bodies are placed by their boss's module, not by physics.
-  undertow: { ...guardian, name: 'Undertow', hp: 1900, scale: 2.1, affinity: 'water', free: true },
+  undertow: { ...guardian, name: 'Undertow', hp: 2250, scale: 2.1, affinity: 'water', free: true },
   hellbox: { ...guardian, name: 'Hellbox', hp: 2100, free: true },
   maker: { ...guardian, name: 'Maker', hp: 2100, scale: 3.4, free: true },
-  pod: { ...prop, name: 'Pod', hp: 36, scale: 0.8, affinity: 'growth' },
+  pod: { ...prop, name: 'Pod', hp: 56, scale: 0.8, affinity: 'growth' },
   // One stretch of Undertow. Only the last one in the line is soft.
-  coil: { ...prop, name: 'Coil', hp: 135, scale: 1.75, affinity: 'water', free: true },
+  coil: { ...prop, name: 'Coil', hp: 215, scale: 1.75, affinity: 'water', free: true },
   tidehand: { ...glove, affinity: 'water' },
   emberhand: { ...glove, affinity: 'fire' },
   sparkhand: { ...glove, affinity: 'spark' },
@@ -398,16 +395,18 @@ const ROLLS = new Set((Object.keys(enemies) as EnemyKind[]).filter((k) => 'rolls
 export const isRolling = (kind: string) => ROLLS.has(kind as EnemyKind)
 export const isFree = (kind: string) => FREE.has(kind as EnemyKind)
 
-// Each stage has its own keeper.
-export const bossFor = (floor: number): BossKind => STAGES[placeAt(floor)!].boss
-
 // Swarm practice is a short drill. Its Monolith has this share of the tower's health.
 export const DRILL = 0.45
 
+// Any boss may guard any floor. The first two go easier on a party with few
+// cards: about 70% of a boss's health, then 85%. The props it raises follow it.
+const brawn = (wave: number) => Math.min(0.55 + 0.04 * grade(wave), 0.86 + 0.01 * grade(wave))
+
 export function enemyHp(kind: EnemyKind, wave: number, players: number) {
-  if (!isBoss(kind)) return Math.round(enemies[kind].hp * (1 + 0.055 * (grade(wave) - 1)))
-  const { hp, hpPerWave, hpPerAlly } = enemies[kind]
-  return Math.round((hp + grade(wave) * hpPerWave) * (1 + hpPerAlly * (players - 1)))
+  if ('prop' in enemies[kind]) return Math.round(enemies[kind].hp * brawn(wave))
+  if (!isBoss(kind)) return Math.round(enemies[kind].hp * bulk(wave))
+  const { hp, hpPerAlly } = enemies[kind]
+  return Math.round(hp * brawn(wave) * (1 + hpPerAlly * (players - 1)))
 }
 
 // Plating keeps pace with the body it protects.

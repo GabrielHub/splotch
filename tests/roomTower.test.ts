@@ -122,12 +122,12 @@ async function clearBoss(game: Game, by: Client, clients: Client[]) {
   game.remaining = 0
   cull(game, 'all', by.self)
   await Promise.all(clients.map((c) => c.until((m) => m.data.phase === 'draft')))
-  // Everyone walks up to the left chest, from a few strides away.
+  // Everyone stands by the left chest.
   const { offer, spots } = game.draft!
   const [card] = offer
   for (const [i, c] of clients.entries())
-    Object.assign(ecs(game).fighter(c.self)!, { x: spots[0].x + (i - 1) * 0.6, z: spots[0].z + 3.4 })
-  for (const c of clients) c.input({ mz: -1 })
+    Object.assign(ecs(game).fighter(c.self)!, { x: spots[0].x + (i - 1) * 0.8, z: spots[0].z + 1.6 })
+  for (const c of clients) c.input({})
   await Promise.all(clients.map((c) => c.until((m) => m.data.draft?.won === 0)))
   for (const c of clients) assert.equal(c.game!.cards.at(-1), card)
 }

@@ -19,6 +19,7 @@ import {
 import { Carving, ink, iron, light, scale, shell } from './beasts'
 import { cardColor, cardPath } from './cardArt'
 import { Carved, ease } from './carved'
+import { BOUNCE, DROP, DROPS } from './ascent'
 import { ground } from './collision'
 import { ecs } from './ecs/world'
 import { REFLECTED } from './layers'
@@ -373,7 +374,6 @@ function coin() {
 }
 
 const WIDE = { far: 6.4, near: 7.4, lever: 4.4 }
-const DROP = 0.62
 export class Rewards {
   readonly root = new Group()
   private readonly stations = [0, 1, 2].map((i) => ({
@@ -433,11 +433,11 @@ export class Rewards {
       const { x, z } = spots[i]
       const { root } = s.model
       const mine = won === i
-      const arrived = calm ? 1 : Math.min(1, Math.max(0, (this.elapsed - 0.25 - i * 0.16) / DROP))
+      const arrived = calm ? 1 : Math.min(1, Math.max(0, (this.elapsed - DROPS[i].from) / DROP))
       const fell = offset(x, z)
       const floor = ground(game, spots[i]) + fell
       // They drop out of the dark over the court and bounce once.
-      const u = arrived * 1.36
+      const u = arrived * BOUNCE
       const high = u < 1 ? 13 * (1 - u * u) : 1.5 * Math.max(0, 1 - ((u - 1.18) / 0.18) ** 2)
       const gone = settling && !mine ? ease((opened - 0.15) / 0.6) : 0
       root.position.set(x, floor + (calm ? 0 : high) - 1.9 * gone, z)
@@ -445,7 +445,7 @@ export class Rewards {
       // Turned a little towards the middle of the court.
       root.rotation.y = MathUtils.clamp(-x * 0.055, -0.4, 0.4)
       const squash =
-        calm || u < 1 ? 0 : Math.sin(Math.min(1, (u - 1) / 0.36) * Math.PI * 2) * 0.1 * (1.36 - u) * 2.7
+        calm || u < 1 ? 0 : Math.sin(Math.min(1, (u - 1) / 0.36) * Math.PI * 2) * 0.1 * (BOUNCE - u) * 2.7
       root.scale.set(1 + squash, 1 - squash, 1 + squash)
 
       const visitor = world.team.some(
@@ -473,7 +473,7 @@ export class Rewards {
                 : 0.1 + 0.03 * breath
       s.model.swing(dt, lid, calm)
 
-      const shown = arrived < 1 ? 0 : ease((this.elapsed - 0.25 - i * 0.16 - DROP) / 0.25)
+      const shown = arrived < 1 ? 0 : ease((this.elapsed - DROPS[i].from - DROP) / 0.25)
       const leave = settling
         ? mine
           ? 1 - ease((opened - REVEAL[i] + 0.9) / 0.4)

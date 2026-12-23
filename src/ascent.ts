@@ -1,5 +1,5 @@
 import type { Game } from './model.ts'
-import { RIDE, floorOf, introSeconds, waveInFloor } from './systems/tower.ts'
+import { RIDE, floorOf, introSeconds, placeAt, waveInFloor } from './systems/tower.ts'
 
 // The ride between floors, read from the replicated phase and timer alone.
 // A late join, a pause and a slow lab run all land on the same frame. The
@@ -23,6 +23,13 @@ export function rideTime(game: Game) {
   if (game.mode !== 'horde' || game.practiceBoss || game.phase !== 'intro') return
   if (floorOf(game.wave) > 1 && waveInFloor(game.wave) === 1)
     return RIDE + introSeconds(game.wave) - game.timer
+}
+
+// The name of the stage whose walls stand around the party. The next stage
+// takes over halfway up the ride.
+export function whereabouts(game: Game) {
+  const ride = game.phase === 'ascend' ? (rideTime(game) ?? 0) : 0
+  return placeAt(game, floorOf(game.wave) + (ride > RIDE / 2 ? 1 : 0))
 }
 
 // The lift jolts free, runs fast through the shaft and settles just after
@@ -51,3 +58,12 @@ export function laying(t: number, r: number, jitter: number) {
 export const lean = (t: number) => ease((t - 0.35) / 1.1) * (1 - ease((t - RIDE + 0.35) / 1.9))
 // How fast the walls go by, from 0 to 1, for shake and lamps.
 export const rush = (t: number) => clamp((climbed(t + 0.05) - climbed(t - 0.05)) / 3.9)
+
+// The chests and then the lever drop onto the court in turn. Each meets the
+// floor partway through its fall, and spends the rest of it on one bounce.
+export const DROP = 0.62
+export const BOUNCE = 1.36
+export const DROPS = [0, 1, 2].map((i) => {
+  const from = 0.25 + i * 0.16
+  return { from, lands: from + DROP / BOUNCE }
+})

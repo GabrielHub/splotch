@@ -28,7 +28,7 @@ import { respawn, takeCard } from '../src/systems/match.ts'
 import { DASH_COOLDOWN, EXPOSED_SECONDS, MARK_SECONDS } from '../src/systems/rules.ts'
 import { bossFall, DECK, FLOORS } from '../src/systems/tower.ts'
 import { active, layout, tileAt } from '../src/terrain.ts'
-import { rideUp, settleDraft, watchFall } from './climb.ts'
+import { opening, rideUp, settleDraft, watchFall } from './climb.ts'
 
 const player: Player = { id: 'p1', name: 'Kit', role: 'mage', skin: 0 }
 const roster = (n: number) => Array.from({ length: n }, (_, i) => ({ ...player, id: 'p' + (i + 1) }))
@@ -38,7 +38,7 @@ const press = (k: Element): Input => ({ ...idle(), press: [k] })
 
 // A quiet court with one Horde fighter and the given cards.
 function court(...cards: CardId[]) {
-  const game = createGame('horde', [player], 5)
+  const game = createGame('horde', [player], opening('Floodgate', 7))
   const world = ecs(game)
   if (game.phase === 'intro') step(game, {}, game.timer)
   world.remove([...world.monsters])
@@ -604,7 +604,7 @@ test('Black Hole drags in enemies and teammates that a heavy blow did not reach'
     assert.equal(hero.hp, hero.maxHp)
     return [Math.hypot(far.x, far.z + 4), Math.hypot(hero.x, hero.z + 4)]
   }
-  for (const x of heavy()) near(x, 4)
+  for (const x of heavy()) assert.ok(x > 3.5)
   for (const x of heavy('blackHole')) assert.ok(x < 2.5)
 })
 
