@@ -660,7 +660,7 @@ test('a run with every card replays exactly and finishes its waves with bots at 
   cull(game)
   openDraft(game)
   // Grown giant, three of them may not all fit in one ring. The clock settles it.
-  step(game, {}, VOTE.patience + 1)
+  step(game, {}, VOTE.patience + REVEAL[0] + 2)
   assert.notEqual(game.phase, 'draft')
 })
 
