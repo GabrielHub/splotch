@@ -67,7 +67,7 @@ async function meet(t: TestContext, kind: BossKind) {
   t.onTestFinished(() => {
     room.stepped = () => {}
   })
-  jump(game, bossWave(kind))
+  jump(game, bossWave(game, kind))
   let compared = 0
   const states = new Set<string>()
   const places = new Set<string>()
@@ -88,7 +88,7 @@ async function meet(t: TestContext, kind: BossKind) {
   return { compared, states: states.size, places: places.size }
 }
 
-for (const kind of ['undertow', 'thicket', 'kingpin', 'hellbox', 'hush', 'maker'] as const)
+for (const kind of ['undertow', 'thicket', 'kingpin', 'dollop', 'hellbox', 'hush', 'maker'] as const)
   test(`both players in a room see the same ${kind} the server does`, { timeout: 15000 }, async (t) => {
     const { compared, states, places } = await meet(t, kind)
     assert.ok(compared > 60 && states > 3, `${compared} updates, ${states} states`)

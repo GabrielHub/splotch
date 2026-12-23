@@ -2,14 +2,15 @@ import assert from 'node:assert/strict'
 import { test } from 'vite-plus/test'
 import { ecs } from '../src/ecs/world.ts'
 import { emit, hurt } from '../src/combat.ts'
-import { BOSSES, bossFor, isBoss } from '../src/enemies.ts'
+import { BOSSES, isBoss } from '../src/enemies.ts'
 import { GIMMICK_FIELDS, GIMMICKS, type Actor, type EventKind, type Game, type Player } from '../src/model.ts'
 import { createStateDecoder, createStateEncoder, decodeMessage, encodeState } from '../src/protocol.ts'
 import { createGame, step } from '../src/sim.ts'
 import { spawn } from '../src/lab/sim.ts'
 import { bossRun } from './bossRun.ts'
 import { watchFall } from './climb.ts'
-import { floorOf, isBossWave } from '../src/systems/tower.ts'
+import { STAGES } from '../src/systems/stages.ts'
+import { isBossWave, placeOf } from '../src/systems/tower.ts'
 
 const me: Player = { id: 'p', name: 'Kit', skin: 0, role: 'mage' }
 const ally: Player = { id: 'b', name: 'Bot', skin: 0, role: 'warrior', bot: true }
@@ -28,7 +29,7 @@ test('a guardian opens on the boss wave of its own stage, and arrives equipped h
   for (const kind of BOSSES) {
     const { game, boss } = arena(kind)
     assert.ok(boss && isBoss(boss.kind), kind)
-    assert.ok(isBossWave(game.wave) && bossFor(floorOf(game.wave)) === kind, kind)
+    assert.ok(isBossWave(game.wave) && STAGES[placeOf(game)!].boss === kind, kind)
   }
   // The dev lab spawns through the spawner's own stats and equipment.
   for (const kind of GIMMICKS) {
@@ -159,6 +160,7 @@ test('gimmick state and props cross full frames, deltas and keyframes', () => {
     if (boss.hellbox) Object.assign(boss.hellbox, { heat: 0.81, near: 0.4, ox: 3.127, oz: -2.5 })
     if (boss.hush)
       Object.assign(boss.hush, { state: 2, left: 1.1, song: 31.4, bar: 7, z: -2.2, rung: 1, voices: 2 })
+    if (boss.dollop) Object.assign(boss.dollop, { state: 1, clock: 0.8, beat: 7, load: 3, x: -2.25, z: 4.5 })
     if (boss.kingpin) Object.assign(boss.kingpin, { state: 1, clock: 1.2, ball: 2, x: 3.11, z: -4.2 })
     if (boss.maker) Object.assign(boss.maker, { s0: 2, t0: 3.2, s2: 4, t2: 1.1, pins: 1 })
     run(game, 0.6)
@@ -193,6 +195,9 @@ test('the reserved boss events cross the wire with their payloads', () => {
     'voice',
     'bowl',
     'strike',
+    'splat',
+    'spit',
+    'gulp',
     'crack',
     'hit',
   ]

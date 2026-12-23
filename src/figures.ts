@@ -989,6 +989,8 @@ export class Figure extends Carved {
     this.press(s)
     this.skin.position.y = lift * 0.62
     this.skin.rotation.x = air ? 0.22 * Math.cos((beat?.u ?? 0) * 5) : -wind * 0.25 + lunge * 0.4
+    // Seen from above, what is on its head has to stand out.
+    crown.scale.setScalar(1.35)
     crown.rotation.z = 0.16 * Math.sin(t * 4 + phase) - this.wobble * 0.05
     crown.rotation.x = this.wobble * 0.06
     // It blinks now and then.

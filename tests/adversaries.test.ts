@@ -9,6 +9,7 @@ import type { EnemyKind } from '../src/enemies.ts'
 import { spawn } from '../src/lab/sim.ts'
 import { createGame, step } from '../src/sim.ts'
 import { idle, type Difficulty, type Player } from '../src/model.ts'
+import { opening } from './climb.ts'
 
 const player: Player = { id: 'p', name: 'Rae', role: 'mage', skin: 0 }
 const tiers: Difficulty[] = ['easy', 'normal', 'hard']
@@ -38,7 +39,7 @@ test('each creature ships distinct geometry and keeps its spine orientation when
 // Open the first wave and isolate its newcomer, or one of another kind, in
 // clear space so another attacker cannot accidentally satisfy an assertion.
 function encounter(kind?: EnemyKind, difficulty: Difficulty = 'normal') {
-  const game = createGame('horde', [player], 42, difficulty)
+  const game = createGame('horde', [player], opening('Floodgate', 42), difficulty)
   step(game, {}, game.timer)
   const me = game.actors[0]
   const foe = kind ? spawn(game, kind)[0] : game.actors[2]

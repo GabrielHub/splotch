@@ -96,7 +96,7 @@ export const DAYLIGHT: Readonly<Record<string, Daylight>> = {
     key: '#fbfff2',
     ink: '#dcd6ff',
     haze: '#7f9a96',
-    pattern: 8,
+    pattern: 11,
     shade: 0.13,
   },
   'Crown Press': {
@@ -170,7 +170,7 @@ void main(){
     vec2 d=(fract(cell+.5)-.5)*vec2(8.5,9.5);
     d+=.16*vec2(sin(time*.6+floor(cell.y+.5)*2.),0.);
     lit=1.-smoothstep(3.4,4.9,length(d));
-  } else if(shape>7.5){
+  } else if(shape>10.5 && shape<11.5){
     // Color Kitchen: ladles and jars on a rack, turning on their hooks.
     float row=floor(v/7.+.5);
     vec2 q=vec2(mod(u+row*3.1,6.2)-3.1+.25*sin(time*.5+row*2.),(fract(v/7.+.5)-.5)*7.);

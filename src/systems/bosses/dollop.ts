@@ -7,7 +7,7 @@ import { emit, fracture, restore } from '../../combat.ts'
 import { ecs } from '../../ecs/world.ts'
 import { enemies, type EnemyKind } from '../../enemies.ts'
 import { broken, type Actor, type Game, type Point } from '../../model.ts'
-import { active, clampTarget, layout } from '../../terrain.ts'
+import { active, clampTarget, layout, tileAt } from '../../terrain.ts'
 import { spawnFoe } from '../match.ts'
 import { look } from '../motion.ts'
 import { nearest } from '../swarm.ts'
@@ -39,11 +39,11 @@ export const DOLLOP = {
   throw: [4.5, 7.5],
   flight: 0.85,
   // The share of its body in each slime, and the least it keeps for itself.
-  piece: 0.022,
+  piece: 0.018,
   keep: 0.12,
-  // Winded after spitting. Hits then count for more.
-  flat: 2.6,
-  soft: 1.4,
+  // Jelly takes the sting out of a hit, except while it lies flat and winded.
+  flat: 2.8,
+  give: 0.68,
   // Its size when whole and at the very end, in this many steps.
   size: [3.6, 1.9],
   steps: 14,
@@ -164,10 +164,11 @@ export function melts(game: Game) {
   }
 }
 
-// Every other bounce it goes for a slime it can reach, to take it back.
+// Every other bounce, from the first after it spits, it goes for a slime it
+// can reach, to take it back.
 function goal(game: Game, boss: Boss<'dollop'>): Point | undefined {
   const target = nearest(ecs(game).team, boss)
-  if (boss.dollop.hops % 2 === 0) return target
+  if (boss.dollop.hops % 2) return target
   let best: Point | undefined,
     gap = DOLLOP.stride + slamReach(boss.scale)
   for (const a of slimesOf(game, boss)) {
@@ -187,6 +188,14 @@ export const dollop: BossModule<'dollop'> = {
     const k = attach(game, boss, 'dollop')
     size(game, boss)
     k.clock = 0.7
+    // Too wide to stand where the others come in. Take the furthest spot down
+    // the middle that it fits.
+    const map = layout(game)
+    for (let z = -11; z <= -5; z++) {
+      Object.assign(boss, { x: 0, z })
+      const r = radius(boss)
+      if (tileAt(game, boss) && !map.structures.some((b) => active(game, b) && contact(boss, r, b))) break
+    }
     // It opens with a mouthful, because that is what the fight is about.
     k.hops = DOLLOP.bounces[0]
     k.load = DOLLOP.spit[0] + crowd(game)
@@ -250,7 +259,7 @@ export const dollop: BossModule<'dollop'> = {
   },
   busy: () => true,
   ward(_game, boss, target, hit) {
-    if (target === boss && boss.dollop.state === FLAT) hit.power *= DOLLOP.soft
+    if (target === boss && boss.dollop.state !== FLAT) hit.power *= DOLLOP.give
   },
   // A bot steps out from under it, and clears slimes before they go back in.
   bot(game, boss, a, own) {

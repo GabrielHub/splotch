@@ -155,6 +155,8 @@ export const COURTS: Readonly<Record<Place, Court>> = {
     cover: { least: 4, most: 5, w: 3.4, d: 1.7, h: 2.1, turn: (pick) => pick(4) * QUARTER },
     holds: ['fire', 'growth', 'water', 'spark'],
     clear: 5,
+    // Dollop drops in at the far end of the middle, and it is wide.
+    free: (x, z) => z < -5 && Math.abs(x) < 2.6,
   },
   // Rolls of paper on end at every angle, and all four inks.
   'Crown Press': {

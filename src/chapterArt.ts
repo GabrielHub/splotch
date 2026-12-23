@@ -11,7 +11,7 @@ import { enemies, isBoss } from './enemies'
 import { icon } from './icons'
 import type { Game } from './model'
 import { face, portrait } from './portraits'
-import { FLOORS, FLOOR_WAVES, floorOf, isBossWave, placeAt } from './systems/tower'
+import { FLOORS, FLOOR_WAVES, floorOf, isBossWave, climb, FEET } from './systems/tower'
 
 // Keep the action inside the torn edge when the frame crops a print.
 const scenes = {
@@ -26,16 +26,20 @@ const scenes = {
 type Stage = (typeof floorCards)[keyof typeof floorCards]
 const printed = (stage: Stage): stage is Stage & { name: keyof typeof scenes } => stage.name in scenes
 
-// Fetch the opening print while the player is choosing a mode.
-export function preloadChapter(floor: number) {
-  const stage = floorCards[placeAt(floor)!]
-  if (!printed(stage)) return
-  const image = new Image()
-  image.fetchPriority = 'low'
-  image.src = scenes[stage.name].src
+// Fetch the opening print while the player is choosing a mode. In a lobby the
+// server has yet to roll the run, so fetch each one it could open on.
+export function preloadChapter(runSeed?: number) {
+  for (const place of runSeed === undefined ? FEET : climb(runSeed).slice(0, 1)) {
+    const stage = floorCards[place]
+    if (!printed(stage)) continue
+    const image = new Image()
+    image.fetchPriority = 'low'
+    image.src = scenes[stage.name].src
+  }
 }
 
-// Only the foot of the tower opens on its print. Skittle Alley and the Color Kitchen have none.
+// Only the first floor of a run opens on its print. Skittle Alley and the
+// Color Kitchen have none.
 function landscape(stage: Stage) {
   if (!printed(stage)) return ''
   const { src, x, y, portrait } = scenes[stage.name]
@@ -130,7 +134,7 @@ export function rehearseSpread() {
 
 export function introduce(root: HTMLElement, g: Game, renderer: WebGLRenderer) {
   const floor = floorOf(g.wave)
-  const stage = chapter(g.wave)
+  const stage = chapter(g)
   const kind = g.actors.find((a) => isBoss(a.kind))?.kind
   const boss = kind && isBoss(kind) && isBossWave(g.wave) ? kind : undefined
   const title = boss ? enemies[boss].name : stage.name

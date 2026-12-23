@@ -9,6 +9,7 @@ import { Worker, isMainThread, parentPort, workerData } from 'node:worker_thread
 import { ecs } from '../src/ecs/world.ts'
 import { isBoss } from '../src/enemies.ts'
 import { createGame, step } from '../src/sim.ts'
+import { FLOOR_WAVES, climb, floorOf } from '../src/systems/tower.ts'
 
 const TIME_LIMIT = 3600
 
@@ -27,7 +28,14 @@ function run(seed, difficulty, roles) {
       game.timer = 0
     }
     if (game.wave !== wave?.wave) {
-      wave = { wave: game.wave, boss: '', deaths: 0, start: game.time, seconds: 0 }
+      wave = {
+        wave: game.wave,
+        place: climb(seed)[floorOf(game.wave) - 1],
+        boss: false,
+        deaths: 0,
+        start: game.time,
+        seconds: 0,
+      }
       waves.push(wave)
       down = new Set()
     }
@@ -40,8 +48,7 @@ function run(seed, difficulty, roles) {
       }
     }
     // The next wave spawns inside the step that starts it.
-    if (!wave.boss && game.wave === wave.wave)
-      wave.boss = world.monsters.find((a) => isBoss(a.kind))?.kind ?? ''
+    if (!wave.boss && game.wave === wave.wave) wave.boss = world.monsters.some((a) => isBoss(a.kind))
     wave.seconds = game.time - wave.start
   }
   const result = game.phase !== 'over' ? 'stalled' : game.winner ? 'cleared' : 'lost'
@@ -85,28 +92,41 @@ if (!isMainThread) {
       (cleared.length ? ` in ${minutes.toFixed(1)} minutes on average` : '') +
       (stalled ? `, ${stalled} stalled` : ''),
   )
-  const table = {}
-  for (const r of results)
-    for (const w of r.waves) {
-      const key = `wave ${String(w.wave).padStart(2)} ${w.boss}`.trim()
-      const row = (table[key] ??= { played: 0, ended: 0, deaths: 0, seconds: 0 })
-      row.played++
-      row.deaths += w.deaths
-      row.seconds += w.seconds
-      if (w === r.waves.at(-1) && r.result !== 'cleared') row.ended++
-    }
-  const rows = Object.entries(table).sort(([a], [b]) => a.localeCompare(b))
-  console.table(
-    Object.fromEntries(
-      rows.map(([key, r]) => [
-        key,
-        {
-          played: r.played,
-          'runs ended': r.ended,
-          'deaths per wave': +(r.deaths / r.played).toFixed(2),
-          seconds: +(r.seconds / r.played).toFixed(1),
-        },
-      ]),
-    ),
+  for (const { seed, result, waves } of results)
+    if (result === 'stalled')
+      console.log(`seed ${seed} stalled in ${waves.at(-1).place}, wave ${waves.at(-1).wave}`)
+  // Runs climb different stages, so report the floors and the stages apart.
+  // A stage that ends many more runs than its floor would is out of line.
+  function report(keyOf) {
+    const table = {}
+    for (const r of results)
+      for (const w of r.waves) {
+        const key = keyOf(w)
+        const row = (table[key] ??= { played: 0, ended: 0, deaths: 0, seconds: 0 })
+        row.played++
+        row.deaths += w.deaths
+        row.seconds += w.seconds
+        if (w === r.waves.at(-1) && r.result !== 'cleared') row.ended++
+      }
+    const rows = Object.entries(table).sort(([a], [b]) => a.localeCompare(b))
+    console.table(
+      Object.fromEntries(
+        rows.map(([key, r]) => [
+          key,
+          {
+            played: r.played,
+            'runs ended': r.ended,
+            'deaths per wave': +(r.deaths / r.played).toFixed(2),
+            seconds: +(r.seconds / r.played).toFixed(1),
+          },
+        ]),
+      ),
+    )
+  }
+  report((w) => 'wave ' + String(w.wave).padStart(2) + (w.boss ? ' boss' : ''))
+  report((w) => w.place + (w.boss ? ', boss' : ', waves'))
+  // The same stage low and high in the tower.
+  report(
+    (w) => `${w.place}${w.boss ? ', boss' : ''}, floors ${w.wave <= 3 * FLOOR_WAVES ? '1 to 3' : '4 to 7'}`,
   )
 }

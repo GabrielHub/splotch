@@ -2,14 +2,25 @@
 // match's own paths: the wave start, the spawner's stats, the damage path and
 // the end-of-run checks. Call them between sim steps. Nothing here runs in
 // normal play, and nothing here is bundled into production.
-import { BOSSES, bossFor, enemies, isBoss, type BossKind, type EnemyKind } from '../enemies.ts'
+import { reagent } from '../alchemy.ts'
+import { BOSSES, enemies, immune, isBoss, type BossKind, type EnemyKind } from '../enemies.ts'
 import { ecs } from '../ecs/world.ts'
 import { emit, hurt } from '../combat.ts'
 import { clampTarget } from '../terrain.ts'
 import { GIMMICKS, type Actor, type Combatant, type Game, type Point, type Spell } from '../model.ts'
 import { respawn, spawnFoe } from '../systems/match.ts'
 import { MANA } from '../systems/rules.ts'
-import { FLOORS, FLOOR_WAVES, RUN_WAVES, floorOf, waveInFloor } from '../systems/tower.ts'
+import { STAGES } from '../systems/stages.ts'
+import {
+  FLOORS,
+  FLOOR_WAVES,
+  PLACES,
+  RUN_WAVES,
+  climb,
+  floorOf,
+  waveInFloor,
+  type Place,
+} from '../systems/tower.ts'
 
 // Fighters only. A boss's props stand beside a live owner, and its own
 // module raises them.
@@ -45,10 +56,21 @@ export const floorWave = (floor: number) =>
   (Math.min(FLOORS, Math.max(1, Math.round(floor))) - 1) * FLOOR_WAVES + 1
 export const bossWaveOf = (wave: number) => floorOf(Math.max(1, wave)) * FLOOR_WAVES
 
-// The boss wave a kind guards. Every run climbs the same stages.
-export function bossWave(kind: BossKind) {
-  for (let floor = 1; floor <= FLOORS; floor++) if (bossFor(floor) === kind) return floor * FLOOR_WAVES
-  throw new Error('No floor has ' + kind)
+// The wave a stage opens on in this run. A climb leaves some stages out, so the
+// run may first move on to the next seed that has it.
+export function stageWave(game: Game, place: Place) {
+  horde(game)
+  while (!climb(game.runSeed).includes(place)) game.runSeed = (game.runSeed + 1) >>> 0
+  return floorWave(climb(game.runSeed).indexOf(place) + 1)
+}
+// The boss wave a kind guards, found the same way.
+export function bossWave(game: Game, kind: BossKind) {
+  return bossWaveOf(
+    stageWave(
+      game,
+      PLACES.find((place) => STAGES[place].boss === kind)!,
+    ),
+  )
 }
 
 export function asBoss(kind: string): BossKind {
@@ -86,6 +108,9 @@ export function fell(game: Game, owner: string, target: Combatant, spell: Spell 
   const d = Math.hypot(dx, dz) || 1
   // Undertow under the floor and the Maker behind the wall are out of reach.
   target.invuln = 0
+  // A slime can't be felled with its own color.
+  if (target.kind !== 'player' && target.kind !== 'roach' && immune(target.kind, reagent(spell)))
+    spell = 'ink'
   hurt(game, owner, target, 1e7, spell, dx / d, dz / d)
   return target.hp <= 0
 }

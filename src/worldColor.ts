@@ -17,7 +17,7 @@ export const SCHEMES: Readonly<Record<string, Scheme>> = {
   'Type Foundry': FOUNDRY,
   'Crown Press': { motif: 5, ground: '#b7b9da', second: '#e4d29c', accent: '#f7f1e2' },
   'Skittle Alley': { motif: 6, ground: '#f6dfc0', second: '#f0cad7', accent: '#cfe6df' },
-  'Color Kitchen': { motif: 8, ground: '#e6efe2', second: '#c6e0d8', accent: '#e9d3ea' },
+  'Color Kitchen': { motif: 11, ground: '#e6efe2', second: '#c6e0d8', accent: '#e9d3ea' },
   'Choir Loft': { motif: 7, ground: '#d3d8f0', second: '#aeb0d4', accent: '#f5e8c4' },
 }
 // Enamel for crates and gates where the floor has no color card of its own.
@@ -92,7 +92,7 @@ vec3 worldColor(vec2 p){
     vec2 q=abs(mod(vec2(p.x+p.y,p.x-p.y)*.7071,12.)-6.)-3.;
     second=abs(q.x)<abs(q.y) ? q.x*sign(q.y) : q.y*sign(q.x);
     accent=.62-abs(q.x)-abs(q.y);
-  } else if(motif>7.5) {
+  } else if(motif>10.5 && motif<11.5) {
     // Color Kitchen: two paints folded into each other and left half mixed.
     vec2 q=p*.34;
     q+=1.1*vec2(sin(q.y*1.3+.6),cos(q.x*1.1));

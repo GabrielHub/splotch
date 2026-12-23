@@ -85,6 +85,7 @@ While a boss with a gimmick lives, the panel adds a **Bosses** group. Each entry
 | `thicket.ripen`  | Thicket: ripen all pods        | Every pod blooms on the next tick, healing Thicket and rooting nearby |
 | `kingpin.clear`  | Kingpin: clear its pins        | Every pin falls. The next ball puts it over                           |
 | `kingpin.bowl`   | Kingpin: bowl now              | The next bowl falls due                                               |
+| `dollop.spit`    | Dollop: spit now               | It swells on the next tick, then spits                                |
 | `hellbox.heat`   | Hellbox: heat it through       | Hot enough for a Water quench                                         |
 | `hellbox.leap`   | Hellbox: leap now              | The next leap falls due                                               |
 | `hush.hang`      | Hush: hang the notes           | The current bar ends now and leaves its notes hanging                 |
