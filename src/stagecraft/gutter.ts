@@ -44,6 +44,8 @@ export const gutter: Staging = {
     play(s) {
       const { t, body, rig } = s
       const heave = span(t, 3.3, LAND)
+      // It stands in the fold, so its foot is never on the floor.
+      body.sunk = 1
       // Two pulls. The first only gets its eyes over the edge.
       body.y +=
         -8.4 + 1.1 * span(t, 2.6, 3.3) + 7.3 * heave + 0.7 * Math.sin(Math.PI * ramp(t, 3.9, LAND + 0.2))
@@ -112,6 +114,7 @@ export const gutter: Staging = {
       rig.kick = slip
       rig.lamp = 1 - 0.6 * press
       rig.flash = 0.6 * jolt(t, 0, 0.3)
+      body.sunk = 1
       body.y -= 1.1 * slip
       body.roll = 0.1 * Math.sin(t * 19) * slip * (1 - press)
       body.wide = mix(1, 0.34, press)
