@@ -1,9 +1,12 @@
 import assert from 'node:assert/strict'
+import { Color } from 'three'
 import { test } from 'vite-plus/test'
 import { distance } from '../src/collision.ts'
 import { fracture, hurt } from '../src/combat.ts'
 import { ecs } from '../src/ecs/world.ts'
+import type { Glow } from '../src/effects/draw.ts'
 import { enemies } from '../src/enemies.ts'
+import { brightness, LampLight, outlined } from '../src/lampLight.ts'
 import { bossWave, jump, spawn } from '../src/lab/sim.ts'
 import { idle, type Game, type Spell } from '../src/model.ts'
 import { decodeMessage, encodeState } from '../src/protocol.ts'
@@ -238,4 +241,20 @@ test('a moth smothers the nearest flame, a stun stops it, and in the dark it bit
   for (let i = 0; i < 400 && (moth.attack as string) !== 'light'; i++) step(game, {}, dt)
   assert.equal(moth.attack as string, 'light')
   assert.ok(moth.windup <= enemies.moth.windup * 1.2)
+})
+
+test('the room is black until a lamp or a spell lights it', () => {
+  const { game, lamps } = room()
+  const light = new LampLight()
+  const lamp = lamps[0]
+  for (const b of lamps) game.damage[b.id] = 0
+  const look = (glows: Glow[] = []) => {
+    light.update(game, 1, 0, glows, true)
+    return brightness(lamp.x, lamp.z)
+  }
+  assert.ok(look() < 0.02)
+  assert.equal(outlined(lamp.x, lamp.z), 0)
+  assert.ok(look([{ x: lamp.x, z: lamp.z, intensity: 40, color: new Color('#ff7122') }]) > 0.9)
+  game.damage[lamp.id] = LAMP.full
+  assert.ok(look() > 0.9)
 })
