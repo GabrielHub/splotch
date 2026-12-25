@@ -44,6 +44,8 @@ export type Work = {
   wind: number
   last: number
   blows: readonly Blow[]
+  // Largest share of damage delivered by one strike in this sequence.
+  peak: number
   // Windows in which it hauls foes toward the middle.
   // `spin` also turns them around it, as a share of the haul.
   pull?: { r: number; spans: readonly (readonly [from: number, to: number])[]; spin?: number }
@@ -76,7 +78,14 @@ const scatter = (i: number, n: number, r: number) => {
 const polar = (angle: number, d: number) => [d * Math.cos(angle), d * Math.sin(angle)] as const
 function work(from: Work['from'], wind: number, blows: Blow[], extra: Partial<Work> = {}): Work {
   const sorted = blows.sort((a, b) => a.t - b.t)
-  return { from, wind, last: Math.max(...blows.map((b) => b.t)), blows: sorted, ...extra }
+  return {
+    from,
+    wind,
+    peak: Math.max(...blows.map((b) => b.share)),
+    last: Math.max(...blows.map((b) => b.t)),
+    blows: sorted,
+    ...extra,
+  }
 }
 
 // Where a Tempest's funnel stands, u of the way through its walk: a figure

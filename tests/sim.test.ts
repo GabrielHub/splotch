@@ -49,8 +49,10 @@ test('every sequence resolves to a reachable recipe and every summon lands on a 
       const marks = g.hazards.slice()
       const kind = WORKS[key] ? 'work' : mix.summon?.kind
       assert.ok(marks.every((h) => h.spell === key && h.kind === kind && tileAt(g, h)))
-      act(g, Math.max(...marks.map((h) => h.duration)) + 0.1)
-      if (g.hitStop || g.hazards.length) act(g, 0.4)
+      const duration = Math.max(...marks.map((h) => h.duration)) + 0.1
+      const end = g.time + duration
+      act(g, duration)
+      if (g.time < end - 1e-6) act(g, end - g.time + (g.hitStop?.left ?? 0) + 1 / 60)
       assert.equal(g.hazards.length, 0)
       assert.ok(g.events.filter((e) => e.hazard).every((e) => tileAt(g, e)))
     }

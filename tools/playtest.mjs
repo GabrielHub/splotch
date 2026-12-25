@@ -363,8 +363,8 @@ try {
   await snap(practice, 'swarm-close')
   await practice.mouse.up({ button: 'right' })
   await practice.waitForFunction(() => parseInt(document.querySelector('#count').textContent) < 128)
-  // The spin can also smash the guardian and hide its bar during the close-up.
-  await practice.locator('#impact').waitFor({ state: 'hidden' })
+  // Smashing the guardian keeps the fight and its health bar in view.
+  assert.ok(await practice.locator('#impact').isHidden())
   assert.ok(await practice.locator('#boss.guardian-bar').isVisible())
   await snap(practice, 'swarm-clear')
   await practice.close()

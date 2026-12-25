@@ -893,12 +893,18 @@ export class Hud {
     }
     if (!me) return
     const el = this.el
-    const cut = data.shake && !calm.matches && g.hitStop
+    const cut = g.hitStop?.kind === 'smash' ? undefined : g.hitStop
+    if (cut) {
+      // In reduced motion the caption still explains the shared pause.
+      const shot = world.cut
+      el.impact.classList.toggle('still', !shot?.hit)
+      view.style.setProperty('--closeup', String(qBar(shot?.strength ?? 0)))
+    }
     if (el.impact.hidden !== !cut) {
       el.impact.hidden = !cut
       if (cut) {
         const spell = RECIPES[cut.spell]
-        const label = cut.kind === 'ko' ? 'KO' : cut.kind === 'combo' ? 'Combo' : 'Smash'
+        const label = cut.kind === 'ko' ? 'KO' : 'Combo'
         el.impact.style.setProperty('--accent', spell.color)
         el.impact.innerHTML = '<b>' + label + '</b>' + spell.name
       }

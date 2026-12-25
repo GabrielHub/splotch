@@ -1,9 +1,10 @@
 import type { Strike } from '../combat.ts'
+import { WORKS } from '../works.ts'
 import { isBoss } from '../enemies.ts'
 import { ecs } from '../ecs/world.ts'
 import { comboOnly, MAX_MIX, type Actor, type Game, type HitStop, type Input } from '../model.ts'
 
-const LENGTH = { smash: 0.24, combo: 0.34, ko: 0.5 }
+export const STOP_SECONDS = { smash: 0.5, combo: 1.35, ko: 1.75 }
 const REST = 5
 
 // One cut per blow, even when the same explosion hits a whole crowd.
@@ -19,19 +20,25 @@ export function contactStop(
 ) {
   if (game.tutorial || game.phase !== 'playing' || (isBoss(victim.kind) && !victim.hp)) return
   const spell = strike.castSpell ?? strike.spell
-  const finisher = comboOnly(spell) && !!strike.hazard
-  const combo = finisher || (!!strike.reaction && power >= 42)
+  const finisher = comboOnly(spell)
   const knockout = game.mode === 'pvp' && !victim.hp
+  // Wait for the actual payoff. The warrior's swing and a spell's early
+  // setup hits can both precede the main blow by several ticks.
+  const peak = strike.hazard && (!strike.blow || strike.blow.share === WORKS[spell]?.peak)
+  if (finisher && !peak && !knockout) return
   const big = power >= 80 || (strike.heavy && strike.charge >= 0.85 && power >= 55)
-  if (!big && !combo && !(knockout && (power >= 40 || strike.hazard || strike.reaction))) return
-  // A big KO takes priority even shortly after the blow that set it up.
+  const reaction = strike.reaction && power >= 42
+  if (!big && !finisher && !reaction && !(knockout && (power >= 40 || strike.hazard || strike.reaction)))
+    return
+  const kind = knockout ? 'ko' : finisher ? 'combo' : 'smash'
+  // A light push can lead into a finisher. Avoid repeating a whole
+  // cinematic for the next target caught in the same volley.
   const last = game.lastStop
-  if (!knockout && last) {
-    const rest = finisher && !last.finisher ? 1 : REST
+  if (last) {
+    const rest = knockout ? (last.kind === 'smash' ? 0 : 1.5) : finisher && last.kind === 'smash' ? 1 : REST
     if (game.time - last.at < rest) return
   }
-  const kind = knockout ? 'ko' : combo ? 'combo' : 'smash'
-  const duration = LENGTH[kind]
+  const duration = STOP_SECONDS[kind]
   const current = game.hitStop
   if (
     current &&
@@ -84,7 +91,7 @@ export function hold(game: Game, stop: HitStop, inputs: Record<string, Input>, d
   stop.left -= dt
   if (stop.left > 1e-9) return
   game.hitStop = undefined
-  game.lastStop = { at: game.time, finisher: comboOnly(stop.spell) }
+  game.lastStop = { at: game.time, kind: stop.kind }
 }
 
 export function resume(a: Actor, input: Input, first: boolean, time: number, dealt: boolean) {

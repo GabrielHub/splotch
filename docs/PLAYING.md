@@ -46,13 +46,13 @@ Use a browser with WebGL 2. For controllers, open the game on localhost or HTTPS
 
 Open **Settings** from the main menu or Pause to adjust effects and music volume or rebind either keyboard layout. Select an action and press a key. Assigned keys swap places. Escape cancels.
 
-On a big hit, a combo or a hard knockout in Versus, the fight can stop for a beat. The camera closes in on the impact, then pulls back before play resumes. The whole room shares the pause, including the match clock. A blow to you knocks the colors out of register for a moment. Low on health, the edge of the screen beats like a heart.
+A heavy hit can stop the fight for a beat and nudge the camera closer. When a combo lands or a big hit scores a knockout in Versus, the camera moves in for a closer look. It settles back on the court before play resumes. The whole room shares the pause, including the match clock. A blow to you knocks the colors out of register for a moment. Low on health, the edge of the screen beats like a heart.
 
 Gamepads tell the elements apart in the hand, and a mix plays its parts one after the other. A held spell strains against the grip, and against the trigger on pads with motors there, then clicks when it is full. Blasts and bosses carry through the floor. Near a knockout you feel your own pulse. Android phones answer each tap and mark the big moments. iPhones have no vibration on the web.
 
 **Settings → Vibration** sets it to Full, Light or Off when a controller or phone that can vibrate is in use. Every button in **Settings → Controller test** plays a sample.
 
-Turn off **Settings → Screen shake** or use your system’s reduced motion setting to disable the close-up and impact frames. The shared pause still gives everyone the same time to react.
+Turn off **Settings → Screen shake** or use your system’s reduced motion setting to disable the close-up and impact frames. The spell name stays on screen during the shared pause.
 
 ### Audio
 

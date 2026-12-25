@@ -600,7 +600,7 @@ export type HitStop = Point &
 export type Game = {
   hitStop?: HitStop
   // Only the authority needs to know when another cut is allowed.
-  lastStop?: { at: number; finisher: boolean }
+  lastStop?: { at: number; kind: HitStop['kind'] }
   tutorial?: import('./tutorial.ts').Tutorial
   mode: Mode
   difficulty: Difficulty

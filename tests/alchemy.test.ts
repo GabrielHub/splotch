@@ -151,7 +151,8 @@ test('overlapping flames cool without stacking and a late Water cast puts them o
   assert.ok(b.hp < hot && hot - b.hp < initial)
   assert.ok(b.fieldHeat && b.fieldHeat < glow)
   release(game, a, 'x')
-  step(game, {}, 0.4)
+  // Field heat is sampled on the next live tick after the Steam hit.
+  step(game, {}, 0.4 + (game.hitStop?.left ?? 0))
   assert.deepEqual(
     game.fields.map((f) => f.kind),
     ['steam'],

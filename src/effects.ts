@@ -274,12 +274,21 @@ export class Effects {
       drawHazard(this.draw, g, g.hazards[i])
     }
     m.cue()
+    // Keep the silhouette clear until the return. Narrow bolts and the
+    // rings around Supernova frame the fighters, so they can play at once.
+    const delay = g.hitStop && g.hitStop.left > g.hitStop.duration * 0.36 ? g.hitStop.owner : undefined
     let nb = 0
     for (let i = 0; i < this.bursts.length; i++) {
       const b = this.bursts[i]
-      // Keep the silhouette clear under the sparks. Let the blast that
-      // would swallow it erupt when the court starts moving again.
-      if (g.hitStop && b.t === 0 && b.e.owner === g.hitStop.owner && b.e.kind === 'impact') {
+      const e = b.e
+      if (
+        delay === e.owner &&
+        !b.t &&
+        e.kind === 'impact' &&
+        !e.small &&
+        e.hazard !== 'nova' &&
+        e.hazard !== 'bolt'
+      ) {
         this.bursts[nb++] = b
         continue
       }

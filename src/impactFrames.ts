@@ -74,10 +74,10 @@ export class CameraKick {
 }
 
 // Seconds a contact print stays up.
-const HELD = 0.094
+export const PRINT_SECONDS = 0.094
 
 // Hold one print of the actual contact pose beneath the damage numbers.
-// Ordinary hits print over live play. Time stops print over the close-up.
+// A time stop keeps the opening view still until this print has lifted.
 export class ImpactFrames {
   private pending: { hit: GameEvent; point: GameEvent; damage: number }[] = []
   private elapsed = Infinity
@@ -140,11 +140,11 @@ export class ImpactFrames {
           float trim=smoothstep(.40,.51,abs(st.y-.5));
           shadow=stroke*(edge*(.18+.37*lines)+trim*.28);
         }
-        if(elapsed>=.094){
+        if(elapsed>=${PRINT_SECONDS}){
           gl_FragColor=vec4(ink,shadow);
           return;
         }
-        float kick=1.-smoothstep(.024,.094,elapsed);
+        float kick=1.-smoothstep(.024,${PRINT_SECONDS},elapsed);
         vec3 source=texture2D(frame,st).rgb;
         float gray=dot(source,vec3(.25,.63,.12));
         float chroma=max(source.r,max(source.g,source.b))-min(source.r,min(source.g,source.b));
@@ -170,7 +170,7 @@ export class ImpactFrames {
     this.root.renderOrder = 16
     this.root.visible = this.root.frustumCulled = false
     this.root.onBeforeRender = (renderer) => {
-      if (this.elapsed < HELD ? this.elapsed !== 0 : !this.slip) return
+      if (this.elapsed < PRINT_SECONDS ? this.elapsed !== 0 : !this.slip) return
       const { width, height } = renderer.domElement
       const frame = this.uniforms.frame
       if (frame.value.image.width !== width || frame.value.image.height !== height) {
@@ -214,7 +214,7 @@ export class ImpactFrames {
   update(dt: number, camera: T.Camera, enabled: boolean, cut?: ImpactCamera) {
     if (!enabled) return this.clear()
     this.elapsed += dt
-    this.uniforms.stroke.value = cut?.strength ?? 0
+    this.uniforms.stroke.value = cut ? cut.strength * (cut.hit?.kind === 'smash' ? 0.3 : 0.72) : 0
     if (cut?.hit) {
       // A hit, a reaction and a death can all arrive in the same packet.
       // Only the match's chosen blow gets a print. Never flash on a late join.
@@ -222,11 +222,11 @@ export class ImpactFrames {
       const hit = cut.hit
       const p = project(hit, camera)
       if (p) {
-        if (cut.first && hit.duration - hit.left < HELD && this.elapsed >= 0.5) {
+        if (cut.first && hit.duration - hit.left < PRINT_SECONDS && this.elapsed >= 0.5) {
           this.elapsed = 0
           this.uniforms.accent.value.set(RECIPES[hit.spell].color).convertLinearToSRGB()
         }
-        if (this.elapsed === 0 || this.elapsed >= HELD)
+        if (this.elapsed === 0 || this.elapsed >= PRINT_SECONDS)
           this.uniforms.center.value.set(p.x * 0.5 + 0.5, p.y * 0.5 + 0.5)
       }
     }
@@ -243,7 +243,7 @@ export class ImpactFrames {
     }
     this.pending.length = 0
     // A captured contact print goes first. The plates are still sliding after it.
-    const printing = this.elapsed < HELD
+    const printing = this.elapsed < PRINT_SECONDS
     this.slip = this.slip < 0.05 ? 0 : this.slip * Math.exp(-dt * 13)
     this.uniforms.slip.value.copy(this.toward).multiplyScalar(printing ? 0 : this.slip * 0.0055)
     this.root.visible = printing || this.slip > 0 || this.uniforms.stroke.value > 0

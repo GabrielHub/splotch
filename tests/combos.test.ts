@@ -180,3 +180,42 @@ test('releasing during a stop commits the aim before the pointer moves away', ()
   const shot = g.events.find((e) => e.kind === 'cast')
   assert.ok(shot && shot.dx! > 0.99)
 })
+
+test('Storm lily waits for its main bolt and a late KO cannot replay the same close-up', () => {
+  const { g, p, q, react } = duel()
+  react('x', 'y')
+  q.hp = q.maxHp = 600
+  p.queue = ['a']
+  p.attack = 'heavy'
+  p.charge = 1
+  p.range = 8
+  cast(g, p, 'heavy')
+  assert.equal(g.hazards[0]?.spell, 'xxya')
+  step(g, {}, 1.4)
+  assert.ok(q.hp < q.maxHp)
+  assert.equal(Boolean(g.hitStop), false)
+  step(g, {}, 0.25)
+  assert.equal(g.hitStop?.kind, 'combo')
+  assert.equal(g.hitStop.spell, 'xxya')
+  step(g, {}, g.hitStop.left)
+  q.hp = 1
+  impact(
+    g,
+    q,
+    {
+      owner: p.id,
+      spell: 'y',
+      castSpell: 'xxya',
+      heavy: true,
+      charge: 1,
+      power: 70,
+      hazard: 'bolt',
+      dx: 0,
+      dz: -1,
+    },
+    1,
+    q,
+  )
+  assert.equal(q.hp, 0)
+  assert.equal(g.hitStop, undefined)
+})

@@ -3,8 +3,9 @@ import assert from 'node:assert/strict'
 import { OrthographicCamera, PerspectiveCamera, Vector3 } from 'three'
 import { test } from 'vite-plus/test'
 import { cast } from '../src/combat.ts'
-import { CameraKick, ImpactFrames } from '../src/impactFrames.ts'
+import { CameraKick, ImpactFrames, PRINT_SECONDS } from '../src/impactFrames.ts'
 import { ImpactCamera } from '../src/impactCamera.ts'
+import { STOP_SECONDS } from '../src/systems/hitStop.ts'
 import { createGame, step } from '../src/sim.ts'
 import { layout } from '../src/terrain.ts'
 
@@ -126,8 +127,8 @@ function knockout() {
     z: 0,
     dx: 0,
     dz: 1,
-    left: 0.5,
-    duration: 0.5,
+    left: STOP_SECONDS.ko,
+    duration: STOP_SECONDS.ko,
   }
   g.hitStop = hit
   const focus = new Vector3(3, 0, 2)
@@ -135,76 +136,116 @@ function knockout() {
   court.position.set(3, 17, 13)
   court.lookAt(focus)
   court.updateMatrixWorld()
-  return { g, hit, focus, court }
+  return { g, hit, court }
 }
 
-test('a finishing cut swings around the blow, preserves aim and hands the view back before play resumes', () => {
+test('the shot starts on the court, holds the subject, and settles before controls resume', () => {
   for (const aspect of [9 / 16, 16 / 9]) {
-    const { g, hit, focus, court } = knockout()
-    court.aspect = aspect
-    court.updateProjectionMatrix()
-    const cut = new ImpactCamera()
-    const view = court.clone()
-    const at = (left: number, shared = false) => {
-      hit.left = left
-      view.copy(court)
-      cut.apply(g, view, focus, 1 / 60, false, shared)
-      view.updateMatrixWorld()
-      assert.deepEqual(cut.aim?.matrixWorld, court.matrixWorld)
-      for (const y of [0, 1, 2.4]) {
-        const p = new Vector3(hit.x, y, hit.z).project(view)
-        assert.ok(Math.abs(p.x) < 0.85 && Math.abs(p.y) < 0.85 && Math.abs(p.z) < 1)
+    for (const kind of ['ko', 'combo', 'smash'] as const) {
+      const { g, hit, court } = knockout()
+      const duration = STOP_SECONDS[kind]
+      court.aspect = aspect
+      court.updateProjectionMatrix()
+      const cut = new ImpactCamera()
+      const view = court.clone()
+      const subject = new Vector3(hit.x, hit.y, hit.z)
+      const start = subject.clone().project(court)
+      let previous = start,
+        size = 1,
+        close = 0,
+        largest = 1,
+        drift = 0
+      for (let frame = 0; frame <= duration * 60; frame++) {
+        const age = frame / 60
+        g.hitStop = { ...hit, kind, duration, left: duration - age }
+        view.copy(court)
+        cut.apply(g, view, 1 / 60, false, false)
+        view.updateMatrixWorld()
+        assert.deepEqual(cut.aim?.matrixWorld, court.matrixWorld)
+        if (age < PRINT_SECONDS || duration - age < 0.065)
+          assert.deepEqual(view.matrixWorld, court.matrixWorld)
+        const point = subject.clone().project(view)
+        const zoom = subject.distanceTo(court.position) / subject.distanceTo(view.position)
+        largest = Math.max(largest, zoom)
+        // Measure what the player sees, including the first and last frames.
+        assert.ok(point.distanceTo(previous) < 0.055, kind + ' panned too fast')
+        assert.ok(Math.abs(Math.log(zoom / size)) < 0.075, kind + ' zoomed too fast')
+        previous = point
+        size = zoom
+        if (cut.strength > 0.99) {
+          close++
+          drift += cut.burst
+          for (const y of [0, 1, 2.4]) {
+            const p = new Vector3(hit.x, y, hit.z).project(view)
+            assert.ok(Math.abs(p.x) < 0.85 && Math.abs(p.y) < 0.85 && Math.abs(p.z) < 1)
+          }
+        }
       }
-      return view.position.clone()
+      if (kind === 'smash') assert.ok(largest > 1 && largest < 1.2)
+      else {
+        assert.ok(largest > 1.5)
+        assert.ok(close >= 15)
+        assert.ok(drift > 0 && drift < 0.05)
+      }
+      g.hitStop = undefined
+      cut.apply(g, view, 1 / 60, false, false)
+      assert.equal(cut.aim, undefined)
     }
-    const first = at(0.5)
-    assert.ok(first.length() < court.position.length() * 0.65)
-    assert.ok(at(0.5, true).length() > first.length())
-    assert.ok(at(0.3).distanceTo(first) > 0.4)
-    assert.ok(cut.burst > 0 && cut.burst < 0.1)
-    assert.ok(at(0.001).distanceTo(court.position) < 0.01)
-    assert.equal(cut.burst, 0)
-    g.hitStop = undefined
-    cut.apply(g, view, focus, 1 / 60, false, false)
-    assert.equal(cut.aim, undefined)
   }
 })
 
+test('the lens drifts through the hold, leaving extra room for couch play', () => {
+  const { g, hit, court } = knockout()
+  const at = (t: number, shared = false) => {
+    hit.left = hit.duration * (1 - t)
+    const view = court.clone()
+    new ImpactCamera().apply(g, view, 1 / 60, false, shared)
+    return view.position
+  }
+  assert.ok(at(0.41).distanceTo(at(0.55)) > 0.35)
+  assert.ok(at(0.5, true).length() > at(0.5).length())
+})
+
 test('an intact gate in both camera paths calls for an overhead shot', () => {
-  const { g, hit, focus, court } = knockout()
+  const { g, hit, court } = knockout()
+  hit.left = hit.duration / 2
   const gate = layout(g).walls.find((b) => b.z > 8)!
   hit.x = gate.x
   hit.z = gate.z - 1.5
   hit.dx = 1
   hit.dz = 0
   const view = court.clone()
-  new ImpactCamera().apply(g, view, focus, 1 / 60, false, false)
+  new ImpactCamera().apply(g, view, 1 / 60, false, false)
   assert.ok(view.position.y > gate.h && view.position.z < gate.z)
   g.damage[gate.id] = gate.hp
   view.copy(court)
-  new ImpactCamera().apply(g, view, focus, 1 / 60, false, false)
+  new ImpactCamera().apply(g, view, 1 / 60, false, false)
   assert.ok(view.position.z > gate.z)
 })
 
 test('room snapshots advance one print, with no second flash on a late join or stale packet', () => {
-  const { g, hit, focus, court } = knockout()
+  const { g, hit, court } = knockout()
   const cut = new ImpactCamera()
   const frame = new ImpactFrames()
   function draw(left: number) {
     const view = court.clone()
     g.hitStop = { ...hit, left }
-    cut.apply(g, view, focus, 1 / 60, true, false)
+    cut.apply(g, view, 1 / 60, true, false)
     view.updateMatrixWorld()
     frame.update(1 / 60, view, true, cut)
     return view.position
   }
-  const start = draw(0.5)
+  const start = draw(hit.duration)
   const u = frame.root.material.uniforms
   assert.equal(u.elapsed.value, 0)
-  assert.ok(draw(0.5).distanceTo(start) > 0)
-  for (let i = 0; i < 12; i++) draw(0.5 - Math.floor(i / 3) * 0.05)
+  assert.deepEqual(draw(hit.duration), start)
+  for (let i = 0; i < 18; i++) draw(hit.duration - Math.floor(i / 3) * 0.05)
+  const moving = draw(hit.duration - 0.3)
+  assert.ok(draw(hit.duration - 0.3).distanceTo(moving) > 0)
   assert.ok(u.elapsed.value > 0.2)
-  assert.equal(u.stroke.value, 1)
+  assert.ok(u.stroke.value > 0)
+  const stalled = draw(hit.duration - 0.3)
+  for (let i = 0; i < 10; i++) assert.ok(draw(hit.duration - 0.3).distanceTo(stalled) < 1e-5)
   cut.clear()
   frame.clear()
   draw(0.2)

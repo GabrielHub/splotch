@@ -274,7 +274,8 @@ export class MatchWorld {
   private impact!: ImpactFrames
   private glow = new Glow()
   private kick = new CameraKick()
-  private cut = new ImpactCamera()
+  readonly cut = new ImpactCamera()
+  private framedKO = false
   private rewards!: Rewards
   // The entrances and deaths of bosses.
   private director = new Director()
@@ -318,7 +319,7 @@ export class MatchWorld {
     return this.director.beats
   }
   get cinema() {
-    return this.director.cinema
+    return this.director.cinema || this.cut.cinema
   }
   // The same, up to the first moment of the fight.
   get staging() {
@@ -720,6 +721,7 @@ export class MatchWorld {
     this.attachToMainScene()
     this.kick.clear()
     this.cut.clear()
+    this.framedKO = false
     this.spotlight = undefined
     this.arena.reset()
     this.damage.clear()
@@ -764,7 +766,8 @@ export class MatchWorld {
   }
 
   linger({ x, y, z }: Actor) {
-    if (this.host.reducedMotion.matches) return
+    // A winning KO has already been framed, both locally and in a room.
+    if (this.framedKO || this.host.reducedMotion.matches || !this.host.shake()) return
     this.spotlight = { id: '', x, y, z, vx: 0, vz: 0 }
     this.lingering = 0
   }
@@ -975,7 +978,7 @@ export class MatchWorld {
         ? game.mode === 'pvp' || !live.length || canRevive(game)
           ? players
           : live
-        : [me?.hp || (me && canRevive(game, me)) ? me : (live[0] ?? me!)]
+        : [me && (me.hp || game.mode === 'pvp' || canRevive(game, me)) ? me : (live[0] ?? me!)]
     // Keep the boss and its destructible targets in view together.
     const subjects = this.spotlight
       ? [this.spotlight]
@@ -1083,8 +1086,9 @@ export class MatchWorld {
       }
     } else camera.lookAt(this.focus)
     if (shake && !stage && !this.edged && !this.spotlight)
-      this.cut.apply(game, camera, this.focus, elapsed, online, shared)
+      this.cut.apply(game, camera, elapsed, online, shared)
     else this.cut.clear()
+    if (game.phase === 'playing') this.framedKO = this.cut.hit?.kind === 'ko'
     const burst = game.hitStop ? this.cut.burst : dt
     // The court hangs from the scales. The camera leans with it, and the world
     // outside is leaned back, so what moves on the screen is the floor.
@@ -1295,7 +1299,7 @@ export class MatchWorld {
       }
       p.hit = Math.max(0, p.hit - (game.hitStop ? elapsed : dt) * 6)
       const compression = p.feet.compression(dt)
-      const pace = p.hold.update(poseTime, a ? a.x - p.x : 0, a ? a.z - p.z : 0)
+      const pace = p.hold.update(game.hitStop ? elapsed : dt, a ? a.x - p.x : 0, a ? a.z - p.z : 0)
       if (a) {
         p.x = a.x
         p.z = a.z
