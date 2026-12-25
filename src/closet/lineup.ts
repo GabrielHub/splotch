@@ -2,11 +2,10 @@ import { Color, Group, MathUtils, Mesh, Raycaster, Vector2, type PerspectiveCame
 import type { MeshBasicMaterial } from 'three'
 import { handover, type Doorman } from '../emotes/casting.ts'
 import { CHANGED, WINS } from '../emotes/moves.ts'
-import type { Room } from '../emotes/performer.ts'
 import { offstage, Wings } from '../emotes/wings.ts'
 import { Hero } from '../hero.ts'
 import type { Player } from '../model.ts'
-import type { Look, Part } from './parts.ts'
+import { PARTS, lookOf, type Look, type Part } from './parts.ts'
 import { eraseTrace, facing, flat, partAt, tracePart, type Trace } from './scene.ts'
 import { splash } from './shapes.ts'
 
@@ -17,10 +16,10 @@ export type Spot = {
   seat?: { fighter: Player & Look; part?: Part; ready: boolean; twist?: () => number }
 }
 // A spot is this share of the page wide, unless the page is very wide. The
-// labels in lineup.css use the same two numbers.
+// labels in party.css use the same two numbers.
 const SHARE = 0.23,
   WIDEST = 2.76
-const NARROWEST = 1.72
+const NARROWEST = 2.16
 const DISTANCE = 9.4
 // Weapons reach out to the left, so everyone stands a little to the right.
 const REACH = 0.16
@@ -34,7 +33,7 @@ type Stand = {
   burst: Mesh
   rim: Mesh
   hero: Hero
-  key: string
+  look?: Look
   spot: Spot
   trace?: Trace
   traced?: string
@@ -45,9 +44,6 @@ type Stand = {
 }
 
 const nobody = { role: 'mage', skin: 0 }
-const outfit = (f: Look) =>
-  [f.role, f.weapon, f.tint, f.finish, f.charm, f.avatar, f.face, f.gear, f.accessory, f.skin].join('-')
-
 // Up to four fighters side by side, each being dressed by somebody else.
 export class Lineup {
   private readonly scene: Scene
@@ -74,26 +70,13 @@ export class Lineup {
     this.aim(camera)
     spots.forEach((spot, i) => {
       const fighter = spot.seat?.fighter
-      const key = fighter ? outfit(fighter) : 'empty'
       const stand = (this.stands[i] ??= this.raise(i, spot))
-      const before = stand.key
-      if (key !== before) {
-        this.erase(stand)
-        const last = stand.hero
-        const room = offstage(camera, stand.root.position.x, 0)
-        stand.hero = new Hero(fighter ?? nobody)
-        if (!fighter) stand.hero.sketch()
-        stand.root.add(stand.hero.root)
-        stand.key = key
-        if (!fighter || before === 'empty') stand.spin = stand.entered = 0
-        // Try out a new weapon with a swing.
-        else if (before.split('-', 2).join() !== key.split('-', 2).join()) stand.hero.attack(false)
-        if (fighter) {
-          this.listen(stand.hero, [new Color(spot.color).getHex(), PALE])
-          if (!this.calm.matches) this.enter(stand, before, key, room)
-        }
-        this.part(stand, last, before, key, room)
-      }
+      const before = stand.look
+      if (
+        before?.role !== fighter?.role ||
+        (before && fighter && PARTS.some((p) => before[p] !== fighter[p]))
+      )
+        this.replace(stand, fighter, spot.color, camera)
       // Whoever is ready dances until the match starts.
       if (spot.seat?.ready) {
         if (!stand.hero.performing?.loop && !this.calm.matches)
@@ -113,22 +96,34 @@ export class Lineup {
     })
   }
 
-  // Drop in to take a spot or a new class. Turn once in a new outfit.
-  private enter(stand: Stand, before: string, key: string, room: Room) {
-    const [role, , , , , avatar, , gear, , skin] = key.split('-')
-    const [oldRole, , , , , oldAvatar, , oldGear, , oldSkin] = before.split('-')
-    if (role !== oldRole) {
-      const wait = before === 'empty' ? 0 : handover(oldRole).wait
-      stand.hero.perform(this.doorman.next(role, true), true, -wait, room)
-    } else if (avatar !== oldAvatar || gear !== oldGear || skin !== oldSkin) stand.hero.perform(CHANGED, true)
-  }
-
-  // Whoever stood there jumps clear for someone new, or when the seat empties.
-  private part(stand: Stand, last: Hero, before: string, key: string, room: Room) {
-    const [role] = before.split('-')
-    if (this.calm.matches || before === 'empty' || role === key.split('-')[0] || !last.root.visible)
-      return last.dispose()
-    stand.wings.send(last, handover(role).exit, last.root.rotation.y, room)
+  // A couch seat edits its fighter in place. Keep a copy of the look on stage
+  // so moving between rows never rebuilds the puppet or interrupts its pose.
+  private replace(stand: Stand, fighter: Look | undefined, color: string, camera: PerspectiveCamera) {
+    this.erase(stand)
+    const last = stand.hero
+    const before = stand.look
+    const hero = new Hero(fighter ?? nobody)
+    stand.hero = hero
+    stand.look = fighter && lookOf(fighter)
+    stand.root.add(hero.root)
+    if (!fighter || !before) stand.spin = stand.entered = 0
+    if (!fighter && before && !this.calm.matches)
+      stand.wings.send(
+        last,
+        handover(before.role).exit,
+        last.root.rotation.y,
+        offstage(camera, stand.root.position.x, 0),
+      )
+    else last.dispose()
+    if (!fighter) return hero.sketch()
+    this.listen(hero, [new Color(color).getHex(), PALE])
+    if (this.calm.matches) return
+    // Only a new player drops in. A class or weapon change previews a swing immediately.
+    if (!before)
+      hero.perform(this.doorman.next(fighter.role, true), true, 0, offstage(camera, stand.root.position.x, 0))
+    else if (fighter.role !== before.role || fighter.weapon !== before.weapon) hero.attack(false)
+    else if (fighter.avatar !== before.avatar || fighter.gear !== before.gear || fighter.skin !== before.skin)
+      hero.perform(CHANGED, true)
   }
 
   private raise(i: number, spot: Spot): Stand {
@@ -154,7 +149,6 @@ export class Lineup {
       rim,
       burst,
       hero,
-      key: 'empty',
       spot,
       turn: 0,
       spin: 0,
@@ -169,7 +163,8 @@ export class Lineup {
     const slope = Math.tan(MathUtils.degToRad(camera.fov / 2))
     const distance = Math.max(DISTANCE, NARROWEST / (2 * SHARE * camera.aspect * slope))
     const lane = Math.min(WIDEST * (distance / DISTANCE), 2 * SHARE * camera.aspect * slope * distance)
-    const look = 0.8
+    // Leave space for the picker below each fighter.
+    const look = camera.aspect < 0.88 ? 0.45 : 0.57
     camera.position.set(0, look + 0.32, distance)
     camera.lookAt(0, look, 0)
     camera.updateMatrixWorld()
@@ -214,7 +209,7 @@ export class Lineup {
       depth = hit.distance
       best = {
         index,
-        part: hit.object === puddle ? 'skin' : partAt(hit, hero, seat.fighter, seat.part ?? 'weapon'),
+        part: hit.object === puddle ? 'skin' : partAt(hit, hero, seat.fighter, seat.part),
       }
     })
     return best

@@ -276,8 +276,7 @@ body:has(#ui:is(.couch, .lobby)) .wash {
   text-transform: uppercase;
   white-space: nowrap;
 }
-:is(.couch, .lobby) .mode small,
-.piece small {
+:is(.couch, .lobby) .mode small {
   display: block;
   font: 800 0.42em/1.4 Barlow;
   letter-spacing: 0.08em;
@@ -285,85 +284,164 @@ body:has(#ui:is(.couch, .lobby)) .wash {
 }
 .lineup {
   position: absolute;
-  top: 71.5%;
+  top: 65%;
   left: 50%;
   transform: translateX(-50%);
   display: grid;
   grid-template-columns: repeat(4, min(23vw, 51.1vh));
 }
 .lane {
-  --type: min(calc(2.7 * var(--unit)), 1.62vw);
+  --type: min(2.55vh, 1.61vw);
   font-size: var(--type);
   display: flex;
   flex-direction: column;
   align-items: center;
-  gap: 0.34em;
+  gap: 0.17em;
   padding: 0 4%;
   min-width: 0;
 }
 .lane header {
+  width: 100%;
   display: flex;
   align-items: center;
-  gap: 0.5em;
-  font: 800 0.86em Barlow;
+  gap: 0.4em;
+  font: 800 0.81em Barlow;
   white-space: nowrap;
+  margin-bottom: 0.14em;
 }
 .lane header b {
   background: var(--tag);
   color: var(--black);
   font: var(--head);
-  font-size: 1.5em;
+  font-size: 1.6em;
   padding: 0 0.42em 0.06em;
   transform: skew(-9deg);
 }
-.lane header button {
-  height: auto;
-  padding: 0 0.3em 0.1em;
-  font-size: 1.3em;
+.lobby .lane header span {
+  overflow: hidden;
+  text-overflow: ellipsis;
 }
-.piece {
+.lane header span button {
+  display: inline-block;
+  vertical-align: middle;
+  padding: 0.18em;
+  margin-left: 0.24em;
+}
+.lane header span button:hover {
+  color: var(--pink);
+}
+.piece,
+.styles {
   display: grid;
-  grid-template-columns: 1.9em minmax(0, 1fr) 1.9em;
-  gap: 0.2em;
   width: 100%;
-}
-.piece button,
-.lane .set {
-  height: auto;
-  background: var(--black);
-  color: white;
   transform: skew(-9deg);
 }
-.piece button {
-  display: grid;
-  place-content: center;
+.piece {
+  grid-template-columns: 1.8em minmax(0, 1fr) 1.8em;
+  gap: 0.13em;
+  background: var(--black);
+  color: white;
+}
+.piece.picking {
+  background: var(--tag);
+  color: var(--black);
+  box-shadow: inset 0 0 0 0.115em var(--black);
+}
+.piece button,
+.styles button {
+  display: flex;
+  justify-content: center;
+  align-items: center;
+  height: 1.78em;
 }
 .piece button:nth-child(2) {
-  display: block;
-  padding: 0.28em 0.2em 0.36em;
-  font: var(--head);
-  font-size: 1.36em;
-  line-height: 1.1;
-  text-align: center;
-  text-transform: uppercase;
+  justify-content: space-between;
+  padding: 0 0.33em;
   white-space: nowrap;
-  overflow: hidden;
+  text-transform: uppercase;
+}
+.piece small,
+.hues small {
+  font: 800 0.69em/1 Barlow;
+  letter-spacing: 0.035em;
+}
+.piece small {
+  width: min-content;
+  white-space: normal;
+  text-align: left;
+}
+.piece:not(.picking) small {
+  color: #c7c3cc;
+}
+.piece em {
+  font: var(--head);
+  font-size: 1.16em;
+}
+.piece .icon,
+.styles .icon {
+  transform: skew(9deg);
+}
+.piece .icon {
+  stroke-width: 3.5;
+}
+.piece button:not(:nth-child(2)):hover,
+.styles button:hover {
+  background: var(--tag);
+  color: var(--black);
+  box-shadow: inset 0 0 0 0.115em var(--black);
+}
+.piece.picking button:not(:nth-child(2)):hover,
+.styles button[aria-pressed='true'] {
+  background: var(--black);
+  color: white;
+}
+.piece:not(.picking) button:hover small {
+  color: var(--tag);
+}
+.piece.picking button:hover small {
+  text-decoration: underline;
+}
+.styles {
+  grid-template-columns: repeat(8, 1fr);
+  gap: 0.12em;
+  margin-top: 0.07em;
+}
+.styles button {
+  height: 1.5em;
+  background: #19141c14;
+}
+.styles:has(+ .picking) button[aria-pressed='true'] {
+  background: var(--tag);
+  color: var(--black);
+  box-shadow: inset 0 0 0 0.115em var(--black);
 }
 .lane .set {
-  padding: 0.1em 1em 0.18em;
-  background: none;
-  color: var(--black);
+  display: flex;
+  align-items: center;
+  justify-content: center;
+  gap: 0.38em;
+  padding: 0.1em 0.76em 0.16em;
+  margin-top: 0.12em;
   border-bottom: 0.13em solid var(--tag);
+  transform: skew(-9deg);
   font: var(--head);
-  font-size: 1.14em;
+  font-size: 1.12em;
   text-transform: uppercase;
 }
-.lane.ready .set {
-  background: var(--tag);
-  font-size: 1.5em;
+.lane .set kbd {
+  font-size: 0.62em;
+  line-height: 1;
+  padding: 0.24em 0.45em;
+  min-width: 1.6em;
+  margin: 0;
 }
-.lane.ready .piece {
-  visibility: hidden;
+.lane .set:hover,
+.lane.ready .set,
+.lane .set.go {
+  background: var(--tag);
+}
+.lane.ready .set {
+  font-size: 1.45em;
 }
 #ui.couch .modes {
   display: flex;
@@ -400,18 +478,11 @@ body:has(#ui:is(.couch, .lobby)) .wash {
   color: #d71153;
 }
 .lane .class {
+  text-align: center;
   margin: 0.2em 0;
   font: var(--head);
   font-size: 1.36em;
   text-transform: uppercase;
-}
-p.set {
-  margin: 0;
-  transform: skew(-9deg);
-}
-.lane .set.go {
-  background: var(--tag);
-  font-size: 1.5em;
 }
 .lane.open {
   text-align: center;
@@ -443,95 +514,110 @@ p.set {
     top: 16%;
   }
   .lineup {
-    top: 57%;
+    top: 56%;
   }
   .lane {
-    --type: 2.9vw;
-    padding: 0 2%;
+    --type: min(2.9vw, 1.59vh);
+    padding: 0 3%;
   }
   .lane header {
     flex-wrap: wrap;
     justify-content: center;
-    white-space: normal;
     text-align: center;
   }
+  .lane header span {
+    flex-basis: 100%;
+  }
   .piece {
-    grid-template-columns: 1fr 1fr;
+    grid-template-columns: 1.25em minmax(0, 1fr) 1.25em;
+    gap: 0;
+    transform: none;
+  }
+  .piece button {
+    height: 3.55em;
   }
   .piece button:nth-child(2) {
-    grid-row: 1;
-    grid-column: 1 / -1;
+    flex-direction: column;
+    justify-content: center;
+    padding: 0;
     white-space: normal;
-    font-size: 1.2em;
-    min-height: 3.3em;
   }
-  .piece button:not(:nth-child(2)) {
-    padding: 0.7em 0;
+  .piece small {
+    width: auto;
+    text-align: center;
+    line-height: 0.95;
+  }
+  .piece em {
+    font-size: 1.02em;
+  }
+  .styles {
+    grid-template-columns: repeat(4, 1fr);
+    transform: none;
+  }
+  .styles button {
+    height: 1.8em;
+  }
+  .lane .set {
+    padding-inline: 0.4em;
   }
   :is(.couch, .lobby) .hint {
-    bottom: 9%;
+    bottom: 5.5%;
     white-space: normal;
     width: 86%;
     text-align: center;
   }
 }
-/* Versus: the four colors over each fighter's outfit. The one worn is whole, the rest are chips. */
+:is(.couch, .lobby) footer {
+  bottom: 2%;
+}
+/* Wearing the same color makes a team. */
 .hues {
   display: flex;
-  gap: 0.34em;
-  padding: 0.3em 0.5em;
+  align-items: center;
+  gap: 0.4em;
+  font-size: 0.88em;
+  padding: 0.32em 0.45em;
+  margin-left: auto;
   transform: skew(-9deg);
+  text-transform: uppercase;
+}
+.hues small {
+  margin-right: 0.28em;
+  font-size: 0.8em;
+}
+.lobby .hues small {
+  display: none;
 }
 .hues button {
-  width: 1.5em;
-  height: 1.05em;
-  padding: 0;
+  width: 1.25em;
+  height: 1.28em;
   background: var(--hue);
-  position: relative;
-  opacity: 0.42;
-  transition:
-    scale 0.16s cubic-bezier(0.3, 1.6, 0.5, 1),
-    opacity 0.16s;
-}
-.hues button:hover {
-  opacity: 0.8;
-}
-.hues button[aria-pressed='true'] {
-  opacity: 1;
-  scale: 1.25;
-  box-shadow: 0 0 0 0.14em var(--black);
-}
-/* One more row has to fit over the hint. */
-#ui:is(.couch, .lobby) .lineup:has(.hues) {
-  top: 69.6%;
-}
-.lineup:has(.hues) .lane {
-  gap: 0.2em;
-}
-/* A thumb needs more than a chip. */
-.hues button::before {
-  content: '';
-  position: absolute;
-  inset: -0.35em -0.17em;
+  opacity: 0.55;
 }
 @media (pointer: coarse) {
-  .hues {
-    gap: 0.5em;
-  }
   .hues button {
-    width: 2.5em;
-    height: 1.7em;
+    position: relative;
+  }
+  .hues button::before {
+    content: '';
+    position: absolute;
+    inset: -0.32em -0.2em;
+  }
+  .lobby .hues {
+    font-size: 1.2em;
   }
 }
-/* The row a controller or the keys are on. */
+.hues button:hover,
+.hues button[aria-pressed='true'] {
+  opacity: 1;
+  box-shadow: 0 0 0 0.13em var(--black);
+}
 .hues.picking {
+  color: white;
   background: var(--black);
 }
 .hues.picking button[aria-pressed='true'] {
-  box-shadow: 0 0 0 0.14em #fff;
-}
-.lane.dyeing .piece {
-  opacity: 0.62;
+  box-shadow: 0 0 0 0.13em white;
 }
 :is(.couch, .lobby) .sides {
   position: absolute;
@@ -556,24 +642,19 @@ p.set {
   box-shadow: 0 0 0 0.1em var(--black);
   transform: skew(-9deg);
 }
-@media (prefers-reduced-motion: reduce) {
-  .hues button {
-    transition: none;
-  }
-}
 @media (max-aspect-ratio: 0.88/1) {
   :is(.couch, .lobby) .sides {
     top: 23%;
   }
   .hues {
-    gap: 0.3em;
-    padding: 0.3em;
+    font-size: 1em;
+    margin: auto;
+  }
+  .hues small {
+    display: none;
   }
   .hues button {
     width: 1.5em;
-    height: 2em;
-  }
-  #ui:is(.couch, .lobby) .lineup:has(.hues) {
-    top: 56%;
+    height: 1.7em;
   }
 }

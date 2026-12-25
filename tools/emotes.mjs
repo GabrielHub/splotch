@@ -101,7 +101,7 @@ await scene('closet', '', async (page, snap, mark) => {
 await scene('couch', '', async (page, snap, mark) => {
   await page.waitForSelector('.home nav button')
   await page.waitForTimeout(4000)
-  for (const act of ['play', 'friends', 'couch']) await page.click(`[data-act=${act}]`)
+  for (const act of ['play', 'friends', 'couch']) await page.click(`[data-act="${act}"]`)
   await page.waitForTimeout(700)
   await mark()
   await page.click('[data-act=addGuest]').catch(() => {})
@@ -109,15 +109,15 @@ await scene('couch', '', async (page, snap, mark) => {
     await page.waitForTimeout(300)
     await snap()
   }
-  for (const act of ['seat0left', 'seat0right']) {
-    await page.click(`[data-act=${act}]`)
+  for (const act of ['seat0:class:left', 'seat0:class:right']) {
+    await page.click(`[data-act="${act}"]`)
     for (let k = 0; k < 4; k++) {
       await page.waitForTimeout(180)
       await snap()
     }
     await page.waitForTimeout(1500)
   }
-  await page.click('[data-act=seat1ok]').catch(() => {})
+  await page.click('[data-act="seat1:ok"]').catch(() => {})
   for (let k = 0; k < 6; k++) {
     await page.waitForTimeout(700)
     await snap()

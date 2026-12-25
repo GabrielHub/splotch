@@ -155,7 +155,7 @@ export function eraseTrace({ stamp, line }: Trace) {
   }
 }
 // The part of a fighter under the pointer.
-export function partAt(hit: Intersection, hero: Hero, look: Look, current: Part): Part {
+export function partAt(hit: Intersection, hero: Hero, look: Look, current?: Part): Part {
   if (hit.object === hero.loose) return look.accessory ? 'accessory' : 'gear'
   const { skinIndex, art } = hero.model.geometry.attributes
   const joint = joints[skinIndex.getX(hit.face!.a)]
@@ -166,7 +166,7 @@ export function partAt(hit: Intersection, hero: Hero, look: Look, current: Part)
   if (joint === 'charm') return 'charm'
   // Tapping the weapon again moves on to its paint, then its finish.
   if (/^(hand|fist|prop|lamp)/.test(joint))
-    return WEAPON_PARTS[(WEAPON_PARTS.indexOf(current) + 1) % WEAPON_PARTS.length]
+    return current ? WEAPON_PARTS[(WEAPON_PARTS.indexOf(current) + 1) % WEAPON_PARTS.length] : 'weapon'
   if (joint.startsWith('foot') || joint.startsWith('shin')) return 'skin'
   // Turn the fighter around to reach what hangs from the shoulders.
   return Math.cos(hero.root.rotation.y) < -0.2 ? 'accessory' : 'gear'
