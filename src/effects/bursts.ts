@@ -216,7 +216,7 @@ function burstFrame(b: Burst, g: Game): BurstFrame {
   return scratchFrame
 }
 
-export function drawBurst(fx: EffectDraw, b: Burst, g: Game) {
+export function drawBurst(fx: EffectDraw, b: Burst, g: Game, closeup = 0) {
   if (b.e.kind === 'beam') return lance(fx, b, g)
   if (b.e.kind === 'wash') return drawWash(fx, g, b.e, b.t / b.life)
   if (b.e.kind === 'draft') return drawDraft(fx, g, b.e, b.t)
@@ -291,7 +291,7 @@ export function drawBurst(fx: EffectDraw, b: Burst, g: Game) {
   }
 
   if (b.e.small) return drawBlow(fx, frame)
-  drawImpact(fx, frame, g)
+  drawImpact(fx, frame, g, closeup)
 }
 
 function reaction(fx: EffectDraw, frame: BurstFrame) {

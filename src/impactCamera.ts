@@ -14,9 +14,9 @@ const { smoothstep, clamp } = MathUtils
 // shoulders if cover would cross the shot, then looking down if boxed in.
 function shoulder(game: Game, hit: HitStop) {
   const side = Math.sign(-hit.dx * hit.dz) || Math.sign(hit.dx) || 1
-  const turn = 0.2 + Math.abs(hit.dz) * 0.35
+  const turn = (0.2 + Math.abs(hit.dz) * 0.35) * (hit.kind === 'ko' ? 0.9 : 0.68)
   for (const sign of [side, -side]) {
-    const clear = [turn - 0.18, turn, turn + 0.18].every((a) => {
+    const clear = [turn * 0.6, turn * 0.8, turn].every((a) => {
       eye.set(hit.x + sign * Math.sin(a) * 5, hit.y, hit.z + Math.cos(a) * 5)
       return !obstacle(game, hit, eye)
     })
@@ -25,10 +25,24 @@ function shoulder(game: Game, hit: HitStop) {
   return 0
 }
 
-// The first bits of debris break loose at full speed. Let the rest drift
-// during the hold, then pick up speed as the view opens back out.
-function sparks(t: number) {
-  return 0.055 * (1 - (1 - Math.min(1, t * 8)) ** 3) + 0.05 * t + 0.045 * t ** 6
+// Ease into a steady glide and brake gently. Integrating a smoothstep
+// velocity gives zero speed and zero acceleration at either end.
+function glide(t: number) {
+  const ramp = 0.3
+  const x = Math.max(0, Math.min(t, 1 - t))
+  const u = x / ramp
+  const travel = x < ramp ? ramp * u ** 3 * (1 - u * 0.5) : x - ramp / 2
+  const progress = travel / (1 - ramp)
+  return t < 0.5 ? progress : 1 - progress
+}
+
+// Seconds of movement for debris and the first lift of a KO. Slow from
+// real time into a drift, then reach real time again just as play resumes.
+function sparks(age: number, duration: number) {
+  const drift = 0.032
+  const launch = 0.16 * (1 - Math.max(0, 1 - age / 0.16) ** 3)
+  const returnTime = 0.26 * Math.max(0, 1 - (duration - age) / 0.26) ** 3
+  return drift * age + ((1 - drift) * (launch + returnTime)) / 3
 }
 
 // The court camera stays put under the shot, including the ray through the
@@ -42,19 +56,17 @@ export class ImpactCamera {
   first = false
   strength = 0
   burst = 0
+  hud = 1
 
   get aim() {
     return this.hit && this.court
-  }
-
-  get cinema() {
-    return !!this.hit && this.hit.kind !== 'smash' && this.hit.left > 0.46
   }
 
   clear() {
     this.stamp = -1
     this.hit = undefined
     this.strength = this.burst = 0
+    this.hud = 1
     this.first = false
   }
 
@@ -71,22 +83,24 @@ export class ImpactCamera {
       this.stamp = game.time
       this.yaw = small ? 0 : shoulder(game, hit)
     }
-    // Carry on between packets by at most one broadcast. Leave the final
-    // broadcast on the court so a room never drops the last part of the move.
+    // Between broadcasts, coast for at most one packet. After a stall
+    // recover the missing time over several frames instead of skipping
+    // part of the move. The last broadcast is already on the court.
     const due = hit.duration - hit.left
     const before = this.first ? 0 : this.age
-    this.age = online && !this.first ? Math.max(before, clamp(before + dt, due, due + 0.05)) : due
+    const next = Math.min(before + 1.4 * dt, Math.max(before + dt, due))
+    this.age = online && !this.first ? Math.max(before, Math.min(next, due + 0.05)) : due
     this.age = Math.min(this.age, hit.duration)
-    this.burst = sparks(this.age / hit.duration) - sparks(before / hit.duration)
+    this.burst = sparks(this.age, hit.duration) - sparks(before, hit.duration)
 
-    // Print the contact from the player's viewpoint. Only move once that
-    // image has lifted. The return takes longer than the approach.
+    // The print takes the HUD with it. Give the caster time to clear
+    // the bottom of the frame before bringing the controls back.
+    const left = hit.duration - this.age
+    this.hud = small ? 1 : 1 - smoothstep(this.age, 0, 0.17) * smoothstep(left, 0.02, 0.24)
     const t = (this.age - PRINT_SECONDS) / (hit.duration - PRINT_SECONDS - 0.07)
-    const approach = smoothstep(t, 0, 0.35)
-    const release = smoothstep(t, 0.56, 1)
-    const weight = approach * (1 - release)
-    this.strength = weight
-    if (!weight) return
+    this.strength = 0
+    if (t <= 0 || t >= 1) return
+    this.strength = small ? Math.sin(Math.PI * t) ** 2 : glide(t / 0.4) * glide((1 - t) / 0.46)
 
     const scale = Math.max(1, game.actors.find((a) => a.id === hit.target)?.scale ?? 1)
     anchor.set(hit.x, hit.y, hit.z)
@@ -100,21 +114,26 @@ export class ImpactCamera {
     ray.copy(anchor).applyMatrix4(this.court.matrixWorldInverse)
     const depth = -ray.z
     if (depth <= 0) return
-    const arc = smoothstep(t, 0.17, 0.76) - 0.5
+    // Lead the push with the pan, then open the view before panning
+    // home. Staggering these keeps the subject legible through both moves.
+    const pan = small ? this.strength * 0.13 : glide(t / 0.37) * glide((1 - t) / 0.42)
+    const push = small ? this.strength : glide(t / 0.445) * glide((1 - t) / 0.5)
     const half = Math.max(ko ? 2.85 : 3.55, 2.1 / camera.aspect)
     const distance = (half * scale * (shared ? 1.18 : 1)) / Math.tan(MathUtils.degToRad(camera.fov / 2))
-    const zoom = small ? 1.13 : clamp(depth / distance, 1, ko ? 3.1 : 2.55) * (1 + 0.065 * arc)
-    const pan = small ? 0.13 : 1
-    ray.x *= 1 - weight * pan
-    ray.y *= 1 - weight * pan
-    ray.multiplyScalar(zoom ** -weight)
+    const zoom = small ? 1.13 : clamp(depth / distance, 1, ko ? 3.1 : 2.55)
+    ray.x *= 1 - pan
+    ray.y *= 1 - pan
+    ray.multiplyScalar(zoom ** -push)
 
     if (!small) {
-      const sign = Math.sign(this.yaw)
-      const yaw = this.yaw * (ko ? 1 : 0.72) + sign * arc * 0.27
-      const pitch = this.yaw ? (ko ? 0.47 : 0.64) - arc * 0.06 : 1.38
-      angle.set(-pitch, yaw, sign * (ko ? 0.035 : 0.018))
-      camera.quaternion.slerp(orientation.setFromEuler(angle), weight)
+      // The orbit is already travelling home during the close-up. Its
+      // widest turn no longer coincides with the fastest part of the zoom.
+      const sweep = smoothstep(t, 0, 0.36) * (1 - smoothstep(t, 0.36, 0.96))
+      const pitch = this.yaw ? (ko ? 0.47 : 0.64) : 1.38
+      angle.set(-pitch, 0, 0)
+      camera.quaternion.slerp(orientation.setFromEuler(angle), push)
+      angle.set(0, this.yaw * sweep, 0)
+      camera.quaternion.premultiply(orientation.setFromEuler(angle))
     }
     camera.position.copy(anchor).sub(ray.applyQuaternion(camera.quaternion))
   }

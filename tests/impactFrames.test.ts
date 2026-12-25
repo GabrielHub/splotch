@@ -254,3 +254,90 @@ test('room snapshots advance one print, with no second flash on a late join or s
   frame.update(1 / 60, court, false, cut)
   assert.equal(frame.root.visible, false)
 })
+
+test('the orbit unwinds before the pullback and the HUD follows the fighter home', () => {
+  for (const kind of ['combo', 'ko'] as const) {
+    const { g, hit, court } = knockout()
+    const duration = STOP_SECONDS[kind]
+    const cut = new ImpactCamera()
+    const view = court.clone()
+    let yaw = 0
+    let peak = 0
+    let priorHUD = 1
+    let shutter = 0
+    const frames = new ImpactFrames()
+    for (let i = 0; i <= duration * 60; i++) {
+      const age = i / 60
+      const left = duration - age
+      g.hitStop = { ...hit, kind, left, duration }
+      view.copy(court)
+      cut.apply(g, view, 1 / 60, false, false)
+      view.updateMatrixWorld()
+      frames.update(1 / 60, view, true, cut)
+      const forward = view.getWorldDirection(new Vector3())
+      const turn = Math.abs(Math.atan2(forward.x, -forward.z))
+      peak = Math.max(turn, peak)
+      if (age >= duration * 0.44) assert.ok(turn <= yaw + 1e-6)
+      yaw = turn
+      if (age >= 0.18 && left >= 0.24) assert.equal(cut.hud, 0)
+      if (age === 0 || left < 0.02) assert.equal(cut.hud, 1)
+      assert.ok(Math.abs(cut.hud - priorHUD) < 0.15)
+      priorHUD = cut.hud
+      const blur = frames.root.material.uniforms.shutter.value
+      if (cut.strength === 0 || cut.strength === 1) assert.equal(blur, 0)
+      if (blur > 0) shutter++
+      if (left < 0.01) assert.ok(cut.burst > 0.9 / 60)
+    }
+    assert.ok(peak > 0.25 && yaw < 1e-6)
+    assert.ok(shutter > 20)
+  }
+})
+
+test('the scene follows the incoming camera and skips the exposure on a busy device', () => {
+  const { g, hit, court } = knockout()
+  const cut = new ImpactCamera()
+  const frames = new ImpactFrames()
+  const point = new Vector3(hit.x, hit.y, hit.z)
+  const draw = (age: number, full = true) => {
+    const view = court.clone()
+    hit.left = hit.duration - age
+    cut.apply(g, view, 1 / 60, false, false)
+    view.updateMatrixWorld()
+    frames.update(1 / 60, view, true, cut, full)
+    return point.clone().project(view)
+  }
+  const u = frames.root.material.uniforms
+  draw(0)
+  for (let i = 1; i < 20; i++) draw(i / 60)
+  const first = draw(20 / 60)
+  const next = draw(21 / 60)
+  assert.ok(u.shutter.value > 0)
+  assert.ok(Math.abs(next.z - u.depth.value) < 1e-6)
+  assert.ok(next.applyMatrix4(u.previous.value).distanceTo(first) < 1e-6)
+  draw(22 / 60, false)
+  assert.equal(u.shutter.value, 0)
+  assert.ok(u.stroke.value > 0)
+})
+
+test('a late packet uses the remaining print and a gap catches up without a jump', () => {
+  const { g, hit, court } = knockout()
+  const cut = new ImpactCamera()
+  const frame = new ImpactFrames()
+  const draw = (age: number) => {
+    const view = court.clone()
+    hit.left = hit.duration - age
+    cut.apply(g, view, 1 / 60, true, false)
+    view.updateMatrixWorld()
+    frame.update(1 / 60, view, true, cut)
+    return cut.strength
+  }
+  draw(0.05)
+  assert.ok(Math.abs(frame.root.material.uniforms.elapsed.value - 0.05) < 1e-6)
+  for (let i = 1; i <= 18; i++) draw(0.05 + Math.floor(i / 3) * 0.05)
+  const before = cut.strength
+  const after = draw(0.5)
+  assert.ok(after > before && after - before < 0.06)
+  for (let i = 1; i <= 16; i++) draw(0.5 + i / 60)
+  assert.equal(cut.strength, 1)
+  assert.equal(cut.hud, 0)
+})

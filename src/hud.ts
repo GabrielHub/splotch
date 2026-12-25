@@ -899,6 +899,7 @@ export class Hud {
       const shot = world.cut
       el.impact.classList.toggle('still', !shot?.hit)
       view.style.setProperty('--closeup', String(qBar(shot?.strength ?? 0)))
+      view.style.setProperty('--controls', String(qBar(shot?.hud ?? 1)))
     }
     if (el.impact.hidden !== !cut) {
       el.impact.hidden = !cut
@@ -1175,7 +1176,8 @@ export class Hud {
         if (gimmickVal >= 0) el.gimmickBar.style.transform = 'scaleX(' + gimmickVal + ')'
       }
     }
-    this.fallen(g, me, couch)
+    // Swap the loadout for the respawn panel while the HUD is out of view.
+    if (!cut || !world.cut?.hit || world.cut.hud === 0) this.fallen(g, me, couch)
     const hpText = me.hp > 0 ? Math.ceil(me.hp) + ' HP' : 'Down'
     if (this.hpText !== hpText) {
       this.hpText = hpText

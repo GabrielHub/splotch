@@ -319,7 +319,7 @@ export class MatchWorld {
     return this.director.beats
   }
   get cinema() {
-    return this.director.cinema || this.cut.cinema
+    return this.director.cinema
   }
   // The same, up to the first moment of the fight.
   get staging() {
@@ -1372,12 +1372,13 @@ export class MatchWorld {
       offset,
       high,
       (fx) => director.paint(fx, game, calm),
+      this.cut.hit?.kind === 'smash' ? 0 : this.cut.strength,
     )
     this.arena.light.lamps.update(game, dt, this.intro, this.effects.glows, calm)
     this.air.update(dt, game, this.arena.contactMap, high, this.arena.heaps.root.visible)
-    if (this.host.numbers()) this.damage.update(burst, camera, dist * (1 - this.cut.strength))
+    if (this.host.numbers()) this.damage.update(burst, camera, dist, this.cut.hud)
     else this.damage.clear()
-    this.impact.update(elapsed, camera, shake, this.cut)
+    this.impact.update(elapsed, camera, shake, this.cut, !this.host.resolution.busy)
     return high
   }
 

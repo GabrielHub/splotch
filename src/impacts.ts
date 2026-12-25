@@ -272,7 +272,7 @@ export class Impacts {
     frontMesh.setMatrixAt(index, dummy.matrix)
     backMesh.count = frontMesh.count = index + 1
   }
-  update(dt: number, camera: T.Camera, distance: number) {
+  update(dt: number, camera: T.Camera, distance: number, visibility = 1) {
     if (this.live.length === 0 && !this.active) return
     for (let i = 0; i < this.pairs.length; i++) {
       const [backMesh, frontMesh] = this.pairs[i]
@@ -285,10 +285,11 @@ export class Impacts {
       const t = p.age / p.life
       if (t >= 1) continue
       this.live[alive++] = p
+      if (!visibility) continue
       const burst = Math.min(1, t * 10)
       const scale = (0.46 + 0.54 * burst + 0.54 * Math.sin(Math.PI * burst)) * Math.min(1, (1 - t) * 4) ** 2
       const zoom = Math.max(1, distance / 22)
-      const unit = 0.055 * zoom * p.size
+      const unit = 0.055 * zoom * p.size * visibility
       const w = unit * scale
       const length = (p.label.length - 1) * 0.5
       // Choose the trajectory once. Near the edge let the pop fall

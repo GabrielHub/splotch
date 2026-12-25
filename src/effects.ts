@@ -227,6 +227,7 @@ export class Effects {
     offset: (x: number, z: number) => number,
     high = true,
     staged?: (draw: EffectDraw) => void,
+    closeup = 0,
   ) {
     this.draw.high = high
     this.draw.flowers.castShadow = this.draw.grasses.castShadow = high
@@ -274,27 +275,14 @@ export class Effects {
       drawHazard(this.draw, g, g.hazards[i])
     }
     m.cue()
-    // Keep the silhouette clear until the return. Narrow bolts and the
-    // rings around Supernova frame the fighters, so they can play at once.
-    const delay = g.hitStop && g.hitStop.left > g.hitStop.duration * 0.36 ? g.hitStop.owner : undefined
+    // Keep the whole blast on one clock. Only the billowing smoke,
+    // fire and glare subside as the camera comes close to the fighter.
     let nb = 0
     for (let i = 0; i < this.bursts.length; i++) {
       const b = this.bursts[i]
-      const e = b.e
-      if (
-        delay === e.owner &&
-        !b.t &&
-        e.kind === 'impact' &&
-        !e.small &&
-        e.hazard !== 'nova' &&
-        e.hazard !== 'bolt'
-      ) {
-        this.bursts[nb++] = b
-        continue
-      }
       b.t += dt
       if (b.t > b.life) continue
-      drawBurst(this.draw, b, g)
+      drawBurst(this.draw, b, g, b.e.owner === g.hitStop?.owner ? closeup : 0)
       this.bursts[nb++] = b
     }
     this.bursts.length = nb

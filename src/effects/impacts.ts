@@ -90,8 +90,10 @@ function impactFrame(frame: BurstFrame): ImpactFrame {
   return scratchImpact
 }
 
-export function drawImpact(fx: EffectDraw, burst: BurstFrame, g: Game) {
+export function drawImpact(fx: EffectDraw, burst: BurstFrame, g: Game, closeup = 0) {
   const frame = impactFrame(burst)
+  const air = 1 - 0.94 * closeup
+  frame.flash *= air
   const { family, big, water, steam, boom, center, flash, front } = frame
   const { x, z, r, c, fade, f, id, floor, shape } = burst
   const m = fx.magic
@@ -105,7 +107,7 @@ export function drawImpact(fx: EffectDraw, burst: BurstFrame, g: Game) {
 
   secondaryReactions(fx, frame)
   shockwave(fx, frame)
-  if (steam || boom) plume(fx, frame)
+  if (steam || boom) plume(fx, frame, air)
   if (family === 'bolt') m.mark('seams', shape, front * 1.36, c, fade, f, id)
   if (family === 'vortex' || family === 'prism') {
     for (let i = 0; i < 3; i++)
@@ -122,7 +124,7 @@ export function drawImpact(fx: EffectDraw, burst: BurstFrame, g: Game) {
       )
   }
 
-  if (boom || steam || big) smoke(fx, frame)
+  if (boom || steam || big) smoke(fx, frame, air)
   lightning(fx, frame)
   if (family === 'frost') snow(fx, frame)
   if (family === 'frost' || family === 'vine' || water) growth(fx, frame, g)
@@ -214,7 +216,7 @@ function shockwave(fx: EffectDraw, frame: ImpactFrame) {
   m.mark('wave', shape, front * 1.32, c, duration * 0.76, f, id)
 }
 
-function plume(fx: EffectDraw, frame: ImpactFrame) {
+function plume(fx: EffectDraw, frame: ImpactFrame, air: number) {
   const { front, steam, family, big, fire, thrust } = frame
   const { r, f, x, y, z, c, fade, id, shape, t, spell } = frame.burst
   const m = fx.magic
@@ -233,7 +235,7 @@ function plume(fx: EffectDraw, frame: ImpactFrame) {
       c,
       f,
       heat,
-      fade * (steam ? 0.71 : 0.67),
+      fade * air * (steam ? 0.71 : 0.67),
       id,
     )
   if (big && fx.high)
@@ -250,7 +252,7 @@ function plume(fx: EffectDraw, frame: ImpactFrame) {
         c,
         f,
         heat + 0.06,
-        fade * 0.5,
+        fade * air * 0.5,
         id + i * 21,
       )
     }
@@ -299,7 +301,7 @@ function plume(fx: EffectDraw, frame: ImpactFrame) {
   }
 }
 
-function smoke(fx: EffectDraw, frame: ImpactFrame) {
+function smoke(fx: EffectDraw, frame: ImpactFrame, air: number) {
   const { big, front, boom, water, steam } = frame
   const { r, id, x, y, z, t, f, fade, c } = frame.burst
   const m = fx.magic
@@ -318,7 +320,7 @@ function smoke(fx: EffectDraw, frame: ImpactFrame) {
       pz,
       size * (0.8 + f),
       water || steam ? '#deedf5' : boom ? '#39323d' : '#aea6bc',
-      fade * (boom || steam ? 0.28 : water ? 0.19 : 0.38),
+      fade * air * (boom || steam ? 0.28 : water ? 0.19 : 0.38),
       f,
       a,
     )
@@ -330,7 +332,7 @@ function smoke(fx: EffectDraw, frame: ImpactFrame) {
         pz,
         size * 1.21,
         c,
-        (fx.high ? 0.27 : 0.58) * saturate(1.15 - t * 2.24),
+        air * (fx.high ? 0.27 : 0.58) * saturate(1.15 - t * 2.24),
         t * 1.38,
         a,
       )

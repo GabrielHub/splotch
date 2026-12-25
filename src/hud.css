@@ -818,17 +818,20 @@
   font-size: min(2.75vw, 12px);
 }
 
-/* Keep the controls tappable through a cut, clear the health tags and
-   save the knockout panel for the return to the court. */
+/* These bars follow the actual lens, including a stalled room or pause.
+   Keep them behind the pause button and the touch controls. */
+#hud:has(#impact:not([hidden])) {
+  box-shadow:
+    inset 0 calc(9vh * var(--closeup)) #0c0a10,
+    inset 0 calc(-9vh * var(--closeup)) #0c0a10;
+}
 #hud:has(#impact:not([hidden])) > :not(#impact, #stop) {
   transition: none;
-  opacity: calc(1 - var(--closeup));
+  opacity: var(--controls);
 }
+#hud:has(#impact:not([hidden])) #stop,
 #hud.touch:has(#impact:not([hidden])) :is(#load, #thumbs) {
-  opacity: calc(1 - 0.78 * var(--closeup));
-}
-#hud:has(#impact:not([hidden])) #out {
-  visibility: hidden;
+  opacity: calc(0.22 + 0.78 * var(--controls));
 }
 #impact:not([hidden]) {
   position: absolute;
