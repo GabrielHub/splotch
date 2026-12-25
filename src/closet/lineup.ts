@@ -15,12 +15,12 @@ export type Spot = {
   // Someone in another browser shows no part being changed.
   seat?: { fighter: Player & Look; part?: Part; ready: boolean; twist?: () => number }
 }
-// A spot is this share of the page wide, unless the page is very wide. The
-// labels in party.css use the same two numbers.
+// A spot is this share of the page wide, capped in units of page height.
+// Keep these in step with .lineup in party.css.
 const SHARE = 0.23,
-  WIDEST = 2.76
+  WIDEST = 0.51
 const NARROWEST = 2.16
-const DISTANCE = 9.4
+const DISTANCE = 10.35
 // Weapons reach out to the left, so everyone stands a little to the right.
 const REACH = 0.16
 const EMPTY = 0xcfc8c4,
@@ -161,22 +161,30 @@ export class Lineup {
   private aim(camera: PerspectiveCamera) {
     // Step back on a narrow page until everyone fits.
     const slope = Math.tan(MathUtils.degToRad(camera.fov / 2))
-    const distance = Math.max(DISTANCE, NARROWEST / (2 * SHARE * camera.aspect * slope))
-    const lane = Math.min(WIDEST * (distance / DISTANCE), 2 * SHARE * camera.aspect * slope * distance)
-    // Leave space for the picker below each fighter.
-    const look = camera.aspect < 0.88 ? 0.45 : 0.57
+    const portrait = camera.aspect <= 0.88
+    const share = portrait ? SHARE * 2 : SHARE
+    const distance = Math.max(
+      portrait ? 11.5 / (2 * slope) : DISTANCE,
+      NARROWEST / (2 * share * camera.aspect * slope),
+    )
+    const height = 2 * slope * distance
+    const lane = Math.min(portrait ? 0.29 : WIDEST, share * camera.aspect) * height
+    // Feet just above the class name, even when the camera backs up.
+    const look = height * (portrait ? 0.246 : 0.135)
     camera.position.set(0, look + 0.32, distance)
     camera.lookAt(0, look, 0)
     camera.updateMatrixWorld()
-    return { lane, distance }
+    return { lane, distance, rise: portrait ? height * 0.38 : 0 }
   }
 
   update(dt: number, camera: PerspectiveCamera, still: boolean, beat?: { pulse: number; tempo: number }) {
-    const { lane, distance } = this.aim(camera)
+    const { lane, distance, rise } = this.aim(camera)
+    const columns = rise ? 2 : this.stands.length
     this.stands.forEach((stand, i) => {
       const { seat } = stand.spot
       stand.entered += dt
-      stand.root.position.x = (i - (this.stands.length - 1) / 2) * lane + REACH
+      stand.root.position.x = ((i % columns) - (columns - 1) / 2) * lane + REACH
+      stand.root.position.y = i < columns ? rise : 0
       if (seat) stand.spin += (seat.twist?.() ?? 0) * dt * 3.4
       const goal = seat?.part && !seat.ready ? facing(seat.part) : 0
       if (seat?.ready) stand.spin *= Math.exp(-9 * dt)

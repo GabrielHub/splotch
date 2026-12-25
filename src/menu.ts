@@ -1,7 +1,8 @@
 import { label, movement, bindings, guestMix, altMix, type Binding } from './bindings'
 import { padPanel, windowsHost } from './gamepads'
 import { touchActive, touchBall } from './touch'
-import { deviceName, STYLES, tags, type Couch, type Picker } from './couch'
+import { deviceName, nextField, tags, type Couch, type Field, type Picker } from './couch'
+import { WEAPONS } from './wardrobe.ts'
 import { CREW_NAMES, matchup } from './crews.ts'
 import { data, save } from './profile'
 import { PARTS, label as partLabel, nameOf, price, worn, type Look, type Part } from './closet/parts'
@@ -14,7 +15,7 @@ import { ROOM_KEYS, cleanName } from './roomMeta'
 import type { Lobby } from './protocol'
 import type { Nav } from './controls'
 import { RECIPES, ELEMENTS, type Element as Hue, type Spell } from './recipes'
-import type { Game, Reagent } from './model'
+import type { Game, Player, Reagent } from './model'
 import { calm, count, depart, flip, play, shove, splat, stamp, wiping } from './motion'
 const ui = document.querySelector<HTMLElement>('#ui')!
 const notice = document.querySelector<HTMLElement>('#notice')!
@@ -169,129 +170,137 @@ function recipes(pad: boolean, n: number) {
   <div class="spells">${combos.map((k) => `<div class="${RECIPES[k].dud ? 'conflict' : ''}">${Array.from(k, (c) => ball(c as Hue, pad)).join('')}<span><b>${RECIPES[k].name}</b><small>${RECIPES[k].effect}</small></span></div>`).join('')}</div>
   <div class="pager">${square('book' + ((n + pages.length - 1) % pages.length), 'left', 'Previous page')}<b>${tier} input${tier === 1 ? '' : 's'} · ${group.indexOf(combos) + 1} / ${group.length}</b>${square('book' + ((n + 1) % pages.length), 'right', 'Next page')}</div>`
 }
-// What is under each fighter in the lineup: who it is, what they are changing
-// and whether they are done.
+// Each fighter has one pair of arrows. The next line is also the way into
+// customization, so a player who likes the default can just ready up.
+const fieldName = (field: Field) =>
+  field === 'team'
+    ? 'Team'
+    : field === 'class'
+      ? 'Class'
+      : field === 'accessory'
+        ? 'Back item'
+        : partLabel(field)
+
+type Editor = { act: string; look: Look; at: Picker; host?: boolean }
+
+function customizer({ act, look, at: { field, crew } }: Editor, versus: boolean) {
+  const editing = field !== 'class'
+  const title = fieldName(field)
+  const value =
+    field === 'team' ? CREW_NAMES[crew] : field === 'class' ? look.role : nameOf(field, worn(look, field))
+  const next = fieldName(nextField(field, versus, 1))
+  const detail = editing ? next : WEAPONS[look.role][look.weapon].name
+  return `<div class="piece" role="group" aria-label="${title}">
+    <button data-act="${act}:left" aria-label="Previous ${title}">${icon('left')}</button>
+    <button data-act="${act}:change" aria-live="polite">${editing ? '<small>' + title + '</small>' : ''}<em>${value}</em></button>
+    <button data-act="${act}:right" aria-label="Next ${title}">${icon('right')}</button>
+  </div>
+  <button class="detail" data-act="${act}:down" aria-label="Customize ${next}">${detail}${icon('right')}</button>`
+}
+
+function stand(
+  i: number,
+  who: string,
+  fighter: Pick<Player, 'role' | 'weapon'>,
+  ready: boolean,
+  crew?: number,
+  editor?: Editor,
+) {
+  const id = 'P' + (i + 1)
+  const versus = crew !== undefined
+  const active = !ready && editor
+  const editing = active && active.at.field !== 'class'
+  const tag =
+    versus && active
+      ? `<button class="number" data-act="${active.act}:team" aria-label="${id} team · ${CREW_NAMES[crew]}">${id}</button>`
+      : `<b class="number">${id}</b>`
+  const back = editing
+    ? `<button class="toClass" data-act="${active.act}:back" aria-label="Back to class">${icon('left')}${fighter.role}</button>`
+    : ''
+  const mark = ready ? icon('check') + 'Ready!' : 'Ready up'
+  const confirm = editor?.host
+    ? '<button class="set go" data-act="launch">Start match</button>'
+    : editor
+      ? `<button class="set" data-act="${editor.act}:ok" aria-pressed="${ready}" aria-label="${id} ready"><span>${mark}</span></button>`
+      : ready
+        ? `<div class="set"><span>${mark}</span></div>`
+        : ''
+  const choice = active
+    ? customizer(active, versus)
+    : `<div class="piece"><em>${fighter.role}</em></div><div class="detail">${WEAPONS[fighter.role][fighter.weapon ?? 0].name}</div>`
+  return `<div class="lane${ready ? ' ready' : editing ? ' editing' : ''}" style="--tag:${tags[crew ?? i]}" role="group" aria-label="${id}">
+    <header>${tag}${who}${back}</header>${confirm}${choice}</div>`
+}
+
 function lane(c: Couch, i: number) {
   const seat = c.seats[i]
   if (!seat) {
-    const next = i === c.seats.length
-    const keyboards = next
-      ? (c.find('keys') < 0 ? '<button data-act="addKeys">+ Keyboard 1</button>' : '') +
-        (c.find('arrows') < 0 ? '<button data-act="addGuest">+ Keyboard 2</button>' : '')
-      : ''
-    return `<div class="lane open"><p>${next ? 'Press A to join' : ''}</p>${keyboards}</div>`
+    if (i !== c.seats.length) return '<div class="lane open"></div>'
+    const first = c.find('keys') < 0 ? '<button data-act="addKeys">+ Keyboard 1</button>' : ''
+    const second =
+      c.find('arrows') < 0 ? '<button data-act="addGuest">+ Keyboard 2 <small>K</small></button>' : ''
+    return `<div class="lane open"><b>Press A to join</b>${first}${second}</div>`
   }
-  const { fighter, ready, device } = seat
+  const { fighter, device, ready } = seat
   const act = 'seat' + i
   const keys = device === 'keys' ? movement() : device === 'arrows' ? 'Arrows' : deviceName(device)
-  const confirm = device === 'keys' ? 'Space' : device === 'arrows' ? 'Enter' : 'A'
   const drop = i
-    ? `<button data-act="${act}:drop" aria-label="Remove P${i + 1}">${icon('close')}</button>`
+    ? `<button class="remove" data-act="${act}:drop" aria-label="Remove P${i + 1}">${icon('close')}</button>`
     : ''
-  return stand(
-    i,
-    ready,
-    keys + drop,
-    customizer(act, fighter, seat, ready) + readyButton(act, ready, confirm),
-    c.hue(i),
-    c.mode === 'pvp' ? hues(act, seat) : '',
-  )
-}
-const readyButton = (act: string, ready: boolean, key: string) =>
-  `<button class="set" data-act="${act}:ok" aria-pressed="${ready}">${ready ? icon('check') + 'Ready!' : (key ? `<kbd>${key}</kbd> ` : '') + 'Ready'}</button>`
-// The four colors of Versus. Wearing the same one makes a team.
-const hues = (act: string, { crew, row }: Picker) =>
-  `<div class="hues${row === 'team' ? ' picking' : ''}" role="group" aria-label="Team color"><small>Team</small>${tags.map((c, k) => `<button data-act="${act}:team:${k}" style="--hue:${c}" aria-pressed="${k === crew}" aria-label="${CREW_NAMES[k]}"></button>`).join('')}</div>`
-const stand = (i: number, ready: boolean, who: string, body: string, color = tags[i], team = '') =>
-  `<div class="lane${ready ? ' ready' : ''}" style="--tag:${color}" role="group" aria-label="P${i + 1}">
-    <header><b>P${i + 1}</b><span>${who}</span>${team}</header>${body}</div>`
-const styleIcons: Record<Picker['style'], Icon> = {
-  avatar: 'helmet',
-  face: 'visor',
-  gear: 'shirt',
-  accessory: 'cape',
-  skin: 'paint',
-  tint: 'brush',
-  finish: 'finish',
-  charm: 'charm',
-}
-// Keep Class and Weapon in view while the last row follows the selected part.
-function customizer(act: string, look: Look, { row, style }: Picker, ready: boolean) {
-  if (ready) return `<p class="class">${look.role} · ${nameOf('weapon', worn(look, 'weapon'))}</p>`
-  const piece = (field: 'class' | Part, active: boolean) => {
-    const label = field === 'class' ? 'Class' : field === 'skin' ? 'Suit paint' : partLabel(field)
-    const name = field === 'class' ? look.role : nameOf(field, worn(look, field))
-    const target = act + ':' + field
-    const arrow = (dir: 'left' | 'right') =>
-      `<button data-act="${target}:${dir}" aria-label="${dir === 'left' ? 'Previous' : 'Next'} ${label}">${icon(dir)}</button>`
-    return `<div class="piece${active ? ' picking' : ''}">${arrow('left')}
-      <button data-act="${target}" aria-pressed="${active}"><small>${label}</small> <em>${name}</em></button>
-      ${arrow('right')}</div>`
-  }
-  const tabs = STYLES.map((part) => {
-    const title = partLabel(part) + ' · ' + nameOf(part, look[part])
-    return `<button data-act="${act}:${part}:focus" title="${title}" aria-label="${title}" aria-pressed="${style === part}">${icon(styleIcons[part])}</button>`
+  return stand(i, `<span>${keys}</span>${drop}`, fighter, ready, c.mode === 'pvp' ? seat.crew : undefined, {
+    act,
+    at: seat,
+    look: fighter,
   })
-  return (
-    piece('class', row === 'class') +
-    piece('weapon', row === 'weapon') +
-    `<div class="styles" role="group" aria-label="Appearance">${tabs.join('')}</div>` +
-    piece(style, row === 'style')
-  )
 }
-const sides = (crews: number[]) => `<p class="sides"><b>${matchup(crews)}</b></p>`
+
+const sides = (crews: number[]) => `<p class="sides">${matchup(crews)}</p>`
+
+function lineupHint(editing: boolean, versus: boolean, confirm: string, done = 'Ready') {
+  const action = editing ? 'Change' : 'Class'
+  const team = versus && !editing ? '<span><b>↑</b> Team</span>' : ''
+  return `<div class="lineupHint"><span><b>← →</b> ${action}</span>
+    <span><b>${editing ? '↑ ↓' : '↓'}</b> Customize</span>${team}
+    <span><b>${confirm === 'A' ? '<i>A</i>' : confirm}</b> ${done}</span></div>`
+}
+
 // Everyone in an online room. You change your own fighter while you wait.
 function waiting({ id, lobby, ready, wins, pad, mine: selection }: Info) {
   const { code, mode, difficulty, host, players } = lobby!
   const versus = mode === 'pvp'
   const crews = players.map((p, i) => (p.id === id ? selection.crew : (p.crew ?? i)))
-  const lanes = [0, 1, 2, 3].map((i) => {
+  const lanes = tags.map((_, i) => {
     const p = players[i]
-    if (!p) return `<div class="lane open"><p>${i === players.length ? 'Waiting for a friend' : ''}</p></div>`
+    if (!p) return `<div class="lane open">${i === players.length ? '<b>Waiting for a friend</b>' : ''}</div>`
     const mine = p.id === id
     const set = mine ? ready : lobby!.ready.includes(p.id)
     const won = wins(p.id) ? `<em>${wins(p.id)} won</em>` : ''
-    const mark =
-      mine && id === host
-        ? '<button class="set go" data-act="launch">Start match</button>'
-        : mine
-          ? readyButton('mine', set, pad ? 'A' : touchActive() ? '' : 'Enter')
-          : `<p class="set">${set ? 'Ready!' : p.id === host ? 'Host' : 'Getting ready'}</p>`
-    return stand(
-      i,
-      set,
-      p.name + (mine ? ' · You' : '') + won,
-      (mine ? customizer('mine', data, selection, set) : `<p class="class">${p.role}</p>`) + mark,
-      versus ? tags[crews[i]] : tags[i],
-      versus && mine ? hues('mine', selection) : '',
-    )
+    const who = `<span>${p.name}${mine ? ' · You' : p.id === host ? ' · Host' : ''}</span>${won}`
+    const editor = mine ? { act: 'mine', at: selection, look: data, host: id === host } : undefined
+    return stand(i, who, mine ? data : p, set, versus ? crews[i] : undefined, editor)
   })
-  const done = id === host ? 'start' : 'ready'
-  return `<button class="mode" data-act="copy"><small>${mode === 'pvp' ? 'Versus' : 'Horde · ' + difficulty} · Room</small><span class="code">${code}</span> ${icon('copy')}</button>${versus && players.length > 1 ? sides(crews) : ''}
-    <div class="lineup">${lanes.join('')}</div>
-    <p class="hint">${
-      pad
-        ? `↑ ↓ Select · ← → Change · LB / RB Class · A ${done} · B Leave · X Copy invite`
-        : touchActive()
-          ? 'Tap a part, then use its arrows'
-          : `↑ ↓ Select · ← → Change · Q / E Class · Enter ${done}`
-    }</p>`
+  const done = id === host ? 'Start' : 'Ready'
+  const hint =
+    touchActive() && !pad ? '' : lineupHint(selection.field !== 'class', versus, pad ? 'A' : 'Enter', done)
+  return `<button class="mode" data-act="copy" title="Copy invite"><small>${versus ? 'Versus' : 'Horde · ' + difficulty} · Room</small><span class="code">${code}</span> ${icon('copy')}</button>${versus && players.length > 1 ? sides(crews) : ''}
+    <div class="lineup">${lanes.join('')}</div>${hint}`
 }
+
 function local(c: Couch, pad: boolean) {
-  const shared = c.find('keys') >= 0 && c.find('arrows') >= 0
-  // Every choice is on show, so nobody has to walk past three to find the fourth.
-  const pick = (to: string, on: boolean) =>
-    `<button data-act="mode:${to}" aria-pressed="${on}">${to === 'pvp' ? 'Versus' : to}</button>`
-  const horde = c.mode === 'horde'
-  return `<div class="mode modes" role="group" aria-label="Mode"><small>Horde</small>${(['easy', 'normal', 'hard'] as const).map((d) => pick(d, horde && data.difficulty === d)).join('')}<small>or</small>${pick('pvp', !horde)}</div>${!horde && c.seats.length > 1 ? sides(c.seats.map((s) => s.crew)) : ''}
-    <div class="lineup">${[0, 1, 2, 3].map((i) => lane(c, i)).join('')}</div>
-    <p class="hint">${
-      pad
-        ? '↑ ↓ Select · ← → Change · LB / RB Class · B Leave · X Mode · Menu Start'
-        : shared
-          ? `${label('up')} / ${label('down')} or ↑ ↓ Select · ${label('left')} / ${label('right')} or ← → Change`
-          : '↑ ↓ Select · ← → Change · Q / E Class · K Join keyboard 2'
-    }</p>`
+  const versus = c.mode === 'pvp'
+  const mode = versus ? 'Versus' : `Horde <small>${data.difficulty}</small>`
+  const editing = c.seats.some((s) => s.field !== 'class')
+  const confirm = [
+    c.find('keys') >= 0 && 'Space',
+    c.find('arrows') >= 0 && 'Enter',
+    c.seats.some((s) => s.device.startsWith('pad')) && 'A',
+  ]
+    .filter(Boolean)
+    .join(' / ')
+  return `<button class="mode" data-act="mode" title="Change mode or difficulty">${icon(c.mode)} ${mode} ${pad ? '<i>X</i>' : icon('right')}</button>
+    ${versus && c.seats.length > 1 ? sides(c.seats.map((s) => s.crew)) : ''}
+    <div class="lineup">${tags.map((_, i) => lane(c, i)).join('')}</div>
+    ${lineupHint(editing, versus, confirm)}`
 }
 type Info = {
   pad: boolean
@@ -671,6 +680,8 @@ export class Menu {
   // and a fighter who joins or gets ready lands.
   private react(before: Map<string, string | null>, lanes: string[]) {
     for (const el of ui.querySelectorAll<HTMLElement>('[data-act]')) {
+      // The ready button covers the whole fighter. Only its stamp moves.
+      if (el.classList.contains('set')) continue
       const act = el.dataset.act!
       const old = before.get(act)
       if (act === this.pressed && !el.classList.contains('row') && el.querySelector('.icon'))
@@ -681,7 +692,7 @@ export class Menu {
     ui.querySelectorAll('.lane').forEach((lane, i) => {
       const old = lanes[i] ?? ''
       if (old === lane.className) return
-      if (lane.classList.contains('ready')) stamp(lane.querySelector('.set'), 1.8, 280)
+      if (lane.classList.contains('ready')) stamp(lane.querySelector('.set span'), 1.22, 220)
       else if (old.includes('open')) stamp(lane, 1.25, 280)
     })
   }
@@ -715,7 +726,13 @@ export class Menu {
             ? `<span class="points">${icon('bolt')}${data.xp} XP</span><span class="personal">${climbed()}</span>`
             : '<button data-act="back">' +
               icon('back') +
-              (page === 'pause' ? 'Resume' : page === 'radio' ? 'Pause' : 'Back') +
+              (page === 'pause'
+                ? 'Resume'
+                : page === 'radio'
+                  ? 'Pause'
+                  : page === 'lobby' || page === 'couch'
+                    ? 'Leave'
+                    : 'Back') +
               '</button>'
       }</footer>`
     this.buttons = [...ui.querySelectorAll<HTMLElement>('nav button, nav label')]
