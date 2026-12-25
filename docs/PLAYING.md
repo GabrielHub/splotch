@@ -141,11 +141,13 @@ In Horde the numbers also read the [matchup](#read-the-element). A gold number b
 
 Choose **Play → Friends → Same screen** with the first player's device. Additional players press **A** on their own controller. A keyboard player can join with Enter or the first keyboard button. Use **+ Keyboard 2** or **K** to assign a second keyboard layout. Combine keyboard layouts and controllers for up to four players. A controller or keyboard is needed for each local seat. Touch controls are available in the other modes.
 
-Everyone can customize their fighter at the same time. Move up or down to pick a row and left or right to change it. **Class** chooses how you fight. **Weapon** cycles through that class’s looks. LB / RB or Q / E changes class from any row. In Versus, move up from Class to pick a team color.
+Move **left or right** to choose your class. Press **A** or click your fighter to ready up. Once everyone is ready the match starts. Menu starts it straight away. On a shared keyboard, the first player uses the movement keys and Space, the second uses the arrows and Enter.
 
-Below Weapon, move through the appearance icons to dress your fighter. You can also click an icon or a part of the fighter, then use the arrows beside its name. The right stick turns the fighter.
+To customize, press **down** or click the weapon name. Left and right now change just the weapon. Each class remembers your pick while you’re in the lineup. Press down again for **Outfit** and keep going for the other details. While dressing, you can click a part to jump to it or turn the fighter with the right stick. LB / RB or Q / E changes class from anywhere. Everyone can dress at once.
 
-Press **A** when ready. The match starts once everyone is ready, or straight away with Menu. **B** takes back ready, then leaves. On a shared keyboard, the first player uses the movement keys and Space, the second uses the arrow keys and Enter. Pick a Horde difficulty or Versus at the top, or step through them with X.
+Press **A** to ready up at any point. **B** takes back ready or returns you to Class. From Class it leaves. Use Escape on the first keyboard and Backspace on the second.
+
+Click the mode at the top or press **X** to cycle through Horde difficulties and Versus. In Versus, move **up** from Class or click your player number to pick a team color.
 
 One camera follows the team. Each player's tag color matches their HUD and spells have independent queues. A disconnected pad pauses the match. Reconnect it to resume, or choose **Change players** to set up a new match.
 

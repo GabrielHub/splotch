@@ -109,7 +109,7 @@ await scene('couch', '', async (page, snap, mark) => {
     await page.waitForTimeout(300)
     await snap()
   }
-  for (const act of ['seat0:class:left', 'seat0:class:right']) {
+  for (const act of ['seat0:left', 'seat0:right']) {
     await page.click(`[data-act="${act}"]`)
     for (let k = 0; k < 4; k++) {
       await page.waitForTimeout(180)

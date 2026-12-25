@@ -4,8 +4,9 @@ import { beforeEach, test } from 'vite-plus/test'
 import { PerspectiveCamera, Scene, Vector3 } from 'three'
 import { PARTS, count, price } from '../src/closet/parts.ts'
 import { Lineup } from '../src/closet/lineup.ts'
+import type { Nav } from '../src/controls.ts'
 import { Doorman } from '../src/emotes/casting.ts'
-import { Couch, seatKey, selectedPart, tags } from '../src/couch.ts'
+import { Couch, pickerInput, seatKey, selectedPart, tags } from '../src/couch.ts'
 import { loadHero, type Hero } from '../src/hero.ts'
 import { data, roles } from '../src/profile.ts'
 import { WEAPONS } from '../src/wardrobe.ts'
@@ -34,57 +35,65 @@ test('a shared keyboard gives each seat its own keys', () => {
 
 test('class and weapon wrap independently in both directions', () => {
   const [seat] = couch.seats
-  assert.equal(seat.row, 'class')
+  assert.equal(seat.field, 'class')
   couch.dress(0, 'swap', -1)
   assert.equal(seat.fighter.role, roles.at(-1))
   couch.dress(0, 'swap', 1)
   for (const role of roles) {
     assert.equal(seat.fighter.role, role)
     couch.dress(0, 'part', 1)
-    assert.equal(seat.row, 'weapon')
+    assert.equal(seat.field, 'weapon')
     couch.dress(0, 'swap', -1)
     assert.equal(seat.fighter.weapon, WEAPONS[role].length - 1)
     assert.equal(seat.fighter.role, role)
     couch.dress(0, 'swap', 1)
     assert.equal(seat.fighter.weapon, 0)
     assert.equal(seat.fighter.role, role)
-    couch.focus(0, 'class')
+    couch.dress(0, 'part', -1)
     couch.dress(0, 'swap', 1)
   }
   assert.equal(seat.fighter.role, roles[0])
 })
 
-test('the class shortcut keeps the variant and style focus local to the seat', () => {
+test('class swaps remember each weapon and a bumper keeps the current field', () => {
   const profile = structuredClone(data)
   const others = structuredClone(couch.seats.slice(1))
   const [seat] = couch.seats
-  couch.focus(0, 'weapon')
-  couch.dress(0, 'swap', 1)
-  couch.focus(0, 'gear')
-  couch.dress(0, 'swap', 1)
+  const press = (key: Nav) => couch.dress(0, ...pickerInput(key))
+  press('down')
+  press('right')
+  press('down')
+  press('right')
   const dressed = { ...seat.fighter }
   assert.equal(dressed.weapon, 1)
   assert.notEqual(dressed.gear, data.gear)
-  couch.dress(0, 'class', 1)
-  assert.deepEqual([seat.row, seat.style], ['style', 'gear'])
-  assert.deepEqual(couch.roster()[0], { ...dressed, role: roles[1], id: 'p1', name: 'P1' })
+  press('next')
+  assert.equal(selectedPart(seat), 'gear')
+  assert.deepEqual(couch.roster()[0], { ...dressed, role: roles[1], weapon: 0, id: 'p1', name: 'P1' })
+  press('up')
+  press('left')
+  const other = { ...seat.fighter }
+  assert.equal(other.weapon, WEAPONS[other.role].length - 1)
+  press('up')
+  press('left')
+  assert.deepEqual(seat.fighter, dressed)
+  press('right')
+  assert.deepEqual(seat.fighter, other)
   assert.deepEqual(couch.seats.slice(1), others)
   assert.deepEqual(data, profile)
 })
 
-test('down visits each cosmetic once before returning to class', () => {
+test('down opens weapon then outfit and visits every part once before returning to class', () => {
   const [seat] = couch.seats
-  couch.dress(0, 'part', 1)
-  const parts = PARTS.filter((p) => p !== 'weapon')
-  const visited = parts.map(() => {
+  const visited = PARTS.map(() => {
     couch.dress(0, 'part', 1)
-    assert.equal(seat.row, 'style')
-    return seat.style
+    return selectedPart(seat)
   })
-  assert.equal(visited[0], 'avatar')
-  assert.deepEqual(new Set(visited), new Set(parts))
+  assert.deepEqual(visited.slice(0, 2), ['weapon', 'gear'])
+  assert.deepEqual(new Set(visited), new Set(PARTS))
   couch.dress(0, 'part', 1)
-  assert.equal(seat.row, 'class')
+  assert.equal(seat.field, 'class')
+  assert.equal(selectedPart(seat), undefined)
 })
 
 test('Versus adds a team row above class without changing the loadout', () => {
@@ -92,23 +101,23 @@ test('Versus adds a team row above class without changing the loadout', () => {
   const [seat] = couch.seats
   const fighter = { ...seat.fighter }
   couch.dress(0, 'part', -1)
-  assert.equal(seat.row, 'team')
+  assert.equal(seat.field, 'team')
+  assert.equal(selectedPart(seat), undefined)
   couch.dress(0, 'swap', -1)
   assert.equal(seat.crew, tags.length - 1)
   couch.dress(0, 'part', 1)
-  assert.equal(seat.row, 'class')
-  couch.paint(0, 1)
-  assert.equal(seat.row, 'team')
-  assert.deepEqual(couch.roster()[0], { ...fighter, id: 'p1', name: 'P1', crew: 1 })
+  assert.equal(seat.field, 'class')
+  assert.deepEqual(couch.roster()[0], { ...fighter, id: 'p1', name: 'P1', crew: tags.length - 1 })
+  couch.dress(0, 'part', -1)
   couch.mode = 'horde'
-  assert.equal(seat.row, 'class')
+  assert.equal(seat.field, 'class')
   assert.equal(couch.roster()[0].crew, undefined)
 })
 
 test('a seat can wear exactly the cosmetics the profile has earned', () => {
   for (const part of PARTS) {
     if (part === 'weapon') continue
-    couch.focus(0, part)
+    couch.seats[0].field = part
     const owned = Array.from({ length: count(part) }, (_, i) => i).filter((i) => price(part, i) <= data.xp)
     for (const step of [-1, 1]) {
       const worn = owned.map((): number => {
@@ -120,15 +129,17 @@ test('a seat can wear exactly the cosmetics the profile has earned', () => {
   }
 })
 
-test('everyone has to be ready, and changing something takes it back', () => {
-  for (const seat of couch.seats) seat.ready = true
-  assert.ok(couch.allReady)
-  couch.dress(2, 'swap', 1)
+test('ready seats ignore controls while others keep dressing', () => {
+  const [seat, other] = couch.seats
+  seat.ready = true
+  const locked = structuredClone(seat)
+  for (const change of ['swap', 'part', 'class'] as const) couch.dress(0, change, 1)
+  couch.dress(1, 'part', 1)
+  assert.deepEqual(seat, locked)
+  assert.equal(other.field, 'weapon')
   assert.equal(couch.allReady, false)
-  assert.deepEqual(
-    couch.seats.map((seat) => seat.ready),
-    [true, true, false, true],
-  )
+  for (const s of couch.seats) s.ready = true
+  assert.ok(couch.allReady)
 })
 
 test('browsing keeps the fighter on stage and a new class appears immediately', () => {
@@ -141,7 +152,7 @@ test('browsing keeps the fighter on stage and a new class appears immediately', 
     lineup.update(1 / 60, camera, false)
   }
   show()
-  couch.focus(0, 'weapon')
+  couch.dress(0, 'part', 1)
   show()
   assert.equal(heroes.length, 1)
   couch.dress(0, 'class', 1)
@@ -152,23 +163,25 @@ test('browsing keeps the fighter on stage and a new class appears immediately', 
   lineup.leave()
 })
 
-test('four fighters fit side by side and a click finds the right one', { timeout: 20000 }, () => {
+test('a click finds the right fighter in landscape and portrait', { timeout: 20000 }, () => {
   const scene = new Scene()
   const lineup = new Lineup(scene, new Doorman(), { matches: true }, () => {})
   const spots = tags.map((color, i) => ({
     color,
     seat: i < 3 ? { ...couch.seats[i], twist: () => 0 } : undefined,
   }))
-  for (const aspect of [16 / 9, 4 / 3, 0.5]) {
-    const camera = new PerspectiveCamera(30, aspect, 0.1, 100)
+  for (const aspect of [16 / 9, 4 / 3, 0.5, 21 / 9]) {
+    const camera = new PerspectiveCamera(aspect < 1 ? 44 : 32, aspect, 0.1, 100)
     lineup.show(spots, camera)
     lineup.update(1, camera, true)
     camera.updateProjectionMatrix()
     scene.updateMatrixWorld(true)
-    const at = (i: number) => new Vector3(scene.children[i].position.x, 0.75, 0).project(camera)
+    const at = (i: number) => new Vector3(0, 0.75, 0).add(scene.children[i].position).project(camera)
     for (let i = 0; i < 4; i++) {
       const { x, y } = at(i)
       assert.ok(Math.abs(x) < 0.85, `spot ${i} at ${aspect}`)
+      assert.ok(Math.abs(y) < 0.85)
+      if (aspect < 1) assert.equal(y > 0, i < 2)
       assert.equal(lineup.pick(x, y, camera)?.index, i < 3 ? i : undefined)
     }
   }

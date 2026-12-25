@@ -23,17 +23,7 @@ import { Menu, notify, RIVALS, type Page } from './menu'
 import { uncover, wipe, wiping } from './motion'
 import { Controls, type Device, type Nav } from './controls'
 import { ensureTouchCss, touchActive } from './touch'
-import {
-  Couch,
-  adjust,
-  deviceName,
-  focus,
-  picker,
-  pickerInput,
-  selectedPart,
-  tags,
-  type Field,
-} from './couch'
+import { Couch, adjust, deviceName, picker, pickerInput, selectedPart, tags } from './couch'
 import { contested, crewsOf, CREWS, victor } from './crews.ts'
 import { roles, data, player, reward, save } from './profile'
 import { tracks } from './trackMeta'
@@ -428,15 +418,18 @@ async function start() {
     const s = couch?.seats[n]
     if (!s) return
     if (k === 'ok') {
+      s.field = 'class'
       s.ready = !s.ready
       audio.select(s.ready ? 'confirm' : 'back')
       if (s.ready && couch!.allReady && !local()) s.ready = false
     } else if (k === 'back') {
-      if (!s.ready && !n) return action('back')
+      if (!s.ready && s.field === 'class' && !n) return action('back')
       audio.select('back')
       if (s.ready) s.ready = false
+      else if (s.field !== 'class') s.field = 'class'
       else couch!.remove(n)
     } else {
+      if (s.ready) return
       const [what, step] = pickerInput(k)
       couch!.dress(n, what, step)
       if (what === 'part') audio.tick()
@@ -448,22 +441,27 @@ async function start() {
   // others mark themselves ready.
   function wait(k: Nav): void {
     if (!lobby || !socket) return
+    if (k === 'back' && mine.field !== 'class') {
+      mine.field = 'class'
+      audio.select('back')
+      return show('lobby')
+    }
     if (k === 'pause' || (k === 'back' && !ready)) return action('back')
     if (k === 'ok' && lobby.host === self) return action('launch')
     if (k === 'ok' || k === 'back') {
+      mine.field = 'class'
       ready = k === 'ok' && !ready
       audio.select(ready ? 'confirm' : 'back')
     } else {
+      if (ready) return
       const [what, step] = pickerInput(k)
       adjust(mine, data, lobby.mode === 'pvp', what, step)
       if (what === 'part') {
         audio.tick()
-        if (!ready) return show('lobby')
-      } else {
-        audio.select('equip')
-        save()
+        return show('lobby')
       }
-      ready = false
+      audio.select('equip')
+      save()
     }
     dressRoom()
   }
@@ -579,7 +577,10 @@ async function start() {
     launchSeq++
     bank()
     if (page !== 'couch') couch = undefined
-    couch?.seats.forEach((seat) => (seat.ready = false))
+    for (const seat of couch?.seats ?? []) {
+      seat.ready = false
+      seat.field = 'class'
+    }
     const old = socket
     socket = lobby = game = undefined
     finale = recap = undefined
@@ -636,6 +637,12 @@ async function start() {
                 mine = picker(lobby.players.find((p) => p.id === self)?.crew ?? 0)
               }
               game = undefined
+              // A ready guest can take over when the host leaves. The host
+              // starts the match directly, so unlock their picker for everyone.
+              if (lobby.host === self && ready) {
+                ready = false
+                return dressRoom()
+              }
               show('lobby')
             } else if (msg.type === 'state') {
               if (msg.first) {
@@ -726,35 +733,21 @@ async function start() {
       return
     }
     if ((page === 'couch' && cmd.startsWith('seat')) || (page === 'lobby' && cmd.startsWith('mine'))) {
-      const [target, field, direction] = cmd.split(':')
+      const [target, input] = cmd.split(':')
       const n = Number(target[4])
-      const navigate = (k: Nav) => (couch ? seat(n, k) : wait(k))
-      if (field === 'ok') return navigate('ok')
-      if (field === 'drop' && couch) {
+      if (input === 'drop' && couch) {
         audio.select('back')
         couch.remove(n)
-      } else if (field === 'team') {
-        const crew = Number(direction)
-        audio.select('equip')
-        if (couch) couch.paint(n, crew)
-        else {
-          mine.crew = crew
-          mine.row = 'team'
-          ready = false
-          return dressRoom()
-        }
-      } else {
-        if (couch) couch.focus(n, field as Field)
-        else focus(mine, field as Field)
-        if (direction === 'left' || direction === 'right') return navigate(direction)
-        audio.tick()
-        if (!couch && ready) {
-          ready = false
-          return dressRoom()
-        }
+        return show(page)
       }
-      show(page)
-      return
+      if (input === 'team') {
+        const at = couch ? couch.seats[n] : mine
+        at.field = at.field === 'team' ? 'class' : 'team'
+        audio.tick()
+        return show(page)
+      }
+      const k = input === 'change' ? 'right' : (input as Nav)
+      return couch ? seat(n, k) : wait(k)
     }
     if (page === 'style' && /^(part|swap|wear|prev|next)/.test(cmd)) {
       dress(cmd)
@@ -864,12 +857,6 @@ async function start() {
       else data.difficulty = data.difficulty === 'easy' ? 'normal' : 'hard'
       save()
       show('couch')
-    } else if (cmd.startsWith('mode:') && couch) {
-      const to = cmd.slice(5)
-      couch.mode = to === 'pvp' ? 'pvp' : 'horde'
-      if (to !== 'pvp') data.difficulty = to as typeof data.difficulty
-      save()
-      show('couch')
     } else if (/^crew\d$/.test(cmd)) {
       const i = Number(cmd[4])
       crews[i] = (crews[i] + 1) % CREWS
@@ -976,13 +963,15 @@ async function start() {
   canvas.onpointerleave = () => world.point()
   // A tap picks a part or a choice. A drag turns the fighter.
   canvas.onpointerup = () => {
-    if (pressed && couch && menu.page === 'couch') {
+    if (pressed && (menu.page === 'couch' || menu.page === 'lobby')) {
       const hit = world.reach(...pressed)
-      if (hit) action('seat' + hit.index + ':' + hit.part)
-    }
-    if (pressed && menu.page === 'lobby') {
-      const hit = world.reach(...pressed)
-      if (hit && lobby?.players[hit.index].id === self) action('mine:' + hit.part)
+      if (!hit) return
+      const at = couch ? couch.seats[hit.index] : lobby?.players[hit.index]?.id === self ? mine : undefined
+      if (at && !(couch ? couch.seats[hit.index].ready : ready)) {
+        at.field = hit.part
+        audio.tick()
+        show(menu.page)
+      }
     }
     if (!pressed || menu.page !== 'style') return
     const hit = world.touch(...pressed)

@@ -377,6 +377,8 @@ export class World {
     cam.clearViewOffset()
     cam.aspect = w / h
     if (!this.playing) {
+      // The upper row of a portrait lineup has no floor to cast a shadow on.
+      this.plane.visible = !this.stage || cam.aspect > 0.88
       const small = w / h < 0.88
       // Leave the controller bar clear of the tallest ears in a full turn.
       cam.fov = small ? (this.detail ? 69 : 56) : w / h < 1.3 ? 34 : 32
