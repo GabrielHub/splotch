@@ -15,7 +15,7 @@
   border-bottom: 2px solid;
   position: relative;
 }
-.tiers button.active,
+.tiers button.chosen,
 .pager .active {
   background: var(--yellow);
   color: var(--black);
@@ -43,8 +43,66 @@
   box-shadow: 0 2px var(--pink);
   border-color: var(--pink);
 }
+.tiers button.active:not(.chosen),
+.reactionTabs button.active:not([aria-pressed='true']) {
+  outline: 2px solid var(--pink);
+}
+.recipes h1 {
+  font-size: calc(7.6 * var(--unit));
+  margin-bottom: calc(2.4 * var(--unit));
+}
 .spells {
-  min-height: 24em;
+  min-height: 25em;
+}
+.spells p {
+  font-size: 0.87em;
+  line-height: 1.2;
+  text-wrap: balance;
+  margin: 0.4em 0;
+  min-height: 2.4em;
+}
+.spells h2 {
+  display: flex;
+  align-items: center;
+  gap: 0.35em;
+  font: var(--head);
+  text-transform: uppercase;
+  margin: 0.24em 0 0;
+  padding: 0.19em 0.65em;
+  color: white;
+  background: var(--black);
+  transform: skew(-6deg);
+}
+.spells h2 strong {
+  margin-right: auto;
+  font-size: 1.15em;
+}
+.spells h2 .ball {
+  font-family: Barlow, sans-serif;
+  font-style: normal;
+  transform: skew(6deg);
+}
+.spells .reactionTabs {
+  display: grid;
+  grid-template-columns: repeat(6, 1fr);
+  border-bottom: 0;
+  gap: 0.18em;
+  margin-bottom: 0.4em;
+}
+.reactionTabs button {
+  padding: 0.35em 0;
+  background: #88818c20;
+}
+.reactionTabs em {
+  display: block;
+  font: var(--head);
+  font-size: 0.8em;
+  margin-top: 0.34em;
+  text-transform: uppercase;
+}
+.reactionTabs button[aria-pressed='true'] {
+  color: var(--black);
+  background: var(--yellow);
 }
 .spells > div {
   display: flex;
@@ -71,12 +129,50 @@
   text-transform: uppercase;
 }
 .spells small {
+  margin-left: 0;
   text-align: right;
   font-size: 0.78em;
 }
 .pager b {
   text-transform: uppercase;
   font-size: 0.83em;
+}
+/* Leave room for full-size touch targets on a phone held sideways. */
+@media (max-height: 520px) and (min-aspect-ratio: 1.5/1) {
+  #ui.recipes:not(.overlay) {
+    background: #f6f2ebfa;
+  }
+  #ui.overlay.recipes:not(.radio)::before {
+    inset: -2% -12%;
+  }
+  #ui.recipes section {
+    left: 6vw;
+    width: 88vw;
+    transform: translateY(-50%);
+  }
+  #ui.recipes h1 {
+    position: absolute;
+    top: 5vh;
+    font-size: 10vh;
+  }
+  .recipes nav {
+    width: 100%;
+    font-size: 3.45vh;
+    grid-template-columns: 0.46fr 1fr;
+    grid-template-rows: 1fr 1fr;
+    gap: 2vh 4vw;
+  }
+  .recipes .tiers {
+    display: grid;
+    grid-template-columns: 1fr 1fr;
+    align-self: end;
+  }
+  .recipes .spells {
+    grid-area: 1 / 2 / 3;
+  }
+  .recipes .pager {
+    align-self: start;
+  }
 }
 #formula,
 .slots,

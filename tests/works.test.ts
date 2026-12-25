@@ -1,9 +1,10 @@
 import assert from 'node:assert/strict'
 import { test } from 'vite-plus/test'
+import { loadSpell } from './finishers.ts'
 import { cast } from '../src/combat.ts'
 import { distance } from '../src/collision.ts'
 import { ecs } from '../src/ecs/world.ts'
-import { RECIPES, type Element, type Game, type GameEvent, type Role, type Spell } from '../src/model.ts'
+import { RECIPES, type Game, type GameEvent, type Role, type Spell } from '../src/model.ts'
 import { createGame, step } from '../src/sim.ts'
 import { spawnFoe } from '../src/systems/match.ts'
 import { WORKS } from '../src/works.ts'
@@ -25,14 +26,15 @@ function release(spell: Spell, spots: readonly Spot[], role: Role = 'mage') {
     Object.assign(foe, { hp: 5000, maxHp: 5000, invuln: 0, stun: 30 })
     return foe
   })
-  me.queue = [...spell] as Element[]
+  loadSpell(game, me, spell)
   Object.assign(me, { charge: 1, mana: 100, range: 5, attack: 'heavy' })
   cast(game, me, 'heavy')
   return { game, me, ally, foes }
 }
 function run(game: Game, seconds: number, each?: () => void) {
   const events: GameEvent[] = []
-  for (let t = 0; t < seconds; t += 1 / 60) {
+  const end = game.time + seconds
+  while (game.phase !== 'over' && game.time < end - 1e-9) {
     step(game, {}, 1 / 60)
     events.push(...game.events)
     game.events = []
@@ -173,7 +175,7 @@ test('three eels fan out, wet the foes in their way and set off a Storm', () => 
   assert.ok(events.some((e) => e.kind === 'reaction' && e.spell === 'xy'))
 })
 
-test('no three-element mix outdoes a Supernova on a tight pack', () => {
+test('Supernova outdamages direct three-slot spells on a tight pack', () => {
   const pack = Array.from({ length: 12 }, (_, i): Spot => {
     const d = 2.2 * Math.sqrt((i + 0.3) / 12)
     return [d * Math.cos(i * 2.4), d * Math.sin(i * 2.4)]
@@ -185,5 +187,5 @@ test('no three-element mix outdoes a Supernova on a tight pack', () => {
   }
   const best = total('xbya')
   for (const spell of Object.keys(WORKS) as Spell[])
-    if (spell.length === 3) console.error(spell, Math.round(total(spell)), Math.round(best))
+    if (spell.length === 3) assert.ok(total(spell) < best, spell)
 })

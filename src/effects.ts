@@ -277,6 +277,12 @@ export class Effects {
     let nb = 0
     for (let i = 0; i < this.bursts.length; i++) {
       const b = this.bursts[i]
+      // Keep the silhouette clear under the sparks. Let the blast that
+      // would swallow it erupt when the court starts moving again.
+      if (g.hitStop && b.t === 0 && b.e.owner === g.hitStop.owner && b.e.kind === 'impact') {
+        this.bursts[nb++] = b
+        continue
+      }
       b.t += dt
       if (b.t > b.life) continue
       drawBurst(this.draw, b, g)

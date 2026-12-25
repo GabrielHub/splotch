@@ -1,5 +1,5 @@
 import { mods } from '../systems/cards'
-import { lane, recipe, type Actor, type Game, type GameEvent } from '../model'
+import { lane, loaded, type Actor, type Game, type GameEvent } from '../model'
 import { pouring, traceLane, washPlan } from '../combat'
 import { family } from '../footprint'
 import { ground } from '../collision'
@@ -43,7 +43,7 @@ export type Stream = Pick<Actor, 'x' | 'y' | 'z' | 'dx' | 'dz'> & {
 
 export function holdStream(streams: Map<string, Stream>, g: Game, a: Actor, t: number) {
   if (!pouring(a)) return
-  const spell = recipe(a.queue)
+  const spell = loaded(a)
   const strip = lane(spell, false, a.charge, a.scale)!
   const { length, block } = traceLane(g, a, strip)
   const { x, y, z, dx, dz } = a
@@ -294,7 +294,7 @@ export function drawLane(fx: EffectDraw, g: Game, a: Actor, quiet: number) {
   if (!plan) return false
   const { strip, at, r, reaction } = plan
   const { x, z, dx, dz } = a
-  const c = plan.friendly ? '#ff1447' : ink(recipe(a.queue))
+  const c = plan.friendly ? '#ff1447' : ink(loaded(a))
   const near = 0.55,
     far = strip.length
   const w0 = strip.half + strip.spread * near,

@@ -100,7 +100,7 @@ function exchange(g: Game): Exchange {
           ['Pulse', 'How do you know?'],
           ['Jinx', 'That’s where the wall ends. Try loading it here. Just keep your finger off the trigger.'],
         ],
-        tip: `Any two colors blend, in any amounts. A third spoils the mix: Fire, Spark and Growth blow up, and wet hands get the shock. Only all four together work: Supernova pulls a pack in.`,
+        tip: 'Three colors backfire. Four slots take one color only. For Supernova, cast Water and Fire separately on the same spot. As soon as Steam erupts, cast Spark + Growth together with Heavy.',
       }
     case 'duel':
       return {

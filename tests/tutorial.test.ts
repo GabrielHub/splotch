@@ -71,7 +71,7 @@ for (const role of ['mage', 'ranger', 'warrior'] as const) {
         continue
       }
       const code = requestedSpell(t) ?? (s === 'crossing' ? 'xb' : 'xy')
-      const heavy = s === 'meteor'
+      const heavy = s === 'meteor' || (s === 'nova' && code === 'ya')
       act(g, heavy ? 1.12 : 0.09, { press: [...code] as Input['press'], light: !heavy, heavy })
       for (let j = 0; j < (heavy ? 40 : 24) && s === t.stage; j++) act(g, 1 / 30)
     }
@@ -154,11 +154,48 @@ test('Backfire must be cleared even after a training misfire', () => {
   assert.equal(g.tutorial!.feedback, 'dud')
   assert.equal(g.actors[0].hp, g.actors[0].maxHp)
   act(g, 1)
-  act(g, 0.1, { press: ['a', 'x', 'b', 'y'] })
+  act(g, 0.1, { press: ['a', 'a', 'a', 'a'] })
   assert.equal(act(g, 0.05, { clear: true }), 'backfire')
   act(g, 0.1, { press: ['a', 'y', 'b'], light: true })
   assert.equal(act(g, 0.05, { clear: true, light: true }), 'nova')
   assert.equal(g.actors[0].attack, null)
+})
+
+test('Supernova needs a fresh Steam reaction and the two remaining colors on the next cast', () => {
+  const g = chapter('backfire')
+  const t = g.tutorial!
+  const me = g.actors[0]
+  const cast = (press: Input['press']) => {
+    act(g, 0.08, { press, light: true })
+    act(g, 0.9)
+  }
+  act(g, 0.1, { press: ['b', 'y', 'a'] })
+  assert.equal(act(g, 0.05, { clear: true }), 'nova')
+  cast(['x', 'b', 'y', 'a'])
+  assert.equal(t.feedback, 'dud')
+  cast(['x', 'b'])
+  assert.equal(me.combo, undefined)
+  assert.equal(requestedSpell(t), 'x')
+  cast(['x'])
+  assert.equal(requestedSpell(t), 'b')
+  cast(['b'])
+  assert.equal(me.combo, 'xb')
+  assert.equal(requestedSpell(t), 'ya')
+  act(g, me.comboUntil! - g.time + 0.1)
+  assert.equal(t.feedback, 'dry')
+  assert.equal(requestedSpell(t), 'x')
+  cast(['x'])
+  cast(['b'])
+  cast(['a', 'y'])
+  assert.equal(t.feedback, 'dry')
+  assert.equal(me.combo, undefined)
+  assert.equal(requestedSpell(t), 'x')
+  cast(['x'])
+  cast(['b'])
+  act(g, 0.08, { press: ['a', 'y'], heavy: true })
+  act(g, 1.1)
+  assert.ok(t.completeFor)
+  assert.ok(g.events.some((e) => e.kind === 'hit' && e.hazard === 'nova'))
 })
 
 test('the player’s radio choice determines the first enemy at the gate, including on retry', () => {

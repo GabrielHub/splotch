@@ -38,8 +38,7 @@ type Recipe = {
   summon?: { kind: Summoned; pattern: Pattern }
 }
 
-// Any two colors blend, in any amounts. A third gets in the way, and the whiff
-// is what those three would really do to each other.
+// Three different colors spoil each other. Four slots only hold a single color.
 function whiff(name: string, color: string, effect: string, dud: Whiff): Recipe {
   return { name, color, effect, school: 'force', dud }
 }
@@ -82,9 +81,9 @@ export const RECIPES = {
   ba: mix('Wildfire', '#FF487D', 'Root and burn', 'flame'),
   ya: mix('Live vines', '#CEFF35', 'Haul foes together', 'vortex'),
 
-  // Three or four slots: the color you used most decides the shape and the
-  // odd one out adds its trick. Water rolls, Fire falls and bursts, Spark
-  // strikes and Growth springs up. Four of anything is the big version.
+  // In three slots, the majority decides the shape and the odd one out
+  // adds its trick. Only four of one color can be loaded directly. Other
+  // four-letter keys identify the finishers earned through reactions.
   xxx: summon('Tsunami', '#008BFF', 'A wall of water carries foes off', 'quake', 'line', undefined, 'tide'),
   xxb: summon('Geyser', '#876CFF', 'One vent erupts again and again', 'quake', 'echo'),
   xxy: summon('Storm surge', '#4FD8FF', 'Flood a lane, then shock it', 'bolt', 'line'),
@@ -136,25 +135,50 @@ export const RECIPES = {
   bbyy: summon('Chain explosion', '#FF9A1F', 'Blasts leap foe to foe', 'meteor', 'line', 'burn'),
   bbaa: summon('Forest fire', '#FF5A5F', 'Fire spreads out in a ring', 'bloom', 'ring', 'burn'),
   yyaa: summon('Live net', '#C6FF4A', 'A net tugs foes in three times', 'vortex', 'echo'),
-  xbya: summon('Supernova', '#FFF1B0', 'All four: draw in, detonate', 'nova', 'burst'),
+  xbya: summon('Supernova', '#FFF1B0', 'Draw foes in, then detonate', 'nova', 'burst'),
 
-  xxby: short(),
-  xxba: damp(),
-  xxya: grounded(),
+  // A third color can join a reaction safely when delivered separately.
+  xxby: summon('Flash flood', '#55EAFF', 'A charged wave vents steam', 'bolt', 'line'),
+  xxba: summon('Ash garden', '#FF9665', 'Thorns burn, then heal', 'bloom', 'ring'),
+  xxya: summon('Storm lily', '#82FFCE', 'Snag a crowd, then shock it', 'vortex', 'burst'),
+  bbya: summon('Fireflies', '#FFB846', 'Hunting sparks burst into flames', 'meteor', 'hunt', 'burn'),
+
   xbby: short(),
   xbba: damp(),
   xbyy: short(),
   xbaa: damp(),
   xyya: grounded(),
   xyaa: grounded(),
-  bbya: overheat(),
   byya: overheat(),
   byaa: overheat(),
+  oops: whiff('Overload', '#F09B82', 'Four slots need one color', 'fizzle'),
 }
 export type Spell = keyof typeof RECIPES
+export type Reaction = 'xb' | 'xy' | 'xa' | 'ba' | 'by' | 'ya'
+// Answer a reaction with any single color, repeat the pair or complete
+// the palette. The same three colors always earn the same spell.
+export const COMBO_SECONDS = 4
+export const FINISHERS: Record<Reaction, Partial<Record<Spell, Spell>>> = {
+  xb: { x: 'xxxb', b: 'xbbb', y: 'xxby', a: 'xxba', xb: 'xxbb', ya: 'xbya' },
+  xy: { x: 'xxxy', b: 'xxby', y: 'xyyy', a: 'xxya', xy: 'xxyy', ba: 'xbya' },
+  xa: { x: 'xxxa', b: 'xxba', y: 'xxya', a: 'xaaa', xa: 'xxaa', by: 'xbya' },
+  by: { x: 'xxby', b: 'bbby', y: 'byyy', a: 'bbya', by: 'bbyy', xa: 'xbya' },
+  ba: { x: 'xxba', b: 'bbba', y: 'bbya', a: 'baaa', ba: 'bbaa', xy: 'xbya' },
+  ya: { x: 'xxya', b: 'bbya', y: 'yyya', a: 'yaaa', ya: 'yyaa', xb: 'xbya' },
+}
+// Spark leaves no surface. Put Growth down first for Live vines.
+export const setupFor = (pair: Reaction) => (pair === 'ya' ? 'ay' : pair)
+export function comboSpell(pair: Reaction, follow: Spell) {
+  return FINISHERS[pair][follow]
+}
+const finishers = new Set(Object.values(FINISHERS).flatMap((row) => Object.values(row)))
+export const comboOnly = (spell: Spell) => finishers.has(spell)
+
+// These work IDs still represent a three-color conflict in a single hand.
+const CONFLICT: Partial<Record<Spell, Spell>> = { xxby: 'xby', xxba: 'xba', xxya: 'xya', bbya: 'bya' }
 const RECIPE_TABLE: Spell[] = []
 for (const key of Object.keys(RECIPES) as Spell[]) {
-  if (key === 'ink') continue
+  if (key === 'ink' || key === 'oops') continue
   let x = 0,
     b = 0,
     y = 0,
@@ -168,7 +192,9 @@ for (const key of Object.keys(RECIPES) as Spell[]) {
   }
   RECIPE_TABLE[((x * 5 + b) * 5 + y) * 5 + a] = key
 }
-export function recipe(queue: readonly Element[]): Spell {
+// Scripted attacks (notably the Monolith's Meteor shower) keep their
+// original spell identities independently of the player's mixing rules.
+export function spellKey(queue: readonly Element[]): Spell {
   const len = queue.length
   if (!len) return 'ink'
   if (len === 1) return queue[0]
@@ -185,6 +211,11 @@ export function recipe(queue: readonly Element[]): Spell {
     else if (el === 'a') a++
   }
   return RECIPE_TABLE[((x * 5 + b) * 5 + y) * 5 + a] ?? 'ink'
+}
+export function recipe(queue: readonly Element[], combo?: Reaction): Spell {
+  const plain = spellKey(queue)
+  if (comboOnly(plain)) return CONFLICT[plain] ?? 'oops'
+  return (combo && comboSpell(combo, plain)) ?? plain
 }
 export const school = (spell: Spell) => RECIPES[spell].school
 export const pool = (spell: Spell) => RECIPES[spell].field

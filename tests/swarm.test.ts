@@ -370,14 +370,15 @@ test('subsidence grid stays exact after structuredClone and fracture with isolat
 test('recipe lookup and mid-fight combat replay remain deterministic across fields, hazards, and swarm', () => {
   assert.equal(recipe([]), 'ink')
   assert.equal(recipe(['a']), 'a')
-  assert.equal(recipe(['a', 'y', 'b', 'x']), 'xbya')
+  assert.equal(recipe(['a', 'y', 'b', 'x']), 'oops')
+  assert.equal(recipe(['a', 'y'], 'xb'), 'xbya')
   assert.equal(recipe(['x', 'x', 'a', 'y', 'b', 'a'] as Element[]), 'byaa')
 
   const g = createBossPractice({ ...player, role: 'mage' }, 27, 'hard')
   g.actors[0].invuln = 30
   step(g, {}, 2.5)
   // Put live fields, hazards, projectiles, craters, rushing and seeking roaches in flight.
-  step(g, { p: { ...idle(), heavy: true, press: ['x', 'b', 'y', 'a'], az: -1 } }, 0.35)
+  step(g, { p: { ...idle(), heavy: true, press: ['x', 'x', 'x', 'x'], az: -1 } }, 0.35)
   step(g, { p: { ...idle(), az: -1 } }, 0.2)
   step(g, { p: { ...idle(), light: true, press: ['b', 'b'], az: -1 } }, 0.2)
   step(g, { p: { ...idle(), az: -1 } }, 0.15)

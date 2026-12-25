@@ -140,7 +140,7 @@ export const CARDS = {
   },
   wildCard: {
     name: 'Wild Card',
-    boon: 'Every fourth spell loads a random four-color mix.',
+    boon: 'Every fourth spell loads four of a random color.',
     cost: 'You have to cast it.',
     mods: { wild: true },
   },

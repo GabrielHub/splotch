@@ -9,6 +9,7 @@ import {
   type Game,
   type Paint,
   type Point,
+  type Reaction,
   type Reagent as Element,
   type Spell,
 } from './model.ts'
@@ -18,7 +19,7 @@ import { matchup } from './systems/rules.ts'
 import { settle } from './systems/climate.ts'
 import { mods } from './systems/cards.ts'
 
-export type Reaction = 'xb' | 'xy' | 'xa' | 'ba' | 'by' | 'ya'
+export type { Reaction } from './recipes.ts'
 
 // Use the element delivered on impact. A mixed healing spell is safe to
 // shoot through a fire, and already-boiled water cannot be boiled again.

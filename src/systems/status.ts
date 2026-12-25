@@ -85,7 +85,13 @@ export function statuses(game: Game, dt: number) {
   // A Wick that burned down goes off once the ground has ticked everyone.
   blasts()
   const poor = lean(game)
-  for (let i = 0; i < actors.length; i++) tickCooldowns(actors[i], dt, poor)
+  for (let i = 0; i < actors.length; i++) {
+    const a = actors[i]
+    tickCooldowns(a, dt, poor)
+    if (a.comboUntil !== undefined && game.time >= a.comboUntil) {
+      a.combo = a.comboUntil = undefined
+    }
+  }
   if (game.mode === 'horde') {
     const monsters = world.monsters
     for (let i = 0; i < monsters.length; i++) tickWard(monsters[i], dt)

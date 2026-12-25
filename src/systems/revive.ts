@@ -132,6 +132,7 @@ export function call(game: Game, a: Actor, mate: Actor, attack: Attack, cost: nu
   })
   if (!ready) return
   a.mana -= cost
+  a.combo = a.comboUntil = undefined
   a.queue = []
   a.casts++
   a.aimHold = 0.2

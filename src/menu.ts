@@ -14,7 +14,16 @@ import type { Finale } from './finale'
 import { ROOM_KEYS, cleanName } from './roomMeta'
 import type { Lobby } from './protocol'
 import type { Nav } from './controls'
-import { RECIPES, ELEMENTS, type Element as Hue, type Spell } from './recipes'
+import {
+  RECIPES,
+  ELEMENTS,
+  FINISHERS,
+  COMBO_SECONDS,
+  setupFor,
+  type Element as Hue,
+  type Reaction,
+  type Spell,
+} from './recipes'
 import type { Game, Player, Reagent } from './model'
 import { calm, count, depart, flip, play, shove, splat, stamp, wiping } from './motion'
 const ui = document.querySelector<HTMLElement>('#ui')!
@@ -131,7 +140,7 @@ function guide(pad: boolean, match: boolean, couch?: Couch) {
       : [movement(), 'Mouse', 'LMB', 'RMB', label('dash'), label('clear')]
   return `<div class="controls">${keys.map((k, i) => '<span><kbd>' + k + '</kbd>' + (touch ? ['Move', 'Aim', 'Quick', 'Strong', 'Evade', 'Reset'] : ['Move', 'Aim', 'Light', 'Heavy', 'Dash', 'Clear'])[i] + '</span>').join('')}</div>
    <div class="colors">${ELEMENTS.map((k) => '<span>' + ball(k, pad) + '<b>' + RECIPES[k].name + '</b><small>' + { x: 'Push', b: 'Burn', y: 'Chain', a: 'Drain' }[k] + '</small></span>').join('')}</div>
-   <p>Mix up to four elements, then cast. Hold to charge.</p>
+   <p>Load up to two colors, then cast. Hold to charge. Four slots take one color only.</p>
    ${couch && couch.find('arrows') >= 0 ? guestHelp() : ''}
    ${match ? btn('resume', 'Resume', 'play') : ''}${btn('recipes', 'Mix book', 'book')}${btn('tips', 'Tips', 'target')}`
 }
@@ -147,28 +156,80 @@ function tips(pad: boolean) {
       'Cast',
       'Spark fires a beam. A Mage pours Water while you hold, breathes Fire up close and grabs with Growth. Water + Growth heals on contact.',
     ],
-    ['Combine', 'Hit wet ground with Fire for steam or Spark for a shock.'],
+    ['Combo', 'Cast Water, then Fire on the pool for Steam. Follow with heavy Spark + Growth for Supernova.'],
     [
       'Careful',
-      'Any two colors blend. A third spoils the mix, unless you load all four. A red cross warns of friendly fire.',
+      'Three colors backfire. Fill four slots with just one color. A red cross warns of friendly fire.',
     ],
     ['Move', 'Dash is ready when the circle by your HP is yellow. Break gates or dash across craters.'],
     ['Horde', 'A foe’s badge is its weakness. Mark it, then hit it with another element to crack armor.'],
   ]
   return `<dl class="tipList">${list.map(([word, text]) => `<dt>${word}</dt><dd>${text}</dd>`).join('')}</dl>${wheel()}`
 }
-const all = (Object.keys(RECIPES) as Spell[]).filter((k) => k !== 'ink')
-const pages = [1, 2, 3, 4].flatMap((tier) => {
-  const spells = all.filter((k) => k.length === tier)
-  return Array.from({ length: Math.ceil(spells.length / 10) }, (_, i) => spells.slice(i * 10, i * 10 + 10))
-})
+const all = Object.keys(RECIPES) as Spell[]
+const duds = all.filter((k) => RECIPES[k].dud && k.length === 3)
+const pairs = Object.keys(FINISHERS) as Reaction[]
+const triples = all.filter((k) => k.length === 3 && !RECIPES[k].dud && k !== 'ink')
+// A combo's four-letter ID is never a recipe. Show its setup and follow-ups.
+const pages = [
+  {
+    tab: 'Basics',
+    spells: ELEMENTS.flatMap((k) => [k, (k + k) as Spell]),
+    hint: 'Cast a single color or double it. Empty slots fire Pulse.',
+  },
+  {
+    tab: 'Basics',
+    spells: pairs,
+    hint: 'Load both colors for one spell. Cast them separately on the same spot for a reaction that opens a combo.',
+  },
+  ...[0, 8].map((start) => ({
+    tab: '3 slots',
+    spells: triples.slice(start, start + 8),
+    hint: 'Load three of one color, or two of one and one of another. Order is up to you.',
+  })),
+  {
+    tab: '4 slots',
+    spells: ELEMENTS.map((k) => k.repeat(4) as Spell),
+    hint: 'Fill four slots with one color. Two or four different colors cause Overload and waste your cast.',
+  },
+  ...pairs.map((pair) => ({
+    tab: 'Combos',
+    pair,
+    hint: `Cast each color separately on one spot. After the reaction, use Heavy on your next cast within ${COMBO_SECONDS}s.`,
+  })),
+]
+const tabs = [...new Set(pages.map((p) => p.tab))]
 function recipes(pad: boolean, n: number) {
-  const combos = pages[n]
-  const tier = combos[0].length
-  const group = pages.filter((p) => p[0].length === tier)
-  return `<div class="tiers">${[1, 2, 3, 4].map((i) => `<button class="${i === tier ? 'chosen' : ''}" data-act="book${pages.findIndex((p) => p[0].length === i)}">${i} slot${i === 1 ? '' : 's'}</button>`).join('')}</div>
-  <div class="spells">${combos.map((k) => `<div class="${RECIPES[k].dud ? 'conflict' : ''}">${Array.from(k, (c) => ball(c as Hue, pad)).join('')}<span><b>${RECIPES[k].name}</b><small>${RECIPES[k].effect}</small></span></div>`).join('')}</div>
-  <div class="pager">${square('book' + ((n + pages.length - 1) % pages.length), 'left', 'Previous page')}<b>${tier} input${tier === 1 ? '' : 's'} · ${group.indexOf(combos) + 1} / ${group.length}</b>${square('book' + ((n + 1) % pages.length), 'right', 'Next page')}</div>`
+  const page = pages[n]
+  const group = pages.filter((p) => p.tab === page.tab)
+  const number = group.length > 1 ? ' · ' + (group.indexOf(page) + 1) + ' / ' + group.length : ''
+  const keys = (code: Spell) => Array.from(code, (c) => ball(c as Hue, pad)).join('')
+  const row = (code: Spell, spell: Spell) => {
+    const { name, effect, dud } = RECIPES[spell]
+    return `<div class="${dud ? 'conflict' : ''}">${keys(code)}<span><b>${name}</b><small>${effect}</small></span></div>`
+  }
+  function combo(pair: Reaction) {
+    const [a, b] = [...setupFor(pair)] as Hue[]
+    const choices = pairs.map(
+      (k) =>
+        `<button aria-label="${RECIPES[k].name}" aria-pressed="${k === pair}" data-act="book${pages.findIndex((p) => 'pair' in p && p.pair === k)}">${keys(k)}<em>${RECIPES[k].name}</em></button>`,
+    )
+    return (
+      `<div class="reactionTabs">${choices.join('')}</div>
+      <h2>${ball(a, pad)}${icon('arrow')}${ball(b, pad)} <strong style="color:${RECIPES[pair].color}">${RECIPES[pair].name}</strong>Next heavy</h2>` +
+      Object.entries(FINISHERS[pair])
+        .map(([follow, spell]) => row(follow as Spell, spell))
+        .join('')
+    )
+  }
+  const lines = 'pair' in page ? combo(page.pair) : page.spells.map((k) => row(k, k)).join('')
+  const warnings =
+    page.tab === '4 slots'
+      ? '<h2>Three different colors? Clear!</h2>' + duds.map((k) => row(k, k)).join('')
+      : ''
+  return `<div class="tiers">${tabs.map((tab) => `<button class="${tab === page.tab ? 'chosen' : ''}" aria-pressed="${tab === page.tab}" data-act="book${pages.findIndex((p) => p.tab === tab)}">${tab}</button>`).join('')}</div>
+  <div class="spells"><p>${page.hint}</p>${lines}${warnings}</div>
+  <div class="pager">${square('book' + ((n + pages.length - 1) % pages.length), 'left', 'Previous page')}<b>${page.tab}${number}</b>${square('book' + ((n + 1) % pages.length), 'right', 'Next page')}</div>`
 }
 // Each fighter has one pair of arrows. The next line is also the way into
 // customization, so a player who likes the default can just ready up.
@@ -507,7 +568,6 @@ function content(page: Page, info: Info): [string, string] {
     case 'results': {
       if (g!.tutorial) {
         const hits = g!.tutorial.hits
-        const duds = all.filter((k) => RECIPES[k].dud && k.length === 3)
         return [
           'District clear',
           `<div class="debrief">
@@ -519,8 +579,8 @@ function content(page: Page, info: Info): [string, string] {
             .join('')}</div>
           <p><strong>Speed</strong> Circle and tap light Storm <span>${ball('x', pad)}${ball('y', pad)}</span>. Save dash for the landing mark.</p>
           <p><strong>Power</strong> Load Meteor <span>${ball('b', pad)}${ball('b', pad)}${ball('y', pad)}</span> early. Dodge, then charge heavy as it recovers.</p>
-          <p><strong>Chain</strong> Cast Water, then Spark into the pool. Against a runner, cast Bramble, then Fire for Wildfire.</p>
-          <h2>Three colors? Clear! · All four</h2>
+          <p><strong>Combo</strong> Cast Water, then Fire into the pool. Follow the Steam reaction with heavy Spark + Growth for Supernova.</p>
+          <h2>Three colors? Clear! · Four slots? One color!</h2>
           <div class="duds">${duds.map((k) => `<span aria-label="${Array.from(k, (c) => RECIPES[c as Hue].name).join(', ')}">${Array.from(k, (c) => ball(c as Hue, pad)).join('')}</span>`).join('')}</div>
         </div>` +
             btn('training', 'Free practice', 'target') +
@@ -820,7 +880,8 @@ export class Menu {
       return
     }
     if (this.page === 'recipes' && (k === 'left' || k === 'right' || k === 'next' || k === 'prev')) {
-      this.buttons[k === 'left' || k === 'prev' ? 4 : 5]?.click()
+      const pager = ui.querySelectorAll<HTMLButtonElement>('.pager button')
+      pager[k === 'left' || k === 'prev' ? 0 : 1].click()
       return
     }
     if (this.page === 'keypad') {

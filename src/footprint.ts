@@ -60,6 +60,7 @@ export const steams = (spell: Spell) => /^x+b+$/.test(spell)
 function computeFamily(spell: Spell): Family {
   const { field, school, summon } = RECIPES[spell]
   if (field === 'heal') return 'heal'
+  if (spell === 'xxby') return 'water'
   // Fire and water together land as steam, whatever carried them there.
   if (steams(spell)) return 'force'
   // Scorching vortexes and bolts retain their fire on contact.

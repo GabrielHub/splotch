@@ -3,6 +3,7 @@ import assert from 'node:assert/strict'
 import { test } from 'vite-plus/test'
 import {
   ELEMENTS,
+  FINISHERS,
   idle,
   MAX_MIX,
   PVP_KILLS,
@@ -32,6 +33,8 @@ test('every sequence resolves to a reachable recipe and every summon lands on a 
   function visit(queue: Element[]) {
     const key = recipe(queue)
     const mix = RECIPES[key]
+    const colors = new Set(queue).size
+    assert.equal(!!mix.dud, colors >= 3 || (queue.length === MAX_MIX && colors > 1), queue.join(''))
     assert.ok(mix, queue.join(''))
     assert.equal(key, recipe(queue.toReversed()))
     if (mix.dud) {
@@ -46,7 +49,8 @@ test('every sequence resolves to a reachable recipe and every summon lands on a 
       const marks = g.hazards.slice()
       const kind = WORKS[key] ? 'work' : mix.summon?.kind
       assert.ok(marks.every((h) => h.spell === key && h.kind === kind && tileAt(g, h)))
-      act(g, marks[0].duration + 0.1)
+      act(g, Math.max(...marks.map((h) => h.duration)) + 0.1)
+      if (g.hitStop || g.hazards.length) act(g, 0.4)
       assert.equal(g.hazards.length, 0)
       assert.ok(g.events.filter((e) => e.hazard).every((e) => tileAt(g, e)))
     }
@@ -54,7 +58,13 @@ test('every sequence resolves to a reachable recipe and every summon lands on a 
     if (queue.length < MAX_MIX) for (const button of ELEMENTS) visit([...queue, button])
   }
   visit([])
-  assert.deepEqual(seen, new Set(Object.keys(RECIPES)))
+  for (const row of Object.values(FINISHERS))
+    for (const spell of Object.values(row)) {
+      assert.ok(!seen.has(spell))
+    }
+  const earned = new Set(Object.values(FINISHERS).flatMap((row) => Object.values(row)))
+  assert.equal(earned.size, 23)
+  assert.deepEqual(new Set([...seen, ...earned]), new Set(Object.keys(RECIPES)))
 })
 
 test('an aimed Meteor lands on the chosen ground in front of a distant rival', () => {
@@ -139,6 +149,8 @@ test('Meteor leaves the arena untouched until impact, then launches foes and tea
   assert.ok(g.paint.some((p) => p.color === RECIPES.bby.color))
   assert.ok(ground(g, zone) < -0.9)
   assert.equal(dodger.hp, dodger.maxHp)
+  assert.equal(g.hitStop?.kind, 'smash')
+  act(g, g.hitStop!.left + 0.04)
   assert.ok(target.hp < target.maxHp - 95 && target.y > 0 && target.vy > 0 && target.launch)
 })
 
@@ -147,7 +159,8 @@ test('charge widens a meteor shower and class determines delivery and reach', ()
     const g = createGame('training', [player(role)])
     g.actors[1].z = -7
     ecs(g).remove(g.actors.slice(2))
-    act(g, duration, { press: ['b', 'b', 'y', 'b'], heavy: true })
+    Object.assign(g.actors[0], { combo: 'by', comboUntil: 4 })
+    act(g, duration, { press: ['b'], heavy: true })
     act(g, 0.02)
     return g
   }
@@ -169,7 +182,8 @@ test('Supernova draws targets inward before the blast, and an Oasis roots them i
   const g = createGame('training', [player()])
   const [, , target] = g.actors
   target.hp = target.maxHp = 500
-  act(g, 1.1, { press: ['b', 'a', 'x', 'y'], heavy: true })
+  Object.assign(g.actors[0], { combo: 'xb', comboUntil: 4 })
+  act(g, 1.1, { press: ['a', 'y'], heavy: true })
   act(g, 0.02)
   const [zone] = g.hazards
   const before = distance(target, zone)

@@ -1,6 +1,7 @@
 import { enemies, roach, type EnemyKind } from './enemies.ts'
 import {
   ELEMENTS,
+  FINISHERS,
   GIMMICKS,
   GIMMICK_FIELDS,
   RECIPES,
@@ -24,6 +25,7 @@ import {
   type Player,
   type Point,
   type Projectile,
+  type Reaction,
   type Reagent,
   type Roach,
   type Role,
@@ -35,7 +37,7 @@ import { afloat, ashore, offsets, rolled, type Shift } from './pages.ts'
 
 export const ROOM_KEYS = 'ABCDEFGHJKLMNPQRSTUVWXYZ23456789'
 // A tab left open across a deploy must reload before reading new delta rules.
-export const ROOM_PROTOCOL = 24
+export const ROOM_PROTOCOL = 25
 export const REJOIN_MS = { lobby: 5000, match: 15000 }
 export type RoomMode = Exclude<Mode, 'training'>
 export type Lobby = {
@@ -241,6 +243,7 @@ const EVENT_KINDS: readonly EventKind[] = [
   'flare',
 ]
 const REAGENTS: readonly Reagent[] = ['water', 'fire', 'spark', 'growth']
+const REACTIONS = Object.keys(FINISHERS) as Reaction[]
 const SPELLS = Object.keys(RECIPES) as Spell[]
 const SPELL_IDX = new Map<Spell, number>(SPELLS.map((s, i) => [s, i]))
 const KIND_IDX = new Map<Kind, number>(KINDS.map((k, i) => [k, i]))
@@ -723,6 +726,8 @@ type CachedActor = {
   qAng: number
   qHp: number
   qMana: number
+  combo: number // 0 = none, else 1 + index in REACTIONS
+  qComboUntil: number // absolute game time, in milliseconds
   attack: number // 0=null, 1=light, 2=heavy
   queue: Element[]
   qKey: number
@@ -921,6 +926,8 @@ function quantizeActor(a: Actor): CachedActor {
     qHp: qActorHp(a.hp, meta.maxHp),
     // Round down so the bar never promises a cast before it's affordable.
     qMana: a.kind === 'player' ? Math.floor(a.mana) : 0,
+    combo: a.combo ? REACTIONS.indexOf(a.combo) + 1 : 0,
+    qComboUntil: a.combo ? qMs(a.comboUntil ?? 0) : 0,
     attack,
     queue,
     qKey: queueKey(queue),
@@ -976,6 +983,8 @@ function materializeActor(c: CachedActor): Actor {
     dz: Math.cos(ang),
     hp: decodeHp(c.qHp, meta.maxHp),
     mana: c.qMana,
+    combo: c.combo ? REACTIONS[c.combo - 1] : undefined,
+    comboUntil: c.combo ? c.qComboUntil / 1000 : undefined,
     maxHp: meta.maxHp,
     invuln: c.qInvuln / TIMER_SCALE,
     burn: c.qBurn / TIMER_SCALE,
@@ -1177,6 +1186,8 @@ function collectMessageIds(msg: StateMessage, codec: IdCodec, outAdded: string[]
   }
   const g = msg.data
   add(g.winner)
+  add(g.hitStop?.owner)
+  add(g.hitStop?.target)
   for (const id in msg.ack) add(id)
   for (const a of g.actors) add(a.id)
   for (const p of g.projectiles) add(p.owner)
@@ -1250,6 +1261,17 @@ function readLife(r: Reader, c: Life, ids: IdCodec) {
     c.gOwner = ''
   }
 }
+// The reaction travels with score and mana. Its deadline only changes on a
+// fresh reaction, so even a frozen clock needs no countdown corrections.
+function writeCombo(w: Writer, c: CachedActor) {
+  w.u8(c.combo)
+  if (c.combo) w.varuint(c.qComboUntil)
+}
+function readCombo(r: Reader, c: Pick<CachedActor, 'combo' | 'qComboUntil'>) {
+  c.combo = r.u8()
+  c.qComboUntil = c.combo ? r.varuint() : 0
+}
+
 function writeFullActor(w: Writer, c: CachedActor, a: Actor, ids: IdCodec) {
   ids.write(w, c.id)
   const kindIdx = KIND_IDX.get(c.meta.kind) ?? 0
@@ -1258,7 +1280,8 @@ function writeFullActor(w: Writer, c: CachedActor, a: Actor, ids: IdCodec) {
   const fullHp = c.qHp >= qMaxHp
   const hasYOrVy = c.qy !== 0 || c.qvy !== 0
   const hasVel = c.qvx !== 0 || c.qvz !== 0
-  const hasScore = c.casts !== 0 || c.kills !== 0 || c.deaths !== 0 || c.qDamage !== 0 || c.swarmKills !== 0
+  const hasScore =
+    c.casts !== 0 || c.kills !== 0 || c.deaths !== 0 || c.qDamage !== 0 || c.swarmKills !== 0 || c.combo !== 0
   const extMask =
     (c.attack !== 0 ? 1 : 0) |
     (c.queue.length !== 0 ? 2 : 0) |
@@ -1318,13 +1341,15 @@ function writeFullActor(w: Writer, c: CachedActor, a: Actor, ids: IdCodec) {
         (c.kills ? 2 : 0) |
         (c.deaths ? 4 : 0) |
         (c.qDamage ? 8 : 0) |
-        (c.swarmKills ? 16 : 0)
+        (c.swarmKills ? 16 : 0) |
+        (c.combo ? 128 : 0)
       w.u8(sm)
       if (sm & 1) w.varuint(c.casts)
       if (sm & 2) w.varuint(c.kills)
       if (sm & 4) w.varuint(c.deaths)
       if (sm & 8) w.varuint(c.qDamage)
       if (sm & 16) w.varuint(c.swarmKills)
+      if (sm & 128) writeCombo(w, c)
     }
   }
 }
@@ -1376,6 +1401,7 @@ function readFullActor(r: Reader, ids: IdCodec): CachedActor {
   let deaths = 0
   let qDamage = 0
   let swarmKills = 0
+  const combo = { combo: 0, qComboUntil: 0 }
   const life = noLife()
   if (hasExt) {
     const ext = r.u16()
@@ -1401,6 +1427,7 @@ function readFullActor(r: Reader, ids: IdCodec): CachedActor {
       if (sm & 4) deaths = r.varuint()
       if (sm & 8) qDamage = r.varuint()
       if (sm & 16) swarmKills = r.varuint()
+      if (sm & 128) readCombo(r, combo)
     }
   }
   return {
@@ -1415,6 +1442,7 @@ function readFullActor(r: Reader, ids: IdCodec): CachedActor {
     qAng,
     qHp,
     qMana,
+    ...combo,
     attack,
     queue,
     qKey: queueKey(queue),
@@ -1500,7 +1528,8 @@ function writeActorDelta(
     (curr.qDamage !== prev.qDamage ? 8 : 0) |
     (curr.swarmKills !== prev.swarmKills ? 16 : 0) |
     (metaChanged ? 32 : 0) |
-    (curr.qMana !== prev.qMana ? 64 : 0)
+    (curr.qMana !== prev.qMana ? 64 : 0) |
+    (curr.combo !== prev.combo || curr.qComboUntil !== prev.qComboUntil ? 128 : 0)
 
   const diff1 =
     (curr.attack !== prev.attack ? 1 : 0) |
@@ -1592,6 +1621,7 @@ function writeActorDelta(
         writeActorMeta(w, curr.meta, defMon)
       }
       if (scoreMask & 64) w.u8(curr.qMana)
+      if (scoreMask & 128) writeCombo(w, curr)
     }
   }
   return diff0
@@ -1668,6 +1698,7 @@ function readActorDelta(r: Reader, prev: CachedActor, ids: IdCodec, dt: number):
         c.meta = readActorMeta(r, KINDS[mb & 127] ?? 'player', !!(mb & 128))
       }
       if (sm & 64) c.qMana = r.u8()
+      if (sm & 128) readCombo(r, c)
     }
   }
   return c
@@ -3012,6 +3043,41 @@ function readShift(r: Reader): Shift | undefined {
 }
 const ahead = (s: Shift | undefined, dt: number) => s && rolled(s, dt)
 
+// The match clock stands still while this clock runs. Send the whole shot
+// on each frozen packet so a rejoin can pick it up without the hit event.
+const STOPS = ['smash', 'combo', 'ko'] as const
+function writeStop(w: Writer, ids: IdCodec, stop: Game['hitStop']) {
+  w.u8(stop ? STOPS.indexOf(stop.kind) + 1 : 0)
+  if (!stop) return
+  w.varuint(qMs(stop.left))
+  w.varuint(qMs(stop.duration))
+  w.i16(qPos(stop.x))
+  w.i16(qPos(stop.y))
+  w.i16(qPos(stop.z))
+  w.i16(qPos(stop.dx))
+  w.i16(qPos(stop.dz))
+  w.u8(SPELL_IDX.get(stop.spell)!)
+  ids.write(w, stop.owner)
+  ids.write(w, stop.target)
+}
+function readStop(r: Reader, ids: IdCodec): Game['hitStop'] {
+  const tag = r.u8()
+  if (!tag) return
+  return {
+    kind: STOPS[tag - 1],
+    left: r.varuint() / 1000,
+    duration: r.varuint() / 1000,
+    x: r.i16() / POS_SCALE,
+    y: r.i16() / POS_SCALE,
+    z: r.i16() / POS_SCALE,
+    dx: r.i16() / POS_SCALE,
+    dz: r.i16() / POS_SCALE,
+    spell: SPELLS[r.u8()],
+    owner: ids.read(r),
+    target: ids.read(r),
+  }
+}
+
 export class StateEncoder {
   private w = new Writer(8192)
   private ids = new IdCodec()
@@ -3132,6 +3198,7 @@ export class StateEncoder {
     }
     if (deck) writeDeck(w, g, ids)
     if (g.shift) writeShift(w, g.shift)
+    writeStop(w, ids, g.hitStop)
     if (hasTimer) w.varuint(timerMs)
     if (hasWaveRem) {
       w.varuint(g.wave)
@@ -3262,7 +3329,8 @@ export class StateEncoder {
     this.shift = ahead(this.shift, dt)
     const shiftChanged = !sameShift(this.shift, g.shift)
     if (shiftChanged) this.shift = qShift(g.shift)
-    const hasMetaOrIds = newIds.length > 0 || modeChanged || layoutChanged || deckChanged || shiftChanged
+    const hasMetaOrIds =
+      newIds.length > 0 || modeChanged || layoutChanged || deckChanged || shiftChanged || !!g.hitStop
     const timerChanged = timerMs !== Math.max(0, this.timerMs - dtMs)
     const waveRemChanged = g.wave !== this.wave || g.remaining !== this.remaining
     const winnerChanged = g.winner !== this.winner
@@ -3324,7 +3392,8 @@ export class StateEncoder {
           (modeChanged ? 2 : 0) |
           (layoutChanged ? 4 : 0) |
           (deckChanged ? 8 : 0) |
-          (shiftChanged ? 16 : 0),
+          (shiftChanged ? 16 : 0) |
+          (g.hitStop ? 32 : 0),
       )
       if (newIds.length > 0) {
         w.u8(newIds.length)
@@ -3341,6 +3410,7 @@ export class StateEncoder {
       }
       if (deckChanged) writeDeck(w, g, ids)
       if (shiftChanged) writeShift(w, this.shift)
+      if (g.hitStop) writeStop(w, ids, g.hitStop)
     }
     if (timerChanged) w.varuint(timerMs)
     if (waveRemChanged) {
@@ -3743,6 +3813,7 @@ export class StateDecoder {
 
     const deck = mdb & 64 ? readDeck(r, ids) : { cards: [] }
     const shift = mdb & 128 ? readShift(r) : undefined
+    const hitStop = readStop(r, ids)
     const timerMs = hasTimer ? r.varuint() : 0
     const wave = hasWaveRem ? r.varuint() : 0
     const remaining = hasWaveRem ? r.varuint() : 0
@@ -3839,6 +3910,7 @@ export class StateDecoder {
       mode,
       difficulty,
       phase,
+      hitStop,
       time: gameTime,
       timer: timerMs / 1000,
       wave,
@@ -3878,6 +3950,7 @@ export class StateDecoder {
 
     const ids = this.ids
     this.shift = ahead(this.shift, dt)
+    let hitStop: Game['hitStop']
     if (h0 & 128) {
       const mb = r.u8()
       if (mb & 1) {
@@ -3900,6 +3973,7 @@ export class StateDecoder {
       }
       if (mb & 8) this.deck = readDeck(r, ids)
       if (mb & 16) this.shift = readShift(r)
+      if (mb & 32) hitStop = readStop(r, ids)
     }
     this.timerMs = h0 & 8 ? r.varuint() : Math.max(0, this.timerMs - dtMs)
     if (h0 & 16) {
@@ -4149,6 +4223,7 @@ export class StateDecoder {
       mode: this.mode,
       difficulty: this.difficulty,
       phase,
+      hitStop,
       time: gameTime,
       timer: this.timerMs / 1000,
       wave: this.wave,

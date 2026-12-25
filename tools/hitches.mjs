@@ -1,6 +1,6 @@
 // Measure first-use hitches in the built game on the local GPU. Each run starts
 // a fresh browser profile, so the GPU shader cache is cold, as it is for a new
-// player. It enters a solo Versus match and casts every mix, alternating light
+// player. It enters a solo Versus match and casts each direct mix, alternating light
 // and heavy. It reports long frames with the WebGL programs linked and the
 // WebGL calls that blocked during each one.
 //
@@ -16,7 +16,7 @@ import { once } from 'node:events'
 import { existsSync, mkdirSync, writeFileSync } from 'node:fs'
 import sirv from 'sirv'
 import { chromium } from 'playwright'
-import { RECIPES } from '../src/recipes.ts'
+import { RECIPES, comboOnly } from '../src/recipes.ts'
 
 const flag = (name) => process.argv.includes('--' + name)
 const server = createServer(sirv('dist', { brotli: true }))
@@ -80,7 +80,7 @@ function probe() {
   wrap(WebGL2RenderingContext.prototype)
 }
 
-// Enter a match, cast every mix and report the long frames.
+// Enter a match, cast each direct mix and report the long frames.
 async function play(page, menuReady) {
   const phase = (name) => page.evaluate((name) => (window.__hitch.phase = name), name)
   const gpu = await page.evaluate(() => {
@@ -107,7 +107,7 @@ async function play(page, menuReady) {
     writeFileSync('output/enter.cpuprofile', JSON.stringify(profile))
   }
   await phase('fight')
-  const spells = Object.keys(RECIPES).filter((s) => s !== 'ink' && !RECIPES[s].dud)
+  const spells = Object.keys(RECIPES).filter((s) => s !== 'ink' && !RECIPES[s].dud && !comboOnly(s))
   const keys = { x: 'Digit1', b: 'Digit2', y: 'Digit3', a: 'Digit4' }
   for (const [i, spell] of (flag('quick') ? spells.filter((s) => s.length <= 2) : spells).entries()) {
     if (!(await page.locator('#hp').isVisible())) break

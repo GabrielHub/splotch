@@ -1,4 +1,4 @@
-import { recipe, RECIPES, type Actor, type Game } from '../model'
+import { loaded, RECIPES, type Actor, type Game } from '../model'
 import { pouring } from '../combat'
 import { isBoss } from '../enemies'
 import { STAGGER } from '../systems/rules'
@@ -206,7 +206,7 @@ function drawPlating(fx: EffectDraw, a: Actor) {
 
 function drawCharge(fx: EffectDraw, g: Game, a: Actor) {
   const { x, y, z, dx, dz, charge } = a
-  const spell = recipe(a.queue),
+  const spell = loaded(a),
     caller = calling(g, a),
     c = caller ? seatColor(g, caller.id) : ink(spell),
     m = fx.magic,

@@ -36,13 +36,13 @@ export const drills = {
   steam: 'xb',
   storm: 'xy',
   meteor: 'bby',
-  nova: 'xbya',
   bloom: 'xa',
 } as const
 export const chains = {
   boil: ['x', 'b', 'xb'],
   conduct: ['x', 'y', 'xy'],
   wildfire: ['aa', 'b', 'ba'],
+  nova: ['x', 'b', 'xb'],
 } as const
 type Chain = keyof typeof chains
 export const isChain = (stage: Lesson): stage is Chain => stage in chains
@@ -69,6 +69,8 @@ export function available(stage: Lesson) {
 
 export function requestedSpell(t: Tutorial): Spell | undefined {
   const s = t.stage
+  // Show the two colors to load. The earned cast itself is Supernova.
+  if (s === 'nova' && t.count) return 'ya'
   if (isChain(s)) return chains[s][t.primedUntil ? 1 : 0]
   if (s in drills) return drills[s as keyof typeof drills]
 }
@@ -125,9 +127,9 @@ function spawn(g: Game, kind: Enemy, trial = false) {
 
 // How far each lesson's cast carries. The Mage's light streams, cones and
 // vines are much shorter than everything else thrown at range.
-export function lessonReach(role: Actor['role'], stage: Lesson) {
+export function lessonReach(role: Actor['role'], stage: Lesson, finisher = false) {
   if (role === 'warrior') return 3
-  return role === 'mage' && (stage === 'water' || isChain(stage)) ? 5.5 : 11
+  return role === 'mage' && !finisher && (stage === 'water' || isChain(stage)) ? 5.5 : 11
 }
 
 // Bring a stranded Sentinel to the player, with nothing standing between them.
@@ -186,6 +188,7 @@ function prepare(g: Game, stage: Lesson) {
   ecs(g).clearSpells(stage === 'wildfire' ? (f) => f.kind === 'heal' : undefined)
   const me = g.actors[0]
   me.queue = []
+  me.combo = me.comboUntil = undefined
   me.attack = null
   me.charge = 0
   if (stage === 'counter' || stage === 'dash') return
@@ -327,12 +330,13 @@ export function stepTutorial(g: Game, input: Input, dt: number) {
     if (wasDud && input.clear) next(g)
     return
   }
-  const heavy = stage === 'meteor'
-  const expected = requestedSpell(t)!
+  const finish = stage === 'nova' && t.count > 0
+  const heavy = stage === 'meteor' || finish
+  const expected = finish ? 'xbya' : requestedSpell(t)!
   for (const e of events) {
     if (e.kind === 'cast') {
       if (e.spell !== expected || !!e.heavy !== heavy) t.feedback = 'wrong'
-      else if (heavy && e.charge !== 1) t.feedback = 'short'
+      else if (stage === 'meteor' && e.charge !== 1) t.feedback = 'short'
       else t.pending = true
     }
     if (stage === 'bloom') {
@@ -342,8 +346,11 @@ export function stepTutorial(g: Game, input: Input, dt: number) {
     if (e.kind !== 'hit' || e.castSpell !== expected || !!e.heavy !== heavy) continue
     // A held stream lands many beats. Each cast is still one try.
     if (stage === 'water' && !t.pending) continue
-    if (heavy && (e.hazard !== 'meteor' || e.charge !== 1)) continue
-    if (stage === 'nova' && e.hazard !== 'nova') continue
+    if (stage === 'meteor' && (e.hazard !== 'meteor' || e.charge !== 1)) continue
+    if (finish) {
+      if (e.hazard === 'nova' && t.pending) return next(g)
+      continue
+    }
     if (isChain(stage)) {
       if (!t.primedUntil) {
         if (e.spell !== expected) continue
@@ -360,7 +367,12 @@ export function stepTutorial(g: Game, input: Input, dt: number) {
       t.hits[stage] ??= Math.round(e.value!)
     t.pending = false
     t.primedUntil = 0
-    if (++t.count >= 2 || stage === 'nova') return next(g)
+    if (++t.count >= 2) return next(g)
+    if (stage === 'nova') {
+      // Keep the cluster and the actual window the Steam hit opened.
+      t.feedback = undefined
+      return
+    }
     t.feedback = 'again'
     if (isChain(stage) || heavy) {
       ecs(g).remove(g.fields)
@@ -373,13 +385,20 @@ export function stepTutorial(g: Game, input: Input, dt: number) {
     t.pending = false
     t.feedback = 'miss'
   }
+  // The combo is spent on release. Give its delayed blast time to land.
+  const expired = finish && !t.pending && me.combo !== 'xb'
   if (
     isChain(stage) &&
-    (foe.hp <= 0 || (t.primedUntil && g.time >= t.primedUntil) || t.feedback === 'miss')
+    (expired || foe.hp <= 0 || (t.primedUntil && g.time >= t.primedUntil) || t.feedback === 'miss')
   ) {
+    if (stage === 'nova') {
+      t.count = 0
+      me.combo = me.comboUntil = undefined
+    }
+    t.pending = false
     t.primedUntil = 0
     t.feedback = 'dry'
-    ecs(g).remove(g.fields)
+    ecs(g).clearSpells()
     targets(g)
   }
 }

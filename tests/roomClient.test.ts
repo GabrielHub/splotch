@@ -1,7 +1,7 @@
 import assert from 'node:assert/strict'
 import { test, vi, type TestContext } from 'vite-plus/test'
 import { idle, type Game } from '../src/model.ts'
-import { snapshotAge } from '../src/prediction.ts'
+import { Prediction, snapshotAge } from '../src/prediction.ts'
 import { createStateEncoder, decodeClientInput, type ServerMessage } from '../src/protocol.ts'
 import { InputStream, RoomClient, advance } from '../src/roomClient.ts'
 import { keepSeat, takeSeat } from '../src/seat.ts'
@@ -19,6 +19,41 @@ test('remote motion stays continuous through uneven delivery and stops extrapola
   assert.equal(snapshotAge(age, 0.2, 0), 0.05)
   assert.equal(snapshotAge(0.05, 0.02, 0.2), 0)
   assert.equal(snapshotAge(0.05, 0.02, -1), 0)
+})
+
+test('prediction keeps sequencing controls through a stop without replaying frozen motion', () => {
+  const game = createGame('training', [{ id: 'p', name: 'P', role: 'mage', skin: 0 }])
+  const prediction = new Prediction()
+  const ack = { seq: 0, held: 0 }
+  const move = { ...idle(), mx: 1 }
+  const dt = 1 / 60
+  prediction.reconcile(game, 'p', ack)
+  const seq = prediction.sample(game, 'p', move, dt)
+  game.hitStop = {
+    kind: 'smash',
+    spell: 'yyyy',
+    owner: 'p',
+    target: 'dummy-0',
+    x: 0,
+    y: 1,
+    z: 0,
+    dx: 0,
+    dz: 1,
+    duration: 0.24,
+    left: 0.2,
+  }
+  const before = structuredClone(game.actors)
+  prediction.reconcile(game, 'p', ack)
+  assert.equal(prediction.sample(game, 'p', { ...move, dash: true }, dt), seq + 1)
+  assert.deepEqual(game.actors, before)
+  game.hitStop = undefined
+  const fresh = new Prediction()
+  const expected = structuredClone(game)
+  fresh.reconcile(expected, 'p', ack)
+  fresh.sample(expected, 'p', idle(), dt)
+  prediction.reconcile(game, 'p', ack)
+  prediction.sample(game, 'p', idle(), dt)
+  assert.deepEqual(game.actors, expected.actors)
 })
 
 test('continuous aim is coalesced but triggers, movement and one-shot inputs stay responsive', () => {

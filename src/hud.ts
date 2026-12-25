@@ -1,6 +1,6 @@
 import { label, guestMix } from './bindings'
 import { guardians, upcoming } from './floorCards'
-import { FIELD_SECONDS, openings, reagent, type Reaction } from './alchemy'
+import { FIELD_SECONDS, openings, reagent } from './alchemy'
 import { EARSHOT, stationAt } from './systems/chests'
 import type { Couch } from './couch'
 import { allied, CREW_NAMES, crewsOf, goal, teamed } from './crews.ts'
@@ -10,13 +10,18 @@ import { isNote } from './systems/bosses/hush'
 import {
   type Element as Rune,
   MAX_MIX,
+  COMBO_SECONDS,
+  FINISHERS,
+  comboOnly,
+  comboSpell,
+  type Spell,
   PVP_TIME,
   form,
   type Actor,
   type Element as Hue,
   RECIPES,
   ELEMENTS,
-  recipe,
+  loaded,
   type Game,
   type GameEvent,
   type Reagent,
@@ -285,6 +290,7 @@ function updateGauges(el: ReturnType<typeof gauges>, a: Actor, cooldown: number,
 
 type HudRefs = {
   damage: HTMLElement
+  impact: HTMLElement
   labels: HTMLElement
   status: HTMLElement
   ascent: HTMLElement
@@ -313,6 +319,7 @@ type HudRefs = {
   party: HTMLElement
   load: HTMLElement
   palette: HTMLElement
+  combo: HTMLElement
   formula: HTMLElement
   slots: HTMLElement
   mix: HTMLElement
@@ -417,7 +424,9 @@ export class Hud {
   private hpText = ''
   private mixText = ''
   private deliveryText = ''
-  private opened: Partial<Record<Rune, Reaction>> = {}
+  private opened: Partial<Record<Rune, Spell>> = {}
+  private combo?: Spell
+  private selected?: Spell
   private slotsSig = ''
   private bossHpVal = -1
   private bossArmorVal = -1
@@ -478,21 +487,22 @@ export class Hud {
     this.gimmickPeak = 0
     this.bossHpVal = this.hpVal = this.powerVal = this.linkBarVal = -1
     this.lastUnlocked = -1
-    view.innerHTML = `<div class="damage" hidden></div><div id="labels"></div>
+    view.innerHTML = `<div class="damage" hidden></div><div id="labels"></div><div id="impact" hidden></div>
     <div id="ascent" role="status" hidden></div>
     <div id="deck" hidden></div>
     <div id="status"><div id="phase"></div><div id="floors" hidden>${'<i></i>'.repeat(FLOORS)}</div><div id="count"></div></div><div id="boss" hidden><b id="bossName"></b><em id="bossWard"></em><i id="bossArmor" hidden></i><div id="bossLife"><u class="lag"></u><i id="bossHp"></i></div><div id="swarm"></div><div id="gimmick" hidden><span></span><s><i></i></s></div></div>
     <div id="vitals"><header><strong id="hp"></strong>${dashRing()}</header><div class="life" id="life"></div>${manaBar()}</div>
     <div id="party"></div>
-    <div id="load"><div id="palette"></div><div id="formula"><div class="slots" id="slots"></div><div class="delivery"><div id="mix"></div><small id="delivery"></small></div></div><div id="charge"><i id="power"></i></div></div>
+    <div id="load"><div id="combo" hidden></div><div id="palette"></div><div id="formula"><div class="slots" id="slots"></div><div class="delivery"><div id="mix"></div><small id="delivery"></small></div></div><div id="charge"><i id="power"></i></div></div>
     <div id="out" role="status" hidden><strong>Knocked out</strong><span></span><b></b><s hidden><i></i></s></div>
     <div id="help"></div><div id="training" role="status"></div>
     <button id="stop" aria-label="Pause">${icon('pause')}</button>${touchMarkup}`
     this.rally.begin()
-    this.callee = undefined
+    this.callee = this.combo = this.selected = undefined
     this.deck.begin()
     this.el = {
       damage: view.firstElementChild as HTMLElement,
+      impact: get('impact'),
       labels: get('labels'),
       status: get('status'),
       ascent: get('ascent'),
@@ -521,6 +531,7 @@ export class Hud {
       party: get('party'),
       load: get('load'),
       palette: get('palette'),
+      combo: get('combo'),
       formula: get('formula'),
       slots: get('slots'),
       mix: get('mix'),
@@ -617,6 +628,41 @@ export class Hud {
     el.outWait.textContent = wait
   }
 
+  // A reaction turns the palette into four single-color finishers. Print
+  // the two pairs above them, with a fuse that waits during hitstop.
+  private finishers(g: Game, me: Actor) {
+    const pair = me.combo
+    const strip = this.el.combo
+    if (this.combo !== pair) {
+      this.combo = pair
+      strip.hidden = !pair
+      this.el.palette.classList.toggle('finishing', !!pair)
+      if (pair) {
+        const choices = Object.entries(FINISHERS[pair]).filter(([code]) => code.length === 2)
+        strip.style.setProperty('--accent', RECIPES[pair].color)
+        strip.innerHTML =
+          '<strong>' +
+          RECIPES[pair].name +
+          ' · Heavy</strong>' +
+          choices
+            .map(
+              ([code, result]) =>
+                '<span>' +
+                Array.from(code, (k) => ball(k as Rune, !!this.pad)).join('') +
+                RECIPES[result].name +
+                '</span>',
+            )
+            .join('') +
+          '<i></i>'
+        if (!this.busy) stamp(strip, 1.12, 180)
+      }
+    }
+    if (pair) {
+      const left = Math.max(0, (me.comboUntil! - g.time) / COMBO_SECONDS)
+      strip.style.setProperty('--remaining', String(qBar(left)))
+    }
+  }
+
   // Each color names the reaction it would set off on the foe in front, or on
   // the ground under it, so a chain can be read before it is cast.
   private hints(g: Game, me: Actor) {
@@ -635,10 +681,11 @@ export class Hud {
         target = a
       }
     }
-    const open = me.hp > 0 ? openings(g, target, target) : {}
+    const open = me.hp > 0 && !me.combo ? openings(g, target, target) : {}
+    this.finishers(g, me)
     for (const item of this.paletteItems) {
       const rune = item.dataset.k as Rune
-      const reaction = open[reagent(rune)!]
+      const reaction = me.combo ? comboSpell(me.combo, rune) : open[reagent(rune)!]
       if (this.opened[rune] === reaction) continue
       this.opened[rune] = reaction
       const name = item.querySelector('small')
@@ -646,7 +693,7 @@ export class Hud {
       item.classList.toggle('opens', !!reaction)
       item.style.setProperty('--opens', reaction ? RECIPES[reaction].color : '')
     }
-    const selected = recipe(me.queue)
+    const selected = loaded(me)
     const element = reagent(selected)
     const next = element && open[element]
     const mate = calling(g, me)
@@ -701,7 +748,7 @@ export class Hud {
         }
       }
       if (!a) continue
-      const selected = recipe(a.queue)
+      const selected = loaded(a)
       const mate = calling(g, a)
       const mix = mate
         ? { ...RECIPES.ink, name: 'Call ' + mate.name, color: seatColor(g, mate.id) }
@@ -712,12 +759,21 @@ export class Hud {
         seat.hpText = hpText
         seat.hp.textContent = hpText
       }
-      const spellText = mix.dud ? mix.name + ' · clear' : mix.name
+      const spellText = mix.dud
+        ? mix.name + ' · clear'
+        : a.combo && !a.queue.length
+          ? RECIPES[a.combo].name + ' combo'
+          : mix.name
       if (seat.spellText !== spellText) {
         seat.spellText = spellText
         seat.spell.textContent = spellText
       }
-      const methodText = a.attack && !mix.dud && !mate ? form(selected, a.role, a.attack) : ''
+      const methodText =
+        a.combo && !mate && !mix.dud
+          ? 'Heavy · ' + Math.ceil(a.comboUntil! - g.time) + 's'
+          : a.attack && !mix.dud && !mate
+            ? form(selected, a.role, a.attack)
+            : ''
       if (seat.methodText !== methodText) {
         seat.methodText = methodText
         seat.method.textContent = methodText
@@ -837,6 +893,16 @@ export class Hud {
     }
     if (!me) return
     const el = this.el
+    const cut = data.shake && !calm.matches && g.hitStop
+    if (el.impact.hidden !== !cut) {
+      el.impact.hidden = !cut
+      if (cut) {
+        const spell = RECIPES[cut.spell]
+        const label = cut.kind === 'ko' ? 'KO' : cut.kind === 'combo' ? 'Combo' : 'Smash'
+        el.impact.style.setProperty('--accent', spell.color)
+        el.impact.innerHTML = '<b>' + label + '</b>' + spell.name
+      }
+    }
     this.busy = world.resolution.busy
     const staged = g.phase !== 'intro' && !world.staging
     if (this.staged !== staged) {
@@ -879,6 +945,7 @@ export class Hud {
       for (let i = 0; i < el.palette.children.length; i++)
         this.paletteItems.push(el.palette.children[i] as HTMLElement)
       this.opened = {}
+      if (me.combo) this.combo = undefined
       this.lastUnlocked = -1
       // The key legend is for the first few matches. After that it lives under Pause → Controls.
       el.help.hidden = data.xp >= 100 && g.mode !== 'training'
@@ -1123,10 +1190,11 @@ export class Hud {
       updateGauges(el.gauges, me, mods(g).dash, dt)
     }
     const key = me.queue.join('')
-    const selected = recipe(me.queue)
+    const selected = loaded(me)
     const spell = RECIPES[selected]
     const mate = calling(g, me)
-    if (key !== this.lastMix || this.callee !== mate?.id) {
+    if (key !== this.lastMix || this.callee !== mate?.id || this.selected !== selected) {
+      this.selected = selected
       this.callee = mate?.id
       const added = key.length > this.lastMix.length ? key.at(-1) : undefined
       this.lastMix = key
@@ -1158,15 +1226,17 @@ export class Hud {
       ? isWhole(mate)
         ? 'Cast now'
         : 'Too early'
-      : spell.dud
-        ? touch
-          ? 'Tap Clear'
-          : (pad ? 'LB' : label('clear')) + ' · Clear'
-        : me.attack
-          ? form(selected, me.role, me.attack)
-          : light === heavy
-            ? light
-            : light + ' / ' + heavy
+      : comboOnly(selected)
+        ? 'Heavy · ' + form(selected, me.role, 'heavy')
+        : spell.dud
+          ? touch
+            ? 'Tap Clear'
+            : (pad ? 'LB' : label('clear')) + ' · Clear'
+          : me.attack
+            ? form(selected, me.role, me.attack)
+            : light === heavy
+              ? light
+              : light + ' / ' + heavy
     if (this.deliveryText !== deliveryText) {
       this.deliveryText = deliveryText
       el.delivery.textContent = deliveryText

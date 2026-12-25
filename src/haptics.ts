@@ -1,9 +1,9 @@
 import { rideTime, rush } from './ascent.ts'
 import { BEAT, LOW } from './heartbeat.ts'
 import { LOOSE, REST } from './pages.ts'
-import { form, type Actor, type Game, type GameEvent } from './model.ts'
+import { form, loaded, type Actor, type Game, type GameEvent } from './model.ts'
 import type { Feel, Level, Pulse } from './motors.ts'
-import { RECIPES, recipe, type Element, type Spell } from './recipes.ts'
+import { RECIPES, type Element, type Spell } from './recipes.ts'
 import { NO_CARD } from './systems/cards.ts'
 import { RIDE, TOUCHDOWN, isBossWave } from './systems/tower.ts'
 
@@ -379,7 +379,7 @@ export class Pulsebeat {
     let hold: Level | undefined
     const charge = me && me.hp > 0 && me.attack ? me.charge : 0
     if (me && charge > 0.06) {
-      if (me.attack === 'light' && form(recipe(me.queue), me.role, 'light') === 'stream') hold = flow(charge)
+      if (me.attack === 'light' && form(loaded(me), me.role, 'light') === 'stream') hold = flow(charge)
       else {
         hold = strain(charge, me.attack === 'heavy')
         if (charge >= 1 && this.charge < 1) feels.push(cue('charged'))

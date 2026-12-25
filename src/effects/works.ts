@@ -4,7 +4,7 @@ import type { Game, Hazard, Spell } from '../model'
 import { MINE_FUSE } from '../combat'
 import { family, steams, type Footprint } from '../footprint'
 import { ground } from '../collision'
-import { EELS, TWISTER, WORKS, WORK_UNIT, eel, twister, type Blow, type Work } from '../works'
+import { EELS, FLOOD, TWISTER, WORKS, WORK_UNIT, eel, twister, type Blow, type Work } from '../works'
 import { type EffectDraw, hash, ink, pale, path, rot, saturate, segment, tau, up } from './draw'
 
 // Every big mix has a body of its own that stands, rolls or grows where its
@@ -1012,6 +1012,121 @@ const BODIES: Partial<Record<Spell, (s: Stage) => void>> = {
     }
     hoop(s, r, 0.24, 0.5, s.c, s.out, 'leaf')
     if (s.now > 0 && tug < 1) inward(s, r, 0.55)
+  },
+
+  xxby(s) {
+    // Branches of lightning ride the breaker. Each vent behind it gets
+    // its jet from the actual steam impact, even if the wave meets cover.
+    const f = (1 + pace(s, FLOOD.every, FLOOD.steps)) * FLOOD.stride
+    const size = s.grow * s.out,
+      height = 1.55 * s.k * size
+    breaker(s, f - 0.45, 1.9, height, '#2074ce', s.c, size)
+    const { x, y, z } = place(s, f, 0)
+    for (const side of [-1, 1]) {
+      const p = place(s, f - 0.45, side * 1.7)
+      s.fx.bolt(
+        x,
+        y + height,
+        z,
+        p.x - x,
+        p.y - y - height * 0.76,
+        p.z - z,
+        '#fff78b',
+        s.h.id + side,
+        size * 0.56,
+      )
+    }
+  },
+  xxba(s) {
+    // A low crown of briars chars to black, then flowers through the ash.
+    const { fx, w } = s
+    const heat = saturate((s.now - w.blows[1].t) * 7)
+    const bloom = ease((s.now - w.blows[2].t) * 4)
+    const size = s.k * ease(s.grow) * s.out
+    for (let i = 0; i < 9; i++) {
+      const a = (i * tau) / 9,
+        r = i % 3 ? 2.45 : 1.3
+      const { x, y, z } = place(s, Math.cos(a) * r, Math.sin(a) * r)
+      const h = (0.35 + 0.74 * ease(s.now * 5)) * size * (1 - heat * 0.63)
+      thorn(s, x, y, z, h, i, heat ? '#442a3a' : '#4b9e3f')
+      if (heat && !bloom) flame(s, x, y, z, size * 0.68, heat * 0.9, i * 13)
+      if (bloom) {
+        const d = size * bloom
+        fx.flowers.put(x, y + h * 0.5, z, d, d, d, '#ffecd0', rot.setFromAxisAngle(up, i))
+      }
+    }
+    if (bloom) hoop(s, w.blows[2].r * size * bloom, 0.2, 0.72, '#87ffb7', s.out, 'leaf')
+    fx.light(s.x, s.y + 1.2, s.z, bloom ? '#61ffbc' : s.c, 28 * heat * s.out)
+  },
+  xxya(s) {
+    // The petals spiral shut with the pull. Leaders jump from the tips
+    // to the heart of the flower before the bolt strikes.
+    const { fx, w } = s
+    const close = saturate(s.now / w.blows[0].t)
+    const power = saturate((s.now - w.blows[0].t) / (w.last - w.blows[0].t))
+    const reach = w.pull!.r * s.k * s.grow * (1 - 0.58 * close)
+    if (reach < 0.05) return
+    hoop(s, reach, s.k * 0.45, 0.65, '#41bbff', s.out, 'wave', true)
+    if (s.now > 0 && !power) inward(s, reach, 0.6)
+    for (let i = 0; i < 6; i++) {
+      const a = (i * tau) / 6 + close * 2
+      ribbon(segment, segment.length, (u, p) => {
+        const turn = a + 1.6 * u
+        const x = s.x + reach * u * Math.cos(turn),
+          z = s.z + reach * u * Math.sin(turn)
+        p.set(x, floorAt(s.g, x, z) + 0.14 + (0.4 + close) * u ** 2, z)
+      })
+      fx.magic.strip(segment, 0.82 * s.k, i % 2 ? '#26a674' : s.c, s.out, true, 'leaf')
+      if (power) {
+        const tip = segment[segment.length - 1]
+        fx.bolt(
+          tip.x,
+          tip.y,
+          tip.z,
+          s.x - tip.x,
+          s.y + 0.6 - tip.y,
+          s.z - tip.z,
+          '#fff998',
+          i + 17,
+          power * 0.6,
+        )
+      }
+    }
+    fx.magic.stamp('glow', s.x, s.y + 0.5, s.z, (0.75 + power) * s.k, pale, power)
+  },
+  bbya(s) {
+    // Each remaining spark circles the launch point on tiny beating wings.
+    // Its final dash to a moving foe uses the chain drawn by the strike.
+    const { fx, w } = s
+    for (let i = 0; i < w.blows.length; i++) {
+      const wait = w.blows[i].t - s.now
+      if (wait <= 0) continue
+      const dive = saturate(1 - wait / 0.28)
+      const a = (i * tau) / w.blows.length + s.now * 3.7
+      const size = s.grow * s.k,
+        r = (1 - dive ** 2) * size * 2.4
+      const x = s.x + r * Math.cos(a),
+        z = s.z + r * Math.sin(a)
+      const y = s.y + 0.7 + (1 - dive) * (0.85 + 0.48 * Math.sin(a * 2 + i))
+      const d = size * (0.17 + 0.1 * dive)
+      fx.core.put(x, y, z, d, d, d, pale)
+      fx.magic.stamp('glow', x, y, z, d * 6, s.c, 0.8)
+      const flap = Math.sin(fx.clock * 38 + i)
+      for (const side of [-1, 1]) {
+        const wing = side * d * (1.2 + 0.45 * flap)
+        fx.star.put(
+          x + Math.cos(a) * wing,
+          y + d * (0.75 - flap),
+          z + Math.sin(a) * wing,
+          d * 1.4,
+          d * 0.42,
+          d * 0.62,
+          '#fff6b6',
+          rot.setFromAxisAngle(up, -a),
+        )
+      }
+      fx.magic.stamp('flame', x + Math.sin(a) * d, y, z - Math.cos(a) * d, d * 2.8, '#ff5926', 0.95, dive, i)
+    }
   },
 }
 

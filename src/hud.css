@@ -759,3 +759,99 @@
     left: 68%;
   }
 }
+
+/* A Heavy can spend the reaction until the colored line runs out. */
+#combo:not([hidden]) {
+  display: flex;
+  align-items: center;
+  justify-content: center;
+  gap: 0.8em;
+  width: max-content;
+  margin: 0 auto 1em;
+  position: relative;
+  padding: 0.25em 0.65em 0.4em 0.3em;
+  background: var(--black);
+  font: var(--head);
+  font-size: clamp(11px, min(1.9vh, 2.8vw), 20px);
+  transform: skew(-6deg);
+  box-shadow: 0.2em 0.2em 0 #17141a55;
+}
+#combo strong {
+  color: var(--black);
+  background: var(--accent);
+  padding: 0.1em 0.45em;
+}
+#combo span {
+  display: flex;
+  align-items: center;
+  gap: 0.15em;
+}
+#combo .ball {
+  font-size: 0.72em;
+  box-shadow: none;
+  border: 0;
+  transform: skew(6deg);
+}
+#combo .ball + .ball {
+  margin-right: 0.3em;
+}
+#combo i {
+  position: absolute;
+  inset: auto 0 0;
+  height: 0.18em;
+  background: var(--accent);
+  transform: scaleX(var(--remaining));
+  transform-origin: left;
+}
+#palette.finishing .opens .ball {
+  animation: none;
+  outline-width: 0.14em;
+}
+#palette.finishing .opens small {
+  white-space: normal;
+  max-width: 7.2em;
+  text-wrap: balance;
+  line-height: 1.05;
+  align-content: center;
+}
+#hud.touch #combo {
+  font-size: min(2.75vw, 12px);
+}
+
+/* Keep the controls tappable through a cut, clear the health tags and
+   save the knockout panel for the return to the court. */
+#hud:has(#impact:not([hidden])) > :not(#impact, #stop) {
+  transition: none;
+  opacity: 0.16;
+}
+#hud:has(#impact:not([hidden])) :is(#labels, #out, #status, #boss) {
+  visibility: hidden;
+}
+#impact:not([hidden]) {
+  position: absolute;
+  top: max(6%, env(safe-area-inset-top));
+  left: 50%;
+  display: flex;
+  align-items: center;
+  width: max-content;
+  gap: 0.52em;
+  padding: 0.04em 0.85em 0.12em 0;
+  background: var(--black);
+  transform: translateX(-50%) rotate(-3deg) skew(-9deg);
+  font: var(--head);
+  font-size: clamp(17px, 4vmin, 50px);
+  box-shadow: 0.15em 0.15em 0 var(--accent);
+}
+#impact b {
+  font-size: 1.32em;
+  background: var(--accent);
+  color: var(--black);
+  padding: 0 0.36em;
+}
+@media (max-aspect-ratio: 0.88/1) {
+  #hud:not(.touch) #load:has(#combo:not([hidden])) {
+    left: 50%;
+    bottom: calc(3% + 5em);
+    font-size: min(3.9vw, 1em);
+  }
+}

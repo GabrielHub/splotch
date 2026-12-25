@@ -27,13 +27,14 @@ import { warmPortraits } from './portraits'
 import { puppet as body } from './puppets'
 import { Carved } from './carved'
 import { CameraKick, ImpactFrames } from './impactFrames'
+import { ImpactCamera } from './impactCamera'
 import { Impacts } from './impacts'
 import { HitHold } from './hitHold'
 import { outlined } from './lampLight'
 import { lit, REFLECTED } from './layers'
 import { onPaving } from './floorCast'
 import { warmMagicTextures } from './magic'
-import { recipe, RECIPES, type Actor, type Field, type Game, type GameEvent, type Player } from './model'
+import { loaded, RECIPES, type Actor, type Field, type Game, type GameEvent, type Player } from './model'
 import { snapshotAge } from './prediction'
 import { inView } from './puppetBounds'
 import type { Resolution } from './resolution'
@@ -273,6 +274,7 @@ export class MatchWorld {
   private impact!: ImpactFrames
   private glow = new Glow()
   private kick = new CameraKick()
+  private cut = new ImpactCamera()
   private rewards!: Rewards
   // The entrances and deaths of bosses.
   private director = new Director()
@@ -717,6 +719,7 @@ export class MatchWorld {
     this.layoutSeed = undefined
     this.attachToMainScene()
     this.kick.clear()
+    this.cut.clear()
     this.spotlight = undefined
     this.arena.reset()
     this.damage.clear()
@@ -767,7 +770,10 @@ export class MatchWorld {
   }
 
   aim(game: Game, x: number, y: number) {
-    ray.setFromCamera(pointer.set((2 * x) / innerWidth - 1, 1 - (2 * y) / innerHeight), this.host.camera)
+    ray.setFromCamera(
+      pointer.set((2 * x) / innerWidth - 1, 1 - (2 * y) / innerHeight),
+      this.cut.aim ?? this.host.camera,
+    )
     // An ink ball or a pan stands well above the floor behind it. Aim at it.
     for (const a of game.actors) {
       if (a.kind !== 'inkball' && a.kind !== 'pan') continue
@@ -916,9 +922,16 @@ export class MatchWorld {
     sky: T.HemisphereLight,
   ) {
     const high = this.host.resolution.fullEffects
-    const moving = online || game.time !== this.packet
+    // The lens and contact print get their own clock. Keep the court, cloth,
+    // water, ragdolls and remote extrapolation on the paused fight clock.
+    const elapsed = dt
+    if (game.hitStop) dt = 0
+    const moving = !game.hitStop && (online || game.time !== this.packet)
     const shown = game.time === this.packet ? this.drift : 0
-    this.drift = online && game.phase !== 'over' ? snapshotAge(this.drift, dt, game.time - this.packet) : 0
+    this.drift =
+      online && !game.hitStop && game.phase !== 'over'
+        ? snapshotAge(this.drift, dt, game.time - this.packet)
+        : 0
     this.packet = game.time
     // A snapshot holds its own copy of every pool. Carry them on until the next.
     if (this.drift > shown) drift(game, this.drift - shown)
@@ -1069,6 +1082,10 @@ export class MatchWorld {
         camera.rotateZ(force * 0.07 * Math.sin(t * 0.83 + 2))
       }
     } else camera.lookAt(this.focus)
+    if (shake && !stage && !this.edged && !this.spotlight)
+      this.cut.apply(game, camera, this.focus, elapsed, online, shared)
+    else this.cut.clear()
+    const burst = game.hitStop ? this.cut.burst : dt
     // The court hangs from the scales. The camera leans with it, and the world
     // outside is leaned back, so what moves on the screen is the floor.
     this.tip += ((calm || stage ? 0 : tipped(game)) - this.tip) * (1 - Math.exp(-dt * 5))
@@ -1076,6 +1093,12 @@ export class MatchWorld {
       const roll = this.tip * TIP
       camera.position.applyAxisAngle(DEPTH, roll)
       camera.quaternion.premultiply(this.roll.setFromAxisAngle(DEPTH, roll))
+      const aim = this.cut.aim
+      if (aim) {
+        aim.position.applyAxisAngle(DEPTH, roll)
+        aim.quaternion.premultiply(this.roll)
+        aim.updateMatrixWorld()
+      }
       this.arena.lean(roll)
     } else this.arena.lean(0)
     if (shake && ride !== undefined) {
@@ -1083,7 +1106,7 @@ export class MatchWorld {
       camera.position.x += rattle * Math.sin(ride * 61)
       camera.position.y += rattle * Math.sin(ride * 47 + 1)
     }
-    if (shake) this.kick.apply(camera, dt, group)
+    if (shake && !game.hitStop) this.kick.apply(camera, dt, group)
     else this.kick.clear()
     camera.updateMatrixWorld()
     if (boss?.maker || stage?.boss.maker) veilAround(stage ? [] : live, camera, this.host.renderer)
@@ -1178,7 +1201,7 @@ export class MatchWorld {
             a,
             vector.set(a.x + a.vx * drift, a.y + a.vy * drift + altitude(a), a.z + a.vz * drift),
           ),
-          online ? 1 - Math.exp(-dt * 39) : 1,
+          online && !game.hitStop ? 1 - Math.exp(-dt * 39) : 1,
         )
         // From the front a fighter faces along the ledge, turned a little our way.
         const heading = stood
@@ -1238,8 +1261,11 @@ export class MatchWorld {
         this.cast.delete(id)
         continue
       }
+      // Catch the first lift of a knockout in the same frame as the sparks.
+      const launched = p.dead > 0 && this.cut.hit?.target === id
+      const poseTime = launched ? burst : dt
       if (p.dead) {
-        p.dead += dt
+        p.dead += poseTime
         if (p.dead > 2.45 && !a) {
           p.hero.dispose()
           this.cast.delete(id)
@@ -1267,9 +1293,9 @@ export class MatchWorld {
         )
           p.hero.root.visible = false
       }
-      p.hit = Math.max(0, p.hit - dt * 6)
+      p.hit = Math.max(0, p.hit - (game.hitStop ? elapsed : dt) * 6)
       const compression = p.feet.compression(dt)
-      const pace = p.hold.update(dt, a ? a.x - p.x : 0, a ? a.z - p.z : 0)
+      const pace = p.hold.update(poseTime, a ? a.x - p.x : 0, a ? a.z - p.z : 0)
       if (a) {
         p.x = a.x
         p.z = a.z
@@ -1282,7 +1308,7 @@ export class MatchWorld {
       }
       if (a && a.kind !== 'player' && handIndex(a.kind) < 0) p.hero.trace(outlined(a.x, a.z))
       const foot = p.hero.animate(
-        dt * pace,
+        launched ? burst : dt * pace,
         a
           ? {
               speed: Math.hypot(a.vx, a.vz),
@@ -1299,7 +1325,7 @@ export class MatchWorld {
               fields: game.fields,
               charge: a.charge,
               pouring: a.kind === 'player' && pouring(a),
-              tint: colorHex(RECIPES[recipe(a.queue)].color),
+              tint: colorHex(RECIPES[loaded(a)].color),
               dash: Math.min(1, a.dash * 7),
               compression: calm ? 0 : Math.max(compression, jolt),
               gauge: a.prop?.fill,
@@ -1331,14 +1357,23 @@ export class MatchWorld {
       (id) => (id === self ? 0 : this.drift),
       calm,
     )
-    this.effects.update(dt, game, camera, self, this.drift, couch, this.arena.elevation, offset, high, (fx) =>
-      director.paint(fx, game, calm),
+    this.effects.update(
+      burst,
+      game,
+      camera,
+      self,
+      this.drift,
+      couch,
+      this.arena.elevation,
+      offset,
+      high,
+      (fx) => director.paint(fx, game, calm),
     )
     this.arena.light.lamps.update(game, dt, this.intro, this.effects.glows, calm)
     this.air.update(dt, game, this.arena.contactMap, high, this.arena.heaps.root.visible)
-    if (this.host.numbers()) this.damage.update(dt, camera, dist)
+    if (this.host.numbers()) this.damage.update(burst, camera, dist * (1 - this.cut.strength))
     else this.damage.clear()
-    this.impact.update(dt, camera, shake)
+    this.impact.update(elapsed, camera, shake, this.cut)
     return high
   }
 
@@ -1352,6 +1387,7 @@ export class MatchWorld {
     // Frames that draw nothing say nothing about the graphics card's pace.
     if (!skip && host.resolution.measure(dt)) host.resize()
     const high = this.stageFrame(dt, game, self, online, couch, host.scene, host.camera, host.sun, host.sky)
+    if (game.hitStop) dt = 0
     this.arena.upload(host.renderer)
     this.arena.foresee(game, host.renderer, host.scene, host.camera)
     if (skip) return this.effects.contacts

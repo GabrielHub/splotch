@@ -165,7 +165,7 @@
 }
 @media (max-width: 605px) {
   #hud.touch {
-    --bottom: calc(var(--inset) + 122px);
+    --bottom: calc(var(--inset) + 154px);
     --thumb: clamp(96px, 28vw, 120px);
   }
   #hud.touch #vitals {

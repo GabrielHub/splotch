@@ -8,10 +8,13 @@ import {
   roach,
   type EnemyKind,
 } from './enemies.ts'
+import { contactStop } from './systems/hitStop.ts'
 import { bulk, might } from './systems/tower.ts'
 import { ecs, type CombatWorld } from './ecs/world.ts'
 import {
   RECIPES,
+  COMBO_SECONDS,
+  comboOnly,
   aimRange,
   attackRange,
   lane,
@@ -23,7 +26,7 @@ import {
   workSize,
   broken,
   pool,
-  recipe,
+  loaded,
   type Actor,
   type Combatant,
   type Attack,
@@ -479,6 +482,8 @@ function hurtFast(
       paint(game, owner, target, spell, 0.45, Math.atan2(dx, dz), true)
     return
   }
+  if (!silent && !friendly && fighter && source?.kind === 'player' && strike && value > 0)
+    contactStop(game, fighter, strike, power, dx, dz)
   if (!silent)
     emit(game, 'hit', owner, target, spell, {
       target: target.id,
@@ -513,6 +518,7 @@ function hurtFast(
     fighter.windup = 0
     fighter.falls = (fighter.falls ?? 0) + 1
     fighter.queue = []
+    fighter.combo = fighter.comboUntil = fighter.buffered = undefined
     if (reaction) fighter.boiled = true
   }
   // A prop has no fighter row, so felling one scores no kill.
@@ -915,7 +921,7 @@ export function tickPaint(game: Game, a: Combatant, dt: number) {
   if (a.burn > 0) hurt(game, a.burnBy, a, 6 * Math.min(a.burn, dt), 'b', 0, 0, { silent: true })
 }
 
-type Strike = {
+export type Strike = {
   owner: string
   spell: Spell
   power: number
@@ -939,7 +945,7 @@ type Strike = {
 function playerStrike(a: Actor, attack = a.attack): Strike {
   return {
     owner: a.id,
-    spell: recipe(a.queue),
+    spell: loaded(a, attack),
     heavy: attack === 'heavy',
     charge: a.charge,
     power: 0,
@@ -1324,7 +1330,7 @@ function resolve(
       }
       strike = {
         ...strike,
-        castSpell: strike.spell,
+        castSpell: strike.castSpell ?? strike.spell,
         spell: reaction,
         reaction,
         power: strike.power * REACTION_BOOST,
@@ -1392,6 +1398,15 @@ function context(game: Game, world: CombatWorld, map: Layout, strike: Strike, is
   }
 }
 
+// Only a reaction in the world can open a follow-up. A mixed pair cast
+// straight from the palette doesn't qualify. A finisher can't reload itself.
+function openCombo(game: Game, a: Actor | undefined, pair: Reaction, cast: Spell) {
+  if (!a || a.kind !== 'player' || a.hp <= 0 || comboOnly(cast)) return
+  if (game.tutorial && game.tutorial.stage !== 'nova' && game.tutorial.stage !== 'duel') return
+  a.comboUntil = game.time + COMBO_SECONDS
+  a.combo = pair
+}
+
 export function impact(...args: Parameters<typeof land>) {
   land(...args)
   blasts()
@@ -1432,7 +1447,10 @@ function land(
   const touched = links.length > 0 || electric ? new Set<Combatant>() : undefined
   let hit = !!block || !!strike.reaction
   let origin: Combatant | undefined
-  if (strike.reaction) emit(game, 'reaction', owner, center, spell, { r: splash, dx, dz, y, heavy, charge })
+  if (strike.reaction) {
+    openCombo(game, source, strike.reaction, incoming.castSpell ?? incoming.spell)
+    emit(game, 'reaction', owner, center, spell, { r: splash, dx, dz, y, heavy, charge })
+  }
   if (primary) {
     const primaryOpposed = primary.hp > 0 && primary.id !== owner && !friend(side, ownerAllied, primary)
     if (strikeActor(game, ctx, primary, dx, dz, 1, primaryOpposed)) origin = primary
@@ -1681,7 +1699,7 @@ function washTargets(game: Game, a: Actor, spell: Spell, strip: Lane, single: bo
 // Where a charging strip would reach, and the first thing it would set off.
 export function washPlan(game: Game, a: Actor) {
   const heavy = a.attack === 'heavy'
-  const spell = recipe(a.queue)
+  const spell = loaded(a)
   const strip = a.role === 'mage' && a.kind === 'player' ? lane(spell, heavy, a.charge, a.scale) : undefined
   if (!strip) return
   strip.length = traceLane(game, a, strip).length
@@ -1725,6 +1743,7 @@ function wash(game: Game, a: Actor, strike: Strike, delivery: ReturnType<typeof 
     const reaction = mix(reagent(spell), reagent(orb.spell))
     if (!reaction || RECIPES[orb.spell].summon || !along(strip, a, dx, dz, orb, orb.r)) continue
     orb.life = 0
+    openCombo(game, a, reaction, spell)
     emit(game, 'reaction', owner, orb, reaction, { r: 0.8, dx, dz, y: orb.y })
   }
   const horde = game.mode === 'horde'
@@ -1804,7 +1823,8 @@ export function pour(game: Game, a: Actor, dt: number, held: boolean) {
     if (game.mode === 'pvp' && a.dash <= 0) a.invuln = 0
     a.charge = 0.01
     a.casts++
-    const spell = recipe(a.queue)
+    const spell = loaded(a)
+    a.combo = a.comboUntil = undefined
     emit(game, 'cast', a.id, a, spell, { dx: a.dx, dz: a.dz, charge: 0, y: a.y + 1, r: 1 })
   }
   a.mana -= POUR.mana
@@ -1815,7 +1835,7 @@ export function pour(game: Game, a: Actor, dt: number, held: boolean) {
   wash(game, a, strike, 'stream', washBlast(false, strike.charge))
 }
 export const pouring = (a: Actor) =>
-  a.attack === 'light' && a.charge > 0 && form(recipe(a.queue), a.role, 'light') === 'stream'
+  a.attack === 'light' && a.charge > 0 && form(loaded(a), a.role, 'light') === 'stream'
 export function endPour(a: Actor) {
   a.queue = []
   a.attack = null
@@ -1999,7 +2019,8 @@ function summon(game: Game, a: Actor, strike: Strike, range: number, preview?: H
     (kind === 'meteor' || kind === 'nova' ? 0.57 : 0.32) + (boss ? boss.summon.delay : heavy ? 0.22 : 0)
   const [base, bonus] = SUMMON_DAMAGE[a.role][heavy ? 'heavy' : 'light']
   const damage = boss ? boss.summon.damage * horde[game.difficulty].damage : base + bonus * charge
-  const power = damage * (spell.length === 4 ? FOUR_BOOST : 1)
+  // Completing all four colors earns the reaction bonus on the blast itself.
+  const power = damage * (spell.length === 4 ? FOUR_BOOST : 1) * (kind === 'nova' ? REACTION_BOOST : 1)
   const marks = preview ?? game.hazards
   const first = marks.length
   function mark(forward: number, side: number, offset: number, scale = 1) {
@@ -2389,7 +2410,8 @@ export function cast(game: Game, a: Actor, attack: Attack, repeat = false) {
   const area = a.role === 'warrior' ? aimRange(a) : 1
   if (game.mode === 'pvp' && a.dash <= 0) a.invuln = 0
   if (heavy && !repeat && delivery !== 'dud' && mods(game).encore)
-    a.again = { at: game.time + ENCORE, queue: a.queue, charge: c, range: a.range, dx, dz }
+    a.again = { at: game.time + ENCORE, combo: a.combo, queue: a.queue, charge: c, range: a.range, dx, dz }
+  a.combo = a.comboUntil = undefined
   a.queue = []
   a.attack = null
   a.charge = 0
@@ -2465,7 +2487,7 @@ export function cast(game: Game, a: Actor, attack: Attack, repeat = false) {
 
 export function monsterCast(game: Game, a: Actor) {
   if (a.kind === 'player') return
-  const spell = recipe(a.queue)
+  const spell = loaded(a)
   const { dx, dz } = a
   const heavy = a.attack === 'heavy'
   const species = enemies[a.kind]

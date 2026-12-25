@@ -88,7 +88,7 @@ test('private PvP requires a rival and the host, replicates a quick tap, declare
   assert.deepEqual(replay.data.damage, {})
 })
 
-test('four clients see the same outfits, queued runes, Supernova and terrain deltas', async (t) => {
+test('four clients see the same outfits, queued runes, Thunderclap and terrain deltas', async (t) => {
   const join = await roomServer(t)
   const looks = Array.from({ length: 4 }, (_, i) => ({
     avatar: 7 - i,
@@ -133,7 +133,7 @@ test('four clients see the same outfits, queued runes, Supernova and terrain del
   assert.ok(first.layout > 0)
   assert.deepEqual(first.actors.map(outfit), looks)
   await shared((g) => g.phase === 'playing')
-  const press: Element[] = ['y', 'b', 'x', 'a']
+  const press: Element[] = ['y', 'y', 'y', 'y']
   host.send({ type: 'input', data: { ...idle(), az: -1, heavy: true, press } })
   const queued = await shared((g) => g.actors[0].attack === 'heavy')
   assert.deepEqual(queued.actors[0].queue, press)
@@ -141,17 +141,26 @@ test('four clients see the same outfits, queued runes, Supernova and terrain del
   host.send({ type: 'input', data: { ...idle(), az: -1 } })
   const cast = await shared((g) => g.hazards.length > 0)
   const [mark] = cast.hazards
-  assert.equal(mark.kind, 'nova')
+  assert.equal(mark.kind, 'work')
   assert.equal(mark.owner, self)
-  assert.equal(mark.spell, 'xbya')
+  assert.equal(mark.spell, 'yyyy')
   assert.deepEqual(cast.actors[0].queue, [])
   const tile = tileAt(first, mark)
   assert.ok(tile)
-  const hit = await shared((g) => g.events.some((e) => e.hazard === 'nova'))
+  const hit = await shared((g) => g.events.some((e) => e.hazard === 'bolt'))
   assert.equal(hit.layout, first.layout)
   assert.ok(hit.damage[tile.id] > 0)
   assert.ok(hit.actors.some((a) => a.hp < a.maxHp))
-  assert.ok(hit.paint.some((p) => p.spell === 'xbya'))
+  assert.ok(hit.paint.some((p) => p.spell === 'yyyy'))
+  assert.equal(hit.hitStop?.kind, 'smash')
+  assert.equal(hit.hitStop.owner, self)
+  assert.equal(hit.hitStop.spell, 'yyyy')
+  const frozen = await shared()
+  assert.equal(frozen.time, hit.time)
+  assert.equal(frozen.timer, hit.timer)
+  assert.ok(frozen.hitStop && frozen.hitStop.left < hit.hitStop.left)
+  // The shock ring follows the central bolt and can still break cover.
+  await shared((g) => !g.hazards.length)
   const delta = await shared()
   assert.deepEqual(delta.damage, {})
   assert.deepEqual(delta.paint, [])

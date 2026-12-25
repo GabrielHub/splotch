@@ -1,7 +1,7 @@
 import { movement, label } from './bindings'
 import { distance } from './collision'
 import { ball } from './menu'
-import { RECIPES, recipe, type Element, type Game } from './model'
+import { RECIPES, loaded, type Element, type Game } from './model'
 import {
   chapterOf,
   chapters,
@@ -25,25 +25,28 @@ export function lessonMarkup(g: Game, pad: boolean, touch: boolean) {
   const clear = touch ? 'Clear' : pad ? 'LB' : label('clear')
   const dash = touch ? 'Dash' : pad ? 'RB' : label('dash')
   const aim = touch ? 'Tap for auto-aim' : pad ? 'Release RS for auto-aim' : 'Point at its feet'
-  const mix = recipe(me.queue)
+  const mix = loaded(me)
+  const nova = stage === 'nova'
+  const finish = nova && count > 0
+  const link = finish ? 3 : t.primedUntil ? 2 : 1
   const chapter = chapterOf(stage)
   const keys = (code: string) => Array.from(code, (k) => ball(k as Element, pad)).join('')
   function strip(title: string, task: string, hint: string, code = '', warning = false) {
-    return `<div class="brief${warning ? ' warning' : ''}" data-stage="${stage}" data-count="${Math.floor(count)}" data-link="${t.primedUntil ? 2 : 1}"><div class="objective">
+    return `<div class="brief${warning ? ' warning' : ''}" data-stage="${stage}" data-count="${Math.floor(count)}" data-link="${link}"><div class="objective">
       <b class="index">${chapter + 1} / ${chapters.length}</b>
       <strong>${title}</strong>${code ? `<span class="keys">${keys(code)}</span>` : ''}
       <span class="task">${task}</span></div><div class="hint">${hint}</div>${t.primedUntil ? '<div class="link-time"><i id="linkBar"></i></div>' : ''}</div>`
   }
   if (t.completeFor !== undefined) {
     const recap = isChain(stage)
-      ? RECIPES[chains[stage][2]].name + ' chain landed'
+      ? nova
+        ? 'Supernova landed'
+        : RECIPES[chains[stage][2]].name + ' chain landed'
       : isDefense(stage)
         ? count + ' KOs · All clear'
         : stage === 'water'
           ? 'Water · ' + t.hits.water + ' damage'
-          : stage === 'counter'
-            ? 'Pouncer down'
-            : 'Supernova landed'
+          : 'Pouncer down'
     return strip(chapters[chapter].title, 'Complete', recap)
   }
   if (stage === 'move')
@@ -62,10 +65,10 @@ export function lessonMarkup(g: Game, pad: boolean, touch: boolean) {
     )
   if (RECIPES[mix].dud)
     return strip(
-      'Overheat',
+      RECIPES[mix].name,
       `${clear} to clear before casting`,
-      'Three colors get in each other’s way. This one hurts and stuns you. Clear it, or add the fourth.',
-      mix,
+      RECIPES[mix].effect + '. Clear to keep your mana.',
+      me.queue.join(''),
       true,
     )
   const leap = g.actors.some((a) => a.kind === 'pouncer' && a.windup > 0)
@@ -108,7 +111,7 @@ export function lessonMarkup(g: Game, pad: boolean, touch: boolean) {
           : stage === 'rescue'
             ? `Stun a pack with Storm ${keys('xy')}. Root a Pouncer with Bramble ${keys('aa')}.`
             : t.route === 'crowd'
-              ? `Tap Storm ${keys('xy')} on the move. Pull a crowd together with Supernova ${keys('xbya')}.`
+              ? `Cast Water ${keys('x')}, then Fire ${keys('b')}. Follow Steam with ${keys('ya')} + ${heavy} for Supernova.`
               : `Load Meteor ${keys('bby')} early. Dodge a heavy swing, then charge while the Blot recovers.`
     return strip(title, task, hint, '', leap)
   }
@@ -121,18 +124,19 @@ export function lessonMarkup(g: Game, pad: boolean, touch: boolean) {
     remaining.splice(i, 1)
     return false
   })
-  const heavyCast = stage === 'meteor'
+  const heavyCast = stage === 'meteor' || finish
   const chain = isChain(stage)
-  const repeat = stage !== 'nova' && stage !== 'bloom' && !trap
-  const title =
-    (trap ? 'Spot the trap' : chain ? RECIPES[chains[stage][2]].name + ' chain' : RECIPES[code].name) +
-    (repeat ? ` · ${count}/2` : '')
+  const repeat = stage !== 'bloom' && !trap
+  const title = nova
+    ? `Supernova · ${link}/3`
+    : (trap ? 'Spot the trap' : chain ? RECIPES[chains[stage][2]].name + ' chain' : RECIPES[code].name) +
+      (repeat ? ` · ${count}/2` : '')
   const far =
     stage !== 'bloom' &&
     !trap &&
-    !g.actors.slice(1).some((a) => a.hp > 0 && distance(me, a) < lessonReach(me.role, stage))
+    !g.actors.slice(1).some((a) => a.hp > 0 && distance(me, a) < lessonReach(me.role, stage, finish))
   let task = trap
-    ? 'Load two Fire and two Spark. Don’t cast!'
+    ? 'Load Fire, Spark and Growth. Don’t cast!'
     : `Load ${Array.from(code, (c) => RECIPES[c as Element].name).join(' + ')}`
   if (far && !me.attack && !pending) task = 'Move closer to the Sentinel'
   if (wrong) task = `${clear} to clear · try again`
@@ -141,6 +145,7 @@ export function lessonMarkup(g: Game, pad: boolean, touch: boolean) {
     if (me.attack && me.attack !== (heavyCast ? 'heavy' : 'light'))
       task = `${clear} to cancel · use ${heavyCast ? heavy : light}`
     else if (far) task = 'Move closer to the Sentinel'
+    else if (finish) task = me.attack ? `Release ${heavy} now` : `Tap ${heavy} for Supernova`
     else if (heavyCast) task = me.charge === 1 ? `Release ${heavy} now` : `Hold ${heavy} until full`
     else
       task = me.attack
@@ -150,7 +155,13 @@ export function lessonMarkup(g: Game, pad: boolean, touch: boolean) {
           : `Hit the target · tap ${light}`
   }
   let hint: string
-  if (chain) {
+  if (nova) {
+    hint = finish
+      ? `Steam opened a combo! Use ${heavy} with Spark + Growth on your next cast before time runs out.`
+      : t.primedUntil
+        ? 'Cast Fire on the wet target to trigger Steam. Then load the other two colors.'
+        : `Tap ${light} with Water, then cast Fire separately on the same spot to start a combo.`
+  } else if (chain) {
     const [first, second, result] = chains[stage]
     const speed = count ? 'Battle speed' : 'Slow practice'
     const effect = stage === 'wildfire' ? 'green patch' : 'wet target'
@@ -174,16 +185,17 @@ export function lessonMarkup(g: Game, pad: boolean, touch: boolean) {
       meteor: warrior
         ? 'Spin beside the Sentinel. The rock falls where you release.'
         : `${aim}. ${me.role === 'ranger' ? 'The volley hits first. The rock must land too.' : 'Hit the center of the mark for maximum damage.'}`,
-      backfire: 'Any two colors blend. A third spoils the mix. Clear it and start again.',
-      nova: `Hit the cluster with a light summon. Watch it pull them in before the blast. ${warrior ? 'Stand close.' : aim + '.'}`,
+      backfire: 'Three colors spoil the mix. Clear it and start again. Four slots take one color only.',
     }[stage]
   }
-  if (feedback === 'dud') hint = 'That mix went off in your hands. Three colors? Clear!'
+  if (feedback === 'dud') hint = 'That mix failed. Use at most two colors, or just one in four slots.'
   if (feedback === 'short') hint = 'Too early. Hold until the charge bar fills, then release.'
   if (feedback === 'wrong')
-    hint = `Cast ${RECIPES[code].name} with ${heavyCast ? heavy : light}. Each cast empties your mix.`
+    hint = `Cast ${finish ? 'Supernova' : RECIPES[code].name} with ${heavyCast ? heavy : light}. Each cast empties your mix.`
   if (feedback === 'dry')
-    hint = 'The link broke. Start with the first cast again and follow up while the patch is fresh.'
+    hint = nova
+      ? `Start again with Water, then Fire. Use ${heavy} with Spark + Growth as soon as Steam erupts.`
+      : 'The link broke. Start with the first cast again and follow up while the patch is fresh.'
   if (feedback === 'miss')
     hint =
       stage === 'bloom'
@@ -193,8 +205,8 @@ export function lessonMarkup(g: Game, pad: boolean, touch: boolean) {
           : far
             ? 'Missed. The Sentinel is out of reach. Move closer.'
             : `Missed. ${aim}. Keep a clear line to the Sentinel.`
-  if (pending && !me.queue.length)
-    task = heavyCast || stage === 'nova' ? 'Watch the landing mark' : 'Watch the hit'
+  if (pending && !me.queue.length) task = heavyCast ? 'Watch the landing mark' : 'Watch the hit'
+  if (pending && finish) hint = 'Watch Supernova pull the cluster together before the blast.'
   if (foe && foe.hp <= 0 && g.actors.length === 2) task = 'Sentinel reforming…'
   return strip(title, task, hint, code)
 }

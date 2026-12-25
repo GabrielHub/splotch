@@ -75,6 +75,9 @@ export function actor(player: Player, p: Point, kind: Kind = 'player', hp = HP[p
     deaths: 0,
     damage: 0,
     casts: 0,
+    combo: undefined,
+    comboUntil: undefined,
+    buffered: undefined,
     mana: kind === 'player' ? MANA.max : 0,
     respawn: 0,
     dash: 0,
@@ -576,7 +579,7 @@ export function objectives(game: Game, dt: number) {
       const enough = goal(game)
       won = crewsOf(game).some((c) => c.kills >= enough)
     }
-    if (won) {
+    if (won && !game.hitStop) {
       game.phase = 'over'
       const rank = (a: Actor, b: Actor) => b.kills - a.kills || a.deaths - b.deaths || b.damage - a.damage
       const [lead, next] = crewsOf(game).sort(rankCrews)
