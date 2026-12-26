@@ -21,7 +21,7 @@ export function evenGrain() {
   const REACH = 7
   const pull: number[] = []
   for (let y = -REACH; y <= REACH; y++)
-    for (let x = -REACH; x <= REACH; x++) pull.push(Math.exp(-(x * x + y * y) / (2 * 1.9 ** 2)))
+    for (let x = -REACH; x <= REACH; x++) pull.push(Math.exp(-(x * x + y * y) / (2 * 1.5 ** 2)))
   const near = new Float32Array(CELLS)
   const on = new Uint8Array(CELLS)
   const put = (at: number, sign: number) => {
