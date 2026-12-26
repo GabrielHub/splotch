@@ -44,7 +44,8 @@ import { Rewards } from './rewards'
 import { RINGS, type Draft } from './systems/chests'
 import { aside, compiled, toScreen, type Renderer } from './passes'
 import { canTrace, rays, type Solid, type SpellShadows } from './rays'
-import { fitLooks } from './looks'
+import { fitLooks, shown } from './looks'
+import { softShade, traceFloor } from './rayFloor'
 import { Air } from './weather'
 import { lean, rideTime, rush } from './ascent'
 import { SMOTHER } from './systems/bosses/lampblack'
@@ -611,8 +612,9 @@ export class MatchWorld {
     const solids: Solid[] = this.arena.solids().map((mesh) => ({ mesh }))
     for (const { hero } of this.cast.values()) if (hero.root.visible) solids.push(hero.solid)
     rays.study(solids)
-    if (spellShadows.needed) rays.update(solids)
+    if (spellShadows.needed || shown(softShade)) rays.update(solids)
     spellShadows.trace(renderer)
+    traceFloor(renderer)
   }
 
   begin() {

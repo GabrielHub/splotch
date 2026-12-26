@@ -56,6 +56,7 @@ import {
 import { courtPrint, SHORE, type Pigment } from './pigment.ts'
 import { CRATER } from './collision.ts'
 import { carriedAt } from './floorPages.ts'
+import { softShade, overhead } from './rayFloor.ts'
 import { penWeight as pen } from './resolution.ts'
 import { SCREEN, display, type Shade, toEye } from './shade.ts'
 import { FIELD, lampHue, sunlight, sunlightAt } from './sunlight.ts'
@@ -593,6 +594,13 @@ class StoneLight extends LightingModel {
         filtered.assign(gloom.greaterThan(0).select(lamp.select(0, shape), 0))
       },
     )
+    // Whoever stands on the stone keeps the sky off it and lends it some color.
+    const above = vec4(0, 0, 0, 1).toVar()
+    when(under(0.5), () => {
+      above.assign(overhead(here.xz))
+      const open = mix(1, above.a, softShade.strength.mul(0.55))
+      filtered.assign(filtered.oneMinus().mul(open).oneMinus())
+    })
     If(filtered.greaterThan(0.001), () => {
       const soft = min(1, filtered.div(veil)).toVar()
       const sheet = level.select(worldP.xz, vec2(worldP.x.add(worldP.z), worldP.y))
@@ -602,6 +610,12 @@ class StoneLight extends LightingModel {
     })
     // Print in the color of the light and mix the shadows from its ink.
     const fill = mix(keyTint, inkTint.mul(vec3(0.86, 0.86, 1.16)), max(darkness, filtered.mul(1.9))).toVar()
+    // Their color stains the paper. It never makes it brighter.
+    when(under(0.5), () => {
+      const most = max(above.r, max(above.g, above.b)).toVar()
+      const stain = min(most.mul(softShade.strength).mul(2.6), 0.6)
+      fill.mulAssign(mix(vec3(1), above.rgb.div(max(most, 0.004)), stain))
+    })
     // Light deepens in color as it thins, then the cold of the room takes over.
     If(gloom.greaterThan(0), () => {
       const hue = lampHue(worldP).toVar()
