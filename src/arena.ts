@@ -813,7 +813,7 @@ export class Arena {
     if (!this.started) return
     const hit = game.events.find((e) => e.kind === 'break' && e.block === b.id)
     // A piece that is put away goes down the way a gate does, and leaves nothing.
-    const packed = b.layer && !hit
+    const packed = b.layer && game.damage[b.id] > b.hp
     if (b.kind === 'wall' || packed) this.collapsing.set(b, this.time.value)
     if (packed) return
     const color = b.holds ? holding[b.holds] : new Color(hit?.color ?? this.dyes.get(b) ?? 0x686868)

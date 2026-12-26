@@ -4,7 +4,7 @@ import { isBoss } from '../enemies.ts'
 import type { Block, Game } from '../model.ts'
 import { layout } from '../terrain.ts'
 import type { Layer } from './courts.ts'
-import { waveInFloor } from './tower.ts'
+import { fallTime, waveInFloor } from './tower.ts'
 
 // Named sets of cover that stand for part of a floor. See `Layer` in courts.ts. A
 // court is laid with every set on it, so all of them have room and everyone builds
@@ -15,6 +15,8 @@ function wanted(game: Game, { waves: [first, last], act }: Layer) {
   if (wave < first || wave > last) return false
   if (!act) return true
   const boss = ecs(game).monsters.find((a) => isBoss(a.kind) && a.hp > 0)
+  // Once the boss goes down, neither half of its fight is left.
+  if (!boss && fallTime(game) !== undefined) return false
   return act === (boss && boss.hp <= boss.maxHp / 2 ? 2 : 1)
 }
 
