@@ -4,10 +4,14 @@ import { BOSSES } from '../enemies.ts'
 import type { Game, GameEvent, Input, Player } from '../model.ts'
 import { createBossPractice, createGame, step } from '../sim.ts'
 import { data, player } from '../profile.ts'
+import type { World } from '../world.ts'
 import './entries.ts'
 import './cards.ts'
 import './bosses.ts'
 import './looks.ts'
+import './views.ts'
+import './light.ts'
+import './figure.ts'
 import { Panel } from './panel.ts'
 import { labEntries } from './registry.ts'
 import { build, fromQuery, scenario, type Scenario } from './scenario.ts'
@@ -39,6 +43,8 @@ export type LabHost = {
   local(): boolean
   // Start a local match once the match runtime and assets are ready.
   launch(make: () => Game): Promise<void>
+  // What draws it. The tools for looking at a stage work on the picture.
+  world: World
 }
 
 export type LabApi = ReturnType<typeof scriptApi>
@@ -226,6 +232,9 @@ function scriptApi(lab: Lab) {
   return {
     get game() {
       return lab.host.game()
+    },
+    get world() {
+      return lab.host.world
     },
     state: () => lab.state(),
     act: <T>(fn: (game: Game) => T) => lab.act(fn),

@@ -123,9 +123,9 @@ export class World {
     trackTimestamp: import.meta.env.DEV && new URLSearchParams(location.search).has('gputime'),
     forceWebGL: new URLSearchParams(location.search).has('webgl') || /firefox/i.test(navigator.userAgent),
   })
-  private camera = new PerspectiveCamera(42, 1, 0.1, 235)
+  readonly camera = new PerspectiveCamera(42, 1, 0.1, 235)
   private scene = new Scene()
-  private match?: MatchWorld
+  match?: MatchWorld
   private preparing?: Promise<MatchWorld>
   private urgent = false
   progress = 0
@@ -140,7 +140,7 @@ export class World {
   numbers = true
   private readonly light = lights('menu')
   // The fight has a scene of its own. See stageScene.ts.
-  private readonly court = courtScene()
+  readonly court = courtScene()
   private portrait?: Hero
   // Replaced fighters, kept until the next one has been drawn. Three throws
   // shaders away with their last user, and building them again stops the page.
