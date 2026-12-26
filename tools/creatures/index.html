@@ -6,6 +6,7 @@
     import { loadHero } from '/src/hero.ts'
     import { puppet } from '/src/puppets.ts'
     import { frameOutlines } from '/src/outline.ts'
+    import { useStock } from '/src/stock.ts'
 
     // The lowest point of each joint's own skin, for floors it goes through.
     const lows = ({ root }) => {
@@ -31,7 +32,11 @@
     // the body of a function of (t, entry, root) that returns {pose, actor, rig}.
     window.go = async (list, W, H, opt = {}) => {
       await loadHero()
-      const r = new T.WebGLRenderer({ antialias: true, stencil: true, preserveDrawingBuffer: true })
+      // Set up as in world.ts. Our materials write finished screen colors.
+      const r = new T.WebGPURenderer({ antialias: true, stencil: true })
+      r.outputColorSpace = T.LinearSRGBColorSpace
+      await r.init()
+      useStock(r)
       r.setSize(W, H)
       r.shadowMap.enabled = true
       const s = new T.Scene()
