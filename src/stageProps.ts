@@ -10,6 +10,8 @@ import type { Block } from './model.ts'
 // element color means something is inside.
 const TAU = Math.PI * 2
 export const COVER_UNIT = { w: 3.5, h: 2.45, d: 1.5 }
+// How finely the tops are cut, for whatever settles on them.
+const MOUND = 0.3
 
 // A loop of points round an upright axis.
 const round = (x: number, y: number, z: number, r: number, sides = 10, sz = 1): V[] =>
@@ -487,7 +489,7 @@ export function chapterCover(stage?: string) {
   if (!model) return bumper()
   const m = new Sculpt()
   model(m)
-  return m.geometry()
+  return m.geometry(MOUND)
 }
 
 // A prop shows its element in three places, so it reads from above and from
@@ -837,7 +839,7 @@ export function vessel(stage?: string) {
   const m = new Sculpt()
   const model = (stage && VESSELS[stage]) || VESSELS.Floodgate
   model(m)
-  return m.geometry()
+  return m.geometry(MOUND)
 }
 
 // Where a toppling piece has got to. It turns about its lower edge.

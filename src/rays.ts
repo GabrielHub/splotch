@@ -151,9 +151,10 @@ export class Rays {
   // Build the trees of a shape. Returns false once the room for them is gone.
   private learn(shape: BufferGeometry, skinned: boolean) {
     const { position, skinIndex, skinWeight, art } = shape.attributes
-    const index = shape.index
-    const corners = index ? index.count : position.count
-    const at = (i: number) => (index ? index.getX(i) : i)
+    // Some shapes keep a plainer list of the same faces. See dice() in brinks.ts.
+    const index: ArrayLike<number> | undefined = shape.userData.lean ?? shape.index?.array
+    const corners = index ? index.length : position.count
+    const at = (i: number) => (index ? index[i] : i)
     const bones = new Map<number, Item[]>()
     const start = this.triangle
     const rootsFrom = this.free

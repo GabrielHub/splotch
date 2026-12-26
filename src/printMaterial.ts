@@ -57,6 +57,7 @@ import { courtPrint, SHORE, type Pigment } from './pigment.ts'
 import { CRATER } from './collision.ts'
 import { carriedAt } from './floorPages.ts'
 import { penWeight as pen } from './resolution.ts'
+import { heaped, settled } from './settle.ts'
 import { SCREEN, display, type Shade, toEye } from './shade.ts'
 import { FIELD, lampHue, sunlight, sunlightAt } from './sunlight.ts'
 import { weathered } from './weather.ts'
@@ -102,11 +103,16 @@ export const shadowEdge = (lookup: Lookup): Shade =>
 const finish = attribute('finish', 'vec3') as Shade
 const wear = attribute('wear', 'vec4') as Shade
 const chipKind = attribute('kind', 'float') as Shade
+const brinkAt = attribute('brink', 'vec4') as Shade
+const lipAt = attribute('lip', 'float') as Shade
 const flat = (node: Shade, name: string) => (varying(node, name) as Shade).setInterpolation('flat') as Shade
 const worldP = varyingProperty('vec3', 'stoneWorld') as Shade
 const adrift = varyingProperty('vec2', 'stoneAdrift') as Shade
 const localP = varying(positionGeometry, 'stoneLocal') as Shade
 const faceUV = varying(uv(), 'stoneFace') as Shade
+// See brinks.ts.
+const brink = varying(brinkAt, 'stoneBrink') as Shade
+const lip = varying(lipAt, 'stoneLip') as Shade
 const faceInfo = flat(vec3(normalGeometry.x.abs(), finish.z, normalGeometry.y), 'stoneInfo')
 const surface = flat(vec3(finish.xy, chipKind), 'stoneSurface')
 const state = flat(wear, 'stoneState')
@@ -492,7 +498,8 @@ function colorStage(m: Maps, { under, kind }: Kinds): Print {
   })
   // A pixel-weight nib around the cut faces. Don't trace the internal
   // triangles of the stone tops, the seal, or the bevels of the paving.
-  when(under(0.5) === false ? true : (kind.greaterThan(0.5) as Shade), () => {
+  const paved = under(0.5)
+  when(typeof paved === 'boolean' ? !paved : (kind.greaterThan(0.5) as Shade), () => {
     const pixel = max(fwidth(faceUV).mul(pen), vec2(0.0001)).toVar()
     If(faceInfo.y.greaterThan(0.5), () => {
       const border = min(faceUV, faceUV.oneMinus()).div(pixel).toVar()
@@ -503,6 +510,17 @@ function colorStage(m: Maps, { under, kind }: Kinds): Print {
       const keyline = smoothstep(0.1, pressure.mul(1.23), edge).oneMinus()
       albedo.assign(mix(albedo, vec3(0.003), keyline.mul(0.94)))
     })
+    // What the weather leaves lies over the ink. Seals, lamps and whatever moves
+    // stay clean, and a prop keeps most of the color that says what is in it.
+    const still = style.lessThan(5.5).or(is(11))
+    const prop = kind.sub(2.75).abs().lessThan(0.1)
+    const keeps = still
+      .select(prop.select(0.32, 1), 0)
+      .mul(state.a.mul(0.7).oneMinus())
+      .mul(kind.lessThan(3.5).select(tint.a.oneMinus(), 1))
+    const coated = settled(albedo, worldP, faceInfo.z, brink, lip, keeps, m.seconds).toVar()
+    albedo.assign(coated.rgb)
+    soaked.assign(max(soaked, coated.a))
   })
   // Hush takes the color of a place along with its sound.
   albedo.assign(mix(albedo, vec3(dot(albedo, vec3(0.3, 0.59, 0.11))).mul(vec3(0.8, 0.81, 0.92)), m.drained))
@@ -742,6 +760,11 @@ class StoneMaterial extends MeshPhongNodeMaterial {
       at.y.subAssign(drop)
       seen.y.subAssign(drop)
     })
+    // Snow lies in mounds on what was cut for it.
+    if (this.fixed === undefined)
+      If(chipKind.greaterThan(0.5).and(chipKind.lessThan(2.9)).and(normalGeometry.y.greaterThan(0.8)), () => {
+        at.y.addAssign(heaped(brinkAt, lipAt, seen.xz))
+      })
     adrift.assign(away)
     worldP.assign(seen)
     positionLocal.assign(at)

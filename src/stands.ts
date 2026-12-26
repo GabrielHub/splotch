@@ -1,4 +1,5 @@
 import { BufferGeometry, Float32BufferAttribute } from 'three'
+import { brinks, dice, pack } from './brinks.ts'
 import { noise } from './pigment.ts'
 
 // Per-face finish controls the screen-printed marks, the parts of a prop
@@ -29,9 +30,11 @@ export class Sculpt {
   finish: number[] = []
   uv: number[] = []
   winding: number[] = []
+  private faces: V[][] = []
   face(vertices: V[], gray: number, style = Face.stone, tex?: number[]) {
     const base = this.pos.length / 3
     const value = (gray / 255) ** 2.2
+    this.faces.push(vertices)
     vertices.forEach((v, i) => {
       this.pos.push(...v)
       // Only plain quads have four physical edges at the UV boundary.
@@ -88,14 +91,31 @@ export class Sculpt {
     this.face(high, gray, style)
   }
 
-  geometry() {
-    const g = new BufferGeometry()
+  // `cut` is how small to cut whatever snow can lie on. See brinks.ts.
+  geometry(cut = 0) {
+    let g = new BufferGeometry()
+    const edges = brinks(this.faces).flat()
     g.setAttribute('position', new Float32BufferAttribute(this.pos, 3))
     g.setAttribute('finish', new Float32BufferAttribute(this.finish, 3))
+    g.setAttribute(
+      'brink',
+      new Float32BufferAttribute(
+        edges.flatMap((e) => e.slice(0, 4)),
+        4,
+      ),
+    )
+    g.setAttribute(
+      'lip',
+      new Float32BufferAttribute(
+        edges.map((e) => e[4]),
+        1,
+      ),
+    )
     g.setAttribute('uv', new Float32BufferAttribute(this.uv, 2))
     g.setIndex(this.winding)
     g.computeVertexNormals()
-    return g
+    if (cut) g = dice(g, cut)
+    return pack(g, ['finish', 'brink', 'lip'])
   }
 }
 
@@ -251,7 +271,7 @@ export function gate() {
       Face.seal,
     )
   }
-  return m.geometry()
+  return m.geometry(0.3)
 }
 
 // Segmented cantilevers continue below each visible lip. Matching this mesh
