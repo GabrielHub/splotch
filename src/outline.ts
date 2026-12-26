@@ -42,7 +42,7 @@ export function frameOutlines(aspect: number, weight = 1) {
 // Fighters share their geometry, and so do the copies. Disposing of one would
 // release the vertex buffers of the original.
 const shells = new WeakMap<BufferGeometry, InstancedBufferGeometry>()
-function shell(source: BufferGeometry) {
+export function shell(source: BufferGeometry) {
   let copy = shells.get(source)
   if (!copy) {
     copy = new InstancedBufferGeometry()

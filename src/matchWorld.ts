@@ -602,6 +602,15 @@ export class MatchWorld {
     }
   }
 
+  // Nobody is drawn with more triangles than their size on the screen can show.
+  private thin() {
+    const { camera, renderer } = this.host
+    const metre = renderer.domElement.height / (2 * Math.tan((camera.fov * Math.PI) / 360))
+    for (const { hero } of this.cast.values())
+      if (hero instanceof Hero && hero.root.visible)
+        hero.seen((metre * hero.root.scale.x) / camera.position.distanceTo(hero.root.position))
+  }
+
   // Follow rays only while a spell is bright enough to throw a shadow.
   private trace(high: boolean) {
     const { spellShadows, renderer } = this.host
@@ -1307,6 +1316,7 @@ export class MatchWorld {
     host.scene.updateMatrixWorld()
     const autoUpdate = host.scene.matrixWorldAutoUpdate
     host.scene.matrixWorldAutoUpdate = false
+    this.thin()
     this.trace(high)
     try {
       this.effects.flow(host.renderer, dt)
@@ -1317,7 +1327,7 @@ export class MatchWorld {
         game.fields,
         this.arena.print,
         high,
-        this.cast.values(),
+        [...this.cast.values()],
       )
       // Reflections can show actors behind the camera edge. Only trim the
       // main pass now, leaving a margin for shadows cast onto the court.
