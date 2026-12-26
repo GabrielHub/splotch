@@ -621,6 +621,7 @@ export class MatchWorld {
   }
 
   begin() {
+    rays.tidy()
     this.director.reset()
     this.holders.clear()
     this.freed = undefined
@@ -751,6 +752,7 @@ export class MatchWorld {
       if (this.riding && game.phase === 'intro') {
         // The party rode up on the same stone. Keep them, their cloth and the
         // camera, and let the arena notice its new map.
+        rays.tidy()
         this.effects.reset()
         this.swarm.reset()
         this.splotches.reset()

@@ -57,8 +57,9 @@ import type { Shade } from './shade.ts'
 
 // Triangles to a leaf. More make shallow trees, fewer make long ones.
 const LEAF = 4
+// Room for some forty kinds of fighter. A floor has far fewer.
 const NODES = 1 << 17
-const TRIANGLES = 1 << 16
+const TRIANGLES = 1 << 17
 const PARTS = 1024
 const COLORS = 13
 
@@ -132,6 +133,7 @@ export class Rays {
   private free = PARTS * 2
   private triangle = 0
   private readonly shapes = new Map<BufferGeometry, Part[]>()
+  private lesson?: Generator<void>
   private readonly buffers = {
     nodes: new StorageBufferAttribute(this.nodes, 4),
     triangles: new StorageBufferAttribute(this.triangles, 4),
@@ -146,20 +148,24 @@ export class Rays {
     colors: storage(this.buffers.colors, 'vec4', PARTS).toReadOnly(),
   }
   // How many parts there are to meet. With none, no ray sets out.
-  readonly count = uniform(0).setGroup(renderGroup)
+  readonly count = uniform(0).setGroup(renderGroup);
 
-  // Build the trees of a shape. Returns false once the room for them is gone.
-  private learn(shape: BufferGeometry, skinned: boolean) {
+  // Build the trees of a shape, one limb at a time. Whatever there is no room for
+  // stays out of every ray's way.
+  private *learn(shape: BufferGeometry, skinned: boolean): Generator<void> {
     const { position, skinIndex, skinWeight, art } = shape.attributes
     const index = shape.index
     const corners = index ? index.count : position.count
     const at = (i: number) => (index ? index.getX(i) : i)
     const bones = new Map<number, Item[]>()
-    const start = this.triangle
-    const rootsFrom = this.free
-    if (start + corners / 3 > TRIANGLES || this.free + corners > NODES) return false
+    const parts: Part[] = []
     const found: number[][] = []
+    if (this.triangle + corners / 3 > TRIANGLES || this.free + corners / 3 > NODES) {
+      this.shapes.set(shape, parts)
+      return
+    }
     for (let i = 0; i < corners; i += 3) {
+      if (i % 3000 === 2997) yield
       const v = [at(i), at(i + 1), at(i + 2)]
       // The thin inside-out shell that draws the ink line isn't a surface.
       if (art && Math.round(art.getX(v[0])) % 16 === 0) continue
@@ -176,9 +182,11 @@ export class Rays {
       bones.set(bone, list)
       found.push(v)
     }
-    const parts: Part[] = []
+    const { nodes, triangles } = this.buffers
     for (const [bone, items] of bones) {
+      yield
       const root = this.free
+      const start = this.triangle
       this.free = plant(this.nodes, root, items, LEAF, (ids) => {
         const first = this.triangle
         for (const id of ids) {
@@ -200,24 +208,36 @@ export class Rays {
           hi: Array.from(this.nodes.subarray(n + 4, n + 7)),
         },
       })
+      triangles.addUpdateRange(start * 12, (this.triangle - start) * 12)
+      nodes.addUpdateRange(root * 8, (this.free - root) * 8)
+      triangles.needsUpdate = nodes.needsUpdate = true
     }
     this.shapes.set(shape, parts)
-    this.buffers.triangles.addUpdateRange(start * 12, (this.triangle - start) * 12)
-    this.buffers.triangles.needsUpdate = true
-    this.buffers.nodes.addUpdateRange(rootsFrom * 8, (this.free - rootsFrom) * 8)
-    this.buffers.nodes.needsUpdate = true
-    return true
   }
 
-  // Learn the shapes that are new here, one at a time, so a crowd that walks in
-  // together doesn't hold the picture up. Call it every frame.
-  study(solids: Iterable<Solid>) {
-    for (const { mesh, shape = mesh.geometry } of solids) {
-      if (this.shapes.has(shape)) continue
-      // Whatever there is no room for stays out of every ray's way.
-      if (!this.learn(shape, mesh instanceof SkinnedMesh)) this.shapes.set(shape, [])
-      return
-    }
+  // Learn the shapes that are new here, a little in every frame, so that nobody
+  // who walks in holds the picture up. Call it every frame.
+  study(solids: Iterable<Solid>, milliseconds = 0.7) {
+    const until = performance.now() + milliseconds
+    do {
+      if (this.lesson && !this.lesson.next().done) continue
+      this.lesson = undefined
+      for (const { mesh, shape = mesh.geometry } of solids) {
+        if (this.shapes.has(shape)) continue
+        this.lesson = this.learn(shape, mesh instanceof SkinnedMesh)
+        break
+      }
+    } while (this.lesson && performance.now() < until)
+  }
+
+  // Forget every shape once the room for them runs low. Do it between fights,
+  // since it takes a moment to learn who is there again.
+  tidy() {
+    if (this.triangle < TRIANGLES / 2 && this.free < NODES / 2) return
+    this.shapes.clear()
+    this.lesson = undefined
+    this.free = PARTS * 2
+    this.triangle = this.count.value = 0
   }
 
   // Where everything is now. Only worth it when something looks along a ray.
