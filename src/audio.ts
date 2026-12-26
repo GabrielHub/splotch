@@ -94,7 +94,7 @@ const FADING = [
   [480, 2400],
 ]
 const HUSHED = [520, 1100, 2600, 7000, OPEN_AIR]
-const inLoft = (game?: Game) => !!game && placeOf(game) === 'Choir Loft'
+const inLoft = (game?: Game) => !!game && game.mode === 'horde' && placeOf(game) === 'Choir Loft'
 
 // The songs that suit what is on screen. Every client picks its own.
 export function repertoire(game: Game): readonly Song[] {
@@ -103,7 +103,8 @@ export function repertoire(game: Game): readonly Song[] {
   const riding = game.phase === 'ascend'
   if ((tower && isBossWave(game.wave) && !riding) || game.actors.some((a) => isBoss(a.kind) && a.hp > 0))
     return BOSS_SONGS
-  return (tower && STAGE_SONGS[(riding ? placeAfter(game) : placeOf(game)) ?? '']) || FIGHTS
+  // Practice and the plain court have no stage, and no songs of their own.
+  return STAGE_SONGS[(riding ? placeAfter(game) : placeOf(game)) ?? ''] || FIGHTS
 }
 
 // A boss's song holds something back until the fight turns.

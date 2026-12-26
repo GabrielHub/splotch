@@ -39,8 +39,8 @@ function order(game: Game, b: Block, turn: number) {
 }
 
 // Stand props back up until the court has its share. A new floor starts with
-// every place empty. Never set one down on somebody.
-export function restock(game: Game, stock = STOCK) {
+// every place empty. Never set one down on somebody, or within `room` of them.
+export function restock(game: Game, stock = STOCK, room = 0.3) {
   const { vessels } = layout(game)
   const bare = vessels.length > 0 && isBossWave(game.wave) && COURTS[placeOf(game)!].bare
   for (const b of vessels)
@@ -58,7 +58,7 @@ export function restock(game: Game, stock = STOCK) {
   for (const b of vessels) if (broken(game, b)) game.damage[b.id] = b.hp
   for (const b of places) {
     if (standing >= stock) return
-    if (bodies.some((a) => a.hp > 0 && distance(a, b) < b.w * 0.71 + radius(a) + 0.3)) continue
+    if (bodies.some((a) => a.hp > 0 && distance(a, b) < b.w * 0.71 + radius(a) + room)) continue
     game.damage[b.id] = 0
     standing++
   }

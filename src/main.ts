@@ -40,6 +40,7 @@ import {
   type Part,
 } from './closet/parts'
 import { nextQuality } from './resolution'
+import { stepChoice, Tour, type Choice } from './systems/venues.ts'
 
 type MatchRuntime = typeof import('./matchRuntime')
 
@@ -212,15 +213,18 @@ async function start() {
           else if (k === 'back' && !d.startsWith('pad')) action('back')
         } else if (k === 'pause') action('localStart')
         else if (k === 'look') action('mode')
+        else if (k === 'stage') action('stage:next')
         else if (k !== 'join') seat(n, k)
         return
       }
       if (menu.page === 'lobby' && k !== 'join') {
         if (k === 'look') action('copy')
+        else if (k === 'stage') action('stage:next')
         else wait(k)
         return
       }
-      if (k === 'join' || k === 'look') return
+      if (k === 'stage' && menu.page === 'versus') return action('stage:next')
+      if (k === 'join' || k === 'look' || k === 'stage') return
       if (fight()) {
         if (k === 'pause') show('pause')
       } else {
@@ -271,6 +275,11 @@ async function start() {
   // Colors against bots, and your own selection in a private room.
   const crews = [0, 1, 2, 3]
   let mine = picker(0)
+  // Where the next round against bots or on the couch is fought. It lasts for the
+  // visit, so leaving for the menu doesn't start the tower over.
+  const tour = new Tour(roll())
+  // What this host last asked the room for. Quick presses outrun its answers.
+  let asked: Choice | undefined
   function show(page: Page, rear = false) {
     capturing = undefined
     const online = page === 'lobby' || (page === 'results' && !!socket)
@@ -371,10 +380,12 @@ async function start() {
       part,
       mine,
       crews,
+      pick: tour.pick,
       couch,
       book,
       radio: rt?.radio,
       deck: rt?.deckList,
+      rule: rt?.stageRule,
       report: rt?.report,
     })
   }
@@ -391,11 +402,7 @@ async function start() {
     if (fresh || !recap) recap = new m.Recap(g)
     m.clearBanner()
     beats.clear()
-    if (fresh && g.mode === 'pvp' && !g.time)
-      m.announce(
-        { title: 'Round ' + series!.round, seconds: g.phase === 'intro' ? Math.max(0.6, g.timer) : 0.6 },
-        { title: 'Fight!', seconds: 0.75 },
-      )
+    if (fresh && g.mode === 'pvp' && !g.time) m.announce(...m.roundCalls(g, series!.round))
     pending.length = 0
     if (!socket || !document.hidden) pending.push(...g.events)
     if (g.tutorial) m.radioPortraits(world.renderer)
@@ -488,9 +495,12 @@ async function start() {
     whenReady(() => {
       if (!couch) return
       self = 'p1'
-      const g = rt!.createGame(couch.mode, couch.roster(), nextSeed, data.difficulty)
+      const versus = couch.mode === 'pvp'
+      const venue = versus ? tour.stage : undefined
+      const g = rt!.createGame(couch.mode, couch.roster(), nextSeed, data.difficulty, venue)
       nextSeed = roll()
-      begin(couch.mode === 'pvp' ? rt!.standoff(g) : g)
+      if (versus) tour.move()
+      begin(versus ? rt!.standoff(g) : g)
     })
     return true
   }
@@ -558,7 +568,9 @@ async function start() {
         [mode === 'pvp' ? { ...player(), crew: crews[0] } : player(), ...rivals],
         seed,
         data.difficulty,
+        mode === 'pvp' ? tour.stage : undefined,
       )
+      if (mode === 'pvp') tour.move()
       begin(mode === 'pvp' ? m.standoff(g) : g)
     })
   }
@@ -634,6 +646,7 @@ async function start() {
               if (msg.resuming) return
               if (game?.phase === 'over' && !waitingForLobby) return
               if (menu.page !== 'lobby') {
+                asked = undefined
                 ready = lobby.ready.includes(self)
                 mine = picker(lobby.players.find((p) => p.id === self)?.crew ?? 0)
               }
@@ -754,11 +767,29 @@ async function start() {
       dress(cmd)
       return
     }
-    if (cmd.startsWith('pick') || cmd === 'prev' || cmd === 'next') audio.select('equip')
+    // Only Versus has a stage to choose, and in a room only its host does.
+    if (
+      cmd.startsWith('stage:') &&
+      (lobby ? lobby.mode !== 'pvp' || lobby.host !== self : couch?.mode === 'horde')
+    )
+      return
+    if (cmd.startsWith('pick') || cmd.startsWith('stage:') || cmd === 'prev' || cmd === 'next')
+      audio.select('equip')
     else if (['launch', 'horde', 'training', 'pvp', 'tutorial', 'localStart', 'again'].includes(cmd))
       audio.select('start')
     else if (['back', 'quit', 'leave'].includes(cmd)) audio.select('back')
     else audio.select('confirm')
+    if (cmd.startsWith('stage:')) {
+      const step = cmd === 'stage:back' ? -1 : 1
+      // The room answers everybody with the new one.
+      if (lobby) {
+        asked = stepChoice(asked ?? lobby.pick ?? 'shuffle', step)
+        return socket!.stage(asked)
+      }
+      tour.choose(stepChoice(tour.pick, step))
+      show(page)
+      return
+    }
     if (cmd.startsWith('track:')) {
       const list = ['shuffle', ...tracks] as const
       const to = list.indexOf(data.track) + (cmd === 'track:back' ? -1 : 1)

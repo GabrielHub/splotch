@@ -60,7 +60,7 @@ Open **Settings → Audio** from the main menu or Pause to hear the Splotch them
 
 As you trade hits, the piano and sax trade phrases. When the fight gets crowded, the band leaves gaps in the melody so you can hear your casts and incoming hits. Listen for the boss warnings as the rest of the arena quiets down. Between waves, the keys play alone.
 
-Every Horde stage has its own songs, and bosses have two between them. A boss song holds its heaviest layer back until the boss is at half health. In Versus and training, one song follows another. Shuffle picks whatever you haven't heard for longest. To hear one song all the time, open **Settings → Audio** and turn the **Song** row left or right. Hush always plays its own.
+Every Horde stage has its own songs, and bosses have two between them. A boss song holds its heaviest layer back until the boss is at half health. A round of Versus plays the songs of its stage. In training, one song follows another. Shuffle picks whatever you haven't heard for longest. To hear one song all the time, open **Settings → Audio** and turn the **Song** row left or right. Hush always plays its own.
 
 Drag the Music and SFX sliders or select a slider and press left or right. Set either to 0% to silence it. Master sound mutes both without changing your levels. The browser saves your choices.
 
@@ -159,7 +159,7 @@ To customize, press **down** or click the weapon name. Left and right now change
 
 Press **A** to ready up at any point. **B** takes back ready or returns you to Class. From Class it leaves. Use Escape on the first keyboard and Backspace on the second.
 
-Click the mode at the top or press **X** to cycle through Horde difficulties and Versus. In Versus, move **up** from Class or click your player number to pick a team color.
+Click the mode at the top or press **X** to cycle through Horde difficulties and Versus. In Versus, move **up** from Class or click your player number to pick a team color, and click the stage or press **Y** to change where you fight.
 
 One camera follows the team. Each player's tag color matches their HUD and spells have independent queues. A disconnected pad pauses the match. Reconnect it to resume, or choose **Change players** to set up a new match.
 
@@ -287,6 +287,24 @@ Choose **Training → Swarm practice** to face Monolith alone on the selected di
 **Play → Difficulty** cycles through Easy, Normal and Hard for Versus bots and Horde. Easy is the starting setting with more time to dodge and recover. In a private Horde room the host selects the difficulty before creating the room. It stays with the room even when the host leaves.
 
 - **Horde** is a solo or cooperative climb through a seven-floor tower, with a boss at the end of every floor. Call fallen teammates back, or clear the wave to get them up. Beat the top boss to clear the run. A team wipe ends it.
-- **Versus** runs against bots, on the couch or in a private room. Everyone picks one of four colors, and the same color is a team, so four colors make a free-for-all and any other mix makes teams. Race to the knockout target before time runs out: five alone, or eight together when anyone has a teammate. Teammates barely hurt each other and can call each other back. A fallen fighter also returns alone after a while. Rematches between the same fighters count as rounds, and the result screen keeps the score. Changing the players or leaving starts a new count.
+- **Versus** runs against bots, on the couch or in a private room. Everyone picks one of four colors, and the same color is a team, so four colors make a free-for-all and any other mix makes teams. Race to the knockout target before time runs out: five alone, or eight together when anyone has a teammate. Teammates barely hurt each other and can call each other back. A fallen fighter also returns alone after a while. Rematches between the same fighters count as rounds, and the result screen keeps the score. Changing the players or leaving starts a new count. Every round is fought on [another stage of the tower](#stages-in-versus).
 - **Play → Friends** covers both the couch and online rooms. **Host online** opens a room and **Join online** takes its code. Use the room code or the copy button to invite friends on the same server. Everyone in the room stands side by side and can change their own fighter while they wait, with the same controls as [couch play](#couch-play). Changes show up for the others right away. Guests mark themselves ready and the host starts the match. Each person uses a separate browser client. The world keeps running when someone opens their menu online.
 - **Fighter** is where you dress up. Click or tap a part of your fighter and everything that fits there hangs in the air beside it. Click one to put it on, scroll, or use left / right. Up / down moves between head, eyes, weapon, weapon paint, finish, charm, outfit, back and suit paint. The weapon you hold sets your class. Each class has four weapons, and they only change your looks: every one fights exactly like the others in its class. Click the weapon again to step through its paint, its finish and the charm that swings from it. Click the splash under the boots for paint. Drag, or push the right stick, to turn around. A piece drawn only in ink is still locked. You can try it on and see its XP price. Any eye design fits any head. Click your name to change it. Finish matches to earn XP from damage, KOs, cleared waves and victories. Training is for practice. Leaving Horde early keeps earned XP and the highest floor and wave you reached. Local matches pause when the window loses focus. Online matches keep running. Progress lives in local storage for the current browser and origin. It is suitable for friends and casual play. There is no account sync or ranked economy.
+
+### Stages in Versus
+
+Each round of Versus moves to another stage of the tower. The shuffle goes round all of them before it comes back to one. To stay somewhere, turn the **Stage** row under **Play → Versus**, or press **Y** or click the stage above the lineup. In an online room the host chooses. **Plain court** has no trick of its own.
+
+A round opens with the name of the stage and the one thing to know about it. The pause screen repeats it. Whatever the place does, it does to everyone:
+
+- **Water and fire** behave as they do in [Horde](#horde). Pools run wide in the Floodgate, set as ice in the Spillway and boil off in the Type Foundry. The wind in the High Court carries them along and turns every so often. In the Color Kitchen a patch waits much longer for a second color.
+- **Growth** in the Glasshouse creeps outward and slows your rivals. Plant your own over it and the ground is yours.
+- **A shove** goes a long way on the waxed boards of Skittle Alley, and whoever you slide into goes over too. Steer against it, or dash out of it.
+- **A heavy blow** under the Drowned Quarter sends you floating. You can still swim and cast, and a dash brings you down.
+- **Light hurts** in the Lamp House. Set a lamp off beside a rival with Fire or Spark, and put out your own with Water. The last lamp keeps burning until somebody douses it.
+- **Mana is short** in the Counting House. Hits knock coins out of a rival, and the coin shows whose it was. They can't pick it up again for a moment, so get there first.
+- **The floor comes apart** in the Bindery. Fall in and you lose some health.
+- **The press comes down** in the Crown Press, so find a hole in the plate. In High Water, get behind a house before the wave. Spark still calls down its second bolt at the press.
+- **Loose Leaf stands on its edge.** Push up to jump and down to drop through a ledge. Ledges stop shots, sweeps and blasts, but lightning still jumps past them and a big mix can be called down on either side. Falling off the page costs health.
+
+If the stage finishes somebody off, the knockout belongs to the last rival who hit them, as long as that was only moments ago. Nobody gets away by jumping: without a rival to thank for it, the stage always leaves you a little health.

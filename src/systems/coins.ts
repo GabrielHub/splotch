@@ -30,12 +30,19 @@ export const COIN = {
   pull: 1.5,
   // Damage that knocks one loose, and how many more a fall is worth.
   per: 34,
+  // Rivals have far less health than a pack, so each hit on one pays more.
+  duel: 24,
+  // They fall out of somebody's pocket there, and that somebody is this many
+  // seconds slower to pick them up than anyone else.
+  grudge: 2,
+  // How many lie in the middle when rivals arrive.
+  ante: 5,
   fall: 1,
   limit: 44,
   hot: { flight: 1.05, cool: 1.5, r: 1, damage: 11 },
 }
 export const LEAN = {
-  // What everyone has when they arrive and when the boss does.
+  // What everyone has when they arrive, when the boss does, and when a rival walks back in.
   start: 20,
   // The trickle stops at the price of one heavy cast, so nobody is ever stuck.
   floor: MANA.heavy,
@@ -50,6 +57,9 @@ export const flightOf = (h: Hazard) => (h.heavy ? COIN.hot.flight : COIN.flight)
 export const isHot = (h: Hazard) => h.heavy && age(h) < COIN.hot.flight + COIN.hot.cool
 export const isLoose = (h: Hazard) =>
   isCoin(h) && h.life > 0 && age(h) >= flightOf(h) + (h.heavy ? COIN.hot.cool : 0)
+// Whether this one was just knocked out of `p`.
+export const barred = (h: Hazard, p: Partial<Combatant>) =>
+  p.kind === 'player' && h.owner === p.id && age(h) < flightOf(h) + COIN.grudge
 // Where it was thrown from.
 export const thrown = (h: Hazard) => ({ x: h.x - h.dx * h.charge * REACH, z: h.z - h.dz * h.charge * REACH })
 
@@ -118,7 +128,7 @@ export function scatter(game: Game, from: Combatant, count: number, near = 1.3, 
   const back = bank ? (down ? 0 : Math.atan2(-from.dx, -from.dz)) : undefined
   for (let i = 0; i < count; i++) {
     const turn = back === undefined ? rand(game) * Math.PI * 2 : back + (rand(game) - 0.5) * 1.5
-    toss(game, at, turn, near + rand(game) * (far - near), bank ? from.id : '')
+    toss(game, at, turn, near + rand(game) * (far - near), bank || from.kind === 'player' ? from.id : '')
   }
   if (count) emit(game, 'mint', from.id, from, 'ink', { value: count, y: from.y + from.scale, r: from.scale })
 }
@@ -126,7 +136,7 @@ export function scatter(game: Game, from: Combatant, count: number, near = 1.3, 
 // Every blow the team lands here is worth its damage.
 export function pay(game: Game, target: Combatant, dealt: number, rate = 1) {
   if (!lean(game)) return
-  target.purse = (target.purse ?? 0) + (dealt * rate) / COIN.per
+  target.purse = (target.purse ?? 0) + (dealt * rate) / (game.mode === 'pvp' ? COIN.duel : COIN.per)
   let count = Math.floor(target.purse)
   target.purse -= count
   const fell = target.hp <= 0
@@ -144,6 +154,8 @@ export function pay(game: Game, target: Combatant, dealt: number, rate = 1) {
   const bank = target.kind === 'piggy' ? (target as Actor).piggy : undefined
   if (bank && !fell && bank.state === OVER && game.time < bank.bite) bank.again += count
   else if (bank) scatter(game, target, count, 2.6, 5.4)
+  // A rival's fly wide, or only whoever stood close enough to hit them would see any.
+  else if (target.kind === 'player') scatter(game, target, count, 2, 5)
   else scatter(game, target, count)
 }
 
@@ -170,7 +182,7 @@ export function tickCoin(game: Game, h: Hazard, dt: number) {
   let best: Actor | undefined,
     near = 1
   for (const p of team) {
-    if (p.hp <= 0 || p.mana > MANA.max - 1) continue
+    if (p.hp <= 0 || p.mana > MANA.max - 1 || barred(h, p)) continue
     const share = distance(p, h) / (COIN.reach + COIN.pull * (1 - p.mana / MANA.max))
     if (share >= near) continue
     near = share
@@ -180,10 +192,10 @@ export function tickCoin(game: Game, h: Hazard, dt: number) {
 }
 
 export const loose = (game: Game) => game.hazards.filter(isLoose)
-export function nearestCoin(game: Game, p: Point, within: number) {
+export function nearestCoin(game: Game, p: Point & Partial<Combatant>, within: number) {
   let best: Hazard | undefined
   for (const h of game.hazards) {
-    if (!isLoose(h)) continue
+    if (!isLoose(h) || barred(h, p)) continue
     const d = distance(p, h)
     if (d >= within) continue
     within = d

@@ -59,10 +59,22 @@ body:not(.playing) #banner {
   top: 21%;
 }
 .call.arrival b {
+  /* The longest names still fit a phone held upright. */
+  font-size: min(calc(13 * var(--unit)), calc(205vw / var(--letters)));
   filter: drop-shadow(0.05em 0.06em var(--splash));
 }
 .call.arrival span {
   background: var(--splash);
+}
+/* Rivals on one screen stand round the edge, so the name goes in the empty middle. */
+:root:has(#hud.shared) .call.round {
+  top: 50%;
+}
+:root:has(#hud.shared) .call.round b {
+  font-size: min(calc(8 * var(--unit)), calc(205vw / var(--letters)));
+}
+:root:has(#hud.shared) .call.round span {
+  font-size: max(15px, calc(2.8 * var(--unit)));
 }
 .call svg {
   position: absolute;

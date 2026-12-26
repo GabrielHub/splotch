@@ -45,8 +45,14 @@ import { Drawn, type Shade } from './shade.ts'
 import { mods } from './systems/cards.ts'
 import { CLIMATES, gale, type Climate } from './systems/climate.ts'
 
-// Shaders know a climate by its number in this list. 0 is none.
-export const FORECAST = [...new Set(Object.values(CLIMATES))]
+// Climates that leave the stone and the air alone, because the floor itself is
+// what to look at: pages on a thread, or the Maker's own sheet.
+export const PLAIN = ['loose', 'calm'] as const satisfies readonly Climate[]
+// Shaders know a climate by its number in this list. 0 is none. Every climate
+// here needs a look of its own in the paving and in the air.
+export const FORECAST = [...new Set(Object.values(CLIMATES))].filter(
+  (c) => !(PLAIN as readonly Climate[]).includes(c),
+)
 
 // The stage's weather as the shaders read it: 0 for none, then one more than
 // its index in FORECAST. The paving, the live water and the air share it, so
@@ -65,15 +71,21 @@ const is = (climate: Climate): Shade =>
     .sub(FORECAST.indexOf(climate) + 1)
     .abs()
     .lessThan(0.5)
-// Draws the one part that belongs to the weather outside, or the last if no
-// other does. All pixels share the answer, so a part may measure its own edges.
+// Draws the one part that belongs to the weather outside. All pixels share the
+// answer, so a part may measure its own edges. Every climate that isn't plain
+// has to be named, or this doesn't compile: one without a look of its own used
+// to borrow the foundry's heat.
 type Part = () => void
-function byClimate(parts: [Climate[], Part][], otherwise: Part) {
-  const asked = parts.map(([climates, part]) => [climates.map(is).reduce((a, b) => a.or(b)), part] as const)
-  asked
-    .slice(1)
-    .reduce((chain, [here, part]) => chain.ElseIf(here, part), If(...asked[0]))
-    .Else(otherwise)
+type Weathered = Exclude<Climate, (typeof PLAIN)[number]>
+const each = <C extends Weathered>(climates: C[], part: Part) =>
+  Object.fromEntries(climates.map((c) => [c, part])) as Record<C, Part>
+function byClimate(looks: Record<Weathered, Part>) {
+  const climates = Object.keys(looks) as Weathered[]
+  const asked = [...new Set(Object.values(looks))].map((part) => {
+    const here = climates.filter((c) => looks[c] === part).map(is)
+    return [here.reduce((a, b) => a.or(b)), part] as const
+  })
+  asked.slice(1).reduce((chain, [here, part]) => chain.ElseIf(here, part), If(...asked[0]))
 }
 
 const COUNT = 260
@@ -84,10 +96,10 @@ const hash = (n: Shade): Shade => fract(sin(n.mul(12.9898)).mul(43758.5453))
 // Where a corner of one scrap hangs in the world, and in w how much of the
 // scrap shows. `pick` is its own roll of the dice, which its ink shares.
 export const scrap = Fn(([id, corner, pick, clock, focus]: Shade[]) => {
-  const drift = vec3(0.2, -1, 0.1).mul(9).toVar()
-  const size = vec2(0.044, 0.4).toVar()
+  const drift = vec3(0).toVar()
+  const size = vec2(0).toVar()
   const sway = float(0).toVar(),
-    share = float(0.5).toVar()
+    share = float(0).toVar()
   const flies = (way: Shade, span: Shade, swing: number, part: number | Shade) => () => {
     drift.assign(way)
     size.assign(span)
@@ -95,46 +107,50 @@ export const scrap = Fn(([id, corner, pick, clock, focus]: Shade[]) => {
     share.assign(part)
   }
   const grown = (least: number, more: Shade): Shade => vec2(more.add(least))
-  byClimate(
-    [
-      [
-        ['wind'],
-        flies(vec3(0, -0.25, 0), vec2(pick.mul(0.05).add(0.05), pick.mul(0.03).add(0.03)), 0.7, 0.34),
-      ],
-      [['storm'], flies(vec3(-5.5, -21, 2), vec2(0.044, 0.7), 0, 1)],
-      [['lean'], flies(vec3(0.05, -0.09, 0.04), grown(0.024, pick.mul(0.022)), 0.2, 0.3)],
-      [
-        ['echo', 'lane'],
-        flies(vec3(0.07, -0.05, 0.05), grown(0.028, pick.mul(0.022)), 0.16, select(is('echo'), 0.7, 0.2)),
-      ],
-      [
-        ['float'],
-        flies(
-          vec3(0.12, pick.mul(pick).mul(1.5).add(0.7), -0.08),
-          grown(0.035, pick.mul(pick).mul(pick).mul(0.14)),
-          0.3,
-          0.5,
-        ),
-      ],
-      [['dark'], flies(vec3(0.12, pick.mul(-0.3).sub(0.4), 0.08), grown(0.05, pick.mul(0.05)), 0.5, 0.35)],
-      [['furnace'], flies(vec3(0.5, pick.add(1.5), -0.3), grown(0.13, pick.mul(0.07)), 0.45, 0.55)],
-      [
-        ['overgrowth'],
-        flies(
-          vec3(0.7, pick.mul(-0.3).sub(0.34), 0.36),
-          vec2(pick.mul(0.035).add(0.05), pick.mul(0.05).add(0.09)),
-          0.8,
-          0.42,
-        ),
-      ],
-      [
-        ['vivid'],
-        flies(vec3(0.12, pick.mul(0.5).add(0.5), 0.08), grown(0.05, pick.mul(pick).mul(0.07)), 0.3, 0.34),
-      ],
-      [['freeze'], flies(vec3(-1.3, pick.negate().sub(1.25), 0.5), grown(0.075, pick.mul(0.075)), 0.5, 1)],
-    ],
-    () => {},
-  )
+  byClimate({
+    ...each(
+      ['wind'],
+      flies(vec3(0, -0.25, 0), vec2(pick.mul(0.05).add(0.05), pick.mul(0.03).add(0.03)), 0.7, 0.34),
+    ),
+    ...each(['storm'], flies(vec3(-5.5, -21, 2), vec2(0.044, 0.7), 0, 1)),
+    ...each(['lean'], flies(vec3(0.05, -0.09, 0.04), grown(0.024, pick.mul(0.022)), 0.2, 0.3)),
+    ...each(
+      ['echo', 'lane'],
+      flies(vec3(0.07, -0.05, 0.05), grown(0.028, pick.mul(0.022)), 0.16, select(is('echo'), 0.7, 0.2)),
+    ),
+    ...each(
+      ['float'],
+      flies(
+        vec3(0.12, pick.mul(pick).mul(1.5).add(0.7), -0.08),
+        grown(0.035, pick.mul(pick).mul(pick).mul(0.14)),
+        0.3,
+        0.5,
+      ),
+    ),
+    ...each(
+      ['dark'],
+      flies(vec3(0.12, pick.mul(-0.3).sub(0.4), 0.08), grown(0.05, pick.mul(0.05)), 0.5, 0.35),
+    ),
+    ...each(['furnace'], flies(vec3(0.5, pick.add(1.5), -0.3), grown(0.13, pick.mul(0.07)), 0.45, 0.55)),
+    ...each(
+      ['overgrowth'],
+      flies(
+        vec3(0.7, pick.mul(-0.3).sub(0.34), 0.36),
+        vec2(pick.mul(0.035).add(0.05), pick.mul(0.05).add(0.09)),
+        0.8,
+        0.42,
+      ),
+    ),
+    ...each(
+      ['vivid'],
+      flies(vec3(0.12, pick.mul(0.5).add(0.5), 0.08), grown(0.05, pick.mul(pick).mul(0.07)), 0.3, 0.34),
+    ),
+    ...each(
+      ['freeze'],
+      flies(vec3(-1.3, pick.negate().sub(1.25), 0.5), grown(0.075, pick.mul(0.075)), 0.5, 1),
+    ),
+    ...each(['flood'], flies(vec3(0.2, -1, 0.1).mul(9), vec2(0.044, 0.4), 0, 0.5)),
+  })
   const seed = vec3(hash(id.add(1)), hash(id.add(41)), hash(id.add(97)))
   const p = seed.mul(BOX).add(drift.mul(clock)).toVar()
   If(is('wind'), () => {
@@ -182,111 +198,116 @@ export const scrapInk = Fn(([at, pick]: Shade[]) => {
     ink.assign(vec4(color, alpha))
   }
   const streak = at.x.abs().oneMinus().mul(at.y.mul(at.y).oneMinus())
-  byClimate(
-    [
-      [
-        ['wind'],
-        inked(() => {
-          // Torn flakes of gold leaf, and down.
-          const gold = step(0.55, pick)
-          const torn = max(at.x.abs(), at.y.abs().add(sin(at.x.mul(5).add(pick.mul(9))).mul(0.2)))
-          return [mix(vec3(1, 0.97, 0.93), vec3(0.93, 0.68, 0.26), gold), falls([0.7, 0.9], torn).mul(0.85)]
-        }),
-      ],
-      [['storm'], inked(() => [vec3(0.2, 0.24, 0.46), streak.mul(0.8)])],
-      [
-        ['lean'],
-        inked(() => [
-          mix(vec3(0.62, 0.5, 0.26), vec3(0.96, 0.84, 0.5), step(0.55, pick)),
-          falls([0.5, 1], r).mul(0.75),
-        ]),
-      ],
-      [
-        ['echo', 'lane'],
-        inked(() => [
-          mix(vec3(0.5, 0.5, 0.6), vec3(0.93, 0.92, 0.96), step(0.4, pick)),
-          falls([0.55, 1], r).mul(0.7),
-        ]),
-      ],
-      [
-        ['float'],
-        inked(() => {
-          // A bubble is a bright rim, a glint and almost nothing between.
-          const rim = smoothstep(0.62, 0.84, r)
-            .mul(falls([0.9, 1], r))
-            .toVar()
-          const glint = falls([0.12, 0.24], length(at.sub(vec2(-0.36, 0.4)))).toVar()
-          const under = falls([0.1, 0.2], r.sub(0.62).abs()).mul(
-            smoothstep(0.2, 0.8, dot(at, vec2(0.6, -0.7))),
+  byClimate({
+    ...each(
+      ['wind'],
+      inked(() => {
+        // Torn flakes of gold leaf, and down.
+        const gold = step(0.55, pick)
+        const torn = max(at.x.abs(), at.y.abs().add(sin(at.x.mul(5).add(pick.mul(9))).mul(0.2)))
+        return [mix(vec3(1, 0.97, 0.93), vec3(0.93, 0.68, 0.26), gold), falls([0.7, 0.9], torn).mul(0.85)]
+      }),
+    ),
+    ...each(
+      ['storm'],
+      inked(() => [vec3(0.2, 0.24, 0.46), streak.mul(0.8)]),
+    ),
+    ...each(
+      ['lean'],
+      inked(() => [
+        mix(vec3(0.62, 0.5, 0.26), vec3(0.96, 0.84, 0.5), step(0.55, pick)),
+        falls([0.5, 1], r).mul(0.75),
+      ]),
+    ),
+    ...each(
+      ['echo', 'lane'],
+      inked(() => [
+        mix(vec3(0.5, 0.5, 0.6), vec3(0.93, 0.92, 0.96), step(0.4, pick)),
+        falls([0.55, 1], r).mul(0.7),
+      ]),
+    ),
+    ...each(
+      ['float'],
+      inked(() => {
+        // A bubble is a bright rim, a glint and almost nothing between.
+        const rim = smoothstep(0.62, 0.84, r)
+          .mul(falls([0.9, 1], r))
+          .toVar()
+        const glint = falls([0.12, 0.24], length(at.sub(vec2(-0.36, 0.4)))).toVar()
+        const under = falls([0.1, 0.2], r.sub(0.62).abs()).mul(smoothstep(0.2, 0.8, dot(at, vec2(0.6, -0.7))))
+        return [
+          mix(vec3(0.55, 0.86, 0.92), vec3(0.97, 1, 1), max(glint, rim.mul(0.6))),
+          max(max(rim.mul(0.85), glint), max(under.mul(0.4), step(1, r).oneMinus().mul(0.1))),
+        ]
+      }),
+    ),
+    ...each(
+      ['dark'],
+      inked(() => [vec3(0.3, 0.29, 0.37), falls([0.5, 0.9], r).mul(0.6)]),
+    ),
+    ...each(
+      ['furnace'],
+      inked(() => {
+        // A hot heart in a soft glow, and a few dead flakes of soot.
+        const dead = step(0.78, pick)
+        const heart = falls([0.2, 0.42], r).toVar()
+        return [
+          mix(mix(vec3(1, 0.38, 0.1), vec3(1, 0.9, 0.55), heart), vec3(0.2, 0.13, 0.16), dead),
+          mix(max(heart, pow(max(0, r.oneMinus()), 1.5).mul(0.5)), falls([0.4, 0.5], r).mul(0.8), dead),
+        ]
+      }),
+    ),
+    ...each(
+      ['overgrowth'],
+      inked(() => {
+        const d = length(vec2(at.x.mul(at.y.mul(0.7).add(1.5)), at.y))
+        const leaf = mix(vec3(0.66, 0.72, 0.4), vec3(0.88, 0.86, 0.66), step(0.6, pick))
+        const vein = falls([0.05, 0.14], at.x.abs()).mul(0.45).oneMinus()
+        return [leaf.mul(vein), falls([0.82, 0.96], d).mul(0.8)]
+      }),
+    ),
+    ...each(
+      ['vivid'],
+      inked(() => {
+        // Beads of paint, each with a window of light on it.
+        const hue = fract(pick.mul(7)).toVar()
+        const paint = hue
+          .lessThan(0.25)
+          .select(
+            vec3(0.42, 0.62, 0.72),
+            hue
+              .lessThan(0.5)
+              .select(
+                vec3(0.78, 0.5, 0.44),
+                hue.lessThan(0.75).select(vec3(0.82, 0.76, 0.48), vec3(0.5, 0.68, 0.46)),
+              ),
           )
-          return [
-            mix(vec3(0.55, 0.86, 0.92), vec3(0.97, 1, 1), max(glint, rim.mul(0.6))),
-            max(max(rim.mul(0.85), glint), max(under.mul(0.4), step(1, r).oneMinus().mul(0.1))),
-          ]
-        }),
-      ],
-      [['dark'], inked(() => [vec3(0.3, 0.29, 0.37), falls([0.5, 0.9], r).mul(0.6)])],
-      [
-        ['furnace'],
-        inked(() => {
-          // A hot heart in a soft glow, and a few dead flakes of soot.
-          const dead = step(0.78, pick)
-          const heart = falls([0.2, 0.42], r).toVar()
-          return [
-            mix(mix(vec3(1, 0.38, 0.1), vec3(1, 0.9, 0.55), heart), vec3(0.2, 0.13, 0.16), dead),
-            mix(max(heart, pow(max(0, r.oneMinus()), 1.5).mul(0.5)), falls([0.4, 0.5], r).mul(0.8), dead),
-          ]
-        }),
-      ],
-      [
-        ['overgrowth'],
-        inked(() => {
-          const d = length(vec2(at.x.mul(at.y.mul(0.7).add(1.5)), at.y))
-          const leaf = mix(vec3(0.66, 0.72, 0.4), vec3(0.88, 0.86, 0.66), step(0.6, pick))
-          const vein = falls([0.05, 0.14], at.x.abs()).mul(0.45).oneMinus()
-          return [leaf.mul(vein), falls([0.82, 0.96], d).mul(0.8)]
-        }),
-      ],
-      [
-        ['vivid'],
-        inked(() => {
-          // Beads of paint, each with a window of light on it.
-          const hue = fract(pick.mul(7)).toVar()
-          const paint = hue
-            .lessThan(0.25)
-            .select(
-              vec3(0.42, 0.62, 0.72),
-              hue
-                .lessThan(0.5)
-                .select(
-                  vec3(0.78, 0.5, 0.44),
-                  hue.lessThan(0.75).select(vec3(0.82, 0.76, 0.48), vec3(0.5, 0.68, 0.46)),
-                ),
-            )
-          const round = paint.mul(smoothstep(0.5, 0.92, r).mul(0.45).oneMinus())
-          return [
-            mix(round, vec3(0.98), falls([0.16, 0.26], length(at.sub(vec2(-0.3, 0.36))))),
-            falls([0.86, 0.98], r).mul(0.8),
-          ]
-        }),
-      ],
-      [
-        ['freeze'],
-        inked(() => {
-          const a = mod(atan(at.y, at.x).add(0.5236), 1.0472).sub(0.5236)
-          const arm = r.mul(sin(a)).abs()
-          const flake = max(falls([0.09, 0.17], arm), falls([0.2, 0.3], r))
-          return [
-            mix(vec3(0.42, 0.55, 0.74), vec3(0.97, 0.99, 1), smoothstep(0.55, 0.8, r).mul(0.8).oneMinus()),
-            falls([0.85, 0.98], r)
-              .mul(0.92)
-              .mul(mix(1, flake, step(0.45, pick))),
-          ]
-        }),
-      ],
-    ],
-    inked(() => [vec3(0.18, 0.4, 0.6), streak.mul(0.75)]),
-  )
+        const round = paint.mul(smoothstep(0.5, 0.92, r).mul(0.45).oneMinus())
+        return [
+          mix(round, vec3(0.98), falls([0.16, 0.26], length(at.sub(vec2(-0.3, 0.36))))),
+          falls([0.86, 0.98], r).mul(0.8),
+        ]
+      }),
+    ),
+    ...each(
+      ['freeze'],
+      inked(() => {
+        const a = mod(atan(at.y, at.x).add(0.5236), 1.0472).sub(0.5236)
+        const arm = r.mul(sin(a)).abs()
+        const flake = max(falls([0.09, 0.17], arm), falls([0.2, 0.3], r))
+        return [
+          mix(vec3(0.42, 0.55, 0.74), vec3(0.97, 0.99, 1), smoothstep(0.55, 0.8, r).mul(0.8).oneMinus()),
+          falls([0.85, 0.98], r)
+            .mul(0.92)
+            .mul(mix(1, flake, step(0.45, pick))),
+        ]
+      }),
+    ),
+    ...each(
+      ['flood'],
+      inked(() => [vec3(0.18, 0.4, 0.6), streak.mul(0.75)]),
+    ),
+  })
   return ink
 })
 
@@ -750,21 +771,19 @@ export const weathered = Fn(([stone, p, seam, clock]: Shade[]) => {
     const drawn = (look: Look) => () => {
       ground.assign(look({ stone, p, seam, clock, broad, fine, px }))
     }
-    byClimate(
-      [
-        [['flood', 'storm'], drawn(standing)],
-        [['freeze'], drawn(rimed)],
-        [['overgrowth'], drawn(mossy)],
-        [['vivid'], drawn(spilled)],
-        [['lane'], drawn(waxed)],
-        [['lean'], drawn(blotted)],
-        [['float'], drawn(sanded)],
-        [['wind'], drawn(clouded)],
-        [['dark'], drawn(sooty)],
-        [['echo'], drawn(dusted)],
-      ],
-      drawn(heated),
-    )
+    byClimate({
+      ...each(['flood', 'storm'], drawn(standing)),
+      ...each(['freeze'], drawn(rimed)),
+      ...each(['overgrowth'], drawn(mossy)),
+      ...each(['vivid'], drawn(spilled)),
+      ...each(['lane'], drawn(waxed)),
+      ...each(['lean'], drawn(blotted)),
+      ...each(['float'], drawn(sanded)),
+      ...each(['wind'], drawn(clouded)),
+      ...each(['dark'], drawn(sooty)),
+      ...each(['echo'], drawn(dusted)),
+      ...each(['furnace'], drawn(heated)),
+    })
   })
   return ground
 })

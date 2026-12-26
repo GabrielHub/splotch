@@ -130,8 +130,10 @@ export function sheltered(game: Game, h: Pick<Hazard, 'x' | 'z' | 'dx' | 'dz'>, 
   return false
 }
 
-const paced = (game: Game, seconds: number) => seconds * horde[game.difficulty].windup
-const force = (game: Game, base: number) => base * might(game.wave) * horde[game.difficulty].damage
+// Difficulty is for the pack. Rivals all meet the same page.
+const tier = (game: Game) => (game.mode === 'pvp' ? { windup: 1, damage: 1 } : horde[game.difficulty])
+const paced = (game: Game, seconds: number) => seconds * tier(game).windup
+const force = (game: Game, base: number) => base * might(game.wave) * tier(game).damage
 
 function send(game: Game, h: Pick<Hazard, 'kind' | 'x' | 'z' | 'dx' | 'dz' | 'r' | 'duration'>, charge = 0) {
   ecs(game).spawnMark({
@@ -237,6 +239,8 @@ function breakOver(game: Game, h: Hazard, from: number, to: number, dt: number) 
     const at = along(h, a)
     if (at > to || at < to - WASH.deep - (to - from) || a.dash > 0 || sheltered(game, h, a)) continue
     const heavy = a.kind !== 'player' && a.scale > 1.4
+    // Somebody who has only just come back gets to find their feet.
+    if (game.mode === 'pvp' && a.invuln > 0) continue
     // It carries off whatever it meets.
     const pace = WASH.speed * (heavy ? 0.4 : 0.75)
     a.vx += (h.dx * pace - a.vx) * Math.min(1, 14 * dt)
@@ -392,8 +396,10 @@ function tumble(game: Game) {
       r: 1.4,
     })
     a.invuln = 0
-    hurt(game, HAND, a, TUMBLE.share * a.maxHp * Math.min(1.2, horde[game.difficulty].damage), 'ink', 0, -1)
+    hurt(game, HAND, a, TUMBLE.share * a.maxHp * Math.min(1.2, tier(game).damage), 'ink', 0, -1)
     a.x = Math.max(-6, Math.min(6, a.x * 0.4))
+    // Not back over the hole they may have come through.
+    if (game.mode === 'pvp' && Math.abs(a.x) < 3) a.x = a.x < 0 ? -3 : 3
     a.z = -5
     a.vx = a.vz = a.dash = 0
     a.launch = undefined
@@ -404,10 +410,13 @@ function tumble(game: Game) {
 // A torn ledge is printed again after a while, once nobody is in its way.
 const MENDS = 7
 function reprint(game: Game, before: number) {
-  if (Math.floor(before / MENDS) === Math.floor(game.time / MENDS)) return
+  // Rivals are harder on a page than a party is.
+  const every = game.mode === 'pvp' ? MENDS / 2 : MENDS
+  if (Math.floor(before / every) === Math.floor(game.time / every)) return
   const bodies = ecs(game).bodies
   for (const b of layout(game).covers) {
-    if (!broken(game, b)) continue
+    // Props look after themselves. See restock.
+    if (b.holds || !broken(game, b)) continue
     if (
       bodies.some((a) => a.hp > 0 && Math.abs(a.x - b.x) < b.w / 2 + 1 && Math.abs(a.z - b.z) < b.d / 2 + 1)
     )
@@ -423,15 +432,14 @@ const due = (game: Game, before: number, every: number) => {
 }
 
 export function crown(game: Game, _dt: number, before: number) {
-  if (game.mode !== 'horde' || game.phase !== 'playing') return
-  if (upright(game)) {
-    tumble(game)
-    reprint(game, before)
-  }
+  if (game.phase !== 'playing') return
+  const place = placeOf(game)
+  if (upright(game)) tumble(game)
+  // Rivals on High Water need somewhere to hide for as long as the waves come.
+  if (upright(game) || (game.mode === 'pvp' && place === 'High Water')) reprint(game, before)
   if (isBare(game)) fade(game, before)
   // Nothing more is sent at a page that is already won.
-  if (!game.remaining && !ecs(game).monsters.some((a) => a.hp > 0)) return
-  const place = placeOf(game)
+  if (game.mode === 'horde' && !game.remaining && !ecs(game).monsters.some((a) => a.hp > 0)) return
   if (place === 'Crown Press') {
     if (due(game, before, PRESS.every)) sendPress(game)
   } else if (place === 'High Water') {

@@ -222,6 +222,10 @@ try {
   await choose(b, 'next')
   await choose(b, 'join')
   await a.locator('.lane:not(.open)').nth(1).waitFor()
+  // The host picks the stage, and the guest reads it.
+  await choose(a, 'stage:next')
+  await b.locator('.venue em').filter({ hasText: 'Plain court' }).waitFor()
+  assert.equal(await b.locator('button.venue').count(), 0)
   // A change made in one browser shows up in the other's lineup.
   const guest = b.locator('.lane').nth(1)
   const mine = guest.locator('.piece em')

@@ -4,6 +4,7 @@ import type { Server as HTTPServer } from 'node:http'
 import { randomInt, randomUUID } from 'node:crypto'
 import { WebSocketServer, WebSocket, type RawData } from 'ws'
 import { createGame, standoff, step } from '../src/sim.ts'
+import { isChoice, Tour } from '../src/systems/venues.ts'
 import { ACCESSORIES, AVATARS, FACES, GEAR, KIT, SKINS } from '../src/wardrobe.ts'
 import {
   idle,
@@ -48,6 +49,8 @@ type Room = {
   code: string
   mode: RoomMode
   difficulty: Difficulty
+  // Versus goes from stage to stage for as long as the room is open.
+  tour?: Tour
   peers: Peer[]
   game?: Game
   events: GameEvent[]
@@ -123,6 +126,7 @@ function lobby(room: Room, recipients = room.peers) {
     host: room.peers[0].player.id,
     players: room.peers.map((p) => p.player),
     ready: room.peers.filter((p) => p.ready).map((p) => p.player.id),
+    ...(room.tour && { pick: room.tour.pick }),
   }
   for (const p of recipients)
     send(p, { type: 'lobby', data, self: p.player.id, token: p.token, resuming: !!room.game })
@@ -376,6 +380,7 @@ export function serveRooms(server: HTTPServer, begun?: (game: Game) => void) {
             frame: 0,
             encoder: createStateEncoder(),
           }
+          if (room.mode === 'pvp') room.tour = new Tour(randomInt(1, 0x7fffffff))
           rooms.set(code, room)
           wake()
         }
@@ -411,6 +416,7 @@ export function serveRooms(server: HTTPServer, begun?: (game: Game) => void) {
           r.peers.map((q) => q.player),
           randomInt(1, 0x7fffffff),
           r.difficulty,
+          r.tour?.stage,
         )
         if (r.mode === 'pvp') standoff(r.game)
         begun?.(r.game)
@@ -423,8 +429,14 @@ export function serveRooms(server: HTTPServer, begun?: (game: Game) => void) {
         else delete p.player.crew
         p.ready = !!msg.ready
         lobby(r)
+      } else if (msg.type === 'stage' && r.tour && r.peers[0] === p && !r.game) {
+        if (!isChoice(msg.pick)) return
+        r.tour.choose(msg.pick)
+        lobby(r)
       } else if (msg.type === 'lobby' && (!r.game || r.game.phase === 'over')) {
+        // Everybody may press their way back. The first of them moves the room on.
         if (r.game) {
+          r.tour?.move()
           r.peers = r.peers.filter((q) => !q.expires)
           for (const q of r.peers) q.ready = false
         }
@@ -460,6 +472,8 @@ export function serveRooms(server: HTTPServer, begun?: (game: Game) => void) {
     r.game = undefined
     r.events.length = 0
     r.encoder.reset()
+    // Whatever went wrong may be the stage, so don't go straight back to it.
+    r.tour?.move()
     try {
       r.peers = r.peers.filter((q) => !q.expires)
       for (const q of r.peers) send(q, { type: 'error', reason: 'Match ended by a server error' })

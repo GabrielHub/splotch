@@ -37,6 +37,8 @@ See [Architecture](docs/ARCHITECTURE.md) for the path from player input to a ren
 
 For Horde difficulty, run `node tools/horde.mjs` before and after the change. It plays full runs with three bots and prints the clear rate and where runs end. `--runs`, `--difficulty`, `--seed` and `--roles` change the sample.
 
+For anything that reaches a stage in Versus, run `node tools/versus.mjs`. It plays rounds between bots on every stage and sets them beside the plain court: how long they last, what did the damage and which class wins. `--rounds`, `--difficulty`, `--seed`, `--roles`, `--crews` and `--stages` change the sample. Add `--crews 0,1,0,1` for teams.
+
 ## Dev lab
 
 The dev server includes a lab for reaching any point of a match quickly. A production build leaves it out entirely, and it never acts in an online room or the tutorial. A match the lab started or acted on records no XP, best floor or clear to the profile.
@@ -53,6 +55,7 @@ The dev server includes a lab for reaching any point of a match quickly. A produ
 | `difficulty` | `easy`, `normal`, `hard`. Defaults to the profile's                                        |
 | `players`    | Horde team size, 1 to 4. Seats after the first are bots                                    |
 | `bots`       | Bot allies in Horde, CPU rivals in Versus (default 3)                                      |
+| `stage`      | Versus only. A stage by name, such as `skittle-alley`, or `shuffle`. Plain court without   |
 | `role`       | `mage`, `ranger` or `warrior` for player 1                                                 |
 | `seed`       | Match seed. Random when left out                                                           |
 | `god`        | `1` keeps the team from taking damage                                                      |

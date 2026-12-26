@@ -626,6 +626,9 @@ export type Game = {
   seed: number
   // The seed the run started from. It deals the stages of a climb, so it travels.
   runSeed: number
+  // Versus only. The stage of the tower this round is fought on. Without one it
+  // is the plain court outside. See venues.ts.
+  venue?: import('./systems/tower.ts').Place
   seq: number
   remaining: number
   nextSpawn: number

@@ -53,6 +53,13 @@ export function trim(game: Game) {
     }
 }
 
+// Rivals walk in with the whole room lit, and see it go dark lamp by lamp.
+export function lightUp(game: Game) {
+  layout(game).lamps.forEach((b, i) => {
+    game.damage[b.id] = LAMP.full - i
+  })
+}
+
 // Oil burns down a step at a time. Lamps take turns, so they never all go out
 // together, and flames at the foot of one keep it burning.
 export function burn(game: Game, before: number) {
@@ -68,8 +75,11 @@ export function burn(game: Game, before: number) {
     const left = fuel(game, b)
     if (left > 1) game.damage[b.id] = left - 1
     // Under the snuffer the last of it holds until the bell comes down.
+    // Nobody comes round to light them in Versus, so the last one keeps burning
+    // until somebody puts it out.
     else if (
       left &&
+      !(game.mode === 'pvp' && glowing(game) === 1) &&
       !ecs(game)
         .gimmick('lampblack')
         .some((a) => a.lampblack.state === SMOTHER && a.lampblack.lamp === i + 1)

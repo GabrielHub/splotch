@@ -18,6 +18,14 @@ export const friend = (side: number, ownerAllied: boolean, target: Combatant) =>
 export const allied = (game: Game, a: Actor, b: Actor) =>
   a.kind === b.kind && (game.mode !== 'pvp' || a.crew === b.crew)
 
+// Who is behind what the stage does to a rival: whoever hit them last, for as
+// long as that could still be why they were standing there.
+const BLAMED = 4
+export function blame(game: Game, a: Actor) {
+  if (game.mode !== 'pvp' || game.time - a.lastHitAt >= BLAMED) return
+  return game.actors.find((b) => b.id === a.lastHit && b !== a && b.kind === 'player')
+}
+
 // The colors left as they are, with a free one for anybody whose choice is missing.
 export function assign<P extends { crew?: number }>(players: readonly P[]): number[] {
   const taken = new Set(players.map((p) => p.crew))

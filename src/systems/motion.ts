@@ -14,7 +14,7 @@ import { ecs } from '../ecs/world.ts'
 import { FALL_OFF, pageOver, rolled } from '../pages.ts'
 import { isFree, isRolling } from '../enemies.ts'
 import { lean } from './coins.ts'
-import { floats, footing, skids, slope, WEATHER } from './climate.ts'
+import { DUEL, floats, footing, skids, slope, swims, WEATHER } from './climate.ts'
 import { tickDash, tickConditions, tickCooldowns } from './status.ts'
 import { DECK, onDeck } from './tower.ts'
 import { DASH_COOLDOWN } from './rules.ts'
@@ -56,8 +56,10 @@ export function walk(game: Game, a: Combatant, mx: number, mz: number, speed: nu
   if (a.dash > 0) return
   if (upright(game) && falls(a)) return scramble(game, a, mx, mz, speed, dt)
   if (dt !== lastDt) syncWalkDt(dt)
-  // Shoved across a waxed lane, a monster can't find its feet.
-  if (a.launch && skids(game, a)) {
+  // Shoved across a waxed lane, a monster can't find its feet. A fighter
+  // finds a little of them, below.
+  const waxed = !!a.launch && skids(game, a)
+  if (waxed && a.kind !== 'player') {
     const keep = Math.exp(-WEATHER.lane.drag * dt)
     a.vx *= keep
     a.vz *= keep
@@ -65,11 +67,13 @@ export function walk(game: Game, a: Combatant, mx: number, mz: number, speed: nu
   }
   // Airborne knockback is ballistic. Opposing the hit with the stick must
   // not let a fighter steer out of a wall slam before touching down.
-  if (launched(a)) {
+  const swimming = swims(game, a)
+  if (launched(a) && !swimming) {
     a.vx *= airExp
     a.vz *= airExp
     return
   }
+  if (swimming) speed *= DUEL.float.pace
   if (a.stun > 0 || a.root > 0) speed = 0
   if (a.slow > 0) speed *= 0.6
   if (a.y < 0) speed *= 1 + a.y * 0.25
@@ -78,7 +82,8 @@ export function walk(game: Game, a: Combatant, mx: number, mz: number, speed: nu
   const m2 = mx * mx + mz * mz
   const factor = m2 > 1 ? speed / Math.sqrt(m2) : speed
   const braking = a.vx * mx + a.vz * mz <= 0
-  const gain = grip * (a.launch ? gain7 : a.stun > 0 ? gain4 : braking ? gain22 : gain16)
+  const hold = waxed ? DUEL.lane.grip : grip
+  const gain = hold * (a.launch ? gain7 : a.stun > 0 ? gain4 : braking ? gain22 : gain16)
   a.vx += (mx * factor - a.vx) * gain
   a.vz += (mz * factor - a.vz) * gain
 }
@@ -97,7 +102,7 @@ export function movePlayer(
   const { mx, mz } = input
   if (first && input.dash) a.dashRequest = { until: time + 0.15, mx, mz }
   if (a.dashRequest && time > a.dashRequest.until) a.dashRequest = undefined
-  if (a.dashRequest && !a.dashCd && !a.stun && !a.root && !launched(a)) {
+  if (a.dashRequest && !a.dashCd && !a.stun && !a.root && (!launched(a) || swims(game, a))) {
     const { mx, mz } = a.dashRequest
     a.dashRequest = undefined
     const d = Math.sqrt(mx * mx + mz * mz)
@@ -209,7 +214,9 @@ function yields(a: Combatant & Partial<Prop>, b: Combatant & Partial<Prop>) {
   return pa === pb ? b.scale / (a.scale + b.scale) : pb ? 1 : 0
 }
 const sepUsed: number[] = []
-function separate(bodies: readonly Combatant[]) {
+// On a page stood on its edge z is up. Whoever lands on somebody slides off to one
+// side, or the push would send the one below through the ledge they stand on.
+function separate(bodies: readonly Combatant[], edge: boolean) {
   const len = bodies.length
   if (len < 2) return
   if (len <= 6 || bodies.some((a) => radius(a) > 1)) {
@@ -227,8 +234,8 @@ function separate(bodies: readonly Combatant[]) {
         if (d2 >= r * r || (fixed(a) && fixed(b))) continue
         const d = Math.sqrt(d2)
         const gap = r - d
-        const nx = d > 0 ? ex / d : 1,
-          nz = d > 0 ? ez / d : 0
+        const nx = edge ? (ex < 0 ? -1 : 1) : d > 0 ? ex / d : 1,
+          nz = edge || !d ? 0 : ez / d
         const share = yields(a, b)
         a.x += nx * gap * share
         a.z += nz * gap * share
@@ -263,8 +270,8 @@ function separate(bodies: readonly Combatant[]) {
           if (d2 >= r * r || (fixed(a) && fixed(b))) continue
           const d = Math.sqrt(d2)
           const gap = r - d
-          const nx = d > 0 ? ex / d : 1,
-            nz = d > 0 ? ez / d : 0
+          const nx = edge ? (ex < 0 ? -1 : 1) : d > 0 ? ex / d : 1,
+            nz = edge || !d ? 0 : ez / d
           const share = yields(a, b)
           a.x += nx * gap * share
           a.z += nz * gap * share
@@ -285,7 +292,7 @@ export function movement(game: Game, dt: number) {
   const world = ecs(game)
   const map = layout(game)
   const sub = syncSubsidence(game, map)
-  separate(world.solid)
+  separate(world.solid, upright(game))
   // Props are rooted, except the ones that roll. Pulls and shoves never carry the rest off.
   const props = world.props
   for (let i = 0; i < props.length; i++) if (!isRolling(props[i].kind)) props[i].vx = props[i].vz = 0

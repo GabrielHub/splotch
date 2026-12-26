@@ -34,6 +34,12 @@ The choice belongs to the place, not to a menu. The chests, their signs and the 
 
 Versus and the tutorial keep the direct rule, where a wet, burning or rooted fighter reacts.
 
+## Let rivals share a place
+
+Versus goes round the same tower. A stage earns its place there when its trick is worth something to both sides: a reason to stand somewhere, and a way to turn it on whoever did. Both can read it before it matters and both can answer. It may bend a fighter's steps for a moment, but it never takes the stick away. What the stage does to somebody belongs to the rival who put them there, and by itself it never decides a round.
+
+Leave the choice of stage to the shuffle and keep it off the way to a fight. Somebody who only wants another round should meet a new place without asking for one.
+
 ## Let the arena participate
 
 A crater rim can stop a low shot. A rising district can create an escape route. Changes like these reward looking up from the spell queue. Color returning to the court shows players where they have fought. The active outline tells them whether the ground can still react.

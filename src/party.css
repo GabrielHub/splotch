@@ -396,18 +396,59 @@ body:has(#ui:is(.couch, .lobby)) .wash {
 .mode:hover .icon:last-child {
   color: var(--yellow);
 }
-:is(.couch, .lobby) .sides {
+/* Who is on which side, and where they meet. */
+.bill {
   position: absolute;
   top: calc(max(4.5%, env(safe-area-inset-top)) + 8.5 * var(--unit));
   left: 50%;
   transform: translateX(-50%) skew(-9deg);
-  margin: 0;
-  padding: 0.05em 0.7em 0.12em;
-  background: var(--yellow);
+  display: flex;
+  justify-content: center;
+  gap: 0.35em;
   font: var(--head);
   font-size: calc(2.6 * var(--unit));
   text-transform: uppercase;
   white-space: nowrap;
+}
+.bill > * {
+  margin: 0;
+  padding: 0.05em 0.7em 0.12em;
+}
+.sides {
+  background: var(--yellow);
+}
+.venue {
+  position: relative;
+  display: flex;
+  align-items: center;
+  gap: 0.45em;
+  background: var(--black);
+  color: white;
+  text-transform: inherit;
+}
+.venue small {
+  font: 800 0.6em Barlow;
+  letter-spacing: 0.045em;
+  color: var(--yellow);
+}
+.venue .icon {
+  font-size: 0.7em;
+}
+.venue i {
+  font: 800 0.72em/1.55 Barlow;
+  width: 1.55em;
+  border-radius: 50%;
+  background: white;
+  color: var(--black);
+}
+button.venue:hover .icon {
+  color: var(--yellow);
+}
+/* Room for a thumb. The lanes come later in the page, so they win where the two meet. */
+button.venue::after {
+  content: '';
+  position: absolute;
+  inset: -0.2em -0.5em -1.1em;
 }
 .lineup {
   position: absolute;
@@ -702,7 +743,7 @@ body:has(#ui:is(.couch, .lobby)) .wash {
   :is(.couch, .lobby) .mode {
     top: max(2%, env(safe-area-inset-top));
   }
-  :is(.couch, .lobby) .sides {
+  .bill {
     top: calc(max(2%, env(safe-area-inset-top)) + 8.5 * var(--unit));
   }
   .lineup {

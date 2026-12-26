@@ -9,6 +9,8 @@ import type { Game } from '../model.ts'
 //   middle  floors three and four
 //   high    floors five and six
 //   crown   the last floor of every run, one for each of its waves, in this order
+// Versus goes round most of them too. See venues.ts. A room sends a stage as its
+// place in this table, so changing it means a new ROOM_PROTOCOL.
 const STANDS = {
   Floodgate: 'foot',
   Spillway: 'foot',
@@ -126,11 +128,14 @@ export function climb(runSeed: number): readonly Place[] {
 }
 let climbed: { runSeed: number; places: readonly Place[] } | undefined
 
-type Run = Pick<Game, 'mode' | 'practiceBoss' | 'wave' | 'runSeed'>
-// The stage a wave of this run is fought on. There is none outside the tower.
+export type Run = Pick<Game, 'mode' | 'practiceBoss' | 'wave' | 'runSeed' | 'venue'>
+// The stage a wave of this run is fought on, or the one rivals agreed to meet
+// on. There is none outside the tower.
 export const placeFor = (game: Run, wave: number): Place | undefined =>
   game.mode !== 'horde' || game.practiceBoss
-    ? undefined
+    ? game.mode === 'pvp'
+      ? game.venue
+      : undefined
     : isCrown(wave)
       ? CROWN[waveInFloor(wave) - 1]
       : climb(game.runSeed)[floorOf(wave) - 1]

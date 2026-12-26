@@ -8,7 +8,7 @@ import { cull, jump } from '../src/lab/sim.ts'
 import { idle, PVP_TIME, type Element, type Game, type Player } from '../src/model.ts'
 import { ROOM_PROTOCOL, type ClientMessage } from '../src/protocol.ts'
 import { MANA } from '../src/systems/rules.ts'
-import { tileAt } from '../src/terrain.ts'
+import { layout, tileAt } from '../src/terrain.ts'
 import { roomServer, type Packet } from './roomServer.ts'
 
 // The match the room last started, so a test can put it at a late wave. The
@@ -42,6 +42,8 @@ test('private PvP requires a rival and the host, replicates a quick tap, declare
   await once(guest.ws, 'pong')
   assert.ok(!guest.inbox.some((msg) => msg.type === 'state'))
 
+  // Exact numbers are compared below, so leave the stages out of it.
+  host.send({ type: 'stage', pick: 'court' })
   host.send({ type: 'start' })
   const first = await host.next('state')
   assert.ok(first.first)
@@ -128,6 +130,7 @@ test('four clients see the same outfits, queued runes, Thunderclap and terrain d
     for (const packet of others) assert.deepEqual(packet, first)
     return first.data
   }
+  host.send({ type: 'stage', pick: 'court' })
   host.send({ type: 'start' })
   const first = await shared()
   assert.ok(first.layout > 0)
@@ -339,6 +342,7 @@ test('a dropped fighter reclaims the same seat and full terrain with its private
   } = await host.next('lobby')
   const guest = await join('pvp', 'Guest', code)
   assert.notEqual((await guest.next('lobby')).token, token)
+  host.send({ type: 'stage', pick: 'court' })
   host.send({ type: 'start' })
   await host.next('state', (s) => s.data.phase === 'playing')
   host.send({ type: 'input', seq: 7, data: { ...idle(), heavy: true, press: ['b', 'x'] } })
@@ -373,6 +377,7 @@ test('a live socket can be replaced mid-charge without a ghost cast or a duplica
   } = await host.next('lobby')
   const guest = await join('pvp', 'Guest', code)
   await guest.next('lobby')
+  host.send({ type: 'stage', pick: 'court' })
   host.send({ type: 'start' })
   await host.next('state', (s) => s.data.phase === 'playing')
   host.send({ type: 'input', seq: 10, data: { ...idle(), heavy: true, press: ['x', 'b'] } })
@@ -487,6 +492,9 @@ test('malformed client messages cannot disturb a match in progress', async (t) =
     })),
     { type: 'input', seq: { valueOf: 1 }, data: idle() },
     { type: 'start', code: { toString: 1 } },
+    { type: 'stage', pick: { toString: 1 } },
+    { type: 'stage', pick: '__proto__' },
+    { type: 'stage' },
     { type: { toString: 1 } },
     [],
     'join',
@@ -534,4 +542,68 @@ test('a match still runs after every earlier room has emptied', async (t) => {
   const start = await second.next('state')
   const later = await second.next('state', (m) => m.data.time > start.data.time + 0.2)
   assert.ok(later.data.time < start.data.time + 1)
+})
+
+test('the host picks the stage, a guest cannot, and the shuffle moves on once a round', async (t) => {
+  const join = await roomServer(t)
+  const host = await join('pvp', 'Host')
+  const { code, pick } = (await host.next('lobby')).data
+  assert.equal(pick, 'shuffle')
+  const guest = await join('pvp', 'Guest', code)
+  await guest.next('lobby')
+
+  // Only what exists, and only from the host.
+  guest.send({ type: 'stage', pick: 'Spillway' })
+  guest.ws.ping()
+  await once(guest.ws, 'pong')
+  for (const junk of ['Final Proof', 'constructor', null, 7, ['Bindery'], undefined])
+    host.send({ type: 'stage', pick: junk } as unknown as ClientMessage)
+  host.send({ type: 'stage', pick: 'Bindery' })
+  const told = await guest.next('lobby', (m) => m.data.pick !== 'shuffle')
+  assert.equal(told.data.pick, 'Bindery')
+
+  async function round() {
+    host.send({ type: 'start' })
+    const [first, seen] = [
+      await host.next('state', (s) => s.first),
+      await guest.next('state', (s) => s.first),
+    ]
+    assert.equal(seen.data.venue, first.data.venue)
+    // Nobody changes the ground under a match.
+    host.send({ type: 'stage', pick: 'Spillway' })
+    live.game.phase = 'playing'
+    live.game.timer = 0
+    await Promise.all([host, guest].map((c) => c.next('state', (s) => s.data.phase === 'over')))
+    // Both press their way back.
+    host.send({ type: 'lobby' })
+    guest.send({ type: 'lobby' })
+    await host.next('lobby')
+    await host.next('lobby')
+    return first.data.venue
+  }
+  assert.equal(await round(), 'Bindery')
+  assert.equal(await round(), 'Bindery', 'a pick stays')
+  host.send({ type: 'stage', pick: 'shuffle' })
+  await host.next('lobby', (m) => m.data.pick === 'shuffle')
+  const seen = ['Bindery']
+  for (let i = 0; i < 6; i++) seen.push((await round())!)
+  assert.equal(new Set(seen.slice(1)).size, 6, 'no stage twice: ' + seen.join())
+  seen.forEach((place, i) => i && assert.notEqual(place, seen[i - 1]))
+}, 20000)
+
+test('a rival who drops out mid-round comes back to the same stage', async (t) => {
+  const join = await roomServer(t)
+  const host = await join('pvp', 'Host')
+  const { code } = (await host.next('lobby')).data
+  const guest = await join('pvp', 'Guest', code)
+  const { token } = await guest.next('lobby')
+  host.send({ type: 'stage', pick: 'Lamp House' })
+  host.send({ type: 'start' })
+  await guest.next('state', (s) => s.data.phase === 'playing')
+  guest.ws.terminate()
+  const back = await join('pvp', 'Guest', code, {}, undefined, { token })
+  const { data } = await back.next('state')
+  assert.equal(data.venue, 'Lamp House')
+  assert.deepEqual(data.damage, live.game.damage)
+  assert.equal(layout(data), layout(live.game))
 })

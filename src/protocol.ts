@@ -33,11 +33,13 @@ import {
 } from './model.ts'
 import { CARD_IDS, type CardId } from './systems/cards.ts'
 import type { Draft, Station } from './systems/chests.ts'
+import { PLACES, type Place } from './systems/tower.ts'
+import type { Choice } from './systems/venues.ts'
 import { afloat, ashore, offsets, rolled, type Shift } from './pages.ts'
 
 export const ROOM_KEYS = 'ABCDEFGHJKLMNPQRSTUVWXYZ23456789'
 // A tab left open across a deploy must reload before reading new delta rules.
-export const ROOM_PROTOCOL = 25
+export const ROOM_PROTOCOL = 26
 export const REJOIN_MS = { lobby: 5000, match: 15000 }
 export type RoomMode = Exclude<Mode, 'training'>
 export type Lobby = {
@@ -47,6 +49,8 @@ export type Lobby = {
   host: string
   players: Player[]
   ready: string[]
+  // Versus only. What the host asked for. Where the shuffle goes next stays a surprise.
+  pick?: Choice
 }
 export type ClientMessage =
   | {
@@ -61,6 +65,8 @@ export type ClientMessage =
   | { type: 'input'; data: Input; seq?: number }
   // What a player waiting in the lobby wears now, and whether they are done.
   | { type: 'dress'; player: Player; ready: boolean }
+  // The host picks a stage for Versus, or leaves it to the shuffle.
+  | { type: 'stage'; pick: Choice }
   | { type: 'start' | 'lobby' }
 export type ServerMessage =
   | { type: 'lobby'; data: Lobby; self: string; token: string; resuming?: boolean }
@@ -2972,6 +2978,14 @@ function readDeltaSwarm(r: Reader, prev: SwarmCache, next: SwarmCache, dt: numbe
 // ---------------------------------------------------------------------------
 type AckEntry = { id: string; seq: number; held: number }
 
+// The stage of a Versus round travels as its place in the list, from 1. The
+// plain court is 0.
+const venueKey = (venue?: Place) => (venue ? PLACES.indexOf(venue) + 1 : 0)
+function venueAt(n: number): Place | undefined {
+  if (n > PLACES.length) throw RangeError('Unknown stage')
+  return PLACES[n - 1]
+}
+
 // The run's cards and any open draft, sent whole whenever either changes.
 const deckKey = ({ cards, draft }: Pick<Game, 'cards' | 'draft'>) =>
   cards.length || draft
@@ -3085,6 +3099,7 @@ export class StateEncoder {
   private mode: Mode = 'horde'
   private difficulty: Difficulty = 'normal'
   private practiceBoss = false
+  private venue?: Place
   private deck = ''
   private layout = 0
   private runSeed = 0
@@ -3192,6 +3207,7 @@ export class StateEncoder {
     w.varuint(timeMs)
     w.u32(g.layout >>> 0)
     w.u32(g.runSeed >>> 0)
+    if (g.mode === 'pvp') w.u8(venueKey(g.venue))
     if (hasIds) {
       w.u8(tableList.length)
       for (const s of tableList) w.str(s)
@@ -3281,6 +3297,7 @@ export class StateEncoder {
       this.mode = g.mode
       this.difficulty = g.difficulty
       this.practiceBoss = !!g.practiceBoss
+      this.venue = g.venue
       this.deck = deck
       this.layout = g.layout >>> 0
       this.runSeed = g.runSeed >>> 0
@@ -3322,7 +3339,10 @@ export class StateEncoder {
     const phaseIdx = Math.max(0, PHASES.indexOf(g.phase))
 
     const modeChanged =
-      g.mode !== this.mode || g.difficulty !== this.difficulty || !!g.practiceBoss !== this.practiceBoss
+      g.mode !== this.mode ||
+      g.difficulty !== this.difficulty ||
+      !!g.practiceBoss !== this.practiceBoss ||
+      g.venue !== this.venue
     const layoutChanged = g.layout >>> 0 !== this.layout || g.runSeed >>> 0 !== this.runSeed
     const deck = deckKey(g)
     const deckChanged = deck !== this.deck
@@ -3403,6 +3423,7 @@ export class StateEncoder {
         const modeIdx = Math.max(0, MODES.indexOf(g.mode))
         const diffIdx = Math.max(0, DIFFS.indexOf(g.difficulty))
         w.u8(modeIdx | (diffIdx << 2) | (g.practiceBoss ? 16 : 0))
+        if (g.mode === 'pvp') w.u8(venueKey(g.venue))
       }
       if (layoutChanged) {
         w.u32(g.layout >>> 0)
@@ -3713,6 +3734,7 @@ export class StateEncoder {
     this.mode = g.mode
     this.difficulty = g.difficulty
     this.practiceBoss = !!g.practiceBoss
+    this.venue = g.venue
     this.deck = deck
     this.layout = g.layout >>> 0
     this.runSeed = g.runSeed >>> 0
@@ -3731,6 +3753,7 @@ export class StateDecoder {
   private mode: Mode = 'horde'
   private difficulty: Difficulty = 'normal'
   private practiceBoss = false
+  private venue?: Place
   private deck: Pick<Game, 'cards' | 'draft'> = { cards: [] }
   private layout = 0
   private runSeed = 0
@@ -3799,6 +3822,7 @@ export class StateDecoder {
     const gameTime = timeMs / 1000
     const layout = r.u32()
     const runSeed = r.u32()
+    const venue = mode === 'pvp' ? venueAt(r.u8()) : undefined
 
     const ids = this.ids
     ids.reset()
@@ -3890,6 +3914,7 @@ export class StateDecoder {
     this.mode = mode
     this.difficulty = difficulty
     this.practiceBoss = practiceBoss
+    this.venue = venue
     this.deck = deck
     this.layout = layout
     this.runSeed = runSeed
@@ -3915,6 +3940,7 @@ export class StateDecoder {
       timer: timerMs / 1000,
       wave,
       practiceBoss,
+      ...(venue && { venue }),
       ...deck,
       winner,
       actors,
@@ -3966,6 +3992,7 @@ export class StateDecoder {
         this.mode = MODES[mdb & 3] ?? 'horde'
         this.difficulty = DIFFS[(mdb >> 2) & 3] ?? 'normal'
         this.practiceBoss = !!(mdb & 16)
+        this.venue = this.mode === 'pvp' ? venueAt(r.u8()) : undefined
       }
       if (mb & 4) {
         this.layout = r.u32()
@@ -4228,6 +4255,7 @@ export class StateDecoder {
       timer: this.timerMs / 1000,
       wave: this.wave,
       practiceBoss: this.practiceBoss,
+      ...(this.venue && { venue: this.venue }),
       ...this.deck,
       winner: this.winner,
       actors,

@@ -3,6 +3,7 @@
 import { BOSSES } from '../enemies.ts'
 import { data } from '../profile.ts'
 import { FLOOR_WAVES, RUN_WAVES } from '../systems/tower.ts'
+import { VENUES } from '../systems/venues.ts'
 import type { Lab } from './index.ts'
 import './lab.css'
 import { labEntriesFor, type LabEntry } from './registry.ts'
@@ -123,6 +124,7 @@ export class Panel {
       <label>Mode<select name="mode">${opt(['horde', 'versus', 'training'])}</select></label>
       <label>Wave<input name="wave" type="number" min="1" max="${RUN_WAVES}" placeholder="1"></label>
       <label>Boss<select name="boss">${opt(['', ...BOSSES])}</select></label>
+      <label>Versus stage<select name="stage">${opt(['', 'Shuffle', ...VENUES])}</select></label>
       <label>Difficulty<select name="difficulty">${opt(['easy', 'normal', 'hard'], data.difficulty)}</select></label>
       <label>Players<input name="players" type="number" min="1" max="4" value="1"></label>
       <label>Bots<input name="bots" type="number" min="0" max="3" value="0"></label>

@@ -1,5 +1,7 @@
 import type { Difficulty, Game, Mode, Player, Role } from '../model.ts'
-import { createGame } from '../sim.ts'
+import { createGame, standoff } from '../sim.ts'
+import type { Place } from '../systems/tower.ts'
+import { Tour, VENUES } from '../systems/venues.ts'
 import { asBoss, bossWave, jump } from './sim.ts'
 
 export type Scenario = {
@@ -7,6 +9,8 @@ export type Scenario = {
   // Horde only. `boss` starts the wave it guards, whatever `wave` says.
   wave?: number
   boss?: string
+  // Versus only. The stage it is fought on, or the plain court without one.
+  stage?: Place
   difficulty: Difficulty
   // Horde team size. Seats after the first are bot allies.
   players: number
@@ -53,8 +57,14 @@ export function scenario(raw: Partial<Record<keyof Scenario, unknown>>, fallback
   const wave = num('wave')
   if (wave !== undefined) s.wave = Math.max(1, Math.round(wave))
   if (text('boss')) s.boss = text('boss')
+  const stage = slug(text('stage') ?? '')
+  if (s.mode === 'pvp' && stage)
+    s.stage = stage === 'shuffle' ? new Tour(s.seed).stage : VENUES.find((place) => slug(place) === stage)
   return s
 }
+
+// A stage reads the same in a link and in the form: 'skittle-alley' or 'Skittle Alley'.
+const slug = (name: string) => name.toLowerCase().replace(/[^a-z]+/g, '')
 
 const RIVALS = ['Drip', 'Blitz', 'Slash']
 
@@ -97,7 +107,9 @@ export function roster(s: Scenario, me: Player): Player[] {
 // opening as a break that is already over, so the first tick starts the
 // chosen wave through the real wave start.
 export function build(s: Scenario, me: Player): Game {
-  const game = createGame(s.mode, roster(s, me), s.seed, s.difficulty)
+  const game = createGame(s.mode, roster(s, me), s.seed, s.difficulty, s.stage)
+  // A stage opens the way it does in a match. The plain court starts at once.
+  if (s.stage) return standoff(game)
   if (s.mode !== 'horde' || (!s.wave && !s.boss)) return game
   const wave = s.boss ? bossWave(game, asBoss(s.boss)) : s.wave!
   if (wave === 1 && !s.boss) return game

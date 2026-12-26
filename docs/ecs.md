@@ -95,7 +95,17 @@ A field left by a reaction in Horde is flagged `spent`. It still burns or shocks
 
 ## Stage weather
 
-`climateOf(game)` in `src/systems/climate.ts` derives a Horde stage's weather from the wave, so nothing about it travels. It acts on fields and impacts and never on who cast them. `placeField` settles each new patch, `walk` asks `footing` for grip and pace, a landed Spark calls `answer`, a big blast calls `echo`, and the `climates` system grows shoots, boils pools and lets sliding monsters bowl each other over. On a windy stage `drift` moves the fields, and a small move travels in a delta as two signed bytes instead of a whole new row. A replica runs `drift` too, so a pool glides between snapshots. `slope` tips the court for Verdict, and `physics` slides everyone who is grounded, unrooted and not dashing. Ice is an ordinary water field on a cold stage, so it reacts and conducts as water. Put a new patch down through `placeField` and it gets the weather for free. Prediction runs the same `footing` on the replica's fields. `src/weather.ts` shares one uniform between the paving, the live water and the air.
+`climateOf(game)` in `src/systems/climate.ts` derives a stage's weather from where the match is, so nothing about it travels. It acts on fields and impacts and never on who cast them. `placeField` settles each new patch, `walk` asks `footing` for grip and pace, a landed Spark calls `answer`, a big blast calls `echo`, and the `climates` system grows shoots, boils pools and lets sliding monsters bowl each other over. On a windy stage `drift` moves the fields, and a small move travels in a delta as two signed bytes instead of a whole new row. A replica runs `drift` too, so a pool glides between snapshots. `slope` tips the court for Verdict, and `physics` slides everyone who is grounded, unrooted and not dashing. Ice is an ordinary water field on a cold stage, so it reacts and conducts as water. Put a new patch down through `placeField` and it gets the weather for free. Prediction runs the same `footing` on the replica's fields. `src/weather.ts` shares one uniform between the paving, the live water and the air.
+
+## Versus on a stage
+
+`game.venue` names the stage of a Versus round, and `placeOf(game)` answers with it, so the court, its props, its weather, its light and its songs follow without knowing the mode. Without a venue the round is on the plain court. It is set when the match is created and travels in full frames. `wave` stays 0, so never tell stages apart by floor in shared code.
+
+[`Tour`](../src/systems/venues.ts) decides where the next round is fought. The browser keeps one for the couch and for bots, and each room keeps its own. A stage joins the shuffle by being in `VENUES`, and needs a `rule` on its [card](../src/floorCards.ts) that holds for both sides. `settleIn` in `match.ts` readies the court, because no wave ever starts there.
+
+Versus has no monsters, so a rule that asks for one does nothing, or worse, spares every fighter. Ask `opposed` about an owner, never whether its id starts with `mob-` or whether a body is a player. A stage's own blows keep an owner like `mob-gap`. In Versus `hurtFast` hands them to `blame(game, fighter)`, the rival behind it, and without one leaves the fighter standing. What the weather does to a fighter is in `DUEL`, apart from what it does to a monster. Anything that changes how a fighter moves belongs in `footing` or `walk`, which prediction runs too.
+
+Run `node tools/versus.mjs` after changing a stage or a rule that reaches one. It plays bot rounds on every stage and sets them beside the plain court.
 
 ## Verification
 

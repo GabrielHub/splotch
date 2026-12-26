@@ -75,6 +75,7 @@ import { pageOver } from './pages.ts'
 import {
   answer,
   climateOf,
+  DUEL,
   echo,
   floats,
   flung,
@@ -87,10 +88,11 @@ import {
 import { WORKS, WORK_UNIT, workSpots, type Blow, type Work } from './works.ts'
 import { bossSealed, bossWard, type Hit } from './systems/bosses/index.ts'
 import { fallsOn, isPage, printed } from './systems/crown.ts'
+import { upright } from './systems/upright.ts'
 import { call, calling, canRevive, REVIVE } from './systems/revive.ts'
-import { friend, NONE, sideOf } from './crews.ts'
+import { blame, friend, sideOf } from './crews.ts'
 import { lean, pay, tickCoin } from './systems/coins.ts'
-import { CASK, tumble } from './systems/casks.ts'
+import { CASK, pace, tumble } from './systems/casks.ts'
 import { inLight, kindle, snuff, touch } from './systems/lamps.ts'
 import { contents, FALL, falling, filled } from './systems/props.ts'
 import {
@@ -429,6 +431,14 @@ function hurtFast(
   const kind = target.kind
   const fighter = kind === 'roach' ? undefined : world.fighter(target.id)
   const friendly = owner === target.id || friend(side, ownerAllied, target)
+  // The stage takes no side in Versus. What it does to a rival belongs to whoever
+  // put them there, and by itself it leaves them on their feet.
+  const stage = game.mode === 'pvp' && !source && !!fighter && owner.startsWith('mob-')
+  if (stage) {
+    source = blame(game, fighter)
+    if (source) owner = source.id
+    else if ((power = Math.min(power, target.hp - 1)) <= 0) return
+  }
   if (friendly) {
     if (
       !fighter ||
@@ -442,19 +452,22 @@ function hurtFast(
     fighter.backlashUntil = game.time + 0.72
   }
   const warded = kind !== 'roach' && kind !== 'player' && game.mode === 'horde'
+  const duel = game.mode === 'pvp' && !friendly
   if (warded) power = ward(game, owner, target, kind, power, spell, dx, dz, reaction, !silent)
   else if (fighter && !friendly && game.mode === 'horde')
     power *= canRevive(game) ? REVIVE.harm : REVIVE.alone
+  // In the Lamp House light finds a rival as it finds a monster.
+  else if (duel && climateOf(game) === 'dark' && inLight(game, target)) power *= WEATHER.dark.lit
   const value = Math.min(target.hp, power)
   target.hp -= value
   if (!friendly) {
-    if (fighter) {
+    if (fighter && !stage) {
       fighter.lastHit = owner
       fighter.lastHitAt = game.time
     }
     if (source) source.damage += value
   }
-  if (warded && !friendly) pay(game, target, value)
+  if ((warded && !friendly) || duel) pay(game, target, value)
   if (target.kind === 'roach') {
     if (target.hp > 0) return
     if (source) {
@@ -1176,7 +1189,8 @@ function strikeActor(
     ctx.wash !== 'stream' &&
     !(isRoach && damage >= target.hp)
   ) {
-    const until = slides ? game.time + WEATHER.lane.seconds : ctx.launchUntil
+    const lane = target.kind === 'player' ? DUEL.lane : WEATHER.lane
+    const until = slides ? Math.max(ctx.launchUntil, game.time + lane.seconds) : ctx.launchUntil
     target.launch = { owner, spell, until }
     // A wall slam belongs to the blast that threw the body.
     if (ctx.horde && strike.reaction) target.launch.reaction = strike.reaction
@@ -1187,10 +1201,16 @@ function strikeActor(
     target.vy = Math.max(target.vy, ctx.baseLiftVy * resist * (blow?.lift ?? 1))
     target.stun = Math.max(target.stun, ctx.baseLiftStun * resist)
   }
-  // Off its feet under water, it goes up slowly and comes down slower.
+  // Off its feet under water, it goes up slowly and comes down slower. It takes
+  // a blow that lifts to do that to a fighter, or light hits would hold one up.
   if (ctx.buoyant && target.launch && resist > 0 && floats(game, target)) {
-    target.launch.until = game.time + WEATHER.float.seconds
-    target.vy = Math.max(target.vy, WEATHER.float.rise * Math.min(1, resist))
+    if (target.kind !== 'player') {
+      target.launch.until = game.time + WEATHER.float.seconds
+      target.vy = Math.max(target.vy, WEATHER.float.rise * Math.min(1, resist))
+    } else if (ctx.lifts) {
+      target.launch.until = game.time + DUEL.float.seconds
+      target.vy = Math.min(DUEL.float.top, Math.max(target.vy, DUEL.float.rise))
+    }
   }
   if (blow?.stun) target.stun = Math.max(target.stun, blow.stun * resist)
   // Every blow that lands knocks a monster off its stride. A stream only
@@ -1252,6 +1272,24 @@ function fuse(game: Game, p: Point, strike: Strike, r: number, sweep: boolean, p
   }
 }
 
+// Whether cover keeps a blast this wide off whoever is behind it. A big one goes
+// round. Between rivals on a page stood on its edge every ledge is worth having,
+// so there it stops a sweep or a blast as it stops a shot.
+const edge = (game: Game) => game.mode === 'pvp' && upright(game)
+const shelters = (game: Game, r: number) => r < 2 || edge(game)
+// A blow called down inside a ledge goes off at its nearer face. From in there it
+// would be sheltered from everybody, whoever is standing on it included.
+function face(game: Game, p: Point): Point {
+  if (!edge(game)) return p
+  const b = layout(game).covers.find(
+    (b) => !broken(game, b) && Math.abs(p.x - b.x) <= b.w / 2 && Math.abs(p.z - b.z) <= b.d / 2,
+  )
+  if (!b) return p
+  // Nobody is under the bottom row.
+  const above = p.z < b.z || b.d > 1.2
+  return { x: p.x, z: above ? b.z - b.d / 2 - 0.01 : b.z + b.d / 2 + 0.01 }
+}
+
 // Preview may be called for every rendered frame. Keep reaction selection
 // pure, including the exact position and radius of a triggered pool.
 function resolve(
@@ -1294,7 +1332,8 @@ function resolve(
       const bodies = world.bodies
       const px = p.x,
         pz = p.z
-      const checkObs = r < 2
+      const checkObs = shelters(game, r)
+      const eye = face(game, p)
       for (let i = 0; i < bodies.length; i++) {
         const actor = bodies[i]
         if (actor.hp <= 0 || actor.invuln > 0 || actor.id === strike.owner) continue
@@ -1310,7 +1349,7 @@ function resolve(
           const d = Math.sqrt(d2)
           if (dx * strike.dx + dz * strike.dz < 0.23 * d) continue
         }
-        if (checkObs && obstacle(game, p, actor, map)) continue
+        if (checkObs && obstacle(game, eye, actor, map)) continue
         primed = actor
         status = statusMix(strike.spell, actor)
         if (status) break
@@ -1470,7 +1509,8 @@ function land(
   const markMin = splash * REACH.min
   const falloff = sweep ? 0.38 : 0.5
   const invSplash = 1 / splash
-  const checkObs = splash < 2
+  const checkObs = shelters(game, splash)
+  const eye = face(game, p)
   const skipSelf = ownerIsWarrior && spell !== 'xa'
   if (lit) {
     // The blast always catches the monster whose mark set it off, even where
@@ -1508,7 +1548,7 @@ function land(
       nz = d > 0.01 ? tdz / d : dz
     if (sweep && nx * dx + nz * dz < 0.23) continue
     if (hollow && d + tr < hollow) continue
-    if (checkObs && obstacle(game, p, target, map)) continue
+    if (checkObs && obstacle(game, eye, target, map)) continue
     const intensity = 1 - falloff * (d < splash ? d * invSplash : 1)
     if (
       home
@@ -2132,8 +2172,7 @@ function resound(game: Game, h: Hazard) {
   const mark = { x: h.x, z: h.z, r: h.r, spell: h.spell, turn: Math.atan2(h.dx, h.dz) }
   for (const target of world.bodies) {
     const { kind } = target
-    if (target.hp <= 0 || target.invuln > 0 || target.dash > 0 || ownerAllied === (kind === 'player'))
-      continue
+    if (target.invuln > 0 || target.dash > 0 || !opposed(game, h.owner, target)) continue
     const species = kind === 'player' || kind === 'roach' ? undefined : enemies[kind]
     if ((species && 'note' in species) || !covers(mark, target, radius(target))) continue
     const d = distance(h, target)
@@ -2149,7 +2188,7 @@ function resound(game: Game, h: Hazard) {
       map,
       source,
       ownerAllied,
-      NONE,
+      sideOf(game, source),
       h.owner,
       target,
       h.power * strength,
@@ -2245,9 +2284,17 @@ function deliver(game: Game, h: Hazard, at: Facing & Point, b: Blow) {
     b.r * k,
   )
 }
+// How far to one side of a rolling cask's way a spot lies.
+export const across = (h: Hazard, p: Point) => (p.x - h.x) * h.dz - (p.z - h.z) * h.dx
 // Whether a body standing here is about to be struck. For bots that dodge.
 export function looms(game: Game, h: Hazard, p: Point, soon: number) {
   if (isPage(h)) return fallsOn(game, h, p, soon)
+  // Between rivals a coin lying there belongs to no side, but it threatens nobody.
+  if (game.mode === 'pvp' && h.kind === 'coin' && !h.heavy) return false
+  if (game.mode === 'pvp' && h.kind === 'cask') {
+    const ahead = (p.x - h.x) * h.dx + (p.z - h.z) * h.dz
+    return ahead > 0 && ahead < pace(h) * soon + 1.1 && Math.abs(across(h, p)) < 1.2
+  }
   const turn = Math.atan2(h.dx, h.dz)
   const w = h.kind === 'work' && WORKS[h.spell]
   if (!w) return h.life < soon && covers({ x: h.x, z: h.z, r: h.r, spell: h.spell, turn }, p)
@@ -2778,6 +2825,9 @@ export function projectiles(game: Game, dt: number) {
   }
   const marks = world.marks
   for (let i = 0; i < marks.length; i++) detonate(game, marks[i], dt)
+  // A plate, a wave or a cask can set a prop off here. It has to spill in this
+  // tick, or it would wait for the next one and find another room's match there.
+  if (game.mode === 'pvp') blasts()
   const timed = world.timed
   for (let i = 0; i < timed.length; i++) {
     const e = timed[i]

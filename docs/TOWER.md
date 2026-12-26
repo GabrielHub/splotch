@@ -63,7 +63,7 @@ These pages are not in the draw. `CROWN` in [tower.ts](../src/systems/tower.ts) 
 
 ## The weather
 
-Each place does one thing to a spell, usually to one element, and looks like it does before anyone casts. It acts after a spell lands and never changes what two elements make. Friend, foe and boss meet the same weather, except that only ordinary monsters lose their feet on the waxed lane.
+Each place does one thing to a spell, usually to one element, and looks like it does before anyone casts. It acts after a spell lands and never changes what two elements make. Friend, foe and boss meet the same weather, except that in Horde only ordinary monsters lose their feet on the waxed lane or in deep water. The table is about Horde. Between rivals a few of these work differently, because a fighter has no mark to keep and is never helpless for long. See `DUEL` in [climate.ts](../src/systems/climate.ts).
 
 | Stage           | What it looks like                                | What it does                                                                                                                |
 | --------------- | ------------------------------------------------- | --------------------------------------------------------------------------------------------------------------------------- |
