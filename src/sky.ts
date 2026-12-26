@@ -35,14 +35,14 @@ export const realSky = look('realSky', {
   title: 'The sky over the High Court worked out from the air itself',
   on: false,
   free: true,
-  ms: 0.02,
+  ms: 0,
   why: 'Real air is plain blue with the sun this high. The painted dusk suits the gold and violet clouds.',
 })
 export const nightSky = look('nightSky', {
   title: 'The High Court by night, under a moon and stars',
   on: false,
   free: true,
-  ms: 0.1,
+  ms: 0,
   why: 'It changes the hour of a whole floor, which is for the owner to choose.',
 })
 // 1 while it is night up there. The clouds and the stone ask as well.

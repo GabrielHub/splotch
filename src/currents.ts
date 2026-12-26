@@ -23,12 +23,12 @@ import { swirl } from './swirl.ts'
 export const shoreLap = look('shoreLap', {
   title: 'Small waves that lap at the edge of a pool',
   on: true,
-  ms: 0.05,
+  ms: 0,
 })
 export const poolFlow = look('poolFlow', {
   title: 'Currents in a pool, round its edge, downhill and behind a spell',
   on: true,
-  ms: 0.1,
+  ms: 0,
 })
 
 // Waves that run in and steepen as the water gets shallow. Gives the slope they

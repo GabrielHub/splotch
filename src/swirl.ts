@@ -48,7 +48,7 @@ export const inkSwirl = look('inkSwirl', {
   title: 'Loose ink that swirls behind a spell, a fluid simulation',
   on: true,
   gpu: true,
-  ms: 0.3,
+  ms: 0.2,
 })
 
 // Cells across the court for the wind and for the ink it carries.

@@ -27,7 +27,7 @@ import type { Shade } from './shade.ts'
 export const heatHaze = look('heatHaze', {
   title: 'Air that bends the stone behind a fire',
   on: true,
-  ms: 0.05,
+  ms: 0,
 })
 
 const LIMIT = 12

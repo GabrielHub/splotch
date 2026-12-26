@@ -40,14 +40,14 @@ import { glintPeak } from './waterMirror.ts'
 export const highSea = look('highSea', {
   title: 'A sea with real crests round the houses of High Water',
   on: true,
-  ms: 0.2,
+  ms: 0,
 })
 
 export const fourierSea = look('fourierSea', {
   title: 'The small waves of that sea, by fast Fourier transform',
   on: true,
   gpu: true,
-  ms: 0.1,
+  ms: 0,
 })
 const chopping = fourierSea.value
 

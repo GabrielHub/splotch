@@ -140,16 +140,16 @@ type Air = {
 }
 
 // How much of the screen one cell of the volume covers, and how many there are.
-const ACROSS = 240
-const DOWN = 136
+const ACROSS = 160
+const DOWN = 90
 const SLICES = 10
 
 export const froxelFog = look('froxelFog', {
   title: 'Mist worked out once in a small volume, and not again for each pixel of each slice',
-  on: true,
+  on: false,
   gpu: true,
-  free: true,
-  ms: -1,
+  ms: 1.9,
+  why: 'It looks the same as the mist drawn slice by slice and costs more.',
 })
 
 // Integrate back to front in horizontal slices. From this steep camera the
