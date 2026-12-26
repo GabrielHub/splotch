@@ -1,12 +1,12 @@
 import { CREW_NAMES, goal, teamed, victor } from './crews.ts'
 import { seatColor } from './splotch'
-import { chapter } from './floorCards'
+import { cardOf, chapter } from './floorCards'
 import { FACES, SKINS } from './hero'
 import { costs, data, faceCosts, type reward } from './profile'
 import { RECIPES, type Actor, type Element, type Game, type Player, type Spell } from './model'
 import { deckList } from './draft'
 import { ending, progress, reached, standings, type Recap, type Series } from './results'
-import { FLOOR_WAVES, RUN_WAVES, floorOf, isBossWave, waveInFloor } from './systems/tower'
+import { FLOOR_WAVES, RUN_WAVES, floorOf, isBossWave, placeOf, waveInFloor } from './systems/tower'
 import type { Standee } from './world'
 
 const css = (color: number) => '#' + color.toString(16).padStart(6, '0')
@@ -23,6 +23,26 @@ export function waveCall(g: Game) {
   const step = 'Wave ' + waveInFloor(g.wave) + '/' + FLOOR_WAVES
   if (g.practiceBoss) return { title: 'Boss practice', note: '', seconds: 1.5 }
   return { title: step, note: chapter(g).name, seconds: 1.25 }
+}
+// The calls that open a round of Versus. The first names the stage and its one rule.
+export function roundCalls(g: Game, round: number) {
+  const seconds = g.phase === 'intro' ? Math.max(0.6, g.timer) : 0.6
+  const stage = cardOf(placeOf(g))
+  const opening = stage
+    ? {
+        title: stage.name,
+        note: `Round ${round} · ${stage.rule}`,
+        seconds,
+        tone: 'arrival' as const,
+        color: stage.color,
+      }
+    : { title: 'Round ' + round, seconds }
+  return [opening, { title: 'Fight!', seconds: 0.75 }]
+}
+// The pause screen says it again, for whoever missed it or came in late.
+export function stageRule(g: Game) {
+  const stage = g.mode === 'pvp' ? cardOf(placeOf(g)) : undefined
+  return stage ? `<p class="hint"><b>${stage.name}</b> ${stage.rule}</p>` : ''
 }
 export function restCall(g: Game) {
   const report = waveInFloor(g.wave) === 2
@@ -179,7 +199,7 @@ export function report(f: Finale, actions: string) {
   const best = recap.best
   const striker = recap.roster.find((p) => p.id === best?.owner)
   return `<section${order.length > 2 ? ' class="crowd"' : ''}>
-    <p class="kicker"><span>${pvp ? 'Round ' + series.round : (practice ? 'Practice · ' : 'Horde · ') + g.difficulty}</span><b>${verdict}</b></p>
+    <p class="kicker"><span>${pvp ? 'Round ' + series.round + (g.venue ? ' · ' + g.venue : '') : (practice ? 'Practice · ' : 'Horde · ') + g.difficulty}</span><b>${verdict}</b></p>
     <h1 style="--len:${Math.max(5, lead.length, tail.length)}"><span>${lead}</span> ${tail ? `<em>${tail}</em>` : ''}</h1>
     ${pvp || order.length > 1 ? board(f, order) : tally(order[0], recap)}
     ${

@@ -18,7 +18,7 @@ import {
   type Reagent,
 } from '../model.ts'
 import { reagent } from '../alchemy.ts'
-import { cast, emit, endPour, monsterCast, looms, opposed, pour, pouring } from '../combat.ts'
+import { across, cast, emit, endPour, monsterCast, looms, opposed, pour, pouring } from '../combat.ts'
 import { hasContactMeta, distance, ground, obstacle, radius, route } from '../collision.ts'
 import { activeIn, layout, type Layout } from '../terrain.ts'
 import { ecs, type CombatWorld } from '../ecs/world.ts'
@@ -346,7 +346,7 @@ function bot(game: Game, world: CombatWorld, map: Layout, a: Actor, dt: number) 
   const own = targetFor(game, world, map, a)
   // A live boss gimmick may redirect a Horde bot's aim, rune, footing or patience.
   // Where it has to stand for the page to miss it comes before where the boss would have it.
-  const plan = game.mode === 'horde' ? both(pagePlan(game, a), botPlan(game, a, own)) : undefined
+  const plan = both(pagePlan(game, a), game.mode === 'horde' ? botPlan(game, a, own) : undefined)
   const target = plan?.target ?? own
   if (!target) return walk(game, a, 0, 0, 0, dt)
   const difficulty = game.mode === 'pvp' ? game.difficulty : 'hard'
@@ -491,11 +491,16 @@ function bot(game: Game, world: CombatWorld, map: Layout, a: Actor, dt: number) 
         const h = hazards[i]
         if (!opposed(game, h.owner, a)) continue
         if (looms(game, h, a, 0.24)) {
-          const dx = a.x - h.x,
-            dz = a.z - h.z
           t.dash = true
-          t.mx = dx
-          t.mz = dz
+          if (h.kind === 'cask') {
+            // Out of its way, to the side they already stand on.
+            const out = across(h, a) < 0 ? -1 : 1
+            t.mx = h.dz * out
+            t.mz = -h.dx * out
+          } else {
+            t.mx = a.x - h.x
+            t.mz = a.z - h.z
+          }
           break
         }
       }

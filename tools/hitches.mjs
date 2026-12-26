@@ -7,7 +7,8 @@
 //   vp run build && node tools/hitches.mjs [--quick] [--programs] [--profile]
 //
 // --quick casts only one- and two-element mixes. --horde or --brood plays that
-// mode instead of Versus. --again quits and starts a second match. --programs
+// mode instead of Versus, which is fought on the plain court unless --shuffle is
+// given. --again quits and starts a second match. --programs
 // lists every link.
 // --profile writes a CPU profile of entering the match to output/. --load only
 // times the loading screen, without the probe's overhead.
@@ -97,7 +98,11 @@ async function play(page, menuReady) {
   }
   await phase('enter')
   await page.locator(`[data-act=${flag('brood') ? 'learn' : 'play'}]`).click()
-  if (!flag('horde') && !flag('brood')) await page.locator('[data-act=versus]').click()
+  if (!flag('horde') && !flag('brood')) {
+    await page.locator('[data-act=versus]').click()
+    // The same scenery every run, or two runs can't be compared.
+    if (!flag('shuffle')) await page.locator('[data-act="stage:next"]').click()
+  }
   await page.locator(`[data-act=${flag('horde') ? 'horde' : flag('brood') ? 'brood' : 'pvp'}]`).click()
   await page.locator('#hp').waitFor()
   await page.waitForTimeout(2500)

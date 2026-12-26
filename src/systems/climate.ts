@@ -1,4 +1,4 @@
-import { hurt } from '../combat.ts'
+import { hurt, opposed } from '../combat.ts'
 import { ecs, type PropRow } from '../ecs/world.ts'
 import { isBoss } from '../enemies.ts'
 import { knock, meeting } from './rolling.ts'
@@ -6,7 +6,7 @@ import { covers, REACH } from '../footprint.ts'
 import { distance, obstacle } from '../collision.ts'
 import { layout, tileAtXY } from '../terrain.ts'
 import { RECIPES, type Combatant, type Field, type Game, type Hazard, type Point } from '../model.ts'
-import { placeOf, type Place } from './tower.ts'
+import { placeOf, type Place, type Run as Stage } from './tower.ts'
 import { mods } from './cards.ts'
 
 // What each Horde stage does to a spell once it has landed. A climate never changes what two elements make. It acts on fields and impacts, so a
@@ -75,7 +75,8 @@ export const WEATHER = {
   // faster when the floor itself is tipped as far as it goes. `slide` is for people.
   wind: { speed: 1.15, tipped: 3.2, slide: 3.1 },
   // Color never dries. A mark stays on a monster until something reacts with it.
-  vivid: { mark: 60 },
+  // Rivals carry no marks, so between them it is the patches that keep.
+  vivid: { mark: 60, patch: 1.9 },
   // The sky answers a Spark on the spot it struck.
   storm: { delay: 0.62, r: 1.7, power: 0.6, apart: 2.4 },
   // Every shove carries a monster this much farther, and off an edge.
@@ -84,15 +85,27 @@ export const WEATHER = {
   dark: { lit: 1.3 },
 }
 
-export function climateOf(
-  game: Pick<Game, 'mode' | 'practiceBoss' | 'wave' | 'runSeed'>,
-): Climate | undefined {
+// What the weather does to a fighter in Versus. In Horde it only throws
+// monsters about, but rivals throw each other. They keep the stick, so
+// it bends their steps instead of taking them away.
+export const DUEL = {
+  // On wax a shove carries a rival for `seconds`, with this much of their
+  // footing. Whoever they run into goes down with them.
+  lane: { seconds: 0.9, grip: 0.22, stun: 0.3, power: 1.1 },
+  // Off their feet under water a fighter swims at this share of their pace. A
+  // dash gets them down at once. `top` keeps them over the court, not over the map.
+  float: { seconds: 1.1, rise: 3.6, top: 5, pace: 0.6 },
+  // Nothing breaks up a round of Versus, so the wind comes round by the clock.
+  wind: { every: 30 },
+}
+
+export function climateOf(game: Stage): Climate | undefined {
   const place = placeOf(game)
   return place && CLIMATES[place]
 }
 
 // A card can bring one stage's weather along to every other.
-type Run = Pick<Game, 'mode' | 'practiceBoss' | 'runSeed' | 'wave' | 'cards'>
+type Run = Stage & Pick<Game, 'cards'>
 export const freezing = (game: Run) => climateOf(game) === 'freeze' || mods(game).ice
 export const slippery = (game: Run) => climateOf(game) === 'lane' || mods(game).slide
 
@@ -108,6 +121,9 @@ export function settle(game: Game, field: Field) {
   } else if (climate === 'furnace') {
     if (field.kind === 'fire') life = WEATHER.furnace.fire
     else if (field.kind === 'water') life = WEATHER.furnace.water
+  } else if (climate === 'vivid' && game.mode === 'pvp') {
+    // Only what waits for a second element. Nothing heals or shocks for longer.
+    if (field.kind === 'water' || field.kind === 'fire' || field.kind === 'growth') life = WEATHER.vivid.patch
   }
   field.life *= life
   field.duration *= life
@@ -130,7 +146,7 @@ export function footing(game: Game, a: Combatant) {
     if (game.time - f.time >= f.duration || !covers(f, a)) continue
     if (f.kind === 'water') return ICE
     // Vines know their gardener's side. A slain monster's patch stays hostile.
-    if (f.owner.startsWith('mob-') === (a.kind === 'player')) return VINES
+    if (opposed(game, f.owner, a)) return VINES
   }
   return SURE
 }
@@ -217,7 +233,8 @@ export function gale(game: Game) {
     air.z = 0
     return air
   }
-  let n = Math.imul(game.layout ^ Math.imul(game.wave, 0x9e3779b9), 0x21f0aaad)
+  const turned = game.mode === 'pvp' ? Math.floor(game.time / DUEL.wind.every) : game.wave
+  let n = Math.imul(game.layout ^ Math.imul(turned, 0x9e3779b9), 0x21f0aaad)
   n = Math.imul(n ^ (n >>> 15), 0x735a2d97)
   const turn = (((n ^ (n >>> 15)) >>> 0) / 4294967296) * Math.PI * 2
   air.x = Math.sin(turn) * speed
@@ -261,12 +278,17 @@ export function climates(game: Game, dt: number) {
   else if (climate === 'furnace') boil(game, dt)
 }
 
-// Only a monster loses its feet. A fighter keeps the stick, and a boss, its
-// props and the balls it plays with have rules of their own.
-const loose = (a: Combatant) =>
-  a.kind !== 'player' && a.kind !== 'roach' && !isBoss(a.kind) && (a as Partial<PropRow>).prop === undefined
-export const skids = (game: Game, a: Combatant) => slippery(game) && loose(a)
-export const floats = (game: Game, a: Combatant) => climateOf(game) === 'float' && loose(a)
+// In Horde only a monster loses its feet. A boss, its props and the balls it
+// plays with have rules of their own. Rivals throw each other. See DUEL.
+const loose = (game: Game, a: Combatant) =>
+  a.kind === 'player'
+    ? game.mode === 'pvp'
+    : a.kind !== 'roach' && !isBoss(a.kind) && (a as Partial<PropRow>).prop === undefined
+export const skids = (game: Game, a: Combatant) => slippery(game) && loose(game, a)
+export const floats = (game: Game, a: Combatant) => climateOf(game) === 'float' && loose(game, a)
+// A fighter off their feet under water can still swim.
+export const swims = (game: Game, a: Combatant) =>
+  a.kind === 'player' && !!a.launch && a.stun <= 0 && floats(game, a)
 
 // Adrift, it can only wave its arms.
 function adrift(game: Game) {
@@ -275,26 +297,23 @@ function adrift(game: Game) {
 }
 
 // Anything on foot that a hard shove can put over an edge.
-export const flung = (game: Game, a: Combatant) =>
-  climateOf(game) === 'loose' &&
-  a.kind !== 'player' &&
-  a.kind !== 'roach' &&
-  !isBoss(a.kind) &&
-  (a as Partial<PropRow>).prop === undefined
+export const flung = (game: Game, a: Combatant) => climateOf(game) === 'loose' && loose(game, a)
 
 function bowl(game: Game) {
-  const { strike, seconds, power, stun, bounce } = WEATHER.lane
-  const { monsters } = ecs(game)
-  for (const a of monsters) {
+  const { strike, power, stun, bounce } = WEATHER.lane
+  const { monsters, team } = ecs(game)
+  const duel = game.mode === 'pvp'
+  for (const a of duel ? team : monsters) {
     if (!a.launch || a.hp <= 0 || !skids(game, a)) continue
-    for (const b of monsters) {
+    for (const b of duel ? team : monsters) {
       if (a === b || b.hp <= 0 || b.invuln > 0 || !skids(game, b)) continue
       const met = knock(a, b, a.scale, b.scale, bounce)
-      if (met < strike) continue
+      // Whoever threw them only stops them.
+      if (met < strike || b.id === a.launch.owner) continue
       const { owner, spell } = a.launch
-      b.launch = { owner, spell, until: game.time + seconds }
-      b.stun = Math.max(b.stun, stun)
-      hurt(game, owner, b, met * power, spell, meeting.x, meeting.z)
+      b.launch = { owner, spell, until: game.time + (duel ? DUEL.lane : WEATHER.lane).seconds }
+      b.stun = Math.max(b.stun, duel ? DUEL.lane.stun : stun)
+      hurt(game, owner, b, met * (duel ? DUEL.lane.power : power), spell, meeting.x, meeting.z)
       if (!a.launch || a.hp <= 0) break
     }
   }

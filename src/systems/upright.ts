@@ -24,13 +24,40 @@ export const FALL = {
 export const ON_EDGE = 1
 
 export function upright(game: Game) {
-  if (game.mode !== 'horde' || game.phase === 'ascend') return false
+  if (game.phase === 'ascend') return false
   const place = placeOf(game)
   if (place === 'Loose Leaf') return true
   if (place !== 'Final Proof') return false
   for (const a of game.actors) if (a.maker && a.hp > 0) return a.maker.act === ON_EDGE
   return false
 }
+
+// Where rivals start on it, each on a ledge of their own: feet on the ledge, and
+// the hole in the bottom row in between. In the order they stand around a court,
+// so teammates open on the same side.
+const SEATS: Record<number, readonly (readonly [x: number, z: number])[]> = {
+  2: [
+    [-6.6, 7.82],
+    [6.6, 7.82],
+  ],
+  3: [
+    [-6.6, 7.82],
+    [0, -2.28],
+    [6.6, 7.82],
+  ],
+  4: [
+    [-6.6, 7.82],
+    [-7.4, 1.22],
+    [7.4, 1.22],
+    [6.6, 7.82],
+  ],
+}
+export const perch = (i: number, count: number) => {
+  const [x, z] = (SEATS[count] ?? SEATS[4])[i % Math.min(4, count)] ?? [0, -2.28]
+  return { x, z }
+}
+// Where they come back in, over the page.
+export const HATCHES = [-6, -3, 0, 3, 6].map((x) => ({ x, z: -6 }))
 
 // Moths, and a boss with all its parts, hang in the air as they please.
 export const falls = (a: Pick<Combatant, 'kind'> & { prop?: unknown }) =>

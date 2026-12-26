@@ -96,7 +96,8 @@ export class LampLight {
     const map = layout(game)
     this.count.value = this.blockers.value = this.lamps.value = 0
     // The house stays lit once nothing is left to put it out.
-    const over = game.phase === 'draft' || game.phase === 'ascend'
+    const over =
+      game.phase === 'draft' || game.phase === 'ascend' || (game.mode === 'pvp' && game.phase === 'over')
     this.dawn.value += (Number(over) - this.dawn.value) * (1 - Math.exp(-1.1 * dt))
     show(this)
     if (!map.lamps.length) return flames.clear()
@@ -147,8 +148,10 @@ export class LampLight {
       if (a.hp <= 0) continue
       // Everyone on the team can see their own feet, and a loaded flame helps.
       if (a.kind === 'player') {
+        // In Versus warm light is the kind that hurts, so a rival's own stays cold.
         const torch = a.queue.reduce((n, e) => n + Number(e === 'b' || e === 'y'), 0)
-        this.pool(a.x, a.z, 2.7 + 0.7 * torch, 0.42 + 0.16 * torch, torch ? FLAME : MOON)
+        const hue = torch && game.mode !== 'pvp' ? FLAME : MOON
+        this.pool(a.x, a.z, 2.7 + 0.7 * torch, 0.42 + 0.16 * torch, hue)
       } else if (a.burn > 0) this.pool(a.x, a.z, 2.8, 0.8, FLAME)
       else if (a.kind === 'wick') this.pool(a.x, a.z, 2.3, 0.7, FLAME)
       // Caught, it burns like the lamps it came for.

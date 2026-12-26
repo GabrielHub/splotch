@@ -211,17 +211,20 @@ section nav {
 .audio label.active {
   transform: none;
 }
-#soundtrack em {
+.turner em {
   gap: 0.2em;
   font-size: 0.72em;
 }
-#soundtrack b {
+.turner b {
   min-width: 7.2em;
   text-align: center;
 }
-#soundtrack i {
+.turner i {
   padding: 0.5em 0.35em;
   line-height: 0;
+}
+.quiet .turner b {
+  min-width: 9.4em;
 }
 .audio .playing {
   min-height: 1.3em;

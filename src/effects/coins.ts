@@ -6,7 +6,8 @@ import { ground } from '../collision'
 import type { BurstFrame } from './bursts'
 import type { Game, Hazard } from '../model'
 import { OVER } from '../systems/bosses/piggy'
-import { COIN, flightOf, isHot, thrown } from '../systems/coins'
+import { seatColor } from '../splotch'
+import { barred, COIN, flightOf, isHot, thrown } from '../systems/coins'
 import { alert, hash, pale, saturate, tau, up, type EffectDraw } from './draw'
 
 export const GOLD = '#ffc24a'
@@ -25,11 +26,12 @@ function coin(
   pitch: number,
   s: number,
   c: string,
+  drop = DROP,
 ) {
   // It leans back to face the camera, which looks down on the court.
   turn.setFromAxisAngle(tilt, pitch - 0.75).multiply(lean.setFromAxisAngle(up, yaw))
   fx.coin.put(x, y, z, s, s, s, c, turn)
-  fx.pip.put(x, y, z, s, s, s, c === HOT ? '#fff0b0' : DROP, turn)
+  fx.pip.put(x, y, z, s, s, s, c === HOT ? '#fff0b0' : drop, turn)
 }
 
 export function drawCoin(fx: EffectDraw, g: Game, h: Hazard) {
@@ -40,6 +42,9 @@ export function drawCoin(fx: EffectDraw, g: Game, h: Hazard) {
   const floor = ground(g, h)
   const seed = hash(h.id)
   const hot = isHot(h)
+  // Fresh out of a rival's pocket it still shows whose it was, and that rival can't take it yet.
+  const loser = fx.actorById.get(h.owner)
+  const drop = loser && barred(h, loser) ? seatColor(g, h.owner) : DROP
   if (age < flight) {
     const f = age / flight
     const from = thrown(h)
@@ -53,7 +58,7 @@ export function drawCoin(fx: EffectDraw, g: Game, h: Hazard) {
     // From its own height, not from that of the floor the coin will land on.
     const start = (bank ? bank.y : floor) + mouth
     const y = floor + 0.4 + (start - floor - 0.4) * (1 - f) + 4 * rise * f * (1 - f)
-    coin(fx, x, y, z, seed * tau, age * (14 + 6 * seed), h.heavy ? 0.52 : 0.4, h.heavy ? HOT : GOLD)
+    coin(fx, x, y, z, seed * tau, age * (14 + 6 * seed), h.heavy ? 0.52 : 0.4, h.heavy ? HOT : GOLD, drop)
     if (h.heavy) {
       fx.magic.circle(h.x, h.z, 0, h.r, alert, 0.5 + 0.5 * f, f)
       fx.magic.stamp('glow', x, y, z, 0.9, HOT, 0.6)
@@ -67,7 +72,7 @@ export function drawCoin(fx: EffectDraw, g: Game, h: Hazard) {
   if (left < COIN.fade && Math.sin((COIN.fade - left) ** 2 * 5) < -0.25) return
   const y = floor + 0.5 + bounce + 0.06 * Math.sin(fx.clock * 2.4 + seed * tau)
   const s = 0.42 * Math.min(1, left * 4)
-  coin(fx, h.x, y, h.z, 0.85 * Math.sin(fx.clock * 2.6 + seed * tau), 0, s, hot ? HOT : GOLD)
+  coin(fx, h.x, y, h.z, 0.85 * Math.sin(fx.clock * 2.6 + seed * tau), 0, s, hot ? HOT : GOLD, drop)
   if (!hot) return
   const heat = 1 - saturate(since / COIN.hot.cool)
   fx.magic.stamp('glow', h.x, y, h.z, 1.1, HOT, 0.25 + 0.5 * heat)

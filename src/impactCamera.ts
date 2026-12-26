@@ -70,7 +70,9 @@ export class ImpactCamera {
     this.first = false
   }
 
-  apply(game: Game, camera: PerspectiveCamera, dt: number, online: boolean, shared: boolean) {
+  // `flat` is a page stood on its edge. Everyone on it is drawn to be seen from the
+  // front, so the camera goes straight in and never round them.
+  apply(game: Game, camera: PerspectiveCamera, dt: number, online: boolean, shared: boolean, flat = false) {
     const hit = game.hitStop
     if (!hit || game.phase !== 'playing') return this.clear()
     this.hit = hit
@@ -81,7 +83,7 @@ export class ImpactCamera {
     const ko = hit.kind === 'ko'
     if (this.first) {
       this.stamp = game.time
-      this.yaw = small ? 0 : shoulder(game, hit)
+      this.yaw = small || flat ? 0 : shoulder(game, hit)
     }
     // Between broadcasts, coast for at most one packet. After a stall
     // recover the missing time over several frames instead of skipping
@@ -125,7 +127,7 @@ export class ImpactCamera {
     ray.y *= 1 - pan
     ray.multiplyScalar(zoom ** -push)
 
-    if (!small) {
+    if (!small && !flat) {
       // The orbit is already travelling home during the close-up. Its
       // widest turn no longer coincides with the fastest part of the zoom.
       const sweep = smoothstep(t, 0, 0.36) * (1 - smoothstep(t, 0.36, 0.96))

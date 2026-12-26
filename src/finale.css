@@ -59,6 +59,8 @@ body:not(.playing) #banner {
   top: 21%;
 }
 .call.arrival b {
+  /* The longest names still fit a phone held upright. */
+  font-size: min(calc(13 * var(--unit)), calc(205vw / var(--letters)));
   filter: drop-shadow(0.05em 0.06em var(--splash));
 }
 .call.arrival span {

@@ -1014,7 +1014,8 @@ export class MatchWorld {
     // Stay on the page when somebody goes over its edge.
     if (edge)
       focus.set(
-        T.MathUtils.clamp(midX * 0.6, -5, 5),
+        // Rivals need the whole page, whichever side of it they are on.
+        game.mode === 'pvp' ? T.MathUtils.clamp(midX * 0.35, -3, 3) : T.MathUtils.clamp(midX * 0.6, -5, 5),
         0.46,
         boss ? 1.4 : T.MathUtils.clamp(3.4 + (midZ - 3) * 0.3, 1.6, 4.4),
       )
@@ -1085,8 +1086,8 @@ export class MatchWorld {
         camera.rotateZ(force * 0.07 * Math.sin(t * 0.83 + 2))
       }
     } else camera.lookAt(this.focus)
-    if (shake && !stage && !this.edged && !this.spotlight)
-      this.cut.apply(game, camera, elapsed, online, shared)
+    if (shake && !stage && !this.spotlight)
+      this.cut.apply(game, camera, elapsed, online, shared, this.edged > 0)
     else this.cut.clear()
     if (game.phase === 'playing') this.framedKO = this.cut.hit?.kind === 'ko'
     const burst = game.hitStop ? this.cut.burst : dt

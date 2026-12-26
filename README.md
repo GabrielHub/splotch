@@ -10,7 +10,7 @@ Splotch is a 3D elemental arena brawler set in a living ink illustration. Start 
 
 Choose **Training → Tutorial** to learn the elements in _First Whiteout_. Try hitting a wet target with Fire for a burst of Steam, then try Spark on the next one.
 
-Climb the **Horde** tower together or fight for knockouts in **Versus**. Play solo, share a couch with up to four players, or invite friends to a private online room. Use a WebGL 2 browser with a keyboard and mouse, controller or touch screen.
+Climb the **Horde** tower together or fight for knockouts in **Versus**, on a different stage every round. Play solo, share a couch with up to four players, or invite friends to a private online room. Use a WebGL 2 browser with a keyboard and mouse, controller or touch screen.
 
 ## Run locally
 

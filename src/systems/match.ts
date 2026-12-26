@@ -14,17 +14,17 @@ import {
 } from '../model.ts'
 import { ecs } from '../ecs/world.ts'
 import { ground, hasContactMeta, contactMeta, distance, confine, noteSubsidence } from '../collision.ts'
-import { activeIn, clampTarget, layout } from '../terrain.ts'
+import { activeIn, clampTarget, homeX, homeZ, layout, tileAt } from '../terrain.ts'
 import { emit } from '../combat.ts'
 import { MANA, rivals, rand } from './rules.ts'
 import { equipBrood, strays } from './swarm.ts'
 import { openPage } from './crown.ts'
-import { upright } from './upright.ts'
+import { HATCHES, perch, upright } from './upright.ts'
 import { equipBoss } from './bosses/index.ts'
 import { isDropping, rise } from './revive.ts'
-import { lean, LEAN, settleUp } from './coins.ts'
-import { restock } from './props.ts'
-import { illuminate, trim } from './lamps.ts'
+import { COIN, lean, LEAN, settleUp, toss } from './coins.ts'
+import { restock, STOCK } from './props.ts'
+import { illuminate, lightUp, trim } from './lamps.ts'
 import { STAGES, debut } from './stages.ts'
 import { NO_CARD, CARD_IDS, mods, type CardId } from './cards.ts'
 import { LEVER, openDraft, REVEAL, vote } from './chests.ts'
@@ -43,6 +43,7 @@ import {
   isBossWave,
   turnsTo,
   waveInFloor,
+  type Place,
 } from './tower.ts'
 
 const HP = { mage: 112, ranger: 128, warrior: 180 }
@@ -96,11 +97,17 @@ export function actor(player: Player, p: Point, kind: Kind = 'player', hp = HP[p
   }
 }
 function safest(game: Game, r: number, guardian = false, from?: Actor): Point {
-  // Down from the top of the page, onto whatever is under it.
+  // Down from the top of the page, onto whatever is under it. A rival comes back
+  // as far from the others as the page allows.
+  if (from && upright(game)) {
+    const foes = ecs(game).team.filter((b) => b.hp > 0 && !allied(game, from, b))
+    const room = (p: Point) => Math.min(...foes.map((b) => distance(b, p)))
+    return { ...HATCHES.toSorted((p, q) => room(q) - room(p) || Math.abs(p.x) - Math.abs(q.x))[0] }
+  }
   if (upright(game)) return { x: (rand(game) - 0.5) * (r > 10 ? 20 : 7), z: r > 10 ? -13 : -6 }
   let p: Point = { x: 0, z: 0 },
     best = -Infinity
-  const { floors, structMeta, blocks, walls } = layout(game)
+  const { floors, structMeta, blocks, walls, pages } = layout(game)
   const damage = game.damage
   const solid = ecs(game).solid
   const start = Math.floor(rand(game) * floors.length)
@@ -109,6 +116,13 @@ function safest(game: Game, r: number, guardian = false, from?: Actor): Point {
     const radial = Math.sqrt(candidate.x * candidate.x + candidate.z * candidate.z)
     if (r > 10 ? radial < 10 : Math.abs(radial - r) > 1.25) continue
     if (candidate.gate !== undefined && !activeIn(game, blocks, candidate)) continue
+    // Nobody comes back with their heels over a fold.
+    if (
+      from &&
+      pages &&
+      Math.min(Math.abs(homeX(candidate) - pages.x), Math.abs(homeZ(candidate) - pages.z)) < 1.5
+    )
+      continue
     let blocked = false
     for (let j = 0; j < structMeta.length; j++) {
       const m = structMeta[j]
@@ -140,6 +154,27 @@ function safest(game: Game, r: number, guardian = false, from?: Actor): Point {
     }
   }
   return p
+}
+
+// This spot, or the nearest stone to it with nothing standing on it.
+function openGround(game: Game, p: Point): Point {
+  const { floors, structMeta, blocks } = layout(game)
+  // Props are set down afterwards, around whoever is standing there.
+  const open = (at: Point) =>
+    !structMeta.some((m) => {
+      const b = m.block
+      return !b.holds && !b.blank && !broken(game, b) && hasContactMeta(at, 0.6, m)
+    })
+  if (tileAt(game, p) && open(p)) return { x: p.x, z: p.z }
+  let best: Point = { x: 0, z: 0 },
+    gap = Infinity
+  for (const at of floors) {
+    const d = distance(at, p)
+    if (d >= gap || !activeIn(game, blocks, at) || !open(at)) continue
+    gap = d
+    best = { x: at.x, z: at.z }
+  }
+  return best
 }
 
 const dummyPositions = [
@@ -176,6 +211,8 @@ export function place(game: Game, a: Actor, pos: Point, hp: number) {
     lock: undefined,
     range: undefined,
     invuln: kind === 'player' ? 1.5 : 0,
+    // Getting knocked out is no way to fill a purse.
+    ...(game.mode === 'pvp' && lean(game) && { mana: LEAN.start }),
   })
 }
 
@@ -362,10 +399,12 @@ function ride(game: Game, dt: number) {
 }
 
 // Rivals face each other until the round is called. Nobody gets a free shot.
+// A stage with a trick to it leaves time to look around.
 export const STANDOFF = 1.5
+export const ARRIVAL = 2.8
 export function standoff(game: Game) {
   game.phase = 'intro'
-  game.timer = STANDOFF
+  game.timer = game.venue ? ARRIVAL : STANDOFF
   return game
 }
 
@@ -421,7 +460,7 @@ function start(
   roster: Player[],
   seed: number,
   difficulty: Difficulty,
-  practiceBoss = false,
+  { practiceBoss = false, venue }: { practiceBoss?: boolean; venue?: Place } = {},
 ): Game {
   const game: Game = {
     mode,
@@ -444,6 +483,7 @@ function start(
     layout: seed >>> 0,
     seed,
     runSeed: seed,
+    ...(mode === 'pvp' && venue && { venue }),
     seq: 0,
     remaining: 0,
     nextSpawn: 0,
@@ -476,15 +516,45 @@ function start(
     }
   }
   if (mode === 'horde') newWave(game)
+  else if (game.venue) settleIn(game)
   return game
 }
 
-export function createGame(mode: Mode, roster: Player[], seed = 1, difficulty: Difficulty = 'normal') {
-  return start(mode, roster, seed, difficulty)
+// How far round the ring of starting places somebody was put.
+const turnOf = (p: Point) => (Math.atan2(p.x, p.z) + PI2) % PI2
+// Rivals meet on a stage that has just been swept: its props stand, its lamps
+// burn, and nobody starts inside a wall or beside something that goes off.
+function settleIn(game: Game) {
+  const { team } = ecs(game)
+  const edge = upright(game)
+  // Around the court they stand by color, and `line` keeps that order on the page.
+  const line = [...team].sort((a, b) => turnOf(a) - turnOf(b))
+  for (const a of team) {
+    const p = edge ? perch(line.indexOf(a), team.length) : openGround(game, a)
+    const d = Math.hypot(p.x, p.z) || 1
+    Object.assign(a, p, { dx: -p.x / d, dz: -p.z / d })
+    if (lean(game)) a.mana = LEAN.start
+  }
+  restock(game, STOCK, 2)
+  lightUp(game)
+  // Something to race for, as far from one as from another.
+  if (lean(game))
+    for (let i = 0; i < COIN.ante; i++)
+      toss(game, { x: 0, z: 0 }, (i * PI2) / COIN.ante + rand(game), i ? 1.6 : 0.2)
+}
+
+export function createGame(
+  mode: Mode,
+  roster: Player[],
+  seed = 1,
+  difficulty: Difficulty = 'normal',
+  venue?: Place,
+) {
+  return start(mode, roster, seed, difficulty, { venue })
 }
 
 export function createBossPractice(player: Player, seed = 1, difficulty: Difficulty = 'normal') {
-  return start('horde', [player], seed, difficulty, true)
+  return start('horde', [player], seed, difficulty, { practiceBoss: true })
 }
 
 export function reinforcements(game: Game, dt: number) {

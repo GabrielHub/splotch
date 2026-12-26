@@ -30,6 +30,8 @@ export type Nav =
   | 'next'
   | 'join'
   | 'look'
+  // Turns the stage over in Versus.
+  | 'stage'
 export type Device = 'keys' | 'arrows' | `pad${number}`
 const menuKeys: Record<string, Nav> = {
   ArrowDown: 'down',
@@ -256,6 +258,7 @@ export class Controls {
           [0, 'ok'],
           [1, 'back'],
           [2, 'look'],
+          [3, 'stage'],
           [9, 'pause'],
           [4, 'prev'],
           [5, 'next'],
