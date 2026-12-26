@@ -1,3 +1,4 @@
+import type { Bearing } from './earshot'
 import type { Play } from './synth'
 
 // How a place sounds when nobody is fighting in it. `air` layers are looped
@@ -20,6 +21,14 @@ export type Place = {
   sole: Sole
 }
 export type Sole = 'stone' | 'metal' | 'wood' | 'snow' | 'tile'
+
+// Where the layers stand around somebody in headphones: ahead to the left, behind to
+// the right, and straight behind. The hums are in the walls, and stay everywhere.
+const AROUND: readonly Bearing[] = [
+  { x: -0.8, y: 0.2, z: -0.6 },
+  { x: 0.8, y: 0.2, z: 0.6 },
+  { x: -0.2, y: 0, z: 1 },
+]
 
 // Under the band and the lightest footstep, over silence between waves.
 const LEVEL = 1.5
@@ -364,6 +373,7 @@ export class Bed {
     { air, hums = [], calls = [] }: Place,
     noise: AudioBuffer,
     out: AudioNode,
+    head?: (at: Bearing) => AudioNode,
   ) {
     this.ctx = ctx
     this.calls = calls
@@ -385,7 +395,7 @@ export class Bed {
       band.Q.value = q
       if (drift) this.sway(swell * 1.37, drift, band.frequency)
       source.connect(band)
-      this.breathe(band, level, swell, i % 2 ? 0.45 : -0.45)
+      this.breathe(band, level, swell, i % 2 ? 0.45 : -0.45, head?.(AROUND[i % AROUND.length]))
       source.start(now, (i * 0.61) % noise.duration)
       this.sources.push(source)
     })
@@ -409,10 +419,13 @@ export class Bed {
     this.sources.push(wave)
   }
 
-  private breathe(from: AudioNode, level: number, seconds: number, pan: number) {
+  private breathe(from: AudioNode, level: number, seconds: number, pan: number, head?: AudioNode) {
     const gain = this.ctx.createGain()
+    // A sound with a place of its own reaches both ears, so it needs less.
+    if (head) level *= 0.74
     gain.gain.value = level
     this.sway(seconds, level * 0.45, gain.gain)
+    if (head) return void from.connect(gain).connect(head).connect(this.gain)
     const stereo = this.ctx.createStereoPanner()
     stereo.pan.value = pan
     from.connect(gain).connect(stereo).connect(this.gain)

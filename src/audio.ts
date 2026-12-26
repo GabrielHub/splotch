@@ -25,9 +25,13 @@ import type { Cue } from './stagecraft/cues'
 import { place } from './ambience'
 import { BEAT, LOW } from './heartbeat'
 import type { Footfall } from './footfalls'
+import { distance } from './collision.ts'
+import { bearing, behind, nearest } from './earshot'
+import { Flybys } from './flyby'
 import { OPEN_AIR, Synth, type Play } from './synth'
 
-type Settings = Pick<Profile, 'sound' | 'musicVolume' | 'effectsVolume' | 'track'>
+type Settings = Pick<Profile, 'sound' | 'musicVolume' | 'effectsVolume' | 'track'> &
+  Partial<Pick<Profile, 'headphones'>>
 
 // Keep the beat on the audio clock, even when the renderer misses a frame.
 export class ScoreClock {
@@ -276,6 +280,7 @@ export class Sound {
   private lesson?: string
   private sole = place().sole
   private throb = -1
+  private readonly flybys = new Flybys()
 
   constructor(settings: Settings) {
     this.settings = settings
@@ -315,6 +320,7 @@ export class Sound {
     const { sound, musicVolume, effectsVolume } = this.settings
     const now = s.ctx.currentTime
     const audible = sound && !document.hidden
+    s.headphones = !!this.settings.headphones
     s.master.gain.setTargetAtTime(audible ? 0.68 : 0, now, 0.009)
     // Calibrate the two stems before the master. At the saved defaults
     // the band carries the average level and close hits supply the peaks.
@@ -439,9 +445,14 @@ export class Sound {
     const lane = this.scene.admit(e, now, mine, incoming, boss)
     if (!lane) return
     const pan = e.kind === 'wave' ? 0 : Math.max(-0.78, Math.min(0.78, (e.x - focusX) / 16))
-    // Blows past the edge of the screen lose their weight, then their edge.
-    const me = mine || incoming ? undefined : game.actors.find((a) => this.locals.has(a.id))
-    const away = me ? Math.max(0, Math.hypot(e.x - me.x, e.z - me.z) - 8) : 0
+    // Blows past the edge of the screen lose their weight, then their edge. Cover
+    // takes the edge off too, but never off a warning, a boss, which stands taller
+    // than any of it, or a player's own blows. A call to everybody has no place.
+    const ear = nearest(game, this.locals, e)
+    const others = !mine && !incoming
+    const call = e.kind === 'wave' || e.kind === 'draft'
+    const away = ear && others ? Math.max(0, distance(ear, e) - 8) : 0
+    const hidden = others && !lane.priority && !boss && !call && behind(game, this.locals, e)
     const scale =
       (e.small ? 0.5 : 1) *
       (lane.distant ? 0.27 : 1) *
@@ -450,7 +461,14 @@ export class Sound {
     // What the team wins back from Hush isn't muffled with the rest.
     const won = e.kind === 'ring' || e.kind === 'chord' || e.kind === 'voice'
     const voice = s.voice(
-      won ? s.ringing : s.effectBus(pan, lane.distant || (away > 9 && !lane.priority)),
+      won
+        ? s.ringing
+        : s.effectBus(
+            pan,
+            lane.distant || (away > 9 && !lane.priority),
+            hidden,
+            ear && !call ? bearing(game, ear, e) : undefined,
+          ),
       now,
       scale,
     )
@@ -585,9 +603,13 @@ export class Sound {
   }
 
   // The air of the place, and the pulse of a player in trouble.
-  private surround(game: Game | undefined) {
+  private surround(game: Game | undefined, focusX: number) {
     const s = this.effects()
-    if (!game || !s || game.phase === 'over') return this.synth?.enter(undefined)
+    if (!game || !s || game.phase === 'over') {
+      this.flybys.stop()
+      return this.synth?.enter(undefined)
+    }
+    this.flybys.update(game, this.locals, focusX, s)
     const here = place(whereabouts(game))
     this.sole = here.sole
     // Hush has taken even the wind.
@@ -600,9 +622,9 @@ export class Sound {
   }
 
   // `scene` is what is on screen when no fight is.
-  track(game: Game | undefined, scene?: 'menu' | 'audio') {
+  track(game: Game | undefined, scene?: 'menu' | 'audio', focusX = 0) {
     if (game) this.progress(game)
-    this.surround(game)
+    this.surround(game, focusX)
     this.muffle(game)
     const s = this.synth
     if (
