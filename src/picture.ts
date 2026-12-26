@@ -17,6 +17,7 @@ import {
   dot,
   Fn,
   If,
+  positionGeometry,
   screenCoordinate,
   screenSize,
   texture,
@@ -42,7 +43,7 @@ import { NEAR, shutIn } from './creases.ts'
 import { enlarged, sharpened, type Dots } from './enlarge.ts'
 import { gradeTable } from './grades.ts'
 import { look, shown } from './looks.ts'
-import { room, type Renderer } from './passes.ts'
+import { compiled, lens, room, type Renderer } from './passes.ts'
 import { Drawn, type Shade } from './shade.ts'
 
 // The fight is drawn straight to the canvas. When a look has something to do to
@@ -150,6 +151,8 @@ const gauge = (w: number, h: number) => {
   return t
 }
 
+const blank = new Texture({ width: 1, height: 1 })
+
 let turned = (draw: () => void) => draw()
 // Draw something to the canvas that the page shows, whatever the fight draws to.
 export function onPage<R>(draw: () => R) {
@@ -158,8 +161,10 @@ export function onPage<R>(draw: () => R) {
   return made
 }
 
+const vertexNode = vec4(positionGeometry.xy, 0, 1)
+// Three draws a mesh of this kind once to a dot, not four times.
 const quad = (fragmentNode: Shade) =>
-  new QuadMesh(new Drawn({}, { fragmentNode, depthTest: false, depthWrite: false }))
+  new QuadMesh(new Drawn({}, { vertexNode, fragmentNode, depthTest: false, depthWrite: false }))
 
 export class Picture {
   private readonly renderer: Renderer
@@ -171,7 +176,7 @@ export class Picture {
   private seen = 0
 
   // What a step reads, and its size in dots.
-  private readonly from = texture(new Texture())
+  private readonly from = texture(blank)
   private readonly size = uniform(new Vector2())
   private readonly page2 = new Vector2()
 
@@ -248,9 +253,12 @@ export class Picture {
     })()
   }
 
+  private get able() {
+    return !!backend(this.renderer).isWebGPUBackend
+  }
   // What the picture has to be held back for, if anything.
   private wish(fight: boolean) {
-    if (!fight || !backend(this.renderer).isWebGPUBackend) return ''
+    if (!fight || !this.able) return ''
     const large = this.smaller && shown(upscale)
     const light = LIGHT.some(shown)
     if (!large && !light && ![...NEAR, ...COLOR, ...PRINT].some(shown)) return ''
@@ -279,6 +287,21 @@ export class Picture {
     this.sheet = plan ? new Sheet(light) : undefined
     if (this.sheet) size(this.sheet.target, ratio)
     this.open()
+  }
+
+  // The steps a slow computer needs, which can be called for in the middle of a
+  // fight. Make them ready first, and draw them once when the canvas is free.
+  async compile() {
+    if (!this.able || !shown(upscale)) return
+    this.renderer.setRenderTarget(this.between.large)
+    const enlarge = compiled(this.renderer, this.steps.enlarge)
+    this.renderer.setRenderTarget(null)
+    await Promise.all([enlarge, compiled(this.renderer, this.steps.print)])
+  }
+  warm() {
+    if (!this.able || !shown(upscale)) return
+    this.step(this.steps.enlarge, blank, this.between.large)
+    this.step(this.steps.print, blank, null)
   }
 
   // From here on whatever is drawn to the canvas lands on the sheet.
@@ -311,7 +334,7 @@ export class Picture {
     this.from.value = from
     this.size.value.set(width, height)
     renderer.setRenderTarget(to)
-    sheet.render(renderer)
+    renderer.render(sheet, lens)
     renderer.setRenderTarget(null)
     return to?.texture ?? from
   }

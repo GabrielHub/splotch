@@ -320,7 +320,7 @@ export class World {
           shake: () => this.shake,
           numbers: () => this.numbers,
           resize: () => this.resize(),
-          finish: () => this.picture.finish(this.camera, this.court.sun),
+          picture: this.picture,
           yieldFrame: () => this.yieldFrame(),
           yieldPace: (ms) => this.yieldPace(ms),
           calm: () => this.calm(),

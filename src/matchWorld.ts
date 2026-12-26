@@ -37,6 +37,7 @@ import { warmMagicTextures } from './magic'
 import { loaded, RECIPES, type Actor, type Field, type Game, type GameEvent, type Player } from './model'
 import { snapshotAge } from './prediction'
 import { inView } from './puppetBounds'
+import type { Picture } from './picture'
 import type { Resolution } from './resolution'
 import { createGame } from './sim'
 import { SwarmArt } from './swarmArt'
@@ -147,8 +148,8 @@ export type MatchHost = {
   shake: () => boolean
   numbers: () => boolean
   resize: () => void
-  // Hands over a picture that is drawn. See picture.ts.
-  finish: () => void
+  // Takes over a picture once it is drawn.
+  picture: Pick<Picture, 'compile' | 'warm' | 'finish'>
   yieldFrame: () => Promise<void>
   yieldPace: (ms: number) => Promise<void>
   // Resolves once no fighter is making an entrance, or a player is waiting.
@@ -483,6 +484,7 @@ export class MatchWorld {
         this.effects.mirror.compileSliced(renderer, warmScene, warmCam, () => host.yieldFrame(), 2),
         this.glow.compile(renderer, warmScene, warmCam, this.effects.emitters),
         warmPortraits(renderer),
+        host.picture.compile(),
         ...this.arena.compile(renderer),
       ]
       void host.calm().then(rehearseSpread)
@@ -576,6 +578,7 @@ export class MatchWorld {
       await host.runPreMenu((r) => {
         setEffects(halfEffects, effectChildren.length)
         noShadowDraw(r, () => renderTiny(r, warmScene, warmCam))
+        host.picture.warm()
         setEffects(0, effectChildren.length)
       })
 
@@ -1337,7 +1340,7 @@ export class MatchWorld {
       this.arena.heaps.render(host.renderer, host.scene, host.camera, this.arena.now, high)
       this.glow.render(host.renderer, host.scene, host.camera, this.effects.emitters, high)
       host.renderer.render(host.scene, host.camera)
-      host.finish()
+      host.picture.finish(host.camera, host.sun)
     } finally {
       host.scene.matrixWorldAutoUpdate = autoUpdate
     }
