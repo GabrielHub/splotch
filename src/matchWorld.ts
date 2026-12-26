@@ -47,6 +47,7 @@ import { aside, compiled, toScreen, type Renderer } from './passes'
 import { canTrace, rays, type Solid, type SpellShadows } from './rays'
 import { fitLooks, shown } from './looks'
 import { skyLight } from './skyLight'
+import { SoftShadow } from './softShadow'
 import { Air } from './weather'
 import { lean, rideTime, rush } from './ascent'
 import { SMOTHER } from './systems/bosses/lampblack'
@@ -275,6 +276,7 @@ export class MatchWorld {
   private impact!: ImpactFrames
   private glow = new Glow()
   private readonly field = new CourtField()
+  private readonly soft = new SoftShadow()
   private kick = new CameraKick()
   readonly cut = new ImpactCamera()
   private framedKO = false
@@ -535,6 +537,7 @@ export class MatchWorld {
       await host.runPreMenu((r) => {
         this.arena.root.visible = true
         renderTiny(r, warmScene, warmCam)
+        this.soft.render(r, warmSun)
       })
       await host.yieldPace(40)
 
@@ -614,6 +617,7 @@ export class MatchWorld {
   private trace(high: boolean, game: Game) {
     const { spellShadows, renderer } = this.host
     fitLooks(high, canTrace(renderer))
+    this.soft.render(renderer, this.host.sun)
     if (shown(skyLight) || this.effects.spells.all.length) this.field.render(renderer, game)
     this.effects.spells.render(renderer, this.host.emitters)
     if (!canTrace(renderer)) return

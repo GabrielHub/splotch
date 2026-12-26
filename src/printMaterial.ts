@@ -58,6 +58,7 @@ import { CRATER } from './collision.ts'
 import { carriedAt } from './floorPages.ts'
 import { penWeight as pen } from './resolution.ts'
 import { SCREEN, display, type Shade, toEye } from './shade.ts'
+import { softAt, spreadOver } from './softShadow.ts'
 import { spelled, spellsLit } from './spellMap.ts'
 import { FIELD, lampHue, sunlight, sunlightAt } from './sunlight.ts'
 import { weathered } from './weather.ts'
@@ -65,7 +66,11 @@ import type { worldColor } from './worldColor.ts'
 
 // The stock filter trades its banding for noise. A pen shadow needs a
 // steady edge, so weigh a 5 x 5 tent with nine bilinear comparisons.
-type Lookup = { depthTexture: Texture; shadowCoord: Shade; shadow: { mapSize: { x: number; y: number } } }
+type Lookup = {
+  depthTexture: Texture
+  shadowCoord: Shade
+  shadow: { mapSize: { x: number; y: number }; camera: { left: number; right: number } }
+}
 const penShadow = ({ depthTexture, shadowCoord, shadow }: Lookup) =>
   Fn(() => {
     const size = vec2(shadow.mapSize.x, shadow.mapSize.y)
@@ -90,8 +95,22 @@ const penShadow = ({ depthTexture, shadowCoord, shadow }: Lookup) =>
         sum.add(look(1, 0)).add(look(0, 1)).add(look(2, 1)).add(look(1, 2)).add(look(1, 1)).div(144),
       )
     })
+    // Only level stone knows how wide its shadows are.
+    const wide = softOn().toVar()
+    If(wide.greaterThan(SHARP), () => {
+      const { left, right } = shadow.camera
+      const spot = (off: Shade, deeper: Shade): Shade =>
+        texture(depthTexture, shadowCoord.xy.add(off.div(right - left)))
+          .compare(shadowCoord.z.add(deeper))
+          .level(0)
+      share.assign(mix(share, spreadOver(spot, wide), smoothstep(SHARP, 0.12, wide)))
+    })
     return share
   })()
+// Half a hand. Anything narrower is a pen stroke already.
+const SHARP = 0.05
+const softOn = () =>
+  faceInfo.z.greaterThan(0.6).and(worldP.y.abs().lessThan(0.3)).select(softAt(worldP.xz), 0) as Shade
 // The paving takes the pen's edge and everything else the soft one.
 export const shadowEdge = (lookup: Lookup): Shade =>
   Fn((_: Shade[], builder: NodeBuilder) =>
@@ -554,10 +573,14 @@ class StoneLight extends LightingModel {
       .mul(0.46)
       .add(smoothstep(0.58, 0.67, key).mul(0.54))
       .toVar()
-    const shadow = max(
-      smoothstep(0.21, 0.76, visibility).oneMinus(),
-      smoothstep(0.25, 0.64, contactShade),
-    ).toVar()
+    const thrown = smoothstep(0.21, 0.76, visibility).oneMinus().toVar()
+    // A soft shadow thins out in dots, as everything here does that fades.
+    const soft = smoothstep(SHARP, 0.12, softOn()).toVar()
+    If(soft.greaterThan(0).and(thrown.greaterThan(0)), () => {
+      const dots = stoneDots(worldP.xz.mul(0.4), thrown.mul(0.74))
+      thrown.assign(mix(thrown, dots.mul(thrown.mul(0.5).add(0.5)), soft.mul(0.85)))
+    })
+    const shadow = max(thrown, smoothstep(0.25, 0.64, contactShade)).toVar()
     const darkness = max(shadeBand.oneMinus(), shadow).toVar()
     const exposure = clamp(max(beam.r, max(beam.g, beam.b)).div(1.512), 0.48, 1)
     const light = mix(0.24, 1, shadeBand)
@@ -577,7 +600,9 @@ class StoneLight extends LightingModel {
     })
     light.mulAssign(contactShade.mul(0.73).oneMinus())
     // A hairline at the terminator makes even a cast shadow read as ink.
-    light.mulAssign(smoothstep(0.03, 0.245, visibility.sub(0.47).abs()).oneMinus().mul(0.69).oneMinus())
+    // A soft one has no such line.
+    const hairline = smoothstep(0.03, 0.245, visibility.sub(0.47).abs()).oneMinus()
+    light.mulAssign(hairline.mul(soft.oneMinus()).mul(0.69).oneMinus())
     // What hangs over the court shades it in a flat wash with a dotted edge
     // and no pen strokes. Hatching stays the mark of something solid.
     const here = worldP.add(vec3(adrift.x, 0, adrift.y)).toVar()
