@@ -41,6 +41,7 @@ import {
 import type { Game } from './model.ts'
 import { whereabouts } from './ascent.ts'
 import { blown } from './gusts.ts'
+import { mirroredAt, puddleMirror } from './puddleMirror.ts'
 import { Drawn, type Shade } from './shade.ts'
 import { mods } from './systems/cards.ts'
 import { CLIMATES, gale, type Climate } from './systems/climate.ts'
@@ -432,13 +433,22 @@ type Ground = Record<'stone' | 'p' | 'seam' | 'clock' | 'broad' | 'fine' | 'px',
 // Each gives the color of the ground, and its sheen in w.
 type Look = (ground: Ground) => Shade
 
+// How the ground rises and falls, over metres.
+const swell = (p: Shade): Shade =>
+  patches(p.mul(0.31))
+    .mul(0.7)
+    .add(patches(p.mul(0.93).add(7)).mul(0.3))
+// How far under the brim of a rain puddle a point of the paving lies.
+const LOW = { flood: 0.53, storm: 0.6 }
+export const inPuddle = (p: Shade): Shade => swell(p).sub(select(is('flood'), LOW.flood, LOW.storm))
+
 // Standing water. It lies in the low places and in the joints, darkens the
-// stone around it and holds a picture of the sky.
+// stone around it and holds a picture of the sky and of whoever stands there.
 const standing: Look = ({ stone, p, seam, clock, broad, px }) => {
   const either = (flood: number | Shade, storm: number | Shade): Shade => select(is('flood'), flood, storm)
   const level = broad
     .add(smoothstep(0, 0.16, seam).oneMinus().mul(0.1))
-    .sub(either(0.53, 0.6))
+    .sub(either(LOW.flood, LOW.storm))
     .toVar()
   // Measured before the branch. WebGPU won't compare neighbors inside one.
   const slope = vec2(dFdx(level), dFdy(level).negate()).div(px).toVar()
@@ -495,7 +505,10 @@ const standing: Look = ({ stone, p, seam, clock, broad, px }) => {
       .add(0.27)
     const glint = pow(max(0, dot(sky, normalize(vec3(-0.25, 0.8, -0.56)))), 260)
     const soaked = stone.mul(either(vec3(0.74, 0.78, 0.82), vec3(0.66, 0.66, 0.73))).toVar()
-    const wet = mix(soaked.mul(0.86), image, mirrored).add(glint.mul(0.5))
+    // Bodies are darker than the sky, so they need a firmer print to be seen.
+    const court = mirroredAt(p, tilt).toVar()
+    const water = mix(soaked.mul(0.86), image, mirrored).add(glint.mul(0.5))
+    const wet = mix(water, court.rgb, court.a.mul(0.5).mul(puddleMirror.strength))
     ground.assign(vec4(mix(mix(dry, soaked, damp), wet, puddle), puddle.mul(0.5)))
   })
   return ground
@@ -759,10 +772,7 @@ const heated: Look = ({ stone, seam, clock, broad }) => {
 export const weathered = Fn(([stone, p, seam, clock]: Shade[]) => {
   const ground = vec4(stone, 0).toVar()
   If(weather.greaterThanEqual(0.5), () => {
-    const broad = patches(p.mul(0.31))
-      .mul(0.7)
-      .add(patches(p.mul(0.93).add(7)).mul(0.3))
-      .toVar()
+    const broad = swell(p).toVar()
     const fine = patches(p.mul(3.7))
       .mul(0.6)
       .add(patches(p.mul(9.1)).mul(0.4))

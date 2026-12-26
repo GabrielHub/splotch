@@ -45,8 +45,9 @@ import { RINGS, type Draft } from './systems/chests'
 import { aside, compiled, toScreen, type Renderer } from './passes'
 import { canTrace, rays, type Solid, type SpellShadows } from './rays'
 import { fitLooks, shown } from './looks'
+import { mirrorPuddles, puddleMirror } from './puddleMirror'
 import { softShade, traceFloor } from './rayFloor'
-import { Air } from './weather'
+import { Air, inPuddle, rainfall } from './weather'
 import { lean, rideTime, rush } from './ascent'
 import { SMOTHER } from './systems/bosses/lampblack'
 import { handIndex } from './systems/bosses/maker'
@@ -606,15 +607,17 @@ export class MatchWorld {
 
   // Follow rays only while a spell is bright enough to throw a shadow.
   private trace(high: boolean) {
-    const { spellShadows, renderer } = this.host
+    const { camera, renderer, spellShadows } = this.host
     fitLooks(high, canTrace(renderer))
     if (!canTrace(renderer)) return
     const solids: Solid[] = this.arena.solids().map((mesh) => ({ mesh }))
     for (const { hero } of this.cast.values()) if (hero.root.visible) solids.push(hero.solid)
     rays.study(solids)
-    if (spellShadows.needed || shown(softShade)) rays.update(solids)
+    const puddles = shown(puddleMirror) && rainfall() > 0
+    if (spellShadows.needed || shown(softShade) || puddles) rays.update(solids)
     spellShadows.trace(renderer)
     traceFloor(renderer)
+    if (puddles) mirrorPuddles(renderer, camera, inPuddle)
   }
 
   begin() {
