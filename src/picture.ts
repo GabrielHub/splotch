@@ -55,12 +55,14 @@ export const upscale = look('upscale', {
   on: true,
   gpu: true,
   free: true,
+  ms: 1.2,
   amount: 0.85,
 })
 export const sharpen = look('sharpen', {
   title: 'Sharper lines at any resolution',
   on: false,
   gpu: true,
+  ms: 0.5,
   amount: 0.5,
   why: 'At its own size the picture is sharp already, and this mostly roughens the hatching',
 })
@@ -68,6 +70,7 @@ export const lensBend = look('lensBend', {
   title: 'Lens distortion, with its colored rim',
   on: false,
   gpu: true,
+  ms: 0.1,
   amount: 0.5,
   why: 'Names and health bars are laid over the picture, and would come loose from their fighters',
 })
@@ -75,6 +78,7 @@ export const smooth = look('smooth', {
   title: 'Smoother edges, on top of the four samples each dot has: 1 FXAA, 2 SMAA',
   on: false,
   gpu: true,
+  ms: 1,
   amount: 2,
   why: 'The four samples leave little to smooth. FXAA softens the pen lines, and SMAA changes next to nothing',
 })

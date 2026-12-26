@@ -36,6 +36,7 @@ export const curve = look('curve', {
   title: 'Tone curve: 1 ACES, 2 AgX, 3 filmic, 4 neutral',
   on: false,
   gpu: true,
+  ms: 0.3,
   amount: 4,
   why: gray,
 })
@@ -52,6 +53,7 @@ export const adaptation = look('adaptation', {
   title: 'Eyes that get used to the light',
   on: false,
   gpu: true,
+  ms: 1,
   why: 'A warning would change its brightness because of a spell somewhere else',
 })
 export const localExposure = look('localExposure', {
@@ -171,6 +173,7 @@ export const grain = look('grain', {
   title: 'Film grain',
   on: false,
   gpu: true,
+  ms: 0.1,
   amount: 0.5,
   why: 'Still paper starts to crawl, and movement is what warns a player',
 })
