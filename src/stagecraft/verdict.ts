@@ -69,6 +69,7 @@ export const verdict: Staging = {
         m.strip(line, 4.4 - i * 0.6, gold, 0.09 * lit, false, 'beam')
       }
       fx.light(boss.x, 4.5, boss.z + 4, gold, 34 * lit)
+      fx.spot(boss.x, 0, boss.z + 2, 8, 25, -12.5, 7, gold, 26 * lit)
       // Each chain runs up out of sight, and through the fist that comes down it.
       const slack = 26 * (1 - span(t, LAND - 0.5, LAND))
       for (const [i, sign] of [-1, 1].entries()) {

@@ -359,6 +359,21 @@ export class EffectDraw {
     this.spells.shed([x, y, z], [x + dx, y + dy, z + dz], colorOf(color), intensity, wide)
   }
 
+  // A lamp overhead, `dx, dy, dz` from the middle of the pool it throws.
+  spot(
+    x: number,
+    y: number,
+    z: number,
+    dx: number,
+    dy: number,
+    dz: number,
+    round: number,
+    color: string,
+    intensity: number,
+  ) {
+    this.spells.aim([x + dx, y + dy, z + dz], [x, y, z], round, colorOf(color), intensity)
+  }
+
   light(x: number, y: number, z: number, color: string, intensity: number) {
     this.glow(x, z, color, intensity)
     this.along(x, y, z, 0, 0, 0, color, intensity)

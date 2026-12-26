@@ -10,9 +10,11 @@ import {
   Loop,
   max,
   min,
+  mix,
   normalize,
   pow,
   renderGroup,
+  smoothstep,
   sqrt,
   texture,
   uniform,
@@ -93,6 +95,22 @@ export const open = Fn(([p, light, wide]: [Shade, Shade, Shade]) => {
   return clear.mul(clear).mul(clear.mul(-2).add(3))
 })
 
+// How bright a stage lamp is from the middle of its beam to the edge, as a maker
+// of lamps would measure it: a hot middle, a dip, the ring its lens throws, and
+// then nothing.
+const LENS = [1, 0.97, 0.9, 0.8, 0.74, 0.78, 0.96, 0.9, 0]
+const lens = uniformArray(LENS, 'float') as unknown as Shade
+const beam = Fn(([out]: [Shade]) => {
+  const at = out
+    .mul(LENS.length - 1)
+    .min(LENS.length - 1.001)
+    .toVar()
+  const i = int(at)
+  // The last step falls to dark at once, which is the hard edge of the pool.
+  const between = i.equal(LENS.length - 2).select(smoothstep(0.75, 1, at.fract()), at.fract())
+  return mix(lens.element(i), lens.element(i.add(1)), between)
+})
+
 // All of a light that lands on one point of level stone.
 function landing(count: Shade, starts: Shade, ends: Shade, hues: Shade) {
   return Fn(([at]: [Shade]) => {
@@ -108,7 +126,24 @@ function landing(count: Shade, starts: Shade, ends: Shade, hues: Shade) {
         .toVar()
       const closest = a.xyz.add(way.mul(share.clamp(0, 1))).toVar()
       const d = length(p.sub(closest)).toVar()
-      If(d.lessThan(REACH), () => {
+      If(b.w.lessThan(0), () => {
+        // A lamp that points somewhere. Its pool is as wide as was asked for,
+        // and as bright as a spell burning just over the middle of it.
+        const off = length(p.sub(a.xyz.add(way.mul(share))))
+        const out = off.div(max(share, 0.05)).div(b.w.negate()).toVar()
+        If(share.greaterThan(0).and(out.lessThan(1)), () => {
+          const light = a.w
+            .mul(0.2)
+            .mul(beam(out))
+            .div(max(share.mul(share), 0.2))
+          sum.addAssign(
+            hues
+              .element(i)
+              .mul(light)
+              .mul(open(at, a.xyz, 0.3)),
+          )
+        })
+      }).ElseIf(d.lessThan(REACH), () => {
         const light = float(0).toVar()
         If(long.lessThan(0.2), () => {
           light.assign(a.w.mul(closest.y).div(max(d.mul(pow(d, DECAY)), 0.01)))
@@ -189,6 +224,17 @@ export class SpellMap {
     at.from.set(ax, ay, az, power)
     at.to.set(bx, by, bz, wide)
     at.color.copy(color)
+  }
+
+  // A lamp somewhere above that lights a round pool of the court.
+  aim(
+    from: readonly [number, number, number],
+    at: readonly [number, number, number],
+    round: number,
+    color: Color,
+    power: number,
+  ) {
+    this.shed(from, at, color, power, -round)
   }
 
   // Once a frame, as the lamps do. See EffectDraw.dim.

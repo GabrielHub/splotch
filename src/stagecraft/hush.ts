@@ -56,6 +56,7 @@ export const hush: Staging = {
         m.strip(line, 3.6 - i * 0.5, '#fff0c2', 0.13 * lit, false, 'beam')
       }
       fx.light(boss.x + boss.dx * 2.4, body.y + 5.4, boss.z + boss.dz * 2.4, '#fff0c2', 30 * lit)
+      fx.spot(boss.x, 0, boss.z, 0, 14, 0, 4.6, '#fff0c2', 34 * lit)
       shape.x = boss.x
       shape.z = boss.z
       shape.r = 3.4
