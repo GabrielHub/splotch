@@ -61,6 +61,7 @@ import { bent, grain, grained, pried } from './relief.ts'
 import { heaped, settled } from './settle.ts'
 import { SCREEN, display, type Shade, toEye } from './shade.ts'
 import { FIELD, lampHue, sunlight, sunlightAt } from './sunlight.ts'
+import { trimmed } from './trims.ts'
 import { carved, chipped, chipping, depth, frame, toward } from './wear.ts'
 import { weathered } from './weather.ts'
 import type { worldColor } from './worldColor.ts'
@@ -534,6 +535,14 @@ function colorStage(m: Maps, { under, kind }: Kinds): Print {
   const paved = under(0.5)
   when(typeof paved === 'boolean' ? !paved : (kind.greaterThan(0.5) as Shade), () => {
     const pixel = max(fwidth(faceUV).mul(pen), vec2(0.0001)).toVar()
+    // Bands, the rims of gates and the rail round the court.
+    const banded = is(3)
+      .or(is(11))
+      .or(kind.sub(3).abs().lessThan(0.1).and(faceInfo.z.greaterThan(0.6)))
+    // Dark on pale stone, and in the color of the stage on a black one.
+    const inlaid = dyed.select(dye.mul(0.7).add(0.04), vec3(0.3))
+    const mark = mix(inlaid, albedo.mul(0.36), smoothstep(0.05, 0.12, dot(albedo, vec3(0.3, 0.59, 0.11))))
+    albedo.assign(mix(albedo, mark, trimmed(brink).mul(banded.select(0.9, 0))))
     If(faceInfo.y.greaterThan(0.5), () => {
       const border = min(faceUV, faceUV.oneMinus()).div(pixel).toVar()
       const edge = min(border.x, border.y)

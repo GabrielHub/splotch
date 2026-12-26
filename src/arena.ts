@@ -67,6 +67,7 @@ import {
 import { isBare } from './systems/crown.ts'
 import { colored, IN_PERSON } from './systems/bosses/maker.ts'
 import { Town } from './town.ts'
+import { wearTrim } from './trims.ts'
 import { upright } from './systems/upright.ts'
 import { active, CARDINAL, homeX, homeZ, key, layout, tileAt, type Layout } from './terrain.ts'
 import { turnPages } from './floorPages.ts'
@@ -394,6 +395,7 @@ export class Arena {
       this.enamel = card && new Color(card.color)
       this.restored.set(this.enamel ?? COVER)
       this.world.set(this.place)
+      wearTrim(this.place)
       this.world.bare.value = this.place === 'Clean Sheet' ? 27 : 0
     }
     this.shift(game, calm)
