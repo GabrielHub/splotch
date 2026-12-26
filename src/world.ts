@@ -202,6 +202,7 @@ export class World {
 
   // The graphics card is gone, and everything on it with it.
   onLost?: () => void
+  lost = false
 
   // Wait for the graphics card. Nothing can be drawn before this.
   async start() {
@@ -219,6 +220,7 @@ export class World {
     const lost = renderer.onDeviceLost.bind(renderer) as (info: unknown) => void
     renderer.onDeviceLost = (info: unknown) => {
       lost(info)
+      this.lost = true
       this.onLost?.()
     }
     await renderer.init()

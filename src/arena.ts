@@ -36,6 +36,7 @@ import {
   turnsTo,
   type Place,
 } from './systems/tower'
+import { bulk } from './bulk'
 import { crest, layPaving } from './floorCast'
 import { VOTE } from './systems/chests'
 import { REFLECTED } from './waterMirror'
@@ -286,6 +287,7 @@ export class Arena {
     this.wreck.learn('cover', bumper(), 13, 1)
     this.wreck.learn('vessel', vessel(), 6, 2.75)
     this.wreck.learn('gate', gate(), 16, 2)
+    bulk.cutaway = this.cutaway
     this.chips.castShadow = true
     this.chips.receiveShadow = true
     this.chips.frustumCulled = false

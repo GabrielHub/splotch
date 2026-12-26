@@ -328,7 +328,10 @@ export class Motes {
     // Time that passed while nothing flew is not owed to the next piece.
     this.step = this.mesh.visible ? this.step + dt : dt
     this.left = Math.max(0, this.left - dt)
+    if (!shown(motes)) this.waiting.length = 0
     this.mesh.visible = shown(motes) && (this.left > 0 || this.waiting.length > 0)
+    // Nothing moves them while they aren't drawn, so end whatever was in the air.
+    if (!this.mesh.visible) this.uniforms.swept.value = 1
   }
 
   // Before the picture is drawn.

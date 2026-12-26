@@ -95,9 +95,10 @@ export function updateBanner(dt: number, game: Game, renderer: Renderer) {
   }
   if (left > 0) {
     // The call that opens a round keeps to the match clock. In a room that runs on
-    // while a slow machine builds the stage, and 'Fight!' must not come late.
-    if (game.mode === 'pvp' && calls.length)
-      left = Math.min(left, game.phase === 'intro' ? Math.max(dt, game.timer) : OUT)
+    // while a slow machine builds the stage, and 'Fight!' must not come late. A match
+    // at this screen loses time in its first long frames, and it must not come early
+    // either, or whoever presses at once is not heard.
+    if (game.mode === 'pvp' && calls.length) left = game.phase === 'intro' ? game.timer + 2 * dt : dt
     const staying = left > OUT
     if ((left -= dt) <= 0) next()
     else if (staying && left <= OUT) dismiss()

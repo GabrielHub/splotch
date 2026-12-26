@@ -11,7 +11,7 @@ test('the menu is drawn without the lens of a shot that was left halfway', async
   const { World } = await import('../src/world.ts')
   // The parts of a world that sizing it touches, without a graphics card.
   const camera = new PerspectiveCamera(43, 16 / 9)
-  const world = Object.assign(Object.create(World.prototype) as InstanceType<typeof World>, {
+  const world = Object.assign(Object.create(World.prototype) as object, {
     camera,
     lineup: [],
     plane: {},
@@ -20,7 +20,7 @@ test('the menu is drawn without the lens of a shot that was left halfway', async
     picture: { fit() {} },
   })
   camera.zoom = 1.43
-  world.resize()
+  World.prototype.resize.call(world as never)
   assert.equal(camera.zoom, 1)
   vi.unstubAllGlobals()
 })

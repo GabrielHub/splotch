@@ -152,3 +152,18 @@ test('a computer that had to give up detail in two matches starts the next witho
   r.quality = 'ultra'
   assert.ok(r.fullEffects)
 })
+
+test('one that starts without the detail still tries the sharp steps first', () => {
+  // A computer that needs so many milliseconds for every million dots.
+  const drawn = (r: Resolution) => {
+    for (let i = 0; i < 4000; i++) r.measure(0.003 + r.pixels * (r.fullEffects ? 7.5e-9 : 5e-9))
+    return r.pixels
+  }
+  const r = new Resolution()
+  r.fit(3840, 2160, 1)
+  const matches = Array.from({ length: 6 }, () => (r.begin(), drawn(r)))
+  assert.ok(
+    matches.every((dots) => dots >= 2450000),
+    matches.join(' '),
+  )
+})

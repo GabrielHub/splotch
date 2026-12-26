@@ -390,7 +390,7 @@ export class Cinema {
       made.flow.setSize(w, h)
       made.rush.setSize(Math.ceil(w / TILE), Math.ceil(h / TILE))
       this.back.value.copy(vectors.before.value).multiply(inverse.copy(vectors.now.value).invert())
-      const share = lens.passed > 0 ? Math.min(1.5, lens.glass.shutter / lens.passed) : 0
+      const share = lens.passed > 0 ? Math.min(1.5, (lens.glass.shutter * lens.smear) / lens.passed) : 0
       this.expose.value.set(share * (shutter.amount ?? 1), LONG * height)
       step(steps.flow, last, made.flow)
       step(steps.rush, last, made.rush)

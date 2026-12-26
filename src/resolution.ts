@@ -94,22 +94,20 @@ export class Resolution {
     this.rest(0)
     if (mean < SLOW) return false
     if (this.depth === soft.length) return (this.plain = true)
-    if (this.trim) {
-      do this.depth++
-      while (this.depth < soft.length && this.pixels === before)
-      this.rest(0.5)
-      return this.pixels !== before
-    }
-    // Skip steps that are larger than the display or still far too slow.
-    const afford = Math.min(before * 0.95, (before / mean) * (SLOW * 0.9))
-    while (this.step < steps.length - 1 && this.pixels > afford) this.step++
-    if (this.pixels === before) {
-      this.trim = true
-      this.tired++
-      this.rest(0.5)
-      return false
-    }
     this.rest(0.5)
-    return true
+    if (!this.depth) {
+      // Skip steps that are larger than the display or still far too slow.
+      const afford = Math.min(before * 0.95, (before / mean) * (SLOW * 0.9))
+      while (this.step < steps.length - 1 && this.pixels > afford) this.step++
+      if (this.pixels !== before) return true
+      if (!this.trim) {
+        this.trim = true
+        this.tired++
+        return false
+      }
+    }
+    do this.depth++
+    while (this.depth < soft.length && this.pixels === before)
+    return this.pixels !== before
   }
 }

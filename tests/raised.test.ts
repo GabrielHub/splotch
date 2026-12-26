@@ -132,13 +132,14 @@ test('a level shot from the top of a hill hits what stands on worn stone below',
       const me = world.fighter('0')!
       Object.assign(me, { x: top.x, z: top.z, y: top.rise, dx, dz, vx: 0, vz: 0, cooldown: 0 })
       const [foe] = spawn(game, 'grunt', 1, 'center')
-      const health = foe.hp + foe.armor
+      const left = () => foe.hp + (foe.armor ?? 0)
+      const health = left()
       for (let i = 0; i < 60; i++) {
         Object.assign(foe, { x: at.x, z: at.z, vx: 0, vz: 0, stun: 9 })
         step(game, { 0: { ...idle(), ax: dx, az: dz, light: i < 4, press: i ? [] : ['x'] } }, 1 / 60)
       }
       shots++
-      assert.ok(foe.hp + foe.armor < health, `${place}, seed ${seed}: it flew over`)
+      assert.ok(left() < health, `${place}, seed ${seed}: it flew over`)
     }
   assert.ok(shots >= 8, `${shots}`)
 })

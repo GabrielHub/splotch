@@ -38,7 +38,7 @@ import { broken, type Block, type Game } from './model.ts'
 import { canTrace } from './rays.ts'
 import type { Shade } from './shade.ts'
 import { FIELD } from './sunlight.ts'
-import { layout } from './terrain.ts'
+import { active, layout } from './terrain.ts'
 
 // How high whatever stands on the court reaches, seen from above. Smoke asks it
 // how near a wall is behind it, and thins out there instead of ending in a
@@ -98,8 +98,20 @@ class Bulk {
     })().compute(CELLS * CELLS) as unknown as ComputeNode
   }
 
+  // How much of a cover is cut away to show who is behind it, from 0 to 1. The
+  // arena keeps this.
+  cutaway?: ReadonlyMap<Block, number>
+  // The height it is drawn at. In steps, so that the map isn't sent for every one
+  // of the frames it takes to go down.
+  private high(b: Block) {
+    const cut = Math.round((this.cutaway?.get(b) ?? 0) * 6) / 6
+    const rise = b.rise ?? 0
+    return rise + (b.h - rise) * (1 - cut * (b.holds || b.blank || b.lamp ? 0.6 : 1))
+  }
   // Lay a wall on the map.
-  private wall({ x, z, w, d, h, yaw }: Block) {
+  private wall(b: Block) {
+    const { x, z, w, d, yaw } = b
+    const h = this.high(b)
     const [c, s] = [Math.cos(yaw), Math.sin(yaw)]
     const far = Math.hypot(w, d) / 2
     const first = (v: number) => Math.max(0, Math.floor((v - far) / CELL + CELLS / 2))
@@ -117,8 +129,9 @@ class Bulk {
   update(game: Game) {
     this.live.value = Number(shown(softSmoke))
     if (!shown(softSmoke)) return
-    const up = layout(game).covers.filter((b) => !broken(game, b))
-    const key = game.layout + up.map((b) => `${b.id}@${b.x.toFixed(1)},${b.z.toFixed(1)}`).join()
+    const up = layout(game).covers.filter((b) => active(game, b) && !broken(game, b))
+    const at = (b: Block) => `${b.id}@${b.x.toFixed(1)},${b.z.toFixed(1)},${this.high(b).toFixed(1)}`
+    const key = game.layout + up.map(at).join()
     if (key !== this.standing) {
       this.standing = key
       this.bytes.fill(0)

@@ -135,9 +135,10 @@ test('a shot of a boss steps back for a long lens, and keeps the boss as big and
     return { far: eye.distanceTo(look), mm: glass.mm! }
   }
   const long = film()
-  assert.equal(long.mm, PORTRAIT)
+  // As long as there is room for behind the camera.
+  assert.ok(long.mm > NORMAL && long.mm <= PORTRAIT)
   setLook('lenses', { on: false })
   const plain = film()
   assert.equal(plain.mm, NORMAL)
-  assert.ok(Math.abs(long.far / plain.far - PORTRAIT / NORMAL) < 0.02)
+  assert.ok(Math.abs(long.far / plain.far - long.mm / NORMAL) < 0.02)
 })

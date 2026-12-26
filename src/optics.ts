@@ -84,6 +84,9 @@ export class Lens {
   deep = 1
   // From 0, every plane sharp, to 1.
   open = 0
+  // How much of the motion blur is left, from 1 down to 0. The way back to the fight
+  // stays sharp, and that must not count as a quicker shutter, which lets in less light.
+  smear = 1
   // Seconds since the last picture, and whether that one was of another shot.
   passed = 0
   cut = true
@@ -93,5 +96,6 @@ export class Lens {
     this.focus = focus
     this.deep = deep
     this.open = open
+    this.smear = 1
   }
 }

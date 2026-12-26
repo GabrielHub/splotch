@@ -1051,12 +1051,15 @@ async function start() {
   world.onLost = () => {
     if (lost) return
     if (socket && performance.now() > 20000) return location.reload()
-    bank()
+    // Whoever comes back to a room is paid when its run ends.
+    if (!socket) bank()
     if (menu.page === 'fight') show('pause')
     lost = true
     audio.track(undefined)
     card('Lost the picture', 'The graphics card restarted. Reload to go on.')
   }
+  // Or it went while the game was loading.
+  if (world.lost) world.onLost()
   let last = performance.now()
   function frame(now: number) {
     if (lost) return

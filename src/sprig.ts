@@ -27,6 +27,7 @@ import { toEye, type Shade } from './shade.ts'
 import { ShineLight, shone } from './shine.ts'
 import { PlainLambert } from './stock.ts'
 import { standing } from './floorMarks.ts'
+import { board } from './floorPages.ts'
 import { look } from './looks.ts'
 import { FIELD, sunward } from './sunlight.ts'
 import { swirl } from './swirl.ts'
@@ -63,7 +64,8 @@ const swung = (clock: Shade) =>
       // A spell going by drags them after it, wherever the wind is worked out.
       If(swirl.awake.greaterThan(0), () => {
         const [x, z] = [standing.element(0).xz, standing.element(2).xz]
-        const wind = swirl.air.sample(place.div(FIELD).add(0.5)).level(0).xy.toVar()
+        // The wind is kept for the closed floor.
+        const wind = swirl.air.sample(board(place).xy.div(FIELD).add(0.5)).level(0).xy.toVar()
         const push = clamp(
           vec2(dot(wind, normalize(x)), dot(wind, normalize(z))).mul(0.07),
           -0.6,
