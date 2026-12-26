@@ -5,7 +5,6 @@ import {
   SkinnedMesh,
   StorageBufferAttribute,
   StorageTexture,
-  Vector3,
   Vector4,
   type BufferGeometry,
   type Color,
@@ -45,6 +44,7 @@ import {
   vec3,
   vec4,
 } from 'three/tsl'
+import { plant, refit } from './boxTree.ts'
 import { look, shown } from './looks.ts'
 import type { Shade } from './shade.ts'
 
@@ -53,7 +53,7 @@ import type { Shade } from './shade.ts'
 //
 // A fighter is made of stiff parts that each follow one bone, so every part gets
 // a tree of its own, built once. What moves is only where the parts are, and one
-// small tree over all of them is built anew each frame.
+// small tree over all of them follows along.
 
 // Triangles to a leaf. More make shallow trees, fewer make long ones.
 const LEAF = 4
@@ -62,76 +62,71 @@ const NODES = 1 << 17
 const TRIANGLES = 1 << 17
 const PARTS = 1024
 const COLORS = 13
-
-type Box = { lo: number[]; hi: number[] }
-type Item = Box & { id: number }
-const empty = (): Box => ({ lo: [Infinity, Infinity, Infinity], hi: [-Infinity, -Infinity, -Infinity] })
-function grow(box: Box, x: number, y: number, z: number) {
-  const at = [x, y, z]
-  for (let k = 0; k < 3; k++) {
-    if (at[k] < box.lo[k]) box.lo[k] = at[k]
-    if (at[k] > box.hi[k]) box.hi[k] = at[k]
-  }
-}
-
-// Split a list of boxes in half along its longest side until few are left. Nodes
-// lie in the order a ray walks them, and each knows where to go on when the ray
-// misses it. A ray then only has to remember one number, which matters: every
-// pixel of the court would otherwise set room aside for a stack it seldom needs.
-// `leaf` stores what a node ends with and gives back its name.
-export function plant(
-  nodes: Float32Array,
-  first: number,
-  items: Item[],
-  most: number,
-  leaf: (ids: number[]) => number,
-) {
-  let next = first
-  const split = (from: number, to: number) => {
-    const at = next++ * 8
-    const box = empty()
-    for (let i = from; i < to; i++) {
-      const { lo, hi } = items[i]
-      grow(box, lo[0], lo[1], lo[2])
-      grow(box, hi[0], hi[1], hi[2])
-    }
-    nodes.set(box.lo, at)
-    nodes.set(box.hi, at + 4)
-    if (to - from <= most) nodes[at + 7] = leaf(items.slice(from, to).map((i) => i.id))
-    else {
-      nodes[at + 7] = -1
-      const span = box.hi.map((h, k) => h - box.lo[k])
-      const axis = span[0] > span[1] && span[0] > span[2] ? 0 : span[1] > span[2] ? 1 : 2
-      const part = items.slice(from, to).sort((a, b) => a.lo[axis] + a.hi[axis] - b.lo[axis] - b.hi[axis])
-      for (let i = 0; i < part.length; i++) items[from + i] = part[i]
-      const middle = (from + to) >> 1
-      split(from, middle)
-      split(middle, to)
-    }
-    nodes[at + 3] = next
-  }
-  if (items.length) split(0, items.length)
-  return next
-}
+// Frames until the tree over the parts is planted anew.
+const KEEP = 10
 
 // The parts of one shape: which bone each follows, and where its tree starts.
-type Part = { bone: number; root: number; box: Box }
+type Part = { bone: number; root: number }
 // Anything a ray can meet. `colors` are what it looks like in a mirror.
 export type Solid = { mesh: Mesh; colors?: readonly Color[]; shape?: BufferGeometry }
 
-const inverse = new Matrix4()
 const placed = new Matrix4()
-const corner = new Vector3()
+
+// Where a box ends up, in `out`, and the way back from there as three rows of
+// `rows`. Returns false for a part folded away to nothing, which is nowhere.
+function settle(
+  m: Matrix4,
+  box: Float32Array,
+  b: number,
+  out: Float32Array,
+  o: number,
+  rows: Float32Array,
+  r: number,
+) {
+  const e = m.elements
+  const c0 = e[5] * e[10] - e[6] * e[9]
+  const c1 = e[6] * e[8] - e[4] * e[10]
+  const c2 = e[4] * e[9] - e[5] * e[8]
+  const size = e[0] * c0 + e[1] * c1 + e[2] * c2
+  if (Math.abs(size) < 1e-12) return false
+  rows[r] = c0 / size
+  rows[r + 1] = c1 / size
+  rows[r + 2] = c2 / size
+  rows[r + 4] = (e[2] * e[9] - e[1] * e[10]) / size
+  rows[r + 5] = (e[0] * e[10] - e[2] * e[8]) / size
+  rows[r + 6] = (e[1] * e[8] - e[0] * e[9]) / size
+  rows[r + 8] = (e[1] * e[6] - e[2] * e[5]) / size
+  rows[r + 9] = (e[2] * e[4] - e[0] * e[6]) / size
+  rows[r + 10] = (e[0] * e[5] - e[1] * e[4]) / size
+  for (let k = 0; k < 12; k += 4)
+    rows[r + k + 3] = -(rows[r + k] * e[12] + rows[r + k + 1] * e[13] + rows[r + k + 2] * e[14])
+  for (let k = 0; k < 3; k++) {
+    let middle = e[12 + k]
+    let half = 0
+    for (let j = 0; j < 3; j++) {
+      const lo = box[b + j]
+      const hi = box[b + 4 + j]
+      middle += (e[j * 4 + k] * (lo + hi)) / 2
+      half += (Math.abs(e[j * 4 + k]) * (hi - lo)) / 2
+    }
+    out[o + k] = middle - half
+    out[o + 3 + k] = middle + half
+  }
+  return true
+}
 
 export class Rays {
   private readonly nodes = new Float32Array(NODES * 8)
   private readonly triangles = new Float32Array(TRIANGLES * 12)
   private readonly parts = new Float32Array(PARTS * 16)
   private readonly colors = new Float32Array(PARTS * 4)
-  // The first nodes are for the tree over the parts, which is planted again
-  // every frame. The rest are the shapes.
+  private readonly boxes = new Float32Array(PARTS * 6)
+  // The first nodes are for the tree over the parts. The rest are the shapes.
   private free = PARTS * 2
   private triangle = 0
+  // How many parts the tree was planted for, and how many frames ago.
+  private planted = 0
+  private age = 0
   private readonly shapes = new Map<BufferGeometry, Part[]>()
   private lesson?: Generator<void>
   private readonly buffers = {
@@ -157,57 +152,55 @@ export class Rays {
     const index = shape.index
     const corners = index ? index.count : position.count
     const at = (i: number) => (index ? index.getX(i) : i)
-    const bones = new Map<number, Item[]>()
+    const bones = new Map<number, number[]>()
     const parts: Part[] = []
-    const found: number[][] = []
     if (this.triangle + corners / 3 > TRIANGLES || this.free + corners / 3 > NODES) {
       this.shapes.set(shape, parts)
       return
     }
     for (let i = 0; i < corners; i += 3) {
       if (i % 3000 === 2997) yield
-      const v = [at(i), at(i + 1), at(i + 2)]
+      const v = at(i)
       // The thin inside-out shell that draws the ink line isn't a surface.
-      if (art && Math.round(art.getX(v[0])) % 16 === 0) continue
-      const bone =
-        skinned && skinWeight.getY(v[0]) > skinWeight.getX(v[0])
-          ? skinIndex.getY(v[0])
-          : skinned
-            ? skinIndex.getX(v[0])
-            : 0
-      const box = empty()
-      for (const k of v) grow(box, position.getX(k), position.getY(k), position.getZ(k))
-      const list = bones.get(bone) ?? []
-      list.push({ ...box, id: found.length })
-      bones.set(bone, list)
-      found.push(v)
+      if (art && Math.round(art.getX(v)) % 16 === 0) continue
+      const bone = !skinned
+        ? 0
+        : skinWeight.getY(v) > skinWeight.getX(v)
+          ? skinIndex.getY(v)
+          : skinIndex.getX(v)
+      const list = bones.get(bone)
+      if (list) list.push(i)
+      else bones.set(bone, [i])
     }
     const { nodes, triangles } = this.buffers
-    for (const [bone, items] of bones) {
+    const point = (v: number) => [position.getX(v), position.getY(v), position.getZ(v)]
+    for (const [bone, faces] of bones) {
       yield
+      const boxes = new Float32Array(faces.length * 6)
+      faces.forEach((i, n) => {
+        const [a, b, c] = [point(at(i)), point(at(i + 1)), point(at(i + 2))]
+        for (let k = 0; k < 3; k++) {
+          boxes[n * 6 + k] = Math.min(a[k], b[k], c[k])
+          boxes[n * 6 + 3 + k] = Math.max(a[k], b[k], c[k])
+        }
+      })
       const root = this.free
       const start = this.triangle
-      this.free = plant(this.nodes, root, items, LEAF, (ids) => {
+      this.free = plant(this.nodes, root, boxes, faces.length, LEAF, (ids) => {
         const first = this.triangle
         for (const id of ids) {
-          const [a, b, c] = found[id]
+          const i = faces[id]
+          const [a, b, c] = [point(at(i)), point(at(i + 1)), point(at(i + 2))]
           const o = this.triangle++ * 12
-          const [x, y, z] = [position.getX(a), position.getY(a), position.getZ(a)]
-          this.triangles.set([x, y, z, art ? Math.round(art.getX(a)) % 16 : 0], o)
-          this.triangles.set([position.getX(b) - x, position.getY(b) - y, position.getZ(b) - z, 0], o + 4)
-          this.triangles.set([position.getX(c) - x, position.getY(c) - y, position.getZ(c) - z, 0], o + 8)
+          this.triangles.set([...a, art ? Math.round(art.getX(at(i))) % 16 : 0], o)
+          for (let k = 0; k < 3; k++) {
+            this.triangles[o + 4 + k] = b[k] - a[k]
+            this.triangles[o + 8 + k] = c[k] - a[k]
+          }
         }
         return first * 8 + ids.length
       })
-      const n = root * 8
-      parts.push({
-        bone,
-        root,
-        box: {
-          lo: Array.from(this.nodes.subarray(n, n + 3)),
-          hi: Array.from(this.nodes.subarray(n + 4, n + 7)),
-        },
-      })
+      parts.push({ bone, root })
       triangles.addUpdateRange(start * 12, (this.triangle - start) * 12)
       nodes.addUpdateRange(root * 8, (this.free - root) * 8)
       triangles.needsUpdate = nodes.needsUpdate = true
@@ -237,28 +230,34 @@ export class Rays {
     this.shapes.clear()
     this.lesson = undefined
     this.free = PARTS * 2
-    this.triangle = this.count.value = 0
+    this.triangle = this.planted = this.count.value = 0
   }
 
   // Where everything is now. Only worth it when something looks along a ray.
   update(solids: Iterable<Solid>) {
-    const items: Item[] = []
+    let count = 0
     let painted = 0
+    let repainted = false
     for (const { mesh, colors, shape = mesh.geometry } of solids) {
       const parts = this.shapes.get(shape)
-      const skinned = mesh instanceof SkinnedMesh
       if (!parts) continue
+      const skinned = mesh instanceof SkinnedMesh
       let palette = 0
       if (colors && painted + COLORS <= PARTS) {
         palette = painted + 1
-        colors.forEach((c, i) => this.colors.set([c.r, c.g, c.b, 1], (painted + i) * 4))
-        painted += COLORS
+        for (const { r, g, b } of colors) {
+          const o = painted++ * 4
+          const kept = this.colors
+          if (kept[o] === Math.fround(r) && kept[o + 1] === Math.fround(g) && kept[o + 2] === Math.fround(b))
+            continue
+          kept.set([r, g, b, 1], o)
+          repainted = true
+        }
       }
       const copies = mesh instanceof InstancedMesh ? mesh.count : 1
       for (let copy = 0; copy < copies; copy++)
-        for (const { bone, root, box } of parts) {
-          const n = items.length
-          if (n >= PARTS) break
+        for (const { bone, root } of parts) {
+          if (count >= PARTS) break
           if (skinned) {
             const { skeleton, bindMatrix } = mesh
             placed
@@ -268,30 +267,24 @@ export class Rays {
             mesh.getMatrixAt(copy, placed)
             placed.premultiply(mesh.matrixWorld)
           } else placed.copy(mesh.matrixWorld)
-          // A part folded away to nothing is nowhere.
-          if (Math.abs(placed.determinant()) < 1e-12) continue
-          const e = inverse.copy(placed).invert().elements
-          this.parts.set(
-            [e[0], e[4], e[8], e[12], e[1], e[5], e[9], e[13], e[2], e[6], e[10], e[14], root, palette, 0, 0],
-            n * 16,
-          )
-          const world = empty()
-          for (let k = 0; k < 8; k++) {
-            corner
-              .set(box[k & 1 ? 'hi' : 'lo'][0], box[k & 2 ? 'hi' : 'lo'][1], box[k & 4 ? 'hi' : 'lo'][2])
-              .applyMatrix4(placed)
-            grow(world, corner.x, corner.y, corner.z)
-          }
-          items.push({ ...world, id: n })
+          if (!settle(placed, this.nodes, root * 8, this.boxes, count * 6, this.parts, count * 16)) continue
+          this.parts[count * 16 + 12] = root
+          this.parts[count * 16 + 13] = palette
+          count++
         }
     }
-    this.count.value = items.length
-    if (!items.length) return
-    plant(this.nodes, 0, items, 1, ([id]) => id)
-    this.buffers.nodes.addUpdateRange(0, items.length * 2 * 8)
+    this.count.value = count
+    if (!count) return
+    // A fighter gets nowhere in a few frames, so the tree is still a good one.
+    if (count !== this.planted || ++this.age > KEEP) {
+      plant(this.nodes, 0, this.boxes, count, 1, ([id]) => id)
+      this.planted = count
+      this.age = 0
+    } else refit(this.nodes, this.boxes, count)
+    this.buffers.nodes.addUpdateRange(0, count * 2 * 8)
     this.buffers.nodes.needsUpdate = this.buffers.parts.needsUpdate = true
-    this.buffers.parts.addUpdateRange(0, items.length * 16)
-    if (painted) this.buffers.colors.needsUpdate = true
+    this.buffers.parts.addUpdateRange(0, count * 16)
+    if (repainted) this.buffers.colors.needsUpdate = true
   }
 
   // Follow one ray. `any` stops at the first thing in the way. Gives back how far
@@ -421,7 +414,7 @@ export const spellShadows = look('spellShadows', {
   title: 'Shadows thrown by spells, ray traced',
   on: true,
   gpu: true,
-  ms: 3.3,
+  ms: 0.6,
 })
 const traced = spellShadows.value
 
@@ -435,9 +428,31 @@ const GRIP = 0.45
 // the stone cuts between them with a sharp edge. The cost is the same at any
 // resolution, and a map that lies still can't shimmer as the camera moves.
 const POINTS = 384
+// Light on the stone that nobody misses, next to a sun of about 1.5.
+const FAINT = 0.03
+// How far along the floor from under a light its shadows can still be seen. Most
+// of its patch lies in the last few metres, where it hardly shines.
+export function reachOf({ position, color, intensity, distance, decay }: PointLight) {
+  const bright = intensity * Math.max(color.r, color.g, color.b)
+  const shine = (along: number) => {
+    const far = Math.hypot(along, position.y)
+    const left = Math.max(0, 1 - (far / distance) ** 4)
+    return (bright * far ** -decay * left * left * position.y) / far
+  }
+  let [near, far] = [0, distance]
+  for (let i = 0; i < 8; i++) {
+    const along = (near + far) / 2
+    if (shine(along) > FAINT) near = along
+    else far = along
+  }
+  return far
+}
+
 export class SpellShadows {
   private readonly spots: Vector4[]
   private readonly list: Shade
+  // How far from under each light rays are worth sending.
+  private readonly reaches: number[]
   private readonly map = new StorageTexture(POINTS, POINTS)
   private readonly cast: ComputeNode
   private readonly lights: readonly PointLight[]
@@ -445,7 +460,9 @@ export class SpellShadows {
   constructor(lights: readonly PointLight[]) {
     this.lights = lights
     this.spots = lights.map(() => new Vector4())
+    this.reaches = lights.map(() => 0)
     const list = (this.list = uniformArray(this.spots, 'vec4').setGroup(renderGroup) as Shade)
+    const reaches = uniformArray(this.reaches, 'float').setGroup(renderGroup) as Shade
     this.map.minFilter = this.map.magFilter = LinearFilter
     this.map.generateMipmaps = false
     this.cast = Fn(() => {
@@ -455,7 +472,8 @@ export class SpellShadows {
       Loop(lights.length, ({ i }: { i: Shade }) => {
         const light = list.element(i).toVar()
         const way = spread.mul(light.w).toVar()
-        If(light.w.greaterThan(0).and(dot(way, way).lessThan(light.w.mul(light.w))), () => {
+        const reach = reaches.element(i).toVar()
+        If(light.w.greaterThan(0).and(dot(way, way).lessThan(reach.mul(reach))), () => {
           const from = vec3(light.x.add(way.x), 0.02, light.z.add(way.y)).toVar()
           const to = light.xyz.sub(from).toVar()
           const far = length(to)
@@ -472,15 +490,23 @@ export class SpellShadows {
         // Only what lies flat and low is part of the floor.
         const floor = positionWorld.y.lessThan(0.3).and(normalWorld.y.greaterThan(0.6))
         If(traced.greaterThan(0).and(spot.w.greaterThan(0)).and(floor), () => {
-          const at = positionWorld.xz.sub(spot.xz).div(spot.w).mul(0.5).add(0.5)
-          const share = picture.sample(at).level(0)
-          open.assign(smoothstep(0.3, 0.7, [share.r, share.g, share.b][i]))
+          const way = positionWorld.xz.sub(spot.xz).toVar()
+          const share = picture.sample(way.div(spot.w).mul(0.5).add(0.5)).level(0)
+          // Let go of the shadow before the rays run out, so that no edge shows.
+          const reach = reaches.element(int(i))
+          const faded = smoothstep(reach.mul(0.7), reach.mul(0.95), length(way))
+          open.assign(max(smoothstep(0.3, 0.7, [share.r, share.g, share.b][i]), faded))
         })
         return open
       })()
       light.castShadow = true
       Object.assign(light.shadow, { shadowNode: shade })
     })
+  }
+
+  // Make its shader ready, so that the first spell of a match needn't wait.
+  async compile(renderer: WebGPURenderer) {
+    if (canTrace(renderer)) await renderer.compileComputeAsync(this.cast)
   }
 
   // Whether any light is bright enough to throw one.
@@ -490,9 +516,11 @@ export class SpellShadows {
 
   // Call it after the rays know where everything stands.
   trace(renderer: WebGPURenderer) {
-    this.lights.forEach(({ position, intensity, distance }, i) =>
-      this.spots[i].set(position.x, position.y, position.z, intensity > 0.05 ? distance : 0),
-    )
+    this.lights.forEach((light, i) => {
+      const { position, intensity, distance } = light
+      this.spots[i].set(position.x, position.y, position.z, intensity > 0.05 ? distance : 0)
+      this.reaches[i] = reachOf(light)
+    })
     if (this.needed) renderer.compute(this.cast)
   }
 }

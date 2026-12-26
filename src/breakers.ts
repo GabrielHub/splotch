@@ -111,10 +111,7 @@ type Looks = Record<'flow' | 'clock', Shade>
 
 export class Breakers {
   private count = 0
-  private readonly data = new T.InterleavedBuffer(
-    new Float32Array(LIMIT * COLUMNS * ROWS * STRIDE),
-    STRIDE,
-  ).setUsage(T.DynamicDrawUsage)
+  private readonly data = new T.InterleavedBuffer(new Float32Array(LIMIT * COLUMNS * ROWS * STRIDE), STRIDE)
   readonly mesh: T.Mesh
 
   constructor(uniforms: Looks, backdrop: Backdrop) {
@@ -155,7 +152,7 @@ export class Breakers {
     )
     this.mesh.frustumCulled = false
     this.mesh.renderOrder = 8.5
-    this.mesh.onBeforeRender = backdrop.before
+    this.mesh.onBeforeRender = backdrop.before()
   }
 
   reset() {

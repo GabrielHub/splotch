@@ -55,7 +55,7 @@ export class WaterMirror {
     fields: readonly Field[],
     paving: T.Texture,
     high: boolean,
-    cast?: Iterable<PuppetBounds>,
+    cast?: readonly PuppetBounds[],
   ) {
     const u = this.uniforms
     u.paving.value = paving
@@ -136,9 +136,10 @@ export class WaterMirror {
         this.frustum.setFromProjectionMatrix(this.crop, camera.coordinateSystem)
         for (const puppet of cast) {
           const root = puppet.hero.root
-          if (!root.visible || inView(this.frustum, puppet)) continue
-          root.visible = false
-          this.hidden.push(root)
+          if (root.visible && !inView(this.frustum, puppet)) {
+            root.visible = false
+            this.hidden.push(root)
+          } else puppet.hero.roughly?.(true)
         }
       }
       scene.background = null
@@ -148,6 +149,7 @@ export class WaterMirror {
       })
       u.reflection.value = this.target.texture
     } finally {
+      if (cast) for (const { hero } of cast) hero.roughly?.(false)
       for (const root of this.hidden) root.visible = true
       this.hidden.length = 0
       scene.background = background

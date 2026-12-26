@@ -81,12 +81,8 @@ export const beetle = Fn(([shade, ailment]: [Shade, Shade]) => {
 })
 
 export class SwarmArt {
-  private pose = new T.InstancedBufferAttribute(new Float32Array(SWARM_LIMIT * 4), 4).setUsage(
-    T.DynamicDrawUsage,
-  )
-  private state = new T.InstancedBufferAttribute(new Float32Array(SWARM_LIMIT * 2), 2).setUsage(
-    T.DynamicDrawUsage,
-  )
+  private pose = new T.InstancedBufferAttribute(new Float32Array(SWARM_LIMIT * 4), 4)
+  private state = new T.InstancedBufferAttribute(new Float32Array(SWARM_LIMIT * 2), 2)
   private clock = uniform(0)
   readonly root = new T.Mesh(insect(), this.ink())
   constructor() {

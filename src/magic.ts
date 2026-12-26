@@ -1036,7 +1036,7 @@ export class Magic {
     this.ground.renderOrder = 6
     this.ground.frustumCulled = false
     this.ground.visible = false
-    this.ground.onBeforeRender = this.backdrop.before
+    this.ground.onBeforeRender = this.backdrop.before(() => this.fields.flooded)
     this.mesh = new T.InstancedMesh(
       plane.clone(),
       new Stamped(uniforms, {
@@ -1483,6 +1483,7 @@ class Ribbons {
   private geometry = new T.BufferGeometry()
   private count = 0
   private indexCount = 0
+  private wet = false
   private data = new T.InterleavedBuffer(new Float32Array(24576 * 10), 10)
   private indices = new T.BufferAttribute(new Uint16Array(24576 * 3), 1)
   mesh: T.Mesh
@@ -1514,10 +1515,11 @@ class Ribbons {
     this.geometry.setAttribute('brush', new T.InterleavedBufferAttribute(this.data, 1, 9))
     this.mesh.frustumCulled = false
     this.mesh.renderOrder = 11
-    this.mesh.onBeforeRender = backdrop.before
+    this.mesh.onBeforeRender = backdrop.before(() => this.wet)
   }
   reset() {
     this.count = this.indexCount = 0
+    this.wet = false
     this.mesh.visible = false
   }
   strip(path: T.Vector3[], width: number, c: string, amount: number, taper: Taper, style: Brush) {
@@ -1526,6 +1528,7 @@ class Ribbons {
     const col = srgbColor(c)
     const { eye } = this
     const brush = brushes[style]
+    if (style === 'wave') this.wet = true
     const v = this.data.array,
       tri = this.indices.array
     for (let i = 0; i < n; i++) {

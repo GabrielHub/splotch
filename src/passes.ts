@@ -1,11 +1,16 @@
 import {
+  Object3D,
   OrthographicCamera,
   type Camera,
   type DirectionalLight,
-  type Object3D,
+  type InstancedMesh,
+  type Material,
+  type Mesh,
   type Scene,
+  type SkinnedMesh,
   type WebGPURenderer,
 } from 'three/webgpu'
+import { shadow } from 'three/tsl'
 import { finished } from './shade.ts'
 
 export type Renderer = WebGPURenderer
@@ -13,8 +18,15 @@ export type Renderer = WebGPURenderer
 export const lens = new OrthographicCamera(-1, 1, 1, -1, 0, 1)
 
 let sun: DirectionalLight | undefined
+// Three makes this by itself for every light. We need a hand on ours, to ask it
+// for the material that everything is drawn with in a shadow map.
+let darkness: { getShadowMaterial(): Material } | undefined
 // The one light that throws shadows. Only the main pass redraws its map.
-export const castFrom = (light: DirectionalLight) => void (sun = light)
+export function castFrom(light: DirectionalLight) {
+  sun = light
+  darkness = shadow(light) as unknown as typeof darkness
+  Object.assign(light.shadow, { shadowNode: darkness })
+}
 
 // Draw something for another pass to read: no new shadows, and either light or
 // finished color. Puts the target and both settings back afterwards.
@@ -72,6 +84,8 @@ export function compiled(
   camera: Camera = lens,
   scene: Scene | null = null,
   progress?: (share: number) => void,
+  // Drawn with this in place of their own materials.
+  over?: Material,
 ) {
   const target = renderer.getRenderTarget()
   const layers = camera.layers.mask
@@ -85,12 +99,15 @@ export function compiled(
     if (target) Object.assign(renderer, { depth: target.depthBuffer, stencil: target.stencilBuffer })
     renderer.setRenderTarget(target)
     camera.layers.mask = layers
+    const own = scene?.overrideMaterial ?? null
+    if (scene && over) scene.overrideMaterial = over
     ahead = true
     try {
       const report = progress && (({ loaded, total }: ProgressEvent) => progress(total ? loaded / total : 1))
       return renderer.compileAsync(object, camera, scene as Scene, report as never)
     } finally {
       ahead = false
+      if (scene) scene.overrideMaterial = own
       hide()
       Object.assign(renderer, { depth, stencil })
       camera.layers.mask = seen
@@ -99,4 +116,51 @@ export function compiled(
   })
   line = turn.catch(() => {}).then(() => toScreen(renderer))
   return turn
+}
+
+// Three makes the shaders of a shadow map while it draws one, which stops the
+// picture for a tenth of a second on the fallback. Make them ready like the rest.
+// The map itself comes with the first material that shadows fall on.
+export async function shadowsCompiled(renderer: Renderer, scene: Scene) {
+  const map = sun?.shadow.map
+  const plain = darkness?.getShadowMaterial()
+  if (!map || !plain) return
+  // Leaves sway and torn cloth is cut in its shadow too. Three lends such parts
+  // to its one shadow material just as it draws, so here they get a copy each.
+  const { _getShadowNodes: partsOf } = renderer as unknown as {
+    _getShadowNodes(material: Material): Record<string, unknown>
+  }
+  const kinds = new Map<string, { over: Material; mesh: Object3D }>()
+  scene.traverse((o) => {
+    const mesh = o as Mesh & Partial<InstancedMesh & SkinnedMesh>
+    if (!mesh.isMesh || !mesh.castShadow || Array.isArray(mesh.material)) return
+    const { side, shadowSide, transparent, id } = mesh.material
+    if (transparent) return
+    const parts = Object.entries(partsOf.call(renderer, mesh.material)).filter(([, node]) => node)
+    const names = Object.keys(mesh.geometry.attributes)
+    const own = parts.length ? id : ''
+    const kind = [side, shadowSide, mesh.isInstancedMesh, mesh.skeleton?.bones.length, own, ...names].join()
+    if (kinds.has(kind)) return
+    const over = own
+      ? Object.assign(plain.clone(), Object.fromEntries(parts), { isShadowPassMaterial: true })
+      : plain
+    // Itself, but without the outlines and other pieces that hang from it. They are
+    // see-through, and the one material of a shadow map would take that on.
+    kinds.set(kind, { over, mesh: Object.create(o, { children: { value: [] } }) as Object3D })
+  })
+  const before = renderer.getRenderTarget()
+  renderer.setRenderTarget(map as never)
+  try {
+    const all = [...kinds.values()]
+    await Promise.all(
+      [...new Set(all.map(({ over }) => over))].map((over) => {
+        const list = new Object3D()
+        list.matrixWorldAutoUpdate = false
+        list.children = all.filter((kind) => kind.over === over).map(({ mesh }) => mesh)
+        return compiled(renderer, list, sun!.shadow.camera, scene, undefined, over)
+      }),
+    )
+  } finally {
+    renderer.setRenderTarget(before)
+  }
 }

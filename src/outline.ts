@@ -24,7 +24,7 @@ import {
 } from 'three/tsl'
 import { shapeOf } from './fighterArt.ts'
 import { FLOOR_INK } from './layers.ts'
-import { wornValue } from './shade.ts'
+import { wornNumbers } from './shade.ts'
 import { PlainBasic } from './stock.ts'
 
 // A bright contour around an opponent, cut cleanly against scorched ground
@@ -42,7 +42,7 @@ export function frameOutlines(aspect: number, weight = 1) {
 // Fighters share their geometry, and so do the copies. Disposing of one would
 // release the vertex buffers of the original.
 const shells = new WeakMap<BufferGeometry, InstancedBufferGeometry>()
-function shell(source: BufferGeometry) {
+export function shell(source: BufferGeometry) {
   let copy = shells.get(source)
   if (!copy) {
     copy = new InstancedBufferGeometry()
@@ -71,8 +71,7 @@ export function markSilhouette(source: Mesh, key: number) {
 
 const nudged = uniform(nudge.value)
 const spoke = float(instanceIndex).mul((Math.PI * 2) / COPIES)
-const leaning = wornValue('lean', 0.07)
-const weight = wornValue('weight', 1)
+const [leaning, weight] = wornNumbers('lean', 'weight')
 // Six copies of the figure, each pushed a little way out on the screen.
 const pushed = Fn(() => {
   const at = cameraProjectionMatrix.mul(vec4(positionView, 1)).toVar()

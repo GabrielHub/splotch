@@ -27,7 +27,7 @@ import {
   vec3,
   vec4,
 } from 'three/tsl'
-import { lens, rehearsing, type Renderer } from './passes.ts'
+import { compiled, lens, rehearsing, type Renderer } from './passes.ts'
 import { Drawn, type Shade } from './shade.ts'
 import { FIELD, sunlight } from './sunlight.ts'
 
@@ -148,8 +148,8 @@ export class WaterWaves {
     const plane = new T.PlaneGeometry(2, 2)
     geometry.index = plane.index
     geometry.setAttribute('position', plane.getAttribute('position'))
-    geometry.setAttribute('touch', this.touch.setUsage(T.DynamicDrawUsage))
-    geometry.setAttribute('push', this.push.setUsage(T.DynamicDrawUsage))
+    geometry.setAttribute('touch', this.touch)
+    geometry.setAttribute('push', this.push)
     this.drops = new T.Mesh(
       geometry,
       new Drawn(
@@ -194,6 +194,18 @@ export class WaterWaves {
     this.count = this.owed = 0
     this.live = false
     this.uniforms.waves.value = this.calm
+  }
+
+  // Make both shaders ready. The fallback takes most of a second over them, and
+  // the picture would stand still for all of it.
+  compile(renderer: Renderer) {
+    const before = renderer.getRenderTarget()
+    renderer.setRenderTarget((this.targets ??= [field(), field()])[0])
+    try {
+      return Promise.all([this.quad, this.drops].map((mesh) => compiled(renderer, mesh)))
+    } finally {
+      renderer.setRenderTarget(before)
+    }
   }
 
   warm(renderer: Renderer) {
@@ -275,12 +287,19 @@ export class Backdrop {
     this.fresh = false
   }
 
-  readonly before = (renderer: Copier, _scene: T.Scene, camera: T.Camera) => {
-    // Compiling asks for this as well, when there is no picture to copy yet.
-    if (rehearsing()) return
+  // Whatever draws water calls this first. The same meshes draw fire, lightning
+  // and leaves too, so `wet` says whether there is any water in it now. Without
+  // some, the picture is spared a copy of all its pixels.
+  readonly before =
+    (wet: () => boolean = () => true) =>
+    (renderer: Copier, _scene: T.Scene, camera: T.Camera) =>
+      // Compiling asks for this as well, when there is no picture to copy yet.
+      rehearsing() || this.look(renderer, camera, wet())
+
+  private look(renderer: Copier, camera: T.Camera, wet: boolean) {
     const u = this.uniforms
     const main = renderer.getRenderTarget() === null
-    if (!main || !this.enabled) {
+    if (!main || !this.enabled || !wet) {
       u.clear.value = main ? 0 : -1
       return
     }

@@ -1,6 +1,7 @@
 import {
   Bone,
   Color,
+  type BufferGeometry,
   Group,
   Quaternion,
   SkinnedMesh,
@@ -19,6 +20,8 @@ import {
   seams,
   fighterArt,
   shapeOf,
+  cutOf,
+  type Cut,
   clothName,
   heldBy,
   type Hinge,
@@ -36,7 +39,8 @@ import { shockPrint } from './shockPrint.ts'
 import { Cloth } from './cloth.ts'
 import { Crest } from './crest.ts'
 import { Dangle } from './dangle.ts'
-import { markSilhouette, outline, outlineKey } from './outline.ts'
+import { stepFor } from './detail.ts'
+import { markSilhouette, outline, outlineKey, shell } from './outline.ts'
 import { LOCAL_INK } from './layers.ts'
 import { temper } from './creatures/temper.ts'
 import { Wild } from './creatures/wild.ts'
@@ -132,11 +136,19 @@ export class Hero {
   readonly root = new Group()
   private readonly rig = {} as Record<Joint, Bone>
   private readonly body: SkinnedMesh
+  // Every triangle of it. The body may be wearing a thinned one.
+  private readonly geometry: BufferGeometry
+  private cut?: Cut
+  private step = -1
   // What a ray meets. The mesh without rolled edges has a third of the faces.
   get solid() {
-    const { body } = this
+    const { body, geometry } = this
     const { effects } = body.material as InkMaterial
-    return { mesh: body, colors: effects.palette.value as Color[], shape: shapeOf(body.geometry) }
+    return {
+      mesh: body,
+      colors: effects.palette.value as Color[],
+      shape: this.cut?.rough ?? shapeOf(geometry),
+    }
   }
   private readonly effects: ReturnType<typeof fighterArt>['effects']
   private readonly role: string
@@ -205,6 +217,7 @@ export class Hero {
       this.hold = holds[this.role] ?? 'open'
     }
     this.effects = effects
+    this.geometry = geometry
     this.body = new SkinnedMesh(geometry, material)
     // Sorting only needs a centre. Three would otherwise pose every vertex on
     // a fighter's first frame to find a bound.
@@ -214,10 +227,13 @@ export class Hero {
     // A pointer finds the shape. It has no use for the rims.
     const shape = shapeOf(geometry)
     this.body.raycast = (ray, hits) => {
+      const worn = this.body.geometry
       this.body.geometry = shape
       SkinnedMesh.prototype.raycast.call(this.body, ray, hits)
-      this.body.geometry = geometry
+      this.body.geometry = worn
     }
+    this.body.onBeforeShadow = () => this.roughly(true)
+    this.body.onAfterShadow = () => this.roughly(false)
     this.body.renderOrder = 2
     this.body.castShadow = this.body.receiveShadow = true
     this.root.add(this.body)
@@ -561,12 +577,30 @@ export class Hero {
     )
   }
 
+  // Leave out what is too small to see when a metre of it is this many pixels.
+  // A player's rolled edges are half as fine as the first step allows. Without a
+  // number everything is drawn.
+  seen(pixels?: number) {
+    this.step = pixels ? stepFor(this.foe ? pixels : 2 * pixels, this.step) : -1
+    const cut = pixels ? cutOf(this.geometry, this.step) : undefined
+    if (cut === this.cut) return
+    this.cut = cut
+    this.roughly(false)
+    const [body] = this.contours
+    if (body) body.geometry = shell(cut?.edge ?? this.geometry)
+  }
+  // For a shadow or a reflection.
+  roughly(on: boolean) {
+    const { cut } = this
+    this.body.geometry = cut ? (on ? cut.rough : cut.whole) : this.geometry
+  }
+
   trackThroughCover(teammate = false) {
     if (!teammate) {
       markSilhouette(this.body, LOCAL_INK)
       if (this.cloth?.mesh) markSilhouette(this.cloth.mesh, LOCAL_INK)
     }
-    const silhouette = new SkinnedMesh(shapeOf(this.body.geometry), teammate ? behind.team : behind.local)
+    const silhouette = new SkinnedMesh(shapeOf(this.geometry), teammate ? behind.team : behind.local)
     silhouette.boundingSphere = this.body.boundingSphere
     silhouette.bind(this.body.skeleton, this.body.bindMatrix)
     silhouette.renderOrder = 1
@@ -588,7 +622,7 @@ export class Hero {
   // `at` starts part of the way in, or waits when it is below zero.
   perform(move: Move | undefined, cut = false, at = 0, room?: Room) {
     if (!move) return this.performer?.stop()
-    this.performer ??= new Performer(this.body, this.rig, this.body.geometry, this.hold, this.held)
+    this.performer ??= new Performer(this.body, this.rig, this.geometry, this.hold, this.held)
     this.performer.start(move, cut, at, room)
   }
   get performing() {

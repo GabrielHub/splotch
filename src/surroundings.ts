@@ -1,12 +1,4 @@
-import {
-  BufferGeometry,
-  Color,
-  DynamicDrawUsage,
-  Group,
-  InstancedBufferAttribute,
-  InstancedMesh,
-  Object3D,
-} from 'three'
+import { BufferGeometry, Color, Group, InstancedBufferAttribute, InstancedMesh, Object3D } from 'three'
 import { SHAFT } from './ascent'
 import { SOLID } from './layers.ts'
 import { cardOf } from './floorCards'
@@ -35,8 +27,6 @@ export function batch(
   mesh.castShadow = kind > 0 && kind < 3
   mesh.receiveShadow = kind < 4
   mesh.frustumCulled = false
-  mesh.instanceMatrix.setUsage(DynamicDrawUsage)
-  wear.setUsage(DynamicDrawUsage)
   mesh.count = 0
   mesh.visible = false
   return {

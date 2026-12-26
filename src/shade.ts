@@ -1,4 +1,5 @@
 import {
+  int,
   mat2,
   mix,
   normalize,
@@ -9,7 +10,7 @@ import {
   uniform,
   vec2,
 } from 'three/tsl'
-import { NodeMaterial, UniformArrayNode, type Node } from 'three/webgpu'
+import { NodeMaterial, UniformArrayNode, Vector4, type Node } from 'three/webgpu'
 
 // A value inside a shader. Three types each step of a chain by its exact kind,
 // which says little about a drawing and a great deal about the type checker.
@@ -67,7 +68,7 @@ export const wornValue = (name: string, start: unknown): Shade =>
 type ListNode = new (
   list: unknown[],
   type: string,
-) => { array: unknown[]; updateType: string; update(frame: unknown): void }
+) => { array: unknown[]; value: Float32Array; updateType: string; update(frame: unknown): void }
 class WornList extends (UniformArrayNode as unknown as ListNode) {
   readonly wears: string
   constructor(name: string, list: unknown[], type: string) {
@@ -82,3 +83,24 @@ class WornList extends (UniformArrayNode as unknown as ListNode) {
 }
 export const wornList = (name: string, list: unknown[], type: string): Shade =>
   new WornList(name, list, type) as unknown as Shade
+
+// Single numbers, four to a vector. Three works each value out anew for every
+// draw of every fighter, so a dozen of them cost more than drawing with them.
+class WornNumbers extends (UniformArrayNode as unknown as ListNode) {
+  readonly wears: readonly string[]
+  constructor(names: readonly string[]) {
+    super(
+      Array.from({ length: Math.ceil(names.length / 4) }, () => new Vector4()),
+      'vec4',
+    )
+    this.wears = names
+    this.updateType = 'object'
+  }
+  override update(frame: unknown) {
+    this.wears.forEach((name, i) => (this.value[i] = worn(frame as { material?: unknown }, name) as number))
+  }
+}
+export function wornNumbers<const N extends readonly string[]>(...names: N) {
+  const list = new WornNumbers(names) as unknown as Shade
+  return names.map((_, i) => list.element(int(i >> 2))['xyzw'[i % 4]]) as { [K in keyof N]: Shade }
+}

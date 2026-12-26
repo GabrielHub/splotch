@@ -316,7 +316,7 @@ export class EffectDraw {
     for (const b of this.all) b.renderOrder = (b.material as T.Material).depthWrite ? 1 : 4
     // Opaque things draw first, so beads wait for the court behind them.
     this.drops.renderOrder = this.bubbles.renderOrder = 9.5
-    this.drops.onBeforeRender = this.magic.backdrop.before
+    this.drops.onBeforeRender = this.magic.backdrop.before()
     Object.values(this.sheet).forEach((b, i) => (b.renderOrder = 13 + i * 0.1))
   }
 

@@ -112,6 +112,9 @@ function volume() {
 // How fast the glow of a spell dies out in the air, by the square of its distance.
 const FALLOFF = 0.018
 const PUFFS = 6
+// Half the width of a slice, and how far out of its own size a puff can be seen.
+const WIDE = 106
+const FRAY = 1.3
 
 const elevationAt = (k: Shade): Shade =>
   k.lessThan(0.34).select(k.mul(64).sub(24), k.sub(0.34).mul(12).sub(2.24))
@@ -124,6 +127,8 @@ type Air = {
   boost: Shade
   above: Shade
   plumes: Shade
+  low: Shade
+  cloud: Shade
   steam: { value: T.Vector4[] }
 }
 
@@ -142,7 +147,12 @@ function slices(u: Air, { sources, radiance }: SpellLights) {
   // Dense sampling near the fight, wider intervals down in the abyss.
   const h = h0.add(h1).mul(0.5)
   const spread = above.mul(-0.79).add(1)
-  const world = varying(vec3(positionGeometry.x.mul(spread), h, positionGeometry.y.mul(spread)))
+  // Only steam climbs into the top slices, so they are cut down to where it is.
+  const corner = slice
+    .lessThan(u.low)
+    .select(positionGeometry.xy.mul(spread), positionGeometry.xy.div(WIDE).mul(u.cloud.zw).add(u.cloud.xy))
+    .toVar()
+  const world = varying(vec3(corner.x, h, corner.y))
   // Height and density are constant across a slice. Project the same
   // opening in the mist down every layer along the key light.
   const under = smoothstep(-9, -0.3, h).oneMinus().mul(above.oneMinus())
@@ -248,11 +258,15 @@ export class Atmosphere {
     above: uniform(0),
     steam: { value: Array.from({ length: PUFFS }, () => new T.Vector4()) },
     plumes: uniform(0, 'int'),
+    // How many slices there are without steam, and the middle and half the size
+    // of the patch that steam covers.
+    low: uniform(7),
+    cloud: uniform(new T.Vector4()),
   }
   readonly root
   constructor(lighting: SpellLights) {
     this.root = new T.InstancedMesh(
-      new T.PlaneGeometry(212, 212),
+      new T.PlaneGeometry(2 * WIDE, 2 * WIDE),
       new Drawn(this.uniforms, {
         ...slices(this.uniforms, lighting),
         transparent: true,
@@ -270,24 +284,29 @@ export class Atmosphere {
     u.elapsed.value += dt
     u.contact.value = contact
     u.plumes.value = 0
+    let [left, right, back, front] = [Infinity, -Infinity, Infinity, -Infinity]
     for (let i = game.fields.length - 1; i >= 0 && u.plumes.value < PUFFS; i--) {
       const f = game.fields[i]
       if (f.kind !== 'steam' || f.life <= 0) continue
       const progress = 1 - f.life / f.duration
-      u.steam.value[u.plumes.value++].set(
-        f.x,
-        0.35 + 1.7 * progress,
-        f.z,
-        Math.max(0.04, f.r * Math.min(1, 0.68 + progress, f.life * 2)),
-      )
+      const size = Math.max(0.04, f.r * Math.min(1, 0.68 + progress, f.life * 2))
+      u.steam.value[u.plumes.value++].set(f.x, 0.35 + 1.7 * progress, f.z, size)
+      left = Math.min(left, f.x - FRAY * size)
+      right = Math.max(right, f.x + FRAY * size)
+      back = Math.min(back, f.z - FRAY * size)
+      front = Math.max(front, f.z + FRAY * size)
     }
     const total = high ? 10 : 6
-    // Only steam climbs into the top slices. The haze up there is too thin for
-    // a spell's light to show in it.
-    const clamped = u.plumes.value === 0
+    const steamy = u.plumes.value > 0
+    const under = above ? (high ? 3 : 2) : 0
     u.layers.value = total
-    this.root.count = (clamped ? (high ? 7 : 4) : total) - (above ? (high ? 3 : 2) : 0)
+    // The haze up there is too thin for a spell's light to show in it. What it
+    // would add is laid into the slices below.
+    u.low.value = (high ? 7 : 4) - under
+    this.root.count = steamy ? total - under : u.low.value
+    if (steamy)
+      u.cloud.value.set((left + right) / 2, (back + front) / 2, (right - left) / 2, (front - back) / 2)
     u.above.value = above ? 1 : 0
-    u.boost.value = clamped ? (high ? 1.12 : 1.14) : 1
+    u.boost.value = high ? 1.12 : 1.14
   }
 }

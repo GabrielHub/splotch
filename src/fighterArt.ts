@@ -4,7 +4,6 @@ import {
   Color,
   Float32BufferAttribute,
   type InterleavedBufferAttribute,
-  Uint16BufferAttribute,
   Vector3,
   Vector4,
 } from 'three'
@@ -19,8 +18,9 @@ import {
   type DecodedFighter,
   type FighterRun,
 } from './fighterCodec.ts'
+import { getSimplifier, thin, type Piece, type Thin } from './detail.ts'
 import { InkMaterial } from './inkMaterial.ts'
-import { bind, joints, type Joint } from './rig.ts'
+import { bind, boneNumbers, joints, type Joint } from './rig.ts'
 import { ACCESSORIES, AVATARS, CHARMS, FACES, GEAR, SKINS, TINTS, WEAPONS } from './wardrobe.ts'
 
 export { bind, joints, type Joint }
@@ -168,6 +168,9 @@ const triangles = new Map<string, number[]>()
 const plain = new Map<string, number[]>()
 const shapes = new WeakMap<BufferGeometry, BufferGeometry>()
 export const shapeOf = (geometry: BufferGeometry) => shapes.get(geometry) ?? geometry
+// Those once more, piece by piece, and what is left of each part once thinned.
+const pieces = new Map<string, Piece[]>()
+const thinned = new Map<string, Thin>()
 const variants = new Map<string, BufferGeometry>()
 
 let coreData: DecodedFighter | undefined
@@ -286,11 +289,13 @@ function commit(models: DecodedFighter[]) {
   const positions = new Float32Array(totalVerts * 3)
   const normals = new Float32Array(totalVerts * 3)
   const artwork = new Float32Array(totalVerts * 3)
-  const bones = new Uint16Array(totalVerts * 4)
+  const bones = new Uint32Array(totalVerts * 4)
   const weights = new Float32Array(totalVerts * 4)
 
   triangles.clear()
   plain.clear()
+  pieces.clear()
+  thinned.clear()
   clearPanels()
   let chunkOffset = 0
   for (const chunk of chunks) {
@@ -312,6 +317,7 @@ function commit(models: DecodedFighter[]) {
         indices = []
         triangles.set(part, indices)
         plain.set(part, [])
+        pieces.set(part, [])
       }
       const lean = plain.get(part)!
       const anchor =
@@ -351,7 +357,9 @@ function commit(models: DecodedFighter[]) {
         }
       }
       for (const i of run.indices) indices.push(baseVert + i)
-      for (const i of (run as ChamferedRun).lean ?? run.indices) lean.push(baseVert + i)
+      const piece = Array.from((run as ChamferedRun).lean ?? run.indices, (i) => baseVert + i)
+      for (const i of piece) lean.push(i)
+      pieces.get(part)!.push({ slot, joint: jointId, indices: piece })
     }
     chunkOffset += chunk.vertCount
   }
@@ -359,7 +367,7 @@ function commit(models: DecodedFighter[]) {
   source.setAttribute('position', new Float32BufferAttribute(positions, 3))
   source.setAttribute('normal', new Float32BufferAttribute(normals, 3))
   source.setAttribute('art', new Float32BufferAttribute(artwork, 3))
-  source.setAttribute('skinIndex', new Uint16BufferAttribute(bones, 4))
+  source.setAttribute('skinIndex', boneNumbers(bones))
   source.setAttribute('skinWeight', new Float32BufferAttribute(weights, 4))
 
   source.boundingSphere = null
@@ -379,7 +387,9 @@ function girth() {
 }
 
 function gather(from: Map<string, number[]>, parts: string[]) {
-  const runs = parts.map((name) => from.get(name) ?? [])
+  return joined(parts.map((name) => from.get(name) ?? []))
+}
+function joined(runs: number[][]) {
   const all = new Uint32Array(runs.reduce((n, run) => n + run.length, 0))
   let at = 0
   for (const run of runs) {
@@ -393,12 +403,85 @@ function gather(from: Map<string, number[]>, parts: string[]) {
 // edges are too thin to show.
 const FAR = 'far'
 
+// The parts of each outfit made so far.
+const outfits = new WeakMap<BufferGeometry, string[]>()
+
 function dress(geometry: BufferGeometry, parts: string[]) {
+  outfits.set(geometry, parts)
+  cuts.delete(geometry)
   geometry.setIndex(gather(parts[0] === FAR ? plain : triangles, parts))
   const shape = shapes.get(geometry) ?? new BufferGeometry()
   shape.attributes = geometry.attributes
   shape.setIndex(gather(plain, parts))
   shapes.set(geometry, shape)
+}
+
+// Thin the parts that a crowd is made of, then any that is asked for, a few
+// milliseconds at a time. Until it is done, and wherever it can't be, everyone
+// is drawn whole.
+const wanted = new Set<string>()
+let thinning = false
+export async function thinParts() {
+  if (thinning) return
+  thinning = true
+  for (const { parts } of Object.values(rivals)) for (const name of [...parts, 'hands']) wanted.add(name)
+  // After a failure it stays as it is, so that nobody asks again every frame.
+  await thinWanted(await getSimplifier())
+  thinning = false
+}
+async function thinWanted(tool: Awaited<ReturnType<typeof getSimplifier>>) {
+  const corners = {
+    positions: source.attributes.position.array as Float32Array,
+    normals: source.attributes.normal.array as Float32Array,
+  }
+  let since = performance.now()
+  // This goes on to whatever is added along the way.
+  for (const name of wanted) {
+    const list = pieces.get(name)
+    if (!list || thinned.has(name)) continue
+    const work = thin(tool, corners, list)
+    for (;;) {
+      const { value, done } = work.next()
+      // More parts have arrived meanwhile and moved the corners.
+      if (corners.positions !== source.attributes.position.array) return
+      if (done) {
+        thinned.set(name, value)
+        break
+      }
+      if (performance.now() - since < 4) continue
+      await new Promise((resolve) => setTimeout(resolve))
+      since = performance.now()
+    }
+  }
+}
+
+// How a body is drawn at a step of `STRAYS`, or whole at -1, and the edge that
+// its outline follows. Nothing until its parts have been thinned.
+export type Cut = { whole: BufferGeometry; edge: BufferGeometry; rough: BufferGeometry }
+const cuts = new WeakMap<BufferGeometry, (Cut | undefined)[]>()
+export function cutOf(geometry: BufferGeometry, step: number): Cut | undefined {
+  const parts = outfits.get(geometry)
+  if (!thinned.size || !parts) return
+  const missing = parts.filter((name) => pieces.has(name) && !thinned.has(name))
+  if (missing.length) {
+    for (const name of missing) wanted.add(name)
+    void thinParts().catch(() => {})
+    return
+  }
+  const known = cuts.get(geometry) ?? []
+  cuts.set(geometry, known)
+  const sheet = (list: (part: Thin) => number[]) => {
+    const g = new BufferGeometry()
+    g.attributes = geometry.attributes
+    g.boundingSphere = geometry.boundingSphere
+    g.setIndex(joined(parts.flatMap((name) => thinned.get(name) ?? []).map(list)))
+    return g
+  }
+  return (known[step + 1] ??= {
+    whole: step < 0 ? geometry : sheet((part) => part.steps[step].whole),
+    edge: sheet((part) => (step < 0 ? part : part.steps[step]).edge),
+    rough: known.find((cut) => cut)?.rough ?? sheet((part) => part.rough),
+  })
 }
 
 // Outfits share the same uploaded attributes. Only triangle indices vary.
@@ -459,6 +542,8 @@ export function resetHero() {
   rosterLoaded = false
   triangles.clear()
   plain.clear()
+  pieces.clear()
+  thinned.clear()
   variants.clear()
   eyeGlyphs.clear()
   equipmentTips.clear()

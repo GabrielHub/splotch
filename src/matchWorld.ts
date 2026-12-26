@@ -40,11 +40,13 @@ import { inView } from './puppetBounds'
 import type { Resolution } from './resolution'
 import { createGame } from './sim'
 import { SwarmArt } from './swarmArt'
+import { quieten } from './thrift'
 import { Rewards } from './rewards'
 import { RINGS, type Draft } from './systems/chests'
-import { aside, compiled, toScreen, type Renderer } from './passes'
+import { aside, compiled, shadowsCompiled, toScreen, type Renderer } from './passes'
 import { canTrace, rays, type Solid, type SpellShadows } from './rays'
 import { fitLooks, shown } from './looks'
+import { detail } from './detail'
 import { mirrorPuddles, puddleMirror } from './puddleMirror'
 import { softShade, traceFloor } from './rayFloor'
 import { Air, inPuddle, rainfall } from './weather'
@@ -352,7 +354,6 @@ export class MatchWorld {
     this.damage = new Impacts()
     this.impact = new ImpactFrames()
     this.blobs = new T.InstancedMesh(geometry, Object.assign(material.clone(), onPaving), 64)
-    this.blobs.instanceMatrix.setUsage(T.DynamicDrawUsage)
     // Ground the feet on top of spell surfaces, below warnings and seat marks.
     this.blobs.renderOrder = 6.5
     this.blobs.frustumCulled = false
@@ -482,11 +483,14 @@ export class MatchWorld {
       const passes = [
         this.effects.mirror.compileSliced(renderer, warmScene, warmCam, () => host.yieldFrame(), 2),
         this.glow.compile(renderer, warmScene, warmCam, this.effects.emitters),
+        this.effects.compile(renderer),
+        host.spellShadows.compile(renderer),
         warmPortraits(renderer),
         ...this.arena.compile(renderer),
       ]
       void host.calm().then(rehearseSpread)
       await Promise.all([scene, ...passes])
+      await shadowsCompiled(renderer, warmScene)
       host.progress(0.92)
       this.arena.warm(renderer)
       await host.yieldPace(0)
@@ -526,7 +530,7 @@ export class MatchWorld {
       })
       await host.yieldPace(40)
 
-      // 6a3: Shadow depth pass. Three only makes its shaders when it is drawn.
+      // 6a3: Shadow depth pass.
       await host.runPreMenu((r) => {
         this.arena.root.visible = true
         renderTiny(r, warmScene, warmCam)
@@ -603,6 +607,19 @@ export class MatchWorld {
       this.blobs.count = 0
       this.blobs.visible = false
     }
+  }
+
+  // Nobody is drawn with more triangles than their size on the screen can show.
+  private thin() {
+    const { camera, renderer } = this.host
+    const metre = renderer.domElement.height / (2 * Math.tan((camera.fov * Math.PI) / 360))
+    for (const { hero } of this.cast.values())
+      if (hero instanceof Hero && hero.root.visible)
+        hero.seen(
+          shown(detail)
+            ? (metre * hero.root.scale.x) / camera.position.distanceTo(hero.root.position)
+            : undefined,
+        )
   }
 
   // Follow rays only while a spell is bright enough to throw a shadow.
@@ -1085,6 +1102,7 @@ export class MatchWorld {
         else if (a.kind !== 'player') p.hero.standOut()
         if (a.kind === 'player' && game.mode === 'pvp' && p.hero instanceof Hero && (couch || !local))
           p.hero.standOut(seatColor(game, a.id), local)
+        quieten(p.hero.root)
         p.hero.root.scale.setScalar(a.scale)
         p.hero.root.position.set(a.x, a.y, a.z)
         p.hero.root.rotation.y = Math.atan2(a.dx, a.dz)
@@ -1315,6 +1333,7 @@ export class MatchWorld {
     host.scene.updateMatrixWorld()
     const autoUpdate = host.scene.matrixWorldAutoUpdate
     host.scene.matrixWorldAutoUpdate = false
+    this.thin()
     this.trace(high)
     try {
       this.effects.flow(host.renderer, dt)
@@ -1325,7 +1344,7 @@ export class MatchWorld {
         game.fields,
         this.arena.print,
         high,
-        this.cast.values(),
+        [...this.cast.values()],
       )
       // Reflections can show actors behind the camera edge. Only trim the
       // main pass now, leaving a margin for shadows cast onto the court.
