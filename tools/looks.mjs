@@ -1,4 +1,5 @@
 // node tools/looks.mjs <out folder> [--root <checkout>] [--shard 1/3] [--query webgl]
+//   [--only floor-hush,spells] [--without motes,bokeh]
 // node tools/looks.mjs --compare <folder a> <folder b>
 //
 // Photograph every stage, the spell surfaces and the menus, with a fixed clock
@@ -102,7 +103,7 @@ async function settled(page, run, arg) {
   throw new Error('Still waiting after 300 frames: ' + run)
 }
 
-async function photograph(out, root, shard, query) {
+async function photograph(out, root, { shard, query, only, without }) {
   mkdirSync(out, { recursive: true })
   const [part, parts] = (shard ?? '1/1').split('/').map(Number)
   // Shards run side by side, perhaps on somebody's checkout. Share no cache.
@@ -139,7 +140,13 @@ async function photograph(out, root, shard, query) {
     // fight has always run for the same number of ticks when it is photographed.
     await page.waitForTimeout(1500)
     await page.clock.pauseAt(3600000)
-    for (const [i, shot] of SHOTS.entries()) {
+    if (without)
+      await page.evaluate(async (names) => {
+        const { setLook } = await import('/src/looks.ts')
+        for (const name of names.split(',')) setLook(name, { on: false })
+      }, without)
+    const wanted = only ? SHOTS.filter((s) => only.split(',').includes(s.name)) : SHOTS
+    for (const [i, shot] of wanted.entries()) {
       if (i % parts !== part - 1) continue
       await settled(page, (s) => __lab.start(s), shot.start)
       // Begin again from the first tick, now that everything is loaded.
@@ -192,8 +199,7 @@ const at = args.indexOf('--compare')
 if (at >= 0) await compare(resolve(args[at + 1]), resolve(args[at + 2]))
 else {
   const root = resolve(flag('root') ?? '.')
-  const shard = flag('shard')
-  const query = flag('query')
-  await photograph(resolve(args[0] ?? 'looks'), root, shard, query)
+  const choices = { shard: flag('shard'), query: flag('query'), only: flag('only'), without: flag('without') }
+  await photograph(resolve(args[0] ?? 'looks'), root, choices)
 }
 process.exit(0)

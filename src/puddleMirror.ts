@@ -21,7 +21,7 @@ import {
 } from 'three/tsl'
 import { look } from './looks.ts'
 import { computes, mirrorCorner } from './raySheet.ts'
-import { rays } from './rays.ts'
+import { canTrace, rays } from './rays.ts'
 import type { Shade } from './shade.ts'
 
 // A rain puddle shows whoever stands over it. Pools have a mirror of their own,
@@ -64,6 +64,10 @@ const painted = (standing: (p: Shade) => Shade) =>
     })
     mirrorCorner.write(at, seen)
   })().compute(WIDE * TALL) as unknown as ComputeNode
+
+// Make its shader ready, so that the first rain of a match needn't wait.
+export const compilePuddles = async (renderer: WebGPURenderer, standing: (p: Shade) => Shade) =>
+  canTrace(renderer) && renderer.compileComputeAsync((paint ??= painted(standing)))
 
 // Call it once the rays know where everything stands.
 export function mirrorPuddles(renderer: WebGPURenderer, camera: Camera, standing: (p: Shade) => Shade) {

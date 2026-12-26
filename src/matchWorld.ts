@@ -51,8 +51,8 @@ import { aside, compiled, shadowsCompiled, toScreen, type Renderer } from './pas
 import { canTrace, rays, type Solid, type SpellShadows } from './rays'
 import { fitLooks, shown } from './looks'
 import { detail } from './detail'
-import { mirrorPuddles, puddleMirror } from './puddleMirror'
-import { softShade, traceFloor } from './rayFloor'
+import { compilePuddles, mirrorPuddles, puddleMirror } from './puddleMirror'
+import { compileFloor, softShade, traceFloor } from './rayFloor'
 import { skyLight } from './skyLight'
 import { SoftShadow } from './softShadow'
 import { Air, inPuddle, rainfall } from './weather'
@@ -529,6 +529,8 @@ export class MatchWorld {
         this.glow.compile(renderer, warmScene, warmCam, this.effects.bright),
         this.effects.compile(renderer),
         host.spellShadows.compile(renderer),
+        compileFloor(renderer),
+        compilePuddles(renderer, inPuddle),
         warmPortraits(renderer),
         host.picture.compile(warmCam, this.moving()),
         this.effects.spells.compile(renderer),

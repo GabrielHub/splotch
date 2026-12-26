@@ -26,7 +26,7 @@ import {
 } from 'three/tsl'
 import { look, shown } from './looks.ts'
 import { computes, shadeCorner } from './raySheet.ts'
-import { rays } from './rays.ts'
+import { canTrace, rays } from './rays.ts'
 import type { Shade } from './shade.ts'
 
 // Light in the open air reaches the stone from everywhere. Whatever stands there
@@ -91,6 +91,10 @@ const learn = Fn(() => {
   memory.element(place).assign(next)
   shadeCorner.write(at, next)
 })().compute((POINTS * POINTS) / TURNS) as unknown as ComputeNode
+
+// Make its shader ready, so that the first frame of a match needn't wait.
+export const compileFloor = async (renderer: WebGPURenderer) =>
+  canTrace(renderer) && renderer.compileComputeAsync(learn)
 
 export function traceFloor(renderer: WebGPURenderer) {
   if (!shown(softShade)) return

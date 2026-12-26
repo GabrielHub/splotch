@@ -201,17 +201,16 @@ export class Swirl {
       })
       textureStore(this.carried, c, ink)
     })
-    // It dries from the thin edge inward. Drawing the edges in keeps threads
-    // from smearing as they are carried.
+    // It dries from the thin edge inward. Thin ink fades a little faster and thick
+    // ink a little slower, which keeps threads from smearing as they are carried.
+    // Each cell goes by its own ink alone. Going by its neighbors would feed every
+    // speckle until the stone is covered in them.
     const dry = over(INK, () => {
       const c = at(INK)
       const ink = carried.load(c).toVar()
-      const beside = [ivec2(-1, 0), ivec2(1, 0), ivec2(0, -1), ivec2(0, 1)]
-        .map((d): Shade => carried.load(clamp(c.add(d), 0, INK - 1)))
-        .reduce((a, b) => a.add(b))
-        .mul(0.25)
-      const left = max(0, ink.a.add(ink.a.sub(beside.a).mul(0.12)).mul(0.988).sub(0.0016)).toVar()
-      textureStore(this.dye, c, vec4(ink.rgb.mul(min(1.05, left.div(max(ink.a, 0.0001)))), min(1, left)))
+      const lean = ink.a.mul(ink.a.sub(0.25)).mul(ink.a.oneMinus()).mul(0.045)
+      const left = clamp(ink.a.add(lean).mul(0.988).sub(0.0016), 0, 1).toVar()
+      textureStore(this.dye, c, vec4(ink.rgb.mul(min(1, left.div(max(ink.a, 0.0001)))), left))
     })
     return [blow, gather, ...Array.from({ length: ROUNDS }, () => even).flat(), settle, drift, dry]
   }
