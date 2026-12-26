@@ -1,8 +1,9 @@
 // node tools/cost.mjs <look> [<look> ...] [--scene spells|court|<boss>] [--quality low] [--rounds 2] [--webgl]
 //
 // What a look costs, at 3840 x 2160 with no frame cap: whole frames counted with
-// it off, on, off and on again. More rounds help on a busy computer. Runs wait for each other, since two at once would
-// spoil both.
+// it off, on, off and on again. On a busy computer ask for a dozen rounds. They
+// are shorter, and only the quietest third counts, since a neighbor can only ever
+// add to a frame. Runs wait for each other, since two at once would spoil both.
 import { existsSync, mkdirSync, mkdtempSync, rmSync, statSync } from 'node:fs'
 import { tmpdir } from 'node:os'
 import { join } from 'node:path'
@@ -18,6 +19,7 @@ const scene = flag('scene') ?? 'spells'
 // Low draws a small picture, for the looks that make it large again.
 const quality = flag('quality') ?? 'ultra'
 const rounds = Number(flag('rounds') ?? 2)
+const many = rounds > 4
 const webgl = args.includes('--webgl')
 const names = args.filter((a) => !a.startsWith('--'))
 
@@ -84,15 +86,21 @@ try {
     })
   await page.waitForTimeout(1500)
   const run = () =>
-    page.evaluate(async () => {
-      let frames = 0
-      const from = performance.now()
-      await new Promise((done) => {
-        const tick = () => (++frames, performance.now() - from < 2500 ? requestAnimationFrame(tick) : done())
-        requestAnimationFrame(tick)
-      })
-      return (performance.now() - from) / frames
-    })
+    page.evaluate(
+      async (span) => {
+        let frames = 0
+        const from = performance.now()
+        await new Promise((done) => {
+          const tick = () => (
+            ++frames,
+            performance.now() - from < span ? requestAnimationFrame(tick) : done()
+          )
+          requestAnimationFrame(tick)
+        })
+        return (performance.now() - from) / frames
+      },
+      many ? 1000 : 2500,
+    )
   const set = (name, on) =>
     page.evaluate(async ([name, on]) => (await import('/src/looks.ts')).setLook(name, { on }), [name, on])
   const rows = {}
@@ -106,17 +114,15 @@ try {
         [on, true],
       ]) {
         await set(name, wanted)
-        await page.waitForTimeout(500)
+        await page.waitForTimeout(many ? 250 : 500)
         list.push(await run())
       }
-    const middle = (l) => {
-      const s = l.toSorted((a, b) => a - b)
-      return (s[(s.length - 1) >> 1] + s[s.length >> 1]) / 2
-    }
-    const spread = (l) => Math.max(...l) - Math.min(...l)
+    const quiet = (l) => l.toSorted((a, b) => a - b).slice(0, many ? Math.ceil(rounds / 3) : rounds)
+    const mean = (l) => quiet(l).reduce((a, b, _, s) => a + b / s.length, 0)
+    const spread = (l) => Math.max(...quiet(l)) - Math.min(...quiet(l))
     rows[name] = {
-      'frame without (ms)': +middle(off).toFixed(2),
-      'costs (ms)': +(middle(on) - middle(off)).toFixed(2),
+      'frame without (ms)': +mean(off).toFixed(2),
+      'costs (ms)': +(mean(on) - mean(off)).toFixed(2),
       'runs differ by (ms)': +Math.max(spread(off), spread(on)).toFixed(2),
     }
   }

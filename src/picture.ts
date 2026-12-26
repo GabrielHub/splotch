@@ -139,6 +139,7 @@ class Sheet {
   dispose() {
     this.target.dispose()
     this.face.dispose()
+    this.deep?.dispose()
     this.store?.destroy()
   }
 }
@@ -178,7 +179,7 @@ export class Picture {
   // What a step reads, and its size in dots.
   private readonly from = texture(blank)
   private readonly size = uniform(new Vector2())
-  private readonly page2 = new Vector2()
+  private readonly pageSize = new Vector2()
 
   private readonly meter = gauge(...METER)
   private readonly eyes = [gauge(1, 1), gauge(1, 1)]
@@ -281,11 +282,14 @@ export class Picture {
       renderer.setSize(width, height, false)
     }
     this.hold(false)
-    size(this.page, plan.endsWith('large') ? most : ratio)
+    // Past twice the size it was drawn at, there is no more to be found in it.
+    size(this.page, plan.endsWith('large') ? Math.min(most, ratio * 2) : ratio)
     const light = plan.startsWith('light')
     this.sheet?.dispose()
     this.sheet = plan ? new Sheet(light) : undefined
     if (this.sheet) size(this.sheet.target, ratio)
+    // Give back the room they took.
+    else for (const t of Object.values(this.between)) t.setSize(1, 1)
     this.open()
   }
 
@@ -391,8 +395,8 @@ export class Picture {
         last = this.step(steps.develop, last, between.developed)
       }
       if (this.plan.endsWith('large')) {
-        this.renderer.getDrawingBufferSize(this.page2)
-        between.large.setSize(this.page2.x, this.page2.y)
+        this.renderer.getDrawingBufferSize(this.pageSize)
+        between.large.setSize(this.pageSize.x, this.pageSize.y)
         last = this.step(steps.enlarge, last, between.large)
       }
       const strength = (l: typeof sharpen) => Number(shown(l)) * (l.amount ?? 1)
