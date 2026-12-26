@@ -12,7 +12,7 @@ import { ground } from '../collision'
 import { lens } from './debris'
 import { activeIn, layout } from '../terrain'
 import { broken } from '../model'
-import { lenses, NORMAL, PORTRAIT, type Glass } from '../optics'
+import { lenses, NORMAL, PORTRAIT, trial, type Glass } from '../optics'
 import { shown } from '../looks'
 
 export { ease }
@@ -132,8 +132,8 @@ function blocks(o: Solid, from: Vector3, to: Vector3) {
 // The length of the lens this far into a shot.
 const longness = ({ lens, toLens }: Shot, k: number) => {
   if (!shown(lenses)) return NORMAL
-  const from = lens?.mm ?? PORTRAIT
-  return mix(from, toLens ?? from, k)
+  const from = trial.mm ?? lens?.mm ?? PORTRAIT
+  return mix(from, trial.mm ?? toLens ?? from, k)
 }
 
 export class Stage {

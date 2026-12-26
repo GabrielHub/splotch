@@ -72,6 +72,9 @@ export const spread = ({ mm, stop }: Glass, focus: number) => {
   return (f * f) / (stop * Math.max(0.05, focus - f)) / (SENSOR / 1000)
 }
 
+// The lab can put one glass on every shot, to see what it does.
+export const trial: Partial<Glass> = {}
+
 // What the shot on now asks of the camera. The stage and the close-up of a
 // knockout fill it in, and the picture reads it.
 export class Lens {
@@ -86,7 +89,7 @@ export class Lens {
   cut = true
 
   set(glass: Partial<Glass> | undefined, focus: number, deep: number, open: number) {
-    Object.assign(this.glass, { iso: undefined }, GLASS, glass)
+    Object.assign(this.glass, { iso: undefined }, GLASS, glass, trial)
     this.focus = focus
     this.deep = deep
     this.open = open
