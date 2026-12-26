@@ -1,8 +1,11 @@
 import {
   CanvasTarget,
+  DepthTexture,
   ExternalTexture,
   HalfFloatType,
   QuadMesh,
+  type DirectionalLight,
+  type PerspectiveCamera,
   RedFormat,
   RenderTarget,
   Texture,
@@ -35,6 +38,7 @@ import {
   metered,
   whiteBalance,
 } from './develop.ts'
+import { NEAR, shutIn } from './creases.ts'
 import { enlarged, sharpened, type Dots } from './enlarge.ts'
 import { gradeTable } from './grades.ts'
 import { look, shown } from './looks.ts'
@@ -71,7 +75,11 @@ const PRINT = [sharpen, grain, lensBend]
 type Card = {
   createTexture(what: { size: number[]; format: string; usage: number }): { destroy(): void }
 }
-type Backend = { isWebGPUBackend?: boolean; parameters: { outputType?: number } }
+type Backend = {
+  isWebGPUBackend?: boolean
+  parameters: { outputType?: number }
+  get(thing: object): { texture: object }
+}
 const backend = (renderer: Renderer) => renderer.backend as unknown as Backend
 // Copy from, read in a shader and draw to.
 const USES = 1 | 4 | 16
@@ -86,6 +94,7 @@ class Sheet {
   readonly light: boolean
   readonly target: CanvasTarget
   face = new ExternalTexture()
+  private deep?: DepthTexture
   private store?: { destroy(): void }
 
   constructor(light: boolean) {
@@ -106,6 +115,18 @@ class Sheet {
   }
   getCurrentTexture() {
     return this.store
+  }
+  // How far away everything in it is, once it has been drawn. Three made that
+  // texture for itself, so hand it back under a name shaders can read.
+  depth(renderer: Renderer) {
+    if (this.deep) return this.deep
+    const { width, height, target } = this
+    const { texture } = backend(renderer).get(target.depthTexture)
+    const deep = new DepthTexture(width, height)
+    Object.assign(deep, { isExternalTexture: true, sourceTexture: texture })
+    // Three has to know that it has four samples before it writes the shader.
+    backend(renderer).get(deep).texture = texture
+    return (this.deep = deep)
   }
   dispose() {
     this.target.dispose()
@@ -155,8 +176,9 @@ export class Picture {
   private readonly crisp = uniform(0)
   private readonly beat = uniform(0)
   // One for each step that has another after it.
-  private readonly between = { developed: target(), large: target() }
-  private readonly steps: Record<'measure' | 'adapt' | 'develop' | 'enlarge' | 'print', QuadMesh>
+  private readonly between = { developed: target(), large: target(), inked: target() }
+  private readonly near: ReturnType<typeof shutIn>
+  private readonly steps: Record<'ink' | 'measure' | 'adapt' | 'develop' | 'enlarge' | 'print', QuadMesh>
 
   constructor(renderer: Renderer) {
     turned = (draw) => this.onPage(draw)
@@ -167,7 +189,9 @@ export class Picture {
     // One dot of the picture, by its column and row. Past the edge it repeats.
     const dots: Dots = (at) => from.sample(clamp(at.add(0.5), 0.5, size.sub(0.5)).div(size)).level(0).rgb
     const meter = texture(this.meter.texture)
+    this.near = shutIn(new DepthTexture(1, 1), from, size)
     this.steps = {
+      ink: quad(vec4(this.near.inked(screenCoordinate.xy.sub(0.5)), 1)),
       measure: quad(metered(from, share, screenSize.reciprocal())),
       adapt: quad(adapted(meter, this.eye, this.share)),
       develop: quad(developed(from, meter, this.eye, texture3D(this.grades.table), share)),
@@ -222,7 +246,7 @@ export class Picture {
     if (!fight || !backend(this.renderer).isWebGPUBackend) return ''
     const large = this.smaller && shown(upscale)
     const light = LIGHT.some(shown)
-    if (!large && !light && ![...COLOR, ...PRINT].some(shown)) return ''
+    if (!large && !light && ![...NEAR, ...COLOR, ...PRINT].some(shown)) return ''
     return (light ? 'light' : 'plain') + (large ? ' large' : '')
   }
   // Whether a look has been switched since the canvas was sized.
@@ -244,10 +268,8 @@ export class Picture {
     this.hold(false)
     size(this.page, plan.endsWith('large') ? most : ratio)
     const light = plan.startsWith('light')
-    if (!plan || this.sheet?.light !== light) {
-      this.sheet?.dispose()
-      this.sheet = plan ? new Sheet(light) : undefined
-    }
+    this.sheet?.dispose()
+    this.sheet = plan ? new Sheet(light) : undefined
     if (this.sheet) size(this.sheet.target, ratio)
     this.open()
   }
@@ -288,7 +310,7 @@ export class Picture {
   }
 
   // Finish the picture and put it on the page.
-  finish() {
+  finish(camera: PerspectiveCamera, sun: DirectionalLight) {
     const { sheet, between } = this
     if (!sheet) return
     this.onPage(() => {
@@ -304,6 +326,13 @@ export class Picture {
         this.eyes.reverse()
         this.eye.value = this.eyes[0].texture
         this.seen = now
+      }
+      if (NEAR.some(shown)) {
+        const { near } = this
+        near.uniforms.depth.value = sheet.depth(this.renderer)
+        near.set(camera, sun, sheet.height)
+        between.inked.setSize(sheet.width, sheet.height)
+        last = this.step('ink', last, between.inked)
       }
       if ([...LIGHT, ...COLOR].some(shown)) {
         this.grades.set(

@@ -1,7 +1,7 @@
-// node tools/cost.mjs <look> [<look> ...] [--scene spells|court|<boss>] [--quality low] [--webgl]
+// node tools/cost.mjs <look> [<look> ...] [--scene spells|court|<boss>] [--quality low] [--rounds 2] [--webgl]
 //
 // What a look costs, at 3840 x 2160 with no frame cap: whole frames counted with
-// it off, on, off and on again. Runs wait for each other, since two at once would
+// it off, on, off and on again. More rounds help on a busy computer. Runs wait for each other, since two at once would
 // spoil both.
 import { existsSync, mkdirSync, mkdtempSync, rmSync, statSync } from 'node:fs'
 import { tmpdir } from 'node:os'
@@ -17,6 +17,7 @@ const flag = (name) => {
 const scene = flag('scene') ?? 'spells'
 // Low draws a small picture, for the looks that make it large again.
 const quality = flag('quality') ?? 'ultra'
+const rounds = Number(flag('rounds') ?? 2)
 const webgl = args.includes('--webgl')
 const names = args.filter((a) => !a.startsWith('--'))
 
@@ -99,7 +100,7 @@ try {
   for (const name of names) {
     const off = []
     const on = []
-    for (let i = 0; i < 2; i++)
+    for (let i = 0; i < rounds; i++)
       for (const [list, wanted] of [
         [off, false],
         [on, true],
@@ -108,11 +109,15 @@ try {
         await page.waitForTimeout(500)
         list.push(await run())
       }
-    const mean = (l) => l.reduce((a, b) => a + b) / l.length
+    const middle = (l) => {
+      const s = l.toSorted((a, b) => a - b)
+      return (s[(s.length - 1) >> 1] + s[s.length >> 1]) / 2
+    }
+    const spread = (l) => Math.max(...l) - Math.min(...l)
     rows[name] = {
-      'frame without (ms)': +mean(off).toFixed(2),
-      'costs (ms)': +(mean(on) - mean(off)).toFixed(2),
-      'runs differ by (ms)': +Math.max(Math.abs(off[0] - off[1]), Math.abs(on[0] - on[1])).toFixed(2),
+      'frame without (ms)': +middle(off).toFixed(2),
+      'costs (ms)': +(middle(on) - middle(off)).toFixed(2),
+      'runs differ by (ms)': +Math.max(spread(off), spread(on)).toFixed(2),
     }
   }
   console.log(
