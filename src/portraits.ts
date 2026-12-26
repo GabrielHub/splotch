@@ -2,6 +2,8 @@ import { DirectionalLight, HemisphereLight, OrthographicCamera, Scene, Vector4 }
 import { Hero } from './hero'
 import { onPage } from './picture.ts'
 import { compiled, type Renderer } from './passes.ts'
+import { skyLevels } from './skyLight'
+import { spellLevel } from './spellMap'
 import { sunlight } from './sunlight.ts'
 
 const crew = {
@@ -49,9 +51,9 @@ function portrait(renderer: Renderer, name: Speaker) {
   renderer.setViewport(0, 0, side, side)
   const hero = new Hero(crew[name])
   // A sitter stands in the studio, not in the shade of the court.
-  const { veil } = sunlight
-  const shade = veil.value
-  veil.value = 0
+  const court = [sunlight.veil, spellLevel, ...skyLevels]
+  const was = court.map((u) => u.value)
+  for (const u of court) u.value = 0
   try {
     hero.root.rotation.y = name === 'Pulse' ? -0.26 : 0.34
     hero.animate(0.05, { menu: true })
@@ -61,7 +63,7 @@ function portrait(renderer: Renderer, name: Speaker) {
     canvas.getContext('2d')!.drawImage(renderer.domElement, 0, 0, size, size, 0, 0, size, size)
     return canvas
   } finally {
-    veil.value = shade
+    court.forEach((u, i) => (u.value = was[i]))
     hero.dispose()
     renderer.setViewport(old)
   }

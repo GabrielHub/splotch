@@ -46,6 +46,7 @@ import {
   vec4,
 } from 'three/tsl'
 import { plant, refit } from './boxTree.ts'
+import { fieldShadows, FieldShadows } from './fieldShadows.ts'
 import { look, shown } from './looks.ts'
 import type { Shade } from './shade.ts'
 import { SoftSpells, softSpells } from './softSpells.ts'
@@ -419,7 +420,6 @@ export const spellShadows = look('spellShadows', {
   gpu: true,
   ms: 0.6,
 })
-const traced = spellShadows.value
 
 // A spell held in a glove would be shut in by the hand around it, so whatever is
 // this close to the light lets it through.
@@ -459,6 +459,10 @@ export class SpellShadows {
   private readonly cast: ComputeNode
   private readonly soft: SoftSpells
   private readonly lights: readonly PointLight[]
+  // The picture above, or the plain one that stands in for it.
+  private readonly picture = texture(this.map) as Shade
+  private readonly plain: FieldShadows
+  private readonly on = uniform(0).setGroup(renderGroup)
 
   constructor(lights: readonly PointLight[]) {
     this.lights = lights
@@ -487,8 +491,8 @@ export class SpellShadows {
       })
       textureStore(this.map, at, vec4(open, 1))
     })().compute(POINTS * POINTS) as unknown as ComputeNode
-    const picture = texture(this.map) as Shade
     const smooth = texture(this.soft.map) as Shade
+    this.plain = new FieldShadows(list, lights.length)
     lights.forEach((light, i) => {
       const shade = Fn(() => {
         const open = float(1).toVar()
@@ -496,12 +500,12 @@ export class SpellShadows {
         const spot = list.element(int(i)).toVar()
         // Only what lies flat and low is part of the floor.
         const floor = positionWorld.y.lessThan(0.3).and(normalWorld.y.greaterThan(0.6))
-        If(traced.greaterThan(0).and(spot.w.greaterThan(0)).and(floor), () => {
+        If(this.on.greaterThan(0).and(spot.w.greaterThan(0)).and(floor), () => {
           const way = positionWorld.xz.sub(spot.xz).toVar()
           const at = way.div(spot.w).mul(0.5).add(0.5).toVar()
-          const share = picture.sample(at).level(0)
+          const share = this.picture.sample(at).level(0)
           open.assign(smoothstep(0.3, 0.7, [share.r, share.g, share.b][i]))
-          If(softSpells.value.greaterThan(0), () => {
+          If(softSpells.value.greaterThan(0).and(spellShadows.value.greaterThan(0)), () => {
             const part = smooth.sample(at).level(0)
             open.assign(this.soft.printed([part.r, part.g, part.b][i], positionWorld.xz, fine))
           })
@@ -518,23 +522,35 @@ export class SpellShadows {
 
   // Make its shaders ready, so that the first spell of a match needn't wait.
   async compile(renderer: WebGPURenderer) {
+    await this.plain.compile(renderer)
     if (!canTrace(renderer)) return
     for (const step of [this.cast, ...this.soft.steps]) await renderer.compileComputeAsync(step)
   }
 
   // Whether any light is bright enough to throw one.
+  private get bright() {
+    return this.lights.some((l) => l.intensity > 0.05)
+  }
   get needed() {
-    return shown(spellShadows) && this.lights.some((l) => l.intensity > 0.05)
+    return shown(spellShadows) && this.bright
+  }
+  // Whether they come from the map of distances this time. See courtField.ts.
+  get simple() {
+    return !shown(spellShadows) && shown(fieldShadows) && this.bright
   }
 
-  // Call it after the rays know where everything stands.
+  // Call it after the rays, or the map of distances, know where everything is.
   trace(renderer: WebGPURenderer) {
     this.lights.forEach((light, i) => {
       const { position, intensity, distance } = light
       this.spots[i].set(position.x, position.y, position.z, intensity > 0.05 ? distance : 0)
       this.reaches[i] = reachOf(light)
     })
-    if (!this.needed) return
+    const { needed, simple } = this
+    this.on.value = Number(needed || simple)
+    if (simple) this.picture.value = this.plain.render(renderer)
+    if (!needed) return
+    this.picture.value = this.map
     this.soft.begin()
     renderer.compute(this.cast)
     if (shown(softSpells)) this.soft.finish(renderer)

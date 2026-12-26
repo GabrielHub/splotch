@@ -152,6 +152,7 @@ export class Effects {
     }
     for (const l of this.draw.lights) l.intensity = 0
     this.draw.glows.length = 0
+    this.draw.spells.reset()
   }
   // A blow throws the air and some of its own ink outward.
   private burst(e: GameEvent) {
@@ -363,6 +364,9 @@ export class Effects {
 
   get glows() {
     return this.draw.glows
+  }
+  get spells() {
+    return this.draw.spells
   }
   get lights() {
     return this.draw.lights

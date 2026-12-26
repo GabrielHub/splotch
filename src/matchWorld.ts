@@ -16,6 +16,7 @@ import { Figure } from './figures'
 import { Footwork } from './footfalls'
 import { Hero } from './hero'
 import { Glow } from './glow'
+import { CourtField } from './courtField'
 import { altitude, MELT, seatColor, Splotches } from './splotch'
 import { canRevive, isDropping, isSplotch } from './systems/revive'
 import { Director } from './stagecraft/director'
@@ -51,6 +52,8 @@ import { fitLooks, shown } from './looks'
 import { detail } from './detail'
 import { mirrorPuddles, puddleMirror } from './puddleMirror'
 import { softShade, traceFloor } from './rayFloor'
+import { skyLight } from './skyLight'
+import { SoftShadow } from './softShadow'
 import { Air, inPuddle, rainfall } from './weather'
 import { lean, rideTime, rush } from './ascent'
 import { SMOTHER } from './systems/bosses/lampblack'
@@ -280,6 +283,8 @@ export class MatchWorld {
   private damage!: Impacts
   private impact!: ImpactFrames
   private glow = new Glow()
+  private readonly field = new CourtField()
+  private readonly soft = new SoftShadow()
   private kick = new CameraKick()
   readonly cut = new ImpactCamera()
   // What a shot is seen through. Nothing while people play.
@@ -497,6 +502,8 @@ export class MatchWorld {
         host.spellShadows.compile(renderer),
         warmPortraits(renderer),
         host.picture.compile(warmCam, this.moving()),
+        this.effects.spells.compile(renderer),
+        this.field.compile(renderer),
         ...this.arena.compile(renderer),
       ]
       void host.calm().then(rehearseSpread)
@@ -504,6 +511,8 @@ export class MatchWorld {
       await shadowsCompiled(renderer, warmScene)
       host.progress(0.92)
       this.arena.warm(renderer)
+      this.field.warm(renderer)
+      this.effects.spells.warm(renderer)
       await host.yieldPace(0)
 
       // Slice 6 (pre-menu 16x16 draws): spread first-draw GPU pipeline creation
@@ -545,6 +554,7 @@ export class MatchWorld {
       await host.runPreMenu((r) => {
         this.arena.root.visible = true
         renderTiny(r, warmScene, warmCam)
+        if (canTrace(r)) this.soft.render(r, warmSun)
       })
       await host.yieldPace(40)
 
@@ -636,10 +646,14 @@ export class MatchWorld {
   }
 
   // Follow rays only while a spell is bright enough to throw a shadow.
-  private trace(high: boolean) {
+  private trace(high: boolean, game: Game) {
     const { camera, renderer, spellShadows } = this.host
     fitLooks(high, canTrace(renderer))
-    if (!canTrace(renderer)) return
+    this.soft.render(renderer, this.host.sun)
+    if (shown(skyLight) || this.effects.spells.all.length || spellShadows.simple)
+      this.field.render(renderer, game)
+    this.effects.spells.render(renderer, this.host.emitters)
+    if (!canTrace(renderer)) return spellShadows.trace(renderer)
     const solids: Solid[] = this.arena.solids().map((mesh) => ({ mesh }))
     for (const { hero } of this.cast.values()) if (hero.root.visible) solids.push(hero.solid)
     rays.study(solids)
@@ -1411,7 +1425,7 @@ export class MatchWorld {
     const autoUpdate = host.scene.matrixWorldAutoUpdate
     host.scene.matrixWorldAutoUpdate = false
     this.thin()
-    this.trace(high)
+    this.trace(high, game)
     try {
       this.effects.flow(host.renderer, dt, game, host.reducedMotion.matches)
       this.air.render(host.renderer, host.camera)

@@ -190,6 +190,8 @@ function flames(fx: EffectDraw, g: Game, e: GameEvent, f: number) {
   }
   const hot = r * front * (0.39 + 0.44 * f)
   fx.light(x + dx * hot, y + 1.2, z + dz * hot, '#ff7a26', (e.heavy ? 60 : 34) * fade)
+  const far = r * front
+  fx.along(x + dx * near, y + 1.1, z + dz * near, dx * far, -0.3, dz * far, '#ff7a26', 14 * fade, 0.5)
 }
 
 function surge(fx: EffectDraw, g: Game, e: GameEvent, f: number) {
