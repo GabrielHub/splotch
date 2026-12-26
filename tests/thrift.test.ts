@@ -1,6 +1,7 @@
 import { readdirSync, readFileSync } from 'node:fs'
+import { Bone, Group, Mesh } from 'three'
 import { describe, expect, test } from 'vite-plus/test'
-import { frugal, type Sender } from '../src/thrift.ts'
+import { brisk, frugal, quieten, type Refresher, type Sender } from '../src/thrift.ts'
 
 type Binding = Parameters<Sender['updateBinding']>[0]
 
@@ -109,4 +110,47 @@ describe('what is sent to the graphics card', () => {
           /DynamicDrawUsage/,
         )
   })
+})
+
+test('the scene is asked for its values once in a picture, and a fighter for each draw', () => {
+  const asked: string[] = []
+  const step = (name: string, type: string, object?: unknown) => ({ name, getUpdateType: () => type, object })
+  const updateNodes = [
+    step('lights', 'render'),
+    step('fog', 'object', {}),
+    step('wounds', 'object'),
+    step('bones', 'object', null),
+  ]
+  const state = { updateNodes }
+  const turn = {
+    frameId: 1,
+    renderId: 1,
+    camera: 'game',
+    updateNode: (s: unknown) => void asked.push((s as { name: string }).name),
+  }
+  const nodes: Refresher = { getNodeFrameForRender: () => turn, updateForRender() {} }
+  brisk(nodes)
+  const draw = () => {
+    asked.length = 0
+    nodes.updateForRender({ getNodeBuilderState: () => state })
+    return asked.join(' ')
+  }
+  expect(draw()).toBe('lights fog wounds bones')
+  expect(draw()).toBe('wounds bones')
+  turn.camera = 'mirror'
+  expect(draw()).toBe('lights fog wounds bones')
+  turn.renderId++
+  expect(draw()).toBe('lights fog wounds bones')
+  expect(draw()).toBe('wounds bones')
+})
+
+test('only limbs with nothing on them are hidden', () => {
+  const root = new Group()
+  const [chest, arm, hand, head] = Array.from({ length: 4 }, () => new Bone())
+  const body = new Mesh()
+  const coat = new Mesh()
+  root.add(body.add(chest.add(arm.add(hand), head, coat)))
+  expect(quieten(root)).toBe(true)
+  expect([root, body, chest, coat].every((o) => o.visible)).toBe(true)
+  expect([arm, hand, head].some((o) => o.visible)).toBe(false)
 })

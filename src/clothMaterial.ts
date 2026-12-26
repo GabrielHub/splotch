@@ -28,7 +28,7 @@ import {
   vec4,
 } from 'three/tsl'
 import type { fighterArt } from './fighterArt.ts'
-import { wornValue, type Shade, toEye } from './shade.ts'
+import { wornNumbers, wornValue, type Shade, toEye } from './shade.ts'
 import { PlainLambert } from './stock.ts'
 import { gloomed, sunlight, sunlightAt, sunwardInView } from './sunlight.ts'
 
@@ -58,10 +58,7 @@ const kept = singe().z.greaterThanEqual(0).or(weave.w.lessThanEqual(0))
 
 const dye = wornValue('dye', new Color())
 const trim = wornValue('trim', new Color())
-const heat = wornValue('heat', 0)
-const shock = wornValue('shock', 0)
-const hitFlash = wornValue('hitFlash', 0)
-const cut = wornValue('cut', 0)
+const [heat, shock, hitFlash, cut] = wornNumbers('heat', 'shock', 'hitFlash', 'cut')
 const INK = vec3(0.012, 0.008, 0.02)
 
 const dressed = Fn(([outgoing]: [Shade]) => {

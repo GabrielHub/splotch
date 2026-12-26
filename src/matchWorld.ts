@@ -40,6 +40,7 @@ import { inView } from './puppetBounds'
 import type { Resolution } from './resolution'
 import { createGame } from './sim'
 import { SwarmArt } from './swarmArt'
+import { quieten } from './thrift'
 import { Rewards } from './rewards'
 import { RINGS, type Draft } from './systems/chests'
 import { aside, compiled, shadowsCompiled, toScreen, type Renderer } from './passes'
@@ -1088,6 +1089,7 @@ export class MatchWorld {
         else if (a.kind !== 'player') p.hero.standOut()
         if (a.kind === 'player' && game.mode === 'pvp' && p.hero instanceof Hero && (couch || !local))
           p.hero.standOut(seatColor(game, a.id), local)
+        quieten(p.hero.root)
         p.hero.root.scale.setScalar(a.scale)
         p.hero.root.position.set(a.x, a.y, a.z)
         p.hero.root.rotation.y = Math.atan2(a.dx, a.dz)

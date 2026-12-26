@@ -37,7 +37,7 @@ import {
   vec4,
 } from 'three/tsl'
 import { joints } from './rig.ts'
-import { turn, wornList, wornValue, type Shade, toEye } from './shade.ts'
+import { turn, wornList, wornNumbers, wornValue, type Shade, toEye } from './shade.ts'
 import { PlainLambert } from './stock.ts'
 import { gloomed, sunlight, sunlightAt, sunwardInView } from './sunlight.ts'
 
@@ -58,21 +58,22 @@ const dyes = wornList(
   Array.from({ length: CORES }, () => new Color()),
   'color',
 )
-const [finish, brim, hitFlash, shock, scorch, heat, wet, dampCloth, burntCloth, power, jelly] = [
-  'finish',
-  'brim',
-  'hitFlash',
-  'shock',
-  'scorch',
-  'heat',
-  'wet',
-  'dampCloth',
-  'burntCloth',
-  'power',
-  'jelly',
-].map((name) => wornValue(name, 0))
+const [finish, brim, hitFlash, shock, scorch, heat, wet, dampCloth, burntCloth, power, jelly, dotsToUnit] =
+  wornNumbers(
+    'finish',
+    'brim',
+    'hitFlash',
+    'shock',
+    'scorch',
+    'heat',
+    'wet',
+    'dampCloth',
+    'burntCloth',
+    'power',
+    'jelly',
+    'grain',
+  )
 const pigment = wornValue('pigment', new Color())
-const dotsToUnit = wornValue('grain', 60)
 
 // Worked out at each corner of the mesh.
 const art = attribute('art', 'vec3') as Shade

@@ -24,7 +24,7 @@ import {
 } from 'three/tsl'
 import { shapeOf } from './fighterArt.ts'
 import { FLOOR_INK } from './layers.ts'
-import { wornValue } from './shade.ts'
+import { wornNumbers } from './shade.ts'
 import { PlainBasic } from './stock.ts'
 
 // A bright contour around an opponent, cut cleanly against scorched ground
@@ -71,8 +71,7 @@ export function markSilhouette(source: Mesh, key: number) {
 
 const nudged = uniform(nudge.value)
 const spoke = float(instanceIndex).mul((Math.PI * 2) / COPIES)
-const leaning = wornValue('lean', 0.07)
-const weight = wornValue('weight', 1)
+const [leaning, weight] = wornNumbers('lean', 'weight')
 // Six copies of the figure, each pushed a little way out on the screen.
 const pushed = Fn(() => {
   const at = cameraProjectionMatrix.mul(vec4(positionView, 1)).toVar()
