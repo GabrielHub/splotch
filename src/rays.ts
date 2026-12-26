@@ -45,6 +45,7 @@ import {
   vec3,
   vec4,
 } from 'three/tsl'
+import { fieldShadows, FieldShadows } from './fieldShadows.ts'
 import { look, shown } from './looks.ts'
 import type { Shade } from './shade.ts'
 
@@ -403,7 +404,6 @@ export const spellShadows = look('spellShadows', {
   gpu: true,
   ms: 3.3,
 })
-const traced = spellShadows.value
 
 // A spell held in a glove would be shut in by the hand around it, so whatever is
 // this close to the light lets it through.
@@ -421,6 +421,10 @@ export class SpellShadows {
   private readonly map = new StorageTexture(POINTS, POINTS)
   private readonly cast: ComputeNode
   private readonly lights: readonly PointLight[]
+  // The picture above, or the plain one that stands in for it.
+  private readonly picture = texture(this.map) as Shade
+  private readonly plain: FieldShadows
+  private readonly on = uniform(0).setGroup(renderGroup)
 
   constructor(lights: readonly PointLight[]) {
     this.lights = lights
@@ -444,16 +448,16 @@ export class SpellShadows {
       })
       textureStore(this.map, at, vec4(open, 1))
     })().compute(POINTS * POINTS) as unknown as ComputeNode
-    const picture = texture(this.map) as Shade
+    this.plain = new FieldShadows(list, lights.length)
     lights.forEach((light, i) => {
       const shade = Fn(() => {
         const open = float(1).toVar()
         const spot = list.element(int(i)).toVar()
         // Only what lies flat and low is part of the floor.
         const floor = positionWorld.y.lessThan(0.3).and(normalWorld.y.greaterThan(0.6))
-        If(traced.greaterThan(0).and(spot.w.greaterThan(0)).and(floor), () => {
+        If(this.on.greaterThan(0).and(spot.w.greaterThan(0)).and(floor), () => {
           const at = positionWorld.xz.sub(spot.xz).div(spot.w).mul(0.5).add(0.5)
-          const share = picture.sample(at).level(0)
+          const share = this.picture.sample(at).level(0)
           open.assign(smoothstep(0.3, 0.7, [share.r, share.g, share.b][i]))
         })
         return open
@@ -464,15 +468,29 @@ export class SpellShadows {
   }
 
   // Whether any light is bright enough to throw one.
+  private get bright() {
+    return this.lights.some((l) => l.intensity > 0.05)
+  }
   get needed() {
-    return shown(spellShadows) && this.lights.some((l) => l.intensity > 0.05)
+    return shown(spellShadows) && this.bright
+  }
+  // Whether they come from the map of distances this time. See courtField.ts.
+  get simple() {
+    return !shown(spellShadows) && shown(fieldShadows) && this.bright
   }
 
-  // Call it after the rays know where everything stands.
+  compile(renderer: WebGPURenderer) {
+    return this.plain.compile(renderer)
+  }
+
+  // Call it after the rays, or the map of distances, know where everything is.
   trace(renderer: WebGPURenderer) {
     this.lights.forEach(({ position, intensity, distance }, i) =>
       this.spots[i].set(position.x, position.y, position.z, intensity > 0.05 ? distance : 0),
     )
-    if (this.needed) renderer.compute(this.cast)
+    const { needed, simple } = this
+    this.on.value = Number(needed || simple)
+    if (needed) renderer.compute(this.cast)
+    if (needed || simple) this.picture.value = simple ? this.plain.render(renderer) : this.map
   }
 }

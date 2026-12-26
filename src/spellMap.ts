@@ -69,7 +69,7 @@ const list = () => Array.from({ length: MOST }, () => new Vector4())
 
 // Walk from the stone to the light along the distances above. A shadow is sharp
 // at the foot of what throws it and opens out behind it.
-const open = Fn(([p, light, wide]: [Shade, Shade, Shade]) => {
+export const open = Fn(([p, light, wide]: [Shade, Shade, Shade]) => {
   const way = light.xz.sub(p).toVar()
   const far = length(way).toVar()
   const ray = way.div(max(far, 0.001)).toVar()

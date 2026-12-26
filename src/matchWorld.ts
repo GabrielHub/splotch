@@ -488,6 +488,7 @@ export class MatchWorld {
         warmPortraits(renderer),
         this.effects.spells.compile(renderer),
         this.field.compile(renderer),
+        host.spellShadows.compile(renderer),
         ...this.arena.compile(renderer),
       ]
       void host.calm().then(rehearseSpread)
@@ -537,7 +538,7 @@ export class MatchWorld {
       await host.runPreMenu((r) => {
         this.arena.root.visible = true
         renderTiny(r, warmScene, warmCam)
-        this.soft.render(r, warmSun)
+        if (canTrace(r)) this.soft.render(r, warmSun)
       })
       await host.yieldPace(40)
 
@@ -618,9 +619,10 @@ export class MatchWorld {
     const { spellShadows, renderer } = this.host
     fitLooks(high, canTrace(renderer))
     this.soft.render(renderer, this.host.sun)
-    if (shown(skyLight) || this.effects.spells.all.length) this.field.render(renderer, game)
+    if (shown(skyLight) || this.effects.spells.all.length || spellShadows.simple)
+      this.field.render(renderer, game)
     this.effects.spells.render(renderer, this.host.emitters)
-    if (!canTrace(renderer)) return
+    if (!canTrace(renderer)) return spellShadows.trace(renderer)
     const solids: Solid[] = this.arena.solids().map((mesh) => ({ mesh }))
     for (const { hero } of this.cast.values()) if (hero.root.visible) solids.push(hero.solid)
     rays.study(solids)
