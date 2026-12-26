@@ -297,7 +297,7 @@ export function drawField(fx: EffectDraw, g: Game, p: Field) {
   const rate = fire ? 1.08 : 0.73
   const sizeCap = fade * Math.min(0.068, r * 0.034) * heat
   const sqrtHeat = fire ? Math.sqrt(heat) : 1
-  const detail = fire && fx.high && g.fields.length <= 16
+  const detail = fire && fx.bodied
   for (let i = 0; i < main.length; i++) {
     const e = main[i]
     // The emitters spiral out from the point of impact. Let the advancing

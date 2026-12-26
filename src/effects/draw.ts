@@ -240,6 +240,9 @@ export class EffectDraw {
 
   clock = 0
   high = true
+  // Whether the flames of a field have a body behind them. A crowded floor
+  // keeps its sprites for what a player has to read.
+  bodied = true
   self = ''
   couch = false
   magic = new Magic(this.root)

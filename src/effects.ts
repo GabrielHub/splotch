@@ -279,6 +279,7 @@ export class Effects {
       m = this.draw.magic
     m.begin(t, cam, elevation)
     m.backdrop.begin(high)
+    this.draw.bodied = m.surfaces.body(high && g.fields.length <= 16, dt)
     m.fields.update(
       g.fields,
       this.draw.age,

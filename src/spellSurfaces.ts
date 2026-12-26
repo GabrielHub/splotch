@@ -33,6 +33,7 @@ import {
   sqrt,
   texture,
   texture3D,
+  uniform,
   uv,
   varying,
   vec2,
@@ -46,6 +47,7 @@ import { bulk } from './bulk.ts'
 import { flat, KEY, Stamped, standing, tinted } from './floorMarks'
 import { family, type Footprint } from './footprint'
 import { contour, FAMILIES, halftone, plates } from './inkShaders'
+import { look, shown } from './looks.ts'
 import { penWeight } from './resolution'
 import { LOCAL_INK } from './layers'
 import { onScreen, type Shade } from './shade'
@@ -126,9 +128,21 @@ function densityMap() {
 const OCTAVES = vec4(0.38, 0.3, 0.205, 0.115)
 const SUN = vec3(-0.42, 0.84, 0.34)
 
+// In a crowd only the flat flames are drawn. The bodies behind them used to vanish
+// and come back from one frame to the next. Now they break up into dots.
+export const dotFade = look('dotFade', {
+  title: 'Flames that break up into dots when a crowded floor drops their bodies',
+  on: true,
+  free: true,
+  ms: 0,
+})
+// How much of the bodies is there, from 0 to 1.
+const whole = uniform(1)
+
 // A ball of fire, smoke or steam. `eye` and `vertex` are where the camera and
 // the surface are, with the ball as the unit. `phase` holds its age, its heat,
-// what is left of it and a number of its own. `center` and `size` put the ball
+// what is left of it and a number of its own. A heat of 2 is a burning field and
+// 3 a lamp, which burns on whatever the crowd. `center` and `size` put the ball
 // back in the world, to ask what stands in it.
 export const cloud = (volume: Shade) => {
   const gasAt = (p: Shade): Shade => volume.sample(p).level(0)
@@ -246,8 +260,9 @@ export const cloud = (volume: Shade) => {
         .sub(0.36)
         .sub(thin.mul(gap.mul(2.3).add(0.62)))
         .toVar()
-      Discard(cover.lessThan(-0.1))
       const dots = halftone(onScreen.div(penWeight.mul(7))).toVar()
+      cover.subAssign(fire.and(heat.lessThan(2.5)).select(whole.oneMinus(), 0).mul(dots.mul(0.45).add(0.75)))
+      Discard(cover.lessThan(-0.1))
       const w = clamp(fwidth(relief), 0.01, 0.1).toVar()
       const tone = relief.add(dots.mul(0.06)).toVar()
       const dark = mix(KEY, vec3(0.2, 0.16, 0.235), smoothstep(w.negate(), w, tone.sub(0.3)))
@@ -488,6 +503,15 @@ export class SpellSurfaces {
     )
     this.fronts.mesh.onBeforeRender = backdrop.before
     root.add(this.fronts.mesh, this.clouds.mesh)
+  }
+  // How far the bodies of the flames are drawn. `wanted` says whether there is
+  // room for them now.
+  body(wanted: boolean, dt: number) {
+    const to = Number(wanted)
+    whole.value = shown(dotFade)
+      ? T.MathUtils.clamp(whole.value + Math.sign(to - whole.value) * dt * 2.6, 0, 1)
+      : to
+    return whole.value > 0
   }
   begin(elevation: T.Texture) {
     this.elevation.value = elevation

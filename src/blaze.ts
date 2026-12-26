@@ -173,8 +173,9 @@ export class Blaze {
   readonly heat = Fn(([st, seed]: [Shade, Shade]) => {
     const flame = fract(seed.mul(0.377)).mul(FLAMES).floor()
     const turned = fract(seed.mul(0.713)).greaterThan(0.5)
-    const x = clamp(select(turned, st.x.oneMinus(), st.x), 0.5 / WIDE, 1 - 0.5 / WIDE)
-    return this.picture.sample(vec2(flame.add(x).div(FLAMES), min(st.y, 1 - 0.5 / TALL))).level(0).z
+    // Only the middle is drawn. The sides are room for the air to move in.
+    const x = select(turned, st.x.oneMinus(), st.x).sub(0.5).mul(0.76).add(0.5)
+    return this.picture.sample(vec2(flame.add(x).div(FLAMES), min(st.y.mul(0.86), 1 - 0.5 / TALL))).level(0).z
   })
 
   update(renderer: WebGPURenderer, dt: number, burning: boolean) {
