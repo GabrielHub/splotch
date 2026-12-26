@@ -1,5 +1,7 @@
-// node tools/cost.mjs <look> [<look> ...] [--scene spells|court|<boss>] [--webgl]
+// node tools/cost.mjs <look> [<look> ...] [--scene spells|court|<boss>] [--stage <stage>] [--webgl]
 //
+// `--stage` takes a stage of Versus by name, such as drowned-quarter, and holds the
+// match still, so that what a stage draws can be told from what a fight does.
 // What a look costs, at 3840 x 2160 with no frame cap: whole frames counted with
 // it off, on, off and on again. Runs wait for each other, since two at once would
 // spoil both.
@@ -14,7 +16,8 @@ const flag = (name) => {
   const i = args.indexOf('--' + name)
   return i < 0 ? undefined : args.splice(i, 2)[1]
 }
-const scene = flag('scene') ?? 'spells'
+const stage = flag('stage')
+const scene = stage ?? flag('scene') ?? 'spells'
 const webgl = args.includes('--webgl')
 const names = args.filter((a) => !a.startsWith('--'))
 
@@ -50,11 +53,16 @@ try {
   await page.addInitScript(() =>
     localStorage.setItem('splotch.v1', JSON.stringify({ wardrobe: 2, role: 'mage', quality: 'ultra' })),
   )
-  const where = ['spells', 'court'].includes(scene) ? 'mode=training&role=mage' : 'mode=horde&boss=' + scene
+  const where = stage
+    ? 'mode=versus&stage=' + stage
+    : ['spells', 'court'].includes(scene)
+      ? 'mode=training&role=mage'
+      : 'mode=horde&boss=' + scene
   await page.goto(server.resolvedUrls.local[0] + `?lab&seed=7&god=1&${where}` + (webgl ? '&webgl' : ''))
   await page.locator('#hp').waitFor({ timeout: 60000 })
   await page.waitForTimeout(scene === 'spells' || scene === 'court' ? 3000 : 7500)
-  if (scene !== 'court') await page.evaluate(() => void __lab.spawn('grunt', 24, 'center'))
+  if (stage) await page.evaluate(() => void __lab.pause(true))
+  else if (scene !== 'court') await page.evaluate(() => void __lab.spawn('grunt', 24, 'center'))
   if (scene === 'spells')
     await page.evaluate(async () => {
       const { ecs } = await import('/src/ecs/world.ts')
