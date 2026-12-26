@@ -200,6 +200,11 @@ export class Arena {
   private readonly edges = batch(parapet(), 3, 512, this.material)
   private readonly around = new Surroundings(this.beyond, this.time)
   readonly tools = new PageTools(this.material)
+  // Whatever stands on the court and could come between a spell and the stone.
+  solids() {
+    const standing = [this.props, this.vessels, this.lamps, this.locks].map(({ mesh }) => mesh)
+    return standing.filter((mesh) => mesh.visible && mesh.count > 0)
+  }
   private readonly town = new Town(this.material)
   private ride?: number
   // Where the page turn has got to, while one is turning. See ascent.ts.

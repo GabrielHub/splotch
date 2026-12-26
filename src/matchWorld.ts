@@ -43,6 +43,7 @@ import { SwarmArt } from './swarmArt'
 import { Rewards } from './rewards'
 import { RINGS, type Draft } from './systems/chests'
 import { aside, compiled, toScreen, type Renderer } from './passes'
+import { canTrace, rays, traced, type Solid } from './rays'
 import { Air } from './weather'
 import { lean, rideTime, rush } from './ascent'
 import { SMOTHER } from './systems/bosses/lampblack'
@@ -598,6 +599,17 @@ export class MatchWorld {
       this.blobs.count = 0
       this.blobs.visible = false
     }
+  }
+
+  // Follow rays only while a spell is bright enough to throw a shadow.
+  private trace(high: boolean) {
+    const { emitters, renderer } = this.host
+    traced.value = Number(high && canTrace(renderer))
+    if (!traced.value) return
+    const solids: Solid[] = this.arena.solids().map((mesh) => ({ mesh }))
+    for (const { hero } of this.cast.values()) if (hero.root.visible) solids.push(hero.solid)
+    rays.study(solids)
+    if (emitters.some((l) => l.intensity > 0.05)) rays.update(solids)
   }
 
   begin() {
@@ -1293,6 +1305,7 @@ export class MatchWorld {
     host.scene.updateMatrixWorld()
     const autoUpdate = host.scene.matrixWorldAutoUpdate
     host.scene.matrixWorldAutoUpdate = false
+    this.trace(high)
     try {
       this.effects.flow(host.renderer, dt)
       this.effects.mirror.render(

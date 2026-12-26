@@ -128,6 +128,10 @@ const point = new Vector3()
 export abstract class Carved {
   readonly root = new Group()
   protected readonly skin: SkinnedMesh
+  // What a ray meets.
+  get solid() {
+    return { mesh: this.skin, colors: this.art.effects.palette.value }
+  }
   protected readonly bone: Record<string, Bone> = {}
   protected readonly pivots
   protected readonly art

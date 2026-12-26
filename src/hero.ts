@@ -43,6 +43,7 @@ import { temper } from './creatures/temper.ts'
 import { Wild } from './creatures/wild.ts'
 import { penWeight } from './resolution.ts'
 import { onScreen } from './shade.ts'
+import type { InkMaterial } from './inkMaterial.ts'
 import { PlainBasic } from './stock.ts'
 import { plantedSide } from './footfalls.ts'
 import type { Field } from './model.ts'
@@ -131,6 +132,12 @@ export class Hero {
   readonly root = new Group()
   private readonly rig = {} as Record<Joint, Bone>
   private readonly body: SkinnedMesh
+  // What a ray meets. The mesh without rolled edges has a third of the faces.
+  get solid() {
+    const { body } = this
+    const { effects } = body.material as InkMaterial
+    return { mesh: body, colors: effects.palette.value as Color[], shape: shapeOf(body.geometry) }
+  }
   private readonly effects: ReturnType<typeof fighterArt>['effects']
   private readonly role: string
   private readonly kind: string
