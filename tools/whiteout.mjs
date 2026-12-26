@@ -62,8 +62,8 @@ export async function whiteout(p, choose, snap) {
       },
       [buttons, x],
     )
-  const cast = async (buttons) => {
-    await hold([...buttons, 6])
+  const cast = async (buttons, trigger = 6) => {
+    await hold([...buttons, trigger])
     await hold()
     await p.waitForFunction(
       () =>
@@ -162,7 +162,11 @@ export async function whiteout(p, choose, snap) {
   await snap(p, 'misfire')
   await p.keyboard.press('c')
   await stage('nova')
-  await cast([0, 1, 2, 3])
+  await cast([2])
+  await p.locator('[data-stage=nova][data-link="2"]').waitFor()
+  await cast([1])
+  await p.locator('[data-stage=nova][data-link="3"]').waitFor()
+  await cast([0, 3], 7)
   await radio('gate')
   await defend('duel')
   await p.locator('.debrief').waitFor()

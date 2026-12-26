@@ -282,6 +282,7 @@ test('Spark then Water and Growth then Fire detonate a marked monster in Horde o
     assert.deepEqual(game, aimed)
     const events = shoot(game, me, second)
     assert.deepEqual(reactions(events), [result])
+    assert.equal(me.combo, result)
     near(hits(events, target)[0].value!, DART * DETONATION_BOOST)
     assert.equal(target.mark, undefined)
 
@@ -539,7 +540,7 @@ test('the practice Monolith spawns plated, cracks under detonations amid its bro
   assert.ok(enemies.monolith.crackStun < CRACK_STUN)
   assert.ok(game.swarm.length > 0 && game.swarm.every((b) => !('armor' in b) && !('mark' in b)))
 
-  step(game, {}, EXPOSED_SECONDS + 0.1)
+  step(game, {}, EXPOSED_SECONDS + 0.1 + (game.hitStop?.left ?? 0))
   assert.deepEqual([boss.armor, boss.exposed], [0, 0])
   assert.ok(boss.hp > 0)
   step(game, {}, enemies.monolith.rearm - EXPOSED_SECONDS)

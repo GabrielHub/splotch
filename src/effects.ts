@@ -227,6 +227,7 @@ export class Effects {
     offset: (x: number, z: number) => number,
     high = true,
     staged?: (draw: EffectDraw) => void,
+    closeup = 0,
   ) {
     this.draw.high = high
     this.draw.flowers.castShadow = this.draw.grasses.castShadow = high
@@ -274,12 +275,14 @@ export class Effects {
       drawHazard(this.draw, g, g.hazards[i])
     }
     m.cue()
+    // Keep the whole blast on one clock. Only the billowing smoke,
+    // fire and glare subside as the camera comes close to the fighter.
     let nb = 0
     for (let i = 0; i < this.bursts.length; i++) {
       const b = this.bursts[i]
       b.t += dt
       if (b.t > b.life) continue
-      drawBurst(this.draw, b, g)
+      drawBurst(this.draw, b, g, b.e.owner === g.hitStop?.owner ? closeup : 0)
       this.bursts[nb++] = b
     }
     this.bursts.length = nb

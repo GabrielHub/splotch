@@ -1,9 +1,16 @@
-import type { Reaction } from './alchemy.ts'
 import { enemies, isBoss, type EnemyKind } from './enemies.ts'
 import type { CardId } from './systems/cards.ts'
 import type { Draft } from './systems/chests.ts'
 // The browser and the room server share this protocol. Times are in seconds.
-import { RECIPES, recipe, type Element, type HazardKind, type Spell } from './recipes.ts'
+import {
+  RECIPES,
+  recipe,
+  spellKey,
+  type Element,
+  type HazardKind,
+  type Reaction,
+  type Spell,
+} from './recipes.ts'
 export * from './recipes.ts'
 
 export type Mode = 'horde' | 'pvp' | 'training'
@@ -109,6 +116,10 @@ export type Score = {
 }
 export type Casting = {
   casts: number
+  combo?: Reaction
+  comboUntil?: number
+  // Edges sampled during hitstop are consumed on the next live tick.
+  buffered?: Input & { cancelled: boolean; released: boolean }
   mana: number
   attack: Attack | null
   charge: number
@@ -135,7 +146,15 @@ export type Fighter = Player & {
   // When this splotch was whole. Bots give people a moment from there. Authority only.
   ripe?: number
   // Second Printing: a heavy cast waiting to go off again. Authority only.
-  again?: { at: number; queue: Element[]; charge: number; range?: number; dx: number; dz: number }
+  again?: {
+    at: number
+    combo?: Reaction
+    queue: Element[]
+    charge: number
+    range?: number
+    dx: number
+    dz: number
+  }
   // Paint Trail: what a dash still has to lay, and where it last did.
   trail?: { spell: Spell; left: number; x: number; z: number }
   // A Bounty elite. Only the authority needs this. Its name and size travel.
@@ -567,7 +586,21 @@ export type GameEvent = Point & {
   // Original input before surface or status reactions change the impact.
   castSpell?: Spell
 }
+export type HitStop = Point &
+  Facing & {
+    power?: number
+    left: number
+    duration: number
+    y: number
+    spell: Spell
+    kind: 'smash' | 'combo' | 'ko'
+    target: string
+    owner: string
+  }
 export type Game = {
+  hitStop?: HitStop
+  // Only the authority needs to know when another cut is allowed.
+  lastStop?: { at: number; kind: HitStop['kind'] }
   tutorial?: import('./tutorial.ts').Tutorial
   mode: Mode
   difficulty: Difficulty
@@ -601,6 +634,11 @@ export type Game = {
 }
 export const PVP_KILLS = 5
 export const PVP_TIME = 180
+
+// Preview the earned Heavy until a trigger chooses. Light always keeps
+// its ordinary delivery, including a stream already in progress.
+export const loaded = (a: Actor, attack = a.attack) =>
+  a.kind === 'player' ? recipe(a.queue, attack === 'light' ? undefined : a.combo) : spellKey(a.queue)
 
 // Distances for aiming and telegraphing are shared by the rules and renderer.
 export function form(spell: Spell, role: Role, attack: Attack | null) {
@@ -679,20 +717,20 @@ export function attackRange(a: Actor) {
   if (a.kind !== 'player') return enemies[a.kind].reach
   if (a.role === 'warrior')
     return a.scale * (a.attack === 'heavy' ? 3.55 + 1.1 * a.charge : 3.15 + 0.75 * a.charge)
-  const spell = recipe(a.queue)
+  const spell = loaded(a)
   const delivery = form(spell, a.role, a.attack)
   if (delivery === 'dud') return 0
   if (delivery === 'beam') return 12 + 6 * a.charge
   const strip = a.role === 'mage' && lane(spell, a.attack === 'heavy', a.charge, a.scale)
   if (strip) return strip.length
   if (spell === 'xa') return a.range ?? 0
-  if (a.queue.length >= 3 || delivery === 'mortar') return a.range ?? 7 + 4 * a.charge
+  if (RECIPES[spell].summon || delivery === 'mortar') return a.range ?? 7 + 4 * a.charge
   return 9
 }
 export function aimRange(a: Actor) {
   const range = attackRange(a)
   return a.role === 'warrior' && !(isBoss(a.kind) && a.attack === 'light')
-    ? splashRadius(recipe(a.queue), range)
+    ? splashRadius(loaded(a), range)
     : range
 }
 export type Block = Point & {

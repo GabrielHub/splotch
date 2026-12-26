@@ -310,6 +310,7 @@ function predictCrawl(game: Game, a: Actor, input: Input, seconds: number) {
 // The client advances a private actor copy only. Launches can fracture
 // scenery and deal damage on impact, so leave those to the room.
 export function predictMotion(game: Game, a: Actor, input: Input, seconds: number, time: number) {
+  if (game.hitStop) return
   if (a.hp <= 0 && canRevive(game, a)) return predictCrawl(game, a, input, seconds)
   if (a.hp <= 0 || a.launch || game.phase === 'over' || game.phase === 'intro') {
     if (game.shift) ride(game, a, seconds)

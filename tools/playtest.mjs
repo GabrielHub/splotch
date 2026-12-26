@@ -194,6 +194,18 @@ try {
   await choose(a, 'tips')
   await choose(a, 'back')
   await choose(a, 'recipes')
+  await a.getByRole('button', { name: 'Combos' }).click()
+  const finishers = new Set()
+  for (let page = 0; page < 6; page++) {
+    assert.equal(await a.locator('.tiers .chosen').textContent(), 'Combos')
+    const choices = await a.locator('.spells span b').allTextContents()
+    assert.equal(choices.length, 6)
+    assert.ok(choices.includes('Supernova'))
+    for (const name of choices) finishers.add(name)
+    await key(a, 'ArrowRight')
+  }
+  assert.equal(finishers.size, 23)
+  assert.equal(await a.locator('.tiers .chosen').textContent(), 'Basics')
   await choose(a, 'back')
   await choose(a, 'back')
   await choose(a, 'tutorial')
@@ -351,6 +363,8 @@ try {
   await snap(practice, 'swarm-close')
   await practice.mouse.up({ button: 'right' })
   await practice.waitForFunction(() => parseInt(document.querySelector('#count').textContent) < 128)
+  // Smashing the guardian keeps the fight and its health bar in view.
+  assert.ok(await practice.locator('#impact').isHidden())
   assert.ok(await practice.locator('#boss.guardian-bar').isVisible())
   await snap(practice, 'swarm-clear')
   await practice.close()

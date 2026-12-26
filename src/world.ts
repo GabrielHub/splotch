@@ -780,6 +780,9 @@ export class World {
   get beats() {
     return this.match?.beats ?? []
   }
+  get cut() {
+    return this.match?.cut
+  }
   get cinema() {
     return !!this.match?.cinema
   }

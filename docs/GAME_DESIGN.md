@@ -8,6 +8,10 @@ Water on the ground gives the attacker a reason to reach for Spark. A defender c
 
 Quick casts let players test an idea. A bigger commitment buys spectacle and gives opponents a chance to move. A class can change the angle, reach or risk of a familiar mix while keeping the elemental relationship recognizable.
 
+Keep the next spell easy to guess. A reaction on the court opens a brief window to finish with Heavy. Repeat one color or both, add a third or complete the palette with the two missing colors. Light keeps its familiar role when a quick shot matters more. A player who notices the pool a rival left behind should have more options than one who fills every slot at random.
+
+Give a decisive blow a moment of stillness. Hold the whole fight while the camera moves in and show the shared court again before anyone can take another hit. Leave room between these moments so a volley still reads as one attack.
+
 ## Let the horde ask for a plan
 
 In Horde the other side is a pack, so the creatures carry the reading themselves. One that attacks with an element belongs to it. A badge beside it names the element that beats it, in the color of that button on the player’s bar, so the answer is there before the first cast. A mark shows what a teammate just landed and invites the next player to bring something different. Armor shows that plain hits are sliding off and a reaction is the way in. The crack that follows is a short opening the whole couch can see and spend.

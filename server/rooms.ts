@@ -188,7 +188,7 @@ function stopInput(game: Game, p: Peer) {
   if (actor) {
     actor.attack = null
     actor.charge = 0
-    actor.tap = actor.dashRequest = undefined
+    actor.tap = actor.dashRequest = actor.buffered = undefined
   }
 }
 function tick(room: Room) {
@@ -237,6 +237,7 @@ export function serveRooms(server: HTTPServer, begun?: (game: Game) => void) {
     const actor = world.fighter(p.player.id)
     if (actor) world.remove([actor])
     if (r.mode === 'pvp' && r.peers.length === 1) {
+      r.game.hitStop = undefined
       r.game.phase = 'over'
       r.game.winner = r.peers[0].player.id
       snapshot(r)

@@ -216,7 +216,7 @@ function burstFrame(b: Burst, g: Game): BurstFrame {
   return scratchFrame
 }
 
-export function drawBurst(fx: EffectDraw, b: Burst, g: Game) {
+export function drawBurst(fx: EffectDraw, b: Burst, g: Game, closeup = 0) {
   if (b.e.kind === 'beam') return lance(fx, b, g)
   if (b.e.kind === 'wash') return drawWash(fx, g, b.e, b.t / b.life)
   if (b.e.kind === 'draft') return drawDraft(fx, g, b.e, b.t)
@@ -291,7 +291,7 @@ export function drawBurst(fx: EffectDraw, b: Burst, g: Game) {
   }
 
   if (b.e.small) return drawBlow(fx, frame)
-  drawImpact(fx, frame, g)
+  drawImpact(fx, frame, g, closeup)
 }
 
 function reaction(fx: EffectDraw, frame: BurstFrame) {
@@ -357,7 +357,8 @@ function dust(fx: EffectDraw, { x, z, f, fade, id, floor }: BurstFrame) {
 function dud(fx: EffectDraw, frame: BurstFrame) {
   const { x, y, z, f, fade, t, id, c, spell } = frame
   const m = fx.magic
-  // Show both rejected ingredients collapsing into the same warning.
+  // Four rejected slots scatter a fleck of each color.
+  const colors = spell === 'oops' ? 'xbya' : spell
   for (let j = 0; j < 4; j++) {
     const a = (j * tau) / 4 + t * 6
     const d = 1.57 * fade * fade
@@ -367,7 +368,7 @@ function dud(fx: EffectDraw, frame: BurstFrame) {
       y + 0.54,
       z + Math.sin(a) * d,
       0.39,
-      ink(spell[j % spell.length] as Spell),
+      ink(colors[j % colors.length] as Spell),
       fade,
     )
   }
@@ -383,7 +384,7 @@ function dud(fx: EffectDraw, frame: BurstFrame) {
       0.16 + k * 1.44,
       k * 0.75,
       id - t * 9 + i * tau * 0.25,
-      i % 2 ? c : ink(spell[i % spell.length] as Spell),
+      i % 2 ? c : ink(colors[i % colors.length] as Spell),
       fade,
       2.9,
     )

@@ -18,7 +18,8 @@ Try the bridge for crowds or the pump for heavy Blots in the final defense. The 
 
 - **For speed**, circle the target and tap light Storm (Water + Spark). The instant beam or close Warrior sweep can stun. Keep your dash for the enemy’s landing mark.
 - **For power**, load Meteor (Fire + Fire + Spark) before the leap. Dash sideways, then charge heavy while the Pouncer recovers. Aim at the center of the landing area or stay close as a Warrior. In regular matches, ranged splash can hurt you too.
-- **Three colors? Clear!** Any two colors blend, however many of each you load. A third spoils the mix.
+- **Three colors? Clear!** Mix at most two colors in three slots. Four slots take one color only.
+- **For a combo**, cast Water, then Fire into the pool. When Steam erupts, load Spark + Growth and cast Heavy for Supernova.
 
 These sequences carry into Horde, where your first cast leaves a [mark](#mark-and-detonate) for the follow-up to set off. Some Horde creatures also have an element or armor of their own.
 
@@ -45,13 +46,13 @@ Use a browser with WebGL 2. For controllers, open the game on localhost or HTTPS
 
 Open **Settings** from the main menu or Pause to adjust effects and music volume or rebind either keyboard layout. Select an action and press a key. Assigned keys swap places. Escape cancels.
 
-Big hits briefly freeze the image in black, white and the spell’s color. Combat keeps moving. A blow to you knocks the colors out of register for a moment, and a struck body holds its pose for a beat before it reacts. Low on health, the edge of the screen beats like a heart.
+A heavy hit can stop the fight for a beat and nudge the camera closer. When a combo lands or a big hit scores a knockout in Versus, the camera moves in for a closer look. It settles back on the court before play resumes. The whole room shares the pause, including the match clock. A blow to you knocks the colors out of register for a moment. Low on health, the edge of the screen beats like a heart.
 
 Gamepads tell the elements apart in the hand, and a mix plays its parts one after the other. A held spell strains against the grip, and against the trigger on pads with motors there, then clicks when it is full. Blasts and bosses carry through the floor. Near a knockout you feel your own pulse. Android phones answer each tap and mark the big moments. iPhones have no vibration on the web.
 
 **Settings → Vibration** sets it to Full, Light or Off when a controller or phone that can vibrate is in use. Every button in **Settings → Controller test** plays a sample.
 
-Turn off **Settings → Screen shake** to disable these screen effects and the pause on a struck body. The system’s reduced motion preference also disables camera shake and impact frames.
+Turn off **Settings → Screen shake** or use your system’s reduced motion setting to disable the close-up and impact frames. The spell name stays on screen during the shared pause.
 
 ### Audio
 
@@ -81,33 +82,44 @@ The blue bar under your health shows **mana**. Fire off a burst, then pause or c
 
 The four mix slots keep your most recent elements. The mix depends on how many of each element you queued. You can change it while charging. Casting with empty slots fires Pulse.
 
-**Building a mix** follows a few rules, so you can guess one before you try it:
+**Building a mix** follows a few rules.
 
 - One color does what it sounds like. More of the same makes it bigger.
-- Two colors react: Fire and Water make Steam, Water and Spark make a Storm, Fire and Spark make an Explosion.
-- With three or four slots, every mix is a spell of its own. The color you use most sets what it is: Water rolls and floods, Fire stands and bursts, Spark hunts, and Growth holds and heals. The other color adds its trick. Three Fire is a wall of flame, three Water is a wave that carries a pack away, and Water, Water, Growth is a healing cloud that follows you.
-- An even split lets the pair’s own reaction loose. Two Water and two Fire is a rolling cloud of steam.
-- All four colors together make Supernova.
+- Two colors make a single spell. Fire and Water make Steam, Water and Spark make Storm, and Fire and Spark make Explosion.
+- With three slots, the color you use most sets the shape. The other color adds its trick. Three Fire is a wall of flame, three Water is a wave that carries a pack away, and Water, Water, Growth is a healing cloud that follows you.
+- Four slots take just one color. Try four Water to draw foes into a whirlpool. Two or four different colors here cause Overload, wasting the cast and its mana.
 
-**Three colors fail**, and each trio fails the way those colors would. Water, Fire and Spark short out and shock you. Wet leaves will not burn, so Water, Fire and Growth only splutter. Water, Spark and Growth send the spark to ground and root you for a moment. Fire, Spark and Growth blow up in your hands. Press Clear, replace a slot, or add the fourth color to avoid it.
+**Three different colors fail**, even when you double one of them. Water, Fire and Spark short out and shock you. Wet leaves will not burn, so Water, Fire and Growth only splutter. Water, Spark and Growth send the spark to ground and root you for a moment. Fire, Spark and Growth blow up in your hands. Press Clear before releasing.
 
-Spells can also combine in flight, on a fighter, or on fresh ground. Soak an enemy with Water, then hit them with Fire to erupt in Steam. Spark striking water creates a Storm that can travel through four touching pools. Solid cover stops conduction. Water and Growth produce Bloom, Fire and Growth produce Wildfire, Spark and Fire produce an Explosion, and Spark and Growth produce Live vines, which haul foes together.
+**Reactions** happen when spells meet in flight, on a fighter, or on fresh ground. Soak an enemy with Water, then hit them with Fire to erupt in Steam. Spark striking water creates a Storm that can travel through four touching pools. Solid cover stops conduction. Water and Growth produce Bloom, Fire and Growth produce Wildfire, Spark and Fire produce an Explosion, and Spark and Growth produce Live vines, which haul foes together.
 
 The color buttons show this before you cast. When the foe in front of you, or the ground under it, would react to a color, that button lights up with the reaction's name. The name also pops up over the spot when it goes off.
 
 Horde creatures react to a [mark](#mark-and-detonate) from the last hit, not to being wet, burning or rooted. Either element can come first. Monolith's roaches are the exception: a wet or burning roach still reacts the usual way.
 
+**Combos** reward the player who sets off a reaction. Casting a ready-mixed Steam on bare ground gives you the blast alone. Casting Fire into a pool, even someone else’s, also opens a brief choice for your next cast. Use Heavy while the timer is running. A light cast or a different mix spends the chance and fires its usual spell.
+
+| After a Steam reaction    | Heavy with     | What happens                                        |
+| ------------------------- | -------------- | --------------------------------------------------- |
+| Repeat one color          | Water          | Geyser field erupts under each foe                  |
+| Repeat the other          | Fire           | Steam barrage skips a venting boulder ahead         |
+| Add a third color         | Spark          | Flash flood sends a charged wave through the steam  |
+| Add a third color         | Growth         | Ash garden burns with thorns, then heals            |
+| Mix the pair              | Water + Fire   | Steam cloud rolls forward, scalding foes            |
+| Mix the two unused colors | Spark + Growth | Supernova pulls fighters together before detonation |
+
+The same three colors always earn the same finisher. A Storm reaction followed by heavy Fire also makes Flash flood. Bring Growth to a Storm for Storm lily, or to an Explosion for Fireflies. Open **Mix book → Combos** and pick any reaction to see all six choices.
+
 **Watch the outline.** Every element spreads in its own shape. A warning, the hit and the patch it leaves all reach exactly as far as the line around them. Fresh patches can react with spells. Fire weakens as it cools, but the coals can still react. Steam puts out nearby fires.
 
 When the outline disappears, the paint, tide lines, char, lightning scars and leaf prints are harmless. They dry away and leave the arena’s own colors behind. A knockout leaves a larger splash without adding a hazard. Shock briefly reveals a skeleton, soaked fighters drip, vines wrap rooted fighters and scorched armor cools to soot.
 
-| Try           | Xbox    | Keys    | Result                                   |
-| ------------- | ------- | ------- | ---------------------------------------- |
-| Tsunami       | X X X   | 1 1 1   | Launch targets along a rolling wave      |
-| Meteor        | B B Y   | 2 2 3   | Drop one burning rock                    |
-| Meteor shower | B B B Y | 2 2 2 3 | Call down a staggered barrage            |
-| Storm surge   | X X Y   | 1 1 3   | Roll an electric wave through a line     |
-| Supernova     | X B Y A | 1 2 3 4 | Pull fighters together before detonation |
+| Try         | Xbox    | Keys    | Result                               |
+| ----------- | ------- | ------- | ------------------------------------ |
+| Tsunami     | X X X   | 1 1 1   | Launch targets along a rolling wave  |
+| Meteor      | B B Y   | 2 2 3   | Drop one burning rock                |
+| Storm surge | X X Y   | 1 1 3   | Roll an electric wave through a line |
+| Thunderclap | Y Y Y Y | 3 3 3 3 | Stun a crowd with a single bolt      |
 
 Short mixes are quick to deliver. Longer mixes add delayed effects that give opponents time to dodge. Watch the marks on the ground. A Mage can place a heavy summon directly. A Ranger adds a smaller summon to a volley. A Warrior empowers a close swing.
 

@@ -2,11 +2,13 @@ import { affinity, enemies, hopping, horde, isBoss, lacquerTargets } from '../en
 import {
   ELEMENTS,
   MAX_MIX,
+  RECIPES,
   form,
   mortarTime,
   shotSpeed,
   lane,
   recipe,
+  loaded,
   type Actor,
   type Combatant,
   type Element,
@@ -21,6 +23,7 @@ import { hasContactMeta, distance, ground, obstacle, radius, route } from '../co
 import { activeIn, layout, type Layout } from '../terrain.ts'
 import { ecs, type CombatWorld } from '../ecs/world.ts'
 import { BEATS, MANA, rivals, rand } from './rules.ts'
+import { resume } from './hitStop.ts'
 import { lands } from './drift.ts'
 import { mods } from './cards.ts'
 import { allied } from '../crews.ts'
@@ -178,6 +181,11 @@ function control(
     movePlayer(game, game.time, a, input, dt, first, false, mods(game).dash)
     return
   }
+  const dealt = wildTurn(game, a)
+  if (a.buffered) {
+    input = resume(a, input, first, game.time, dealt)
+    first = true
+  }
   if (input.clear || (a.tap && game.time > a.tap.until)) a.tap = undefined
   if (a.stun > 0 && !a.attack && !input.clear && !a.cancelled && (input.light || input.heavy)) {
     const { ax, az, mouse, aimDistance } = input
@@ -195,7 +203,6 @@ function control(
   // decision, especially when it changes a shot into a heal or mortar.
   // Under Wild Card the fourth hand is dealt, and stays until it is cast. A
   // held stream counts as cast from its first drop, so let it run out first.
-  const dealt = wildTurn(game, a)
   if (dealt && !pouring(a)) deal(game, a)
   if (first && !input.clear && !dealt && input.press.length) {
     // A new color cuts a running stream short and starts the next mix.
@@ -212,16 +219,17 @@ function control(
   // In Versus lower tiers commit to a line early. A sidestep can beat them.
   const committed = a.bot && game.mode === 'pvp' && a.attack && a.charge >= rivals[game.difficulty].aimTime
   if (attacking && !committed) {
-    const spell = recipe(a.queue)
     const attack = a.attack ?? (input.heavy ? 'heavy' : 'light')
+    const spell = loaded(a, attack)
     const bloom = spell === 'xa' && a.role !== 'warrior'
     // A pointer chooses a ground point for area magic. Keep a short snap
     // radius around a fighter, so a target behind the cursor cannot steal it.
     const point =
       aim &&
       input.aimDistance !== undefined &&
-      (a.role !== 'warrior' || !!calling(game, a)) &&
-      (bloom || a.queue.length >= 3 || form(spell, a.role, attack) === 'mortar')
+      (calling(game, a) ||
+        (a.role !== 'warrior' &&
+          (bloom || RECIPES[spell].summon || form(spell, a.role, attack) === 'mortar')))
     let target = bloom
       ? point
         ? undefined
@@ -254,14 +262,14 @@ function control(
   }
   const dash = movePlayer(game, game.time, a, input, dt, first, !!attacking, mods(game).dash)
   if (dash) {
-    emit(game, 'dash', a.id, a, recipe(a.queue), { ...dash, r: 1.2 })
+    emit(game, 'dash', a.id, a, loaded(a), { ...dash, r: 1.2 })
     if (mods(game).trail) streak(a)
   }
   if (!input.light && !input.heavy) a.cancelled = false
   if (a.stun > 0 || a.cancelled) return
   if (!a.attack) a.attack = input.heavy ? 'heavy' : input.light ? 'light' : null
   if (!a.attack) return
-  if (a.attack === 'light' && form(recipe(a.queue), a.role, 'light') === 'stream') {
+  if (a.attack === 'light' && form(loaded(a), a.role, 'light') === 'stream') {
     pour(game, a, dt, input.light)
     // Out of mana. Wait for a fresh press instead of charging a Pulse.
     if (!a.attack && input.light) a.cancelled = true
@@ -346,8 +354,7 @@ function bot(game: Game, world: CombatWorld, map: Layout, a: Actor, dt: number) 
   const d = distance(a, target)
   const melee = a.role === 'warrior'
   // A strip only reaches so far, so a Mage steps in to land one.
-  const strip =
-    a.role === 'mage' && a.attack && lane(recipe(a.queue), a.attack === 'heavy', a.charge, a.scale)
+  const strip = a.role === 'mage' && a.attack && lane(loaded(a), a.attack === 'heavy', a.charge, a.scale)
   const forward = melee
     ? d > 2
       ? 1
@@ -435,7 +442,7 @@ function bot(game: Game, world: CombatWorld, map: Layout, a: Actor, dt: number) 
       t.press[0] = rune
     } else if (difficulty !== 'easy' && count <= 2 && (target.slow || target.burn))
       t.press[0] = target.slow ? 'y' : 'x'
-    if (difficulty === 'hard' && form(recipe(t.press), a.role, 'light') === 'dud') t.press.pop()
+    if (difficulty === 'hard') while (RECIPES[recipe(t.press)].dud) t.press.pop()
     if (difficulty !== 'easy' && a.hp < 0.35 * a.maxHp && count === 2) {
       t.press[0] = 'x'
       t.press[1] = 'a'
@@ -443,14 +450,19 @@ function bot(game: Game, world: CombatWorld, map: Layout, a: Actor, dt: number) 
       t.press[0] = 'x'
       t.press[1] = 'y'
     }
+    const finish = difficulty !== 'easy' && !plan?.rune && a.combo
+    if (finish) {
+      t.press.length = 0
+      t.press.push(finish[0] as Element, finish[1] as Element)
+    }
     if (plan?.rune) {
       t.press.length = 1
       t.press[0] = plan.rune
     }
-    t.heavy = rand(game) < (difficulty === 'easy' ? 0.28 : 0.5)
+    t.heavy = rand(game) < (difficulty === 'easy' ? 0.28 : 0.5) || !!finish
     t.light = !t.heavy
   } else if (a.attack) {
-    const full = a.queue.length === 4 || (difficulty === 'hard' && a.role === 'ranger' && d > 6)
+    const full = loaded(a).length === 4 || (difficulty === 'hard' && a.role === 'ranger' && d > 6)
     let parry = false
     if (difficulty === 'hard' && melee && a.attack === 'light' && a.charge >= 0.2) {
       const projs = game.projectiles

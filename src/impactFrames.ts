@@ -1,5 +1,6 @@
 import * as T from 'three'
-import type { Actor, GameEvent } from './model'
+import { RECIPES, type Actor, type GameEvent } from './model'
+import type { ImpactCamera } from './impactCamera'
 
 // Damage is capped at remaining HP. Recognize a charged finisher even when
 // its victim only had one HP, but never trigger on a miss or friendly fire.
@@ -21,7 +22,7 @@ function contact(hit: GameEvent, events: GameEvent[]) {
   return { hit, point: blast?.hazard ? blast : hit, damage: hit.value }
 }
 
-function project(e: GameEvent, camera: T.Camera) {
+function project(e: Pick<GameEvent, 'x' | 'y' | 'z'>, camera: T.Camera) {
   const p = new T.Vector3(e.x, e.y, e.z).project(camera)
   if (Math.abs(p.x) <= 1 && Math.abs(p.y) <= 1 && Math.abs(p.z) <= 1) return p
 }
@@ -73,14 +74,16 @@ export class CameraKick {
 }
 
 // Seconds a contact print stays up.
-const HELD = 0.094
+export const PRINT_SECONDS = 0.094
 
 // Hold one print of the actual contact pose beneath the damage numbers.
-// The simulation and input keep running while the print dissolves.
+// A time stop keeps the opening view still until this print has lifted.
 export class ImpactFrames {
   private pending: { hit: GameEvent; point: GameEvent; damage: number }[] = []
   private elapsed = Infinity
   private slip = 0
+  private readonly lastView = new T.Matrix4()
+  private capture = false
   private readonly toward = new T.Vector2(1, 0)
   private uniforms = {
     slip: { value: new T.Vector2() },
@@ -88,6 +91,10 @@ export class ImpactFrames {
     center: { value: new T.Vector2() },
     accent: { value: new T.Color() },
     elapsed: { value: 0 },
+    stroke: { value: 0 },
+    shutter: { value: 0 },
+    depth: { value: 0 },
+    previous: { value: new T.Matrix4() },
   }
   readonly root = new T.Mesh(
     new T.PlaneGeometry(2, 2),
@@ -105,7 +112,8 @@ export class ImpactFrames {
       fragmentShader: /* glsl */ `
       uniform sampler2D frame;
       uniform vec3 accent;
-      uniform float elapsed;
+      uniform float elapsed, stroke, shutter, depth;
+      uniform mat4 previous;
       uniform vec2 center, slip;
       varying vec2 st;
 
@@ -128,11 +136,37 @@ export class ImpactFrames {
         vec2 delta=(st-center)*size/min(size.x,size.y);
         float r=length(delta);
         float a=atan(delta.y,delta.x)*.159155+.5;
-        float kick=1.-smoothstep(.024,.094,elapsed);
+        vec3 ink=vec3(.044,.032,.073), paper=vec3(1.,.99,.93);
+        // Let the outer strokes of the print carry into the live shot.
+        float shadow=0.;
+        if(stroke>0.){
+          float edge=smoothstep(.24,.65,r);
+          float lines=rays(a,r,93.,1.22)+.53*rays(a+.013,r,189.,.85);
+          float trim=smoothstep(.40,.51,abs(st.y-.5));
+          shadow=stroke*(edge*(.18+.37*lines)+trim*.28);
+        }
+        if(elapsed>=${PRINT_SECONDS}){
+          if(shutter>0.){
+            // Project this point at the depth of the blow into the last
+            // view. Expose only the passing scenery along its direction
+            // of travel, never the fighter at the center of the print.
+            vec4 prior=previous*vec4(2.*st-1.,depth,1.);
+            vec2 v=.5+.5*prior.xy/max(.01,prior.w)-st;
+            v*=shutter*smoothstep(.15,.58,r);
+            v/=max(1.,length(v*size)/(.018*min(size.x,size.y)));
+            vec3 scene=texture2D(frame,st).rgb*4.;
+            for(int i=1;i<=3;i++){
+              vec2 offset=v*(float(i)/6.);
+              scene+=(4.-float(i))*(texture2D(frame,st+offset).rgb+texture2D(frame,st-offset).rgb);
+            }
+            gl_FragColor=vec4(mix(scene/16.,ink,shadow),1.);
+          }else gl_FragColor=vec4(ink,shadow);
+          return;
+        }
+        float kick=1.-smoothstep(.015+.028*smoothstep(.1,.6,r),${PRINT_SECONDS},elapsed);
         vec3 source=texture2D(frame,st).rgb;
         float gray=dot(source,vec3(.25,.63,.12));
         float chroma=max(source.r,max(source.g,source.b))-min(source.r,min(source.g,source.b));
-        vec3 ink=vec3(.044,.032,.073), paper=vec3(1.,.99,.93);
         vec2 grid=mat2(.92,.39,-.39,.92)*gl_FragCoord.xy/(6.*max(1.,size.y/1080.));
         float dots=1.-smoothstep(.18,.29,length(fract(grid)-.5));
         vec3 print=mix(paper,ink,smoothstep(.53,.59,gray));
@@ -145,7 +179,8 @@ export class ImpactFrames {
         float flare=max(burst,streak);
         print=mix(print,accent,flare*(1.-smoothstep(.14,.36,r)));
         print=mix(print,paper,max(1.-smoothstep(.025,.043,r),streak*step(r,.16)));
-        gl_FragColor=vec4(print,kick);
+        float alpha=mix(shadow,1.,kick);
+        gl_FragColor=vec4(mix(ink,print,kick/max(alpha,.0001)),alpha);
       }`,
     }),
   )
@@ -154,12 +189,13 @@ export class ImpactFrames {
     this.root.renderOrder = 16
     this.root.visible = this.root.frustumCulled = false
     this.root.onBeforeRender = (renderer) => {
-      if (this.elapsed < HELD ? this.elapsed !== 0 : !this.slip) return
+      if (!this.capture) return
       const { width, height } = renderer.domElement
       const frame = this.uniforms.frame
       if (frame.value.image.width !== width || frame.value.image.height !== height) {
         frame.value.dispose()
         frame.value = new T.FramebufferTexture(width, height)
+        frame.value.magFilter = frame.value.minFilter = T.LinearFilter
       }
       renderer.copyFramebufferToTexture(frame.value)
     }
@@ -167,6 +203,7 @@ export class ImpactFrames {
 
   clear() {
     this.elapsed = Infinity
+    this.capture = false
     this.slip = this.pending.length = 0
     this.root.visible = false
   }
@@ -195,9 +232,46 @@ export class ImpactFrames {
     }
   }
 
-  update(dt: number, camera: T.Camera, enabled: boolean) {
+  update(dt: number, camera: T.Camera, enabled: boolean, cut?: ImpactCamera, full = true) {
     if (!enabled) return this.clear()
+    this.capture = false
     this.elapsed += dt
+    const u = this.uniforms
+    u.shutter.value = u.stroke.value = 0
+    if (cut?.hit) {
+      // A hit, a reaction and a death can all arrive in the same packet.
+      // Only the match's chosen blow gets a print. Never flash on a late join.
+      this.slip = this.pending.length = 0
+      const hit = cut.hit
+      const p = project(hit, camera)
+      const broad = hit.kind !== 'smash'
+      u.stroke.value = cut.strength * (broad ? 0.72 : 0.3)
+      if (p) {
+        // A room can deliver contact a frame or two into the print.
+        const due = hit.duration - hit.left
+        if (cut.first && due < PRINT_SECONDS && this.elapsed >= 0.5) {
+          this.elapsed = due
+          this.capture = true
+          u.accent.value.set(RECIPES[hit.spell].color).convertLinearToSRGB()
+        }
+        if (this.capture || this.elapsed >= PRINT_SECONDS)
+          u.center.value.set(p.x * 0.5 + 0.5, p.y * 0.5 + 0.5)
+        if (broad) {
+          u.stroke.value += 0.48 * (1 - T.MathUtils.smoothstep(this.elapsed, PRINT_SECONDS, 0.37))
+          // One short exposure of the current frame. No stored image
+          // trails a moving actor or survives a stalled room packet.
+          if (full && !cut.first && cut.strength > 0 && cut.strength < 1 && this.elapsed >= PRINT_SECONDS) {
+            u.shutter.value = Math.min(1, 0.011 / dt) * (1 - T.MathUtils.smoothstep(cut.strength, 0.8, 1))
+            u.depth.value = p.z
+            u.previous.value
+              .copy(this.lastView)
+              .multiply(camera.matrixWorld)
+              .multiply(camera.projectionMatrixInverse)
+          }
+        }
+      }
+      if (broad) this.lastView.multiplyMatrices(camera.projectionMatrix, camera.matrixWorldInverse)
+    }
     let strongest = 0
     for (const { hit, point, damage } of this.pending) {
       if (damage <= strongest) continue
@@ -205,16 +279,18 @@ export class ImpactFrames {
       if (!victim) continue
       strongest = damage
       const center = point === hit ? victim : (project(point, camera) ?? victim)
-      this.uniforms.center.value.set(center.x * 0.5 + 0.5, center.y * 0.5 + 0.5)
-      this.uniforms.accent.value.set(hit.color).convertLinearToSRGB()
+      u.center.value.set(center.x * 0.5 + 0.5, center.y * 0.5 + 0.5)
+      u.accent.value.set(hit.color).convertLinearToSRGB()
+      this.capture = true
       this.elapsed = 0
     }
     this.pending.length = 0
     // A captured contact print goes first. The plates are still sliding after it.
-    const printing = this.elapsed < HELD
+    const printing = this.elapsed < PRINT_SECONDS
     this.slip = this.slip < 0.05 ? 0 : this.slip * Math.exp(-dt * 13)
-    this.uniforms.slip.value.copy(this.toward).multiplyScalar(printing ? 0 : this.slip * 0.0055)
-    this.root.visible = printing || this.slip > 0
-    this.uniforms.elapsed.value = this.elapsed
+    this.capture ||= !printing && (this.slip > 0 || u.shutter.value > 0)
+    u.slip.value.copy(this.toward).multiplyScalar(printing ? 0 : this.slip * 0.0055)
+    this.root.visible = printing || this.slip > 0 || u.stroke.value > 0
+    u.elapsed.value = this.elapsed
   }
 }

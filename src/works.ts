@@ -44,6 +44,8 @@ export type Work = {
   wind: number
   last: number
   blows: readonly Blow[]
+  // Largest share of damage delivered by one strike in this sequence.
+  peak: number
   // Windows in which it hauls foes toward the middle.
   // `spin` also turns them around it, as a share of the haul.
   pull?: { r: number; spans: readonly (readonly [from: number, to: number])[]; spin?: number }
@@ -76,7 +78,14 @@ const scatter = (i: number, n: number, r: number) => {
 const polar = (angle: number, d: number) => [d * Math.cos(angle), d * Math.sin(angle)] as const
 function work(from: Work['from'], wind: number, blows: Blow[], extra: Partial<Work> = {}): Work {
   const sorted = blows.sort((a, b) => a.t - b.t)
-  return { from, wind, last: Math.max(...blows.map((b) => b.t)), blows: sorted, ...extra }
+  return {
+    from,
+    wind,
+    peak: Math.max(...blows.map((b) => b.share)),
+    last: Math.max(...blows.map((b) => b.t)),
+    blows: sorted,
+    ...extra,
+  }
 }
 
 // Where a Tempest's funnel stands, u of the way through its walk: a figure
@@ -91,6 +100,8 @@ export function eel(i: number, step: number) {
     a = (i - 1) * 0.42 + 0.16 * Math.sin(step * 1.5 + i * 2)
   return polar(a, d)
 }
+
+export const FLOOD = { steps: 4, stride: 2.1, every: 0.22 } as const
 
 export const WORKS: Partial<Record<Spell, Work>> = {
   // Water rolls.
@@ -477,6 +488,56 @@ export const WORKS: Partial<Record<Spell, Work>> = {
         ],
       },
     },
+  ),
+
+  // A third color added after a reaction. The crest shocks whatever it
+  // soaks, then the vents turn the water it left behind into steam.
+  xxby: work(
+    'caster',
+    0.32,
+    each(FLOOD.steps, (i) => {
+      const t = i * FLOOD.every,
+        f = FLOOD.stride * (i + 1)
+      return [
+        blow(t, f, 0, 1.8, 0.21, { as: 'x', kind: 'bolt', way: 'ahead', push: 0.16, lay: true, quiet: true }),
+        blow(t + 0.26, f, 0, 1.95, 0.34, { as: 'xb', kind: 'quake', push: 0.32, lift: 0.46, lay: true }),
+      ]
+    }).flat(),
+  ),
+  xxba: work(
+    'target',
+    0.45,
+    [
+      blow(0, 0, 0, 3.1, 0.27, { as: 'aa', kind: 'bloom', push: 0 }),
+      blow(0.55, 0, 0, 3.1, 0.43, { as: 'b', push: 0.15 }),
+      blow(1.25, 0, 0, 3.1, 0.13, { as: 'xa', mend: 0.9, push: 0, lay: true }),
+    ],
+    { last: 1.75 },
+  ),
+  xxya: work(
+    'target',
+    0.4,
+    [
+      // A drowned root holds the catch in the eye for the bolt.
+      blow(0.8, 0, 0, 2.85, 0.22, { as: 'x', kind: 'bloom', push: 0 }),
+      blow(1.2, 0, 0, 2.85, 0.63, { as: 'y', kind: 'bolt', stun: 0.8, push: 0.4, lay: true }),
+    ],
+    { pull: { r: 4.7, spans: [[0, 0.8]], spin: 0.5 } },
+  ),
+  bbya: work(
+    'target',
+    0.5,
+    each(5, (i) =>
+      blow(i * 0.31, 0, 0, 1.25, 0.24, {
+        as: 'by',
+        kind: 'meteor',
+        seek: i,
+        within: 5,
+        arc: true,
+        push: 0.22,
+        lift: 0.25,
+      }),
+    ),
   ),
 }
 

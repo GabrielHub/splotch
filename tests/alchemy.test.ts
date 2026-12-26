@@ -1,3 +1,4 @@
+import { loadSpell } from './finishers.ts'
 import { ecs } from '../src/ecs/world.ts'
 import assert from 'node:assert/strict'
 import { test } from 'vite-plus/test'
@@ -6,6 +7,7 @@ import { placeField } from '../src/alchemy.ts'
 import { distance, ground } from '../src/collision.ts'
 import {
   idle,
+  comboOnly,
   RECIPES,
   type Actor,
   type Attack,
@@ -65,6 +67,10 @@ test('crossing fire and water shots consume each other in one steam burst betwee
     assert.equal(impacts.length, 1)
     assert.ok(Math.abs(impacts[0].z) < 0.5)
     assert.equal(game.fields[0].kind, 'steam')
+    assert.deepEqual(
+      game.actors.filter((f) => f.combo).map((f) => f.id),
+      [impacts[0].owner],
+    )
     assert.equal(a.hp, a.maxHp)
     assert.equal(b.hp, b.maxHp)
   }
@@ -145,7 +151,8 @@ test('overlapping flames cool without stacking and a late Water cast puts them o
   assert.ok(b.hp < hot && hot - b.hp < initial)
   assert.ok(b.fieldHeat && b.fieldHeat < glow)
   release(game, a, 'x')
-  step(game, {}, 0.4)
+  // Field heat is sampled on the next live tick after the Steam hit.
+  step(game, {}, 0.4 + (game.hitStop?.left ?? 0))
   assert.deepEqual(
     game.fields.map((f) => f.kind),
     ['steam'],
@@ -300,6 +307,7 @@ test('summon previews match every committed strike while older marks stay live',
     release(game, b, 'bby', 'heavy', 4)
     for (const spell of ['bbby', 'xxa', 'xyy', 'byy', 'xxxy', 'xbya'] as const) {
       aim(a, spell, 'heavy', 4, 1)
+      loadSpell(game, a, spell)
       const before = structuredClone(game)
       const marks = plannedSummon(game, a)
       assert.deepEqual(game, before)
@@ -353,16 +361,30 @@ test('a death paints a large inert stain even for spells that normally leave dam
 
 test('a failed mix does to its caster what those colors would, and never touches anyone else', () => {
   const duds = (Object.keys(RECIPES) as Spell[]).filter((key) => RECIPES[key].dud)
-  // Two colors that react as a pair still work in any amounts.
+  // Overloading and three-color conflicts have different consequences.
   for (const spell of Object.keys(RECIPES) as Spell[])
-    assert.equal(!!RECIPES[spell].dud, new Set(spell).size === 3 && spell !== 'ink', spell)
+    assert.equal(
+      !!RECIPES[spell].dud,
+      spell === 'oops' || (new Set(spell).size === 3 && spell !== 'ink' && !comboOnly(spell)),
+      spell,
+    )
   for (const role of ['mage', 'warrior', 'ranger'] as const)
     for (const dud of duds) {
       const { game, a, b } = arena('horde', role)
       const damage = { ...game.damage }
       b.z = 2.5
       a.hp = 4
-      step(game, { p: { ...idle(), press: Array.from(dud).reverse() as Element[], heavy: true } }, 0.2)
+      step(
+        game,
+        {
+          p: {
+            ...idle(),
+            press: Array.from(dud === 'oops' ? 'xxbb' : dud).reverse() as Element[],
+            heavy: true,
+          },
+        },
+        0.2,
+      )
       step(game, {}, 0.02)
       assert.ok(game.events.some((e) => e.kind === 'dud'))
       const kind = RECIPES[dud].dud

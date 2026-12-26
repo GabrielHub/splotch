@@ -5,7 +5,7 @@ import { cast, emit, hurt, paint } from '../combat.ts'
 import { electrify, placeField } from '../alchemy.ts'
 import { obstacle, radius } from '../collision.ts'
 import { ecs } from '../ecs/world.ts'
-import { MAX_MIX, RECIPES, type Actor, type Combatant, type Field, type Game, type Spell } from '../model.ts'
+import { ELEMENTS, MAX_MIX, type Actor, type Combatant, type Field, type Game } from '../model.ts'
 import { tileAtXY, layout } from '../terrain.ts'
 import { bossSealed } from './bosses/index.ts'
 import { mods } from './cards.ts'
@@ -22,7 +22,8 @@ function again(game: Game, a: Actor) {
   if (!next || game.time < next.at) return
   a.again = undefined
   if (a.hp <= 0 || a.stun > 0) return
-  const { queue, attack, charge, cooldown, aimHold, mana, range, casts, dx, dz } = a
+  const { queue, combo, comboUntil, attack, charge, cooldown, aimHold, mana, range, casts, dx, dz } = a
+  a.combo = next.combo
   a.queue = next.queue
   a.charge = next.charge
   a.range = next.range
@@ -31,7 +32,7 @@ function again(game: Game, a: Actor) {
   a.attack = 'heavy'
   a.mana = MANA.max
   cast(game, a, 'heavy', true)
-  Object.assign(a, { queue, attack, charge, aimHold, mana, range, casts, dx, dz })
+  Object.assign(a, { queue, combo, comboUntil, attack, charge, aimHold, mana, range, casts, dx, dz })
   a.cooldown = Math.max(cooldown, 0.12)
 }
 
@@ -103,11 +104,10 @@ function bites(game: Game, dt: number) {
 // Wild Card: the turn follows from the casts already made, so nothing extra is
 // kept. The mix is one that works, whatever it turns out to be.
 export const WILD = 4
-const WILD_MIXES = (Object.keys(RECIPES) as Spell[]).filter((s) => s.length === MAX_MIX && !RECIPES[s].dud)
 export const wildTurn = (game: Game, a: Actor) => mods(game).wild && a.casts % WILD === WILD - 1
 export function deal(game: Game, a: Actor) {
   if (a.queue.length === MAX_MIX) return
-  a.queue = [...WILD_MIXES[Math.floor(rand(game) * WILD_MIXES.length)]] as Actor['queue']
+  a.queue = Array(MAX_MIX).fill(ELEMENTS[Math.floor(rand(game) * ELEMENTS.length)])
 }
 
 export function boons(game: Game, dt: number) {

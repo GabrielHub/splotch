@@ -8,6 +8,7 @@ import { activeIn, layout } from './terrain.ts'
 import { burn } from './systems/lamps.ts'
 import { isBossWave, TOUCHDOWN } from './systems/tower.ts'
 import { reinforcements, objectives, spills } from './systems/match.ts'
+import { hold } from './systems/hitStop.ts'
 import { statuses } from './systems/status.ts'
 import { playerActions, enemyActions } from './systems/decisions.ts'
 import { broods, swarmActions } from './systems/swarm.ts'
@@ -54,6 +55,12 @@ function crush(game: Game, boss: Actor) {
 // Boss gimmicks run beside the brood, before ordinary decisions.
 // New bodies join movement this tick, expired spells leave before scoring.
 function tick(game: Game, inputs: Record<string, Input>, dt: number, first: boolean) {
+  if (game.hitStop) {
+    hold(game, game.hitStop, inputs, dt, first)
+    // Let the winning knockout finish before announcing the result.
+    if (!game.hitStop && game.mode === 'pvp') objectives(game, 0)
+    return
+  }
   // Only the introduction counts down. Absolute attack deadlines, spawn
   // times, status durations and the room's prediction clock all stand still.
   if (game.phase === 'intro') {
@@ -116,6 +123,8 @@ function tick(game: Game, inputs: Record<string, Input>, dt: number, first: bool
   orphans(game)
   world.flush()
   objectives(game, dt)
+  // A boss exit or transition owns the camera.
+  if (game.phase !== 'playing' || (game.mode === 'horde' && game.timer > 0)) game.hitStop = undefined
 }
 
 // Server and local play use identical integration. Preserve all events across

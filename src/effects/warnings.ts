@@ -4,7 +4,7 @@ import {
   mortarTime,
   summonRadius,
   form,
-  recipe,
+  loaded,
   RECIPES,
   type Actor,
   type Game,
@@ -220,7 +220,7 @@ function indicator(fx: EffectDraw, a: Actor, radius: number, color: string, opac
     warnShape.x = x
     warnShape.z = z
     warnShape.r = radius
-    warnShape.spell = recipe(a.queue)
+    warnShape.spell = loaded(a)
     warnShape.turn = Math.atan2(dx, dz)
     fx.magic.mark('danger', warnShape, 1, color, opacity, age, 0)
   }
@@ -228,7 +228,7 @@ function indicator(fx: EffectDraw, a: Actor, radius: number, color: string, opac
 
 export function drawAim(fx: EffectDraw, g: Game, a: Actor, tag: string) {
   const { x, y, z, dx, dz, charge } = a
-  const spell = recipe(a.queue),
+  const spell = loaded(a),
     c = ink(spell),
     m = fx.magic,
     t = fx.clock
@@ -323,7 +323,7 @@ export function drawAim(fx: EffectDraw, g: Game, a: Actor, tag: string) {
 export function drawWindup(fx: EffectDraw, g: Game, a: Actor) {
   const { x, y, z, dx, dz } = a
   const { magic: m, clock: t } = fx
-  const spell = recipe(a.queue),
+  const spell = loaded(a),
     turn = Math.atan2(dx, dz)
   const radius = aimRange(a)
   const species = a.kind === 'player' ? undefined : enemies[a.kind]

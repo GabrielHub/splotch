@@ -392,7 +392,7 @@ async function start() {
     beats.clear()
     if (fresh && g.mode === 'pvp' && !g.time)
       m.announce(
-        { title: 'Round ' + series!.round, seconds: Math.max(0.6, g.timer) },
+        { title: 'Round ' + series!.round, seconds: g.phase === 'intro' ? Math.max(0.6, g.timer) : 0.6 },
         { title: 'Fight!', seconds: 0.75 },
       )
     pending.length = 0

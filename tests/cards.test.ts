@@ -3,7 +3,7 @@ import { test } from 'vite-plus/test'
 import { placeField } from '../src/alchemy.ts'
 import { cardGlyph } from '../src/cardArt.ts'
 import { contact, ground } from '../src/collision.ts'
-import { cast, hurt } from '../src/combat.ts'
+import { cast, hurt, impact } from '../src/combat.ts'
 import { ecs } from '../src/ecs/world.ts'
 import { enemies, type EnemyKind } from '../src/enemies.ts'
 import { cull, jump, spawn } from '../src/lab/sim.ts'
@@ -607,6 +607,43 @@ test('Black Hole drags in enemies and teammates that a heavy blow did not reach'
   for (const x of heavy()) assert.ok(x > 3.5)
   const [monster, friend] = heavy('blackHole')
   assert.ok(monster < 2.5 && friend < 3.5)
+})
+
+test('Second Printing repeats the earned spell without using a newer reaction', () => {
+  const { game, me } = court('encore')
+  me.combo = 'xb'
+  me.comboUntil = game.time + 4
+  tap(game, me, 'y', 'heavy')
+  assert.equal(game.hazards[0].spell, 'xxby')
+  me.combo = 'ba'
+  me.comboUntil = game.time + 4
+  step(game, {}, 0.6)
+  assert.deepEqual(
+    game.events.filter((e) => e.kind === 'cast').map((e) => e.spell),
+    ['xxby'],
+  )
+  assert.equal(me.combo, 'ba')
+  assert.equal(me.casts, 1)
+})
+
+test('a frozen Clear cannot reroll Wild Card or fire the cancelled hand', () => {
+  const { game, me } = court('wildCard')
+  me.casts = 3
+  step(game, { p1: { ...idle(), heavy: true } }, dt)
+  const hand = me.queue.slice()
+  const victim = foe(game)
+  impact(
+    game,
+    victim,
+    { owner: me.id, spell: 'ink', heavy: true, charge: 1, power: 150, dx: 0, dz: -1 },
+    1,
+    victim,
+  )
+  assert.ok(game.hitStop)
+  step(game, { p1: { ...idle(), heavy: true, clear: true } }, dt)
+  step(game, { p1: idle() }, game.hitStop.left + 0.1)
+  assert.equal(me.casts, 3)
+  assert.deepEqual(me.queue, hand)
 })
 
 test('Wild Card waits for a held stream to end before it deals, and never fires by itself', () => {

@@ -238,6 +238,67 @@ test('delta motion, countdowns and held inputs match fresh keyframes through cor
   }
 })
 
+test('stopped time and earned reactions agree on deltas, reconnects and the first live frame', () => {
+  const g = createGame('training', [{ id: 'p', name: 'P', role: 'ranger', skin: 0 }])
+  const [me, target] = g.actors
+  g.time = 12.25
+  me.vx = 5
+  cast(g, me, 'light')
+  g.events = []
+  const enc = createStateEncoder()
+  const dec = createStateDecoder()
+  const reconnect = createStateDecoder()
+  const sync = (first = false) => {
+    const msg = { type: 'state' as const, first, data: g, ack: {} }
+    const packet = enc.encode(msg)
+    const frame = dec.decode(packet)
+    assert.equal(frame.type, 'state')
+    assert.deepEqual(frame, decodeMessage(encodeState(msg)))
+    assert.deepEqual(frame.data.hitStop, g.hitStop)
+    assert.equal(frame.data.time, g.time)
+    assert.equal(ecs(frame.data).shots.length, 1)
+    assert.equal(ecs(frame.data).dummies[0].combo, undefined)
+    const caster = ecs(frame.data).humans[0]
+    assert.equal(caster.combo, me.combo)
+    assert.equal(caster.comboUntil, me.comboUntil)
+    return { frame, packet }
+  }
+  sync(true)
+  me.combo = 'xb'
+  me.comboUntil = g.time + 4
+  g.hitStop = {
+    kind: 'combo',
+    owner: me.id,
+    target: target.id,
+    spell: 'xb',
+    duration: 0.34,
+    left: 0.3,
+    x: -1.25,
+    y: 0.75,
+    z: 2.5,
+    dx: 0,
+    dz: -1,
+  }
+  sync()
+  // A reconnect resets the shared baseline. Only the newcomer gets `first`.
+  enc.reset()
+  const key = sync()
+  const joined = reconnect.decode(encodeState({ type: 'state', first: true, data: g, ack: {} }))
+  assert.deepEqual(joined, { ...key.frame, first: true })
+  key.frame.data.hitStop!.left = 0
+  key.frame.data.actors[0].combo = undefined
+  g.hitStop.left = 0.15
+  const frozen = sync()
+  assert.deepEqual(reconnect.decode(frozen.packet), frozen.frame)
+  g.hitStop = undefined
+  g.time += 0.05
+  me.comboUntil = g.time + 4
+  const resumed = sync()
+  assert.deepEqual(reconnect.decode(resumed.packet), resumed.frame)
+  me.combo = me.comboUntil = undefined
+  sync()
+})
+
 test('decodeMessage and StateDecoder seamlessly handle JSON control messages and binary state frames', () => {
   const dec = createStateDecoder()
   const lobbyJson = JSON.stringify({
@@ -674,7 +735,9 @@ test('marks, plating, a crack, spent ground and affinity flags cross full frames
   }
   const run = (seconds: number) => {
     let last = sync()
-    for (let i = 1; i <= Math.ceil(seconds * 60); i++) {
+    // Marks and plating count down in combat time, including across a stop.
+    const until = g.time + seconds
+    for (let i = 1; g.time < until - 1e-9 && g.phase !== 'over'; i++) {
       step(g, {}, dt)
       events.push(...g.events)
       if (i % 3 === 0) last = sync()
