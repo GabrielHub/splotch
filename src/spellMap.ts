@@ -49,17 +49,17 @@ const STRETCH = 2.6
 const GRIP = 0.55
 const STEPS = 12
 
-// What everything on the court reads. `level` is 0 while there is no light.
+// What everything on the court reads. `spellLevel` is 0 while there is no light.
 const map = texture(new Texture()) as Shade
-const level = uniform(0).setGroup(renderGroup)
+export const spellLevel = uniform(0).setGroup(renderGroup)
 // The light that lands on level stone.
 export const spelled = (p: Shade): Shade => map.sample(onCourt(p)).level(0).rgb
-export const spellsLit = level.greaterThan(0) as unknown as Shade
+export const spellsLit = spellLevel.greaterThan(0) as unknown as Shade
 // What a body catches of it. It is lit most on the side where the court is
 // brighter, which is where the spell must be.
 export const spellFill = Fn(([p, normal]: [Shade, Shade]) => {
   const out = vec3(0).toVar()
-  If(level.greaterThan(0), () => {
+  If(spellLevel.greaterThan(0), () => {
     const here = spelled(p.xz).toVar()
     const glow = (x: number, z: number) => dot(spelled(p.xz.add(vec2(x, z))), vec3(0.4))
     const lean = vec2(glow(0.9, 0).sub(glow(-0.9, 0)), glow(0, 0.9).sub(glow(0, -0.9)))
@@ -263,7 +263,7 @@ export class SpellMap {
         this.hues[n++].copy(color)
       }
     this.count.value = n
-    level.value = Number(n > 0)
+    spellLevel.value = Number(n > 0)
     return n
   }
   // How bright the map draws each of them.
@@ -286,6 +286,6 @@ export class SpellMap {
 
   reset() {
     this.all.length = 0
-    this.count.value = level.value = 0
+    this.count.value = spellLevel.value = 0
   }
 }

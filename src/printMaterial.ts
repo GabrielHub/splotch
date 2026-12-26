@@ -110,7 +110,10 @@ const penShadow = ({ depthTexture, shadowCoord, shadow }: Lookup) =>
 // Half a hand. Anything narrower is a pen stroke already.
 const SHARP = 0.05
 const softOn = () =>
-  faceInfo.z.greaterThan(0.6).and(worldP.y.abs().lessThan(0.3)).select(softAt(worldP.xz), 0) as Shade
+  faceInfo.z
+    .greaterThan(0.6)
+    .and(worldP.y.abs().lessThan(0.3))
+    .select(softAt(worldP.xz.add(adrift)), 0) as Shade
 // The paving takes the pen's edge and everything else the soft one.
 export const shadowEdge = (lookup: Lookup): Shade =>
   Fn((_: Shade[], builder: NodeBuilder) =>
@@ -712,7 +715,7 @@ class StoneLight extends LightingModel {
     if (under(3.5) !== false)
       If(spellsLit, () => {
         const outward = cameraWorldMatrix.mul(vec4(normalView, 0)).xz
-        const at = worldP.xz.add(level.select(vec2(0), outward.mul(0.6)))
+        const at = here.xz.add(level.select(vec2(0), outward.mul(0.6)))
         const share = level.select(
           smoothstep(0.3, 1.1, worldP.y).oneMinus(),
           smoothstep(0.4, 3.4, worldP.y).oneMinus(),

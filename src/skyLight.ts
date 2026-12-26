@@ -45,6 +45,7 @@ const rim = { toward: uniform(new Vector3(0, 0, -1)), color: uniform(new Color()
 // Both wait for a match. The menu keeps the light of its white page.
 const open = uniform(0)
 const edged = uniform(0)
+export const skyLevels = [open, edged]
 
 const around: Vector3[] = Array.from({ length: 96 }, (_, i) => {
   const y = 1 - (2 * i + 1) / 96
