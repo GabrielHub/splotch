@@ -271,7 +271,7 @@ const CLIPS = {
     open: true,
     seconds: 2,
     cues: [spit],
-    listen: passing.map(([n, at], i) => [n, 0.7 + 0.4 * i]),
+    listen: passing.map(([n], i) => [n, 0.7 + 0.4 * i]),
   },
   'around-speakers': {
     seconds: 4.5,
