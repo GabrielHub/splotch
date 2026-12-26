@@ -21,6 +21,7 @@ import {
 } from './fighterCodec.ts'
 import { InkMaterial } from './inkMaterial.ts'
 import { bind, joints, type Joint } from './rig.ts'
+import { signs, VISOR_SIGNS } from './visor.ts'
 import { ACCESSORIES, AVATARS, CHARMS, FACES, GEAR, SKINS, TINTS, WEAPONS } from './wardrobe.ts'
 
 export { bind, joints, type Joint }
@@ -212,6 +213,8 @@ const weaponSlots: Record<number, number | undefined> = { 1: TINT, 2: TRIM, 8: G
 // weapon's paint. Everyone else keeps the suit's.
 // Ears and fins that flop. Horns, hoops and hoods stay stiff.
 const floppy = new Set(['Pulse', 'Rook', 'Jinx', 'Pip'])
+const faces = new Set(FACES)
+const LIT = 8
 // Straps and tanks ride the upper back in one piece.
 const strapped = new Set(['ranger', 'Flightsuit'])
 const ramp = (from: number, to: number, x: number) => {
@@ -220,8 +223,10 @@ const ramp = (from: number, to: number, x: number) => {
 }
 // Which bend a piece takes, and how far along it each vertex follows. A
 // creature has its own anatomy and keeps its pieces whole.
-function flex(joint: Joint, filter: string, armed: boolean) {
+function flex(joint: Joint, filter: string, armed: boolean, slot: number) {
   if (filter in creatures) return
+  if (joint === 'head' && (faces.has(filter) || (filter === 'enemy' && slot === LIT)))
+    return { to: 'eyes', by: () => 1 } as const
   if (joint === 'chest')
     return {
       to: 'ribs',
@@ -276,11 +281,13 @@ function gloves(model: DecodedFighter): DecodedFighter {
 
 let carved: DecodedFighter | undefined
 const rack = () => (carved ??= chamfer(arsenal((name) => joints.indexOf(name))))
+let drawn: DecodedFighter | undefined
+const glass = () => (drawn ??= signs((name) => joints.indexOf(name)))
 
 // Combine the fitted pieces into a shared skinned mesh. Loose fabric is
 // batched separately because its positions are unique to each fighter.
 function commit(models: DecodedFighter[]) {
-  const chunks = [...models.map(chamfer), ...models.map(gloves).map(chamfer), rack()]
+  const chunks = [...models.map(chamfer), ...models.map(gloves).map(chamfer), rack(), glass()]
   let totalVerts = 0
   for (const chunk of chunks) totalVerts += chunk.vertCount
   const positions = new Float32Array(totalVerts * 3)
@@ -318,7 +325,7 @@ function commit(models: DecodedFighter[]) {
         jointName in seams
           ? joints.indexOf(jointName === 'coat' ? 'ribs' : seams[jointName as keyof typeof seams])
           : -1
-      const bend = flex(jointName, run.filter, !!weapon || arms.has(run.filter))
+      const bend = flex(jointName, run.filter, !!weapon || arms.has(run.filter), run.slot)
       const bendId = bend ? joints.indexOf(bend.to) : 0
       const baseVert = chunkOffset + run.vertOffset
       for (let i = 0; i < run.vertCount; i++) {
@@ -351,6 +358,8 @@ function commit(models: DecodedFighter[]) {
         }
       }
       for (const i of run.indices) indices.push(baseVert + i)
+      // A sign is flat on the glass, so nothing that needs only the shape asks for it.
+      if (run.filter === VISOR_SIGNS) continue
       for (const i of (run as ChamferedRun).lean ?? run.indices) lean.push(baseVert + i)
     }
     chunkOffset += chunk.vertCount
@@ -422,6 +431,7 @@ function outfit(
         ...(hems[suit] ? ['Classic'] : []),
         'player',
         FACES[face] ?? 'Grin',
+        VISOR_SIGNS,
         AVATARS[avatar] ?? 'Pulse',
         suit,
         backName(accessory),

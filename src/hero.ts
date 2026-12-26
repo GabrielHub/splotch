@@ -33,6 +33,7 @@ import { Clearance } from './emotes/clear.ts'
 import { Performer, type Room } from './emotes/performer.ts'
 import { duration, type Hit, type Move } from './emotes/pose.ts'
 import { Tumble } from './tumble.ts'
+import { Visor } from './visor.ts'
 import { shockPrint } from './shockPrint.ts'
 import { Cloth } from './cloth.ts'
 import { Crest } from './crest.ts'
@@ -103,6 +104,10 @@ const parents: Partial<Record<Joint, Joint>> = {
   ribs: 'chest',
   head: 'ribs',
   crest: 'head',
+  eyes: 'head',
+  wince: 'head',
+  out: 'head',
+  glad: 'head',
   armL: 'ribs',
   armR: 'ribs',
   handL: 'armL',
@@ -168,6 +173,7 @@ export class Hero {
   private wild?: Wild
   private readonly clearance?: Clearance
   private readonly crest?: Crest
+  private readonly visor?: Visor
   // A move puts something down hard: a boot, a body or a weapon.
   onHit?: (hit: Hit) => void
 
@@ -243,6 +249,7 @@ export class Hero {
     }
     if (kind === 'player') this.crest = new Crest(this.rig)
     if (!(kind in creatures)) {
+      this.visor = new Visor(this.rig, kind !== 'player')
       this.clearance = new Clearance(this.rig, this.body, geometry)
       this.cloth = new Cloth(
         kind === 'player' ? clothName(gear, accessory) : kind in rivals ? rivals[kind].hem : 'Jacket',
@@ -300,6 +307,7 @@ export class Hero {
     if (meter && glow > own) fx.pigment.value.setHex(meter[0]).lerp(lamp.setHex(meter[1]), this.ripe)
     else fx.pigment.value.setHex(tint)
     fx.power.value = Math.max(own, glow)
+    this.visor?.update(dt, { hit, charge, mood, down: !!this.tumble })
     if (this.tumble) {
       this.tumble.update(dt)
       this.crest?.update(dt)
@@ -671,6 +679,7 @@ export class Hero {
         0
     this.body.skeleton.pose()
     this.clearance?.reset()
+    this.visor?.reset()
     for (const swing of this.swings) swing.hang()
     this.animate(0)
   }
