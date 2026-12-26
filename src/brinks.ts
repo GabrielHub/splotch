@@ -10,8 +10,8 @@ export const SHUT = 99
 // Corners a millimetre apart are one. Nothing we cut reaches 64 m from its middle.
 const GRID = 1000
 const SPAN = 131072
-// An edge flatter than this is only a seam between triangles of one face.
-const FLAT = 0.02
+// An edge flatter than this is only a seam between two sides of something round.
+const FLAT = 0.2
 // A lip may carry a bevel this tall and still count as the top.
 const COPING = 0.14
 
