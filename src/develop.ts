@@ -74,7 +74,9 @@ export const whiteBalance = look('whiteBalance', {
   amount: 5.2,
   why: 'Every floor has a light of its own',
 })
-// Whichever is on, the picture has to hold light brighter than paper.
+// Whichever is on, the picture has to hold light brighter than paper. That is
+// another kind of picture, for which the first frame has some shaders built again,
+// so none of these is for switching on in the middle of a fight.
 export const LIGHT = [curve, exposure, adaptation, localExposure]
 export const COLOR = [grade, whiteBalance]
 

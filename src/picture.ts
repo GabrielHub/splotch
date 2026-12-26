@@ -62,6 +62,7 @@ export const sharpen = look('sharpen', {
   on: false,
   gpu: true,
   amount: 0.5,
+  why: 'At its own size the picture is sharp already, and this mostly roughens the hatching',
 })
 export const lensBend = look('lensBend', {
   title: 'Lens distortion, with its colored rim',
@@ -179,7 +180,6 @@ export class Picture {
   // What a step reads, and its size in dots.
   private readonly from = texture(blank)
   private readonly size = uniform(new Vector2())
-  private readonly pageSize = new Vector2()
 
   private readonly meter = gauge(...METER)
   private readonly eyes = [gauge(1, 1), gauge(1, 1)]
@@ -343,9 +343,24 @@ export class Picture {
     return to?.texture ?? from
   }
 
+  // How bright the picture is, and the eyes that get used to it.
+  private measure(from: Texture) {
+    const { eyes, steps } = this
+    const now = performance.now()
+    const passed = (now - this.seen) / 1000
+    this.seen = now
+    this.step(steps.measure, from, this.meter)
+    // Nothing to go by when the eyes have only just opened.
+    this.share.value = passed > 1 ? 1 : 1 - Math.exp(-1.6 * passed)
+    this.eye.value = eyes[0].texture
+    this.step(steps.adapt, from, eyes[1])
+    eyes.reverse()
+    this.eye.value = eyes[0].texture
+  }
+
   // Nobody downloads these until they are asked for.
   private readonly smoothers: Partial<Record<1 | 2, QuadMesh | 'coming'>> = {}
-  private smoothed(from: Texture) {
+  private smoothed(from: Texture, sheet: Sheet) {
     const kind = (smooth.amount ?? 2) < 1.5 ? 1 : 2
     const ready = this.smoothers[kind]
     if (!ready) {
@@ -356,52 +371,45 @@ export class Picture {
       else void import('three/addons/tsl/display/SMAANode.js').then((m) => made(m.smaa(this.from as never)))
     }
     if (!ready || ready === 'coming') return from
-    this.between.smoothed.setSize(this.sheet!.width, this.sheet!.height)
-    return this.step(ready, from, this.between.smoothed)
+    // SMAA takes the size of its own steps from the canvas.
+    this.renderer.setCanvasTarget(sheet.target)
+    const out = this.step(ready, from, this.sized('smoothed', sheet))
+    this.renderer.setCanvasTarget(this.page)
+    return out
+  }
+
+  private sized(name: keyof typeof this.between, { width, height }: { width: number; height: number }) {
+    const to = this.between[name]
+    to.setSize(width, height)
+    return to
   }
 
   // Finish the picture and put it on the page.
   finish(camera: PerspectiveCamera, sun: DirectionalLight) {
-    const { sheet, between, steps } = this
+    const { sheet, steps, near, plan } = this
     if (!sheet) return
-    let last: Texture = sheet.face
-    if (shown(smooth)) last = this.smoothed(last)
     this.onPage(() => {
-      const now = performance.now()
-      const dt = Math.min(0.1, (now - this.seen) / 1000)
-      if ([adaptation, localExposure].some(shown)) {
-        this.step(steps.measure, last, this.meter)
-        // Nothing to go by when the eyes have only just opened.
-        this.share.value = now - this.seen > 1000 ? 1 : 1 - Math.exp(-1.6 * dt)
-        this.eye.value = this.eyes[0].texture
-        this.step(steps.adapt, last, this.eyes[1])
-        this.eyes.reverse()
-        this.eye.value = this.eyes[0].texture
-        this.seen = now
-      }
-      if (NEAR.some(shown)) {
-        const { near } = this
-        near.uniforms.depth.value = sheet.depth(this.renderer)
-        near.set(camera, sun, sheet.height)
-        between.inked.setSize(sheet.width, sheet.height)
-        last = this.step(steps.ink, last, between.inked)
-      }
+      let last: Texture = sheet.face
+      if ([adaptation, localExposure].some(shown)) this.measure(last)
+      // Every step after this one works on finished colors.
       if ([...LIGHT, ...COLOR].some(shown)) {
         this.grades.set(
           shown(grade) ? (grade.amount ?? 1) : 0,
           shown(whiteBalance) ? (whiteBalance.amount ?? 6.5) * 1000 : 6500,
         )
-        between.developed.setSize(sheet.width, sheet.height)
-        last = this.step(steps.develop, last, between.developed)
+        last = this.step(steps.develop, last, this.sized('developed', sheet))
       }
-      if (this.plan.endsWith('large')) {
-        this.renderer.getDrawingBufferSize(this.pageSize)
-        between.large.setSize(this.pageSize.x, this.pageSize.y)
-        last = this.step(steps.enlarge, last, between.large)
+      if (NEAR.some(shown)) {
+        near.uniforms.depth.value = sheet.depth(this.renderer)
+        near.set(camera, sun, sheet.height)
+        last = this.step(steps.ink, last, this.sized('inked', sheet))
       }
+      if (shown(smooth)) last = this.smoothed(last, sheet)
+      const large = plan.endsWith('large')
+      if (large) last = this.step(steps.enlarge, last, this.sized('large', this.page.domElement))
       const strength = (l: typeof sharpen) => Number(shown(l)) * (l.amount ?? 1)
-      this.crisp.value = Math.max(strength(sharpen), this.plan.endsWith('large') ? strength(upscale) : 0)
-      this.beat.value = Math.floor(now / 83) % 97
+      this.crisp.value = Math.max(strength(sharpen), large ? strength(upscale) : 0)
+      this.beat.value = Math.floor(performance.now() / 83) % 97
       this.step(steps.print, last, null)
     })
   }
