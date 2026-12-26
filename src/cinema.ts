@@ -6,7 +6,6 @@ import {
   Vector2,
   Vector4,
   type DepthTexture,
-  type Object3D,
   type PerspectiveCamera,
   type QuadMesh,
 } from 'three/webgpu'
@@ -40,9 +39,8 @@ import {
 } from 'three/tsl'
 import { shown } from './looks.ts'
 import { bokeh, over, shutter, spread, type Lens } from './optics.ts'
-import type { Renderer } from './passes.ts'
 import type { Shade } from './shade.ts'
-import { Vectors } from './vectors.ts'
+import type { Vectors } from './vectors.ts'
 
 // What a lens does to the picture of a shot: blur what is out of focus, and what
 // moved while the shutter was open. Both keep the edges of a print. A point out
@@ -59,7 +57,7 @@ const LONG = 0.05
 const RINGS = 4
 const STEPS = 12
 // The ink line round a fighter is drawn outside it and has no depth of its own.
-const LINE = 0.0036
+export const LINE = 0.0036
 
 // The points of a honeycomb, ring by ring, each with the ring it is on. The
 // iris is turned as far as the halftone is.
@@ -85,7 +83,7 @@ type Step = (sheet: QuadMesh, from: Texture, to: RenderTarget) => Texture
 const inverse = new Matrix4()
 
 export class Cinema {
-  readonly vectors = new Vectors()
+  private readonly vectors: Vectors
   private readonly made = {
     aimed: target(),
     widest: target(),
@@ -112,7 +110,14 @@ export class Cinema {
   >
 
   // `from` is the picture a step reads and `size` how many dots it has.
-  constructor(quad: (node: Shade) => QuadMesh, from: Shade, size: Shade, depth: DepthTexture) {
+  constructor(
+    quad: (node: Shade) => QuadMesh,
+    from: Shade,
+    size: Shade,
+    depth: DepthTexture,
+    vectors: Vectors,
+  ) {
+    this.vectors = vectors
     this.depth = texture(depth) as unknown as Shade
     this.steps = { ...this.focusing(quad, from, size), ...this.moving(quad, from, size) }
   }
@@ -194,7 +199,7 @@ export class Cinema {
             .toVar()
           const from = p.z.mul(wide).toVar()
           // A plate lies over this dot if it is wide enough to reach it.
-          const over = smoothstep(-0.7, 0.3, abs(s.a).sub(from)).toVar()
+          const over = smoothstep(-0.4, 0.2, abs(s.a).sub(from)).toVar()
           // Bright things win, as they would if the picture held real light.
           const bright = dot(s.rgb, vec3(0.3, 0.6, 0.1))
           const weight = over.mul(bright.mul(bright).mul(5).add(1)).toVar()
@@ -219,7 +224,7 @@ export class Cinema {
       const wide = reach.sample(here.div(dots)).level(0).r
       const sum = plates.sample(here.div(dots)).level(0).toVar()
       for (let k = 0; k < 6; k++) {
-        const p = comb[k].clone().multiplyScalar(0.45)
+        const p = comb[k].clone().multiplyScalar(0.18)
         sum.addAssign(plates.sample(here.add(vec2(p.x, p.y).mul(wide)).div(dots)).level(0))
       }
       return sum.div(7)
@@ -251,11 +256,11 @@ export class Cinema {
     const { made, line, expose, vectors } = this
     const here = screenCoordinate.xy
     const moved = texture(vectors.target.texture) as unknown as Shade
-    const half = vec2(moved.size(int(0))).toVar()
     const flow = Fn(() => {
+      const half = size.div(HALF).ceil().toVar()
       const at = here.sub(0.5).toVar()
       const far = this.away(at.mul(HALF).add(0.5), size).toVar()
-      const body = moved.load(ivec2(at)).toVar()
+      const body = moved.sample(here.div(half)).level(0).toVar()
       const reach = line.div(HALF)
       for (const [x, y] of [
         [1, 0],
@@ -263,7 +268,10 @@ export class Cinema {
         [0, 1],
         [0, -1],
       ]) {
-        const near = moved.load(ivec2(clamp(at.add(vec2(x, y).mul(reach)), vec2(0), half.sub(1)))).toVar()
+        const near = moved
+          .sample(here.add(vec2(x, y).mul(reach)).div(half))
+          .level(0)
+          .toVar()
         body.assign(select(near.a.greaterThan(0).and(body.a.equal(0)), near, body))
       }
       // Cover in front of a body doesn't move with it.
@@ -279,6 +287,7 @@ export class Cinema {
     })()
 
     const flows = texture(made.flow.texture) as unknown as Shade
+    const dots = vec2(flows.size(int(0))).toVar()
     const rush = Fn(() => {
       const most = vec3(0).toVar()
       Loop(12, 12, ({ i, j }: { i: Shade; j: Shade }) => {
@@ -287,7 +296,7 @@ export class Cinema {
             .sub(5.5)
             .mul(TILE / 4),
         )
-        const v = flows.sample(at.div(half)).level(0).xy.toVar()
+        const v = flows.sample(at.div(dots)).level(0).xy.toVar()
         const l = dot(v, v).toVar()
         If(l.greaterThan(most.z), () => {
           most.assign(vec3(v, l))
@@ -329,14 +338,13 @@ export class Cinema {
     return { flow: quad(flow), rush: quad(rush), smear: quad(smear) }
   }
 
-  // Take the finished picture of a shot through its lens.
+  // Take the finished picture of a shot through its lens. The vectors are drawn.
   take(
-    { step, renderer, out }: { step: Step; renderer: Renderer; out: () => RenderTarget },
+    { step, out }: { step: Step; out: () => RenderTarget },
     from: Texture,
     depth: DepthTexture,
     camera: PerspectiveCamera,
     lens: Lens,
-    moving: Iterable<Object3D>,
   ) {
     const { steps, made } = this
     const { width, height } = from.image as { width: number; height: number }
@@ -362,7 +370,6 @@ export class Cinema {
     }
     if (shown(shutter)) {
       const { vectors } = this
-      vectors.draw(renderer, camera, w, h, moving, lens.cut)
       made.flow.setSize(w, h)
       made.rush.setSize(Math.ceil(w / TILE), Math.ceil(h / TILE))
       this.back.value.copy(vectors.then.value).multiply(inverse.copy(vectors.now.value).invert())
@@ -378,7 +385,6 @@ export class Cinema {
   // Give back the room they took.
   rest() {
     for (const t of Object.values(this.made)) t.setSize(1, 1)
-    this.vectors.target.setSize(1, 1)
   }
 
   // Every step, and what it is drawn to. The last of each kind goes to `out`.

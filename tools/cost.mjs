@@ -1,9 +1,11 @@
-// node tools/cost.mjs <look> [<look> ...] [--scene spells|court|<boss>] [--quality low] [--rounds 2] [--webgl]
+// node tools/cost.mjs <look> [<look> ...] [--scene spells|court|<boss>] [--at 4] [--quality low] [--rounds 2] [--webgl]
 //
 // What a look costs, at 3840 x 2160 with no frame cap: whole frames counted with
 // it off, on, off and on again. On a busy computer ask for a dozen rounds. They
 // are shorter, and only the quietest third counts, since a neighbor can only ever
-// add to a frame. Runs wait for each other, since two at once would spoil both.
+// add to a frame. `--at` plays a third of a second of a boss's entrance over and
+// over, this many seconds into it. Runs wait for each other, since two at once
+// would spoil both.
 import { existsSync, mkdirSync, mkdtempSync, rmSync, statSync, utimesSync } from 'node:fs'
 import { tmpdir } from 'node:os'
 import { join } from 'node:path'
@@ -20,6 +22,7 @@ const scene = flag('scene') ?? 'spells'
 const quality = flag('quality') ?? 'ultra'
 const rounds = Number(flag('rounds') ?? 2)
 const many = rounds > 4
+const at = flag('at')
 const webgl = args.includes('--webgl')
 const names = args.filter((a) => !a.startsWith('--'))
 
@@ -60,7 +63,20 @@ try {
   await page.goto(server.resolvedUrls.local[0] + `?lab&seed=7&god=1&${where}` + (webgl ? '&webgl' : ''))
   await page.locator('#hp').waitFor({ timeout: 60000 })
   await page.waitForTimeout(scene === 'spells' || scene === 'court' ? 3000 : 7500)
-  if (scene !== 'court') await page.evaluate(() => void __lab.spawn('grunt', 24, 'center'))
+  if (at)
+    await page.evaluate(async (at) => {
+      const { ENTRANCE } = await import('/src/systems/tower.ts')
+      await __lab.restart()
+      __lab.pause(true)
+      const again = () => {
+        __lab.act((g) => (g.timer = ENTRANCE - at - 0.3 * ((performance.now() / 300) % 1)))
+        requestAnimationFrame(again)
+      }
+      again()
+      // The title is still over the court.
+      await new Promise((done) => setTimeout(done, 2500))
+    }, Number(at))
+  else if (scene !== 'court') await page.evaluate(() => void __lab.spawn('grunt', 24, 'center'))
   if (scene === 'spells')
     await page.evaluate(async () => {
       const { ecs } = await import('/src/ecs/world.ts')

@@ -150,7 +150,7 @@ export type MatchHost = {
   numbers: () => boolean
   resize: () => void
   // Takes over a picture once it is drawn.
-  picture: Pick<Picture, 'compile' | 'warm' | 'begin' | 'finish' | 'films'>
+  picture: Pick<Picture, 'compile' | 'warm' | 'begin' | 'lean' | 'finish' | 'films'>
   yieldFrame: () => Promise<void>
   yieldPace: (ms: number) => Promise<void>
   // Resolves once no fighter is making an entrance, or a player is waiting.
@@ -1313,7 +1313,9 @@ export class MatchWorld {
       this.take && !this.impact.copies && picture.films() ? [this.impact.root, this.damage.root] : []
     const seen = over.map((o) => o.visible)
     for (const o of over) o.visible = false
+    const straight = picture.lean(camera)
     renderer.render(scene, camera)
+    straight()
     over.forEach((o, i) => (o.visible = seen[i]))
     picture.finish(camera, sun, this.moving(), () => {
       if (!over.length) return

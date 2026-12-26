@@ -46,9 +46,11 @@ import { enlarged, sharpened, type Dots } from './enlarge.ts'
 import { Cinema } from './cinema.ts'
 import { gradeTable } from './grades.ts'
 import { look, shown } from './looks.ts'
-import { CINE, type Lens } from './optics.ts'
+import { CINE, type Lens, shutter } from './optics.ts'
 import { aside, compiled, lens, room, type Renderer } from './passes.ts'
 import { Drawn, type Shade } from './shade.ts'
+import { Temporal, temporal } from './temporal.ts'
+import { Vectors } from './vectors.ts'
 
 // The fight is drawn straight to the canvas. When a look has something to do to
 // the whole picture, the picture is held back first and finished here.
@@ -215,7 +217,9 @@ export class Picture {
     shot: target(),
     other: target(),
   }
+  private readonly vectors = new Vectors()
   private readonly cinema: Cinema
+  private readonly temporal: Temporal
   private readonly near: ReturnType<typeof shutIn>
   // The last step, for a page that more is drawn on. A quad leaves out the four
   // samples of the canvas, and whatever came next would find an old page in them.
@@ -232,7 +236,8 @@ export class Picture {
     const dots: Dots = (at) => from.sample(clamp(at.add(0.5), 0.5, size.sub(0.5)).div(size)).level(0).rgb
     const meter = texture(this.meter.texture)
     this.near = shutIn(new DepthTexture(1, 1), from, size)
-    this.cinema = new Cinema(quad, from, size, new DepthTexture(1, 1))
+    this.cinema = new Cinema(quad, from, size, new DepthTexture(1, 1), this.vectors)
+    this.temporal = new Temporal(quad, from, size, new DepthTexture(1, 1), this.vectors)
     this.steps = {
       ink: quad(vec4(this.near.inked(screenCoordinate.xy.sub(0.5)), 1)),
       measure: quad(metered(from, share, screenSize.reciprocal())),
@@ -294,7 +299,7 @@ export class Picture {
     if (!fight || !this.able) return ''
     const large = this.smaller && shown(upscale)
     const light = LIGHT.some(shown)
-    if (!large && !light && ![...NEAR, ...COLOR, ...PRINT].some(shown)) return ''
+    if (!large && !light && !shown(temporal) && ![...NEAR, ...COLOR, ...PRINT].some(shown)) return ''
     return (light ? 'light' : 'plain') + (large ? ' large' : '')
   }
   // Whether a look has been switched since the canvas was sized.
@@ -324,6 +329,8 @@ export class Picture {
     else {
       for (const t of Object.values(this.between)) t.setSize(1, 1)
       this.cinema.rest()
+      this.temporal.rest()
+      this.vectors.target.setSize(1, 1)
     }
     this.held = !!plan
     this.shot = undefined
@@ -365,6 +372,7 @@ export class Picture {
     const all: (readonly [Mesh, RenderTarget | null])[] = []
     if (shown(upscale)) all.push([steps.enlarge, between.large], [steps.print, null])
     if (this.films()) all.push(...cinema.sudden(between.shot), [under, null])
+    if (shown(temporal)) all.push([this.temporal.resolve, this.temporal.past[0]])
     return all
   }
   // Make them ready first, and draw them once when the canvas is free. `moving`
@@ -375,17 +383,19 @@ export class Picture {
     // The depth of a canvas has as many samples as the canvas.
     const { device } = backend(renderer)
     const size = { size: [16, 16], format: 'depth24plus-stencil8', sampleCount: renderer.samples || 1 }
-    cinema.see(readable(renderer, device.createTexture({ ...size, usage: USES }), 16, 16))
+    const depth = readable(renderer, device.createTexture({ ...size, usage: USES }), 16, 16)
+    cinema.see(depth)
+    this.temporal.see(depth)
     const ready = sudden.map(([sheet, to]) => {
       renderer.setRenderTarget(to)
       return compiled(renderer, sheet)
     })
-    if (this.films()) ready.push(cinema.vectors.compile(renderer, camera, moving))
+    if (this.films()) ready.push(this.vectors.compile(renderer, camera, moving))
     renderer.setRenderTarget(null)
     await Promise.all(ready)
   }
   warm(camera: PerspectiveCamera, moving: Iterable<Object3D>) {
-    if (this.films()) this.cinema.vectors.draw(this.renderer, camera, 16, 16, moving, true)
+    if (this.films()) this.vectors.draw(this.renderer, camera, 16, 16, moving, true)
     for (const [sheet, to] of this.sudden) this.step(sheet, blank, to)
   }
 
@@ -459,27 +469,28 @@ export class Picture {
     return out
   }
 
-  private filmed(
-    from: Texture,
-    sheet: Sheet,
-    shot: Lens,
-    camera: PerspectiveCamera,
-    moving: Iterable<Object3D>,
-  ) {
+  private filmed(from: Texture, sheet: Sheet, shot: Lens, camera: PerspectiveCamera) {
     // Two targets that take turns, so that no step reads what it writes.
     let first = false
     const by = {
-      renderer: this.renderer,
       step: (sheet: QuadMesh, from: Texture, to: RenderTarget) => this.step(sheet, from, to),
       out: () => this.sized((first = !first) ? 'shot' : 'other', sheet),
     }
-    return this.cinema.take(by, from, sheet.depth(this.renderer), camera, shot, moving)
+    return this.cinema.take(by, from, sheet.depth(this.renderer), camera, shot)
   }
 
   private sized(name: keyof typeof this.between, { width, height }: { width: number; height: number }) {
     const to = this.between[name]
     to.setSize(width, height)
     return to
+  }
+
+  // Draw the frame that comes next a part of a dot aside. The step that is handed
+  // back puts the camera straight again.
+  lean(camera: PerspectiveCamera) {
+    const { sheet, held } = this
+    if (!sheet || !held || !shown(temporal)) return () => {}
+    return this.temporal.lean(camera, sheet.width, sheet.height)
   }
 
   // Finish the picture and put it on the page.
@@ -509,9 +520,19 @@ export class Picture {
         last = this.step(steps.ink, last, this.sized('inked', sheet))
       }
       if (shown(smooth)) last = this.smoothed(last, sheet)
-      if (shot) last = this.filmed(last, sheet, shot, camera, moving)
+      const steady = shown(temporal)
+      if (steady || (shot && shown(shutter))) {
+        const [w, h] = [sheet.width, sheet.height].map((n) => (steady ? n : Math.ceil(n / 2)))
+        this.vectors.draw(this.renderer, camera, w, h, moving, shot?.cut)
+      }
+      if (shot) last = this.filmed(last, sheet, shot, camera)
       const large = plan.endsWith('large')
-      if (large) last = this.step(steps.enlarge, last, this.sized('large', this.page.domElement))
+      const { width, height } = this.page.domElement
+      if (steady) {
+        if (shot?.cut) this.temporal.forget()
+        const step = (sheet: QuadMesh, from: Texture, to: RenderTarget) => this.step(sheet, from, to)
+        last = this.temporal.gather(step, last, sheet.depth(this.renderer), width, height)
+      } else if (large) last = this.step(steps.enlarge, last, this.sized('large', { width, height }))
       const strength = (l: typeof sharpen) => Number(shown(l)) * (l.amount ?? 1)
       this.crisp.value = Math.max(strength(sharpen), large ? strength(upscale) : 0)
       this.beat.value = Math.floor(performance.now() / 83) % 97

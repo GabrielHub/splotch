@@ -14,6 +14,8 @@ export const bokeh = look('bokeh', {
   title: 'Shallow focus on bosses and knockouts, in flat six-sided plates',
   on: true,
   gpu: true,
+  // For as long as a shot lasts. A fight pays nothing for it, nor for the blur.
+  ms: 2.7,
   // The six blades of the iris are at their widest at 1.
   amount: 1,
 })
@@ -21,6 +23,7 @@ export const shutter = look('shutter', {
   title: 'Motion blur on whatever moves in those shots, and nowhere else',
   on: true,
   gpu: true,
+  ms: 2.4,
   amount: 1,
 })
 export const CINE = [bokeh, shutter]
