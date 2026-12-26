@@ -173,7 +173,7 @@ const resting = (at: number, bar: number, song: Written) =>
   !['stoppress', 'redink'].includes(song) && Math.floor(at / bar) % 4 > 1
 const TUNED: Partial<Record<Instrument | Player, number>> = {
   kick: 35, snare: 55, rim: 63, tip: 70, hat: 72, open: 70, shaker: 72, tom: 50, floor: 45, crash: 71, ghost: 54,
-  thump: 36, conga: 60, brush: 60, tick: 60,
+  thump: 36, conga: 60, brushes: 60, tick: 60,
 } // prettier-ignore
 
 export function sheet(song: Written) {
@@ -186,7 +186,7 @@ export const barOf = (song: Song) => (song in charts ? charts[song as Written].b
 export const lengthOf = (song: Written) => sheet(song).length
 export const playersOf = (song: Written) => sheet(song).players
 
-const percussion = new Set<string>(['thump', 'conga', 'brush', 'tick'])
+const percussion = new Set<string>(['thump', 'conga', 'brushes', 'tick'])
 for (const [name, { fallback }] of Object.entries(instruments))
   if (fallback === 'noise' || name === 'kick' || name === 'tom' || name === 'floor') percussion.add(name)
 
@@ -503,7 +503,7 @@ const charts: Record<Written, Chart> = {
     parts: [
       { role: 'bass', voice: 'bass', level: 0.17, walk: 'r-----5-----', to: 1 },
       { role: 'bass', voice: 'bass', level: 0.17, walk: ['r--3--5--n--', 'r--5--3--n--'], from: 2 },
-      { role: 'drums', voice: 'brush', level: 0.265, hits: '...X.....X.o', pan: -0.15 },
+      { role: 'drums', voice: 'brushes', level: 0.265, hits: '...X.....X.o', pan: -0.15 },
       { role: 'drums', voice: 'tip', level: 0.222, hits: 'x..x.ox..x.o', pan: 0.35 },
       { role: 'drums', voice: 'kick', level: 0.287, hits: 'x..o..x..o..' },
       {
@@ -1318,7 +1318,7 @@ const charts: Record<Written, Chart> = {
         hits: ['X......o..x.....', 'X..o......x.....'],
         in: 'AB',
       },
-      { role: 'drums', voice: 'brush', level: 0.104, hits: '....X.......X..o', in: 'AB', pan: -0.1 },
+      { role: 'drums', voice: 'brushes', level: 0.104, hits: '....X.......X..o', in: 'AB', pan: -0.1 },
       { role: 'drums', voice: 'tick', level: 0.0228, hits: 'x.o.x.o.x.o.x.oo', in: 'AB', pan: 0.3 },
       {
         role: 'chords',
