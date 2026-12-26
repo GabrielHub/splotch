@@ -474,7 +474,10 @@ export class Picture {
     let first = false
     const by = {
       step: (sheet: QuadMesh, from: Texture, to: RenderTarget) => this.step(sheet, from, to),
-      out: () => this.sized((first = !first) ? 'shot' : 'other', sheet),
+      out: () => {
+        first = !first
+        return this.sized(first ? 'shot' : 'other', sheet)
+      },
     }
     return this.cinema.take(by, from, sheet.depth(this.renderer), camera, shot)
   }

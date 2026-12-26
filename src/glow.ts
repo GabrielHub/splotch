@@ -2,7 +2,6 @@ import * as T from 'three'
 import {
   Discard,
   dot,
-  float,
   Fn,
   max,
   min,

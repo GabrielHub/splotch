@@ -181,7 +181,7 @@ export class Hero {
   private elapsed = 1
   // How much of the stroke is left to see, and whether a dodge has cut it short.
   private stroke = 1
-  private cut = false
+  private broken = false
   private dodged = 0
   private ripe = 0
   private heavy = false
@@ -366,11 +366,11 @@ export class Hero {
     // A dodge ends the stroke it interrupts. The blow has already landed, so the
     // arm lets go of it from where it was as the body drops into the dive. One
     // thrown in the same breath still shows, so nobody is hit by a blow unseen.
-    if (dodge > this.dodged + 0.3 && this.elapsed > dt) this.cut = true
+    if (dodge > this.dodged + 0.3 && this.elapsed > dt) this.broken = true
     this.dodged = dodge
-    if (pouring) this.cut = false
-    this.stroke = this.cut ? this.stroke * Math.exp(-30 * dt) : 1
-    if (this.cut) this.elapsed = this.stroke > 0.02 ? this.elapsed - dt : 1
+    if (pouring) this.broken = false
+    this.stroke = this.broken ? this.stroke * Math.exp(-30 * dt) : 1
+    if (this.broken) this.elapsed = this.stroke > 0.02 ? this.elapsed - dt : 1
     // The player aims independently of travel. Resolve the travel vector into
     // this pose's frame and blend across an aim reversal without flipping legs.
     const yawAngle = this.root.rotation.y
@@ -512,7 +512,7 @@ export class Hero {
       const phase = Math.min(1, Math.max(0, (t - 0.09) / 0.83))
       let angle = 2 * Math.PI * phase * phase * (3 - 2 * phase)
       // Cut short, it goes home whichever way is nearer.
-      if (this.cut) angle = (angle > Math.PI ? angle - 2 * Math.PI : angle) * this.stroke
+      if (this.broken) angle = (angle > Math.PI ? angle - 2 * Math.PI : angle) * this.stroke
       const c = Math.cos(angle),
         s = Math.sin(angle)
       turn.setFromAxisAngle(axisY, angle)
@@ -707,7 +707,7 @@ export class Hero {
   attack(heavy: boolean) {
     this.heavy = heavy
     this.elapsed = 0
-    this.cut = false
+    this.broken = false
   }
   // A blow travelling this way across the court. It moves the drawing only.
   buffet(dx: number, dz: number, power: number) {
@@ -758,7 +758,7 @@ export class Hero {
     this.cloth?.reset()
     this.shockLeft = this.effects.scorch.value = 0
     this.elapsed = 1
-    this.cut = false
+    this.broken = false
     this.flinch = this.ripe = this.dodged = 0
     this.moving =
       this.stride =
