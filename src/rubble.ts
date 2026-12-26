@@ -214,8 +214,8 @@ export class Rubble {
     }
     if (!deep) return
     b.at.y += deep * 0.5
-    b.speed.multiplyScalar(0.995)
-    b.spin.multiplyScalar(0.985)
+    b.speed.multiplyScalar(0.985)
+    b.spin.multiplyScalar(0.955)
   }
 
   private draw() {

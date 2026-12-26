@@ -1,5 +1,5 @@
 import { strict as assert } from 'node:assert'
-import { test } from 'vite-plus/test'
+import { afterEach, test, vi } from 'vite-plus/test'
 import { BoxGeometry, Object3D, Vector3, type BufferGeometry, type InstancedMesh } from 'three'
 import { shatter } from '../src/fracture.ts'
 import { Rubble } from '../src/rubble.ts'
@@ -7,7 +7,9 @@ import { createGame } from '../src/sim.ts'
 import { chapterCover, vessel } from '../src/stageProps.ts'
 import { bumper, gate } from '../src/stands.ts'
 
-// Six times the volume inside a closed skin.
+afterEach(() => void vi.restoreAllMocks())
+
+// The volume inside a closed skin.
 function volume({ attributes: { position }, index }: BufferGeometry) {
   const [a, b, c] = [new Vector3(), new Vector3(), new Vector3()]
   let sum = 0
@@ -60,6 +62,8 @@ test('every kind of cover, prop and gate can be cut', () => {
 })
 
 test('the pieces of a fallen cover land on the stone, lie still and are gone', () => {
+  let roll = 1
+  vi.spyOn(Math, 'random').mockImplementation(() => (roll = (roll * 16807) % 2147483647) / 2147483647)
   const game = createGame('pvp', [{ id: 'a', name: 'A', role: 'mage', skin: 0 }], 4)
   const rubble = new Rubble({} as never)
   rubble.learn('cover', bumper(), 13, 1)
