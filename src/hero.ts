@@ -179,6 +179,10 @@ export class Hero {
   private gradeX = 0
   private gradeZ = 0
   private elapsed = 1
+  // How much of the stroke is left to see, and whether a dodge has cut it short.
+  private stroke = 1
+  private cut = false
+  private dodged = 0
   private ripe = 0
   private heavy = false
   private tumble?: Tumble
@@ -359,6 +363,14 @@ export class Hero {
       this.heavy = false
       this.elapsed = Math.min(this.elapsed, 0.12)
     }
+    // A dodge ends the stroke it interrupts. The blow has already landed, so the
+    // arm lets go of it from where it was as the body drops into the dive. One
+    // thrown in the same breath still shows, so nobody is hit by a blow unseen.
+    if (dodge > this.dodged + 0.3 && this.elapsed > dt) this.cut = true
+    this.dodged = dodge
+    if (pouring) this.cut = false
+    this.stroke = this.cut ? this.stroke * Math.exp(-30 * dt) : 1
+    if (this.cut) this.elapsed = this.stroke > 0.02 ? this.elapsed - dt : 1
     // The player aims independently of travel. Resolve the travel vector into
     // this pose's frame and blend across an aim reversal without flipping legs.
     const yawAngle = this.root.rotation.y
@@ -400,7 +412,7 @@ export class Hero {
     slope.setFromUnitVectors(offset.set(0, 1, 0), pole.set(-this.gradeX, 1, -this.gradeZ).normalize())
     // Cross the main arc quickly, linger through follow-through and recover.
     const t = Math.min(1, this.elapsed / (this.heavy ? 0.54 : 0.32))
-    const extension = Math.sin(t * (2 - t) * Math.PI)
+    const extension = Math.sin(t * (2 - t) * Math.PI) * this.stroke
     if (this.kind in creatures) return this.animateCreature(extension, air, compression, dt)
     const running = this.moving * (1 - air)
     const breath = Math.sin(this.clock * 2.5) * (1 - running)
@@ -476,6 +488,7 @@ export class Hero {
       windup,
       extension,
       t,
+      stroke: this.stroke,
       heavy: this.heavy,
     })
     // An enemy bends the shared pose into its own.
@@ -497,7 +510,9 @@ export class Hero {
     let stepAround = 0
     if (spinning) {
       const phase = Math.min(1, Math.max(0, (t - 0.09) / 0.83))
-      const angle = 2 * Math.PI * phase * phase * (3 - 2 * phase)
+      let angle = 2 * Math.PI * phase * phase * (3 - 2 * phase)
+      // Cut short, it goes home whichever way is nearer.
+      if (this.cut) angle = (angle > Math.PI ? angle - 2 * Math.PI : angle) * this.stroke
       const c = Math.cos(angle),
         s = Math.sin(angle)
       turn.setFromAxisAngle(axisY, angle)
@@ -692,6 +707,7 @@ export class Hero {
   attack(heavy: boolean) {
     this.heavy = heavy
     this.elapsed = 0
+    this.cut = false
   }
   // A blow travelling this way across the court. It moves the drawing only.
   buffet(dx: number, dz: number, power: number) {
@@ -742,7 +758,8 @@ export class Hero {
     this.cloth?.reset()
     this.shockLeft = this.effects.scorch.value = 0
     this.elapsed = 1
-    this.flinch = this.ripe = 0
+    this.cut = false
+    this.flinch = this.ripe = this.dodged = 0
     this.moving =
       this.stride =
       this.forward =

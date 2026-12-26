@@ -168,7 +168,7 @@ async function start() {
       sound?.event(e, g, focusX)
     },
     track(g: Game | undefined, scene?: 'menu' | 'audio') {
-      sound?.track(g, scene)
+      sound?.track(g, scene, world.focusX)
     },
   }
 
@@ -920,7 +920,7 @@ async function start() {
       show(page)
       // Show the new strength in the hand that chose it.
       touch('slam')
-    } else if (cmd === 'sound' || cmd === 'shake' || cmd === 'numbers') {
+    } else if (cmd === 'sound' || cmd === 'headphones' || cmd === 'shake' || cmd === 'numbers') {
       data[cmd] = !data[cmd]
       save()
       show(page)

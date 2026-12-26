@@ -78,6 +78,55 @@ test('the casting hand stays forward while water pours and lowers on release', (
   hero.dispose()
 })
 
+test('a dodge ends the stroke it interrupts, and only that one', () => {
+  for (const role of roles)
+    // Early in a stroke, and with a spin more than half way round.
+    for (const [heavy, at] of [
+      [false, 6],
+      [true, 6],
+      [true, 20],
+    ] as const) {
+      const heroes = [0, 1, 2].map(() => new Hero({ role, skin: 0 }))
+      const [struck, still, both] = heroes
+      const fist = (hero: Hero) => {
+        hero.root.updateMatrixWorld(true)
+        const hand = (hero.root.children[0] as SkinnedMesh).skeleton.getBoneByName('handR')!
+        return hand.localToWorld(palm.handR.clone().divideScalar(375))
+      }
+      const apart = (hero: Hero) => fist(hero).distanceTo(fist(still))
+      struck.attack(heavy)
+      let most = 0
+      for (let i = 0; i < at; i++) {
+        for (const hero of heroes) hero.animate(1 / 60, { vx: 6 })
+        most = Math.max(most, apart(struck))
+      }
+      assert.ok(most > 0.25, `${role} strikes`)
+      // The third throws its blow on the frame it starts to dodge.
+      both.attack(heavy)
+      let last = fist(struck)
+      let shown = 0
+      for (let i = 0; i < 9; i++) {
+        for (const hero of heroes) hero.animate(1 / 60, { vx: 20, dash: Math.min(1, (0.145 - i / 60) * 7) })
+        const now = fist(struck)
+        assert.ok(now.distanceTo(last) < 0.45, `${role} jumped ${now.distanceTo(last)}`)
+        last = now
+        shown = Math.max(shown, apart(both))
+      }
+      assert.ok(apart(struck) < 0.04, `${role} still ${apart(struck)} into its stroke`)
+      assert.ok(shown > 0.2, `${role} threw and dodged at once`)
+      // The next blow is a whole one again.
+      for (const hero of heroes) for (let i = 0; i < 60; i++) hero.animate(1 / 60, { vx: 6 })
+      struck.attack(heavy)
+      let again = 0
+      for (let i = 0; i < 12; i++) {
+        for (const hero of heroes) hero.animate(1 / 60, { vx: 6 })
+        again = Math.max(again, apart(struck))
+      }
+      assert.ok(again > 0.25)
+      for (const hero of heroes) hero.dispose()
+    }
+})
+
 test('a weapon out of range falls back to the class default', () => {
   const [odd, plain] = [9, 0].map((weapon) => new Hero({ role: 'warrior', skin: 0, weapon }))
   assert.equal(odd.model.geometry, plain.model.geometry)

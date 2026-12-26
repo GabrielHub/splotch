@@ -506,6 +506,7 @@ function content(page: Page, info: Info): [string, string] {
           volume('musicVolume', 'Music') +
           volume('effectsVolume', 'SFX') +
           soundtrack() +
+          btn('headphones', 'Headphones', undefined, data.headphones ? 'On' : 'Off') +
           '<p class="playing" id="playing"></p>',
       ]
     case 'bindings':

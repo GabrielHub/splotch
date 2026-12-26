@@ -215,7 +215,7 @@ export const orchestra = {
       0.5,
     ),
   },
-  brush: {
+  brushes: {
     seconds: 0.3,
     roots: [60],
     render: (data) => {

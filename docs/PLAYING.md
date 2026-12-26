@@ -64,6 +64,8 @@ Every Horde stage has its own songs, and bosses have two between them. A boss so
 
 Drag the Music and SFX sliders or select a slider and press left or right. Set either to 0% to silence it. Master sound mutes both without changing your levels. The browser saves your choices.
 
+Turn on **Headphones** if you are the only one listening and wearing a pair. The fight is then all the way round you, with the top of the screen ahead. Leave it off for speakers. Either way, a shot that goes close by you drops in pitch as it passes, and cover dulls what happens behind it but never a warning.
+
 Each color has a note as you mix. A high chime marks full charge. On release, listen for the splash of Water, crackle of Fire, snap of Spark and woody knock of Growth.
 
 ### Xbox on Windows
@@ -305,6 +307,6 @@ A round opens with the name of the stage and the one thing to know about it. The
 - **Mana is short** in the Counting House. Hits knock coins out of a rival, and the coin shows whose it was. They can't pick it up again for a moment, so get there first.
 - **The floor comes apart** in the Bindery. Fall in and you lose some health.
 - **The press comes down** in the Crown Press, so find a hole in the plate. In High Water, get behind a house before the wave. Spark still calls down its second bolt at the press.
-- **Loose Leaf stands on its edge.** Push up to jump and down to drop through a ledge. Ledges stop shots, sweeps and blasts, but lightning still jumps past them and a big mix can be called down on either side. Falling off the page costs health.
+- **Loose Leaf stands on its edge.** Push up to jump and down to drop through a ledge. A jump pressed just after you run off a ledge still counts. Ledges stop shots, sweeps and blasts, but lightning still jumps past them and a big mix can be called down on either side. Falling off the page costs health.
 
 If the stage finishes somebody off, the knockout belongs to the last rival who hit them, as long as that was only moments ago. Nobody gets away by jumping: without a rival to thank for it, the stage always leaves you a little health.
