@@ -3,6 +3,7 @@ import * as T from 'three'
 import { test } from 'vite-plus/test'
 import { Glow } from '../src/glow.ts'
 import { GLOWING } from '../src/layers.ts'
+import { castFrom, type Renderer } from '../src/passes.ts'
 
 function stage() {
   const scene = new T.Scene()
@@ -10,22 +11,25 @@ function stage() {
   const camera = new T.PerspectiveCamera()
   const spell = new T.Object3D()
   const passes: { scene: T.Object3D; layers: number; overlay: boolean }[] = []
-  let target: T.WebGLRenderTarget | null = null
+  let target: T.RenderTarget | null = null
+  const sun = new T.DirectionalLight()
+  castFrom(sun)
   let failing = false
   const glow = new Glow()
   const renderer = {
     domElement: { width: 1600, height: 900 },
-    shadowMap: { autoUpdate: true },
     getRenderTarget: () => target,
-    setRenderTarget: (next: T.WebGLRenderTarget | null) => (target = next),
+    setRenderTarget: (next: T.RenderTarget | null) => (target = next),
     getClearColor: (c: T.Color) => c.set(0x123456),
     getClearAlpha: () => 1,
     setClearColor: () => {},
     render: (s: T.Object3D, c: T.Camera) => {
       passes.push({ scene: s, layers: c.layers.mask, overlay: glow.root.visible })
+      // The halo borrows the shadows of the main picture.
+      assert.equal(sun.shadow.autoUpdate, false)
       if (failing) throw new Error('interrupted')
     },
-  } as unknown as T.WebGLRenderer
+  } as unknown as Renderer
   return {
     glow,
     spell,
@@ -35,7 +39,7 @@ function stage() {
     restored() {
       assert.equal(target, null)
       assert.equal(scene.background, background)
-      assert.equal(renderer.shadowMap.autoUpdate, true)
+      assert.equal(sun.shadow.autoUpdate, true)
       assert.equal(camera.layers.mask, 1)
     },
   }

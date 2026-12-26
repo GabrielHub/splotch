@@ -5,7 +5,7 @@ import { FloorMarks, LEAVE } from '../src/floorMarks.ts'
 
 const red = new Color('red')
 const DANGER = 12
-const setup = () => new FloorMarks({ vertexShader: '', fragmentShader: '', uniforms: {} }, 8, 7)
+const setup = () => new FloorMarks({ uniforms: {}, nodes: () => ({}) }, 8, 7)
 const put = (m: FloorMarks, x: number, age = 0.5) => m.put(DANGER, x, 0, 1, red, 1, age, 0, 0)
 const life = (m: FloorMarks, i: number) => {
   const a = m.mesh.geometry.getAttribute('life')
