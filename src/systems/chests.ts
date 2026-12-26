@@ -40,7 +40,7 @@ const PLACES: readonly Point[] = [
 // Chests stand a sign's width apart where the court has room for it.
 const CLEAR = { wide: 8, gap: 4.4, cover: 2, rim: 1.2, far: 10.5 }
 
-// Whether a station fits here: whole ground all round it, off the lift, out of
+// Whether a station fits here: whole, level ground all round it, off the lift, out of
 // the cover, apart from the others, and not on top of somebody.
 function fits(
   game: Game,
@@ -57,7 +57,7 @@ function fits(
   for (let x = -1; x <= 1; x++)
     for (let z = -1; z <= 1; z++) {
       const tile = tileAtXY(game, map, p.x + x * CLEAR.rim, p.z + z * CLEAR.rim)
-      if (!tile || tile.gate !== undefined) return false
+      if (!tile || tile.gate !== undefined || tile.rise) return false
     }
   return !map.structMeta.some(({ block: b }) => {
     if (broken(game, b)) return false
