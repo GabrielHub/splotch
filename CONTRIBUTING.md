@@ -76,6 +76,8 @@ Scripts drive the same actions through `window.__lab`. Actions apply between sim
 | `act(fn)`, `run(id, ...args)`, `actions()`, `bosses()` | Run a function on the match or a panel entry by id, list entries and boss kinds   |
 | `open()`, `close()`, `form()`                          | Show the panel or the scenario form                                               |
 
+**Effects** throws the pieces that fly off a blow again and again while you change their recipe, and copies the result for `src/effects/throws.ts`. **Pose** opens a table with one fighter or monster on it: pick a move, stop the clock anywhere, then drag a glove, a boot, the hips or the head and the body follows.
+
 While a boss with a gimmick lives, the panel adds a **Bosses** group. Each entry sets that boss's own state so its own rule acts on the next tick, or deals damage through the normal path. Script it with `__lab.run(id)`.
 
 | Id                | Entry                          | Effect                                                                |
