@@ -490,6 +490,7 @@ export class MatchWorld {
         this.glow.compile(renderer, warmScene, warmCam, this.effects.emitters),
         warmPortraits(renderer),
         host.picture.compile(warmCam, this.moving()),
+        host.spellShadows.compile(renderer),
         ...this.arena.compile(renderer),
       ]
       void host.calm().then(rehearseSpread)
