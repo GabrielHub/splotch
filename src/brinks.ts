@@ -107,6 +107,11 @@ function brink(
     const lies = over(x, z)
     if (lies > top - 0.12 && lies < top + COPING) open = Math.max(lies, top)
   }
+  // A post may stand on each corner of a top that is open in between.
+  const covered = (p: V, k: number) =>
+    over(p[0] + (mid[0] - p[0]) * k, p[2] + (mid[2] - p[2]) * k) > p[1] + (mid[1] - p[1]) * k + 0.1
+  const looks = n[1] < 0.6 ? [] : at.flatMap((p) => [covered(p, 0.1), covered(p, 0.5), covered(p, 0.8)])
+  const shut = Number(looks.filter((c) => c).length > looks.length * 0.7)
   return at.map((p) => {
     const far = Array.from({ length: 4 }, (_, k) => {
       const e = edges[k]
@@ -114,10 +119,7 @@ function brink(
       const d = (p[0] - e.a[0]) * e.into[0] + (p[1] - e.a[1]) * e.into[1] + (p[2] - e.a[2]) * e.into[2]
       return (e.proud ? 1 : -1) * Math.max(1e-4, d)
     })
-    if (n[1] >= 0.6) {
-      const [x, z] = [p[0] + (mid[0] - p[0]) * 0.1, p[2] + (mid[2] - p[2]) * 0.1]
-      return [...far, over(x, z) > p[1] + 0.1 ? 1 : 0]
-    }
+    if (n[1] >= 0.6) return [...far, shut]
     return [...far, open === -Infinity ? SHUT : open - p[1]]
   })
 }

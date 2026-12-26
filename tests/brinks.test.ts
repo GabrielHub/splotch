@@ -44,6 +44,13 @@ test('nothing settles under a ledge, and an inside corner never chips', () => {
   assert.ok(under.filter((c) => c.up > 0.9).every((c) => c.lip === 1))
   assert.ok(under.filter((c) => c.out > 0.9).every((c) => c.lip === SHUT))
 
+  // The same top with a post on each corner is still open in the middle.
+  const posts = new Sculpt()
+  posts.brick(0, 0, 0, 4, 1, 4, 200)
+  for (const x of [-1.8, 1.8]) for (const z of [-1.8, 1.8]) posts.brick(x, 1, z, 0.4, 1, 0.4, 200)
+  const table = corners(posts.geometry()).filter((c) => c.up > 0.9 && c.at[1] === 1)
+  assert.ok(table.length && table.every((c) => c.lip === 0))
+
   const step = new Sculpt()
   const wall: V[] = [
     [0, 0, 0],
