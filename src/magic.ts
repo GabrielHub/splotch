@@ -226,6 +226,8 @@ function glyphs() {
 let noise: T.DataTexture | undefined
 let sigil: T.CanvasTexture | undefined
 
+// The same noise, for water outside the fight.
+export const flowNoise = () => (noise ??= flowTexture())
 export function warmMagicTextures() {
   noise ??= flowTexture()
   sigil ??= glyphs()

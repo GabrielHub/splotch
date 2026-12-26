@@ -332,6 +332,7 @@ export class Arena {
   upload(renderer: Renderer) {
     this.court.upload(renderer)
     this.pigment.upload(renderer)
+    this.around.sea.update(renderer, this.now)
   }
 
   compile(renderer: Renderer) {
@@ -342,6 +343,7 @@ export class Arena {
   warm(renderer: Renderer) {
     this.pigment.warm(renderer)
     this.light.warm(renderer)
+    this.around.sea.warm(renderer)
   }
 
   prepareRehearsal() {
