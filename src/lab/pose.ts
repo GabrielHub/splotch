@@ -27,6 +27,7 @@ import type { Move } from '../emotes/pose.ts'
 import { joints, palm, rivals, type Joint } from '../fighterArt.ts'
 import { Hero, loadHeroRoster, type Pose } from '../hero.ts'
 import { plant } from '../limbs.ts'
+import { canTrace } from '../rays.ts'
 import { LEFT, reachFor, RIGHT } from '../reach.ts'
 import { lights } from '../stageScene.ts'
 import { sunlight } from '../sunlight.ts'
@@ -107,6 +108,8 @@ class PoseTable {
     const { root, canvas } = this
     canvas.width = WIDE
     canvas.height = TALL
+    // The fallback reads a picture from the bottom up.
+    if (!canTrace(renderer)) canvas.style.transform = 'scaleY(-1)'
     root.id = 'lab-pose'
     root.innerHTML = `<div class="lab-head"><b>Pose</b><span>Drag a dot. Drag the paper to turn.</span><button type="button" data-pose="close" aria-label="Close pose view">×</button></div>
       <div class="lab-row"><select data-pose="who" aria-label="who">${Object.keys(WHO).map(option).join('')}</select><select data-pose="act" aria-label="doing">${Object.keys(ACTS).map(option).join('')}</select><select data-pose="face" aria-label="face">${['Own face', ...SIGNS].map(option).join('')}</select></div>
