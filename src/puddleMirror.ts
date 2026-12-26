@@ -34,6 +34,7 @@ export const puddleMirror = look('puddleMirror', {
   title: 'Fighters and cover mirrored in rain puddles, ray traced',
   on: true,
   gpu: true,
+  ms: 0.6,
 })
 
 const { wide: WIDE, tall: TALL } = mirrorCorner

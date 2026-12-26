@@ -39,6 +39,7 @@ export const softShade = look('softShade', {
   title: 'Soft shade and color from whoever stands on the stone, ray traced',
   on: true,
   gpu: true,
+  ms: 0.3,
 })
 
 const POINTS = shadeCorner.wide
