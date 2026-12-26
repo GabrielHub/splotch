@@ -43,6 +43,7 @@ import {
 import { LampLight } from './lampLight.ts'
 import { compiled, lens, type Renderer } from './passes.ts'
 import { Drawn, type Shade } from './shade.ts'
+import { closeSky, gather, openSky } from './skyLight.ts'
 import { FIELD, sunlight as uniforms } from './sunlight.ts'
 
 // The light each place has. `sun` points at the lamp or the sky it comes from.
@@ -538,6 +539,7 @@ export class StageLight {
   private readonly own = drawnFrom(this.lamps)
   private readonly landing = landing(this.own)
   private age = Infinity
+  private gathered = ''
   private readonly quad = new Mesh(
     new PlaneGeometry(2, 2),
     new Drawn(this.own, {
@@ -601,6 +603,12 @@ export class StageLight {
     sky.groundColor.set(0xe8dbe6).lerp(ground, 0.7)
     ;(scene.fog as Fog).color.copy(this.haze).multiplyScalar(0.72)
     if (scene.background instanceof Color) scene.background.copy(this.haze).multiplyScalar(0.18)
+    openSky(uniforms.gloom.value)
+    // The sky changes only between floors, and as color comes back to the stone.
+    const seen = [this.sun.x, this.sun.z, this.ink.r, this.haze.g, ground.r, ground.g, ground.b].join()
+    if (seen === this.gathered) return
+    this.gathered = seen
+    gather({ sun: this.sun, key: this.key, ink: this.ink, haze: this.haze, ground })
   }
 
   private draw(renderer: Renderer) {
@@ -637,5 +645,6 @@ export class StageLight {
   // Nothing hangs over the menu.
   leave() {
     uniforms.veil.value = uniforms.gloom.value = 0
+    closeSky()
   }
 }

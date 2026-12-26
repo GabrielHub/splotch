@@ -36,6 +36,7 @@ import { onPaving } from '../floorCast'
 import { Stamped, standing, tinted } from '../floorMarks'
 import { Magic } from '../magic'
 import type { Shade } from '../shade'
+import { SpellMap } from '../spellMap'
 import { type Backdrop, waterShader } from '../water'
 
 export const tau = Math.PI * 2
@@ -307,6 +308,8 @@ export class EffectDraw {
   // Every light a spell asked for of late. The scene has three real ones. The
   // Lamp House draws all of these into its picture of the light.
   readonly glows: Glow[] = []
+  // The same for every other floor, with whole lines among them.
+  readonly spells = new SpellMap()
 
   constructor(lights?: T.PointLight[]) {
     this.grasses.castShadow = this.flowers.castShadow = true
@@ -338,10 +341,27 @@ export class EffectDraw {
     const decay = Math.exp(-dt * 9.8)
     for (const l of this.lights) l.intensity *= decay
     for (const g of this.glows) g.intensity *= decay
+    this.spells.dim(decay)
+  }
+
+  // A long light: `intensity` is what each few metres of it give off.
+  along(
+    x: number,
+    y: number,
+    z: number,
+    dx: number,
+    dy: number,
+    dz: number,
+    color: string,
+    intensity: number,
+    wide?: number,
+  ) {
+    this.spells.shed([x, y, z], [x + dx, y + dy, z + dz], colorOf(color), intensity, wide)
   }
 
   light(x: number, y: number, z: number, color: string, intensity: number) {
     this.glow(x, z, color, intensity)
+    this.along(x, y, z, 0, 0, 0, color, intensity)
     let l = this.lights[0]
     for (let i = 0; i < this.lights.length; i++) {
       const v = this.lights[i]
@@ -402,9 +422,11 @@ export class EffectDraw {
     }
     const width = (0.14 + 0.32 * power) * Math.min(1, 0.58 + 0.06 * length)
     // A long arc lights the ground all the way along.
-    if (length > 1.4)
+    if (length > 1.4) {
+      this.along(x, y, z, dx, dy, dz, c, 20 * intensity)
       for (let i = 0, n = Math.ceil(length / 2.6); i <= n; i++)
         this.glow(x + (dx * i) / n, z + (dz * i) / n, c, 38 * intensity)
+    }
     this.magic.strip(line, width, c, intensity, false, 'discharge')
     for (let i = 0; i < (long ? 6 : 3); i++) {
       const a = k + i * 8.23

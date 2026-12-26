@@ -120,6 +120,7 @@ export class Effects {
     }
     for (const l of this.draw.lights) l.intensity = 0
     this.draw.glows.length = 0
+    this.draw.spells.reset()
   }
   event(e: GameEvent, actors: readonly Actor[], calm = false) {
     // Water lands as ice on a cold stage and breaks up like it.
@@ -315,6 +316,9 @@ export class Effects {
 
   get glows() {
     return this.draw.glows
+  }
+  get spells() {
+    return this.draw.spells
   }
   get lights() {
     return this.draw.lights

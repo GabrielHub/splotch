@@ -22,6 +22,7 @@ import {
   normalGeometry,
   normalize,
   normalView,
+  normalWorld,
   positionGeometry,
   positionWorld,
   pow,
@@ -37,6 +38,8 @@ import {
   vec4,
 } from 'three/tsl'
 import { joints } from './rig.ts'
+import { underRim, underSky } from './skyLight.ts'
+import { spellFill } from './spellMap.ts'
 import { turn, wornList, wornValue, type Shade, toEye } from './shade.ts'
 import { PlainLambert } from './stock.ts'
 import { gloomed, sunlight, sunlightAt, sunwardInView } from './sunlight.ts'
@@ -339,8 +342,12 @@ const inked = Fn(([outgoing]: [Shade]) => {
       base.addAssign(heat.mul(vec3(1, 0.53, 0.08)))
     })
   })
-  If(sunlight.gloom.greaterThan(0).and(slot.notEqual(0)).and(slot.notEqual(8)), () => {
-    base.mulAssign(gloomed(positionWorld))
+  // The ink line and whatever glows by itself take no light.
+  If(slot.notEqual(0).and(slot.notEqual(8)), () => {
+    base.assign(underRim(underSky(base)))
+    If(sunlight.gloom.greaterThan(0), () => {
+      base.mulAssign(gloomed(positionWorld))
+    })
   })
   const flash = slot.equal(0).select(0.18, jelly.greaterThan(0).select(0.34, 0.88))
   base.assign(mix(base, vec3(1, 0.94, 0.91), hitFlash.mul(flash)))
@@ -356,6 +363,6 @@ export class InkMaterial extends PlainLambert {
     this.effects = effects
   }
   protected override shade(out: Shade): Shade {
-    return vec4(inked(out.rgb), out.a)
+    return vec4(inked(out.rgb.add(spellFill(positionWorld, normalWorld))), out.a)
   }
 }

@@ -16,6 +16,7 @@ import {
   mix,
   normalize,
   normalView,
+  normalWorld,
   positionWorld,
   pow,
   reflect,
@@ -29,6 +30,8 @@ import {
 } from 'three/tsl'
 import type { fighterArt } from './fighterArt.ts'
 import { wornValue, type Shade, toEye } from './shade.ts'
+import { underSky } from './skyLight.ts'
+import { spellFill } from './spellMap.ts'
 import { PlainLambert } from './stock.ts'
 import { gloomed, sunlight, sunlightAt, sunwardInView } from './sunlight.ts'
 
@@ -123,7 +126,11 @@ const dressed = Fn(([outgoing]: [Shade]) => {
       .mul(0.68)
       .oneMinus(),
   )
-  const light = clamp(outgoing.mul(sunlightAt(positionWorld)), 0.12, 1.35).toVar()
+  const light = clamp(
+    outgoing.add(spellFill(positionWorld, normalWorld)).mul(sunlightAt(positionWorld)),
+    0.12,
+    1.35,
+  ).toVar()
   col.mulAssign(bands.mul(light.mul(0.56).add(0.48)))
   const eye = toEye
   // A soft fibre sheen picks up the colour of nearby magic on folds.
@@ -147,6 +154,7 @@ const dressed = Fn(([outgoing]: [Shade]) => {
       .mul(smoothstep(0.01, 0.24, charred))
       .mul(ember),
   )
+  col.assign(underSky(col))
   If(sunlight.gloom.greaterThan(0), () => {
     col.mulAssign(gloomed(positionWorld))
   })

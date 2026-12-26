@@ -16,6 +16,7 @@ import { Figure } from './figures'
 import { Footwork } from './footfalls'
 import { Hero } from './hero'
 import { Glow } from './glow'
+import { CourtField } from './courtField'
 import { altitude, MELT, seatColor, Splotches } from './splotch'
 import { canRevive, isDropping, isSplotch } from './systems/revive'
 import { Director } from './stagecraft/director'
@@ -44,7 +45,8 @@ import { Rewards } from './rewards'
 import { RINGS, type Draft } from './systems/chests'
 import { aside, compiled, toScreen, type Renderer } from './passes'
 import { canTrace, rays, type Solid, type SpellShadows } from './rays'
-import { fitLooks } from './looks'
+import { fitLooks, shown } from './looks'
+import { skyLight } from './skyLight'
 import { Air } from './weather'
 import { lean, rideTime, rush } from './ascent'
 import { SMOTHER } from './systems/bosses/lampblack'
@@ -272,6 +274,7 @@ export class MatchWorld {
   private damage!: Impacts
   private impact!: ImpactFrames
   private glow = new Glow()
+  private readonly field = new CourtField()
   private kick = new CameraKick()
   readonly cut = new ImpactCamera()
   private framedKO = false
@@ -481,12 +484,16 @@ export class MatchWorld {
         this.effects.mirror.compileSliced(renderer, warmScene, warmCam, () => host.yieldFrame(), 2),
         this.glow.compile(renderer, warmScene, warmCam, this.effects.emitters),
         warmPortraits(renderer),
+        this.effects.spells.compile(renderer),
+        this.field.compile(renderer),
         ...this.arena.compile(renderer),
       ]
       void host.calm().then(rehearseSpread)
       await Promise.all([scene, ...passes])
       host.progress(0.92)
       this.arena.warm(renderer)
+      this.field.warm(renderer)
+      this.effects.spells.warm(renderer)
       await host.yieldPace(0)
 
       // Slice 6 (pre-menu 16x16 draws): spread first-draw GPU pipeline creation
@@ -604,9 +611,11 @@ export class MatchWorld {
   }
 
   // Follow rays only while a spell is bright enough to throw a shadow.
-  private trace(high: boolean) {
+  private trace(high: boolean, game: Game) {
     const { spellShadows, renderer } = this.host
     fitLooks(high, canTrace(renderer))
+    if (shown(skyLight) || this.effects.spells.all.length) this.field.render(renderer, game)
+    this.effects.spells.render(renderer, this.host.emitters)
     if (!canTrace(renderer)) return
     const solids: Solid[] = this.arena.solids().map((mesh) => ({ mesh }))
     for (const { hero } of this.cast.values()) if (hero.root.visible) solids.push(hero.solid)
@@ -1308,7 +1317,7 @@ export class MatchWorld {
     host.scene.updateMatrixWorld()
     const autoUpdate = host.scene.matrixWorldAutoUpdate
     host.scene.matrixWorldAutoUpdate = false
-    this.trace(high)
+    this.trace(high, game)
     try {
       this.effects.flow(host.renderer, dt)
       this.effects.mirror.render(

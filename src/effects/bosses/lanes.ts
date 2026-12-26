@@ -51,4 +51,5 @@ export function laneBurst(fx: EffectDraw, g: Game, e: GameEvent, f: number) {
   }
   fx.magic.strip(path, sweep.width, c, fade, false, 'beam')
   fx.light(e.x + e.dx * 5, e.y + 1, e.z + e.dz * 5, c, 22 * fade)
+  fx.along(e.x, e.y + 0.8, e.z, e.dx * e.r, 0, e.dz * e.r, c, 12 * fade, 0.8)
 }

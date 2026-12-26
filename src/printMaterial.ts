@@ -58,6 +58,7 @@ import { CRATER } from './collision.ts'
 import { carriedAt } from './floorPages.ts'
 import { penWeight as pen } from './resolution.ts'
 import { SCREEN, display, type Shade, toEye } from './shade.ts'
+import { spelled, spellsLit } from './spellMap.ts'
 import { FIELD, lampHue, sunlight, sunlightAt } from './sunlight.ts'
 import { weathered } from './weather.ts'
 import type { worldColor } from './worldColor.ts'
@@ -681,6 +682,22 @@ class StoneLight extends LightingModel {
         })
       })
     }
+    // The spells that no lamp follows. Upright stone takes the light that falls
+    // just in front of it, and the top of a cover stands above all of it.
+    if (under(3.5) !== false)
+      If(spellsLit, () => {
+        const outward = cameraWorldMatrix.mul(vec4(normalView, 0)).xz
+        const at = worldP.xz.add(level.select(vec2(0), outward.mul(0.6)))
+        const share = level.select(
+          smoothstep(0.3, 1.1, worldP.y).oneMinus(),
+          smoothstep(0.4, 3.4, worldP.y).oneMinus(),
+        )
+        const landed = spelled(at).mul(share).toVar()
+        If(landed.r.add(landed.g).add(landed.b).greaterThan(0.004), () => {
+          lit.assign(1)
+          bounce.addAssign(landed.mul(albedo).div(Math.PI))
+        })
+      })
     // Share headroom across the three channels. Overlapping lights
     // approach their combined hue without bleaching the paint white.
     const gain = max(bounce.r, max(bounce.g, bounce.b)).add(1).reciprocal()
