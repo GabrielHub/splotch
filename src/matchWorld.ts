@@ -334,6 +334,8 @@ export class MatchWorld {
 
   async init(players: Player[]) {
     const { host } = this
+    // A look that needs WebGPU must not be asked for before we know there is any.
+    fitLooks(host.resolution.fullEffects, canTrace(host.renderer))
     // Slice 1a: procedural flow & sigil textures used by Magic/Effects.
     warmMagicTextures()
     await host.yieldFrame()
