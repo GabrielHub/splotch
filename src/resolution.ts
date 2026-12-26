@@ -23,6 +23,8 @@ export const penWeight = uniform(1)
 
 export class Resolution {
   quality: Quality = 'auto'
+  // Dots to a CSS pixel at the sharpest this display and Ultra allow.
+  sharpest = 1
   private step = 0
   private native = UHD
   private frames = 0
@@ -52,6 +54,7 @@ export class Resolution {
   // Pixel ratio for a window of this size, in CSS pixels.
   fit(width: number, height: number, ratio: number) {
     this.native = width * height * ratio ** 2
+    this.sharpest = Math.sqrt(Math.min(this.native, UHD) / (width * height))
     const fitted = Math.sqrt(this.pixels / (width * height))
     penWeight.value = Math.max(1, (height * fitted) / 1080)
     return fitted

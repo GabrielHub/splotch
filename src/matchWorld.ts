@@ -147,6 +147,8 @@ export type MatchHost = {
   shake: () => boolean
   numbers: () => boolean
   resize: () => void
+  // Hands over a picture that is drawn. See picture.ts.
+  finish: () => void
   yieldFrame: () => Promise<void>
   yieldPace: (ms: number) => Promise<void>
   // Resolves once no fighter is making an entrance, or a player is waiting.
@@ -1335,6 +1337,7 @@ export class MatchWorld {
       this.arena.heaps.render(host.renderer, host.scene, host.camera, this.arena.now, high)
       this.glow.render(host.renderer, host.scene, host.camera, this.effects.emitters, high)
       host.renderer.render(host.scene, host.camera)
+      host.finish()
     } finally {
       host.scene.matrixWorldAutoUpdate = autoUpdate
     }

@@ -1,4 +1,4 @@
-// node tools/cost.mjs <look> [<look> ...] [--scene spells|court|<boss>] [--webgl]
+// node tools/cost.mjs <look> [<look> ...] [--scene spells|court|<boss>] [--quality low] [--webgl]
 //
 // What a look costs, at 3840 x 2160 with no frame cap: whole frames counted with
 // it off, on, off and on again. Runs wait for each other, since two at once would
@@ -15,6 +15,8 @@ const flag = (name) => {
   return i < 0 ? undefined : args.splice(i, 2)[1]
 }
 const scene = flag('scene') ?? 'spells'
+// Low draws a small picture, for the looks that make it large again.
+const quality = flag('quality') ?? 'ultra'
 const webgl = args.includes('--webgl')
 const names = args.filter((a) => !a.startsWith('--'))
 
@@ -47,8 +49,9 @@ try {
   const errors = new Set()
   page.on('pageerror', (e) => errors.add(e.message))
   page.on('console', (m) => m.type() === 'error' && errors.add(m.text().slice(0, 300)))
-  await page.addInitScript(() =>
-    localStorage.setItem('splotch.v1', JSON.stringify({ wardrobe: 2, role: 'mage', quality: 'ultra' })),
+  await page.addInitScript(
+    (quality) => localStorage.setItem('splotch.v1', JSON.stringify({ wardrobe: 2, role: 'mage', quality })),
+    quality,
   )
   const where = ['spells', 'court'].includes(scene) ? 'mode=training&role=mage' : 'mode=horde&boss=' + scene
   await page.goto(server.resolvedUrls.local[0] + `?lab&seed=7&god=1&${where}` + (webgl ? '&webgl' : ''))
