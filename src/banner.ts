@@ -8,7 +8,7 @@ import './floorCards.css'
 
 // Calls run over live play. The full-screen introductions follow the
 // replicated phase and clock, including on reconnect and lab jumps.
-type Tone = 'call' | 'finish' | 'arrival'
+type Tone = 'call' | 'finish' | 'arrival' | 'arrival round'
 const banner = document.querySelector<HTMLElement>('#banner')!
 const bars = document.createElement('div')
 bars.id = 'letterbox'
@@ -21,7 +21,7 @@ const rays = Array.from({ length: 22 }, (_, i) => {
   return point(angle - 0.142, 0.46) + ' ' + point(angle, reach)
 })
 const burst = `<svg viewBox="0 0 400 200" aria-hidden="true"><path d="M${rays.join(' ')}Z"/></svg>`
-type Call = { title: string; note?: string; seconds: number }
+type Call = { title: string; note?: string; seconds: number; tone?: Tone; color?: string }
 let calls: Call[] = []
 let left = 0
 let introWave = 0
@@ -37,7 +37,7 @@ export function clearBanner() {
   letterbox(false)
 }
 function put(title: string, note = '', tone: Tone = 'call', color = '') {
-  banner.innerHTML = `<div class="call ${tone}">${tone === 'finish' ? burst : ''}<b>${title}</b>${note ? '<span>' + note + '</span>' : ''}</div>`
+  banner.innerHTML = `<div class="call ${tone}" style="--letters:${Math.max(title.length, 7)}">${tone === 'finish' ? burst : ''}<b>${title}</b>${note ? '<span>' + note + '</span>' : ''}</div>`
   banner.style.setProperty('--splash', color)
 }
 // Whips the call off the court, then clears up behind it.
@@ -59,7 +59,7 @@ function next() {
   const call = calls.shift()
   if (!call) return clearBanner()
   left = call.seconds
-  put(call.title, call.note)
+  put(call.title, call.note, call.tone, call.color)
 }
 export function announce(...lines: Call[]) {
   introWave = 0
@@ -94,6 +94,10 @@ export function updateBanner(dt: number, game: Game, renderer: WebGLRenderer) {
     introWave = 0
   }
   if (left > 0) {
+    // The call that opens a round keeps to the match clock. In a room that runs on
+    // while a slow machine builds the stage, and 'Fight!' must not come late.
+    if (game.mode === 'pvp' && calls.length)
+      left = Math.min(left, game.phase === 'intro' ? Math.max(dt, game.timer) : OUT)
     const staying = left > OUT
     if ((left -= dt) <= 0) next()
     else if (staying && left <= OUT) dismiss()

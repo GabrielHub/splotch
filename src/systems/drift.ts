@@ -2,6 +2,7 @@ import { hurt, emit } from '../combat.ts'
 import { distance, ground, radius } from '../collision.ts'
 import { ecs } from '../ecs/world.ts'
 import { horde, isBoss, isFree } from '../enemies.ts'
+import { allied } from '../crews.ts'
 import type { Actor, Combatant, Game, Point } from '../model.ts'
 import {
   FALL_OFF,
@@ -19,7 +20,7 @@ import {
   type Raft,
 } from '../pages.ts'
 import { clampTarget, layout, tileAtXY } from '../terrain.ts'
-import { ENTRANCE, fallTime, isBossWave, placeOf } from './tower.ts'
+import { ENTRANCE, fallTime, isBossWave, placeOf, type Run } from './tower.ts'
 import { COURTS } from './courts.ts'
 
 // A floor of loose pages. It is cut along two seams into four, which part,
@@ -35,6 +36,8 @@ export const DRIFT = {
   linger: 1.7,
   // A player who falls loses this share of their health and is set back down.
   toll: 0.16,
+  // What it costs in Versus, where a shove is a plan.
+  duel: 0.24,
   grace: 1.5,
   // The widest gap a monster or a bot will jump.
   leap: 4.4,
@@ -45,7 +48,7 @@ export const DRIFT = {
   fall: 1.55,
 }
 
-export function adrift(game: Pick<Game, 'mode' | 'practiceBoss' | 'wave' | 'runSeed'>) {
+export function adrift(game: Run) {
   const place = placeOf(game)
   return !!place && !!COURTS[place].loose
 }
@@ -94,7 +97,9 @@ function schedule(game: Game, dt: number) {
     return
   }
   // A floor that is won closes at once and stays shut.
-  const live = game.phase === 'playing' && (game.remaining > 0 || ecs(game).monsters.some((a) => a.hp > 0))
+  const live =
+    game.phase === 'playing' &&
+    (game.mode === 'pvp' || game.remaining > 0 || ecs(game).monsters.some((a) => a.hp > 0))
   if (!placed(s)) return live || settled(s) ? undefined : hasten(game, dt)
   // A boss of loose pages moves them itself.
   if (game.phase === 'playing' && ecs(game).keepers.some((a) => a.gutter && a.hp > 0)) return
@@ -243,9 +248,9 @@ function leap(game: Game, a: Actor) {
   if (own < 0) return
   let best: Combatant | undefined
   let gap = Infinity
-  for (const b of a.kind === 'player' ? world.monsters : world.team) {
+  for (const b of a.kind === 'player' && game.mode !== 'pvp' ? world.monsters : world.team) {
     // Nothing that hangs in a gap is worth jumping at.
-    if (b.hp <= 0 || isFree(b.kind)) continue
+    if (b.hp <= 0 || isFree(b.kind) || (b.kind === a.kind && allied(game, a, b))) continue
     const d = distance(a, b)
     if (d < gap) {
       gap = d
@@ -294,9 +299,11 @@ export function plunges(game: Game) {
       continue
     }
     a.invuln = 0
-    hurt(game, 'mob-gap', a, a.maxHp * DRIFT.toll * horde[game.difficulty].damage, 'ink', 0, 0)
+    // Whoever knocked a rival off is behind this too. See blame in crews.ts.
+    const toll = game.mode === 'pvp' ? DRIFT.duel : DRIFT.toll * horde[game.difficulty].damage
+    hurt(game, 'mob-gap', a, a.maxHp * toll, 'ink', 0, 0)
     if (a.hp <= 0) continue
-    const p = footing(game, a)
+    const p = footing(game, a, game.mode === 'pvp' ? ecs(game).team : undefined)
     Object.assign(a, { ...p, y: 2.6, vx: 0, vy: 0, vz: 0, dash: 0, attack: null, charge: 0 })
     a.launch = a.dashRequest = a.tap = undefined
     a.invuln = DRIFT.grace

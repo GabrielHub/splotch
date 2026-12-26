@@ -30,6 +30,8 @@ export type Nav =
   | 'next'
   | 'join'
   | 'look'
+  // Turns the stage over in Versus.
+  | 'stage'
 export type Device = 'keys' | 'arrows' | `pad${number}`
 const menuKeys: Record<string, Nav> = {
   ArrowDown: 'down',
@@ -42,6 +44,7 @@ const menuKeys: Record<string, Nav> = {
   KeyQ: 'prev',
   KeyE: 'next',
   KeyK: 'join',
+  KeyY: 'stage',
 }
 const buttons: Hue[] = ['a', 'b', 'x', 'y']
 function stick(x = 0, z = 0) {
@@ -256,6 +259,7 @@ export class Controls {
           [0, 'ok'],
           [1, 'back'],
           [2, 'look'],
+          [3, 'stage'],
           [9, 'pause'],
           [4, 'prev'],
           [5, 'next'],

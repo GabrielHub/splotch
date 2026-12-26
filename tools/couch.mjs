@@ -83,6 +83,10 @@ export async function couch(p, url, choose, snap) {
   await tap(null, 2)
   await tap(null, 2)
   assert.match(await p.locator('.mode').textContent(), /Versus/)
+  // The rest of this walks set distances, so keep the shuffle out of it.
+  assert.equal(await p.locator('.venue em').textContent(), 'Shuffle')
+  await tap(3)
+  assert.equal(await p.locator('.venue em').textContent(), 'Plain court')
   await tap(12)
   assert.equal(await value(0), 'Yellow')
   await choose(p, 'seat0:back')

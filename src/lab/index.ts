@@ -183,7 +183,7 @@ export class Lab {
       .launch(() => {
         const next = game.practiceBoss
           ? createBossPractice(roster[0], seed, game.difficulty)
-          : createGame(game.mode, roster, seed, game.difficulty)
+          : createGame(game.mode, roster, seed, game.difficulty, game.venue)
         this.launched.set(next, undefined)
         this.god = god
         this.rate = rate

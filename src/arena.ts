@@ -208,6 +208,7 @@ export class Arena {
   private ready?: number
   private readonly clouds = makeClouds()
   readonly heaps = new Cloudscape()
+  private billows = false
   readonly light = new StageLight()
   private readonly sky = new Color()
   // How far morning has come, once the Maker has let go of the town.
@@ -316,9 +317,11 @@ export class Arena {
     }
   }
 
-  // Get the clouds ready while the team is still on its way to them.
+  // Get the clouds ready while the team is still on its way to them. Rivals may
+  // go there on any round after this one.
   foresee(game: Game, renderer: WebGLRenderer, scene: Scene, camera: Camera) {
-    if (game.mode === 'horde' && climb(game.runSeed).some(aloft)) this.heaps.prepare(renderer, scene, camera)
+    if (game.mode === 'horde' ? climb(game.runSeed).some(aloft) : !!game.venue)
+      this.heaps.prepare(renderer, scene, camera)
   }
 
   upload(renderer: WebGLRenderer) {
@@ -421,7 +424,9 @@ export class Arena {
     this.drained.value += (drain(game) - this.drained.value) * (1 - Math.exp(-2.4 * dt))
     this.clouds.time.value = this.time.value
     this.clouds.heaven.visible = this.clouds.dusk.value > 0
-    this.heaps.root.visible = this.clouds.heaven.visible && this.heaps.ready
+    // A round keeps the sky it opened under. Clouds that arrive late wait for the next.
+    if (game.mode !== 'pvp' || game.phase === 'intro' || !this.started) this.billows = this.heaps.ready
+    this.heaps.root.visible = this.clouds.heaven.visible && this.billows
     this.clouds.mesh.visible = !this.heaps.root.visible
     let repave = !this.started || this.collapsing.size > 0 || this.shifting || this.turning,
       contacts = !this.started

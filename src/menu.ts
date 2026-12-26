@@ -9,6 +9,7 @@ import { PARTS, label as partLabel, nameOf, price, worn, type Look, type Part } 
 import { icon, sigil, type Icon } from './icons'
 import { BEATS } from './systems/rules'
 import { RUN_WAVES, floorOf, waveInFloor } from './systems/tower'
+import { nameOfStage, type Choice } from './systems/venues.ts'
 import { songs } from './trackMeta'
 import type { Finale } from './finale'
 import { ROOM_KEYS, cleanName } from './roomMeta'
@@ -119,9 +120,14 @@ const audio = () => btn('audio', 'Audio', undefined, data.sound ? '' : 'Muted')
 function volume(key: 'musicVolume' | 'effectsVolume', label: string) {
   return `<label class="row"><span>${label}</span><input type="range" aria-label="${label}" id="${key}" min="0" max="100" step="5" value="${data[key]}" style="--fill:${data[key]}%"><em>${data[key]}%</em></label>`
 }
-// One row for the whole songbook. Left and right turn the page.
+// One row for a whole list. Left and right turn the page.
+const turner = (act: string, word: string, value: string, id = act) =>
+  `<button class="row turner" data-act="${act}:next" id="${id}"><span>${word}</span><em><i data-act="${act}:back">${icon('left')}</i><b>${value}</b><i>${icon('right')}</i></em></button>`
 const soundtrack = () =>
-  `<button class="row" data-act="track:next" id="soundtrack"><span>Song</span><em><i data-act="track:back">${icon('left')}</i><b>${data.track === 'shuffle' ? 'Shuffle' : songs[data.track].name}</b><i>${icon('right')}</i></em></button>`
+  turner('track', 'Song', data.track === 'shuffle' ? 'Shuffle' : songs[data.track].name, 'soundtrack')
+// The stage somebody settled on. The shuffle keeps its next one to itself.
+const stageName = (pick: Choice) =>
+  pick === 'shuffle' ? 'Shuffle' : nameOfStage(pick === 'court' ? undefined : pick)
 const iconBar = () =>
   `<aside><button data-act="pads" id="padMini">Connect pad</button><button data-act="trailer" class="chip" aria-label="Trailer" title="Trailer">${icon('film')}<kbd>X</kbd><span>Trailer</span></button>${square('sound', data.sound ? 'sound' : 'mute', data.sound ? 'Mute' : 'Unmute')}${square('screen', 'screen', 'Full screen')}</aside>`
 const rolePicker = () =>
@@ -315,7 +321,14 @@ function lane(c: Couch, i: number) {
   })
 }
 
-const sides = (crews: number[]) => `<p class="sides">${matchup(crews)}</p>`
+// What the round will be: who is on which side, and where. `live` for whoever may change it.
+function bill(crews: number[], pick: Choice, live: boolean, pad: boolean) {
+  const name = `<small>Stage</small><em>${stageName(pick)}</em>`
+  const chip = live
+    ? `<button class="venue" data-act="stage:next" title="Change stage">${name}${pad ? '<i>Y</i>' : icon('right')}</button>`
+    : `<b class="venue">${name}</b>`
+  return `<div class="bill">${crews.length > 1 ? `<p class="sides">${matchup(crews)}</p>` : ''}${chip}</div>`
+}
 
 function lineupHint(editing: boolean, versus: boolean, confirm: string, done = 'Ready') {
   const action = editing ? 'Change' : 'Class'
@@ -343,11 +356,11 @@ function waiting({ id, lobby, ready, wins, pad, mine: selection }: Info) {
   const done = id === host ? 'Start' : 'Ready'
   const hint =
     touchActive() && !pad ? '' : lineupHint(selection.field !== 'class', versus, pad ? 'A' : 'Enter', done)
-  return `<button class="mode" data-act="copy" title="Copy invite"><small>${versus ? 'Versus' : 'Horde · ' + difficulty} · Room</small><span class="code">${code}</span> ${icon('copy')}</button>${versus && players.length > 1 ? sides(crews) : ''}
+  return `<button class="mode" data-act="copy" title="Copy invite"><small>${versus ? 'Versus' : 'Horde · ' + difficulty} · Room</small><span class="code">${code}</span> ${icon('copy')}</button>${versus ? bill(crews, lobby!.pick ?? 'shuffle', id === host, pad) : ''}
     <div class="lineup">${lanes.join('')}</div>${hint}`
 }
 
-function local(c: Couch, pad: boolean) {
+function local(c: Couch, pad: boolean, pick: Choice) {
   const versus = c.mode === 'pvp'
   const mode = versus ? 'Versus' : `Horde <small>${data.difficulty}</small>`
   const editing = c.seats.some((s) => s.field !== 'class')
@@ -359,7 +372,16 @@ function local(c: Couch, pad: boolean) {
     .filter(Boolean)
     .join(' / ')
   return `<button class="mode" data-act="mode" title="Change mode or difficulty">${icon(c.mode)} ${mode} ${pad ? '<i>X</i>' : icon('right')}</button>
-    ${versus && c.seats.length > 1 ? sides(c.seats.map((s) => s.crew)) : ''}
+    ${
+      versus
+        ? bill(
+            c.seats.map((s) => s.crew),
+            pick,
+            true,
+            pad,
+          )
+        : ''
+    }
     <div class="lineup">${tags.map((_, i) => lane(c, i)).join('')}</div>
     ${lineupHint(editing, versus, confirm)}`
 }
@@ -383,8 +405,11 @@ type Info = {
   // Your picker in a private room and the colors against bots.
   mine: Picker
   crews: number[]
+  // The stage for Versus on this device.
+  pick: Choice
   radio?: (g: Game) => string
   deck?: (g: Game) => string
+  rule?: (g: Game) => string
   report?: (f: Finale, actions: string) => string
 }
 function content(page: Page, info: Info): [string, string] {
@@ -417,7 +442,8 @@ function content(page: Page, info: Info): [string, string] {
                 `<button class="row crew" data-act="crew${i}" style="--hue:${tags[crew]}"><span><i class="hue"></i>${i ? RIVALS[i - 1] : 'You'}</span><em>${CREW_NAMES[crew]}</em></button>`,
             )
             .join('') +
-          '<p class="hint">Same color, same team</p>',
+          '<p class="hint">Same color, same team</p>' +
+          `<div class="quiet">${turner('stage', 'Stage', stageName(info.pick))}</div>`,
       ]
     case 'friends':
       return [
@@ -459,7 +485,7 @@ function content(page: Page, info: Info): [string, string] {
       ]
     }
     case 'couch':
-      return ['', local(info.couch!, pad)]
+      return ['', local(info.couch!, pad, info.pick)]
     case 'guide':
       return ['How to play', guide(pad, !!g, info.couch)]
     case 'tips':
@@ -551,6 +577,7 @@ function content(page: Page, info: Info): [string, string] {
       return [
         info.online ? 'Live match' : 'Paused',
         (info.deck?.(g!) ?? '') +
+          (info.rule?.(g!) ?? '') +
           btn('resume', 'Resume', 'play') +
           (g!.mode === 'training' || g!.practiceBoss
             ? btn('again', g!.tutorial ? 'Restart tutorial' : 'Restart', 'target')
@@ -849,6 +876,14 @@ export class Menu {
       splat(right, box.y + box.height * 0.25, 'var(--splash, var(--yellow))', 15)
     }, 330)
   }
+  // Left and right on a row that holds a list.
+  private turn(step: number) {
+    const act = this.buttons[this.selected]?.dataset.act
+    if (!act?.endsWith(':next')) return
+    this.pressed = step < 0 ? act.replace(/next$/, 'back') : act
+    this.act(this.pressed)
+    this.pressed = ''
+  }
   nav(k: Nav) {
     const n = this.buttons.length
     if (this.page === 'results' && performance.now() < this.ready) return
@@ -862,8 +897,11 @@ export class Menu {
         if (k === 'left' || k === 'prev') range.stepDown()
         else range.stepUp()
         range.dispatchEvent(new Event('input', { bubbles: true }))
-      } else if (this.buttons[this.selected].id === 'soundtrack')
-        this.act(k === 'left' || k === 'prev' ? 'track:back' : 'track:next')
+      } else this.turn(k === 'left' || k === 'prev' ? -1 : 1)
+      return
+    }
+    if (this.page === 'versus' && (k === 'left' || k === 'right' || k === 'next' || k === 'prev')) {
+      this.turn(k === 'left' || k === 'prev' ? -1 : 1)
       return
     }
     if (this.page === 'style') {

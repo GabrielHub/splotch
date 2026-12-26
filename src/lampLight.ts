@@ -96,7 +96,8 @@ export class LampLight {
     const map = layout(game)
     this.count.value = this.blockers.value = this.lamps.value = 0
     // The house stays lit once nothing is left to put it out.
-    const over = game.phase === 'draft' || game.phase === 'ascend'
+    const over =
+      game.phase === 'draft' || game.phase === 'ascend' || (game.mode === 'pvp' && game.phase === 'over')
     this.dawn.value += (Number(over) - this.dawn.value) * (1 - Math.exp(-1.1 * dt))
     show(this)
     if (!map.lamps.length) return flames.clear()
@@ -114,8 +115,8 @@ export class LampLight {
         const f = 1 - over.clock / paced(game, LAMPBLACK.smother.seconds)
         at.room = Math.max(0.01, held(f) * Math.min(1, (0.94 - f) / 0.1))
       } else if (oil || at.level < 0.02) at.room += (1 - at.room) * (1 - Math.exp(-9 * dt))
-      // The last of the oil burns low.
-      const want = oil ? 0.72 + 0.28 * Math.min(1, oil / 4) : 0
+      // The last of the oil burns low. Between rivals the pool is a rule, so there it keeps its size.
+      const want = oil ? (game.mode === 'pvp' ? 1 : 0.72 + 0.28 * Math.min(1, oil / 4)) : 0
       at.level += (want - at.level) * (1 - Math.exp(-(want ? 11 : 7) * dt))
       const waver = calm
         ? 0
@@ -147,8 +148,10 @@ export class LampLight {
       if (a.hp <= 0) continue
       // Everyone on the team can see their own feet, and a loaded flame helps.
       if (a.kind === 'player') {
+        // In Versus warm light is the kind that hurts, so a rival's own stays cold.
         const torch = a.queue.reduce((n, e) => n + Number(e === 'b' || e === 'y'), 0)
-        this.pool(a.x, a.z, 2.7 + 0.7 * torch, 0.42 + 0.16 * torch, torch ? FLAME : MOON)
+        const hue = torch && game.mode !== 'pvp' ? FLAME : MOON
+        this.pool(a.x, a.z, 2.7 + 0.7 * torch, 0.42 + 0.16 * torch, hue)
       } else if (a.burn > 0) this.pool(a.x, a.z, 2.8, 0.8, FLAME)
       else if (a.kind === 'wick') this.pool(a.x, a.z, 2.3, 0.7, FLAME)
       // Caught, it burns like the lamps it came for.

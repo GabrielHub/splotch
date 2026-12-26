@@ -3,7 +3,8 @@ import type { Game } from './model'
 import { placeAfter, placeOf, type Place } from './systems/tower'
 
 // A report on arrival, which says what the place does to a spell, and a reply midway up each floor. Each seal is
-// printed on both the chapter illustration and the actual stone court.
+// printed on both the chapter illustration and the actual stone court. The rule is what rivals read in Versus:
+// it has to hold for both sides, and be short enough to take in while the round is called.
 export const floorCards = {
   Floodgate: {
     name: 'Floodgate',
@@ -12,6 +13,7 @@ export const floorCards = {
     voice: 'Rook',
     line: 'It’s flooded up here. Water spreads wide and fires die fast.',
     reply: 'Jinx · Two more waves before the boss!',
+    rule: 'Water runs wide. Fire dies fast.',
   },
   Spillway: {
     name: 'Spillway',
@@ -20,6 +22,7 @@ export const floorCards = {
     voice: 'Jinx',
     line: 'Freezing! Your Water turns to ice and stops them cold.',
     reply: 'Rook · Break their armor with a reaction.',
+    rule: 'Water turns to ice. Mind your feet.',
   },
   Glasshouse: {
     name: 'Glasshouse',
@@ -28,6 +31,7 @@ export const floorCards = {
     voice: 'Rook',
     line: 'Everything grows here. Growth spreads and drags at them.',
     reply: 'Jinx · Save some cover for the boss!',
+    rule: 'Growth keeps spreading, and it grabs.',
   },
   'Drowned Quarter': {
     name: 'Drowned Quarter',
@@ -36,6 +40,7 @@ export const floorCards = {
     voice: 'Rook',
     line: 'We’re underwater? Knock them up and they float.',
     reply: 'Jinx · The fish are flying. I’m not asking.',
+    rule: 'Heavy blows send you floating.',
   },
   'Skittle Alley': {
     name: 'Skittle Alley',
@@ -44,6 +49,7 @@ export const floorCards = {
     voice: 'Jinx',
     line: 'Waxed boards! Shove them and they slide into each other.',
     reply: 'Rook · Somebody keeps setting these back up.',
+    rule: 'Waxed boards. A shove goes a long way.',
   },
   Bindery: {
     name: 'Bindery',
@@ -52,6 +58,7 @@ export const floorCards = {
     voice: 'Jinx',
     line: 'These pages aren’t sewn in! Knock them into the gaps.',
     reply: 'Rook · When it shakes, pick a side.',
+    rule: 'The floor comes apart. Knock them in.',
   },
   'Type Foundry': {
     name: 'Type Foundry',
@@ -60,6 +67,7 @@ export const floorCards = {
     voice: 'Jinx',
     line: 'Hot floor! Fire keeps burning and Water boils off into mist.',
     reply: 'Rook · It melts down whatever it can’t use.',
+    rule: 'Fire keeps burning. Water boils off.',
   },
   'Choir Loft': {
     name: 'Choir Loft',
@@ -68,6 +76,7 @@ export const floorCards = {
     voice: 'Rook',
     line: 'Too quiet. A big blast echoes here and hits a second time.',
     reply: 'Jinx · You’re going quiet, Rook. Watch the floor.',
+    rule: 'Big blasts echo a beat later.',
   },
   'High Court': {
     name: 'High Court',
@@ -76,6 +85,7 @@ export const floorCards = {
     voice: 'Jinx',
     line: 'We’re in the clouds! The wind carries every pool and fire with it.',
     reply: 'Rook · Somebody up here is keeping score.',
+    rule: 'The wind carries pools and fire.',
   },
   'Counting House': {
     name: 'Counting House',
@@ -84,6 +94,7 @@ export const floorCards = {
     voice: 'Jinx',
     line: 'My ink is nearly gone! Hit something and pick up what falls out.',
     reply: 'Rook · Somebody was saving all of this for something.',
+    rule: 'Mana is short. Hits knock coins loose.',
   },
   'Color Kitchen': {
     name: 'Color Kitchen',
@@ -92,6 +103,7 @@ export const floorCards = {
     voice: 'Jinx',
     line: 'Nothing dries in here! Mark one and the color stays till you mix it.',
     reply: 'Rook · A slime shrugs off its own color. Use another.',
+    rule: 'Nothing dries. Patches wait to be mixed.',
   },
   'Crown Press': {
     name: 'Crown Press',
@@ -100,6 +112,7 @@ export const floorCards = {
     voice: 'Rook',
     line: 'Last floor, and a storm. Every Spark calls down a second bolt.',
     reply: '',
+    rule: 'Find a hole before the plate comes down.',
   },
   // The top floor changes under them from here, so these are shouted.
   'Loose Leaf': {
@@ -109,6 +122,7 @@ export const floorCards = {
     voice: 'Jinx',
     line: 'It’s tipping the page! Jump, and knock them off the edge.',
     reply: '',
+    rule: 'Push up to jump. Knock them off the page.',
   },
   'High Water': {
     name: 'High Water',
@@ -117,6 +131,7 @@ export const floorCards = {
     voice: 'Rook',
     line: 'Those are our roofs. Get behind a house when the wave comes!',
     reply: '',
+    rule: 'Get behind a house when the wave comes.',
   },
   'Clean Sheet': {
     name: 'Clean Sheet',
@@ -125,6 +140,7 @@ export const floorCards = {
     voice: 'Jinx',
     line: 'I’m fading! Get some ink on the ground and stand in it.',
     reply: '',
+    rule: '',
   },
   'Final Proof': {
     name: 'Final Proof',
@@ -133,6 +149,7 @@ export const floorCards = {
     voice: 'Rook',
     line: '',
     reply: '',
+    rule: '',
   },
   'Lamp House': {
     name: 'Lamp House',
@@ -141,6 +158,7 @@ export const floorCards = {
     voice: 'Jinx',
     line: 'I can’t see! Fire and Spark light the lamps. Light hurts them.',
     reply: 'Rook · Keep one burning. They only like it dark.',
+    rule: 'Light hurts. Mind who lights the lamps.',
   },
 } as const satisfies Record<Place, { name: Place } & Record<string, string>>
 // The card of the stage a run is on, and of the one it is moving to.

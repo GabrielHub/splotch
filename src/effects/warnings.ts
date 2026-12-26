@@ -33,6 +33,7 @@ import {
   alert,
 } from './draw'
 
+import { seatColor } from '../splotch'
 import { isPage } from '../systems/crown'
 import { drawPage } from './crown'
 import { drawCoin } from './coins'
@@ -84,8 +85,19 @@ export function drawHazard(fx: EffectDraw, g: Game, h: Hazard) {
     const v = pace({ life, duration: h.duration })
     const cx = x + h.dx * v * fx.age,
       cz = z + h.dz * v * fx.age
-    // Fire is close to the danger red, so a cask that can't hurt us rings pale.
-    const ring = enemy || risk ? danger : pale
+    // Fire is close to the danger red, so a cask that can't hurt us rings pale. A
+    // rival's can. On a couch it wears the color of whoever has nothing to fear.
+    const me = fx.actorById.get(fx.self)
+    const ring =
+      g.mode !== 'pvp'
+        ? enemy || risk
+          ? danger
+          : pale
+        : fx.couch
+          ? seatColor(g, h.owner)
+          : me && opposed(g, h.owner, me)
+            ? '#ff1450'
+            : pale
     m.circle(cx, cz, 0.62, 0.95, ring, 0.9, 1)
     for (let i = 1; i <= 3; i++)
       m.stroke(
