@@ -364,7 +364,7 @@ export class MatchWorld {
     await host.yieldFrame()
 
     // Slice 1b: match effects, spell surfaces 3D noise, ground fields and water mirror.
-    this.effects = new Effects(host.emitters)
+    this.effects = new Effects(host.emitters, canTrace(host.renderer))
     await host.yieldFrame()
 
     // Slice 1c: swarm art, floating damage numerals, impact frames, shadow blobs.
@@ -504,7 +504,7 @@ export class MatchWorld {
       const scene = compiled(renderer, warmScene, warmCam, null, (share) => host.progress(0.2 + 0.62 * share))
       const passes = [
         this.effects.mirror.compileSliced(renderer, warmScene, warmCam, () => host.yieldFrame(), 2),
-        this.glow.compile(renderer, warmScene, warmCam, this.effects.emitters),
+        this.glow.compile(renderer, warmScene, warmCam, this.effects.bright),
         warmPortraits(renderer),
         ...this.arena.compile(renderer),
       ]

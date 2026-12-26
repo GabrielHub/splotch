@@ -23,6 +23,9 @@ import { drawSeams } from './effects/seams'
 import { clearFieldCache, drawField, pruneFieldCache } from './effects/fields'
 import { drawLamps } from './effects/lamps'
 import { drawProjectile } from './effects/projectiles'
+import { Motes, motes } from './effects/motes'
+import { HOT, stuffOf, throwOf, THROWS } from './effects/throws'
+import { shown } from './looks'
 
 const rand = Math.random
 const sparkHot = ['#fff5df', '#ffc46a', '#f8651a']
@@ -63,10 +66,14 @@ export class Effects {
   private liveProjectiles = new Set<number>()
   private soles = new Soles()
   private tracks = new Tracks()
-  constructor(lights?: T.PointLight[]) {
+  // Only a graphics card that can be asked to move things has these.
+  readonly motes?: Motes
+  constructor(lights?: T.PointLight[], gpu = false) {
+    if (gpu) this.motes = new Motes()
     this.draw = new EffectDraw(lights)
     this.root = this.draw.root
     this.root.add(this.tracks.mesh)
+    if (this.motes) this.root.add(this.motes.mesh)
     this.mirror = this.draw.magic.mirror
     this.emitters = this.draw.magic.emitters
     this.lighting = this.draw.magic.lighting
@@ -113,6 +120,7 @@ export class Effects {
     this.soles.clear()
     this.tracks.reset()
     stillAir()
+    this.motes?.reset()
     this.draw.magic.reset()
     for (const b of this.draw.all) {
       b.count = 0
@@ -138,7 +146,10 @@ export class Effects {
     if (e.small && kind !== 'recall') {
       // Keep a local splash on each shell without a hero-sized flash or
       // a light, camera impulse and particle shower per member of a rank.
-      if (ko)
+      if (ko && this.tossing) {
+        const way = { dx: 0, dz: 0 }
+        this.motes!.toss('blot', { out: 2.4, up: 5, along: 0 }, 6, { x, y: y + 0.1, z }, way, color)
+      } else if (ko)
         for (let i = 0; i < 5 && this.sparks.length < 1900; i++) {
           const a = rand() * tau
           this.sparks.push({
@@ -185,6 +196,7 @@ export class Effects {
     if (ko || cast || impact) this.draw.light(x, Math.max(1.6, y), z, color, hazard ? 99 : big ? 47 : 13)
     // Each reaction is followed by its impact. Only that impact contributes
     // sparks and point lights, leaving the mixing cue clear of duplicate flashes.
+    if (this.tossing) return this.scatter(e, back ? crew : color)
     const count = back ? 90 : impact ? (hazard ? 72 : big ? 52 : 24) : (sparkCounts[kind] ?? 0)
     for (let i = 0; i < count && this.sparks.length < 1900; i++) {
       const a = rand() * tau
@@ -207,6 +219,33 @@ export class Effects {
         dust,
       })
     }
+  }
+  // Everything drawn into the picture of the light. Motes join it, but a few
+  // sparks alone are not worth taking one.
+  get bright(): readonly T.Object3D[] {
+    return this.motes ? [...this.emitters, this.motes.mesh] : this.emitters
+  }
+  private get tossing() {
+    return !!this.motes && shown(motes)
+  }
+  // What an event throws off, by the recipes in throws.ts.
+  private scatter(e: GameEvent, color: string) {
+    const name = throwOf(e)
+    if (!name) return
+    const { x, y, z, r, spell, dx, dz } = e
+    const recipe = THROWS[name]
+    // The bigger the blast, the further everything goes.
+    const reach = name === 'blast' || name === 'impact' ? Math.max(1, (r * 4) / recipe.out) : 1
+    const force = { ...recipe, out: recipe.out * reach }
+    const at = { x, y: y + 0.22, z },
+      way = { dx, dz }
+    const own = name === 'death' ? 'blot' : stuffOf(element(spell))
+    const main = recipe.count * recipe.share
+    const m = this.motes!
+    m.toss(own, force, main, at, way, own === 'ember' ? HOT : color)
+    m.toss('spark', force, (recipe.count - main) * 0.7, at, way, color)
+    m.toss('spark', force, (recipe.count - main) * 0.3, at, way, pale)
+    m.toss('chip', force, recipe.chips, at, way, name === 'crack' ? plating : '#8a8290')
   }
   indexActors(g: Game) {
     const byId = this.draw.actorById
@@ -289,6 +328,7 @@ export class Effects {
     this.bursts.length = nb
 
     this.updateSparks(g, dt)
+    this.motes?.update(dt, elevation)
     blow(dt)
     this.tracks.update(dt)
     this.footfalls(g)
@@ -323,12 +363,14 @@ export class Effects {
   // Run the waves once, so the first pool of a match needs no new program.
   warm(renderer: Renderer) {
     this.draw.magic.fields.waves.warm(renderer)
+    this.motes?.warm(renderer)
   }
 
   // Move the water on by a frame. Needs the pools of this frame's update.
   flow(renderer: Renderer, dt: number) {
     const { fields } = this.draw.magic
     fields.waves.update(renderer, dt, fields.flooded)
+    this.motes?.run(renderer)
   }
 
   // Bodies shove the water as they cross it, and it falls from above on the
