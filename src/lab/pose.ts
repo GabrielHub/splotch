@@ -133,7 +133,7 @@ class PoseTable {
 
   async open() {
     this.root.hidden = false
-    if (this.drawn) return
+    if (this.drawn) return this.tick()
     await loadHeroRoster()
     const { scene, camera, turntable } = this
     camera.aspect = WIDE / TALL
@@ -160,16 +160,17 @@ class PoseTable {
     this.drawn = true
     this.dress(this.who)
     this.pose()
-    const tick = (now: number) => {
-      if (this.root.hidden) return void (this.last = 0)
-      requestAnimationFrame(tick)
-      const dt = this.last ? Math.min(0.05, (now - this.last) / 1000) : 0
-      this.last = now
-      if (!this.playing) return
-      this.time = (this.time + dt) % 4
-      this.pose()
-    }
-    requestAnimationFrame(tick)
+    this.tick()
+  }
+  // Runs for as long as the view is open.
+  private tick = (now = 0) => {
+    if (this.root.hidden) return void (this.last = 0)
+    requestAnimationFrame(this.tick)
+    const dt = this.last && now ? Math.min(0.05, (now - this.last) / 1000) : 0
+    this.last = now
+    if (!this.playing) return
+    this.time = (this.time + dt) % 4
+    this.pose()
   }
   close() {
     this.root.hidden = true
