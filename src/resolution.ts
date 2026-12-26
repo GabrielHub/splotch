@@ -23,8 +23,10 @@ export const penWeight = uniform(1)
 
 export class Resolution {
   quality: Quality = 'auto'
-  // Dots to a CSS pixel at the sharpest this display and Ultra allow.
+  // Dots to a CSS pixel in the finished picture. More than were drawn, unless this
+  // computer has no time left to enlarge them well.
   sharpest = 1
+  private plain = false
   private step = 0
   private native = UHD
   private frames = 0
@@ -54,15 +56,15 @@ export class Resolution {
   // Pixel ratio for a window of this size, in CSS pixels.
   fit(width: number, height: number, ratio: number) {
     this.native = width * height * ratio ** 2
-    this.sharpest = Math.sqrt(Math.min(this.native, UHD) / (width * height))
     const fitted = Math.sqrt(this.pixels / (width * height))
+    this.sharpest = this.plain ? fitted : Math.sqrt(Math.min(this.native, UHD) / (width * height))
     penWeight.value = Math.max(1, (height * fitted) / 1080)
     return fitted
   }
   // Give a sharper picture another try with each match.
   begin() {
     this.step = Math.max(0, this.step - 1)
-    this.trim = false
+    this.trim = this.plain = false
     this.depth = 0
     this.last = 0
     this.rest(1.5)
@@ -75,7 +77,7 @@ export class Resolution {
   measure(dt: number) {
     const stalled = dt >= STALL && this.last < STALL
     this.last = dt
-    if (this.quality !== 'auto' || stalled || this.depth === soft.length) return false
+    if (this.quality !== 'auto' || stalled || this.plain) return false
     if (this.settle > 0) {
       this.settle -= dt
       return false
@@ -87,6 +89,7 @@ export class Resolution {
     const before = this.pixels
     this.rest(0)
     if (mean < SLOW) return false
+    if (this.depth === soft.length) return (this.plain = true)
     if (this.trim) {
       do this.depth++
       while (this.depth < soft.length && this.pixels === before)
