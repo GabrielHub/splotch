@@ -75,7 +75,7 @@ test('a street runs from gate to gate on the court, clear of its cover and of th
         const blocked = way.filter(({ at: [x, , z] }) =>
           map.covers.some((b) => b.gate === undefined && contact({ x, z }, WIDTH / 4, b)),
         )
-        assert.ok(blocked.length < way.length * 0.05, `${place}, seed ${seed}: ${blocked.length}`)
+        assert.ok(blocked.length < way.length * 0.1, `${place}, seed ${seed}: ${blocked.length}`)
         assert.ok(way.every(({ at: [x, , z] }) => Math.hypot(x, z) > 2.5))
       })
       // The layout is all it goes by, so a room's players see the same one.

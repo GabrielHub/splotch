@@ -38,14 +38,14 @@ function way(map: Layout, from: Point, to: Point): Point[] {
       )
       most = Math.max(most, away < WIDTH / 2 + 0.2 ? 30 : away < WIDTH ? 2 : 0)
     }
-    // Two stones from the rim is close enough.
+    // Stay a stone off the rim, or a bend cuts its corner.
     for (const [u, v] of [
       [2, 0],
       [-2, 0],
       [0, 2],
       [0, -2],
     ])
-      if (!open(x + u, z + v)) most = Math.max(most, 3)
+      if (!open(x + u, z + v)) most = Math.max(most, 6)
     return 1 + most
   }
   const start = { x: Math.round(from.x), z: Math.round(from.z) }
@@ -78,17 +78,19 @@ function way(map: Layout, from: Point, to: Point): Point[] {
   return found
 }
 
-const BEND = 4
+const BEND = 3
 export function roads(map: Layout, place: Place | undefined, every: number): Step[][] {
   return ((place && ROADS[place]) || []).map(([a, b]) => {
     const [from, to] = [map.walls[a], map.walls[b]]
     // Start on the stone in front of the gate, and go straight in for a moment.
     const inside = ({ x, z }: Point, by: number) =>
       Math.abs(x) > Math.abs(z) ? { x: x - Math.sign(x) * by, z } : { x, z: z - Math.sign(z) * by }
-    const path = way(map, inside(from, 3), inside(to, 3))
+    const [first, last] = [inside(from, 3), inside(to, 3)]
+    const path = way(map, first, last)
     // A bend every few metres is enough to go by. The curve rounds off the rest.
-    const bends = path.filter((_, i) => i % BEND === 0 && path.length - i > BEND / 2)
-    const points = [inside(from, 0.9), ...bends, path.at(-1)!, inside(to, 0.9)]
+    const clear = (p: Point) => [first, last].every((q) => Math.hypot(p.x - q.x, p.z - q.z) > 2.2)
+    const bends = path.filter((p, i) => i % BEND === 0 && clear(p))
+    const points = [inside(from, 0.9), first, ...bends, last, inside(to, 0.9)]
     return along(
       points.map(({ x, z }): Spot => [x, 0, z]),
       every,
