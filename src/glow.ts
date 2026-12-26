@@ -17,7 +17,9 @@ import {
   vec3,
   vec4,
 } from 'three/tsl'
+import { flared, ghosts, streak } from './flare.ts'
 import { GLOWING } from './layers.ts'
+import { shown } from './looks.ts'
 import { aside, compiled, lens, type Renderer } from './passes.ts'
 import { Drawn, type Shade } from './shade.ts'
 
@@ -45,8 +47,8 @@ export function blurred(source: Shade, at: Shade, stride: Shade, cut: Shade) {
 // Added light vanishes on white paper. Cover a little of the stone as well,
 // so the halo tints it, with a ceiling that leaves every warning readable.
 // Step aside over the spell itself, whose plates and filaments stay crisp.
-export const spilled = Fn(([over, near, far]: [Shade, Shade, Shade]) => {
-  const light = near.rgb.mul(0.36).add(far.rgb.mul(0.8)).toVar()
+export const spilled = Fn(([over, near, far, flare]: [Shade, Shade, Shade, Shade]) => {
+  const light = near.rgb.mul(0.36).add(far.rgb.mul(0.8)).add(flare.rgb).toVar()
   const peak = max(light.r, max(light.g, light.b)).toVar()
   Discard(peak.lessThan(0.004))
   const open = smoothstep(0.1, 0.9, over.a).mul(0.88).oneMinus()
@@ -66,12 +68,15 @@ export class Glow {
   private readonly source = target()
   // A tight halo and a broad one, with a scratch target for each direction.
   private readonly levels = [8, 32].map((scale) => ({ scale, across: target(), down: target() }))
+  private readonly lens = target()
+  private readonly flare: T.Mesh
   private readonly blur = blurring()
   private readonly quad = new T.Mesh(new T.PlaneGeometry(2, 2), this.blur)
   private readonly black = new T.Color(0)
   private readonly clear = new T.Color()
   // Lies over the spells and beneath the numbers in the main pass, which
   // needs no copy of the frame and keeps its multisampled edges.
+  private readonly wide = uniform(1)
   readonly root = new T.Mesh(
     this.quad.geometry,
     new Drawn(
@@ -82,6 +87,7 @@ export class Glow {
           texture(this.source.texture, st),
           texture(this.levels[0].down.texture, st),
           texture(this.levels[1].down.texture, st),
+          texture(this.lens.texture, st).mul(max(streak.value, ghosts.value)),
         ),
         transparent: true,
         premultipliedAlpha: true,
@@ -91,8 +97,24 @@ export class Glow {
     ),
   )
 
+  private get flaring() {
+    return shown(streak) || shown(ghosts)
+  }
+
   constructor() {
-    this.quad.frustumCulled = this.root.frustumCulled = false
+    this.flare = new T.Mesh(
+      this.quad.geometry,
+      new Drawn(
+        {},
+        {
+          vertexNode,
+          fragmentNode: flared(texture(this.levels[0].down.texture), st, vec2(this.wide, 1)),
+          depthTest: false,
+          depthWrite: false,
+        },
+      ),
+    )
+    this.quad.frustumCulled = this.root.frustumCulled = this.flare.frustumCulled = false
     this.root.renderOrder = 12
     this.root.visible = false
   }
@@ -128,6 +150,11 @@ export class Glow {
           this.pass(renderer, across, down, 0, 1, false)
           from = down
         }
+        if (!this.flaring) return
+        this.wide.value = width / height
+        this.lens.setSize(Math.ceil(width / 8), Math.ceil(height / 8))
+        renderer.setRenderTarget(this.lens)
+        renderer.render(this.flare, lens)
       })
     } finally {
       this.root.visible = true
@@ -165,6 +192,7 @@ export class Glow {
       return Promise.all([
         ...emitters.map((o) => compiled(renderer, o, camera, scene)),
         compiled(renderer, this.quad),
+        ...(this.flaring ? [compiled(renderer, this.flare)] : []),
       ])
     } finally {
       camera.layers.mask = layers

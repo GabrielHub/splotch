@@ -27,8 +27,6 @@ import {
   select,
   sin,
   smoothstep,
-  sRGBTransferEOTF,
-  sRGBTransferOETF,
   texture,
   uniform,
   vec2,
@@ -54,13 +52,7 @@ export const contact = look('contact', {
   gpu: true,
   why: 'The shadow map is already finer than the hatching it is drawn with',
 })
-export const bounce = look('bounce', {
-  title: 'Color that bounces between things in the picture (screen-space light)',
-  on: false,
-  gpu: true,
-  why: 'Spells already light what is near them, and ink and black glass take on nothing',
-})
-export const NEAR = [creases, contact, bounce]
+export const NEAR = [creases, contact]
 
 const SLICES = 3
 const STEPS = 4
@@ -88,15 +80,14 @@ export function shutIn(depth: DepthTexture, picture: Shade, size: Shade) {
   }
   const color = (at: Shade): Shade => picture.sample(at.add(0.5).div(size)).level(0).rgb
 
-  // Three planes through the eye and the point, each with the highest thing on
-  // either side of it. In w how much of the open air they shut out, and in xyz
-  // what light they give back. See Jimenez and others, 2016.
+  // How much of the open air above a point is shut out, 0 to 1. Three planes run
+  // through the eye and the point, each with the highest thing on either side of
+  // it. See Jimenez and others, 2016.
   const horizon = (p: Shade, n: Shade, at: Shade): Shade =>
     Fn(() => {
       const eye = normalize(p.negate()).toVar()
       const reach = float(REACH).mul(scale).div(p.z.negate()).toVar()
       const open = float(0).toVar()
-      const back = vec3(0).toVar()
       Loop(SLICES, ({ i }: { i: Shade }) => {
         const turn = float(i)
           .add(0.25)
@@ -120,13 +111,7 @@ export function shutIn(depth: DepthTexture, picture: Shade, size: Shade) {
             // Let go of whatever is too far in front to belong together.
             const near = smoothstep(REACH, REACH * 2.2, l).oneMinus()
             const c = mix(-1, dot(v, eye).div(l), near).toVar()
-            If(c.greaterThan(high), () => {
-              If(bounce.value.greaterThan(0), () => {
-                const light = sRGBTransferEOTF(max(color(there), 0))
-                back.addAssign(light.mul(c.sub(high)).mul(max(dot(v, n).div(l), 0)))
-              })
-              high.assign(c)
-            })
+            high.assign(max(high, c))
           })
           return acos(clamp(high, -1, 1))
         }
@@ -138,7 +123,7 @@ export function shutIn(depth: DepthTexture, picture: Shade, size: Shade) {
             .add(h.mul(2).mul(sin(tilt)))
         open.addAssign(weight.mul(arc(a).add(arc(b))).mul(0.25))
       })
-      return vec4(back.div(SLICES), clamp(open.div(SLICES), 0, 1).oneMinus())
+      return clamp(open.div(SLICES), 0, 1).oneMinus()
     })()
 
   // Whether something small stands between the point and the sun.
@@ -178,18 +163,10 @@ export function shutIn(depth: DepthTexture, picture: Shade, size: Shade) {
         const ink = vec3(0.36, 0.33, 0.5)
         const grid = SCREEN.mul(vec2(at.x, at.y.negate())).div(pen.mul(4.5))
         const dots = length(fract(grid).sub(0.5))
-        If(creases.value.add(bounce.value).greaterThan(0), () => {
-          const found = horizon(p, n, at).toVar()
-          If(bounce.value.greaterThan(0), () => {
-            // All there is to say how much a surface takes on is its own color.
-            const light = sRGBTransferEOTF(max(out, 0)).mul(found.rgb.mul(bounce.strength).mul(2).add(1))
-            out.assign(sRGBTransferOETF(light))
-          })
-          If(creases.value.greaterThan(0), () => {
-            const dark = found.w.mul(creases.strength).toVar()
-            const plate = smoothstep(-0.12, 0.12, dark.sub(0.35).mul(1.4).sub(dots))
-            out.assign(mix(out, out.mul(ink), max(plate, smoothstep(0.5, 0.56, dark))))
-          })
+        If(creases.value.greaterThan(0), () => {
+          const dark = horizon(p, n, at).mul(creases.strength).toVar()
+          const plate = smoothstep(-0.12, 0.12, dark.sub(0.35).mul(1.4).sub(dots))
+          out.assign(mix(out, out.mul(ink), max(plate, smoothstep(0.5, 0.56, dark))))
         })
         If(contact.value.greaterThan(0), () => {
           out.assign(mix(out, out.mul(ink), shaded(p, n).mul(contact.strength).mul(0.8)))
