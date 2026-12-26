@@ -44,7 +44,7 @@ import {
   vec3,
   vec4,
 } from 'three/tsl'
-import { plant } from './boxTree.ts'
+import { plant, refit } from './boxTree.ts'
 import { look, shown } from './looks.ts'
 import type { Shade } from './shade.ts'
 
@@ -53,7 +53,7 @@ import type { Shade } from './shade.ts'
 //
 // A fighter is made of stiff parts that each follow one bone, so every part gets
 // a tree of its own, built once. What moves is only where the parts are, and one
-// small tree over all of them is built anew each frame.
+// small tree over all of them follows along.
 
 // Triangles to a leaf. More make shallow trees, fewer make long ones.
 const LEAF = 4
@@ -61,6 +61,8 @@ const NODES = 1 << 17
 const TRIANGLES = 1 << 16
 const PARTS = 1024
 const COLORS = 13
+// Frames until the tree over the parts is planted anew.
+const KEEP = 10
 
 // The parts of one shape: which bone each follows, and where its tree starts.
 type Part = { bone: number; root: number }
@@ -118,10 +120,12 @@ export class Rays {
   private readonly parts = new Float32Array(PARTS * 16)
   private readonly colors = new Float32Array(PARTS * 4)
   private readonly boxes = new Float32Array(PARTS * 6)
-  // The first nodes are for the tree over the parts, which is planted again
-  // every frame. The rest are the shapes.
+  // The first nodes are for the tree over the parts. The rest are the shapes.
   private free = PARTS * 2
   private triangle = 0
+  // How many parts the tree was planted for, and how many frames ago.
+  private planted = 0
+  private age = 0
   private readonly shapes = new Map<BufferGeometry, Part[]>()
   private readonly buffers = {
     nodes: new StorageBufferAttribute(this.nodes, 4),
@@ -251,7 +255,12 @@ export class Rays {
     }
     this.count.value = count
     if (!count) return
-    plant(this.nodes, 0, this.boxes, count, 1, ([id]) => id)
+    // A fighter gets nowhere in a few frames, so the tree is still a good one.
+    if (count !== this.planted || ++this.age > KEEP) {
+      plant(this.nodes, 0, this.boxes, count, 1, ([id]) => id)
+      this.planted = count
+      this.age = 0
+    } else refit(this.nodes, this.boxes, count)
     this.buffers.nodes.addUpdateRange(0, count * 2 * 8)
     this.buffers.nodes.needsUpdate = this.buffers.parts.needsUpdate = true
     this.buffers.parts.addUpdateRange(0, count * 16)

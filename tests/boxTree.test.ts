@@ -1,6 +1,6 @@
 import { PointLight } from 'three'
 import { describe, expect, test } from 'vite-plus/test'
-import { plant } from '../src/boxTree.ts'
+import { plant, refit } from '../src/boxTree.ts'
 import { reachOf } from '../src/rays.ts'
 
 let seed = 7
@@ -63,6 +63,26 @@ describe('the tree that rays walk', () => {
     // Asking each box in turn would take `count` visits.
     if (count === 700) expect(visits / 200).toBeLessThan(count / 8)
   })
+})
+
+test('a tree follows boxes that move', () => {
+  const count = 60
+  const boxes = crowd(count)
+  const nodes = new Float32Array(count * 2 * 8)
+  plant(nodes, 0, boxes, count, 1, ([id]) => id)
+  for (let i = 0; i < boxes.length; i++) boxes[i] += (i % 6 < 3 ? -0.2 : 0.3) * random()
+  refit(nodes, boxes, count)
+  for (let n = 0; n < nodes[3]; n++) {
+    // Everything up to the next node lies inside this one.
+    for (let m = n; m < nodes[n * 8 + 3]; m++) {
+      const id = nodes[m * 8 + 7]
+      if (id < 0) continue
+      for (let k = 0; k < 3; k++) {
+        expect(nodes[n * 8 + k]).toBeLessThanOrEqual(boxes[id * 6 + k])
+        expect(nodes[n * 8 + 4 + k]).toBeGreaterThanOrEqual(boxes[id * 6 + 3 + k])
+      }
+    }
+  }
 })
 
 describe('how far a spell throws shadows', () => {
