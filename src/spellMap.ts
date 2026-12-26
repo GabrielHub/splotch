@@ -35,6 +35,8 @@ import type { Shade } from './shade.ts'
 export const spellMap = look('spellMap', {
   title: 'Every spell lights the court, and long ones all the way along',
   on: true,
+  // Within the noise of tools/cost.mjs, as are the others below 1.
+  ms: 0.3,
 })
 
 const MOST = 32
@@ -244,8 +246,9 @@ export class SpellMap {
     this.all.length = kept
   }
 
-  // Take what the three lamps already give off each light, and draw the rest.
-  render(renderer: Renderer, lamps: readonly PointLight[]) {
+  // Take what the three lamps already give off each light. Returns how many
+  // lights still have something left to draw.
+  share(lamps: readonly PointLight[]) {
     let n = 0
     if (shown(spellMap))
       for (const { from, to, color, long } of this.all) {
@@ -261,7 +264,14 @@ export class SpellMap {
       }
     this.count.value = n
     level.value = Number(n > 0)
-    if (n) this.draw(renderer)
+    return n
+  }
+  // How bright the map draws each of them.
+  get drawn() {
+    return this.starts.slice(0, this.count.value as number).map(({ w }) => w)
+  }
+  render(renderer: Renderer, lamps: readonly PointLight[]) {
+    if (this.share(lamps)) this.draw(renderer)
   }
   private draw(renderer: Renderer) {
     drawTo(renderer, this.target, this.quad)

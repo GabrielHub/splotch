@@ -28,6 +28,7 @@ import type { Shade } from './shade.ts'
 export const softShadow = look('softShadow', {
   title: 'Shadows from high up fall softer than those at the feet',
   on: true,
+  ms: 0.2,
   gpu: true,
 })
 // Metres of soft edge for each metre the light has fallen past something.
