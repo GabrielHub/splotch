@@ -1345,7 +1345,7 @@ export class MatchWorld {
       lens.set(stage.glass, away(vector.copy(stage.focus)), deep, 1 - stage.court)
       camera.zoom = T.MathUtils.lerp(lens.glass.mm / NORMAL, 1, stage.court)
       // The way back to the fight stays sharp.
-      lens.glass.shutter *= Math.min(1, 1.5 * (1 - stage.court))
+      lens.glass.shutter *= (1 - stage.court) ** 2
     } else if (cut.strength > 0 && cut.hit && cut.hit.kind !== 'smash') {
       this.take = -1
       lens.set(cut.glass, away(vector.copy(cut.focus)), cut.deep, cut.strength)

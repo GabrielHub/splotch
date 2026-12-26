@@ -8,7 +8,10 @@ import type { Game, HitStop, Player } from '../src/model.ts'
 import { film, fovOf, GLASS, Lens, lengthOf, NORMAL, over, PORTRAIT, spread } from '../src/optics.ts'
 import type { Renderer } from '../src/passes.ts'
 import { Picture } from '../src/picture.ts'
-import { createGame } from '../src/sim.ts'
+import { bossWave, jump } from '../src/lab/sim.ts'
+import { createGame, step } from '../src/sim.ts'
+import { Director } from '../src/stagecraft/director.ts'
+import { ENTRANCE } from '../src/systems/tower.ts'
 
 const before = looks().map(({ name, on, amount }) => ({ name, on, amount }))
 afterEach(() => before.forEach(({ name, on, amount }) => setLook(name, { on, amount })))
@@ -117,4 +120,24 @@ test('the lens of a close-up steps back and leaves the struck fighter as big', (
   assert.equal(plain.cut.long, 1)
   assert.ok(long.far > plain.far * 1.3)
   assert.ok(Math.abs(long.tall / plain.tall - 1) < 0.06)
+})
+
+test('a shot of a boss steps back for a long lens, and keeps the boss as big and in focus', () => {
+  const game = createGame('horde', [player('p')], 7)
+  jump(game, bossWave(game, 'hellbox'))
+  step(game, {}, 1 / 60)
+  game.timer = ENTRANCE - 3.6
+  const film = () => {
+    const director = new Director()
+    director.update(1 / 60, game, false, false)
+    const { eye, look, glass, focus, body } = director.stage
+    assert.ok(Math.hypot(focus.x - body.x, focus.z - body.z) < 1e-9)
+    return { far: eye.distanceTo(look), mm: glass.mm! }
+  }
+  const long = film()
+  assert.equal(long.mm, PORTRAIT)
+  setLook('lenses', { on: false })
+  const plain = film()
+  assert.equal(plain.mm, NORMAL)
+  assert.ok(Math.abs(long.far / plain.far - PORTRAIT / NORMAL) < 0.02)
 })
