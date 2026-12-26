@@ -375,5 +375,6 @@ export function drawField(fx: EffectDraw, g: Game, p: Field) {
       fx.crystal.put(e.px, y, e.pz, s * 1.16, s * 2.87, s * 0.46, c, rot)
     }
   }
+  if (fire) m.heat.over(x, floor, z, r, fade * heat * saturate(elapsed * 2.5), id)
   if (fire) fx.light(x, floor + 1.28, z, '#ff7727', (15 + 3 * Math.sin(elapsed * 17 + id)) * fade * heat)
 }
