@@ -1,12 +1,42 @@
 import * as T from 'three'
+import {
+  cameraPosition,
+  cameraProjectionMatrix,
+  cameraViewMatrix,
+  cross,
+  dFdx,
+  dFdy,
+  Discard,
+  dot,
+  float,
+  Fn,
+  fwidth,
+  length,
+  max,
+  min,
+  mix,
+  modelViewMatrix,
+  normalize,
+  positionGeometry,
+  pow,
+  reflect,
+  sin,
+  smoothstep,
+  varying,
+  vec2,
+  vec3,
+  vec4,
+} from 'three/tsl'
 
 import type { Actor, Game } from '../model'
 import { school, RECIPES, type Spell } from '../model'
 
 import { leafMaterial, sprig } from '../sprig'
 import { onPaving } from '../floorCast'
+import { Stamped, standing, tinted } from '../floorMarks'
 import { Magic } from '../magic'
-import { waterLight, waterShader } from '../water'
+import type { Shade } from '../shade'
+import { type Backdrop, waterShader } from '../water'
 
 export const tau = Math.PI * 2
 export const up = new T.Vector3(0, 1, 0),
@@ -63,10 +93,8 @@ class Batch extends T.InstancedMesh {
   constructor(geo: T.BufferGeometry, mat: T.Material, size = 256) {
     super(geo, mat, size)
     this.frustumCulled = false
-    this.instanceMatrix.setUsage(T.DynamicDrawUsage)
     this.count = 0
     this.setColorAt(0, tint)
-    this.instanceColor!.setUsage(T.DynamicDrawUsage)
     this.visible = false
   }
   put(x: number, y: number, z: number, sx: number, sy: number, sz: number, color: string, orient = normal) {
@@ -115,6 +143,95 @@ Object.assign(through, onPaving, { depthTest: true, stencilFunc: T.NotEqualStenc
 export const fanAngle = Math.acos(0.23)
 const band = (w: number) => new T.RingGeometry(1 - w, 1, 80).rotateX(Math.PI / 2)
 
+// Beads of water. Each bends the court behind it and carries one highlight.
+function beads(backdrop: Backdrop['uniforms']) {
+  const { airborne } = waterShader(backdrop)
+  const p = varying(standing.mul(vec4(positionGeometry, 1)).xyz)
+  const [x, y, z] = [0, 1, 2].map((i): Shade => standing.element(i).xyz)
+  const n = positionGeometry.div(vec3(dot(x, x), dot(y, y), dot(z, z)))
+  const facing = varying(x.mul(n.x).add(y.mul(n.y)).add(z.mul(n.z)))
+  return new Stamped(backdrop, {
+    transparent: true,
+    vertexNode: cameraProjectionMatrix.mul(cameraViewMatrix).mul(vec4(p, 1)),
+    fragmentNode: Fn(([world, normal, shade]: [Shade, Shade, Shade]) =>
+      vec4(
+        airborne(normalize(normal), normalize(cameraPosition.sub(world)), shade, float(0.5), float(0)).rgb,
+        1,
+      ),
+    )(p, facing, varying(tinted)),
+  })
+}
+
+// Bubbles of air, which are all edge: clear in the middle, bright round the
+// rim, with an ink line that keeps them off a pale floor.
+const bubble = Fn(([at, shade]: [Shade, Shade]) => {
+  const r = length(at).toVar()
+  const soft = fwidth(r).toVar()
+  const body = smoothstep(soft.oneMinus(), soft.add(1), r).oneMinus().toVar()
+  Discard(body.lessThanEqual(0))
+  const line = smoothstep(soft.negate().add(0.93), soft.add(0.93), r).toVar()
+  const rim = smoothstep(0.5, 0.93, r).toVar()
+  // Light comes in at the top left and pools at the bottom right.
+  const spot = length(at.sub(vec2(-0.38, 0.42)).mul(vec2(1, 1.25)))
+  const glint = smoothstep(soft.negate().add(0.13), soft.add(0.13), spot).oneMinus().toVar()
+  const pool = smoothstep(0.62, 0.72, r)
+    .mul(smoothstep(0.8, 0.86, r).oneMinus())
+    .mul(smoothstep(0.55, 0.85, dot(at.div(max(r, 0.001)), vec2(0.68, -0.73))))
+    .toVar()
+  const color = mix(shade, vec3(1), max(glint, pool))
+  const cover = max(rim.mul(rim).mul(0.5).add(0.07), max(glint, pool.mul(0.9)))
+  return vec4(mix(color, vec3(0.05, 0.13, 0.2), line), body.mul(mix(cover, 0.72, line)))
+})
+// Each faces the eye.
+function bubbles() {
+  const at = positionGeometry.xy
+  const middle = modelViewMatrix.mul(vec4(standing.element(3).xyz, 1))
+  const reach = at.mul(vec2(length(standing.element(0).xyz), length(standing.element(1).xyz)))
+  return new Stamped(
+    {},
+    {
+      transparent: true,
+      depthWrite: false,
+      vertexNode: cameraProjectionMatrix.mul(middle.add(vec4(reach, 0, 0))),
+      fragmentNode: bubble(varying(at), varying(tinted)),
+    },
+  )
+}
+
+// Frost facets use view-dependent highlights without blowing out under
+// the point lights that accompany a simultaneous group of impacts.
+const frost = Fn(([seen, shade, local]: [Shade, Shade, Shade]) => {
+  const normal = normalize(cross(dFdx(seen), dFdy(seen))).toVar()
+  const eye = normalize(seen.negate()).toVar()
+  const rim = pow(dot(normal, eye).clamp(0, 1).oneMinus(), 3)
+  const sky = reflect(eye.negate(), normal).y.mul(0.5).add(0.5).toVar()
+  const edge = min(local.x.abs(), local.z.abs()).toVar()
+  const bevel = smoothstep(0, 0.055, edge).oneMinus()
+  const striae = pow(
+    sin(local.y.mul(33).add(local.x.mul(13)).sub(local.z.mul(7)))
+      .mul(0.5)
+      .add(0.5),
+    8,
+  )
+  const glow = sky
+    .mul(0.37)
+    .add(smoothstep(0.44, 0.57, sky).mul(0.34))
+    .add(0.22)
+  const shine = bevel.mul(0.46).add(rim.mul(0.45)).add(striae.mul(0.11)).add(max(local.y, 0).mul(0.37))
+  const glass = mix(shade.mul(vec3(0.16, 0.4, 0.63)), shade, glow).add(vec3(0.6, 0.86, 1).mul(shine))
+  return vec4(mix(vec3(0.035, 0.08, 0.23), glass, smoothstep(0, 0.04, edge)), 1)
+})
+function ice() {
+  const seen = modelViewMatrix.mul(standing).mul(vec4(positionGeometry, 1)).xyz
+  return new Stamped(
+    {},
+    {
+      vertexNode: cameraProjectionMatrix.mul(vec4(seen, 1)),
+      fragmentNode: frost(varying(seen), varying(tinted), varying(positionGeometry)),
+    },
+  )
+}
+
 export type Glow = { x: number; z: number; intensity: number; color: T.Color }
 const GLOWS = 26
 
@@ -132,72 +249,8 @@ export class EffectDraw {
 
   ring = new Batch(band(0.05), flat)
   core = new Batch(new T.IcosahedronGeometry(1, 1), new T.MeshBasicMaterial(), 680)
-  // Beads of water. Each bends the court behind it and carries one highlight.
-  drops = new Batch(
-    new T.IcosahedronGeometry(1, 2),
-    new T.ShaderMaterial({
-      transparent: true,
-      uniforms: { ...this.magic.backdrop.uniforms, ...waterLight },
-      vertexShader: /* glsl */ `
-      varying vec3 world,shade,facing;
-      void main(){
-        shade=sqrt(instanceColor);
-        vec4 p=instanceMatrix*vec4(position,1.);
-        world=p.xyz;
-        facing=mat3(instanceMatrix)*(position/vec3(
-          dot(instanceMatrix[0].xyz,instanceMatrix[0].xyz),
-          dot(instanceMatrix[1].xyz,instanceMatrix[1].xyz),
-          dot(instanceMatrix[2].xyz,instanceMatrix[2].xyz)));
-        gl_Position=projectionMatrix*viewMatrix*p;
-      }`,
-      fragmentShader: /* glsl */ `
-      varying vec3 world,shade,facing;
-      ${waterShader}
-      void main(){
-        float shine;
-        vec4 water=airborne(normalize(facing),normalize(cameraPosition-world),shade,.5,0.,shine);
-        gl_FragColor=vec4(water.rgb,1.);
-      }`,
-    }),
-    680,
-  )
-  // Bubbles of air, which are all edge: clear in the middle, bright round the
-  // rim, with an ink line that keeps them off a pale floor. Each faces the eye.
-  bubbles = new Batch(
-    new T.PlaneGeometry(2.2, 2.2),
-    new T.ShaderMaterial({
-      transparent: true,
-      depthWrite: false,
-      vertexShader: /* glsl */ `
-      varying vec2 at;
-      varying vec3 shade;
-      void main(){
-        at=position.xy;
-        shade=sqrt(instanceColor);
-        vec4 p=modelViewMatrix*vec4(instanceMatrix[3].xyz,1.);
-        p.xy+=at*vec2(length(instanceMatrix[0].xyz),length(instanceMatrix[1].xyz));
-        gl_Position=projectionMatrix*p;
-      }`,
-      fragmentShader: /* glsl */ `
-      varying vec2 at;
-      varying vec3 shade;
-      void main(){
-        float r=length(at),soft=fwidth(r);
-        float body=1.-smoothstep(1.-soft,1.+soft,r);
-        if(body<=0.)discard;
-        float line=smoothstep(.93-soft,.93+soft,r);
-        float rim=smoothstep(.5,.93,r);
-        // Light comes in at the top left and pools at the bottom right.
-        float glint=1.-smoothstep(.13-soft,.13+soft,length((at-vec2(-.38,.42))*vec2(1.,1.25)));
-        float pool=smoothstep(.62,.72,r)*(1.-smoothstep(.8,.86,r))*smoothstep(.55,.85,dot(at/max(r,.001),vec2(.68,-.73)));
-        vec3 color=mix(shade,vec3(1.),max(glint,pool));
-        float cover=max(.07+.5*rim*rim,max(glint,pool*.9));
-        color=mix(color,vec3(.05,.13,.2),line);
-        gl_FragColor=vec4(color,body*mix(cover,.72,line));
-      }`,
-    }),
-    420,
-  )
+  drops = new Batch(new T.IcosahedronGeometry(1, 2), beads(this.magic.backdrop.uniforms), 680)
+  bubbles = new Batch(new T.PlaneGeometry(2.2, 2.2), bubbles(), 420)
   star = new Batch(new T.OctahedronGeometry(1), flat, 2400)
   // Wet paint and slime, cut like the slimes themselves.
   goo = new Batch(
@@ -214,38 +267,7 @@ export class EffectDraw {
     160,
   )
   pip = new Batch(inkdrop, new T.MeshBasicMaterial(), 160)
-  // Frost facets use view-dependent highlights without blowing out under
-  // the point lights that accompany a simultaneous group of impacts.
-  ice = new Batch(
-    new T.OctahedronGeometry(1),
-    new T.ShaderMaterial({
-      vertexShader: /* glsl */ `
-      varying vec3 viewPoint,shade,local;
-      void main(){
-        shade=sqrt(instanceColor);
-        local=position;
-        vec4 p=modelViewMatrix*instanceMatrix*vec4(position,1.);
-        viewPoint=p.xyz;
-        gl_Position=projectionMatrix*p;
-      }`,
-      fragmentShader: /* glsl */ `
-      varying vec3 viewPoint,shade,local;
-      void main(){
-        vec3 normal=normalize(cross(dFdx(viewPoint),dFdy(viewPoint)));
-        vec3 eye=normalize(-viewPoint);
-        float rim=pow(1.-clamp(dot(normal,eye),0.,1.),3.);
-        float sky=reflect(-eye,normal).y*.5+.5;
-        float bevel=1.-smoothstep(.0,.055,min(abs(local.x),abs(local.z)));
-        float striae=pow(.5+.5*sin(local.y*33.+local.x*13.-local.z*7.),8.);
-        vec3 glass=mix(shade*vec3(.16,.4,.63),shade,.22+.37*sky+.34*smoothstep(.44,.57,sky));
-        glass+=vec3(.6,.86,1.)*(.46*bevel+.45*rim+.11*striae+.37*max(local.y,0.));
-        float edge=min(abs(local.x),abs(local.z));
-        glass=mix(vec3(.035,.08,.23),glass,smoothstep(.0,.04,edge));
-        gl_FragColor=vec4(glass,1.);
-      }`,
-    }),
-    540,
-  )
+  ice = new Batch(new T.OctahedronGeometry(1), ice(), 540)
   foliage = leafMaterial()
   grasses = new Batch(sprig(false), this.foliage, 520)
   flowers = new Batch(sprig(true), this.foliage, 180)

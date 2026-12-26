@@ -1,6 +1,5 @@
 import {
   Box2,
-  Camera,
   CanvasTexture,
   Color,
   CustomBlending,
@@ -15,20 +14,35 @@ import {
   OneFactor,
   OneMinusSrcAlphaFactor,
   PlaneGeometry,
+  RenderTarget,
   RGFormat,
-  ShaderMaterial,
   SRGBColorSpace,
   SrcAlphaFactor,
   Texture,
   Vector2,
   Vector4,
-  WebGLRenderTarget,
   ZeroFactor,
   type BufferGeometry,
-  type WebGLRenderer,
 } from 'three'
-import { Fn, max, mix, pow, vec3 } from 'three/tsl'
-import type { Shade } from './shade.ts'
+import {
+  attribute,
+  clamp,
+  Fn,
+  length,
+  max,
+  mix,
+  positionGeometry,
+  pow,
+  texture,
+  uniform,
+  uv,
+  varying,
+  vec2,
+  vec3,
+  vec4,
+} from 'three/tsl'
+import { compiled, lens, type Renderer } from './passes.ts'
+import { Drawn, type Shade } from './shade.ts'
 import { RECIPES, type Block, type Paint } from './model.ts'
 import { reagent } from './alchemy.ts'
 import { outline, REACH } from './footprint.ts'
@@ -42,6 +56,7 @@ const TAU = Math.PI * 2
 const CENTER = (FLOOR_CELLS - 1) / 2
 const MAX_STAMPS_PER_FRAME = 3
 const UPLOAD_INTERVAL = 1 / 20
+const FIRST_CUT = 512
 
 // Ink on the paving should stay as crisp as the hatching drawn over it.
 // Phones and tablets keep the smaller sheets to save memory.
@@ -483,7 +498,7 @@ export function court(size = roomy() ? 4096 : 2048) {
       ink.restore()
       patch.needsUpdate = fresh = true
     },
-    upload(renderer: WebGLRenderer) {
+    upload(renderer: Renderer) {
       if (!fresh) return
       fresh = false
       renderer.initTexture(map)
@@ -699,16 +714,37 @@ export const SHORE = 2.5
 // A tide this far out leaves no color, not even the dots along a shore.
 export const EBBED = SHORE + 1.3
 
-const sheetVertex = /* glsl */ `
-uniform vec4 region;
-varying vec2 st;
-void main(){
-  st=mix(region.xy,region.zw,uv);
-  gl_Position=vec4(st*2.-1.,0.,1.);
-}`
+// Both layers are read by a place on the court, and a picture is read from the
+// top down. These put each corner of a square where that reading finds it.
+const placed = (at: Shade) => vec4(at.x.mul(2).sub(1), at.y.mul(-2).add(1), 0, 1)
+const across = vec2(uv().x, uv().y.oneMinus())
+// `region` is the part of the layer that a sheet covers, first corner to last.
+export const covering = (region: Shade, at: Shade) => placed(mix(region.xy, region.zw, at.xy))
+// Straight ink from a canvas, ready to lie over what is there.
+export const pressed = (ink: Shade) => vec4(ink.rgb.mul(ink.a), ink.a)
+// How far from its middle a corner of a soaked spot lies, and then where.
+export const soaking = (spot: Shade, at: Shade) => at.xy.mul(spot.z.add(SHORE)).toVec3(spot.z)
+export const soakedAt = (spot: Shade, at: Shade) =>
+  placed(
+    spot.xy
+      .add(vec2(at.x, at.y.negate()).mul(spot.z.add(SHORE)))
+      .div(FIELD)
+      .add(0.5),
+  )
+export const soaked = (reach: Shade) =>
+  vec4(
+    clamp(
+      reach.z
+        .sub(length(reach.xy))
+        .div(2 * SHORE)
+        .add(0.5),
+      0,
+      1,
+    ),
+  )
 
 function layer(size: number, color: boolean) {
-  const target = new WebGLRenderTarget(size, size, {
+  const target = new RenderTarget(size, size, {
     depthBuffer: false,
     generateMipmaps: false,
     colorSpace: color ? SRGBColorSpace : NoColorSpace,
@@ -717,11 +753,44 @@ function layer(size: number, color: boolean) {
   return target
 }
 
+function pressing() {
+  const uniforms = {
+    sheet: texture(new Texture()),
+    region: uniform(new Vector4(0, 0, 1, 1)),
+    scale: uniform(1),
+  }
+  // The sheet sits in the first corner of a canvas that is rarely filled.
+  const from = across.mul(uniforms.region.zw.sub(uniforms.region.xy)).mul(uniforms.scale)
+  return new Drawn(uniforms, {
+    vertexNode: covering(uniforms.region, across),
+    fragmentNode: pressed(uniforms.sheet.sample(from)),
+    blending: CustomBlending,
+    blendSrc: OneFactor,
+    blendDst: OneMinusSrcAlphaFactor,
+    depthTest: false,
+    depthWrite: false,
+  })
+}
+function washing() {
+  const uniforms = { keep: uniform(1) }
+  return new Drawn(uniforms, {
+    vertexNode: vec4(positionGeometry.xy, 0, 1),
+    fragmentNode: vec4(uniforms.keep),
+    blending: CustomBlending,
+    blendSrc: ZeroFactor,
+    blendDst: SrcAlphaFactor,
+    depthTest: false,
+    depthWrite: false,
+  })
+}
+
 export class Pigment {
   // A sheet to draw the latest splashes on, before they are pressed onto the
   // wet layer. It covers the whole court but only a small part is ever sent.
   private readonly sheet = surface(roomy() ? 2048 : 1024)
-  private readonly patch = new Texture(this.sheet.ctx.canvas)
+  // A canvas goes to the graphics chip whole, so cut that part out first. The
+  // cuts come in a few sizes, by how often each doubles, and most need the first.
+  private readonly cuts: ReturnType<typeof surface>[] = []
   private readonly region = new Box2()
   private sending = false
   private readonly wet = layer(this.sheet.ctx.canvas.width, true)
@@ -729,64 +798,31 @@ export class Pigment {
   // Splatter, as premultiplied color. Multiply by `wane` for the time since
   // the last wash, so it fades evenly between them.
   readonly splatter = this.wet.texture
-  readonly wane = { value: 1 }
+  readonly wane = uniform(1)
   // Distance into restored ground, .5 at the edge.
   readonly ground = this.restored.texture
   // Metres the restored ground has drawn back from its shores.
-  readonly tide = { value: 0 }
+  readonly tide = uniform(0)
   private readonly soaks: { x: number; z: number; r: number; age: number }[] = []
   private readonly plane = new PlaneGeometry(2, 2)
-  private readonly press = new ShaderMaterial({
-    uniforms: { sheet: { value: this.sheet.map }, region: { value: new Vector4(0, 0, 1, 1) } },
-    vertexShader: sheetVertex,
-    fragmentShader: /* glsl */ `
-      uniform sampler2D sheet;
-      varying vec2 st;
-      void main(){
-        vec4 c=texture2D(sheet,st);
-        gl_FragColor=vec4(c.rgb*c.a,c.a);
-      }`,
-    blending: CustomBlending,
-    blendSrc: OneFactor,
-    blendDst: OneMinusSrcAlphaFactor,
-    depthTest: false,
-    depthWrite: false,
-  })
-  private readonly wash = new ShaderMaterial({
-    uniforms: { keep: { value: 1 } },
-    vertexShader: 'void main(){gl_Position=vec4(position.xy,0.,1.);}',
-    fragmentShader: 'uniform float keep;void main(){gl_FragColor=vec4(keep);}',
-    blending: CustomBlending,
-    blendSrc: ZeroFactor,
-    blendDst: SrcAlphaFactor,
-    depthTest: false,
-    depthWrite: false,
-  })
+  private readonly press = pressing()
+  private readonly wash = washing()
   private readonly spots = new InstancedBufferAttribute(new Float32Array(MAX_SOAKS * 3), 3)
-  private readonly soak = new ShaderMaterial({
-    vertexShader: /* glsl */ `
-      attribute vec3 spot;
-      varying vec3 reach;
-      void main(){
-        float span=spot.z+float(${SHORE});
-        reach=vec3(position.xy*span,spot.z);
-        gl_Position=vec4((spot.xy+position.xy*span)/float(${FIELD / 2}),0.,1.);
-      }`,
-    fragmentShader: /* glsl */ `
-      varying vec3 reach;
-      void main(){
-        gl_FragColor=vec4(clamp(.5+(reach.z-length(reach.xy))/float(${2 * SHORE}),0.,1.));
-      }`,
-    blending: CustomBlending,
-    blendEquation: MaxEquation,
-    blendSrc: OneFactor,
-    blendDst: OneFactor,
-    depthTest: false,
-    depthWrite: false,
-  })
-  private readonly quad = new Mesh<BufferGeometry, ShaderMaterial>(this.plane, this.press)
-  private readonly pools: Mesh<InstancedBufferGeometry, ShaderMaterial>
-  private readonly lens = new Camera()
+  private readonly soak = new Drawn(
+    {},
+    {
+      vertexNode: soakedAt(attribute('spot', 'vec3'), positionGeometry),
+      fragmentNode: soaked(varying(soaking(attribute('spot', 'vec3'), positionGeometry), 'reach')),
+      blending: CustomBlending,
+      blendEquation: MaxEquation,
+      blendSrc: OneFactor,
+      blendDst: OneFactor,
+      depthTest: false,
+      depthWrite: false,
+    },
+  )
+  private readonly quad = new Mesh<BufferGeometry, Drawn>(this.plane, this.press)
+  private readonly pools: Mesh<InstancedBufferGeometry, Drawn>
   readonly occlusion = surface(512)
   private readonly samples = new Uint8Array(FLOOR_CELLS * FLOOR_CELLS * 2)
   readonly depth = new DataTexture(this.samples, FLOOR_CELLS, FLOOR_CELLS, RGFormat)
@@ -859,7 +895,7 @@ export class Pigment {
   }
 
   // Everything that draws to the two layers, once the frame has a renderer.
-  upload(renderer: WebGLRenderer) {
+  upload(renderer: Renderer) {
     if (!this.sending && !this.blank) return
     const previous = renderer.getRenderTarget()
     const clear = renderer.autoClear
@@ -884,11 +920,16 @@ export class Pigment {
       this.draw(renderer, this.wash, this.wet)
     }
     if (fresh) {
-      const { ctx, map } = this.sheet
+      const { ctx } = this.sheet
       const { min, max } = this.region
-      renderer.copyTextureToTexture(this.patch, map, this.region, min)
       const size = ctx.canvas.width
-      this.press.uniforms.region.value.set(min.x, min.y, max.x, max.y).divideScalar(size)
+      const cut = this.cut(Math.max(max.x - min.x, max.y - min.y))
+      cut.ctx.drawImage(ctx.canvas, -min.x, -min.y)
+      cut.map.needsUpdate = true
+      const { sheet, region, scale } = this.press.uniforms
+      sheet.value = cut.map
+      region.value.set(min.x, min.y, max.x, max.y).divideScalar(size)
+      scale.value = size / cut.ctx.canvas.width
       this.draw(renderer, this.press, this.wet)
       ctx.clearRect(min.x, min.y, max.x - min.x, max.y - min.y)
       this.region.makeEmpty()
@@ -898,13 +939,24 @@ export class Pigment {
     renderer.autoClear = clear
   }
 
-  private draw(renderer: WebGLRenderer, material: ShaderMaterial, target: WebGLRenderTarget) {
-    this.quad.material = material
-    renderer.setRenderTarget(target)
-    renderer.render(this.quad, this.lens)
+  // Room for a part of the sheet this many pixels across.
+  private cut(span: number) {
+    const n = Math.max(0, Math.ceil(Math.log2(span / FIRST_CUT)))
+    if (!this.cuts[n]) {
+      this.cuts[n] = surface(Math.min(FIRST_CUT << n, this.sheet.ctx.canvas.width))
+      // Whatever is drawn takes the place of the last part.
+      this.cuts[n].ctx.globalCompositeOperation = 'copy'
+    }
+    return this.cuts[n]
   }
 
-  private spread(renderer: WebGLRenderer) {
+  private draw(renderer: Renderer, material: Drawn, target: RenderTarget) {
+    this.quad.material = material
+    renderer.setRenderTarget(target)
+    renderer.render(this.quad, lens)
+  }
+
+  private spread(renderer: Renderer) {
     const count = Math.min(this.soaks.length, MAX_SOAKS)
     for (let i = 0; i < count; i++) {
       const { x, z, r, age } = this.soaks[i]
@@ -916,7 +968,7 @@ export class Pigment {
     this.spots.needsUpdate = true
     this.pools.geometry.instanceCount = count
     renderer.setRenderTarget(this.restored)
-    renderer.render(this.pools, this.lens)
+    renderer.render(this.pools, lens)
     // A soak that has just been drawn at its full reach is finished.
     let kept = 0
     for (let i = 0; i < this.soaks.length; i++)
@@ -924,29 +976,33 @@ export class Pigment {
     this.soaks.length = kept
   }
 
-  // Link the three small programs before the match instead of on the first hit.
-  // Compile against a sheet, because the screen's programs encode color differently.
-  compile(renderer: WebGLRenderer) {
-    const previous = renderer.getRenderTarget()
-    renderer.setRenderTarget(this.wet)
-    const pending = [this.press, this.wash].map((material) => {
-      this.quad.material = material
-      return renderer.compileAsync(this.quad, this.lens)
-    })
-    pending.push(renderer.compileAsync(this.pools, this.lens))
-    renderer.setRenderTarget(previous)
-    renderer.initTexture(this.sheet.map)
-    return Promise.all(pending)
+  // Link the three small programs before the match instead of on the first hit,
+  // each for the kind of layer it draws to.
+  async compile(renderer: Renderer) {
+    renderer.initTexture(this.cut(FIRST_CUT).map)
+    for (const [mesh, material, target] of [
+      [this.quad, this.press, this.wet],
+      [this.quad, this.wash, this.wet],
+      [this.pools, this.soak, this.restored],
+    ] as const) {
+      const previous = renderer.getRenderTarget()
+      mesh.material = material
+      renderer.setRenderTarget(target)
+      const ready = compiled(renderer, mesh)
+      renderer.setRenderTarget(previous)
+      // Two of them share a mesh, so the first has to be done before the next.
+      await ready
+    }
   }
 
   // Draws, so wait for compile() first.
-  warm(renderer: WebGLRenderer) {
+  warm(renderer: Renderer) {
     this.upload(renderer)
   }
 
   dispose() {
-    for (const o of [this.sheet.map, this.patch, this.wet, this.restored, this.occlusion.map, this.depth])
-      o.dispose()
+    for (const o of [this.wet, this.restored, this.occlusion.map, this.depth]) o.dispose()
+    for (const cut of this.cuts) cut?.map.dispose()
     for (const o of [this.press, this.wash, this.soak, this.plane, this.pools.geometry]) o.dispose()
   }
 

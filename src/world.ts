@@ -123,8 +123,10 @@ export class World {
     alpha: true,
     stencil: true,
     powerPreference: 'high-performance',
-    // `?webgl` tries what a browser without WebGPU gets.
-    forceWebGL: new URLSearchParams(location.search).has('webgl'),
+    // `?webgl` tries what a browser without WebGPU gets. Firefox gets it too:
+    // there Three leaves out the setting that lets our shaders measure an edge
+    // inside a branch, and nobody has seen the game on its WebGPU yet.
+    forceWebGL: new URLSearchParams(location.search).has('webgl') || /firefox/i.test(navigator.userAgent),
   })
   private camera = new PerspectiveCamera(42, 1, 0.1, 235)
   private scene = new Scene()

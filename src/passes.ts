@@ -79,6 +79,10 @@ export function compiled(
     const before = renderer.getRenderTarget()
     const seen = camera.layers.mask
     const hide = reveal(object)
+    // Three takes every target to have the depth and stencil of the canvas, and
+    // a shader made ready for the wrong ones is made again when it is first used.
+    const { depth, stencil } = renderer
+    if (target) Object.assign(renderer, { depth: target.depthBuffer, stencil: target.stencilBuffer })
     renderer.setRenderTarget(target)
     camera.layers.mask = layers
     ahead = true
@@ -88,6 +92,7 @@ export function compiled(
     } finally {
       ahead = false
       hide()
+      Object.assign(renderer, { depth, stencil })
       camera.layers.mask = seen
       renderer.setRenderTarget(before)
     }

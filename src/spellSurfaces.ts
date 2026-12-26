@@ -1,11 +1,52 @@
 import * as T from 'three'
-import { floorShader } from './floorCast'
+import {
+  attribute,
+  bool,
+  Break,
+  cameraPosition,
+  cameraProjectionMatrix,
+  cameraViewMatrix,
+  clamp,
+  cos,
+  cross,
+  dFdx,
+  dFdy,
+  Discard,
+  dot,
+  exp,
+  float,
+  Fn,
+  fract,
+  fwidth,
+  If,
+  int,
+  length,
+  Loop,
+  max,
+  mix,
+  normalize,
+  positionGeometry,
+  pow,
+  sin,
+  smoothstep,
+  sqrt,
+  texture,
+  texture3D,
+  uv,
+  varying,
+  vec2,
+  vec3,
+  vec4,
+} from 'three/tsl'
+import type { NodeMaterial } from 'three/webgpu'
+import { floorOn } from './floorCast'
+import { KEY, Stamped, standing, tinted } from './floorMarks'
 import { family, type Footprint } from './footprint'
-import { contourShader, FAMILIES, fireShader } from './inkShaders'
-import { floorPages } from './floorPages.ts'
+import { contour, FAMILIES, halftone, plates } from './inkShaders'
 import { penWeight } from './resolution'
 import { LOCAL_INK } from './layers'
-import { type Backdrop, waterLight, waterShader } from './water'
+import { onScreen, type Shade } from './shade'
+import { type Backdrop, waterShader } from './water'
 
 // A small, tileable volume shared by all plumes. Packing octaves here keeps
 // the cost of sampling smoke independent of the number of noise layers.
@@ -79,213 +120,259 @@ function densityMap() {
   return tex
 }
 
-const volumeVertex = /* glsl */ `
-attribute vec4 state;
-varying vec3 eye, vertex, dye;
-varying vec4 phase;
-void main(){
-  vec3 center=instanceMatrix[3].xyz;
-  vec3 size=vec3(instanceMatrix[0].x,instanceMatrix[1].y,instanceMatrix[2].z);
-  vertex=position;
-  eye=(cameraPosition-center)/size;
-  dye=sqrt(instanceColor);
-  phase=state;
-  gl_Position=projectionMatrix*viewMatrix*vec4(center+size*vertex,1.);
-}`
-const volumeFragment = /* glsl */ `
-precision highp sampler3D;
-${fireShader}
-uniform sampler3D volume;
-uniform float pen;
-varying vec3 eye,vertex,dye;
-varying vec4 phase;
+const OCTAVES = vec4(0.38, 0.3, 0.205, 0.115)
+const SUN = vec3(-0.42, 0.84, 0.34)
 
-void main(){
-  vec3 ray=normalize(vertex-eye);
-  float b=dot(ray,eye);
-  vec3 mid=eye-ray*b;
-  float h=1.-dot(mid,mid);
-  if(h<=0.)discard;
-  float age=phase.x;
-  float heat=phase.y;
-  float seed=phase.w;
-  // Cooling explosions cross zero. Steam and sustained fires are separate
-  // modes outside the temperature range of a cooling blast.
-  float mist=step(heat,-1.5);
-  bool fire=heat>1.5;
-  int steps=mist>.5 ? 11 : 9;
-  float span=sqrt(h);
-  float stride=2.*span/float(steps);
-  // A stable sub-step offset breaks up banding along grazing rays.
-  // Printed plates need clean edges, so only steam is dithered.
-  float jitter=mix(.5,.28+.44*fract(52.982*fract(dot(gl_FragCoord.xy,vec2(.06711,.0058388)))),mist);
-  vec3 p=mid-ray*(span-jitter*stride);
-  vec3 advection=vec3(seed*.171,seed*.057-age*(fire?.82:.52),seed*.093);
-  vec3 scaleQ=fire?vec3(.62,.38,.62):vec3(.615+age*.14);
-  vec3 shift=vec3(0.,-age*.14,age*.08);
-  vec3 sun=vec3(-.42,.84,.34);
-  float ext=stride*mix(4.1,1.78,mist);
-  vec4 result=vec4(0.);
-  float burning=0.,relief=0.,lit=.65;
-  bool shadowStep=true;
-  for(int i=0;i<11;i++){
-    if(i>=steps)break;
-    float dist=length(p);
-    vec3 q=p*scaleQ+advection;
-    vec4 warp=texture(volume,q);
-    vec3 warped=q*1.34+warp.rgb*.147+shift;
-    vec4 gas=texture(volume,warped);
-    float n=dot(gas,vec4(.38,.30,.205,.115))-.5;
-    float edge=.77-dist+.86*n+.29*(warp.r-.5);
-    float density=smoothstep(-.11,.14,edge);
-    if(density>.001){
-      // Estimate self-shadow toward the sun every other dense step.
-      if(shadowStep){
-        vec4 upstream=texture(volume,warped+sun*.14);
-        float cover=dot(upstream-gas,vec4(.38,.30,.205,.115));
-        lit=exp(-max(0.,.39+cover*2.3-dot(p,sun)*.71)*2.5);
-      }
-      shadowStep=!shadowStep;
-      vec3 vapour=mix(vec3(.41,.48,.61),vec3(1.08,1.08,1.08),lit);
-      float k=heat+1.17*n+.41*(gas.a-.5)-.57*dist-.27*p.y;
-      if(fire){
-        // Rising fuel thins into curling filaments, then soot. Warp the
-        // column in 3D before taking the distance to the flame axis.
-        float rise=p.y*.5+.5;
-        vec2 axis=p.xz+(warp.rg-.5)*(.48+rise*.73);
-        k=1.51-1.63*rise-1.08*length(axis)+1.46*n+.53*(gas.b-.5);
-        density*=mix(.24,1.,smoothstep(-.08,.19,k));
-      }
-      vec3 c=vapour+dye*(.05+.18*lit);
-      float opacity=1.-exp(-ext*density);
-      opacity*=1.-result.a;
-      result+=vec4(c,1.)*opacity;
-      burning+=k*opacity;
-      relief+=lit*opacity;
-      if(result.a>.976)break;
-    }
-    p+=ray*stride;
+// A ball of fire, smoke or steam. `eye` and `vertex` are where the camera and
+// the surface are, with the ball as the unit. `phase` holds its age, its heat,
+// what is left of it and a number of its own.
+export const cloud = (volume: Shade) => {
+  const gasAt = (p: Shade): Shade => volume.sample(p).level(0)
+  return Fn(([eye, vertex, dye, phase]: [Shade, Shade, Shade, Shade]) => {
+    const ray = normalize(vertex.sub(eye)).toVar()
+    const mid = eye.sub(ray.mul(dot(ray, eye))).toVar()
+    const h = dot(mid, mid).oneMinus().toVar()
+    Discard(h.lessThanEqual(0))
+    const { x: age, y: heat, z: left, w: seed } = phase
+    // Cooling explosions cross zero. Steam and sustained fires are separate
+    // modes outside the temperature range of a cooling blast.
+    const mist = heat.lessThanEqual(-1.5).toVar()
+    const fire = heat.greaterThan(1.5).toVar()
+    const steps = mist.select(int(11), int(9)).toVar()
+    const span = sqrt(h).toVar()
+    const stride = span.mul(2).div(float(steps)).toVar()
+    // A stable sub-step offset breaks up banding along grazing rays.
+    // Printed plates need clean edges, so only steam is dithered.
+    const grain = fract(fract(dot(onScreen, vec2(0.06711, 0.0058388))).mul(52.982))
+    const jitter = mist.select(grain.mul(0.44).add(0.28), 0.5)
+    const p = mid.sub(ray.mul(span.sub(jitter.mul(stride)))).toVar()
+    const advection = vec3(
+      seed.mul(0.171),
+      seed.mul(0.057).sub(age.mul(fire.select(0.82, 0.52))),
+      seed.mul(0.093),
+    ).toVar()
+    const scale = fire.select(vec3(0.62, 0.38, 0.62), vec3(age.mul(0.14).add(0.615))).toVar()
+    const shift = vec3(0, age.mul(-0.14), age.mul(0.08)).toVar()
+    const ext = stride.mul(mist.select(1.78, 4.1)).toVar()
+    const result = vec4(0).toVar()
+    const burning = float(0).toVar(),
+      relief = float(0).toVar(),
+      lit = float(0.65).toVar()
+    const shadowStep = bool(true).toVar()
+    Loop(steps, () => {
+      const dist = length(p).toVar()
+      const q = p.mul(scale).add(advection).toVar()
+      const warp = gasAt(q).toVar()
+      const warped = q.mul(1.34).add(warp.rgb.mul(0.147)).add(shift).toVar()
+      const gas = gasAt(warped).toVar()
+      const n = dot(gas, OCTAVES).sub(0.5).toVar()
+      const edge = n.mul(0.86).add(warp.r.sub(0.5).mul(0.29)).sub(dist).add(0.77)
+      const density = smoothstep(-0.11, 0.14, edge).toVar()
+      If(density.greaterThan(0.001), () => {
+        // Estimate self-shadow toward the sun every other dense step.
+        If(shadowStep, () => {
+          const cover = dot(gasAt(warped.add(SUN.mul(0.14))).sub(gas), OCTAVES)
+          const thick = cover.mul(2.3).add(0.39).sub(dot(p, SUN).mul(0.71))
+          lit.assign(exp(max(0, thick).mul(-2.5)))
+        })
+        shadowStep.assign(shadowStep.not())
+        const vapour = mix(vec3(0.41, 0.48, 0.61), vec3(1.08), lit)
+        const k = heat
+          .add(n.mul(1.17))
+          .add(gas.a.sub(0.5).mul(0.41))
+          .sub(dist.mul(0.57))
+          .sub(p.y.mul(0.27))
+          .toVar()
+        If(fire, () => {
+          // Rising fuel thins into curling filaments, then soot. Warp the
+          // column in 3D before taking the distance to the flame axis.
+          const rise = p.y.mul(0.5).add(0.5).toVar()
+          const axis = p.xz.add(warp.rg.sub(0.5).mul(rise.mul(0.73).add(0.48)))
+          k.assign(
+            n
+              .mul(1.46)
+              .add(gas.b.sub(0.5).mul(0.53))
+              .sub(rise.mul(1.63))
+              .sub(length(axis).mul(1.08))
+              .add(1.51),
+          )
+          density.mulAssign(mix(0.24, 1, smoothstep(-0.08, 0.19, k)))
+        })
+        const c = vapour.add(dye.mul(lit.mul(0.18).add(0.05)))
+        const opacity = exp(ext.mul(density).negate()).oneMinus().mul(result.a.oneMinus()).toVar()
+        result.addAssign(vec4(c, 1).mul(opacity))
+        burning.addAssign(k.mul(opacity))
+        relief.addAssign(lit.mul(opacity))
+        If(result.a.greaterThan(0.976), () => {
+          Break()
+        })
+      })
+      p.addAssign(ray.mul(stride))
+    })
+    If(mist, () => {
+      result.mulAssign(left)
+    }).Else(() => {
+      // Flatten the fireball into ink. Soot takes two tones of shadow, and the
+      // key line falls where the gas thins out or burns through the soot.
+      const mass = max(0.001, result.a).toVar()
+      relief.divAssign(mass)
+      // Tear holes in the smoke as it thins so it never hides a fight for long.
+      const thin = smoothstep(fire.select(0.04, 0.14), fire.select(0.5, 0.62), left).oneMinus()
+      const gap = dot(gasAt(mid.mul(0.62).add(advection)), vec4(0.34, 0.33, 0.2, 0.13)).sub(0.36)
+      const cover = result.a
+        .sub(0.36)
+        .sub(thin.mul(gap.mul(2.3).add(0.62)))
+        .toVar()
+      Discard(cover.lessThan(-0.1))
+      const dots = halftone(onScreen.div(penWeight.mul(7))).toVar()
+      const w = clamp(fwidth(relief), 0.01, 0.1).toVar()
+      const tone = relief.add(dots.mul(0.06)).toVar()
+      const dark = mix(KEY, vec3(0.2, 0.16, 0.235), smoothstep(w.negate(), w, tone.sub(0.3)))
+      const soot = mix(dark, vec3(0.47, 0.42, 0.46), smoothstep(w.negate(), w, tone.sub(0.62)))
+      const flame = fire.select(0.24, 0.34).add(burning.div(mass).mul(0.95)).toVar()
+      const edge = clamp(fwidth(flame), 0.01, 0.1).toVar()
+      const burnt = mix(soot, plates(flame, dots), smoothstep(edge.negate(), edge, flame.sub(0.03)))
+      const rim = clamp(fwidth(cover).mul(0.7), 0.01, 0.12).toVar()
+      const c = mix(KEY, burnt, smoothstep(rim.negate(), rim, cover.sub(0.13)))
+      result.assign(
+        vec4(c, 1)
+          .mul(smoothstep(rim.negate(), rim, cover))
+          .mul(smoothstep(0, 0.25, left)),
+      )
+    })
+    return result
+  })
+}
+function cloudNodes(volume: Shade): Partial<NodeMaterial> {
+  const center = standing.element(3).xyz
+  const size = vec3(standing.element(0).x, standing.element(1).y, standing.element(2).z)
+  const place = center.add(size.mul(positionGeometry))
+  return {
+    vertexNode: cameraProjectionMatrix.mul(cameraViewMatrix).mul(vec4(place, 1)),
+    fragmentNode: cloud(volume)(
+      varying(cameraPosition.sub(center).div(size)),
+      varying(positionGeometry),
+      varying(tinted),
+      varying(attribute('state', 'vec4')),
+    ),
   }
-  if(mist<.5){
-    // Flatten the fireball into ink. Soot takes two tones of shadow, and the
-    // key line falls where the gas thins out or burns through the soot.
-    float heat=burning/max(.001,result.a);
-    relief/=max(.001,result.a);
-    // Tear holes in the smoke as it thins so it never hides a fight for long.
-    float thin=1.-smoothstep(fire ? .04 : .14,fire ? .5 : .62,phase.z);
-    vec4 gap=texture(volume,mid*.62+advection);
-    float cover=result.a-.36-thin*(.62+2.3*(dot(gap,vec4(.34,.33,.2,.13))-.36));
-    if(cover<-.1)discard;
-    float dots=halftone(gl_FragCoord.xy/(7.*pen));
-    float w=clamp(fwidth(relief),.01,.1);
-    vec3 soot=mix(KEY,vec3(.2,.16,.235),smoothstep(-w,w,relief-.3+.06*dots));
-    soot=mix(soot,vec3(.47,.42,.46),smoothstep(-w,w,relief-.62+.06*dots));
-    float flame=(fire ? .24 : .34)+heat*.95;
-    float edge=clamp(fwidth(flame),.01,.1);
-    vec3 c=mix(soot,plates(flame,dots),smoothstep(-edge,edge,flame-.03));
-    float rim=clamp(fwidth(cover)*.7,.01,.12);
-    c=mix(KEY,c,smoothstep(-rim,rim,cover-.13));
-    result=vec4(c,1.)*smoothstep(-rim,rim,cover);
-    gl_FragColor=result*smoothstep(.0,.25,phase.z);
-    return;
-  }
-  gl_FragColor=result*phase.z;
-}`
+}
 
 // One annular grid, bent in the vertex shader into a breaking wave or a
-// fast-moving pressure front. Heights follow the same map as the floor.
-const sheetVertex = /* glsl */ `
-${contourShader}
-attribute vec4 state;
-attribute vec4 cut;
-${floorShader}
-varying vec3 world, dye;
-varying vec4 phase;
-varying vec2 coord;
-void main(){
-  phase=state;
-  dye=sqrt(instanceColor);
-  float age=state.x;
-  float seed=state.w;
-  float theta=uv.x*6.2831853;
-  float v=uv.y;
-  float a=theta+seed;
-  float peaks=sin(5.*a+age*1.5)*.12+cos(13.*a-age)*.09+sin(27.*a+v*2.)*.05;
-  float spume=pow(.5+.5*sin(11.*a+2.1*sin(4.*a)+age*2.),3.);
-  float rim=.66+peaks+spume*.39;
-  float tip=v*v;
-  float radius=.66+.115*v+.18*tip+peaks*.32+sin(a*3.)*.044;
-  float height=sin(v*2.16)*rim;
-  float angle=a+age*.48-.14*v-.087*tip;
-  if(state.y<.5){
-    radius=.64+.39*v+.06*peaks;
-    height=sin(v*3.14159)*(.7+peaks);
-  }
-  radius*=contour(cut,angle);
-  vec3 local=vec3(sin(angle)*radius,height,cos(angle)*radius);
-  world=(instanceMatrix*vec4(local,1.)).xyz;
-  world.y+=floorAt(world.xz);
-  coord=uv;
-  gl_Position=projectionMatrix*viewMatrix*vec4(world,1.);
-}`
+// fast-moving pressure front. `state` is the same as the phase of a cloud.
+export const billow = Fn(([at, state, cut]: [Shade, Shade, Shade]) => {
+  const { x: age, y: water, w: seed } = state
+  const v = at.y
+  const a = at.x.mul(6.2831853).add(seed).toVar()
+  const peaks = sin(a.mul(5).add(age.mul(1.5)))
+    .mul(0.12)
+    .add(cos(a.mul(13).sub(age)).mul(0.09))
+    .add(sin(a.mul(27).add(v.mul(2))).mul(0.05))
+    .toVar()
+  const curl = a
+    .mul(11)
+    .add(sin(a.mul(4)).mul(2.1))
+    .add(age.mul(2))
+  const spume = pow(sin(curl).mul(0.5).add(0.5), 3)
+  const tip = v.mul(v).toVar()
+  const angle = a.add(age.mul(0.48)).sub(v.mul(0.14)).sub(tip.mul(0.087)).toVar()
+  const surge = v
+    .mul(0.115)
+    .add(tip.mul(0.18))
+    .add(peaks.mul(0.32))
+    .add(sin(a.mul(3)).mul(0.044))
+    .add(0.66)
+  const crest = sin(v.mul(2.16)).mul(peaks.add(spume.mul(0.39)).add(0.66))
+  const front = v.mul(0.39).add(peaks.mul(0.06)).add(0.64)
+  const wall = sin(v.mul(3.14159)).mul(peaks.add(0.7))
+  const dry = water.lessThan(0.5).toVar()
+  const radius = dry.select(front, surge).mul(contour(cut, angle)).toVar()
+  return vec3(sin(angle).mul(radius), dry.select(wall, crest), cos(angle).mul(radius))
+})
+// Heights follow the same map as the floor.
+export const rolled = (elevation: Shade) => {
+  const { floorAt } = floorOn(elevation)
+  return Fn(([matrix, local]: [Shade, Shade]) => {
+    const world = matrix.mul(vec4(local, 1)).xyz.toVar()
+    return world.add(vec3(0, floorAt(world.xz), 0))
+  })
+}
 
-const sheetFragment = /* glsl */ `
-${waterShader}
-uniform sampler2D flow;
-varying vec3 world,dye;
-varying vec4 phase;
-varying vec2 coord;
-void main(){
-  float age=phase.x;
-  float v=coord.y;
-  vec2 uv=vec2(8.*coord.x+phase.w,v*.82-age*.85);
-  float bend=texture2D(flow,uv*.5).r-.5;
-  vec4 sampleA=texture2D(flow,uv+vec2(bend*.36,age*.33));
-  vec4 sampleB=texture2D(flow,uv*vec2(2.,1.37)+bend*.64);
-  float foam=pow(sampleA.g,2.)*.7+sampleB.g*sampleB.g*.3;
-  vec3 n=normalize(cross(dFdx(world),dFdy(world)));
-  vec3 view=normalize(cameraPosition-world);
-  float rim=pow(1.-abs(dot(view,n)),2.);
-  float crest=smoothstep(.45,.94,v+.55*(sampleA.r-.5));
-  float holes=smoothstep(.25,.69,sampleB.r+.5*(sampleA.r-.5));
-  vec3 c;
-  float alpha;
-  if(phase.y>.5){
-    vec2 slope; vec3 unused;
-    swell(vec2(world.x+world.z*.4,world.y*1.6-age*5.),0.,age*4.,slope,unused);
-    slope*=1.8;
-    if(dot(n,view)<0.) n=-n;
-    n=normalize(n+vec3(slope.x,slope.y*.6,-slope.x*.51));
-    // Solid at the foot, then sheets with holes, then nothing but spray.
-    float white=clamp(foam*(.18+.7*v)+.62*crest*holes+.12*rim,0.,1.);
-    float shine;
-    vec4 water=airborne(n,view,dye,.95-.62*v,white,shine);
-    c=water.rgb;
-    alpha=water.a*smoothstep(.0,.1,v)*mix(1.,holes,smoothstep(.3,.75,v));
-    alpha*=1.-smoothstep(.57,.99,v)*(1.-holes);
-    alpha*=1.-smoothstep(.93,1.,v);
-  }else{
-    float lip=pow(max(0.,1.-abs(v-.8)),18.);
-    c=mix(dye,vec3(1.),.28+lip*.53);
-    alpha=(.34+sampleA.r*.7)*(.22*rim+lip*.84+.21*foam)*sin(v*3.14159);
+export const sheet = (flow: Shade, backdrop: Backdrop['uniforms']) => {
+  const { airborne, swell } = waterShader(backdrop)
+  return Fn(([world, dye, phase, coord]: [Shade, Shade, Shade, Shade]) => {
+    const age = phase.x
+    const v = coord.y
+    const st = vec2(coord.x.mul(8).add(phase.w), v.mul(0.82).sub(age.mul(0.85))).toVar()
+    const bend = flow.sample(st.mul(0.5)).r.sub(0.5).toVar()
+    const broad = flow.sample(st.add(vec2(bend.mul(0.36), age.mul(0.33)))).toVar()
+    const fine = flow.sample(st.mul(vec2(2, 1.37)).add(bend.mul(0.64))).toVar()
+    const foam = broad.g.mul(broad.g).mul(0.7).add(fine.g.mul(fine.g).mul(0.3)).toVar()
+    const n = normalize(cross(dFdx(world), dFdy(world))).toVar()
+    const view = normalize(cameraPosition.sub(world)).toVar()
+    const rim = pow(dot(view, n).abs().oneMinus(), 2).toVar()
+    const c = vec3(0).toVar(),
+      alpha = float(0).toVar()
+    If(phase.y.greaterThan(0.5), () => {
+      const { slope } = swell(
+        vec2(world.x.add(world.z.mul(0.4)), world.y.mul(1.6).sub(age.mul(5))),
+        float(0),
+        age.mul(4),
+      )
+      const facing = dot(n, view).lessThan(0).select(n.negate(), n)
+      const chop = slope.mul(1.8).toVar()
+      const lean = normalize(facing.add(vec3(chop.x, chop.y.mul(0.6), chop.x.mul(-0.51))))
+      const crest = smoothstep(0.45, 0.94, v.add(broad.r.sub(0.5).mul(0.55)))
+      const holes = smoothstep(0.25, 0.69, fine.r.add(broad.r.sub(0.5).mul(0.5))).toVar()
+      // Solid at the foot, then sheets with holes, then nothing but spray.
+      const white = clamp(
+        foam.mul(v.mul(0.7).add(0.18)).add(crest.mul(holes).mul(0.62)).add(rim.mul(0.12)),
+        0,
+        1,
+      )
+      const water = airborne(lean, view, dye, v.mul(-0.62).add(0.95), white).toVar()
+      c.assign(water.rgb)
+      alpha.assign(
+        water.a
+          .mul(smoothstep(0, 0.1, v))
+          .mul(mix(1, holes, smoothstep(0.3, 0.75, v)))
+          .mul(smoothstep(0.57, 0.99, v).mul(holes.oneMinus()).oneMinus())
+          .mul(smoothstep(0.93, 1, v).oneMinus()),
+      )
+    }).Else(() => {
+      const lip = pow(max(0, v.sub(0.8).abs().oneMinus()), 18).toVar()
+      c.assign(mix(dye, vec3(1), lip.mul(0.53).add(0.28)))
+      alpha.assign(
+        broad.r
+          .mul(0.7)
+          .add(0.34)
+          .mul(rim.mul(0.22).add(lip.mul(0.84)).add(foam.mul(0.21)))
+          .mul(sin(v.mul(3.14159))),
+      )
+    })
+    return vec4(c.mul(alpha), alpha).mul(phase.z)
+  })
+}
+function sheetNodes(elevation: Shade, flow: Shade, backdrop: Backdrop['uniforms']): Partial<NodeMaterial> {
+  const state: Shade = attribute('state', 'vec4')
+  const world = varying(rolled(elevation)(standing, billow(uv(), state, attribute('cut', 'vec4'))))
+  return {
+    vertexNode: cameraProjectionMatrix.mul(cameraViewMatrix).mul(vec4(world, 1)),
+    fragmentNode: sheet(flow, backdrop)(world, varying(tinted), varying(state), varying(uv())),
   }
-  gl_FragColor=vec4(c*alpha,alpha)*phase.z;
-}`
+}
 
 function batch(
   geometry: T.BufferGeometry,
-  vertexShader: string,
-  fragmentShader: string,
-  uniforms: Record<string, T.IUniform>,
+  uniforms: Record<string, unknown>,
+  nodes: Partial<NodeMaterial>,
   size: number,
   sheet = false,
 ) {
   const mesh = new T.InstancedMesh(
     geometry,
-    new T.ShaderMaterial({
-      vertexShader,
-      fragmentShader,
-      uniforms,
+    new Stamped(uniforms, {
+      ...nodes,
       depthWrite: false,
       transparent: true,
       premultipliedAlpha: true,
@@ -299,19 +386,15 @@ function batch(
     }),
     size,
   )
-  const data = new T.InstancedBufferAttribute(new Float32Array(4 * size), 4).setUsage(T.DynamicDrawUsage)
-  const cuts = sheet
-    ? new T.InstancedBufferAttribute(new Float32Array(4 * size), 4).setUsage(T.DynamicDrawUsage)
-    : undefined
+  const data = new T.InstancedBufferAttribute(new Float32Array(4 * size), 4)
+  const cuts = sheet ? new T.InstancedBufferAttribute(new Float32Array(4 * size), 4) : undefined
   geometry.setAttribute('state', data)
   if (cuts) geometry.setAttribute('cut', cuts)
-  mesh.instanceMatrix.setUsage(T.DynamicDrawUsage)
   mesh.frustumCulled = false
   mesh.renderOrder = sheet ? 8 : 9
   const transform = new T.Matrix4(),
     colors = new Map<string, T.Color>()
   mesh.setColorAt(0, new T.Color())
-  mesh.instanceColor!.setUsage(T.DynamicDrawUsage)
   mesh.count = 0
   mesh.visible = false
   return {
@@ -360,27 +443,20 @@ function batch(
   }
 }
 export class SpellSurfaces {
-  private elevation = { value: null as T.Texture | null }
+  private elevation = texture(new T.Texture())
+  private volume = texture3D(densityMap())
   readonly fronts
   readonly clouds = batch(
     new T.IcosahedronGeometry(1.072, 1),
-    volumeVertex,
-    volumeFragment,
-    { volume: { value: densityMap() }, pen: penWeight },
+    { volume: this.volume, pen: penWeight },
+    cloudNodes(this.volume),
     24,
   )
-  constructor(root: T.Group, flow: T.Texture, backdrop: Backdrop) {
+  constructor(root: T.Group, flow: Shade, backdrop: Backdrop) {
     this.fronts = batch(
       new T.PlaneGeometry(1, 1, 64, 8),
-      sheetVertex,
-      sheetFragment,
-      {
-        flow: { value: flow },
-        elevation: this.elevation,
-        ...floorPages,
-        ...backdrop.uniforms,
-        ...waterLight,
-      },
+      { flow, elevation: this.elevation, ...backdrop.uniforms },
+      sheetNodes(this.elevation, flow, backdrop.uniforms),
       48,
       true,
     )

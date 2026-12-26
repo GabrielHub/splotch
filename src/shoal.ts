@@ -8,11 +8,41 @@ import {
   InstancedMesh,
   Matrix4,
   PlaneGeometry,
-  ShaderMaterial,
-  type IUniform,
 } from 'three'
-import { gusts, gustShader } from './gusts.ts'
-import { sunlight, sunwardShader } from './sunlight.ts'
+import {
+  attribute,
+  cameraPosition,
+  cameraProjectionMatrix,
+  cameraViewMatrix,
+  clamp,
+  cos,
+  cross,
+  dFdx,
+  dFdy,
+  dot,
+  exp,
+  Fn,
+  fract,
+  frontFacing,
+  If,
+  length,
+  max,
+  min,
+  mix,
+  normalize,
+  positionGeometry,
+  pow,
+  sin,
+  smoothstep,
+  uniform,
+  varying,
+  vec2,
+  vec3,
+  vec4,
+} from 'three/tsl'
+import { blown } from './gusts.ts'
+import { display, Drawn, type Shade } from './shade.ts'
+import { sunlight, sunward } from './sunlight.ts'
 
 // What swims through the air of the Drowned Quarter: shoals, rays, jellies, one
 // whale and the weed they come out of. It all moves on the graphics card, along
@@ -368,129 +398,190 @@ function coral() {
   return m.geometry()
 }
 
-const vertex = /* glsl */ `
-attribute vec2 finish;
-attribute vec4 route, place, tint, second;
-uniform float seconds;
-uniform vec3 mist, abyss;
-${gustShader}
-varying vec3 at;
-varying vec4 paint;
-varying float deep;
+const [route, place, tint, second] = ['route', 'place', 'tint', 'second'].map((n) => attribute(n, 'vec4'))
+const finish = attribute('finish', 'vec2')
+const onScreen = (p: Shade): Shade => cameraProjectionMatrix.mul(cameraViewMatrix).mul(vec4(p, 1))
+
 // Where a swimmer has got to, a radius that wanders so it never draws a ring.
-vec3 path(float t){
-  float a=route.z+t*route.w;
-  float r=route.x+2.6*sin(a*3.+route.z*7.)+1.3*sin(a*5.+route.z);
+const path = Fn(([route, t]: [Shade, Shade]) => {
+  const a = route.z.add(t.mul(route.w)).toVar()
+  const r = route.x
+    .add(sin(a.mul(3).add(route.z.mul(7))).mul(2.6))
+    .add(sin(a.mul(5).add(route.z)).mul(1.3))
+    .toVar()
   // The camera looks in from the near side. There they swing wide and low, so
   // that nothing ever swims between it and the fight.
-  float near=smoothstep(-.35,.5,cos(a))*(1.-smoothstep(24.,30.,route.x));
-  r+=near*10.;
-  return vec3(sin(a)*r,route.y-near*max(0.,route.y+5.)+.9*sin(a*2.+route.z*3.),cos(a)*r*.86);
-}
-void main(){
-  vec3 p=position;
-  float gait=finish.y, size=place.w, own=route.z*9.+place.x*3.1+place.z*2.3;
-  vec3 world;
-  if(gait>3.5){
-    // Weed. A slow swell runs up it, and the tip goes furthest.
-    float h=p.y;
-    p*=size;
-    vec3 root=vec3(route.x,route.y,route.z);
-    float yaw=route.w, c=cos(yaw), s=sin(yaw);
-    world=root+vec3(p.x*c+p.z*s,p.y,p.z*c-p.x*s);
-    float lean=gait>4.5 ? 0. : h*h*size*.13;
-    world.x+=lean*(sin(seconds*.7+root.x*.21-h*2.4)+.4*sin(seconds*1.3+root.z*.4-h*4.));
-    world.z+=lean*.7*cos(seconds*.6+root.z*.23-h*2.1);
-    if(gait<4.5) world+=blown(root.xz)*h*h*.6;
-  }else{
-    float t=seconds;
-    vec3 here=path(t), next=path(t+.25);
-    vec3 way=normalize(next-here);
-    if(gait>1.5 && gait<2.5){
-      // A jelly climbs on each squeeze and sinks between them.
-      float beat=seconds*1.7+own;
-      float squeeze=.5+.5*sin(beat);
-      p.xz*=1.+(p.y<.3?.2:.08)*(squeeze-.5)*(p.y<-.06?.5:1.);
-      p.y*=1.-.12*(squeeze-.5);
-      float hang=max(0.,-p.y);
-      p.x+=hang*.22*sin(seconds*1.3+own-hang*2.2);
-      p.z+=hang*.2*cos(seconds*1.1+own-hang*1.9);
-      world=here+place.xyz+p*size;
-      world.y+=.45*sin(beat-1.1)+.5*sin(seconds*.23+own);
-    }else{
-      if(gait<.5){
-        float beat=seconds*(7.-2.4*min(size,2.))+own*5.;
-        p.x+=.17*smoothstep(.55,-1.,p.z)*sin(beat+p.z*2.6);
-      }else if(gait<1.5){
-        float out_=abs(p.x);
-        p.y+=.34*pow(out_,1.35)*sin(seconds*1.5+own-out_*.8);
-      }else{
-        float back=smoothstep(4.,-9.,p.z);
-        p.y+=back*back*1.9*sin(seconds*.75-back*1.4);
-      }
-      vec3 side=normalize(cross(vec3(0.,1.,0.),way)), top=cross(way,side);
-      // Each fish keeps its own place in the shoal, and never quite still.
-      vec3 spot=place.xyz+.22*vec3(sin(seconds*.9+own),sin(seconds*1.3+own*2.),cos(seconds*.7+own*3.));
-      if(gait>.5) spot=place.xyz;
-      world=here+side*(spot.x+p.x*size)+top*(spot.y+p.y*size)+way*(spot.z+p.z*size);
-    }
-    // They bolt from a blast, and drift home. The whale does not care.
-    if(gait<2.6) world+=blown(world.xz)*exp(-.12*max(0.,world.y))*.8;
-  }
-  at=world;
-  float shade=finish.x;
-  paint=shade>2.5 ? vec4(second.rgb,1.) : shade>1.5 ? vec4(vec3(.012,.014,.04),0.) : vec4(mix(tint.rgb,vec3(.93,.95,.9),shade*.75),1.);
+  const near = smoothstep(-0.35, 0.5, cos(a))
+    .mul(smoothstep(24, 30, route.x).oneMinus())
+    .toVar()
+  r.addAssign(near.mul(10))
+  const rise = sin(a.mul(2).add(route.z.mul(3))).mul(0.9)
+  return vec3(sin(a).mul(r), route.y.sub(near.mul(max(0, route.y.add(5)))).add(rise), cos(a).mul(r).mul(0.86))
+}).setLayout({
+  name: 'path',
+  type: 'vec3',
+  inputs: [
+    { name: 'route', type: 'vec4' },
+    { name: 't', type: 'float' },
+  ],
+})
+
+// Where this corner of a body is now.
+const swum = (seconds: Shade) =>
+  Fn(() => {
+    const p = vec3(positionGeometry).toVar()
+    const gait = finish.y
+    const size = place.w
+    const own = route.z.mul(9).add(place.x.mul(3.1)).add(place.z.mul(2.3)).toVar()
+    const world = vec3(0).toVar()
+    If(gait.greaterThan(3.5), () => {
+      // Weed. A slow swell runs up it, and the tip goes furthest.
+      const h = positionGeometry.y
+      const root = route.xyz
+      const c = cos(route.w).toVar()
+      const s = sin(route.w).toVar()
+      p.mulAssign(size)
+      world.assign(root.add(vec3(p.x.mul(c).add(p.z.mul(s)), p.y, p.z.mul(c).sub(p.x.mul(s)))))
+      If(gait.lessThan(4.5), () => {
+        const lean = h.mul(h).mul(size).mul(0.13).toVar()
+        const swell = sin(seconds.mul(0.7).add(root.x.mul(0.21)).sub(h.mul(2.4)))
+        const ripple = sin(seconds.mul(1.3).add(root.z.mul(0.4)).sub(h.mul(4)))
+        world.x.addAssign(lean.mul(swell.add(ripple.mul(0.4))))
+        world.z.addAssign(lean.mul(0.7).mul(cos(seconds.mul(0.6).add(root.z.mul(0.23)).sub(h.mul(2.1)))))
+        world.addAssign(blown(root.xz).mul(h).mul(h).mul(0.6))
+      })
+    }).Else(() => {
+      const here = path(route, seconds).toVar()
+      const way = normalize(path(route, seconds.add(0.25)).sub(here)).toVar()
+      If(gait.greaterThan(1.5).and(gait.lessThan(2.5)), () => {
+        // A jelly climbs on each squeeze and sinks between them.
+        const beat = seconds.mul(1.7).add(own).toVar()
+        const squeeze = sin(beat).mul(0.5).toVar()
+        const y = positionGeometry.y
+        const open = y
+          .lessThan(0.3)
+          .select(0.2, 0.08)
+          .mul(squeeze)
+          .mul(y.lessThan(-0.06).select(0.5, 1))
+          .add(1)
+          .toVar()
+        p.mulAssign(vec3(open, squeeze.mul(-0.12).add(1), open))
+        const hang = max(0, p.y.negate()).toVar()
+        p.x.addAssign(hang.mul(0.22).mul(sin(seconds.mul(1.3).add(own).sub(hang.mul(2.2)))))
+        p.z.addAssign(hang.mul(0.2).mul(cos(seconds.mul(1.1).add(own).sub(hang.mul(1.9)))))
+        world.assign(here.add(place.xyz).add(p.mul(size)))
+        world.y.addAssign(
+          sin(beat.sub(1.1))
+            .mul(0.45)
+            .add(sin(seconds.mul(0.23).add(own)).mul(0.5)),
+        )
+      }).Else(() => {
+        If(gait.lessThan(0.5), () => {
+          const beat = seconds.mul(min(size, 2).mul(-2.4).add(7)).add(own.mul(5))
+          p.x.addAssign(
+            smoothstep(-1, 0.55, p.z)
+              .oneMinus()
+              .mul(0.17)
+              .mul(sin(beat.add(p.z.mul(2.6)))),
+          )
+        })
+          .ElseIf(gait.lessThan(1.5), () => {
+            const out = p.x.abs().toVar()
+            p.y.addAssign(
+              pow(out, 1.35)
+                .mul(0.34)
+                .mul(sin(seconds.mul(1.5).add(own).sub(out.mul(0.8)))),
+            )
+          })
+          .Else(() => {
+            const back = smoothstep(-9, 4, p.z).oneMinus().toVar()
+            p.y.addAssign(
+              back
+                .mul(back)
+                .mul(1.9)
+                .mul(sin(seconds.mul(0.75).sub(back.mul(1.4)))),
+            )
+          })
+        const side = normalize(cross(vec3(0, 1, 0), way)).toVar()
+        const top = cross(way, side)
+        // Each fish keeps its own place in the shoal, and never quite still.
+        const fidget = vec3(
+          sin(seconds.mul(0.9).add(own)),
+          sin(seconds.mul(1.3).add(own.mul(2))),
+          cos(seconds.mul(0.7).add(own.mul(3))),
+        ).mul(0.22)
+        const spot = place.xyz
+          .add(gait.greaterThan(0.5).select(vec3(0), fidget))
+          .add(p.mul(size))
+          .toVar()
+        world.assign(here.add(side.mul(spot.x)).add(top.mul(spot.y)).add(way.mul(spot.z)))
+      })
+      // They bolt from a blast, and drift home. The whale does not care.
+      If(gait.lessThan(2.6), () => {
+        world.addAssign(
+          blown(world.xz)
+            .mul(exp(max(0, world.y).mul(-0.12)))
+            .mul(0.8),
+        )
+      })
+    })
+    return world
+  })()
+
+function flesh(seconds: Shade) {
+  const { mist, abyss, keyTint, inkTint } = sunlight
+  const at = varying(swum(seconds))
+  // The color, and whether light falls on it. Ink stays ink.
+  const shade = finish.x
+  const skin = mix(tint.rgb, vec3(0.93, 0.95, 0.9), shade.mul(0.75))
+  const paint = varying(
+    shade
+      .greaterThan(2.5)
+      .select(vec4(second.rgb, 1), shade.greaterThan(1.5).select(vec4(0.012, 0.014, 0.04, 0), vec4(skin, 1))),
+  )
   // Far down and far off, everything goes the color of the water.
-  vec3 away=world-vec3(0.,0.,0.);
-  deep=clamp(max(smoothstep(-1.,-20.,world.y),smoothstep(22.,46.,length(away.xz))*.8)+tint.a,0.,.93);
-  gl_Position=projectionMatrix*viewMatrix*vec4(world,1.);
-}`
-const fragment = /* glsl */ `
-uniform vec3 abyss, mist, keyTint, inkTint;
-${sunwardShader}
-varying vec3 at;
-varying vec4 paint;
-varying float deep;
-void main(){
-  vec3 n=normalize(cross(dFdx(at),dFdy(at)));
-  if(!gl_FrontFacing) n=-n;
-  float lit=smoothstep(.02,.06,dot(n,sunward()));
-  // Light through moving water runs along whatever swims under it.
-  vec3 c=paint.rgb*mix(inkTint*.52,keyTint,lit);
-  if(paint.a<.5) c=paint.rgb;
-  gl_FragColor=vec4(mix(c,pow(mix(abyss,mist,smoothstep(-16.,3.,at.y)*.6)*.8,vec3(2.2)),deep),1.);
-  #include <colorspace_fragment>
-}`
+  const down = smoothstep(-20, -1, at.y).oneMinus()
+  const deep = varying(clamp(max(down, smoothstep(22, 46, length(at.xz)).mul(0.8)).add(tint.a), 0, 0.93))
+  return {
+    vertexNode: onScreen(at),
+    fragmentNode: Fn(() => {
+      const flat = normalize(cross(dFdx(at), dFdy(at))).toVar()
+      const n = frontFacing.select(flat, flat.negate())
+      const lit = smoothstep(0.02, 0.06, dot(n, sunward))
+      // Light through moving water runs along whatever swims under it.
+      const c = paint.rgb.mul(paint.a.lessThan(0.5).select(vec3(1), mix(inkTint.mul(0.52), keyTint, lit)))
+      const water = mix(abyss, mist, smoothstep(-16, 3, at.y).mul(0.6)).mul(0.8)
+      return vec4(display(mix(c, pow(water, vec3(2.2)), deep)), 1)
+    })(),
+  }
+}
 
 // Shafts of light let down from the surface. Each is one plate that leans with
 // the sun and turns to face the camera, and swells and fades on its own.
 const SHAFTS = 26
-const shaftVertex = /* glsl */ `
-attribute vec4 place;
-uniform float seconds;
-uniform vec2 slant;
-varying vec2 across;
-varying float glow;
-void main(){
-  vec3 up=normalize(vec3(-slant.x,1.,-slant.y));
-  vec3 foot=vec3(place.x+.9*sin(seconds*.11+place.w),place.z,place.y);
-  vec3 mid=foot+up*position.y*24.;
-  vec3 side=normalize(cross(up,cameraPosition-mid));
-  float wide=(.5+1.5*fract(place.w*7.3))*(1.-.35*position.y);
-  across=vec2(position.x*2.,position.y);
-  float swell=.5+.5*sin(seconds*(.23+.2*fract(place.w*3.1))+place.w*5.);
-  glow=swell*swell;
-  gl_Position=projectionMatrix*viewMatrix*vec4(mid+side*position.x*2.*wide,1.);
-}`
-const shaftFragment = /* glsl */ `
-uniform vec3 keyTint;
-varying vec2 across;
-varying float glow;
-void main(){
-  float soft=1.-across.x*across.x;
-  float a=soft*soft*smoothstep(0.,.3,across.y)*(1.-smoothstep(.45,1.,across.y));
-  gl_FragColor=vec4(vec3(.6,.95,.95)*keyTint*a*glow*.3,1.);
-}`
+function rays(seconds: Shade) {
+  const { keyTint } = sunlight
+  const { x, y } = positionGeometry
+  const foot = vec3(place.x.add(sin(seconds.mul(0.11).add(place.w)).mul(0.9)), place.z, place.y)
+  const mid = foot.add(sunward.mul(y).mul(24))
+  const side = normalize(cross(sunward, cameraPosition.sub(mid)))
+  const wide = fract(place.w.mul(7.3)).mul(1.5).add(0.5).mul(y.mul(-0.35).add(1))
+  const across = varying(vec2(x.mul(2), y))
+  const beat = fract(place.w.mul(3.1)).mul(0.2).add(0.23)
+  const swell = sin(seconds.mul(beat).add(place.w.mul(5)))
+    .mul(0.5)
+    .add(0.5)
+  const glow = varying(swell.mul(swell))
+  const soft = across.x.mul(across.x).oneMinus()
+  const a = soft
+    .mul(soft)
+    .mul(smoothstep(0, 0.3, across.y))
+    .mul(smoothstep(0.45, 1, across.y).oneMinus())
+  return {
+    vertexNode: onScreen(mid.add(side.mul(x).mul(2).mul(wide))),
+    fragmentNode: vec4(vec3(0.6, 0.95, 0.95).mul(keyTint).mul(a).mul(glow).mul(0.3), 1),
+  }
+}
 
 export type Swimmer = {
   mesh: InstancedMesh
@@ -508,22 +599,12 @@ const still = new Matrix4()
 
 export class Shoal {
   readonly root = new Group()
-  private readonly seconds: IUniform<number>
-  constructor(seconds: IUniform<number>) {
-    this.seconds = seconds
-    const material = new ShaderMaterial({
-      uniforms: {
-        seconds,
-        gusts,
-        slant: sunlight.slant,
-        keyTint: sunlight.keyTint,
-        inkTint: sunlight.inkTint,
-        mist: sunlight.mist,
-        abyss: sunlight.abyss,
-      },
-      vertexShader: vertex,
-      fragmentShader: fragment,
-    })
+  // Follows the clock of whoever owns the shoal.
+  private readonly seconds
+  constructor(clock: { value: number }) {
+    this.seconds = uniform(0).onRenderUpdate(() => clock.value)
+    const { seconds } = this
+    const material = new Drawn({ seconds, ...sunlight }, flesh(seconds))
     let seed = 1
     const random = () => {
       seed = (Math.imul(seed, 1664525) + 1013904223) >>> 0
@@ -652,15 +733,17 @@ export class Shoal {
       place.set([Math.sin(a) * r, Math.cos(a) * r - (over ? 0 : 5), over ? 0 : -13, random() * 20], i * 4)
     }
     plate.setAttribute('place', new InstancedBufferAttribute(place, 4))
-    const material = new ShaderMaterial({
-      uniforms: { seconds: this.seconds, slant: sunlight.slant, keyTint: sunlight.keyTint },
-      vertexShader: shaftVertex,
-      fragmentShader: shaftFragment,
-      transparent: true,
-      depthWrite: false,
-      side: DoubleSide,
-      blending: AdditiveBlending,
-    })
+    const material = new Drawn(
+      { seconds: this.seconds, ...sunlight },
+      {
+        ...rays(this.seconds),
+        transparent: true,
+        depthWrite: false,
+        side: DoubleSide,
+        forceSinglePass: true,
+        blending: AdditiveBlending,
+      },
+    )
     const mesh = new InstancedMesh(plate, material, SHAFTS)
     for (let i = 0; i < SHAFTS; i++) mesh.setMatrixAt(i, still)
     mesh.frustumCulled = false

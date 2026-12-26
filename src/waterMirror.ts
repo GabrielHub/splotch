@@ -1,5 +1,6 @@
 import * as T from 'three'
-import { dFdx, dFdy, dot, Fn, pow } from 'three/tsl'
+import { dFdx, dFdy, dot, Fn, texture, uniform } from 'three/tsl'
+import { aside, compiled, type Renderer } from './passes.ts'
 import type { Shade } from './shade.ts'
 import { CRATER } from './collision.ts'
 import { REACH } from './footprint.ts'
@@ -21,16 +22,25 @@ export const glintPeak = Fn(([slope, alignment, power]: [Shade, Shade, Shade]) =
     .add(1)
     .reciprocal()
     .toVar()
-  return spread.mul(pow(alignment, power.mul(spread)))
+  return spread.mul(alignment.pow(power.mul(spread)))
 })
 
+// What a pool sees of the hall when nothing is reflected.
+function nothing() {
+  const map = new T.DataTexture(new Uint8Array(4), 1, 1)
+  map.minFilter = map.magFilter = T.LinearFilter
+  map.needsUpdate = true
+  return map
+}
+
 export class WaterMirror {
+  private readonly unlit: T.Texture = nothing()
   readonly uniforms = {
-    reflection: { value: null as T.Texture | null },
-    reflectedView: { value: new T.Matrix4() },
-    paving: { value: null as T.Texture | null },
+    reflection: texture(this.unlit),
+    reflectedView: uniform(new T.Matrix4()),
+    paving: texture(new T.Texture()),
   }
-  private target = new T.WebGLRenderTarget(1, 1)
+  private target = new T.RenderTarget(1, 1)
   private camera = new T.PerspectiveCamera()
   private frustum = new T.Frustum()
   private pool = new T.Sphere()
@@ -39,7 +49,7 @@ export class WaterMirror {
   private hidden: T.Group[] = []
 
   render(
-    renderer: T.WebGLRenderer,
+    renderer: Renderer,
     scene: T.Scene,
     camera: T.PerspectiveCamera,
     fields: readonly Field[],
@@ -49,11 +59,12 @@ export class WaterMirror {
   ) {
     const u = this.uniforms
     u.paving.value = paving
-    u.reflection.value = null
+    u.reflection.value = this.unlit
     if (!fields.length || !high) return
     const matrix = u.reflectedView.value
     this.frustum.setFromProjectionMatrix(
       matrix.multiplyMatrices(camera.projectionMatrix, camera.matrixWorldInverse),
+      camera.coordinateSystem,
     )
     let mirror: T.PerspectiveCamera | undefined
     // Project visible pools through the mirror view so clear + render only
@@ -110,9 +121,8 @@ export class WaterMirror {
       if (sw <= 0 || sh <= 0) return
     }
     const background = scene.background
-    const shadows = renderer.shadowMap.autoUpdate
-    const previous = renderer.getRenderTarget()
-    this.target.scissor.set(sx, sy, sw, sh)
+    // The rectangle is measured from the bottom, a scissor from the top.
+    this.target.scissor.set(sx, this.target.height - sy - sh, sw, sh)
     this.target.scissorTest = !full
     try {
       // A scissor saves fragments only. Cull whole puppets outside this
@@ -123,7 +133,7 @@ export class WaterMirror {
           .makeScale(width / sw, height / sh, 1)
           .setPosition((width - 2 * sx - sw) / sw, (height - 2 * sy - sh) / sh, 0)
           .multiply(matrix)
-        this.frustum.setFromProjectionMatrix(this.crop)
+        this.frustum.setFromProjectionMatrix(this.crop, camera.coordinateSystem)
         for (const puppet of cast) {
           const root = puppet.hero.root
           if (!root.visible || inView(this.frustum, puppet)) continue
@@ -132,27 +142,27 @@ export class WaterMirror {
         }
       }
       scene.background = null
-      renderer.shadowMap.autoUpdate = false
-      renderer.setRenderTarget(this.target)
-      renderer.render(scene, mirror)
+      aside(renderer, false, () => {
+        renderer.setRenderTarget(this.target)
+        renderer.render(scene, mirror)
+      })
       u.reflection.value = this.target.texture
     } finally {
       for (const root of this.hidden) root.visible = true
       this.hidden.length = 0
-      renderer.shadowMap.autoUpdate = shadows
       scene.background = background
-      renderer.setRenderTarget(previous)
     }
   }
 
   // A single reduced-resolution reflection for all pools on the court.
   // The game camera only pitches. Mirror it about the undeformed court.
-  private aim(renderer: T.WebGLRenderer, camera: T.PerspectiveCamera) {
+  private aim(renderer: Renderer, camera: T.PerspectiveCamera) {
     const mirror = this.camera
-    mirror.projectionMatrix.copy(camera.projectionMatrix)
-    mirror.position.copy(camera.position)
+    // The renderer works the projection out again for any camera it has not met,
+    // so the mirror needs the whole lens and not only its matrix.
+    mirror.copy(camera, false)
     mirror.position.y = 2 * SURFACE_HEIGHT - camera.position.y
-    mirror.rotation.x = -camera.rotation.x
+    mirror.rotation.set(-camera.rotation.x, 0, 0)
     mirror.layers.set(REFLECTED)
     mirror.updateMatrixWorld()
     this.uniforms.reflectedView.value.multiplyMatrices(mirror.projectionMatrix, mirror.matrixWorldInverse)
@@ -161,25 +171,10 @@ export class WaterMirror {
     return mirror
   }
 
-  // The target is linear, so reflected objects need programs of their own.
-  // Compile them before the first pool of water appears.
-  compile(renderer: T.WebGLRenderer, scene: T.Scene, camera: T.PerspectiveCamera) {
-    const mirror = this.aim(renderer, camera)
-    const reflected: T.Object3D[] = []
-    scene.traverse((o) => {
-      if ((o as T.Mesh).isMesh && o.layers.test(mirror.layers)) reflected.push(o)
-    })
-    const previous = renderer.getRenderTarget()
-    renderer.setRenderTarget(this.target)
-    try {
-      return Promise.all(reflected.map((o) => renderer.compileAsync(o, mirror, scene)))
-    } finally {
-      renderer.setRenderTarget(previous)
-    }
-  }
-
+  // The target is not the canvas, so reflected objects need pipelines of their
+  // own. Compile them before the first pool of water appears.
   async compileSliced(
-    renderer: T.WebGLRenderer,
+    renderer: Renderer,
     scene: T.Scene,
     camera: T.PerspectiveCamera,
     yieldFrame: () => Promise<void>,
@@ -208,12 +203,15 @@ export class WaterMirror {
     })
     const pending: Promise<unknown>[] = []
     for (let i = 0; i < reflected.length; i += batchSize) {
+      const list = new T.Object3D()
+      list.matrixWorldAutoUpdate = false
+      // Only listed here. They keep their own parents.
+      list.children = reflected.slice(i, i + batchSize)
+      list.layers.mask = mirror.layers.mask
       const previous = renderer.getRenderTarget()
       renderer.setRenderTarget(this.target)
       try {
-        for (let j = i; j < Math.min(i + batchSize, reflected.length); j++) {
-          pending.push(renderer.compileAsync(reflected[j], mirror, scene))
-        }
+        pending.push(compiled(renderer, list, mirror, scene))
       } finally {
         renderer.setRenderTarget(previous)
       }

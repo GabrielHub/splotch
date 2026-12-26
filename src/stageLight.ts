@@ -3,19 +3,46 @@ import {
   LinearFilter,
   NoBlending,
   Mesh,
-  OrthographicCamera,
   PlaneGeometry,
-  ShaderMaterial,
+  RenderTarget,
   Vector2,
   Vector3,
-  WebGLRenderTarget,
   type DirectionalLight,
   type Fog,
   type HemisphereLight,
   type Scene,
-  type WebGLRenderer,
 } from 'three'
-import { CASTERS, LampLight, POOLS } from './lampLight.ts'
+import {
+  atan,
+  cos,
+  dot,
+  float,
+  floor,
+  Fn,
+  fract,
+  If,
+  int,
+  length,
+  Loop,
+  max,
+  min,
+  mix,
+  mod,
+  positionGeometry,
+  sin,
+  smoothstep,
+  sqrt,
+  step,
+  uniform,
+  uniformArray,
+  uv,
+  vec2,
+  vec3,
+  vec4,
+} from 'three/tsl'
+import { LampLight } from './lampLight.ts'
+import { compiled, lens, type Renderer } from './passes.ts'
+import { Drawn, type Shade } from './shade.ts'
 import { FIELD, sunlight as uniforms } from './sunlight.ts'
 
 // The light each place has. `sun` points at the lamp or the sky it comes from.
@@ -199,165 +226,302 @@ export const daylight = (stage?: string) => (stage && DAYLIGHT[stage]) || COURT
 
 const SIZE = 512
 
-const pattern = /* glsl */ `
-varying vec2 vUv;
-uniform vec2 toSun;
-uniform float time, shape, dawn;
-uniform vec4 pools[${POOLS}], casters[${CASTERS}];
-uniform vec3 hues[${POOLS}];
-uniform int lamps, count, blockers;
-// Light from one lamp, less what the bodies around it keep off the floor.
-float lampAt(vec2 p,vec4 lamp){
-  vec2 ray=p-lamp.xy;
-  float d=length(ray);
-  if(d>=lamp.z) return 0.;
-  float f=d/lamp.z;
-  float light=lamp.w*(1.-smoothstep(.34,1.,f));
-  ray/=max(d,.001);
-  for(int i=0;i<blockers;i++){
-    vec2 to=casters[i].xy-lamp.xy;
-    float along=dot(to,ray), r=casters[i].z;
-    if(along<.5 || d<along+r*.5) continue;
-    float off=abs(to.x*ray.y-to.y*ray.x);
-    float soft=.05+.035*(d-along);
-    light*=1.-.9*(1.-smoothstep(r-soft,r+soft,off))*(1.-smoothstep(2.4,6.,d-along));
+const speck = Fn(([p]: [Shade]) => {
+  const q = vec3(fract(p.xyx.mul(0.1031))).toVar()
+  q.addAssign(dot(q, q.yzx.add(33.33)))
+  return fract(q.x.add(q.y).mul(q.z))
+}).setLayout({ name: 'speck', type: 'float', inputs: [{ name: 'p', type: 'vec2' }] })
+const mottle = Fn(([p]: [Shade]) => {
+  const i = vec2(floor(p.xy)).toVar()
+  const t = vec2(fract(p.xy)).toVar()
+  const f = t
+    .mul(t)
+    .mul(float(3).sub(t.mul(2)))
+    .toVar()
+  return mix(
+    mix(speck(i), speck(i.add(vec2(1, 0))), f.x),
+    mix(speck(i.add(vec2(0, 1))), speck(i.add(1)), f.x),
+    f.y,
+  )
+}).setLayout({ name: 'mottle', type: 'float', inputs: [{ name: 'p', type: 'vec2' }] })
+const banks = Fn(([p]: [Shade]) =>
+  mottle(p)
+    .mul(0.62)
+    .add(mottle(p.mul(2.13).add(7)).mul(0.27))
+    .add(mottle(p.mul(4.4).add(3)).mul(0.11)),
+).setLayout({ name: 'banks', type: 'float', inputs: [{ name: 'p', type: 'vec2' }] })
+
+// What the pattern is drawn from. The game sets each by `.value`.
+function drawnFrom(light: LampLight) {
+  return {
+    toSun: uniform(new Vector2(1, 0)),
+    time: uniform(0),
+    shape: uniform(0),
+    pools: { value: light.pools },
+    hues: { value: light.hues },
+    casters: { value: light.casters },
+    lamps: uniform(0, 'int'),
+    count: uniform(0, 'int'),
+    blockers: uniform(0, 'int'),
+    dawn: uniform(0),
   }
-  return light;
 }
-float hash(vec2 p){
-  vec3 q=fract(vec3(p.xyx)*.1031);
-  q+=dot(q,q.yzx+33.33);
-  return fract((q.x+q.y)*q.z);
+
+// The light that lands on a point of the court: how much in x, its color in yzw.
+function landing(own: ReturnType<typeof drawnFrom>) {
+  const { toSun, time, shape, dawn } = own
+  const pools: Shade = uniformArray(own.pools.value, 'vec4')
+  const hues: Shade = uniformArray(own.hues.value, 'color')
+  const casters: Shade = uniformArray(own.casters.value, 'vec4')
+  const between = (low: number, high: number) => shape.greaterThan(low).and(shape.lessThan(high))
+
+  // Light from one lamp, less what the bodies around it keep off the floor.
+  const lampAt = Fn(([p, lamp]: [Shade, Shade]) => {
+    const light = float(0).toVar()
+    const away = p.sub(lamp.xy).toVar()
+    const d = length(away).toVar()
+    If(d.lessThan(lamp.z), () => {
+      light.assign(lamp.w.mul(smoothstep(0.34, 1, d.div(lamp.z)).oneMinus()))
+      const ray = away.div(max(d, 0.001)).toVar()
+      Loop({ start: int(0), end: own.blockers, type: 'int' }, ({ i }: { i: Shade }) => {
+        const body = casters.element(i).toVar()
+        const to = body.xy.sub(lamp.xy).toVar()
+        const along = dot(to, ray).toVar()
+        const r = body.z
+        If(along.greaterThanEqual(0.5).and(d.greaterThanEqual(along.add(r.mul(0.5)))), () => {
+          const off = to.x.mul(ray.y).sub(to.y.mul(ray.x)).abs()
+          const past = d.sub(along).toVar()
+          const soft = past.mul(0.035).add(0.05).toVar()
+          light.mulAssign(
+            smoothstep(r.sub(soft), r.add(soft), off)
+              .oneMinus()
+              .mul(0.9)
+              .mul(smoothstep(2.4, 6, past).oneMinus())
+              .oneMinus(),
+          )
+        })
+      })
+    })
+    return light
+  })
+
+  return Fn(([p]: [Shade]) => {
+    // Along the light, and across it.
+    const u = dot(p.xy, toSun).toVar()
+    const v = dot(p.xy, vec2(toSun.y.negate(), toSun.x)).toVar()
+    const lit = float(1).toVar()
+    const hue = vec3(1).toVar()
+    If(shape.lessThan(0.5), () => {
+      // Versus: slow clouds over an open court.
+      lit.assign(smoothstep(0.36, 0.5, banks(p.mul(0.09).add(vec2(0.036, 0.014).mul(time)))))
+    })
+      .ElseIf(shape.lessThan(1.5), () => {
+        // Floodgate: sun through moving water, combed by the bars of the gate.
+        const sway = sin(u.mul(0.31).add(time.mul(0.42)))
+          .mul(0.8)
+          .add(sin(u.mul(0.77).sub(time.mul(0.61)).add(v.mul(0.3))).mul(0.45))
+          .toVar()
+        const web = sin(v.mul(0.52).add(sway))
+          .abs()
+          .mul(0.62)
+          .add(
+            sin(u.add(v.mul(0.6)).mul(0.41).sub(sway.mul(0.8)).add(time.mul(0.23)))
+              .abs()
+              .mul(0.38),
+          )
+        const bars = smoothstep(
+          0,
+          0.05,
+          fract(v.mul(0.21).add(sway.mul(0.03)))
+            .sub(0.5)
+            .abs()
+            .sub(0.09),
+        )
+        lit.assign(mix(0.35, 1, smoothstep(0.12, 0.42, web)).mul(bars))
+      })
+      .ElseIf(shape.lessThan(2.5), () => {
+        // Spillway: long banks of cold cloud with sharp breaks.
+        const q = vec2(u.mul(0.045).sub(time.mul(0.021)), v.mul(0.135).add(time.mul(0.012)))
+        lit.assign(smoothstep(0.4, 0.49, banks(q)))
+      })
+      .ElseIf(shape.lessThan(3.5), () => {
+        // Glasshouse: the frame of the roof, and leaves stirring under it.
+        const frame = min(
+          fract(v.mul(0.17).add(0.5)).sub(0.5).abs().mul(5.9),
+          fract(u.mul(0.105)).sub(0.5).abs().mul(9.5),
+        )
+        const stir = vec2(sin(time.mul(0.9).add(p.y.mul(0.5))), cos(time.mul(0.7).add(p.x.mul(0.4))))
+          .mul(0.22)
+          .toVar()
+        const leaf = mottle(p.add(stir).mul(0.82))
+          .mul(0.6)
+          .add(mottle(p.sub(stir).mul(1.9).add(9)).mul(0.4))
+        const canopy = smoothstep(0.38, 0.7, mottle(p.mul(0.13).add(4)))
+        lit.assign(smoothstep(0.13, 0.34, frame).mul(mix(1, smoothstep(0.37, 0.54, leaf), canopy)))
+      })
+      .ElseIf(shape.lessThan(4.5), () => {
+        // Type Foundry: a great extractor fan turning in the roof.
+        const q = p.sub(vec2(-7, -6)).toVar()
+        const r = length(q).toVar()
+        const blade = sin(atan(q.y, q.x).mul(5).add(time.mul(0.55)).add(r.mul(0.045)))
+        const tip = min(1.2, float(4.2).div(max(r, 1))).sub(0.62)
+        lit.assign(smoothstep(-0.62, tip, blade).mul(smoothstep(1.2, 2.6, r)))
+      })
+      .ElseIf(shape.lessThan(5.5), () => {
+        // Crown Press: storm cloud tearing past the top of the tower.
+        const q = vec2(u.mul(0.062).sub(time.mul(0.17)), v.mul(0.1).add(time.mul(0.03))).toVar()
+        lit.assign(smoothstep(0.38, 0.54, banks(q.add(mottle(q.mul(1.7)).mul(0.7)))))
+      })
+      .ElseIf(shape.lessThan(6.5), () => {
+        // Skittle Alley: shades hung in rows over the lanes.
+        const row = floor(p.y.div(9.5).add(0.5)).toVar()
+        const cell = vec2(p.x.div(8.5).add(mod(row, 2).mul(0.5)), p.y.div(9.5))
+        const d = fract(cell.add(0.5))
+          .sub(0.5)
+          .mul(vec2(8.5, 9.5))
+          .add(vec2(sin(time.mul(0.6).add(row.mul(2))).mul(0.16), 0))
+        lit.assign(smoothstep(3.4, 4.9, length(d)).oneMinus())
+      })
+      .ElseIf(between(12.5, 13.5), () => {
+        // Counting House: high windows behind a clerk's brass grille.
+        const bay = mod(v.add(3), 11).sub(5.5).toVar()
+        const row = mod(floor(v.add(3).div(11)), 2)
+        const pane = min(
+          float(4.1).sub(bay.abs()),
+          float(6.4).sub(
+            mod(u.add(row.mul(4)), 17)
+              .sub(8.5)
+              .abs(),
+          ),
+        )
+        const bars = min(
+          mod(bay.add(0.7), 1.4).sub(0.7).abs().sub(0.09),
+          mod(u, 4.2).sub(2.1).abs().sub(0.11),
+        )
+        lit.assign(smoothstep(0, 0.34, pane).mul(smoothstep(0, 0.15, bars)))
+      })
+      .ElseIf(between(11.5, 12.5), () => {
+        // Bindery: sheets hung to dry on lines overhead, turning a little.
+        const line = v.div(6.2).toVar()
+        const row = floor(line).toVar()
+        const hang = fract(line).toVar()
+        const sway = sin(time.mul(0.7).add(row.mul(2.1))).mul(0.22)
+        const sheet = u
+          .div(4.6)
+          .add(row.mul(0.37))
+          .add(sway.mul(hang.sub(0.2)))
+        const d = vec2(
+          fract(sheet).sub(0.5).abs().sub(0.36).mul(4.6),
+          hang.sub(0.5).abs().sub(0.27).mul(6.2),
+        ).toVar()
+        lit.assign(
+          smoothstep(-0.05, 0.3, max(d.x, d.y)).mul(smoothstep(0.02, 0.07, hang.sub(0.77).abs().mul(6.2))),
+        )
+      })
+      .ElseIf(between(7.5, 8.5), () => {
+        // Drowned Quarter: a net of light from the surface, and now and then the
+        // shadow of something very large going over.
+        const q = p
+          .mul(0.4)
+          .add(vec2(sin(p.y.mul(0.31).add(time.mul(0.5))), cos(p.x.mul(0.27).sub(time.mul(0.43)))).mul(0.35))
+          .toVar()
+        const near = float(9).toVar()
+        const next = float(9).toVar()
+        const span = { start: int(-1), end: int(2), type: 'int' } as const
+        Loop(span, span, ({ i, j }: { i: Shade; j: Shade }) => {
+          const o = vec2(j.toFloat(), i.toFloat()).toVar()
+          const c = floor(q).add(o).toVar()
+          const h = speck(c).toVar()
+          const k = speck(c.add(37)).toVar()
+          const drift = vec2(
+            sin(time.mul(h.mul(0.4).add(0.5)).add(h.mul(40))),
+            cos(time.mul(k.mul(0.4).add(0.45)).add(k.mul(40))),
+          )
+          const r = length(o.add(0.5).add(drift.mul(0.42)).sub(fract(q))).toVar()
+          next.assign(min(next, max(near, r)))
+          near.assign(min(near, r))
+        })
+        const swell = mottle(p.mul(0.13).add(time.mul(0.06))).toVar()
+        const net = smoothstep(0.015, swell.mul(0.12).add(0.15), next.sub(near)).oneMinus()
+        lit.assign(smoothstep(0.3, 0.75, near).mul(0.3).add(0.18).add(swell.mul(0.6).add(0.45).mul(net)))
+        // Wings, a body and a long tail, on a straight course over the court.
+        const leg = mod(time, 47).mul(5).sub(70)
+        const ray = vec2(
+          p.x.mul(0.8).add(p.y.mul(0.6)).sub(leg),
+          p.y.mul(0.8).sub(p.x.mul(0.6)).add(3).abs(),
+        ).toVar()
+        const wing = sin(time.mul(1.5)).mul(0.12).add(1)
+        const over = min(ray.x.add(ray.y.mul(0.55)).sub(2.9), 0).negate()
+        const back = ray.x
+          .add(3.4)
+          .sub(ray.y.mul(0.35))
+          .sub(smoothstep(0, 2.5, ray.y).mul(1.1))
+        const flat = min(min(over, back), wing.mul(5.4).sub(ray.y).mul(0.8))
+        const tail = float(0.16).sub(ray.y).sub(step(3, ray.x)).sub(step(ray.x, -9))
+        lit.mulAssign(smoothstep(0, 0.35, max(flat, tail)).mul(0.85).oneMinus())
+        lit.assign(min(1, lit))
+      })
+      .ElseIf(between(9.5, 10.5), () => {
+        // High Court: the long shadows of a colonnade, and small clouds crossing.
+        const bay = fract(v.div(6.2)).sub(0.5).abs().mul(6.2)
+        const columns = smoothstep(0.62, 0.95, bay).add(smoothstep(5, 9, mod(u.add(6), 34).sub(17).abs()))
+        const clouds = banks(vec2(u.mul(0.11).sub(time.mul(0.12)), v.mul(0.13)))
+        lit.assign(min(1, columns).mul(smoothstep(0.3, 0.42, clouds)))
+      })
+      .ElseIf(between(10.5, 11.5), () => {
+        // Color Kitchen: ladles and jars on a rack, turning on their hooks.
+        const row = floor(v.div(7).add(0.5)).toVar()
+        const q = vec2(
+          mod(u.add(row.mul(3.1)), 6.2)
+            .sub(3.1)
+            .add(sin(time.mul(0.5).add(row.mul(2))).mul(0.25)),
+          fract(v.div(7).add(0.5)).sub(0.5).mul(7),
+        ).toVar()
+        const bowl = length(q.sub(vec2(1.3, 0)))
+          .sub(1.25)
+          .sub(sin(row.mul(5)).mul(0.3))
+        const stem = max(q.y.abs().sub(0.14), q.x.add(1).abs().sub(1.4))
+        const rail = q.x.add(2.6).abs().sub(0.12)
+        lit.assign(smoothstep(0, 0.35, min(bowl, min(stem, rail))))
+      })
+      .ElseIf(shape.lessThan(7.5), () => {
+        // Choir Loft: tall windows laid across the floor.
+        const bay = v.div(5.4).toVar()
+        const side = fract(bay).sub(0.5).mul(5.4).abs().toVar()
+        const row = mod(floor(bay), 2)
+        const along = mod(u.add(row.mul(7)).add(3), 17)
+          .sub(8.5)
+          .toVar()
+        const arch = sqrt(max(0, smoothstep(3, 7.6, along).oneMinus())).mul(2.3)
+        const pane = arch.sub(side)
+        const bars = min(side.sub(0.1), mod(along.add(1.2), 3.1).sub(1.55).abs().sub(0.08))
+        lit.assign(smoothstep(0, 0.3, min(pane, along.add(8.2))).mul(smoothstep(0, 0.17, bars)))
+      })
+      .Else(() => {
+        // Lamp House: whatever is burning, and the shadows round the brightest.
+        // Each light brings its own color, so two spells mix where they meet.
+        const dark = float(1).toVar()
+        const sum = vec3(1e-4).toVar()
+        Loop({ start: int(0), end: own.count, type: 'int' }, ({ i }: { i: Shade }) => {
+          const pool = pools.element(i).toVar()
+          const light = float(0).toVar()
+          If(i.lessThan(own.lamps), () => {
+            light.assign(min(1, lampAt(p, pool)))
+          }).Else(() => {
+            light.assign(pool.w.mul(smoothstep(0.12, 1, length(p.sub(pool.xy)).div(pool.z)).oneMinus()))
+          })
+          dark.mulAssign(light.oneMinus())
+          sum.addAssign(hues.element(i).mul(light))
+        })
+        lit.assign(mix(dark.oneMinus(), 1, dawn.mul(0.8)))
+        // It burns pale at the heart.
+        const pale = smoothstep(0.75, 1, dark.oneMinus()).mul(0.45)
+        const mixed = mix(sum.div(max(sum.r, max(sum.g, sum.b))), vec3(1), pale)
+        hue.assign(mix(mixed, vec3(1, 0.92, 0.78), dawn.mul(0.8)))
+      })
+    return vec4(lit, hue)
+  })
 }
-float noise(vec2 p){
-  vec2 i=floor(p), f=fract(p);
-  f=f*f*(3.-2.*f);
-  return mix(mix(hash(i),hash(i+vec2(1.,0.)),f.x),mix(hash(i+vec2(0.,1.)),hash(i+1.),f.x),f.y);
-}
-float banks(vec2 p){
-  return noise(p)*.62+noise(p*2.13+7.)*.27+noise(p*4.4+3.)*.11;
-}
-void main(){
-  vec2 p=(vUv-.5)*float(${FIELD});
-  // Along the light, and across it.
-  float u=dot(p,toSun), v=dot(p,vec2(-toSun.y,toSun.x));
-  float lit=1.;
-  vec3 hue=vec3(1.);
-  if(shape<.5){
-    // Versus: slow clouds over an open court.
-    lit=smoothstep(.36,.5,banks(p*.09+time*vec2(.036,.014)));
-  } else if(shape<1.5){
-    // Floodgate: sun through moving water, combed by the bars of the gate.
-    float sway=.8*sin(u*.31+time*.42)+.45*sin(u*.77-time*.61+v*.3);
-    float web=abs(sin(v*.52+sway))*.62+abs(sin((u+.6*v)*.41-sway*.8+time*.23))*.38;
-    float bars=smoothstep(.0,.05,abs(fract(v*.21+.03*sway)-.5)-.09);
-    lit=mix(.35,1.,smoothstep(.12,.42,web))*bars;
-  } else if(shape<2.5){
-    // Spillway: long banks of cold cloud with sharp breaks.
-    lit=smoothstep(.4,.49,banks(vec2(u*.045-time*.021,v*.135+time*.012)));
-  } else if(shape<3.5){
-    // Glasshouse: the frame of the roof, and leaves stirring under it.
-    float frame=min(abs(fract(v*.17+.5)-.5)*5.9,abs(fract(u*.105)-.5)*9.5);
-    vec2 stir=.22*vec2(sin(time*.9+p.y*.5),cos(time*.7+p.x*.4));
-    float leaf=noise((p+stir)*.82)*.6+noise((p-stir)*1.9+9.)*.4;
-    float canopy=smoothstep(.38,.7,noise(p*.13+4.));
-    lit=smoothstep(.13,.34,frame)*mix(1.,smoothstep(.37,.54,leaf),canopy);
-  } else if(shape<4.5){
-    // Type Foundry: a great extractor fan turning in the roof.
-    vec2 q=p-vec2(-7.,-6.);
-    float blade=sin(atan(q.y,q.x)*5.+time*.55+length(q)*.045);
-    float r=length(q);
-    lit=smoothstep(-.62,-.62+min(1.2,4.2/max(r,1.)),blade)*smoothstep(1.2,2.6,r);
-  } else if(shape<5.5){
-    // Crown Press: storm cloud tearing past the top of the tower.
-    vec2 q=vec2(u*.062-time*.17,v*.1+time*.03);
-    lit=smoothstep(.38,.54,banks(q+.7*noise(q*1.7)));
-  } else if(shape<6.5){
-    // Skittle Alley: shades hung in rows over the lanes.
-    vec2 cell=vec2(p.x/8.5,p.y/9.5);
-    cell.x+=.5*mod(floor(cell.y+.5),2.);
-    vec2 d=(fract(cell+.5)-.5)*vec2(8.5,9.5);
-    d+=.16*vec2(sin(time*.6+floor(cell.y+.5)*2.),0.);
-    lit=1.-smoothstep(3.4,4.9,length(d));
-  } else if(shape>12.5 && shape<13.5){
-    // Counting House: high windows behind a clerk's brass grille.
-    float bay=mod(v+3.,11.)-5.5;
-    float pane=min(4.1-abs(bay),6.4-abs(mod(u+4.*mod(floor((v+3.)/11.),2.),17.)-8.5));
-    float bars=min(abs(mod(bay+.7,1.4)-.7)-.09,abs(mod(u,4.2)-2.1)-.11);
-    lit=smoothstep(0.,.34,pane)*smoothstep(0.,.15,bars);
-  } else if(shape>11.5 && shape<12.5){
-    // Bindery: sheets hung to dry on lines overhead, turning a little.
-    float line=v/6.2, row=floor(line);
-    float sway=.22*sin(time*.7+row*2.1);
-    float sheet=u/4.6+row*.37+sway*(fract(line)-.2);
-    vec2 d=vec2((abs(fract(sheet)-.5)-.36)*4.6,(abs(fract(line)-.5)-.27)*6.2);
-    lit=smoothstep(-.05,.3,max(d.x,d.y))*smoothstep(.02,.07,abs(fract(line)-.77)*6.2);
-  } else if(shape>7.5 && shape<8.5) {
-    // Drowned Quarter: a net of light from the surface, and now and then the
-    // shadow of something very large going over.
-    vec2 q=p*.4+.35*vec2(sin(p.y*.31+time*.5),cos(p.x*.27-time*.43));
-    float near=9., next=9.;
-    for(int y=-1;y<2;y++) for(int x=-1;x<2;x++){
-      vec2 o=vec2(float(x),float(y)), c=floor(q)+o;
-      float h=hash(c), k=hash(c+37.);
-      vec2 d=o+.5+.42*vec2(sin(time*(.5+.4*h)+h*40.),cos(time*(.45+.4*k)+k*40.))-fract(q);
-      float r=length(d);
-      next=min(next,max(near,r));
-      near=min(near,r);
-    }
-    float swell=noise(p*.13+time*.06);
-    lit=.18+.3*smoothstep(.3,.75,near)+(.45+.6*swell)*(1.-smoothstep(.015,.15+.12*swell,next-near));
-    // Wings, a body and a long tail, on a straight course over the court.
-    float leg=mod(time,47.)*5.-70.;
-    vec2 ray=vec2(p.x*.8+p.y*.6-leg,abs(p.y*.8-p.x*.6+3.));
-    float wing=1.+.12*sin(time*1.5);
-    float over=min(ray.x+ray.y*.55-2.9, 0.)*-1.;
-    float manta=min(over,ray.x+3.4-ray.y*.35-1.1*smoothstep(0.,2.5,ray.y));
-    manta=min(manta,(5.4*wing-ray.y)*.8);
-    manta=max(manta,.16-ray.y-step(3.,ray.x)-step(ray.x,-9.));
-    lit*=1.-.85*smoothstep(0.,.35,manta);
-    lit=min(1.,lit);
-  } else if(shape>9.5 && shape<10.5){
-    // High Court: the long shadows of a colonnade, and small clouds crossing.
-    float bay=abs(fract(v/6.2)-.5)*6.2;
-    float columns=smoothstep(.62,.95,bay)+smoothstep(5.,9.,abs(mod(u+6.,34.)-17.));
-    lit=min(1.,columns)*smoothstep(.3,.42,banks(vec2(u*.11-time*.12,v*.13)));
-  } else if(shape>10.5 && shape<11.5){
-    // Color Kitchen: ladles and jars on a rack, turning on their hooks.
-    float row=floor(v/7.+.5);
-    vec2 q=vec2(mod(u+row*3.1,6.2)-3.1+.25*sin(time*.5+row*2.),(fract(v/7.+.5)-.5)*7.);
-    float bowl=length(q-vec2(1.3,0.))-1.25-.3*sin(row*5.);
-    float stem=max(abs(q.y)-.14,abs(q.x+1.)-1.4);
-    float rail=abs(q.x+2.6)-.12;
-    lit=smoothstep(0.,.35,min(bowl,min(stem,rail)));
-  } else if(shape<7.5){
-    // Choir Loft: tall windows laid across the floor.
-    float bay=v/5.4;
-    float side=(fract(bay)-.5)*5.4;
-    float row=mod(floor(bay),2.);
-    float along=mod(u+row*7.+3.,17.)-8.5;
-    float arch=2.3*sqrt(max(0.,1.-smoothstep(3.,7.6,along)));
-    float pane=arch-abs(side);
-    float bars=min(abs(side)-.1,abs(mod(along+1.2,3.1)-1.55)-.08);
-    lit=smoothstep(0.,.3,min(pane,along+8.2))*smoothstep(0.,.17,bars);
-  } else {
-    // Lamp House: whatever is burning, and the shadows round the brightest.
-    // Each light brings its own color, so two spells mix where they meet.
-    float dark=1.;
-    vec3 sum=vec3(1e-4);
-    for(int i=0;i<count;i++){
-      vec4 pool=pools[i];
-      float light=i<lamps ? min(1.,lampAt(p,pool)) : pool.w*(1.-smoothstep(.12,1.,length(p-pool.xy)/pool.z));
-      dark*=1.-light;
-      sum+=light*hues[i];
-    }
-    lit=mix(1.-dark,1.,.8*dawn);
-    // It burns pale at the heart.
-    sum=mix(sum/max(sum.r,max(sum.g,sum.b)),vec3(1.),.45*smoothstep(.75,1.,1.-dark));
-    hue=mix(sum,vec3(1.,.92,.78),.8*dawn);
-  }
-  gl_FragColor=vec4(lit,hue);
-}`
 
 const scratch = new Color()
 // Shaders that write display colors straight out need them already encoded.
@@ -371,26 +535,15 @@ export class StageLight {
   private readonly ink = new Color()
   private readonly haze = new Color()
   readonly lamps = new LampLight()
-  private readonly own = {
-    toSun: { value: new Vector2(1, 0) },
-    time: { value: 0 },
-    shape: { value: 0 },
-    pools: { value: this.lamps.pools },
-    hues: { value: this.lamps.hues },
-    casters: { value: this.lamps.casters },
-    lamps: this.lamps.lamps,
-    count: this.lamps.count,
-    blockers: this.lamps.blockers,
-    dawn: this.lamps.dawn,
-  }
+  private readonly own = drawnFrom(this.lamps)
+  private readonly landing = landing(this.own)
   private age = Infinity
-  private readonly lens = new OrthographicCamera(-1, 1, 1, -1, 0, 1)
   private readonly quad = new Mesh(
     new PlaneGeometry(2, 2),
-    new ShaderMaterial({
-      uniforms: this.own,
-      vertexShader: 'varying vec2 vUv;void main(){vUv=uv;gl_Position=vec4(position.xy,0.,1.);}',
-      fragmentShader: pattern,
+    new Drawn(this.own, {
+      // A picture is read from the top down, so turn the sheet over.
+      fragmentNode: this.landing(vec2(uv().x, uv().y.oneMinus()).sub(0.5).mul(FIELD)),
+      vertexNode: vec4(positionGeometry.xy, 0, 1),
       depthTest: false,
       depthWrite: false,
       toneMapped: false,
@@ -398,7 +551,7 @@ export class StageLight {
       blending: NoBlending,
     }),
   )
-  private readonly target = new WebGLRenderTarget(SIZE, SIZE, {
+  private readonly target = new RenderTarget(SIZE, SIZE, {
     minFilter: LinearFilter,
     magFilter: LinearFilter,
     depthBuffer: false,
@@ -450,32 +603,34 @@ export class StageLight {
     if (scene.background instanceof Color) scene.background.copy(this.haze).multiplyScalar(0.18)
   }
 
-  private draw(renderer: WebGLRenderer) {
+  private draw(renderer: Renderer) {
+    for (const key of ['lamps', 'count', 'blockers', 'dawn'] as const)
+      this.own[key].value = this.lamps[key].value
     const previous = renderer.getRenderTarget()
     renderer.setRenderTarget(this.target)
-    renderer.render(this.quad, this.lens)
+    renderer.render(this.quad, lens)
     renderer.setRenderTarget(previous)
     uniforms.gobo.value = this.target.texture
   }
 
-  render(renderer: WebGLRenderer, dt: number, calm: boolean) {
+  render(renderer: Renderer, dt: number, calm: boolean) {
     if (!calm) this.own.time.value += dt
     // The patterns move slowly. Thirty pictures a second is plenty.
     this.age += dt
-    if (this.age < 0.03 && uniforms.gobo.value) return
+    if (this.age < 0.03 && uniforms.gobo.value === this.target.texture) return
     this.age = 0
     this.draw(renderer)
   }
 
-  compile(renderer: WebGLRenderer) {
+  compile(renderer: Renderer) {
     const previous = renderer.getRenderTarget()
     renderer.setRenderTarget(this.target)
-    const ready = renderer.compileAsync(this.quad, this.lens)
+    const ready = compiled(renderer, this.quad)
     renderer.setRenderTarget(previous)
     return ready
   }
 
-  warm(renderer: WebGLRenderer) {
+  warm(renderer: Renderer) {
     this.draw(renderer)
   }
 

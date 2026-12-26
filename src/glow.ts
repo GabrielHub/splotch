@@ -1,88 +1,94 @@
 import * as T from 'three'
+import {
+  Discard,
+  dot,
+  float,
+  Fn,
+  max,
+  min,
+  mix,
+  positionGeometry,
+  smoothstep,
+  texture,
+  uniform,
+  uv,
+  varying,
+  vec2,
+  vec3,
+  vec4,
+} from 'three/tsl'
 import { GLOWING } from './layers.ts'
+import { aside, compiled, lens, type Renderer } from './passes.ts'
+import { Drawn, type Shade } from './shade.ts'
 
 // Light spills past the edge of a spell the way ink bleeds into wet paper.
 // Only the magic itself is drawn into the source, so white stone, paint and
 // helmets never bloom however bright they are.
-const vertexShader = /* glsl */ `
-varying vec2 st;
-void main(){
-  st=uv;
-  gl_Position=vec4(position.xy,0.,1.);
-}`
+const vertexNode = vec4(positionGeometry.xy, 0, 1)
+// A picture is read from the top down.
+const st: Shade = varying(vec2(uv().x, uv().y.oneMinus()), 'st')
 
 // Five bilinear reads cover a nine-tap Gaussian. The first pass also keeps
 // just the hot part of each effect: its core, filaments and caustics.
-const blurShader = /* glsl */ `
-uniform sampler2D source;
-uniform vec2 stride;
-uniform float cut;
-varying vec2 st;
-vec3 hot(vec2 at){
-  vec3 c=min(texture2D(source,at).rgb,vec3(1.4));
-  float luma=dot(c,vec3(.36,.5,.14));
-  return c*mix(1.,smoothstep(.36,.95,luma),cut);
+export function blurred(source: Shade, at: Shade, stride: Shade, cut: Shade) {
+  const hot = (p: Shade) => {
+    const c = min(source.sample(p).rgb, vec3(1.4)).toVar()
+    const luma = dot(c, vec3(0.36, 0.5, 0.14))
+    return c.mul(mix(1, smoothstep(0.36, 0.95, luma), cut))
+  }
+  const pair = (reach: number) => hot(at.add(stride.mul(reach))).add(hot(at.sub(stride.mul(reach))))
+  return Fn(() =>
+    vec4(hot(at).mul(0.227027).add(pair(1.3846154).mul(0.3162162)).add(pair(3.2307692).mul(0.0702703)), 1),
+  )()
 }
-void main(){
-  vec3 sum=.227027*hot(st);
-  sum+=.3162162*(hot(st+1.3846154*stride)+hot(st-1.3846154*stride));
-  sum+=.0702703*(hot(st+3.2307692*stride)+hot(st-3.2307692*stride));
-  gl_FragColor=vec4(sum,1.);
-}`
 
 // Added light vanishes on white paper. Cover a little of the stone as well,
 // so the halo tints it, with a ceiling that leaves every warning readable.
 // Step aside over the spell itself, whose plates and filaments stay crisp.
-const spillShader = /* glsl */ `
-uniform sampler2D source, near, far;
-varying vec2 st;
-void main(){
-  vec3 light=.36*texture2D(near,st).rgb+.8*texture2D(far,st).rgb;
-  float peak=max(light.r,max(light.g,light.b));
-  if(peak<.004) discard;
-  float open=1.-.88*smoothstep(.1,.9,texture2D(source,st).a);
-  gl_FragColor=vec4(light/(1.+.7*peak),min(.3,.86*peak))*open;
-}`
+export const spilled = Fn(([over, near, far]: [Shade, Shade, Shade]) => {
+  const light = near.rgb.mul(0.36).add(far.rgb.mul(0.8)).toVar()
+  const peak = max(light.r, max(light.g, light.b)).toVar()
+  Discard(peak.lessThan(0.004))
+  const open = smoothstep(0.1, 0.9, over.a).mul(0.88).oneMinus()
+  return vec4(light.div(peak.mul(0.7).add(1)), min(0.3, peak.mul(0.86))).mul(open)
+})
 
 const target = () =>
-  new T.WebGLRenderTarget(1, 1, { depthBuffer: false, type: T.UnsignedByteType, generateMipmaps: false })
+  new T.RenderTarget(1, 1, { depthBuffer: false, type: T.UnsignedByteType, generateMipmaps: false })
+
+function blurring() {
+  const uniforms = { source: texture(new T.Texture()), stride: uniform(new T.Vector2()), cut: uniform(0) }
+  const fragmentNode = blurred(uniforms.source, st, uniforms.stride, uniforms.cut)
+  return new Drawn(uniforms, { vertexNode, fragmentNode, depthTest: false, depthWrite: false })
+}
 
 export class Glow {
   private readonly source = target()
   // A tight halo and a broad one, with a scratch target for each direction.
   private readonly levels = [8, 32].map((scale) => ({ scale, across: target(), down: target() }))
-  private readonly blur = new T.ShaderMaterial({
-    uniforms: {
-      source: { value: null as T.Texture | null },
-      stride: { value: new T.Vector2() },
-      cut: { value: 0 },
-    },
-    vertexShader,
-    fragmentShader: blurShader,
-    depthTest: false,
-    depthWrite: false,
-  })
+  private readonly blur = blurring()
   private readonly quad = new T.Mesh(new T.PlaneGeometry(2, 2), this.blur)
-  private readonly lens = new T.Camera()
   private readonly black = new T.Color(0)
   private readonly clear = new T.Color()
   // Lies over the spells and beneath the numbers in the main pass, which
   // needs no copy of the frame and keeps its multisampled edges.
   readonly root = new T.Mesh(
     this.quad.geometry,
-    new T.ShaderMaterial({
-      uniforms: {
-        source: { value: this.source.texture },
-        near: { value: this.levels[0].down.texture },
-        far: { value: this.levels[1].down.texture },
+    new Drawn(
+      {},
+      {
+        vertexNode,
+        fragmentNode: spilled(
+          texture(this.source.texture, st),
+          texture(this.levels[0].down.texture, st),
+          texture(this.levels[1].down.texture, st),
+        ),
+        transparent: true,
+        premultipliedAlpha: true,
+        depthTest: false,
+        depthWrite: false,
       },
-      vertexShader,
-      fragmentShader: spillShader,
-      transparent: true,
-      premultipliedAlpha: true,
-      depthTest: false,
-      depthWrite: false,
-    }),
+    ),
   )
 
   constructor() {
@@ -92,7 +98,7 @@ export class Glow {
   }
 
   render(
-    renderer: T.WebGLRenderer,
+    renderer: Renderer,
     scene: T.Scene,
     camera: T.Camera,
     emitters: readonly T.Object3D[],
@@ -105,39 +111,36 @@ export class Glow {
     for (const { scale, across, down } of this.levels)
       for (const t of [across, down]) t.setSize(Math.ceil(width / scale), Math.ceil(height / scale))
     const background = scene.background
-    const shadows = renderer.shadowMap.autoUpdate
-    const previous = renderer.getRenderTarget()
     const layers = camera.layers.mask
     const alpha = renderer.getClearAlpha()
     renderer.getClearColor(this.clear)
     try {
       this.root.visible = false
       scene.background = null
-      renderer.shadowMap.autoUpdate = false
       renderer.setClearColor(this.black, 0)
       camera.layers.set(GLOWING)
-      renderer.setRenderTarget(this.source)
-      renderer.render(scene, camera)
-      let from = this.source
-      for (const { across, down } of this.levels) {
-        this.pass(renderer, from, across, 1, 0, from === this.source)
-        this.pass(renderer, across, down, 0, 1, false)
-        from = down
-      }
+      aside(renderer, false, () => {
+        renderer.setRenderTarget(this.source)
+        renderer.render(scene, camera)
+        let from = this.source
+        for (const { across, down } of this.levels) {
+          this.pass(renderer, from, across, 1, 0, from === this.source)
+          this.pass(renderer, across, down, 0, 1, false)
+          from = down
+        }
+      })
     } finally {
       this.root.visible = true
       camera.layers.mask = layers
       renderer.setClearColor(this.clear, alpha)
-      renderer.shadowMap.autoUpdate = shadows
       scene.background = background
-      renderer.setRenderTarget(previous)
     }
   }
 
   private pass(
-    renderer: T.WebGLRenderer,
-    from: T.WebGLRenderTarget,
-    to: T.WebGLRenderTarget,
+    renderer: Renderer,
+    from: T.RenderTarget,
+    to: T.RenderTarget,
     x: number,
     y: number,
     cut: boolean,
@@ -148,20 +151,20 @@ export class Glow {
     u.stride.value.set(x / to.width, y / to.height)
     u.cut.value = Number(cut)
     renderer.setRenderTarget(to)
-    renderer.render(this.quad, this.lens)
+    renderer.render(this.quad, lens)
   }
 
-  // Offscreen targets are linear, so the emitters need programs of their own.
-  // Compile them before the first cast.
-  compile(renderer: T.WebGLRenderer, scene: T.Scene, camera: T.Camera, emitters: readonly T.Object3D[]) {
+  // Offscreen targets are of another kind than the screen, so the emitters need
+  // programs of their own. Compile them before the first cast.
+  compile(renderer: Renderer, scene: T.Scene, camera: T.Camera, emitters: readonly T.Object3D[]) {
     const previous = renderer.getRenderTarget()
     const layers = camera.layers.mask
     camera.layers.set(GLOWING)
     renderer.setRenderTarget(this.source)
     try {
       return Promise.all([
-        ...emitters.map((o) => renderer.compileAsync(o, camera, scene)),
-        renderer.compileAsync(this.quad, this.lens),
+        ...emitters.map((o) => compiled(renderer, o, camera, scene)),
+        compiled(renderer, this.quad),
       ])
     } finally {
       camera.layers.mask = layers

@@ -1,13 +1,45 @@
 import * as T from 'three'
-import { clamp, Fn, fract, fwidth, length, max, smoothstep } from 'three/tsl'
+import {
+  cameraPosition,
+  clamp,
+  dFdx,
+  dFdy,
+  Discard,
+  dot,
+  exp,
+  float,
+  Fn,
+  fract,
+  fwidth,
+  If,
+  inverseSqrt,
+  length,
+  Loop,
+  max,
+  min,
+  mix,
+  normalize,
+  pow,
+  reflect,
+  refract,
+  screenCoordinate,
+  sin,
+  smoothstep,
+  step,
+  vec2,
+  vec3,
+  vec4,
+} from 'three/tsl'
 import { SCREEN, type Shade } from './shade.ts'
 import type { Field } from './model'
 import { outline, REACH } from './footprint.ts'
 import { closed, pageAt, type Pages } from './pages.ts'
-import { strewn } from './floorPages.ts'
+import { board, strewn } from './floorPages.ts'
+import { halftone, plates } from './inkShaders.ts'
 import { FIELD } from './sunlight.ts'
-import { spellLightShader } from './spellLights.ts'
-import { WaterWaves, waterShader } from './water.ts'
+import { LIGHTS } from './spellLights.ts'
+import { type Backdrop, WaterWaves, waterShader } from './water.ts'
+import { glintPeak } from './waterMirror.ts'
 import { isIcy } from './weather.ts'
 
 // Rasterize live footprints independently of the permanent pigment. A maximum
@@ -312,231 +344,336 @@ export const screenInk = Fn(([p, shade]: [Shade, Shade]) => {
   return dots.mul(smoothstep(0.12, 0.34, width).oneMinus()).mul(smoothstep(0, 0.12, radius))
 })
 
-// Expects a `vec3 world`, the point of the surface being drawn.
-export const fieldShader = /* glsl */ `
-uniform sampler2D footprints, garden;
-uniform sampler2D reflection, paving;
-uniform mat4 reflectedView;
-uniform float glazed;
-${screenInkShader}
-${spellLightShader}
-uniform sampler2D waves;
-uniform float between;
-${waterShader}
-
-// Reflect the source in the moving normal. Widen and dim the sharp lobe
-// when a single pixel spans several slopes, to avoid sparkling at a distance.
-vec3 spellReflection(vec3 sky,vec3 n){
-  vec3 energy=vec3(0.);
-  vec3 dx=dFdx(n),dy=dFdy(n);
-  float rough=.009+min(.048,.46*(dot(dx,dx)+dot(dy,dy)));
-  for(int i=0;i<LIGHTS;i++){
-    if(sources[i].w<=.01) continue;
-    vec3 ray=sources[i].xyz-world;
-    float d2=dot(ray,ray);
-    if(ray.y<=0. || d2>64.) continue;
-    vec3 dir=ray*inversesqrt(max(d2,.0001));
-    float miss=1.-clamp(dot(sky,dir),0.,1.);
-    float lobe=rough/(rough+miss);
-    float falloff=sources[i].w*(1.-smoothstep(16.,64.,d2))/(1.6+d2);
-    energy+=radiance[i]*falloff*(.027*max(0.,dot(dir,n))+.012*lobe*lobe/rough+.12*exp(-miss*8.));
-  }
-  return energy/(1.+max(energy.r,max(energy.g,energy.b)));
-}
-
+const INK = vec3(0.055, 0.034, 0.105)
 // A broken inner highlight and a single dark keyline surround the union.
 // Both follow the same fade as the field, including during its final frames.
-vec4 printEdge(vec3 surfaceColor,vec3 accent,vec2 mask,float opacity,float grain){
-  float edge=mask.x-.18+.095*(grain-.5);
-  float aa=clamp(fwidth(edge)*.55,.012,.06);
-  float stroke=1.-smoothstep(.021-aa,.021+aa,abs(edge));
-  float lip=(1.-smoothstep(.023-aa,.023+aa,abs(edge-.053)))*smoothstep(.29,.58,grain);
-  vec3 color=mix(surfaceColor,accent,.88*lip);
-  color=mix(color,vec3(.055,.034,.105),stroke);
-  float coverage=max(opacity,sqrt(mask.y)*max(stroke*.93,lip*.84));
-  return vec4(color,1.)*coverage;
+const printEdge = Fn(([surfaceColor, accent, mask, opacity, grain]: [Shade, Shade, Shade, Shade, Shade]) => {
+  const edge = mask.x.sub(0.18).add(grain.sub(0.5).mul(0.095)).toVar()
+  const aa = clamp(fwidth(edge).mul(0.55), 0.012, 0.06).toVar()
+  const band = (at: Shade, half: number): Shade =>
+    smoothstep(aa.negate().add(half), aa.add(half), at.abs()).oneMinus()
+  const stroke = band(edge, 0.021).toVar()
+  const lip = band(edge.sub(0.053), 0.023)
+    .mul(smoothstep(0.29, 0.58, grain))
+    .toVar()
+  const color = mix(lip.mul(0.88).mix(surfaceColor, accent), INK, stroke)
+  const coverage = opacity.max(mask.y.sqrt().mul(max(stroke.mul(0.93), lip.mul(0.84))))
+  return vec4(color, 1).mul(coverage)
+}).setLayout({
+  name: 'printEdge',
+  type: 'vec4',
+  inputs: [
+    { name: 'surfaceColor', type: 'vec3' },
+    { name: 'accent', type: 'vec3' },
+    { name: 'mask', type: 'vec2' },
+    { name: 'opacity', type: 'float' },
+    { name: 'grain', type: 'float' },
+  ],
+})
+
+// The reflection fades at the sides of its picture, or it would end in a line.
+const within = (at: Shade): Shade => {
+  const rim = min(at.xy, at.xy.oneMinus()).toVar()
+  return smoothstep(0, 0.014, min(rim.x, rim.y))
 }
 
-// Real water, set down on the drawing. The court shows through it bent by the
-// surface, the tower stands in it upside down and the light gathers below.
-vec4 pool(vec2 p,vec2 mask){
-  vec2 at=p/float(${FIELD})+.5;
-  float metres=${(255 / depthScale / unit).toFixed(4)};
-  // Metres in from the drawn edge, and the way there.
-  float shore=(mask.x-${(shoreline / 255).toFixed(4)})*metres;
-  const vec2 texel=vec2(1.2/${size}.,0.);
-  vec2 inland=vec2(
-    texture2D(footprints,at+texel.xy).r-texture2D(footprints,at-texel.xy).r,
-    texture2D(footprints,at+texel.yx).r-texture2D(footprints,at-texel.yx).r);
-  inland*=inversesqrt(dot(inland,inland)+.0009);
-  float inside=max(shore,0.);
-  float depth=(.04+.7*(1.-exp(-inside*1.5)))*mask.y;
+type Pools = Record<
+  | 'footprints'
+  | 'garden'
+  | 'reflection'
+  | 'paving'
+  | 'reflectedView'
+  | 'glazed'
+  | 'sources'
+  | 'radiance'
+  | 'waves'
+  | 'between'
+  | 'flow'
+  | 'clock'
+  | keyof Backdrop['uniforms'],
+  Shade
+>
 
-  float pixel=length(fwidth(p));
-  const vec2 e=vec2(1./512.,0.);
-  vec4 c=texture2D(waves,at);
-  vec4 l=texture2D(waves,at-e.xy), r=texture2D(waves,at+e.xy);
-  vec4 d=texture2D(waves,at-e.yx), u=texture2D(waves,at+e.yx);
-  vec2 k=vec2(between,1.-between);
-  float h=dot(c.rg,k), hl=dot(l.rg,k), hr=dot(r.rg,k), hd=dot(d.rg,k), hu=dot(u.rg,k);
-  const float cell=float(${FIELD})/512.;
-  vec2 ripple=vec2(hr-hl,hu-hd)/(2.*cell);
-  vec2 bend=vec2(hr+hl-2.*h,hu+hd-2.*h)/(cell*cell);
+// Everything that lies on the court in a pool. `surface` takes the point of
+// the world being drawn.
+export function fieldShader(uniforms: Pools) {
+  const { footprints, garden, reflection, paving, reflectedView, glazed, sources, radiance } = uniforms
+  const { waves, between, flow, clock, behind, clear, screen, eyeView } = uniforms
+  const { toLight, toPaper, swell, caustic, skyLight, lamp } = waterShader(uniforms)
 
-  vec2 slope; vec3 curve;
-  swell(p,pixel,clock,slope,curve);
-  slope=slope*(.35+.65*smoothstep(0.,.5,inside))+ripple;
-  // Surface tension rounds the water over where it meets dry stone.
-  float brim=exp(-inside*13.);
-  vec2 tilt=slope+inland*brim*.95;
-  vec3 n=normalize(vec3(-tilt.x,1.,-tilt.y));
-  vec3 eye=normalize(cameraPosition-world);
+  // Reflect the source in the moving normal. Widen and dim the sharp lobe
+  // when a single pixel spans several slopes, to avoid sparkling at a distance.
+  const spellReflection = Fn(([world, sky, n]: [Shade, Shade, Shade]) => {
+    const energy = vec3(0).toVar()
+    const dx = dFdx(n).toVar()
+    const dy = dFdy(n).toVar()
+    const rough = min(0.048, dot(dx, dx).add(dot(dy, dy)).mul(0.46))
+      .add(0.009)
+      .toVar()
+    Loop(LIGHTS, ({ i }: { i: Shade }) => {
+      const source = sources.element(i).toVar()
+      const ray = source.xyz.sub(world).toVar()
+      const d2 = dot(ray, ray).toVar()
+      If(source.w.greaterThan(0.01).and(ray.y.greaterThan(0)).and(d2.lessThanEqual(64)), () => {
+        const dir = ray.mul(inverseSqrt(max(d2, 0.0001))).toVar()
+        const miss = clamp(sky.dot(dir), 0, 1).oneMinus().toVar()
+        const lobe = rough.div(rough.add(miss)).toVar()
+        const falloff = source.w.mul(smoothstep(16, 64, d2).oneMinus()).div(d2.add(1.6))
+        energy.addAssign(
+          radiance
+            .element(i)
+            .mul(falloff)
+            .mul(
+              max(0, dir.dot(n))
+                .mul(0.027)
+                .add(lobe.mul(lobe).mul(0.012).div(rough))
+                .add(exp(miss.mul(-8)).mul(0.12)),
+            ),
+        )
+      })
+    })
+    return energy.div(max(energy.r, max(energy.g, energy.b)).add(1))
+  })
 
-  // Follow the bent line of sight down to the stone.
-  vec3 ray=refract(-eye,n,.75), flat_=refract(-eye,vec3(0.,1.,0.),.75);
-  vec2 lead=(ray.xz/max(.3,-ray.y)-flat_.xz/max(.3,-flat_.y))*depth;
-  vec2 bed=p+lead;
-  vec3 stone;
-  if(clear>.5){
-    vec4 view=eyeView*vec4(world.x+lead.x,world.y,world.z+lead.y,1.);
-    vec2 through=view.xy/view.w*.5+.5;
-    // Red bends a little less than blue.
-    vec2 split=(through-gl_FragCoord.xy/screen)*.09;
-    stone=vec3(texture2D(behind,through-split).r,texture2D(behind,through).g,texture2D(behind,through+split).b);
-  }else{
-    stone=vec3(.3+.7*texture2D(paving,bed/float(${FIELD})+.5).r);
-  }
-  stone=toLight(stone);
+  // Where a point of the court falls in one of our own pictures, which are read
+  // from the top down.
+  const seenAt = (view: Shade, w: Shade): Shade => view.xy.div(w).mul(vec2(0.5, -0.5)).add(0.5)
 
-  // The bed lies a hand below, where the swell is all but the same.
-  float net=caustic(curve+vec3(bend,0.)*.6,.3+2.1*depth);
-  float sunny=mix(1.,.34+.62*net,smoothstep(.02,.35,depth));
-  // Red goes first, then green. What is left scatters back turquoise.
-  float path=depth*(1./max(.4,-ray.y)+1.);
-  vec3 kept=exp(-vec3(2.7,.66,.3)*path);
-  vec3 color=stone*kept*sunny*.94;
-  color+=vec3(.0,.055,.13)*(1.-exp(-path*1.5))*(.8+.3*net);
+  // Real water, set down on the drawing. The court shows through it bent by the
+  // surface, the tower stands in it upside down and the light gathers below.
+  const pool = Fn(([world, p, mask, pixel]: [Shade, Shade, Shade, Shade]) => {
+    const at = p.div(FIELD).add(0.5).toVar()
+    // Metres in from the drawn edge, and the way there.
+    const shore = mask.x
+      .sub(shoreline / 255)
+      .mul(255 / depthScale / unit)
+      .toVar()
+    const e = 1.2 / size
+    const depthAt = (x: number, y: number): Shade => footprints.sample(at.add(vec2(x, y))).level(0).r
+    const inland = vec2(depthAt(e, 0).sub(depthAt(-e, 0)), depthAt(0, e).sub(depthAt(0, -e))).toVar()
+    inland.mulAssign(inverseSqrt(dot(inland, inland).add(0.0009)))
+    const inside = shore.max(0).toVar()
+    const depth = exp(inside.mul(-1.5)).oneMinus().mul(0.7).add(0.04).mul(mask.y).toVar()
 
-  vec3 sky=reflect(-eye,n);
-  float fresnel=.045+.955*pow(1.-clamp(dot(eye,n),0.,1.),4.);
-  vec4 clip=reflectedView*vec4(world,1.);
-  vec2 mirrored=clip.xy/max(.001,clip.w)*.5+.5+clamp(tilt,-.8,.8)*vec2(-.055,.09);
-  vec4 mirror=texture2D(reflection,mirrored);
-  vec2 rim=min(mirrored,1.-mirrored);
-  float solid=mirror.a*smoothstep(0.,.014,min(rim.x,rim.y));
-  vec3 image=mix(skyLight(sky,flow),mirror.rgb,solid);
-  float gloss=clamp(fresnel*1.9+.1+.42*solid,0.,1.);
-  // Dark walls and banners only shade the pool. A full reflection of them
-  // from a low camera reads as a hole in the court.
-  float gloom=solid*(1.-smoothstep(.02,.3,dot(mirror.rgb,vec3(.21,.72,.07))));
-  color=mix(color,image,mix(gloss,min(gloss,.3),gloom));
+    const c = waves.sample(at).level(0).toVar()
+    const k = vec2(between, between.oneMinus()).toVar()
+    const heightAt = (x: number, y: number): Shade =>
+      waves
+        .sample(at.add(vec2(x / 512, y / 512)))
+        .level(0)
+        .rg.dot(k)
+        .toVar()
+    const h = c.rg.dot(k).toVar()
+    const [hl, hr, hd, hu] = [heightAt(-1, 0), heightAt(1, 0), heightAt(0, -1), heightAt(0, 1)]
+    const cell = FIELD / 512
+    const ripple = vec2(hr.sub(hl), hu.sub(hd)).div(2 * cell)
+    const bend = vec2(hr.add(hl).sub(h.mul(2)), hu.add(hd).sub(h.mul(2))).div(cell * cell)
 
-  float facing=max(0.,dot(sky,lamp()));
-  float sun=3.4*glintPeak(tilt,facing,620.)+.16*pow(facing,26.);
-  vec3 spark=spellReflection(sky,n)*.9;
-  color+=vec3(1.,.97,.9)*sun+spark*spark;
+    const { slope: swelling, curve } = swell(p, pixel, clock)
+    const slope = swelling
+      .mul(smoothstep(0, 0.5, inside).mul(0.65).add(0.35))
+      .add(ripple)
+      .toVar()
+    // Surface tension rounds the water over where it meets dry stone.
+    const brim = exp(inside.mul(-13))
+    const tilt = slope.add(inland.mul(brim).mul(0.95)).toVar()
+    const n = normalize(vec3(tilt.x.negate(), 1, tilt.y.negate())).toVar()
+    const eye = normalize(cameraPosition.sub(world)).toVar()
 
-  // Bubbles pack into rafts and thin out as they burst.
-  float froth=clamp(c.b,0.,1.);
-  if(froth>.01){
-    vec2 drift=p-slope*.3;
-    vec4 raft=texture2D(flow,drift*.42), fizz=texture2D(flow,drift*1.35+.02*raft.r);
-    float lace=.46*raft.r+.34*fizz.r+.2*fizz.g;
-    float cover=smoothstep(.74-.5*froth,.9-.42*froth,lace);
-    color=mix(color,vec3(.8,.87,.9)*(.72+.4*fizz.r),cover*.86);
-  }
+    // Follow the bent line of sight down to the stone.
+    const ray = refract(eye.negate(), n, 0.75).toVar()
+    const level = refract(eye.negate(), vec3(0, 1, 0), 0.75).toVar()
+    const lead = ray.xz
+      .div(max(0.3, ray.y.negate()))
+      .sub(level.xz.div(max(0.3, level.y.negate())))
+      .mul(depth)
+      .toVar()
+    const bed = p.add(lead)
+    const stone = vec3(0).toVar()
+    If(clear.greaterThan(0.5), () => {
+      const view = eyeView.mul(vec4(world.x.add(lead.x), world.y, world.z.add(lead.y), 1)).toVar()
+      const through = seenAt(view, view.w).toVar()
+      // Red bends a little less than blue.
+      const split = through.sub(screenCoordinate.xy.div(screen)).mul(0.09).toVar()
+      const court = (uv: Shade): Shade => behind.sample(uv).level(0)
+      stone.assign(vec3(court(through.sub(split)).r, court(through).g, court(through.add(split)).b))
+    }).Else(() => {
+      stone.assign(vec3(paving.sample(bed.div(FIELD).add(0.5)).r.mul(0.7).add(0.3)))
+    })
 
-  float aa=max(.012,pixel*.7);
-  float edge=smoothstep(-aa,aa,shore);
-  // The brim turns the light away and the stone beside it is damp. Together
-  // they mark the exact edge without a drawn line.
-  color*=1.-.7*(1.-smoothstep(0.,.07+pixel,inside));
-  float damp=.5*mask.y*smoothstep(-.09,0.,shore);
-  if(clear<-.5) return vec4(min(vec3(1.2),vec3(sun)*.7+spark),1.)*edge*mask.y;
-  float cover=edge*smoothstep(0.,.3,mask.y)*(clear>.5?1.:.9);
-  return vec4(toPaper(color)*cover,cover+damp*(1.-cover));
+    // The bed lies a hand below, where the swell is all but the same.
+    const net = caustic(curve.add(vec3(bend, 0).mul(0.6)), depth.mul(2.1).add(0.3)).toVar()
+    const sunny = mix(1, net.mul(0.62).add(0.34), smoothstep(0.02, 0.35, depth))
+    // Red goes first, then green. What is left scatters back turquoise.
+    const path = depth.mul(max(0.4, ray.y.negate()).reciprocal().add(1)).toVar()
+    const kept = exp(vec3(-2.7, -0.66, -0.3).mul(path))
+    const color = toLight(stone).mul(kept).mul(sunny).mul(0.94).toVar()
+    color.addAssign(
+      vec3(0, 0.055, 0.13)
+        .mul(exp(path.mul(-1.5)).oneMinus())
+        .mul(net.mul(0.3).add(0.8)),
+    )
+
+    const sky = reflect(eye.negate(), n).toVar()
+    const fresnel = pow(clamp(eye.dot(n), 0, 1).oneMinus(), 4)
+      .mul(0.955)
+      .add(0.045)
+    const clip = reflectedView.mul(vec4(world, 1)).toVar()
+    const mirrored = seenAt(clip, max(0.001, clip.w))
+      .add(clamp(tilt, -0.8, 0.8).mul(vec2(-0.055, -0.09)))
+      .toVar()
+    const mirror = reflection.sample(mirrored).level(0).toVar()
+    const solid = mirror.a.mul(within(mirrored)).toVar()
+    const image = mix(skyLight(sky, flow), mirror.rgb, solid)
+    const gloss = clamp(fresnel.mul(1.9).add(0.1).add(solid.mul(0.42)), 0, 1).toVar()
+    // Dark walls and banners only shade the pool. A full reflection of them
+    // from a low camera reads as a hole in the court.
+    const gloom = solid.mul(smoothstep(0.02, 0.3, mirror.rgb.dot(vec3(0.21, 0.72, 0.07))).oneMinus())
+    color.assign(mix(color, image, mix(gloss, min(gloss, 0.3), gloom)))
+
+    const facing = max(0, sky.dot(lamp())).toVar()
+    const sun = glintPeak(tilt, facing, float(620)).mul(3.4).add(pow(facing, 26).mul(0.16)).toVar()
+    const spark = spellReflection(world, sky, n).mul(0.9).toVar()
+    color.addAssign(vec3(1, 0.97, 0.9).mul(sun).add(spark.mul(spark)))
+
+    // Bubbles pack into rafts and thin out as they burst.
+    const froth = clamp(c.b, 0, 1).toVar()
+    If(froth.greaterThan(0.01), () => {
+      const drift = p.sub(slope.mul(0.3)).toVar()
+      const raft = flow.sample(drift.mul(0.42)).r.toVar()
+      const fizz = flow.sample(drift.mul(1.35).add(raft.mul(0.02))).toVar()
+      const lace = raft.mul(0.46).add(fizz.r.mul(0.34)).add(fizz.g.mul(0.2))
+      const cover = smoothstep(froth.mul(-0.5).add(0.74), froth.mul(-0.42).add(0.9), lace)
+      const bubbles = vec3(0.8, 0.87, 0.9).mul(fizz.r.mul(0.4).add(0.72))
+      color.assign(mix(color, bubbles, cover.mul(0.86)))
+    })
+
+    const aa = pixel.mul(0.7).max(0.012).toVar()
+    const edge = smoothstep(aa.negate(), aa, shore).toVar()
+    // The brim turns the light away and the stone beside it is damp. Together
+    // they mark the exact edge without a drawn line.
+    color.mulAssign(smoothstep(0, pixel.add(0.07), inside).oneMinus().mul(0.7).oneMinus())
+    const damp = mask.y.mul(0.5).mul(smoothstep(-0.09, 0, shore))
+    const cover = edge
+      .mul(smoothstep(0, 0.3, mask.y))
+      .mul(clear.greaterThan(0.5).select(1, 0.9))
+      .toVar()
+    return clear.lessThan(-0.5).select(
+      vec4(min(vec3(1.2), vec3(sun.mul(0.7)).add(spark)), 1)
+        .mul(edge)
+        .mul(mask.y),
+      vec4(toPaper(color).mul(cover), cover.add(damp.mul(cover.oneMinus()))),
+    )
+  })
+
+  // Water that set where it fell. Hard facets hold still under the light, white
+  // fractures run between them and the drawn tower shows faintly in the glaze.
+  const ice = Fn(([world, p, mask]: [Shade, Shade, Shade]) => {
+    const broad = flow.sample(p.mul(0.071)).toVar()
+    const cells = flow.sample(p.mul(0.112).add(broad.ba.mul(0.02))).toVar()
+    const fine = flow.sample(p.mul(0.37)).toVar()
+    const edge = mask.x.sub(0.18).add(cells.r.sub(0.5).mul(0.13)).toVar()
+    const crack = smoothstep(0.8, 0.93, cells.g).add(smoothstep(0.86, 0.97, fine.g).mul(0.5))
+    const facet = step(0.5, broad.r)
+      .mul(0.4)
+      .add(step(0.5, cells.r).mul(0.35))
+      .add(step(0.55, fine.r).mul(0.25))
+    const n = normalize(vec3(cells.b.sub(0.5).mul(0.24), 1, cells.a.sub(0.5).mul(0.24))).toVar()
+    const eye = normalize(cameraPosition.sub(world))
+    const sky = reflect(eye.negate(), n).toVar()
+    const color = mix(vec3(0.18, 0.6, 0.86), vec3(0.66, 0.93, 1), facet).toVar()
+    const clip = reflectedView.mul(vec4(world, 1)).toVar()
+    const uv = seenAt(clip, max(0.001, clip.w))
+      .add(n.xz.mul(vec2(0.05, -0.05)))
+      .toVar()
+    const mirror = reflection.sample(uv).level(0).toVar()
+    color.assign(mix(color, mirror.rgb.sqrt(), mirror.a.mul(within(uv)).mul(0.34)))
+    const shine = step(0.965, sky.dot(normalize(vec3(-0.36, 0.73, -0.58))))
+    const white = crack
+      .mul(0.85)
+      .add(shine.mul(0.4))
+      .add(exp(edge.abs().mul(-21)).mul(0.8))
+    color.assign(mix(color, vec3(1), clamp(white, 0, 1)))
+    color.addAssign(spellReflection(world, sky, n).mul(color.mul(0.7).oneMinus()))
+    const opacity = mask.y.mul(smoothstep(-0.05, 0.02, edge)).mul(0.93)
+    return printEdge(color, vec3(1), mask, opacity, fine.r)
+  })
+
+  // Cooling crust with flat, stepped melt showing through the cracks.
+  const coals = Fn(([p, mask]: [Shade, Shade]) => {
+    const base = flow.sample(p.mul(0.126)).toVar()
+    const grain = flow.sample(p.mul(0.33).add(base.ba.mul(0.068))).toVar()
+    const grit = flow.sample(p.mul(1.14).add(grain.ba.mul(0.08))).r.toVar()
+    const draft = flow.sample(p.mul(0.15).add(clock.mul(vec2(0.067, 0.036)))).r.toVar()
+    const shore = mask.x.sub(0.18).add(base.r.add(grain.r).sub(1).mul(0.19)).toVar()
+    const heat = base.r.mul(0.62).add(grain.r.mul(0.38)).add(draft.sub(0.5).mul(0.34)).toVar()
+    const fissure = grain.g
+      .mul(grain.g)
+      .mul(smoothstep(0.18, 0.61, heat))
+      .mul(grit)
+    const glow = exp(shore.sub(0.05).abs().mul(-9)).mul(draft.add(0.39)).mul(0.3)
+    const melt = smoothstep(0.3, 0.86, heat.add(fissure.mul(0.42)).add(grit.sub(0.5).mul(0.2)))
+      .add(glow)
+      .toVar()
+    const lava = plates(melt, halftone(p.mul(6.4)))
+    const inked = mix(lava, INK, screenInk(p, melt.mul(-1.7).add(0.9)).mul(0.5))
+    const opacity = mask.y.mul(smoothstep(-0.09, 0.09, shore)).mul(0.96)
+    return printEdge(inked, vec3(1, 0.74, 0.12), mask, opacity, base.r)
+  })
+
+  const grove = Fn(([p, mask, healing]: [Shade, Shade, Shade]) => {
+    const soil = flow.sample(p.mul(0.085)).toVar()
+    const moss = flow.sample(p.mul(0.43).add(soil.ba.mul(0.1))).toVar()
+    const edge = mask.x.sub(0.18).add(moss.r.sub(0.5).mul(0.19)).toVar()
+    const pulse = sin(soil.r.mul(13).add(clock.mul(2.4)).add(mask.x.mul(3)))
+      .mul(0.5)
+      .add(0.5)
+      .toVar()
+    const vein = pow(soil.g, 3).mul(smoothstep(0.28, 0.66, moss.r))
+    const leaves = smoothstep(0.22, 0.72, moss.r.add(soil.r.sub(0.5).mul(0.25))).toVar()
+    const shade = healing.mix(vec3(0.035, 0.19, 0.15), vec3(0.012, 0.32, 0.29))
+    const lit = healing.mix(vec3(0.39, 0.76, 0.08), vec3(0.34, 1, 0.79)).toVar()
+    const canopy = leaves
+      .mul(0.67)
+      .add(smoothstep(0.4, 0.65, leaves).mul(0.33))
+      .toVar()
+    const color = mix(shade, lit, canopy.mul(pulse.mul(0.35).add(0.57))).toVar()
+    color.mulAssign(screenInk(p, canopy.oneMinus()).mul(0.4).oneMinus())
+    color.addAssign(lit.mul(vein.mul(0.19).add(exp(edge.abs().mul(-23)).mul(0.79))))
+    color.addAssign(vec3(0.62, 0.88, 0.52).mul(pow(moss.g, 4)).mul(pulse).mul(leaves).mul(0.43))
+    const opacity = mask.y.mul(smoothstep(-0.08, 0.04, edge)).mul(leaves.mul(0.21).add(0.43))
+    const accent = healing.mix(vec3(0.86, 1, 0.21), vec3(0.84, 1, 0.93))
+    return printEdge(color, accent, mask, opacity, soil.r)
+  })
+
+  const surface = Fn(([world]: [Shade]) => {
+    const on = board(world.xz).toVar()
+    Discard(on.z.lessThan(0.5))
+    const p = on.xy.toVar()
+    const uv = p.div(FIELD).add(0.5).toVar()
+    const mask = footprints.sample(uv).level(0).toVar()
+    const plants = garden.sample(uv).level(0).toVar()
+    Discard(mask.y.add(mask.w).add(plants.y).add(plants.w).equal(0))
+    const pixel = length(fwidth(p)).toVar()
+    const result = vec4(0).toVar()
+    const over = (top: Shade) => {
+      const next = top.toVar()
+      result.assign(next.add(result.mul(next.a.oneMinus())))
+    }
+    // Each of these takes slopes and mipmaps inside a test that differs from one
+    // pixel to the next. Working out all four everywhere would cost far more, and
+    // Three switches off the rule of WebGPU against it.
+    If(mask.y.greaterThan(0), () => {
+      If(glazed.greaterThan(0.5), () => {
+        result.assign(ice(world, p, mask.xy))
+      }).Else(() => {
+        result.assign(pool(world, p, mask.xy, pixel))
+      })
+    })
+    If(plants.y.greaterThan(0), () => over(grove(p, plants.xy, float(0))))
+    If(plants.w.greaterThan(0), () => over(grove(p, plants.zw, float(1))))
+    If(mask.w.greaterThan(0), () => over(coals(p, mask.zw)))
+    return result
+  })
+  return { surface }
 }
-
-// Water that set where it fell. Hard facets hold still under the light, white
-// fractures run between them and the drawn tower shows faintly in the glaze.
-vec4 ice(vec2 p,vec2 mask){
-  vec4 broad=texture2D(flow,p*.071);
-  vec4 cells=texture2D(flow,p*.112+broad.ba*.02);
-  vec4 fine=texture2D(flow,p*.37);
-  float edge=mask.x-.18+(cells.r-.5)*.13;
-  float crack=smoothstep(.8,.93,cells.g)+.5*smoothstep(.86,.97,fine.g);
-  float facet=step(.5,broad.r)*.4+step(.5,cells.r)*.35+step(.55,fine.r)*.25;
-  vec3 n=normalize(vec3((cells.b-.5)*.24,1.,(cells.a-.5)*.24));
-  vec3 eye=normalize(cameraPosition-world);
-  vec3 sky=reflect(-eye,n);
-  vec3 color=mix(vec3(.18,.6,.86),vec3(.66,.93,1.),facet);
-  vec4 clip=reflectedView*vec4(world,1.);
-  vec2 uv=clip.xy/max(.001,clip.w)*.5+.5+n.xz*.05;
-  vec4 mirror=texture2D(reflection,uv);
-  vec2 rim=min(uv,1.-uv);
-  mirror.a*=smoothstep(0.,.014,min(rim.x,rim.y));
-  color=mix(color,sqrt(mirror.rgb),.34*mirror.a);
-  float shine=step(.965,dot(sky,normalize(vec3(-.36,.73,-.58))));
-  color=mix(color,vec3(1.),clamp(crack*.85+.4*shine+.8*exp(-abs(edge)*21.),0.,1.));
-  color+=spellReflection(sky,n)*(1.-.7*color);
-  float opacity=mask.y*smoothstep(-.05,.02,edge)*.93;
-  return printEdge(color,vec3(1.),mask,opacity,fine.r);
-}
-
-// Cooling crust with flat, stepped melt showing through the cracks.
-vec4 coals(vec2 p,vec2 mask){
-  vec4 base=texture2D(flow,p*.126);
-  vec4 grain=texture2D(flow,p*.33+base.ba*.068);
-  vec4 grit=texture2D(flow,p*1.14+grain.ba*.08);
-  float draft=texture2D(flow,p*.15+clock*vec2(.067,.036)).r;
-  float shore=mask.x-.18+(base.r+grain.r-1.)*.19;
-  float heat=base.r*.62+grain.r*.38+.34*(draft-.5);
-  float fissure=pow(grain.g,2.)*smoothstep(.18,.61,heat)*grit.r;
-  float melt=smoothstep(.3,.86,heat+.42*fissure+.2*(grit.r-.5));
-  melt+=.3*exp(-abs(shore-.05)*9.)*(.39+draft);
-  vec3 lava=plates(melt,halftone(p*6.4));
-  lava=mix(lava,KEY,.5*screenInk(p,.9-melt*1.7));
-  float opacity=mask.y*smoothstep(-.09,.09,shore)*.96;
-  return printEdge(lava,vec3(1.,.74,.12),mask,opacity,base.r);
-}
-
-vec4 grove(vec2 p,vec2 mask,float healing){
-  vec4 soil=texture2D(flow,p*.085);
-  vec4 moss=texture2D(flow,p*.43+soil.ba*.1);
-  float edge=mask.x-.18+(moss.r-.5)*.19;
-  float pulse=.5+.5*sin(soil.r*13.+clock*2.4+mask.x*3.);
-  float vein=pow(soil.g,3.)*smoothstep(.28,.66,moss.r);
-  float leaves=smoothstep(.22,.72,moss.r+.25*(soil.r-.5));
-  vec3 shade=mix(vec3(.035,.19,.15),vec3(.012,.32,.29),healing);
-  vec3 lit=mix(vec3(.39,.76,.08),vec3(.34,1.,.79),healing);
-  float canopy=.67*leaves+.33*smoothstep(.4,.65,leaves);
-  vec3 color=mix(shade,lit,canopy*(.57+.35*pulse));
-  color*=1.-.4*screenInk(p,1.-canopy);
-  color+=lit*(.19*vein+.79*exp(-abs(edge)*23.));
-  color+=vec3(.62,.88,.52)*pow(moss.g,4.)*pulse*leaves*.43;
-  float opacity=mask.y*smoothstep(-.08,.04,edge)*(.43+.21*leaves);
-  return printEdge(color,mix(vec3(.86,1.,.21),vec3(.84,1.,.93),healing),mask,opacity,soil.r);
-}
-
-vec4 surface(){
-  vec3 on=board(world.xz);
-  if(on.z<.5)discard;
-  vec2 uv=on.xy/float(${FIELD})+.5;
-  vec4 mask=texture2D(footprints,uv);
-  vec4 plants=texture2D(garden,uv);
-  if(mask.y+mask.w+plants.y+plants.w==0.)discard;
-  vec4 wet=vec4(0.),hot=vec4(0.);
-  if(mask.y>0.)wet=glazed>.5 ? ice(on.xy,mask.xy) : pool(on.xy,mask.xy);
-  if(mask.w>0.)hot=coals(on.xy,mask.zw);
-  vec4 result=wet;
-  if(plants.y>0.){
-    vec4 growth=grove(on.xy,plants.xy,0.);
-    result=growth+result*(1.-growth.a);
-  }
-  if(plants.w>0.){
-    vec4 heal=grove(on.xy,plants.zw,1.);
-    result=heal+result*(1.-heal.a);
-  }
-  return hot+result*(1.-hot.a);
-}
-`

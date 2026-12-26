@@ -1,12 +1,32 @@
 import * as T from 'three'
+import { positionLocal, referenceAttribute, sqrt, varying, vec3 } from 'three/tsl'
+import type { Node, NodeBuilder, NodeMaterial } from 'three/webgpu'
 import { onPaving } from './floorCast.ts'
+import { Drawn, type Shade } from './shade.ts'
+
+// The ink of every key line.
+export const KEY = vec3(0.055, 0.034, 0.105)
+// Where one copy of an instanced drawing stands, and its color as we mix it.
+export const standing = referenceAttribute('instanceMatrix', 'mat4') as unknown as Shade
+export const tinted: Shade = sqrt(referenceAttribute('instanceColor', 'vec3') as unknown as Shade)
+// A value that is the same over a whole copy.
+export const flat = (x: Shade): Shade => varying(x).setInterpolation('flat')
+
+// A drawing with many copies. It puts each of them where it belongs by itself,
+// so Three need not work that out as well. Its buffers say when they change.
+// Marked as dynamic, Three would send all of each again for every pass.
+export class Stamped extends Drawn {
+  override setupPosition(_builder: NodeBuilder): Node {
+    return positionLocal
+  }
+}
 
 const m = new T.Matrix4(),
   turn = new T.Quaternion(),
   at = new T.Vector3(),
   scale = new T.Vector3(),
   up = new T.Vector3(0, 1, 0),
-  flat = new T.Quaternion().setFromAxisAngle(new T.Vector3(1, 0, 0), -Math.PI / 2)
+  level = new T.Quaternion().setFromAxisAngle(new T.Vector3(1, 0, 0), -Math.PI / 2)
 
 // How a mark is cut, when it isn't the outline of a spell. Shared with the
 // shader in magic.ts.
@@ -31,7 +51,11 @@ type Trace = {
 }
 const LOOK = 8
 
-type Shader = { vertexShader: string; fragmentShader: string; uniforms: Record<string, T.IUniform> }
+// What a mark looks like. `past` is for the pass beyond the rim.
+type Drawing = {
+  uniforms: Record<string, unknown>
+  nodes: (past: boolean) => Partial<NodeMaterial>
+}
 
 // One batch of flat marks. Each lies on the stone in view, whatever state the
 // stone is in. A second pass can carry them on past the rim of the court.
@@ -49,9 +73,8 @@ export class FloorMarks {
   private frame = 0
   private owner = ''
   private leash = Infinity
-  constructor(shader: Shader, capacity: number, order: number, overhang = false) {
-    const attribute = (size = 4) =>
-      new T.InstancedBufferAttribute(new Float32Array(capacity * size), size).setUsage(T.DynamicDrawUsage)
+  constructor(drawing: Drawing, capacity: number, order: number, overhang = false) {
+    const attribute = (size = 4) => new T.InstancedBufferAttribute(new Float32Array(capacity * size), size)
     this.data = attribute()
     this.cuts = attribute()
     this.life = attribute(2)
@@ -60,10 +83,8 @@ export class FloorMarks {
     geometry.setAttribute('cut', this.cuts)
     geometry.setAttribute('life', this.life)
     const material = (past: boolean) =>
-      new T.ShaderMaterial({
-        ...shader,
-        defines: { FLOOR: '' },
-        uniforms: { ...shader.uniforms, past: { value: past } },
+      new Stamped(drawing.uniforms, {
+        ...drawing.nodes(past),
         transparent: true,
         depthWrite: false,
         premultipliedAlpha: true,
@@ -72,8 +93,6 @@ export class FloorMarks {
       })
     this.mesh = new T.InstancedMesh(geometry, material(false), capacity)
     this.mesh.setColorAt(0, new T.Color())
-    this.mesh.instanceMatrix.setUsage(T.DynamicDrawUsage)
-    this.mesh.instanceColor!.setUsage(T.DynamicDrawUsage)
     if (overhang) {
       this.overhang = new T.InstancedMesh(geometry, material(true), capacity)
       this.overhang.instanceMatrix = this.mesh.instanceMatrix
@@ -158,7 +177,7 @@ export class FloorMarks {
   ) {
     const i = this.mesh.count
     if (i >= this.data.count) return
-    turn.setFromAxisAngle(up, rotation).multiply(flat)
+    turn.setFromAxisAngle(up, rotation).multiply(level)
     this.mesh.setMatrixAt(i, m.compose(at.set(x, 0, z), turn, scale.set(size, size, 1)))
     this.mesh.setColorAt(i, tint)
     this.data.set(look.slice(0, 4), i * 4)
