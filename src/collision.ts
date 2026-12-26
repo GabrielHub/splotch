@@ -23,16 +23,20 @@ export function distance(a: Point, b: Point) {
 export const clamp = (n: number, min: number, max: number) => Math.max(min, Math.min(max, n))
 
 export const CRATER = 1.2
-export function subsidence(game: Game, b: Block) {
-  const ratio = (game.damage[b.id] ?? 0) / b.hp
-  return ratio * ratio
+// How far a stone has sunk, as a share of the deepest crater. It is less than
+// nothing for one that stands above the court.
+function sunk(b: Block, damage = 0) {
+  const ratio = damage / b.hp
+  return b.rise ? ratio * ratio - b.rise / CRATER : ratio * ratio
 }
+export const subsidence = (game: Game, b: Block) => sunk(b, game.damage[b.id])
 
 export type SubsidenceCache = {
   grid: Float64Array
   map: Layout
   damage: Record<number, number>
-  hasFloorDamage: boolean
+  // Whether any of the ground is off the level.
+  uneven: boolean
 }
 const subsidenceCaches = new WeakMap<Game, SubsidenceCache>()
 
@@ -42,17 +46,16 @@ export function syncSubsidence(game: Game, map = layout(game)): SubsidenceCache 
   if (cache && cache.map === map && cache.damage === damage) return cache
   const grid = new Float64Array(GRID_CELLS)
   const floors = map.floors
-  let floorDamage = false
+  let uneven = false
   for (let i = 0; i < floors.length; i++) {
     const b = floors[i]
     const dmg = damage[b.id]
-    if (dmg > 0) {
-      const ratio = dmg / b.hp
-      grid[((homeX(b) >> 1) + GRID_HALF) * GRID_SIZE + ((homeZ(b) >> 1) + GRID_HALF)] = ratio * ratio
-      floorDamage = true
+    if (dmg > 0 || b.rise) {
+      grid[((homeX(b) >> 1) + GRID_HALF) * GRID_SIZE + ((homeZ(b) >> 1) + GRID_HALF)] = sunk(b, dmg)
+      uneven = true
     }
   }
-  cache = { grid, map, damage, hasFloorDamage: floorDamage }
+  cache = { grid, map, damage, uneven }
   subsidenceCaches.set(game, cache)
   return cache
 }
@@ -62,9 +65,8 @@ export function noteSubsidence(game: Game, b: Block) {
   const cache = subsidenceCaches.get(game)
   if (!cache || cache.damage !== game.damage) return
   const dmg = game.damage[b.id] ?? 0
-  const ratio = dmg > 0 ? dmg / b.hp : 0
-  cache.grid[((homeX(b) >> 1) + GRID_HALF) * GRID_SIZE + ((homeZ(b) >> 1) + GRID_HALF)] = ratio * ratio
-  if (dmg > 0) cache.hasFloorDamage = true
+  cache.grid[((homeX(b) >> 1) + GRID_HALF) * GRID_SIZE + ((homeZ(b) >> 1) + GRID_HALF)] = sunk(b, dmg)
+  if (dmg > 0) cache.uneven = true
 }
 
 function groundFromGridEdge(grid: Float64Array, ix: number, iz: number, u: number, v: number) {
@@ -80,12 +82,12 @@ function groundFromGridEdge(grid: Float64Array, ix: number, iz: number, u: numbe
     if (iz >= 0 && iz < GRID_SIZE) d10 = grid[(ix + 1) * GRID_SIZE + iz]
     if (iz + 1 >= 0 && iz + 1 < GRID_SIZE) d11 = grid[(ix + 1) * GRID_SIZE + iz + 1]
   }
-  if (d00 + d01 + d10 + d11 === 0) return 0
+  if (!(d00 || d01 || d10 || d11)) return 0
   return -CRATER * ((1 - v) * ((1 - u) * d00 + u * d10) + v * ((1 - u) * d01 + u * d11))
 }
 
 export function groundFromGrid(sub: SubsidenceCache, x: number, z: number) {
-  if (!sub.hasFloorDamage) return 0
+  if (!sub.uneven) return 0
   const { pages } = sub.map
   if (pages && !pages.whole) {
     const k = pageOver(pages, x, z) * 2
@@ -106,7 +108,7 @@ export function groundFromGrid(sub: SubsidenceCache, x: number, z: number) {
     const d01 = grid[base + 1]
     const d10 = grid[base + GRID_SIZE]
     const d11 = grid[base + GRID_SIZE + 1]
-    if (d00 + d01 + d10 + d11 === 0) return 0
+    if (!(d00 || d01 || d10 || d11)) return 0
     const u = hx - gx
     const v = hz - gz
     return -CRATER * ((1 - v) * ((1 - u) * d00 + u * d10) + v * ((1 - u) * d01 + u * d11))
@@ -123,10 +125,7 @@ function tileSubsidence(
   if (ix < 0 || ix >= GRID_SIZE || iz < 0 || iz >= GRID_SIZE) return 0
   const b = grid[ix * GRID_SIZE + iz]
   if (!b) return 0
-  const dmg = damage[b.id]
-  if (!dmg) return 0
-  const ratio = dmg / b.hp
-  return ratio * ratio
+  return damage[b.id] || b.rise ? sunk(b, damage[b.id]) : 0
 }
 
 // The shader samples the same bilinear height field as movement and shots.
@@ -149,7 +148,7 @@ export function ground(game: Game, p: Point) {
   const d10 = tileSubsidence(damage, grid, ix + 1, iz)
   const d01 = tileSubsidence(damage, grid, ix, iz + 1)
   const d11 = tileSubsidence(damage, grid, ix + 1, iz + 1)
-  if (d00 + d10 + d01 + d11 === 0) return 0
+  if (!(d00 || d10 || d01 || d11)) return 0
   const u = hx - gx
   const v = hz - gz
   return -CRATER * ((1 - v) * ((1 - u) * d00 + u * d10) + v * ((1 - u) * d01 + u * d11))

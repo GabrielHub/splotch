@@ -195,7 +195,7 @@ function physics(game: Game, a: Combatant, dt: number, map: Layout, sub: Subside
       a.vz -= nz * out
     }
   }
-  const floor = sub.hasFloorDamage ? groundFromGrid(sub, a.x, a.z) : 0
+  const floor = sub.uneven ? groundFromGrid(sub, a.x, a.z) : 0
   if (a.y < floor) {
     a.y = floor
     a.vy = 0

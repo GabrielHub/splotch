@@ -57,7 +57,11 @@ export class Panel {
     const entry = this.lab.api.actions().find((e) => e.id === id)
     try {
       const out = this.lab.api.run(id, ...args)
-      if (out instanceof Promise) void out.catch((err: Error) => this.note(err.message))
+      if (out instanceof Promise)
+        void out.then(
+          (said: unknown) => typeof said === 'string' && this.note(entry?.label + ' · ' + said),
+          (err: Error) => this.note(err.message),
+        )
       const shown = Array.isArray(out) ? out.length : out
       this.note(entry?.label + (typeof shown === 'number' || typeof shown === 'string' ? ' · ' + shown : ''))
     } catch (err) {

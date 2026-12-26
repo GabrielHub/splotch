@@ -41,7 +41,8 @@ A run is seven of these, and it gets harder as it climbs because the stages are 
 1. Give it a name and a row in `STANDS` in [tower.ts](../src/systems/tower.ts). That alone puts it in the draw. The type checker then lists the tables that need an entry.
 2. Pick its group by what it asks. A boss with one simple question goes low. One that asks for several things at once, or a stage that takes something away, goes high. `foot` is for a low stage with a gentle first wave, and it also needs a print for the opening spread in [chapterArt.ts](../src/chapterArt.ts).
 3. Give its boss, and any props it raises, the health they should have from floor three up. Never scale by stage.
-4. Try it with `?boss=<kind>` in the dev lab, which moves to a run that has it, then run the bots.
+4. Build the place itself. [Dressing a stage](DRESSING.md) goes from the light to the last cobble.
+5. Try it with `?boss=<kind>` in the dev lab, which moves to a run that has it, then run the bots.
 
 ## The top floor
 

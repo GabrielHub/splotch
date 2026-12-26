@@ -2641,13 +2641,13 @@ function contactShot(
       const reaction = mix(element, reagent(other.spell))
       if (reaction) return { other, reaction }
     }
-    if (hasFields && p.vy <= 0 && pyLow <= 1.25 && pyLow <= groundFromGrid(sub, px, pz) + 1.25) {
+    if (hasFields && p.vy <= 0 && pyLow <= 1.25 + map.crest && pyLow <= groundFromGrid(sub, px, pz) + 1.25) {
       const surface = surfaceMix(game, p, p.spell)
       if (surface) return surface
     }
   }
   const bottom = p.lob ? py : pyLow
-  if (bottom <= 0 && tileAtXY(game, map, px, pz) && bottom <= groundFromGrid(sub, px, pz)) return {}
+  if (bottom <= map.crest && tileAtXY(game, map, px, pz) && bottom <= groundFromGrid(sub, px, pz)) return {}
 }
 
 // Subdivide fast shots to less than half the smallest combined radii. This

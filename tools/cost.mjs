@@ -1,4 +1,5 @@
-// node tools/cost.mjs <look> [<look> ...] [--scene spells|court|<boss>] [--at 4] [--quality low] [--rounds 2] [--webgl]
+// node tools/cost.mjs <look> [<look> ...] [--scene spells|court|<boss>] [--stage <stage>] [--at 4]
+//   [--quality low] [--rounds 2] [--webgl]
 //
 // What a look costs, at 3840 x 2160 with no frame cap: whole frames counted with
 // it off, on, off and on again. On a busy computer ask for a dozen rounds. They
@@ -6,6 +7,9 @@
 // add to a frame. `--at` plays a third of a second of a boss's entrance over and
 // over, this many seconds into it. Runs wait for each other, since two at once
 // would spoil both.
+//
+// `--stage` takes a stage of Versus by name, such as drowned-quarter, and holds the
+// match still, so that what a stage draws can be told from what a fight does.
 import { existsSync, mkdirSync, mkdtempSync, rmSync, statSync, utimesSync } from 'node:fs'
 import { tmpdir } from 'node:os'
 import { join } from 'node:path'
@@ -17,7 +21,8 @@ const flag = (name) => {
   const i = args.indexOf('--' + name)
   return i < 0 ? undefined : args.splice(i, 2)[1]
 }
-const scene = flag('scene') ?? 'spells'
+const stage = flag('stage')
+const scene = stage ?? flag('scene') ?? 'spells'
 // Low draws a small picture, for the looks that make it large again.
 const quality = flag('quality') ?? 'ultra'
 const rounds = Number(flag('rounds') ?? 2)
@@ -59,11 +64,16 @@ try {
     (quality) => localStorage.setItem('splotch.v1', JSON.stringify({ wardrobe: 2, role: 'mage', quality })),
     quality,
   )
-  const where = ['spells', 'court'].includes(scene) ? 'mode=training&role=mage' : 'mode=horde&boss=' + scene
+  const where = stage
+    ? 'mode=versus&stage=' + stage
+    : ['spells', 'court'].includes(scene)
+      ? 'mode=training&role=mage'
+      : 'mode=horde&boss=' + scene
   await page.goto(server.resolvedUrls.local[0] + `?lab&seed=7&god=1&${where}` + (webgl ? '&webgl' : ''))
   await page.locator('#hp').waitFor({ timeout: 60000 })
   await page.waitForTimeout(scene === 'spells' || scene === 'court' ? 3000 : 7500)
-  if (at)
+  if (stage) await page.evaluate(() => void __lab.pause(true))
+  else if (at)
     await page.evaluate(async (at) => {
       const { ENTRANCE } = await import('/src/systems/tower.ts')
       await __lab.restart()

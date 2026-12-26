@@ -47,6 +47,7 @@ import {
 } from 'three/tsl'
 import { plant, refit } from './boxTree.ts'
 import { fieldShadows, FieldShadows } from './fieldShadows.ts'
+import { crest } from './floorCast.ts'
 import { look, shown } from './looks.ts'
 import type { Shade } from './shade.ts'
 import { SoftSpells, softSpells } from './softSpells.ts'
@@ -499,7 +500,7 @@ export class SpellShadows {
         const fine = length(fwidth(positionWorld.xz)).toVar()
         const spot = list.element(int(i)).toVar()
         // Only what lies flat and low is part of the floor.
-        const floor = positionWorld.y.lessThan(0.3).and(normalWorld.y.greaterThan(0.6))
+        const floor = positionWorld.y.lessThan(crest.add(0.3)).and(normalWorld.y.greaterThan(0.6))
         If(this.on.greaterThan(0).and(spot.w.greaterThan(0)).and(floor), () => {
           const way = positionWorld.xz.sub(spot.xz).toVar()
           const at = way.div(spot.w).mul(0.5).add(0.5).toVar()

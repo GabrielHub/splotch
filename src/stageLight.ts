@@ -65,9 +65,15 @@ export type Daylight = {
   // How much of the sun the pattern takes where it is darkest. Go lighter where
   // the weather already draws on the stone.
   shade: number
+  // The other two lights of the three. `fill` is what comes from everywhere, as a
+  // share of the usual. `rim` stands behind and draws an edge round a body.
+  fill?: number
+  rim?: Rim
   // No sun: only what burns in the match gives light. See lampLight.ts.
   gloom?: true
 }
+type Rim = { from: readonly [number, number, number]; strength: number }
+export const RIM: Rim = { from: [8, 10, -18], strength: 0.6 }
 const COURT: Daylight = {
   sun: [-0.42, 0.84, 0.34],
   key: '#fff9f0',
@@ -549,6 +555,9 @@ export class StageLight {
   private readonly key = new Color()
   private readonly ink = new Color()
   private readonly haze = new Color()
+  private readonly rim = new Vector3()
+  private edge = 0
+  private fill = 1
   readonly lamps = new LampLight()
   private readonly own = drawnFrom(this.lamps)
   private readonly landing = landing(this.own)
@@ -602,6 +611,10 @@ export class StageLight {
     this.ink.set(from.ink).lerp(scratch.set(to.ink), k)
     this.haze.set(from.haze).lerp(scratch.set(to.haze), k)
     if (!from.gloom && !to.gloom) passHours(this.sun, this.key, this.hour)
+    const [behind, next] = [from.rim ?? RIM, to.rim ?? RIM]
+    this.rim.set(...behind.from).lerp(this.other.set(...next.from), k)
+    this.edge = behind.strength + (next.strength - behind.strength) * k
+    this.fill = (from.fill ?? 1) * (1 - k) + (to.fill ?? 1) * k
     const { toSun, shape } = this.own
     toSun.value.set(this.sun.x, this.sun.z).normalize()
     const near = k < 0.5 ? from : to
@@ -620,10 +633,13 @@ export class StageLight {
 
   // Whatever is lit from here on stands in this place's light. `ground` is the
   // color the stone sends back up.
-  shine(scene: Scene, sun: DirectionalLight, sky: HemisphereLight, ground: Color) {
+  shine(scene: Scene, sun: DirectionalLight, sky: HemisphereLight, rim: DirectionalLight, ground: Color) {
     sun.position.copy(this.sun).multiplyScalar(45)
     sun.color.copy(this.key)
     sky.color.setScalar(1).lerp(this.ink, 0.6)
+    sky.intensity *= this.fill
+    rim.position.copy(this.rim)
+    rim.intensity = this.edge
     sky.groundColor.set(0xe8dbe6).lerp(ground, 0.7)
     ;(scene.fog as Fog).color.copy(this.haze).multiplyScalar(0.72)
     if (scene.background instanceof Color) scene.background.copy(this.haze).multiplyScalar(0.18)

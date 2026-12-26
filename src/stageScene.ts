@@ -41,7 +41,7 @@ export function lights(place: keyof typeof PLACES) {
   reset()
   const all: Light[] = [sun, rim, sky]
   all.forEach(lit)
-  return { sun, sky, all, spread, reset }
+  return { sun, sky, rim, all, spread, reset }
 }
 
 // Where every fight is drawn. It is made once and kept. A shader belongs to the
@@ -49,7 +49,7 @@ export function lights(place: keyof typeof PLACES) {
 // looks the same would make nothing ready.
 export function courtScene() {
   const scene = new Scene()
-  const { sun, sky, all, reset } = lights('court')
+  const { sun, sky, rim, all, reset } = lights('court')
   const emitters = Array.from({ length: 3 }, () => new PointLight(0xffffff, 0, 10, 1.62))
   emitters.forEach(lit)
   const spellShadows = new SpellShadows(emitters)
@@ -62,6 +62,7 @@ export function courtScene() {
     scene,
     sun,
     sky,
+    rim,
     emitters,
     spellShadows,
     begin() {

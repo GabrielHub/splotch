@@ -2,6 +2,8 @@ import { texture } from 'three/tsl'
 import { BufferGeometry, Color, Group, InstancedBufferAttribute, InstancedMesh, Object3D } from 'three'
 import { SHAFT } from './ascent'
 import { SOLID } from './layers.ts'
+import { shown } from './looks.ts'
+import { dress, dressed, dressing } from './dressing.ts'
 import { cardOf } from './floorCards'
 import { CROWN, type Place } from './systems/tower'
 import { flowNoise } from './magic'
@@ -863,7 +865,7 @@ const rocks = (count: number): Piece => ({
 // What stands around each court, by floor. The camera looks down, so the mass sits
 // from the rim of the court into the depths and little rises above it.
 // Angles run from the near side, 0, to the far side, pi.
-const stages: Record<string, Piece[]> = {
+export const stages: Record<string, Piece[]> = {
   Floodgate: [
     {
       geometry: sluice,
@@ -1339,6 +1341,8 @@ const wheels: Piece = { geometry: flywheel, limit: 14, lay() {} }
 type Raised = {
   place?: Place | null
   seed: number
+  // Whether it was raised with what runs in lines beyond the rim.
+  dressed?: boolean
   stage: Group
   near: Group
   pieces: Batch[]
@@ -1383,7 +1387,7 @@ export class Surroundings {
   // Everything here comes from the stage and its layout seed, so the next
   // stage can be raised before the match has moved on to it.
   build(place: Place | undefined, seed: number) {
-    if (place === this.here.place && seed === this.here.seed) return
+    if (place === this.here.place && seed === this.here.seed && this.here.dressed === shown(dressing)) return
     if (place === this.ahead.place && seed === this.ahead.seed) {
       ;[this.here, this.ahead] = [this.ahead, this.here]
       this.clear(this.ahead)
@@ -1406,11 +1410,20 @@ export class Surroundings {
     this.clear(to)
     to.place = place
     to.seed = seed
+    to.dressed = shown(dressing)
     const random = noise(seed * 0.618)
     const card = cardOf(place)
     const dye = card && new Color(card.color)
     // Floodgate stands among the old spires, like the courts of Versus.
     if (!place || place === 'Floodgate') this.skyline(to, random, dye)
+    if (to.dressed && place && dressed(place)) {
+      const lines = this.add(to, { geometry: () => dress(place), limit: 1 })
+      scratch.position.set(0, 0, 0)
+      scratch.rotation.set(0, 0, 0)
+      scratch.scale.setScalar(1)
+      lines.put(scratch, dye)
+      lines.flush()
+    }
     for (const piece of place ? stages[place] : [rocks(96)]) {
       const far = piece.under ? undefined : this.add(to, piece)
       const near = this.add(to, piece, to.near)
@@ -1454,7 +1467,7 @@ export class Surroundings {
     near.flush()
   }
 
-  private add(to: Raised, { geometry, limit }: Piece, group = to.stage) {
+  private add(to: Raised, { geometry, limit }: Pick<Piece, 'geometry' | 'limit'>, group = to.stage) {
     const b = batch(geometry(), 4, limit, this.material)
     to.pieces.push(b)
     b.mesh.layers.enable(SOLID)

@@ -35,7 +35,7 @@ import {
   TURN,
   type Place,
 } from './systems/tower'
-import { layPaving } from './floorCast'
+import { crest, layPaving } from './floorCast'
 import { VOTE } from './systems/chests'
 import { REFLECTED } from './waterMirror'
 import { SOLID } from './layers.ts'
@@ -65,6 +65,7 @@ import {
 
 import { isBare } from './systems/crown.ts'
 import { colored, IN_PERSON } from './systems/bosses/maker.ts'
+import { Street } from './street.ts'
 import { Town } from './town.ts'
 import { wearTrim } from './trims.ts'
 import { upright } from './systems/upright.ts'
@@ -72,6 +73,8 @@ import { active, CARDINAL, homeX, homeZ, key, layout, tileAt, type Layout } from
 import { turnPages } from './floorPages.ts'
 import { pageAt, shaking } from './pages.ts'
 const shardLimit = 240
+// The most cover that stands on any court at once.
+const MOST = 12
 const scratch = new Object3D()
 const shardColor = new Color()
 // A prop is always the color of what it holds.
@@ -187,13 +190,13 @@ export class Arena {
     const { pigment, court, world, seal, cracks, time, drained } = this
     return printMaterial(pigment, court, world, seal, cracks, time, drained, kind)
   }
-  private readonly material = this.printed()
+  readonly material = this.printed()
   // The two that cover most of the screen have a smaller shader of their own.
   private readonly stone = this.printed(0)
   private readonly beyond = this.printed(4)
   private readonly paving = batch(slab(false), 0, 512, this.stone)
   private readonly rubble = batch(slab(true), 0, 512, this.stone)
-  private readonly props = batch(bumper(), 1, 8, this.material)
+  private readonly props = batch(bumper(), 1, MOST, this.material)
   private readonly vessels = batch(vessel(), 2.75, 20, this.material)
   private readonly lamps = batch(brazier(), 2.75, 8, this.material)
   private readonly locks = batch(gate(), 2, 4, this.material)
@@ -206,6 +209,7 @@ export class Arena {
     return standing.filter((mesh) => mesh.visible && mesh.count > 0)
   }
   private readonly town = new Town(this.material)
+  private readonly street = new Street(this.stone)
   private ride?: number
   // Where the page turn has got to, while one is turning. See ascent.ts.
   private leaf?: number
@@ -226,11 +230,12 @@ export class Arena {
     this.lamps,
     this.locks,
     this.edges,
+    ...this.street.batches,
   ]
   private readonly outline = new InstancedMesh(
     bumper(true),
     new MeshBasicMaterial({ color: 0x09070d, side: BackSide }),
-    8,
+    MOST,
   )
   private readonly chips = new InstancedMesh(
     new IcosahedronGeometry(1),
@@ -372,6 +377,12 @@ export class Arena {
     })
   }
 
+  // Say how high every stone stands. What sinks after that is sent as it happens.
+  level(game: Game, map = layout(game)) {
+    crest.value = map.crest
+    for (const b of map.floors) this.pigment.height(b, subsidence(game, b))
+  }
+
   // The Maker lets go, `age` seconds ago and at this point, and the whole town comes back.
   release(age: number | undefined, x = 0, z = 0) {
     const reach = (t: number) => 11 * t + 7 * t * t
@@ -385,12 +396,14 @@ export class Arena {
     if (this.map && map !== this.map) this.reset()
     if (!this.map) {
       this.map = map
+      this.level(game, map)
       const place = placeOf(game)
       if (place !== this.place) {
         this.props.reshape(chapterCover(place))
         if (place) this.vessels.reshape(vessel(place))
       }
       this.place = place
+      this.street.lay(map, place, game.layout)
       this.court.stamp(this.place)
       const card = cardOf(this.place)
       this.enamel = card && new Color(card.color)
@@ -437,7 +450,8 @@ export class Arena {
     if (game.mode !== 'pvp' || game.phase === 'intro' || !this.started) this.billows = this.heaps.ready
     this.heaps.root.visible = this.clouds.heaven.visible && this.billows
     this.clouds.mesh.visible = !this.heaps.root.visible
-    let repave = !this.started || this.collapsing.size > 0 || this.shifting || this.turning,
+    let repave =
+        !this.started || this.collapsing.size > 0 || this.shifting || this.turning || this.street.stale,
       contacts = !this.started
     for (let i = 0; i < map.blocks.length; i++) {
       const b = map.blocks[i]
@@ -461,7 +475,7 @@ export class Arena {
       if (broken(game, b)) this.breakBlock(b, game)
       else {
         this.gone.delete(b)
-        if (this.started && (b.holds || b.blank)) this.standing.set(b, this.time.value)
+        if (this.started && (b.holds || b.blank || b.layer)) this.standing.set(b, this.time.value)
         this.collapsing.delete(b)
       }
     }
@@ -642,6 +656,10 @@ export class Arena {
         this.edges.put(scratch, dye)
       }
     }
+    this.street.put((b) => {
+      const y = this.height(b) + this.offset(b.x, b.z)
+      return this.gone.has(b) || this.flip(b.x, b.z) || y < -24 ? undefined : y
+    })
     this.paving.flush()
     this.rubble.flush()
     this.edges.flush()
@@ -714,7 +732,8 @@ export class Arena {
       if (this.gone.has(b) && start === undefined && !fall) continue
       const wall = b.kind === 'wall'
       const t = start === undefined ? 0 : (this.time.value - start) * 2.1
-      const base = this.height(b) + this.offset(b.x, b.z)
+      const rise = b.rise ?? 0
+      const base = this.height(b) + this.offset(b.x, b.z) + rise
       if (base < -29) continue
       // Cover cut away to show a pack gets its height back as it falls, so it
       // never hides who it is about to land on.
@@ -727,13 +746,13 @@ export class Arena {
         this.lamps.put(scratch, fuel(game, b) ? FLAME : COLD)
         continue
       }
+      // It springs up past its height and settles.
+      const u = (this.time.value - (this.standing.get(b) ?? -STAND)) / STAND
+      if (u >= 1) this.standing.delete(b)
+      const grown = u >= 1 ? 1 : Math.max(0.02, 1 - (1 - u) ** 2 * Math.cos(u * 7))
       if (b.holds || b.blank) {
         const held = contents(game, b)
-        // It springs up past its height and settles.
-        const u = (this.time.value - (this.standing.get(b) ?? -STAND)) / STAND
-        if (u >= 1) this.standing.delete(b)
-        const rise = u >= 1 ? 1 : Math.max(0.02, 1 - (1 - u) ** 2 * Math.cos(u * 7))
-        scratch.scale.set(1, (1 - fade * 0.6) * rise, 1)
+        scratch.scale.set(1, (1 - fade * 0.6) * grown, 1)
         this.vessels.put(scratch, held && holding[held], b.blank ? 0 : this.damage[b.id] / b.hp)
         continue
       }
@@ -744,7 +763,7 @@ export class Arena {
       }
       scratch.scale.set(
         b.w / (wall ? 6 : COVER_UNIT.w),
-        ((1 - fade) * b.h) / (wall ? 3.5 : COVER_UNIT.h),
+        (grown * (1 - fade) * (b.h - rise)) / (wall ? 3.5 : COVER_UNIT.h),
         b.d / (wall ? 1 : COVER_UNIT.d),
       )
       const targetBatch = wall ? this.locks : this.props
@@ -796,8 +815,11 @@ export class Arena {
     this.gone.add(b)
     this.standing.delete(b)
     if (!this.started) return
-    if (b.kind === 'wall') this.collapsing.set(b, this.time.value)
     const hit = game.events.find((e) => e.kind === 'break' && e.block === b.id)
+    // A piece that is put away goes down the way a gate does, and leaves nothing.
+    const packed = b.layer && game.damage[b.id] > b.hp
+    if (b.kind === 'wall' || packed) this.collapsing.set(b, this.time.value)
+    if (packed) return
     const color = b.holds ? holding[b.holds] : new Color(hit?.color ?? this.dyes.get(b) ?? 0x686868)
     if (b.kind === 'wall') {
       this.dyes.set(b, this.restored)

@@ -1,6 +1,6 @@
 import type { Game, Block, Point } from './model.ts'
 import { pageAt, pageOver, pose, rolled, type Pages, type Shift } from './pages.ts'
-import { COURTS, LAMP, plan, type Piece } from './systems/courts.ts'
+import { COURTS, LAMP, plan, type Layer, type Piece } from './systems/courts.ts'
 import { PLACES, placeOf, type Place } from './systems/tower.ts'
 
 // Two-metre stones. A single seed plus sparse damage is enough to reconstruct
@@ -79,7 +79,11 @@ function generate(seed: number, place?: Place) {
   const wide = pick(2),
     width = stage?.width ?? 5 + wide,
     depth = stage?.depth ?? 6 - wide
-  if (stage) for (const { i, j } of stage.tiles) tile(2 * i, 2 * j)
+  if (stage)
+    for (const { i, j, rise } of stage.tiles) {
+      const stone = tile(2 * i, 2 * j)
+      if (rise) stone.rise = rise
+    }
   else {
     const corners = [pick(3), pick(3), pick(3), pick(3)]
     for (let i = -width; i <= width; i++)
@@ -171,12 +175,23 @@ function generate(seed: number, place?: Place) {
   // Preserve the four axial spawn lanes, diagonal three-player starts and
   // training targets. Keep the middle open for crossfire.
   const vessels: Block[] = [],
-    lamps: Block[] = []
+    lamps: Block[] = [],
+    layered: { layer: Layer; blocks: Block[] }[] = []
   if (stage) {
-    const put = (p: Piece, hp: number) => add('cover', p.x, p.z, p.w, p.d, p.h, p.yaw, hp)
+    const put = (p: Piece, hp: number) => {
+      const { rise = 0 } = p
+      const block = add('cover', p.x, p.z, p.w, p.d, p.h + rise, p.yaw, hp)
+      return rise ? Object.assign(block, { rise }) : block
+    }
     for (const p of stage.lamps) lamps.push(Object.assign(put(p, LAMP.hp), { lamp: true }))
     const { weak, falls } = court.cover
-    for (const p of stage.covers) Object.assign(put(p, p.hp ?? court.hp ?? 62), { weak, falls })
+    const cover = (p: Piece) => Object.assign(put(p, p.hp ?? court.hp ?? 62), { weak, falls })
+    stage.covers.forEach(cover)
+    for (const { layer, pieces } of stage.layers)
+      layered.push({
+        layer,
+        blocks: pieces.map((p) => Object.assign(cover(p), { layer: layer.name })),
+      })
     stage.sockets.forEach((p, i) => {
       const block = put(p, VESSEL_HP)
       block.rolls = court.rolls
@@ -243,9 +258,12 @@ function generate(seed: number, place?: Place) {
     covers,
     vessels,
     lamps,
+    layered,
     structures,
     structMeta,
     metaById,
+    // The highest stone, in metres above the court.
+    crest: Math.max(0, ...floors.map((b) => b.rise ?? 0)),
   }
 }
 export type Layout = ReturnType<typeof generate>
@@ -279,6 +297,8 @@ function settle(map: Layout, shift: Shift = STILL) {
   }
 }
 const cache = new Map<number, Layout>()
+// For the dev lab, which changes what a court is laid from.
+export const forgetLayouts = () => cache.clear()
 // Keep block identities stable for active rooms even when another seed
 // evicts this layout from the shared cache.
 const pinned = new WeakMap<Game, { key: number; map: Layout }>()

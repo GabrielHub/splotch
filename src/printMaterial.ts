@@ -55,6 +55,8 @@ import {
 } from 'three/tsl'
 import { courtPrint, SHORE, type Pigment } from './pigment.ts'
 import { CRATER } from './collision.ts'
+import { sunk } from './floorCast.ts'
+import { hachures, hilly } from './hachure.ts'
 import { carriedAt } from './floorPages.ts'
 import { softShade, overhead } from './rayFloor.ts'
 import { penWeight as pen } from './resolution.ts'
@@ -343,6 +345,9 @@ function colorStage(m: Maps, { under, kind }: Kinds): Print {
       albedo.mulAssign(mix(vec3(1), tone, alive.mul(inks.r.oneMinus().add(inks.g))))
     })
     albedo.mulAssign(smoothstep(0.03, 1.2, worldP.y.negate()).mul(0.37).oneMinus())
+    If(hilly, () => {
+      albedo.mulAssign(hachures(m.level, worldP.xz).oneMinus())
+    })
     const sheen = float(0).toVar()
     const reach = max(localP.x.abs(), localP.z.abs()).toVar()
     If(is(1), () => {
@@ -910,7 +915,9 @@ class StoneMaterial extends MeshPhongNodeMaterial {
       seen.z.subAssign(away.y)
     })
     If(chipKind.lessThan(0.5).or(chipKind.equal(3)), () => {
-      const drop = level.sample(seen.xz.div(FIELD).add(0.5)).level(0).r.mul(CRATER).toVar()
+      const drop = sunk(level.sample(seen.xz.div(FIELD).add(0.5)).level(0).toVar())
+        .mul(CRATER)
+        .toVar()
       at.y.subAssign(drop)
       seen.y.subAssign(drop)
     })

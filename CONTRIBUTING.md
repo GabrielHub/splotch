@@ -104,6 +104,25 @@ While a boss with a gimmick lives, the panel adds a **Bosses** group. Each entry
 | `piggy.stuff`     | Penny: stuff it full           | Fills it, so its next move is the leap                                |
 | `piggy.tip`       | Penny: tip it over             | A reaction catches it breathing in                                    |
 
+The **View**, **Light**, **Two metre figure**, **Ground** and **Kit** groups are for building and judging a stage. [Dressing a stage](docs/DRESSING.md) says when to reach for which.
+
+| Id                                     | Effect                                                                                                       |
+| -------------------------------------- | ------------------------------------------------------------------------------------------------------------ |
+| `view.color`, `view.gray`              | The game as it is, or without its color                                                                      |
+| `view.three-values`                    | Dark, middle and light, and nothing between                                                                  |
+| `view.bodies`, `view.every-solid`      | Creatures in flat black, alone or with everything that stands on the court                                   |
+| `view.lines`                           | Thirds, the area of the HUD, the way to every gate and where long cover points                               |
+| `view.stand-out`                       | Measures each body in view against the floor behind it and names the hardest to see. The table is in the log |
+| `light.panel`                          | Turn the light of this stage live, start from three-point lighting, and copy its row                         |
+| `figure.put` (where), `figure.clear`   | A person two metres tall, beside you or at the nearest piece, which it also measures                         |
+| `ground.raise`, `ground.lower`         | Shape the stones around you, by steps and by how many stones around                                          |
+| `ground.copy`                          | The hill you stand on, with its cover, as a row for `units.ts`                                               |
+| `unit.try` (unit, how many)            | Lay this court again with units on it, until the page is reloaded                                            |
+| `layer.hold` (set, up/down/as written) | Hold one of this court's sets of cover up or down                                                            |
+| `kit.sheet`                            | Save a picture of every part the courts are built from                                                       |
+
+`node tools/sheet.mjs stages <out.png>` photographs every stage onto one sheet over its colors, and `--view gray` or any other view does it through that view. `--only bindery,high-court` narrows it. `node tools/sheet.mjs kit <out.png>` prints the kit.
+
 The **Team** group knocks out a teammate (`team.fell`), ready to be called back.
 
 The **Cards** group opens a draft on the current floor (`cards.draft`) or adds a card to the run (`cards.take` with its id).

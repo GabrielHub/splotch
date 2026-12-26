@@ -147,6 +147,7 @@ export type MatchHost = {
   camera: T.PerspectiveCamera
   sun: T.DirectionalLight
   sky: T.HemisphereLight
+  rim: T.DirectionalLight
   emitters: T.PointLight[]
   spellShadows: SpellShadows
   resolution: Resolution
@@ -276,8 +277,8 @@ export class MatchWorld {
   private readonly roll = new T.Quaternion()
   private host: MatchHost
   private effects!: Effects
-  private swarm!: SwarmArt
-  private arena!: Arena
+  swarm!: SwarmArt
+  arena!: Arena
   private air!: Atmosphere
   private sky!: Air
   private damage!: Impacts
@@ -298,7 +299,7 @@ export class MatchWorld {
   // Seconds since the Maker let go, and where it was.
   private freed?: { age: number; x: number; z: number }
   private blobs!: T.InstancedMesh
-  private cast = new Map<string, Puppet>()
+  readonly cast = new Map<string, Puppet>()
   private view = new T.Frustum()
   private projection = new T.Matrix4()
   private keep: Puppet['hero'][] = []
@@ -1104,7 +1105,7 @@ export class MatchWorld {
     if (joining) this.inkId = Math.max(0, this.inkId)
     this.sky.update(dt, game, this.focus, high, calm)
     this.arena.update(dt, game, camera, this.host.reducedMotion.matches, this.drift)
-    this.arena.light.shine(scene, sun, sky, this.arena.groundTone)
+    this.arena.light.shine(scene, sun, sky, this.host.rim, this.arena.groundTone)
     this.rewards.update(game, dt, camera, calm, shared ? undefined : self, (x, z) => this.arena.offset(x, z))
     this.swarm.update(game, this.drift, stage?.bugs)
     let blobCount = 0
