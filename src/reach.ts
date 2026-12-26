@@ -8,7 +8,12 @@ import type { Joint } from './fighterArt.ts'
 import { settle } from './limbs.ts'
 import { look } from './looks.ts'
 
-export const lunges = look('lunges', { title: 'Swings that bend to what they hit', on: true, free: true })
+export const lunges = look('lunges', {
+  title: 'Swings that bend to what they hit',
+  on: true,
+  free: true,
+  ms: 0,
+})
 
 type Rig = Record<Joint, Bone>
 // Whoever is being struck: the middle of the body, and how wide it is.

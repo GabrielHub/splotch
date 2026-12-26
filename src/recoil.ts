@@ -8,7 +8,7 @@ import { palm, type Joint } from './fighterArt.ts'
 import { settle } from './limbs.ts'
 import { look, shown } from './looks.ts'
 
-export const shoves = look('shoves', { title: 'Blows that shove the limbs', on: true, free: true })
+export const shoves = look('shoves', { title: 'Blows that shove the limbs', on: true, free: true, ms: 0 })
 
 type Rig = Record<Joint, Bone>
 const PX = 1 / 375

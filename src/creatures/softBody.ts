@@ -6,7 +6,12 @@ import { Vector3, type Bone } from 'three'
 import type { Cast } from '../carved'
 import { look, shown } from '../looks'
 
-export const dents = look('dents', { title: 'Slimes that dent where they are hit', on: true, free: true })
+export const dents = look('dents', {
+  title: 'Slimes that dent where they are hit',
+  on: true,
+  free: true,
+  ms: 0,
+})
 
 const TAU = Math.PI * 2
 const COUNT = 8

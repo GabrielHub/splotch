@@ -7,7 +7,7 @@ import type { DecodedFighter, FighterRun } from './fighterCodec.ts'
 import { look, shown } from './looks.ts'
 import type { Joint } from './rig.ts'
 
-export const faces = look('faces', { title: 'Visors that react', on: true, free: true })
+export const faces = look('faces', { title: 'Visors that react', on: true, free: true, ms: 0 })
 
 // The eyes are lit, so the glass around them takes a little of their color. The
 // ink shader reads this one. See inkMaterial.ts.
@@ -15,6 +15,7 @@ export const visorLight = look('visorLight', {
   title: 'Eyes that light the glass they float in',
   on: true,
   free: true,
+  ms: 0,
 })
 
 const PX = 1 / 375

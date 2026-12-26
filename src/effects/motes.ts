@@ -49,6 +49,7 @@ export const motes = look('motes', {
   title: 'Sparks, embers and splashes moved by the graphics card',
   on: true,
   gpu: true,
+  ms: 0,
 })
 
 const COUNT = 6144
