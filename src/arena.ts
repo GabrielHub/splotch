@@ -66,6 +66,7 @@ import {
 
 import { isBare } from './systems/crown.ts'
 import { colored, IN_PERSON } from './systems/bosses/maker.ts'
+import { Street } from './street.ts'
 import { Town } from './town.ts'
 import { upright } from './systems/upright.ts'
 import { active, CARDINAL, homeX, homeZ, key, layout, tileAt, type Layout } from './terrain.ts'
@@ -208,6 +209,7 @@ export class Arena {
     return standing.filter((mesh) => mesh.visible && mesh.count > 0)
   }
   private readonly town = new Town(this.material)
+  private readonly street = new Street(this.stone)
   private ride?: number
   // Where the page turn has got to, while one is turning. See ascent.ts.
   private leaf?: number
@@ -228,6 +230,7 @@ export class Arena {
     this.lamps,
     this.locks,
     this.edges,
+    ...this.street.batches,
   ]
   private readonly outline = new InstancedMesh(
     bumper(true),
@@ -398,6 +401,7 @@ export class Arena {
         if (place) this.vessels.reshape(vessel(place))
       }
       this.place = place
+      this.street.lay(map, place, game.layout)
       this.court.stamp(this.place)
       const card = cardOf(this.place)
       this.enamel = card && new Color(card.color)
@@ -442,7 +446,8 @@ export class Arena {
     if (game.mode !== 'pvp' || game.phase === 'intro' || !this.started) this.billows = this.heaps.ready
     this.heaps.root.visible = this.clouds.heaven.visible && this.billows
     this.clouds.mesh.visible = !this.heaps.root.visible
-    let repave = !this.started || this.collapsing.size > 0 || this.shifting || this.turning,
+    let repave =
+        !this.started || this.collapsing.size > 0 || this.shifting || this.turning || this.street.stale,
       contacts = !this.started
     for (let i = 0; i < map.blocks.length; i++) {
       const b = map.blocks[i]
@@ -647,6 +652,10 @@ export class Arena {
         this.edges.put(scratch, dye)
       }
     }
+    this.street.put((b) => {
+      const y = this.height(b) + this.offset(b.x, b.z)
+      return this.gone.has(b) || this.flip(b.x, b.z) || y < -24 ? undefined : y
+    })
     this.paving.flush()
     this.rubble.flush()
     this.edges.flush()
