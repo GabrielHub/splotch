@@ -15,7 +15,7 @@ export const detail = look('detail', {
   on: true,
   free: true,
   // It saves this much with 24 grunts on the court.
-  ms: -0.5,
+  ms: -0.6,
 })
 
 // Triangles of one ink on one joint, as corners of the shared mesh.

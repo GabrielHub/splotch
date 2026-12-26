@@ -394,7 +394,7 @@ export const spellShadows = look('spellShadows', {
   title: 'Shadows thrown by spells, ray traced',
   on: true,
   gpu: true,
-  ms: 0.9,
+  ms: 0.6,
 })
 const traced = spellShadows.value
 
