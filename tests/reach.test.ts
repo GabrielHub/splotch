@@ -30,7 +30,7 @@ function swing(role: string, kind: string, bearing: number, far: number, bent: b
   hero.attack(false)
   let near = Infinity,
     slip = 0
-  for (let i = 0; i < 40; i++) {
+  for (let i = 0; i < 150; i++) {
     hero.animate(1 / 60, { ground, prey: bent ? prey : undefined })
     near = Math.min(near, at('handR', edge.clone()).distanceTo(middle))
     soles().forEach((p, side) => (slip = Math.max(slip, p.distanceTo(before[side]))))
@@ -53,7 +53,8 @@ test('a swing bends to the body it strikes, on planted boots, and ends where it 
       // Off to a side the plain swing passes them by.
       if (bearing) assert.ok(bent.near < plain.near - 0.1)
       assert.ok(bent.slip < 0.03, `${kind} boots slid ${bent.slip}`)
-      assert.ok(bent.end.distanceTo(plain.end) < 0.06, 'it recovers to the same guard')
+      const off = bent.end.distanceTo(plain.end)
+      assert.ok(off < 0.06, `${kind} at ${bearing} recovers ${off} away`)
     }
 })
 
