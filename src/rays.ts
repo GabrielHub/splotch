@@ -1,18 +1,22 @@
 import {
   InstancedMesh,
+  LinearFilter,
   Matrix4,
   SkinnedMesh,
   StorageBufferAttribute,
+  StorageTexture,
   Vector3,
+  Vector4,
   type BufferGeometry,
   type Color,
+  type ComputeNode,
   type Mesh,
   type NodeBuilder,
   type PointLight,
+  type WebGPURenderer,
 } from 'three/webgpu'
 import {
   abs,
-  array,
   Break,
   Continue,
   cross,
@@ -20,6 +24,7 @@ import {
   float,
   Fn,
   If,
+  instanceIndex,
   int,
   length,
   Loop,
@@ -27,12 +32,20 @@ import {
   min,
   normalWorld,
   positionWorld,
+  renderGroup,
   select,
+  smoothstep,
   storage,
+  texture,
+  textureStore,
   uniform,
+  uniformArray,
+  uvec2,
+  vec2,
   vec3,
   vec4,
 } from 'three/tsl'
+import { look, shown } from './looks.ts'
 import type { Shade } from './shade.ts'
 
 // Rays through the court, traced in the shaders themselves. A spell asks what
@@ -48,8 +61,6 @@ const NODES = 1 << 17
 const TRIANGLES = 1 << 16
 const PARTS = 1024
 const COLORS = 13
-// Deep enough for both trees at once.
-const STACK = 40
 
 type Box = { lo: number[]; hi: number[] }
 type Item = Box & { id: number }
@@ -62,9 +73,11 @@ function grow(box: Box, x: number, y: number, z: number) {
   }
 }
 
-// Split a list of boxes in half along its longest side until few are left. The
-// two halves of a node lie side by side. `leaf` stores what a node ends with and
-// says where.
+// Split a list of boxes in half along its longest side until few are left. Nodes
+// lie in the order a ray walks them, and each knows where to go on when the ray
+// misses it. A ray then only has to remember one number, which matters: every
+// pixel of the court would otherwise set room aside for a stack it seldom needs.
+// `leaf` stores what a node ends with and gives back its name.
 export function plant(
   nodes: Float32Array,
   first: number,
@@ -72,34 +85,31 @@ export function plant(
   most: number,
   leaf: (ids: number[]) => number,
 ) {
-  let next = first + 1
-  const split = (at: number, from: number, to: number) => {
+  let next = first
+  const split = (from: number, to: number) => {
+    const at = next++ * 8
     const box = empty()
     for (let i = from; i < to; i++) {
       const { lo, hi } = items[i]
       grow(box, lo[0], lo[1], lo[2])
       grow(box, hi[0], hi[1], hi[2])
     }
-    nodes.set(box.lo, at * 8)
-    nodes.set(box.hi, at * 8 + 4)
-    if (to - from <= most) {
-      nodes[at * 8 + 3] = leaf(items.slice(from, to).map((i) => i.id))
-      nodes[at * 8 + 7] = to - from
-      return
+    nodes.set(box.lo, at)
+    nodes.set(box.hi, at + 4)
+    if (to - from <= most) nodes[at + 7] = leaf(items.slice(from, to).map((i) => i.id))
+    else {
+      nodes[at + 7] = -1
+      const span = box.hi.map((h, k) => h - box.lo[k])
+      const axis = span[0] > span[1] && span[0] > span[2] ? 0 : span[1] > span[2] ? 1 : 2
+      const part = items.slice(from, to).sort((a, b) => a.lo[axis] + a.hi[axis] - b.lo[axis] - b.hi[axis])
+      for (let i = 0; i < part.length; i++) items[from + i] = part[i]
+      const middle = (from + to) >> 1
+      split(from, middle)
+      split(middle, to)
     }
-    const span = box.hi.map((h, k) => h - box.lo[k])
-    const axis = span[0] > span[1] && span[0] > span[2] ? 0 : span[1] > span[2] ? 1 : 2
-    const part = items.slice(from, to).sort((a, b) => a.lo[axis] + a.hi[axis] - b.lo[axis] - b.hi[axis])
-    for (let i = 0; i < part.length; i++) items[from + i] = part[i]
-    const middle = (from + to) >> 1
-    const child = next
-    next += 2
-    nodes[at * 8 + 3] = child
-    nodes[at * 8 + 7] = 0
-    split(child, from, middle)
-    split(child + 1, middle, to)
+    nodes[at + 3] = next
   }
-  if (items.length) split(first, 0, items.length)
+  if (items.length) split(0, items.length)
   return next
 }
 
@@ -136,7 +146,7 @@ export class Rays {
     colors: storage(this.buffers.colors, 'vec4', PARTS).toReadOnly(),
   }
   // How many parts there are to meet. With none, no ray sets out.
-  readonly count = uniform(0)
+  readonly count = uniform(0).setGroup(renderGroup)
 
   // Build the trees of a shape. Returns false once the room for them is gone.
   private learn(shape: BufferGeometry, skinned: boolean) {
@@ -179,7 +189,7 @@ export class Rays {
           this.triangles.set([position.getX(b) - x, position.getY(b) - y, position.getZ(b) - z, 0], o + 4)
           this.triangles.set([position.getX(c) - x, position.getY(c) - y, position.getZ(c) - z, 0], o + 8)
         }
-        return first
+        return first * 8 + ids.length
       })
       const n = root * 8
       parts.push({
@@ -266,90 +276,87 @@ export class Rays {
 
   // Follow one ray. `any` stops at the first thing in the way. Gives back how far
   // it got, and which triangle and part it met, or -1.
-  private readonly march = Fn(([from, toward, far, any]: Shade[]) => {
-    const { nodes, triangles, parts } = this.lists
-    const best = float(far).toVar()
-    const met = vec3(-1, -1, 0).toVar()
-    const stack = array('int', STACK).toVar()
-    const top = int(1).toVar()
-    // The height of the stack at which the ray leaves the part it is in.
-    const within = int(-1).toVar()
-    const part = int(-1).toVar()
-    const o = vec3(from).toVar()
-    const d = vec3(toward).toVar()
-    const inv = vec3(1).div(d).toVar()
-    const reach = (n: Shade): Shade => {
-      const a = nodes.element(n.mul(2)).xyz.sub(o).mul(inv).toVar()
-      const b = nodes.element(n.mul(2).add(1)).xyz.sub(o).mul(inv).toVar()
-      const l = min(a, b).toVar()
-      const h = max(a, b).toVar()
-      const enter = max(max(l.x, l.y), max(l.z, 0)).toVar()
-      return select(enter.lessThanEqual(min(min(h.x, h.y), min(h.z, best))), enter, 1e9)
-    }
-    stack.element(int(0)).assign(0)
-    Loop(top.greaterThan(0), () => {
-      If(top.lessThanEqual(within), () => {
-        within.assign(-1)
-        o.assign(from)
-        d.assign(toward)
-        inv.assign(vec3(1).div(d))
-      })
-      top.subAssign(1)
-      const at = stack.element(top).toVar()
-      const child = int(nodes.element(at.mul(2)).w).toVar()
-      const held = int(nodes.element(at.mul(2).add(1)).w).toVar()
-      If(held.equal(0), () => {
-        const left = reach(child).toVar()
-        const right = reach(child.add(1)).toVar()
-        const first = select(left.lessThanEqual(right), child, child.add(1)).toVar()
-        // Put the nearer half on top.
-        If(max(left, right).lessThan(1e9), () => {
-          stack.element(top).assign(child.mul(2).add(1).sub(first))
-          top.addAssign(1)
+  private march(from: Shade, toward: Shade, far: Shade, any: boolean): Shade {
+    return Fn(() => {
+      const { nodes, triangles, parts } = this.lists
+      const best = float(far).toVar()
+      const met = vec3(-1, -1, 0).toVar()
+      const misses = (lo: Shade, hi: Shade, o: Shade, inv: Shade): Shade => {
+        const a = lo.xyz.sub(o).mul(inv).toVar()
+        const b = hi.xyz.sub(o).mul(inv).toVar()
+        const l = min(a, b).toVar()
+        const h = max(a, b).toVar()
+        return max(max(l.x, l.y), max(l.z, 0)).greaterThan(min(min(h.x, h.y), min(h.z, best)))
+      }
+      const outer = vec3(1).div(toward).toVar()
+      const i = int(0).toVar()
+      const end = int(nodes.element(int(0)).w).toVar()
+      Loop(i.lessThan(end), () => {
+        const lo = nodes.element(i.mul(2)).toVar()
+        const hi = nodes.element(i.mul(2).add(1)).toVar()
+        If(misses(lo, hi, from, outer), () => {
+          i.assign(int(lo.w))
+          Continue()
         })
-        If(min(left, right).lessThan(1e9), () => {
-          stack.element(top).assign(first)
-          top.addAssign(1)
+        i.addAssign(1)
+        If(hi.w.lessThan(0), () => {
+          Continue()
         })
-        Continue()
-      })
-      If(within.lessThan(0), () => {
-        within.assign(top)
-        part.assign(child)
-        const row = (k: number): Shade => parts.element(child.mul(4).add(k))
+        const part = int(hi.w).toVar()
+        const row = (k: number): Shade => parts.element(part.mul(4).add(k))
         const [x, y, z] = [0, 1, 2].map((k) => row(k).toVar())
-        o.assign(vec3(dot(x, vec4(from, 1)), dot(y, vec4(from, 1)), dot(z, vec4(from, 1))))
+        const o = vec3(dot(x, vec4(from, 1)), dot(y, vec4(from, 1)), dot(z, vec4(from, 1))).toVar()
         // Left unscaled, so that distances stay those of the world.
-        d.assign(vec3(dot(x.xyz, toward), dot(y.xyz, toward), dot(z.xyz, toward)))
-        inv.assign(vec3(1).div(d))
-        stack.element(top).assign(int(row(3).x))
-        top.addAssign(1)
-        Continue()
-      })
-      Loop({ start: int(0), end: held, name: 'leaf' }, ({ leaf }: { leaf: Shade }) => {
-        const k = child.add(leaf).mul(3).toVar()
-        const a = triangles.element(k).toVar()
-        const e = triangles.element(k.add(1)).xyz.toVar()
-        const f = triangles.element(k.add(2)).xyz.toVar()
-        const p = cross(d, f).toVar()
-        const q = dot(e, p).toVar()
-        const w = o.sub(a.xyz).toVar()
-        const u = dot(w, p).div(q).toVar()
-        const c = cross(w, e).toVar()
-        const v = dot(d, c).div(q).toVar()
-        const t = dot(f, c).div(q).toVar()
-        const hit = abs(q).greaterThan(1e-12).and(u.greaterThanEqual(0)).and(v.greaterThanEqual(0))
-        If(hit.and(u.add(v).lessThanEqual(1)).and(t.greaterThan(1e-4)).and(t.lessThan(best)), () => {
-          best.assign(t)
-          met.assign(vec3(float(child.add(leaf)), float(part), a.w))
+        const d = vec3(dot(x.xyz, toward), dot(y.xyz, toward), dot(z.xyz, toward)).toVar()
+        const inv = vec3(1).div(d).toVar()
+        const j = int(row(3).x).toVar()
+        const last = int(nodes.element(j.mul(2)).w).toVar()
+        Loop(j.lessThan(last), () => {
+          const low = nodes.element(j.mul(2)).toVar()
+          const high = nodes.element(j.mul(2).add(1)).toVar()
+          If(misses(low, high, o, inv), () => {
+            j.assign(int(low.w))
+            Continue()
+          })
+          j.addAssign(1)
+          If(high.w.lessThan(0), () => {
+            Continue()
+          })
+          const held = int(high.w).toVar()
+          Loop(
+            { start: held.div(8), end: held.div(8).add(held.mod(8)), name: 'face' },
+            ({ face }: { face: Shade }) => {
+              const k = face.mul(3).toVar()
+              const a = triangles.element(k).toVar()
+              const e = triangles.element(k.add(1)).xyz.toVar()
+              const f = triangles.element(k.add(2)).xyz.toVar()
+              const p = cross(d, f).toVar()
+              const q = dot(e, p).toVar()
+              const w = o.sub(a.xyz).toVar()
+              const u = dot(w, p).div(q).toVar()
+              const c = cross(w, e).toVar()
+              const v = dot(d, c).div(q).toVar()
+              const t = dot(f, c).div(q).toVar()
+              const hit = abs(q).greaterThan(1e-12).and(u.greaterThanEqual(0)).and(v.greaterThanEqual(0))
+              If(hit.and(u.add(v).lessThanEqual(1)).and(t.greaterThan(1e-4)).and(t.lessThan(best)), () => {
+                best.assign(t)
+                met.assign(vec3(float(face), float(part), a.w))
+              })
+            },
+          )
+          if (any)
+            If(met.x.greaterThanEqual(0), () => {
+              Break()
+            })
         })
+        if (any)
+          If(met.x.greaterThanEqual(0), () => {
+            Break()
+          })
       })
-      If(any.and(met.x.greaterThanEqual(0)), () => {
-        Break()
-      })
-    })
-    return vec4(best, met)
-  })
+      return vec4(best, met)
+    })()
+  }
 
   // Where no shader can read the trees, no ray meets anything.
   private readonly able = (builder: NodeBuilder) =>
@@ -362,7 +369,7 @@ export class Rays {
     If(this.count.greaterThan(0), () => {
       const way = to.sub(from).toVar()
       // Measured in shares of the way, so the end is at 1.
-      open.assign(select(this.march(from, way, float(0.999), int(1).equal(1)).y.lessThan(0), 1, 0))
+      open.assign(select(this.march(from, way, float(0.999), true).y.lessThan(0), 1, 0))
     })
     return open
   })
@@ -372,7 +379,7 @@ export class Rays {
     if (!this.able(builder)) return vec4(0, 0, 0, -1)
     const seen = vec4(0, 0, 0, -1).toVar()
     If(this.count.greaterThan(0), () => {
-      const met = this.march(from, toward, far, int(1).equal(0)).toVar()
+      const met = this.march(from, toward, far, false).toVar()
       If(met.y.greaterThanEqual(0), () => {
         const { parts, colors } = this.lists
         const palette = int(parts.element(int(met.z).mul(4).add(3)).y).toVar()
@@ -390,31 +397,82 @@ export const canTrace = (renderer: unknown) =>
 
 // Every shader asks the same rays.
 export const rays = new Rays()
-// Whether they are worth their time on this machine. See Resolution.
-export const traced = uniform(1)
+export const spellShadows = look('spellShadows', {
+  title: 'Shadows thrown by spells, ray traced',
+  on: true,
+  gpu: true,
+  ms: 3.3,
+})
+const traced = spellShadows.value
 
 // A spell held in a glove would be shut in by the hand around it, so whatever is
 // this close to the light lets it through.
 const GRIP = 0.45
 
-// The shadows a spell throws. Three asks a light for them wherever it shines, so
-// the stone, the cast and their coats all get the same ones.
-export function throwShadows(light: PointLight) {
-  const at = uniform(light.position)
-  const power = uniform(0).onRenderUpdate(() => light.intensity)
-  const reach = uniform(0).onRenderUpdate(() => light.distance)
-  const shade = Fn(() => {
-    const open = float(1).toVar()
-    const from = positionWorld.add(normalWorld.mul(0.025)).toVar()
-    const way = at.sub(from).toVar()
-    const far = length(way).toVar()
-    // Ask only where there is light to lose, on the side that faces it.
-    const lit = power.greaterThan(0.05).and(far.lessThan(reach)).and(dot(way, normalWorld).greaterThan(0))
-    If(traced.greaterThan(0).and(lit).and(far.greaterThan(GRIP)), () => {
-      open.assign(rays.clear(from, at.sub(way.mul(float(GRIP).div(far)))))
+// The shadows that spells throw on the court. What catches them is the floor, so
+// rays go out from points of the floor and not from every pixel of the screen.
+// Each light has its own patch of points around it, one to a color channel, and
+// the stone cuts between them with a sharp edge. The cost is the same at any
+// resolution, and a map that lies still can't shimmer as the camera moves.
+const POINTS = 384
+export class SpellShadows {
+  private readonly spots: Vector4[]
+  private readonly list: Shade
+  private readonly map = new StorageTexture(POINTS, POINTS)
+  private readonly cast: ComputeNode
+  private readonly lights: readonly PointLight[]
+
+  constructor(lights: readonly PointLight[]) {
+    this.lights = lights
+    this.spots = lights.map(() => new Vector4())
+    const list = (this.list = uniformArray(this.spots, 'vec4').setGroup(renderGroup) as Shade)
+    this.map.minFilter = this.map.magFilter = LinearFilter
+    this.map.generateMipmaps = false
+    this.cast = Fn(() => {
+      const at = uvec2(instanceIndex.mod(POINTS), instanceIndex.div(POINTS)).toVar()
+      const spread = vec2(at).add(0.5).div(POINTS).sub(0.5).mul(2).toVar()
+      const open = vec3(1).toVar()
+      Loop(lights.length, ({ i }: { i: Shade }) => {
+        const light = list.element(i).toVar()
+        const way = spread.mul(light.w).toVar()
+        If(light.w.greaterThan(0).and(dot(way, way).lessThan(light.w.mul(light.w))), () => {
+          const from = vec3(light.x.add(way.x), 0.02, light.z.add(way.y)).toVar()
+          const to = light.xyz.sub(from).toVar()
+          const far = length(to)
+          open.element(i).assign(rays.clear(from, light.xyz.sub(to.mul(float(GRIP).div(far)))))
+        })
+      })
+      textureStore(this.map, at, vec4(open, 1))
+    })().compute(POINTS * POINTS) as unknown as ComputeNode
+    const picture = texture(this.map) as Shade
+    lights.forEach((light, i) => {
+      const shade = Fn(() => {
+        const open = float(1).toVar()
+        const spot = list.element(int(i)).toVar()
+        // Only what lies flat and low is part of the floor.
+        const floor = positionWorld.y.lessThan(0.3).and(normalWorld.y.greaterThan(0.6))
+        If(traced.greaterThan(0).and(spot.w.greaterThan(0)).and(floor), () => {
+          const at = positionWorld.xz.sub(spot.xz).div(spot.w).mul(0.5).add(0.5)
+          const share = picture.sample(at).level(0)
+          open.assign(smoothstep(0.3, 0.7, [share.r, share.g, share.b][i]))
+        })
+        return open
+      })()
+      light.castShadow = true
+      Object.assign(light.shadow, { shadowNode: shade })
     })
-    return open
-  })()
-  light.castShadow = true
-  Object.assign(light.shadow, { shadowNode: shade })
+  }
+
+  // Whether any light is bright enough to throw one.
+  get needed() {
+    return shown(spellShadows) && this.lights.some((l) => l.intensity > 0.05)
+  }
+
+  // Call it after the rays know where everything stands.
+  trace(renderer: WebGPURenderer) {
+    this.lights.forEach(({ position, intensity, distance }, i) =>
+      this.spots[i].set(position.x, position.y, position.z, intensity > 0.05 ? distance : 0),
+    )
+    if (this.needed) renderer.compute(this.cast)
+  }
 }

@@ -43,7 +43,8 @@ import { SwarmArt } from './swarmArt'
 import { Rewards } from './rewards'
 import { RINGS, type Draft } from './systems/chests'
 import { aside, compiled, toScreen, type Renderer } from './passes'
-import { canTrace, rays, traced, type Solid } from './rays'
+import { canTrace, rays, type Solid, type SpellShadows } from './rays'
+import { fitLooks } from './looks'
 import { Air } from './weather'
 import { lean, rideTime, rush } from './ascent'
 import { SMOTHER } from './systems/bosses/lampblack'
@@ -138,6 +139,7 @@ export type MatchHost = {
   sun: T.DirectionalLight
   sky: T.HemisphereLight
   emitters: T.PointLight[]
+  spellShadows: SpellShadows
   resolution: Resolution
   reducedMotion: MediaQueryList
   shadow: () => { geometry: T.BufferGeometry; material: T.Material }
@@ -603,13 +605,14 @@ export class MatchWorld {
 
   // Follow rays only while a spell is bright enough to throw a shadow.
   private trace(high: boolean) {
-    const { emitters, renderer } = this.host
-    traced.value = Number(high && canTrace(renderer))
-    if (!traced.value) return
+    const { spellShadows, renderer } = this.host
+    fitLooks(high, canTrace(renderer))
+    if (!canTrace(renderer)) return
     const solids: Solid[] = this.arena.solids().map((mesh) => ({ mesh }))
     for (const { hero } of this.cast.values()) if (hero.root.visible) solids.push(hero.solid)
     rays.study(solids)
-    if (emitters.some((l) => l.intensity > 0.05)) rays.update(solids)
+    if (spellShadows.needed) rays.update(solids)
+    spellShadows.trace(renderer)
   }
 
   begin() {

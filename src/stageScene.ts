@@ -2,7 +2,7 @@ import { Color, DirectionalLight, Fog, HemisphereLight, PointLight, Scene, type 
 import { lit } from './layers.ts'
 import { castFrom } from './passes.ts'
 import { shadowEdge } from './printMaterial.ts'
-import { throwShadows } from './rays.ts'
+import { SpellShadows } from './rays.ts'
 
 // How each place is lit. A match brings its stages' own light on top of this.
 // The menu keeps white paper.
@@ -52,7 +52,7 @@ export function courtScene() {
   const { sun, sky, all, reset } = lights('court')
   const emitters = Array.from({ length: 3 }, () => new PointLight(0xffffff, 0, 10, 1.62))
   emitters.forEach(lit)
-  emitters.forEach(throwShadows)
+  const spellShadows = new SpellShadows(emitters)
   scene.add(...all, sun.target, ...emitters)
   const fog = new Fog(0x727272, 30, 64)
   const background = new Color(0x383838)
@@ -63,6 +63,7 @@ export function courtScene() {
     sun,
     sky,
     emitters,
+    spellShadows,
     begin() {
       reset()
       fog.color.set(0x727272)
