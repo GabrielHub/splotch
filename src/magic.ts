@@ -278,7 +278,7 @@ export const tiled = (elevation: Shade) => {
   })
 }
 
-const groundNodes = (pools: Parameters<typeof fieldShader>[0] & Pick<Sources, 'elevation'>) => {
+const groundNodes = (pools: Parameters<typeof fieldShader>[0]) => {
   const { settle } = floorOn(pools.elevation)
   const { surface } = fieldShader(pools)
   const middle = vec3(standing.element(3).xz, standing.element(0).x)
