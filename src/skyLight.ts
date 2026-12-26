@@ -30,7 +30,7 @@ export const skyLight = look('skyLight', {
   title: 'Each floor lights a body from all round, and walls keep some of it off',
   on: true,
   free: true,
-  ms: 0.1,
+  ms: 0.5,
 })
 export const sunRim = look('sunRim', {
   title: 'A hard bright edge on the side away from each floor’s sun',
