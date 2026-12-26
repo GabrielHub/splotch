@@ -23,6 +23,7 @@ import type { Shade } from './shade.ts'
 export const grained = look('relief', {
   title: 'Spells rake across the grain of the stone',
   on: true,
+  ms: 0.3,
   // How deep the cuts seem.
   amount: 0.55,
 })

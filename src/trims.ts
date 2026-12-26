@@ -24,6 +24,7 @@ import { PLACES, type Place } from './systems/tower.ts'
 export const trims = look('trims', {
   title: 'Each stage prints its own ornament along edges and bands',
   on: true,
+  ms: 0,
 })
 
 type Pen = CanvasRenderingContext2D

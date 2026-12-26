@@ -27,15 +27,18 @@ import { type Shade, toEye } from './shade.ts'
 export const metal = look('metal', {
   title: 'Blades, armor and steel shine like metal',
   on: true,
+  ms: 0,
 })
 export const film = look('film', {
   title: 'Rainbows in the skin of a bubble',
   on: true,
+  ms: 0,
   free: true,
 })
 export const through = look('through', {
   title: 'Spells shine through slimes, leaves and capes',
   on: true,
+  ms: 0,
 })
 
 // Light that comes back from both sides of a thin skin. The two halves meet a

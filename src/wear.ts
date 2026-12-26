@@ -28,10 +28,12 @@ import { sunward } from './sunlight.ts'
 export const chipping = look('chipping', {
   title: 'Dye chips off the edges of struck cover and gates',
   on: true,
+  ms: 0.2,
 })
 export const depth = look('depth', {
   title: 'Cracks and seals are cut into the stone',
   on: true,
+  ms: 0.1,
 })
 
 // The nearest edge that stands proud, in metres. See brinks.ts.

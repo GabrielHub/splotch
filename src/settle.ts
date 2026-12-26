@@ -10,6 +10,7 @@ import type { Climate } from './systems/climate.ts'
 export const settling = look('settling', {
   title: 'Snow, moss, soot and rain on cover, gates and scenery',
   on: true,
+  ms: 0.45,
 })
 
 type Coat = {
