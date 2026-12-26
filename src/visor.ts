@@ -9,6 +9,14 @@ import type { Joint } from './rig.ts'
 
 export const faces = look('faces', { title: 'Visors that react', on: true, free: true })
 
+// The eyes are lit, so the glass around them takes a little of their color. The
+// ink shader reads this one. See inkMaterial.ts.
+export const visorLight = look('visorLight', {
+  title: 'Eyes that light the glass they float in',
+  on: true,
+  free: true,
+})
+
 const PX = 1 / 375
 const LIT = 8
 export const SIGNS = ['wince', 'out', 'glad'] as const
@@ -116,6 +124,8 @@ export type Feeling = {
 // Seconds a face stays screwed up, and how long an eye takes to blink.
 const STING = 0.34
 const BLINK = 0.15
+// How far the eyes can slide before they reach the frame.
+const GAZE = 9 * PX
 let made = 0
 
 export class Visor {
@@ -129,10 +139,16 @@ export class Visor {
   private last = 0
   private sting = 0
   private open = 1
+  // How far along the glass the eyes have wandered, and where to.
+  private gaze = 0
+  private glance = 0
+  // How brightly the glass is lit, for the ink that prints it.
+  private readonly light: { value: unknown }
 
-  constructor(rig: Record<Joint, Bone>, foe: boolean) {
+  constructor(rig: Record<Joint, Bone>, foe: boolean, light: { value: unknown }) {
     this.rig = rig
     this.foe = foe
+    this.light = light
     this.next = 2 + 2.6 * (this.beat % 1)
     this.show()
   }
@@ -140,13 +156,17 @@ export class Visor {
   private show(sign?: Sign, open = 1) {
     for (const name of SIGNS) this.rig[name].scale.setScalar(name === sign ? 1 : 1e-4)
     const { eyes } = this.rig
+    if (!this.foe) this.light.value = sign === 'out' ? 0.35 : sign ? 1 : open
     if (sign) return void eyes.scale.setScalar(1e-4)
     eyes.scale.set(1, open, 1)
-    eyes.position.set(0, (this.foe ? FOE : MIDDLE) * (1 - open), 0)
+    eyes.position.set(this.gaze, (this.foe ? FOE : MIDDLE) * (1 - open), 0)
   }
 
   update(dt: number, { hit, charge, mood, down }: Feeling) {
-    if (!shown(faces)) return this.show()
+    if (!shown(faces)) {
+      this.gaze = 0
+      return this.show()
+    }
     this.clock += dt
     if (hit > this.last + 0.2) this.sting = STING
     this.last = hit
@@ -167,11 +187,16 @@ export class Visor {
           ? 0.42
           : 1 - 0.42 * Math.min(1, charge * 1.4)
     this.open += (rest - this.open) * (1 - Math.exp(-22 * dt))
+    // Someone with nothing to do looks about. A fighter winding up does not.
+    const beat = this.clock * 0.42 + this.beat
+    const turn = Math.sin(Math.floor(beat) * 12.99 + this.beat) * 0.9
+    this.glance = beat % 1 < 0.45 && !charge && !down && Math.abs(turn) > 0.35 ? turn : 0
+    this.gaze += (this.glance * GAZE - this.gaze) * (1 - Math.exp(-18 * dt))
     this.show(undefined, Math.min(this.open, blink))
   }
 
   reset() {
-    this.sting = this.last = 0
+    this.sting = this.last = this.gaze = 0
     this.open = 1
     this.show()
   }

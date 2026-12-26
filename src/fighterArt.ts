@@ -651,6 +651,8 @@ export function inkMaterial(core: number, cloth: number, glow: number) {
     burntCloth: { value: 0 },
     power: { value: 0 },
     pigment: { value: new Color() },
+    // How brightly the eyes light the glass around them. Only a fighter's do.
+    eyes: { value: 0 },
     // Halftone dots to a unit. Fewer on a body seen from further away.
     grain: { value: 60 },
     // A body made of jelly shows what is inside it: each core's middle and

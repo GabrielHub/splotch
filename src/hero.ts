@@ -262,7 +262,7 @@ export class Hero {
     }
     if (kind === 'player') this.crest = new Crest(this.rig)
     if (!(kind in creatures)) {
-      this.visor = new Visor(this.rig, kind !== 'player')
+      this.visor = new Visor(this.rig, kind !== 'player', effects.eyes)
       this.clearance = new Clearance(this.rig, this.body, geometry)
       this.cloth = new Cloth(
         kind === 'player' ? clothName(gear, accessory) : kind in rivals ? rivals[kind].hem : 'Jacket',
