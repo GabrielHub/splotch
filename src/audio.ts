@@ -248,6 +248,16 @@ export class CombatMix {
   }
 }
 
+// Some sound cards run at 192 kHz, where the same fight takes five times the work and
+// headphones would take most of a processor. Nobody hears past half of this.
+const FASTEST = 48000
+function openContext() {
+  const ctx = new AudioContext()
+  if (ctx.sampleRate <= FASTEST) return ctx
+  void ctx.close()
+  return new AudioContext({ sampleRate: FASTEST })
+}
+
 export class Sound {
   private context?: AudioContext
   private synth?: Synth
@@ -293,14 +303,14 @@ export class Sound {
     if (!window.AudioContext || !this.settings.sound) return
     await pause()
     if (this.synth || this.context) return
-    this.context = new AudioContext()
+    this.context = openContext()
     await pause()
     this.build()
   }
 
   private build() {
     if (this.synth) return this.synth
-    this.synth = new Synth((this.context ??= new AudioContext()))
+    this.synth = new Synth((this.context ??= openContext()))
     this.configure()
     return this.synth
   }
@@ -320,7 +330,7 @@ export class Sound {
     const { sound, musicVolume, effectsVolume } = this.settings
     const now = s.ctx.currentTime
     const audible = sound && !document.hidden
-    s.headphones = !!this.settings.headphones
+    void s.wear(!!this.settings.headphones)
     s.master.gain.setTargetAtTime(audible ? 0.68 : 0, now, 0.009)
     // Calibrate the two stems before the master. At the saved defaults
     // the band carries the average level and close hits supply the peaks.

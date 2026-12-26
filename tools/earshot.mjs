@@ -50,6 +50,8 @@ async function render(clip) {
     headphones: !!clip.phones,
   })
   sound.enable()
+  // Headphones are measured before they are used.
+  if (clip.phones) while (!sound.synth.phones) await new Promise((r) => setTimeout(r, 10))
   const one = { id: 'p1', name: 'Kit', skin: 0, role: 'warrior' }
   const team = clip.bots
     ? [
@@ -93,8 +95,8 @@ async function render(clip) {
       splash: 0.3,
       life,
     })
-  const bang = ({ x, z, kind = 'impact', spell = 'b', owner = 'foe', target }) => {
-    const e = { id: ++game.seq, kind, owner, target, spell, color: '', x, y: 0, z, dx: 0, dz: 1 }
+  const bang = ({ x, z, kind = 'impact', spell = 'b', owner = 'foe', target, heavy }) => {
+    const e = { id: ++game.seq, kind, owner, target, heavy, spell, color: '', x, y: 0, z, dx: 0, dz: 1 }
     sound.event(e, game, me.x)
   }
   let mostVoices = 0
@@ -113,7 +115,6 @@ async function render(clip) {
       }
     step(game, clip.bots ? {} : { p1: idle(), foe: idle() }, 1 / 60)
     if (clip.bots) for (const e of game.events) sound.event(e, game, me.x)
-    if (clip.bots) me.invuln = foe ? 99 : me.invuln
     if (!clip.still) sound.track(game, undefined, me.x)
     mostVoices = Math.max(mostVoices, sound.flybys?.voices.size ?? 0)
   }
@@ -174,12 +175,13 @@ async function render(clip) {
   }
   // How many samples later the right side hears it, by the best match.
   const later = (a, b) => {
+    const most = Math.round(rate / 1000)
     const [i, j] = span(a, b)
     let best = -1,
       lag = 0
-    for (let d = -48; d <= 48; d++) {
+    for (let d = -most; d <= most; d++) {
       let sum = 0
-      for (let k = i + 48; k < j - 48; k++) sum += sides[0][k] * sides[1][k + d]
+      for (let k = i + most; k < j - most; k++) sum += sides[0][k] * sides[1][k + d]
       if (sum > best) [best, lag] = [sum, d]
     }
     return Math.round((lag / rate) * 1e6)
@@ -236,6 +238,8 @@ const around = ways.map((_, i) => ({
   at: 20 + i * 60,
   bang: { x: 6 * Math.sin((i * Math.PI) / 2), z: -6 * Math.cos((i * Math.PI) / 2) },
 }))
+// The same places, with the full weight of a boss's warning.
+const heavy = around.map(({ at, bang }) => ({ at, bang: { ...bang, kind: 'slam' } }))
 const cover = (kind, still) => ({
   seconds: 2.4,
   still,
@@ -280,6 +284,19 @@ const CLIPS = {
     still: true,
     phones: true,
     cues: around,
+    listen: ways.map((n, i) => [n, 0.4 + i, 0.16]),
+  },
+  'heavy-speakers': {
+    seconds: 4.5,
+    still: true,
+    cues: heavy,
+    listen: ways.map((n, i) => [n, 0.4 + i, 0.16]),
+  },
+  'heavy-headphones': {
+    seconds: 4.5,
+    still: true,
+    phones: true,
+    cues: heavy,
     listen: ways.map((n, i) => [n, 0.4 + i, 0.16]),
   },
   cover: cover('impact', true),

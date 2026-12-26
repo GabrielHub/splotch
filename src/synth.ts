@@ -4,6 +4,7 @@ import band from './band.mp3'
 import { Orchestra, isPlayer, type Player } from './orchestra'
 import { Bed, impulse, type Place } from './ambience'
 import type { Bearing } from './earshot'
+import { fitting, placed } from './headphones'
 
 // All times are in AudioContext seconds. A voice is one envelope, including
 // any pitch or filter sweep. Sources stop themselves even if rendering stalls.
@@ -50,6 +51,8 @@ export class Synth {
   private at?: Place
   private still = false
   private phones = false
+  private wanted = false
+  private fit?: number
   private band?: AudioBuffer
   private requested = false
   private loadingUntil = 0
@@ -129,7 +132,13 @@ export class Synth {
     this.bed?.leave()
     this.bed =
       place && !still
-        ? new Bed(this.ctx, place, this.noise, this.effects, this.phones ? (at) => this.head(at) : undefined)
+        ? new Bed(
+            this.ctx,
+            place,
+            this.noise,
+            this.effects,
+            this.phones ? (at, out) => this.around(at, out).input : undefined,
+          )
         : undefined
     if (!place || !moved) return
     const walls = impulse(this.ctx, place.room)
@@ -192,28 +201,21 @@ export class Synth {
 
   // One listener in headphones can hear where things are all the way round. A
   // couch can't: one mix has to suit everybody on it.
-  set headphones(on: boolean) {
-    if (on === this.phones) return
+  async wear(on: boolean) {
+    if (on === this.wanted) return
+    this.wanted = on
+    if (on) this.fit ??= await fitting(this.ctx.sampleRate).catch(() => 1)
+    // It may have been switched back in the meantime.
+    if (this.wanted !== on || this.phones === on) return
     this.phones = on
-    // The browser fetches its measurements of a head for the first of these, and is
-    // silent until it has them.
-    if (on) this.head({ x: 0, y: 0, z: -1 }).connect(this.effects)
     const { at, still } = this
     if (!at) return
     this.enter(undefined)
     this.enter(at, still)
   }
 
-  private head({ x, y, z }: Bearing) {
-    const head = this.ctx.createPanner()
-    head.panningModel = 'HRTF'
-    // The fight works out how loud things are for itself.
-    head.rolloffFactor = 0
-    const far = Math.hypot(x, y, z) || 1
-    head.positionX.value = x / far
-    head.positionY.value = y / far
-    head.positionZ.value = z / far
-    return head
+  private around(at: Bearing, out: AudioNode) {
+    return placed(this.ctx, at, this.fit ?? 1, out)
   }
 
   // Nearby effects share a fixed pan. Moving a live panner would drag the
@@ -225,29 +227,29 @@ export class Synth {
       if (!from) return target
       const way = Math.round((Math.atan2(from.x, -from.z) / (2 * Math.PI)) * WAYS) & (WAYS - 1)
       const up = Math.round((Math.atan2(from.y, Math.hypot(from.x, from.z)) / Math.PI) * 6)
-      return this.lane(room + 500 + way * 8 + up + 3, target, () => {
-        const turn = (way / WAYS) * 2 * Math.PI
-        const lift = (up / 6) * Math.PI
-        const flat = Math.cos(lift)
-        return this.head({ x: Math.sin(turn) * flat, y: Math.sin(lift), z: -Math.cos(turn) * flat })
-      })
+      const turn = (way / WAYS) * 2 * Math.PI
+      const lift = (up / 6) * Math.PI
+      const flat = Math.cos(lift)
+      return this.lane(
+        room + 500 + way * 8 + up + 3,
+        () =>
+          this.around({ x: Math.sin(turn) * flat, y: Math.sin(lift), z: -Math.cos(turn) * flat }, target)
+            .input,
+      )
     }
     const lane = Math.round(Math.max(-1, Math.min(1, pan)) * 16)
     if (!lane) return target
-    return this.lane(room + lane + 16, target, () => {
+    return this.lane(room + lane + 16, () => {
       const bus = this.ctx.createStereoPanner()
       bus.pan.value = lane / 16
+      bus.connect(target)
       return bus
     })
   }
 
-  private lane(key: number, target: AudioNode, make: () => AudioNode) {
+  private lane(key: number, make: () => AudioNode) {
     let bus = this.lanes.get(key)
-    if (!bus) {
-      bus = make()
-      bus.connect(target)
-      this.lanes.set(key, bus)
-    }
+    if (!bus) this.lanes.set(key, (bus = make()))
     return bus
   }
 
@@ -273,9 +275,10 @@ export class Synth {
     const share = c.createGain()
     share.gain.value = 0.2
     tone.connect(share).connect(out)
-    const head = this.phones ? this.head({ x: 0, y: 0, z: -1 }) : undefined
+    const head = this.phones ? this.around({ x: 0, y: 0, z: -1 }, this.close) : undefined
     const side = head ? undefined : c.createStereoPanner()
-    out.connect((head ?? side)!).connect(this.close)
+    if (side) out.connect(side).connect(this.close)
+    else out.connect(head!.input)
     // It stops by itself even if nobody ever moves it again.
     for (const source of [air, tone]) {
       source.start(now, source === air ? Math.random() * 3 : 0)
@@ -288,11 +291,7 @@ export class Synth {
         tone.frequency.setTargetAtTime(hz * bend, t, 0.012)
         band.frequency.setTargetAtTime(hz * 1.7 * bend, t, 0.012)
         side?.pan.setTargetAtTime(pan, t, 0.016)
-        if (!head || !from) return
-        const far = Math.hypot(from.x, from.y, from.z)
-        head.positionX.setTargetAtTime(from.x / far, t, 0.016)
-        head.positionY.setTargetAtTime(from.y / far, t, 0.016)
-        head.positionZ.setTargetAtTime(from.z / far, t, 0.016)
+        if (from) head?.move(from, t)
       },
       end: () => {
         const t = c.currentTime

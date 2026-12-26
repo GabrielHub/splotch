@@ -373,7 +373,7 @@ export class Bed {
     { air, hums = [], calls = [] }: Place,
     noise: AudioBuffer,
     out: AudioNode,
-    head?: (at: Bearing) => AudioNode,
+    head?: (at: Bearing, out: AudioNode) => AudioNode,
   ) {
     this.ctx = ctx
     this.calls = calls
@@ -395,7 +395,7 @@ export class Bed {
       band.Q.value = q
       if (drift) this.sway(swell * 1.37, drift, band.frequency)
       source.connect(band)
-      this.breathe(band, level, swell, i % 2 ? 0.45 : -0.45, head?.(AROUND[i % AROUND.length]))
+      this.breathe(band, level, swell, i % 2 ? 0.45 : -0.45, head?.(AROUND[i % AROUND.length], this.gain))
       source.start(now, (i * 0.61) % noise.duration)
       this.sources.push(source)
     })
@@ -422,10 +422,10 @@ export class Bed {
   private breathe(from: AudioNode, level: number, seconds: number, pan: number, head?: AudioNode) {
     const gain = this.ctx.createGain()
     // A sound with a place of its own reaches both ears, so it needs less.
-    if (head) level *= 0.74
+    if (head) level *= 0.9
     gain.gain.value = level
     this.sway(seconds, level * 0.45, gain.gain)
-    if (head) return void from.connect(gain).connect(head).connect(this.gain)
+    if (head) return void from.connect(gain).connect(head)
     const stereo = this.ctx.createStereoPanner()
     stereo.pan.value = pan
     from.connect(gain).connect(stereo).connect(this.gain)

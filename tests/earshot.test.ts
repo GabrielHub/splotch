@@ -191,3 +191,85 @@ test('cover never muffles a warning or a blow of your own', () => {
   assert.equal(say('impact'), false, 'nothing hides a boss')
   assert.equal(say('hit', 'foe', { target: 'p1' }), false)
 })
+
+// Just enough of an audio graph to see what is built. `rate` is the sound card's own.
+function studio(rate: number) {
+  const made: string[] = []
+  const param = () => ({ value: 0, setTargetAtTime() {}, setValueAtTime() {}, linearRampToValueAtTime() {} })
+  const node = (kind: string) => () => {
+    made.push(kind)
+    const known: Record<string, unknown> = { connect: (to: unknown) => to, start() {}, stop() {} }
+    return new Proxy(known, { get: (o, k: string) => (o[k] ??= param()) })
+  }
+  return class {
+    static made = made
+    state = 'running'
+    currentTime = 0
+    destination = {}
+    sampleRate: number
+    closed = false
+    constructor(options?: { sampleRate: number } | number) {
+      this.sampleRate = typeof options === 'object' ? options.sampleRate : rate
+    }
+    createGain = node('gain')
+    createPanner = node('head')
+    createStereoPanner = node('side')
+    createConvolver = node('room')
+    createBiquadFilter = node('filter')
+    createOscillator = node('tone')
+    createBufferSource = node('source')
+    createDynamicsCompressor = node('press')
+    createPeriodicWave = () => ({})
+    createBuffer = (_: number, length: number) => ({
+      duration: 1,
+      getChannelData: () => new Float32Array(length),
+    })
+    startRendering = async () => ({ getChannelData: () => new Float32Array(9600).fill(1) })
+    close = async () => void (this.closed = true)
+  }
+}
+
+test('headphones place sounds with a head only once it has been measured, and only if still wanted', async () => {
+  const w = globalThis as unknown as Record<string, unknown>
+  const before = [w.AudioContext, w.OfflineAudioContext, w.window]
+  const Studio = studio(192000)
+  Object.assign(w, { AudioContext: Studio, OfflineAudioContext: Studio, window: { AudioContext: Studio } })
+  try {
+    const settings = {
+      sound: true,
+      musicVolume: 0,
+      effectsVolume: 90,
+      track: 'classic' as const,
+      headphones: false,
+    }
+    const sound = new Sound(settings)
+    sound.enable()
+    const { synth } = sound as unknown as { synth: Synth }
+    assert.equal(synth.ctx.sampleRate, 48000, 'a fast sound card is not worth five times the work')
+    const right = { x: 5, y: 0, z: 0 }
+    const uses = () => {
+      Studio.made.length = 0
+      synth.effectBus(Math.random(), false, false, { ...right, x: Math.random() * 9 - 4.5, z: 4 })
+      return Studio.made.includes('head') ? 'head' : 'side'
+    }
+    assert.equal(uses(), 'side')
+    // Switched on and straight off again, before the measuring was done.
+    settings.headphones = true
+    sound.configure()
+    settings.headphones = false
+    sound.configure()
+    await new Promise((done) => setTimeout(done, 5))
+    assert.equal(uses(), 'side')
+    settings.headphones = true
+    sound.configure()
+    await new Promise((done) => setTimeout(done, 5))
+    Studio.made.length = 0
+    const lane = synth.effectBus(0.4, false, false, right)
+    assert.ok(Studio.made.includes('head') && !Studio.made.includes('side'))
+    assert.equal(synth.effectBus(-0.2, false, false, { x: 9, y: 0, z: 0.4 }), lane, 'the same way round')
+    assert.notEqual(synth.effectBus(0.4, false, false, { x: -5, y: 0, z: 0 }), lane)
+    assert.equal(synth.effectBus(0.4), synth.close, 'on top of the listener')
+  } finally {
+    ;[w.AudioContext, w.OfflineAudioContext, w.window] = before
+  }
+})

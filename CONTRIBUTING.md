@@ -169,4 +169,6 @@ Run `node tools/emotes.mjs` to film the entrances, dances and sulks on the start
 
 With the dev server running, `node tools/listen.mjs <outdir> [song,song]` renders songs from the [songbook](src/songbook.ts) to WAV, rising from a quiet fight to a loud one. A song is a chart: sections of chords, and parts that play a tune, a rhythm, a figure or a bass line over them. Keep it in a key that holds F, A flat, C and E flat, which the elements sound.
 
+Run `node tools/earshot.mjs <outdir> [clip,clip]` after changing how a fight sounds. It plays short pieces of a real match through the game's own sound, writes a WAV of each, and prints levels, clipping, spectra and how far apart the two ears are. `--root` renders another checkout, to compare. It can't tell whether something sounds good, so listen to the files too.
+
 The main screen's trailer is filmed from the game. With the dev server running, `node tools/trailer/film.mjs` films every shot in [shots.mjs](tools/trailer/shots.mjs), and `--only=` picks a few. `node tools/trailer/cut.mjs` then cuts them to the music. Copy both files from `output/trailer` to `src`. Refilm when the look of the game changes.
