@@ -8,13 +8,13 @@ import { chapterCover, vessel } from '../src/stageProps.ts'
 import { gate, Sculpt, type V } from '../src/stands.ts'
 
 const corners = (g: BufferGeometry) => {
-  const { position, normal, brink, lip } = g.attributes
+  const { position, normal, brink, finish } = g.attributes
   return Array.from({ length: position.count }, (_, i) => ({
     at: [position.getX(i), position.getY(i), position.getZ(i)] as V,
     up: normal.getY(i),
     out: Math.abs(normal.getX(i)) + Math.abs(normal.getZ(i)),
     brink: [brink.getX(i), brink.getY(i), brink.getZ(i), brink.getW(i)],
-    lip: lip.getX(i),
+    lip: finish.getW(i),
   }))
 }
 
@@ -79,9 +79,9 @@ test('tops cut finer for snow keep their shape, and keep the plain one for rays'
       return sum
     }
     assert.ok(Math.abs(area(g.index!.array) - area(lean)) < 1e-2)
-    // The stone has seven other lists, and a card may take no more than eight.
-    const own = new Set(['finish', 'brink', 'lip'].map((k) => (g.getAttribute(k) as { data?: unknown }).data))
-    assert.equal(own.size, 1)
+    // Two more come with the batch. More than seven, and Three writes a shader
+    // for every size of batch.
+    assert.ok(Object.keys(g.attributes).length <= 5)
   }
 })
 

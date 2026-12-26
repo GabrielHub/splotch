@@ -1,4 +1,4 @@
-import { BufferGeometry, Float32BufferAttribute, InterleavedBuffer, InterleavedBufferAttribute } from 'three'
+import { BufferGeometry, Float32BufferAttribute } from 'three'
 import type { V } from './stands.ts'
 
 // What wear and weather have to know about a cut piece, worked out once from its
@@ -157,7 +157,7 @@ export function dice(geometry: BufferGeometry, size: number) {
       Array.from(array.slice(i * itemSize, (i + 1) * itemSize)),
     )
   })
-  const [position, normal, brink, lip] = ['position', 'normal', 'brink', 'lip'].map(
+  const [position, normal, brink, finish] = ['position', 'normal', 'brink', 'finish'].map(
     (k) => lists[names.indexOf(k)],
   )
   const halves = new Map<string, number>()
@@ -179,7 +179,7 @@ export function dice(geometry: BufferGeometry, size: number) {
   })
   const takes = new Set<number>()
   for (const [first, corners] of faces) {
-    const open = normal[first][1] > 0.8 && [...corners].some((v) => lip[v][0] < 0.5)
+    const open = normal[first][1] > 0.8 && [...corners].some((v) => finish[v][3] < 0.5)
     const across = [0, 1, 2, 3].map((k) => Math.max(...[...corners].map((v) => Math.abs(brink[v][k]))))
     if (open && Math.min(...across) > WIDE) takes.add(first)
   }
@@ -210,22 +210,4 @@ export function dice(geometry: BufferGeometry, size: number) {
   next.setIndex(done)
   next.userData.lean = index
   return next
-}
-
-// Lay some attributes side by side in one buffer. A card may take no more than
-// eight, and the stone has others that change every frame.
-export function pack(geometry: BufferGeometry, names: string[]) {
-  const parts = names.map((k) => geometry.getAttribute(k))
-  const stride = parts.reduce((sum, { itemSize }) => sum + itemSize, 0)
-  const { count } = parts[0]
-  const data = new Float32Array(count * stride)
-  const buffer = new InterleavedBuffer(data, stride)
-  let from = 0
-  parts.forEach(({ array, itemSize }, k) => {
-    for (let i = 0; i < count; i++)
-      for (let c = 0; c < itemSize; c++) data[i * stride + from + c] = array[i * itemSize + c]
-    geometry.setAttribute(names[k], new InterleavedBufferAttribute(buffer, itemSize, from))
-    from += itemSize
-  })
-  return geometry
 }

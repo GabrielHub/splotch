@@ -1,5 +1,5 @@
 import { BufferGeometry, Float32BufferAttribute } from 'three'
-import { brinks, dice, pack } from './brinks.ts'
+import { brinks, dice } from './brinks.ts'
 import { noise } from './pigment.ts'
 
 // Per-face finish controls the screen-printed marks, the parts of a prop
@@ -91,12 +91,15 @@ export class Sculpt {
     this.face(high, gray, style)
   }
 
-  // `cut` is how small to cut whatever snow can lie on. See brinks.ts.
+  // `cut` is how small to cut whatever snow can lie on. See brinks.ts. Three puts
+  // the places of a batch in a list that makes every size of batch a shader of its
+  // own once a shape has more than seven attributes, so `lip` rides in `finish`.
   geometry(cut = 0) {
-    let g = new BufferGeometry()
+    const g = new BufferGeometry()
     const edges = brinks(this.faces).flat()
+    const finish = edges.flatMap((e, i) => [...this.finish.slice(i * 3, i * 3 + 3), e[4]])
     g.setAttribute('position', new Float32BufferAttribute(this.pos, 3))
-    g.setAttribute('finish', new Float32BufferAttribute(this.finish, 3))
+    g.setAttribute('finish', new Float32BufferAttribute(finish, 4))
     g.setAttribute(
       'brink',
       new Float32BufferAttribute(
@@ -104,18 +107,10 @@ export class Sculpt {
         4,
       ),
     )
-    g.setAttribute(
-      'lip',
-      new Float32BufferAttribute(
-        edges.map((e) => e[4]),
-        1,
-      ),
-    )
     g.setAttribute('uv', new Float32BufferAttribute(this.uv, 2))
     g.setIndex(this.winding)
     g.computeVertexNormals()
-    if (cut) g = dice(g, cut)
-    return pack(g, ['finish', 'brink', 'lip'])
+    return cut ? dice(g, cut) : g
   }
 }
 

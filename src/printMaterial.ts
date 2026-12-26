@@ -103,11 +103,10 @@ export const shadowEdge = (lookup: Lookup): Shade =>
       : PCFShadowFilter(lookup),
   )(int(0))
 
-const finish = attribute('finish', 'vec3') as Shade
+const finish = attribute('finish', 'vec4') as Shade
 const wear = attribute('wear', 'vec4') as Shade
 const chipKind = attribute('kind', 'float') as Shade
 const brinkAt = attribute('brink', 'vec4') as Shade
-const lipAt = attribute('lip', 'float') as Shade
 const flat = (node: Shade, name: string) => (varying(node, name) as Shade).setInterpolation('flat') as Shade
 const worldP = varyingProperty('vec3', 'stoneWorld') as Shade
 const adrift = varyingProperty('vec2', 'stoneAdrift') as Shade
@@ -115,7 +114,7 @@ const localP = varying(positionGeometry, 'stoneLocal') as Shade
 const faceUV = varying(uv(), 'stoneFace') as Shade
 // See brinks.ts.
 const brink = varying(brinkAt, 'stoneBrink') as Shade
-const lip = varying(lipAt, 'stoneLip') as Shade
+const lip = varying(finish.w, 'stoneLip') as Shade
 const faceInfo = flat(vec3(normalGeometry.x.abs(), finish.z, normalGeometry.y), 'stoneInfo')
 const surface = flat(vec3(finish.xy, chipKind), 'stoneSurface')
 const state = flat(wear, 'stoneState')
@@ -848,7 +847,7 @@ class StoneMaterial extends MeshPhongNodeMaterial {
     // Snow lies in mounds on what was cut for it.
     if (this.fixed === undefined)
       If(chipKind.greaterThan(0.5).and(chipKind.lessThan(2.9)).and(normalGeometry.y.greaterThan(0.8)), () => {
-        at.y.addAssign(heaped(brinkAt, lipAt, seen.xz))
+        at.y.addAssign(heaped(brinkAt, finish.w, seen.xz))
       })
     adrift.assign(away)
     worldP.assign(seen)
