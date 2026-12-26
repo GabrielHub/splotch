@@ -13,6 +13,7 @@ import { Rubble } from '../src/rubble.ts'
 import { createGame } from '../src/sim.ts'
 import { chapterCover, vessel } from '../src/stageProps.ts'
 import { bumper, gate } from '../src/stands.ts'
+import { PLACES } from '../src/systems/tower.ts'
 
 afterEach(() => void vi.restoreAllMocks())
 
@@ -67,6 +68,52 @@ test('every kind of cover, prop and gate can be cut', () => {
       }
     }
   }
+})
+
+test('no broken face lies over the skin of the whole', () => {
+  for (const place of PLACES)
+    for (const model of [chapterCover(place), gate()]) {
+      const flats = (g: BufferGeometry, index: ArrayLike<number>) => {
+        const { position, brink } = g.attributes
+        const at = (i: number) => new Vector3().fromBufferAttribute(position, i)
+        return Array.from({ length: index.length / 3 }, (_, t) => {
+          const corners = [0, 1, 2].map((k) => at(index[t * 3 + k]))
+          const n = corners[1].clone().sub(corners[0]).cross(corners[2].clone().sub(corners[0]))
+          const middle = corners[0].clone().add(corners[1]).add(corners[2]).divideScalar(3)
+          return {
+            corners,
+            size: n.length() / 2,
+            n: n.normalize(),
+            middle,
+            cut: brink.getX(index[t * 3]) <= -99,
+          }
+        })
+      }
+      const skin = flats(model, model.userData.lean ?? model.index!.array)
+      const holds = ({ corners: [a, b, c], n }: (typeof skin)[number], p: Vector3) =>
+        [
+          [a, b],
+          [b, c],
+          [c, a],
+        ].every(([u, v]) => v.clone().sub(u).cross(p.clone().sub(u)).dot(n) > -1e-4)
+      let [laid, over] = [0, 0]
+      for (const { geometry } of shatter(model, 13))
+        for (const face of flats(geometry, geometry.index!.array)) {
+          if (!face.cut || face.size < 1e-4) continue
+          laid += face.size
+          if (
+            skin.some(
+              (s) =>
+                s.n.dot(face.n) > 0.999 &&
+                Math.abs(s.n.dot(face.middle) - s.n.dot(s.corners[0])) < 0.004 &&
+                holds(s, face.middle),
+            )
+          )
+            over += face.size
+        }
+      assert.ok(laid > 0.5, place)
+      assert.ok(over < laid * 0.03, `${place}: ${over.toFixed(2)} of ${laid.toFixed(2)} square metres`)
+    }
 })
 
 test('the pieces of a fallen cover land on the stone, lie still and are gone', () => {

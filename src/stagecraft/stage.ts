@@ -12,7 +12,7 @@ import { ground } from '../collision'
 import { lens } from './debris'
 import { activeIn, layout } from '../terrain'
 import { broken } from '../model'
-import { lenses, NORMAL, PORTRAIT, SENSOR, trial, type Glass } from '../optics'
+import { fovOf, lenses, NORMAL, PORTRAIT, trial, type Glass } from '../optics'
 import { shown } from '../looks'
 
 export { ease }
@@ -103,7 +103,7 @@ const PARTS = [
   [-1.9, -1.2, 1],
   [1.9, -1.2, 1],
 ] as const
-type Solid = Pick<Block, 'x' | 'z' | 'w' | 'd' | 'h' | 'yaw'>
+type Solid = Pick<Block, 'x' | 'z' | 'w' | 'd' | 'h' | 'yaw'> & { kind?: Block['kind'] }
 const towards = new Vector3(),
   across = new Vector3(),
   over = new Vector3(),
@@ -158,13 +158,6 @@ function blocks(o: Solid, from: Vector3, to: Vector3) {
 
 // Room to leave in front of the usual lens.
 const NEAREST = 4.2
-// The length of the lens this far into a shot.
-const longness = ({ lens, toLens }: Shot, k: number) => {
-  if (!shown(lenses)) return NORMAL
-  const from = trial.mm ?? lens?.mm ?? PORTRAIT
-  return mix(from, trial.mm ?? toLens ?? from, k)
-}
-
 export class Stage {
   // Seconds into the act, and how long it runs.
   t = 0
@@ -219,10 +212,11 @@ export class Stage {
   readonly focus = new Vector3()
   // Which shot it is, counted over both acts, so that a cut can be told.
   shot = 0
-  // How far to step back so a tall screen still holds the sides, and how wide the
-  // picture is for its height.
+  // How far to step back so a tall screen still holds the sides, how wide the
+  // picture is for its height, and the angle it is seen at, in degrees.
   back = 1
   aspect = 16 / 9
+  fov = fovOf(NORMAL)
   bugs: Bug[] = []
   // Where each shot of this act is taken from. Chosen once, so a cover that
   // breaks can't move the camera.
@@ -278,6 +272,14 @@ export class Stage {
       c = Math.cos(yaw)
     return out.set(x + right * c + ahead * s, height, z - right * s + ahead * c)
   }
+  // The length of the lens this far into a shot. On a tall screen the camera
+  // stands far enough back as it is.
+  private long({ lens, toLens }: Shot, k: number) {
+    if (!shown(lenses)) return NORMAL
+    const from = trial.mm ?? lens?.mm ?? PORTRAIT
+    const mm = mix(from, trial.mm ?? toLens ?? from, k)
+    return this.back > 1 ? Math.min(NORMAL, mm) : mm
+  }
   private stepBack(from: Vector3, to: Vector3, mm = NORMAL) {
     const back = this.back * (mm / NORMAL)
     if (back !== 1) from.sub(to).multiplyScalar(back).add(to)
@@ -311,7 +313,7 @@ export class Stage {
           this.spot(shot.toLook ?? shot.look, a, side, shot.about),
           k,
         )
-        this.stepBack(eye, look, longness(shot, k)).y += up
+        this.stepBack(eye, look, this.long(shot, k)).y += up
         a.set(eye.z - look.z, 0, look.x - eye.x).normalize()
         for (const [across, over, worth] of PARTS) {
           b.copy(look).addScaledVector(a, across)
@@ -337,7 +339,7 @@ export class Stage {
   // A long lens steps back, so more of what stands in front comes into the picture.
   // Step back only as far as that is neither one of the party nor a wall.
   private longest(shot: Shot, [side, up]: Stand, solid: readonly Solid[], party: readonly Solid[]) {
-    const most = Math.max(longness(shot, 0), longness(shot, 1))
+    const most = Math.max(this.long(shot, 0), this.long(shot, 1))
     // Whether it is in the way at this length.
     const inFront = (o: Solid, mm: number, k: number) => {
       const crew = party.includes(o)
@@ -347,7 +349,7 @@ export class Stage {
       if (shot.toLook) look.lerp(this.spot(shot.toLook, a, side, shot.about), k)
       this.stepBack(eye, look, mm).y += up
       const far = eye.distanceTo(look)
-      const tall = SENSOR / 2 / mm
+      const tall = (Math.tan((this.fov * Math.PI) / 360) * NORMAL) / mm
       const wide = tall * this.aspect
       const added = far * (1 - NORMAL / mm) + 0.3
       if (crew)
@@ -355,16 +357,18 @@ export class Stage {
           Math.hypot(o.x - eye.x, o.z - eye.z) > NEAREST + added &&
           framed(o, eye, look, 0.8 * far, tall, 0.9 * wide)
         )
-      // Cover at the sides makes a frame, unless the lens is right up against it.
+      // Cover at the sides makes a frame, unless the lens is right up against it. A
+      // wall never does.
+      const share = o.kind === 'wall' ? 0.9 : 0.45
       return (
-        framed(o, eye, look, 0.6 * far, tall, 0.45 * wide) || framed(o, eye, look, added, tall, 0.9 * wide)
+        framed(o, eye, look, 0.6 * far, tall, share * wide) || framed(o, eye, look, added, tall, 0.9 * wide)
       )
     }
     for (const share of [1, 0.66, 0.33]) {
       const mm = NORMAL + (most - NORMAL) * share
       if (mm <= NORMAL) break
       const crowded = [0, 0.5, 1].some((k) => {
-        const long = Math.min(mm, longness(shot, k))
+        const long = Math.min(mm, this.long(shot, k))
         return long > NORMAL && solid.some((o) => inFront(o, long, k) && !inFront(o, NORMAL, k))
       })
       if (!crowded) return mm
@@ -392,7 +396,7 @@ export class Stage {
     if (shot.toEye) this.eye.lerp(this.spot(shot.toEye, a, side, shot.about), u)
     this.spot(shot.look, this.look, side, shot.about)
     if (shot.toLook) this.look.lerp(this.spot(shot.toLook, b, side, shot.about), u)
-    const mm = Math.min(longness(shot, u), Math.max(NORMAL, this.room[i]))
+    const mm = Math.min(this.long(shot, u), Math.max(NORMAL, this.room[i]))
     this.stepBack(this.eye, this.look, mm).y += up
     lens.copy(this.eye)
     this.shot = i + (this.leaving ? 8 : 0)

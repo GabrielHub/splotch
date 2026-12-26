@@ -20,6 +20,14 @@ test('a floor goes from morning to evening and starts over on the next', () => {
   setLook('hours', { on: true })
 })
 
+test('the evening lasts until the ride has left the floor behind', () => {
+  const game = createGame('horde', one, 1)
+  Object.assign(game, { wave: 5, phase: 'ascend', timer: 4.9 })
+  assert.equal(hourOf(game), 1)
+  game.timer = 1
+  assert.equal(hourOf(game), 0)
+})
+
 test('at any hour the sun keeps its height and its light stays near white', () => {
   for (const [name, { sun, key }] of Object.entries(DAYLIGHT))
     for (const hour of [0, 0.5, 1]) {

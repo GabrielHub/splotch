@@ -139,3 +139,16 @@ test('A computer counts as busy before Auto has to shed any detail', () => {
   r.quality = 'low'
   assert.equal(r.busy, true)
 })
+
+test('a computer that had to give up detail in two matches starts the next without it', () => {
+  const r = new Resolution()
+  r.fit(1280, 720, 1)
+  for (const full of [true, true, false, false]) {
+    r.begin()
+    assert.equal(r.fullEffects, full)
+    play(r, 6, 1 / 30)
+    assert.equal(r.fullEffects, false)
+  }
+  r.quality = 'ultra'
+  assert.ok(r.fullEffects)
+})

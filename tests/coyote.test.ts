@@ -144,10 +144,13 @@ test('a ledge that tears away underfoot gives the same moment', () => {
 })
 
 test('a dodge begun just past the edge of a loose page still carries over the gap', () => {
-  for (const [late, over] of [
-    [2, true],
-    [5, true],
-    [11, false],
+  for (const [late, over, worn] of [
+    [2, true, 0],
+    [5, true, 0],
+    [11, false, 0],
+    [2, true, 0.6],
+    [5, true, 0.6],
+    [11, false, 0.6],
   ] as const) {
     const game = createGame('horde', [person('p')], 5)
     jump(game, stageWave(game, 'Bindery'))
@@ -161,6 +164,8 @@ test('a dodge begun just past the edge of a loose page still carries over the ga
     const p = ecs(game).fighter('p')!
     const { pages } = layout(game)
     Object.assign(p, { x: pages!.x + 1.8, z: pages!.z + 5, y: 0, vx: 0, vz: 0, dashCd: 0 })
+    // Stone that has taken this much of what it can bear lies lower.
+    for (const b of layout(game).floors) game.damage[b.id] = b.hp * worn
     let gone = 0
     let low = 0
     for (let i = 0; i < 70; i++) {

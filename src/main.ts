@@ -85,18 +85,7 @@ async function start() {
   // in a browser that has only just opened.
   await painted()
   const world = new World()
-  let lost = false
   await world.start()
-  // A driver that restarts takes the picture with it. A room keeps a seat for
-  // whoever comes back, so go straight back unless it has only just happened.
-  world.onLost = () => {
-    if (lost) return
-    lost = true
-    if (socket && performance.now() > 20000) return location.reload()
-    if (!socket) bank()
-    audio.track(undefined)
-    card('Lost the picture', 'The graphics card restarted. Reload to go on.')
-  }
   world.onProgress = (amount) => menu.progress(amount)
 
   let touchCssLoaded = false
@@ -291,7 +280,10 @@ async function start() {
   const tour = new Tour(roll())
   // What this host last asked the room for. Quick presses outrun its answers.
   let asked: Choice | undefined
+  // The graphics card is gone. See below.
+  let lost = false
   function show(page: Page, rear = false) {
+    if (lost) return
     capturing = undefined
     const online = page === 'lobby' || (page === 'results' && !!socket)
     if (online ? lobby?.mode !== 'pvp' : page === 'play' || page === 'couch' || page === 'results')
@@ -738,7 +730,7 @@ async function start() {
     show('style')
   }
   function action(cmd: string) {
-    if (wiping()) return
+    if (lost || wiping()) return
     const page = menu.page
     const input = document.querySelector<HTMLInputElement>('#code')
     if (input) code = input.value
@@ -1053,6 +1045,17 @@ async function start() {
         const b = buzz(e, id, game!)
         if (b) ctrl.feel(b, device)
       }
+  }
+  // A driver that restarts takes the picture with it. A room keeps a seat for
+  // whoever comes back, so go straight back unless it has only just happened.
+  world.onLost = () => {
+    if (lost) return
+    if (socket && performance.now() > 20000) return location.reload()
+    bank()
+    if (menu.page === 'fight') show('pause')
+    lost = true
+    audio.track(undefined)
+    card('Lost the picture', 'The graphics card restarted. Reload to go on.')
   }
   let last = performance.now()
   function frame(now: number) {

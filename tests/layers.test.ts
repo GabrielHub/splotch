@@ -61,6 +61,33 @@ test('a set for the second act comes in when the boss is at half health', () => 
     }
 })
 
+test('a boss that heals keeps the second half of its court, and nothing broken comes back', () => {
+  for (const place of layered)
+    for (const { name, act } of COURTS[place].layers!) {
+      if (act !== 2) continue
+      const game = reach(place, FLOOR_WAVES)
+      run(game, game.timer + 0.1)
+      const boss = ecs(game).monsters.find((a) => isBoss(a.kind))!
+      const health = (share: number) => {
+        boss.hp = boss.maxHp * share
+        for (const a of game.actors) if (a !== boss) Object.assign(a, { x: 0, z: 3.2 })
+        run(game, 0.1)
+      }
+      health(0.45)
+      health(0.7)
+      const standing = up(game, name)
+      assert.ok(standing > 0, name)
+      const { blocks } = layout(game).layered.find(({ layer }) => layer.name === name)!
+      fracture(game, blocks[0], 'p1', 'x', blocks[0].hp, 0, 1)
+      const left = up(game, name)
+      assert.ok(left < standing)
+      health(0.4)
+      health(0.7)
+      health(0.4)
+      assert.equal(up(game, name), left)
+    }
+})
+
 test('a set changes from one wave to the next, and what somebody broke stays broken', () => {
   const place = layered.find((p) => COURTS[p].layers!.some((l) => l.waves[1] === 2))!
   const [leaving, coming] = COURTS[place].layers!

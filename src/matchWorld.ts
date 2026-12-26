@@ -948,6 +948,7 @@ export class MatchWorld {
     const { director } = this
     director.stage.back = T.MathUtils.clamp(1.15 / camera.aspect, 1, 2)
     director.stage.aspect = camera.aspect
+    director.stage.fov = camera.fov
     if (director.update(dt, game, calm, online)) this.impact.finish(director.stage.boss)
     const stage = director.act && director.stage
     const last = boss?.maker || (stage && director.leaving && stage.boss.maker)

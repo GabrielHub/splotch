@@ -14,6 +14,12 @@ test('every spell throws something, and the four elements each throw their own',
   assert.equal(new Set(own).size, 4)
 })
 
+test('water throws ice where it freezes, and nothing else changes', () => {
+  assert.equal(stuffOf('tide'), 'drop')
+  assert.equal(stuffOf('tide', true), 'flake')
+  for (const s of ['flame', 'bolt', 'vine']) assert.equal(stuffOf(s, true), stuffOf(s))
+})
+
 test('a heavy landing calls for the big throw, and quiet events for none', () => {
   assert.equal(throwOf(event('impact')), 'impact')
   assert.equal(throwOf(event('impact', { heavy: true })), 'blast')

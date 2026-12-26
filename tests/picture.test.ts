@@ -97,3 +97,22 @@ test('the grades for color blindness leave gray alone and part fire from growth'
   const [red, green] = [GRADES[3].turn([0.8, 0.1, 0.1]), GRADES[3].turn([0.1, 0.45, 0.1])]
   assert.ok(red[2] - green[2] > 0.3)
 })
+
+test('the red ring of a warning stands out as much through those grades as without them', () => {
+  const light = (x: number) => (x <= 0.04045 ? x / 12.92 : ((x + 0.055) / 1.055) ** 2.4)
+  // How bright a color is to an eye without red cones, or without green ones.
+  const eyes = {
+    red: ([r, g, b]: number[]) => 0.158 * r + 0.77 * g + 0.072 * b,
+    green: ([r, g, b]: number[]) => 0.305 * r + 0.623 * g + 0.072 * b,
+  }
+  const ring = [1, 0.13, 0.376] as [number, number, number]
+  const paper = [0.95, 0.93, 0.88] as [number, number, number]
+  for (const [grade, eye] of [
+    [GRADES[3], eyes.red],
+    [GRADES[4], eyes.green],
+  ] as const) {
+    const contrast = (a: number[], b: number[]) => (eye(b.map(light)) + 0.05) / (eye(a.map(light)) + 0.05)
+    const [plain, graded] = [contrast(ring, paper), contrast(grade.turn(ring), grade.turn(paper))]
+    assert.ok(graded > plain * 0.9, `${grade.name}: ${plain.toFixed(2)} to ${graded.toFixed(2)}`)
+  }
+})

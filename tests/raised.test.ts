@@ -66,6 +66,26 @@ test('only a stage that asks for them has raised stones, and they stay off the l
     }
 })
 
+test('no prop hangs in the air on the side of a hill', () => {
+  for (const place of hills)
+    for (let seed = 0; seed < 60; seed++) {
+      const { game, map } = meet(place, seed * 7919)
+      for (const b of map.vessels) {
+        const [c, s] = [Math.cos(b.yaw), Math.sin(b.yaw)]
+        for (const [i, j] of [
+          [1, 1],
+          [1, -1],
+          [-1, 1],
+          [-1, -1],
+        ]) {
+          const [x, z] = [(i * b.w) / 2, (j * b.d) / 2]
+          const under = ground(game, { x: b.x + x * c + z * s, z: b.z + z * c - x * s })
+          assert.ok(under > (b.rise ?? 0) - 0.01, `${place}, seed ${seed}: ${under} under ${b.rise}`)
+        }
+      }
+    }
+})
+
 test('movement, spells and the client agree on the height of a hill, whole or broken', () => {
   for (const place of hills)
     for (let seed = 1; seed < 9; seed++) {

@@ -17,7 +17,6 @@ import {
   exp2,
   float,
   Fn,
-  fract,
   If,
   int,
   ivec2,
@@ -38,6 +37,7 @@ import {
   vec3,
   vec4,
 } from 'three/tsl'
+import { grainAt } from './blueNoise.ts'
 import { shown } from './looks.ts'
 import { bokeh, over, shutter, spread, type Lens } from './optics.ts'
 import type { Shade } from './shade.ts'
@@ -58,7 +58,7 @@ const LONG = 0.05
 const RINGS = 4
 // The most dots a streak is made from. Fewer would step over the ink line round
 // a fighter and leave a fence of them.
-const STEPS = 25
+const STEPS = 40
 // The ink line round a fighter is drawn outside it and has no depth of its own.
 export const LINE = 0.0036
 
@@ -331,8 +331,8 @@ export class Cinema {
         const own = flows.sample(at).level(0).xyz.toVar()
         const run = length(own.xy).toVar()
         const sum = vec4(out.rgb.mul(out.rgb), 1).toVar()
-        const start = fract(dot(here, vec2(0.06711056, 0.00583715)).fract().mul(52.9829189))
-        const steps = clamp(ceil(far.div(this.line.mul(0.55))), 6, STEPS).toVar()
+        const start = grainAt(here)
+        const steps = clamp(ceil(far.div(this.line.mul(0.34))), 6, STEPS).toVar()
         Loop({ start: int(0), end: int(steps), type: 'int' }, ({ i }: { i: Shade }) => {
           const t = float(i).add(start).div(steps).toVar()
           // Whatever is over there now was here a moment ago.

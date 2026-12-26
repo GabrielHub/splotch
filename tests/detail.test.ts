@@ -94,3 +94,12 @@ describe('which step is drawn', () => {
     expect(stepFor(edge * 0.98, 0)).toBe(1)
   })
 })
+
+test('a part hung up alone stays that part when its shadow is drawn', () => {
+  const hero = new Hero({ role: 'mage', skin: 0 })
+  const part = hero.model.geometry.clone()
+  hero.model.geometry = part
+  for (const draw of [hero.model.onBeforeShadow, hero.model.onAfterShadow])
+    (draw as () => void).call(hero.model)
+  expect(hero.model.geometry).toBe(part)
+})
