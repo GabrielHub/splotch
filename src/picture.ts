@@ -69,7 +69,14 @@ export const lensBend = look('lensBend', {
   amount: 0.5,
   why: 'Names and health bars are laid over the picture, and would come loose from their fighters',
 })
-const PRINT = [sharpen, grain, lensBend]
+export const smooth = look('smooth', {
+  title: 'Smoother edges, on top of the four samples each dot has: 1 FXAA, 2 SMAA',
+  on: false,
+  gpu: true,
+  amount: 2,
+  why: 'The four samples leave little to smooth. FXAA softens the pen lines, and SMAA changes next to nothing',
+})
+const PRINT = [sharpen, grain, lensBend, smooth]
 
 // The parts of WebGPU this file touches.
 type Card = {
@@ -176,7 +183,7 @@ export class Picture {
   private readonly crisp = uniform(0)
   private readonly beat = uniform(0)
   // One for each step that has another after it.
-  private readonly between = { developed: target(), large: target(), inked: target() }
+  private readonly between = { developed: target(), large: target(), inked: target(), smoothed: target() }
   private readonly near: ReturnType<typeof shutIn>
   private readonly steps: Record<'ink' | 'measure' | 'adapt' | 'develop' | 'enlarge' | 'print', QuadMesh>
 
@@ -298,31 +305,49 @@ export class Picture {
   }
 
   // Take one step, onto a target or the page, and hand on what it made.
-  private step(name: keyof typeof this.steps, from: Texture, to: RenderTarget | null) {
+  private step(sheet: QuadMesh, from: Texture, to: RenderTarget | null) {
     const { renderer } = this
     const { width, height } = from.image as { width: number; height: number }
     this.from.value = from
     this.size.value.set(width, height)
     renderer.setRenderTarget(to)
-    this.steps[name].render(renderer)
+    sheet.render(renderer)
     renderer.setRenderTarget(null)
     return to?.texture ?? from
   }
 
+  // Nobody downloads these until they are asked for.
+  private readonly smoothers: Partial<Record<1 | 2, QuadMesh | 'coming'>> = {}
+  private smoothed(from: Texture) {
+    const kind = (smooth.amount ?? 2) < 1.5 ? 1 : 2
+    const ready = this.smoothers[kind]
+    if (!ready) {
+      this.smoothers[kind] = 'coming'
+      const made = (node: unknown) => (this.smoothers[kind] = quad(node as Shade))
+      if (kind === 1)
+        void import('three/addons/tsl/display/FXAANode.js').then((m) => made(m.fxaa(this.from as never)))
+      else void import('three/addons/tsl/display/SMAANode.js').then((m) => made(m.smaa(this.from as never)))
+    }
+    if (!ready || ready === 'coming') return from
+    this.between.smoothed.setSize(this.sheet!.width, this.sheet!.height)
+    return this.step(ready, from, this.between.smoothed)
+  }
+
   // Finish the picture and put it on the page.
   finish(camera: PerspectiveCamera, sun: DirectionalLight) {
-    const { sheet, between } = this
+    const { sheet, between, steps } = this
     if (!sheet) return
+    let last: Texture = sheet.face
+    if (shown(smooth)) last = this.smoothed(last)
     this.onPage(() => {
       const now = performance.now()
       const dt = Math.min(0.1, (now - this.seen) / 1000)
-      let last: Texture = sheet.face
       if ([adaptation, localExposure].some(shown)) {
-        this.step('measure', last, this.meter)
+        this.step(steps.measure, last, this.meter)
         // Nothing to go by when the eyes have only just opened.
         this.share.value = now - this.seen > 1000 ? 1 : 1 - Math.exp(-1.6 * dt)
         this.eye.value = this.eyes[0].texture
-        this.step('adapt', last, this.eyes[1])
+        this.step(steps.adapt, last, this.eyes[1])
         this.eyes.reverse()
         this.eye.value = this.eyes[0].texture
         this.seen = now
@@ -332,7 +357,7 @@ export class Picture {
         near.uniforms.depth.value = sheet.depth(this.renderer)
         near.set(camera, sun, sheet.height)
         between.inked.setSize(sheet.width, sheet.height)
-        last = this.step('ink', last, between.inked)
+        last = this.step(steps.ink, last, between.inked)
       }
       if ([...LIGHT, ...COLOR].some(shown)) {
         this.grades.set(
@@ -340,17 +365,17 @@ export class Picture {
           shown(whiteBalance) ? (whiteBalance.amount ?? 6.5) * 1000 : 6500,
         )
         between.developed.setSize(sheet.width, sheet.height)
-        last = this.step('develop', last, between.developed)
+        last = this.step(steps.develop, last, between.developed)
       }
       if (this.plan.endsWith('large')) {
         this.renderer.getDrawingBufferSize(this.page2)
         between.large.setSize(this.page2.x, this.page2.y)
-        last = this.step('enlarge', last, between.large)
+        last = this.step(steps.enlarge, last, between.large)
       }
       const strength = (l: typeof sharpen) => Number(shown(l)) * (l.amount ?? 1)
       this.crisp.value = Math.max(strength(sharpen), this.plan.endsWith('large') ? strength(upscale) : 0)
       this.beat.value = Math.floor(now / 83) % 97
-      this.step('print', last, null)
+      this.step(steps.print, last, null)
     })
   }
 }
