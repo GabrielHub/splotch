@@ -1,13 +1,14 @@
 // Time every boss intro and fight on the local graphics card.
 //
 //   node tools/measure.mjs <label> [--amd] [--phone] [--only=intro,fight,crowd]
-//     [--bosses=hellbox,maker] [--profile] [--uncapped] [--out=dir]
+//     [--bosses=hellbox,maker] [--profile] [--uncapped] [--webgl] [--out=dir]
 //
 // Prints a JSON line per scenario and writes them to <out>/<label>.json.
 import { mkdirSync, writeFileSync } from 'node:fs'
 import path from 'node:path'
 import { chromium } from 'playwright'
 import { createServer } from 'vite-plus'
+import { graphicsProbe } from './graphicsProbe.mjs'
 import { STAGES } from '../src/systems/stages.ts'
 import { PLACES } from '../src/systems/tower.ts'
 
@@ -23,7 +24,7 @@ const server = await createServer({ server: { host: '127.0.0.1', port: 0, hmr: f
 await server.listen()
 const url = server.resolvedUrls.local[0]
 function probe() {
-  const log = (window.__p = { frames: [], gl: [], mark: '' })
+  const log = (window.__p = { frames: [], mark: '' })
   let last = performance.now()
   const tick = () => {
     const n = performance.now()
@@ -32,56 +33,10 @@ function probe() {
     requestAnimationFrame(tick)
   }
   requestAnimationFrame(tick)
-  const P = WebGL2RenderingContext.prototype
-  for (const k of [
-    'linkProgram',
-    'texImage2D',
-    'texSubImage2D',
-    'texImage3D',
-    'texStorage2D',
-    'texStorage3D',
-    'texSubImage3D',
-    'bufferData',
-    'getProgramParameter',
-    'getProgramInfoLog',
-    'getUniformLocation',
-    'getActiveUniform',
-    'generateMipmap',
-    'readPixels',
-    'drawElements',
-    'drawArrays',
-    'drawElementsInstanced',
-    'clientWaitSync',
-    'renderbufferStorageMultisample',
-  ]) {
-    const f = P[k]
-    P[k] = function (...a) {
-      const s = performance.now(),
-        r = f.apply(this, a),
-        ms = performance.now() - s
-      if (
-        ms > 3 ||
-        k === 'linkProgram' ||
-        k === 'texStorage2D' ||
-        (k.startsWith('tex') && (a[3] > 900 || a[4] > 900))
-      )
-        log.gl.push([
-          s,
-          +ms.toFixed(1),
-          k,
-          k.startsWith('tex')
-            ? a
-                .filter((x) => typeof x === 'number')
-                .slice(1, 7)
-                .join('x')
-            : '',
-        ])
-      return r
-    }
-  }
   try {
     new PerformanceObserver((l) => {
-      for (const e of l.getEntries()) log.gl.push([e.startTime, +e.duration.toFixed(1), 'longtask', ''])
+      for (const e of l.getEntries())
+        __graphics.calls.push({ at: e.startTime, ms: +e.duration.toFixed(1), name: 'longtask', about: '' })
     }).observe({ type: 'longtask' })
   } catch {}
 }
@@ -95,20 +50,20 @@ function report(p, from, to = Infinity) {
   const long = fr
     .filter((f) => f[1] > 30)
     .map(([t, ms, m]) => {
-      const during = p.gl.filter((g) => g[0] >= t - ms - 2 && g[0] <= t)
-      const links = during.filter((g) => g[2] === 'linkProgram').length
+      const within = (l) => l.at >= t - ms - 2 && l.at <= t
+      const calls = p.calls.filter(within)
       return {
         at: Math.round(t - from),
         ms: Math.round(ms),
         mark: m,
-        links,
-        slow: during
-          .filter((g) => g[2] !== 'linkProgram' && g[1] > 3)
-          .map((g) => g[2] + ' ' + g[3] + ' ' + g[1])
+        built: p.shaders.filter((l) => l.built && within(l)).map((l) => l.name),
+        slow: calls
+          .filter((c) => c.ms > 3)
+          .map((c) => `${c.name} ${c.about} ${c.ms}`)
           .slice(0, 6),
-        tex: during
-          .filter((g) => g[2].startsWith('tex'))
-          .map((g) => g[2] + ' ' + g[3])
+        made: calls
+          .filter((c) => c.about)
+          .map((c) => c.name + ' ' + c.about)
           .slice(0, 6),
       }
     })
@@ -127,37 +82,42 @@ async function steady(seconds) {
   const { MatchWorld } = await import('/src/matchWorld.ts')
   const proto = MatchWorld.prototype,
     draw = proto.draw
-  const gl = document.querySelector('#scene').getContext('webgl2'),
-    tm = gl.getExtension('EXT_disjoint_timer_query_webgl2')
-  const pend = [],
-    s = [],
-    gpu = []
-  let last
+  const s = []
+  const gpu = []
+  let last,
+    pixels = 0,
+    asking = false,
+    drawn = 0
   proto.draw = function (...a) {
     const { renderer } = this.host,
       info = renderer.info,
       auto = info.autoReset
+    pixels = renderer.domElement.width * renderer.domElement.height
     info.autoReset = false
     info.reset()
-    while (pend.length && gl.getQueryParameter(pend[0], gl.QUERY_RESULT_AVAILABLE)) {
-      const q = pend.shift()
-      gpu.push(gl.getQueryParameter(q, gl.QUERY_RESULT) / 1e6)
-      gl.deleteQuery(q)
-    }
-    const q = tm && pend.length < 8 ? gl.createQuery() : null
-    if (q) gl.beginQuery(tm.TIME_ELAPSED_EXT, q)
     const t = performance.now()
     try {
       return draw.apply(this, a)
     } finally {
       const cpu = performance.now() - t
-      if (q) {
-        gl.endQuery(tm.TIME_ELAPSED_EXT)
-        pend.push(q)
-      }
       info.autoReset = auto
-      if (last) s.push({ cpu, frame: t - last, calls: info.render.calls, tris: info.render.triangles })
+      if (last) s.push({ cpu, frame: t - last, calls: info.render.drawCalls, tris: info.render.triangles })
       last = t
+      // The card answers a few frames later, for every pass since the last time.
+      drawn++
+      if (!asking) {
+        asking = true
+        const frames = drawn
+        drawn = 0
+        const pool = renderer.backend.timestampQueryPool.render
+        renderer
+          .resolveTimestampsAsync('render')
+          .then(() => {
+            const spent = [...(pool?.timestamps?.values() ?? [])].reduce((sum, ms) => sum + ms, 0)
+            if (spent > 0) gpu.push(spent / frames)
+          })
+          .finally(() => (asking = false))
+      }
     }
   }
   await new Promise((r) => setTimeout(r, seconds * 1000))
@@ -179,7 +139,7 @@ async function steady(seconds) {
     calls: pc(col('calls'), 0.5),
     calls95: pc(col('calls'), 0.95),
     tris: pc(col('tris'), 0.5),
-    px: gl.drawingBufferWidth * gl.drawingBufferHeight,
+    px: pixels,
     actors: g?.actors.length,
     phase: g?.phase,
     heap: Math.round((performance.memory?.usedJSHeapSize ?? 0) / 1e6),
@@ -229,11 +189,12 @@ async function fresh() {
   )
   const p = await ctx.newPage()
   p.on('pageerror', (e) => console.log('PAGEERROR', e.message))
+  await p.addInitScript(graphicsProbe)
   await p.addInitScript(probe)
   return { b, p, cdp: await ctx.newCDPSession(p) }
 }
 const enter = async (p, q) => {
-  await p.goto(url + '?lab&god=1&seed=7&difficulty=normal&' + q)
+  await p.goto(url + '?lab&gputime&god=1&seed=7&difficulty=normal&' + (flag('webgl') ? 'webgl&' : '') + q)
   await p.waitForFunction(() => window.__lab?.game?.phase, null, { timeout: 180000 })
   await p.waitForTimeout(3500)
 }
@@ -253,10 +214,7 @@ if (only.includes('intro') || only.includes('fight'))
     await enter(p, 'boss=' + boss)
     await p.evaluate(() => __lab.jump(__lab.game.wave - 1))
     await p.waitForTimeout(3500)
-    const gpu = await p.evaluate(() => {
-      const g = document.querySelector('#scene').getContext('webgl2')
-      return g.getParameter(g.getExtension('WEBGL_debug_renderer_info').UNMASKED_RENDERER_WEBGL)
-    })
+    const gpu = await p.evaluate(() => document.querySelector('#scene').dataset.backend)
     const [r, profile] = await prof(cdp, async () => {
       const from = await p.evaluate(() => {
         __p.mark = 'intro'
@@ -268,7 +226,7 @@ if (only.includes('intro') || only.includes('fight'))
         __p.mark = 'fight'
       })
       await p.waitForTimeout(3000)
-      return [await p.evaluate(() => __p), from]
+      return [await p.evaluate(() => ({ ...__p, ...__graphics })), from]
     })
     save('intro ' + boss, { gpu, ...report(...r) })
     if (profile) writeFileSync(path.join(out, `${label}-intro-${boss}.cpuprofile`), JSON.stringify(profile))

@@ -1,12 +1,13 @@
 // List how long each shader takes to become ready on a first visit. The last
 // to finish comes first.
 //
-//   node tools/shaders.mjs [--amd] [--eager] [--runs=3]
+//   node tools/shaders.mjs [--amd] [--eager] [--webgl] [--runs=3]
 //
 // Serves the production build in dist, so run `vp run build` first. --eager
-// presses play as soon as the menu appears.
+// presses play as soon as the menu appears. --webgl measures the fallback.
 import { spawn } from 'node:child_process'
 import { chromium } from 'playwright'
+import { graphicsProbe } from './graphicsProbe.mjs'
 
 const flag = (n) => process.argv.includes('--' + n)
 const runs = Number(process.argv.find((a) => a.startsWith('--runs='))?.slice(7) ?? 3)
@@ -20,43 +21,8 @@ for (let i = 0; !(await fetch(url + '/health').catch(() => 0)); i++) {
   await new Promise((r) => setTimeout(r, 100))
 }
 
-function probe() {
-  const log = (window.__shaders = { programs: [], press: 0, fight: 0 })
-  const P = WebGL2RenderingContext.prototype
-  const { getProgramParameter, shaderSource, attachShader, linkProgram } = P
-  const sources = new WeakMap(),
-    attached = new WeakMap()
-  P.shaderSource = function (shader, text) {
-    sources.set(shader, text)
-    return shaderSource.call(this, shader, text)
-  }
-  P.attachShader = function (program, shader) {
-    attached.set(program, sources.get(shader))
-    return attachShader.call(this, program, shader)
-  }
-  P.linkProgram = function (program) {
-    const at = performance.now()
-    linkProgram.call(this, program)
-    // Three attaches the fragment shader last.
-    const text = attached.get(program) ?? ''
-    const entry = {
-      type: [...text.matchAll(/SHADER_(?:NAME|TYPE) (.*)/g)].map((m) => m[1]).join('/'),
-      size: text.length,
-      at,
-      ready: 0,
-    }
-    log.programs.push(entry)
-    // Asking for anything but this status would wait for the compile.
-    const parallel = this.getExtension('KHR_parallel_shader_compile')
-    if (!parallel) return
-    const poll = () => {
-      const done =
-        !this.isProgram(program) || getProgramParameter.call(this, program, parallel.COMPLETION_STATUS_KHR)
-      if (done) entry.ready = performance.now()
-      else setTimeout(poll, 4)
-    }
-    setTimeout(poll)
-  }
+function watchPlay() {
+  const log = (window.__play = { press: 0, fight: 0 })
   const tick = () => {
     if (!log.fight && document.body?.classList.contains('playing')) log.fight = performance.now()
     requestAnimationFrame(tick)
@@ -73,10 +39,11 @@ try {
       args: flag('amd') ? ['--force_low_power_gpu'] : [],
     })
     const page = await browser.newPage({ viewport: { width: 1920, height: 1080 } })
-    await page.addInitScript(probe)
+    await page.addInitScript(graphicsProbe)
+    await page.addInitScript(watchPlay)
     await page.goto(url.replace('127.0.0.1', 'localhost') + '/health')
     await page.waitForTimeout(5000)
-    await page.goto(url)
+    await page.goto(url + (flag('webgl') ? '?webgl' : ''))
     await page.waitForSelector('.home nav')
     if (flag('eager')) {
       await page.evaluate(async () => {
@@ -86,21 +53,22 @@ try {
             .click()
         press('Play')
         await new Promise((r) => setTimeout(r, 50))
-        window.__shaders.press = performance.now()
+        window.__play.press = performance.now()
         press('Horde')
       })
-      await page.waitForFunction(() => window.__shaders.fight, null, { timeout: 60000 })
+      await page.waitForFunction(() => window.__play.fight, null, { timeout: 60000 })
     }
     await page.waitForTimeout(3000)
-    const { programs, press, fight } = await page.evaluate(() => window.__shaders)
+    const { shaders, press, fight } = await page.evaluate(() => ({ ...__play, shaders: __graphics.shaders }))
     const start = Math.round(fight - press)
-    console.log(`Run ${run}: ${programs.length} shaders` + (press ? `, match after ${start} ms` : ''))
-    for (const { type, size, at, ready } of programs.sort((a, b) => b.ready - a.ready))
+    console.log(`Run ${run}: ${shaders.length} shaders` + (press ? `, match after ${start} ms` : ''))
+    for (const { name, size, built, at, ready } of shaders.sort((a, b) => b.ready - a.ready))
       console.log(
         ready ? `${Math.round(ready - at)} ms` : 'unknown',
         `from ${Math.round(at)} ms`,
-        type || 'unnamed',
+        name || 'unnamed',
         `${size} characters`,
+        built ? '(the frame waited)' : '',
       )
     await browser.close()
   }
