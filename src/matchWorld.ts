@@ -537,6 +537,7 @@ export class MatchWorld {
       await host.runPreMenu((r) => {
         noShadowDraw(r, () => {
           this.effects.warm(r, game)
+          this.air.render(r, warmCam)
           this.effects.mirror.render(r, warmScene, warmCam, game.fields, this.arena.print, true)
         })
       })
@@ -1313,6 +1314,7 @@ export class MatchWorld {
     this.trace(high)
     try {
       this.effects.flow(host.renderer, dt, game)
+      this.air.render(host.renderer, host.camera)
       this.effects.mirror.render(
         host.renderer,
         host.scene,

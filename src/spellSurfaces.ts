@@ -130,7 +130,7 @@ const SUN = vec3(-0.42, 0.84, 0.34)
 // back in the world, to ask what stands in it.
 export const cloud = (volume: Shade) => {
   const gasAt = (p: Shade): Shade => volume.sample(p).level(0)
-  return Fn(([eye, vertex, dye, phase, center, size]: Shade[]) => {
+  return Fn(([eye, vertex, dye, phase, center, size, holds]: Shade[]) => {
     const ray = normalize(vertex.sub(eye)).toVar()
     const mid = eye.sub(ray.mul(dot(ray, eye))).toVar()
     const h = dot(mid, mid).oneMinus().toVar()
@@ -161,13 +161,25 @@ export const cloud = (volume: Shade) => {
       relief = float(0).toVar(),
       lit = float(0.65).toVar()
     const shadowStep = bool(true).toVar()
-    const room = float(1).toVar()
+    // Nothing is seen past the first solid thing in the way, and the smoke thins
+    // out on its way there.
+    const wall = float(9).toVar()
+    If(holds.greaterThan(0), () => {
+      const from = mid.sub(ray.mul(span)).mul(size).add(center)
+      wall.assign(
+        bulk
+          .reach(from, ray.mul(span.mul(2)).mul(size))
+          .mul(span)
+          .mul(2),
+      )
+    })
+    const gone = jitter.mul(stride).toVar()
     Loop(steps, () => {
-      // Nothing is seen past the first solid thing in the way.
-      room.mulAssign(bulk.room(center.add(p.mul(size))))
+      const room = smoothstep(-0.04, 0.3, wall.sub(gone)).toVar()
       If(room.lessThan(0.02), () => {
         Break()
       })
+      gone.addAssign(stride)
       const dist = length(p).toVar()
       const q = p.mul(scale).add(advection).toVar()
       const warp = gasAt(q).toVar()
@@ -264,6 +276,7 @@ function cloudNodes(volume: Shade): Partial<NodeMaterial> {
       varying(attribute('state', 'vec4')),
       flat(center),
       flat(size),
+      flat(bulk.holds(center, size)),
     ),
   }
 }

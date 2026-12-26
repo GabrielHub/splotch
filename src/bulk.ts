@@ -1,5 +1,20 @@
 import { DataTexture, LinearFilter, RedFormat } from 'three'
-import { cameraPosition, float, Fn, If, max, min, normalize, smoothstep, texture, uniform } from 'three/tsl'
+import {
+  Break,
+  cameraPosition,
+  float,
+  Fn,
+  If,
+  Loop,
+  max,
+  min,
+  normalize,
+  smoothstep,
+  step,
+  texture,
+  uniform,
+  vec3,
+} from 'three/tsl'
 import { look, shown } from './looks.ts'
 import { broken, type Game } from './model.ts'
 import type { Shade } from './shade.ts'
@@ -90,20 +105,46 @@ class Bulk {
     const open = float(1).toVar()
     If(this.live.greaterThan(0), () => {
       const away = normalize(p.sub(cameraPosition)).toVar()
-      for (const step of [0, 0.35, 0.7, 1]) {
-        const met = smoothstep(-0.12, 0.12, this.under(p.add(away.mul(step * NEAR))))
-        open.assign(min(open, max(step, met.oneMinus())))
+      for (const share of [0, 0.35, 0.7, 1]) {
+        const met = smoothstep(-0.12, 0.12, this.under(p.add(away.mul(share * NEAR))))
+        open.assign(min(open, max(share, met.oneMinus())))
       }
     })
     return open
   })
-  // For smoke with a body: how much of it there is room for at a point.
-  readonly room = Fn(([p]: [Shade]) => {
-    const open = float(1).toVar()
+  // Whether anything stands inside a ball of smoke at all. Most have nothing in
+  // them, so ask that once for the whole ball.
+  readonly holds = Fn(([center, size]: [Shade, Shade]) => {
+    const deep = float(-1).toVar()
     If(this.live.greaterThan(0), () => {
-      open.assign(smoothstep(-0.3, 0.1, this.under(p)).oneMinus())
+      for (const [x, z] of [
+        [0, 0],
+        [0.7, 0],
+        [-0.7, 0],
+        [0, 0.7],
+        [0, -0.7],
+        [0.5, 0.5],
+        [-0.5, 0.5],
+        [0.5, -0.5],
+        [-0.5, -0.5],
+      ])
+        deep.assign(max(deep, this.under(center.add(size.mul(vec3(x, -0.6, z))))))
     })
-    return open
+    return step(0, deep)
+  })
+  // How far a ray gets through such a ball before it meets something, as a share
+  // of its way from one side to the other.
+  readonly reach = Fn(([from, way]: [Shade, Shade]) => {
+    const far = float(2).toVar()
+    const steps = 7
+    Loop(steps, ({ i }: { i: Shade }) => {
+      const t = float(i).add(0.5).div(steps).toVar()
+      If(this.under(from.add(way.mul(t))).greaterThan(0), () => {
+        far.assign(t.sub(0.5 / steps))
+        Break()
+      })
+    })
+    return far
   })
 }
 export const bulk = new Bulk()
