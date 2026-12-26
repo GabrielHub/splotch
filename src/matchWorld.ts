@@ -45,7 +45,8 @@ import { Rewards } from './rewards'
 import { RINGS, type Draft } from './systems/chests'
 import { aside, compiled, shadowsCompiled, toScreen, type Renderer } from './passes'
 import { canTrace, rays, type Solid, type SpellShadows } from './rays'
-import { fitLooks } from './looks'
+import { fitLooks, shown } from './looks'
+import { detail } from './detail'
 import { Air } from './weather'
 import { lean, rideTime, rush } from './ascent'
 import { SMOTHER } from './systems/bosses/lampblack'
@@ -611,7 +612,11 @@ export class MatchWorld {
     const metre = renderer.domElement.height / (2 * Math.tan((camera.fov * Math.PI) / 360))
     for (const { hero } of this.cast.values())
       if (hero instanceof Hero && hero.root.visible)
-        hero.seen((metre * hero.root.scale.x) / camera.position.distanceTo(hero.root.position))
+        hero.seen(
+          shown(detail)
+            ? (metre * hero.root.scale.x) / camera.position.distanceTo(hero.root.position)
+            : Infinity,
+        )
   }
 
   // Follow rays only while a spell is bright enough to throw a shadow.

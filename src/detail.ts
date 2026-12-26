@@ -1,3 +1,5 @@
+import { look } from './looks.ts'
+
 // Fewer triangles for a body that is small on the screen. Every piece is thinned
 // by itself and only its triangles change, so a thinned fighter wears the same
 // corners, bones and paint as the whole one.
@@ -6,6 +8,13 @@
 // coarsest one that stays within a pixel of the truth, so nobody sees it change.
 export const STRAYS = [0.008, 0.016, 0.032] as const
 const ROUGH = 0.032
+
+// It wins time back, so a slow machine is the last that should go without.
+export const detail = look('detail', {
+  title: 'Fewer triangles for fighters that are small on the screen',
+  on: true,
+  free: true,
+})
 
 // Triangles of one ink on one joint, as corners of the shared mesh.
 export type Piece = { slot: number; joint: number; indices: number[] }
