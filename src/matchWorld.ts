@@ -785,6 +785,7 @@ export class MatchWorld {
       if (e.kind === 'hit') {
         puppet.hit = 1
         if (e.shock) puppet.hero.shock()
+        if (!calm) puppet.hero.buffet(e.dx, e.dz, 3.2 + Math.min(8, (e.value ?? 0) * 0.26))
         if (e.target === self) this.impact.jar(e)
         // The local fighter answers the controls at once, so only its pose waits.
         if (!calm) puppet.hold.hit(e.value ?? 0, e.dx, e.dz, puppet.local ? 0 : give(puppet))

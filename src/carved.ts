@@ -231,6 +231,8 @@ export abstract class Carved {
     this.heavy = heavy
     this.attackTime = 0
   }
+  // A blow travelling this way across the court. Most of them don't budge.
+  buffet(_dx: number, _dz: number, _power: number) {}
   shock() {
     this.shockTime = 0.3
   }

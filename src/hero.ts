@@ -32,6 +32,7 @@ import { bend, plant } from './limbs.ts'
 import { Clearance } from './emotes/clear.ts'
 import { Performer, type Room } from './emotes/performer.ts'
 import { duration, type Hit, type Move } from './emotes/pose.ts'
+import { Recoil } from './recoil.ts'
 import { Tumble } from './tumble.ts'
 import { Visor } from './visor.ts'
 import { shockPrint } from './shockPrint.ts'
@@ -174,6 +175,7 @@ export class Hero {
   private readonly clearance?: Clearance
   private readonly crest?: Crest
   private readonly visor?: Visor
+  private readonly recoil = new Recoil(this.rig)
   // A move puts something down hard: a boot, a body or a weapon.
   onHit?: (hit: Hit) => void
 
@@ -392,8 +394,7 @@ export class Hero {
     const twist =
       0.16 * swing + 0.18 * this.beside + (blade ? 0.55 : 0.34) * strike - 0.28 * windup - 0.13 * idle
     const { chest, head, thighL, thighR, shinL, shinR } = this.rig
-    chest.position.x = 0.034 * kick
-    chest.position.y = 330 / 375 + lift
+    chest.position.set(0.034 * kick, 330 / 375 + lift, 0)
     chest.rotation.set(
       0.18 * this.forward +
         0.07 * running +
@@ -454,6 +455,7 @@ export class Hero {
       hit: this.flinch,
     })
     chest.position.y -= stance.drop
+    chest.position.add(this.recoil.hips)
     // Pivot the whole puppet for Spin. Keep root yaw (aim) untouched
     // and sample the ground under the rotating stance in its own frame.
     const spinning = this.kind === 'player' && blade && this.heavy && t < 1
@@ -485,6 +487,7 @@ export class Hero {
       const foot = side === 1 ? this.rig.footL : this.rig.footR
       const angle = side * 0.062 + 0.27 * this.beside
       thigh.position.set((side * 48) / 375 + 0.021 * kick, 325 / 375 + lift - stance.drop, 0)
+      thigh.position.add(this.recoil.hips)
       const gradeHeight = side * width * gradeX - reach * gradeZ
       goal.set(
         side * width,
@@ -514,6 +517,7 @@ export class Hero {
     // The stances are keyed once for everyone. Bend each arm around whatever
     // this fighter wears. A move does the same for itself.
     else this.clearance?.settle(dt, this.hold === 'level')
+    this.recoil.update(dt)
     this.crest?.update(dt)
     this.cloth?.update(dt, this.rig, { ground, heat, slow, fields })
     for (const swing of this.swings) swing.update(dt)
@@ -627,6 +631,14 @@ export class Hero {
     this.heavy = heavy
     this.elapsed = 0
   }
+  // A blow travelling this way across the court. It moves the drawing only.
+  buffet(dx: number, dz: number, power: number) {
+    if (this.tumble || this.kind in creatures) return
+    const { y } = this.root.rotation
+    const c = Math.cos(y),
+      s = Math.sin(y)
+    this.recoil.hit(dx * c - dz * s, dx * s + dz * c, power)
+  }
   shock() {
     if (!this.bones) {
       this.bones = shockPrint(this.body, this.kind)
@@ -640,6 +652,7 @@ export class Hero {
   fall(vx: number, vz: number, vy = 4.8, ground?: (x: number, z: number) => number) {
     this.fallGround = ground
     this.performer?.stop()
+    this.recoil.rest()
     // The ragdoll throws the chest about in one piece. Hand it the lean of the
     // shoulders, so the head and arms start from where they were.
     const { chest, ribs } = this.rig
@@ -680,6 +693,7 @@ export class Hero {
     this.body.skeleton.pose()
     this.clearance?.reset()
     this.visor?.reset()
+    this.recoil.rest()
     for (const swing of this.swings) swing.hang()
     this.animate(0)
   }

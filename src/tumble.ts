@@ -1,7 +1,7 @@
 import { Matrix4, Quaternion, Vector3, type Bone, type Group } from 'three'
+import { BodyPoints, STEP as h } from './bodyPoints.ts'
 import { equipmentTips, palm, type Joint } from './fighterArt.ts'
 
-const h = 1 / 90
 const delta = new Vector3(),
   dir = new Vector3()
 const axisX = new Vector3(),
@@ -16,15 +16,15 @@ const anti = new Quaternion(),
  * from the chassis. Each released piece retains its own articulated joints. */
 export class Tumble {
   private readonly rig: Record<Joint, Bone>
-  private points: Vector3[] = []
-  private prev: Vector3[] = []
+  private readonly body = new BodyPoints()
+  private readonly points = this.body.at
+  private readonly prev = this.body.was
   private floor: number[] = []
   private radii: number[] = []
   private transform: Matrix4
   private chestAlignment = new Quaternion()
   private scale: number
   private ground?: (x: number, z: number) => number
-  private links: [number, number, number, number][] = []
   private limbs: [Joint, number, number, Vector3, Quaternion, Joint?, boolean?][] = []
   private tip?: Vector3
   private level: number
@@ -65,8 +65,7 @@ export class Tumble {
       const spin = p.y - 0.85
       const v = delta.set(impulse.z * 0.13 + 2.1, p.x * 2.4, impulse.x * 0.17 + 2.6)
       v.multiplyScalar(spin).add(impulse)
-      this.points.push(p)
-      this.prev.push(p.clone().addScaledVector(v, -h))
+      this.body.add(p, p.clone().addScaledVector(v, -h))
       this.floor.push(level + radius)
       this.radii.push(radius)
     }
@@ -102,18 +101,13 @@ export class Tumble {
     anchor('footR', 0.15)
     anchor('footL', 0.14, 33, -75, 51)
     anchor('footR', 0.14, -33, -75, 51)
-    const tie = (a: number, b: number, min = 1, max = 1) => {
-      const distance = this.points[a].distanceTo(this.points[b])
-      this.links.push([a, b, distance * min, distance * max])
-    }
+    const tie = this.body.tie.bind(this.body)
     // Duplicate the socket in the exact animated pose and fan the chain away
     // from it. Offset the distal impulse to give each piece angular momentum.
     const angle = Math.atan2(impulse.x, impulse.z)
     const scatter = 0.24 * Math.sin(angle + root.position.x * 0.73 + root.position.z * 0.52)
     const release = (socket: number, chain: number[], x: number, y: number, z: number) => {
-      const id = this.points.length
-      this.points.push(this.points[socket].clone())
-      this.prev.push(this.prev[socket].clone())
+      const id = this.body.add(this.points[socket].clone(), this.prev[socket].clone())
       this.floor.push(this.floor[socket])
       this.radii.push(this.radii[socket])
       const burst = Math.min(1.25, 0.66 + Math.hypot(vx, vz) / 12) * (1 + scatter * Math.cos(socket))
@@ -166,7 +160,7 @@ export class Tumble {
       for (let j = i + 1; j < shells.length; j++) {
         const a = shells[i],
           b = shells[j]
-        this.links.push([a, b, this.radii[a] + this.radii[b] + 0.09, Infinity])
+        this.body.ties.push([a, b, this.radii[a] + this.radii[b] + 0.09, Infinity])
       }
     // Keep the knot and the weight of the trailing fabric in the torso
     // solve. The individual folds continue to follow the animated chest.
@@ -190,21 +184,12 @@ export class Tumble {
     const points = this.points
     for (let i = 0; i < points.length; i++) {
       const p = points[i]
-      delta.subVectors(p, this.prev[i]).multiplyScalar(0.997)
-      this.prev[i].copy(p)
-      p.add(delta)
+      this.body.coast(i, 0.997)
       p.y -= h * h * this.gravity
       this.floor[i] = this.elevation(p) + this.radii[i]
     }
     for (let pass = 0; pass < 6; pass++) {
-      for (const [a, b, min, max] of this.links) {
-        delta.subVectors(points[b], points[a])
-        const l = delta.length()
-        if ((l >= min && l <= max) || l < 1e-6) continue
-        delta.multiplyScalar(0.5 * (1 - (l < min ? min : max) / l))
-        points[a].add(delta)
-        points[b].sub(delta)
-      }
+      this.body.relax()
       for (let i = 0; i < points.length; i++) {
         const p = points[i],
           floor = this.floor[i]
