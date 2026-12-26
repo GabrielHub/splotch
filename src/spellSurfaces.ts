@@ -443,6 +443,8 @@ function batch(
   }
 }
 export class SpellSurfaces {
+  // Whether any of the fronts is a wave.
+  private wet = false
   private elevation = texture(new T.Texture())
   private volume = texture3D(densityMap())
   readonly fronts
@@ -460,12 +462,13 @@ export class SpellSurfaces {
       48,
       true,
     )
-    this.fronts.mesh.onBeforeRender = backdrop.before
+    this.fronts.mesh.onBeforeRender = backdrop.before(() => this.wet)
     root.add(this.fronts.mesh, this.clouds.mesh)
   }
   begin(elevation: T.Texture) {
     this.elevation.value = elevation
     this.fronts.mesh.count = this.clouds.mesh.count = 0
+    this.wet = false
   }
   plume(
     x: number,
@@ -492,6 +495,7 @@ export class SpellSurfaces {
     seed: number,
   ) {
     const { x, z, r } = shape
+    if (water) this.wet = true
     this.fronts.emit(x, 0.095, z, r * scale, h, c, age, water ? 1 : 0, fade, seed, shape)
   }
   end() {

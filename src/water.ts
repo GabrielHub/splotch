@@ -275,12 +275,19 @@ export class Backdrop {
     this.fresh = false
   }
 
-  readonly before = (renderer: Copier, _scene: T.Scene, camera: T.Camera) => {
-    // Compiling asks for this as well, when there is no picture to copy yet.
-    if (rehearsing()) return
+  // Whatever draws water calls this first. The same meshes draw fire, lightning
+  // and leaves too, so `wet` says whether there is any water in it now. Without
+  // some, the picture is spared a copy of all its pixels.
+  readonly before =
+    (wet: () => boolean = () => true) =>
+    (renderer: Copier, _scene: T.Scene, camera: T.Camera) =>
+      // Compiling asks for this as well, when there is no picture to copy yet.
+      rehearsing() || this.look(renderer, camera, wet())
+
+  private look(renderer: Copier, camera: T.Camera, wet: boolean) {
     const u = this.uniforms
     const main = renderer.getRenderTarget() === null
-    if (!main || !this.enabled) {
+    if (!main || !this.enabled || !wet) {
       u.clear.value = main ? 0 : -1
       return
     }

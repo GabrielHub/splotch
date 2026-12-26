@@ -152,7 +152,7 @@ export class Breakers {
     )
     this.mesh.frustumCulled = false
     this.mesh.renderOrder = 8.5
-    this.mesh.onBeforeRender = backdrop.before
+    this.mesh.onBeforeRender = backdrop.before()
   }
 
   reset() {
