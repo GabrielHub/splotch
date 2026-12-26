@@ -22,6 +22,7 @@ import {
   reflect,
   sin,
   smoothstep,
+  sqrt,
   varying,
   vec2,
   vec3,
@@ -36,6 +37,7 @@ import { onPaving } from '../floorCast'
 import { Stamped, standing, tinted } from '../floorMarks'
 import { Magic } from '../magic'
 import type { Shade } from '../shade'
+import { film, rainbow } from '../shine'
 import { type Backdrop, waterShader } from '../water'
 
 export const tau = Math.PI * 2
@@ -164,7 +166,7 @@ function beads(backdrop: Backdrop['uniforms']) {
 
 // Bubbles of air, which are all edge: clear in the middle, bright round the
 // rim, with an ink line that keeps them off a pale floor.
-const bubble = Fn(([at, shade]: [Shade, Shade]) => {
+const bubble = Fn(([at, shade, place]: Shade[]) => {
   const r = length(at).toVar()
   const soft = fwidth(r).toVar()
   const body = smoothstep(soft.oneMinus(), soft.add(1), r).oneMinus().toVar()
@@ -178,8 +180,22 @@ const bubble = Fn(([at, shade]: [Shade, Shade]) => {
     .mul(smoothstep(0.8, 0.86, r).oneMinus())
     .mul(smoothstep(0.55, 0.85, dot(at.div(max(r, 0.001)), vec2(0.68, -0.73))))
     .toVar()
-  const color = mix(shade, vec3(1), max(glint, pool))
-  const cover = max(rim.mul(rim).mul(0.5).add(0.07), max(glint, pool.mul(0.9)))
+  const color = mix(shade, vec3(1), max(glint, pool)).toVar()
+  const cover = max(rim.mul(rim).mul(0.5).add(0.07), max(glint, pool.mul(0.9))).toVar()
+  // The skin drains to the bottom and slides about, so its colors run in bands.
+  const slide = sin(
+    at.x
+      .mul(3.1)
+      .add(sin(at.y.mul(4.3).add(place.x)).mul(1.4))
+      .add(place.y.mul(1.7)),
+  )
+  const hues = rainbow(sqrt(max(0, r.mul(r).oneMinus())), slide.mul(85).sub(at.y.mul(150)).add(430))
+  const shows = film.value
+    .mul(smoothstep(0.25, 0.8, r))
+    .mul(max(glint, pool).oneMinus())
+    .toVar()
+  color.assign(mix(color, hues.mul(1.15), shows.mul(0.8)))
+  cover.assign(max(cover, shows.mul(0.55)))
   return vec4(mix(color, vec3(0.05, 0.13, 0.2), line), body.mul(mix(cover, 0.72, line)))
 })
 // Each faces the eye.
@@ -193,7 +209,7 @@ function bubbles() {
       transparent: true,
       depthWrite: false,
       vertexNode: cameraProjectionMatrix.mul(middle.add(vec4(reach, 0, 0))),
-      fragmentNode: bubble(varying(at), varying(tinted)),
+      fragmentNode: bubble(varying(at), varying(tinted), varying(standing.element(3).xyz)),
     },
   )
 }

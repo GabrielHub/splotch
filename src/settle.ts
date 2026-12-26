@@ -1,5 +1,5 @@
 import { Color, Vector4 } from 'three'
-import { clamp, float, Fn, fwidth, If, max, min, mix, smoothstep, uniform, vec2, vec3, vec4 } from 'three/tsl'
+import { clamp, Fn, fwidth, If, max, min, mix, smoothstep, uniform, vec2, vec3, vec4 } from 'three/tsl'
 import { patches } from './grain.ts'
 import { look, shown } from './looks.ts'
 import type { Shade } from './shade.ts'
@@ -39,7 +39,7 @@ const COATS: Partial<Record<Climate, Coat>> = {
   float: { lies: 0.7, deep: 0.08, climbs: 0.35, lit: '#e6dfc4', dim: '#b8b196', line: 0.4 },
   echo: { lies: 0.62, lit: '#cfcfdb', dim: '#a9a9bd', stain: 0.3 },
   lean: { lies: 0.45, lit: '#e2d3ab', dim: '#bda878', stain: 0.35 },
-  vivid: { lies: 0.52, deep: 0.05, hangs: 0.9, lit: '#dcb3c8', dim: '#b98aa6', line: 0.8, sheen: 0.4 },
+  vivid: { lies: 0.44, deep: 0.05, hangs: 0.9, lit: '#dcb3c8', dim: '#b98aa6', line: 0.8, sheen: 0.4 },
   flood: {
     lies: 0.8,
     hangs: 1.7,
@@ -112,9 +112,8 @@ export const heaped = Fn(([brink, lip, at]: Shade[]) => {
 })
 
 // The stone with its coat on: a color, and its sheen in w. `up` is how far a face
-// looks up, `brink` and `lip` are from brinks.ts, and `keeps` is what is left
-// once blows and spells have knocked some of it off.
-export const settled = Fn(([stone, p, up, brink, lip, keeps, clock]: Shade[]) => {
+// looks up, `lip` is from brinks.ts, and `keeps` is what is left once blows and spells have knocked some of it off.
+export const settled = Fn(([stone, p, up, lip, keeps, clock]: Shade[]) => {
   const out = vec4(stone, 0).toVar()
   const much = amount.mul(keeps).toVar()
   If(much.greaterThan(0), () => {

@@ -29,6 +29,7 @@ import {
 } from 'three/tsl'
 import type { fighterArt } from './fighterArt.ts'
 import { wornValue, type Shade, toEye } from './shade.ts'
+import { ShineLight, shone } from './shine.ts'
 import { PlainLambert } from './stock.ts'
 import { gloomed, sunlight, sunlightAt, sunwardInView } from './sunlight.ts'
 
@@ -115,6 +116,7 @@ const dressed = Fn(([outgoing]: [Shade]) => {
       col.assign(mix(trim, INK, smoothstep(aa.negate().add(0.54), aa.add(0.54), angle)))
       col.assign(mix(col, dye, smoothstep(aa.negate().add(0.85), aa.add(0.85), st.y)))
     })
+  const printed = vec3(col).toVar()
   const dots = smoothstep(0.16, 0.27, length(fract(print).sub(0.5))).oneMinus()
   col.mulAssign(
     dots
@@ -130,6 +132,10 @@ const dressed = Fn(([outgoing]: [Shade]) => {
   // Apply it before the singe and piping so the black hem stays crisp.
   const grazing = clamp(dot(normalView, eye), 0, 1).oneMinus().toVar()
   col.addAssign(light.mul(0.12).add(0.025).mul(grazing).mul(grazing))
+  // A spell behind it shows through the weave, in the color of the dye.
+  const { behind } = shone
+  const glow = behind.div(max(behind.r, max(behind.g, behind.b)).mul(0.65).add(1))
+  col.addAssign(printed.mul(glow).mul(charred.oneMinus()))
   const wet = smoothstep(0.08, 0.58, damp.add(thread.mul(0.09))).toVar()
   If(wet.greaterThan(0), () => {
     const shine = pow(max(0, dot(reflect(eye.negate(), normalView), normalize(vec3(-0.4, 0.7, 0.65)))), 17)
@@ -159,6 +165,9 @@ class ClothMaterial extends PlainLambert {
     super({ side: DoubleSide })
     this.effects = effects
     this.maskNode = kept
+  }
+  override setupLightingModel() {
+    return new ShineLight({ soft: () => float(0.8) })
   }
   protected override shade(out: Shade): Shade {
     return vec4(dressed(out.rgb), out.a)

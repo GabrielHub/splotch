@@ -38,8 +38,10 @@ import {
 } from 'three/tsl'
 import { joints } from './rig.ts'
 import { turn, wornList, wornValue, type Shade, toEye } from './shade.ts'
+import { forged, metal, rainbow, scratched, ShineLight, shone } from './shine.ts'
 import { PlainLambert } from './stock.ts'
 import { gloomed, sunlight, sunlightAt, sunwardInView } from './sunlight.ts'
+import { FINISHES } from './wardrobe.ts'
 
 const CORES = 6
 const SLOTS = 13
@@ -105,6 +107,16 @@ const printCoord = varying(
   'printCoord',
 ) as Shade
 
+const PEARL = FINISHES.indexOf('Pearl'),
+  FOIL = FINISHES.indexOf('Foil')
+// How far along the weapon a point is, and across it. See `fromGlove` in arsenal.ts.
+const reach = dot(rest, vec3(-0.6, -0.8, 0))
+const width = dot(rest, vec3(0.8, -0.6, 0.35))
+const STEEL = 9,
+  // Steel on a creature, and the glass of a visor.
+  DARK = 6
+const steely = (slot: Shade): Shade => slot.equal(STEEL).or(slot.equal(DARK))
+
 const speck = (n: Shade) => fract(sin(n.mul(91.7)).mul(437.58))
 // The color of a dyed part under its finish, and how much of it is gilt.
 const weaponFinish = Fn(([slot]: [Shade]) => {
@@ -158,13 +170,44 @@ const weaponFinish = Fn(([slot]: [Shade]) => {
         .toVar()
       out.assign(vec4(mix(own, vec3(1, 0.56, 0.08), vein), vein))
     })
+    .ElseIf(kind.equal(PEARL), () => {
+      // Layers of shell under a clear coat. The color slides as it turns.
+      const facing = clamp(dot(toEye, normalView), 0, 1)
+      const p = rest.mul(9)
+      const layers = sin(p.x.add(sin(p.y.mul(1.7).add(p.z)).mul(1.3))).mul(70)
+      const shell = mix(own, vec3(1, 0.95, 0.9), 0.6)
+      const sheen = rainbow(facing, layers.add(420)).sub(0.42)
+      out.assign(vec4(shell.add(sheen.mul(0.34)), 0))
+    })
+    .ElseIf(kind.equal(FOIL), () => {
+      // Every crease lies its own way and splits the light into its own color.
+      const fold = crease(printCoord).toVar()
+      const facing = clamp(dot(toEye, normalView).add(fold.mul(0.2)), 0, 1)
+      const split = rainbow(facing, fold.mul(170).add(620)).toVar()
+      out.assign(vec4(mix(own, split.mul(1.1).add(0.05), 0.72), 0))
+    })
   return out
+})
+// Which way a crease of foil leans, from -1 to 1. Each square is folded once
+// from corner to corner.
+const crease = Fn(([at]: [Shade]) => {
+  const p = at.mul(0.13).toVar()
+  const cell = floor(p).toVar()
+  const f = p.sub(cell)
+  const half = step(f.x, f.y)
+  return speck(cell.x.add(cell.y.mul(7.3)).add(half.mul(3.1)))
+    .mul(2)
+    .sub(1)
 })
 
 const inked = Fn(([outgoing]: [Shade]) => {
   const slot = int(printData.x.add(0.5)).toVar()
   const coat = vec3(paint).toVar()
   const gilt = float(0).toVar()
+  // How much of it shines like metal, and which way its surface is bent.
+  const forge = float(steely(slot)).mul(metal.value).toVar()
+  const bend = float(0).toVar()
+  const lacquer = float(0).toVar()
   If(slot.equal(12), () => {
     slot.assign(8)
   }).ElseIf(slot.greaterThanEqual(10), () => {
@@ -172,6 +215,12 @@ const inked = Fn(([outgoing]: [Shade]) => {
     coat.assign(dressed.rgb)
     gilt.assign(dressed.a)
     slot.assign(slot.sub(9))
+    const kind = int(finish.add(0.5)).toVar()
+    lacquer.assign(kind.equal(PEARL).select(1, 0))
+    If(kind.equal(FOIL), () => {
+      forge.assign(1)
+      bend.assign(crease(printCoord).mul(0.45))
+    })
   })
   const eye = toEye
   const normal = normalView
@@ -235,6 +284,36 @@ const inked = Fn(([outgoing]: [Shade]) => {
     .ElseIf(slot.equal(0), () => {
       base.assign(paint)
     })
+  // Spells throw a glint off metal, and it keeps to what they lit.
+  const thrown = (light: Shade): Shade => light.div(max(light.r, max(light.g, light.b)).mul(0.5).add(1))
+  const fineness = fwidth(width).toVar()
+  If(forge.greaterThan(0), () => {
+    const scratches = scratched(width, fineness).mul(bend.equal(0).select(1, 0)).toVar()
+    const light = illumination.mul(0.5).add(0.6)
+    // No blade is quite flat, so the room lies across it at a slant.
+    const lap = fract(reach.mul(1.7).add(width.mul(2.6)))
+      .sub(0.5)
+      .abs()
+      .mul(1.6)
+      .sub(0.36)
+    const up = mirrored.y.mul(0.8).add(bend.equal(0).select(lap, bend))
+    const plate = forged(coat.mul(printData.y), up, sweep, scratches, light).toVar()
+    plate.addAssign(coat.mul(0.55).add(0.45).mul(thrown(shone.glint)).mul(scratches.mul(0.35).add(0.9)))
+    base.assign(mix(base, plate.add(ink), forge))
+  })
+  base.addAssign(
+    gilt
+      .mul(metal.value)
+      .mul(vec3(1, 0.77, 0.34))
+      .mul(thrown(shone.glint)),
+  )
+  // A clear coat over the pearl: a second, sharper glint above the first.
+  If(lacquer.greaterThan(0), () => {
+    const pane = smoothstep(sweep.negate().add(0.56), sweep.add(0.58), mirrored.y).mul(
+      smoothstep(sweep.negate().add(0.7), sweep.add(0.72), mirrored.y).oneMinus(),
+    )
+    base.addAssign(vec3(1, 0.99, 0.97).mul(pane.mul(0.34).add(rim.mul(0.4))))
+  })
   const print = float(1).toVar()
   If(jelly.greaterThan(0).and(slot.equal(1)), () => {
     // Look on through the skin. It is darker the deeper it goes, and
@@ -256,6 +335,8 @@ const inked = Fn(([outgoing]: [Shade]) => {
         .mul(face.oneMinus().mul(face.oneMinus()))
         .mul(smoothstep(-0.6, 0.5, facet).oneMinus()),
     )
+    // A spell behind it shows through, but not through the cores.
+    base.addAssign(coat.mul(0.8).add(0.12).mul(thrown(shone.behind)))
     const near = float(1e3).toVar()
     Loop(CORES, ({ i }: { i: Shade }) => {
       const core = cores.element(i).toVar()
@@ -354,6 +435,15 @@ export class InkMaterial extends PlainLambert {
   constructor(effects: Record<string, { value: unknown }>) {
     super()
     this.effects = effects
+  }
+  override setupLightingModel() {
+    const slot = int(printData.x.add(0.5))
+    const gold = slot.greaterThanEqual(10).and(finish.greaterThan(3.5)).and(slot.lessThan(12))
+    return new ShineLight({
+      steel: () => steely(slot).or(gold).select(1, 0),
+      along: reach,
+      soft: () => jelly,
+    })
   }
   protected override shade(out: Shade): Shade {
     return vec4(inked(out.rgb), out.a)

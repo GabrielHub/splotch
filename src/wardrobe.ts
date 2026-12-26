@@ -68,7 +68,7 @@ export const TINTS: readonly { name: string; paint?: number; trim?: number }[] =
   { name: 'Bone', paint: 0xfff0dc, trim: 0xff3b3b },
   { name: 'Midnight', paint: 0x2b2740, trim: 0x2ce2ff },
 ]
-export const FINISHES = ['Clean', 'Dripping', 'Halftone', 'Checkered', 'Cracked gold']
+export const FINISHES = ['Clean', 'Dripping', 'Halftone', 'Checkered', 'Cracked gold', 'Pearl', 'Foil']
 export const CHARMS = ['None', 'Ink drop', 'Bolt', 'Star', 'Die']
 // How many choices each weapon index has, wherever one arrives from outside.
 export const KIT = {

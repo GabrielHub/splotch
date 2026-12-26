@@ -29,6 +29,7 @@ import {
   select,
   sin,
   smoothstep,
+  sqrt,
   step,
   uniform,
   varyingProperty,
@@ -42,6 +43,7 @@ import { grit, patches } from './grain.ts'
 import { blown } from './gusts.ts'
 import { gather } from './settle.ts'
 import { Drawn, type Shade } from './shade.ts'
+import { film, rainbow } from './shine.ts'
 import { mods } from './systems/cards.ts'
 import { CLIMATES, gale, type Climate } from './systems/climate.ts'
 
@@ -235,9 +237,18 @@ export const scrapInk = Fn(([at, pick]: Shade[]) => {
           .toVar()
         const glint = falls([0.12, 0.24], length(at.sub(vec2(-0.36, 0.4)))).toVar()
         const under = falls([0.1, 0.2], r.sub(0.62).abs()).mul(smoothstep(0.2, 0.8, dot(at, vec2(0.6, -0.7))))
+        const hues = rainbow(sqrt(max(0, r.mul(r).oneMinus())), pick.mul(160).add(at.y.mul(-130)).add(400))
+        const skin = film.value
+          .mul(smoothstep(0.3, 0.75, r))
+          .mul(falls([0.9, 1], r))
+          .mul(glint.oneMinus())
+        const clear = mix(vec3(0.55, 0.86, 0.92), vec3(0.97, 1, 1), max(glint, rim.mul(0.6)))
         return [
-          mix(vec3(0.55, 0.86, 0.92), vec3(0.97, 1, 1), max(glint, rim.mul(0.6))),
-          max(max(rim.mul(0.85), glint), max(under.mul(0.4), step(1, r).oneMinus().mul(0.1))),
+          mix(clear, hues.mul(1.1), skin.mul(0.6)),
+          max(
+            max(max(rim.mul(0.85), glint), skin.mul(0.5)),
+            max(under.mul(0.4), step(1, r).oneMinus().mul(0.1)),
+          ),
         ]
       }),
     ),

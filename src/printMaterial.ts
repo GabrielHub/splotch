@@ -518,7 +518,7 @@ function colorStage(m: Maps, { under, kind }: Kinds): Print {
       .select(prop.select(0.32, 1), 0)
       .mul(state.a.mul(0.7).oneMinus())
       .mul(kind.lessThan(3.5).select(tint.a.oneMinus(), 1))
-    const coated = settled(albedo, worldP, faceInfo.z, brink, lip, keeps, m.seconds).toVar()
+    const coated = settled(albedo, worldP, faceInfo.z, lip, keeps, m.seconds).toVar()
     albedo.assign(coated.rgb)
     soaked.assign(max(soaked, coated.a))
   })
