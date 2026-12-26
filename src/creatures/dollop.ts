@@ -8,6 +8,7 @@ import { GLOW } from '../sculpt'
 import { MOODS, sculpt, type Mood, type SlimeKind } from '../slimes'
 import { DOLLOP, FLAT, HOP, SWELL, slimeAt } from '../systems/bosses/dollop'
 import { Creature } from './creature'
+import { SoftBody } from './softBody'
 
 const inks: Record<SlimeKind, Inks> = {
   dollop: [0xb25cff, 0x5a2bb0, 0xfff6d8],
@@ -23,6 +24,7 @@ abstract class Jelly extends Creature {
   protected squash = 0
   protected wobble = 0
   protected airborne = false
+  protected readonly flesh = new SoftBody()
   constructor(kind: SlimeKind) {
     super(inks[kind], (casts[kind] ??= sculpt(kind)))
     this.kind = kind
@@ -31,7 +33,25 @@ abstract class Jelly extends Creature {
   protected start(dt: number, pose: Pose, rig?: Rig) {
     const fall = this.begin(dt, pose, rig)
     this.relax()
+    // Its face floats on the front of it.
+    const { x, z } = this.flesh.update(dt, this.bone)
+    for (const key of ['visor', ...MOODS]) {
+      if (!this.bone[key]) continue
+      this.bone[key].position.x += x
+      this.bone[key].position.z += z
+    }
     this.art.effects.palette.value[GLOW].set(inks[this.kind][2]).multiplyScalar((1 - fall) * (rig?.lamp ?? 1))
+  }
+  override buffet(dx: number, dz: number, power: number) {
+    if (this.dead >= 0) return
+    const { y } = this.root.rotation
+    const c = Math.cos(y),
+      s = Math.sin(y)
+    this.flesh.hit(dx * c - dz * s, dx * s + dz * c, power)
+  }
+  override reset() {
+    super.reset()
+    this.flesh.settle()
   }
   // Jelly on a spring. It is pulled toward `rest` and carries on past it.
   protected jiggle(dt: number, rest: number, stiff: number, damp: number) {
@@ -91,7 +111,10 @@ export class Dollop extends Jelly {
     const swell = k?.state === SWELL ? 1 : 0
     const high = rig ? 0 : (actor?.y ?? 0) / DOLLOP.height
     const air = high > 0.03
-    if (this.airborne && !air) this.wobble += 7
+    if (this.airborne && !air) {
+      this.wobble += 7
+      this.flesh.splat(1.6)
+    }
     this.airborne = air
     this.wobble += (pose.hit ?? 0) > 0.95 ? 0.5 : 0
     this.swell += (swell - this.swell) * (1 - Math.exp(-(swell ? 2.4 : 11) * dt))
@@ -186,7 +209,10 @@ export class Slime extends Jelly {
     const thrown = actor && actor.y > 0.5
     const lift = beat && !thrown ? beat.lift : 0
     const air = !!thrown || lift > 0.02
-    if (this.airborne && !air) this.wobble += 5.5
+    if (this.airborne && !air) {
+      this.wobble += 5.5
+      this.flesh.splat(1.1)
+    }
     this.airborne = air
     const lunge = Math.max(0, 1 - this.attackTime / 0.3)
     const s = this.jiggle(dt, air ? -0.14 : wind * 0.36 - lunge * 0.3 + (pose.hit ?? 0) * 0.16, 260, 11)
