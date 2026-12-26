@@ -45,12 +45,14 @@ const POINTS = shadeCorner.wide
 // Metres of the court the points cover, and how far up a ray looks.
 const SPAN = 32
 const REACH = 2.6
-// A quarter of the points take their turn each frame, with this many rays.
+// A quarter of the points take their turn at a time, with this many rays.
 const TURNS = 4
-const RAYS = 4
+const RAYS = 2
+// Seconds from one turn to the next. A faster screen gains nothing from more.
+const BEAT = 1 / 60
 // How much a new answer counts against the old ones. One that is far off counts
 // for more, so that shade keeps up with whoever throws it.
-const FRESH = 0.14
+const FRESH = 0.11
 const MOVED = 0.4
 
 const known = new StorageBufferAttribute(new Float32Array(POINTS * POINTS * 4).fill(1), 4)
@@ -96,8 +98,12 @@ const learn = Fn(() => {
 export const compileFloor = async (renderer: WebGPURenderer) =>
   canTrace(renderer) && renderer.compileComputeAsync(learn)
 
+let owed = 0
+// Whether this frame has a turn to take, so that nobody places the rays for none.
+export const floorDue = (dt: number) => shown(softShade) && (owed += dt) >= BEAT
+// Call it on such a frame, once the rays know where everything stands.
 export function traceFloor(renderer: WebGPURenderer) {
-  if (!shown(softShade)) return
+  owed = Math.min(owed - BEAT, BEAT)
   turn.value = (turn.value + 1) % 4096
   renderer.compute(learn)
 }

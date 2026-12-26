@@ -52,7 +52,7 @@ import { canTrace, rays, type Solid, type SpellShadows } from './rays'
 import { fitLooks, shown } from './looks'
 import { detail } from './detail'
 import { compilePuddles, mirrorPuddles, puddleMirror } from './puddleMirror'
-import { compileFloor, softShade, traceFloor } from './rayFloor'
+import { compileFloor, floorDue, traceFloor } from './rayFloor'
 import { skyLight } from './skyLight'
 import { SoftShadow } from './softShadow'
 import { Air, inPuddle, rainfall } from './weather'
@@ -677,7 +677,7 @@ export class MatchWorld {
   }
 
   // Follow rays only while a spell is bright enough to throw a shadow.
-  private trace(high: boolean, game: Game) {
+  private trace(dt: number, high: boolean, game: Game) {
     const { camera, renderer, spellShadows } = this.host
     fitLooks(high, canTrace(renderer))
     this.soft.render(renderer, this.host.sun)
@@ -689,9 +689,10 @@ export class MatchWorld {
     for (const { hero } of this.cast.values()) if (hero.root.visible) solids.push(hero.solid)
     rays.study(solids)
     const puddles = shown(puddleMirror) && rainfall() > 0
-    if (spellShadows.needed || shown(softShade) || puddles) rays.update(solids)
+    const shade = floorDue(dt)
+    if (spellShadows.needed || shade || puddles) rays.update(solids)
     spellShadows.trace(renderer)
-    traceFloor(renderer)
+    if (shade) traceFloor(renderer)
     if (puddles) mirrorPuddles(renderer, camera, inPuddle)
   }
 
@@ -1468,7 +1469,7 @@ export class MatchWorld {
     const autoUpdate = host.scene.matrixWorldAutoUpdate
     host.scene.matrixWorldAutoUpdate = false
     this.thin()
-    this.trace(high, game)
+    this.trace(dt, high, game)
     try {
       this.effects.flow(host.renderer, dt, game, host.reducedMotion.matches)
       this.air.render(host.renderer, host.camera)
