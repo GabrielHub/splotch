@@ -57,6 +57,7 @@ import { courtPrint, SHORE, type Pigment } from './pigment.ts'
 import { CRATER } from './collision.ts'
 import { carriedAt } from './floorPages.ts'
 import { penWeight as pen } from './resolution.ts'
+import { bent, grain, grained, pried } from './relief.ts'
 import { heaped, settled } from './settle.ts'
 import { SCREEN, display, type Shade, toEye } from './shade.ts'
 import { FIELD, lampHue, sunlight, sunlightAt } from './sunlight.ts'
@@ -707,6 +708,33 @@ class StoneLight extends LightingModel {
     const normal = flatStone.and(soaked.greaterThan(0.01)).select(dented, normalView).toVar()
     const strength = soaked.mul(0.64).add(0.025).add(hard).toVar()
     const field = worldP.xz.div(FIELD).add(0.5).toVar()
+    // Only what stands near a spell shows its grain. See relief.ts.
+    const open = float(1).toVar()
+    const peak = float(SHININESS).toVar()
+    const close = this.points
+      .map(({ lightNode: lamp }) => {
+        const delta = lamp.getLightVector(builder) as Shade
+        const far = lamp.cutoffDistanceNode as Shade
+        const bright = dot(lamp.colorNode as Shade, vec3(1)).greaterThan(0.001)
+        return bright.and(dot(delta, delta).lessThan(far.mul(far)))
+      })
+      .reduce((a, b) => a.or(b))
+    If(grained.value.greaterThan(0).and(close), () => {
+      const endOn = faceInfo.x.greaterThan(0.55)
+      const spot = level.select(worldP.xz, vec2(endOn.select(localP.z, localP.x), localP.y))
+      const cut = grain(spot).toVar()
+      const seen = (way: Shade): Shade => cameraViewMatrix.mul(vec4(way, 0)).xyz
+      const out = cameraWorldMatrix.mul(vec4(normalView, 0)).xyz.toVar()
+      const along = normalize(vec3(out.z, 0, out.x.negate()).add(vec3(1e-5, 0, 0)))
+      const side = seen(level.select(vec3(1, 0, 0), along))
+      const up = seen(level.select(vec3(0, 0, 1), vec3(0, 1, 0)))
+      // A film of water or wet paint fills the cuts.
+      const dry = soaked.oneMinus()
+      normal.assign(normalize(bent(normal, side, up, cut.xy.mul(dry))))
+      open.assign(mix(1, cut.w, dry))
+      peak.assign(mix(SHININESS * 2.2, SHININESS * 0.4, cut.z))
+      strength.addAssign(cut.z.oneMinus().mul(dry).mul(0.22))
+    })
     for (const { lightNode: lamp, lightColor, lightDirection: toward } of this.points) {
       const color = lamp.colorNode as Shade
       const delta = lamp.getLightVector(builder) as Shade
@@ -717,7 +745,9 @@ class StoneLight extends LightingModel {
         lit.assign(1)
         const facing = dot(normal, toward).toVar()
         If(facing.greaterThan(0), () => {
-          const arriving = vec3(lightColor).toVar()
+          const arriving = vec3(lightColor)
+            .mul(open.lessThan(1).select(pried(facing, open), 1))
+            .toVar()
           If(flatStone, () => {
             // Look up to two metres towards the light in the existing
             // contact map. A prop foot occludes a passing spark or flame.
@@ -739,8 +769,8 @@ class StoneLight extends LightingModel {
           const dotVH = clamp(dot(toEye, half), 0, 1).toVar()
           const fresnel = exp2(dotVH.mul(-5.55473).sub(6.98316).mul(dotVH))
           const f0 = this.specular
-          const peak = pow(clamp(dot(normal, half), 0, 1), SHININESS).mul((SHININESS * 0.5 + 1) / Math.PI)
-          const gloss = f0.mul(fresnel.oneMinus()).add(fresnel).mul(0.25).mul(peak)
+          const lobe = pow(clamp(dot(normal, half), 0, 1), peak).mul(peak.mul(0.5).add(1).div(Math.PI))
+          const gloss = f0.mul(fresnel.oneMinus()).add(fresnel).mul(0.25).mul(lobe)
           bounce.addAssign(irradiance.mul(gloss).mul(strength))
         })
       })
