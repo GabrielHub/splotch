@@ -56,6 +56,7 @@ import { SpellLights } from './spellLights'
 import { glazed } from './weather'
 import { heat } from './heat.ts'
 import { bulk } from './bulk.ts'
+import { blaze, simFlames } from './blaze.ts'
 
 // Seamless turbulence in R, cell edges in G. The same coordinates advect
 // flames, mist and the web of foam on a wave. Generated lazily on first use.
@@ -862,8 +863,17 @@ export const sprite = ({ flow, clock }: Pick<Sources, 'flow' | 'clock'>) =>
           .add(0.12)
           .mul(base)
           .mul(ebb(0.78, 0.98, p.x.abs()))
-          .sub(fade.oneMinus().mul(0.4))
           .toVar()
+        // Or a flame that was worked out, which has thinner sides to begin with.
+        If(simFlames.value.greaterThan(0), () => {
+          heat.assign(
+            blaze
+              .heat(st, seed)
+              .mul(smoothstep(0, 0.07, u))
+              .mul(1.2),
+          )
+        })
+        heat.subAssign(fade.oneMinus().mul(0.4))
         c.assign(plates(heat.mul(1.22), halftone(p.mul(vec2(3.1, 5)).add(seed))))
         alpha.assign(plateEdge(heat))
         fade.assign(smoothstep(0, 0.3, fade))
@@ -1009,6 +1019,8 @@ export class Magic {
   private camera = new T.Quaternion()
   // Whether any smoke was asked for in this frame.
   smoky = false
+  // And any flame.
+  burning = false
   private ribbons: Ribbons
   readonly breakers: Breakers
   readonly surfaces: SpellSurfaces
@@ -1115,7 +1127,7 @@ export class Magic {
     this.notes.begin(t)
     this.uniforms.clock.value = t
     heat.begin(t)
-    this.smoky = false
+    this.smoky = this.burning = false
     this.camera.copy(camera.quaternion)
     this.ribbons.eye.copy(camera.position)
   }
@@ -1285,6 +1297,7 @@ export class Magic {
       return
     }
     if (mode === 'smoke') this.smoky = true
+    if (mode === 'ember') this.burning = true
     const batch = this.mesh,
       attr = this.attrs
     const i = batch.count

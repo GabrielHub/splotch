@@ -14,6 +14,7 @@ import { blow, gust, stillAir } from './gusts'
 import { Soles, Tracks } from './tracks'
 import { swirl } from './swirl.ts'
 import { bulk } from './bulk.ts'
+import { blaze } from './blaze.ts'
 import {
   colorOf,
   EffectDraw,
@@ -364,6 +365,7 @@ export class Effects {
   warm(renderer: Renderer, g: Game) {
     this.draw.magic.fields.waves.warm(renderer)
     swirl.warm(renderer, g)
+    blaze.warm(renderer)
   }
 
   // Move the water on by a frame. Needs the pools of this frame's update.
@@ -371,6 +373,7 @@ export class Effects {
     const { fields } = this.draw.magic
     this.breeze(g)
     swirl.update(renderer, dt, g)
+    blaze.update(renderer, dt, this.draw.magic.burning)
     fields.waves.update(renderer, dt, fields.flooded)
   }
 
