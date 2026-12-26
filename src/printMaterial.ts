@@ -58,8 +58,12 @@ import { CRATER } from './collision.ts'
 import { carriedAt } from './floorPages.ts'
 import { softShade, overhead } from './rayFloor.ts'
 import { penWeight as pen } from './resolution.ts'
+import { bent, grain, grained, pried } from './relief.ts'
+import { heaped, settled } from './settle.ts'
 import { SCREEN, display, type Shade, toEye } from './shade.ts'
 import { FIELD, lampHue, sunlight, sunlightAt } from './sunlight.ts'
+import { trimmed } from './trims.ts'
+import { carved, chipped, chipping, depth, frame, toward } from './wear.ts'
 import { weathered } from './weather.ts'
 import type { worldColor } from './worldColor.ts'
 
@@ -100,14 +104,18 @@ export const shadowEdge = (lookup: Lookup): Shade =>
       : PCFShadowFilter(lookup),
   )(int(0))
 
-const finish = attribute('finish', 'vec3') as Shade
+const finish = attribute('finish', 'vec4') as Shade
 const wear = attribute('wear', 'vec4') as Shade
 const chipKind = attribute('kind', 'float') as Shade
+const brinkAt = attribute('brink', 'vec4') as Shade
 const flat = (node: Shade, name: string) => (varying(node, name) as Shade).setInterpolation('flat') as Shade
 const worldP = varyingProperty('vec3', 'stoneWorld') as Shade
 const adrift = varyingProperty('vec2', 'stoneAdrift') as Shade
 const localP = varying(positionGeometry, 'stoneLocal') as Shade
 const faceUV = varying(uv(), 'stoneFace') as Shade
+// See brinks.ts.
+const brink = varying(brinkAt, 'stoneBrink') as Shade
+const lip = varying(finish.w, 'stoneLip') as Shade
 const faceInfo = flat(vec3(normalGeometry.x.abs(), finish.z, normalGeometry.y), 'stoneInfo')
 const surface = flat(vec3(finish.xy, chipKind), 'stoneSurface')
 const state = flat(wear, 'stoneState')
@@ -182,6 +190,8 @@ function when(test: Shade | boolean, yes: () => void, no?: () => void) {
 
 function colorStage(m: Maps, { under, kind }: Kinds): Print {
   const { wet, wane } = m
+  // The way this face looks, in the world.
+  const facing = normalize(cameraWorldMatrix.mul(vec4(normalView, 0)).xyz).toVar()
   // Splatter at this moment, as plain color and coverage.
   const thin = (c: Shade): Shade => vec4(c.rgb.div(max(c.a, 0.004)), c.a.mul(wane))
   const field = worldP.xz.div(FIELD).add(0.5).toVar()
@@ -417,12 +427,22 @@ function colorStage(m: Maps, { under, kind }: Kinds): Print {
   const rest = () => {
     const grain = stoneDots(localP.xz, clamp(localP.x.abs().mul(0.94).sub(1.2), 0, 1).mul(0.41)).toVar()
     const emblem = m.seal.sample(faceUV).r.toVar()
+    // The crest stands out from a sunken plate.
+    const cast = frame(worldP, faceUV, facing, 512)
+    const relief = float(1).toVar()
+    If(depth.value.greaterThan(0).and(is(6)), () => {
+      const plate = (uv: Shade, lod: Shade): Shade => m.seal.sample(uv).level(lod).r.oneMinus()
+      const seen = carved(plate, faceUV, 0.085, cast).toVar()
+      emblem.assign(m.seal.sample(seen.xy).level(cast.lod).r)
+      const side = smoothstep(0.08, 0.3, seen.z).mul(smoothstep(0.7, 0.92, seen.z).oneMinus())
+      relief.assign(seen.w.mul(0.6).add(0.4).mul(side.mul(0.45).oneMinus()))
+    })
     If(is(11), () => {
       albedo.assign(mix(vec3(0.039), dyed.select(dye, vec3(0.79)), step(0.22, localP.z.abs())))
       albedo.mulAssign(grain.mul(0.68).oneMinus())
     })
       .ElseIf(is(6), () => {
-        albedo.assign(mix(vec3(0.016), dyed.select(dye, vec3(0.89)), emblem))
+        albedo.assign(mix(vec3(0.016), dyed.select(dye, vec3(0.89)), emblem).mul(relief))
       })
       .ElseIf(dyed.and(is(5)), () => {
         albedo.assign(mix(albedo, dye.mul(1.65).mul(shade), 0.93))
@@ -484,17 +504,45 @@ function colorStage(m: Maps, { under, kind }: Kinds): Print {
   when(under(0.5), paving, () => when(under(1.5), cover, rest))
 
   const inside = min(crackUV.x, crackUV.y).greaterThan(0).and(max(crackUV.x, crackUV.y).lessThan(1))
+  const hole = frame(worldP, crackUV, facing, 512)
   If(state.a.greaterThan(0.025).and(inside), () => {
     const extent = state.a.mul(0.82).add(0.02).toVar()
-    const strength = smoothstep(extent.sub(0.13), extent, length(crackUV.sub(0.5)))
-      .oneMinus()
-      .mul(0.89)
-    albedo.mulAssign(mix(1, m.cracks.sample(crackUV).r, strength))
+    const strength = (uv: Shade): Shade =>
+      smoothstep(extent.sub(0.13), extent, length(uv.sub(0.5)))
+        .oneMinus()
+        .mul(0.89)
+    const ink = float(m.cracks.sample(crackUV).r).toVar()
+    const reach = strength(crackUV).toVar()
+    If(depth.value.greaterThan(0).and(reach.greaterThan(0)), () => {
+      const split = (uv: Shade, lod: Shade): Shade => m.cracks.sample(uv).level(lod).g.mul(reach)
+      const seen = carved(split, crackUV, 0.07, hole).toVar()
+      ink.assign(m.cracks.sample(seen.xy).level(hole.lod).r)
+      // One wall faces the sun and the other lies in the shade of the lip.
+      const slope = split(seen.xy.add(toward(hole).mul(0.008)), hole.lod).sub(seen.z)
+      const wall = smoothstep(0.03, 0.1, slope.abs())
+      albedo.mulAssign(mix(1, slope.greaterThan(0).select(0.42, 1.2), wall))
+      albedo.mulAssign(
+        seen.w
+          .mul(0.6)
+          .add(0.4)
+          .mul(smoothstep(0.1, 0.75, seen.z).mul(0.8).oneMinus()),
+      )
+    })
+    albedo.mulAssign(mix(1, ink, reach))
   })
   // A pixel-weight nib around the cut faces. Don't trace the internal
   // triangles of the stone tops, the seal, or the bevels of the paving.
-  when(under(0.5) === false ? true : (kind.greaterThan(0.5) as Shade), () => {
+  const paved = under(0.5)
+  when(typeof paved === 'boolean' ? !paved : (kind.greaterThan(0.5) as Shade), () => {
     const pixel = max(fwidth(faceUV).mul(pen), vec2(0.0001)).toVar()
+    // Bands, the rims of gates and the rail round the court.
+    const banded = is(3)
+      .or(is(11))
+      .or(kind.sub(3).abs().lessThan(0.1).and(faceInfo.z.greaterThan(0.6)))
+    // Dark on pale stone, and in the color of the stage on a black one.
+    const inlaid = dyed.select(dye.mul(0.7).add(0.04), vec3(0.3))
+    const mark = mix(inlaid, albedo.mul(0.36), smoothstep(0.05, 0.12, dot(albedo, vec3(0.3, 0.59, 0.11))))
+    albedo.assign(mix(albedo, mark, trimmed(brink).mul(banded.select(0.9, 0))))
     If(faceInfo.y.greaterThan(0.5), () => {
       const border = min(faceUV, faceUV.oneMinus()).div(pixel).toVar()
       const edge = min(border.x, border.y)
@@ -504,6 +552,31 @@ function colorStage(m: Maps, { under, kind }: Kinds): Print {
       const keyline = smoothstep(0.1, pressure.mul(1.23), edge).oneMinus()
       albedo.assign(mix(albedo, vec3(0.003), keyline.mul(0.94)))
     })
+    // Blows break the ink line along with the edge it follows. Lamps, seals and
+    // the scenery past the court are never struck.
+    If(
+      chipping.value
+        .greaterThan(0)
+        .and(kind.lessThan(3.5))
+        .and(style.lessThan(5.5).or(is(11))),
+      () => {
+        const lean = toward(frame(worldP, localP, facing, 1))
+        // A prop keeps most of its paint. It says what is inside.
+        const hurt = state.a.mul(kind.sub(2.75).abs().lessThan(0.1).select(0.4, 1))
+        albedo.assign(chipped(albedo, localP, brink, hurt, lean))
+      },
+    )
+    // What the weather leaves lies over the ink. Seals, lamps and whatever moves
+    // stay clean, and a prop keeps most of the color that says what is in it.
+    const still = style.lessThan(5.5).or(is(11))
+    const prop = kind.sub(2.75).abs().lessThan(0.1)
+    const keeps = still
+      .select(prop.select(0.32, 1), 0)
+      .mul(state.a.mul(0.7).oneMinus())
+      .mul(kind.lessThan(3.5).select(tint.a.oneMinus(), 1))
+    const coated = settled(albedo, worldP, faceInfo.z, lip, keeps, m.seconds).toVar()
+    albedo.assign(coated.rgb)
+    soaked.assign(max(soaked, coated.a))
   })
   // Hush takes the color of a place along with its sound.
   albedo.assign(mix(albedo, vec3(dot(albedo, vec3(0.3, 0.59, 0.11))).mul(vec3(0.8, 0.81, 0.92)), m.drained))
@@ -657,6 +730,33 @@ class StoneLight extends LightingModel {
     const normal = flatStone.and(soaked.greaterThan(0.01)).select(dented, normalView).toVar()
     const strength = soaked.mul(0.64).add(0.025).add(hard).toVar()
     const field = worldP.xz.div(FIELD).add(0.5).toVar()
+    // Only what stands near a spell shows its grain. See relief.ts.
+    const open = float(1).toVar()
+    const peak = float(SHININESS).toVar()
+    const close = this.points
+      .map(({ lightNode: lamp }) => {
+        const delta = lamp.getLightVector(builder) as Shade
+        const far = lamp.cutoffDistanceNode as Shade
+        const bright = dot(lamp.colorNode as Shade, vec3(1)).greaterThan(0.001)
+        return bright.and(dot(delta, delta).lessThan(far.mul(far)))
+      })
+      .reduce((a, b) => a.or(b))
+    If(grained.value.greaterThan(0).and(close), () => {
+      const endOn = faceInfo.x.greaterThan(0.55)
+      const spot = level.select(worldP.xz, vec2(endOn.select(localP.z, localP.x), localP.y))
+      const cut = grain(spot).toVar()
+      const seen = (way: Shade): Shade => cameraViewMatrix.mul(vec4(way, 0)).xyz
+      const out = cameraWorldMatrix.mul(vec4(normalView, 0)).xyz.toVar()
+      const along = normalize(vec3(out.z, 0, out.x.negate()).add(vec3(1e-5, 0, 0)))
+      const side = seen(level.select(vec3(1, 0, 0), along))
+      const up = seen(level.select(vec3(0, 0, 1), vec3(0, 1, 0)))
+      // A film of water or wet paint fills the cuts.
+      const dry = soaked.oneMinus()
+      normal.assign(normalize(bent(normal, side, up, cut.xy.mul(dry))))
+      open.assign(mix(1, cut.w, dry))
+      peak.assign(mix(SHININESS * 2.2, SHININESS * 0.4, cut.z))
+      strength.addAssign(cut.z.oneMinus().mul(dry).mul(0.22))
+    })
     for (const { lightNode: lamp, lightColor, lightDirection: toward } of this.points) {
       const color = lamp.colorNode as Shade
       const delta = lamp.getLightVector(builder) as Shade
@@ -667,7 +767,9 @@ class StoneLight extends LightingModel {
         lit.assign(1)
         const facing = dot(normal, toward).toVar()
         If(facing.greaterThan(0), () => {
-          const arriving = vec3(lightColor).toVar()
+          const arriving = vec3(lightColor)
+            .mul(open.lessThan(1).select(pried(facing, open), 1))
+            .toVar()
           If(flatStone, () => {
             // Look up to two metres towards the light in the existing
             // contact map. A prop foot occludes a passing spark or flame.
@@ -689,8 +791,8 @@ class StoneLight extends LightingModel {
           const dotVH = clamp(dot(toEye, half), 0, 1).toVar()
           const fresnel = exp2(dotVH.mul(-5.55473).sub(6.98316).mul(dotVH))
           const f0 = this.specular
-          const peak = pow(clamp(dot(normal, half), 0, 1), SHININESS).mul((SHININESS * 0.5 + 1) / Math.PI)
-          const gloss = f0.mul(fresnel.oneMinus()).add(fresnel).mul(0.25).mul(peak)
+          const lobe = pow(clamp(dot(normal, half), 0, 1), peak).mul(peak.mul(0.5).add(1).div(Math.PI))
+          const gloss = f0.mul(fresnel.oneMinus()).add(fresnel).mul(0.25).mul(lobe)
           bounce.addAssign(irradiance.mul(gloss).mul(strength))
         })
       })
@@ -756,6 +858,11 @@ class StoneMaterial extends MeshPhongNodeMaterial {
       at.y.subAssign(drop)
       seen.y.subAssign(drop)
     })
+    // Snow lies in mounds on what was cut for it.
+    if (this.fixed === undefined)
+      If(chipKind.greaterThan(0.5).and(chipKind.lessThan(2.9)).and(normalGeometry.y.greaterThan(0.8)), () => {
+        at.y.addAssign(heaped(brinkAt, finish.w, seen.xz))
+      })
     adrift.assign(away)
     worldP.assign(seen)
     positionLocal.assign(at)

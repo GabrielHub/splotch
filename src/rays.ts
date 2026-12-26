@@ -151,9 +151,10 @@ export class Rays {
   // stays out of every ray's way.
   private *learn(shape: BufferGeometry, skinned: boolean): Generator<void> {
     const { position, skinIndex, skinWeight, art } = shape.attributes
-    const index = shape.index
-    const corners = index ? index.count : position.count
-    const at = (i: number) => (index ? index.getX(i) : i)
+    // Some shapes keep a plainer list of the same faces. See dice() in brinks.ts.
+    const index: ArrayLike<number> | undefined = shape.userData.lean ?? shape.index?.array
+    const corners = index ? index.length : position.count
+    const at = (i: number) => (index ? index[i] : i)
     const bones = new Map<number, number[]>()
     const parts: Part[] = []
     if (this.triangle + corners / 3 > TRIANGLES || this.free + corners / 3 > NODES) {
@@ -452,7 +453,6 @@ export function reachOf({ position, color, intensity, distance, decay }: PointLi
 
 export class SpellShadows {
   private readonly spots: Vector4[]
-  private readonly list: Shade
   // How far from under each light rays are worth sending.
   private readonly reaches: number[]
   private readonly map = new StorageTexture(POINTS, POINTS)
@@ -464,7 +464,7 @@ export class SpellShadows {
     this.lights = lights
     this.spots = lights.map(() => new Vector4())
     this.reaches = lights.map(() => 0)
-    const list = (this.list = uniformArray(this.spots, 'vec4').setGroup(renderGroup) as Shade)
+    const list = uniformArray(this.spots, 'vec4').setGroup(renderGroup) as Shade
     const reaches = uniformArray(this.reaches, 'float').setGroup(renderGroup) as Shade
     this.map.minFilter = this.map.magFilter = LinearFilter
     this.map.generateMipmaps = false

@@ -38,6 +38,10 @@ A camera’s own marks belong to the moments when nobody is playing: a boss comi
 
 When the energy fades, let the illustration take over again. The world had colors of its own before they were washed away, and a fight brings them back wherever it lands. Splatter arrives in the color of the spell, then dries away within seconds and leaves the planned colors of that place. What stays on the ground is one picture, whoever fought there and with whatever. Keep [its tones](../src/worldColor.ts) paler and duller than any spell, so full color on the ground means something is live. Don’t draw rings or red shapes into the floor, because those are warnings. Scorched stone is printed like the flame above it, in flat charcoal with a screen of dots at the rim.
 
+Weather [settles](../src/settle.ts) on whatever stands, and builds up while a team stays. Snow lies in mounds on cover and hangs from its edges, moss climbs from the ground, soot and dust lie on top, and rain runs down in streaks. It is laid on in two flat plates with an ink line, like everything else. Spells and blows knock it off, and a prop keeps most of its own color, because that says what is inside. Cover [wears](../src/wear.ts) as it is struck: the paint chips off its edges first, so a player can see which piece is about to go.
+
+Metal is drawn as metal, a few flat plates with the black line of a horizon through them. What it mirrors slides as a blade swings, and a spell close by throws a glint of its own color off it. Slimes, leaves and capes let the light of a spell through. The sun never shows the grain of the stone. Only a spell [rakes across it](../src/relief.ts), which is one more way that light looks real on a drawn floor.
+
 The place answers small things too. Boots leave prints, a blast bends the plants and lifts a coat, and broken stone rolls out a little grit. Prints only darken the stone and sit under every spell and warning. Keep all of it quieter than anything a player has to react to.
 
 ## What makes a creature?

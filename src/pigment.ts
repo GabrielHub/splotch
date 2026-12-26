@@ -517,28 +517,51 @@ export function court(size = roomy() ? 4096 : 2048) {
   }
 }
 
+// Red holds the pen lines. Green holds how deep the stone is split around them.
 export function fractures() {
-  const { ctx, map } = surface(512, true)
+  const { ctx, map } = surface(512, true, true)
+  const { ctx: cut } = surface(512, true, true)
   const random = noise(0.618)
   ctx.fillStyle = '#fff'
   ctx.fillRect(0, 0, 512, 512)
+  cut.fillRect(0, 0, 512, 512)
+  cut.globalCompositeOperation = 'lighten'
   ctx.lineJoin = 'round'
+  cut.lineCap = 'round'
   function crack(x: number, y: number, a: number, n: number) {
     const line = new Path2D()
     line.moveTo(x, y)
+    const way = [[x, y]]
     for (let j = 0; j < n; j++) {
       const dir = a + (random() - 0.5) * 1.52
       const size = 13 + random() * 37
       x += Math.cos(dir) * size
       y += Math.sin(dir) * size
       line.lineTo(x, y)
+      way.push([x, y])
       if (j > 0 && n > 5 && random() < 0.33) crack(x, y, dir + random() * 2 - 1, 3)
     }
     ctx.strokeStyle = n > 5 ? '#444' : '#888'
     ctx.lineWidth = n > 5 ? 4 : 2
     ctx.stroke(line)
+    // A split is widest and deepest where it starts, and runs out to a hair.
+    for (let i = 1; i <= 8; i++)
+      way.slice(1).forEach(([ex, ey], j) => {
+        const left = (1 - j / way.length) * (n > 5 ? 1 : 0.5)
+        const v = Math.round(255 * ((i / 8) * (0.35 + 0.65 * left)) ** (1 / 2.2))
+        cut.strokeStyle = `rgb(${v},${v},${v})`
+        cut.lineWidth = 23 * left * (1 - (i - 1) / 9)
+        cut.beginPath()
+        cut.moveTo(way[j][0], way[j][1])
+        cut.lineTo(ex, ey)
+        cut.stroke()
+      })
   }
   for (let i = 0; i < 6; i++) crack(232, 285, (i * TAU) / 6, 12)
+  const both = ctx.getImageData(0, 0, 512, 512)
+  const deep = cut.getImageData(0, 0, 512, 512).data
+  for (let i = 1; i < deep.length; i += 4) both.data[i] = deep[i]
+  ctx.putImageData(both, 0, 0)
   return map
 }
 

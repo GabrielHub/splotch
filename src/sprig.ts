@@ -4,6 +4,7 @@ import {
   cameraWorldMatrix,
   diffuseColor,
   dot,
+  float,
   max,
   normalize,
   normalLocal,
@@ -16,6 +17,7 @@ import {
   vertexStage,
 } from 'three/tsl'
 import { toEye, type Shade } from './shade.ts'
+import { ShineLight, shone } from './shine.ts'
 import { PlainLambert } from './stock.ts'
 import { sunward } from './sunlight.ts'
 
@@ -37,11 +39,19 @@ class LeafMaterial extends PlainLambert {
       .mul(through.add(sun.abs().oneMinus().mul(0.35)))
     this.colorNode = vertexStage(attribute('color', 'vec3').mul(lit).add(warm)) as never
   }
+  override setupLightingModel() {
+    return new ShineLight({ soft: () => float(1) })
+  }
   protected override shade(out: Shade): Shade {
     const rim = dot(normalView, toEye).abs().oneMinus()
     const peak = max(out.r, max(out.g, out.b))
     const light = out.rgb.div(peak.mul(0.65).add(1))
-    return vec4(diffuseColor.rgb.mul(rim.mul(rim).mul(0.23).add(0.42)).add(light.mul(0.84)), out.a)
+    const { behind } = shone
+    const glow = behind.div(max(behind.r, max(behind.g, behind.b)).mul(0.65).add(1)).mul(diffuseColor.rgb)
+    return vec4(
+      diffuseColor.rgb.mul(rim.mul(rim).mul(0.23).add(0.42)).add(light.mul(0.84)).add(glow.mul(0.7)),
+      out.a,
+    )
   }
 }
 export const leafMaterial = () => new LeafMaterial()
