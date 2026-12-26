@@ -198,6 +198,9 @@ const melee = (game: Game, e: GameEvent) =>
       (a.x - e.x) ** 2 + (a.z - e.z) ** 2 < 16,
   )
 
+// How hard a hit of this much damage shoves the limbs. A burn only makes them twitch.
+const shoveOf = (value: number) => Math.min(value * 0.8, 3.2) + Math.min(8, value * 0.26)
+
 // Whoever a swing is most likely to land on: the nearest body in front of it.
 function preyOf(game: Game, e: GameEvent) {
   const owner = game.actors.find((a) => a.id === e.owner)
@@ -820,7 +823,7 @@ export class MatchWorld {
       if (e.kind === 'hit') {
         puppet.hit = 1
         if (e.shock) puppet.hero.shock()
-        if (!calm) puppet.hero.buffet(e.dx, e.dz, 3.2 + Math.min(8, (e.value ?? 0) * 0.26))
+        if (!calm) puppet.hero.buffet(e.dx, e.dz, shoveOf(e.value ?? 0))
         if (e.target === self) this.impact.jar(e)
         // The local fighter answers the controls at once, so only its pose waits.
         if (!calm) puppet.hold.hit(e.value ?? 0, e.dx, e.dz, puppet.local ? 0 : give(puppet))

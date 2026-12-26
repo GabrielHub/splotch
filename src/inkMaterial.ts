@@ -234,8 +234,8 @@ const inked = Fn(([outgoing]: [Shade]) => {
         const off = length(vec2(at.x.abs().sub(44).mul(0.021), at.y.mul(0.027)))
         const size = smoothstep(0.45, 1.5, off).oneMinus().mul(eyes).mul(0.5).toVar()
         const soft = max(0.03, footprint.mul(0.6)).toVar()
-        const dot = smoothstep(size.sub(soft), size.add(soft), length(fract(printCoord.mul(0.8)).sub(0.5)))
-        const shine = dot
+        const spots = smoothstep(size.sub(soft), size.add(soft), length(fract(printCoord.mul(0.8)).sub(0.5)))
+        const shine = spots
           .oneMinus()
           .mul(smoothstep(0, 0.1, size))
           .mul(0.42)

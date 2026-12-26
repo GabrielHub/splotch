@@ -314,7 +314,8 @@ export class Motes {
   // Once a frame of the fight, with the time that passed in it.
   update(dt: number, elevation: T.Texture) {
     this.uniforms.elevation.value = elevation
-    this.step += dt
+    // Time that passed while nothing flew is not owed to the next piece.
+    this.step = this.mesh.visible ? this.step + dt : dt
     this.left = Math.max(0, this.left - dt)
     this.mesh.visible = shown(motes) && (this.left > 0 || this.waiting.length > 0)
   }
