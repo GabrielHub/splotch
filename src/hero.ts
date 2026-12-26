@@ -324,7 +324,9 @@ export class Hero {
     if (meter && glow > own) fx.pigment.value.setHex(meter[0]).lerp(lamp.setHex(meter[1]), this.ripe)
     else fx.pigment.value.setHex(tint)
     fx.power.value = Math.max(own, glow)
-    this.visor?.update(dt, { hit, charge, mood, down: !!this.tumble })
+    const part = this.performing?.face
+    const acting = part && this.performed >= part.from ? part.sign : undefined
+    this.visor?.update(dt, { hit, charge, mood, acting, down: !!this.tumble })
     if (this.tumble) {
       this.tumble.update(dt)
       this.crest?.update(dt)

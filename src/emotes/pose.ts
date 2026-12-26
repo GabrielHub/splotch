@@ -67,6 +67,8 @@ export type Move = {
   exit?: true
   // Ends up sitting (1) or lying (2), so it needs a clear view of the floor.
   low?: 1 | 2
+  // What the visor says from this moment on. See visor.ts.
+  face?: { sign: 'wince' | 'out' | 'glad'; from: number }
   // Moments that land: they splash ink and make a sound.
   hits?: readonly Hit[]
   // Continuous motion laid over the keys.

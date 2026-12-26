@@ -119,6 +119,8 @@ export type Feeling = {
   // How far a blow is wound up, 0 to 1.
   charge: number
   mood?: 'win' | 'lose'
+  // What a dance or a sulk calls for.
+  acting?: Sign
   down: boolean
 }
 // Seconds a face stays screwed up, and how long an eye takes to blink.
@@ -162,7 +164,7 @@ export class Visor {
     eyes.position.set(this.gaze, (this.foe ? FOE : MIDDLE) * (1 - open), 0)
   }
 
-  update(dt: number, { hit, charge, mood, down }: Feeling) {
+  update(dt: number, { hit, charge, mood, acting, down }: Feeling) {
     if (!shown(faces)) {
       this.gaze = 0
       return this.show()
@@ -171,7 +173,7 @@ export class Visor {
     if (hit > this.last + 0.2) this.sting = STING
     this.last = hit
     this.sting = Math.max(0, this.sting - dt)
-    const sign: Sign | undefined = down ? 'out' : this.sting ? 'wince' : mood === 'win' ? 'glad' : undefined
+    const sign: Sign | undefined = down ? 'out' : this.sting ? 'wince' : mood === 'win' ? 'glad' : acting
     if (sign && !this.foe) return this.show(sign)
     if (this.clock > this.next + BLINK)
       // Now and then a second blink follows straight after the first.
