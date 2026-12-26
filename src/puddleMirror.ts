@@ -1,10 +1,9 @@
 import {
-  LinearFilter,
   Matrix4,
-  StorageTexture,
   Vector3,
   type Camera,
   type ComputeNode,
+  type NodeBuilder,
   type WebGPURenderer,
 } from 'three/webgpu'
 import {
@@ -14,8 +13,6 @@ import {
   instanceIndex,
   normalize,
   smoothstep,
-  texture,
-  textureStore,
   uniform,
   uvec2,
   vec2,
@@ -23,6 +20,7 @@ import {
   vec4,
 } from 'three/tsl'
 import { look } from './looks.ts'
+import { computes, mirrorCorner } from './raySheet.ts'
 import { rays } from './rays.ts'
 import type { Shade } from './shade.ts'
 
@@ -38,13 +36,9 @@ export const puddleMirror = look('puddleMirror', {
   gpu: true,
 })
 
-const WIDE = 640
-const TALL = 360
+const { wide: WIDE, tall: TALL } = mirrorCorner
 const REACH = 5
 
-const map = new StorageTexture(WIDE, TALL)
-map.minFilter = map.magFilter = LinearFilter
-map.generateMipmaps = false
 const view = uniform(new Matrix4())
 const unview = uniform(new Matrix4())
 const eye = uniform(new Vector3())
@@ -68,7 +62,7 @@ const painted = (standing: (p: Shade) => Shade) =>
         })
       })
     })
-    textureStore(map, at, seen)
+    mirrorCorner.write(at, seen)
   })().compute(WIDE * TALL) as unknown as ComputeNode
 
 // Call it once the rays know where everything stands.
@@ -79,15 +73,15 @@ export function mirrorPuddles(renderer: WebGPURenderer, camera: Camera, standing
   renderer.compute((paint ??= painted(standing)))
 }
 
-const picture = texture(map) as Shade
 // What the water at a point of the floor shows of the court, and in w how much.
 // `tilt` is the lean of its surface.
-export const mirroredAt = Fn(([p, tilt]: [Shade, Shade]) => {
+export const mirroredAt = Fn(([p, tilt]: [Shade, Shade], builder: NodeBuilder) => {
+  if (!computes(builder)) return vec4(0)
   const seen = vec4(0).toVar()
   If(puddleMirror.value.greaterThan(0), () => {
     const clip = view.mul(vec4(p.x, 0, p.y, 1)).toVar()
     const uv = clip.xy.div(clip.w).mul(0.5).add(0.5)
-    seen.assign(picture.sample(uv.add(vec2(tilt.x, tilt.y.negate()).mul(0.03))).level(0))
+    seen.assign(mirrorCorner.read(uv.add(vec2(tilt.x, tilt.y.negate()).mul(0.03))))
   })
   return seen
 })

@@ -881,7 +881,9 @@ class StoneMaterial extends MeshPhongNodeMaterial {
   private get kinds(): Kinds {
     const { fixed } = this
     const kind = (fixed === undefined ? surface.z : float(fixed)) as Shade
-    return { kind, under: (n) => (fixed === undefined ? (kind.lessThan(n) as Shade) : fixed < n) }
+    // The paving has a shader of its own, so whatever shares this one stands on it.
+    if (fixed === undefined) return { kind, under: (n) => (n > 0.5 ? (kind.lessThan(n) as Shade) : false) }
+    return { kind, under: (n) => fixed < n }
   }
   override customProgramCacheKey() {
     return super.customProgramCacheKey() + '|stone' + (this.fixed ?? '')

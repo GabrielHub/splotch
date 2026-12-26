@@ -492,7 +492,6 @@ export class SpellShadows {
       })
       textureStore(this.map, at, vec4(open, 1))
     })().compute(POINTS * POINTS) as unknown as ComputeNode
-    const smooth = texture(this.soft.map) as Shade
     this.plain = new FieldShadows(list, lights.length)
     lights.forEach((light, i) => {
       const shade = Fn(() => {
@@ -505,10 +504,10 @@ export class SpellShadows {
           const way = positionWorld.xz.sub(spot.xz).toVar()
           const at = way.div(spot.w).mul(0.5).add(0.5).toVar()
           const share = this.picture.sample(at).level(0)
-          open.assign(smoothstep(0.3, 0.7, [share.r, share.g, share.b][i]))
+          const part = [share.r, share.g, share.b][i].toVar()
+          open.assign(smoothstep(0.3, 0.7, part))
           If(softSpells.value.greaterThan(0).and(spellShadows.value.greaterThan(0)), () => {
-            const part = smooth.sample(at).level(0)
-            open.assign(this.soft.printed([part.r, part.g, part.b][i], positionWorld.xz, fine))
+            open.assign(this.soft.printed(part, positionWorld.xz, fine))
           })
           // Let go of the shadow before the rays run out, so that no edge shows.
           const reach = reaches.element(int(i))
@@ -551,7 +550,8 @@ export class SpellShadows {
     this.on.value = Number(needed || simple)
     if (simple) this.picture.value = this.plain.render(renderer)
     if (!needed) return
-    this.picture.value = this.map
+    // Only one of the two is ever shown, and the stone has no room for both.
+    this.picture.value = shown(softSpells) ? this.soft.map : this.map
     this.soft.begin()
     renderer.compute(this.cast)
     if (shown(softSpells)) this.soft.finish(renderer)

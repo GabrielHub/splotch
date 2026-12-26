@@ -3,6 +3,7 @@
 // skin, wrapped round a core with flat broken faces and an ink line round each.
 // Done once for each model, so nothing is cut in the middle of a fight.
 import { BufferGeometry, Float32BufferAttribute, Vector3 } from 'three'
+import { SHUT } from './brinks.ts'
 import { Face } from './stands.ts'
 
 export type Piece = {
@@ -28,8 +29,8 @@ const tone = (gray: number) => (gray / 255) ** 2.2
 const BROKEN = tone(172),
   INK = tone(14)
 
-// A corner is its place, then its normal, its finish and its uv.
-const WIDTH = 11
+// A corner is its place, then its normal, its finish, its uv and its brinks.
+const WIDTH = 16
 type Corner = number[]
 const beyond = (v: Corner, { n, at }: Side) => v[0] * n.x + v[1] * n.y + v[2] * n.z - at
 function clip(loop: Corner[], side: Side): Corner[] {
@@ -76,8 +77,9 @@ function sites(inside: Side[], low: Vector3, size: Vector3, count: number, seed:
 }
 
 export function shatter(source: BufferGeometry, count: number, seed = 7): Piece[] {
-  const { position, normal, finish, uv } = source.attributes
-  const index = source.index!
+  const { position, normal, finish, uv, brink } = source.attributes
+  // Whatever was cut small for snow to lie on is still one face to break.
+  const index: ArrayLike<number> = source.userData.lean ?? source.index!.array
   const corners: Corner[] = Array.from({ length: position.count }, (_, i) => [
     position.getX(i),
     position.getY(i),
@@ -88,8 +90,13 @@ export function shatter(source: BufferGeometry, count: number, seed = 7): Piece[
     finish.getX(i),
     finish.getY(i),
     finish.getZ(i),
+    finish.getW(i),
     uv.getX(i),
     uv.getY(i),
+    brink.getX(i),
+    brink.getY(i),
+    brink.getZ(i),
+    brink.getW(i),
   ])
   source.computeBoundingBox()
   const { min, max } = source.boundingBox!
@@ -116,8 +123,8 @@ export function shatter(source: BufferGeometry, count: number, seed = 7): Piece[
       for (const c of loop) made.push(...c)
       for (let k = 2; k < loop.length; k++) winding.push(base, base + k - 1, base + k)
     }
-    for (let t = 0; t < index.count; t += 3) {
-      let loop = [0, 1, 2].map((k) => corners[index.getX(t + k)])
+    for (let t = 0; t < index.length; t += 3) {
+      let loop = [0, 1, 2].map((k) => corners[index[t + k]])
       for (const cut of cuts) if (loop.length) loop = clip(loop, cut)
       lay(loop)
     }
@@ -134,7 +141,10 @@ export function shatter(source: BufferGeometry, count: number, seed = 7): Piece[
         [-20, 20],
       ].map(([a, b]) => {
         p.copy(n).multiplyScalar(at).addScaledVector(u, a).addScaledVector(v, b)
-        return [p.x, p.y, p.z, n.x, n.y, n.z, INK, Face.stone, 0, 0, 0]
+        // No edge to chip, and no snow or damp on what has only just come open.
+        const shut = n.y < 0.6 ? SHUT : 1
+        const bare = [-SHUT, -SHUT, -SHUT, -SHUT]
+        return [p.x, p.y, p.z, n.x, n.y, n.z, INK, Face.stone, 0, shut, 0, 0, ...bare]
       })
       for (const other of sides) if (other !== side && loop.length) loop = clip(loop, other)
       if (loop.length < 3) continue
@@ -158,8 +168,9 @@ export function shatter(source: BufferGeometry, count: number, seed = 7): Piece[
       )
     geometry.setAttribute('position', take(0, 3))
     geometry.setAttribute('normal', take(3, 3))
-    geometry.setAttribute('finish', take(6, 3))
-    geometry.setAttribute('uv', take(9, 2))
+    geometry.setAttribute('finish', take(6, 4))
+    geometry.setAttribute('uv', take(10, 2))
+    geometry.setAttribute('brink', take(12, 4))
     geometry.setIndex(winding)
     geometry.computeBoundingBox()
     const box = geometry.boundingBox!

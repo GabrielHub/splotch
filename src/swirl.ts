@@ -7,6 +7,7 @@ import {
   Vector4,
   type ComputeNode,
   type WebGPURenderer,
+  type NodeBuilder,
 } from 'three/webgpu'
 import {
   clamp,
@@ -36,6 +37,7 @@ import {
 import { halftone } from './inkShaders.ts'
 import { look, shown } from './looks.ts'
 import { broken, type Game } from './model.ts'
+import { computes } from './raySheet.ts'
 import type { Shade } from './shade.ts'
 import { FIELD } from './sunlight.ts'
 import { canTrace } from './rays.ts'
@@ -312,7 +314,8 @@ const NONE: Ink = { r: 0, g: 0, b: 0 }
 export const swirl = new Swirl()
 
 // Loose ink over the stone, as a flat wash with a darker line where it ends.
-export const swirled = Fn(([stone, p]: [Shade, Shade]) => {
+export const swirled = Fn(([stone, p]: [Shade, Shade], builder: NodeBuilder) => {
+  if (!computes(builder)) return stone
   const out = vec3(stone).toVar()
   If(swirl.awake.greaterThan(0), () => {
     const ink = swirl.ink.sample(across(p)).level(0).toVar()

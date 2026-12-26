@@ -1,6 +1,13 @@
 import { strict as assert } from 'node:assert'
 import { afterEach, test, vi } from 'vite-plus/test'
-import { BoxGeometry, Object3D, Vector3, type BufferGeometry, type InstancedMesh } from 'three'
+import {
+  BoxGeometry,
+  Float32BufferAttribute,
+  Object3D,
+  Vector3,
+  type BufferGeometry,
+  type InstancedMesh,
+} from 'three'
 import { shatter } from '../src/fracture.ts'
 import { Rubble } from '../src/rubble.ts'
 import { createGame } from '../src/sim.ts'
@@ -24,7 +31,8 @@ function volume({ attributes: { position }, index }: BufferGeometry) {
 
 test('a box breaks into closed pieces that fill it again', () => {
   const box = new BoxGeometry(3, 2, 1)
-  box.setAttribute('finish', box.attributes.normal)
+  for (const name of ['finish', 'brink'])
+    box.setAttribute(name, new Float32BufferAttribute(new Float32Array(box.attributes.position.count * 4), 4))
   const pieces = shatter(box, 9)
   assert.equal(pieces.length, 9)
   // Each holds its share of the skin and of the core just under it. The two
@@ -55,6 +63,8 @@ test('every kind of cover, prop and gate can be cut', () => {
       assert.equal(pieces.length, count)
       for (const { geometry } of pieces) {
         assert.ok(geometry.index!.count > 12, place)
+        // The whole and its pieces wear the same print, so they need the same.
+        assert.deepEqual(Object.keys(geometry.attributes).sort(), Object.keys(model.attributes).sort())
         for (const v of geometry.attributes.position.array) assert.ok(Number.isFinite(v))
       }
     }

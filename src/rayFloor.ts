@@ -1,10 +1,4 @@
-import {
-  LinearFilter,
-  StorageBufferAttribute,
-  StorageTexture,
-  type ComputeNode,
-  type WebGPURenderer,
-} from 'three/webgpu'
+import { StorageBufferAttribute, type ComputeNode, type NodeBuilder, type WebGPURenderer } from 'three/webgpu'
 import {
   cos,
   dot,
@@ -24,8 +18,6 @@ import {
   smoothstep,
   sqrt,
   storage,
-  texture,
-  textureStore,
   uniform,
   uvec2,
   vec2,
@@ -33,6 +25,7 @@ import {
   vec4,
 } from 'three/tsl'
 import { look, shown } from './looks.ts'
+import { computes, shadeCorner } from './raySheet.ts'
 import { rays } from './rays.ts'
 import type { Shade } from './shade.ts'
 
@@ -48,7 +41,7 @@ export const softShade = look('softShade', {
   gpu: true,
 })
 
-const POINTS = 192
+const POINTS = shadeCorner.wide
 // Metres of the court the points cover, and how far up a ray looks.
 const SPAN = 32
 const REACH = 2.6
@@ -61,9 +54,6 @@ const FRESH = 0.14
 const MOVED = 0.4
 
 const known = new StorageBufferAttribute(new Float32Array(POINTS * POINTS * 4).fill(1), 4)
-const map = new StorageTexture(POINTS, POINTS)
-map.minFilter = map.magFilter = LinearFilter
-map.generateMipmaps = false
 const turn = uniform(0).setGroup(renderGroup) as Shade
 
 const learn = Fn(() => {
@@ -99,7 +89,7 @@ const learn = Fn(() => {
   const old = memory.element(place).toVar()
   const next = mix(old, now, mix(FRESH, MOVED, smoothstep(0.3, 0.7, now.w.sub(old.w).abs()))).toVar()
   memory.element(place).assign(next)
-  textureStore(map, at, next)
+  shadeCorner.write(at, next)
 })().compute((POINTS * POINTS) / TURNS) as unknown as ComputeNode
 
 export function traceFloor(renderer: WebGPURenderer) {
@@ -108,16 +98,16 @@ export function traceFloor(renderer: WebGPURenderer) {
   renderer.compute(learn)
 }
 
-const sky = texture(map) as Shade
 // What a point of the floor gets from above: the color sent down to it, and in w
 // how open the air over it is.
-export const overhead = Fn(([spot]: [Shade]) => {
+export const overhead = Fn(([spot]: [Shade], builder: NodeBuilder) => {
+  if (!computes(builder)) return vec4(0, 0, 0, 1)
   const seen = vec4(0, 0, 0, 1).toVar()
   If(softShade.value.greaterThan(0), () => {
     const at = spot.div(SPAN).add(0.5).toVar()
     // Four neighbors settle what little noise is left.
     const step = 1 / POINTS
-    const read = (x: number, y: number): Shade => sky.sample(at.add(vec2(x * step, y * step))).level(0)
+    const read = (x: number, y: number): Shade => shadeCorner.read(at.add(vec2(x * step, y * step)))
     const near = read(-1, -1).add(read(1, -1)).add(read(-1, 1)).add(read(1, 1)).mul(0.25)
     const within = max(at.x.sub(0.5).abs(), at.y.sub(0.5).abs()).lessThan(0.49)
     seen.assign(within.select(near, seen))
