@@ -268,7 +268,7 @@ export class EffectDraw {
   )
   pip = new Batch(inkdrop, new T.MeshBasicMaterial(), 160)
   ice = new Batch(new T.OctahedronGeometry(1), ice(), 540)
-  foliage = leafMaterial()
+  foliage = leafMaterial(() => this.clock)
   grasses = new Batch(sprig(false), this.foliage, 520)
   flowers = new Batch(sprig(true), this.foliage, 180)
   crystal = new Batch(
