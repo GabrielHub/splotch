@@ -176,13 +176,17 @@ To watch menus, the match HUD and results in motion, run the dev server and then
 
 The [hitch script](tools/hitches.mjs) checks for stutter on the local GPU. It opens a visible browser with a cold shader cache, enters a Versus match and casts every mix. It then lists long frames and any shaders compiled after loading. Run it after `vp run build` when you add a material, a render pass or an effect that appears mid-match.
 
+Run `node tools/looks.mjs <folder>` to photograph every stage, boss and spell surface at a fixed clock, and `node tools/looks.mjs --compare <folder a> <folder b>` to see which pictures changed. `--only` takes a few scenes, `--without` switches looks off, `--query webgl` draws with the fallback and `--root` photographs another checkout. Weather and drifting light differ a little from run to run, so compare a checkout with itself first.
+
+Run `node tools/cost.mjs <look>` to measure what a [look](src/looks.ts) costs at 3840 x 2160. Frames are counted with it off and on in turn. `--scene` picks a boss or an empty court, `--stage` a stage of Versus, and `--rounds 12` suits a busy computer. Write the result into the look. After raising the version of Three, run `node tools/shadeTypes.mjs`, and check [thrift](src/thrift.ts) and [the picture](src/picture.ts), which reach into parts of Three that are not public.
+
 Run `node tools/render.mjs` to compare rendering cost on the same machine before and after a change. The [render benchmark](tools/render.mjs) starts its own dev server and pauses combat in four views. Compare runs at the same pixel count and effect detail. GPU timing depends on browser support.
 
 To see where a frame goes, run `node tools/frame.mjs --scene crowd`. It counts whole frames with no cap, the page's own code and what is sent to the graphics card. `--passes` times each pass on the card, `--profile <file>` lists the functions that cost the most, and `--root <checkout>` measures another copy of the game.
 
 Run `node tools/measure.mjs <label>` to time every boss intro and fight at the display's own pace. `--amd` picks the low-power GPU, `--phone` a phone-sized screen, and `--bosses` and `--only` narrow the run. Close other browsers first, and alternate runs from before and after a change, because a busy machine skews the result.
 
-Run `node tools/loading.mjs <label>` after `vp run build` to time a first visit: the first picture, a usable menu, and how long play takes to start when pressed at once or after the warm-up. `--slow` imitates a phone on slow 4G. Run `node tools/shaders.mjs --eager` to list how long each shader takes to become ready during that wait.
+Run `node tools/loading.mjs <label>` after `vp run build` to time a first visit: the first picture, a usable menu, and how long play takes to start when pressed at once or after the warm-up. `--slow` imitates a phone on slow 4G. Run `node tools/shaders.mjs --eager` to list how long each shader takes to become ready during that wait. It marks those that a frame had to wait for.
 
 Run `node tools/bosses.mjs <outdir>` to film the entrance and death of every boss one picture at a time. `--bosses` narrows it, `--size=540x960` checks a phone held upright, and `--calm` turns on reduced motion.
 

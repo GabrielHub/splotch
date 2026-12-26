@@ -42,7 +42,7 @@ Switch to **Free practice** to experiment on respawning targets. Open **Training
 | Menu navigation                  | D-pad, A, B | Arrows, Enter, Escape |
 | Cycle classes in menus           | LB / RB     | Q / E                 |
 
-Use a browser with WebGL 2. For controllers, open the game on localhost or HTTPS, focus the game and press A. Release the right stick for automatic targeting. Tilt partway to pick a landing distance. At full tilt, aim toward a target for assistance. If browser audio is suspended, click once or press a keyboard key. Touch controls support simultaneous movement, mixing and casting. Tap Light or Heavy for automatic aim or drag the button to aim.
+Use a current browser. One with WebGPU, such as Chrome or Edge, draws the fullest picture. Any other with WebGL 2 plays the same match with a few effects left out. For controllers, open the game on localhost or HTTPS, focus the game and press A. Release the right stick for automatic targeting. Tilt partway to pick a landing distance. At full tilt, aim toward a target for assistance. If browser audio is suspended, click once or press a keyboard key. Touch controls support simultaneous movement, mixing and casting. Tap Light or Heavy for automatic aim or drag the button to aim.
 
 Open **Settings** from the main menu or Pause to adjust effects and music volume or rebind either keyboard layout. Select an action and press a key. Assigned keys swap places. Escape cancels.
 
