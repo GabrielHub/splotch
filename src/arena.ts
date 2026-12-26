@@ -187,7 +187,7 @@ export class Arena {
     const { pigment, court, world, seal, cracks, time, drained } = this
     return printMaterial(pigment, court, world, seal, cracks, time, drained, kind)
   }
-  private readonly material = this.printed()
+  readonly material = this.printed()
   // The two that cover most of the screen have a smaller shader of their own.
   private readonly stone = this.printed(0)
   private readonly beyond = this.printed(4)

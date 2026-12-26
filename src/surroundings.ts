@@ -869,7 +869,7 @@ const rocks = (count: number): Piece => ({
 // What stands around each court, by floor. The camera looks down, so the mass sits
 // from the rim of the court into the depths and little rises above it.
 // Angles run from the near side, 0, to the far side, pi.
-const stages: Record<string, Piece[]> = {
+export const stages: Record<string, Piece[]> = {
   Floodgate: [
     {
       geometry: sluice,
