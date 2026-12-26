@@ -276,7 +276,7 @@ export class Temporal {
     this.before.value = past[0].texture
     this.most.value = this.fresh ? 0 : (temporal.amount ?? 16)
     this.fresh = false
-    this.back.value.copy(vectors.then.value).multiply(inverse.copy(vectors.now.value).invert())
+    this.back.value.copy(vectors.before.value).multiply(inverse.copy(vectors.now.value).invert())
     past.reverse()
     return step(this.resolve, from, past[0])
   }

@@ -47,7 +47,7 @@ const POINTS = 12288
 const JUMP = 1.5
 
 // Two lists of numbers that change places with every picture.
-type Trace = { now: Float32Array; then: Float32Array; seen: number }
+type Trace = { now: Float32Array; old: Float32Array; seen: number }
 const placed = new Matrix4()
 const view = new Matrix4()
 const point = new Vector3()
@@ -62,7 +62,7 @@ export class Vectors {
   })
   // From the world to the picture, now and then.
   readonly now = uniform(new Matrix4())
-  readonly then = uniform(new Matrix4())
+  readonly before = uniform(new Matrix4())
   private readonly parts = new StorageBufferAttribute(new Float32Array(PARTS * 24), 4)
   private readonly points = new StorageBufferAttribute(new Float32Array(POINTS * 8), 4)
   private readonly traces = new WeakMap<Object3D, Trace>()
@@ -95,7 +95,7 @@ export class Vectors {
       points.element(first.add(int(vertexIndex)).mul(2).add(then)).xyz as Shade
     const pool = (at: (then: number) => Shade) => {
       const now = this.now.mul(vec4(at(0), 1)).toVar()
-      const [a, b] = [varying(now), varying(this.then.mul(vec4(at(1), 1)))]
+      const [a, b] = [varying(now), varying(this.before.mul(vec4(at(1), 1)))]
       const ink = new Drawn(
         {},
         {
@@ -116,8 +116,8 @@ export class Vectors {
   private trace(mesh: Object3D, size: number) {
     let t = this.traces.get(mesh)
     if (!t || t.now.length < size)
-      this.traces.set(mesh, (t = { now: new Float32Array(size), then: new Float32Array(size), seen: -2 }))
-    else [t.now, t.then] = [t.then, t.now]
+      this.traces.set(mesh, (t = { now: new Float32Array(size), old: new Float32Array(size), seen: -2 }))
+    else [t.now, t.old] = [t.old, t.now]
     const fresh = t.seen !== this.frame - 1
     t.seen = this.frame
     return { ...t, fresh }
@@ -141,7 +141,7 @@ export class Vectors {
     const copies = mesh instanceof InstancedMesh ? mesh : undefined
     const n = skin ? skin.skeleton.bones.length : copies ? copies.count : 1
     if (!n || this.part + n > PARTS) return
-    const { now, then, fresh } = this.trace(mesh, 12 * (copies ? copies.instanceMatrix.count : n))
+    const { now, old, fresh } = this.trace(mesh, 12 * (copies ? copies.instanceMatrix.count : n))
     const list = this.parts.array as Float32Array
     for (let i = 0; i < n; i++) {
       if (skin) placed.fromArray(skin.skeleton.boneMatrices!, i * 16).multiply(skin.bindMatrix)
@@ -155,11 +155,11 @@ export class Vectors {
       const jumped =
         fresh ||
         (!!copies &&
-          Math.hypot(now[o + 3] - then[o + 3], now[o + 7] - then[o + 7], now[o + 11] - then[o + 11]) > JUMP)
+          Math.hypot(now[o + 3] - old[o + 3], now[o + 7] - old[o + 7], now[o + 11] - old[o + 11]) > JUMP)
       const at = (this.part + i) * 24
       for (let k = 0; k < 12; k++) {
         list[at + k] = now[o + k]
-        list[at + 12 + k] = jumped ? now[o + k] : then[o + k]
+        list[at + 12 + k] = jumped ? now[o + k] : old[o + k]
       }
     }
     this.stand(skin ? 'jointed' : 'copied', mesh, this.part, copies ? n : 1)
@@ -169,7 +169,7 @@ export class Vectors {
   private addCloth(mesh: Mesh, cloth: BufferAttribute) {
     const n = cloth.count
     if (this.spot + n > POINTS) return
-    const { now, then, fresh } = this.trace(mesh, n * 3)
+    const { now, old, fresh } = this.trace(mesh, n * 3)
     const list = this.points.array as Float32Array
     for (let i = 0; i < n; i++) {
       point
@@ -179,7 +179,7 @@ export class Vectors {
       const at = (this.spot + i) * 8
       for (let k = 0; k < 3; k++) {
         list[at + k] = now[i * 3 + k]
-        list[at + 4 + k] = (fresh ? now : then)[i * 3 + k]
+        list[at + 4 + k] = (fresh ? now : old)[i * 3 + k]
       }
     }
     this.stand('loose', mesh, this.spot, 1)
@@ -212,7 +212,7 @@ export class Vectors {
     for (const pool of Object.values(this.pools)) pool.used = 0
     for (const o of moving) this.gather(o)
     view.multiplyMatrices(camera.projectionMatrix, camera.matrixWorldInverse)
-    this.then.value.copy(still ? view : this.now.value)
+    this.before.value.copy(still ? view : this.now.value)
     this.now.value.copy(view)
     for (const [list, n] of [
       [this.parts, this.part * 24],
