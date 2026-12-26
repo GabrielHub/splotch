@@ -373,6 +373,7 @@ export class Effects {
     this.draw.magic.fields.waves.warm(renderer)
     swirl.warm(renderer, g)
     blaze.warm(renderer)
+    bulk.warm(renderer)
   }
 
   // Move the water on by a frame. Needs the pools of this frame's update.
@@ -382,6 +383,7 @@ export class Effects {
     if (calm) heat.rest()
     swirl.update(renderer, dt, g)
     blaze.update(renderer, dt, this.draw.magic.burning)
+    bulk.render(renderer)
     fields.waves.update(renderer, dt, fields.flooded)
   }
 

@@ -1,32 +1,50 @@
-import { DataTexture, LinearFilter, RedFormat } from 'three'
+import {
+  DataTexture,
+  LinearFilter,
+  RedFormat,
+  StorageTexture,
+  Vector4,
+  type ComputeNode,
+  type WebGPURenderer,
+} from 'three/webgpu'
 import {
   Break,
   cameraPosition,
+  dot,
   float,
   Fn,
   If,
+  instanceIndex,
+  int,
+  ivec2,
   Loop,
   max,
   min,
   normalize,
   smoothstep,
+  sqrt,
   step,
   texture,
+  textureStore,
   uniform,
+  uniformArray,
+  vec2,
   vec3,
+  vec4,
 } from 'three/tsl'
 import { look, shown } from './looks.ts'
-import { broken, type Game } from './model.ts'
+import { broken, type Block, type Game } from './model.ts'
+import { canTrace } from './rays.ts'
 import type { Shade } from './shade.ts'
 import { FIELD } from './sunlight.ts'
 import { layout } from './terrain.ts'
 
 // How high whatever stands on the court reaches, seen from above. Smoke asks it
-// how near a wall or a fighter is behind it, and thins out there instead of
-// ending in a straight cut. The picture's own depth would answer that too, but
-// reading it back in the middle of a frame costs 2.5 ms at 4K.
+// how near a wall is behind it, and thins out there instead of ending in a
+// straight cut. The picture's own depth would answer that too, but
+// a copy in the middle of a frame costs 2.5 ms at 4K.
 export const softSmoke = look('softSmoke', {
-  title: 'Smoke that thins out where it meets a wall or a fighter',
+  title: 'Smoke that thins out where it meets a wall, without a hard cut at a fighter',
   on: true,
   ms: 0.1,
 })
@@ -38,30 +56,59 @@ const TOP = 6
 // How far off smoke begins to thin.
 const NEAR = 0.55
 
+// The most fighters it can hold.
+const MOST = 32
+
 class Bulk {
-  private readonly still = new Uint8Array(CELLS * CELLS)
+  // The walls are drawn here, and sent only when one falls. Sending a map each
+  // frame costs 3.5 ms, so the card adds the fighters to one of its own. Without
+  // WebGPU smoke meets the walls alone.
   private readonly bytes = new Uint8Array(CELLS * CELLS)
   private readonly map = new DataTexture(this.bytes, CELLS, CELLS, RedFormat)
-  private readonly heights = texture(this.map) as Shade
+  private readonly crowd = new StorageTexture(CELLS, CELLS)
+  private readonly walls = texture(this.map) as Shade
+  private readonly fighters = texture(this.crowd) as Shade
+  // Where each stands in xy, how wide in z and how high in w.
+  private readonly bodies = Array.from({ length: MOST }, () => new Vector4())
+  private readonly count = uniform(0, 'int')
+  private readonly stand: ComputeNode
   // 1 while the map is kept up to date.
   private readonly live = uniform(0) as Shade
   private standing = ''
 
   constructor() {
-    this.map.minFilter = this.map.magFilter = LinearFilter
+    for (const map of [this.map, this.crowd]) {
+      map.minFilter = map.magFilter = LinearFilter
+      map.generateMipmaps = false
+    }
     this.map.needsUpdate = true
+    const list = uniformArray(this.bodies, 'vec4') as Shade
+    this.stand = Fn(() => {
+      const i = int(instanceIndex).toVar()
+      const cell = ivec2(i.mod(CELLS), i.div(CELLS)).toVar()
+      const p = vec2(cell).add(0.5).div(CELLS).sub(0.5).mul(FIELD).toVar()
+      const high = float(0).toVar()
+      Loop({ start: int(0), end: this.count, type: 'int' }, ({ i }: { i: Shade }) => {
+        const body = list.element(i).toVar()
+        const off = p.sub(body.xy).div(body.z).toVar()
+        high.assign(max(high, body.w.mul(sqrt(max(0, dot(off, off).oneMinus())))))
+      })
+      textureStore(this.crowd, cell, vec4(high.div(TOP)))
+    })().compute(CELLS * CELLS) as unknown as ComputeNode
   }
 
-  // Lay a shape on the map, higher than what is there. `height` answers in the
-  // shape's own metres from its middle.
-  private lay(to: Uint8Array, x: number, z: number, far: number, height: (dx: number, dz: number) => number) {
+  // Lay a wall on the map.
+  private wall({ x, z, w, d, h, yaw }: Block) {
+    const [c, s] = [Math.cos(yaw), Math.sin(yaw)]
+    const far = Math.hypot(w, d) / 2
     const first = (v: number) => Math.max(0, Math.floor((v - far) / CELL + CELLS / 2))
     const last = (v: number) => Math.min(CELLS - 1, Math.ceil((v + far) / CELL + CELLS / 2))
     for (let j = first(z); j <= last(z); j++)
       for (let i = first(x); i <= last(x); i++) {
-        const h = height((i + 0.5 - CELLS / 2) * CELL - x, (j + 0.5 - CELLS / 2) * CELL - z)
-        const at = j * CELLS + i
-        if (h > 0) to[at] = Math.max(to[at], Math.min(255, (h / TOP) * 255))
+        const dx = (i + 0.5 - CELLS / 2) * CELL - x,
+          dz = (j + 0.5 - CELLS / 2) * CELL - z
+        if (Math.abs(dx * c - dz * s) < w / 2 && Math.abs(dx * s + dz * c) < d / 2)
+          this.bytes[j * CELLS + i] = Math.min(255, (h / TOP) * 255)
       }
   }
 
@@ -73,46 +120,48 @@ class Bulk {
     const key = game.layout + up.map((b) => `${b.id}@${b.x.toFixed(1)},${b.z.toFixed(1)}`).join()
     if (key !== this.standing) {
       this.standing = key
-      this.still.fill(0)
-      for (const b of up) {
-        const [c, s] = [Math.cos(b.yaw), Math.sin(b.yaw)]
-        this.lay(this.still, b.x, b.z, Math.hypot(b.w, b.d) / 2, (dx, dz) =>
-          Math.abs(dx * c - dz * s) < b.w / 2 && Math.abs(dx * s + dz * c) < b.d / 2 ? b.h : 0,
-        )
-      }
+      this.bytes.fill(0)
+      up.forEach((b) => this.wall(b))
+      this.map.needsUpdate = true
     }
-    this.bytes.set(this.still)
+    let n = 0
     for (const a of game.actors) {
-      if (a.hp <= 0) continue
-      const r = 0.62 * a.scale
-      this.lay(this.bytes, a.x, a.z, r, (dx, dz) => {
-        const q = (dx * dx + dz * dz) / (r * r)
-        return q < 1 ? a.y + 2.1 * a.scale * Math.sqrt(1 - q) : 0
-      })
+      if (a.hp <= 0 || n >= MOST) continue
+      this.bodies[n++].set(a.x, a.z, 0.62 * a.scale, a.y + 2.1 * a.scale)
     }
-    this.map.needsUpdate = true
+    this.count.value = n
+  }
+  // Before the picture is drawn.
+  render(renderer: WebGPURenderer) {
+    if (this.live.value && canTrace(renderer)) renderer.compute(this.stand)
+  }
+  warm(renderer: WebGPURenderer) {
+    if (canTrace(renderer)) renderer.compute(this.stand)
   }
   rest() {
     this.live.value = 0
   }
 
   // How far a point is under the top of whatever stands there. Above 0 is inside.
-  private readonly under = (p: Shade): Shade =>
-    this.heights.sample(p.xz.div(FIELD).add(0.5)).level(0).r.mul(TOP).sub(p.y)
+  private readonly under = (map: Shade, p: Shade): Shade =>
+    map.sample(p.xz.div(FIELD).add(0.5)).level(0).r.mul(TOP).sub(p.y)
 
-  // For a flat puff: 1 in the open, 0 where it touches something behind it.
+  // For a flat puff: 1 in the open, 0 where it touches a wall behind it. A
+  // fighter only takes the hard edge off where the puff cuts through. Smoke is
+  // cover, so it may never thin out in front of one.
   readonly clear = Fn(([p]: [Shade]) => {
     const open = float(1).toVar()
     If(this.live.greaterThan(0), () => {
       const away = normalize(p.sub(cameraPosition)).toVar()
       for (const share of [0, 0.35, 0.7, 1]) {
-        const met = smoothstep(-0.12, 0.12, this.under(p.add(away.mul(share * NEAR))))
+        const met = smoothstep(-0.12, 0.12, this.under(this.walls, p.add(away.mul(share * NEAR))))
         open.assign(min(open, max(share, met.oneMinus())))
       }
+      open.mulAssign(smoothstep(-0.02, 0.16, this.under(this.fighters, p)).oneMinus())
     })
     return open
   })
-  // Whether anything stands inside a ball of smoke at all. Most have nothing in
+  // Whether a wall stands inside a ball of smoke at all. Most have nothing in
   // them, so ask that once for the whole ball.
   readonly holds = Fn(([center, size]: [Shade, Shade]) => {
     const deep = float(-1).toVar()
@@ -128,7 +177,7 @@ class Bulk {
         [0.5, -0.5],
         [-0.5, -0.5],
       ])
-        deep.assign(max(deep, this.under(center.add(size.mul(vec3(x, -0.6, z))))))
+        deep.assign(max(deep, this.under(this.walls, center.add(size.mul(vec3(x, -0.6, z))))))
     })
     return step(0, deep)
   })
@@ -139,7 +188,7 @@ class Bulk {
     const steps = 7
     Loop(steps, ({ i }: { i: Shade }) => {
       const t = float(i).add(0.5).div(steps).toVar()
-      If(this.under(from.add(way.mul(t))).greaterThan(0), () => {
+      If(this.under(this.walls, from.add(way.mul(t))).greaterThan(0), () => {
         far.assign(t.sub(0.5 / steps))
         Break()
       })
