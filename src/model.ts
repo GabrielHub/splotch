@@ -762,6 +762,8 @@ export type Block = Point & {
   weak?: Reagent
   // Tall cover comes down on whatever is behind it. See topple in combat.ts.
   falls?: boolean
+  // One of a set that stands for part of a floor. See src/systems/layers.ts.
+  layer?: string
   // Never breaks. Its damage is the oil it has left. See src/systems/lamps.ts.
   lamp?: boolean
 }

@@ -3,6 +3,7 @@ import { broken, PVP_TIME, type Actor, type Game, type Input } from './model.ts'
 import { blasts, projectiles, emit, fracture } from './combat.ts'
 import { isBoss, type BossKind } from './enemies.ts'
 import { hasContactMeta } from './collision.ts'
+import { layers } from './systems/layers.ts'
 import { contents, refill } from './systems/props.ts'
 import { activeIn, layout } from './terrain.ts'
 import { burn } from './systems/lamps.ts'
@@ -97,6 +98,7 @@ function tick(game: Game, inputs: Record<string, Input>, dt: number, first: bool
   game.time += dt
   if (reinforcements(game, dt)) return
   refill(game, previousTime)
+  layers(game)
   burn(game, previousTime)
   statuses(game, dt)
   playerActions(game, inputs, dt, first)

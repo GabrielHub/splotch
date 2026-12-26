@@ -18,6 +18,19 @@ export type Piece = {
   // How far the ground under it stands above the court.
   rise?: number
 }
+// A named set of cover that stands for part of a floor: some of its waves, or one
+// act of its boss. See layers.ts.
+export type Layer = {
+  name: string
+  // The first and last wave of the floor it stands for. The boss is the fifth.
+  waves: readonly [first: number, last: number]
+  // Half of the boss's fight: 1 until it is down to half its health, 2 after.
+  act?: 1 | 2
+  count: number
+}
+// Whether two sets can ever stand at once. If not, they may share ground.
+export const meet = (a: Layer, b: Layer) =>
+  a.waves[0] <= b.waves[1] && b.waves[0] <= a.waves[1] && (!a.act || !b.act || a.act === b.act)
 type Turn = (pick: Pick, x: number, z: number) => number
 type Pick = (n: number) => number
 export type Court = {
@@ -60,6 +73,8 @@ export type Court = {
   // Ready-made corners to look for room for, such as raised ground. Their cover
   // counts towards the court's own. See units.ts.
   units?: { from: readonly UnitName[]; count: number }
+  // More of its cover, that stands for part of the floor.
+  layers?: readonly Layer[]
 }
 
 const QUARTER = Math.PI / 4
@@ -147,6 +162,8 @@ export const COURTS: Readonly<Record<Place, Court>> = {
     holds: ['growth'],
     clear: 5.6,
     units: { from: ['bed', 'knoll'], count: 2 },
+    // Its keeper grows another when it is hurt, just as the vines get worse.
+    layers: [{ name: 'overgrowth', waves: [5, 5], act: 2, count: 1 }],
   },
   // A long floor with bumpers at angles, set for bank shots.
   // Its casks roll.
@@ -184,7 +201,8 @@ export const COURTS: Readonly<Record<Place, Court>> = {
     bare: true,
     loose: true,
   },
-  // Rowing boats that came down keel up, wherever the water let go of them.
+  // Rowing boats that came down keel up, wherever the water let go of them. It
+  // takes some back halfway up the floor and lets go of others.
   'Drowned Quarter': {
     sizes: [
       [7, 6],
@@ -193,9 +211,13 @@ export const COURTS: Readonly<Record<Place, Court>> = {
     ],
     cuts: [2, 3, 4],
     bites: 3,
-    cover: { least: 4, most: 5, w: 4, d: 1.7, h: 1.5, turn: (pick) => (pick(8) * QUARTER) / 2 },
+    cover: { least: 2, most: 3, w: 4, d: 1.7, h: 1.5, turn: (pick) => (pick(8) * QUARTER) / 2 },
     holds: ['spark', 'growth'],
     clear: 5.6,
+    layers: [
+      { name: 'ebb', waves: [1, 2], count: 2 },
+      { name: 'flow', waves: [3, 5], count: 2 },
+    ],
   },
   // Tall racks of type squared to the walls. They topple.
   'Type Foundry': {
@@ -398,11 +420,17 @@ const ENOUGH = 6
 export function plan(court: Court, pick: Pick) {
   let best = roll(court, pick)
   const full = (p: typeof best) =>
-    p.sockets.length >= ENOUGH && p.covers.length >= court.cover.least && p.lamps.length >= (court.lamps ?? 0)
+    p.sockets.length >= ENOUGH &&
+    p.covers.length >= court.cover.least &&
+    p.lamps.length >= (court.lamps ?? 0) &&
+    p.layers.every(({ layer, pieces }) => pieces.length >= layer.count)
   for (let i = 0; i < 7 && !court.set && !full(best); i++) {
     const next = roll(court, pick)
     const score = (p: typeof best) =>
-      p.lamps.length * 99 + Math.min(p.covers.length, court.cover.least) * 9 + p.sockets.length
+      p.lamps.length * 99 +
+      Math.min(p.covers.length, court.cover.least) * 9 +
+      p.layers.reduce((n, { pieces }) => n + pieces.length, 0) * 9 +
+      p.sockets.length
     if (score(next) > score(best)) best = next
   }
   return best
@@ -438,6 +466,10 @@ function roll(court: Court, pick: Pick) {
   // The seams run between two rows of stones, a step to one side of the middle.
   const seam = court.loose ? { x: pick(2) * 2 - 1, z: pick(2) * 2 - 1 } : undefined
   const pieces: Piece[] = []
+  // The set a piece belongs to, and the one that is being laid.
+  const setOf = new Map<Piece, Layer>()
+  let laying: Layer | undefined
+  const together = (o: Piece) => !laying || !setOf.has(o) || meet(laying, setOf.get(o)!)
   // Stones that stand above the court, by where they are.
   const risen = new Map<number, number>()
   const floored = (p: { x: number; z: number }) => joined.has(at(Math.round(p.x / 2), Math.round(p.z / 2)))
@@ -452,7 +484,8 @@ function roll(court: Court, pick: Pick) {
     if (!around.every(floored)) return false
     if (seam && around.some((q) => pageAt(seam, q.x, q.z) !== pageAt(seam, p.x, p.z))) return false
     return pieces.every(
-      (o) => edge.every((q) => away(o, q) > GAP) && corners(o, 0).every((q) => away(p, q) > GAP),
+      (o) =>
+        !together(o) || (edge.every((q) => away(o, q) > GAP) && corners(o, 0).every((q) => away(p, q) > GAP)),
     )
   }
   const quarterOf = (x: number, z: number) => (x > 0 ? 2 : 0) + (z > 0 ? 1 : 0)
@@ -525,7 +558,7 @@ function roll(court: Court, pick: Pick) {
       )
     : []
   const { cover } = court
-  if (court.set) return { width, depth, tiles, covers: court.set(pick), sockets: [], lamps }
+  if (court.set) return { width, depth, tiles, covers: court.set(pick), sockets: [], lamps, layers: [] }
   const bedded = court.units ? settle(court.units) : []
   const covers = [
     ...bedded,
@@ -541,7 +574,15 @@ function roll(court: Court, pick: Pick) {
   ]
   for (const tile of tiles)
     if (risen.size && risen.has(at(tile.i, tile.j))) tile.rise = risen.get(at(tile.i, tile.j))
+  const layers = (court.layers ?? []).map((layer) => {
+    laying = layer
+    const beside = [...covers, ...pieces.filter((o) => setOf.has(o) && together(o))]
+    const laid = scatter(layer.count, cover, cover.turn, court.clear, court.free, beside, true)
+    for (const p of laid) setOf.set(p, layer)
+    return { layer, pieces: laid }
+  })
+  laying = undefined
   const sockets = scatter(SOCKETS, VESSEL, () => 0, 4.7)
   if (risen.size) for (const p of sockets) p.rise = risen.get(at(Math.round(p.x / 2), Math.round(p.z / 2)))
-  return { width, depth, tiles, covers, sockets, seam, lamps }
+  return { width, depth, tiles, covers, sockets, seam, lamps, layers }
 }

@@ -1,8 +1,9 @@
 import assert from 'node:assert/strict'
 import { test } from 'vite-plus/test'
-import { CRATER, distance, ground, groundFromGrid, syncSubsidence } from '../src/collision.ts'
+import { contact, CRATER, distance, ground, groundFromGrid, syncSubsidence } from '../src/collision.ts'
 import { fracture } from '../src/combat.ts'
 import { ecs } from '../src/ecs/world.ts'
+import { sculpt, unitAt } from '../src/lab/ground.ts'
 import { broken, idle, type Game, type Player } from '../src/model.ts'
 import { createGame, step } from '../src/sim.ts'
 import { COURTS } from '../src/systems/courts.ts'
@@ -58,7 +59,9 @@ test('only a stage that asks for them has raised stones, and they stay off the l
         high.some((h) => Math.max(Math.abs(h.x - b.x), Math.abs(h.z - b.z)) < 1)
       for (const b of map.covers) if (b.gate === undefined && !b.rise) assert.ok(!near(b), 'cover on a slope')
       const { least, most } = COURTS[place].cover
-      const cover = map.covers.filter((b) => b.gate === undefined && !b.holds && !b.blank && !b.lamp).length
+      const cover = map.covers.filter(
+        (b) => b.gate === undefined && !b.holds && !b.blank && !b.lamp && !b.layer,
+      ).length
       assert.ok(cover >= least - 1 && cover <= most, `${cover} pieces`)
     }
 })
@@ -90,20 +93,17 @@ test('movement, spells and the client agree on the height of a hill, whole or br
     }
 })
 
-// A clear run up a hill that has nothing on it, from level ground.
+// A clear run up a hill and down the far side.
 function climbUp() {
-  for (let seed = 1; seed < 200; seed++) {
+  for (let seed = 1; seed < 400; seed++) {
     const { game, map } = meet(hills[0], seed)
     for (const top of map.floors.filter((b) => b.rise === STEP * STEPS)) {
-      const from = { x: top.x, z: top.z + 6 }
-      const clear = map.structures.every((b) => Math.abs(b.x - top.x) > 4 || Math.abs(b.z - top.z - 3) > 8)
-      if (
-        clear &&
-        tileAt(game, from) &&
-        ground(game, from) === 0 &&
-        ground(game, { x: top.x + 0.7, z: top.z }) > 0.4
+      const way = [6, 4, 2, 0, -2, -4].map((z) => ({ x: top.x, z: top.z + z }))
+      const clear = way.every(
+        (p) => tileAt(game, p) && map.structures.every((b) => broken(game, b) || !contact(p, 1.1, b)),
       )
-        return { game, top, from }
+      if (clear && ground(game, way[0]) < 0.05 && ground(game, way[5]) < 0.2)
+        return { game, top, from: way[0] }
     }
   }
   throw new Error('No open hill')
@@ -148,4 +148,23 @@ test('a fighter walks over a hill as a client predicts it, and level shots clear
   step(game, { 0: { ...idle(), az: -1, light: true, press: ['y'] } }, 0.12)
   for (let i = 0; i < 40; i++) step(game, {}, 1 / 60)
   assert.ok(rival.hp < rival.maxHp, 'the hill stopped it')
+})
+
+test('a hill shaped in the lab can be copied as a unit and set down the same', () => {
+  const { game, map } = meet('Counting House', 3)
+  const at = map.floors.find((b) => b.x === 0 && b.z === 0)!
+  assert.ok(sculpt(game, at, STEPS, 1) > 4)
+  assert.equal(ground(game, at), STEP * STEPS)
+  assert.equal(groundFromGrid(syncSubsidence(game), at.x, at.z), STEP * STEPS)
+  const row = unitAt(game, at)
+  const stones = /stones: \[(.*?)\]/.exec(row)![1].replaceAll("'", '').split(', ')
+  const high = turned({ stones }, 0).stones.filter((s) => s.rise)
+  const raised = map.floors.filter((b) => b.rise)
+  assert.equal(high.length, raised.length)
+  for (const { i, j, rise } of high)
+    assert.equal(map.floors.find((b) => b.x === 2 * i && b.z === 2 * j)!.rise, rise)
+  // The table is shared, so leave the court as it was.
+  sculpt(game, at, -STEPS, 3)
+  assert.equal(map.crest, 0)
+  assert.equal(ground(game, at), 0)
 })
