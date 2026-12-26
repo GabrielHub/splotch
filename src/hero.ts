@@ -578,15 +578,16 @@ export class Hero {
   }
 
   // Leave out what is too small to see when a metre of it is this many pixels.
-  // A player's rolled edges are half as fine as the first step allows.
-  seen(pixels: number) {
-    this.step = stepFor(this.foe ? pixels : 2 * pixels, this.step)
-    const cut = cutOf(this.geometry, this.step)
+  // A player's rolled edges are half as fine as the first step allows. Without a
+  // number everything is drawn.
+  seen(pixels?: number) {
+    this.step = pixels ? stepFor(this.foe ? pixels : 2 * pixels, this.step) : -1
+    const cut = pixels ? cutOf(this.geometry, this.step) : undefined
     if (cut === this.cut) return
     this.cut = cut
     this.roughly(false)
     const [body] = this.contours
-    if (body && cut) body.geometry = shell(cut.edge)
+    if (body) body.geometry = shell(cut?.edge ?? this.geometry)
   }
   // For a shadow or a reflection.
   roughly(on: boolean) {

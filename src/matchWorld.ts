@@ -482,6 +482,7 @@ export class MatchWorld {
         this.effects.mirror.compileSliced(renderer, warmScene, warmCam, () => host.yieldFrame(), 2),
         this.glow.compile(renderer, warmScene, warmCam, this.effects.emitters),
         this.effects.compile(renderer),
+        host.spellShadows.compile(renderer),
         warmPortraits(renderer),
         ...this.arena.compile(renderer),
       ]
@@ -615,7 +616,7 @@ export class MatchWorld {
         hero.seen(
           shown(detail)
             ? (metre * hero.root.scale.x) / camera.position.distanceTo(hero.root.position)
-            : Infinity,
+            : undefined,
         )
   }
 

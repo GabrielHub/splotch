@@ -14,6 +14,8 @@ export const detail = look('detail', {
   title: 'Fewer triangles for fighters that are small on the screen',
   on: true,
   free: true,
+  // It saves this much with 24 grunts on the court.
+  ms: -0.5,
 })
 
 // Triangles of one ink on one joint, as corners of the shared mesh.

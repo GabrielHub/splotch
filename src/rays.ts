@@ -394,7 +394,7 @@ export const spellShadows = look('spellShadows', {
   title: 'Shadows thrown by spells, ray traced',
   on: true,
   gpu: true,
-  ms: 3.3,
+  ms: 0.9,
 })
 const traced = spellShadows.value
 
@@ -482,6 +482,11 @@ export class SpellShadows {
       light.castShadow = true
       Object.assign(light.shadow, { shadowNode: shade })
     })
+  }
+
+  // Make its shader ready, so that the first spell of a match needn't wait.
+  async compile(renderer: WebGPURenderer) {
+    if (canTrace(renderer)) await renderer.compileComputeAsync(this.cast)
   }
 
   // Whether any light is bright enough to throw one.

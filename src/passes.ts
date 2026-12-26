@@ -123,25 +123,43 @@ export function compiled(
 // The map itself comes with the first material that shadows fall on.
 export async function shadowsCompiled(renderer: Renderer, scene: Scene) {
   const map = sun?.shadow.map
-  if (!map || !darkness) return
-  const kinds = new Map<string, Object3D>()
+  const plain = darkness?.getShadowMaterial()
+  if (!map || !plain) return
+  // Leaves sway and torn cloth is cut in its shadow too. Three lends such parts
+  // to its one shadow material just as it draws, so here they get a copy each.
+  const { _getShadowNodes: partsOf } = renderer as unknown as {
+    _getShadowNodes(material: Material): Record<string, unknown>
+  }
+  const kinds = new Map<string, { over: Material; mesh: Object3D }>()
   scene.traverse((o) => {
     const mesh = o as Mesh & Partial<InstancedMesh & SkinnedMesh>
     if (!mesh.isMesh || !mesh.castShadow || Array.isArray(mesh.material)) return
-    const { side, shadowSide, transparent } = mesh.material
+    const { side, shadowSide, transparent, id } = mesh.material
     if (transparent) return
-    const kind = [side, shadowSide, mesh.isInstancedMesh, mesh.skeleton?.bones.length]
-    kinds.set([...kind, ...Object.keys(mesh.geometry.attributes)].join(), mesh)
+    const parts = Object.entries(partsOf.call(renderer, mesh.material)).filter(([, node]) => node)
+    const names = Object.keys(mesh.geometry.attributes)
+    const own = parts.length ? id : ''
+    const kind = [side, shadowSide, mesh.isInstancedMesh, mesh.skeleton?.bones.length, own, ...names].join()
+    if (kinds.has(kind)) return
+    const over = own
+      ? Object.assign(plain.clone(), Object.fromEntries(parts), { isShadowPassMaterial: true })
+      : plain
+    // Itself, but without the outlines and other pieces that hang from it. They are
+    // see-through, and the one material of a shadow map would take that on.
+    kinds.set(kind, { over, mesh: Object.create(o, { children: { value: [] } }) as Object3D })
   })
-  const list = new Object3D()
-  list.matrixWorldAutoUpdate = false
-  // Each as itself, but without the outlines and other pieces that hang from it.
-  // They are see-through, and the one material of a shadow map would take that on.
-  list.children = [...kinds.values()].map((o) => Object.create(o, { children: { value: [] } }) as Object3D)
   const before = renderer.getRenderTarget()
   renderer.setRenderTarget(map as never)
   try {
-    return await compiled(renderer, list, sun!.shadow.camera, scene, undefined, darkness.getShadowMaterial())
+    const all = [...kinds.values()]
+    await Promise.all(
+      [...new Set(all.map(({ over }) => over))].map((over) => {
+        const list = new Object3D()
+        list.matrixWorldAutoUpdate = false
+        list.children = all.filter((kind) => kind.over === over).map(({ mesh }) => mesh)
+        return compiled(renderer, list, sun!.shadow.camera, scene, undefined, over)
+      }),
+    )
   } finally {
     renderer.setRenderTarget(before)
   }
