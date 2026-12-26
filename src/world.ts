@@ -34,6 +34,7 @@ import { penWeight, Resolution } from './resolution'
 import { display, onScreen, SCREEN, type Shade } from './shade'
 import { courtScene, lights } from './stageScene'
 import { useStock } from './stock'
+import { thrifty } from './thrift'
 
 function makeShadow() {
   const canvas = document.createElement('canvas')
@@ -199,6 +200,7 @@ export class World {
   // Wait for the graphics card. Nothing can be drawn before this.
   async start() {
     await this.renderer.init()
+    thrifty(this.renderer)
     const { backend } = this.renderer as unknown as { backend: { isWebGPUBackend?: boolean } }
     this.renderer.domElement.dataset.backend = backend.isWebGPUBackend ? 'webgpu' : 'webgl2'
     this.resize()

@@ -148,8 +148,8 @@ export class WaterWaves {
     const plane = new T.PlaneGeometry(2, 2)
     geometry.index = plane.index
     geometry.setAttribute('position', plane.getAttribute('position'))
-    geometry.setAttribute('touch', this.touch.setUsage(T.DynamicDrawUsage))
-    geometry.setAttribute('push', this.push.setUsage(T.DynamicDrawUsage))
+    geometry.setAttribute('touch', this.touch)
+    geometry.setAttribute('push', this.push)
     this.drops = new T.Mesh(
       geometry,
       new Drawn(

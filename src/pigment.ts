@@ -4,7 +4,6 @@ import {
   Color,
   CustomBlending,
   DataTexture,
-  DynamicDrawUsage,
   InstancedBufferAttribute,
   InstancedBufferGeometry,
   LinearFilter,
@@ -835,7 +834,6 @@ export class Pigment {
     const geometry = new InstancedBufferGeometry()
     geometry.index = this.plane.index
     geometry.setAttribute('position', this.plane.getAttribute('position'))
-    this.spots.setUsage(DynamicDrawUsage)
     geometry.setAttribute('spot', this.spots)
     this.pools = new Mesh(geometry, this.soak)
     this.quad.frustumCulled = this.pools.frustumCulled = false

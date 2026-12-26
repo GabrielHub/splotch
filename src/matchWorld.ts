@@ -350,7 +350,6 @@ export class MatchWorld {
     this.damage = new Impacts()
     this.impact = new ImpactFrames()
     this.blobs = new T.InstancedMesh(geometry, Object.assign(material.clone(), onPaving), 64)
-    this.blobs.instanceMatrix.setUsage(T.DynamicDrawUsage)
     // Ground the feet on top of spell surfaces, below warnings and seat marks.
     this.blobs.renderOrder = 6.5
     this.blobs.frustumCulled = false

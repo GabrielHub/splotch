@@ -2,7 +2,6 @@ import {
   BackSide,
   Camera,
   Color,
-  DynamicDrawUsage,
   Group,
   IcosahedronGeometry,
   InstancedMesh,
@@ -275,10 +274,8 @@ export class Arena {
     this.chips.castShadow = true
     this.chips.receiveShadow = true
     this.chips.frustumCulled = false
-    this.chips.instanceMatrix.setUsage(DynamicDrawUsage)
     // Create the colour buffer now, so the first shard does not need a new program.
     this.chips.setColorAt(0, new Color())
-    this.chips.instanceColor!.setUsage(DynamicDrawUsage)
     this.outline.frustumCulled = false
     this.outline.instanceMatrix = this.props.mesh.instanceMatrix
     this.root.add(
