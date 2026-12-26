@@ -15,6 +15,7 @@ import {
   vec4,
 } from 'three/tsl'
 import { bind, creatures, joints, palm, rivals, type Joint } from './fighterArt.ts'
+import { boneNumbers } from './rig.ts'
 import { display, Drawn, type Shade } from './shade.ts'
 
 // Three brush stamps share a strip. Dark traps between the bones keep the
@@ -113,7 +114,7 @@ function drawing(rest: typeof bind, still = false) {
   const g = new T.BufferGeometry()
   g.setAttribute('position', new T.Float32BufferAttribute(base, 3))
   g.setAttribute('tip', new T.Float32BufferAttribute(tip, 3))
-  g.setAttribute('skinIndex', new T.Uint16BufferAttribute(rig, 4))
+  g.setAttribute('skinIndex', boneNumbers(rig))
   g.setAttribute('skinWeight', new T.Float32BufferAttribute(weights, 4))
   g.setAttribute('corner', new T.Float32BufferAttribute(corners, 4))
   g.setIndex(indices)

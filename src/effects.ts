@@ -320,6 +320,9 @@ export class Effects {
     return this.draw.lights
   }
 
+  compile(renderer: Renderer) {
+    return this.draw.magic.fields.waves.compile(renderer)
+  }
   // Run the waves once, so the first pool of a match needs no new program.
   warm(renderer: Renderer) {
     this.draw.magic.fields.waves.warm(renderer)

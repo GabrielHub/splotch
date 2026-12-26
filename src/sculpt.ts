@@ -2,16 +2,8 @@
 // faces, a rolled edge that catches the sun, halftone where it turns away from
 // it and an ink line of its own, exactly like the fighters. See the creature
 // rules in docs/ART_DIRECTION.md.
-import {
-  BufferGeometry,
-  Euler,
-  Float32BufferAttribute,
-  Matrix4,
-  ShapeUtils,
-  Uint16BufferAttribute,
-  Vector2,
-  Vector3,
-} from 'three'
+import { BufferGeometry, Euler, Float32BufferAttribute, Matrix4, ShapeUtils, Vector2, Vector3 } from 'three'
+import { boneNumbers } from './rig.ts'
 
 export type V = readonly [number, number, number]
 // Which ink a face takes, how light it is printed and how much halftone it gets.
@@ -383,7 +375,7 @@ export class Sculpt {
     geometry.setAttribute('position', new Float32BufferAttribute(this.positions, 3))
     geometry.setAttribute('normal', new Float32BufferAttribute(this.normals, 3))
     geometry.setAttribute('art', new Float32BufferAttribute(this.art, 3))
-    geometry.setAttribute('skinIndex', new Uint16BufferAttribute(this.bones, 4))
+    geometry.setAttribute('skinIndex', boneNumbers(this.bones))
     geometry.setAttribute('skinWeight', new Float32BufferAttribute(this.weights, 4))
     geometry.computeBoundingSphere()
     return { geometry, pivots: this.pivots, parents: this.parents }

@@ -1,3 +1,4 @@
+import { Uint32BufferAttribute } from 'three'
 import { DANGLE } from './arsenal.ts'
 
 // Bind pivots in art/fighter.py coordinates.
@@ -31,3 +32,8 @@ export const bind = {
 }
 export type Joint = keyof typeof bind
 export const joints = Object.keys(bind) as Joint[]
+
+// Which bones each corner follows. In 16 bits they would fit as well, but the
+// fallback on Windows then makes every skinned shader a second time when it is
+// first drawn, a tenth of a second each.
+export const boneNumbers = (bones: ArrayLike<number>) => new Uint32BufferAttribute(bones as number[], 4)

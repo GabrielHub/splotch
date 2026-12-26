@@ -4,7 +4,6 @@ import {
   Color,
   Float32BufferAttribute,
   type InterleavedBufferAttribute,
-  Uint16BufferAttribute,
   Vector3,
   Vector4,
 } from 'three'
@@ -21,7 +20,7 @@ import {
 } from './fighterCodec.ts'
 import { getSimplifier, thin, type Piece, type Thin } from './detail.ts'
 import { InkMaterial } from './inkMaterial.ts'
-import { bind, joints, type Joint } from './rig.ts'
+import { bind, boneNumbers, joints, type Joint } from './rig.ts'
 import { ACCESSORIES, AVATARS, CHARMS, FACES, GEAR, SKINS, TINTS, WEAPONS } from './wardrobe.ts'
 
 export { bind, joints, type Joint }
@@ -290,7 +289,7 @@ function commit(models: DecodedFighter[]) {
   const positions = new Float32Array(totalVerts * 3)
   const normals = new Float32Array(totalVerts * 3)
   const artwork = new Float32Array(totalVerts * 3)
-  const bones = new Uint16Array(totalVerts * 4)
+  const bones = new Uint32Array(totalVerts * 4)
   const weights = new Float32Array(totalVerts * 4)
 
   triangles.clear()
@@ -368,7 +367,7 @@ function commit(models: DecodedFighter[]) {
   source.setAttribute('position', new Float32BufferAttribute(positions, 3))
   source.setAttribute('normal', new Float32BufferAttribute(normals, 3))
   source.setAttribute('art', new Float32BufferAttribute(artwork, 3))
-  source.setAttribute('skinIndex', new Uint16BufferAttribute(bones, 4))
+  source.setAttribute('skinIndex', boneNumbers(bones))
   source.setAttribute('skinWeight', new Float32BufferAttribute(weights, 4))
 
   source.boundingSphere = null

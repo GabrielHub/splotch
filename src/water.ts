@@ -27,7 +27,7 @@ import {
   vec3,
   vec4,
 } from 'three/tsl'
-import { lens, rehearsing, type Renderer } from './passes.ts'
+import { compiled, lens, rehearsing, type Renderer } from './passes.ts'
 import { Drawn, type Shade } from './shade.ts'
 import { FIELD, sunlight } from './sunlight.ts'
 
@@ -194,6 +194,18 @@ export class WaterWaves {
     this.count = this.owed = 0
     this.live = false
     this.uniforms.waves.value = this.calm
+  }
+
+  // Make both shaders ready. The fallback takes most of a second over them, and
+  // the picture would stand still for all of it.
+  compile(renderer: Renderer) {
+    const before = renderer.getRenderTarget()
+    renderer.setRenderTarget((this.targets ??= [field(), field()])[0])
+    try {
+      return Promise.all([this.quad, this.drops].map((mesh) => compiled(renderer, mesh)))
+    } finally {
+      renderer.setRenderTarget(before)
+    }
   }
 
   warm(renderer: Renderer) {

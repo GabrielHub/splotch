@@ -42,7 +42,7 @@ import { createGame } from './sim'
 import { SwarmArt } from './swarmArt'
 import { Rewards } from './rewards'
 import { RINGS, type Draft } from './systems/chests'
-import { aside, compiled, toScreen, type Renderer } from './passes'
+import { aside, compiled, shadowsCompiled, toScreen, type Renderer } from './passes'
 import { canTrace, rays, type Solid, type SpellShadows } from './rays'
 import { fitLooks } from './looks'
 import { Air } from './weather'
@@ -479,11 +479,13 @@ export class MatchWorld {
       const passes = [
         this.effects.mirror.compileSliced(renderer, warmScene, warmCam, () => host.yieldFrame(), 2),
         this.glow.compile(renderer, warmScene, warmCam, this.effects.emitters),
+        this.effects.compile(renderer),
         warmPortraits(renderer),
         ...this.arena.compile(renderer),
       ]
       void host.calm().then(rehearseSpread)
       await Promise.all([scene, ...passes])
+      await shadowsCompiled(renderer, warmScene)
       host.progress(0.92)
       this.arena.warm(renderer)
       await host.yieldPace(0)
@@ -523,7 +525,7 @@ export class MatchWorld {
       })
       await host.yieldPace(40)
 
-      // 6a3: Shadow depth pass. Three only makes its shaders when it is drawn.
+      // 6a3: Shadow depth pass.
       await host.runPreMenu((r) => {
         this.arena.root.visible = true
         renderTiny(r, warmScene, warmCam)
