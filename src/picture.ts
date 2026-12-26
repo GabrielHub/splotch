@@ -3,15 +3,42 @@ import {
   ExternalTexture,
   HalfFloatType,
   QuadMesh,
+  RedFormat,
   RenderTarget,
   Texture,
   UnsignedByteType,
   Vector2,
 } from 'three/webgpu'
-import { clamp, Fn, If, screenCoordinate, screenSize, texture, uniform, vec4 } from 'three/tsl'
+import {
+  clamp,
+  dot,
+  Fn,
+  If,
+  screenCoordinate,
+  screenSize,
+  texture,
+  texture3D,
+  uniform,
+  vec4,
+} from 'three/tsl'
+import {
+  adaptation,
+  adapted,
+  COLOR,
+  developed,
+  grade,
+  grain,
+  grained,
+  LIGHT,
+  localExposure,
+  METER,
+  metered,
+  whiteBalance,
+} from './develop.ts'
 import { enlarged, sharpened, type Dots } from './enlarge.ts'
+import { gradeTable } from './grades.ts'
 import { look, shown } from './looks.ts'
-import type { Renderer } from './passes.ts'
+import { room, type Renderer } from './passes.ts'
 import { Drawn, type Shade } from './shade.ts'
 
 // The fight is drawn straight to the canvas. When a look has something to do to
@@ -31,6 +58,14 @@ export const sharpen = look('sharpen', {
   gpu: true,
   amount: 0.5,
 })
+export const lensBend = look('lensBend', {
+  title: 'Lens distortion, with its colored rim',
+  on: false,
+  gpu: true,
+  amount: 0.5,
+  why: 'Names and health bars are laid over the picture, and would come loose from their fighters',
+})
+const PRINT = [sharpen, grain, lensBend]
 
 // The parts of WebGPU this file touches.
 type Card = {
@@ -47,6 +82,7 @@ const USES = 1 | 4 | 16
 class Sheet {
   width = 1
   height = 1
+  // Whether it holds light brighter than paper.
   readonly light: boolean
   readonly target: CanvasTarget
   face = new ExternalTexture()
@@ -78,13 +114,13 @@ class Sheet {
   }
 }
 
-const plain = () =>
-  new RenderTarget(1, 1, { depthBuffer: false, type: UnsignedByteType, generateMipmaps: false })
-// One dot of a sheet, by its column and row. Past the edge it repeats the edge.
-const dots =
-  (from: Shade, size: Shade): Dots =>
-  (at) =>
-    from.sample(clamp(at.add(0.5), 0.5, size.sub(0.5)).div(size)).level(0).rgb
+const target = (options: object = {}) =>
+  new RenderTarget(1, 1, { depthBuffer: false, type: UnsignedByteType, generateMipmaps: false, ...options })
+const gauge = (w: number, h: number) => {
+  const t = target({ type: HalfFloatType, format: RedFormat })
+  t.setSize(w, h)
+  return t
+}
 
 let turned = (draw: () => void) => draw()
 // Draw something to the canvas that the page shows, whatever the fight draws to.
@@ -94,6 +130,9 @@ export function onPage<R>(draw: () => R) {
   return made
 }
 
+const quad = (fragmentNode: Shade) =>
+  new QuadMesh(new Drawn({}, { fragmentNode, depthTest: false, depthWrite: false }))
+
 export class Picture {
   private readonly renderer: Renderer
   private readonly page: CanvasTarget
@@ -101,49 +140,90 @@ export class Picture {
   // What the picture was held back for when the canvas was last sized.
   private plan = ''
   private smaller = false
-  private readonly large = plain()
-  private readonly size = new Vector2()
+  private seen = 0
+
+  // What a step reads, and its size in dots.
   private readonly from = texture(new Texture())
-  private readonly fromSize = uniform(new Vector2())
-  private readonly last = texture(new Texture())
+  private readonly size = uniform(new Vector2())
+  private readonly page2 = new Vector2()
+
+  private readonly meter = gauge(...METER)
+  private readonly eyes = [gauge(1, 1), gauge(1, 1)]
+  private readonly eye = texture(this.eyes[0].texture)
+  private readonly share = uniform(1)
+  private readonly grades = gradeTable()
   private readonly crisp = uniform(0)
-  private readonly enlarge: QuadMesh
-  private readonly print: QuadMesh
+  private readonly beat = uniform(0)
+  // One for each step that has another after it.
+  private readonly between = { developed: target(), large: target() }
+  private readonly steps: Record<'measure' | 'adapt' | 'develop' | 'enlarge' | 'print', QuadMesh>
 
   constructor(renderer: Renderer) {
     turned = (draw) => this.onPage(draw)
     this.renderer = renderer
     this.page = renderer.getCanvasTarget()
+    const { from, size } = this
     const share = screenCoordinate.xy.div(screenSize)
-    const smooth: Dots = (at) => this.from.sample(at.div(this.fromSize)).level(0).rgb
-    this.enlarge = new QuadMesh(
-      this.pass(vec4(enlarged(dots(this.from, this.fromSize), smooth, share.mul(this.fromSize)), 1)),
-    )
-    const read = dots(this.last, screenSize)
-    this.print = new QuadMesh(
-      this.pass(
-        Fn(() => {
-          const at = screenCoordinate.xy.sub(0.5).toVar()
-          const color = vec4(read(at), 1).toVar()
-          If(this.crisp.greaterThan(0), () => {
-            color.rgb.assign(sharpened(read, at, this.crisp))
-          })
-          return color
-        })(),
+    // One dot of the picture, by its column and row. Past the edge it repeats.
+    const dots: Dots = (at) => from.sample(clamp(at.add(0.5), 0.5, size.sub(0.5)).div(size)).level(0).rgb
+    const meter = texture(this.meter.texture)
+    this.steps = {
+      measure: quad(metered(from, share, screenSize.reciprocal())),
+      adapt: quad(adapted(meter, this.eye, this.share)),
+      develop: quad(developed(from, meter, this.eye, texture3D(this.grades.table), share)),
+      enlarge: quad(
+        vec4(
+          enlarged(dots, (at) => from.sample(at.div(size)).level(0).rgb, share.mul(size)),
+          1,
+        ),
       ),
-    )
+      print: quad(this.printed(dots)),
+    }
   }
 
-  private pass(fragmentNode: Shade) {
-    return new Drawn({}, { fragmentNode, depthTest: false, depthWrite: false })
+  // The last step, onto the page itself.
+  private printed(dots: Dots): Shade {
+    return Fn(() => {
+      const at = screenCoordinate.xy.sub(0.5).toVar()
+      const color = vec4(0, 0, 0, 1).toVar()
+      const read = (at: Shade): Shade =>
+        Fn(() => {
+          const c = dots(at).toVar()
+          If(this.crisp.greaterThan(0), () => {
+            c.assign(sharpened(dots, at, this.crisp))
+          })
+          return c
+        })()
+      If(lensBend.value.greaterThan(0), () => {
+        // Square to the middle and closer together at the rim. The corners stay
+        // where they are, so there is nothing to see past the edge.
+        const out = at.div(screenSize).sub(0.5).toVar()
+        const bend = lensBend.strength.mul(0.12)
+        const warp = (k: number): Shade => {
+          const b = bend.mul(k)
+          return out
+            .mul(dot(out, out).mul(b).add(1).div(b.mul(0.5).add(1)))
+            .add(0.5)
+            .mul(screenSize)
+        }
+        color.rgb.assign(vec4(read(warp(0.94)).r, read(warp(1)).g, read(warp(1.06)).b, 1).rgb)
+      }).Else(() => {
+        color.rgb.assign(read(at))
+      })
+      If(grain.value.greaterThan(0), () => {
+        color.rgb.assign(grained(color.rgb, at, this.beat))
+      })
+      return color
+    })()
   }
 
-  // What is to be done to the picture: nothing, something, or something that
-  // needs light brighter than paper.
+  // What the picture has to be held back for, if anything.
   private wish(fight: boolean) {
     if (!fight || !backend(this.renderer).isWebGPUBackend) return ''
-    if (this.smaller && shown(upscale)) return 'large'
-    return shown(sharpen) ? 'plain' : ''
+    const large = this.smaller && shown(upscale)
+    const light = LIGHT.some(shown)
+    if (!large && !light && ![...COLOR, ...PRINT].some(shown)) return ''
+    return (light ? 'light' : 'plain') + (large ? ' large' : '')
   }
   // Whether a look has been switched since the canvas was sized.
   get stale() {
@@ -155,25 +235,20 @@ export class Picture {
   fit(width: number, height: number, ratio: number, most: number, fight: boolean) {
     const { renderer } = this
     this.smaller = ratio < most * 0.97
-    this.plan = this.wish(fight)
+    const plan = (this.plan = this.wish(fight))
     const size = (target: CanvasTarget, ratio: number) => {
       renderer.setCanvasTarget(target)
       renderer.setPixelRatio(ratio)
       renderer.setSize(width, height, false)
     }
-    backend(renderer).parameters.outputType = undefined
-    size(this.page, this.plan === 'large' ? most : ratio)
-    if (!this.plan) {
+    this.hold(false)
+    size(this.page, plan.endsWith('large') ? most : ratio)
+    const light = plan.startsWith('light')
+    if (!plan || this.sheet?.light !== light) {
       this.sheet?.dispose()
-      this.sheet = undefined
-      return
+      this.sheet = plan ? new Sheet(light) : undefined
     }
-    const light = this.plan === 'light'
-    if (this.sheet?.light !== light) {
-      this.sheet?.dispose()
-      this.sheet = new Sheet(light)
-    }
-    size(this.sheet.target, ratio)
+    if (this.sheet) size(this.sheet.target, ratio)
     this.open()
   }
 
@@ -182,12 +257,17 @@ export class Picture {
     const { sheet, renderer } = this
     if (!sheet) return
     renderer.setCanvasTarget(sheet.target)
-    backend(renderer).parameters.outputType = sheet.light ? HalfFloatType : undefined
+    this.hold(sheet.light)
+  }
+  // Tell Three how much light the canvas can hold, whichever canvas that is.
+  private hold(light: boolean) {
+    room.light = light
+    backend(this.renderer).parameters.outputType = light ? HalfFloatType : undefined
   }
   private onPage(draw: () => void) {
     const { renderer } = this
     renderer.setCanvasTarget(this.page)
-    backend(renderer).parameters.outputType = undefined
+    this.hold(false)
     try {
       draw()
     } finally {
@@ -195,26 +275,53 @@ export class Picture {
     }
   }
 
+  // Take one step, onto a target or the page, and hand on what it made.
+  private step(name: keyof typeof this.steps, from: Texture, to: RenderTarget | null) {
+    const { renderer } = this
+    const { width, height } = from.image as { width: number; height: number }
+    this.from.value = from
+    this.size.value.set(width, height)
+    renderer.setRenderTarget(to)
+    this.steps[name].render(renderer)
+    renderer.setRenderTarget(null)
+    return to?.texture ?? from
+  }
+
   // Finish the picture and put it on the page.
   finish() {
-    const { sheet, renderer } = this
+    const { sheet, between } = this
     if (!sheet) return
     this.onPage(() => {
-      renderer.getDrawingBufferSize(this.size)
-      this.from.value = sheet.face
-      this.fromSize.value.set(sheet.width, sheet.height)
+      const now = performance.now()
+      const dt = Math.min(0.1, (now - this.seen) / 1000)
       let last: Texture = sheet.face
-      if (sheet.width !== this.size.x || sheet.height !== this.size.y) {
-        this.large.setSize(this.size.x, this.size.y)
-        renderer.setRenderTarget(this.large)
-        this.enlarge.render(renderer)
-        renderer.setRenderTarget(null)
-        last = this.large.texture
+      if ([adaptation, localExposure].some(shown)) {
+        this.step('measure', last, this.meter)
+        // Nothing to go by when the eyes have only just opened.
+        this.share.value = now - this.seen > 1000 ? 1 : 1 - Math.exp(-1.6 * dt)
+        this.eye.value = this.eyes[0].texture
+        this.step('adapt', last, this.eyes[1])
+        this.eyes.reverse()
+        this.eye.value = this.eyes[0].texture
+        this.seen = now
       }
-      this.last.value = last
+      if ([...LIGHT, ...COLOR].some(shown)) {
+        this.grades.set(
+          shown(grade) ? (grade.amount ?? 1) : 0,
+          shown(whiteBalance) ? (whiteBalance.amount ?? 6.5) * 1000 : 6500,
+        )
+        between.developed.setSize(sheet.width, sheet.height)
+        last = this.step('develop', last, between.developed)
+      }
+      if (this.plan.endsWith('large')) {
+        this.renderer.getDrawingBufferSize(this.page2)
+        between.large.setSize(this.page2.x, this.page2.y)
+        last = this.step('enlarge', last, between.large)
+      }
       const strength = (l: typeof sharpen) => Number(shown(l)) * (l.amount ?? 1)
-      this.crisp.value = Math.max(strength(sharpen), this.plan === 'large' ? strength(upscale) : 0)
-      this.print.render(renderer)
+      this.crisp.value = Math.max(strength(sharpen), this.plan.endsWith('large') ? strength(upscale) : 0)
+      this.beat.value = Math.floor(now / 83) % 97
+      this.step('print', last, null)
     })
   }
 }
