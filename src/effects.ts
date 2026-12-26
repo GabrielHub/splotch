@@ -13,6 +13,7 @@ import type { Footfall } from './footfalls'
 import { blow, gust, stillAir } from './gusts'
 import { Soles, Tracks } from './tracks'
 import { swirl } from './swirl.ts'
+import { bulk } from './bulk.ts'
 import {
   colorOf,
   EffectDraw,
@@ -345,6 +346,8 @@ export class Effects {
     }
     for (let i = 0; i < g.fields.length; i++) drawField(this.draw, g, g.fields[i])
     pruneFieldCache(g.fields)
+    if (m.smoky || m.surfaces.clouds.mesh.count) bulk.update(g)
+    else bulk.rest()
     this.lighting.update(this.draw.lights)
     for (let i = 0; i < this.draw.all.length; i++) this.draw.all[i].flush()
     m.end()

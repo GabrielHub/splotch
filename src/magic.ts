@@ -55,6 +55,7 @@ import { Backdrop, waterShader } from './water'
 import { SpellLights } from './spellLights'
 import { glazed } from './weather'
 import { heat } from './heat.ts'
+import { bulk } from './bulk.ts'
 
 // Seamless turbulence in R, cell edges in G. The same coordinates advect
 // flames, mist and the web of foam on a wave. Generated lazily on first use.
@@ -781,9 +782,9 @@ const decalNodes = (sources: Sources, past: boolean): Partial<NodeMaterial> => {
 }
 
 // Light, snow, fire and smoke in the air, on squares that face the camera.
-// `height` is how far a point hangs above the floor.
+// `height` is how far a point hangs above the floor, and `world` where it is.
 export const sprite = ({ flow, clock }: Pick<Sources, 'flow' | 'clock'>) =>
-  Fn(([st, look, dye, height]: [Shade, Shade, Shade, Shade]) => {
+  Fn(([st, look, dye, height, world]: [Shade, Shade, Shade, Shade, Shade]) => {
     const { x: mode, y: age, w: seed } = look
     const p = st.mul(2).sub(1).toVar()
     const r = length(p).toVar()
@@ -892,6 +893,7 @@ export const sprite = ({ flow, clock }: Pick<Sources, 'flow' | 'clock'>) =>
           const thick = exp(max(0, radius.negate().add(0.77)).mul(-3.1)).oneMinus()
           const border = ebb(0.9, 1, r)
           alpha.assign(thick.mul(smoothstep(0.18, 0.65, f)).mul(border))
+          alpha.mulAssign(bulk.clear(world))
         })
       })
     const rgb = c.mul(alpha.add(light)).toVar()
@@ -918,6 +920,7 @@ const spriteNodes = (sources: Sources): Partial<NodeMaterial> => {
       flat(attribute('data', 'vec4')),
       varying(tinted),
       varying(p.y.sub(floorAt(p.xz))),
+      p,
     ),
   }
 }
@@ -1004,6 +1007,8 @@ export class Magic {
   private marks: FloorMarks
   private notes: FloorMarks
   private camera = new T.Quaternion()
+  // Whether any smoke was asked for in this frame.
+  smoky = false
   private ribbons: Ribbons
   readonly breakers: Breakers
   readonly surfaces: SpellSurfaces
@@ -1110,6 +1115,7 @@ export class Magic {
     this.notes.begin(t)
     this.uniforms.clock.value = t
     heat.begin(t)
+    this.smoky = false
     this.camera.copy(camera.quaternion)
     this.ribbons.eye.copy(camera.position)
   }
@@ -1278,6 +1284,7 @@ export class Magic {
       this.marks.put(layer, x, z, size, linearColor(tint), opacity, age, seed, rotation)
       return
     }
+    if (mode === 'smoke') this.smoky = true
     const batch = this.mesh,
       attr = this.attrs
     const i = batch.count

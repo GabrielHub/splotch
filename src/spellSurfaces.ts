@@ -40,7 +40,8 @@ import {
 } from 'three/tsl'
 import type { NodeMaterial } from 'three/webgpu'
 import { floorOn } from './floorCast'
-import { KEY, Stamped, standing, tinted } from './floorMarks'
+import { bulk } from './bulk.ts'
+import { flat, KEY, Stamped, standing, tinted } from './floorMarks'
 import { family, type Footprint } from './footprint'
 import { contour, FAMILIES, halftone, plates } from './inkShaders'
 import { penWeight } from './resolution'
@@ -125,10 +126,11 @@ const SUN = vec3(-0.42, 0.84, 0.34)
 
 // A ball of fire, smoke or steam. `eye` and `vertex` are where the camera and
 // the surface are, with the ball as the unit. `phase` holds its age, its heat,
-// what is left of it and a number of its own.
+// what is left of it and a number of its own. `center` and `size` put the ball
+// back in the world, to ask what stands in it.
 export const cloud = (volume: Shade) => {
   const gasAt = (p: Shade): Shade => volume.sample(p).level(0)
-  return Fn(([eye, vertex, dye, phase]: [Shade, Shade, Shade, Shade]) => {
+  return Fn(([eye, vertex, dye, phase, center, size]: Shade[]) => {
     const ray = normalize(vertex.sub(eye)).toVar()
     const mid = eye.sub(ray.mul(dot(ray, eye))).toVar()
     const h = dot(mid, mid).oneMinus().toVar()
@@ -159,7 +161,13 @@ export const cloud = (volume: Shade) => {
       relief = float(0).toVar(),
       lit = float(0.65).toVar()
     const shadowStep = bool(true).toVar()
+    const room = float(1).toVar()
     Loop(steps, () => {
+      // Nothing is seen past the first solid thing in the way.
+      room.mulAssign(bulk.room(center.add(p.mul(size))))
+      If(room.lessThan(0.02), () => {
+        Break()
+      })
       const dist = length(p).toVar()
       const q = p.mul(scale).add(advection).toVar()
       const warp = gasAt(q).toVar()
@@ -167,7 +175,7 @@ export const cloud = (volume: Shade) => {
       const gas = gasAt(warped).toVar()
       const n = dot(gas, OCTAVES).sub(0.5).toVar()
       const edge = n.mul(0.86).add(warp.r.sub(0.5).mul(0.29)).sub(dist).add(0.77)
-      const density = smoothstep(-0.11, 0.14, edge).toVar()
+      const density = smoothstep(-0.11, 0.14, edge).mul(room).toVar()
       If(density.greaterThan(0.001), () => {
         // Estimate self-shadow toward the sun every other dense step.
         If(shadowStep, () => {
@@ -254,6 +262,8 @@ function cloudNodes(volume: Shade): Partial<NodeMaterial> {
       varying(positionGeometry),
       varying(tinted),
       varying(attribute('state', 'vec4')),
+      flat(center),
+      flat(size),
     ),
   }
 }
