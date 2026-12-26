@@ -29,6 +29,8 @@ The torso, wrists, weapon and ears each bend on a [hinge](../src/fighterArt.ts) 
 
 [Footfalls](../src/footfalls.ts) belong to presentation. The animated boot supplies the point of contact and [ground fields](../src/groundFields.ts) supply the visible surface. A ripple and its sound use the same contact. Combat still checks the shared footprint, so a fading ripple can never extend a spell or trigger a reaction. The same contact leaves a [print](../src/tracks.ts): wet or sooty for a few steps out of a pool or a fire, pressed into frost, moss or dust on the stages that have them. A big blow also starts a [gust](../src/gusts.ts), which flakes, plants and cloth lean on. Neither is read by the match.
 
+Air, water and fire move by small simulations on the graphics card. [Swirl](../src/swirl.ts) works out the wind over the court and carries the loose ink that spells drop. Pools, leaves and foam drift on the same wind. [Blaze](../src/blaze.ts) burns the small flames and [Ocean](../src/ocean.ts) raises the sea round High Water. The mist is filled into a [small volume](../src/atmosphere.ts) once a frame. All of them need WebGPU and have a plainer stand-in without it. Smoke asks [Bulk](../src/bulk.ts) how high the walls and fighters behind it stand. The match reads none of this.
+
 The [dev lab](../src/lab/index.ts) is a development-only tool that main.ts loads on the dev server. It starts scenarios and acts on a local match between sim steps through the same wave start, spawner, damage path and end-of-run checks, and a production build leaves it out.
 
 See [Contributing](../CONTRIBUTING.md) for running, testing and shipping the game.

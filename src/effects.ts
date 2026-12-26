@@ -15,6 +15,8 @@ import { Soles, Tracks } from './tracks'
 import { swirl } from './swirl.ts'
 import { bulk } from './bulk.ts'
 import { blaze } from './blaze.ts'
+import { heat } from './heat.ts'
+import { closed, type Pages } from './pages.ts'
 import {
   colorOf,
   EffectDraw,
@@ -88,6 +90,8 @@ export class Effects {
   private launches = new Map<number, number>()
   private streams = new Map<string, Stream>()
   private liveProjectiles = new Set<number>()
+  // Where the pages of a moving floor were on the last frame.
+  private pages?: Pages
   private soles = new Soles()
   private tracks = new Tracks()
   constructor(lights?: T.PointLight[]) {
@@ -152,7 +156,8 @@ export class Effects {
   // A blow throws the air and some of its own ink outward.
   private burst(e: GameEvent) {
     const power = Math.min(1, e.r * (e.heavy || e.hazard ? 0.34 : 0.2))
-    swirl.push(e.x, e.z, 0.6 + 0.5 * e.r, e.dx * 3, e.dz * 3, {
+    const { x, z } = this.pages ? closed(this.pages, e) : e
+    swirl.push(x, z, 0.6 + 0.5 * e.r, e.dx * 3, e.dz * 3, {
       strength: 0.9,
       out: 5 + 6 * power,
       ink: 0.6 + 0.4 * power,
@@ -280,11 +285,12 @@ export class Effects {
     m.begin(t, cam, elevation)
     m.backdrop.begin(high)
     this.draw.bodied = m.surfaces.body(high && g.fields.length <= 16, dt)
+    this.pages = layout(g).pages
     m.fields.update(
       g.fields,
       this.draw.age,
       (x, z, size) => m.stamp('surface', x, 0, z, size, pale),
-      layout(g).pages,
+      this.pages,
     )
     this.draw.dim(dt)
     for (let i = 0; i < this.draw.all.length; i++) this.draw.all[i].count = 0
@@ -370,9 +376,10 @@ export class Effects {
   }
 
   // Move the water on by a frame. Needs the pools of this frame's update.
-  flow(renderer: Renderer, dt: number, g: Game) {
+  flow(renderer: Renderer, dt: number, g: Game, calm: boolean) {
     const { fields } = this.draw.magic
-    this.breeze(g)
+    if (!calm && swirl.due(dt)) this.breeze(g)
+    if (calm) heat.rest()
     swirl.update(renderer, dt, g)
     blaze.update(renderer, dt, this.draw.magic.burning)
     fields.waves.update(renderer, dt, fields.flooded)
@@ -380,16 +387,22 @@ export class Effects {
 
   // Whatever crosses the court stirs the air over it. Spells leave ink there.
   private breeze(g: Game) {
+    const { pages } = layout(g)
+    const at = (p: Actor | Game['projectiles'][number]) => (pages ? closed(pages, p) : p)
     for (const p of g.projectiles)
-      if (p.y < 2.4)
-        swirl.push(p.x, p.z, 0.32 + 0.4 * p.r, p.vx * 0.4, p.vz * 0.4, {
+      if (p.y < 2.4) {
+        const { x, z } = at(p)
+        swirl.push(x, z, 0.32 + 0.4 * p.r, p.vx * 0.4, p.vz * 0.4, {
           strength: 0.6,
-          ink: p.heavy ? 0.3 : 0.2,
+          ink: p.heavy ? 0.36 : 0.26,
           color: loose(p.color, p.spell),
         })
+      }
     for (const a of g.actors) {
       const speed = a.vx * a.vx + a.vz * a.vz
-      if (a.hp > 0 && a.y < 1 && speed > 9) swirl.push(a.x, a.z, 0.55 * a.scale, a.vx * 0.6, a.vz * 0.6)
+      if (a.hp <= 0 || a.y >= 1 || speed <= 9) continue
+      const { x, z } = at(a)
+      swirl.push(x, z, 0.55 * a.scale, a.vx * 0.6, a.vz * 0.6)
     }
   }
 

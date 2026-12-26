@@ -1313,7 +1313,7 @@ export class MatchWorld {
     host.scene.matrixWorldAutoUpdate = false
     this.trace(high)
     try {
-      this.effects.flow(host.renderer, dt, game)
+      this.effects.flow(host.renderer, dt, game, host.reducedMotion.matches)
       this.air.render(host.renderer, host.camera)
       this.effects.mirror.render(
         host.renderer,

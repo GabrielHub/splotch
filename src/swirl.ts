@@ -233,6 +233,12 @@ export class Swirl {
     this.still = 0
   }
 
+  // Whether this frame moves the air. Whatever keeps pushing asks first, or a
+  // fast screen would see more ink than a slow one, and a held blow a blot.
+  due(dt: number) {
+    return dt > 0 && this.owed + dt >= STEP
+  }
+
   // Whether anything moves that is worth drawing.
   get stirring() {
     return shown(inkSwirl) && this.still < SETTLED
@@ -242,21 +248,26 @@ export class Swirl {
   private wall(game: Game) {
     const { covers } = layout(game)
     const up = covers.filter((b) => !broken(game, b))
-    const key = game.layout + ':' + up.map((b) => b.id + '@' + b.x.toFixed(1) + ',' + b.z.toFixed(1)).join()
+    const key =
+      game.layout +
+      ':' +
+      up.map((b) => b.id + '@' + (b.hx ?? b.x).toFixed(1) + ',' + (b.hz ?? b.z).toFixed(1)).join()
     if (key === this.standing) return
     this.standing = key
     const data = this.walls.image.data as Uint8Array
     data.fill(0)
     const cell = FIELD / WIND
     for (const b of up) {
+      // The map is kept for the closed floor, like every other.
+      const [x, z] = [b.hx ?? b.x, b.hz ?? b.z]
       const [c, s] = [Math.cos(b.yaw), Math.sin(b.yaw)]
       const far = Math.hypot(b.w, b.d) / 2
       const from = (v: number) => Math.max(0, Math.floor((v - far + FIELD / 2) / cell))
       const to = (v: number) => Math.min(WIND - 1, Math.ceil((v + far + FIELD / 2) / cell))
-      for (let j = from(b.z); j <= to(b.z); j++)
-        for (let i = from(b.x); i <= to(b.x); i++) {
-          const dx = (i + 0.5) * cell - FIELD / 2 - b.x,
-            dz = (j + 0.5) * cell - FIELD / 2 - b.z
+      for (let j = from(z); j <= to(z); j++)
+        for (let i = from(x); i <= to(x); i++) {
+          const dx = (i + 0.5) * cell - FIELD / 2 - x,
+            dz = (j + 0.5) * cell - FIELD / 2 - z
           if (Math.abs(dx * c - dz * s) < b.w / 2 && Math.abs(dx * s + dz * c) < b.d / 2)
             data[j * WIND + i] = 255
         }
@@ -269,7 +280,7 @@ export class Swirl {
     this.awake.value = Number(this.stirring)
     if (!this.stirring) {
       this.count.value = 0
-      this.owed = 0
+      this.owed = Math.min(this.owed + dt, STEP)
       return
     }
     this.wall(game)

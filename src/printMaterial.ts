@@ -755,7 +755,8 @@ class StoneMaterial extends MeshPhongNodeMaterial {
     })
     adrift.assign(away)
     worldP.assign(seen)
-    hot.assign(heat.above(seen))
+    // A page carries its fires with it, so ask where the stone really is.
+    hot.assign(heat.above(seen.add(vec3(away.x, 0, away.y))))
     positionLocal.assign(at)
     return super.setupPosition(builder as never)
   }

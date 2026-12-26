@@ -45,6 +45,10 @@ export class Heat {
     this.count.value = 0
     this.clock.value = time
   }
+  // For whoever asked for less motion.
+  rest() {
+    this.count.value = 0
+  }
   over(x: number, z: number, r: number, strength: number) {
     const i = this.count.value as number
     if (i >= LIMIT || strength < 0.02 || !shown(heatHaze)) return
