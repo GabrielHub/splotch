@@ -36,7 +36,6 @@ import {
   PCFShadowFilter,
   positionGeometry,
   positionLocal,
-  positionViewDirection,
   pow,
   referenceAttribute,
   sign,
@@ -58,7 +57,7 @@ import { courtPrint, SHORE, type Pigment } from './pigment.ts'
 import { CRATER } from './collision.ts'
 import { carriedAt } from './floorPages.ts'
 import { penWeight as pen } from './resolution.ts'
-import { SCREEN, display, type Shade } from './shade.ts'
+import { SCREEN, display, type Shade, toEye } from './shade.ts'
 import { FIELD, lampHue, sunlight, sunlightAt } from './sunlight.ts'
 import { weathered } from './weather.ts'
 import type { worldColor } from './worldColor.ts'
@@ -672,8 +671,8 @@ class StoneLight extends LightingModel {
           })
           const irradiance = min(facing, 1).mul(arriving).toVar()
           bounce.addAssign(irradiance.mul(albedo).div(Math.PI))
-          const half = normalize(toward.add(positionViewDirection)).toVar()
-          const dotVH = clamp(dot(positionViewDirection, half), 0, 1).toVar()
+          const half = normalize(toward.add(toEye)).toVar()
+          const dotVH = clamp(dot(toEye, half), 0, 1).toVar()
           const fresnel = exp2(dotVH.mul(-5.55473).sub(6.98316).mul(dotVH))
           const f0 = this.specular
           const peak = pow(clamp(dot(normal, half), 0, 1), SHININESS).mul((SHININESS * 0.5 + 1) / Math.PI)

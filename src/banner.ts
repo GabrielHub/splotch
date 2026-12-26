@@ -1,9 +1,9 @@
-import type { WebGLRenderer } from 'three'
 import type { Game } from './model'
 import { introduce } from './chapterArt'
 import { chapter } from './floorCards'
 import { floorOf, introSeconds, isBossWave } from './systems/tower'
 import { play } from './motion'
+import type { Renderer } from './passes.ts'
 import './floorCards.css'
 
 // Calls run over live play. The full-screen introductions follow the
@@ -68,7 +68,7 @@ export function announce(...lines: Call[]) {
 }
 // Calls wait out a pause and the long first frame of a match. Returns whether
 // an opaque spread hides the whole court.
-export function updateBanner(dt: number, game: Game, renderer: WebGLRenderer) {
+export function updateBanner(dt: number, game: Game, renderer: Renderer) {
   if (game.phase === 'intro' && game.mode === 'horde') {
     if (introWave !== game.wave) {
       clearBanner()

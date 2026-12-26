@@ -1,4 +1,3 @@
-import type { WebGLRenderer } from 'three'
 import { floorCards, chapter } from './floorCards'
 import { chapterMotion } from './chapterMotion'
 import typeFoundry from './chapters/type-foundry.avif'
@@ -8,6 +7,7 @@ import floodgate from './chapters/floodgate.avif'
 import glasshouse from './chapters/glasshouse.avif'
 import spillway from './chapters/spillway.avif'
 import type { Game } from './model'
+import type { Renderer } from './passes.ts'
 import { face } from './portraits'
 import { FLOOR_WAVES, climb, FEET } from './systems/tower'
 
@@ -82,7 +82,7 @@ export function rehearseSpread() {
 }
 
 // The page a run opens on. The higher floors are walked into.
-export function introduce(root: HTMLElement, g: Game, renderer: WebGLRenderer) {
+export function introduce(root: HTMLElement, g: Game, renderer: Renderer) {
   const stage = chapter(g)
   root.innerHTML = spread(stage, landscape(stage), `<img src="${face(renderer, stage.voice)}" alt="">`)
 }

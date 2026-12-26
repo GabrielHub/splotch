@@ -42,7 +42,7 @@ import { createGame } from './sim'
 import { SwarmArt } from './swarmArt'
 import { Rewards } from './rewards'
 import { RINGS, type Draft } from './systems/chests'
-import { aside, castFrom, type Renderer } from './passes'
+import { aside, castFrom, compiled, toScreen, type Renderer } from './passes'
 import { shadowEdge } from './printMaterial'
 import { Air } from './weather'
 import { lean, rideTime, rush } from './ascent'
@@ -73,6 +73,7 @@ const savedViewport = new T.Vector4()
 const savedScissor = new T.Vector4()
 
 function renderTiny(renderer: Renderer, scene: T.Scene, camera: T.Camera) {
+  toScreen(renderer)
   renderer.getViewport(savedViewport)
   renderer.getScissor(savedScissor)
   const scissorTest = renderer.getScissorTest()
@@ -92,11 +93,6 @@ function colorHex(css: string) {
   let v = hexCache.get(css)
   if (v === undefined) hexCache.set(css, (v = hex.set(css).getHex()))
   return v
-}
-
-function uniformsOf(material: T.Material) {
-  const uniforms = (material as T.ShaderMaterial).uniforms ?? {}
-  return Object.fromEntries(Object.entries(uniforms).map(([k, u]) => [k, u?.value]))
 }
 
 // A still frame with each class, a struck fighter and every kind of ground field.
@@ -490,6 +486,8 @@ export class MatchWorld {
       warmScene.add(monster.root)
       this.events(game.events, game, self)
       this.stageFrame(1 / 60, game, self, false, false, warmScene, warmCam, warmSun, warmSky)
+      // The menu shares these lights. Don't let a rehearsed spell shine on it.
+      for (const light of host.emitters) light.intensity = 0
       this.arena.prepareRehearsal()
       this.effects.prepareRehearsal()
       this.splotches.prepareRehearsal()
@@ -497,80 +495,24 @@ export class MatchWorld {
       this.impact.root.visible = true
       await host.yieldFrame()
 
-      // Slice 5: submit shader compilations in small batches per frame so ANGLE's
-      // GLSL->HLSL translator never stalls the menu animation loop, including
-      // shadow-depth variants, then upload textures while shaders compile off-thread.
+      // Slice 5: make every shader of the rehearsal ready. Three spreads the
+      // work over frames itself, so the menu keeps moving meanwhile.
       host.progress(0.18)
       warmScene.updateMatrixWorld()
-      const mainMeshes: T.Mesh[] = []
-      const seenVariants = new Set<string>()
-      const textures: T.Texture[] = []
-      const seenTextures = new Set<T.Texture>()
-      warmScene.traverse((o) => {
-        const mesh = o as T.Mesh
-        if (!mesh.isMesh) return
-        const mats = [mesh.material].flat()
-        for (const material of mats) {
-          for (const value of [...Object.values(material), ...Object.values(uniformsOf(material))]) {
-            if (value instanceof T.Texture && !seenTextures.has(value)) {
-              seenTextures.add(value)
-              textures.push(value)
-            }
-          }
-        }
-        const geomFlags =
-          '|' +
-          Number(!!(o as T.InstancedMesh).isInstancedMesh) +
-          '|' +
-          Number(!!(o as T.SkinnedMesh).isSkinnedMesh) +
-          '|' +
-          Number(!!(o as T.InstancedMesh).instanceColor)
-        const key = mats.map((m) => m.id).join(',') + geomFlags
-        if (!seenVariants.has(key)) {
-          seenVariants.add(key)
-          mainMeshes.push(mesh)
-        }
-      })
-
-      const compilePromises: Promise<unknown>[] = []
-      {
-        for (let i = 0; i < mainMeshes.length;) {
-          let budget = 2
-          while (i < mainMeshes.length && budget > 0) {
-            const mesh = mainMeshes[i++]
-            const heavy = [mesh.material]
-              .flat()
-              .some((m) => (m as unknown as { isNodeMaterial?: boolean }).isNodeMaterial)
-            compilePromises.push(renderer.compileAsync(mesh, warmCam, warmScene))
-            budget -= heavy ? 2 : 1
-          }
-          await host.yieldFrame()
-        }
-        compilePromises.push(
-          this.effects.mirror.compileSliced(renderer, warmScene, warmCam, () => host.yieldFrame(), 2),
-        )
-        compilePromises.push(this.glow.compile(renderer, warmScene, warmCam, this.effects.emitters))
-        compilePromises.push(warmPortraits(renderer))
-        await host.yieldFrame()
-        void host.calm().then(rehearseSpread)
-        // Drawing with a shader that is still compiling freezes the page.
-        compilePromises.push(...this.arena.compile(renderer))
-        await host.yieldFrame()
-        for (let i = 0; i < textures.length; i += 3) {
-          for (let j = i; j < Math.min(i + 3, textures.length); j++) renderer.initTexture(textures[j])
-          await host.yieldFrame()
-        }
-        // Shaders are most of the wait, so they fill most of the bar.
-        let compiled = 0
-        for (const p of compilePromises)
-          void p.then(
-            () => host.progress(0.2 + (0.72 * ++compiled) / compilePromises.length),
-            () => {},
-          )
-        await Promise.all(compilePromises)
-        this.arena.warm(renderer)
-        await host.yieldPace(0)
-      }
+      // Shaders are most of the wait, so they fill most of the bar.
+      toScreen(renderer)
+      const scene = compiled(renderer, warmScene, warmCam, null, (share) => host.progress(0.2 + 0.62 * share))
+      const passes = [
+        this.effects.mirror.compileSliced(renderer, warmScene, warmCam, () => host.yieldFrame(), 2),
+        this.glow.compile(renderer, warmScene, warmCam, this.effects.emitters),
+        warmPortraits(renderer),
+        ...this.arena.compile(renderer),
+      ]
+      void host.calm().then(rehearseSpread)
+      await Promise.all([scene, ...passes])
+      host.progress(0.92)
+      this.arena.warm(renderer)
+      await host.yieldPace(0)
 
       // Slice 6 (pre-menu 16x16 draws): spread first-draw GPU pipeline creation
       // across small slices (~4-6 shaders per frame) so no single menu frame stalls
@@ -1369,6 +1311,7 @@ export class MatchWorld {
     if (!skip && host.resolution.measure(dt)) host.resize()
     const high = this.stageFrame(dt, game, self, online, couch, host.scene, host.camera, host.sun, host.sky)
     if (game.hitStop) dt = 0
+    toScreen(host.renderer)
     this.arena.upload(host.renderer)
     this.arena.foresee(game, host.renderer, host.scene, host.camera)
     if (skip) return this.effects.contacts

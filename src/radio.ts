@@ -1,4 +1,4 @@
-import type { WebGLRenderer } from 'three'
+import type { Renderer } from './passes.ts'
 import { face, speakers, type Speaker } from './portraits'
 import { chapterOf, chapters, defenses } from './tutorial'
 import type { Game } from './model'
@@ -6,7 +6,7 @@ import type { Game } from './model'
 const portraits = new Map<Speaker, string>()
 
 // Capture everyone's face once, just before the arena draws over it.
-export function radioPortraits(renderer: WebGLRenderer) {
+export function radioPortraits(renderer: Renderer) {
   for (const name of speakers) portraits.set(name, face(renderer, name))
 }
 

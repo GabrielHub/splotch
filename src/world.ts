@@ -35,7 +35,7 @@ import { lit } from './layers'
 import type { MatchWorld } from './matchWorld'
 import type { Actor, Game, GameEvent, Player } from './model'
 import { frameOutlines } from './outline'
-import { castFrom, type Renderer } from './passes'
+import { castFrom, compiled, toScreen, type Renderer } from './passes'
 import { shadowEdge } from './printMaterial'
 import { penWeight, Resolution } from './resolution'
 import { display, onScreen, SCREEN, type Shade } from './shade'
@@ -219,7 +219,7 @@ export class World {
     this.renderer.domElement.dataset.backend = backend.isWebGPUBackend ? 'webgpu' : 'webgl2'
     this.resize()
     if (this.software) return
-    await this.renderer.compileAsync(this.scene, this.camera)
+    await compiled(this.renderer, this.scene, this.camera)
     this.renderer.render(this.scene, this.camera)
   }
 
@@ -302,6 +302,7 @@ export class World {
   private runPreMenu(run: (renderer: Renderer) => void) {
     if (this.urgent || this.playing || !this.portrait) {
       try {
+        toScreen(this.renderer)
         run(this.renderer)
         if (!this.playing) {
           this.renderer.setClearColor(0x000000, 0)
@@ -368,6 +369,7 @@ export class World {
       const pending = this.pendingDraw
       this.pendingDraw = undefined
       try {
+        toScreen(this.renderer)
         pending.run(this.renderer)
         if (!this.playing) {
           this.renderer.setClearColor(0x000000, 0)
@@ -650,7 +652,7 @@ export class World {
       // Submit main-pass and shadow-pass hero shaders together so DXBC and
       // driver pipeline compilation overlap, then wait non-blockingly for the
       // GPU fence before exposing .home nav so menu animation starts glitch-free.
-      await this.renderer.compileAsync(this.scene, this.camera)
+      await compiled(this.renderer, this.scene, this.camera)
       this.menu(0)
       const { device, gl } = this.renderer.backend as unknown as Graphics
       if (device) return device.queue.onSubmittedWorkDone()
@@ -687,6 +689,7 @@ export class World {
       const pending = this.pendingDraw
       this.pendingDraw = undefined
       try {
+        toScreen(this.renderer)
         pending.run(this.renderer)
         pending.resolve()
       } catch (error) {
@@ -730,6 +733,7 @@ export class World {
   }
 
   private show() {
+    toScreen(this.renderer)
     this.renderer.render(this.scene, this.camera)
     this.release()
   }

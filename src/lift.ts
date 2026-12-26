@@ -4,19 +4,48 @@ import {
   Mesh,
   MeshBasicMaterial,
   PlaneGeometry,
-  ShaderMaterial,
   SRGBColorSpace,
   type Texture,
 } from 'three'
+import {
+  cameraProjectionMatrix,
+  cameraViewMatrix,
+  Discard,
+  float,
+  Fn,
+  max,
+  positionGeometry,
+  texture,
+  uniform,
+  varying,
+  vec2,
+  vec3,
+  vec4,
+} from 'three/tsl'
 import { ground } from './collision'
-import { onPaving, settleShader } from './floorCast'
-import { floorPages } from './floorPages'
+import { floorOn, onPaving } from './floorCast'
 import type { Game } from './model'
+import { display, Drawn, type Shade } from './shade.ts'
 import { REVEAL } from './systems/chests'
 import { DECK } from './systems/tower'
 
 const ORIGIN = { x: 0, z: 0 }
 const SIZE = 2 * DECK + 1.6
+
+// A square of the court of this size, a little larger to leave room for the
+// parts that lie deeper, which show further down the screen.
+export const spreadOut = Fn(([p, size]: [Shade, Shade]) => vec3(p.x, 0, p.y.negate()).mul(size.add(2.4)))
+// Where the point seen there falls on a mark of this size, from 0 to 1.
+export const inlaid = (elevation: Shade) => {
+  const { settle } = floorOn(elevation)
+  return Fn(([seen, size]: [Shade, Shade]) => settle(seen, float(0.02)).xz.div(size).add(0.5))
+}
+// The color and coverage of the mark there, out of the three on the sheet.
+export const struck = (sheet: Shade) =>
+  Fn(([at, column]: [Shade, Shade]) => {
+    const c = sheet.sample(vec2(at.x.add(column).div(3), at.y.oneMinus())).toVar()
+    return display(c.rgb).toVec4(c.a)
+  })
 
 // The head of the lift, inked onto the middle of a cleared court once the team
 // has chosen: a ring, chevrons that lead to it, and a plate that fills as it
@@ -91,42 +120,34 @@ export function makeLift(elevation: Texture) {
     return mesh
   }
   // The ring and the plate lie on the stone, however broken it is.
-  const inlay = (size: number, column: number) => {
+  const stone = texture(elevation)
+  const sheet = texture(map)
+  const onStone = inlaid(stone)
+  const mark = struck(sheet)
+  const inlay = (span: number, place: number) => {
+    const column = uniform(place)
+    const size = uniform(span)
+    const opacity = uniform(1)
+    const at: Shade = spreadOut(positionGeometry, size)
+    const seen: Shade = varying(at)
     const mesh = new Mesh(
       new PlaneGeometry(1, 1),
-      new ShaderMaterial({
-        uniforms: {
-          map: { value: map },
-          elevation: { value: elevation },
-          ...floorPages,
-          column: { value: column },
-          opacity: { value: 1 },
-          size: { value: size },
+      new Drawn(
+        { map: sheet, elevation: stone, column, opacity, size },
+        {
+          vertexNode: cameraProjectionMatrix.mul(cameraViewMatrix).mul(at.toVec4(1)),
+          fragmentNode: Fn(() => {
+            const here: Shade = onStone(seen, size).toVar()
+            const c = mark(here, column).toVar()
+            const off = here.sub(0.5).abs().toVar()
+            Discard(max(off.x, off.y).greaterThan(0.5))
+            return vec4(c.rgb, c.a.mul(opacity))
+          })(),
+          transparent: true,
+          depthWrite: false,
+          ...onPaving,
         },
-        vertexShader: /* glsl */ `
-        uniform float size;
-        varying vec3 seen;
-        void main(){
-          // Room for the parts that lie deeper, which show further down the screen.
-          seen=vec3(position.x,0.,-position.y)*(size+2.4);
-          gl_Position=projectionMatrix*viewMatrix*vec4(seen,1.);
-        }`,
-        fragmentShader: /* glsl */ `
-        uniform sampler2D map;
-        uniform float column, opacity, size;
-        varying vec3 seen;
-        ${settleShader}
-        void main(){
-          vec2 at=settle(seen,.02).xz/size+.5;
-          if(any(lessThan(at,vec2(0.))) || any(greaterThan(at,vec2(1.)))) discard;
-          gl_FragColor=texture2D(map,vec2((at.x+column)/3.,1.-at.y));
-          gl_FragColor.a*=opacity;
-          #include <colorspace_fragment>
-        }`,
-        transparent: true,
-        depthWrite: false,
-        ...onPaving,
-      }),
+      ),
     )
     mesh.frustumCulled = false
     group.add(mesh)

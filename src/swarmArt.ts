@@ -1,5 +1,20 @@
 import * as T from 'three'
+import {
+  attribute,
+  cameraProjectionMatrix,
+  cos,
+  Fn,
+  modelViewMatrix,
+  positionGeometry,
+  select,
+  sign,
+  sin,
+  uniform,
+  varying,
+  vec3,
+} from 'three/tsl'
 import { SWARM_LIMIT, type Game } from './model'
+import { display, Drawn, type Shade } from './shade.ts'
 
 // One inset pair of wing cases, six splayed legs and two feelers. At
 // gameplay distance the paper glint and ink silhouette read as a fleck.
@@ -35,6 +50,36 @@ function insect() {
   return geometry
 }
 
+// Where a point of an insect is at this moment of its run. `side` is a number
+// of its own, which sets its stride apart from the others and its size.
+export const scuttle = Fn(([point, pose, side, clock]: [Shade, Shade, Shade, Shade]) => {
+  const stride = sin(clock.mul(41).add(side.mul(99))).toVar()
+  const angle = pose.w.add(stride.mul(0.16)).toVar()
+  // Only the legs reach this far out.
+  const leg = select(point.x.abs().greaterThan(0.07), stride.mul(sign(point.x)).mul(0.022), 0)
+  const p = vec3(point.x, point.y.add(0.014).add(stride.abs().mul(0.026)), point.z.add(leg)).toVar()
+  const c = cos(angle).toVar()
+  const s = sin(angle).toVar()
+  return vec3(c.mul(p.x).add(s.mul(p.z)), p.y, c.mul(p.z).sub(s.mul(p.x)))
+    .mul(side.mul(0.22).add(1))
+    .add(pose.xyz)
+})
+// The shell tells what ails it. The legs stay in ink and the glint in paper.
+export const beetle = Fn(([shade, ailment]: [Shade, Shade]) => {
+  const over = (from: number, yes: Shade, no: Shade) => select(ailment.greaterThan(from), yes, no)
+  const plain = over(0.5, vec3(1, 0.009, 0.052), vec3(0.58, 0.005, 0.035))
+  const shell = over(
+    3.5,
+    vec3(0.52, 1, 0.08),
+    over(2.5, vec3(0.05, 0.72, 1), over(1.5, vec3(1, 0.47, 0.01), plain)),
+  )
+  return select(
+    shade.lessThan(0.5),
+    vec3(0.005, 0.002, 0.011),
+    select(shade.lessThan(1.5), shell, vec3(1, 0.71, 0.39)),
+  )
+})
+
 export class SwarmArt {
   private pose = new T.InstancedBufferAttribute(new Float32Array(SWARM_LIMIT * 4), 4).setUsage(
     T.DynamicDrawUsage,
@@ -42,50 +87,27 @@ export class SwarmArt {
   private state = new T.InstancedBufferAttribute(new Float32Array(SWARM_LIMIT * 2), 2).setUsage(
     T.DynamicDrawUsage,
   )
-  private clock = { value: 0 }
-  readonly root = new T.Mesh(
-    insect(),
-    new T.ShaderMaterial({
-      side: T.DoubleSide,
-      uniforms: { clock: this.clock },
-      vertexShader: /* glsl */ `
-      uniform float clock;
-      attribute vec4 pose;
-      attribute vec2 state;
-      attribute float shade;
-      varying vec3 ink;
-      void main(){
-        float stride=sin(clock*41.+state.x*99.);
-        float angle=pose.w+stride*.16;
-        vec3 p=position;
-        if (abs(p.x)>.07) p.z+=stride*sign(p.x)*.022;
-        float c=cos(angle),s=sin(angle);
-        p.xz=mat2(c,-s,s,c)*p.xz;
-        p.y+=.014+abs(stride)*.026;
-        p*=1.+state.x*.22;
-        vec3 shell=state.y>3.5?vec3(.52,1.,.08):
-           state.y>2.5?vec3(.05,.72,1.):
-           state.y>1.5?vec3(1.,.47,.01):
-           state.y>.5?vec3(1.,.009,.052):vec3(.58,.005,.035);
-        ink=shade<.5?vec3(.005,.002,.011):shade<1.5?shell:vec3(1.,.71,.39);
-        gl_Position=projectionMatrix*modelViewMatrix*vec4(p+pose.xyz,1.);
-      }
-    `,
-      fragmentShader: /* glsl */ `
-      varying vec3 ink;
-      void main(){
-        gl_FragColor=vec4(ink,1.);
-        #include <colorspace_fragment>
-      }
-    `,
-    }),
-  )
+  private clock = uniform(0)
+  readonly root = new T.Mesh(insect(), this.ink())
   constructor() {
     this.root.frustumCulled = false
     this.root.geometry.setAttribute('pose', this.pose)
     this.root.geometry.setAttribute('state', this.state)
     this.root.geometry.instanceCount = 0
     this.root.visible = false
+  }
+  private ink() {
+    const state: Shade = attribute('state', 'vec2')
+    const at: Shade = scuttle(positionGeometry, attribute('pose', 'vec4'), state.x, this.clock)
+    const color: Shade = varying(beetle(attribute('shade', 'float'), state.y))
+    return new Drawn(
+      { clock: this.clock },
+      {
+        side: T.DoubleSide,
+        vertexNode: cameraProjectionMatrix.mul(modelViewMatrix).mul(at.toVec4(1)),
+        fragmentNode: display(color).toVec4(1),
+      },
+    )
   }
   reset() {
     this.root.geometry.instanceCount = 0

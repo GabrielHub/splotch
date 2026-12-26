@@ -1,4 +1,4 @@
-import { DoubleSide } from 'three'
+import { Color, DoubleSide } from 'three'
 import {
   abs,
   attribute,
@@ -16,7 +16,6 @@ import {
   mix,
   normalize,
   normalView,
-  positionViewDirection,
   positionWorld,
   pow,
   reflect,
@@ -29,7 +28,7 @@ import {
   vec4,
 } from 'three/tsl'
 import type { fighterArt } from './fighterArt.ts'
-import { wornValue, type Shade } from './shade.ts'
+import { wornValue, type Shade, toEye } from './shade.ts'
 import { PlainLambert } from './stock.ts'
 import { gloomed, sunlight, sunlightAt, sunwardInView } from './sunlight.ts'
 
@@ -57,8 +56,8 @@ const singe = Fn(() => {
 })
 const kept = singe().z.greaterThanEqual(0).or(weave.w.lessThanEqual(0))
 
-const dye = wornValue('dye', vec3(0))
-const trim = wornValue('trim', vec3(0))
+const dye = wornValue('dye', new Color())
+const trim = wornValue('trim', new Color())
 const heat = wornValue('heat', 0)
 const shock = wornValue('shock', 0)
 const hitFlash = wornValue('hitFlash', 0)
@@ -126,7 +125,7 @@ const dressed = Fn(([outgoing]: [Shade]) => {
   )
   const light = clamp(outgoing.mul(sunlightAt(positionWorld)), 0.12, 1.35).toVar()
   col.mulAssign(bands.mul(light.mul(0.56).add(0.48)))
-  const eye = positionViewDirection
+  const eye = toEye
   // A soft fibre sheen picks up the colour of nearby magic on folds.
   // Apply it before the singe and piping so the black hem stays crisp.
   const grazing = clamp(dot(normalView, eye), 0, 1).oneMinus().toVar()

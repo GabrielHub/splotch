@@ -23,7 +23,6 @@ import {
   normalize,
   normalView,
   positionGeometry,
-  positionViewDirection,
   positionWorld,
   pow,
   reflect,
@@ -38,7 +37,7 @@ import {
   vec4,
 } from 'three/tsl'
 import { joints } from './rig.ts'
-import { turn, wornList, wornValue, type Shade } from './shade.ts'
+import { turn, wornList, wornValue, type Shade, toEye } from './shade.ts'
 import { PlainLambert } from './stock.ts'
 import { gloomed, sunlight, sunlightAt, sunwardInView } from './sunlight.ts'
 
@@ -174,7 +173,7 @@ const inked = Fn(([outgoing]: [Shade]) => {
     gilt.assign(dressed.a)
     slot.assign(slot.sub(9))
   })
-  const eye = positionViewDirection
+  const eye = toEye
   const normal = normalView
   const rim = pow(clamp(dot(eye, normal), 0, 1).oneMinus(), 4).toVar()
   // Shade each cut from the sun that throws the shadows.

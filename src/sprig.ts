@@ -9,14 +9,13 @@ import {
   normalLocal,
   normalView,
   positionGeometry,
-  positionViewDirection,
   smoothstep,
   transformNormalToView,
   vec3,
   vec4,
   vertexStage,
 } from 'three/tsl'
-import type { Shade } from './shade.ts'
+import { toEye, type Shade } from './shade.ts'
 import { PlainLambert } from './stock.ts'
 import { sunward } from './sunlight.ts'
 
@@ -39,7 +38,7 @@ class LeafMaterial extends PlainLambert {
     this.colorNode = vertexStage(attribute('color', 'vec3').mul(lit).add(warm)) as never
   }
   protected override shade(out: Shade): Shade {
-    const rim = dot(normalView, positionViewDirection).abs().oneMinus()
+    const rim = dot(normalView, toEye).abs().oneMinus()
     const peak = max(out.r, max(out.g, out.b))
     const light = out.rgb.div(peak.mul(0.65).add(1))
     return vec4(diffuseColor.rgb.mul(rim.mul(rim).mul(0.23).add(0.42)).add(light.mul(0.84)), out.a)

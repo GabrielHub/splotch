@@ -1,4 +1,14 @@
-import { mat2, mix, screenCoordinate, screenSize, sRGBTransferOETF, uniform, vec2 } from 'three/tsl'
+import {
+  mat2,
+  mix,
+  normalize,
+  positionView,
+  screenCoordinate,
+  screenSize,
+  sRGBTransferOETF,
+  uniform,
+  vec2,
+} from 'three/tsl'
 import { NodeMaterial, UniformArrayNode, type Node } from 'three/webgpu'
 
 // A value inside a shader. Three types each step of a chain by its exact kind,
@@ -12,6 +22,9 @@ export type Shade = Node & { [name: string]: any } & ((...parts: any[]) => Shade
 export const turn = (a: number, b: number, c: number, d: number): Shade => mat2(vec2(a, b), vec2(c, d))
 // The angle our halftone screens are printed at.
 export const SCREEN = turn(0.92, 0.39, -0.39, 0.92)
+// Towards the camera. Three's own answer is a fixed one for a flat camera, such
+// as the one that takes the portraits.
+export const toEye = normalize(positionView.negate())
 // Where a point is on the picture, in pixels up from its lower left corner.
 // Three counts down from the top, which would lean every screen the other way.
 export const onScreen = vec2(screenCoordinate.x, screenSize.y.sub(screenCoordinate.y))
@@ -31,6 +44,8 @@ export class Drawn<U extends Record<string, unknown> = Record<string, unknown>> 
     super()
     this.uniforms = uniforms
     this.fog = this.lights = false
+    // Glass and paper seen from both sides are still drawn once.
+    this.forceSinglePass = true
     Object.assign(this, options)
   }
   // Our shaders multiply by their own alpha. The flag only picks the blending.

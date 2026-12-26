@@ -11,12 +11,26 @@ import {
   Mesh,
   MeshBasicMaterial,
   PlaneGeometry,
-  ShaderMaterial,
   SRGBColorSpace,
   type Camera,
   type PerspectiveCamera,
   Vector3,
 } from 'three'
+import {
+  atan,
+  Discard,
+  Fn,
+  length,
+  max,
+  min,
+  mix,
+  positionGeometry,
+  smoothstep,
+  uniform,
+  varying,
+  vec3,
+  vec4,
+} from 'three/tsl'
 import { Carving, ink, iron, light, scale, shell } from './beasts'
 import { cardColor, cardPath } from './cardArt'
 import { Carved, ease } from './carved'
@@ -25,6 +39,7 @@ import { ground } from './collision'
 import { ecs } from './ecs/world'
 import { REFLECTED } from './layers'
 import type { Game } from './model'
+import { display, Drawn, type Shade } from './shade.ts'
 import { CARDS, type CardId } from './systems/cards'
 import {
   EARSHOT,
@@ -312,47 +327,61 @@ class Sign {
   }
 }
 
+// A line this wide either side of where `d` is 0, soft over one pixel.
+const line = (d: Shade, w: number): Shade => {
+  const px = d.fwidth().toVar()
+  return d.abs().smoothstep(px.negate().add(w), px.add(w)).oneMinus()
+}
 // The ring on the floor: an arc for each voter that lights when theirs is here,
 // chevrons that point in, and a disc that fills as the choice settles.
+export const ballot = Fn(
+  ([at, tone, seats, votesHere, filled, turn]: [Shade, Shade, Shade, Shade, Shade, Shade]) => {
+    const TAU = 6.2831853
+    const r = length(at).toVar()
+    const a: Shade = atan(at.x, at.y.negate()).div(TAU).add(0.5)
+    // Arcs are counted from the front, so the first voter's faces the camera.
+    const cell = a.mul(seats).toVar()
+    const split = cell.fract().toVar()
+    const between: Shade = min(split, split.oneMinus())
+    const gap = between.mul(TAU).mul(r).div(seats)
+    const cut = seats.greaterThan(1.5).select(gap.smoothstep(0.03, 0.05), 1).toVar()
+    const on = votesHere.step(cell.floor().add(0.5)).toVar()
+    const dark = line(r.sub(1), 0.085).mul(cut)
+    const rim = line(r.sub(1), 0.05).mul(cut).toVar()
+    const wing = a.mul(8).add(turn).fract().sub(0.5).abs().mul(2).toVar()
+    const tip = line(r.sub(1.15).add(wing.mul(0.16)), 0.035)
+    const arrow = wing.smoothstep(0.2, 0.26).oneMinus().mul(tip).toVar()
+    const inner = r.div(0.93).toVar()
+    const begun = filled.step(0.001).toVar()
+    const disc = inner.smoothstep(filled.sub(0.02), filled).oneMinus().mul(begun).toVar()
+    const edge = line(inner.sub(filled), 0.022).mul(begun).toVar()
+    const hem = line(inner.sub(filled), 0.05).mul(begun).toVar()
+    const haze = smoothstep(0.2, 1, r).oneMinus().mul(0.12).toVar()
+    const lit: Shade = max(rim.mul(mix(0.42, 1, on)), max(arrow, max(disc.mul(hem.oneMinus()), haze.mul(4))))
+    const color = lit.mix(vec3(0.06, 0.05, 0.09), tone)
+    const alpha = max(max(dark, arrow.mul(0.9)), max(disc.mul(0.5), max(max(edge, hem.mul(0.8)), haze)))
+    return vec4(mix(color, vec3(1, 0.99, 0.93), max(edge, rim.mul(on).mul(0.35))), alpha)
+  },
+)
 function ring() {
   const uniforms = {
-    tone: { value: new Color() },
-    seats: { value: 1 },
-    votesHere: { value: 0 },
-    filled: { value: 0 },
-    shown: { value: 0 },
-    turn: { value: 0 },
+    tone: uniform(new Color()),
+    seats: uniform(1),
+    votesHere: uniform(0),
+    filled: uniform(0),
+    shown: uniform(0),
+    turn: uniform(0),
   }
-  const material = new ShaderMaterial({
-    uniforms,
+  const { tone, seats, votesHere, filled, shown, turn } = uniforms
+  const at: Shade = varying(positionGeometry.xy)
+  const material = new Drawn(uniforms, {
     transparent: true,
     depthWrite: false,
-    vertexShader: `varying vec2 at;
-      void main(){ at=position.xy; gl_Position=projectionMatrix*modelViewMatrix*vec4(position,1.); }`,
-    fragmentShader: `varying vec2 at;
-      uniform vec3 tone;
-      uniform float seats, votesHere, filled, shown, turn;
-      const float TAU=6.2831853;
-      float line(float d,float w){ float px=fwidth(d); return 1.-smoothstep(w-px,w+px,abs(d)); }
-      void main(){
-        float r=length(at), a=atan(at.x,-at.y)/TAU+.5;
-        if(r>1.24) discard;
-        // Arcs are counted from the front, so the first voter's faces the camera.
-        float cell=a*seats, id=floor(cell), gap=min(fract(cell),1.-fract(cell))/seats*TAU*r;
-        float cut=seats>1.5?smoothstep(.03,.05,gap):1.;
-        float on=step(id+.5,votesHere);
-        float dark=line(r-1.,.085)*cut, rim=line(r-1.,.05)*cut;
-        float c=fract(a*8.+turn), wing=abs(c-.5)*2.;
-        float arrow=(1.-smoothstep(.2,.26,wing))*line(r-1.15+wing*.16,.035);
-        float disc=(1.-smoothstep(filled-.02,filled,r/.93))*step(.001,filled);
-        float edge=line(r/.93-filled,.022)*step(.001,filled), hem=line(r/.93-filled,.05)*step(.001,filled);
-        float haze=(1.-smoothstep(.2,1.,r))*.12;
-        vec3 color=mix(vec3(.06,.05,.09),tone,max(rim*mix(.42,1.,on),max(arrow,max(disc*(1.-hem),haze*4.))));
-        color=mix(color,vec3(1.,.99,.93),max(edge,rim*on*.35));
-        float alpha=max(max(dark,arrow*.9),max(disc*.5,max(max(edge,hem*.8),haze)));
-        gl_FragColor=vec4(color,alpha*shown);
-        #include <colorspace_fragment>
-      }`,
+    fragmentNode: Fn(() => {
+      const c = ballot(at, tone, seats, votesHere, filled, turn).toVar()
+      Discard(length(at).greaterThan(1.24))
+      return display(c.rgb).toVec4(c.a.mul(shown))
+    })(),
   })
   const mesh = new Mesh(new PlaneGeometry(2.5, 2.5), material)
   mesh.rotation.x = -Math.PI / 2
