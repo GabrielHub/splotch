@@ -12,10 +12,14 @@ import type { Game } from './model.ts'
 import { whereabouts } from './ascent.ts'
 import { gusts, gustShader } from './gusts.ts'
 import { mods } from './systems/cards.ts'
-import { CLIMATES, gale } from './systems/climate.ts'
+import { CLIMATES, gale, type Climate } from './systems/climate.ts'
 
-// Shaders know a climate by its number in this list. 0 is none.
-export const FORECAST = [...new Set(Object.values(CLIMATES))]
+// Climates that leave the stone and the air alone, because the floor itself is
+// what to look at: pages on a thread, or the Maker's own sheet.
+export const PLAIN: readonly Climate[] = ['loose', 'calm']
+// Shaders know a climate by its number in this list. 0 is none. Every climate
+// here needs a look of its own in the paving and in the air.
+export const FORECAST = [...new Set(Object.values(CLIMATES))].filter((c) => !PLAIN.includes(c))
 
 // The stage's weather as the shaders read it: 0 for none, then one more than
 // its index in FORECAST. The paving, the live water and the air share it, so
@@ -66,10 +70,11 @@ export class Air {
         vec3 seed=vec3(hash(id+1.),hash(id+41.),hash(id+97.));
         pick=hash(id+7.);
         at=position.xy;
-        vec3 drift=vec3(.2,-1.,.1)*9.;
-        vec2 size=vec2(.044,.4);
-        float sway=0., share=.5;
-        if(IS_WIND){ drift=vec3(0.,-.25,0.); size=vec2(.05+.05*pick,.03+.03*pick); sway=.7; share=.34; }
+        vec3 drift=vec3(0.);
+        vec2 size=vec2(0.);
+        float sway=0., share=0.;
+        if(IS_FLOOD){ drift=vec3(.2,-1.,.1)*9.; size=vec2(.044,.4); share=.5; }
+        else if(IS_WIND){ drift=vec3(0.,-.25,0.); size=vec2(.05+.05*pick,.03+.03*pick); sway=.7; share=.34; }
         else if(IS_STORM){ drift=vec3(-5.5,-21.,2.); size=vec2(.044,.7); share=1.; }
         else if(IS_LEAN){ drift=vec3(.05,-.09,.04); size=vec2(.024+.022*pick); sway=.2; share=.3; }
         else if(IS_ECHO || IS_LANE){ drift=vec3(.07,-.05,.05); size=vec2(.028+.022*pick); sway=.16; share=IS_ECHO?.7:.2; }
@@ -107,9 +112,10 @@ export class Air {
       varying vec2 at;
       varying float fade, pick;
       void main(){
-        float r=length(at), alpha;
-        vec3 c;
-        if(IS_WIND){
+        float r=length(at), alpha=0.;
+        vec3 c=vec3(0.);
+        if(IS_FLOOD){ c=vec3(.18,.4,.6); alpha=.75*(1.-abs(at.x))*(1.-at.y*at.y); }
+        else if(IS_WIND){
           // Torn flakes of gold leaf, and down.
           float gold=step(.55,pick);
           c=mix(vec3(1.,.97,.93),vec3(.93,.68,.26),gold);
@@ -151,7 +157,7 @@ export class Air {
           float flake=max(1.-smoothstep(.09,.17,arm),1.-smoothstep(.2,.3,r));
           c=mix(vec3(.42,.55,.74),vec3(.97,.99,1.),1.-smoothstep(.55,.8,r)*.8);
           alpha=.92*(1.-smoothstep(.85,.98,r))*mix(1.,flake,step(.45,pick));
-        }else{ c=vec3(.18,.4,.6); alpha=.75*(1.-abs(at.x))*(1.-at.y*at.y); }
+        }
         gl_FragColor=vec4(c,alpha*fade);
       }`,
     }),
@@ -419,15 +425,18 @@ vec3 weathered(vec3 stone,vec2 p,float seam,float clock,inout float sheen){
     vec3 quiet=mix(stone,vec3(dot(stone,vec3(.3,.59,.11)))*vec3(.94,.95,1.03),.6)*.8;
     return mix(quiet,vec3(.86,.86,.9),max(dust*.85,settled*.5));
   }
-  // Heat shows in the joints, and soot settles away from them.
-  float pulse=.6+.4*sin(clock*1.1+broad*11.);
-  float hot=smoothstep(.36,.58,broad);
-  float joint=1.-smoothstep(.03+.09*hot,.05+.13*hot,seam);
-  float heart=(1.-smoothstep(.02,.06+.07*hot,seam))*hot*pulse;
-  float glow=(1.-smoothstep(.03,.34,seam))*hot*pulse;
-  float soot=smoothstep(.46,.72,broad)*.36;
-  vec3 color=stone*mix(vec3(1.),vec3(.52,.47,.47),soot)*vec3(1.,.98,.95);
-  color+=vec3(.34,.1,.015)*glow;
-  return mix(color,mix(vec3(.42,.08,.05),vec3(1.9,.95,.22),heart),joint*.9);
+  if(IS_FURNACE){
+    // Heat shows in the joints, and soot settles away from them.
+    float pulse=.6+.4*sin(clock*1.1+broad*11.);
+    float hot=smoothstep(.36,.58,broad);
+    float joint=1.-smoothstep(.03+.09*hot,.05+.13*hot,seam);
+    float heart=(1.-smoothstep(.02,.06+.07*hot,seam))*hot*pulse;
+    float glow=(1.-smoothstep(.03,.34,seam))*hot*pulse;
+    float soot=smoothstep(.46,.72,broad)*.36;
+    vec3 color=stone*mix(vec3(1.),vec3(.52,.47,.47),soot)*vec3(1.,.98,.95);
+    color+=vec3(.34,.1,.015)*glow;
+    return mix(color,mix(vec3(.42,.08,.05),vec3(1.9,.95,.22),heart),joint*.9);
+  }
+  return stone;
 }
 `

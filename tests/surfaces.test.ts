@@ -1,9 +1,14 @@
 import assert from 'node:assert/strict'
+import { Vector3 } from 'three'
 import { afterEach, test } from 'vite-plus/test'
 import { blow, draught, gust, gusts, stillAir } from '../src/gusts.ts'
 import type { GameEvent } from '../src/model.ts'
+import { stageWave } from '../src/lab/sim.ts'
+import { createGame } from '../src/sim.ts'
+import { CLIMATES } from '../src/systems/climate.ts'
+import { PLACES, type Place } from '../src/systems/tower.ts'
 import { Soles } from '../src/tracks.ts'
-import { FORECAST, weather } from '../src/weather.ts'
+import { Air, FORECAST, PLAIN, weather, weatheredShader } from '../src/weather.ts'
 
 const blast: GameEvent = {
   id: 1,
@@ -75,4 +80,32 @@ test('boots carry water and soot out with them until they are clean', () => {
 test('frost keeps the print of a clean boot', () => {
   weather.value = FORECAST.indexOf('freeze') + 1
   assert.equal(new Soles().step('p1')?.track, 'rime')
+})
+
+test('every climate has a look of its own in the paving and in the air, or is plain on purpose', () => {
+  const { vertexShader, fragmentShader } = new Air().mesh.material
+  for (const climate of new Set(Object.values(CLIMATES))) {
+    if (PLAIN.includes(climate)) continue
+    // Named as a condition to enter a branch, not to stay out of one.
+    const branch = new RegExp(`\\bif\\((IS_\\w+ \\|\\| )*IS_${climate.toUpperCase()}\\b`)
+    for (const [part, shader] of Object.entries({ paving: weatheredShader, vertexShader, fragmentShader }))
+      assert.match(shader, branch, `${climate} has no branch in the ${part}`)
+  }
+})
+
+test('a plain stage has clean stone and still air, and the foundry keeps its heat', () => {
+  const air = new Air()
+  const sky = (place: Place) => {
+    const game = createGame('horde', [{ id: 'p1', name: 'P', role: 'mage', skin: 0 }], 7)
+    game.phase = 'playing'
+    game.wave = stageWave(game, place)
+    air.update(1 / 60, game, new Vector3(), true, false)
+    return weather.value
+  }
+  for (const place of PLACES) {
+    const plain = PLAIN.includes(CLIMATES[place])
+    assert.equal(sky(place) === 0, plain, place)
+    assert.equal(air.mesh.visible, !plain, place)
+  }
+  assert.equal(FORECAST[sky('Type Foundry') - 1], 'furnace')
 })
