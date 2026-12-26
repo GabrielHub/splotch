@@ -12,6 +12,8 @@ import { ground } from '../collision'
 import { lens } from './debris'
 import { activeIn, layout } from '../terrain'
 import { broken } from '../model'
+import { lenses, NORMAL, PORTRAIT, type Glass } from '../optics'
+import { shown } from '../looks'
 
 export { ease }
 export type V = readonly [number, number, number]
@@ -46,7 +48,25 @@ export type Staging = { enter: Act; leave: Act }
 // One camera set-up, held or moved until the next one. Points are metres right
 // of, above and in front of where the boss stands.
 // With `about` they are from that point on the court instead, facing south.
-export type Shot = { at: number; eye: V; look: V; toEye?: V; toLook?: V; about?: Point }
+//
+// `lens` is what it is shot with, a portrait lens unless it says so. A longer lens steps back and a shorter one
+// comes in, so what the camera looks at stays as big. `toLens` changes it on the
+// way, and then the place behind seems to move by itself. `roll` leans the
+// picture, in radians. The boss is in focus, or else what lies at `focus`.
+export type Shot = {
+  at: number
+  eye: V
+  look: V
+  toEye?: V
+  toLook?: V
+  about?: Point
+  lens?: Partial<Glass>
+  toLens?: number
+  roll?: number
+  toRoll?: number
+  focus?: V
+  toFocus?: V
+}
 
 // 0 before `from`, 1 after `to`, eased between.
 export const span = (t: number, from: number, to: number) => ease((t - from) / (to - from))
@@ -109,6 +129,13 @@ function blocks(o: Solid, from: Vector3, to: Vector3) {
   )
 }
 
+// The length of the lens this far into a shot.
+const longness = ({ lens, toLens }: Shot, k: number) => {
+  if (!shown(lenses)) return NORMAL
+  const from = lens?.mm ?? PORTRAIT
+  return mix(from, toLens ?? from, k)
+}
+
 export class Stage {
   // Seconds into the act, and how long it runs.
   t = 0
@@ -157,6 +184,12 @@ export class Stage {
   dark = 0
   readonly eye = new Vector3()
   readonly look = new Vector3()
+  // The lens of the shot on now, how far it leans and what is in focus.
+  glass: Partial<Glass> = {}
+  roll = 0
+  readonly focus = new Vector3()
+  // Which shot it is, counted over both acts, so that a cut can be told.
+  shot = 0
   // How far to step back so a tall screen still holds the sides.
   back = 1
   bugs: Bug[] = []
@@ -176,7 +209,7 @@ export class Stage {
     this.t = t
     this.length = length
     this.leaving = leaving
-    this.court = this.dark = 0
+    this.court = this.dark = this.roll = 0
     this.bugs.length = 0
     this.rest(boss, this.body)
     // It may have been struck in the air, or under the floor. Bring it to the
@@ -212,8 +245,9 @@ export class Stage {
       c = Math.cos(yaw)
     return out.set(x + right * c + ahead * s, height, z - right * s + ahead * c)
   }
-  private stepBack(from: Vector3, to: Vector3) {
-    if (this.back > 1) from.sub(to).multiplyScalar(this.back).add(to)
+  private stepBack(from: Vector3, to: Vector3, mm = NORMAL) {
+    const back = this.back * (mm / NORMAL)
+    if (back !== 1) from.sub(to).multiplyScalar(back).add(to)
     // Never through the floor.
     from.y = Math.max(0.9, from.y)
     return from
@@ -242,7 +276,7 @@ export class Stage {
           this.spot(shot.toLook ?? shot.look, a, side, shot.about),
           k,
         )
-        this.stepBack(eye, look).y += up
+        this.stepBack(eye, look, longness(shot, k)).y += up
         a.set(eye.z - look.z, 0, look.x - eye.x).normalize()
         for (const [across, over, worth] of PARTS) {
           b.copy(look).addScaledVector(a, across)
@@ -279,8 +313,20 @@ export class Stage {
     if (shot.toEye) this.eye.lerp(this.spot(shot.toEye, a, side, shot.about), u)
     this.spot(shot.look, this.look, side, shot.about)
     if (shot.toLook) this.look.lerp(this.spot(shot.toLook, b, side, shot.about), u)
-    this.stepBack(this.eye, this.look).y += up
+    const mm = longness(shot, u)
+    this.stepBack(this.eye, this.look, mm).y += up
     lens.copy(this.eye)
+    this.shot = i + (this.leaving ? 8 : 0)
+    this.glass = { ...shot.lens, mm }
+    this.roll = shown(lenses) ? mix(shot.roll ?? 0, shot.toRoll ?? shot.roll ?? 0, u) * side : 0
+    if (shot.focus) {
+      this.spot(shot.focus, this.focus, side, shot.about)
+      if (shot.toFocus) this.focus.lerp(this.spot(shot.toFocus, a, side, shot.about), span(k, 0.35, 0.65))
+    } else {
+      // The middle of the boss, wherever the act has put it.
+      const { x, y, z, tall } = this.body
+      this.focus.set(x, y + 1.6 * tall, z)
+    }
     this.court = span(this.t, ...home)
     if (this.leaving) this.court = Math.max(this.court, 1 - span(this.t, 0, 0.45))
   }

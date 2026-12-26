@@ -31,13 +31,14 @@ import { ImpactCamera } from './impactCamera'
 import { Impacts } from './impacts'
 import { HitHold } from './hitHold'
 import { outlined } from './lampLight'
-import { REFLECTED } from './layers'
+import { PRINTED, REFLECTED } from './layers'
 import { onPaving } from './floorCast'
 import { warmMagicTextures } from './magic'
 import { loaded, RECIPES, type Actor, type Field, type Game, type GameEvent, type Player } from './model'
 import { snapshotAge } from './prediction'
 import { inView } from './puppetBounds'
 import type { Picture } from './picture'
+import { lenses, Lens, NORMAL, shutter } from './optics'
 import type { Resolution } from './resolution'
 import { createGame } from './sim'
 import { SwarmArt } from './swarmArt'
@@ -45,7 +46,7 @@ import { Rewards } from './rewards'
 import { RINGS, type Draft } from './systems/chests'
 import { aside, compiled, toScreen, type Renderer } from './passes'
 import { canTrace, rays, type Solid, type SpellShadows } from './rays'
-import { fitLooks } from './looks'
+import { fitLooks, shown } from './looks'
 import { Air } from './weather'
 import { lean, rideTime, rush } from './ascent'
 import { SMOTHER } from './systems/bosses/lampblack'
@@ -149,7 +150,7 @@ export type MatchHost = {
   numbers: () => boolean
   resize: () => void
   // Takes over a picture once it is drawn.
-  picture: Pick<Picture, 'compile' | 'warm' | 'finish'>
+  picture: Pick<Picture, 'compile' | 'warm' | 'begin' | 'finish' | 'films'>
   yieldFrame: () => Promise<void>
   yieldPace: (ms: number) => Promise<void>
   // Resolves once no fighter is making an entrance, or a player is waiting.
@@ -277,6 +278,9 @@ export class MatchWorld {
   private glow = new Glow()
   private kick = new CameraKick()
   readonly cut = new ImpactCamera()
+  // What a shot is seen through. Nothing while people play.
+  private readonly lens = new Lens()
+  private take = 0
   private framedKO = false
   private rewards!: Rewards
   // The entrances and deaths of bosses.
@@ -360,6 +364,7 @@ export class MatchWorld {
     this.blobs.count = 0
     this.blobs.visible = false
     this.damage.warm()
+    for (const { root } of [this.damage, this.impact]) root.traverse((o) => o.layers.enable(PRINTED))
     await host.yieldFrame()
 
     // Slice 2: arena geometry, stands and procedural court/crack/mist textures.
@@ -484,7 +489,7 @@ export class MatchWorld {
         this.effects.mirror.compileSliced(renderer, warmScene, warmCam, () => host.yieldFrame(), 2),
         this.glow.compile(renderer, warmScene, warmCam, this.effects.emitters),
         warmPortraits(renderer),
-        host.picture.compile(),
+        host.picture.compile(warmCam, this.moving()),
         ...this.arena.compile(renderer),
       ]
       void host.calm().then(rehearseSpread)
@@ -578,7 +583,7 @@ export class MatchWorld {
       await host.runPreMenu((r) => {
         setEffects(halfEffects, effectChildren.length)
         noShadowDraw(r, () => renderTiny(r, warmScene, warmCam))
-        host.picture.warm()
+        host.picture.warm(warmCam, this.moving())
         setEffects(0, effectChildren.length)
       })
 
@@ -837,6 +842,10 @@ export class MatchWorld {
     // water, ragdolls and remote extrapolation on the paused fight clock.
     const elapsed = dt
     if (game.hitStop) dt = 0
+    if (camera.zoom !== 1) {
+      camera.zoom = 1
+      camera.updateProjectionMatrix()
+    }
     const moving = !game.hitStop && (online || game.time !== this.packet)
     const shown = game.time === this.packet ? this.drift : 0
     this.drift =
@@ -988,6 +997,7 @@ export class MatchWorld {
       const { eye, look, court } = stage
       camera.position.lerpVectors(eye, vector.copy(camera.position), court)
       camera.lookAt(vector.lerpVectors(look, this.focus, court))
+      if (!calm) camera.rotateZ(stage.roll * (1 - court))
       if (shake) {
         const force = stage.shake * 0.24,
           t = this.intro * 41
@@ -1024,6 +1034,7 @@ export class MatchWorld {
     }
     if (shake && !game.hitStop) this.kick.apply(camera, dt, group)
     else this.kick.clear()
+    this.film(camera, elapsed, stage || undefined, calm)
     camera.updateMatrixWorld()
     if (boss?.maker || stage?.boss.maker) veilAround(stage ? [] : live, camera, this.host.renderer)
     const fog = scene.fog as T.Fog
@@ -1290,8 +1301,63 @@ export class MatchWorld {
     this.air.update(dt, game, this.arena.contactMap, high, this.arena.heaps.root.visible)
     if (this.host.numbers()) this.damage.update(burst, camera, dist, this.cut.hud)
     else this.damage.clear()
-    this.impact.update(elapsed, camera, shake, this.cut, !this.host.resolution.busy)
+    // A shutter that knows what moves has no need of the print's own.
+    const blurs = this.take !== 0 && this.host.picture.films(shutter)
+    this.impact.update(elapsed, camera, shake, this.cut, !this.host.resolution.busy && !blurs)
     return high
+  }
+
+  private show({ renderer, scene, camera, sun, picture }: MatchHost) {
+    // A print that copies the picture has to be part of it.
+    const over =
+      this.take && !this.impact.copies && picture.films() ? [this.impact.root, this.damage.root] : []
+    const seen = over.map((o) => o.visible)
+    for (const o of over) o.visible = false
+    renderer.render(scene, camera)
+    over.forEach((o, i) => (o.visible = seen[i]))
+    picture.finish(camera, sun, this.moving(), () => {
+      if (!over.length) return
+      const { background } = scene
+      const layers = camera.layers.mask
+      // A background would be painted over the shot.
+      scene.background = null
+      camera.layers.set(PRINTED)
+      renderer.render(scene, camera)
+      camera.layers.mask = layers
+      scene.background = background
+    })
+  }
+
+  // Put the lens of the shot on the camera, if this is one.
+  private film(camera: T.PerspectiveCamera, dt: number, stage: Director['stage'] | undefined, calm: boolean) {
+    const { lens, cut } = this
+    const before = this.take
+    lens.open = this.take = 0
+    if (!shown(lenses)) return
+    const away = (at: T.Vector3) => camera.worldToLocal(at).z * -1
+    camera.updateMatrixWorld()
+    if (stage && stage.court < 1) {
+      this.take = stage.shot + 1
+      const deep = 1.5 + 0.8 * stage.boss.scale
+      lens.set(stage.glass, away(vector.copy(stage.focus)), deep, 1 - stage.court)
+      camera.zoom = T.MathUtils.lerp(lens.glass.mm / NORMAL, 1, stage.court)
+      // The way back to the fight stays sharp.
+      lens.glass.shutter *= Math.min(1, 1.5 * (1 - stage.court))
+    } else if (cut.strength > 0 && cut.hit && cut.hit.kind !== 'smash') {
+      this.take = -1
+      lens.set(cut.glass, away(vector.copy(cut.focus)), cut.deep, cut.strength)
+      camera.zoom = cut.long
+    }
+    lens.passed = calm ? 0 : dt
+    lens.cut = this.take !== before
+    if (camera.zoom !== 1) camera.updateProjectionMatrix()
+  }
+  // Whatever leaves a trail behind it in a shot.
+  private *moving() {
+    for (const { hero } of this.cast.values()) yield hero.root
+    yield this.effects.root
+    for (const o of this.arena.root.children)
+      if (o instanceof T.InstancedMesh && o.instanceMatrix.usage === T.DynamicDrawUsage) yield o
   }
 
   // While a title spread is `hidden` over the court, draw just the first frames,
@@ -1305,6 +1371,7 @@ export class MatchWorld {
     if (!skip && host.resolution.measure(dt)) host.resize()
     const high = this.stageFrame(dt, game, self, online, couch, host.scene, host.camera, host.sun, host.sky)
     if (game.hitStop) dt = 0
+    host.picture.begin(this.take && !skip ? this.lens : undefined)
     toScreen(host.renderer)
     this.arena.upload(host.renderer)
     this.arena.foresee(game, host.renderer, host.scene, host.camera)
@@ -1339,8 +1406,7 @@ export class MatchWorld {
       }
       this.arena.heaps.render(host.renderer, host.scene, host.camera, this.arena.now, high)
       this.glow.render(host.renderer, host.scene, host.camera, this.effects.emitters, high)
-      host.renderer.render(host.scene, host.camera)
-      host.picture.finish(host.camera, host.sun)
+      this.show(host)
     } finally {
       host.scene.matrixWorldAutoUpdate = autoUpdate
     }

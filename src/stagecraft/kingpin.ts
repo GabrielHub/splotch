@@ -65,7 +65,14 @@ export const kingpin: Staging = {
       s.dark = 0.45 * span(t, 1.8, 2.6) * (1 - span(t, LAND, LAND + 0.5))
       s.film(
         [
-          { at: 0, eye: [3.4, 1.3, 9.4], look: [0, 1.4, 3.4], toEye: [2, 1.1, 9], toLook: [0, 1.3, 3.2] },
+          {
+            at: 0,
+            eye: [3.4, 1.3, 9.4],
+            look: [0, 1.4, 3.4],
+            toEye: [2, 1.1, 9],
+            toLook: [0, 1.3, 3.2],
+            focus: [0, 1.3, 3.4],
+          },
           { at: 2.2, eye: [1.6, 1.4, 11], look: [0, 1.6, 2], toEye: [1.4, 1.2, 11.6], toLook: [0, 3.2, 0] },
           {
             at: LAND,
@@ -73,6 +80,8 @@ export const kingpin: Staging = {
             look: [0, 3.1, 0],
             toEye: [5.4, 1.8, 12.6],
             toLook: [0, 3.9, 0],
+            roll: 0.07,
+            toRoll: 0,
           },
         ],
         [BEAT + 0.12, 5.55],

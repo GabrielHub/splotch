@@ -264,6 +264,11 @@ export class ImpactFrames {
     this.root.visible = false
   }
 
+  // Whether it needs a copy of the picture this frame.
+  get copies() {
+    return this.root.visible && (this.capture || this.elapsed < PRINT_SECONDS || this.slip > 0)
+  }
+
   // The blow that ends a boss always prints, however light it was.
   finish(a: Pick<Actor, 'x' | 'z' | 'scale'>) {
     const hit = { x: a.x, y: a.scale, z: a.z, color: '#ffce4a' } as GameEvent

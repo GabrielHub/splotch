@@ -4,7 +4,9 @@ import {
   ExternalTexture,
   HalfFloatType,
   QuadMesh,
+  Mesh,
   type DirectionalLight,
+  type Object3D,
   type PerspectiveCamera,
   RedFormat,
   RenderTarget,
@@ -41,9 +43,11 @@ import {
 } from './develop.ts'
 import { NEAR, shutIn } from './creases.ts'
 import { enlarged, sharpened, type Dots } from './enlarge.ts'
+import { Cinema } from './cinema.ts'
 import { gradeTable } from './grades.ts'
 import { look, shown } from './looks.ts'
-import { compiled, lens, room, type Renderer } from './passes.ts'
+import { CINE, type Lens } from './optics.ts'
+import { aside, compiled, lens, room, type Renderer } from './passes.ts'
 import { Drawn, type Shade } from './shade.ts'
 
 // The fight is drawn straight to the canvas. When a look has something to do to
@@ -87,16 +91,28 @@ const PRINT = [sharpen, grain, lensBend, smooth]
 
 // The parts of WebGPU this file touches.
 type Card = {
-  createTexture(what: { size: number[]; format: string; usage: number }): { destroy(): void }
+  createTexture(what: { size: number[]; format: string; usage: number; sampleCount?: number }): {
+    destroy(): void
+  }
 }
 type Backend = {
   isWebGPUBackend?: boolean
+  device: Card
   parameters: { outputType?: number }
   get(thing: object): { texture: object }
 }
 const backend = (renderer: Renderer) => renderer.backend as unknown as Backend
 // Copy from, read in a shader and draw to.
 const USES = 1 | 4 | 16
+
+// Hand a depth that Three made for itself to a shader, under a name it can read.
+function readable(renderer: Renderer, store: object, width: number, height: number) {
+  const deep = new DepthTexture(width, height)
+  Object.assign(deep, { isExternalTexture: true, sourceTexture: store })
+  // Three has to know that it has four samples before it writes the shader.
+  backend(renderer).get(deep).texture = store
+  return deep
+}
 
 // A canvas nobody sees. Three draws to it just as it does to the real one, so
 // every shader made ready for the fight serves here too. Drawing to a render
@@ -130,17 +146,11 @@ class Sheet {
   getCurrentTexture() {
     return this.store
   }
-  // How far away everything in it is, once it has been drawn. Three made that
-  // texture for itself, so hand it back under a name shaders can read.
+  // How far away everything in it is, once it has been drawn.
   depth(renderer: Renderer) {
     if (this.deep) return this.deep
     const { width, height, target } = this
-    const { texture } = backend(renderer).get(target.depthTexture)
-    const deep = new DepthTexture(width, height)
-    Object.assign(deep, { isExternalTexture: true, sourceTexture: texture })
-    // Three has to know that it has four samples before it writes the shader.
-    backend(renderer).get(deep).texture = texture
-    return (this.deep = deep)
+    return (this.deep = readable(renderer, backend(renderer).get(target.depthTexture).texture, width, height))
   }
   dispose() {
     this.target.dispose()
@@ -180,6 +190,9 @@ export class Picture {
   // What the picture was held back for when the canvas was last sized.
   private plan = ''
   private smaller = false
+  // Whether what is drawn now lands on the sheet, and the lens it is seen through.
+  private held = false
+  private shot?: Lens
   private seen = 0
 
   // What a step reads, and its size in dots.
@@ -194,8 +207,19 @@ export class Picture {
   private readonly crisp = uniform(0)
   private readonly beat = uniform(0)
   // One for each step that has another after it.
-  private readonly between = { developed: target(), large: target(), inked: target(), smoothed: target() }
+  private readonly between = {
+    developed: target(),
+    large: target(),
+    inked: target(),
+    smoothed: target(),
+    shot: target(),
+    other: target(),
+  }
+  private readonly cinema: Cinema
   private readonly near: ReturnType<typeof shutIn>
+  // The last step, for a page that more is drawn on. A quad leaves out the four
+  // samples of the canvas, and whatever came next would find an old page in them.
+  private readonly under: Mesh
   private readonly steps: Record<'ink' | 'measure' | 'adapt' | 'develop' | 'enlarge' | 'print', QuadMesh>
 
   constructor(renderer: Renderer) {
@@ -208,6 +232,7 @@ export class Picture {
     const dots: Dots = (at) => from.sample(clamp(at.add(0.5), 0.5, size.sub(0.5)).div(size)).level(0).rgb
     const meter = texture(this.meter.texture)
     this.near = shutIn(new DepthTexture(1, 1), from, size)
+    this.cinema = new Cinema(quad, from, size, new DepthTexture(1, 1))
     this.steps = {
       ink: quad(vec4(this.near.inked(screenCoordinate.xy.sub(0.5)), 1)),
       measure: quad(metered(from, share, screenSize.reciprocal())),
@@ -221,6 +246,8 @@ export class Picture {
       ),
       print: quad(this.printed(dots)),
     }
+    this.under = new Mesh(this.steps.print.geometry, this.steps.print.material)
+    this.under.frustumCulled = false
   }
 
   // The last step, onto the page itself.
@@ -294,29 +321,78 @@ export class Picture {
     this.sheet = plan ? new Sheet(light) : undefined
     if (this.sheet) size(this.sheet.target, ratio)
     // Give back the room they took.
-    else for (const t of Object.values(this.between)) t.setSize(1, 1)
+    else {
+      for (const t of Object.values(this.between)) t.setSize(1, 1)
+      this.cinema.rest()
+    }
+    this.held = !!plan
+    this.shot = undefined
     this.open()
   }
 
-  // The steps a slow computer needs, which can be called for in the middle of a
-  // fight. Make them ready first, and draw them once when the canvas is free.
-  async compile() {
-    if (!this.able || !shown(upscale)) return
-    this.renderer.setRenderTarget(this.between.large)
-    const enlarge = compiled(this.renderer, this.steps.enlarge)
-    this.renderer.setRenderTarget(null)
-    await Promise.all([enlarge, compiled(this.renderer, this.steps.print)])
+  // Whether a shot would show this look here.
+  films(...looks: (typeof CINE)[number][]) {
+    return this.able && (looks.length ? looks : CINE).some(shown)
   }
-  warm() {
-    if (!this.able || !shown(upscale)) return
-    this.step(this.steps.enlarge, blank, this.between.large)
-    this.step(this.steps.print, blank, null)
+
+  // Say how the next frame is looked at. One with a lens is held back for it, on
+  // a sheet that is made the first time and then kept for the next shot.
+  begin(shot?: Lens) {
+    this.shot = shot && this.able && CINE.some(shown) ? shot : undefined
+    const held = !!this.plan || !!this.shot
+    if (held === this.held) return
+    this.held = held
+    const { renderer, page } = this
+    if (!held) {
+      renderer.setCanvasTarget(page)
+      return
+    }
+    if (!this.sheet) {
+      this.sheet = new Sheet(false)
+      const { width, height } = page.domElement
+      renderer.setCanvasTarget(this.sheet.target)
+      renderer.setPixelRatio(1)
+      renderer.setSize(width, height, false)
+    }
+    this.open()
+  }
+
+  // The steps that can be called for in the middle of a fight: those a slow
+  // computer needs, and those of a shot.
+  private get sudden() {
+    if (!this.able) return []
+    const { steps, between, cinema, under } = this
+    const all: (readonly [Mesh, RenderTarget | null])[] = []
+    if (shown(upscale)) all.push([steps.enlarge, between.large], [steps.print, null])
+    if (this.films()) all.push(...cinema.sudden(between.shot), [under, null])
+    return all
+  }
+  // Make them ready first, and draw them once when the canvas is free. `moving`
+  // is one of everything that could leave a trail.
+  async compile(camera: PerspectiveCamera, moving: Iterable<Object3D>) {
+    const { renderer, cinema, sudden } = this
+    if (!sudden.length) return
+    // The depth of a canvas has as many samples as the canvas.
+    const { device } = backend(renderer)
+    const size = { size: [16, 16], format: 'depth24plus-stencil8', sampleCount: renderer.samples || 1 }
+    cinema.see(readable(renderer, device.createTexture({ ...size, usage: USES }), 16, 16))
+    const ready = sudden.map(([sheet, to]) => {
+      renderer.setRenderTarget(to)
+      return compiled(renderer, sheet)
+    })
+    if (this.films()) ready.push(cinema.vectors.compile(renderer, camera, moving))
+    renderer.setRenderTarget(null)
+    await Promise.all(ready)
+  }
+  warm(camera: PerspectiveCamera, moving: Iterable<Object3D>) {
+    if (this.films()) this.cinema.vectors.draw(this.renderer, camera, 16, 16, moving, true)
+    for (const [sheet, to] of this.sudden) this.step(sheet, blank, to)
   }
 
   // From here on whatever is drawn to the canvas lands on the sheet.
   private open() {
     const { sheet, renderer } = this
-    if (!sheet) return
+    if (!sheet || !this.held) return
     renderer.setCanvasTarget(sheet.target)
     this.hold(sheet.light)
   }
@@ -337,7 +413,7 @@ export class Picture {
   }
 
   // Take one step, onto a target or the page, and hand on what it made.
-  private step(sheet: QuadMesh, from: Texture, to: RenderTarget | null) {
+  private step(sheet: Mesh, from: Texture, to: RenderTarget | null) {
     const { renderer } = this
     const { width, height } = from.image as { width: number; height: number }
     this.from.value = from
@@ -383,6 +459,23 @@ export class Picture {
     return out
   }
 
+  private filmed(
+    from: Texture,
+    sheet: Sheet,
+    shot: Lens,
+    camera: PerspectiveCamera,
+    moving: Iterable<Object3D>,
+  ) {
+    // Two targets that take turns, so that no step reads what it writes.
+    let first = false
+    const by = {
+      renderer: this.renderer,
+      step: (sheet: QuadMesh, from: Texture, to: RenderTarget) => this.step(sheet, from, to),
+      out: () => this.sized((first = !first) ? 'shot' : 'other', sheet),
+    }
+    return this.cinema.take(by, from, sheet.depth(this.renderer), camera, shot, moving)
+  }
+
   private sized(name: keyof typeof this.between, { width, height }: { width: number; height: number }) {
     const to = this.between[name]
     to.setSize(width, height)
@@ -390,9 +483,15 @@ export class Picture {
   }
 
   // Finish the picture and put it on the page.
-  finish(camera: PerspectiveCamera, sun: DirectionalLight) {
-    const { sheet, steps, near, plan } = this
-    if (!sheet) return
+  // `over` draws what a lens doesn't touch.
+  finish(
+    camera: PerspectiveCamera,
+    sun: DirectionalLight,
+    moving: Iterable<Object3D> = [],
+    over?: () => void,
+  ) {
+    const { sheet, steps, near, plan, shot } = this
+    if (!sheet || !this.held) return
     this.onPage(() => {
       let last: Texture = sheet.face
       if ([adaptation, localExposure].some(shown)) this.measure(last)
@@ -410,12 +509,20 @@ export class Picture {
         last = this.step(steps.ink, last, this.sized('inked', sheet))
       }
       if (shown(smooth)) last = this.smoothed(last, sheet)
+      if (shot) last = this.filmed(last, sheet, shot, camera, moving)
       const large = plan.endsWith('large')
       if (large) last = this.step(steps.enlarge, last, this.sized('large', this.page.domElement))
       const strength = (l: typeof sharpen) => Number(shown(l)) * (l.amount ?? 1)
       this.crisp.value = Math.max(strength(sharpen), large ? strength(upscale) : 0)
       this.beat.value = Math.floor(performance.now() / 83) % 97
-      this.step(steps.print, last, null)
+      this.step(shot && over ? this.under : steps.print, last, null)
+      if (shot && over) {
+        const { renderer } = this
+        const clear = renderer.autoClear
+        renderer.autoClear = false
+        aside(renderer, true, over)
+        renderer.autoClear = clear
+      }
     })
   }
 }

@@ -45,7 +45,15 @@ export const verdict: Staging = {
       s.film(
         [
           { at: 0, eye: [-3.4, 1.5, 16], look: [0, 6.6, 0], toEye: [-1.6, 1.7, 15], toLook: [0, 4.6, 0] },
-          { at: 2.1, eye: [3.6, 1.3, 11.5], look: [0, 7.4, 0], toEye: [2.2, 1.6, 14.5], toLook: [0, 4.2, 0] },
+          {
+            at: 2.1,
+            eye: [3.6, 1.3, 11.5],
+            look: [0, 7.4, 0],
+            toEye: [2.2, 1.6, 14.5],
+            toLook: [0, 4.2, 0],
+            lens: { mm: 48 },
+            toLens: 70,
+          },
         ],
         [LAND + 0.7, 5.55],
       )
