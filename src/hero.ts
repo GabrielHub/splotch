@@ -21,7 +21,9 @@ import {
   fighterArt,
   shapeOf,
   clothName,
+  equipmentTips,
   heldBy,
+  palm,
   type Hinge,
   type Joint,
   type Kit,
@@ -32,6 +34,7 @@ import { bend, plant } from './limbs.ts'
 import { Clearance } from './emotes/clear.ts'
 import { Performer, type Room } from './emotes/performer.ts'
 import { duration, type Hit, type Move } from './emotes/pose.ts'
+import { Lunge, type Prey } from './reach.ts'
 import { Recoil } from './recoil.ts'
 import { Tumble } from './tumble.ts'
 import { Visor } from './visor.ts'
@@ -85,6 +88,8 @@ export type Pose = {
   gauge?: number
   // The match clock, for a gait the rules keep time with.
   time?: number
+  // Whoever this fighter is hitting, for the swing to bend towards.
+  prey?: Prey
 }
 export type Mood = 'win' | 'lose'
 // Glow-slot colours a meter runs between. A pod's tip pales as it ripens.
@@ -176,6 +181,9 @@ export class Hero {
   private readonly crest?: Crest
   private readonly visor?: Visor
   private readonly recoil = new Recoil(this.rig)
+  private readonly warp = new Lunge()
+  // The part of the weapon that lands, or the bare fist, from the elbow.
+  private readonly edge = new Vector3()
   // A move puts something down hard: a boot, a body or a weapon.
   onHit?: (hit: Hit) => void
 
@@ -213,6 +221,9 @@ export class Hero {
       this.hold = holds[this.role] ?? 'open'
     }
     this.effects = effects
+    this.edge.copy(palm.handR).divideScalar(375)
+    const tip = this.hold === 'blade' && this.held && equipmentTips.get(this.held)
+    if (tip) this.edge.lerp(tip, 0.7)
     this.body = new SkinnedMesh(geometry, material)
     // Sorting only needs a centre. Three would otherwise pose every vertex on
     // a fighter's first frame to find a bound.
@@ -284,6 +295,7 @@ export class Hero {
       tempo = 1.8,
       pulse,
       gauge = 0,
+      prey,
     }: Pose = {},
   ) {
     dt = Math.min(0.1, dt)
@@ -455,7 +467,6 @@ export class Hero {
       hit: this.flinch,
     })
     chest.position.y -= stance.drop
-    chest.position.add(this.recoil.hips)
     // Pivot the whole puppet for Spin. Keep root yaw (aim) untouched
     // and sample the ground under the rotating stance in its own frame.
     const spinning = this.kind === 'player' && blade && this.heavy && t < 1
@@ -474,6 +485,15 @@ export class Hero {
       slope.setFromUnitVectors(axisY, pole.set(-gradeX, 1, -gradeZ).normalize())
       stepAround = s
     }
+    this.warp.aim(
+      spinning ? undefined : prey,
+      this.root.position,
+      yawAngle,
+      this.root.scale.x,
+      extension,
+      0.35 + this.edge.length(),
+    )
+    chest.position.add(this.recoil.hips).add(this.warp.hips)
     const sole = Math.hypot(1, gradeX, gradeZ)
     for (let side = -1; side <= 1; side += 2) {
       const thigh = side === 1 ? thighL : thighR
@@ -487,7 +507,7 @@ export class Hero {
       const foot = side === 1 ? this.rig.footL : this.rig.footR
       const angle = side * 0.062 + 0.27 * this.beside
       thigh.position.set((side * 48) / 375 + 0.021 * kick, 325 / 375 + lift - stance.drop, 0)
-      thigh.position.add(this.recoil.hips)
+      thigh.position.add(this.recoil.hips).add(this.warp.hips)
       const gradeHeight = side * width * gradeX - reach * gradeZ
       goal.set(
         side * width,
@@ -504,6 +524,7 @@ export class Hero {
         thigh.quaternion.premultiply(turn)
       }
     }
+    this.warp.bend(this.rig, this.edge)
     if (this.performer?.move) {
       const { move, time } = this.performer
       let step = dt

@@ -36,6 +36,7 @@ import { onPaving } from './floorCast'
 import { warmMagicTextures } from './magic'
 import { loaded, RECIPES, type Actor, type Field, type Game, type GameEvent, type Player } from './model'
 import { snapshotAge } from './prediction'
+import { lunges } from './reach'
 import { inView } from './puppetBounds'
 import type { Resolution } from './resolution'
 import { createGame } from './sim'
@@ -44,7 +45,7 @@ import { Rewards } from './rewards'
 import { RINGS, type Draft } from './systems/chests'
 import { aside, compiled, toScreen, type Renderer } from './passes'
 import { canTrace, rays, type Solid, type SpellShadows } from './rays'
-import { fitLooks } from './looks'
+import { fitLooks, shown } from './looks'
 import { Air } from './weather'
 import { lean, rideTime, rush } from './ascent'
 import { SMOTHER } from './systems/bosses/lampblack'
@@ -167,6 +168,8 @@ type Puppet = {
   hold: HitHold
   // Set while an entrance or a death moves it.
   staged?: boolean
+  // Whoever its last swing was at.
+  prey?: string
   // Where the match had the body on the last frame.
   x: number
   z: number
@@ -194,6 +197,28 @@ const melee = (game: Game, e: GameEvent) =>
       a.role === 'warrior' &&
       (a.x - e.x) ** 2 + (a.z - e.z) ** 2 < 16,
   )
+
+// Whoever a swing is most likely to land on: the nearest body in front of it.
+function preyOf(game: Game, e: GameEvent) {
+  const owner = game.actors.find((a) => a.id === e.owner)
+  if (owner?.role !== 'warrior') return
+  const against = (a: Actor) =>
+    game.mode === 'pvp'
+      ? a.crew === undefined || a.crew !== owner.crew
+      : (a.kind === 'player') !== (owner.kind === 'player')
+  let nearest = Infinity
+  let prey: string | undefined
+  for (const a of game.actors) {
+    if (a.hp <= 0 || a === owner || !against(a)) continue
+    const x = a.x - e.x,
+      z = a.z - e.z,
+      far = Math.hypot(x, z) - radius(a)
+    if (far > e.r + 0.3 || far > nearest || x * e.dx + z * e.dz < 0) continue
+    nearest = far
+    prey = a.id
+  }
+  return prey
+}
 
 // What the shared camera keeps in view of a boss fight. A body in the air,
 // below the floor or off the rim is framed by where it matters on the court.
@@ -711,6 +736,15 @@ export class MatchWorld {
     return this.stand.worldToLocal(at)
   }
 
+  // The middle of a body as it is drawn, for a swing to aim at.
+  private struck(id: string) {
+    const root = this.cast.get(id)?.hero.root
+    if (!root) return
+    const { x, y, z } = root.position
+    const size = root.scale.x
+    return { x, y: y + Math.min(1.5, 0.9 * size), z, r: 0.53 * size }
+  }
+
   tag(a: Actor) {
     const model = this.cast.get(a.id)?.hero.root
     if (model && this.edged > 0 && model.parent === this.stand) {
@@ -781,6 +815,7 @@ export class MatchWorld {
       if (!puppet || shrugged) continue
       if (e.kind === 'cast' || e.kind === 'rake' || e.kind === 'stamp' || e.kind === 'fury')
         puppet.hero.attack(!!e.heavy)
+      if (e.kind === 'cast') puppet.prey = shown(lunges) ? preyOf(game, e) : undefined
       if (e.kind === 'crack') puppet.hit = 1
       if (e.kind === 'hit') {
         puppet.hit = 1
@@ -1242,6 +1277,7 @@ export class MatchWorld {
               compression: calm ? 0 : Math.max(compression, jolt),
               gauge: a.prop?.fill,
               time: game.time + this.drift,
+              prey: p.prey ? this.struck(p.prey) : undefined,
             }
           : {},
         placed?.actor ?? a,
