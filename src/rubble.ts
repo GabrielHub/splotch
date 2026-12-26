@@ -22,6 +22,9 @@ const STAY = 1.25,
   GO = 0.45
 // Broken up, it takes less room than it did whole, so the floor can be read.
 const PACK = 0.74
+// A gate is as wide as three fighters and may stand between them and the
+// camera. It drops where it stood, small and soon gone.
+const GATE = { pack: 0.42, stay: 0.7 }
 const LIMIT = 6
 
 type Bit = {
@@ -40,6 +43,8 @@ type Bit = {
   color?: Color
   age: number
   still: number
+  pack: number
+  stay: number
 }
 type Kind = { pieces: Piece[]; batches: ReturnType<typeof batch>[] }
 
@@ -97,6 +102,7 @@ export class Rubble {
   burst(kind: string, whole: Object3D, color?: Color, from?: { dx: number; dz: number }) {
     if (this.uncut.has(kind)) this.cut(kind)
     const { pieces } = this.kinds.get(kind)!
+    const gate = kind === 'gate'
     pieces.forEach(({ center, half }, piece) => {
       if (this.bits.filter((b) => b.kind === kind && b.piece === piece).length >= LIMIT) return
       const { scale } = whole
@@ -107,7 +113,8 @@ export class Rubble {
       const speed = new Vector3(out.x, 0, out.z).multiplyScalar(1.3 + Math.random() * 1.9)
       speed.x += (from?.dx ?? 0) * (1.6 + 2.2 * Math.random())
       speed.z += (from?.dz ?? 0) * (1.6 + 2.2 * Math.random())
-      speed.y = 0.8 + 2.6 * Math.random() + 0.7 * Math.max(0, out.y)
+      speed.y = gate ? -1 : 0.8 + 2.6 * Math.random() + 0.7 * Math.max(0, out.y)
+      if (gate) speed.multiplyScalar(0.45)
       this.bits.push({
         kind,
         piece,
@@ -124,6 +131,8 @@ export class Rubble {
         color,
         age: 0,
         still: 0,
+        pack: gate ? GATE.pack : PACK,
+        stay: gate ? GATE.stay : STAY,
       })
     })
   }
@@ -141,7 +150,7 @@ export class Rubble {
     let kept = 0
     for (const b of this.bits) {
       b.age += dt
-      if (b.age < STAY + GO && b.at.y > -9) this.bits[kept++] = b
+      if (b.age < b.stay + GO && b.at.y > -9) this.bits[kept++] = b
     }
     this.bits.length = kept
     this.draw()
@@ -222,7 +231,7 @@ export class Rubble {
     for (const { batches } of this.kinds.values()) for (const { mesh } of batches) mesh.count = 0
     for (const b of this.bits) {
       const kind = this.kinds.get(b.kind)!
-      const size = Math.min(1, (STAY + GO - b.age) / GO) * (PACK + (1 - PACK) * Math.exp(-4 * b.age))
+      const size = Math.min(1, (b.stay + GO - b.age) / GO) * (b.pack + (1 - b.pack) * Math.exp(-5 * b.age))
       place.scale.copy(b.scale).multiplyScalar(size)
       place.quaternion.copy(b.turn)
       arm.copy(kind.pieces[b.piece].center).multiply(place.scale).applyQuaternion(b.turn)

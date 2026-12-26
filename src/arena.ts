@@ -277,7 +277,7 @@ export class Arena {
     for (const { mesh } of [this.paving, this.rubble, this.edges]) layPaving(mesh, mesh.material)
     this.wreck.learn('cover', bumper(), 13, 1)
     this.wreck.learn('vessel', vessel(), 6, 2.75)
-    this.wreck.learn('gate', gate(), 12, 2)
+    this.wreck.learn('gate', gate(), 16, 2)
     this.chips.castShadow = true
     this.chips.receiveShadow = true
     this.chips.frustumCulled = false
