@@ -43,6 +43,7 @@ import {
 import { LampLight } from './lampLight.ts'
 import { compiled, lens, type Renderer } from './passes.ts'
 import { Drawn, type Shade } from './shade.ts'
+import { isNight } from './sky.ts'
 import { FIELD, sunlight as uniforms } from './sunlight.ts'
 
 // The light each place has. `sun` points at the lamp or the sky it comes from.
@@ -222,7 +223,18 @@ export const DAYLIGHT: Readonly<Record<string, Daylight>> = {
     gloom: true,
   },
 }
-export const daylight = (stage?: string) => (stage && DAYLIGHT[stage]) || COURT
+// The High Court with the moon in place of the sun. The stone stays pale enough
+// for a warning to read as it does by day.
+const MOONLIGHT: Daylight = {
+  sun: [0.64, 0.72, 0.26],
+  key: '#cfdcff',
+  ink: '#8c9bea',
+  haze: '#4a5583',
+  pattern: 10,
+  shade: 0.24,
+}
+export const daylight = (stage?: string) =>
+  stage === 'High Court' && isNight() ? MOONLIGHT : (stage && DAYLIGHT[stage]) || COURT
 
 const SIZE = 512
 
