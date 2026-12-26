@@ -1126,7 +1126,9 @@ export class MatchWorld {
     camera.updateMatrixWorld()
     if (boss?.maker || stage?.boss.maker) veilAround(stage ? [] : live, camera, this.host.renderer)
     const fog = scene.fog as T.Fog
-    fog.near = dist + 8 + (front - back) * 0.35
+    // A long lens stands further back, and the haze goes back with it.
+    const further = stage ? stage.further * (1 - stage.court) : 0
+    fog.near = dist + 8 + (front - back) * 0.35 + further
     fog.far = fog.near + 32
     const dim = game.hazards.some(
       (h) => (h.kind !== 'work' && h.kind !== 'cask' && h.kind !== 'coin') || h.spell === 'yyyy',

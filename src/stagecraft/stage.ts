@@ -156,6 +156,11 @@ function blocks(o: Solid, from: Vector3, to: Vector3) {
   )
 }
 
+// Whether a shot begins where the one before it ended.
+const near = (p: V, q: V) => Math.hypot(p[0] - q[0], p[1] - q[1], p[2] - q[2]) < 1.5
+const runsOn = (from: Shot, to: Shot) =>
+  from.about === to.about && near(from.toEye ?? from.eye, to.eye) && near(from.toLook ?? from.look, to.look)
+
 // Room to leave in front of the usual lens.
 const NEAREST = 4.2
 export class Stage {
@@ -313,7 +318,9 @@ export class Stage {
           this.spot(shot.toLook ?? shot.look, a, side, shot.about),
           k,
         )
-        this.stepBack(eye, look, this.long(shot, k)).y += up
+        // With the usual lens. A longer one then has to fit in, and not the other
+        // way round.
+        this.stepBack(eye, look, Math.min(NORMAL, this.long(shot, k))).y += up
         a.set(eye.z - look.z, 0, look.x - eye.x).normalize()
         for (const [across, over, worth] of PARTS) {
           b.copy(look).addScaledVector(a, across)
@@ -361,7 +368,9 @@ export class Stage {
       // wall never does.
       const share = o.kind === 'wall' ? 0.9 : 0.45
       return (
-        framed(o, eye, look, 0.6 * far, tall, share * wide) || framed(o, eye, look, added, tall, 0.9 * wide)
+        blocks(o, eye, look) ||
+        framed(o, eye, look, 0.6 * far, tall, share * wide) ||
+        framed(o, eye, look, added, tall, 0.9 * wide)
       )
     }
     for (const share of [1, 0.66, 0.33]) {
@@ -378,8 +387,25 @@ export class Stage {
   // Anybody nearer to the camera than this is left out of the picture. A longer
   // lens stands further off, so there it is more.
   get nearest() {
+    return NEAREST + this.further
+  }
+  // How much further back the camera stands than it would with the usual lens.
+  get further() {
     const { mm = NORMAL } = this.glass
-    return NEAREST + Math.max(0, this.eye.distanceTo(this.look) * (1 - NORMAL / mm))
+    return Math.max(0, this.eye.distanceTo(this.look) * (1 - NORMAL / mm))
+  }
+  // The longest lens for shot `i`. Shots that run on from each other share one, or
+  // the picture would jump where they meet.
+  private lensFor(shots: readonly Shot[], i: number) {
+    let [first, last] = [i, i]
+    while (first > 0 && runsOn(shots[first - 1], shots[first])) first--
+    while (last < shots.length - 1 && runsOn(shots[last], shots[last + 1])) last++
+    let mm = Infinity
+    for (let j = first; j <= last; j++) {
+      this.stand(shots, j)
+      mm = Math.min(mm, this.room[j], Math.max(this.long(shots[j], 0), this.long(shots[j], 1)))
+    }
+    return Math.max(NORMAL, mm)
   }
   // Cuts between shots. The last one eases into the camera of the fight over
   // `home`, and a death eases out of it first.
@@ -396,7 +422,7 @@ export class Stage {
     if (shot.toEye) this.eye.lerp(this.spot(shot.toEye, a, side, shot.about), u)
     this.spot(shot.look, this.look, side, shot.about)
     if (shot.toLook) this.look.lerp(this.spot(shot.toLook, b, side, shot.about), u)
-    const mm = Math.min(this.long(shot, u), Math.max(NORMAL, this.room[i]))
+    const mm = Math.min(this.long(shot, u), this.lensFor(shots, i))
     this.stepBack(this.eye, this.look, mm).y += up
     lens.copy(this.eye)
     this.shot = i + (this.leaving ? 8 : 0)

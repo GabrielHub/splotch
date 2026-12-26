@@ -405,6 +405,8 @@ export class World {
     cam.clearViewOffset()
     cam.aspect = w / h
     if (!this.playing) {
+      // A match that was left in the middle of a shot still has its lens on.
+      cam.zoom = 1
       // The upper row of a portrait lineup has no floor to cast a shadow on.
       this.plane.visible = !this.stage || cam.aspect > 0.88
       const small = w / h < 0.88

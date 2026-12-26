@@ -1,5 +1,5 @@
 import { readFileSync } from 'node:fs'
-import type { BufferGeometry } from 'three'
+import type { BufferGeometry, SkinnedMesh } from 'three'
 import { beforeAll, describe, expect, test } from 'vite-plus/test'
 import { STRAYS, stepFor } from '../src/detail.ts'
 import { cutOf, fighterArt, loadHero, shapeOf, thinParts } from '../src/fighterArt.ts'
@@ -102,4 +102,14 @@ test('a part hung up alone stays that part when its shadow is drawn', () => {
   for (const draw of [hero.model.onBeforeShadow, hero.model.onAfterShadow])
     (draw as () => void).call(hero.model)
   expect(hero.model.geometry).toBe(part)
+})
+
+test('Three is told when a fighter that shows through cover is gone', () => {
+  const hero = new Hero({ role: 'mage', skin: 0 })
+  hero.trackThroughCover()
+  const prints = hero.root.children.filter((o) => (o as SkinnedMesh).isSkinnedMesh && o !== hero.model)
+  let told = 0
+  for (const print of prints) (print as SkinnedMesh).addEventListener('dispose' as never, () => void told++)
+  hero.dispose()
+  expect([prints.length, told]).toEqual([1, 1])
 })

@@ -189,6 +189,8 @@ export class Hero {
   private bones?: ReturnType<typeof shockPrint>
   private shockLeft = 0
   private contours: Mesh[] = []
+  // Its print through cover.
+  private behind?: Mesh
   private readonly hold: Hold
   private readonly held?: string
   private readonly swings: Dangle[] = []
@@ -663,6 +665,7 @@ export class Hero {
     silhouette.renderOrder = 1
     silhouette.frustumCulled = false
     this.root.add(silhouette)
+    this.behind = silhouette
   }
   // Cut an opponent out from the scenery. A knockout drops back into it.
   // In Versus the line is the team's color, on people at this screen too.
@@ -780,6 +783,9 @@ export class Hero {
   }
   dispose() {
     this.root.removeFromParent()
+    // It wears a material that every fighter shares. Three would remember the mesh
+    // for as long as that is there, and the whole fighter with it.
+    this.behind?.dispatchEvent({ type: 'dispose' } as never)
     this.bones?.material.dispose()
     for (const c of this.contours) (c.material as Material).dispose()
     this.cloth?.dispose()

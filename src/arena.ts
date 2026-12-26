@@ -33,6 +33,7 @@ import {
   PLACES,
   RIDE,
   TURN,
+  turnsTo,
   type Place,
 } from './systems/tower'
 import { crest, layPaving } from './floorCast'
@@ -257,6 +258,8 @@ export class Arena {
     { x: number; z: number; turn: number; seen: number; color: Color }
   >()
   private readonly cutaway = new Map<Block, number>()
+  // The color of whatever an empty prop was last filled with.
+  private readonly filled = new Map<Block, Color | undefined>()
   private readonly splashes: { x: number; z: number; r: number }[] = []
   private damage = new Float32Array(512)
   private map?: Layout
@@ -313,6 +316,7 @@ export class Arena {
     this.standing.clear()
     this.rolling.clear()
     this.cutaway.clear()
+    this.filled.clear()
     this.dyes.clear()
     this.ride = this.leaf = undefined
     this.tools.reset()
@@ -427,7 +431,10 @@ export class Arena {
       wearTrim(this.place)
       this.world.bare.value = this.place === 'Clean Sheet' ? 27 : 0
     }
-    this.light.tell(game, dt, calm || !this.started)
+    // The ride and the turn of a page show both floors, so the sun moves on.
+    const between =
+      rideTime(game) !== undefined || (game.mode === 'horde' && game.phase === 'intro' && turnsTo(game.wave))
+    this.light.tell(game, dt, calm || (!this.started && !between))
     this.shift(game, calm)
     // Bare paper spreads from the middle, and color comes back the same way.
     const maker = game.actors.find((a) => a.maker)?.maker
@@ -767,6 +774,7 @@ export class Arena {
       const grown = u >= 1 ? 1 : Math.max(0.02, 1 - (1 - u) ** 2 * Math.cos(u * 7))
       if (b.holds || b.blank) {
         const held = contents(game, b)
+        if (b.blank) this.filled.set(b, held && holding[held])
         scratch.scale.set(1, (1 - fade * 0.6) * grown, 1)
         this.vessels.put(scratch, held && holding[held], b.blank ? 0 : this.damage[b.id] / b.hp)
         continue
@@ -845,7 +853,9 @@ export class Arena {
     const packed = b.layer && game.damage[b.id] > b.hp
     if (b.kind === 'wall' || packed) this.collapsing.set(b, this.time.value)
     if (packed) return
-    const color = b.holds ? holding[b.holds] : new Color(hit?.color ?? this.dyes.get(b) ?? 0x686868)
+    const color =
+      (b.holds ? holding[b.holds] : this.filled.get(b)) ??
+      new Color(hit?.color ?? this.dyes.get(b) ?? 0x686868)
     if (b.kind === 'wall') {
       this.dyes.set(b, this.restored)
       const walls = this.map!.walls
@@ -885,7 +895,8 @@ export class Arena {
       scratch.rotation.set(0, b.yaw, 0, 'YXZ')
       if (fell) this.lay(b as Block, b.rise ?? 0, fell, 1)
       // Cut away to show who is behind it, it falls from as low as it stood.
-      const tall = 1 - (this.cutaway.get(b as Block) ?? 0) * (vessel ? 0.6 : 1)
+      // One that fell over got its height back on the way down.
+      const tall = fell ? 1 : 1 - (this.cutaway.get(b as Block) ?? 0) * (vessel ? 0.6 : 1)
       if (vessel) scratch.scale.set(1, tall, 1)
       else this.size(b, tall)
       this.wreck.burst(

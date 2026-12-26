@@ -3,10 +3,13 @@ import { test } from 'vite-plus/test'
 import { contact, CRATER, distance, ground, groundFromGrid, syncSubsidence } from '../src/collision.ts'
 import { fracture } from '../src/combat.ts'
 import { ecs } from '../src/ecs/world.ts'
+import { isBoss } from '../src/enemies.ts'
 import { sculpt, unitAt } from '../src/lab/ground.ts'
+import { bossWave, jump, spawn, stageWave } from '../src/lab/sim.ts'
 import { broken, idle, type Game, type Player } from '../src/model.ts'
 import { createGame, step } from '../src/sim.ts'
 import { COURTS } from '../src/systems/courts.ts'
+import { STAGES } from '../src/systems/stages.ts'
 import { predictMotion } from '../src/systems/motion.ts'
 import { DECK, PLACES, type Place } from '../src/systems/tower.ts'
 import { STEP, STEPS, turned, UNITS } from '../src/systems/units.ts'
@@ -84,6 +87,60 @@ test('no prop hangs in the air on the side of a hill', () => {
         }
       }
     }
+})
+
+test('rivals and the keeper of a hilly stage start with their feet on the ground', () => {
+  for (const place of hills)
+    for (let seed = 0; seed < 60; seed++) {
+      const rivals = createGame('pvp', roster, seed * 7919, 'normal', place)
+      for (const a of rivals.actors)
+        assert.ok(Math.abs(a.y - ground(rivals, a)) < 0.01, `${place}, seed ${seed}: ${a.id} at ${a.y}`)
+      const climb = createGame('horde', roster.slice(0, 1), seed * 7919)
+      jump(climb, bossWave(climb, STAGES[place].boss))
+      step(climb, {}, 1 / 60)
+      const boss = climb.actors.find((a) => isBoss(a.kind))!
+      assert.ok(Math.abs(boss.y - ground(climb, boss)) < 0.01, `${place}, seed ${seed}: boss at ${boss.y}`)
+    }
+})
+
+test('a level shot from the top of a hill hits what stands on worn stone below', () => {
+  let shots = 0
+  for (const place of hills)
+    for (let seed = 0; seed < 60 && shots < 12; seed++) {
+      const game = createGame('horde', [{ ...roster[0], role: 'ranger' }], seed * 7919 + 1)
+      jump(game, stageWave(game, place))
+      step(game, {}, 1 / 60)
+      step(game, {}, game.timer + 0.02)
+      const map = layout(game)
+      const world = ecs(game)
+      world.remove(game.actors.filter((a) => a.kind !== 'player'))
+      game.remaining = 5
+      game.nextSpawn = Infinity
+      const top = map.floors.find((b) => b.rise === STEP * STEPS)
+      const at =
+        top &&
+        map.floors.find((b) => {
+          const far = Math.hypot(b.x - top.x, b.z - top.z)
+          return !b.rise && b.gate === undefined && far > 6 && far < 9
+        })
+      if (!at) continue
+      for (const b of map.structures) if (b.kind === 'cover') game.damage[b.id] = b.hp
+      for (const b of map.floors)
+        if (!b.rise && Math.hypot(b.x - at.x, b.z - at.z) < 3) game.damage[b.id] = b.hp * 0.5
+      const far = Math.hypot(at.x - top.x, at.z - top.z)
+      const [dx, dz] = [(at.x - top.x) / far, (at.z - top.z) / far]
+      const me = world.fighter('0')!
+      Object.assign(me, { x: top.x, z: top.z, y: top.rise, dx, dz, vx: 0, vz: 0, cooldown: 0 })
+      const [foe] = spawn(game, 'grunt', 1, 'center')
+      const health = foe.hp + foe.armor
+      for (let i = 0; i < 60; i++) {
+        Object.assign(foe, { x: at.x, z: at.z, vx: 0, vz: 0, stun: 9 })
+        step(game, { 0: { ...idle(), ax: dx, az: dz, light: i < 4, press: i ? [] : ['x'] } }, 1 / 60)
+      }
+      shots++
+      assert.ok(foe.hp + foe.armor < health, `${place}, seed ${seed}: it flew over`)
+    }
+  assert.ok(shots >= 8, `${shots}`)
 })
 
 test('movement, spells and the client agree on the height of a hill, whole or broken', () => {

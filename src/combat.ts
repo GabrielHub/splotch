@@ -2591,6 +2591,9 @@ export function monsterCast(game: Game, a: Actor) {
 }
 
 type Contact = { wall?: Block; actor?: Combatant; other?: Projectile; reaction?: Reaction; field?: Field }
+// How high up a level shot still meets a body. Bolts and beams must be able to
+// reach a low runner.
+const tallness = (a: Combatant) => (a.kind === 'roach' ? 1.25 : 1.95 * a.scale)
 const shotCandidates: Combatant[] = []
 const shotWalls: StructMeta[] = []
 const shotOthers: Projectile[] = []
@@ -2620,9 +2623,9 @@ function contactShot(
   // dodge lets it pass. Spawn protection still blocks it without injury.
   for (let i = 0; i < candidates.length; i++) {
     const actor = candidates[i]
-    // Fixed-height bolts and beams must be able to target a low runner.
     // Mortars still clear the actual shell on their way to the cursor.
-    const height = actor.kind === 'roach' && !p.lob ? 1.25 : 1.95 * actor.scale
+    // One fired from a hill stays as high as it left, so it reaches down as far.
+    const height = p.lob ? 1.95 * actor.scale : tallness(actor) + map.crest
     if (pyLow > actor.y + height || pyHigh < actor.y) continue
     const dx = px - actor.x,
       dz = pz - actor.z
@@ -2641,7 +2644,7 @@ function contactShot(
       const reaction = mix(element, reagent(other.spell))
       if (reaction) return { other, reaction }
     }
-    if (hasFields && p.vy <= 0 && pyLow <= 1.25 + map.crest && pyLow <= groundFromGrid(sub, px, pz) + 1.25) {
+    if (hasFields && p.vy <= 0 && pyLow <= groundFromGrid(sub, px, pz) + 1.25 + map.crest) {
       const surface = surfaceMix(game, p, p.spell)
       if (surface) return surface
     }
@@ -2693,8 +2696,7 @@ function advance(game: Game, p: Projectile, dt: number): Contact | undefined {
     const a = poolList[i]
     if (a.id === p.owner || a.hp <= 0 || a.dash > 0) continue
     if (!lob) {
-      const height = a.kind === 'roach' ? 1.25 : 1.95 * a.scale
-      if (pyLow > a.y + height || pyHigh < a.y) continue
+      if (pyLow > a.y + tallness(a) + map.crest || pyHigh < a.y) continue
     }
     const r = radius(a) + pr
     if (a.x >= x0 - r && a.x <= x1 + r && a.z >= z0 - r && a.z <= z1 + r) shotCandidates.push(a)

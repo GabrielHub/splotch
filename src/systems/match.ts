@@ -534,7 +534,7 @@ function settleIn(game: Game) {
   for (const a of team) {
     const p = edge ? perch(line.indexOf(a), team.length) : openGround(game, a)
     const d = Math.hypot(p.x, p.z) || 1
-    Object.assign(a, p, { dx: -p.x / d, dz: -p.z / d })
+    Object.assign(a, { y: ground(game, p) }, p, { dx: -p.x / d, dz: -p.z / d })
     if (lean(game)) a.mana = LEAN.start
   }
   layers(game)
