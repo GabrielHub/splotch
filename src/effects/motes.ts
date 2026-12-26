@@ -93,6 +93,8 @@ export class Motes {
     dt: uniform(0) as Shade,
     clock: uniform(0) as Shade,
     thrown: uniform(0, 'int') as Shade,
+    // 1 to end whatever is still flying, such as pieces from the match before.
+    swept: uniform(1) as Shade,
     ...floorPages,
   }
   private readonly move: ComputeNode
@@ -120,6 +122,9 @@ export class Motes {
       const p = place.element(instanceIndex).toVar(),
         v = speed.element(instanceIndex).toVar(),
         me = self.element(instanceIndex).toVar()
+      If(uniforms.swept.greaterThan(0), () => {
+        v.w.assign(0)
+      })
       Loop({ start: int(0), end: uniforms.thrown, type: 'int' }, ({ i }: { i: Shade }) => {
         const [from, way, kind, ink] = [0, 1, 2, 3].map((k) => thrown.element(i.mul(H).add(k)))
         // Its place in the handful, counting on round the end of the list.
@@ -342,6 +347,7 @@ export class Motes {
     uniforms.clock.value += uniforms.dt.value
     this.step = 0
     renderer.compute(this.move)
+    uniforms.swept.value = 0
   }
 
   // Run it once, so the first blow of a match needs no new program.
@@ -353,6 +359,7 @@ export class Motes {
   reset() {
     this.waiting.length = 0
     this.left = this.step = 0
+    this.uniforms.swept.value = 1
     this.mesh.visible = false
   }
 }
