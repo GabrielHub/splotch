@@ -22,6 +22,7 @@ import {
   dot,
   float,
   Fn,
+  fwidth,
   If,
   instanceIndex,
   int,
@@ -47,6 +48,7 @@ import {
 import { plant, refit } from './boxTree.ts'
 import { look, shown } from './looks.ts'
 import type { Shade } from './shade.ts'
+import { SoftSpells, softSpells } from './softSpells.ts'
 
 // Rays through the court, traced in the shaders themselves. A spell asks what
 // stands between it and the stone, and wet stone asks what it mirrors.
@@ -455,6 +457,7 @@ export class SpellShadows {
   private readonly reaches: number[]
   private readonly map = new StorageTexture(POINTS, POINTS)
   private readonly cast: ComputeNode
+  private readonly soft: SoftSpells
   private readonly lights: readonly PointLight[]
 
   constructor(lights: readonly PointLight[]) {
@@ -465,6 +468,7 @@ export class SpellShadows {
     const reaches = uniformArray(this.reaches, 'float').setGroup(renderGroup) as Shade
     this.map.minFilter = this.map.magFilter = LinearFilter
     this.map.generateMipmaps = false
+    this.soft = new SoftSpells(this.map, list, this.spots, POINTS)
     this.cast = Fn(() => {
       const at = uvec2(instanceIndex.mod(POINTS), instanceIndex.div(POINTS)).toVar()
       const spread = vec2(at).add(0.5).div(POINTS).sub(0.5).mul(2).toVar()
@@ -475,27 +479,35 @@ export class SpellShadows {
         const reach = reaches.element(i).toVar()
         If(light.w.greaterThan(0).and(dot(way, way).lessThan(reach.mul(reach))), () => {
           const from = vec3(light.x.add(way.x), 0.02, light.z.add(way.y)).toVar()
-          const to = light.xyz.sub(from).toVar()
+          const aim = this.soft.aim(from, light, at).toVar()
+          const to = aim.sub(from).toVar()
           const far = length(to)
-          open.element(i).assign(rays.clear(from, light.xyz.sub(to.mul(float(GRIP).div(far)))))
+          open.element(i).assign(rays.clear(from, aim.sub(to.mul(float(GRIP).div(far)))))
         })
       })
       textureStore(this.map, at, vec4(open, 1))
     })().compute(POINTS * POINTS) as unknown as ComputeNode
     const picture = texture(this.map) as Shade
+    const smooth = texture(this.soft.map) as Shade
     lights.forEach((light, i) => {
       const shade = Fn(() => {
         const open = float(1).toVar()
+        const fine = length(fwidth(positionWorld.xz)).toVar()
         const spot = list.element(int(i)).toVar()
         // Only what lies flat and low is part of the floor.
         const floor = positionWorld.y.lessThan(0.3).and(normalWorld.y.greaterThan(0.6))
         If(traced.greaterThan(0).and(spot.w.greaterThan(0)).and(floor), () => {
           const way = positionWorld.xz.sub(spot.xz).toVar()
-          const share = picture.sample(way.div(spot.w).mul(0.5).add(0.5)).level(0)
+          const at = way.div(spot.w).mul(0.5).add(0.5).toVar()
+          const share = picture.sample(at).level(0)
+          open.assign(smoothstep(0.3, 0.7, [share.r, share.g, share.b][i]))
+          If(softSpells.value.greaterThan(0), () => {
+            const part = smooth.sample(at).level(0)
+            open.assign(this.soft.printed([part.r, part.g, part.b][i], positionWorld.xz, fine))
+          })
           // Let go of the shadow before the rays run out, so that no edge shows.
           const reach = reaches.element(int(i))
-          const faded = smoothstep(reach.mul(0.7), reach.mul(0.95), length(way))
-          open.assign(max(smoothstep(0.3, 0.7, [share.r, share.g, share.b][i]), faded))
+          open.assign(max(open, smoothstep(reach.mul(0.7), reach.mul(0.95), length(way))))
         })
         return open
       })()
@@ -504,9 +516,10 @@ export class SpellShadows {
     })
   }
 
-  // Make its shader ready, so that the first spell of a match needn't wait.
+  // Make its shaders ready, so that the first spell of a match needn't wait.
   async compile(renderer: WebGPURenderer) {
-    if (canTrace(renderer)) await renderer.compileComputeAsync(this.cast)
+    if (!canTrace(renderer)) return
+    for (const step of [this.cast, ...this.soft.steps]) await renderer.compileComputeAsync(step)
   }
 
   // Whether any light is bright enough to throw one.
@@ -521,6 +534,9 @@ export class SpellShadows {
       this.spots[i].set(position.x, position.y, position.z, intensity > 0.05 ? distance : 0)
       this.reaches[i] = reachOf(light)
     })
-    if (this.needed) renderer.compute(this.cast)
+    if (!this.needed) return
+    this.soft.begin()
+    renderer.compute(this.cast)
+    if (shown(softSpells)) this.soft.finish(renderer)
   }
 }

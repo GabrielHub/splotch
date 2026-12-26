@@ -143,7 +143,7 @@ The mix changes delivery for Mage and Ranger. Spark, Lightning and Storm fire in
 
 When you are the splotch, crawl to a teammate or out of the way, and steer your fall onto the creatures you want to hit. Creatures hit a team harder than they hit a lone fighter, so expect to need this.
 
-**Resolution** in Settings has three choices. Auto draws at the full resolution of the display, up to 4K, and eases off if the game slows down. Ultra never eases off. Low draws fewer pixels and simpler effects.
+**Resolution** in Settings has three choices. Auto draws at the full resolution of the display, up to 4K, and eases off if the game slows down. Ultra never eases off. Low draws fewer pixels and simpler effects. In a fight, a picture drawn with fewer pixels is sharpened back up to the size of the display if the browser has WebGPU.
 
 **Damage numbers** can be toggled in Settings. White and gold show ordinary and heavy damage, orange shows incoming damage, green shows healing and a pink exclamation marks friendly fire or recoil. The digits are extruded meshes in the arena. Continuous field effects change the health bars without flooding the scene with digits.
 

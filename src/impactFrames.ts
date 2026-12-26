@@ -27,7 +27,7 @@ import {
 } from 'three/tsl'
 import { RECIPES, type Actor, type GameEvent } from './model'
 import type { ImpactCamera } from './impactCamera'
-import { rehearsing, type Renderer } from './passes.ts'
+import { rehearsing, spare, type Renderer } from './passes.ts'
 import { Drawn, SCREEN, type Shade } from './shade.ts'
 
 // Damage is capped at remaining HP. Recognize a charged finisher even when
@@ -252,11 +252,7 @@ export class ImpactFrames {
       const renderer = by as unknown as Renderer
       const { width, height } = renderer.domElement
       const frame = this.uniforms.frame
-      if (frame.value.image.width !== width || frame.value.image.height !== height) {
-        frame.value.dispose()
-        frame.value = new T.FramebufferTexture(width, height)
-        frame.value.magFilter = frame.value.minFilter = T.LinearFilter
-      }
+      frame.value = spare(frame.value, width, height)
       renderer.copyFramebufferToTexture(frame.value)
     }
   }
@@ -266,6 +262,11 @@ export class ImpactFrames {
     this.capture = false
     this.slip = this.pending.length = 0
     this.root.visible = false
+  }
+
+  // Whether it needs a copy of the picture this frame.
+  get copies() {
+    return this.root.visible && (this.capture || this.elapsed < PRINT_SECONDS || this.slip > 0)
   }
 
   // The blow that ends a boss always prints, however light it was.

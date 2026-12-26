@@ -44,7 +44,15 @@ export const lampblack: Staging = {
             toLook: [0, 0, -1],
             about: middle,
           },
-          { at: 2.2, eye: [1.4, 1.5, 9.5], look: [0, 1.1, 0], toEye: [1, 1.5, 8], toLook: [0, 1.9, 0] },
+          {
+            at: 2.2,
+            eye: [1.4, 1.5, 9.5],
+            look: [0, 1.1, 0],
+            toEye: [1, 1.5, 8],
+            toLook: [0, 1.9, 0],
+            lens: { mm: 110, iso: 200 },
+            roll: -0.05,
+          },
           {
             at: 3.35,
             eye: [2.6, 1.5, 12.6],

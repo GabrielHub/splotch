@@ -1,5 +1,7 @@
 import {
   Object3D,
+  FramebufferTexture,
+  LinearFilter,
   OrthographicCamera,
   type Camera,
   type DirectionalLight,
@@ -16,6 +18,20 @@ import { finished } from './shade.ts'
 export type Renderer = WebGPURenderer
 // Looks straight at a sheet that fills the picture.
 export const lens = new OrthographicCamera(-1, 1, 1, -1, 0, 1)
+
+// Whether the picture has room for light brighter than paper. See picture.ts.
+export const room = { light: false }
+// Somewhere to copy the picture to, of its size and with as much room. Hand in
+// the last one, which is used again while it still fits.
+export function spare(old: FramebufferTexture | undefined, width: number, height: number) {
+  if (old && old.image.width === width && old.image.height === height && old.userData.light === room.light)
+    return old
+  old?.dispose()
+  const copy = new FramebufferTexture(width, height)
+  copy.minFilter = copy.magFilter = LinearFilter
+  copy.userData.light = room.light
+  return copy
+}
 
 let sun: DirectionalLight | undefined
 // Three makes this by itself for every light. We need a hand on ours, to ask it

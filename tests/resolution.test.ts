@@ -47,6 +47,27 @@ test('Auto steps down for sustained slow frames and sheds detail before it goes 
   assert.ok(r.pixels > 2450000)
 })
 
+test('a small picture is enlarged well until there is no time left for that either', () => {
+  const r = new Resolution()
+  const fit = () => r.fit(1920, 1080, 1)
+  const slower = () => {
+    for (let i = 0; i < 200; i++) if (r.measure(1 / 20)) return fit()
+    throw new Error('Never drew any less')
+  }
+  fit()
+  r.begin()
+  assert.ok(slower() < 1)
+  slower()
+  assert.equal(r.pixels, 1200000)
+  assert.equal(r.sharpest, 1)
+  assert.equal(slower(), r.sharpest)
+  assert.equal(r.pixels, 1200000)
+  assert.equal(play(r, 10, 1 / 20), 0)
+  r.begin()
+  fit()
+  assert.equal(r.sharpest, 1)
+})
+
 test('a lone stall or a fixed setting never changes the picture', () => {
   for (const quality of QUALITIES) {
     const r = new Resolution()
@@ -73,7 +94,7 @@ test('steps larger than the display are skipped', () => {
   assert.equal(play(small, 1, 1 / 20), 0)
   const phone = new Resolution()
   phone.fit(390, 844, 2)
-  assert.equal(play(phone, 10, 1 / 20), 1)
+  assert.equal(play(phone, 2.4, 1 / 20), 1)
   assert.equal(phone.pixels, 1200000)
 })
 

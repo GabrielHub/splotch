@@ -2,6 +2,8 @@ import { Euler, MathUtils, PerspectiveCamera, Quaternion, Vector3 } from 'three'
 import { obstacle } from './collision'
 import type { Game, HitStop } from './model'
 import { PRINT_SECONDS } from './impactFrames'
+import { shown } from './looks'
+import { lenses, NORMAL, PORTRAIT, type Glass } from './optics'
 
 const eye = new Vector3()
 const anchor = new Vector3()
@@ -9,21 +11,23 @@ const ray = new Vector3()
 const orientation = new Quaternion()
 const angle = new Euler(0, 0, 0, 'YXZ')
 const { smoothstep, clamp } = MathUtils
+// A longer lens than the fight's, so the court falls away behind the two of them.
+const LONGER = PORTRAIT / NORMAL
 
 // Stay on the usual side of the court. Try to see across the blow, switching
 // shoulders if cover would cross the shot, then looking down if boxed in.
 function shoulder(game: Game, hit: HitStop) {
   const side = Math.sign(-hit.dx * hit.dz) || Math.sign(hit.dx) || 1
   const turn = (0.2 + Math.abs(hit.dz) * 0.35) * (hit.kind === 'ko' ? 0.9 : 0.68)
-  for (const sign of [side, -side]) {
-    const clear = [turn * 0.6, turn * 0.8, turn].every((a) => {
-      eye.set(hit.x + sign * Math.sin(a) * 5, hit.y, hit.z + Math.cos(a) * 5)
-      return !obstacle(game, hit, eye)
-    })
-    if (clear) return sign * turn
-  }
+  for (const sign of [side, -side]) if (open(game, hit, sign * turn, 5)) return sign * turn
   return 0
 }
+// Whether the blow can be seen from there, all the way round to it.
+const open = (game: Game, hit: HitStop, turn: number, far: number) =>
+  [0.6, 0.8, 1].every((k) => {
+    eye.set(hit.x + Math.sin(turn * k) * far, hit.y, hit.z + Math.cos(turn * k) * far)
+    return !obstacle(game, hit, eye)
+  })
 
 // Ease into a steady glide and brake gently. Integrating a smoothstep
 // velocity gives zero speed and zero acceleration at either end.
@@ -52,11 +56,19 @@ export class ImpactCamera {
   private stamp = -1
   private age = 0
   private yaw = 0
+  // Whether there is room to step back for the longer lens.
+  private room = false
   hit?: HitStop
   first = false
   strength = 0
   burst = 0
   hud = 1
+  // The lens of a close-up, how much longer than usual it is by now, what it is
+  // focused on and how far around that stays sharp.
+  readonly glass: Partial<Glass> = {}
+  long = 1
+  readonly focus = new Vector3()
+  deep = 1
 
   get aim() {
     return this.hit && this.court
@@ -84,6 +96,7 @@ export class ImpactCamera {
     if (this.first) {
       this.stamp = game.time
       this.yaw = small || flat ? 0 : shoulder(game, hit)
+      this.room = shown(lenses) && !!this.yaw && open(game, hit, this.yaw, 5 * LONGER)
     }
     // Between broadcasts, coast for at most one packet. After a stall
     // recover the missing time over several frames instead of skipping
@@ -101,6 +114,7 @@ export class ImpactCamera {
     this.hud = small ? 1 : 1 - smoothstep(this.age, 0, 0.17) * smoothstep(left, 0.02, 0.24)
     const t = (this.age - PRINT_SECONDS) / (hit.duration - PRINT_SECONDS - 0.07)
     this.strength = 0
+    this.long = 1
     if (t <= 0 || t >= 1) return
     this.strength = small ? Math.sin(Math.PI * t) ** 2 : glide(t / 0.4) * glide((1 - t) / 0.46)
 
@@ -125,7 +139,11 @@ export class ImpactCamera {
     const zoom = small ? 1.13 : clamp(depth / distance, 1, ko ? 3.1 : 2.55)
     ray.x *= 1 - pan
     ray.y *= 1 - pan
-    ray.multiplyScalar(zoom ** -push)
+    if (this.room) this.long = MathUtils.lerp(1, LONGER, push)
+    ray.multiplyScalar(zoom ** -push * this.long)
+    this.glass.mm = NORMAL * this.long
+    this.focus.copy(anchor)
+    this.deep = 0.9 * scale
 
     if (!small && !flat) {
       // The orbit is already travelling home during the close-up. Its

@@ -1,9 +1,12 @@
-// node tools/cost.mjs <look> [<look> ...] [--scene spells|court|<boss>] [--webgl]
+// node tools/cost.mjs <look> [<look> ...] [--scene spells|court|<boss>] [--at 4] [--quality low] [--rounds 2] [--webgl]
 //
 // What a look costs, at 3840 x 2160 with no frame cap: whole frames counted with
-// it off, on, off and on again. Runs wait for each other, since two at once would
-// spoil both.
-import { existsSync, mkdirSync, mkdtempSync, rmSync, statSync } from 'node:fs'
+// it off, on, off and on again. On a busy computer ask for a dozen rounds. They
+// are shorter, and only the quietest third counts, since a neighbor can only ever
+// add to a frame. `--at` plays a third of a second of a boss's entrance over and
+// over, this many seconds into it. Runs wait for each other, since two at once
+// would spoil both.
+import { existsSync, mkdirSync, mkdtempSync, rmSync, statSync, utimesSync } from 'node:fs'
 import { tmpdir } from 'node:os'
 import { join } from 'node:path'
 import { chromium } from 'playwright'
@@ -15,6 +18,11 @@ const flag = (name) => {
   return i < 0 ? undefined : args.splice(i, 2)[1]
 }
 const scene = flag('scene') ?? 'spells'
+// Low draws a small picture, for the looks that make it large again.
+const quality = flag('quality') ?? 'ultra'
+const rounds = Number(flag('rounds') ?? 2)
+const many = rounds > 4
+const at = flag('at')
 const webgl = args.includes('--webgl')
 const names = args.filter((a) => !a.startsWith('--'))
 
@@ -47,14 +55,28 @@ try {
   const errors = new Set()
   page.on('pageerror', (e) => errors.add(e.message))
   page.on('console', (m) => m.type() === 'error' && errors.add(m.text().slice(0, 300)))
-  await page.addInitScript(() =>
-    localStorage.setItem('splotch.v1', JSON.stringify({ wardrobe: 2, role: 'mage', quality: 'ultra' })),
+  await page.addInitScript(
+    (quality) => localStorage.setItem('splotch.v1', JSON.stringify({ wardrobe: 2, role: 'mage', quality })),
+    quality,
   )
   const where = ['spells', 'court'].includes(scene) ? 'mode=training&role=mage' : 'mode=horde&boss=' + scene
   await page.goto(server.resolvedUrls.local[0] + `?lab&seed=7&god=1&${where}` + (webgl ? '&webgl' : ''))
   await page.locator('#hp').waitFor({ timeout: 60000 })
   await page.waitForTimeout(scene === 'spells' || scene === 'court' ? 3000 : 7500)
-  if (scene !== 'court') await page.evaluate(() => void __lab.spawn('grunt', 24, 'center'))
+  if (at)
+    await page.evaluate(async (at) => {
+      const { ENTRANCE } = await import('/src/systems/tower.ts')
+      await __lab.restart()
+      __lab.pause(true)
+      const again = () => {
+        __lab.act((g) => (g.timer = ENTRANCE - at - 0.3 * ((performance.now() / 300) % 1)))
+        requestAnimationFrame(again)
+      }
+      again()
+      // The title is still over the court.
+      await new Promise((done) => setTimeout(done, 2500))
+    }, Number(at))
+  else if (scene !== 'court') await page.evaluate(() => void __lab.spawn('grunt', 24, 'center'))
   if (scene === 'spells')
     await page.evaluate(async () => {
       const { ecs } = await import('/src/ecs/world.ts')
@@ -80,23 +102,31 @@ try {
     })
   await page.waitForTimeout(1500)
   const run = () =>
-    page.evaluate(async () => {
-      let frames = 0
-      const from = performance.now()
-      await new Promise((done) => {
-        const tick = () => (++frames, performance.now() - from < 2500 ? requestAnimationFrame(tick) : done())
-        requestAnimationFrame(tick)
-      })
-      return (performance.now() - from) / frames
-    })
+    page.evaluate(
+      async (span) => {
+        let frames = 0
+        const from = performance.now()
+        await new Promise((done) => {
+          const tick = () => (
+            ++frames,
+            performance.now() - from < span ? requestAnimationFrame(tick) : done()
+          )
+          requestAnimationFrame(tick)
+        })
+        return (performance.now() - from) / frames
+      },
+      many ? 1000 : 2500,
+    )
   const set = (name, on) =>
     page.evaluate(async ([name, on]) => (await import('/src/looks.ts')).setLook(name, { on }), [name, on])
   const rows = {}
   if (!names.length) rows['the whole frame'] = { ms: +(await run()).toFixed(2) }
   for (const name of names) {
+    // Say that this run is still going.
+    utimesSync(lock, new Date(), new Date())
     const off = []
     const on = []
-    for (let i = 0; i < 2; i++)
+    for (let i = 0; i < rounds; i++)
       for (const [list, wanted] of [
         [off, false],
         [on, true],
@@ -105,11 +135,13 @@ try {
         await page.waitForTimeout(500)
         list.push(await run())
       }
-    const mean = (l) => l.reduce((a, b) => a + b) / l.length
+    const quiet = (l) => l.toSorted((a, b) => a - b).slice(0, many ? Math.ceil(rounds / 3) : rounds)
+    const mean = (l) => quiet(l).reduce((a, b, _, s) => a + b / s.length, 0)
+    const spread = (l) => Math.max(...quiet(l)) - Math.min(...quiet(l))
     rows[name] = {
       'frame without (ms)': +mean(off).toFixed(2),
       'costs (ms)': +(mean(on) - mean(off)).toFixed(2),
-      'runs differ by (ms)': +Math.max(Math.abs(off[0] - off[1]), Math.abs(on[0] - on[1])).toFixed(2),
+      'runs differ by (ms)': +Math.max(spread(off), spread(on)).toFixed(2),
     }
   }
   console.log(

@@ -18,7 +18,7 @@ registerLab(
     label: 'Set',
     args: [
       { type: 'choice', label: 'look', options: list },
-      { type: 'number', label: 'amount', min: 0, max: 4, value: 1 },
+      { type: 'number', label: 'amount', min: 0, max: 16, value: 1 },
     ],
     run: (_lab, [name, amount]) => setLook(name, { amount: Number(amount) }),
   },

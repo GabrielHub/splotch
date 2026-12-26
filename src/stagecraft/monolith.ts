@@ -1,4 +1,5 @@
 // The swarm comes under the gate, then what they were running from comes over it.
+import { NORMAL } from '../optics'
 import { ground } from '../collision'
 import { hash } from '../effects/draw'
 import { broken } from '../model'
@@ -54,6 +55,8 @@ export const monolith: Staging = {
             look: [0, 1.6, -3],
             toEye: [2, 1.3, 6.4],
             toLook: [0, gate.h, -4],
+            // Any further back and the gate would be in the way.
+            lens: { mm: NORMAL },
           },
           {
             about,

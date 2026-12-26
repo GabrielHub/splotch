@@ -30,6 +30,7 @@ import type { MatchWorld } from './matchWorld'
 import type { Actor, Game, GameEvent, Player } from './model'
 import { frameOutlines } from './outline'
 import { compiled, toScreen, type Renderer } from './passes'
+import { Picture } from './picture'
 import { penWeight, Resolution } from './resolution'
 import { display, onScreen, SCREEN, type Shade } from './shade'
 import { courtScene, lights } from './stageScene'
@@ -125,6 +126,7 @@ export class World {
     trackTimestamp: import.meta.env.DEV && new URLSearchParams(location.search).has('gputime'),
     forceWebGL: new URLSearchParams(location.search).has('webgl') || /firefox/i.test(navigator.userAgent),
   })
+  private readonly picture = new Picture(this.renderer)
   private camera = new PerspectiveCamera(42, 1, 0.1, 235)
   private scene = new Scene()
   private match?: MatchWorld
@@ -324,6 +326,7 @@ export class World {
           shake: () => this.shake,
           numbers: () => this.numbers,
           resize: () => this.resize(),
+          picture: this.picture,
           yieldFrame: () => this.yieldFrame(),
           yieldPace: (ms) => this.yieldPace(ms),
           calm: () => this.calm(),
@@ -376,9 +379,9 @@ export class World {
     this.stale = true
     const w = innerWidth,
       h = innerHeight
-    this.renderer.setPixelRatio(this.resolution.fit(w, h, devicePixelRatio))
+    const ratio = this.resolution.fit(w, h, devicePixelRatio)
+    this.picture.fit(w, h, ratio, this.resolution.sharpest, this.playing)
     frameOutlines(w / h, this.closet || this.stage ? 2 : 1)
-    this.renderer.setSize(w, h, false)
     const cam = this.camera
     cam.clearViewOffset()
     cam.aspect = w / h
@@ -778,6 +781,7 @@ export class World {
     return !!this.match?.staging
   }
   draw(dt: number, game: Game, self: string, online: boolean, couch = false, hidden = false) {
+    if (this.playing && this.picture.stale) this.resize()
     this.stale = false
     return this.match?.draw(dt, game, self, online, couch, hidden)
   }

@@ -1,5 +1,6 @@
 import { DirectionalLight, HemisphereLight, OrthographicCamera, Scene, Vector4 } from 'three'
 import { Hero } from './hero'
+import { onPage } from './picture.ts'
 import { compiled, type Renderer } from './passes.ts'
 import { sunlight } from './sunlight.ts'
 
@@ -69,6 +70,6 @@ function portrait(renderer: Renderer, name: Speaker) {
 // A speaker's face as an image address, captured once.
 export function face(renderer: Renderer, name: Speaker) {
   let url = faces.get(name)
-  if (!url) faces.set(name, (url = portrait(renderer, name).toDataURL()))
+  if (!url) faces.set(name, (url = onPage(() => portrait(renderer, name)).toDataURL()))
   return url
 }

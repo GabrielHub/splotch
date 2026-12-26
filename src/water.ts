@@ -27,7 +27,7 @@ import {
   vec3,
   vec4,
 } from 'three/tsl'
-import { compiled, lens, rehearsing, type Renderer } from './passes.ts'
+import { compiled, lens, rehearsing, spare, type Renderer } from './passes.ts'
 import { Drawn, type Shade } from './shade.ts'
 import { FIELD, sunlight } from './sunlight.ts'
 
@@ -308,11 +308,7 @@ export class Backdrop {
     this.fresh = true
     renderer.getDrawingBufferSize(this.size)
     const { x, y } = this.size
-    if (!this.copy || this.copy.image.width !== x || this.copy.image.height !== y) {
-      this.copy?.dispose()
-      this.copy = new T.FramebufferTexture(x, y)
-      this.copy.minFilter = this.copy.magFilter = T.LinearFilter
-    }
+    this.copy = spare(this.copy, x, y)
     renderer.copyFramebufferToTexture(this.copy)
     u.behind.value = this.copy
     u.screen.value.set(x, y)

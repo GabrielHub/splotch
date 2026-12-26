@@ -58,7 +58,15 @@ export const gutter: Staging = {
       s.dark = 0.5 * span(t, 0.2, 1.2) * (1 - span(t, LAND, LAND + 0.7))
       s.film(
         [
-          { at: 0, eye: [5.4, 2.8, 10], look: [0, 0, 0], toEye: [2.6, 1.7, 7.6], toLook: [0, 0.1, -0.5] },
+          {
+            at: 0,
+            eye: [5.4, 2.8, 10],
+            look: [0, 0, 0],
+            toEye: [2.6, 1.7, 7.6],
+            toLook: [0, 0.1, -0.5],
+            focus: [0, 0.1, 4],
+            toFocus: [0, 0.1, -1.5],
+          },
           { at: 2.45, eye: [1.8, 9.5, 8.6], look: [0, -0.6, 0], toEye: [1, 8, 8], toLook: [0, -0.4, 0] },
           { at: 3.38, eye: [-2.6, 1.3, 13], look: [0, 2.4, 0], toEye: [0.8, 2.2, 15], toLook: [0, 4.2, 0] },
         ],
