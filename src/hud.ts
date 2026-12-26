@@ -481,6 +481,7 @@ export class Hud {
       this.deliveryText =
       this.slotsSig =
         ''
+    this.bossKind = undefined
     this.bossArmorVal = this.bossWard = this.floorVal = -1
     this.gimmickText = this.gimmickMode = ''
     this.gimmickVal = -2

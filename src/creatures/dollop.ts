@@ -38,7 +38,9 @@ abstract class Jelly extends Creature {
     for (const key of ['visor', ...MOODS]) {
       if (!this.bone[key]) continue
       this.bone[key].position.x += x
-      this.bone[key].position.z += z
+      // The skin beside it gives way less than the front does. Any deeper and it
+      // would go under.
+      this.bone[key].position.z += Math.max(z, -0.15)
     }
     this.art.effects.palette.value[GLOW].set(inks[this.kind][2]).multiplyScalar((1 - fall) * (rig?.lamp ?? 1))
   }

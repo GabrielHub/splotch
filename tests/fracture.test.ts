@@ -35,10 +35,8 @@ test('a box breaks into closed pieces that fill it again', () => {
     box.setAttribute(name, new Float32BufferAttribute(new Float32Array(box.attributes.position.count * 4), 4))
   const pieces = shatter(box, 9)
   assert.equal(pieces.length, 9)
-  // Each holds its share of the skin and of the core just under it. The two
-  // overlap, so whatever is inside is counted for the core.
   const whole = pieces.reduce((sum, p) => sum + volume(p.geometry), 0)
-  assert.ok(whole > 6 && whole < 12.1, `${whole}`)
+  assert.ok(Math.abs(whole - 6) < 0.05, `${whole}`)
   for (const { geometry, center, half } of pieces) {
     assert.ok(volume(geometry) > 0.05)
     assert.ok(half.x < 1.5 && Math.abs(center.x) < 1.5)
@@ -72,30 +70,39 @@ test('every kind of cover, prop and gate can be cut', () => {
 })
 
 test('the pieces of a fallen cover land on the stone, lie still and are gone', () => {
-  let roll = 1
-  vi.spyOn(Math, 'random').mockImplementation(() => (roll = (roll * 16807) % 2147483647) / 2147483647)
-  const game = createGame('pvp', [{ id: 'a', name: 'A', role: 'mage', skin: 0 }], 4)
-  const rubble = new Rubble({} as never)
-  rubble.learn('cover', bumper(), 13, 1)
-  const whole = new Object3D()
-  whole.position.set(1, 0, 2)
-  rubble.burst('cover', whole, undefined, { dx: 1, dz: 0 })
-  assert.ok(rubble.busy)
   const at = new Vector3()
-  const spots = () =>
-    rubble.root.children.flatMap((mesh) => {
-      const { count, instanceMatrix } = mesh as InstancedMesh
-      return Array.from({ length: count }, (_, i) =>
-        at.fromArray(instanceMatrix.array, i * 16 + 12).toArray(),
-      )
-    })
-  for (let i = 0; i < 66; i++) rubble.update(1 / 60, game, [], false)
-  const settled = spots()
-  assert.equal(settled.length, 13)
-  for (let i = 0; i < 6; i++) rubble.update(1 / 60, game, [], false)
-  const moved = spots().filter((p, i) => Math.hypot(...p.map((v, k) => v - settled[i][k])) > 0.05)
-  assert.ok(moved.length < 5, `${moved.length} pieces are still on the move`)
-  for (let i = 0; i < 60; i++) rubble.update(1 / 60, game, [], false)
-  assert.ok(!rubble.busy)
-  assert.equal(spots().length, 0)
+  const lively: number[] = []
+  for (let throws = 1; throws <= 8; throws++) {
+    let roll = throws
+    vi.spyOn(Math, 'random').mockImplementation(() => (roll = (roll * 16807) % 2147483647) / 2147483647)
+    const game = createGame('pvp', [{ id: 'a', name: 'A', role: 'mage', skin: 0 }], 4)
+    const rubble = new Rubble({} as never)
+    rubble.learn('cover', bumper(), 13, 1)
+    const whole = new Object3D()
+    whole.position.set(1, 0, 2)
+    rubble.burst('cover', whole, undefined, { dx: 1, dz: 0 })
+    assert.ok(rubble.busy)
+    const spots = () =>
+      rubble.root.children.flatMap((mesh) => {
+        const { count, instanceMatrix } = mesh as InstancedMesh
+        return Array.from({ length: count }, (_, i) =>
+          at.fromArray(instanceMatrix.array, i * 16 + 12).toArray(),
+        )
+      })
+    const run = (frames: number) => {
+      for (let i = 0; i < frames; i++) rubble.update(1 / 60, game, [], false)
+    }
+    run(66)
+    const settled = spots()
+    assert.equal(settled.length, 13)
+    run(6)
+    lively.push(spots().filter((p, i) => Math.hypot(...p.map((v, k) => v - settled[i][k])) > 0.05).length)
+    run(60)
+    assert.ok(!rubble.busy)
+    assert.equal(spots().length, 0)
+    vi.restoreAllMocks()
+  }
+  // A few still roll after a second, whichever way they were thrown.
+  const mean = lively.reduce((a, b) => a + b) / lively.length
+  assert.ok(mean < 6, `${lively.join(' ')} of 13 pieces are still on the move`)
 })

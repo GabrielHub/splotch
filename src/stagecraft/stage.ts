@@ -12,7 +12,7 @@ import { ground } from '../collision'
 import { lens } from './debris'
 import { activeIn, layout } from '../terrain'
 import { broken } from '../model'
-import { lenses, NORMAL, PORTRAIT, trial, type Glass } from '../optics'
+import { lenses, NORMAL, PORTRAIT, SENSOR, trial, type Glass } from '../optics'
 import { shown } from '../looks'
 
 export { ease }
@@ -104,6 +104,33 @@ const PARTS = [
   [1.9, -1.2, 1],
 ] as const
 type Solid = Pick<Block, 'x' | 'z' | 'w' | 'd' | 'h' | 'yaw'>
+const towards = new Vector3(),
+  across = new Vector3(),
+  over = new Vector3(),
+  p = new Vector3()
+// Whether some of it is in the picture, no further off than `far`. `tall` is half of
+// what the lens sees a metre away, and `wide` how much of its width counts.
+function framed(o: Solid, from: Vector3, to: Vector3, far: number, tall: number, wide: number) {
+  towards.subVectors(to, from).normalize()
+  across.set(-towards.z, 0, towards.x).normalize()
+  over.crossVectors(across, towards)
+  const c = Math.cos(o.yaw),
+    s = Math.sin(o.yaw)
+  // The top of a gate is taller than what stops a shot.
+  const top = o.h + 0.5
+  for (let i = -3; i <= 3; i++)
+    for (let j = -1; j <= 1; j++)
+      for (let k = 0; k <= 3; k++) {
+        const x = (i / 6) * o.w,
+          z = (j / 2) * o.d
+        p.set(o.x + x * c + z * s, (k / 3) * top, o.z - x * s + z * c).sub(from)
+        const deep = p.dot(towards)
+        if (deep < 0.05 || deep > far) continue
+        // The bars at the top and bottom of a shot hide the rest.
+        if (Math.abs(p.dot(across)) < wide * deep && Math.abs(p.dot(over)) < 0.84 * tall * deep) return true
+      }
+  return false
+}
 // Whether something stands between the camera and most of the way to a point.
 function blocks(o: Solid, from: Vector3, to: Vector3) {
   const c = Math.cos(o.yaw),
@@ -129,6 +156,8 @@ function blocks(o: Solid, from: Vector3, to: Vector3) {
   )
 }
 
+// Room to leave in front of the usual lens.
+const NEAREST = 4.2
 // The length of the lens this far into a shot.
 const longness = ({ lens, toLens }: Shot, k: number) => {
   if (!shown(lenses)) return NORMAL
@@ -190,16 +219,20 @@ export class Stage {
   readonly focus = new Vector3()
   // Which shot it is, counted over both acts, so that a cut can be told.
   shot = 0
-  // How far to step back so a tall screen still holds the sides.
+  // How far to step back so a tall screen still holds the sides, and how wide the
+  // picture is for its height.
   back = 1
+  aspect = 16 / 9
   bugs: Bug[] = []
   // Where each shot of this act is taken from. Chosen once, so a cover that
   // breaks can't move the camera.
   private stands: Stand[] = []
+  // And the longest lens it has room for.
+  private room: number[] = []
 
   // A new act. Forget the last one.
   begin() {
-    this.stands.length = 0
+    this.stands.length = this.room.length = 0
   }
 
   open(game: Game, boss: Actor, props: Actor[], t: number, length: number, leaving: boolean) {
@@ -262,8 +295,10 @@ export class Stage {
       (o) => o.kind !== 'floor' && !broken(this.game, o) && activeIn(this.game, all, o),
     )
     // The party may be in the picture, but not in front of the boss.
-    for (const p of this.game.actors)
-      if (p.kind === 'player' && p.hp > 0) solid.push({ x: p.x, z: p.z, w: 0.3, d: 0.3, h: 2.2, yaw: 0 })
+    const party: Solid[] = this.game.actors
+      .filter((p) => p.kind === 'player' && p.hp > 0)
+      .map((p) => ({ x: p.x, z: p.z, w: 0.3, d: 0.3, h: 2.2, yaw: 0 }))
+    solid.push(...party)
     const shot = shots[i]
     const hidden = ([side, up]: Stand) => {
       let sum = 0
@@ -296,7 +331,51 @@ export class Stage {
         least = sum
       }
     }
+    this.room[i] = this.longest(shot, best, solid, party)
     return (this.stands[i] = best)
+  }
+  // A long lens steps back, so more of what stands in front comes into the picture.
+  // Step back only as far as that is neither one of the party nor a wall.
+  private longest(shot: Shot, [side, up]: Stand, solid: readonly Solid[], party: readonly Solid[]) {
+    const most = Math.max(longness(shot, 0), longness(shot, 1))
+    // Whether it is in the way at this length.
+    const inFront = (o: Solid, mm: number, k: number) => {
+      const crew = party.includes(o)
+      this.spot(shot.eye, eye, side, shot.about)
+      if (shot.toEye) eye.lerp(this.spot(shot.toEye, a, side, shot.about), k)
+      this.spot(shot.look, look, side, shot.about)
+      if (shot.toLook) look.lerp(this.spot(shot.toLook, a, side, shot.about), k)
+      this.stepBack(eye, look, mm).y += up
+      const far = eye.distanceTo(look)
+      const tall = SENSOR / 2 / mm
+      const wide = tall * this.aspect
+      const added = far * (1 - NORMAL / mm) + 0.3
+      if (crew)
+        return (
+          Math.hypot(o.x - eye.x, o.z - eye.z) > NEAREST + added &&
+          framed(o, eye, look, 0.8 * far, tall, 0.9 * wide)
+        )
+      // Cover at the sides makes a frame, unless the lens is right up against it.
+      return (
+        framed(o, eye, look, 0.6 * far, tall, 0.45 * wide) || framed(o, eye, look, added, tall, 0.9 * wide)
+      )
+    }
+    for (const share of [1, 0.66, 0.33]) {
+      const mm = NORMAL + (most - NORMAL) * share
+      if (mm <= NORMAL) break
+      const crowded = [0, 0.5, 1].some((k) => {
+        const long = Math.min(mm, longness(shot, k))
+        return long > NORMAL && solid.some((o) => inFront(o, long, k) && !inFront(o, NORMAL, k))
+      })
+      if (!crowded) return mm
+    }
+    return NORMAL
+  }
+  // Anybody nearer to the camera than this is left out of the picture. A longer
+  // lens stands further off, so there it is more.
+  get nearest() {
+    const { mm = NORMAL } = this.glass
+    return NEAREST + Math.max(0, this.eye.distanceTo(this.look) * (1 - NORMAL / mm))
   }
   // Cuts between shots. The last one eases into the camera of the fight over
   // `home`, and a death eases out of it first.
@@ -313,7 +392,7 @@ export class Stage {
     if (shot.toEye) this.eye.lerp(this.spot(shot.toEye, a, side, shot.about), u)
     this.spot(shot.look, this.look, side, shot.about)
     if (shot.toLook) this.look.lerp(this.spot(shot.toLook, b, side, shot.about), u)
-    const mm = longness(shot, u)
+    const mm = Math.min(longness(shot, u), Math.max(NORMAL, this.room[i]))
     this.stepBack(this.eye, this.look, mm).y += up
     lens.copy(this.eye)
     this.shot = i + (this.leaving ? 8 : 0)

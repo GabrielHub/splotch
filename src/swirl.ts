@@ -280,7 +280,8 @@ export class Swirl {
     this.still += dt
     this.awake.value = Number(this.stirring)
     if (!this.stirring) {
-      this.count.value = 0
+      // Whatever still lies on the sheet is not to come back with the next push.
+      this.count.value = this.kept.value = 0
       this.owed = Math.min(this.owed + dt, STEP)
       return
     }

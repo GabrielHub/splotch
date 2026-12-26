@@ -424,7 +424,9 @@ export function plan(court: Court, pick: Pick) {
     p.covers.length >= court.cover.least &&
     p.lamps.length >= (court.lamps ?? 0) &&
     p.layers.every(({ layer, pieces }) => pieces.length >= layer.count)
-  for (let i = 0; i < 7 && !court.set && !full(best); i++) {
+  // Hills take up room, so a court with some may need more tries.
+  const tries = court.units ? 15 : 7
+  for (let i = 0; i < tries && !court.set && !full(best); i++) {
     const next = roll(court, pick)
     const score = (p: typeof best) =>
       p.lamps.length * 99 +
@@ -517,6 +519,21 @@ function roll(court: Court, pick: Pick) {
     }
     return cover
   }
+  // The ground slopes from the middle of one stone to the middle of the next.
+  const heightAt = ({ x, z }: { x: number; z: number }) => {
+    const [i, j] = [Math.floor(x / 2), Math.floor(z / 2)]
+    const [u, v] = [x / 2 - i, z / 2 - j]
+    const high = (a: number, b: number) => risen.get(at(i + a, j + b)) ?? 0
+    return (high(0, 0) * (1 - u) + high(1, 0) * u) * (1 - v) + (high(0, 1) * (1 - u) + high(1, 1) * u) * v
+  }
+  // Cover stays off raised ground. A prop may stand on it, where the ground under it
+  // differs by no more than `slope`.
+  function even(p: Piece, slope: number) {
+    if (!risen.size) return true
+    if (!slope) return corners(p, 0.1).every((q) => !risen.has(at(Math.round(q.x / 2), Math.round(q.z / 2))))
+    const high = corners(p, 0).map(heightAt)
+    return Math.max(...high) - Math.min(...high) <= slope
+  }
   // Scatter pieces, filling the four quarters evenly so no side is bare.
   function scatter(
     count: number,
@@ -525,7 +542,7 @@ function roll(court: Court, pick: Pick) {
     clear: number,
     free?: Court['free'],
     already: readonly Piece[] = [],
-    level = false,
+    slope = 0,
   ) {
     const tries = 500
     const placed: Piece[] = []
@@ -539,8 +556,7 @@ function roll(court: Court, pick: Pick) {
       if (t < tries / 2 && quarters[quarter] > Math.min(...quarters)) continue
       const p = { x, z, w: shape.w, d: shape.d, h: shape.h, yaw: turn(pick, x, z) }
       if (!fits(p, clear) || (free && corners(p, 0).some((q) => free(q.x, q.z)))) continue
-      if (level && corners(p, 0.1).some((q) => risen.has(at(Math.round(q.x / 2), Math.round(q.z / 2)))))
-        continue
+      if (!even(p, slope)) continue
       quarters[quarter]++
       pieces.push(p)
       placed.push(p)
@@ -569,7 +585,6 @@ function roll(court: Court, pick: Pick) {
       court.clear,
       court.free,
       bedded,
-      true,
     ),
   ]
   for (const tile of tiles)
@@ -577,12 +592,17 @@ function roll(court: Court, pick: Pick) {
   const layers = (court.layers ?? []).map((layer) => {
     laying = layer
     const beside = [...covers, ...pieces.filter((o) => setOf.has(o) && together(o))]
-    const laid = scatter(layer.count, cover, cover.turn, court.clear, court.free, beside, true)
+    const laid = scatter(layer.count, cover, cover.turn, court.clear, court.free, beside)
     for (const p of laid) setOf.set(p, layer)
     return { layer, pieces: laid }
   })
   laying = undefined
-  const sockets = scatter(SOCKETS, VESSEL, () => 0, 4.7)
-  if (risen.size) for (const p of sockets) p.rise = risen.get(at(Math.round(p.x / 2), Math.round(p.z / 2)))
+  const props = (count: number, slope: number, already: Piece[] = []) =>
+    scatter(count, VESSEL, () => 0, 4.7, undefined, already, slope)
+  const sockets = props(SOCKETS, 0.15)
+  // Two hills close together leave little else, so there one may stand deeper.
+  if (risen.size && sockets.length < ENOUGH) sockets.push(...props(ENOUGH - sockets.length, 0.5, sockets))
+  // From the lowest corner, so that none of it hangs in the air.
+  if (risen.size) for (const p of sockets) p.rise = Math.min(...corners(p, 0).map(heightAt)) || undefined
   return { width, depth, tiles, covers, sockets, seam, lamps, layers }
 }

@@ -102,8 +102,23 @@ export const hush: Staging = {
       s.dark = 0.72 * (1 - span(t, 0.7, AWAY + 0.5))
       s.film(
         [
-          { at: 0, eye: [2.2, 3, 14], look: [0, 4.8, 0], toEye: [-0.8, 3, 16.5], toLook: [0, 8, 0] },
-          { at: AWAY, eye: [-0.8, 3, 16.5], look: [0, 8, 0], toEye: [-1.4, 5, 14], toLook: [0, 4, 3] },
+          // The notes fly every way at once, and they are what this is about.
+          {
+            at: 0,
+            eye: [2.2, 3, 14],
+            look: [0, 4.8, 0],
+            toEye: [-0.8, 3, 16.5],
+            toLook: [0, 8, 0],
+            lens: { stop: 8 },
+          },
+          {
+            at: AWAY,
+            eye: [-0.8, 3, 16.5],
+            look: [0, 8, 0],
+            toEye: [-1.4, 5, 14],
+            toLook: [0, 4, 3],
+            lens: { stop: 8 },
+          },
         ],
         [2.5, 3.18],
       )

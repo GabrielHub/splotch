@@ -86,9 +86,10 @@ export function gather({ sun, key, ink, haze, ground }: Sky) {
   harmonics.scale(LIFT / Math.max(0.01, luma(above)))
   // The edge comes from behind, across from the sun. When the sun itself is
   // behind, the edge is the sun's own.
-  const behind = sun.z < 0
-  rim.toward.value.set((behind ? 1 : -1) * sun.x * 0.86, 0.45, -0.81).normalize()
-  rim.color.value.copy(behind ? key : ink).lerp(key, 0.25)
+  // As it goes round behind, one turns into the other.
+  const behind = Math.min(1, Math.max(0, 0.5 - sun.z * 5))
+  rim.toward.value.set((2 * behind - 1) * sun.x * 0.86, 0.45, -0.81).normalize()
+  rim.color.value.copy(ink).lerp(key, behind).lerp(key, 0.25)
 }
 export function openSky(gloom: number) {
   // With no sun there is no sky either.

@@ -85,7 +85,18 @@ async function start() {
   // in a browser that has only just opened.
   await painted()
   const world = new World()
+  let lost = false
   await world.start()
+  // A driver that restarts takes the picture with it. A room keeps a seat for
+  // whoever comes back, so go straight back unless it has only just happened.
+  world.onLost = () => {
+    if (lost) return
+    lost = true
+    if (socket && performance.now() > 20000) return location.reload()
+    if (!socket) bank()
+    audio.track(undefined)
+    card('Lost the picture', 'The graphics card restarted. Reload to go on.')
+  }
   world.onProgress = (amount) => menu.progress(amount)
 
   let touchCssLoaded = false
@@ -1045,6 +1056,7 @@ async function start() {
   }
   let last = performance.now()
   function frame(now: number) {
+    if (lost) return
     const dt = Math.max(0.001, Math.min(0.09, (now - last) * 0.001))
     last = now
     ctrl.poll()
@@ -1199,8 +1211,12 @@ async function start() {
     setTimeout(() => void loadAudio(), 120)
   }, 110)
 }
+// For when there is nothing left to play on.
+function card(title: string, text: string) {
+  document.getElementById('ui')!.innerHTML =
+    `<section><h1>${title}</h1><p>${text}</p><button class="row active" onclick="location.reload()">Reload</button></section>`
+}
 start().catch((e) => {
   console.error(e)
-  document.getElementById('ui')!.innerHTML =
-    '<section><h1>Couldn’t load</h1><p>Your browser needs WebGPU or WebGL 2. Update it, then reload the game.</p><button class="row active" onclick="location.reload()">Reload</button></section>'
+  card('Couldn’t load', 'Your browser needs WebGPU or WebGL 2. Update it, then reload the game.')
 })

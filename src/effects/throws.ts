@@ -141,7 +141,11 @@ const made: Record<string, Book> = {
   bolt: 'zig',
   vine: 'leaf',
 }
-export const stuffOf = (school: string): Book => made[school] ?? 'spark'
+// Water is ice before it lands on a frozen stage.
+export const stuffOf = (school: string, icy = false): Book => {
+  const stuff = made[school] ?? 'spark'
+  return stuff === 'drop' && icy ? 'flake' : stuff
+}
 // Fire keeps the colors it burns in, whoever cast it.
 export const HOT = '#ff5a18'
 

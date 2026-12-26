@@ -774,7 +774,9 @@ export class Arena {
       if (fall) this.lay(b, base, fall.side, (this.time.value - fall.start) / FALL)
       this.size(b, grown * (1 - fade))
       const targetBatch = wall ? this.locks : this.props
-      targetBatch.put(scratch, this.dyes.get(b) ?? this.enamel, this.damage[b.id] / b.hp)
+      // More than its strength means put away whole. See systems/layers.ts.
+      const hurt = this.damage[b.id] / b.hp
+      targetBatch.put(scratch, this.dyes.get(b) ?? this.enamel, hurt > 1 ? 0 : hurt)
     }
     this.casks(game, dt)
     this.props.flush()
@@ -875,14 +877,17 @@ export class Arena {
     fell = 0,
     hit?: { dx: number; dz: number },
   ) {
-    const whole = shown(pieces)
+    // A floor stone has no model of its own to come apart.
+    const whole = shown(pieces) && b.kind !== 'floor'
     if (whole) {
       const vessel = b.holds || b.blank || b.w === VESSEL.w
       scratch.position.set(b.x, b.rise ?? 0, b.z)
       scratch.rotation.set(0, b.yaw, 0, 'YXZ')
       if (fell) this.lay(b as Block, b.rise ?? 0, fell, 1)
-      if (vessel) scratch.scale.setScalar(1)
-      else this.size(b)
+      // Cut away to show who is behind it, it falls from as low as it stood.
+      const tall = 1 - (this.cutaway.get(b as Block) ?? 0) * (vessel ? 0.6 : 1)
+      if (vessel) scratch.scale.set(1, tall, 1)
+      else this.size(b, tall)
       this.wreck.burst(
         vessel ? 'vessel' : b.kind === 'wall' ? 'gate' : 'cover',
         scratch,

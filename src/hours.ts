@@ -1,7 +1,7 @@
 import { Color, Vector3 } from 'three'
 import { look, shown } from './looks.ts'
 import type { Game } from './model.ts'
-import { FLOOR_WAVES, waveInFloor } from './systems/tower.ts'
+import { FLOOR_WAVES, moveSeconds, turnsTo, waveInFloor } from './systems/tower.ts'
 
 // A floor takes most of a day to clear. The light its card was drawn in is the
 // light of its middle wave, and the shadows swing round to that and past it.
@@ -30,7 +30,8 @@ export function kelvin(k: number, out = new Color()) {
 // 0 in the morning of a floor, 1 in its evening. Only a climb has a morning.
 export function hourOf(game: Game) {
   if (game.mode !== 'horde' || !shown(hours)) return 0.5
-  if (game.phase === 'ascend') return 0
+  // The day of the old floor lasts until the ride has left it behind.
+  if (game.phase === 'ascend' && !turnsTo(game.wave + 1) && game.timer < moveSeconds(game.wave) / 2) return 0
   return (waveInFloor(game.wave) - 1) / (FLOOR_WAVES - 1)
 }
 

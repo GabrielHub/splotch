@@ -92,6 +92,8 @@ const times = (a: Shade, b: Shade): Shade =>
 export class Ocean {
   private readonly map = new StorageTexture(N, N)
   private readonly time = uniform(0)
+  // How much of the foam is left since the last picture.
+  private readonly lasts = uniform(1) as Shade
   private readonly sums = new StorageBufferAttribute(new Float32Array(N * N * 4), 4)
   private readonly steps: ComputeNode[]
   // How far the water moved in x and z, how high it is in y, and foam in w.
@@ -182,7 +184,7 @@ export class Ocean {
       const v = field.element(i).toVar()
       // Where the water is squeezed together it breaks, and the foam stays on.
       const left = foam.element(i)
-      const white = max(left.mul(0.975), smoothstep(0.2, 0.46, v.w)).toVar()
+      const white = max(left.mul(this.lasts), smoothstep(0.2, 0.46, v.w)).toVar()
       left.assign(white)
       textureStore(this.map, ivec2(i.mod(N), i.div(N)), vec4(v.x.mul(CHOP), v.z, v.y.mul(CHOP), white))
     })().compute(N * N)
@@ -190,6 +192,7 @@ export class Ocean {
   }
 
   update(renderer: WebGPURenderer, time: number) {
+    this.lasts.value = 0.975 ** (60 * Math.min(0.1, Math.abs(time - (this.time.value as number))))
     this.time.value = time
     renderer.compute(this.steps)
   }

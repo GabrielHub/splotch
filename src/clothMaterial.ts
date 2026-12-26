@@ -203,9 +203,16 @@ class ClothMaterial extends PlainLambert {
 }
 
 export function clothMaterial(outfit: string, effects: ReturnType<typeof fighterArt>['effects']) {
+  // Ask for the colors when it is drawn. The closet takes them away from what
+  // isn't unlocked yet.
+  const worn = (slot: number) => ({
+    get value() {
+      return effects.palette.value[slot]
+    },
+  })
   return new ClothMaterial({
-    dye: { value: effects.palette.value[2] },
-    trim: { value: effects.palette.value[1] },
+    dye: worn(2),
+    trim: worn(1),
     heat: effects.heat,
     shock: effects.shock,
     hitFlash: effects.hitFlash,

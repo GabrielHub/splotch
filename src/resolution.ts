@@ -34,6 +34,8 @@ export class Resolution {
   private settle = 0
   private last = 0
   private trim = false
+  // Matches that this computer had to give detail up in.
+  private tired = 0
   private depth = 0
   private pace = 0
 
@@ -61,10 +63,12 @@ export class Resolution {
     penWeight.value = Math.max(1, (height * fitted) / 1080)
     return fitted
   }
-  // Give a sharper picture another try with each match.
+  // Give a sharper picture another try with each match. Detail gets one more try.
+  // After that it stays off, or it would vanish in the middle of every match.
   begin() {
     this.step = Math.max(0, this.step - 1)
-    this.trim = this.plain = false
+    this.trim = this.tired > 1
+    this.plain = false
     this.depth = 0
     this.last = 0
     this.rest(1.5)
@@ -101,6 +105,7 @@ export class Resolution {
     while (this.step < steps.length - 1 && this.pixels > afford) this.step++
     if (this.pixels === before) {
       this.trim = true
+      this.tired++
       this.rest(0.5)
       return false
     }

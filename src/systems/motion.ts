@@ -153,7 +153,8 @@ function physics(game: Game, a: Combatant, dt: number, map: Layout, sub: Subside
   const ax = (a.x += a.vx * dt)
   const az = (a.z += a.vz * dt)
   // A dodge carries its height over a gap, even one that began just past the edge.
-  if (loose && a.dash > 0 && a.y > SLIP) a.vy = 0
+  // On a worn floor the edge itself lies low, so there the speed of the fall tells.
+  if (loose && a.dash > 0 && (a.y > SLIP || a.vy > -26 * GRACE)) a.vy = 0
   else a.vy -= (a.launch && floats(game, a) ? WEATHER.float.gravity : 26) * dt
   a.y += a.vy * dt
   const ix = Math.round(ax * 0.5) + GRID_HALF

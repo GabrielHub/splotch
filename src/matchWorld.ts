@@ -49,6 +49,7 @@ import { Rewards } from './rewards'
 import { RINGS, type Draft } from './systems/chests'
 import { aside, compiled, shadowsCompiled, toScreen, type Renderer } from './passes'
 import { canTrace, rays, type Solid, type SpellShadows } from './rays'
+import { clearUp } from './settle'
 import { fitLooks, shown } from './looks'
 import { detail } from './detail'
 import { compilePuddles, mirrorPuddles, puddleMirror } from './puddleMirror'
@@ -698,6 +699,7 @@ export class MatchWorld {
 
   begin() {
     rays.tidy()
+    clearUp()
     this.director.reset()
     this.holders.clear()
     this.freed = undefined
@@ -945,6 +947,7 @@ export class MatchWorld {
     const calm = this.host.reducedMotion.matches
     const { director } = this
     director.stage.back = T.MathUtils.clamp(1.15 / camera.aspect, 1, 2)
+    director.stage.aspect = camera.aspect
     if (director.update(dt, game, calm, online)) this.impact.finish(director.stage.boss)
     const stage = director.act && director.stage
     const last = boss?.maker || (stage && director.leaving && stage.boss.maker)
@@ -1301,7 +1304,7 @@ export class MatchWorld {
         const { x, z } = p.hero.root.position
         if (
           Math.hypot(x - camera.position.x, z - camera.position.z) <
-          (a.kind === 'player' ? 4.2 : 2.4) + 1.6 * radius(a)
+          director.stage.nearest - (a.kind === 'player' ? 0 : 1.8) + 1.6 * radius(a)
         )
           p.hero.root.visible = false
       }

@@ -171,8 +171,9 @@ export class Blaze {
   // How hot one of the flames is at a point of its sheet, which goes from 0 to 1
   // both ways. Half of them are turned over, so few look alike.
   readonly heat = Fn(([st, seed]: [Shade, Shade]) => {
-    const flame = fract(seed.mul(0.377)).mul(FLAMES).floor()
-    const turned = fract(seed.mul(0.713)).greaterThan(0.5)
+    // The flames of one fire are 0.13 apart. These spread them over all there are.
+    const flame = fract(seed.mul(4.77)).mul(FLAMES).floor()
+    const turned = fract(seed.mul(11.7)).greaterThan(0.5)
     // Only the middle is drawn. The sides are room for the air to move in.
     const x = select(turned, st.x.oneMinus(), st.x).sub(0.5).mul(0.76).add(0.5)
     return this.picture.sample(vec2(flame.add(x).div(FLAMES), min(st.y.mul(0.86), 1 - 0.5 / TALL))).level(0).z

@@ -200,9 +200,28 @@ export class World {
     this.getShadow()
   }
 
+  // The graphics card is gone, and everything on it with it.
+  onLost?: () => void
+
   // Wait for the graphics card. Nothing can be drawn before this.
   async start() {
-    await this.renderer.init()
+    const { renderer } = this
+    // Three takes any card with some WebGPU, and an old phone's can lack what the
+    // floor is drawn with. Ask for a whole one, or go on without.
+    const chosen = renderer.backend as unknown as { init(r: unknown): Promise<void> }
+    const init = chosen.init.bind(chosen)
+    if ((chosen as { isWebGPUBackend?: boolean }).isWebGPUBackend)
+      chosen.init = async (r) => {
+        const whole = await navigator.gpu?.requestAdapter({ powerPreference: 'high-performance' })
+        if (!whole) throw new Error('This browser has no full WebGPU')
+        return init(r)
+      }
+    const lost = renderer.onDeviceLost.bind(renderer) as (info: unknown) => void
+    renderer.onDeviceLost = (info: unknown) => {
+      lost(info)
+      this.onLost?.()
+    }
+    await renderer.init()
     thrifty(this.renderer)
     const { backend } = this.renderer as unknown as { backend: { isWebGPUBackend?: boolean } }
     this.renderer.domElement.dataset.backend = backend.isWebGPUBackend ? 'webgpu' : 'webgl2'

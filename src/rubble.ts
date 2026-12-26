@@ -4,7 +4,7 @@
 import { Euler, Group, Quaternion, Vector3, type BufferGeometry, type Color, Object3D } from 'three'
 import { contact, ground } from './collision.ts'
 import { shatter, type Piece } from './fracture.ts'
-import { REFLECTED } from './layers.ts'
+import { REFLECTED, SOLID } from './layers.ts'
 import { look } from './looks.ts'
 import type { Block, Game } from './model.ts'
 import type { printMaterial } from './printMaterial.ts'
@@ -81,6 +81,7 @@ export class Rubble {
     const batches = cut.map(({ geometry }) => batch(geometry, finish, LIMIT, this.material))
     for (const { mesh } of batches) {
       mesh.layers.enable(REFLECTED)
+      mesh.layers.enable(SOLID)
       this.root.add(mesh)
     }
     this.kinds.set(kind, { pieces: cut, batches })

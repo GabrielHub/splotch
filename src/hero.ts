@@ -365,8 +365,9 @@ export class Hero {
     }
     // A dodge ends the stroke it interrupts. The blow has already landed, so the
     // arm lets go of it from where it was as the body drops into the dive. One
-    // thrown in the same breath still shows, so nobody is hit by a blow unseen.
-    if (dodge > this.dodged + 0.3 && this.elapsed > dt) this.broken = true
+    // thrown in the same breath still shows, so nobody is hit by a blow unseen. A
+    // swing that bit is held at its start for a moment, which counts as well.
+    if (dodge > this.dodged + 0.3 && this.elapsed > 0.08) this.broken = true
     this.dodged = dodge
     if (pouring) this.broken = false
     this.stroke = this.broken ? this.stroke * Math.exp(-30 * dt) : 1
@@ -640,14 +641,15 @@ export class Hero {
     const cut = pixels ? cutOf(this.geometry, this.step) : undefined
     if (cut === this.cut) return
     this.cut = cut
-    this.roughly(false)
+    this.body.geometry = cut?.whole ?? this.geometry
     const [body] = this.contours
     if (body) body.geometry = shell(cut?.edge ?? this.geometry)
   }
   // For a shadow or a reflection.
   roughly(on: boolean) {
     const { cut } = this
-    this.body.geometry = cut ? (on ? cut.rough : cut.whole) : this.geometry
+    // The closet hangs up part of a body, which has no thinner copy to change to.
+    if (cut) this.body.geometry = on ? cut.rough : cut.whole
   }
 
   trackThroughCover(teammate = false) {

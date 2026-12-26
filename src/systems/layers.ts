@@ -1,6 +1,6 @@
 import { contact, radius } from '../collision.ts'
 import { ecs } from '../ecs/world.ts'
-import { isBoss } from '../enemies.ts'
+import { enraged, isBoss } from '../enemies.ts'
 import type { Block, Game } from '../model.ts'
 import { layout } from '../terrain.ts'
 import type { Layer } from './courts.ts'
@@ -17,7 +17,8 @@ function wanted(game: Game, { waves: [first, last], act }: Layer) {
   const boss = ecs(game).monsters.find((a) => isBoss(a.kind) && a.hp > 0)
   // Once the boss goes down, neither half of its fight is left.
   if (!boss && fallTime(game) !== undefined) return false
-  return act === (boss && boss.hp <= boss.maxHp / 2 ? 2 : 1)
+  // Once it is in its second half it stays there, even if it heals.
+  return act === (boss && enraged(boss) ? 2 : 1)
 }
 
 // One past broken says that a piece was put away and not knocked down, and that

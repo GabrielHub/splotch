@@ -195,6 +195,8 @@ export class Picture {
   // Whether what is drawn now lands on the sheet, and the lens it is seen through.
   private held = false
   private shot?: Lens
+  // Whether nothing has been drawn since the page changed its shape.
+  private resized = true
   private seen = 0
 
   // What a step reads, and its size in dots.
@@ -334,6 +336,7 @@ export class Picture {
     }
     this.held = !!plan
     this.shot = undefined
+    this.resized = true
     this.open()
   }
 
@@ -526,7 +529,9 @@ export class Picture {
       const steady = shown(temporal)
       if (steady || (shot && shown(shutter))) {
         const [w, h] = [sheet.width, sheet.height].map((n) => (steady ? n : Math.ceil(n / 2)))
-        this.vectors.draw(this.renderer, camera, w, h, moving, shot?.cut)
+        // A picture of another shape has not moved from the last one.
+        this.vectors.draw(this.renderer, camera, w, h, moving, shot?.cut || this.resized)
+        this.resized = false
       }
       if (shot) last = this.filmed(last, sheet, shot, camera)
       const large = plan.endsWith('large')

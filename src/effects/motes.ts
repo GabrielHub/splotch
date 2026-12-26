@@ -35,7 +35,7 @@ import {
   vec4,
 } from 'three/tsl'
 import type { ComputeNode } from 'three/webgpu'
-import { floorOn } from '../floorCast.ts'
+import { crest, floorOn } from '../floorCast.ts'
 import { floorPages } from '../floorPages.ts'
 import { gusts } from '../gusts.ts'
 import { GLOWING } from '../layers.ts'
@@ -183,12 +183,13 @@ export class Motes {
           })
           v.xyz.mulAssign(exp(air.y.negate().mul(dt)))
           p.xyz.addAssign(v.xyz.mul(dt))
-          If(p.y.lessThan(0.05).and(v.y.lessThan(0)), () => {
+          // Ask for the floor only where the highest stone could be.
+          If(p.y.lessThan(crest.add(0.05)).and(v.y.lessThan(0)), () => {
             const under = floorAt(p.xz).add(0.03).toVar()
             If(
               p.y
                 .lessThan(under)
-                .and(p.y.greaterThan(under.sub(0.6)))
+                .and(p.y.greaterThan(under.sub(crest.add(0.6))))
                 .and(paved(p.xz)),
               () => {
                 p.y.assign(under)
@@ -291,6 +292,10 @@ export class Motes {
     this.mesh.visible = false
   }
 
+  // Whether more is waiting than two frames can throw.
+  get crowded() {
+    return this.waiting.length > HANDFULS * 2
+  }
   // A handful of one stuff. `way` is the direction of the blow.
   toss(
     book: Book,

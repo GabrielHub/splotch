@@ -277,6 +277,9 @@ export class Effects {
   private scatter(e: GameEvent, color: string) {
     const name = throwOf(e)
     if (!name) return
+    const m = this.motes!
+    // One blow can break a dozen stones. The blow itself matters more.
+    if (e.kind === 'break' && m.crowded) return
     const { x, y, z, r, spell, dx, dz } = e
     const recipe = THROWS[name]
     // The bigger the blast, the further everything goes.
@@ -284,9 +287,8 @@ export class Effects {
     const force = { ...recipe, out: recipe.out * reach }
     const at = { x, y: y + 0.22, z },
       way = { dx, dz }
-    const own = name === 'death' ? 'blot' : stuffOf(element(spell))
+    const own = name === 'death' ? 'blot' : stuffOf(element(spell), isIcy())
     const main = recipe.count * recipe.share
-    const m = this.motes!
     m.toss(own, force, main, at, way, own === 'ember' ? HOT : color)
     m.toss('spark', force, (recipe.count - main) * 0.7, at, way, color)
     m.toss('spark', force, (recipe.count - main) * 0.3, at, way, pale)
@@ -463,10 +465,10 @@ export class Effects {
     const { fields } = this.draw.magic
     if (!fields.flooded) return
     for (const a of g.actors)
-      if (a.hp > 0 && a.y < 0.5 && fields.surfaceAt(a.x, a.z) === 'water')
+      if (a.hp > 0 && a.y - ground(g, a) < 0.5 && fields.surfaceAt(a.x, a.z) === 'water')
         fields.wade(a.x, a.z, isBoss(a.kind) ? 1.1 : 0.42, a.vx, a.vz, dt)
     for (const p of g.projectiles)
-      if (p.y < 1.6 && fields.surfaceAt(p.x, p.z) === 'water')
+      if (p.y - ground(g, p) < 1.6 && fields.surfaceAt(p.x, p.z) === 'water')
         fields.wade(p.x, p.z, 0.34, p.vx * 0.4, p.vz * 0.4, dt)
     const rain = rainfall()
     if (!rain) return
@@ -522,6 +524,7 @@ export class Effects {
 
   private updateSparks(g: Game, dt: number) {
     const m = this.draw.magic
+    const { crest } = layout(g)
     let ns = 0
     for (let i = 0; i < this.sparks.length; i++) {
       const d = this.sparks[i]
@@ -531,7 +534,7 @@ export class Effects {
       d.z += d.w * dt
       d.y += d.v * dt
       d.v -= dt * 21
-      if (d.y < 0) {
+      if (d.y < crest) {
         const floor = ground(g, d)
         if (d.y < floor) {
           if (!d.dust || d.v > -2.8) continue

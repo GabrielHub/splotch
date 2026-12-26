@@ -5,6 +5,7 @@ import { RECIPES, type GameEvent, type Spell } from '../model.ts'
 import type { Book } from '../effects/flipbook.ts'
 import { retune, STUFFS, stuffOf, THROWS, type ThrowName } from '../effects/throws.ts'
 import { school } from '../recipes.ts'
+import { isIcy } from '../weather.ts'
 import type { LabApi } from './index.ts'
 import { registerLab, type LabEntry } from './registry.ts'
 
@@ -20,10 +21,14 @@ const spells = () => {
 }
 const last: { name: ThrowName; stuff: Book } = { name: 'blast', stuff: 'ember' }
 
+// What that turns into on the stage we are on.
+const thrown = () => (last.stuff === 'drop' && isIcy() ? 'flake' : last.stuff)
+
 // Throw it again, a few steps ahead of the player.
 function replay(lab: LabApi) {
   const { name, stuff } = last
-  const spell = spells().get(stuff) ?? 'ink'
+  const spell = spells().get(stuff)
+  if (!spell) return `No spell throws ${stuff}. Water throws flake on a frozen stage.`
   const big = name === 'blast' || name === 'back'
   const kind = (name === 'blast' ? 'impact' : name === 'back' ? 'spawn' : name) as GameEvent['kind']
   lab.act((g) => {
@@ -44,7 +49,7 @@ function replay(lab: LabApi) {
       heavy: big,
     } as GameEvent)
   })
-  return `${name} of ${stuff}`
+  return `${name} of ${thrown()}`
 }
 
 let loop = 0
@@ -104,7 +109,7 @@ registerLab(
       { type: 'number', label: 'value', min: -40, max: 100, value: 1 },
     ],
     run: (lab, [field, value]) => {
-      Object.assign(STUFFS[last.stuff], { [field]: Number(value) })
+      Object.assign(STUFFS[thrown()], { [field]: Number(value) })
       retune()
       return replay(lab)
     },
@@ -114,7 +119,8 @@ registerLab(
     group: 'Effects',
     label: 'Copy',
     run: () => {
-      const { name, stuff } = last
+      const { name } = last
+      const stuff = thrown()
       const text = `${name}: ${JSON.stringify(THROWS[name])},\n${stuff}: ${JSON.stringify(STUFFS[stuff])},`
       console.log(text)
       void navigator.clipboard?.writeText(text).catch(() => {})

@@ -34,7 +34,12 @@ const spread = (kind: keyof typeof MISSING) => (c: Rgb) => {
   const seen = times(COLORS, times(MISSING[kind], times(CONES, light)))
   const [r, g, b] = each(light, (x, k) => x - seen[k])
   const shift: Rgb = kind === 'blue' ? [r + 0.7 * b, g + 0.7 * b, 0] : [0, g + 0.7 * r, b + 0.7 * r]
-  return each(light, (x, k) => toPaper(clamp(x + shift[k])))
+  const moved = each(light, (x, k) => clamp(x + shift[k]))
+  // Keep it as dark to that eye as it was. A warning in red has to stand out
+  // from the paper by more than its color.
+  const bright = (c: Rgb) => Math.max(1e-4, gray(times(COLORS, times(MISSING[kind], times(CONES, c)))))
+  const scale = Math.min(1, bright(light) / bright(moved))
+  return each(moved, (x) => toPaper(x * scale))
 }
 
 // Pull shadows to one color and bright parts to another, and trim the colors.

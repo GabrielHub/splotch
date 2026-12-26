@@ -42,6 +42,7 @@ export const lampblack: Staging = {
             look: [0, 0, -1],
             toEye: [0, 9.5, 14],
             toLook: [0, 0, -1],
+            focus: [0, 0, -1],
             about: middle,
           },
           {

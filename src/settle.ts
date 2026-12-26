@@ -75,6 +75,14 @@ const grown = uniform(0) as Shade
 const FIRST = 0.5,
   SLOW = 55
 let over: Climate | undefined
+// Eases to nothing when a slow machine drops it, so it never goes in one frame.
+const there = uniform(0) as Shade
+
+// A new match finds the place as the first one did.
+export function clearUp() {
+  over = undefined
+  there.value = Number(shown(settling))
+}
 
 // Lets it come down for a while, and says how much has.
 export function gather(climate: Climate | undefined, dt: number): number {
@@ -91,30 +99,33 @@ export function gather(climate: Climate | undefined, dt: number): number {
       deep.value = coat.deep ?? 0
     }
   }
-  if (coat && shown(settling)) grown.value += (1 - grown.value) * (1 - Math.exp(-dt / SLOW))
+  const wanted = Number(shown(settling))
+  there.value += Math.max(-dt / 1.5, Math.min(dt / 1.5, wanted - there.value))
+  if (coat && wanted) grown.value += (1 - grown.value) * (1 - Math.exp(-dt / SLOW))
   return grown.value
 }
 
-const amount = grown.mul(settling.value)
+const amount = grown.mul(there)
 const nearest = (brink: Shade): Shade => {
   const d = brink.abs()
   return min(min(d.x, d.y), min(d.z, d.w))
 }
 
 // How high it lies at a corner that has been cut for it: a mound that comes down
-// to nothing at the rim, so no gap opens there.
-export const heaped = Fn(([brink, lip, at]: Shade[]) => {
+// to nothing at the rim, so no gap opens there. `keeps` is as below.
+export const heaped = Fn(([brink, lip, at, keeps]: Shade[]) => {
   const lump = patches(at.mul(1.9)).mul(0.6).add(0.55)
   return smoothstep(0, 0.42, nearest(brink))
     .mul(lump)
     .mul(deep)
     .mul(amount)
+    .mul(keeps)
     .mul(lip.lessThan(0.5).select(1, 0))
 })
 
 // The stone with its coat on: a color, and its sheen in w. `up` is how far a face
-// looks up, `lip` is from brinks.ts, and `keeps` is what is left once blows and spells have knocked some of it off.
-export const settled = Fn(([stone, p, up, lip, keeps, clock]: Shade[]) => {
+// looks up, `lip` is from brinks.ts, `foot` is how high it is above the ground, and `keeps` is what is left once blows and spells have knocked some of it off.
+export const settled = Fn(([stone, p, up, lip, foot, keeps, clock]: Shade[]) => {
   const out = vec4(stone, 0).toVar()
   const much = amount.mul(keeps).toVar()
   If(much.greaterThan(0), () => {
@@ -137,7 +148,7 @@ export const settled = Fn(([stone, p, up, lip, keeps, clock]: Shade[]) => {
     const tuft = patches(vec2(p.x.add(p.z), p.y).mul(3.1))
       .mul(0.5)
       .add(0.25)
-    const root = climbs.mul(much).mul(column.add(tuft)).sub(p.y.max(0)).sub(p.y.lessThan(-0.6).select(9, 0))
+    const root = climbs.mul(much).mul(column.add(tuft)).sub(foot.max(0)).sub(foot.lessThan(-0.6).select(9, 0))
     const level = top
       .select(
         lip.lessThan(0.5).select(spread, -1),

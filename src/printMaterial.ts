@@ -613,7 +613,9 @@ function colorStage(m: Maps, { under, kind }: Kinds): Print {
       .select(prop.select(0.32, 1), 0)
       .mul(state.a.mul(0.7).oneMinus())
       .mul(kind.lessThan(3.5).select(tint.a.oneMinus(), 1))
-    const coated = settled(albedo, worldP, faceInfo.z, lip, keeps, m.seconds).toVar()
+    // Cover, props and gates are cut with their foot at 0. The ground under them may be raised.
+    const foot = kind.greaterThan(0.5).and(kind.lessThan(2.9)).select(localP.y, worldP.y)
+    const coated = settled(albedo, worldP, faceInfo.z, lip, foot, keeps, m.seconds).toVar()
     albedo.assign(coated.rgb)
     soaked.assign(max(soaked, coated.a))
   })
@@ -850,7 +852,10 @@ class StoneLight extends LightingModel {
         const at = here.xz.add(level.select(vec2(0), outward.mul(0.6)))
         const share = level.select(
           smoothstep(0.3, 1.1, worldP.y).oneMinus(),
-          smoothstep(0.4, 3.4, worldP.y).oneMinus(),
+          // Nothing under the rim of the court faces a spell on top of it.
+          smoothstep(0.4, 3.4, worldP.y)
+            .oneMinus()
+            .mul(smoothstep(-0.7, -0.1, worldP.y)),
         )
         const landed = spelled(at).mul(share).toVar()
         If(landed.r.add(landed.g).add(landed.b).greaterThan(0.004), () => {
@@ -870,11 +875,15 @@ const SHININESS = 32
 
 class StoneMaterial extends MeshPhongNodeMaterial {
   readonly penned = true
+  // Three only sends a still thing's numbers again if its material holds a node.
+  // Without one the rain, the light and every other clock here would stand still.
+  readonly clock: Maps['seconds']
   private readonly m: Maps
   private readonly fixed?: number
   constructor(m: Maps, fixed?: number) {
     super()
     this.m = m
+    this.clock = m.seconds
     this.fixed = fixed
     this.flatShading = true
   }
@@ -926,7 +935,9 @@ class StoneMaterial extends MeshPhongNodeMaterial {
     // Snow lies in mounds on what was cut for it.
     if (this.fixed === undefined)
       If(chipKind.greaterThan(0.5).and(chipKind.lessThan(2.9)).and(normalGeometry.y.greaterThan(0.8)), () => {
-        at.y.addAssign(heaped(brinkAt, finish.w, seen.xz))
+        // As much of it as its color shows. See `keeps` above.
+        const keeps = chipKind.sub(2.75).abs().lessThan(0.1).select(0.32, 1).mul(wear.w.mul(0.7).oneMinus())
+        at.y.addAssign(heaped(brinkAt, finish.w, seen.xz, keeps))
       })
     adrift.assign(away)
     worldP.assign(seen)

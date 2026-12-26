@@ -8,6 +8,7 @@ import { bumper, flywheel, gate, orrery, parapet, slab, tower } from '../stands.
 import { sunlight } from '../sunlight.ts'
 import { batch, shaft, stages } from '../surroundings.ts'
 import { PLACES } from '../systems/tower.ts'
+import { onPage } from '../picture.ts'
 import type { World } from '../world.ts'
 import { person } from './figure.ts'
 import { registerLab } from './registry.ts'
@@ -56,8 +57,8 @@ export async function kitSheet(world: World, parts = kitParts()) {
   const ctx = sheet.getContext('2d')!
   ctx.fillStyle = '#dcdad2'
   ctx.fillRect(0, 0, sheet.width, sheet.height)
-  const canvas = renderer.domElement
-  const camera = new PerspectiveCamera(16, canvas.width / canvas.height, 1, 2000)
+  const [across, down] = onPage(() => [renderer.domElement.width, renderer.domElement.height])
+  const camera = new PerspectiveCamera(16, across / down, 1, 2000)
   const [box, size, middle, tint] = [new Box3(), new Vector3(), new Vector3(), new Color()]
   const man = new Mesh(person(), new MeshBasicMaterial({ color: 0xe0218a }))
   for (const [i, part] of parts.entries()) {
@@ -85,13 +86,16 @@ export async function kitSheet(world: World, parts = kitParts()) {
     sunlight.veil.value = 0
     scene.updateMatrixWorld()
     try {
-      renderer.setRenderTarget(null)
-      renderer.render(scene, camera)
       const [x, y] = [(i % COLUMNS) * WIDE, Math.floor(i / COLUMNS) * HIGH]
-      const high = Math.min(canvas.height, (canvas.width * (HIGH - 40)) / WIDE)
-      const wide = (high * WIDE) / (HIGH - 40)
-      const from = [(canvas.width - wide) / 2, (canvas.height - high) / 2, wide, high] as const
-      ctx.drawImage(canvas, ...from, x, y, WIDE, HIGH - 40)
+      onPage(() => {
+        const canvas = renderer.domElement
+        renderer.setRenderTarget(null)
+        renderer.render(scene, camera)
+        const high = Math.min(canvas.height, (canvas.width * (HIGH - 40)) / WIDE)
+        const wide = (high * WIDE) / (HIGH - 40)
+        const from = [(canvas.width - wide) / 2, (canvas.height - high) / 2, wide, high] as const
+        ctx.drawImage(canvas, ...from, x, y, WIDE, HIGH - 40)
+      })
       ctx.fillStyle = '#17131f'
       ctx.fillRect(x, y + HIGH - 40, WIDE - 2, 38)
       ctx.fillStyle = '#fff'

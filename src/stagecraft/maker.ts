@@ -46,8 +46,24 @@ export const maker: Staging = {
       s.dark = 0.6 * span(t, 0.1, 1.6) * (1 - 0.55 * span(t, LAND + 0.4, 5.6))
       s.film(
         [
-          { at: 0, eye: [-3, 3, 24], look: [0, 1.6, 8], toEye: [-1.5, 2.8, 22], toLook: [0, 2.2, 7] },
-          { at: 2, eye: [2.4, 2.2, 21.5], look: [0, 2.4, 4], toEye: [1.4, 2, 20], toLook: [0, 6, 0] },
+          // The four hands come first, and then whose they are.
+          {
+            at: 0,
+            eye: [-3, 3, 24],
+            look: [0, 1.6, 8],
+            toEye: [-1.5, 2.8, 22],
+            toLook: [0, 2.2, 7],
+            focus: [0, 0.4, 8.5],
+          },
+          {
+            at: 2,
+            eye: [2.4, 2.2, 21.5],
+            look: [0, 2.4, 4],
+            toEye: [1.4, 2, 20],
+            toLook: [0, 6, 0],
+            focus: [0, 0.4, 8.5],
+            toFocus: [0, 4, 0],
+          },
           { at: 3.12, eye: [0.6, 4, 14.5], look: [0, 6.4, 0], toEye: [0, 4.6, 16.5], toLook: [0, 6, 1] },
         ],
         [LAND + 0.6, 5.6],

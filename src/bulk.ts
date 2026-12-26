@@ -21,6 +21,7 @@ import {
   max,
   min,
   normalize,
+  select,
   smoothstep,
   sqrt,
   step,
@@ -145,6 +146,12 @@ class Bulk {
   // How far a point is under the top of whatever stands there. Above 0 is inside.
   private readonly under = (map: Shade, p: Shade): Shade =>
     map.sample(p.xz.div(FIELD).add(0.5)).level(0).r.mul(TOP).sub(p.y)
+  // The same for a ball of smoke or flame, which may reach a little way through
+  // the floor. The floor is not a wall.
+  private readonly within = (p: Shade): Shade => {
+    const high = this.walls.sample(p.xz.div(FIELD).add(0.5)).level(0).r.toVar()
+    return select(high.greaterThan(0.02), high.mul(TOP).sub(p.y), -1) as Shade
+  }
 
   // For a flat puff: 1 in the open, 0 where it touches a wall behind it. A
   // fighter only takes the hard edge off where the puff cuts through. Smoke is
@@ -177,7 +184,7 @@ class Bulk {
         [0.5, -0.5],
         [-0.5, -0.5],
       ])
-        deep.assign(max(deep, this.under(this.walls, center.add(size.mul(vec3(x, -0.6, z))))))
+        deep.assign(max(deep, this.within(center.add(size.mul(vec3(x, -0.6, z))))))
     })
     return step(0, deep)
   })
@@ -188,7 +195,7 @@ class Bulk {
     const steps = 7
     Loop(steps, ({ i }: { i: Shade }) => {
       const t = float(i).add(0.5).div(steps).toVar()
-      If(this.under(this.walls, from.add(way.mul(t))).greaterThan(0), () => {
+      If(this.within(from.add(way.mul(t))).greaterThan(0), () => {
         far.assign(t.sub(0.5 / steps))
         Break()
       })

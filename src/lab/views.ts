@@ -4,6 +4,7 @@
 import type { Object3D } from 'three'
 import { MeshBasicNodeMaterial } from 'three/webgpu'
 import { uniform, vec3 } from 'three/tsl'
+import { onPage } from '../picture.ts'
 import type { World } from '../world.ts'
 import { overlay } from './composition.ts'
 import type { LabApi } from './index.ts'
@@ -108,8 +109,9 @@ export type Standing = { who: string; body: number; floor: number; apart: number
 const [WIDE, HIGH] = [960, 540]
 export function standOut(world: World, names: (id: string) => string) {
   watch(world)
-  return new Promise<Standing[]>((done) =>
-    after.push((draw) => {
+  return new Promise<Standing[]>((done, fail) => {
+    // The fight may be drawn to a sheet that can't be read, so draw to the page.
+    const measure = (draw: () => void) => {
       const canvas = world.renderer.domElement
       const read = () => {
         const ctx = new OffscreenCanvas(WIDE, HIGH).getContext('2d')!
@@ -159,9 +161,17 @@ export function standOut(world: World, names: (id: string) => string) {
           apart: two(Math.abs(body - floor)),
         })
       }
-      done(rows.toSorted((a, b) => a.apart - b.apart))
-    }),
-  )
+      return rows.toSorted((a, b) => a.apart - b.apart)
+    }
+    // This runs inside a frame of the match, which has to go on whatever happens.
+    after.push((draw) => {
+      try {
+        done(onPage(() => measure(draw)))
+      } catch (error) {
+        fail(error)
+      }
+    })
+  })
 }
 
 registerLab(
