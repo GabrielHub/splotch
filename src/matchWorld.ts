@@ -534,7 +534,7 @@ export class MatchWorld {
       // 6b: WaterMirror reflection pass (linear target reflected materials).
       await host.runPreMenu((r) => {
         noShadowDraw(r, () => {
-          this.effects.warm(r)
+          this.effects.warm(r, game)
           this.effects.mirror.render(r, warmScene, warmCam, game.fields, this.arena.print, true)
         })
       })
@@ -1310,7 +1310,7 @@ export class MatchWorld {
     host.scene.matrixWorldAutoUpdate = false
     this.trace(high)
     try {
-      this.effects.flow(host.renderer, dt)
+      this.effects.flow(host.renderer, dt, game)
       this.effects.mirror.render(
         host.renderer,
         host.scene,

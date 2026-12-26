@@ -59,6 +59,7 @@ import { carriedAt } from './floorPages.ts'
 import { penWeight as pen } from './resolution.ts'
 import { SCREEN, display, type Shade, toEye } from './shade.ts'
 import { FIELD, lampHue, sunlight, sunlightAt } from './sunlight.ts'
+import { swirled } from './swirl.ts'
 import { weathered } from './weather.ts'
 import type { worldColor } from './worldColor.ts'
 
@@ -347,6 +348,8 @@ function colorStage(m: Maps, { under, kind }: Kinds): Print {
           .oneMinus(),
       )
     })
+    // Loose ink in the air over the stone. See swirl.ts.
+    albedo.assign(swirled(albedo, worldP.xz))
     albedo.mulAssign(mix(0.948, 1.03, tile))
     contactShade.assign(ao.oneMinus())
     albedo.mulAssign(smoothstep(1.35, 4.4, worldP.y.negate()).mul(0.62).oneMinus())

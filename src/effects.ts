@@ -12,7 +12,20 @@ import { tags } from './couch'
 import type { Footfall } from './footfalls'
 import { blow, gust, stillAir } from './gusts'
 import { Soles, Tracks } from './tracks'
-import { EffectDraw, axis, path, rot, up, element, pale, plating, saturate, tau } from './effects/draw'
+import { swirl } from './swirl.ts'
+import {
+  colorOf,
+  EffectDraw,
+  axis,
+  path,
+  rot,
+  up,
+  element,
+  pale,
+  plating,
+  saturate,
+  tau,
+} from './effects/draw'
 import { drawActor } from './effects/actors'
 import { drawStreams, holdStream, type Stream } from './effects/washes'
 import { drawHazard } from './effects/warnings'
@@ -26,6 +39,18 @@ import { drawProjectile } from './effects/projectiles'
 
 const rand = Math.random
 const sparkHot = ['#fff5df', '#ffc46a', '#f8651a']
+// Loose ink is a step duller than the spell that dropped it. Fire leaves soot,
+// because a red shape on the floor is a warning.
+const night = new T.Color('#2b2350'),
+  soot = new T.Color('#8a7487')
+const looseInks = new Map<string, T.Color>()
+function loose(color: string, spell: Parameters<typeof element>[0]) {
+  const burnt = element(spell) === 'flame' || element(spell) === 'meteor'
+  const key = burnt ? 'soot' : color
+  let c = looseInks.get(key)
+  if (!c) looseInks.set(key, (c = burnt ? soot : colorOf(color).clone().lerp(night, 0.3)))
+  return c
+}
 type Spark = {
   x: number
   y: number
@@ -114,6 +139,7 @@ export class Effects {
     this.soles.clear()
     this.tracks.reset()
     stillAir()
+    swirl.reset()
     this.draw.magic.reset()
     for (const b of this.draw.all) {
       b.count = 0
@@ -121,6 +147,16 @@ export class Effects {
     }
     for (const l of this.draw.lights) l.intensity = 0
     this.draw.glows.length = 0
+  }
+  // A blow throws the air and some of its own ink outward.
+  private burst(e: GameEvent) {
+    const power = Math.min(1, e.r * (e.heavy || e.hazard ? 0.34 : 0.2))
+    swirl.push(e.x, e.z, 0.6 + 0.5 * e.r, e.dx * 3, e.dz * 3, {
+      strength: 0.9,
+      out: 5 + 6 * power,
+      ink: 0.6 + 0.4 * power,
+      color: loose(e.color, e.spell),
+    })
   }
   event(e: GameEvent, actors: readonly Actor[], calm = false) {
     // Water lands as ice on a cold stage and breaks up like it.
@@ -130,6 +166,7 @@ export class Effects {
     const impact = kind === 'impact',
       ko = kind === 'death',
       cast = kind === 'cast'
+    if (impact && !calm) this.burst(e)
     if (e.small && impact) {
       this.bursts.push({ e, t: 0, life: hazard === 'quake' ? 0.62 : 0.44, slash: false })
       if (this.bursts.length > 100) this.bursts.shift()
@@ -323,14 +360,32 @@ export class Effects {
   }
 
   // Run the waves once, so the first pool of a match needs no new program.
-  warm(renderer: Renderer) {
+  warm(renderer: Renderer, g: Game) {
     this.draw.magic.fields.waves.warm(renderer)
+    swirl.warm(renderer, g)
   }
 
   // Move the water on by a frame. Needs the pools of this frame's update.
-  flow(renderer: Renderer, dt: number) {
+  flow(renderer: Renderer, dt: number, g: Game) {
     const { fields } = this.draw.magic
+    this.breeze(g)
+    swirl.update(renderer, dt, g)
     fields.waves.update(renderer, dt, fields.flooded)
+  }
+
+  // Whatever crosses the court stirs the air over it. Spells leave ink there.
+  private breeze(g: Game) {
+    for (const p of g.projectiles)
+      if (p.y < 2.4)
+        swirl.push(p.x, p.z, 0.32 + 0.4 * p.r, p.vx * 0.4, p.vz * 0.4, {
+          strength: 0.6,
+          ink: p.heavy ? 0.3 : 0.2,
+          color: loose(p.color, p.spell),
+        })
+    for (const a of g.actors) {
+      const speed = a.vx * a.vx + a.vz * a.vz
+      if (a.hp > 0 && a.y < 1 && speed > 9) swirl.push(a.x, a.z, 0.55 * a.scale, a.vx * 0.6, a.vz * 0.6)
+    }
   }
 
   // Bodies shove the water as they cross it, and it falls from above on the
