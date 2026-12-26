@@ -1,4 +1,6 @@
 import * as T from 'three'
+import { clamp, Fn, fract, fwidth, length, max, smoothstep } from 'three/tsl'
+import { SCREEN, type Shade } from './shade.ts'
 import type { Field } from './model'
 import { outline, REACH } from './footprint.ts'
 import { closed, pageAt, type Pages } from './pages.ts'
@@ -302,15 +304,13 @@ export class GroundFields {
 
 // Anchor the print to the paving like the arena material. Fade dots before
 // they become smaller than a pixel as the multiplayer camera pulls back.
-export const screenInkShader = /* glsl */ `
-float screenInk(vec2 p,float shade){
-  vec2 grid=mat2(.92,.39,-.39,.92)*p*6.4;
-  float width=max(.025,.5*max(fwidth(grid.x),fwidth(grid.y)));
-  float radius=.29*clamp(shade,0.,1.);
-  float dotMask=1.-smoothstep(radius-width,radius+width,length(fract(grid)-.5));
-  return dotMask*(1.-smoothstep(.12,.34,width))*smoothstep(.0,.12,radius);
-}
-`
+export const screenInk = Fn(([p, shade]: [Shade, Shade]) => {
+  const grid = SCREEN.mul(p).mul(6.4).toVar()
+  const width = max(0.025, max(fwidth(grid.x), fwidth(grid.y)).mul(0.5)).toVar()
+  const radius = clamp(shade, 0, 1).mul(0.29).toVar()
+  const dots = smoothstep(radius.sub(width), radius.add(width), length(fract(grid).sub(0.5))).oneMinus()
+  return dots.mul(smoothstep(0.12, 0.34, width).oneMinus()).mul(smoothstep(0, 0.12, radius))
+})
 
 // Expects a `vec3 world`, the point of the surface being drawn.
 export const fieldShader = /* glsl */ `

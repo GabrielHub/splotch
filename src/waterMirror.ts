@@ -1,4 +1,6 @@
 import * as T from 'three'
+import { dFdx, dFdy, dot, Fn, pow } from 'three/tsl'
+import type { Shade } from './shade.ts'
 import { CRATER } from './collision.ts'
 import { REACH } from './footprint.ts'
 import type { Field } from './model'
@@ -10,13 +12,17 @@ export const SURFACE_HEIGHT = 0.105
 
 // A sun glint narrower than a pixel flashes as the normal turns. Spread
 // its energy over the pixel's angular footprint on both pools and spray.
-export const glintShader = /* glsl */ `
-float glintPeak(vec2 slope,float alignment,float power){
-  vec2 dx=dFdx(slope),dy=dFdy(slope);
-  float spread=1./(1.+power*(dot(dx,dx)+dot(dy,dy))/6.);
-  return spread*pow(alignment,power*spread);
-}
-`
+export const glintPeak = Fn(([slope, alignment, power]: [Shade, Shade, Shade]) => {
+  const dx = dFdx(slope).toVar()
+  const dy = dFdy(slope).toVar()
+  const spread = power
+    .mul(dot(dx, dx).add(dot(dy, dy)))
+    .div(6)
+    .add(1)
+    .reciprocal()
+    .toVar()
+  return spread.mul(pow(alignment, power.mul(spread)))
+})
 
 export class WaterMirror {
   readonly uniforms = {

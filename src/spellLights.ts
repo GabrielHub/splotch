@@ -1,19 +1,19 @@
 import { Color, Vector4, type PointLight } from 'three'
+import { uniformArray } from 'three/tsl'
 
 // The custom shaders work in display colors. Give the fog and wet surfaces
 // one snapshot of the same three lights that illuminate the stone and cast.
 const count = 3
-export const spellLightShader = /* glsl */ `
-const int LIGHTS=${count};
-uniform vec4 sources[LIGHTS];
-uniform vec3 radiance[LIGHTS];
-`
+export const LIGHTS = count
 
 export class SpellLights {
   readonly uniforms = {
     sources: { value: Array.from({ length: count }, () => new Vector4()) },
     radiance: { value: Array.from({ length: count }, () => new Color()) },
   }
+  // What the shaders read. Both follow the lists above.
+  readonly sources = uniformArray(this.uniforms.sources.value, 'vec4')
+  readonly radiance = uniformArray(this.uniforms.radiance.value, 'color')
 
   update(lights: readonly PointLight[]) {
     const { sources, radiance } = this.uniforms

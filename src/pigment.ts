@@ -27,6 +27,8 @@ import {
   type BufferGeometry,
   type WebGLRenderer,
 } from 'three'
+import { Fn, max, mix, pow, vec3 } from 'three/tsl'
+import type { Shade } from './shade.ts'
 import { RECIPES, type Block, type Paint } from './model.ts'
 import { reagent } from './alchemy.ts'
 import { outline, REACH } from './footprint.ts'
@@ -198,13 +200,18 @@ export function insignia() {
 
 // Read the court print. Two channels hold a grey drawing with one spot color:
 // their difference is the coverage of the seal and the rest is the drawing.
-export const courtShader = /* glsl */ `
-vec3 courtPrint(vec2 ink,vec3 spot){
-  float cover=ink.r-ink.g;
-  float grey=ink.g/max(.01,1.-cover);
-  return mix(vec3(pow(grey,2.2)),spot,cover);
-}
-`
+export const courtPrint = Fn(([ink, spot]: [Shade, Shade]) => {
+  const cover = ink.r.sub(ink.g).toVar()
+  const grey = ink.g.div(max(0.01, cover.oneMinus()))
+  return mix(vec3(pow(grey, 2.2)), spot, cover)
+}).setLayout({
+  name: 'courtPrint',
+  type: 'vec3',
+  inputs: [
+    { name: 'ink', type: 'vec2' },
+    { name: 'spot', type: 'vec3' },
+  ],
+})
 
 // Baked silkscreen print on the slab tops. Keep the spawn area low contrast.
 export function court(size = roomy() ? 4096 : 2048) {
