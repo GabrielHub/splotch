@@ -61,11 +61,12 @@ type Motion = {
   windup: number
   extension: number
   t: number
+  stroke: number
   heavy: boolean
 }
 export function poseArms(rig: Record<Joint, Bone>, hold: Hold, motion: Motion) {
   const { armL, handL, armR, handR } = rig
-  const { mood, cheer, idle, breath, swing, sidestep, dash, windup, extension, t, heavy } = motion
+  const { mood, cheer, idle, breath, swing, sidestep, dash, windup, extension, t, stroke, heavy } = motion
   const blade = hold === 'blade'
   const rail = hold === 'level'
   const pole = hold === 'pole'
@@ -102,7 +103,7 @@ export function poseArms(rig: Record<Joint, Bone>, hold: Hold, motion: Motion) {
     // returning to guard so recovery doesn't replay the cut backwards.
     const sweep = MathUtils.smoothstep(t, 0.04, 0.49)
     const recover = MathUtils.smoothstep(t, heavy ? 0.69 : 0.54, 1)
-    const follow = sweep * (1 - recover)
+    const follow = sweep * (1 - recover) * stroke
     const cut = Math.max(extension, follow)
     arm(
       armR,
