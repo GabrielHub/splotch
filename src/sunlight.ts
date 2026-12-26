@@ -1,5 +1,5 @@
 import { Color, Texture, Vector2 } from 'three'
-import { cameraViewMatrix, Fn, mix, normalize, texture, uniform, vec3 } from 'three/tsl'
+import { cameraViewMatrix, Fn, mix, normalize, texture, uniform, vec3, vec4 } from 'three/tsl'
 import type { Shade } from './shade.ts'
 
 // Metres of the world that the maps of the court cover.
@@ -30,19 +30,16 @@ const under = (p: Shade) => p.xz.add(slant.mul(p.y)).div(FIELD).add(0.5)
 // The share of the sun that reaches a point. 1 is all of it.
 export const sunlightAt = Fn(([p]: [Shade]) =>
   veil.lessThanEqual(0).select(1, veil.mul(gobo.sample(under(p)).r.oneMinus()).oneMinus()),
-).setLayout({ name: 'sunlightAt', type: 'float', inputs: [{ name: 'p', type: 'vec3' }] })
+)
 // The color of what lights a point where there is no sun to do it.
-export const lampHue = Fn(([p]: [Shade]) => gobo.sample(under(p)).gba).setLayout({
-  name: 'lampHue',
-  type: 'vec3',
-  inputs: [{ name: 'p', type: 'vec3' }],
-})
+export const lampHue = Fn(([p]: [Shade]) => gobo.sample(under(p)).gba)
 // What a body shows of itself there: a black shape until some light finds it.
 export const lamplit = Fn(([p]: [Shade]) =>
   vec3(0.022, 0.026, 0.05).add(sunlightAt(p).mul(mix(vec3(1), lampHue(p), 0.7))),
-).setLayout({ name: 'lamplit', type: 'vec3', inputs: [{ name: 'p', type: 'vec3' }] })
+)
 // Towards the sun, in the world and as the camera sees it.
 export const sunward = normalize(vec3(slant.x.negate(), 1, slant.y.negate()))
-export const sunwardInView = cameraViewMatrix.mul(vec3(sunward).toVec4(0) as Shade).xyz
+// A direction, so where the camera stands must not count.
+export const sunwardInView = cameraViewMatrix.mul(vec4(sunward, 0)).xyz
 // Dims a color to what the lamps show of it at this place in the world.
 export const gloomed = (p: Shade) => mix(vec3(1), lamplit(p), gloom)

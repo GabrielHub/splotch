@@ -1,4 +1,5 @@
 import * as T from 'three'
+import type { Renderer } from './passes'
 import { drawFall } from './effects/revive'
 import { seatColor } from './splotch'
 import { type Game, type GameEvent, type Actor } from './model'
@@ -320,12 +321,12 @@ export class Effects {
   }
 
   // Run the waves once, so the first pool of a match needs no new program.
-  warm(renderer: T.WebGLRenderer) {
+  warm(renderer: Renderer) {
     this.draw.magic.fields.waves.warm(renderer)
   }
 
   // Move the water on by a frame. Needs the pools of this frame's update.
-  flow(renderer: T.WebGLRenderer, dt: number) {
+  flow(renderer: Renderer, dt: number) {
     const { fields } = this.draw.magic
     fields.waves.update(renderer, dt, fields.flooded)
   }

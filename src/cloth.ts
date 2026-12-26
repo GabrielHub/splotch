@@ -324,10 +324,8 @@ export class Cloth {
     g.setAttribute('uv', new BufferAttribute(uv, 2))
     g.setAttribute('position', new BufferAttribute(new Float32Array(n * 3), 3).setUsage(DynamicDrawUsage))
     g.setIndex(pattern.faces)
-    const { material, depth } = clothMaterial(outfit, effects)
-    this.mesh = new Mesh(g, material)
+    this.mesh = new Mesh(g, clothMaterial(outfit, effects))
     this.mesh.name = outfit + ' cloth'
-    this.mesh.customDepthMaterial = depth
     this.mesh.frustumCulled = false
     this.mesh.castShadow = this.mesh.receiveShadow = true
     this.mesh.renderOrder = 2
@@ -804,6 +802,5 @@ export class Cloth {
     if (!this.mesh) return
     this.mesh.geometry.dispose()
     this.mesh.material.dispose()
-    this.mesh.customDepthMaterial?.dispose()
   }
 }

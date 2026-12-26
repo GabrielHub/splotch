@@ -6,17 +6,20 @@ import {
   HemisphereLight,
   Mesh,
   MeshBasicMaterial,
+  LinearSRGBColorSpace,
   PCFShadowMap,
   PerspectiveCamera,
   PlaneGeometry,
   PointLight,
   Scene,
-  ShadowMaterial,
+  ShadowNodeMaterial,
   Vector3,
-  WebGLRenderer,
+  WebGPURenderer,
   type BufferGeometry,
   type Material,
-} from 'three'
+  type NodeBuilder,
+} from 'three/webgpu'
+import { fract, length, smoothstep, vec4 } from 'three/tsl'
 import { Closet, facing } from './closet/scene'
 import { Lineup, type Spot } from './closet/lineup'
 import type { Look, Part } from './closet/parts'
@@ -32,7 +35,11 @@ import { lit } from './layers'
 import type { MatchWorld } from './matchWorld'
 import type { Actor, Game, GameEvent, Player } from './model'
 import { frameOutlines } from './outline'
+import { castFrom, type Renderer } from './passes'
+import { shadowEdge } from './printMaterial'
 import { penWeight, Resolution } from './resolution'
+import { display, onScreen, SCREEN, type Shade } from './shade'
+import { useStock } from './stock'
 
 function makeShadow() {
   const canvas = document.createElement('canvas')
@@ -60,28 +67,24 @@ function makeShadow() {
 
 // The menu is a printed page. Screen the fighter's shadow in dots that grow
 // with its depth, over a light wash that keeps the feet on the ground.
-function stageShadow() {
-  const material = new ShadowMaterial({ color: 0x1c0f2a })
-  material.onBeforeCompile = (shader) => {
-    shader.uniforms.pen = penWeight
-    shader.fragmentShader =
-      'uniform float pen;\n' +
-      shader.fragmentShader.replace(
-        '#include <tonemapping_fragment>',
-        /* glsl */ `
-      float dark=1.-getShadowMask();
-      vec2 grid=mat2(.92,.39,-.39,.92)*gl_FragCoord.xy/(8.*pen);
-      float dots=1.-smoothstep(-.09,.09,length(fract(grid)-.5)-.47*dark);
-      gl_FragColor.a=.1*dark+.42*dots*smoothstep(.02,.2,dark);
-      #include <tonemapping_fragment>`,
-      )
+class PageShadow extends ShadowNodeMaterial {
+  override setupOutput(builder: NodeBuilder, out: Shade) {
+    const dark = out.a
+    const grid = SCREEN.mul(onScreen).div(penWeight.mul(8))
+    const dots = smoothstep(-0.09, 0.09, length(fract(grid).sub(0.5)).sub(dark.mul(0.47))).oneMinus()
+    const cover = dark.mul(0.1).add(dots.mul(0.42).mul(smoothstep(0.02, 0.2, dark)))
+    return super.setupOutput(builder, vec4(display(out.rgb), cover) as never)
   }
-  return material
 }
 
 const inks = (skin: number) => {
   const { primary, secondary } = SKINS[skin] ?? SKINS[0]
   return [primary, secondary]
+}
+// The parts of either backend that say what it runs on and when it is done.
+type Graphics = {
+  device?: { adapterInfo?: { isFallbackAdapter?: boolean }; queue: { onSubmittedWorkDone(): Promise<void> } }
+  gl?: WebGL2RenderingContext
 }
 export type Standee = { player: Player; mood?: Mood }
 // The front fighter leads. Everyone else lines up over their shoulders.
@@ -114,12 +117,14 @@ const losers = [
 ]
 
 export class World {
-  renderer = new WebGLRenderer({
+  readonly renderer = new WebGPURenderer({
     canvas: document.querySelector('#scene')!,
     antialias: true,
     alpha: true,
     stencil: true,
     powerPreference: 'high-performance',
+    // `?webgl` tries what a browser without WebGPU gets.
+    forceWebGL: new URLSearchParams(location.search).has('webgl'),
   })
   private camera = new PerspectiveCamera(42, 1, 0.1, 235)
   private scene = new Scene()
@@ -130,7 +135,7 @@ export class World {
   onProgress?: (amount: number) => void
   private wakeYield?: () => void
   private pendingDraw?: {
-    run: (renderer: WebGLRenderer) => void
+    run: (renderer: Renderer) => void
     resolve: () => void
     reject: (error: unknown) => void
   }
@@ -160,7 +165,7 @@ export class World {
   private pointer?: [number, number]
   private shadowAsset?: { geometry: BufferGeometry; material: Material }
   private blob?: Mesh
-  private plane = new Mesh(new PlaneGeometry(42, 42), stageShadow())
+  private plane = new Mesh(new PlaneGeometry(42, 42), new PageShadow({ color: 0x1c0f2a }))
   private intro = 0
   spin = 0
   private rear = false
@@ -184,7 +189,10 @@ export class World {
   }
 
   constructor() {
-    this.renderer.debug.checkShaderErrors = import.meta.env.DEV
+    // Our shaders write finished colors, so nothing converts them afterwards.
+    // Say so before starting: the fallback settles its smoothing then.
+    this.renderer.outputColorSpace = LinearSRGBColorSpace
+    useStock(this.renderer)
     this.renderer.shadowMap.enabled = true
     this.renderer.shadowMap.type = PCFShadowMap
     this.sun.position.set(-10, 20, 8)
@@ -192,6 +200,8 @@ export class World {
     this.sun.shadow.mapSize.set(2048, 2048)
     this.sun.shadow.bias = -0.00016
     this.sun.shadow.normalBias = 0.025
+    Object.assign(this.sun.shadow, { filterNode: shadowEdge })
+    castFrom(this.sun)
     const rim = new DirectionalLight(0xfffaff, 0.6)
     rim.position.set(8, 10, -18)
     for (const light of [this.sun, rim, this.sky, ...this.emitters]) lit(light)
@@ -199,12 +209,18 @@ export class World {
     this.plane.rotation.x = -Math.PI / 2
     this.scene.add(this.splatter.root, this.plane, this.sun, this.sun.target, rim, this.sky, ...this.emitters)
     window.addEventListener('resize', () => this.resize())
-    this.resize()
     this.getShadow()
-    if (!this.software) {
-      this.renderer.compile(this.scene, this.camera)
-      this.renderer.render(this.scene, this.camera)
-    }
+  }
+
+  // Wait for the graphics card. Nothing can be drawn before this.
+  async start() {
+    await this.renderer.init()
+    const { backend } = this.renderer as unknown as { backend: { isWebGPUBackend?: boolean } }
+    this.renderer.domElement.dataset.backend = backend.isWebGPUBackend ? 'webgpu' : 'webgl2'
+    this.resize()
+    if (this.software) return
+    await this.renderer.compileAsync(this.scene, this.camera)
+    this.renderer.render(this.scene, this.camera)
   }
 
   private getShadow() {
@@ -222,10 +238,11 @@ export class World {
   // A software rasteriser compiles one program at a time and draws slowly.
   // There the warm-up would hold the loading screen for several seconds.
   private get software() {
-    const gl = this.renderer.getContext()
-    const info = gl.getExtension('WEBGL_debug_renderer_info')
+    const { device, gl } = this.renderer.backend as unknown as Graphics
+    if (device) return !!device.adapterInfo?.isFallbackAdapter
+    const info = gl!.getExtension('WEBGL_debug_renderer_info')
     return /swiftshader|llvmpipe|software/i.test(
-      String(gl.getParameter(info ? info.UNMASKED_RENDERER_WEBGL : gl.RENDERER)),
+      String(gl!.getParameter(info ? info.UNMASKED_RENDERER_WEBGL : gl!.RENDERER)),
     )
   }
 
@@ -282,7 +299,7 @@ export class World {
     await this.calm()
   }
 
-  private runPreMenu(run: (renderer: WebGLRenderer) => void) {
+  private runPreMenu(run: (renderer: Renderer) => void) {
     if (this.urgent || this.playing || !this.portrait) {
       try {
         run(this.renderer)
@@ -633,9 +650,11 @@ export class World {
       // Submit main-pass and shadow-pass hero shaders together so DXBC and
       // driver pipeline compilation overlap, then wait non-blockingly for the
       // GPU fence before exposing .home nav so menu animation starts glitch-free.
-      this.renderer.compile(this.scene, this.camera)
+      await this.renderer.compileAsync(this.scene, this.camera)
       this.menu(0)
-      const gl = this.renderer.getContext() as WebGL2RenderingContext
+      const { device, gl } = this.renderer.backend as unknown as Graphics
+      if (device) return device.queue.onSubmittedWorkDone()
+      if (!gl) return
       const sync = gl.fenceSync?.(gl.SYNC_GPU_COMMANDS_COMPLETE, 0)
       if (sync) {
         gl.flush()

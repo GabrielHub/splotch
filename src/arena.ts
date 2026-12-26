@@ -12,8 +12,8 @@ import {
   Quaternion,
   type Scene,
   Vector3,
-  type WebGLRenderer,
 } from 'three'
+import type { Renderer } from './passes'
 import { broken, RECIPES, type Block, type Game, type Paint } from './model.ts'
 import { clamp, contact, ground, subsidence } from './collision.ts'
 import { court, DRY, EBBED, fractures, insignia, Pigment } from './pigment.ts'
@@ -317,21 +317,21 @@ export class Arena {
   }
 
   // Get the clouds ready while the team is still on its way to them.
-  foresee(game: Game, renderer: WebGLRenderer, scene: Scene, camera: Camera) {
+  foresee(game: Game, renderer: Renderer, scene: Scene, camera: Camera) {
     if (game.mode === 'horde' && climb(game.runSeed).some(aloft)) this.heaps.prepare(renderer, scene, camera)
   }
 
-  upload(renderer: WebGLRenderer) {
+  upload(renderer: Renderer) {
     this.court.upload(renderer)
     this.pigment.upload(renderer)
   }
 
-  compile(renderer: WebGLRenderer) {
+  compile(renderer: Renderer) {
     return [this.pigment.compile(renderer), this.light.compile(renderer)]
   }
 
   // Draws, so wait for compile() first.
-  warm(renderer: WebGLRenderer) {
+  warm(renderer: Renderer) {
     this.pigment.warm(renderer)
     this.light.warm(renderer)
   }

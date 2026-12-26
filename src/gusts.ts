@@ -77,4 +77,4 @@ export const blown = Fn(([p]: [Shade]) => {
     })
   })
   return at
-}).setLayout({ name: 'blown', type: 'vec3', inputs: [{ name: 'p', type: 'vec2' }] })
+})

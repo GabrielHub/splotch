@@ -4,8 +4,6 @@ import {
   Color,
   Float32BufferAttribute,
   type InterleavedBufferAttribute,
-  MeshLambertMaterial,
-  ShaderChunk,
   Uint16BufferAttribute,
   Vector3,
   Vector4,
@@ -21,53 +19,11 @@ import {
   type DecodedFighter,
   type FighterRun,
 } from './fighterCodec.ts'
-import {
-  gloomHere,
-  sunlight,
-  sunlightHere,
-  sunlightShader,
-  sunlightUniforms,
-  sunwardHere,
-} from './sunlight.ts'
+import { InkMaterial } from './inkMaterial.ts'
+import { bind, joints, type Joint } from './rig.ts'
 import { ACCESSORIES, AVATARS, CHARMS, FACES, GEAR, SKINS, TINTS, WEAPONS } from './wardrobe.ts'
 
-let patchedSkinning = false
-// Fighters bind at most two bones per vertex (skinWeight.zw are always 0).
-// Patch the shared skinning chunks so main, shadow, mirror, silhouette and
-// outline passes fetch only boneMatX and conditionally boneMatY.
-export function patchTwoBoneSkinning() {
-  if (patchedSkinning) return
-  patchedSkinning = true
-  ShaderChunk.skinbase_vertex = /* glsl */ `
-#ifdef USE_SKINNING
-	mat4 boneMatX = getBoneMatrix( skinIndex.x );
-	mat4 boneMatY = mat4( 0.0 );
-	if ( skinWeight.y > 0.0 ) {
-		boneMatY = getBoneMatrix( skinIndex.y );
-	}
-#endif`
-  ShaderChunk.skinnormal_vertex = /* glsl */ `
-#ifdef USE_SKINNING
-	vec4 skinNormal = bindMatrix * vec4( objectNormal, 0.0 );
-	vec4 skinnedNormal = boneMatX * skinNormal * skinWeight.x;
-	if ( skinWeight.y > 0.0 ) skinnedNormal += boneMatY * skinNormal * skinWeight.y;
-	objectNormal = ( bindMatrixInverse * skinnedNormal ).xyz;
-	#ifdef USE_TANGENT
-		vec4 skinTangent = bindMatrix * vec4( objectTangent, 0.0 );
-		vec4 skinnedTangent = boneMatX * skinTangent * skinWeight.x;
-		if ( skinWeight.y > 0.0 ) skinnedTangent += boneMatY * skinTangent * skinWeight.y;
-		objectTangent = ( bindMatrixInverse * skinnedTangent ).xyz;
-	#endif
-#endif`
-  ShaderChunk.skinning_vertex = /* glsl */ `
-#ifdef USE_SKINNING
-	vec4 skinVertex = bindMatrix * vec4( transformed, 1.0 );
-	vec4 skinned = boneMatX * skinVertex * skinWeight.x;
-	if ( skinWeight.y > 0.0 ) skinned += boneMatY * skinVertex * skinWeight.y;
-	transformed = ( bindMatrixInverse * skinned ).xyz;
-#endif`
-}
-patchTwoBoneSkinning()
+export { bind, joints, type Joint }
 
 export const eyeGlyphs = new Map<string, string>()
 export const equipmentTips = new Map<string, Vector3>()
@@ -133,35 +89,6 @@ export const rivals: Record<string, Rival> = {
   pod: { inks: [0x7fd14a, 0x2f6a45, 0xff8fc8], parts: ['pod'], still: true },
 }
 
-// Bind pivots in art/fighter.py coordinates.
-export const bind = {
-  chest: [0, 330, 0],
-  head: [0, 509, 0],
-  armR: [-103, 422, 0],
-  handR: [-162, 357, 8],
-  armL: [103, 422, 0],
-  handL: [162, 357, 8],
-  thighR: [-48, 325, 0],
-  shinR: [-72, 202, 0],
-  footR: [-87, 121, 0],
-  tail: [-70, 492, -96],
-  thighL: [48, 325, 0],
-  shinL: [72, 202, 0],
-  footL: [87, 121, 0],
-  coat: [0, 330, 0],
-  sleeveL: [103, 422, 0],
-  sleeveR: [-103, 422, 0],
-  // Swing from the weapon. The hero moves both to where it carries them.
-  charm: DANGLE,
-  lamp: DANGLE,
-  // Bends inside a rigid piece. Each shares its parent's origin, so anything
-  // measured from the chest, elbow or neck stays where it was. See `hinges`.
-  ribs: [0, 330, 0],
-  fistL: [162, 357, 8],
-  fistR: [-162, 357, 8],
-  prop: [-162, 357, 8],
-  crest: [0, 509, 0],
-}
 // Where each of those bends turns, relative to the origin it shares.
 export const hinges = {
   ribs: { of: 'chest', at: new Vector3(0, 62, 0).divideScalar(375) },
@@ -172,8 +99,6 @@ export const hinges = {
 } as const
 export type Hinge = keyof typeof hinges
 export const seams = { coat: 'chest', sleeveL: 'armL', sleeveR: 'armR' } as const
-export type Joint = keyof typeof bind
-export const joints = Object.keys(bind) as Joint[]
 // Match the creature anatomy in art/fighter.py. Keep the shared set of
 // joint indices so the skinning, hit effects and KO solver remain common.
 export const creatures: Record<string, typeof bind> = {
@@ -684,43 +609,6 @@ export function fighterArt(
 
 // Paint jobs for the weapon slots. Each one swaps between the weapon's paint
 // and its trim in bind space, so the pattern stays put as the weapon swings.
-const weaponFinish = /* glsl */ `
-  float grain(float n) { return fract(sin(n*91.7)*437.58); }
-  vec3 weaponFinish(int slot, out float gilt) {
-    vec3 own = palette[slot], other = palette[21-slot];
-    int kind = int(finish+.5);
-    gilt = 0.;
-    if (kind==1) {
-      // Back into the glove, where +Y is up. Each column runs its own length.
-      vec3 p = rest*375. - vec3(-162.,357.,8.);
-      float across = (.8*p.x-.6*p.y - .8*(.6*p.x+.8*p.y))/21.;
-      float n = floor(across), f = 2.*fract(across)-1.;
-      float run = 14. + 92.*grain(n)*sqrt(max(0.,1.-f*f*.82));
-      return mix(own, other, smoothstep(-1.2,1.2,p.z-brim+run));
-    }
-    if (kind==2) {
-      float climb = rest.z*375.-8.-brim;
-      vec2 cell = fract(printCoord*.3)-.5;
-      float r = .74*smoothstep(-190.,150.,climb), w = fwidth(printCoord.x)*.3+.02;
-      return mix(other, own, smoothstep(r-w,r+w,length(cell)));
-    }
-    if (kind==3) {
-      vec2 flat2 = (mat2(.866,-.50,.50,.866)*printCoord)*6.25/46.;
-      vec2 w = fwidth(flat2)+.001;
-      vec2 s = smoothstep(vec2(0.),w,abs(fract(flat2)-.5)) * sign(fract(flat2)-.5);
-      return mix(own, other, .5+.5*s.x*s.y);
-    }
-    if (kind==4) {
-      vec3 p = rest*7.5;
-      float a = dot(sin(p*1.3+2.1*cos(p.yzx*1.7)),vec3(.41,.33,.37));
-      float b = dot(sin(p.zxy*2.3+1.6*cos(p.xyz*2.9)),vec3(.37,.4,.31));
-      float vein = 1.-smoothstep(.022,.05,min(abs(a),abs(b)+.03));
-      gilt = vein;
-      return mix(own, vec3(1.,.56,.08), vein);
-    }
-    return own;
-  }
-`
 
 const CORES = 6
 export function inkMaterial(core: number, cloth: number, glow: number) {
@@ -739,7 +627,6 @@ export function inkMaterial(core: number, cloth: number, glow: number) {
     cloth,
     glow,
   ].map((value) => new Color(value))
-  const material = new MeshLambertMaterial({ toneMapped: false })
   const effects = {
     palette: { value: colors },
     // Index into FINISHES, and how high up the weapon running paint starts.
@@ -762,174 +649,5 @@ export function inkMaterial(core: number, cloth: number, glow: number) {
     cores: { value: Array.from({ length: CORES }, () => new Vector4(0, 0, 0, 0)) },
     dyes: { value: Array.from({ length: CORES }, () => new Color()) },
   }
-  material.onBeforeCompile = (shader) => {
-    Object.assign(shader.uniforms, effects, sunlightUniforms, { keyTint: sunlight.keyTint })
-    shader.vertexShader =
-      `
-      attribute vec3 art;
-      varying float fitted;
-      varying vec3 rest;
-      uniform vec3 palette[13];
-      uniform float grain;
-      varying vec3 paint;
-      varying vec3 printData;
-      varying vec2 printCoord;
-      uniform float jelly;
-      varying vec3 lens;
-    ` +
-      shader.vertexShader.replace(
-        '#include <begin_vertex>',
-        `
-      #include <begin_vertex>
-      rest = position;
-      lens = jelly > 0. ? (inverse(modelViewMatrix)*vec4(0.,0.,0.,1.)).xyz : vec3(0.);
-      fitted=step(${joints.indexOf('coat') - 0.5},skinIndex.y)*step(skinIndex.y,${joints.indexOf('sleeveR') + 0.5});
-      int code = int(art.x+0.5), slot = code%16, facing = code/16;
-      paint = palette[slot];
-      printData = vec3(float(slot), art.yz);
-      // Per-facet planar projection in bind space keeps the dots registered
-      // to the surface as the fighter moves or changes screen size.
-      vec3 n = abs(normal);
-      if (facing==0) facing = n.x > n.z && n.x > n.y ? 1 : n.y > n.z ? 2 : 3;
-      vec2 plane = facing==1 ? position.zy : facing==2 ? position.xz : position.xy;
-      printCoord = mat2(.866,.50,-.50,.866) * plane * grain;
-    `,
-      )
-    shader.fragmentShader =
-      `
-      varying vec3 paint;
-      varying vec3 printData;
-      varying vec2 printCoord;
-      uniform float hitFlash;
-      varying vec3 rest;
-      uniform float shock, scorch, heat, wet;
-      varying float fitted;
-      uniform float dampCloth, burntCloth;
-      uniform float power;
-      uniform vec3 pigment;
-      uniform vec3 palette[13];
-      uniform float finish, brim, jelly;
-      uniform vec4 cores[${CORES}];
-      uniform vec3 dyes[${CORES}];
-      varying vec3 lens;
-      ${weaponFinish}
-      ${sunlightShader}
-      uniform vec3 keyTint;
-    ` +
-      shader.fragmentShader.replace(
-        '#include <opaque_fragment>',
-        `
-      int slot = int(printData.x+0.5);
-      vec3 coat = paint;
-      float gilt = 0.;
-      if (slot==12) slot = 8;
-      else if (slot>=10) {
-        coat = weaponFinish(slot, gilt);
-        slot -= 9;
-      }
-      vec3 eye = normalize(vViewPosition);
-      float rim = pow(1.0-clamp(dot(eye,normal),0.0,1.0), 4.0);
-      // Shade each cut from the sun that throws the shadows.
-      vec3 sun = ${sunwardHere};
-      float facet = dot(normal,sun);
-      vec3 illumination = clamp(outgoingLight*${sunlightHere},.05,1.8);
-      float occlusion = .91 + .09 * dot(normal,eye);
-      vec3 base = coat * printData.y * (.34 + illumination*.68 + .26*facet)*occlusion;
-      vec3 ink = pigment * (power*.55) * (.15+rim);
-      if (slot==1 || slot==2 || slot==3) {
-        float gloss = slot==1?1.:slot==2?.21:.62;
-        vec3 reflection = reflect(-eye,normal);
-        float glint = pow(max(0.,dot(reflection,normalize(vec3(-.3,.73,.61)))),27.);
-        // A softened edge sweeps past the band within a pixel or two. Spread it
-        // out there, or it breaks into dashes.
-        float sweep = fwidth(reflection.y);
-        float strip = smoothstep(.72-sweep,.75+sweep,reflection.y)*(1.-smoothstep(.77-sweep,.79+sweep,reflection.y))/(1.+24.*sweep);
-        glint /= 1.+6.*sweep;
-        base += vec3(.98,.94,.91)*(.31*glint+.085*rim+.18*strip)*gloss;
-        // Light wraps the edge that faces the sun and leaves the other in ink.
-        base += keyTint*.2*rim*smoothstep(.1,.7,facet)*gloss;
-        base += ink;
-        base += gilt*vec3(1.,.77,.34)*(.12+.9*glint+.5*strip);
-        if (slot==1) base *= mix(vec3(1.,.82,.67),vec3(1.),smoothstep(.31,.78,illumination.r));
-      } else if (slot==5) {
-        vec3 reflection = reflect(-eye,normal);
-        float gleam = smoothstep(.44,.85, reflection.y - reflection.x*.21);
-        base = paint * (.75 + .35*facet) + .035*rim + ink*.3 + gleam*.046;
-      } else if (slot==9) {
-        base += pow(max(0.,dot(reflect(-eye,normal),normalize(vec3(.15,.6,.79)))),24.)*.53;
-      } else if (slot==8) {
-        base = mix(paint*1.13*printData.y,pigment,power);
-      } else if (slot==0) {
-        base = paint;
-      }
-      float print = 1.;
-      if (jelly>0. && slot==1) {
-        // Look on through the skin. It is darker the deeper it goes, and
-        // light gathers along the edge furthest from the sun.
-        print = 0.;
-        vec3 ray = normalize(rest-lens);
-        float face = clamp(dot(eye,normal),0.,1.);
-        vec3 deep = palette[2];
-        base = mix(coat*1.04, mix(deep,coat,.32), smoothstep(.3,.95,face)*.72)*(.62+.4*illumination);
-        // It is cut like glass, so each face catches the sun its own way.
-        base *= printData.y*(.84+.3*smoothstep(-.5,.9,facet));
-        base += coat*.5*pow(1.-face,2.)*smoothstep(.5,-.6,facet);
-        float near = 1e3;
-        float grain = length(fwidth(rest));
-        for (int i=0;i<${CORES};i++) {
-          vec4 core = cores[i];
-          if (core.w<.01) continue;
-          vec3 to = core.xyz-rest;
-          float along = dot(to,ray), h = core.w*core.w-dot(to,to)+along*along;
-          if (along<=0.) continue;
-          // A soft halo of its color, then the core with a hard edge.
-          float miss = sqrt(max(0.,dot(to,to)-along*along))/core.w;
-          float murk = exp(-.55*max(0.,along));
-          base = mix(base,dyes[i],.38*murk*(1.-smoothstep(1.,1.9,miss)));
-          if (h<=0. || along>near) continue;
-          near = along;
-          vec3 at = normalize(ray*(along-sqrt(h))-to);
-          float lit = .5+.5*dot(at,-ray);
-          vec3 orb = dyes[i]*(.62+.6*lit)+vec3(1.)*.75*smoothstep(.93,.97,dot(at,normalize(vec3(-.4,.75,.5)-ray*.4)));
-          float brink = max(.02,grain/core.w);
-          base = mix(base,mix(orb,vec3(.02,.012,.018),smoothstep(.87,.92,miss)),(.55+.45*murk)*(1.-smoothstep(1.-brink,1.,miss)));
-        }
-        vec3 bounce = reflect(-eye,normal);
-        float window_ = smoothstep(.955,.97,dot(bounce,normalize(vec3(-.6,.79,.12))));
-        base += vec3(1.,.98,.95)*(.72*window_+.22*smoothstep(.55,.95,1.-face)*smoothstep(-.1,.7,facet));
-        base += ink;
-      }
-      float radius = clamp(printData.z,0.,1.)*.398*print;
-      float footprint = max(fwidth(printCoord.x),fwidth(printCoord.y));
-      float edge = max(.025,footprint*.5);
-      float dots = 1. - smoothstep(radius-edge,radius+edge,length(fract(printCoord)-.5));
-      base *= 1.-.988*dots*(1.-smoothstep(.25,.87,footprint))*smoothstep(.0,.15,radius);
-      float moisture=max(wet,fitted*dampCloth);
-      if (moisture>0. && slot!=0) {
-        vec3 reflected=reflect(-eye,normal);
-        float stripe=smoothstep(.64,.69,reflected.y+.16*reflected.x);
-        float glint=pow(max(0.,dot(reflected,normalize(vec3(-.42,.54,.74)))),46.);
-        base=mix(base,base*vec3(.34,.69,.84)+vec3(.05,.56,1.)*(.12+rim+.24*stripe)+1.7*glint,moisture);
-      }
-      float soot=max(scorch,fitted*burntCloth);
-      if (soot>0. && slot!=0) {
-        // Burn through the original print in bind space. Hot contours
-        // quench with the status, leaving just the cooling charcoal.
-        vec3 p=rest*17.;
-        float ash=dot(sin(p+cos(p.zxy*1.63)),vec3(.34,.29,.37));
-        float coverage=smoothstep(-.52,-.2,ash+.11)*soot;
-        float seam=1.-smoothstep(.018,.12,abs(ash+.25));
-        vec3 coal=vec3(.014,.009,.018)*(.81+facet)+base*.055;
-        base=mix(base,coal,coverage);
-        base+=vec3(1.,.15,.012)*heat*(seam*1.45+rim*.61+.045);
-        if (slot==8) base+=heat*vec3(1.,.53,.08);
-      }
-      if (gloom>0. && slot!=0 && slot!=8) base *= ${gloomHere};
-      base = mix(base,vec3(1.,.94,.91),hitFlash*(slot==0?.18:jelly>0.?.34:.88));
-      outgoingLight=mix(base,vec3(.009,.003,.028)+vec3(.36,.23,1.)*rim,shock);
-      #include <opaque_fragment>
-    `,
-      )
-  }
-  return { material, effects }
+  return { material: new InkMaterial(effects), effects }
 }

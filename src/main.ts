@@ -84,6 +84,7 @@ async function start() {
   // in a browser that has only just opened.
   await painted()
   const world = new World()
+  await world.start()
   world.onProgress = (amount) => menu.progress(amount)
 
   let touchCssLoaded = false
@@ -1164,5 +1165,5 @@ async function start() {
 start().catch((e) => {
   console.error(e)
   document.getElementById('ui')!.innerHTML =
-    '<section><h1>Couldn’t load</h1><p>Check WebGL 2 and reload the game.</p><button class="row active" onclick="location.reload()">Reload</button></section>'
+    '<section><h1>Couldn’t load</h1><p>Your browser needs WebGPU or WebGL 2. Update it, then reload the game.</p><button class="row active" onclick="location.reload()">Reload</button></section>'
 })

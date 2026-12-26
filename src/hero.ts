@@ -6,11 +6,11 @@ import {
   Skeleton,
   SkinnedMesh,
   Vector3,
-  MeshBasicMaterial,
   GreaterDepth,
   type Material,
   type Mesh,
 } from 'three'
+import { mod } from 'three/tsl'
 import {
   bind,
   creatures,
@@ -42,6 +42,8 @@ import { LOCAL_INK } from './layers.ts'
 import { temper } from './creatures/temper.ts'
 import { Wild } from './creatures/wild.ts'
 import { penWeight } from './resolution.ts'
+import { onScreen } from './shade.ts'
+import { PlainBasic } from './stock.ts'
 import { plantedSide } from './footfalls.ts'
 import type { Field } from './model.ts'
 import { CHARMS, type Hold } from './wardrobe.ts'
@@ -90,19 +92,8 @@ const lamp = new Color()
 // A dim, striped print shows the local fighter, and teammates in Horde,
 // behind tall scenery and big bosses.
 function throughCover(color: number) {
-  const material = new MeshBasicMaterial({ color, depthFunc: GreaterDepth, depthWrite: false })
-  material.onBeforeCompile = (shader) => {
-    shader.uniforms.pen = penWeight
-    shader.fragmentShader =
-      'uniform float pen;\n' +
-      shader.fragmentShader.replace(
-        '#include <opaque_fragment>',
-        `
-    if(mod((gl_FragCoord.x+gl_FragCoord.y)/pen,5.)>2.)discard;
-    #include <opaque_fragment>
-  `,
-      )
-  }
+  const material = new PlainBasic({ color, depthFunc: GreaterDepth, depthWrite: false })
+  material.maskNode = mod(onScreen.x.add(onScreen.y).div(penWeight), 5).lessThanEqual(2)
   return material
 }
 const behind = { local: throughCover(0xffe300), team: throughCover(0xf4ecdd) }

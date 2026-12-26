@@ -39,10 +39,11 @@ import { snapshotAge } from './prediction'
 import { inView } from './puppetBounds'
 import type { Resolution } from './resolution'
 import { createGame } from './sim'
-import { compileShadowAsync } from './shadowWarm'
 import { SwarmArt } from './swarmArt'
 import { Rewards } from './rewards'
 import { RINGS, type Draft } from './systems/chests'
+import { aside, castFrom, type Renderer } from './passes'
+import { shadowEdge } from './printMaterial'
 import { Air } from './weather'
 import { lean, rideTime, rush } from './ascent'
 import { SMOTHER } from './systems/bosses/lampblack'
@@ -71,7 +72,7 @@ const hexCache = new Map<string, number>()
 const savedViewport = new T.Vector4()
 const savedScissor = new T.Vector4()
 
-function renderTiny(renderer: T.WebGLRenderer, scene: T.Scene, camera: T.Camera) {
+function renderTiny(renderer: Renderer, scene: T.Scene, camera: T.Camera) {
   renderer.getViewport(savedViewport)
   renderer.getScissor(savedScissor)
   const scissorTest = renderer.getScissorTest()
@@ -135,7 +136,7 @@ function rehearsal(players: Player[]) {
 }
 
 export type MatchHost = {
-  renderer: T.WebGLRenderer
+  renderer: Renderer
   scene: T.Scene
   camera: T.PerspectiveCamera
   sun: T.DirectionalLight
@@ -154,7 +155,7 @@ export type MatchHost = {
   calm: () => Promise<void>
   // How far along the loading is, from 0 to 1.
   progress: (amount: number) => void
-  runPreMenu: (fn: (renderer: T.WebGLRenderer) => void) => Promise<void>
+  runPreMenu: (fn: (renderer: Renderer) => void) => Promise<void>
 }
 
 // `armor` is the plating last drawn, so a hit that left it whole reads as a glance.
@@ -418,10 +419,12 @@ export class MatchWorld {
     const warmSun = new T.DirectionalLight(0xfff7ef, 2.1 * 0.72)
     warmSun.position.set(-10, 20, 8).multiplyScalar(1.9)
     warmSun.castShadow = true
+    castFrom(warmSun)
     warmSun.shadow.mapSize.set(64, 64)
     warmSun.shadow.bias = -0.00016
     warmSun.shadow.normalBias = 0.025
     warmSun.shadow.radius = 2.6
+    Object.assign(warmSun.shadow, { filterNode: shadowEdge })
     Object.assign(warmSun.shadow.camera, { left: -25, right: 25, top: 25, bottom: -25, near: 0.1, far: 99 })
     warmSun.shadow.camera.updateProjectionMatrix()
     const warmRim = new T.DirectionalLight(0xfffaff, 0.6)
@@ -500,9 +503,7 @@ export class MatchWorld {
       host.progress(0.18)
       warmScene.updateMatrixWorld()
       const mainMeshes: T.Mesh[] = []
-      const shadowMeshes: T.Mesh[] = []
       const seenVariants = new Set<string>()
-      const seenShadowVariants = new Set<string>()
       const textures: T.Texture[] = []
       const seenTextures = new Set<T.Texture>()
       warmScene.traverse((o) => {
@@ -529,35 +530,19 @@ export class MatchWorld {
           seenVariants.add(key)
           mainMeshes.push(mesh)
         }
-        if (mesh.castShadow) {
-          // Thin leaves cast from both sides and need a different depth program from solid props.
-          const side = mats[0].shadowSide ?? mats[0].side
-          const skey = (mesh.customDepthMaterial?.id ?? 0) + '|' + side + geomFlags
-          if (!seenShadowVariants.has(skey)) {
-            seenShadowVariants.add(skey)
-            shadowMeshes.push(mesh)
-          }
-        }
       })
 
       const compilePromises: Promise<unknown>[] = []
-      const shadowTarget = new T.WebGLRenderTarget(1, 1)
-      try {
+      {
         for (let i = 0; i < mainMeshes.length;) {
           let budget = 2
           while (i < mainMeshes.length && budget > 0) {
             const mesh = mainMeshes[i++]
-            const heavy = [mesh.material].flat().some((m) => (m as T.ShaderMaterial).isShaderMaterial)
+            const heavy = [mesh.material]
+              .flat()
+              .some((m) => (m as unknown as { isNodeMaterial?: boolean }).isNodeMaterial)
             compilePromises.push(renderer.compileAsync(mesh, warmCam, warmScene))
             budget -= heavy ? 2 : 1
-          }
-          await host.yieldFrame()
-        }
-        for (let i = 0; i < shadowMeshes.length; i += 2) {
-          for (let j = i; j < Math.min(i + 2, shadowMeshes.length); j++) {
-            compilePromises.push(
-              compileShadowAsync(renderer, shadowMeshes[j], warmCam, warmScene, shadowTarget),
-            )
           }
           await host.yieldFrame()
         }
@@ -585,8 +570,6 @@ export class MatchWorld {
         await Promise.all(compilePromises)
         this.arena.warm(renderer)
         await host.yieldPace(0)
-      } finally {
-        shadowTarget.dispose()
       }
 
       // Slice 6 (pre-menu 16x16 draws): spread first-draw GPU pipeline creation
@@ -598,15 +581,7 @@ export class MatchWorld {
           effectChildren[i].visible = i >= start && i < end
         }
       }
-      const noShadowDraw = (r: T.WebGLRenderer, fn: () => void) => {
-        const autoShadow = r.shadowMap.autoUpdate
-        r.shadowMap.autoUpdate = false
-        try {
-          fn()
-        } finally {
-          r.shadowMap.autoUpdate = autoShadow
-        }
-      }
+      const noShadowDraw = (r: Renderer, fn: () => void) => aside(r, true, fn)
 
       // 6a1: Arena meshes only (printMaterial, outline, chips, clouds).
       await host.runPreMenu((r) => {
@@ -709,6 +684,7 @@ export class MatchWorld {
       this.blobs.count = 0
       this.blobs.visible = false
       warmSun.shadow.dispose()
+      castFrom(host.sun)
     }
   }
 
@@ -1416,6 +1392,7 @@ export class MatchWorld {
       // stageFrame restores visibility and keeps off-screen poses current.
       this.view.setFromProjectionMatrix(
         this.projection.multiplyMatrices(host.camera.projectionMatrix, host.camera.matrixWorldInverse),
+        host.camera.coordinateSystem,
       )
       for (const p of this.cast.values()) {
         const root = p.hero.root

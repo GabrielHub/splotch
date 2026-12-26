@@ -1,6 +1,6 @@
 // The Maker, the Maker's hands, and what rolls about Kingpin's alley. Each has
 // a sculpt and a pose. Forward is +Z at rest.
-import { Color, Euler, Quaternion, Vector3, type Material } from 'three'
+import { Color, Euler, Quaternion, Vector3, type NodeMaterial } from 'three/webgpu'
 import { light, shell } from './beasts'
 import { Carved, type Cast, type Inks, type Rig } from './carved'
 import * as alley from './creatures/alley'
@@ -21,7 +21,7 @@ import {
 import { BOWLED, dyeOf, dyes } from './systems/bosses/kingpin'
 import { CLOTH, CLOTH2, CORE2, GLOW, Sculpt } from './sculpt'
 import { ON_EDGE } from './systems/upright'
-import { veiled } from './veil'
+import { veil } from './veil'
 
 const sides = [-1, 1]
 export type FigureKind =
@@ -89,12 +89,12 @@ export class Figure extends Carved {
   constructor(kind: FigureKind) {
     super(inks[kind], art(kind))
     this.kind = kind
-    if (handIndex(kind) >= 0) veiled(this.art.material)
+    if (handIndex(kind) >= 0) this.art.material.maskNode = veil()
     this.animate(0)
   }
   standOut() {
     super.standOut()
-    if (handIndex(this.kind) >= 0) veiled(this.contour!.material as Material)
+    if (handIndex(this.kind) >= 0) (this.contour!.material as NodeMaterial).maskNode = veil()
   }
   animate(dt: number, pose: Pose = {}, actor?: Actor, rig?: Rig, owner?: Actor) {
     const fall = this.begin(dt, pose, rig)

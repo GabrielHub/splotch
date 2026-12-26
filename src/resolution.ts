@@ -1,3 +1,5 @@
+import { uniform } from 'three/tsl'
+
 // How many pixels to draw. Low and Ultra are fixed. Auto starts at the full
 // resolution of the display and gives some up if this computer can't keep pace.
 export type Quality = 'auto' | 'ultra' | 'low'
@@ -17,7 +19,7 @@ const WINDOW = 0.75
 const BUSY = 1 / 57
 
 // Weight of a pen line in device pixels, relative to a 1080p frame.
-export const penWeight = { value: 1 }
+export const penWeight = uniform(1)
 
 export class Resolution {
   quality: Quality = 'auto'

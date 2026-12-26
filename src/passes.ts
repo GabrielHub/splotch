@@ -1,13 +1,13 @@
-import { OrthographicCamera, type Light, type Object3D, type WebGPURenderer } from 'three/webgpu'
+import { OrthographicCamera, type DirectionalLight, type Object3D, type WebGPURenderer } from 'three/webgpu'
 import { finished } from './shade.ts'
 
 export type Renderer = WebGPURenderer
 // Looks straight at a sheet that fills the picture.
 export const lens = new OrthographicCamera(-1, 1, 1, -1, 0, 1)
 
-let sun: Light | undefined
+let sun: DirectionalLight | undefined
 // The one light that throws shadows. Only the main pass redraws its map.
-export const castFrom = (light: Light) => void (sun = light)
+export const castFrom = (light: DirectionalLight) => void (sun = light)
 
 // Draw something for another pass to read: no new shadows, and either light or
 // finished color. Puts the target and both settings back afterwards.

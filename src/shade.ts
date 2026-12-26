@@ -1,16 +1,20 @@
-import { mat2, mix, sRGBTransferOETF, uniform, vec2 } from 'three/tsl'
-import { NodeMaterial, type Node } from 'three/webgpu'
+import { mat2, mix, screenCoordinate, screenSize, sRGBTransferOETF, uniform, vec2 } from 'three/tsl'
+import { NodeMaterial, UniformArrayNode, type Node } from 'three/webgpu'
 
 // A value inside a shader. Three types each step of a chain by its exact kind,
 // which says little about a drawing and a great deal about the type checker.
-// eslint-disable-next-line @typescript-eslint/no-explicit-any
-export type Shade = Node & Record<string, any>
+/* eslint-disable @typescript-eslint/no-explicit-any */
+export type Shade = Node & { [name: string]: any } & ((...parts: any[]) => Shade)
+/* eslint-enable @typescript-eslint/no-explicit-any */
 
 // A 2 x 2 matrix by columns, in the order GLSL takes them. Three reads four
 // plain numbers by rows, which would turn every halftone the other way.
 export const turn = (a: number, b: number, c: number, d: number): Shade => mat2(vec2(a, b), vec2(c, d))
 // The angle our halftone screens are printed at.
 export const SCREEN = turn(0.92, 0.39, -0.39, 0.92)
+// Where a point is on the picture, in pixels up from its lower left corner.
+// Three counts down from the top, which would lean every screen the other way.
+export const onScreen = vec2(screenCoordinate.x, screenSize.y.sub(screenCoordinate.y))
 
 // 1 while a pass draws finished colors for the eye, 0 while it draws light for
 // another pass to use, such as the water mirror.
@@ -22,12 +26,44 @@ export const display = (light: Shade): Shade => mix(light, sRGBTransferOETF(ligh
 // A material drawn wholly by us. `uniforms` holds what the rest of the game
 // sets by name, exactly as before.
 export class Drawn<U extends Record<string, unknown> = Record<string, unknown>> extends NodeMaterial {
-  constructor(
-    readonly uniforms: U,
-    options: Partial<NodeMaterial> = {},
-  ) {
+  readonly uniforms: U
+  constructor(uniforms: U, options: Partial<NodeMaterial> = {}) {
     super()
+    this.uniforms = uniforms
     this.fog = this.lights = false
     Object.assign(this, options)
   }
+  // Our shaders multiply by their own alpha. The flag only picks the blending.
+  override setupPremultipliedAlpha(_builder: unknown, out: Shade) {
+    return out as never
+  }
 }
+
+// Every fighter has its own colors and wounds but shares one shader. Reading
+// them from whichever material is being drawn keeps it that way: a value of a
+// material's own would have Three build the whole shader again for each spawn.
+type Worn = { effects: Record<string, { value: unknown }> }
+const worn = (frame: { material?: unknown }, name: string) => (frame.material as Worn).effects[name].value
+export const wornValue = (name: string, start: unknown): Shade =>
+  uniform(start as number).onObjectUpdate((frame: unknown) =>
+    worn(frame as { material: unknown }, name),
+  ) as Shade
+
+type ListNode = new (
+  list: unknown[],
+  type: string,
+) => { array: unknown[]; updateType: string; update(frame: unknown): void }
+class WornList extends (UniformArrayNode as unknown as ListNode) {
+  readonly wears: string
+  constructor(name: string, list: unknown[], type: string) {
+    super(list, type)
+    this.wears = name
+    this.updateType = 'object'
+  }
+  override update(frame: unknown) {
+    this.array = worn(frame as { material?: unknown }, this.wears) as unknown[]
+    super.update(frame)
+  }
+}
+export const wornList = (name: string, list: unknown[], type: string): Shade =>
+  new WornList(name, list, type) as unknown as Shade

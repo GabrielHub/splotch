@@ -33,13 +33,9 @@ export const board = Fn(([p]: [Shade]) => {
     found.assign(mine.select(vec3(b, 1), found))
   }
   return seams.z.lessThan(0.5).select(vec3(p, 1), found)
-}).setLayout({ name: 'board', type: 'vec3', inputs: [{ name: 'p', type: 'vec2' }] })
-// How far something standing at this point has been carried.
-export const carriedAt = Fn(([p]: [Shade]) => p.sub(board(p).xy)).setLayout({
-  name: 'carriedAt',
-  type: 'vec2',
-  inputs: [{ name: 'p', type: 'vec2' }],
 })
+// How far something standing at this point has been carried.
+export const carriedAt = Fn(([p]: [Shade]) => p.sub(board(p).xy))
 
 // The parts of the world where a square of the closed floor is now.
 export function strewn(

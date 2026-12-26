@@ -1,40 +1,51 @@
 import * as T from 'three'
-import { sunlight, sunwardShader } from './sunlight.ts'
+import {
+  attribute,
+  cameraWorldMatrix,
+  diffuseColor,
+  dot,
+  max,
+  normalize,
+  normalLocal,
+  normalView,
+  positionGeometry,
+  positionViewDirection,
+  smoothstep,
+  transformNormalToView,
+  vec3,
+  vec4,
+  vertexStage,
+} from 'three/tsl'
+import type { Shade } from './shade.ts'
+import { PlainLambert } from './stock.ts'
+import { sunward } from './sunlight.ts'
 
 // Keep the two ink tones down each side of the leaf. Let a little light
 // through the thin tips and roll off the peak of a nearby spell.
-export function leafMaterial() {
-  const mat = new T.MeshLambertMaterial({ vertexColors: true, side: T.DoubleSide })
-  mat.onBeforeCompile = (shader) => {
-    shader.uniforms.slant = sunlight.slant
-    shader.vertexShader =
-      sunwardShader +
-      shader.vertexShader.replace(
-        '#include <color_vertex>',
-        /* glsl */ `
-      #include <color_vertex>
-      mat3 basis=mat3(instanceMatrix);
-      vec3 n=normalize(basis*(normal/vec3(dot(basis[0],basis[0]),dot(basis[1],basis[1]),dot(basis[2],basis[2]))));
-      float sun=dot(n,sunward());
-      float tips=smoothstep(.08,.55,position.y);
-      float through=max(0.,-sun);
-      vColor.rgb*=.68+.46*max(0.,sun)+.48*through;
-      vColor.rgb+=vec3(.18,.19,.045)*tips*(through+.35*(1.-abs(sun)));
-    `,
-      )
-    shader.fragmentShader = shader.fragmentShader.replace(
-      '#include <opaque_fragment>',
-      /* glsl */ `
-        float rim=1.-abs(dot(normal,normalize(vViewPosition)));
-        float peak=max(outgoingLight.r,max(outgoingLight.g,outgoingLight.b));
-        vec3 light=outgoingLight/(1.+.65*peak);
-        outgoingLight=diffuseColor.rgb*(.42+.23*rim*rim)+.84*light;
-        #include <opaque_fragment>
-      `,
+class LeafMaterial extends PlainLambert {
+  constructor() {
+    super({ side: T.DoubleSide })
+    // The normal of the turned and stretched instance, in the world.
+    const sun = dot(
+      normalize(transformNormalToView(normalLocal).transformDirection(cameraWorldMatrix)),
+      sunward,
     )
+    const tips = smoothstep(0.08, 0.55, positionGeometry.y)
+    const through = max(0, sun.negate())
+    const lit = max(0, sun).mul(0.46).add(through.mul(0.48)).add(0.68)
+    const warm = vec3(0.18, 0.19, 0.045)
+      .mul(tips)
+      .mul(through.add(sun.abs().oneMinus().mul(0.35)))
+    this.colorNode = vertexStage(attribute('color', 'vec3').mul(lit).add(warm)) as never
   }
-  return mat
+  protected override shade(out: Shade): Shade {
+    const rim = dot(normalView, positionViewDirection).abs().oneMinus()
+    const peak = max(out.r, max(out.g, out.b))
+    const light = out.rgb.div(peak.mul(0.65).add(1))
+    return vec4(diffuseColor.rgb.mul(rim.mul(rim).mul(0.23).add(0.42)).add(light.mul(0.84)), out.a)
+  }
 }
+export const leafMaterial = () => new LeafMaterial()
 
 // A single tuft or flowering sprig per instance. The raised midrib and
 // alternating sides keep each leaf readable from the overhead camera.

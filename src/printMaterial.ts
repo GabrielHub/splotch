@@ -1,50 +1,760 @@
-import { MeshPhongMaterial, type Color, type Texture } from 'three'
-import { courtShader, SHORE, type Pigment } from './pigment.ts'
+import {
+  LightingModel,
+  MeshPhongNodeMaterial,
+  type Color,
+  type NodeBuilder,
+  type Texture,
+} from 'three/webgpu'
+import {
+  attribute,
+  cameraViewMatrix,
+  cameraWorldMatrix,
+  clamp,
+  cos,
+  dFdx,
+  dFdy,
+  dot,
+  exp2,
+  float,
+  floor,
+  Fn,
+  fract,
+  fwidth,
+  If,
+  int,
+  inverseSqrt,
+  length,
+  mat2,
+  max,
+  min,
+  mix,
+  mod,
+  modelWorldMatrix,
+  normalGeometry,
+  normalize,
+  normalView,
+  PCFShadowFilter,
+  positionGeometry,
+  positionLocal,
+  positionViewDirection,
+  pow,
+  referenceAttribute,
+  sign,
+  sin,
+  smoothstep,
+  step,
+  texture,
+  textureSize,
+  uniform,
+  uniformArray,
+  uv,
+  varying,
+  varyingProperty,
+  vec2,
+  vec3,
+  vec4,
+} from 'three/tsl'
+import { courtPrint, SHORE, type Pigment } from './pigment.ts'
 import { CRATER } from './collision.ts'
-import { floorPages, pagesShader } from './floorPages.ts'
-import { penWeight } from './resolution.ts'
-import { FIELD, sunlight, sunlightShader, sunlightUniforms } from './sunlight.ts'
-import { carried, weatheredShader, weatheredUniforms } from './weather.ts'
-import { worldColorShader, type worldColor } from './worldColor.ts'
+import { carriedAt } from './floorPages.ts'
+import { penWeight as pen } from './resolution.ts'
+import { SCREEN, display, type Shade } from './shade.ts'
+import { FIELD, lampHue, sunlight, sunlightAt } from './sunlight.ts'
+import { weathered } from './weather.ts'
+import type { worldColor } from './worldColor.ts'
 
 // The stock filter trades its banding for noise. A pen shadow needs a
 // steady edge, so weigh a 5 x 5 tent with nine bilinear comparisons.
-const penShadow = /* glsl */ `
-float penShadow(){
-  #if defined(USE_SHADOWMAP) && defined(SHADOWMAP_TYPE_PCF) && NUM_DIR_LIGHT_SHADOWS > 0
-    if(!receiveShadow) return 1.;
-    vec3 at=vDirectionalShadowCoord[0].xyz/vDirectionalShadowCoord[0].w;
-    #ifdef USE_REVERSED_DEPTH_BUFFER
-      at.z-=directionalLightShadows[0].shadowBias;
-    #else
-      at.z+=directionalLightShadows[0].shadowBias;
-    #endif
-    if(min(at.x,at.y)<0. || max(at.x,at.y)>1. || at.z>1.) return 1.;
-    vec2 size=directionalLightShadows[0].shadowMapSize;
-    vec2 grid=at.xy*size+.5;
-    vec2 base=floor(grid);
-    vec2 f=grid-base;
-    base=(base-.5)/size;
-    vec3 wx=vec3(4.-3.*f.x,7.,1.+3.*f.x), wy=vec3(4.-3.*f.y,7.,1.+3.*f.y);
-    vec3 ox=vec3((3.-2.*f.x)/wx.x-2.,(3.+f.x)/7.,f.x/wx.z+2.)/size.x;
-    vec3 oy=vec3((3.-2.*f.y)/wy.x-2.,(3.+f.y)/7.,f.y/wy.z+2.)/size.y;
+type Lookup = { depthTexture: Texture; shadowCoord: Shade; shadow: { mapSize: { x: number; y: number } } }
+const penShadow = ({ depthTexture, shadowCoord, shadow }: Lookup) =>
+  Fn(() => {
+    const size = vec2(shadow.mapSize.x, shadow.mapSize.y)
+    const grid = shadowCoord.xy.mul(size).add(0.5).toVar()
+    const whole = floor(grid).toVar()
+    const f = grid.sub(whole).toVar()
+    const base = whole.sub(0.5).div(size).toVar()
+    const weights = (t: Shade) => [t.mul(-3).add(4), float(7), t.mul(3).add(1)].map((w) => w.toVar())
+    const places = (t: Shade, w: Shade[], span: Shade) =>
+      [t.mul(-2).add(3).div(w[0]).sub(2), t.add(3).div(7), t.div(w[2]).add(2)].map((o) => o.div(span).toVar())
+    const wx = weights(f.x)
+    const wy = weights(f.y)
+    const ox = places(f.x, wx, size.x)
+    const oy = places(f.y, wy, size.y)
+    const look = (i: number, j: number): Shade =>
+      wx[i].mul(wy[j]).mul(texture(depthTexture, base.add(vec2(ox[i], oy[j]))).compare(shadowCoord.z))
     // Most of the court is wholly lit or wholly shaded. Its corners say so.
-    float sum=0.;
-    for(int j=0;j<3;j+=2) for(int i=0;i<3;i+=2)
-      sum+=wx[i]*wy[j]*texture(directionalShadowMap[0],vec3(base+vec2(ox[i],oy[j]),at.z));
-    if(sum<.001) return 0.;
-    if(sum>24.999) return 1.;
-    for(int k=1;k<9;k+=2){
-      int i=k%3, j=k/3;
-      sum+=wx[i]*wy[j]*texture(directionalShadowMap[0],vec3(base+vec2(ox[i],oy[j]),at.z));
-    }
-    sum+=49.*texture(directionalShadowMap[0],vec3(base+vec2(ox[1],oy[1]),at.z));
-    return sum/144.;
-  #else
-    return 1.;
-  #endif
+    const sum = look(0, 0).add(look(2, 0)).add(look(0, 2)).add(look(2, 2)).toVar()
+    const share = sum.greaterThan(24.999).select(1, 0).toVar()
+    If(sum.greaterThanEqual(0.001).and(sum.lessThanEqual(24.999)), () => {
+      share.assign(
+        sum.add(look(1, 0)).add(look(0, 1)).add(look(2, 1)).add(look(1, 2)).add(look(1, 1)).div(144),
+      )
+    })
+    return share
+  })()
+// The paving takes the pen's edge and everything else the soft one.
+export const shadowEdge = (lookup: Lookup): Shade =>
+  Fn((_: Shade[], builder: NodeBuilder) =>
+    (builder as unknown as { material: { penned?: boolean } }).material.penned
+      ? penShadow(lookup)
+      : PCFShadowFilter(lookup),
+  )(int(0))
+
+const finish = attribute('finish', 'vec3') as Shade
+const wear = attribute('wear', 'vec4') as Shade
+const chipKind = attribute('kind', 'float') as Shade
+const flat = (node: Shade, name: string) => (varying(node, name) as Shade).setInterpolation('flat') as Shade
+const worldP = varyingProperty('vec3', 'stoneWorld') as Shade
+const adrift = varyingProperty('vec2', 'stoneAdrift') as Shade
+const localP = varying(positionGeometry, 'stoneLocal') as Shade
+const faceUV = varying(uv(), 'stoneFace') as Shade
+const faceInfo = flat(vec3(normalGeometry.x.abs(), finish.z, normalGeometry.y), 'stoneInfo')
+const surface = flat(vec3(finish.xy, chipKind), 'stoneSurface')
+const state = flat(wear, 'stoneState')
+
+const hatch = Fn(([s]: [Shade]) => {
+  const w = max(0.01, fwidth(s).mul(0.58)).toVar()
+  const line = smoothstep(w.negate().add(0.115), w.add(0.115), fract(s).sub(0.5).abs()).oneMinus()
+  return line.mul(smoothstep(0.23, 0.52, w).oneMinus())
+})
+export const stoneDots = Fn(([p, amount]: [Shade, Shade]) => {
+  const grid = SCREEN.mul(p).mul(16).toVar()
+  const d = length(fract(grid).sub(0.5))
+  const width = fwidth(grid).toVar()
+  const px = max(0.012, max(width.x, width.y).mul(0.52)).toVar()
+  const ink = smoothstep(amount.sub(px), amount.add(px), d).oneMinus()
+  return mix(ink, amount.mul(amount).mul(3.14), smoothstep(0.22, 0.68, px)).mul(smoothstep(0, 0.14, amount))
+})
+// The three stacked bands form a single angular thunderbolt. The
+// horizontal notch and arrow span the gaps between the pieces.
+const flash = Fn(([p]: [Shade]) => {
+  const { x, y } = p
+  const upper = x.sub(y.mul(1.27)).add(2.4).toVar()
+  const lower = x.sub(y.mul(1.22)).add(1.96).toVar()
+  const top = max(max(y.negate().add(1.322), upper.negate()), upper.sub(0.57))
+  const bridge = max(y.sub(1.428).abs().sub(0.106), max(upper.negate(), lower.sub(0.48)))
+  const tail = max(max(y.negate().add(0.91), y.sub(1.53)), lower.sub(0.24).abs().sub(0.24))
+  const arrow = max(x.add(0.68).abs().sub(y.sub(0.59).mul(1.4)), y.sub(1))
+  const w = max(0.001, fwidth(x).mul(0.64)).toVar()
+  return smoothstep(w.negate(), w, min(min(top, bridge), min(tail, arrow)))
+})
+
+type Court = { map: Texture; spot: Color }
+type Clock = { value: number }
+type Maps = ReturnType<typeof readings>
+const readings = (
+  paint: Pigment,
+  court: Court,
+  world: ReturnType<typeof worldColor>,
+  seal: Texture,
+  cracks: Texture,
+  time: Clock,
+  drained: Clock,
+) => ({
+  level: texture(paint.depth) as Shade,
+  art: texture(court.map) as Shade,
+  spot: uniform(court.spot) as Shade,
+  seal: texture(seal) as Shade,
+  cracks: texture(cracks) as Shade,
+  wet: texture(paint.splatter) as Shade,
+  restored: texture(paint.ground) as Shade,
+  contact: texture(paint.occlusion.map) as Shade,
+  wane: paint.wane as unknown as Shade,
+  tide: paint.tide as unknown as Shade,
+  world,
+  tones: uniformArray(world.tones.value as Color[], 'color') as unknown as Shade,
+  bare: world.bare as unknown as Shade,
+  flood: world.flood as unknown as Shade,
+  seconds: uniform(0).onRenderUpdate(() => time.value) as Shade,
+  drained: uniform(0).onRenderUpdate(() => drained.value) as Shade,
+})
+
+// What the color stage leaves for the light.
+type Print = { albedo: Shade; soaked: Shade; hard: Shade; contactShade: Shade; paintSlope: Shade }
+type Kinds = { under: (n: number) => Shade | boolean; kind: Shade }
+// Skip what this chip can never be when the shader is built, or ask as it runs.
+function when(test: Shade | boolean, yes: () => void, no?: () => void) {
+  if (test === true) return yes()
+  if (test === false) return no?.()
+  const branch = If(test, yes)
+  if (no) branch.Else(no)
 }
-`
+
+function colorStage(m: Maps, { under, kind }: Kinds): Print {
+  const { wet, wane } = m
+  // Splatter at this moment, as plain color and coverage.
+  const thin = (c: Shade): Shade => vec4(c.rgb.div(max(c.a, 0.004)), c.a.mul(wane))
+  const field = worldP.xz.div(FIELD).add(0.5).toVar()
+  const shade = surface.x
+  const style = surface.y
+  const is = (n: number): Shade => style.sub(n).abs().lessThan(0.01)
+  const tint = vec4(0).toVar()
+  const wash = vec4(0).toVar()
+  const alive = float(0).toVar()
+  // The live paint layer has a few texels per hand's width. Find the
+  // direction of the strongest edge, read the flat color on either side
+  // and cut between them at the weight of a screen pixel. Its colors stay
+  // premultiplied until the cut is made.
+  const cutPaint = (at: Shade, soft: Shade) =>
+    Fn(() => {
+      const texel = vec2(1)
+        .div(vec2(textureSize(wet, int(0))))
+        .toVar()
+      const read = (p: Shade): Shade => wet.sample(p).level(0)
+      const dx = read(at.add(vec2(texel.x, 0)))
+        .sub(read(at.sub(vec2(texel.x, 0))))
+        .toVar()
+      const dy = read(at.add(vec2(0, texel.y)))
+        .sub(read(at.sub(vec2(0, texel.y))))
+        .toVar()
+      const xx = dot(dx, dx).toVar()
+      const yy = dot(dy, dy).toVar()
+      const w = clamp(
+        max(length(dFdx(at)), length(dFdy(at)))
+          .mul(0.2)
+          .div(texel.x),
+        0.05,
+        0.5,
+      ).toVar()
+      const out = vec4(soft).toVar()
+      If(xx.add(yy).greaterThanEqual(0.012), () => {
+        const angle = dot(dx, dy).mul(2).atan(xx.sub(yy).add(1e-6)).mul(0.5).toVar()
+        const across = texel
+          .mul(1.3)
+          .mul(vec2(cos(angle), sin(angle)))
+          .toVar()
+        const a = read(at.sub(across)).toVar()
+        const b = read(at.add(across)).toVar()
+        const span = b.sub(a).toVar()
+        const t = dot(soft.sub(a), span).div(max(1e-4, dot(span, span)))
+        const cut = mix(a, b, smoothstep(w.negate().add(0.5), w.add(0.5), t))
+        out.assign(mix(soft, cut, smoothstep(0.012, 0.07, xx.add(yy))))
+      })
+      return out
+    })()
+  // How far the world's own color has come back. It arrives as a broken,
+  // inked shore with a screen of dots running ahead of it.
+  const revived = (p: Shade) =>
+    Fn(() => {
+      const { flood } = m
+      const run = flood.z
+        .sub(length(p.sub(flood.xy)))
+        .add(sin(p.x.mul(1.7).add(sin(p.y.mul(2.1)))).mul(0.5))
+        .add(sin(p.y.mul(3.3)).mul(0.3))
+      const d = m.restored
+        .sample(p.div(FIELD).add(0.5))
+        .r.sub(0.5)
+        .mul(2 * SHORE)
+        .sub(m.tide)
+        .toVar()
+      const dry = d.lessThan(-1.2).toVar()
+      d.addAssign(sin(p.x.mul(1.9).add(sin(p.y.mul(1.1)).mul(1.3))).mul(0.2))
+      d.addAssign(sin(p.y.mul(2.7).add(sin(p.x.mul(1.6)).mul(1.7))).mul(0.16))
+      const w = max(0.02, fwidth(d)).toVar()
+      const shore = max(
+        smoothstep(w.negate(), w, d),
+        stoneDots(p.mul(0.34), smoothstep(-0.8, 0.05, d).mul(0.62)),
+      )
+      return flood.z.greaterThan(0).and(run.greaterThan(0)).select(1, dry.select(0, shore))
+    })()
+  when(under(3.5), () => {
+    wash.assign(wet.sample(field))
+    tint.assign(thin(wash))
+    alive.assign(revived(worldP.xz))
+  })
+  const soaked = float(0).toVar()
+  const hard = float(0).toVar()
+  const contactShade = float(0).toVar()
+  const paintSlope = vec2(0).toVar()
+  const dye = state.rgb
+  const dyed = dye.r.greaterThanEqual(0)
+  const albedo = vec3(shade).toVar()
+  const crackUV = vec2(faceUV).toVar()
+
+  const paving = () => {
+    const inks = m.art.sample(field).rg.toVar()
+    const printColor = courtPrint(inks, m.spot).toVar()
+    const ao = m.contact.sample(field).r.toVar()
+    const tile = fract(dot(floor(worldP.xz.mul(0.5).add(0.5)), vec2(3.43, 4.67))).toVar()
+    const relief = printColor.r.mul(0.85).add(0.16)
+    If(is(1), () => {
+      albedo.mulAssign(printColor)
+    })
+    const rim4 = localP.x.abs().add(localP.z.abs()).toVar()
+    const rimWidth = fwidth(rim4).toVar()
+    If(dyed, () => {
+      albedo.assign(mix(albedo, albedo.mul(dye.mul(1.7).add(0.23)), 0.25))
+      If(is(1), () => {
+        const seam = rim4.sub(0.97).abs()
+        const lines = smoothstep(0.01, rimWidth.mul(0.57).add(0.032), seam).oneMinus()
+        const pin = smoothstep(0.115, 0.18, rim4).oneMinus()
+        albedo.assign(mix(albedo, dye.mul(0.81), lines.add(pin).mul(0.43)))
+      })
+    })
+    If(alive.greaterThan(0).and(is(1)), () => {
+      // Sunken stone is broken and dark. Press its color harder so it
+      // stays part of the picture instead of turning to mud.
+      const worn = smoothstep(0.04, 0.5, worldP.y.negate()).toVar()
+      const tone = m.world.at(worldP.xz).toVar()
+      const grey = vec3(dot(tone, vec3(0.3, 0.59, 0.11)))
+      tone.assign(max(vec3(0), mix(grey, tone, worn.mul(0.4).add(1))).mul(worn.mul(0.3).add(1)))
+      albedo.mulAssign(mix(vec3(1), tone, alive.mul(inks.r.oneMinus().add(inks.g))))
+    })
+    albedo.mulAssign(smoothstep(0.03, 1.2, worldP.y.negate()).mul(0.37).oneMinus())
+    const sheen = float(0).toVar()
+    const reach = max(localP.x.abs(), localP.z.abs()).toVar()
+    If(is(1), () => {
+      const aged = weathered(albedo, worldP.xz, reach.oneMinus(), m.seconds).toVar()
+      albedo.assign(aged.rgb)
+      sheen.assign(aged.a)
+    })
+    If(m.bare.greaterThan(0.1), () => {
+      // Wiped clean, down to paper and the faintest line between sheets.
+      const r = length(worldP.xz)
+        .add(sin(worldP.x.mul(1.3).add(sin(worldP.z.mul(1.7)))).mul(0.7))
+        .add(sin(worldP.z.mul(2.9)).mul(0.4))
+      const paper = vec3(1.5, 1.49, 1.46)
+        .mul(smoothstep(0.93, 0.985, reach).mul(0.12).oneMinus())
+        .mul(smoothstep(0.1, 1.4, worldP.y.negate()).mul(0.4).oneMinus())
+      albedo.assign(mix(albedo, paper, smoothstep(m.bare.sub(0.3), m.bare, r).oneMinus()))
+    })
+    const pool = float(0).toVar()
+    If(tint.a.greaterThan(0.02), () => {
+      const cut = thin(cutPaint(field, wash)).toVar()
+      pool.assign(smoothstep(0.06, 0.82, cut.a))
+      const lip = smoothstep(0.05, 0.34, tint.a.sub(0.42).abs()).oneMinus().toVar()
+      // Reuse the two samples across the lip as a height gradient.
+      // Rotate from the nib's axes back to the paving's XZ axes.
+      const along = vec2(0.00084, 0.0012)
+      const across = vec2(-0.0012, 0.00084)
+      const near = vec2(wet.sample(field.sub(along)).a, wet.sample(field.sub(across)).a)
+      const slope = vec2(tint.a).sub(near.mul(wane)).toVar()
+      paintSlope.assign(mat2(normalize(along), normalize(across)).mul(slope))
+      const bead = max(0, slope.x)
+      // Pigment only gathers at an edge, not across a stain that has faded.
+      lip.mulAssign(smoothstep(0.05, 0.22, slope.x.abs().add(slope.y.abs())))
+      const paint = cut.rgb
+        .mul(relief)
+        .mul(mix(0.35, 1.05, shade))
+        .toVar()
+      paint.addAssign(vec3(0.68).mul(smoothstep(0.22, 0.79, bead)))
+      // Splatter stays a step duller than the live spells above it.
+      paint.assign(mix(vec3(dot(paint, vec3(0.3, 0.59, 0.11))), paint, 0.86))
+      albedo.assign(mix(albedo, paint, pool.mul(0.84)))
+      albedo.mulAssign(
+        lip
+          .mul(smoothstep(0.1, 0.6, pool))
+          .mul(0.68)
+          .oneMinus(),
+      )
+    })
+    albedo.mulAssign(mix(0.948, 1.03, tile))
+    contactShade.assign(ao.oneMinus())
+    albedo.mulAssign(smoothstep(1.35, 4.4, worldP.y.negate()).mul(0.62).oneMinus())
+    soaked.assign(max(pool, sheen).mul(ao))
+    If(state.a.greaterThan(0.025), () => {
+      const angle = tile.mul(6.28).toVar()
+      const c = cos(angle)
+      const s = sin(angle)
+      const p = localP.xz
+      const turned = vec2(c.mul(p.x).sub(s.mul(p.y)), s.mul(p.x).add(c.mul(p.y)))
+      crackUV.assign(turned.mul(tile.mul(0.18).add(0.38)).add(0.5))
+    })
+  }
+
+  const cover = () => {
+    const p = localP
+    const endcap = faceInfo.x.greaterThan(0.55).toVar()
+    const face = vec2(endcap.select(p.z.add(p.x.mul(0.44)), p.x.mul(sign(p.z))), p.y).toVar()
+    const y = mod(p.y.add(0.01), 0.53).div(0.53).toVar()
+    crackUV.assign(vec2(p.x.mul(0.28).add(0.5), p.y.mul(0.41)))
+    const bolt = flash(face).toVar()
+    const amount = face.x.sub(1.05).mul(0.78).add(y.oneMinus().mul(0.32)).sub(0.07).toVar()
+    amount.assign(endcap.select(y.mul(-0.18).add(0.31), amount))
+    const high = p.y.greaterThan(2.4).toVar()
+    amount.assign(high.select(p.x.add(p.z).sub(1.22).mul(0.64), amount))
+    const ink = stoneDots(high.select(p.xz, face), clamp(amount, 0, 0.41)).toVar()
+    If(is(2).or(is(3)).or(is(4)), () => {
+      If(is(4).not(), () => {
+        If(dyed, () => {
+          albedo.assign(dye.mul(min(1.22, shade.mul(1.52))))
+        })
+        // Ink caught on the steps runs down in narrow, uneven drips.
+        const run = pow(
+          cos(face.x.mul(17).add(sin(face.x.mul(6)).mul(1.4)))
+            .mul(0.5)
+            .add(0.5),
+          6,
+        )
+        const coverage = smoothstep(
+          0.04,
+          0.15,
+          tint.a.sub(0.24).add(run.mul(0.28)).sub(y.oneMinus().mul(0.27)),
+        )
+        albedo.assign(mix(albedo, tint.rgb.mul(min(1.27, shade.mul(1.75))), coverage))
+      })
+      const step1 = smoothstep(0.814, 0.83, y).mul(smoothstep(0.9, 0.95, y).oneMinus())
+      const step4 = smoothstep(2.34, 2.35, p.y).mul(smoothstep(2.385, 2.41, p.y).oneMinus())
+      const gloss = is(4).select(step4, step1)
+      albedo.addAssign(gloss.mul(smoothstep(-0.33, 1.55, face.x.negate()).mul(0.19).add(0.02)))
+      If(is(2).and(endcap.not()), () => {
+        albedo.assign(mix(vec3(0.006), albedo, bolt))
+      })
+      albedo.mulAssign(ink.mul(0.95).oneMinus())
+      hard.assign(dyed.and(is(4).not()).select(0.71, 0.28))
+      If(is(4).and(high).and(faceInfo.z.greaterThan(0.9)), () => {
+        const slash = p.x.sub(p.z.mul(0.79)).toVar()
+        const shine = smoothstep(0.08, 0.1, slash.add(0.84).abs())
+          .oneMinus()
+          .add(smoothstep(0.012, 0.039, slash.add(0.65).abs()).oneMinus())
+        albedo.addAssign(vec3(0.16).mul(shine).mul(p.z.negate().add(0.6)))
+        albedo.assign(mix(albedo, tint.rgb, smoothstep(0.11, 0.9, tint.a)))
+        soaked.assign(tint.a)
+      })
+    })
+  }
+
+  const rest = () => {
+    const grain = stoneDots(localP.xz, clamp(localP.x.abs().mul(0.94).sub(1.2), 0, 1).mul(0.41)).toVar()
+    const emblem = m.seal.sample(faceUV).r.toVar()
+    If(is(11), () => {
+      albedo.assign(mix(vec3(0.039), dyed.select(dye, vec3(0.79)), step(0.22, localP.z.abs())))
+      albedo.mulAssign(grain.mul(0.68).oneMinus())
+    })
+      .ElseIf(is(6), () => {
+        albedo.assign(mix(vec3(0.016), dyed.select(dye, vec3(0.89)), emblem))
+      })
+      .ElseIf(dyed.and(is(5)), () => {
+        albedo.assign(mix(albedo, dye.mul(1.65).mul(shade), 0.93))
+        hard.assign(0.41)
+      })
+    // Props (2.75) keep their own color. It says what is inside.
+    when(
+      under(3.5),
+      () => {
+        If(is(6).not().and(kind.sub(2.75).abs().greaterThan(0.1)), () => {
+          albedo.assign(mix(albedo, tint.rgb.mul(max(shade.mul(1.34), 0.18)), tint.a.mul(0.56)))
+          albedo.mulAssign(smoothstep(0, 1.2, localP.y).mul(0.26).add(0.74))
+        })
+      },
+      () => {
+        const fog = smoothstep(0, 19, worldP.y.negate()).toVar()
+        albedo.assign(mix(albedo.mul(0.81), vec3(0.065), fog.mul(0.44).add(0.04)))
+        If(is(10), () => {
+          albedo.mulAssign(0.72)
+          If(dyed, () => {
+            const r = length(localP.xz).toVar()
+            const track = smoothstep(0.06, 0.14, r.sub(5.75).abs()).oneMinus()
+            const collar = step(2.26, r).oneMinus()
+            const charge = sin(m.seconds.mul(2.5).add(localP.x.mul(0.57)).add(localP.z.mul(0.44)))
+              .mul(0.26)
+              .add(0.56)
+            albedo.addAssign(dye.mul(track.mul(charge).mul(0.37).add(0.032).add(collar.mul(0.17))))
+            hard.assign(0.23)
+          })
+        })
+        If(style.greaterThan(11.5), () => {
+          // Long broken strokes slide along a sheet of moving liquid.
+          const side = vec2(dot(worldP.xz, vec2(0.8, 0.6)), worldP.y)
+          const run = faceInfo.z.greaterThan(0.6).select(worldP.xz, side).toVar()
+          const speck = fract(sin(floor(run.x.mul(2.6)).mul(12.9898)).mul(43758.5453)).toVar()
+          const pull = style.greaterThan(12.5).select(-1, 1).mul(m.seconds).mul(speck.mul(0.3).add(0.34))
+          const stroke = fract(run.y.mul(0.085).add(pull).add(speck.mul(7)))
+            .sub(0.5)
+            .abs()
+            .mul(2)
+          const nib = fract(run.x.mul(2.6)).sub(0.5).abs().mul(2)
+          const line = smoothstep(0.42, 0.5, stroke.sub(nib.mul(0.45)))
+          const body = dyed.select(dye, vec3(0.5)).mul(shade).toVar()
+          albedo.assign(
+            mix(body.mul(0.42), body.mul(1.35).add(shade.mul(0.12)), line).mul(fog.mul(0.5).oneMinus()),
+          )
+          hard.assign(0.34)
+        })
+        If(is(8), () => {
+          hard.assign(0.73)
+          If(dyed, () => {
+            albedo.addAssign(dye.mul(shade).mul(1.54))
+          })
+        })
+      },
+    )
+    crackUV.assign(vec2(localP.x.mul(0.27).add(0.5), localP.y.mul(0.285)))
+  }
+  when(under(0.5), paving, () => when(under(1.5), cover, rest))
+
+  const inside = min(crackUV.x, crackUV.y).greaterThan(0).and(max(crackUV.x, crackUV.y).lessThan(1))
+  If(state.a.greaterThan(0.025).and(inside), () => {
+    const extent = state.a.mul(0.82).add(0.02).toVar()
+    const strength = smoothstep(extent.sub(0.13), extent, length(crackUV.sub(0.5)))
+      .oneMinus()
+      .mul(0.89)
+    albedo.mulAssign(mix(1, m.cracks.sample(crackUV).r, strength))
+  })
+  // A pixel-weight nib around the cut faces. Don't trace the internal
+  // triangles of the stone tops, the seal, or the bevels of the paving.
+  when(under(0.5) === false ? true : (kind.greaterThan(0.5) as Shade), () => {
+    const pixel = max(fwidth(faceUV).mul(pen), vec2(0.0001)).toVar()
+    If(faceInfo.y.greaterThan(0.5), () => {
+      const border = min(faceUV, faceUV.oneMinus()).div(pixel).toVar()
+      const edge = min(border.x, border.y)
+      const pressure = sin(localP.y.mul(13).add(localP.x.mul(21)).add(localP.z.mul(3)))
+        .mul(0.27)
+        .add(0.86)
+      const keyline = smoothstep(0.1, pressure.mul(1.23), edge).oneMinus()
+      albedo.assign(mix(albedo, vec3(0.003), keyline.mul(0.94)))
+    })
+  })
+  // Hush takes the color of a place along with its sound.
+  albedo.assign(mix(albedo, vec3(dot(albedo, vec3(0.3, 0.59, 0.11))).mul(vec3(0.8, 0.81, 0.92)), m.drained))
+  return { albedo, soaked, hard, contactShade, paintSlope }
+}
+
+type LightNode = Shade & {
+  light: { isDirectionalLight?: boolean; isPointLight?: boolean; castShadow: boolean }
+}
+type LightData = { lightDirection: Shade; lightColor: Shade; lightNode: LightNode }
+// Two printing passes. Separate the neutral key light from the
+// colored point lights so a moving fire still has continuous falloff.
+class StoneLight extends LightingModel {
+  private sun?: LightData
+  private readonly points: LightData[] = []
+  private readonly m: Maps
+  private readonly kinds: Kinds
+  constructor(m: Maps, kinds: Kinds) {
+    super()
+    this.m = m
+    this.kinds = kinds
+  }
+  override start(builder: NodeBuilder) {
+    super.start(builder as never)
+    this.print(builder)
+  }
+  override direct(data: unknown) {
+    const lit = data as LightData
+    if (lit.lightNode.light.isPointLight) this.points.push(lit)
+    // The rim light is for the cast. The stone has its own bounce.
+    else if (lit.lightNode.light.castShadow) this.sun = lit
+  }
+
+  private print(builder: NodeBuilder) {
+    const { m, kinds } = this
+    const { under, kind } = kinds
+    const { reflectedLight } = (builder as unknown as { context: { reflectedLight: Record<string, Shade> } })
+      .context
+    const { albedo, soaked, hard, contactShade, paintSlope } = colorStage(m, kinds)
+    const { gloom, veil, keyTint, inkTint } = sunlight as unknown as Record<string, Shade>
+    const style = surface.y
+    const { lightDirection, lightNode } = this.sun!
+    const receives = (builder as unknown as { object: { receiveShadow: boolean } }).object.receiveShadow
+    const visibility = float(receives && lightNode.shadowNode ? lightNode.shadowNode : 1).toVar()
+    const beam = (lightNode.baseColorNode ?? lightNode.colorNode) as Shade
+    const key = dot(normalView, lightDirection).toVar()
+    const shadeBand = smoothstep(0.04, 0.11, key)
+      .mul(0.46)
+      .add(smoothstep(0.58, 0.67, key).mul(0.54))
+      .toVar()
+    const shadow = max(
+      smoothstep(0.21, 0.76, visibility).oneMinus(),
+      smoothstep(0.25, 0.64, contactShade),
+    ).toVar()
+    const darkness = max(shadeBand.oneMinus(), shadow).toVar()
+    const exposure = clamp(max(beam.r, max(beam.g, beam.b)).div(1.512), 0.48, 1)
+    const light = mix(0.24, 1, shadeBand)
+      .mul(mix(1, 0.4, shadow))
+      .toVar()
+    const level = faceInfo.z.greaterThan(0.6).toVar()
+    If(darkness.greaterThan(0.001), () => {
+      const upright = vec2(faceInfo.x.greaterThan(0.55).select(localP.z, localP.x), localP.y)
+      const paper = level.select(worldP.xz, upright).toVar()
+      const nib = hatch(dot(paper, vec2(7.4, 5.3)).add(sin(paper.x.mul(14)).mul(0.051)))
+      const screen = stoneDots(paper.mul(0.37), darkness.mul(0.37))
+      const strokes = shadow.greaterThan(0.001).select(hatch(dot(paper, vec2(-8.6, 3.7))), 0)
+      const seal = style.sub(6).abs().lessThan(0.01)
+      const brush = seal.select(0.08, kind.greaterThan(0.5).select(0.68, 1)).toVar()
+      light.mulAssign(darkness.mul(nib).mul(brush).mul(0.84).oneMinus())
+      light.mulAssign(screen.mul(0.49).add(strokes.mul(shadow).mul(0.28)).mul(brush).oneMinus())
+    })
+    light.mulAssign(contactShade.mul(0.73).oneMinus())
+    // A hairline at the terminator makes even a cast shadow read as ink.
+    light.mulAssign(smoothstep(0.03, 0.245, visibility.sub(0.47).abs()).oneMinus().mul(0.69).oneMinus())
+    // What hangs over the court shades it in a flat wash with a dotted edge
+    // and no pen strokes. Hatching stays the mark of something solid.
+    const here = worldP.add(vec3(adrift.x, 0, adrift.y)).toVar()
+    const filtered = float(0).toVar()
+    when(
+      under(3.5),
+      () => {
+        filtered.assign(sunlightAt(here).oneMinus().mul(darkness.mul(0.8).mul(gloom.oneMinus()).oneMinus()))
+      },
+      () => {
+        // With no sun the scenery is only a shape, but for the lamps in it.
+        const lamp = style.sub(8).abs().lessThan(0.01)
+        const shape = gloom.mul(min(sunlightAt(here).oneMinus(), 0.98))
+        filtered.assign(gloom.greaterThan(0).select(lamp.select(0, shape), 0))
+      },
+    )
+    If(filtered.greaterThan(0.001), () => {
+      const soft = min(1, filtered.div(veil)).toVar()
+      const sheet = level.select(worldP.xz, vec2(worldP.x.add(worldP.z), worldP.y))
+      const edge = stoneDots(sheet.mul(0.32), soft.mul(0.72))
+      filtered.assign(mix(filtered, veil.mul(edge), soft.mul(2.4).mul(soft.oneMinus())))
+      light.mulAssign(filtered.oneMinus())
+    })
+    // Print in the color of the light and mix the shadows from its ink.
+    const fill = mix(keyTint, inkTint.mul(vec3(0.86, 0.86, 1.16)), max(darkness, filtered.mul(1.9))).toVar()
+    // Light deepens in color as it thins, then the cold of the room takes over.
+    If(gloom.greaterThan(0), () => {
+      const hue = lampHue(worldP).toVar()
+      const thinned = hue.mul(mix(vec3(1), hue, smoothstep(0.08, 0.7, filtered)))
+      fill.assign(mix(fill, mix(thinned, inkTint, smoothstep(0.9, 0.99, filtered)), gloom))
+    })
+    // The stone throws its own color back at whatever stands on it.
+    if (under(0.5) !== true && under(3.5) !== false) {
+      const standing = kind.greaterThan(0.5).and(kind.lessThan(3.5)).and(faceInfo.z.lessThan(0.6))
+      If(standing, () => {
+        const near = smoothstep(0, 2.6, localP.y).oneMinus().mul(0.5)
+        fill.mulAssign(mix(vec3(1), m.tones.element(int(0)).mul(1.12), near))
+      })
+      // Pick up pigment from the paving just outside a gate or bumper.
+      // Tint the fill low on the face, leaving its black linework intact.
+      const low = kind.lessThan(2.5).and(faceInfo.z.lessThan(0.5)).and(localP.y.lessThan(1.6))
+      If(kind.greaterThan(0.5).and(low), () => {
+        const outward = cameraWorldMatrix.mul(vec4(normalView, 0)).xz
+        const at = worldP.xz
+          .div(FIELD)
+          .add(0.5)
+          .add(outward.mul(0.53 / FIELD))
+        const c = m.wet.sample(at).level(0).toVar()
+        const stain = c.rgb.div(max(c.a, 0.004))
+        const bleed = c.a.mul(m.wane).mul(smoothstep(0.05, 1.6, localP.y).oneMinus())
+        fill.mulAssign(mix(vec3(1), stain.mul(0.38).add(0.84), bleed))
+      })
+    }
+    const printed = albedo.mul(light).mul(exposure).mul(fill).toVar()
+    const glow = albedo.mul(soaked.mul(0.09).add(hard.mul(0.14))).toVar()
+    const bounce = vec3(0).toVar()
+    const lit = float(0).toVar()
+    // Only the local lights pick up the relief of a stain. Keep
+    // the broad sunlit bands continuous across the illustration.
+    const dented = normalize(
+      normalView.sub(cameraViewMatrix.mul(vec4(paintSlope.x, 0, paintSlope.y, 0)).xyz.mul(0.32)),
+    )
+    const flatStone = style.sub(1).abs().lessThan(0.01).toVar()
+    const normal = flatStone.and(soaked.greaterThan(0.01)).select(dented, normalView).toVar()
+    const strength = soaked.mul(0.64).add(0.025).add(hard).toVar()
+    const field = worldP.xz.div(FIELD).add(0.5).toVar()
+    for (const { lightNode: lamp, lightColor, lightDirection: toward } of this.points) {
+      const color = lamp.colorNode as Shade
+      const delta = lamp.getLightVector(builder) as Shade
+      const cutoff = lamp.cutoffDistanceNode as Shade
+      const d2 = dot(delta, delta)
+      const reaches = cutoff.lessThanEqual(0).or(d2.lessThan(cutoff.mul(cutoff)))
+      If(dot(color, vec3(1)).greaterThan(0.001).and(reaches), () => {
+        lit.assign(1)
+        const facing = dot(normal, toward).toVar()
+        If(facing.greaterThan(0), () => {
+          const arriving = vec3(lightColor).toVar()
+          If(flatStone, () => {
+            // Look up to two metres towards the light in the existing
+            // contact map. A prop foot occludes a passing spark or flame.
+            const ray = cameraWorldMatrix
+              .mul(vec4(delta, 0))
+              .xz.mul(inverseSqrt(d2.add(9)))
+              .div(FIELD)
+              .toVar()
+            const read = (k: number): Shade => m.contact.sample(field.add(ray.mul(k))).level(0).r
+            arriving.mulAssign(
+              smoothstep(0.01, 0.42, min(read(1), read(2)))
+                .mul(0.82)
+                .add(0.18),
+            )
+          })
+          const irradiance = min(facing, 1).mul(arriving).toVar()
+          bounce.addAssign(irradiance.mul(albedo).div(Math.PI))
+          const half = normalize(toward.add(positionViewDirection)).toVar()
+          const dotVH = clamp(dot(positionViewDirection, half), 0, 1).toVar()
+          const fresnel = exp2(dotVH.mul(-5.55473).sub(6.98316).mul(dotVH))
+          const f0 = this.specular
+          const peak = pow(clamp(dot(normal, half), 0, 1), SHININESS).mul((SHININESS * 0.5 + 1) / Math.PI)
+          const gloss = f0.mul(fresnel.oneMinus()).add(fresnel).mul(0.25).mul(peak)
+          bounce.addAssign(irradiance.mul(gloss).mul(strength))
+        })
+      })
+    }
+    // Share headroom across the three channels. Overlapping lights
+    // approach their combined hue without bleaching the paint white.
+    const gain = max(bounce.r, max(bounce.g, bounce.b)).add(1).reciprocal()
+    const share = lit.greaterThan(0).select(gain, 1)
+    reflectedLight.indirectDiffuse.assign(printed.add(glow).add(bounce).mul(share))
+  }
+  private readonly specular = vec3(0.0528606)
+}
+const SHININESS = 32
+
+class StoneMaterial extends MeshPhongNodeMaterial {
+  readonly penned = true
+  private readonly m: Maps
+  private readonly fixed?: number
+  constructor(m: Maps, fixed?: number) {
+    super()
+    this.m = m
+    this.fixed = fixed
+    this.flatShading = true
+  }
+  private get kinds(): Kinds {
+    const { fixed } = this
+    const kind = (fixed === undefined ? surface.z : float(fixed)) as Shade
+    return { kind, under: (n) => (fixed === undefined ? (kind.lessThan(n) as Shade) : fixed < n) }
+  }
+  override customProgramCacheKey() {
+    return super.customProgramCacheKey() + '|stone' + (this.fixed ?? '')
+  }
+  // Blocks turn, bob and sink before they are put in their places.
+  override setupPosition(builder: NodeBuilder) {
+    const { seconds, level } = this.m
+    const placed = (referenceAttribute('instanceMatrix', 'mat4') as Shade).toVar()
+    const at = positionGeometry.toVar()
+    const spot = placed.element(int(3)).toVar()
+    const phase = dot(spot.xz, vec2(0.59, 0.32)).toVar()
+    const spun = (p: Shade, a: Shade): Shade =>
+      vec2(cos(a).mul(p.x).sub(sin(a).mul(p.y)), sin(a).mul(p.x).add(cos(a).mul(p.y)))
+    const moves = finish.y
+    If(moves.equal(7), () => {
+      at.xy.assign(spun(at.xy, seconds.mul(0.33).add(phase)))
+    })
+      .ElseIf(moves.equal(8).or(moves.equal(9)), () => {
+        at.y.addAssign(sin(seconds.mul(1.27).add(phase)).mul(0.18))
+      })
+      .ElseIf(moves.equal(10), () => {
+        at.xz.assign(spun(at.xz, seconds.mul(0.115).mul(sign(spot.x)).add(phase)))
+      })
+    const world = modelWorldMatrix.mul(placed).toVar()
+    const seen = world.mul(vec4(at, 1)).xyz.toVar()
+    const away = vec2(0).toVar()
+    If(chipKind.lessThan(3.5), () => {
+      // A parapet stands on the edge of its stone, so ask just inside it.
+      away.assign(carriedAt(world.mul(vec4(0, 0, -0.3, 1)).xz))
+      seen.x.subAssign(away.x)
+      seen.z.subAssign(away.y)
+    })
+    If(chipKind.lessThan(0.5).or(chipKind.equal(3)), () => {
+      const drop = level.sample(seen.xz.div(FIELD).add(0.5)).level(0).r.mul(CRATER).toVar()
+      at.y.subAssign(drop)
+      seen.y.subAssign(drop)
+    })
+    adrift.assign(away)
+    worldP.assign(seen)
+    positionLocal.assign(at)
+    return super.setupPosition(builder as never)
+  }
+  override setupLightingModel() {
+    return new StoneLight(this.m, this.kinds) as never
+  }
+  override setupOutput(builder: NodeBuilder, out: Shade) {
+    return super.setupOutput(builder as never, vec4(display(out.rgb), out.a) as never)
+  }
+}
 
 // Static screen print and wet paint share the same world projection. Chips,
 // heaved paving and fragments keep their registration when a slab breaks. On a
@@ -54,487 +764,20 @@ float penShadow(){
 // Name the `kind` when everything the material covers is of one kind. The chip
 // then gets a shader with nothing in it for the others. A branch isn't enough:
 // many chips work out both sides.
+const shared = new WeakMap<Pigment, Maps>()
 export function printMaterial(
   paint: Pigment,
-  court: { map: Texture; spot: Color },
+  court: Court,
   world: ReturnType<typeof worldColor>,
   seal: Texture,
   cracks: Texture,
-  time: { value: number },
-  drained: { value: number },
+  time: Clock,
+  drained: Clock,
   kind?: number,
 ) {
+  let maps = shared.get(paint)
+  if (!maps) shared.set(paint, (maps = readings(paint, court, world, seal, cracks, time, drained)))
   // Derive each face normal from its final position, including heaved slabs
   // and rotating machinery. The cuts in stands.ts are already faceted.
-  const mat = new MeshPhongMaterial({ specular: 0x414141, shininess: 32, flatShading: true })
-  if (kind !== undefined) mat.defines = { KIND: kind.toFixed(2) }
-  mat.onBeforeCompile = (shader) => {
-    Object.assign(shader.uniforms, {
-      seconds: time,
-      ...weatheredUniforms(),
-      carried,
-      ...floorPages,
-      drained,
-      pen: penWeight,
-      level: { value: paint.depth },
-      art: { value: court.map },
-      spot: { value: court.spot },
-      seal: { value: seal },
-      cracks: { value: cracks },
-      wet: { value: paint.splatter },
-      wane: paint.wane,
-      tide: paint.tide,
-      restored: { value: paint.ground },
-      tones: world.tones,
-      motif: world.motif,
-      bare: world.bare,
-      flood: world.flood,
-      contact: { value: paint.occlusion.map },
-      ...sunlightUniforms,
-      keyTint: sunlight.keyTint,
-      inkTint: sunlight.inkTint,
-    })
-    const shared = /* glsl */ `
-      varying vec3 worldP;
-      varying vec3 localP;
-      varying vec2 faceUV;
-      flat varying vec3 faceInfo;
-      flat varying vec3 surfaceData;
-      flat varying vec4 state;
-      flat varying vec2 adrift;
-    `
-    shader.vertexShader =
-      shared +
-      pagesShader +
-      /* glsl */ `
-      attribute vec3 finish;
-      attribute vec4 wear;
-      attribute float kind;
-      uniform float seconds;
-      uniform sampler2D level;
-    ` +
-      shader.vertexShader.replace(
-        '#include <begin_vertex>',
-        /* glsl */ `
-      #include <begin_vertex>
-      localP = position;
-      faceUV = uv;
-      faceInfo = vec3(abs(normal.x),finish.z,normal.y);
-      state = wear;
-      surfaceData = vec3(finish.xy, kind);
-      float phase = dot(instanceMatrix[3].xz, vec2(.59,.32));
-      if(finish.y==7.){
-        float a=seconds*.33+phase;
-        transformed.xy=mat2(cos(a),sin(a),-sin(a),cos(a))*transformed.xy;
-      } else if(finish.y==8. || finish.y==9.) {
-        transformed.y+=.18*sin(seconds*1.27+phase);
-      } else if(finish.y==10.){
-        float a=seconds*.115*sign(instanceMatrix[3].x)+phase;
-        transformed.xz=mat2(cos(a),sin(a),-sin(a),cos(a))*transformed.xz;
-      }
-      worldP = (modelMatrix*instanceMatrix*vec4(transformed,1.)).xyz;
-      adrift=vec2(0.);
-      if(kind<3.5){
-        // A parapet stands on the edge of its stone, so ask just inside it.
-        adrift=carried((modelMatrix*instanceMatrix*vec4(0.,0.,-.3,1.)).xz);
-        worldP.xz-=adrift;
-      }
-      if(kind<.5 || kind==3.){
-        float drop=texture2D(level,worldP.xz/float(${FIELD})+.5).r*float(${CRATER});
-        transformed.y-=drop;
-        worldP.y-=drop;
-      }
-    `,
-      )
-    shader.fragmentShader =
-      shared +
-      /* glsl */ `
-      #ifndef KIND
-        #define KIND surfaceData.z
-      #endif
-      uniform sampler2D art, seal, cracks, wet, contact, restored;
-      uniform vec3 spot, flood;
-      uniform float seconds, pen, wane, tide, drained, bare;
-      ${courtShader}
-      ${weatheredShader}
-      ${worldColorShader}
-      ${sunlightShader}
-      uniform vec3 keyTint, inkTint;
-
-      // The live paint layer has a few texels per hand's width. Find the
-      // direction of the strongest edge, read the flat color on either side
-      // and cut between them at the weight of a screen pixel. Its colors stay
-      // premultiplied until the cut is made.
-      vec4 cutPaint(vec2 at,vec4 soft){
-        vec2 texel=1./vec2(textureSize(wet,0));
-        vec4 dx=textureLod(wet,at+vec2(texel.x,0.),0.)-textureLod(wet,at-vec2(texel.x,0.),0.);
-        vec4 dy=textureLod(wet,at+vec2(0.,texel.y),0.)-textureLod(wet,at-vec2(0.,texel.y),0.);
-        float xx=dot(dx,dx), yy=dot(dy,dy);
-        if(xx+yy<.012) return soft;
-        float turn=.5*atan(2.*dot(dx,dy),xx-yy+1e-6);
-        vec2 across=1.3*texel*vec2(cos(turn),sin(turn));
-        vec4 a=textureLod(wet,at-across,0.), b=textureLod(wet,at+across,0.);
-        vec4 span=b-a;
-        float t=dot(soft-a,span)/max(1e-4,dot(span,span));
-        float w=clamp(.2*max(length(dFdx(at)),length(dFdy(at)))/texel.x,.05,.5);
-        return mix(soft,mix(a,b,smoothstep(.5-w,.5+w,t)),smoothstep(.012,.07,xx+yy));
-      }
-
-      float hatch(float s) {
-        float w=max(.01,.58*fwidth(s));
-        return (1.-smoothstep(.115-w,.115+w,abs(fract(s)-.5)))*(1.-smoothstep(.23,.52,w));
-      }
-
-      float dots(vec2 p,float amount) {
-        vec2 grid = mat2(.92,.39,-.39,.92)*p*16.;
-        float d=length(fract(grid)-.5);
-        vec2 width=fwidth(grid);
-        float px=max(.012,max(width.x,width.y)*.52);
-        float ink=1.-smoothstep(amount-px,amount+px,d);
-        return mix(ink,amount*amount*3.14,smoothstep(.22,.68,px))*smoothstep(0.,.14,amount);
-      }
-
-      // Splatter at this moment, as plain color and coverage.
-      vec4 thin(vec4 c){
-        return vec4(c.rgb/max(c.a,.004),c.a*wane);
-      }
-
-      // How far the world's own color has come back. It arrives as a broken,
-      // inked shore with a screen of dots running ahead of it.
-      float revived(vec2 p){
-        if(flood.z>0.) {
-          float run=flood.z-length(p-flood.xy)+.5*sin(p.x*1.7+sin(p.y*2.1))+.3*sin(p.y*3.3);
-          if(run>0.) return 1.;
-        }
-        float d=(texture2D(restored,p/float(${FIELD})+.5).r-.5)*float(${2 * SHORE})-tide;
-        if(d<-1.2) return 0.;
-        d+=.2*sin(p.x*1.9+1.3*sin(p.y*1.1))+.16*sin(p.y*2.7+1.7*sin(p.x*1.6));
-        float w=max(.02,fwidth(d));
-        return max(smoothstep(-w,w,d),dots(p*.34,.62*smoothstep(-.8,.05,d)));
-      }
-
-      // The three stacked bands form a single angular thunderbolt. The
-      // horizontal notch and arrow span the gaps between the pieces.
-      float flash(vec2 p) {
-        float x=p.x, y=p.y;
-        float upper=x-1.27*y+2.40, lower=x-1.22*y+1.96;
-        float top=max(max(1.322-y,-upper),upper-.57);
-        float bridge=max(abs(y-1.428)-.106,max(-upper,lower-.48));
-        float tail=max(max(.91-y,y-1.53),abs(lower-.24)-.24);
-        float arrow=max(abs(x+.68)-1.40*(y-.59),y-1.);
-        float sdf=min(min(top,bridge),min(tail,arrow));
-        float w=max(.001,fwidth(x)*.64);
-        return smoothstep(-w,w,sdf);
-      }
-    ` +
-      shader.fragmentShader
-        .replace(
-          '#include <color_fragment>',
-          /* glsl */ `
-      #include <color_fragment>
-      vec2 field=worldP.xz/float(${FIELD})+.5;
-      vec4 tint=vec4(0.);
-      vec4 wash=vec4(0.);
-      float alive=0.;
-      if(KIND<3.5){
-        wash=texture2D(wet,field);
-        tint=thin(wash);
-        alive=revived(worldP.xz);
-      }
-      float shade=surfaceData.x, style=surfaceData.y;
-      float soaked=0.;
-      vec2 paintSlope=vec2(0.);
-      float contactShade=0.;
-      float hard=0.;
-      vec3 dye=state.rgb;
-      bool dyed=dye.r>=0.;
-      vec3 albedo=vec3(shade);
-      vec2 crackUV=faceUV;
-      if (KIND < .5) {
-        vec2 inks = texture2D(art,field).rg;
-        vec3 printColor = courtPrint(inks,spot);
-        float ao = texture2D(contact,field).r;
-        float tile = fract(dot(floor(worldP.xz*.5+.5),vec2(3.43,4.67)));
-        float relief = .16 + .85*printColor.r;
-        if (style == 1.) albedo*=printColor;
-        if(dyed) {
-          albedo=mix(albedo,albedo * (dye*1.7+.23),.25);
-          if (style==1.) {
-            float edge = abs(localP.x)+abs(localP.z);
-            float seam = abs(edge-.97);
-            float lines = 1.-smoothstep(.01,.032+fwidth(edge)*.57,seam);
-            float pin = 1.-smoothstep(.115,.18,edge);
-            albedo=mix(albedo,dye*.81,.43*(lines+pin));
-          }
-        }
-        if(alive>0. && style==1.) {
-          // Sunken stone is broken and dark. Press its color harder so it
-          // stays part of the picture instead of turning to mud.
-          float worn=smoothstep(.04,.5,-worldP.y);
-          vec3 tone=worldColor(worldP.xz);
-          tone=max(vec3(0.),mix(vec3(dot(tone,vec3(.3,.59,.11))),tone,1.+.4*worn))*(1.+.3*worn);
-          albedo*=mix(vec3(1.),tone,alive*(1.-inks.r+inks.g));
-        }
-        albedo*=1.-.37*smoothstep(.03,1.2,-worldP.y);
-        float sheen=0.;
-        if(style==1.) albedo=weathered(albedo,worldP.xz,1.-max(abs(localP.x),abs(localP.z)),seconds,sheen);
-        if(bare>.1) {
-          // Wiped clean, down to paper and the faintest line between sheets.
-          float r=length(worldP.xz)+.7*sin(worldP.x*1.3+sin(worldP.z*1.7))+.4*sin(worldP.z*2.9);
-          float rim=max(abs(localP.x),abs(localP.z));
-          vec3 paper=vec3(1.5,1.49,1.46)*(1.-.12*smoothstep(.93,.985,rim))*(1.-.4*smoothstep(.1,1.4,-worldP.y));
-          albedo=mix(albedo,paper,1.-smoothstep(bare-.3,bare,r));
-        }
-        float pool=0.;
-        if(tint.a>.02){
-          vec4 cut=thin(cutPaint(field,wash));
-          pool=smoothstep(.06,.82,cut.a);
-          float lip=1.-smoothstep(.05,.34,abs(tint.a-.42));
-          // Reuse the two samples across the lip as a height gradient.
-          // Rotate from the nib's axes back to the paving's XZ axes.
-          vec2 along=vec2(.00084,.0012);
-          vec2 across=vec2(-along.y,along.x);
-          vec2 slope=tint.a-wane*vec2(texture2D(wet,field-along).a,texture2D(wet,field-across).a);
-          paintSlope=mat2(normalize(along),normalize(across))*slope;
-          float bead=max(0.,slope.x);
-          // Pigment only gathers at an edge, not across a stain that has faded.
-          lip*=smoothstep(.05,.22,abs(slope.x)+abs(slope.y));
-          vec3 paint=cut.rgb*relief*mix(.35,1.05,shade);
-          paint+=vec3(.68)*smoothstep(.22,.79,bead);
-          // Splatter stays a step duller than the live spells above it.
-          paint=mix(vec3(dot(paint,vec3(.3,.59,.11))),paint,.86);
-          albedo=mix(albedo,paint,pool*.84);
-          albedo*=1.-.68*lip*smoothstep(.1,.6,pool);
-        }
-        albedo*=mix(.948,1.03,tile);
-        contactShade=1.-ao;
-        albedo*=1.-.62*smoothstep(1.35,4.4,-worldP.y);
-        soaked=max(pool,sheen)*ao;
-        if(state.a>.025){
-          float angle=6.28*tile;
-          mat2 rotate=mat2(cos(angle),sin(angle),-sin(angle),cos(angle));
-          crackUV=rotate*localP.xz*(.38+.18*tile)+.5;
-        }
-      } else if (KIND < 1.5) {
-        vec3 p=localP;
-        bool endcap=faceInfo.x>.55;
-        vec2 face=vec2(endcap?p.z+.44*p.x:p.x*sign(p.z),p.y);
-        float y=mod(p.y+.01,.53)/.53;
-        crackUV=vec2(p.x*.28+.5,p.y*.41);
-        if(style==2. || style==3. || style==4.) {
-          if(style!=4.) {
-            if(dyed) albedo = dye*min(1.22,shade*1.52);
-            // Ink caught on the steps runs down in narrow, uneven drips.
-            float run=pow(.5+.5*cos(17.*face.x+1.4*sin(6.*face.x)),6.);
-            float coverage=smoothstep(.04,.15,tint.a-.24+.28*run-.27*(1.-y));
-            albedo=mix(albedo,tint.rgb*min(1.27,shade*1.75),coverage);
-          }
-          float gloss=smoothstep(.814,.83,y)*(1.-smoothstep(.9,.95,y));
-          if(style==4.) gloss=smoothstep(2.34,2.35,p.y)*(1.-smoothstep(2.385,2.41,p.y));
-          albedo+=gloss*(.02+.19*smoothstep(-.33,1.55,-face.x));
-          if(style==2. && !endcap) {
-            albedo = mix(vec3(.006),albedo,flash(face));
-          }
-          float amount = (face.x-1.05)*.78 + (1.-y)*.32-.07;
-          if(endcap) amount=.31-.18*y;
-          if(p.y>2.4) amount=(p.x+p.z-1.22)*.64;
-          float ink=dots(p.y>2.4?p.xz:face,clamp(amount,0.,.41));
-          albedo*=1.-.95*ink;
-          hard=dyed && style!=4. ? .71 : .28;
-          if (style==4. && p.y>2.4 && faceInfo.z>.9) {
-            float slash=p.x-p.z*.79;
-            float shine=1.-smoothstep(.08,.1,abs(slash+.84));
-            shine+=1.-smoothstep(.012,.039,abs(slash+.65));
-            albedo+=vec3(.16)*shine*(.6-p.z);
-            albedo=mix(albedo,tint.rgb,smoothstep(.11,.9,tint.a));
-            soaked=tint.a;
-          }
-        }
-      } else {
-        if (style==11.) {
-          float grain=dots(localP.xz,.41*clamp(abs(localP.x)*.94-1.2,0.,1.));
-          albedo=mix(vec3(.039),dyed?dye:vec3(.79),step(.22,abs(localP.z)));
-          albedo*=1.-.68*grain;
-        } else if(style==6.) {
-          float emblem=texture2D(seal,faceUV).r;
-          albedo=mix(vec3(.016),dyed?dye:vec3(.89),emblem);
-        } else if (dyed && style==5.) {
-          albedo=mix(albedo,dye*1.65*shade,.93);
-          hard=.41;
-        }
-        // Props (2.75) keep their own color. It says what is inside.
-        if(KIND<3.5 && style!=6. && abs(KIND-2.75)>.1) {
-          albedo=mix(albedo,tint.rgb*max(shade*1.34,.18),tint.a*.56);
-          albedo*=.74+.26*smoothstep(.0,1.2,localP.y);
-        }
-        if(KIND>=3.5) {
-          float fog = smoothstep(.0,19.,-worldP.y);
-          albedo=mix(albedo*.81,vec3(.065),.04+.44*fog);
-          if(style==10.) {
-            albedo*=.72;
-            if(dyed) {
-              float r=length(localP.xz);
-              float track=1.-smoothstep(.06,.14,abs(r-5.75));
-              float collar=1.-step(2.26,r);
-              float charge=.56+.26*sin(seconds*2.5+localP.x*.57+localP.z*.44);
-              albedo+=dye*(.032+.37*track*charge+.17*collar);
-              hard=.23;
-            }
-          }
-          if(style>11.5) {
-            // Long broken strokes slide along a sheet of moving liquid.
-            vec2 run=faceInfo.z>.6 ? worldP.xz : vec2(dot(worldP.xz,vec2(.8,.6)),worldP.y);
-            float lane=floor(run.x*2.6);
-            float grain=fract(sin(lane*12.9898)*43758.5453);
-            float pull=(style>12.5 ? -1. : 1.)*seconds*(.34+.3*grain);
-            float stroke=abs(fract(run.y*.085+pull+grain*7.)-.5)*2.;
-            float nib=abs(fract(run.x*2.6)-.5)*2.;
-            float line=smoothstep(.42,.5,stroke-nib*.45);
-            vec3 body=(dyed ? dye : vec3(.5))*shade;
-            albedo=mix(body*.42,body*1.35+.12*shade,line)*(1.-.5*fog);
-            hard=.34;
-          }
-          if(style==8.) {
-            hard=.73;
-            if(dyed) albedo+=dye*shade*1.54;
-          }
-        }
-        crackUV=vec2(localP.x*.27+.5,localP.y*.285);
-      }
-      if(state.a>.025 && min(crackUV.x,crackUV.y)>0. && max(crackUV.x,crackUV.y)<1.) {
-        float dist=length(crackUV-.5);
-        float extent=state.a*.82+.02;
-        float strength=(1.-smoothstep(extent-.13,extent,dist))*.89;
-        albedo*=mix(1.,texture2D(cracks,crackUV).r,strength);
-      }
-      // A pixel-weight nib around the cut faces. Don't trace the internal
-      // triangles of the stone tops, the seal, or the bevels of the paving.
-      if(KIND>.5 && faceInfo.y>.5){
-        vec2 pixel=max(fwidth(faceUV)*pen,vec2(.0001));
-        vec2 border=min(faceUV,1.-faceUV)/pixel;
-        float edge=min(border.x,border.y);
-        float pressure=.86+.27*sin(13.*localP.y+21.*localP.x+3.*localP.z);
-        float keyline=1.-smoothstep(.1,1.23*pressure,edge);
-        albedo=mix(albedo,vec3(.003),keyline*.94);
-      }
-      // Hush takes the color of a place along with its sound.
-      albedo=mix(albedo,vec3(dot(albedo,vec3(.3,.59,.11)))*vec3(.8,.81,.92),drained);
-      diffuseColor.rgb = albedo;
-      totalEmissiveRadiance += albedo * (.09*soaked+.14*hard);
-    `,
-        )
-        .replace(
-          '#include <specularmap_fragment>',
-          /* glsl */ `
-      #include <specularmap_fragment>
-      specularStrength*=.025+soaked*.64+hard;
-    `,
-        )
-        .replace('#include <shadowmap_pars_fragment>', '#include <shadowmap_pars_fragment>\n' + penShadow)
-        .replace(
-          '#include <lights_fragment_begin>',
-          /* glsl */ `
-      // Two printing passes. Separate the neutral key light from the
-      // colored point lights so a moving fire still has continuous falloff.
-      float key=dot(normal,directionalLights[0].direction);
-      float visibility=penShadow();
-      float shadeBand=smoothstep(.04,.11,key)*.46+smoothstep(.58,.67,key)*.54;
-      float penumbra=smoothstep(.21,.76,visibility);
-      float shadow=max(1.-penumbra, smoothstep(.25,.64,contactShade));
-      float darkness=max(1.-shadeBand,shadow);
-      vec3 beam=directionalLights[0].color;
-      float exposure=clamp(max(beam.r,max(beam.g,beam.b))/1.512,.48,1.);
-      float light=mix(.24,1.,shadeBand)*mix(1.,.4,shadow);
-      if(darkness>.001){
-        vec2 paper=faceInfo.z>.6 ? worldP.xz : vec2(faceInfo.x>.55 ? localP.z : localP.x,localP.y);
-        float nib=hatch(dot(paper,vec2(7.4,5.3))+.051*sin(14.*paper.x));
-        float screen=dots(paper*.37,.37*darkness);
-        float strokes=shadow>.001 ? hatch(dot(paper,vec2(-8.6,3.7))) : 0.;
-        float brush=style==6. ? .08 : KIND>.5 ? .68 : 1.;
-        light*=1.-.84*darkness*nib*brush;
-        light*=1.-(.49*screen+.28*strokes*shadow)*brush;
-      }
-      light*=1.-.73*contactShade;
-      // A hairline at the terminator makes even a cast shadow read as ink.
-      light*=1.-.69*(1.-smoothstep(.03,.245,abs(visibility-.47)));
-      // What hangs over the court shades it in a flat wash with a dotted edge
-      // and no pen strokes. Hatching stays the mark of something solid.
-      float filtered=KIND<3.5 ? (1.-sunlight(worldP+vec3(adrift.x,0.,adrift.y)))*(1.-.8*darkness*(1.-gloom)) : 0.;
-      // With no sun the scenery is only a shape, but for the lamps in it.
-      if(gloom>0. && KIND>=3.5) filtered=style==8. ? 0. : gloom*min(1.-sunlight(worldP+vec3(adrift.x,0.,adrift.y)),.98);
-      if(filtered>.001){
-        float soft=min(1.,filtered/veil);
-        float edge=dots((faceInfo.z>.6 ? worldP.xz : vec2(worldP.x+worldP.z,worldP.y))*.32,.72*soft);
-        filtered=mix(filtered,veil*edge,2.4*soft*(1.-soft));
-        light*=1.-filtered;
-      }
-      // Print in the color of the light and mix the shadows from its ink.
-      vec3 fill=mix(keyTint,inkTint*vec3(.86,.86,1.16),max(darkness,1.9*filtered));
-      // Light deepens in color as it thins, then the cold of the room takes over.
-      if(gloom>0.){
-        vec3 hue=lampHue(worldP);
-        vec3 thin=hue*mix(vec3(1.),hue,smoothstep(.08,.7,filtered));
-        fill=mix(fill,mix(thin,inkTint,smoothstep(.9,.99,filtered)),gloom);
-      }
-      // The stone throws its own color back at whatever stands on it.
-      if(KIND>.5 && KIND<3.5 && faceInfo.z<.6)
-        fill*=mix(vec3(1.),tones[0]*1.12,.5*(1.-smoothstep(0.,2.6,localP.y)));
-      // Pick up pigment from the paving just outside a gate or bumper.
-      // Tint the fill low on the face, leaving its black linework intact.
-      if(KIND>.5 && KIND<2.5 && faceInfo.z<.5 && localP.y<1.6){
-        vec2 outward=(normal*mat3(viewMatrix)).xz;
-        vec4 stain=thin(textureLod(wet,field+outward*(.53/float(${FIELD})),0.));
-        float bleed=stain.a*(1.-smoothstep(.05,1.6,localP.y));
-        fill*=mix(vec3(1.),.84+.38*stain.rgb,bleed);
-      }
-      reflectedLight.indirectDiffuse=albedo*light*exposure*fill;
-      #if NUM_POINT_LIGHTS > 0
-        IncidentLight lamp;
-        bool lit=false;
-        vec3 viewDir=vec3(0.);
-        // Most frames have no spell alight. Ask once, so the whole loop is skipped.
-        float ablaze=0.;
-        for(int i=0;i<NUM_POINT_LIGHTS;i++) ablaze+=dot(pointLights[i].color,vec3(1.));
-        if(ablaze>.001) for(int i=0;i<NUM_POINT_LIGHTS;i++){
-          if(dot(pointLights[i].color,vec3(1.))<=.001) continue;
-          vec3 delta=pointLights[i].position+vViewPosition;
-          float d2=dot(delta,delta);
-          float reach=pointLights[i].distance;
-          if(reach>0. && d2>=reach*reach) continue;
-          if(!lit){
-            viewDir=normalize(vViewPosition);
-            // Only the local lights pick up the relief of a stain. Keep
-            // the broad sunlit bands continuous across the illustration.
-            if(style==1. && soaked>.01)
-              normal=normalize(normal-.32*mat3(viewMatrix)*vec3(paintSlope.x,0.,paintSlope.y));
-            lit=true;
-          }
-          if(dot(normal,delta)<=0.) continue;
-          getPointLightInfo(pointLights[i],-vViewPosition,lamp);
-          if(style==1.){
-            // Look up to two metres towards the light in the existing
-            // contact map. A prop foot occludes a passing spark or flame.
-            vec2 ray=(delta*mat3(viewMatrix)).xz*inversesqrt(9.+d2)/float(${FIELD});
-            float clear=min(textureLod(contact,field+ray,0.).r,textureLod(contact,field+2.*ray,0.).r);
-            lamp.color*=.18+.82*smoothstep(.01,.42,clear);
-          }
-          RE_Direct(lamp,-vViewPosition,normal,viewDir,vec3(0.),material,reflectedLight);
-        }
-        if(lit){
-          vec3 bounce=reflectedLight.directDiffuse+reflectedLight.directSpecular;
-          float energy=max(bounce.r,max(bounce.g,bounce.b));
-          // Share headroom across the three channels. Overlapping lights
-          // approach their combined hue without bleaching the paint white.
-          float gain=1./(1.+energy);
-          reflectedLight.indirectDiffuse*=gain;
-          totalEmissiveRadiance*=gain;
-          reflectedLight.directDiffuse=bounce*gain;
-          reflectedLight.directSpecular=vec3(0.);
-        }
-      #endif
-    `,
-        )
-        .replace('#include <lights_fragment_end>', '')
-  }
-  return mat
+  return new StoneMaterial(maps, kind)
 }

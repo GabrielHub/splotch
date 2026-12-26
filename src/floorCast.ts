@@ -40,7 +40,7 @@ const DEEP = -CRATER
 const sight = Fn(([seen]: [Shade]) => {
   const ray = seen.sub(cameraPosition).toVar()
   return ray.div(min(-0.05, ray.y))
-}).setLayout({ name: 'sight', type: 'vec3', inputs: [{ name: 'seen', type: 'vec3' }] })
+})
 
 // Whether the line of sight stays further than this from a spot on the court,
 // however deep the stone lies. Cheap enough to ask before looking for it.
@@ -62,14 +62,6 @@ export const misses = Fn(([seen, spot, far]: [Shade, Shade, Shade]) => {
     )
     .toVar()
   return dot(near, near).greaterThan(far.mul(far))
-}).setLayout({
-  name: 'misses',
-  type: 'bool',
-  inputs: [
-    { name: 'seen', type: 'vec3' },
-    { name: 'spot', type: 'vec2' },
-    { name: 'far', type: 'float' },
-  ],
 })
 
 // What a mark needs to know of the stone under it.
