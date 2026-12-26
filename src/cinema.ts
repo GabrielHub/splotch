@@ -235,8 +235,21 @@ export class Cinema {
       const at = here.sub(0.5)
       const c = from.load(ivec2(at)).rgb.toVar()
       const soft = filled.sample(here.div(size)).level(0).toVar()
-      const share = max(smoothstep(0.5, 1.5, abs(held(at))), soft.a)
-      c.assign(mix(c, sqrt(max(soft.rgb, 0)), share))
+      const how = (off: Shade): Shade => smoothstep(0.5, 1.5, abs(off))
+      // Most of a picture is all sharp or all soft for a few dots around, and the
+      // half as fine answer will do. Only an edge is worth a closer look.
+      const near = [
+        [-1, -1],
+        [1, -1],
+        [-1, 1],
+        [1, 1],
+      ].map(([x, y]) => how(aimed.sample(here.add(vec2(x, y).mul(HALF)).div(size)).level(0).a).toVar())
+      const share = near[0].toVar()
+      const [low, high] = [min, max].map((f) => f(f(near[0], near[1]), f(near[2], near[3])))
+      If(high.sub(low).greaterThan(0.02), () => {
+        share.assign(how(held(at)))
+      })
+      c.assign(mix(c, sqrt(max(soft.rgb, 0)), max(share, soft.a)))
       // Film that doesn't suit the light comes out bright or dark.
       If(this.gain.notEqual(0), () => {
         c.assign(clamp(sqrt(c.mul(c).mul(exp2(this.gain))), 0, 1))

@@ -15,7 +15,7 @@ export const bokeh = look('bokeh', {
   on: true,
   gpu: true,
   // For as long as a shot lasts. A fight pays nothing for it, nor for the blur.
-  ms: 2.7,
+  ms: 1.9,
   // The six blades of the iris are at their widest at 1.
   amount: 1,
 })
