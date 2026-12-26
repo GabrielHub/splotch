@@ -40,6 +40,8 @@ import { VOTE } from './systems/chests'
 import { REFLECTED } from './waterMirror'
 import { SOLID } from './layers.ts'
 import { gate, bumper, slab, parapet } from './stands.ts'
+import { shown } from './looks.ts'
+import { pieces, Rubble } from './rubble.ts'
 import { brazier, chapterCover, COVER_UNIT, tipped, vessel } from './stageProps.ts'
 import { pace } from './systems/casks.ts'
 import { VESSEL } from './systems/courts.ts'
@@ -202,6 +204,7 @@ export class Arena {
   private readonly locks = batch(gate(), 2, 4, this.material)
   private readonly edges = batch(parapet(), 3, 512, this.material)
   private readonly around = new Surroundings(this.beyond, this.time)
+  private readonly wreck = new Rubble(this.material)
   readonly tools = new PageTools(this.material)
   // Whatever stands on the court and could come between a spell and the stone.
   solids() {
@@ -277,6 +280,9 @@ export class Arena {
       mesh.layers.enable(REFLECTED)
     for (const { mesh } of this.batches) mesh.layers.enable(SOLID)
     for (const { mesh } of [this.paving, this.rubble, this.edges]) layPaving(mesh, mesh.material)
+    this.wreck.learn('cover', bumper(), 13, 1)
+    this.wreck.learn('vessel', vessel(), 6, 2.75)
+    this.wreck.learn('gate', gate(), 16, 2)
     this.chips.castShadow = true
     this.chips.receiveShadow = true
     this.chips.frustumCulled = false
@@ -294,6 +300,7 @@ export class Arena {
       ...this.batches.map((b) => b.mesh),
       this.outline,
       this.chips,
+      this.wreck.root,
       this.lift.group,
     )
     this.reset()
@@ -313,6 +320,7 @@ export class Arena {
     this.damage.fill(0)
     this.pigment.reset()
     this.shards.length = this.chips.count = this.outline.count = 0
+    this.wreck.reset()
     this.chips.visible = this.outline.visible = false
     this.time.value = 0
     this.map = undefined
@@ -353,6 +361,7 @@ export class Arena {
 
   prepareRehearsal() {
     this.tools.rehearse()
+    this.wreck.rehearse()
     scratch.position.set(0, 0.2, 0)
     scratch.rotation.set(0, 0, 0)
     scratch.scale.setScalar(0.1)
@@ -399,8 +408,14 @@ export class Arena {
       this.level(game, map)
       const place = placeOf(game)
       if (place !== this.place) {
-        this.props.reshape(chapterCover(place))
-        if (place) this.vessels.reshape(vessel(place))
+        const cover = chapterCover(place)
+        this.wreck.learn('cover', cover, 13, 1)
+        this.props.reshape(cover)
+        if (place) {
+          const prop = vessel(place)
+          this.wreck.learn('vessel', prop, 6, 2.75)
+          this.vessels.reshape(prop)
+        }
       }
       this.place = place
       this.street.lay(map, place, game.layout)
@@ -729,8 +744,8 @@ export class Arena {
       const b = structures[i]
       const start = this.collapsing.get(b)
       const fall = this.toppling.get(b)
-      if (this.gone.has(b) && start === undefined && !fall) continue
       const wall = b.kind === 'wall'
+      if (this.gone.has(b) && ((start === undefined && !fall) || (wall && shown(pieces)))) continue
       const t = start === undefined ? 0 : (this.time.value - start) * 2.1
       const rise = b.rise ?? 0
       const base = this.height(b) + this.offset(b.x, b.z) + rise
@@ -756,16 +771,8 @@ export class Arena {
         this.vessels.put(scratch, held && holding[held], b.blank ? 0 : this.damage[b.id] / b.hp)
         continue
       }
-      if (fall) {
-        const at = tipped(b, fall.side, (this.time.value - fall.start) / FALL)
-        scratch.position.set(at.x, base + at.y, at.z)
-        scratch.rotation.set(at.turn, b.yaw, 0, 'YXZ')
-      }
-      scratch.scale.set(
-        b.w / (wall ? 6 : COVER_UNIT.w),
-        (grown * (1 - fade) * (b.h - rise)) / (wall ? 3.5 : COVER_UNIT.h),
-        b.d / (wall ? 1 : COVER_UNIT.d),
-      )
+      if (fall) this.lay(b, base, fall.side, (this.time.value - fall.start) / FALL)
+      this.size(b, grown * (1 - fade))
       const targetBatch = wall ? this.locks : this.props
       targetBatch.put(scratch, this.dyes.get(b) ?? this.enamel, this.damage[b.id] / b.hp)
     }
@@ -776,6 +783,22 @@ export class Arena {
     this.locks.flush()
     this.outline.count = this.props.mesh.count
     this.outline.visible = !this.place && this.outline.count > 0
+  }
+
+  // Stretch a model to the block it stands for.
+  private size(b: Pick<Block, 'w' | 'd' | 'h' | 'kind' | 'rise'>, tall = 1) {
+    const wall = b.kind === 'wall'
+    scratch.scale.set(
+      b.w / (wall ? 6 : COVER_UNIT.w),
+      (tall * (b.h - (b.rise ?? 0))) / (wall ? 3.5 : COVER_UNIT.h),
+      b.d / (wall ? 1 : COVER_UNIT.d),
+    )
+  }
+  // Put cover part of the way through its fall.
+  private lay(b: Block, base: number, side: number, u: number) {
+    const at = tipped(b, side, u)
+    scratch.position.set(at.x, base + at.y, at.z)
+    scratch.rotation.set(at.turn, b.yaw, 0, 'YXZ')
   }
 
   // A cask lies on its side and turns by the ground it covers. Online its
@@ -847,12 +870,28 @@ export class Arena {
   // Shards fly from where the block stood, or from along the ground where it
   // came down.
   private crumble(
-    b: Pick<Block, 'x' | 'z' | 'w' | 'd' | 'h' | 'yaw' | 'kind'>,
+    b: Pick<Block, 'x' | 'z' | 'w' | 'd' | 'h' | 'yaw' | 'kind' | 'holds' | 'blank' | 'rise'>,
     color?: Color,
     fell = 0,
     hit?: { dx: number; dz: number },
   ) {
-    const count = b.kind === 'wall' ? 46 : b.kind === 'cover' ? 28 : 11
+    const whole = shown(pieces)
+    if (whole) {
+      const vessel = b.holds || b.blank || b.w === VESSEL.w
+      scratch.position.set(b.x, b.rise ?? 0, b.z)
+      scratch.rotation.set(0, b.yaw, 0, 'YXZ')
+      if (fell) this.lay(b as Block, b.rise ?? 0, fell, 1)
+      if (vessel) scratch.scale.setScalar(1)
+      else this.size(b)
+      this.wreck.burst(
+        vessel ? 'vessel' : b.kind === 'wall' ? 'gate' : 'cover',
+        scratch,
+        vessel ? color : (this.dyes.get(b as Block) ?? this.enamel),
+        hit,
+      )
+    }
+    // Grit goes with it. There is less of it when the piece itself is there to see.
+    const count = Math.ceil((b.kind === 'wall' ? 46 : b.kind === 'cover' ? 28 : 11) * (whole ? 0.4 : 1))
     const scale = b.kind === 'wall' ? 0.39 : b.kind === 'cover' ? 0.32 : 0.19
     const c = Math.cos(b.yaw),
       s = Math.sin(b.yaw)
@@ -881,6 +920,11 @@ export class Arena {
   }
 
   private debris(dt: number, game: Game) {
+    this.wreck.prepare()
+    if (this.wreck.busy) {
+      const standing = this.map!.structures.filter((b) => !this.gone.has(b) && active(game, b))
+      this.wreck.update(dt, game, standing, upright(game))
+    }
     if (this.shards.length === 0) {
       if (this.chips.visible) {
         this.chips.count = 0
@@ -962,6 +1006,7 @@ export class Arena {
     this.outline.geometry.dispose()
     this.outline.material.dispose()
     this.outline.dispose()
+    this.wreck.dispose()
     this.tools.dispose()
     this.town.dispose()
     for (const m of [this.material, this.stone, this.beyond]) m.dispose()

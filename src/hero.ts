@@ -23,7 +23,9 @@ import {
   cutOf,
   type Cut,
   clothName,
+  equipmentTips,
   heldBy,
+  palm,
   type Hinge,
   type Joint,
   type Kit,
@@ -34,10 +36,13 @@ import { bend, plant } from './limbs.ts'
 import { Clearance } from './emotes/clear.ts'
 import { Performer, type Room } from './emotes/performer.ts'
 import { duration, type Hit, type Move } from './emotes/pose.ts'
+import { Lunge, type Prey } from './reach.ts'
+import { Recoil } from './recoil.ts'
 import { Tumble } from './tumble.ts'
+import { Visor } from './visor.ts'
 import { shockPrint } from './shockPrint.ts'
 import { Cloth } from './cloth.ts'
-import { Crest } from './crest.ts'
+import { Bristles, Crest } from './crest.ts'
 import { Dangle } from './dangle.ts'
 import { stepFor } from './detail.ts'
 import { markSilhouette, outline, outlineKey, shell } from './outline.ts'
@@ -87,6 +92,8 @@ export type Pose = {
   gauge?: number
   // The match clock, for a gait the rules keep time with.
   time?: number
+  // Whoever this fighter is hitting, for the swing to bend towards.
+  prey?: Prey
 }
 export type Mood = 'win' | 'lose'
 // Glow-slot colours a meter runs between. A pod's tip pales as it ripens.
@@ -107,6 +114,10 @@ const parents: Partial<Record<Joint, Joint>> = {
   ribs: 'chest',
   head: 'ribs',
   crest: 'head',
+  eyes: 'head',
+  wince: 'head',
+  out: 'head',
+  glad: 'head',
   armL: 'ribs',
   armR: 'ribs',
   handL: 'armL',
@@ -118,6 +129,7 @@ const parents: Partial<Record<Joint, Joint>> = {
   fistL: 'handL',
   fistR: 'handR',
   prop: 'fistR',
+  tuft: 'prop',
   tail: 'ribs',
   charm: 'prop',
   lamp: 'prop',
@@ -180,6 +192,12 @@ export class Hero {
   private wild?: Wild
   private readonly clearance?: Clearance
   private readonly crest?: Crest
+  private readonly tuft?: Bristles
+  private readonly visor?: Visor
+  private readonly recoil = new Recoil(this.rig)
+  private readonly warp = new Lunge()
+  // The part of the weapon that lands, or the bare fist, from the elbow.
+  private readonly edge = new Vector3()
   // A move puts something down hard: a boot, a body or a weapon.
   onHit?: (hit: Hit) => void
 
@@ -218,6 +236,9 @@ export class Hero {
     }
     this.effects = effects
     this.geometry = geometry
+    this.edge.copy(palm.handR).divideScalar(375)
+    const tip = this.hold === 'blade' && this.held && equipmentTips.get(this.held)
+    if (tip) this.edge.lerp(tip, 0.7)
     this.body = new SkinnedMesh(geometry, material)
     // Sorting only needs a centre. Three would otherwise pose every vertex on
     // a fighter's first frame to find a bound.
@@ -258,7 +279,9 @@ export class Hero {
       if (kit.charm && CHARMS[kit.charm]) this.swings.push(new Dangle(this.rig.charm, charm, 0.2))
     }
     if (kind === 'player') this.crest = new Crest(this.rig)
+    if (this.held === 'Brush staff') this.tuft = new Bristles(this.rig)
     if (!(kind in creatures)) {
+      this.visor = new Visor(this.rig, kind !== 'player', effects.eyes)
       this.clearance = new Clearance(this.rig, this.body, geometry)
       this.cloth = new Cloth(
         kind === 'player' ? clothName(gear, accessory) : kind in rivals ? rivals[kind].hem : 'Jacket',
@@ -291,6 +314,7 @@ export class Hero {
       tempo = 1.8,
       pulse,
       gauge = 0,
+      prey,
     }: Pose = {},
   ) {
     dt = Math.min(0.1, dt)
@@ -316,9 +340,13 @@ export class Hero {
     if (meter && glow > own) fx.pigment.value.setHex(meter[0]).lerp(lamp.setHex(meter[1]), this.ripe)
     else fx.pigment.value.setHex(tint)
     fx.power.value = Math.max(own, glow)
+    const part = this.performing?.face
+    const acting = part && this.performed >= part.from ? part.sign : undefined
+    this.visor?.update(dt, { hit, charge, mood, acting, down: !!this.tumble })
     if (this.tumble) {
       this.tumble.update(dt)
       this.crest?.update(dt)
+      this.tuft?.update(dt)
       this.cloth?.update(dt, this.rig, { ground: this.fallGround, heat: fx.heat.value })
       for (const swing of this.swings) swing.update(dt)
       return
@@ -400,8 +428,7 @@ export class Hero {
     const twist =
       0.16 * swing + 0.18 * this.beside + (blade ? 0.55 : 0.34) * strike - 0.28 * windup - 0.13 * idle
     const { chest, head, thighL, thighR, shinL, shinR } = this.rig
-    chest.position.x = 0.034 * kick
-    chest.position.y = 330 / 375 + lift
+    chest.position.set(0.034 * kick, 330 / 375 + lift, 0)
     chest.rotation.set(
       0.18 * this.forward +
         0.07 * running +
@@ -480,6 +507,15 @@ export class Hero {
       slope.setFromUnitVectors(axisY, pole.set(-gradeX, 1, -gradeZ).normalize())
       stepAround = s
     }
+    this.warp.aim(
+      spinning ? undefined : prey,
+      this.root.position,
+      yawAngle,
+      this.root.scale.x,
+      extension,
+      0.35 + this.edge.length(),
+    )
+    chest.position.add(this.recoil.hips).add(this.warp.hips)
     const sole = Math.hypot(1, gradeX, gradeZ)
     for (let side = -1; side <= 1; side += 2) {
       const thigh = side === 1 ? thighL : thighR
@@ -493,6 +529,7 @@ export class Hero {
       const foot = side === 1 ? this.rig.footL : this.rig.footR
       const angle = side * 0.062 + 0.27 * this.beside
       thigh.position.set((side * 48) / 375 + 0.021 * kick, 325 / 375 + lift - stance.drop, 0)
+      thigh.position.add(this.recoil.hips).add(this.warp.hips)
       const gradeHeight = side * width * gradeX - reach * gradeZ
       goal.set(
         side * width,
@@ -509,6 +546,7 @@ export class Hero {
         thigh.quaternion.premultiply(turn)
       }
     }
+    this.warp.bend(this.rig, this.edge)
     if (this.performer?.move) {
       const { move, time } = this.performer
       let step = dt
@@ -522,7 +560,9 @@ export class Hero {
     // The stances are keyed once for everyone. Bend each arm around whatever
     // this fighter wears. A move does the same for itself.
     else this.clearance?.settle(dt, this.hold === 'level')
+    this.recoil.update(dt)
     this.crest?.update(dt)
+    this.tuft?.update(dt)
     this.cloth?.update(dt, this.rig, { ground, heat, slow, fields })
     for (const swing of this.swings) swing.update(dt)
     if (this.kind === 'player' && ground && speed > 1.35 && air < 0.3 && !spinning && !dodge) {
@@ -653,6 +693,14 @@ export class Hero {
     this.heavy = heavy
     this.elapsed = 0
   }
+  // A blow travelling this way across the court. It moves the drawing only.
+  buffet(dx: number, dz: number, power: number) {
+    if (this.tumble || this.kind in creatures) return
+    const { y } = this.root.rotation
+    const c = Math.cos(y),
+      s = Math.sin(y)
+    this.recoil.hit(dx * c - dz * s, dx * s + dz * c, power)
+  }
   shock() {
     if (!this.bones) {
       this.bones = shockPrint(this.body, this.kind)
@@ -666,6 +714,7 @@ export class Hero {
   fall(vx: number, vz: number, vy = 4.8, ground?: (x: number, z: number) => number) {
     this.fallGround = ground
     this.performer?.stop()
+    this.recoil.rest()
     // The ragdoll throws the chest about in one piece. Hand it the lean of the
     // shoulders, so the head and arms start from where they were.
     const { chest, ribs } = this.rig
@@ -705,6 +754,8 @@ export class Hero {
         0
     this.body.skeleton.pose()
     this.clearance?.reset()
+    this.visor?.reset()
+    this.recoil.rest()
     for (const swing of this.swings) swing.hang()
     this.animate(0)
   }

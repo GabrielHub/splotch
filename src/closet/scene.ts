@@ -36,12 +36,12 @@ const torso: Joint[] = [
   'thighR',
   'tail',
 ]
-const hand: Joint[] = ['handR', 'fistR', 'prop', 'lamp', 'charm']
+const hand: Joint[] = ['handR', 'fistR', 'prop', 'tuft', 'lamp', 'charm']
 // The joints cut out of a fighter to hang each kind of choice. Paint shows
 // the whole fighter.
 const cuts: Record<Part, readonly Joint[]> = {
-  avatar: ['head', 'crest'],
-  face: ['head'],
+  avatar: ['head', 'crest', 'eyes'],
+  face: ['head', 'eyes'],
   weapon: hand,
   tint: hand,
   finish: hand,
@@ -159,13 +159,13 @@ export function partAt(hit: Intersection, hero: Hero, look: Look, current?: Part
   if (hit.object === hero.loose) return look.accessory ? 'accessory' : 'gear'
   const { skinIndex, art } = hero.model.geometry.attributes
   const joint = joints[skinIndex.getX(hit.face!.a)]
-  if (joint === 'head' || joint === 'crest') {
+  if (joint === 'head' || joint === 'crest' || joint === 'eyes') {
     const slot = paintOf(art, hit.face!.a)
     return slot === VISOR || slot === NEON ? 'face' : 'avatar'
   }
   if (joint === 'charm') return 'charm'
   // Tapping the weapon again moves on to its paint, then its finish.
-  if (/^(hand|fist|prop|lamp)/.test(joint))
+  if (/^(hand|fist|prop|tuft|lamp)/.test(joint))
     return current ? WEAPON_PARTS[(WEAPON_PARTS.indexOf(current) + 1) % WEAPON_PARTS.length] : 'weapon'
   if (joint.startsWith('foot') || joint.startsWith('shin')) return 'skin'
   // Turn the fighter around to reach what hangs from the shoulders.

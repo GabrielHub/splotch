@@ -57,6 +57,7 @@ const planted = { at: 1.1, kind: 'land', ...PLANT } as const
 // Forearms roll like a press drum while the feet step wide, then a big point.
 const pressRoll: Move = {
   name: 'Press roll',
+  face: { sign: 'glad', from: 2 },
   loop: 2,
   keys: [
     ...plantIt,
@@ -188,6 +189,7 @@ const pressRoll: Move = {
 // Two knee pumps, a jump and a fist into the ground. Quarter turn, repeat.
 const bigStamp: Move = {
   name: 'Big stamp',
+  face: { sign: 'glad', from: 2 },
   loop: 2,
   keys: [
     ...plantIt,
@@ -274,6 +276,7 @@ const bigStamp: Move = {
 // Boots that can't find any grip, arms like windmills, then the save.
 const wetFloor: Move = {
   name: 'Wet floor',
+  face: { sign: 'glad', from: 2 },
   loop: 2,
   keys: [
     ...plantIt,
@@ -340,6 +343,7 @@ const wetFloor: Move = {
 // Plant the weapon first, then catch the neck and strike the opening chord.
 const encore: Move = {
   name: 'Encore',
+  face: { sign: 'glad', from: 1.4 },
   loop: 2,
   keys: [
     ...plantIt,
@@ -437,6 +441,7 @@ const encore: Move = {
 // Crank the handle, watch the pressure rise, then blow the lid off.
 const inkPump: Move = {
   name: 'Ink pump',
+  face: { sign: 'glad', from: 2 },
   loop: 2,
   keys: [
     ...plantIt,
@@ -532,6 +537,7 @@ const AROUND = [1, 0.05, 0.35, 0.5, 0.35, 0.8, 0, 0, 0.3]
 const SAT = [0.48, 0, 0.3, -0.5, 0.75]
 const puddle: Move = {
   name: 'Puddle',
+  face: { sign: 'wince', from: 1.9 },
   low: 1,
   loop: 4,
   keys: [
@@ -594,6 +600,7 @@ const puddle: Move = {
 const DOWN = 0.95
 const timber: Move = {
   name: 'Timber',
+  face: { sign: 'out', from: 2.6 },
   low: 2,
   loop: 4,
   keys: [
@@ -651,6 +658,7 @@ const timber: Move = {
 // Stamp both boots, shake both fists, then run out of puff.
 const tantrum: Move = {
   name: 'Tantrum',
+  face: { sign: 'wince', from: 1.5 },
   loop: 1.5,
   keys: [
     ...letGo,

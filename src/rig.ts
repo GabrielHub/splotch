@@ -29,6 +29,13 @@ export const bind = {
   fistR: [-162, 357, 8],
   prop: [-162, 357, 8],
   crest: [0, 509, 0],
+  // The eyes in the visor, and the signs that take their place. See visor.ts.
+  eyes: [0, 509, 0],
+  wince: [0, 509, 0],
+  out: [0, 509, 0],
+  glad: [0, 509, 0],
+  // The hair of the brush staff.
+  tuft: [-162, 357, 8],
 }
 export type Joint = keyof typeof bind
 export const joints = Object.keys(bind) as Joint[]

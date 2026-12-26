@@ -2,6 +2,7 @@
 // glass with a black face. What tells the small ones apart is on their heads,
 // so they read without color.
 import { glyphs } from './creatures/parts.ts'
+import { soften } from './creatures/softBody.ts'
 import { BONE, CLOTH, CORE, GLOW, INK, RUBBER, STEEL, Sculpt, VISOR, type V } from './sculpt.ts'
 import type { SLIMES } from './systems/bosses/dollop'
 
@@ -274,5 +275,5 @@ export const slimes = { dollop, tideslime, emberslime, sparkslime, rootslime }
 export function sculpt(kind: SlimeKind) {
   const m = new Sculpt()
   slimes[kind](m)
-  return m.finish()
+  return soften(m.finish())
 }

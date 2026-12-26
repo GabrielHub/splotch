@@ -1182,7 +1182,13 @@ async function start() {
   requestAnimationFrame(frame)
   if (import.meta.env.DEV)
     void import('./lab/index.ts').then(({ install }) => {
-      lab = install({ game: () => game, local: () => !!game && !socket && !game.tutorial, launch, world })
+      lab = install({
+        game: () => game,
+        local: () => !!game && !socket && !game.tutorial,
+        launch,
+        world,
+        renderer: () => world.renderer,
+      })
     })
   setTimeout(() => {
     void world

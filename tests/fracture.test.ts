@@ -1,0 +1,91 @@
+import { strict as assert } from 'node:assert'
+import { afterEach, test, vi } from 'vite-plus/test'
+import { BoxGeometry, Object3D, Vector3, type BufferGeometry, type InstancedMesh } from 'three'
+import { shatter } from '../src/fracture.ts'
+import { Rubble } from '../src/rubble.ts'
+import { createGame } from '../src/sim.ts'
+import { chapterCover, vessel } from '../src/stageProps.ts'
+import { bumper, gate } from '../src/stands.ts'
+
+afterEach(() => void vi.restoreAllMocks())
+
+// The volume inside a closed skin.
+function volume({ attributes: { position }, index }: BufferGeometry) {
+  const [a, b, c] = [new Vector3(), new Vector3(), new Vector3()]
+  let sum = 0
+  for (let i = 0; i < index!.count; i += 3) {
+    a.fromBufferAttribute(position, index!.getX(i))
+    b.fromBufferAttribute(position, index!.getX(i + 1))
+    c.fromBufferAttribute(position, index!.getX(i + 2))
+    sum += a.dot(b.cross(c))
+  }
+  return sum / 6
+}
+
+test('a box breaks into closed pieces that fill it again', () => {
+  const box = new BoxGeometry(3, 2, 1)
+  box.setAttribute('finish', box.attributes.normal)
+  const pieces = shatter(box, 9)
+  assert.equal(pieces.length, 9)
+  // Each holds its share of the skin and of the core just under it. The two
+  // overlap, so whatever is inside is counted for the core.
+  const whole = pieces.reduce((sum, p) => sum + volume(p.geometry), 0)
+  assert.ok(whole > 6 && whole < 12.1, `${whole}`)
+  for (const { geometry, center, half } of pieces) {
+    assert.ok(volume(geometry) > 0.05)
+    assert.ok(half.x < 1.5 && Math.abs(center.x) < 1.5)
+  }
+})
+
+test('every kind of cover, prop and gate can be cut', () => {
+  for (const place of [
+    undefined,
+    'Drowned Quarter',
+    'High Court',
+    'Color Kitchen',
+    'Loose Leaf',
+    'Bindery',
+  ]) {
+    for (const [model, count] of [
+      [chapterCover(place), 13],
+      [vessel(place), 6],
+      [gate(), 12],
+    ] as const) {
+      const pieces = shatter(model, count)
+      assert.equal(pieces.length, count)
+      for (const { geometry } of pieces) {
+        assert.ok(geometry.index!.count > 12, place)
+        for (const v of geometry.attributes.position.array) assert.ok(Number.isFinite(v))
+      }
+    }
+  }
+})
+
+test('the pieces of a fallen cover land on the stone, lie still and are gone', () => {
+  let roll = 1
+  vi.spyOn(Math, 'random').mockImplementation(() => (roll = (roll * 16807) % 2147483647) / 2147483647)
+  const game = createGame('pvp', [{ id: 'a', name: 'A', role: 'mage', skin: 0 }], 4)
+  const rubble = new Rubble({} as never)
+  rubble.learn('cover', bumper(), 13, 1)
+  const whole = new Object3D()
+  whole.position.set(1, 0, 2)
+  rubble.burst('cover', whole, undefined, { dx: 1, dz: 0 })
+  assert.ok(rubble.busy)
+  const at = new Vector3()
+  const spots = () =>
+    rubble.root.children.flatMap((mesh) => {
+      const { count, instanceMatrix } = mesh as InstancedMesh
+      return Array.from({ length: count }, (_, i) =>
+        at.fromArray(instanceMatrix.array, i * 16 + 12).toArray(),
+      )
+    })
+  for (let i = 0; i < 66; i++) rubble.update(1 / 60, game, [], false)
+  const settled = spots()
+  assert.equal(settled.length, 13)
+  for (let i = 0; i < 6; i++) rubble.update(1 / 60, game, [], false)
+  const moved = spots().filter((p, i) => Math.hypot(...p.map((v, k) => v - settled[i][k])) > 0.05)
+  assert.ok(moved.length < 5, `${moved.length} pieces are still on the move`)
+  for (let i = 0; i < 60; i++) rubble.update(1 / 60, game, [], false)
+  assert.ok(!rubble.busy)
+  assert.equal(spots().length, 0)
+})

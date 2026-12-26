@@ -44,6 +44,7 @@ import { underRim, underSky } from './skyLight.ts'
 import { spellFill } from './spellMap.ts'
 import { PlainLambert } from './stock.ts'
 import { gloomed, sunlight, sunlightAt, sunwardInView } from './sunlight.ts'
+import { visorLight } from './visor.ts'
 import { FINISHES } from './wardrobe.ts'
 
 const CORES = 6
@@ -63,21 +64,35 @@ const dyes = wornList(
   Array.from({ length: CORES }, () => new Color()),
   'color',
 )
-const [finish, brim, hitFlash, shock, scorch, heat, wet, dampCloth, burntCloth, power, jelly, dotsToUnit] =
-  wornNumbers(
-    'finish',
-    'brim',
-    'hitFlash',
-    'shock',
-    'scorch',
-    'heat',
-    'wet',
-    'dampCloth',
-    'burntCloth',
-    'power',
-    'jelly',
-    'grain',
-  )
+const [
+  finish,
+  brim,
+  hitFlash,
+  shock,
+  scorch,
+  heat,
+  wet,
+  dampCloth,
+  burntCloth,
+  power,
+  jelly,
+  dotsToUnit,
+  eyes,
+] = wornNumbers(
+  'finish',
+  'brim',
+  'hitFlash',
+  'shock',
+  'scorch',
+  'heat',
+  'wet',
+  'dampCloth',
+  'burntCloth',
+  'power',
+  'jelly',
+  'grain',
+  'eyes',
+)
 const pigment = wornValue('pigment', new Color())
 
 // Worked out at each corner of the mesh.
@@ -278,6 +293,20 @@ const inked = Fn(([outgoing]: [Shade]) => {
       base.assign(
         paint.mul(facet.mul(0.35).add(0.75)).add(rim.mul(0.035)).add(ink.mul(0.3)).add(gleam.mul(0.046)),
       )
+      If(eyes.mul(visorLight.value).greaterThan(0), () => {
+        // A pool of dots round each eye, in the eye's own color, that thins
+        // out towards the frame.
+        const at = rest.xy.mul(375).sub(vec2(0, 591)).toVar()
+        const off = length(vec2(at.x.abs().sub(44).mul(0.021), at.y.mul(0.027)))
+        const size = smoothstep(0.45, 1.5, off).oneMinus().mul(eyes).mul(0.5).toVar()
+        const soft = max(0.03, footprint.mul(0.6)).toVar()
+        const spots = smoothstep(size.sub(soft), size.add(soft), length(fract(printCoord.mul(0.8)).sub(0.5)))
+        const shine = spots
+          .oneMinus()
+          .mul(smoothstep(0, 0.1, size))
+          .mul(0.42)
+        base.assign(mix(base, mix(palette.element(int(8)), pigment, power), shine))
+      })
     })
     .ElseIf(slot.equal(9), () => {
       base.addAssign(pow(max(0, dot(mirrored, normalize(vec3(0.15, 0.6, 0.79)))), 24).mul(0.53))

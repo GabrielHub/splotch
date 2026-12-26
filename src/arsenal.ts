@@ -355,6 +355,8 @@ const swung = grip(100, 0.68, -0.38)
 const speared = grip(100, 0.68, -0.95)
 const planted = grip(94, -0.42)
 const level = grip(0, 0)
+// Where the hair of the brush staff is tied in, and where it ends.
+export const hair = [312, 530].map((y) => planted(new Vector3(0, y, 0))) as [Vector3, Vector3]
 
 type Mount = {
   // Where a charm is tied, and where a lantern swings.

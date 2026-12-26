@@ -3,11 +3,13 @@
 import { BOSSES } from '../enemies.ts'
 import type { Game, GameEvent, Input, Player } from '../model.ts'
 import { createBossPractice, createGame, step } from '../sim.ts'
+import type { Renderer } from '../passes.ts'
 import { data, player } from '../profile.ts'
 import type { World } from '../world.ts'
 import './entries.ts'
 import './cards.ts'
 import './bosses.ts'
+import './effects.ts'
 import './looks.ts'
 import './lens.ts'
 import './views.ts'
@@ -15,6 +17,7 @@ import './light.ts'
 import './figure.ts'
 import './kit.ts'
 import './ground.ts'
+import './pose.ts'
 import { Panel } from './panel.ts'
 import { labEntries } from './registry.ts'
 import { build, fromQuery, scenario, type Scenario } from './scenario.ts'
@@ -48,6 +51,7 @@ export type LabHost = {
   launch(make: () => Game): Promise<void>
   // What draws it. The tools for looking at a stage work on the picture.
   world: World
+  renderer(): Renderer
 }
 
 export type LabApi = ReturnType<typeof scriptApi>
@@ -240,6 +244,7 @@ function scriptApi(lab: Lab) {
       return lab.host.world
     },
     state: () => lab.state(),
+    renderer: () => lab.host.renderer(),
     act: <T>(fn: (game: Game) => T) => lab.act(fn),
     start: (s: Partial<Record<keyof Scenario, unknown>> | string = {}) =>
       lab

@@ -7,7 +7,7 @@ import {
   Vector3,
   Vector4,
 } from 'three'
-import { DANGLE, GLOW, TINT, TRIM, arsenal, mounts } from './arsenal.ts'
+import { elbow, GLOW, hair, TINT, TRIM, arsenal, mounts } from './arsenal.ts'
 import { chamfer, chamferGently, type ChamferedRun } from './chamfer.ts'
 import { clearPanels, readPanelGrid } from './cloth.ts'
 import {
@@ -21,6 +21,7 @@ import {
 import { getSimplifier, thin, type Piece, type Thin } from './detail.ts'
 import { InkMaterial } from './inkMaterial.ts'
 import { bind, boneNumbers, joints, type Joint } from './rig.ts'
+import { signs, VISOR_SIGNS } from './visor.ts'
 import { ACCESSORIES, AVATARS, CHARMS, FACES, GEAR, SKINS, TINTS, WEAPONS } from './wardrobe.ts'
 
 export { bind, joints, type Joint }
@@ -96,6 +97,11 @@ export const hinges = {
   fistR: { of: 'handR', at: new Vector3(-24, -32, 0).divideScalar(375) },
   prop: { of: 'handR', at: new Vector3(-60, -80, 0).divideScalar(375) },
   crest: { of: 'head', at: new Vector3(0, 118, 0).divideScalar(375) },
+  tuft: {
+    of: 'handR',
+    at: hair[0].clone().sub(elbow).divideScalar(375),
+    along: hair[1].clone().sub(hair[0]).divideScalar(375),
+  },
 } as const
 export type Hinge = keyof typeof hinges
 export const seams = { coat: 'chest', sleeveL: 'armL', sleeveR: 'armR' } as const
@@ -215,6 +221,10 @@ const weaponSlots: Record<number, number | undefined> = { 1: TINT, 2: TRIM, 8: G
 // weapon's paint. Everyone else keeps the suit's.
 // Ears and fins that flop. Horns, hoops and hoods stay stiff.
 const floppy = new Set(['Pulse', 'Rook', 'Jinx', 'Pip'])
+const faces = new Set(FACES)
+const lock = hair[1].clone().sub(hair[0]),
+  spot = new Vector3()
+const LIT = 8
 // Straps and tanks ride the upper back in one piece.
 const strapped = new Set(['ranger', 'Flightsuit'])
 const ramp = (from: number, to: number, x: number) => {
@@ -223,8 +233,10 @@ const ramp = (from: number, to: number, x: number) => {
 }
 // Which bend a piece takes, and how far along it each vertex follows. A
 // creature has its own anatomy and keeps its pieces whole.
-function flex(joint: Joint, filter: string, armed: boolean) {
+function flex(joint: Joint, filter: string, armed: boolean, slot: number) {
   if (filter in creatures) return
+  if (joint === 'head' && (faces.has(filter) || (filter === 'enemy' && slot === LIT)))
+    return { to: 'eyes', by: () => 1 } as const
   if (joint === 'chest')
     return {
       to: 'ribs',
@@ -238,6 +250,16 @@ function flex(joint: Joint, filter: string, armed: boolean) {
     } as const
   if (joint === 'head' && floppy.has(filter))
     return { to: 'crest', by: (_: number, y: number) => 0.9 * ramp(628, 760, y) } as const
+  if (joint === 'handR' && filter === 'Brush staff')
+    return {
+      from: 'prop',
+      to: 'tuft',
+      // How far along the hair, from the root to the tip.
+      by: (x: number, y: number, z: number) => {
+        const k = spot.set(x, y, z).sub(hair[0]).dot(lock) / lock.lengthSq()
+        return k <= 0 ? 0 : 0.95 * Math.min(1, k) ** 1.3
+      },
+    } as const
   if (joint === 'handR' && armed) return { to: 'prop', by: () => 1 } as const
   if (joint === 'handL' || joint === 'handR') {
     const to = joint === 'handL' ? 'fistL' : 'fistR'
@@ -279,11 +301,13 @@ function gloves(model: DecodedFighter): DecodedFighter {
 
 let carved: DecodedFighter | undefined
 const rack = () => (carved ??= chamfer(arsenal((name) => joints.indexOf(name))))
+let drawn: DecodedFighter | undefined
+const glass = () => (drawn ??= signs((name) => joints.indexOf(name)))
 
 // Combine the fitted pieces into a shared skinned mesh. Loose fabric is
 // batched separately because its positions are unique to each fighter.
 function commit(models: DecodedFighter[]) {
-  const chunks = [...models.map(chamfer), ...models.map(gloves).map(chamfer), rack()]
+  const chunks = [...models.map(chamfer), ...models.map(gloves).map(chamfer), rack(), glass()]
   let totalVerts = 0
   for (const chunk of chunks) totalVerts += chunk.vertCount
   const positions = new Float32Array(totalVerts * 3)
@@ -324,8 +348,9 @@ function commit(models: DecodedFighter[]) {
         jointName in seams
           ? joints.indexOf(jointName === 'coat' ? 'ribs' : seams[jointName as keyof typeof seams])
           : -1
-      const bend = flex(jointName, run.filter, !!weapon || arms.has(run.filter))
+      const bend = flex(jointName, run.filter, !!weapon || arms.has(run.filter), run.slot)
       const bendId = bend ? joints.indexOf(bend.to) : 0
+      const own = bend && 'from' in bend ? joints.indexOf(bend.from!) : jointId
       const baseVert = chunkOffset + run.vertOffset
       for (let i = 0; i < run.vertCount; i++) {
         const srcV = run.vertOffset + i
@@ -336,9 +361,9 @@ function commit(models: DecodedFighter[]) {
         artwork[v3 + 1] = chunk.uvs[srcV * 2]
         artwork[v3 + 2] = chunk.uvs[srcV * 2 + 1]
         if (anchor < 0) {
-          bones[v4] = jointId
+          bones[v4] = own
           weights[v4] = 1
-          const k = bend ? bend.by(375 * positions[v3], 375 * positions[v3 + 1]) : 0
+          const k = bend ? bend.by(375 * positions[v3], 375 * positions[v3 + 1], 375 * positions[v3 + 2]) : 0
           if (k >= 1) bones[v4] = bendId
           else if (k > 0) {
             bones[v4 + 1] = bendId
@@ -358,8 +383,10 @@ function commit(models: DecodedFighter[]) {
       }
       for (const i of run.indices) indices.push(baseVert + i)
       const piece = Array.from((run as ChamferedRun).lean ?? run.indices, (i) => baseVert + i)
-      for (const i of piece) lean.push(i)
       pieces.get(part)!.push({ slot, joint: jointId, indices: piece })
+      // A sign is flat on the glass, so nothing that needs only the shape asks for it.
+      if (run.filter === VISOR_SIGNS) continue
+      for (const i of piece) lean.push(i)
     }
     chunkOffset += chunk.vertCount
   }
@@ -505,6 +532,7 @@ function outfit(
         ...(hems[suit] ? ['Classic'] : []),
         'player',
         FACES[face] ?? 'Grin',
+        VISOR_SIGNS,
         AVATARS[avatar] ?? 'Pulse',
         suit,
         backName(accessory),
@@ -726,6 +754,8 @@ export function inkMaterial(core: number, cloth: number, glow: number) {
     burntCloth: { value: 0 },
     power: { value: 0 },
     pigment: { value: new Color() },
+    // How brightly the eyes light the glass around them. Only a fighter's do.
+    eyes: { value: 0 },
     // Halftone dots to a unit. Fewer on a body seen from further away.
     grain: { value: 60 },
     // A body made of jelly shows what is inside it: each core's middle and
