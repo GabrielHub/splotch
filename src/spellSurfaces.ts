@@ -27,6 +27,7 @@ import {
   normalize,
   positionGeometry,
   pow,
+  screenCoordinate,
   sin,
   smoothstep,
   sqrt,
@@ -40,6 +41,7 @@ import {
 } from 'three/tsl'
 import type { NodeMaterial } from 'three/webgpu'
 import { floorOn } from './floorCast'
+import { grainOr } from './blueNoise.ts'
 import { bulk } from './bulk.ts'
 import { flat, KEY, Stamped, standing, tinted } from './floorMarks'
 import { family, type Footprint } from './footprint'
@@ -145,7 +147,8 @@ export const cloud = (volume: Shade) => {
     const stride = span.mul(2).div(float(steps)).toVar()
     // A stable sub-step offset breaks up banding along grazing rays.
     // Printed plates need clean edges, so only steam is dithered.
-    const grain = fract(fract(dot(onScreen, vec2(0.06711, 0.0058388))).mul(52.982))
+    const woven = fract(fract(dot(onScreen, vec2(0.06711, 0.0058388))).mul(52.982))
+    const grain = grainOr(screenCoordinate.xy, woven)
     const jitter = mist.select(grain.mul(0.44).add(0.28), 0.5)
     const p = mid.sub(ray.mul(span.sub(jitter.mul(stride)))).toVar()
     const advection = vec3(
