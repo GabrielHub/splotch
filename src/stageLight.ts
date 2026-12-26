@@ -40,9 +40,11 @@ import {
   vec3,
   vec4,
 } from 'three/tsl'
+import { hourOf, passHours } from './hours.ts'
 import { LampLight } from './lampLight.ts'
 import { compiled, lens, type Renderer } from './passes.ts'
 import { Drawn, type Shade } from './shade.ts'
+import type { Game } from './model.ts'
 import { closeSky, gather, openSky } from './skyLight.ts'
 import { FIELD, sunlight as uniforms } from './sunlight.ts'
 
@@ -568,6 +570,15 @@ export class StageLight {
     return this.own.toSun.value
   }
 
+  private hour = 0.5
+  // Let the day go on. A wave ends and the shadows move to where they belong,
+  // but a place seen for the first time is already there.
+  tell(game: Game, dt: number, atOnce: boolean) {
+    const now = hourOf(game)
+    this.hour += (now - this.hour) * (atOnce ? 1 : 1 - Math.exp(-0.5 * dt))
+    if (Math.abs(now - this.hour) < 1e-4) this.hour = now
+  }
+
   // Cross from one place's light to the next while the tower moves past.
   set(from: Daylight, to: Daylight, k: number) {
     this.sun
@@ -578,6 +589,7 @@ export class StageLight {
     this.key.set(from.key).lerp(scratch.set(to.key), k)
     this.ink.set(from.ink).lerp(scratch.set(to.ink), k)
     this.haze.set(from.haze).lerp(scratch.set(to.haze), k)
+    if (!from.gloom && !to.gloom) passHours(this.sun, this.key, this.hour)
     const { toSun, shape } = this.own
     toSun.value.set(this.sun.x, this.sun.z).normalize()
     const near = k < 0.5 ? from : to

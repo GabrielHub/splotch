@@ -396,6 +396,7 @@ export class Arena {
       this.world.set(this.place)
       this.world.bare.value = this.place === 'Clean Sheet' ? 27 : 0
     }
+    this.light.tell(game, dt, calm || !this.started)
     this.shift(game, calm)
     // Bare paper spreads from the middle, and color comes back the same way.
     const maker = game.actors.find((a) => a.maker)?.maker
