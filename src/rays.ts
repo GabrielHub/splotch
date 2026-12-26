@@ -45,6 +45,7 @@ import {
   vec3,
   vec4,
 } from 'three/tsl'
+import { crest } from './floorCast.ts'
 import { look, shown } from './looks.ts'
 import type { Shade } from './shade.ts'
 
@@ -450,7 +451,7 @@ export class SpellShadows {
         const open = float(1).toVar()
         const spot = list.element(int(i)).toVar()
         // Only what lies flat and low is part of the floor.
-        const floor = positionWorld.y.lessThan(0.3).and(normalWorld.y.greaterThan(0.6))
+        const floor = positionWorld.y.lessThan(crest.add(0.3)).and(normalWorld.y.greaterThan(0.6))
         If(traced.greaterThan(0).and(spot.w.greaterThan(0)).and(floor), () => {
           const at = positionWorld.xz.sub(spot.xz).div(spot.w).mul(0.5).add(0.5)
           const share = picture.sample(at).level(0)

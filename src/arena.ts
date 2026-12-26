@@ -36,7 +36,7 @@ import {
   TURN,
   type Place,
 } from './systems/tower'
-import { layPaving } from './floorCast'
+import { crest, layPaving } from './floorCast'
 import { VOTE } from './systems/chests'
 import { REFLECTED } from './waterMirror'
 import { SOLID } from './layers.ts'
@@ -383,6 +383,8 @@ export class Arena {
     if (this.map && map !== this.map) this.reset()
     if (!this.map) {
       this.map = map
+      crest.value = map.crest
+      for (const b of map.floors) if (b.rise) this.pigment.height(b, subsidence(game, b))
       const place = placeOf(game)
       if (place !== this.place) {
         this.props.reshape(chapterCover(place))
@@ -710,7 +712,8 @@ export class Arena {
       if (this.gone.has(b) && start === undefined && !fall) continue
       const wall = b.kind === 'wall'
       const t = start === undefined ? 0 : (this.time.value - start) * 2.1
-      const base = this.height(b) + this.offset(b.x, b.z)
+      const rise = b.rise ?? 0
+      const base = this.height(b) + this.offset(b.x, b.z) + rise
       if (base < -29) continue
       // Cover cut away to show a pack gets its height back as it falls, so it
       // never hides who it is about to land on.
@@ -740,7 +743,7 @@ export class Arena {
       }
       scratch.scale.set(
         b.w / (wall ? 6 : COVER_UNIT.w),
-        ((1 - fade) * b.h) / (wall ? 3.5 : COVER_UNIT.h),
+        ((1 - fade) * (b.h - rise)) / (wall ? 3.5 : COVER_UNIT.h),
         b.d / (wall ? 1 : COVER_UNIT.d),
       )
       const targetBatch = wall ? this.locks : this.props

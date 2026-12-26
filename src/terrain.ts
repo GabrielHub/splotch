@@ -79,7 +79,11 @@ function generate(seed: number, place?: Place) {
   const wide = pick(2),
     width = stage?.width ?? 5 + wide,
     depth = stage?.depth ?? 6 - wide
-  if (stage) for (const { i, j } of stage.tiles) tile(2 * i, 2 * j)
+  if (stage)
+    for (const { i, j, rise } of stage.tiles) {
+      const stone = tile(2 * i, 2 * j)
+      if (rise) stone.rise = rise
+    }
   else {
     const corners = [pick(3), pick(3), pick(3), pick(3)]
     for (let i = -width; i <= width; i++)
@@ -173,7 +177,11 @@ function generate(seed: number, place?: Place) {
   const vessels: Block[] = [],
     lamps: Block[] = []
   if (stage) {
-    const put = (p: Piece, hp: number) => add('cover', p.x, p.z, p.w, p.d, p.h, p.yaw, hp)
+    const put = (p: Piece, hp: number) => {
+      const { rise = 0 } = p
+      const block = add('cover', p.x, p.z, p.w, p.d, p.h + rise, p.yaw, hp)
+      return rise ? Object.assign(block, { rise }) : block
+    }
     for (const p of stage.lamps) lamps.push(Object.assign(put(p, LAMP.hp), { lamp: true }))
     const { weak, falls } = court.cover
     for (const p of stage.covers) Object.assign(put(p, p.hp ?? court.hp ?? 62), { weak, falls })
@@ -246,6 +254,8 @@ function generate(seed: number, place?: Place) {
     structures,
     structMeta,
     metaById,
+    // The highest stone, in metres above the court.
+    crest: Math.max(0, ...floors.map((b) => b.rise ?? 0)),
   }
 }
 export type Layout = ReturnType<typeof generate>

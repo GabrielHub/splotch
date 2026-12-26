@@ -1,5 +1,19 @@
 import { EqualStencilFunc, ReplaceStencilOp, type Material, type Mesh } from 'three'
-import { cameraPosition, clamp, dot, floor, Fn, ivec2, Loop, max, min, step, vec2 } from 'three/tsl'
+import {
+  cameraPosition,
+  clamp,
+  dot,
+  floor,
+  Fn,
+  ivec2,
+  Loop,
+  max,
+  min,
+  renderGroup,
+  step,
+  uniform,
+  vec2,
+} from 'three/tsl'
 import { CRATER } from './collision.ts'
 import { board } from './floorPages.ts'
 import { FLOOR_INK } from './layers.ts'
@@ -30,10 +44,13 @@ export function layPaving(mesh: Mesh, material: Material, scenery = false) {
   }
 }
 
-// Red holds how far each stone has sunk, green whether there is one. Both are
-// kept for the closed floor.
+// Red holds how far each stone has sunk, green whether there is one and blue how
+// far it was raised. All are kept for the closed floor.
 export const FLOOR_CELLS = 25
 const DEEP = -CRATER
+export const sunk = (stone: Shade): Shade => stone.r.sub(stone.b)
+// How far the highest stone of this court stands above the rest.
+export const crest = uniform(0).setGroup(renderGroup)
 
 // Sideways travel for each metre climbed, along the line of sight.
 const sight = Fn(([seen]: [Shade]) => {
@@ -45,8 +62,11 @@ const sight = Fn(([seen]: [Shade]) => {
 // however deep the stone lies. Cheap enough to ask before looking for it.
 export const misses = Fn(([seen, spot, far]: [Shade, Shade, Shade]) => {
   const ray = sight(seen).toVar()
-  const from = seen.xz.sub(ray.xz.mul(seen.y)).sub(spot).toVar()
-  const down = ray.xz.mul(DEEP).toVar()
+  const from = seen.xz
+    .sub(ray.xz.mul(seen.y.sub(crest)))
+    .sub(spot)
+    .toVar()
+  const down = ray.xz.mul(crest.negate().add(DEEP)).toVar()
   const near = from
     .add(
       down.mul(
@@ -66,14 +86,14 @@ export const misses = Fn(([seen, spot, far]: [Shade, Shade, Shade]) => {
 // What a mark needs to know of the stone under it.
 export function floorOn(elevation: Shade) {
   const floorAt = Fn(([p]: [Shade]) =>
-    elevation.sample(board(p).xy.div(FIELD).add(0.5)).level(0).r.mul(-CRATER),
+    sunk(elevation.sample(board(p).xy.div(FIELD).add(0.5)).level(0).toVar()).mul(-CRATER),
   )
   // Follow the line of sight from a point near the stone to the stone itself. The
   // court is seen from well above, so each guess lands far closer than the last.
   const settle = Fn(([seen, lift]: [Shade, Shade]) => {
     const ray = sight(seen).toVar()
     const top = seen.add(ray.mul(lift.sub(seen.y))).toVar()
-    const a = clamp(seen.y.sub(lift), DEEP, 0).toVar()
+    const a = clamp(seen.y.sub(lift), DEEP, crest).toVar()
     const b = floorAt(top.add(ray.mul(a)).xz).toVar()
     const off = b.sub(a).toVar()
     Loop(2, () => {
@@ -93,7 +113,7 @@ export function floorOn(elevation: Shade) {
         .toVar()
       a.assign(b)
       off.assign(next)
-      b.assign(clamp(c, DEEP, 0))
+      b.assign(clamp(c, DEEP, crest))
     })
     return top.add(ray.mul(b))
   })

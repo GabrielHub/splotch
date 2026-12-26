@@ -3,6 +3,7 @@ import { dFdx, dFdy, dot, Fn, texture, uniform } from 'three/tsl'
 import { aside, compiled, type Renderer } from './passes.ts'
 import type { Shade } from './shade.ts'
 import { CRATER } from './collision.ts'
+import { crest } from './floorCast.ts'
 import { REACH } from './footprint.ts'
 import type { Field } from './model'
 import { inView, type PuppetBounds } from './puppetBounds.ts'
@@ -75,7 +76,7 @@ export class WaterMirror {
       maxV = 0,
       full = false
     const y0 = SURFACE_HEIGHT - CRATER,
-      y1 = SURFACE_HEIGHT + 0.05
+      y1 = SURFACE_HEIGHT + 0.05 + crest.value
     outer: for (const p of fields) {
       if (p.life <= 0 || (p.kind !== 'water' && p.kind !== 'storm')) continue
       const r = p.r * REACH.max

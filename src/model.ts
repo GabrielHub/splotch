@@ -748,6 +748,9 @@ export type Block = Point & {
   hz?: number
   gate?: number
   link?: number
+  // How far this stone, or the ground under this piece, stands above the court. A
+  // piece's height counts it in.
+  rise?: number
   hp: number
   // The element inside a stage prop. See src/systems/props.ts.
   holds?: Reagent

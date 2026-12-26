@@ -15,6 +15,7 @@ import {
   OneMinusSrcAlphaFactor,
   PlaneGeometry,
   RenderTarget,
+  RGBAFormat,
   RGFormat,
   SRGBColorSpace,
   SrcAlphaFactor,
@@ -824,8 +825,8 @@ export class Pigment {
   private readonly quad = new Mesh<BufferGeometry, Drawn>(this.plane, this.press)
   private readonly pools: Mesh<InstancedBufferGeometry, Drawn>
   readonly occlusion = surface(512)
-  private readonly samples = new Uint8Array(FLOOR_CELLS * FLOOR_CELLS * 2)
-  readonly depth = new DataTexture(this.samples, FLOOR_CELLS, FLOOR_CELLS, RGFormat)
+  private readonly samples = new Uint8Array(FLOOR_CELLS * FLOOR_CELLS * 4)
+  readonly depth = new DataTexture(this.samples, FLOOR_CELLS, FLOOR_CELLS, RGBAFormat)
   private blank = true
   private nextUpload = 0
   private pending: Paint[] = []
@@ -841,8 +842,10 @@ export class Pigment {
     this.quad.frustumCulled = this.pools.frustumCulled = false
   }
 
+  // How far a stone has sunk, or stands above the court when it is less than nothing.
   height(b: Block, value: number) {
-    this.sample(b, 0, Math.round(value * 255))
+    this.sample(b, 0, Math.round(Math.max(0, value) * 255))
+    this.sample(b, 2, Math.round(Math.max(0, -value) * 255))
   }
 
   // Whether there is a stone here to draw on.
@@ -851,7 +854,7 @@ export class Pigment {
   }
 
   private sample(b: Block, channel: number, value: number) {
-    const i = 2 * (homeX(b) / 2 + CENTER + FLOOR_CELLS * (homeZ(b) / 2 + CENTER)) + channel
+    const i = 4 * (homeX(b) / 2 + CENTER + FLOOR_CELLS * (homeZ(b) / 2 + CENTER)) + channel
     if (this.samples[i] === value) return
     this.samples[i] = value
     this.depth.needsUpdate = true
