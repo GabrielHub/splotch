@@ -40,7 +40,7 @@ import { Tumble } from './tumble.ts'
 import { Visor } from './visor.ts'
 import { shockPrint } from './shockPrint.ts'
 import { Cloth } from './cloth.ts'
-import { Crest } from './crest.ts'
+import { Bristles, Crest } from './crest.ts'
 import { Dangle } from './dangle.ts'
 import { markSilhouette, outline, outlineKey } from './outline.ts'
 import { LOCAL_INK } from './layers.ts'
@@ -125,6 +125,7 @@ const parents: Partial<Record<Joint, Joint>> = {
   fistL: 'handL',
   fistR: 'handR',
   prop: 'fistR',
+  tuft: 'prop',
   tail: 'ribs',
   charm: 'prop',
   lamp: 'prop',
@@ -179,6 +180,7 @@ export class Hero {
   private wild?: Wild
   private readonly clearance?: Clearance
   private readonly crest?: Crest
+  private readonly tuft?: Bristles
   private readonly visor?: Visor
   private readonly recoil = new Recoil(this.rig)
   private readonly warp = new Lunge()
@@ -261,6 +263,7 @@ export class Hero {
       if (kit.charm && CHARMS[kit.charm]) this.swings.push(new Dangle(this.rig.charm, charm, 0.2))
     }
     if (kind === 'player') this.crest = new Crest(this.rig)
+    if (this.held === 'Brush staff') this.tuft = new Bristles(this.rig)
     if (!(kind in creatures)) {
       this.visor = new Visor(this.rig, kind !== 'player', effects.eyes)
       this.clearance = new Clearance(this.rig, this.body, geometry)
@@ -325,6 +328,7 @@ export class Hero {
     if (this.tumble) {
       this.tumble.update(dt)
       this.crest?.update(dt)
+      this.tuft?.update(dt)
       this.cloth?.update(dt, this.rig, { ground: this.fallGround, heat: fx.heat.value })
       for (const swing of this.swings) swing.update(dt)
       return
@@ -540,6 +544,7 @@ export class Hero {
     else this.clearance?.settle(dt, this.hold === 'level')
     this.recoil.update(dt)
     this.crest?.update(dt)
+    this.tuft?.update(dt)
     this.cloth?.update(dt, this.rig, { ground, heat, slow, fields })
     for (const swing of this.swings) swing.update(dt)
     if (this.kind === 'player' && ground && speed > 1.35 && air < 0.3 && !spinning && !dodge) {

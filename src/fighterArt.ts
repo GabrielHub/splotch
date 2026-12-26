@@ -8,7 +8,7 @@ import {
   Vector3,
   Vector4,
 } from 'three'
-import { DANGLE, GLOW, TINT, TRIM, arsenal, mounts } from './arsenal.ts'
+import { elbow, GLOW, hair, TINT, TRIM, arsenal, mounts } from './arsenal.ts'
 import { chamfer, chamferGently, type ChamferedRun } from './chamfer.ts'
 import { clearPanels, readPanelGrid } from './cloth.ts'
 import {
@@ -97,6 +97,11 @@ export const hinges = {
   fistR: { of: 'handR', at: new Vector3(-24, -32, 0).divideScalar(375) },
   prop: { of: 'handR', at: new Vector3(-60, -80, 0).divideScalar(375) },
   crest: { of: 'head', at: new Vector3(0, 118, 0).divideScalar(375) },
+  tuft: {
+    of: 'handR',
+    at: hair[0].clone().sub(elbow).divideScalar(375),
+    along: hair[1].clone().sub(hair[0]).divideScalar(375),
+  },
 } as const
 export type Hinge = keyof typeof hinges
 export const seams = { coat: 'chest', sleeveL: 'armL', sleeveR: 'armR' } as const
@@ -214,6 +219,8 @@ const weaponSlots: Record<number, number | undefined> = { 1: TINT, 2: TRIM, 8: G
 // Ears and fins that flop. Horns, hoops and hoods stay stiff.
 const floppy = new Set(['Pulse', 'Rook', 'Jinx', 'Pip'])
 const faces = new Set(FACES)
+const lock = hair[1].clone().sub(hair[0]),
+  spot = new Vector3()
 const LIT = 8
 // Straps and tanks ride the upper back in one piece.
 const strapped = new Set(['ranger', 'Flightsuit'])
@@ -240,6 +247,16 @@ function flex(joint: Joint, filter: string, armed: boolean, slot: number) {
     } as const
   if (joint === 'head' && floppy.has(filter))
     return { to: 'crest', by: (_: number, y: number) => 0.9 * ramp(628, 760, y) } as const
+  if (joint === 'handR' && filter === 'Brush staff')
+    return {
+      from: 'prop',
+      to: 'tuft',
+      // How far along the hair, from the root to the tip.
+      by: (x: number, y: number, z: number) => {
+        const k = spot.set(x, y, z).sub(hair[0]).dot(lock) / lock.lengthSq()
+        return k <= 0 ? 0 : 0.95 * Math.min(1, k) ** 1.3
+      },
+    } as const
   if (joint === 'handR' && armed) return { to: 'prop', by: () => 1 } as const
   if (joint === 'handL' || joint === 'handR') {
     const to = joint === 'handL' ? 'fistL' : 'fistR'
@@ -327,6 +344,7 @@ function commit(models: DecodedFighter[]) {
           : -1
       const bend = flex(jointName, run.filter, !!weapon || arms.has(run.filter), run.slot)
       const bendId = bend ? joints.indexOf(bend.to) : 0
+      const own = bend && 'from' in bend ? joints.indexOf(bend.from!) : jointId
       const baseVert = chunkOffset + run.vertOffset
       for (let i = 0; i < run.vertCount; i++) {
         const srcV = run.vertOffset + i
@@ -337,9 +355,9 @@ function commit(models: DecodedFighter[]) {
         artwork[v3 + 1] = chunk.uvs[srcV * 2]
         artwork[v3 + 2] = chunk.uvs[srcV * 2 + 1]
         if (anchor < 0) {
-          bones[v4] = jointId
+          bones[v4] = own
           weights[v4] = 1
-          const k = bend ? bend.by(375 * positions[v3], 375 * positions[v3 + 1]) : 0
+          const k = bend ? bend.by(375 * positions[v3], 375 * positions[v3 + 1], 375 * positions[v3 + 2]) : 0
           if (k >= 1) bones[v4] = bendId
           else if (k > 0) {
             bones[v4 + 1] = bendId

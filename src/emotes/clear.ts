@@ -89,7 +89,12 @@ function measure(geometry: BufferGeometry): Shape {
   const collar = new Float32Array(CELLS * CELLS).fill(-Infinity)
   let sleeve = 0,
     bell = 0
-  const boneOf = (n: number) => (skinWeight.getY(n) > 0.5 ? skinIndex.getY(n) : skinIndex.getX(n))
+  // The hair of a brush is part of the weapon.
+  const tuft = joints.indexOf('tuft')
+  const boneOf = (n: number) => {
+    const bone = skinWeight.getY(n) > 0.5 ? skinIndex.getY(n) : skinIndex.getX(n)
+    return bone === tuft ? prop : bone
+  }
   for (let i = 0; i < index.count; i += 3) {
     const n = index.getX(i)
     const bone = boneOf(n)

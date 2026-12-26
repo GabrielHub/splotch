@@ -33,6 +33,8 @@ export const bind = {
   wince: [0, 509, 0],
   out: [0, 509, 0],
   glad: [0, 509, 0],
+  // The hair of the brush staff.
+  tuft: [-162, 357, 8],
 }
 export type Joint = keyof typeof bind
 export const joints = Object.keys(bind) as Joint[]

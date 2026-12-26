@@ -55,8 +55,9 @@ const ACTS: Record<string, Act> = {
 }
 for (const move of [...WINS, ...LOSSES, ...Object.values(ENTRANCES).flat()]) ACTS[move.name] = { move }
 
-const WHO: Record<string, { role: string; kind?: string }> = {
+const WHO: Record<string, { role: string; kind?: string; weapon?: number }> = {
   Mage: { role: 'mage' },
+  'Mage, brush staff': { role: 'mage', weapon: 1 },
   Warrior: { role: 'warrior' },
   Ranger: { role: 'ranger' },
   ...Object.fromEntries(Object.keys(rivals).map((kind) => [kind, { role: 'fighter', kind }])),
