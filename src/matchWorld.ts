@@ -456,12 +456,12 @@ export class MatchWorld {
       // Slice 4b: add monster, shock/damage events, and activate every remaining mesh variant.
       monster = new Hero({ role: 'fighter', skin: 0, kind: 'grunt' })
       monster.standOut()
-      monster.root.traverse((part) => part.layers.enable(REFLECTED))
       monster.root.position.set(0, 0, -2)
       // The Maker's hands thin out in front of a fighter, which nothing else does.
       hand = new Figure('tidehand')
       hand.standOut()
       monster.root.add(hand.root)
+      monster.root.traverse((part) => part.layers.enable(REFLECTED))
       warmScene.add(monster.root)
       this.events(game.events, game, self)
       this.stageFrame(1 / 60, game, self, false, false, warmScene, warmCam, warmSun, warmSky)

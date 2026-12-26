@@ -1,3 +1,4 @@
+import { Bone, Matrix4, Skeleton } from 'three'
 import { DANGLE } from './arsenal.ts'
 
 // Bind pivots in art/fighter.py coordinates.
@@ -31,3 +32,22 @@ export const bind = {
 }
 export type Joint = keyof typeof bind
 export const joints = Object.keys(bind) as Joint[]
+
+const moved = new Matrix4()
+// Fills the places that nobody uses.
+const spare = new Bone()
+// A shader is made for a skeleton of one size. With the same size for everyone,
+// whoever walks in finds theirs ready. No creature has more bones than this.
+export const BONES = 50
+export class Frame extends Skeleton {
+  private readonly real: number
+  constructor(bones: Bone[]) {
+    super([...bones, ...Array<Bone>(BONES - bones.length).fill(spare)])
+    this.real = bones.length
+  }
+  override update() {
+    const { bones, boneInverses, boneMatrices, real } = this
+    for (let i = 0; i < real; i++)
+      moved.multiplyMatrices(bones[i].matrixWorld, boneInverses[i]).toArray(boneMatrices!, i * 16)
+  }
+}

@@ -3,7 +3,6 @@ import {
   Color,
   Group,
   Quaternion,
-  Skeleton,
   SkinnedMesh,
   Vector3,
   GreaterDepth,
@@ -48,6 +47,7 @@ import { PlainBasic } from './stock.ts'
 import { plantedSide } from './footfalls.ts'
 import type { Field } from './model.ts'
 import { CHARMS, type Hold } from './wardrobe.ts'
+import { Frame } from './rig.ts'
 
 export { ACCESSORIES, AVATARS, GEAR, FACES, SKINS } from './wardrobe.ts'
 export {
@@ -235,7 +235,7 @@ export class Hero {
       joint.position.multiplyScalar(1 / 375)
       ;(parent ? this.rig[parent] : this.body).add(joint)
     }
-    this.body.bind(new Skeleton(joints.map((name) => this.rig[name])))
+    this.body.bind(new Frame(joints.map((name) => this.rig[name])))
     if (kind === 'player' && this.held) {
       const { charm, lamp } = mounts[this.held]
       if (lamp) this.swings.push(new Dangle(this.rig.lamp, lamp, 0.3))

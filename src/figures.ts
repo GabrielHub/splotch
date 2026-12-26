@@ -21,7 +21,7 @@ import {
 import { BOWLED, dyeOf, dyes } from './systems/bosses/kingpin'
 import { CLOTH, CLOTH2, CORE2, GLOW, Sculpt } from './sculpt'
 import { ON_EDGE } from './systems/upright'
-import { veil } from './veil'
+import { opens } from './veil'
 
 const sides = [-1, 1]
 export type FigureKind =
@@ -89,12 +89,12 @@ export class Figure extends Carved {
   constructor(kind: FigureKind) {
     super(inks[kind], art(kind))
     this.kind = kind
-    if (handIndex(kind) >= 0) this.art.material.maskNode = veil()
+    if (handIndex(kind) >= 0) opens(this.art.material)
     this.animate(0)
   }
   standOut() {
     super.standOut()
-    if (handIndex(this.kind) >= 0) (this.contour!.material as NodeMaterial).maskNode = veil()
+    if (handIndex(this.kind) >= 0) opens(this.contour!.material as NodeMaterial)
   }
   animate(dt: number, pose: Pose = {}, actor?: Actor, rig?: Rig, owner?: Actor) {
     const fall = this.begin(dt, pose, rig)

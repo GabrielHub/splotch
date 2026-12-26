@@ -1,4 +1,4 @@
-import { Vector2, Vector3, Vector4, type Camera } from 'three'
+import { Vector2, Vector3, Vector4, type Camera, type NodeMaterial } from 'three/webgpu'
 import {
   distance,
   float,
@@ -43,7 +43,7 @@ export function veilAround(
 
 const watched = uniformArray(seats, 'vec4')
 // Whether this point stays, once the dots around a player have opened.
-export const veil = Fn(() => {
+const veil = Fn(() => {
   const clearing = float(0).toVar()
   const at = onScreen.toVar()
   Loop(SEATS, ({ i }: { i: Shade }) => {
@@ -56,3 +56,17 @@ export const veil = Fn(() => {
   const open = length(fract(cell).sub(0.5)).greaterThan(mix(0.72, 0.2, clearing))
   return clearing.greaterThan(0).and(open).not()
 })
+
+// Open a material that way. Three would punch the same holes in the shadow if
+// this were its `maskNode`, and make a shadow shader for it alone.
+export function opens(material: NodeMaterial) {
+  const color = material.setupDiffuseColor
+  const key = material.customProgramCacheKey
+  material.setupDiffuseColor = function (builder) {
+    veil().not().discard()
+    color.call(this, builder)
+  }
+  material.customProgramCacheKey = function () {
+    return key.call(this) + '|opens'
+  }
+}
