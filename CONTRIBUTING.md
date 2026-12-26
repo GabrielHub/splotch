@@ -145,7 +145,7 @@ The [street](art/concepts/street.png) and [arena](art/concepts/arena.png) sheets
 blender --background --factory-startup --python art/fighter.py
 ```
 
-Edges are softened when the model loads ([chamfer.ts](src/chamfer.ts)), so model hard edges and keep the download small. Enemies skip it, because they come in crowds and stay far from the camera. Outlines, silhouettes and raycasts use the shape from before that step, through `shapeOf`. [clear.ts](src/emotes/clear.ts) keeps hands and weapons out of the body, and the helmet out of the collar, in emotes and in fights, and measures each outfit by itself. After adding an outfit or weapon, run `vp test run tests/clearance.test.ts`.
+Edges are softened when the model loads ([chamfer.ts](src/chamfer.ts)), so model hard edges and keep the download small. Enemies skip it, because they come in crowds and stay far from the camera. In a match everyone is also [thinned](src/detail.ts) to what their size on the screen can show, and an outline follows the ink shells alone. Outlines, silhouettes and raycasts use the shape from before that step, through `shapeOf`. [clear.ts](src/emotes/clear.ts) keeps hands and weapons out of the body, and the helmet out of the collar, in emotes and in fights, and measures each outfit by itself. After adding an outfit or weapon, run `vp test run tests/clearance.test.ts`.
 
 ## Browser checks
 
@@ -156,6 +156,8 @@ To watch menus, the match HUD and results in motion, run the dev server and then
 The [hitch script](tools/hitches.mjs) checks for stutter on the local GPU. It opens a visible browser with a cold shader cache, enters a Versus match and casts every mix. It then lists long frames and any shaders compiled after loading. Run it after `vp run build` when you add a material, a render pass or an effect that appears mid-match.
 
 Run `node tools/render.mjs` to compare rendering cost on the same machine before and after a change. The [render benchmark](tools/render.mjs) starts its own dev server and pauses combat in four views. Compare runs at the same pixel count and effect detail. GPU timing depends on browser support.
+
+To see where a frame goes, run `node tools/frame.mjs --scene crowd`. It counts whole frames with no cap, the page's own code and what is sent to the graphics card. `--passes` times each pass on the card, `--profile <file>` lists the functions that cost the most, and `--root <checkout>` measures another copy of the game.
 
 Run `node tools/measure.mjs <label>` to time every boss intro and fight at the display's own pace. `--amd` picks the low-power GPU, `--phone` a phone-sized screen, and `--bosses` and `--only` narrow the run. Close other browsers first, and alternate runs from before and after a change, because a busy machine skews the result.
 
