@@ -41,6 +41,8 @@ import {
 } from 'three/tsl'
 import { MeshBasicNodeMaterial, type NodeMaterial } from 'three/webgpu'
 import { LOW_SUN } from './clouds.ts'
+import { grainOr } from './blueNoise.ts'
+import { moonlit } from './sky.ts'
 import { SOLID } from './layers.ts'
 import { aside, compiled, lens, type Renderer } from './passes.ts'
 import { Drawn, onScreen, type Shade } from './shade.ts'
@@ -334,10 +336,10 @@ function marched(u: March, { outside, crest, density }: Cloud) {
     const passed = bool(false).toVar()
     const mass = float(0).toVar()
     const at = float(0).toVar()
-    const add = (glow: Shade, pass: Shade) => all.rgb.addAssign(all.a.mul(pass.oneMinus()).mul(glow))
+    const add = (glow: Shade, pass: Shade) => all.rgb.addAssign(all.a.mul(pass.oneMinus()).mul(moonlit(glow)))
     If(t1.greaterThan(t0), () => {
       const c = dot(dir, sun).toVar()
-      const jitter = fract(grain(vec2(cell)).add(u.tick.mul(0.61803))).toVar()
+      const jitter = fract(grainOr(cell, grain(vec2(cell))).add(u.tick.mul(0.61803))).toVar()
       const t = t0.add(jitter.mul(0.4)).toVar()
       // The light comes in a little higher than the sun hangs, so it reaches the tops.
       const to = normalize(sun.add(vec3(0, 0.2, 0))).toVar()

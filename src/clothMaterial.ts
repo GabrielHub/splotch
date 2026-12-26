@@ -1,4 +1,4 @@
-import { Color, DoubleSide } from 'three'
+import { Color, CustomBlending, DoubleSide, OneFactor, ZeroFactor } from 'three'
 import {
   abs,
   attribute,
@@ -19,6 +19,7 @@ import {
   positionWorld,
   pow,
   reflect,
+  select,
   sin,
   smoothstep,
   uv,
@@ -28,6 +29,7 @@ import {
   vec4,
 } from 'three/tsl'
 import type { fighterArt } from './fighterArt.ts'
+import { look } from './looks.ts'
 import { wornNumbers, wornValue, type Shade, toEye } from './shade.ts'
 import { ShineLight, shone } from './shine.ts'
 import { PlainLambert } from './stock.ts'
@@ -55,7 +57,22 @@ const singe = Fn(() => {
   const loose = weave.z.greaterThan(0).or(burnt)
   return vec3(loose.select(thread, 0), burnt.select(grain, 0), tear)
 })
-const kept = singe().z.greaterThanEqual(0).or(weave.w.lessThanEqual(0))
+// A burn is cut by its share of each pixel, not by the middle of it, so a singed
+// hem has the same clean edge as the rest of the drawing.
+export const smoothHems = look('smoothHems', {
+  title: 'Burnt cloth cut with a smooth edge, by alpha to coverage',
+  on: true,
+  free: true,
+  ms: 0,
+})
+// Half a pixel to either side of the cut.
+const nib = max(fwidth(singe().z), 0.0001).mul(0.5)
+const kept = singe().z.greaterThanEqual(nib.mul(smoothHems.value).negate()).or(weave.w.lessThanEqual(0))
+const share = select(
+  weave.w.greaterThan(0).and(smoothHems.value.greaterThan(0)),
+  clamp(singe().z.div(nib).mul(0.5).add(0.5), 0, 1),
+  1,
+)
 
 const dye = wornValue('dye', new Color())
 const trim = wornValue('trim', new Color())
@@ -162,12 +179,18 @@ class ClothMaterial extends PlainLambert {
     super({ side: DoubleSide })
     this.effects = effects
     this.maskNode = kept
+    // The card turns alpha into a share of the samples of a pixel. What it keeps
+    // is solid, so none of that alpha may reach the page.
+    this.alphaToCoverage = true
+    this.blending = CustomBlending
+    this.blendSrc = this.blendSrcAlpha = this.blendDstAlpha = OneFactor
+    this.blendDst = ZeroFactor
   }
   override setupLightingModel() {
     return new ShineLight({ soft: () => float(0.8) })
   }
   protected override shade(out: Shade): Shade {
-    return vec4(dressed(out.rgb), out.a)
+    return vec4(dressed(out.rgb), share)
   }
 }
 

@@ -27,11 +27,13 @@ import {
   normalize,
   positionGeometry,
   pow,
+  screenCoordinate,
   sin,
   smoothstep,
   sqrt,
   texture,
   texture3D,
+  uniform,
   uv,
   varying,
   vec2,
@@ -40,9 +42,12 @@ import {
 } from 'three/tsl'
 import type { NodeMaterial } from 'three/webgpu'
 import { floorOn } from './floorCast'
-import { KEY, Stamped, standing, tinted } from './floorMarks'
+import { grainOr } from './blueNoise.ts'
+import { bulk } from './bulk.ts'
+import { flat, KEY, Stamped, standing, tinted } from './floorMarks'
 import { family, type Footprint } from './footprint'
 import { contour, FAMILIES, halftone, plates } from './inkShaders'
+import { look, shown } from './looks.ts'
 import { penWeight } from './resolution'
 import { LOCAL_INK } from './layers'
 import { onScreen, type Shade } from './shade'
@@ -123,12 +128,25 @@ function densityMap() {
 const OCTAVES = vec4(0.38, 0.3, 0.205, 0.115)
 const SUN = vec3(-0.42, 0.84, 0.34)
 
+// In a crowd only the flat flames are drawn. The bodies behind them used to vanish
+// and come back from one frame to the next. Now they break up into dots.
+export const dotFade = look('dotFade', {
+  title: 'Flames that break up into dots when a crowded floor drops their bodies',
+  on: true,
+  free: true,
+  ms: 0,
+})
+// How much of the bodies is there, from 0 to 1.
+const whole = uniform(1)
+
 // A ball of fire, smoke or steam. `eye` and `vertex` are where the camera and
 // the surface are, with the ball as the unit. `phase` holds its age, its heat,
-// what is left of it and a number of its own.
+// what is left of it and a number of its own. A heat of 2 is a burning field and
+// 3 a lamp, which burns on whatever the crowd. `center` and `size` put the ball
+// back in the world, to ask what stands in it.
 export const cloud = (volume: Shade) => {
   const gasAt = (p: Shade): Shade => volume.sample(p).level(0)
-  return Fn(([eye, vertex, dye, phase]: [Shade, Shade, Shade, Shade]) => {
+  return Fn(([eye, vertex, dye, phase, center, size, holds]: Shade[]) => {
     const ray = normalize(vertex.sub(eye)).toVar()
     const mid = eye.sub(ray.mul(dot(ray, eye))).toVar()
     const h = dot(mid, mid).oneMinus().toVar()
@@ -143,7 +161,8 @@ export const cloud = (volume: Shade) => {
     const stride = span.mul(2).div(float(steps)).toVar()
     // A stable sub-step offset breaks up banding along grazing rays.
     // Printed plates need clean edges, so only steam is dithered.
-    const grain = fract(fract(dot(onScreen, vec2(0.06711, 0.0058388))).mul(52.982))
+    const woven = fract(fract(dot(onScreen, vec2(0.06711, 0.0058388))).mul(52.982))
+    const grain = grainOr(screenCoordinate.xy, woven)
     const jitter = mist.select(grain.mul(0.44).add(0.28), 0.5)
     const p = mid.sub(ray.mul(span.sub(jitter.mul(stride)))).toVar()
     const advection = vec3(
@@ -159,7 +178,25 @@ export const cloud = (volume: Shade) => {
       relief = float(0).toVar(),
       lit = float(0.65).toVar()
     const shadowStep = bool(true).toVar()
+    // Nothing is seen past the first solid thing in the way, and the smoke thins
+    // out on its way there.
+    const wall = float(9).toVar()
+    If(holds.greaterThan(0), () => {
+      const from = mid.sub(ray.mul(span)).mul(size).add(center)
+      wall.assign(
+        bulk
+          .reach(from, ray.mul(span.mul(2)).mul(size))
+          .mul(span)
+          .mul(2),
+      )
+    })
+    const gone = jitter.mul(stride).toVar()
     Loop(steps, () => {
+      const room = smoothstep(-0.04, 0.3, wall.sub(gone)).toVar()
+      If(room.lessThan(0.02), () => {
+        Break()
+      })
+      gone.addAssign(stride)
       const dist = length(p).toVar()
       const q = p.mul(scale).add(advection).toVar()
       const warp = gasAt(q).toVar()
@@ -167,7 +204,7 @@ export const cloud = (volume: Shade) => {
       const gas = gasAt(warped).toVar()
       const n = dot(gas, OCTAVES).sub(0.5).toVar()
       const edge = n.mul(0.86).add(warp.r.sub(0.5).mul(0.29)).sub(dist).add(0.77)
-      const density = smoothstep(-0.11, 0.14, edge).toVar()
+      const density = smoothstep(-0.11, 0.14, edge).mul(room).toVar()
       If(density.greaterThan(0.001), () => {
         // Estimate self-shadow toward the sun every other dense step.
         If(shadowStep, () => {
@@ -223,8 +260,9 @@ export const cloud = (volume: Shade) => {
         .sub(0.36)
         .sub(thin.mul(gap.mul(2.3).add(0.62)))
         .toVar()
-      Discard(cover.lessThan(-0.1))
       const dots = halftone(onScreen.div(penWeight.mul(7))).toVar()
+      cover.subAssign(fire.and(heat.lessThan(2.5)).select(whole.oneMinus(), 0).mul(dots.mul(0.45).add(0.75)))
+      Discard(cover.lessThan(-0.1))
       const w = clamp(fwidth(relief), 0.01, 0.1).toVar()
       const tone = relief.add(dots.mul(0.06)).toVar()
       const dark = mix(KEY, vec3(0.2, 0.16, 0.235), smoothstep(w.negate(), w, tone.sub(0.3)))
@@ -254,6 +292,9 @@ function cloudNodes(volume: Shade): Partial<NodeMaterial> {
       varying(positionGeometry),
       varying(tinted),
       varying(attribute('state', 'vec4')),
+      flat(center),
+      flat(size),
+      flat(bulk.holds(center, size)),
     ),
   }
 }
@@ -464,6 +505,15 @@ export class SpellSurfaces {
     )
     this.fronts.mesh.onBeforeRender = backdrop.before(() => this.wet)
     root.add(this.fronts.mesh, this.clouds.mesh)
+  }
+  // How far the bodies of the flames are drawn. `wanted` says whether there is
+  // room for them now.
+  body(wanted: boolean, dt: number) {
+    const to = Number(wanted)
+    whole.value = shown(dotFade)
+      ? T.MathUtils.clamp(whole.value + Math.sign(to - whole.value) * dt * 2.6, 0, 1)
+      : to
+    return whole.value > 0
   }
   begin(elevation: T.Texture) {
     this.elevation.value = elevation

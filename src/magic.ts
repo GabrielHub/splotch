@@ -54,6 +54,9 @@ import { Breakers } from './breakers'
 import { Backdrop, waterShader } from './water'
 import { SpellLights } from './spellLights'
 import { glazed } from './weather'
+import { heat } from './heat.ts'
+import { bulk } from './bulk.ts'
+import { blaze, simFlames } from './blaze.ts'
 
 // Seamless turbulence in R, cell edges in G. The same coordinates advect
 // flames, mist and the web of foam on a wave. Generated lazily on first use.
@@ -225,6 +228,8 @@ function glyphs() {
 let noise: T.DataTexture | undefined
 let sigil: T.CanvasTexture | undefined
 
+// The same noise, for water outside the fight.
+export const flowNoise = () => (noise ??= flowTexture())
 export function warmMagicTextures() {
   noise ??= flowTexture()
   sigil ??= glyphs()
@@ -277,7 +282,7 @@ export const tiled = (elevation: Shade) => {
   })
 }
 
-const groundNodes = (pools: Parameters<typeof fieldShader>[0] & Pick<Sources, 'elevation'>) => {
+const groundNodes = (pools: Parameters<typeof fieldShader>[0]) => {
   const { settle } = floorOn(pools.elevation)
   const { surface } = fieldShader(pools)
   const middle = vec3(standing.element(3).xz, standing.element(0).x)
@@ -778,9 +783,9 @@ const decalNodes = (sources: Sources, past: boolean): Partial<NodeMaterial> => {
 }
 
 // Light, snow, fire and smoke in the air, on squares that face the camera.
-// `height` is how far a point hangs above the floor.
+// `height` is how far a point hangs above the floor, and `world` where it is.
 export const sprite = ({ flow, clock }: Pick<Sources, 'flow' | 'clock'>) =>
-  Fn(([st, look, dye, height]: [Shade, Shade, Shade, Shade]) => {
+  Fn(([st, look, dye, height, world]: [Shade, Shade, Shade, Shade, Shade]) => {
     const { x: mode, y: age, w: seed } = look
     const p = st.mul(2).sub(1).toVar()
     const r = length(p).toVar()
@@ -858,8 +863,17 @@ export const sprite = ({ flow, clock }: Pick<Sources, 'flow' | 'clock'>) =>
           .add(0.12)
           .mul(base)
           .mul(ebb(0.78, 0.98, p.x.abs()))
-          .sub(fade.oneMinus().mul(0.4))
           .toVar()
+        // Or a flame that was worked out, which has thinner sides to begin with.
+        If(simFlames.value.greaterThan(0), () => {
+          heat.assign(
+            blaze
+              .heat(st, seed)
+              .mul(smoothstep(0, 0.07, u))
+              .mul(1.2),
+          )
+        })
+        heat.subAssign(fade.oneMinus().mul(0.4))
         c.assign(plates(heat.mul(1.22), halftone(p.mul(vec2(3.1, 5)).add(seed))))
         alpha.assign(plateEdge(heat))
         fade.assign(smoothstep(0, 0.3, fade))
@@ -889,6 +903,7 @@ export const sprite = ({ flow, clock }: Pick<Sources, 'flow' | 'clock'>) =>
           const thick = exp(max(0, radius.negate().add(0.77)).mul(-3.1)).oneMinus()
           const border = ebb(0.9, 1, r)
           alpha.assign(thick.mul(smoothstep(0.18, 0.65, f)).mul(border))
+          alpha.mulAssign(bulk.clear(world))
         })
       })
     const rgb = c.mul(alpha.add(light)).toVar()
@@ -915,6 +930,7 @@ const spriteNodes = (sources: Sources): Partial<NodeMaterial> => {
       flat(attribute('data', 'vec4')),
       varying(tinted),
       varying(p.y.sub(floorAt(p.xz))),
+      p,
     ),
   }
 }
@@ -1001,6 +1017,10 @@ export class Magic {
   private marks: FloorMarks
   private notes: FloorMarks
   private camera = new T.Quaternion()
+  // Whether any smoke was asked for in this frame.
+  smoky = false
+  // And any flame.
+  burning = false
   private ribbons: Ribbons
   readonly breakers: Breakers
   readonly surfaces: SpellSurfaces
@@ -1106,6 +1126,8 @@ export class Magic {
     this.marks.begin(t)
     this.notes.begin(t)
     this.uniforms.clock.value = t
+    heat.begin(t)
+    this.smoky = this.burning = false
     this.camera.copy(camera.quaternion)
     this.ribbons.eye.copy(camera.position)
   }
@@ -1274,6 +1296,8 @@ export class Magic {
       this.marks.put(layer, x, z, size, linearColor(tint), opacity, age, seed, rotation)
       return
     }
+    if (mode === 'smoke') this.smoky = true
+    if (mode === 'ember') this.burning = true
     const batch = this.mesh,
       attr = this.attrs
     const i = batch.count

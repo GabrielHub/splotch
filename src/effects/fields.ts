@@ -3,6 +3,8 @@ import { Quaternion } from 'three'
 import { fireHeat } from '../alchemy'
 import { ground } from '../collision'
 import { draught } from '../gusts'
+import { heat as hotAir } from '../heat.ts'
+import { type Habit, habitAt, PLAIN } from '../biomes.ts'
 import { covers, outline, REACH } from '../footprint'
 import { isIcy } from '../weather'
 import { type EffectDraw, axis, up, rot, hash, saturate, tau, element, pale } from './draw'
@@ -16,6 +18,7 @@ type PlantEmitter = {
   bud: number
   delay: number
   flower: boolean
+  habit: Habit
   bendX: number
   bendZ: number
   last: number
@@ -54,7 +57,7 @@ export function pruneFieldCache(fields: readonly Field[]) {
   for (const id of fieldCache.keys()) if (!liveFieldIds.has(id)) fieldCache.delete(id)
 }
 
-function emittersFor(p: Field, high: boolean): FieldCache {
+function emittersFor(g: Game, p: Field, high: boolean): FieldCache {
   let cached = fieldCache.get(p.id)
   const page = p.raft?.page
   if (
@@ -107,16 +110,21 @@ function emittersFor(p: Field, high: boolean): FieldCache {
         const a = i * 2.4 + id
         const d = r * outline(p, a) * Math.sqrt((i + 0.45) / count) * 0.93
         const bud = hash(id * 3 + i)
+        const [px, pz] = [x + d * Math.sin(a), z + d * Math.cos(a)]
+        const habit = habitAt(g, { x: px, z: pz })
+        const usual = i % 5 === 0 || (spell === 'aaaa' && i % 3 === 0)
+        const blooms = hash(id * 5 + i) < habit.flowers * (spell === 'aaaa' ? 2.3 : 1)
         plants.push({
           bendX: 0,
           bendZ: 0,
           last: 0,
-          px: x + d * Math.sin(a),
-          pz: z + d * Math.cos(a),
+          px,
+          pz,
           a,
           bud,
+          habit,
           delay: (0.18 * d) / r + 0.1 * bud,
-          flower: i % 5 === 0 || (spell === 'aaaa' && i % 3 === 0),
+          flower: habit === PLAIN ? usual : blooms,
         })
       }
       cached.plants = plants
@@ -203,7 +211,7 @@ export function drawField(fx: EffectDraw, g: Game, p: Field) {
     fade = saturate((p.life - fx.age) * 3.1),
     age = saturate(elapsed / p.duration)
   const floor = ground(g, p)
-  const cached = emittersFor(p, fx.high)
+  const cached = emittersFor(g, p, fx.high)
   if (cached.frost) {
     const frost = cached.frost
     for (let i = 0; i < frost.length; i++) {
@@ -262,7 +270,6 @@ export function drawField(fx: EffectDraw, g: Game, p: Field) {
   if (cached.plants || fire) gatherNearActors(g, x, z, r)
   if (cached.plants) {
     const plants = cached.plants
-    const tint = kind === 'heal' ? '#beffff' : '#ffffff'
     for (let i = 0; i < plants.length; i++) {
       const e = plants[i]
       const sprout = saturate((elapsed - e.delay) * 5) * fade
@@ -284,10 +291,10 @@ export function drawField(fx: EffectDraw, g: Game, p: Field) {
         e.px,
         ground(g, pt) + 0.11,
         e.pz,
-        size,
-        size * (0.8 + 0.48 * sprout) * clearance,
-        size,
-        tint,
+        size * e.habit.wide,
+        size * e.habit.tall * (0.8 + 0.48 * sprout) * clearance,
+        size * e.habit.wide,
+        kind === 'heal' ? '#beffff' : e.habit.tint,
         rot.setFromAxisAngle(up, e.a).premultiply(lean),
       )
     }
@@ -296,7 +303,7 @@ export function drawField(fx: EffectDraw, g: Game, p: Field) {
   const rate = fire ? 1.08 : 0.73
   const sizeCap = fade * Math.min(0.068, r * 0.034) * heat
   const sqrtHeat = fire ? Math.sqrt(heat) : 1
-  const detail = fire && fx.high && g.fields.length <= 16
+  const detail = fire && fx.bodied
   for (let i = 0; i < main.length; i++) {
     const e = main[i]
     // The emitters spiral out from the point of impact. Let the advancing
@@ -375,5 +382,6 @@ export function drawField(fx: EffectDraw, g: Game, p: Field) {
       fx.crystal.put(e.px, y, e.pz, s * 1.16, s * 2.87, s * 0.46, c, rot)
     }
   }
+  if (fire) hotAir.over(x, z, r, fade * heat * saturate(elapsed * 2.5))
   if (fire) fx.light(x, floor + 1.28, z, '#ff7727', (15 + 3 * Math.sin(elapsed * 17 + id)) * fade * heat)
 }

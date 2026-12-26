@@ -35,6 +35,7 @@ import type { Field } from './model'
 import { outline, REACH } from './footprint.ts'
 import { closed, pageAt, type Pages } from './pages.ts'
 import { board, strewn } from './floorPages.ts'
+import { moving } from './currents.ts'
 import { halftone, plates } from './inkShaders.ts'
 import { FIELD } from './sunlight.ts'
 import { LIGHTS } from './spellLights.ts'
@@ -379,6 +380,7 @@ const within = (at: Shade): Shade => {
 
 type Pools = Record<
   | 'footprints'
+  | 'elevation'
   | 'garden'
   | 'reflection'
   | 'paving'
@@ -398,7 +400,7 @@ type Pools = Record<
 // the world being drawn.
 export function fieldShader(uniforms: Pools) {
   const { footprints, garden, reflection, paving, reflectedView, glazed, sources, radiance } = uniforms
-  const { waves, between, flow, clock, behind, clear, screen, eyeView } = uniforms
+  const { waves, between, flow, clock, behind, clear, screen, eyeView, elevation } = uniforms
   const { toLight, toPaper, swell, caustic, skyLight, lamp } = waterShader(uniforms)
 
   // Reflect the source in the moving normal. Widen and dim the sharp lobe
@@ -474,6 +476,9 @@ export function fieldShader(uniforms: Pools) {
       .mul(smoothstep(0, 0.5, inside).mul(0.65).add(0.35))
       .add(ripple)
       .toVar()
+    // What laps at the edge and what the current carries. See currents.ts.
+    const more = moving(flow, elevation, clock)(p, inside, inland).toVar()
+    slope.addAssign(more.xy)
     // Surface tension rounds the water over where it meets dry stone.
     const brim = exp(inside.mul(-13))
     const tilt = slope.add(inland.mul(brim).mul(0.95)).toVar()
@@ -537,7 +542,7 @@ export function fieldShader(uniforms: Pools) {
     color.addAssign(vec3(1, 0.97, 0.9).mul(sun).add(spark.mul(spark)))
 
     // Bubbles pack into rafts and thin out as they burst.
-    const froth = clamp(c.b, 0, 1).toVar()
+    const froth = clamp(c.b.add(more.z), 0, 1).toVar()
     If(froth.greaterThan(0.01), () => {
       const drift = p.sub(slope.mul(0.3)).toVar()
       const raft = flow.sample(drift.mul(0.42)).r.toVar()

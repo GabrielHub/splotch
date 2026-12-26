@@ -345,6 +345,8 @@ export class MatchWorld {
 
   async init(players: Player[]) {
     const { host } = this
+    // A look that needs WebGPU must not be asked for before we know there is any.
+    fitLooks(host.resolution.fullEffects, canTrace(host.renderer))
     // Slice 1a: procedural flow & sigil textures used by Magic/Effects.
     warmMagicTextures()
     await host.yieldFrame()
@@ -549,7 +551,8 @@ export class MatchWorld {
       // 6b: WaterMirror reflection pass (linear target reflected materials).
       await host.runPreMenu((r) => {
         noShadowDraw(r, () => {
-          this.effects.warm(r)
+          this.effects.warm(r, game)
+          this.air.render(r, warmCam)
           this.effects.mirror.render(r, warmScene, warmCam, game.fields, this.arena.print, true)
         })
       })
@@ -1410,7 +1413,8 @@ export class MatchWorld {
     this.thin()
     this.trace(high)
     try {
-      this.effects.flow(host.renderer, dt)
+      this.effects.flow(host.renderer, dt, game, host.reducedMotion.matches)
+      this.air.render(host.renderer, host.camera)
       this.effects.mirror.render(
         host.renderer,
         host.scene,

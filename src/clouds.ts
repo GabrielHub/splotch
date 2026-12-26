@@ -6,6 +6,7 @@ import {
   Fn,
   fract,
   fwidth,
+  If,
   length,
   max,
   mix,
@@ -21,6 +22,7 @@ import {
 } from 'three/tsl'
 import { penWeight } from './resolution.ts'
 import { Drawn, SCREEN, turn, type Shade } from './shade.ts'
+import { Air, moonlit, night, realSky } from './sky.ts'
 import { sunlight } from './sunlight.ts'
 
 // Towards the sun that lights the sky and the clouds. It hangs lower than the
@@ -138,7 +140,7 @@ const wisps = Fn(([p]: [Shade]) => {
   return v
 }).setLayout({ name: 'wisps', type: 'float', inputs: [{ name: 'p', type: 'vec2' }] })
 
-const sky = (way: Shade, { time, sun }: { time: Shade; sun: Shade }) =>
+const sky = (way: Shade, { time, sun }: { time: Shade; sun: Shade }, real: Air) =>
   Fn(() => {
     const d = normalize(way).toVar()
     const c = max(0, dot(d, sun)).toVar()
@@ -160,6 +162,10 @@ const sky = (way: Shade, { time, sun }: { time: Shade; sun: Shade }) =>
           .add(smoothstep(0.99955, 0.9998, c).mul(7)),
       ),
     )
+    // Or the sky as the air itself makes it. See sky.ts.
+    If(realSky.value.add(night).greaterThan(0), () => {
+      color.assign(real.toward(d, time))
+    })
     // High ice cloud, lit from under its edge.
     const at = d.xz
       .div(up.add(0.12))
@@ -169,7 +175,8 @@ const sky = (way: Shade, { time, sun }: { time: Shade; sun: Shade }) =>
     const veil = smoothstep(0.5, 0.86, wisps(at.add(wisps(at.mul(0.6)).mul(1.4)))).mul(
       smoothstep(0.02, 0.2, up),
     )
-    color.assign(mix(color, vec3(1, 0.56, 0.4).mul(pow(c, 5).mul(1.4).add(0.42)).add(0.03), veil.mul(0.6)))
+    const ice = moonlit(vec3(1, 0.56, 0.4).mul(pow(c, 5).mul(1.4).add(0.42)).add(0.03))
+    color.assign(mix(color, ice.mul(night.mul(-0.7).add(1)), veil.mul(night.mul(-0.25).add(0.6))))
     const film = color.mul(color.mul(2.51).add(0.03)).div(color.mul(color.mul(2.43).add(0.59)).add(0.14))
     return vec4(pow(clamp(film, 0, 1), vec3(1 / 2.2)), 1)
   })()
@@ -195,12 +202,13 @@ export function makeClouds() {
   mesh.renderOrder = 2.6
   // The sky that lights the clouds. Only where nothing stands before it.
   const above = { time, sun: uniform(LOW_SUN) }
+  const air = new Air(above.sun as Shade)
   const heaven = new Mesh(
     new SphereGeometry(150, 32, 16),
     new Drawn(above, {
       side: BackSide,
       depthWrite: false,
-      fragmentNode: sky(varying(positionGeometry), above),
+      fragmentNode: sky(varying(positionGeometry), above, air),
     }),
   )
   heaven.frustumCulled = false
@@ -208,6 +216,7 @@ export function makeClouds() {
   return {
     mesh,
     heaven,
+    air,
     time,
     dusk,
     sunward: sunward.value,
@@ -215,6 +224,7 @@ export function makeClouds() {
       tint.value.copy(color ?? slate).convertLinearToSRGB()
     },
     dispose() {
+      air.dispose()
       for (const m of [mesh, heaven]) {
         m.geometry.dispose()
         m.material.dispose()

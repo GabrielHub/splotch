@@ -330,16 +330,20 @@ export class Arena {
   upload(renderer: Renderer) {
     this.court.upload(renderer)
     this.pigment.upload(renderer)
+    this.around.sea.update(renderer, this.now)
+    if (this.clouds.heaven.visible) this.clouds.air.bake(renderer)
   }
 
   compile(renderer: Renderer) {
-    return [this.pigment.compile(renderer), this.light.compile(renderer)]
+    return [this.pigment.compile(renderer), this.light.compile(renderer), this.clouds.air.compile(renderer)]
   }
 
   // Draws, so wait for compile() first.
   warm(renderer: Renderer) {
     this.pigment.warm(renderer)
     this.light.warm(renderer)
+    this.around.sea.warm(renderer)
+    this.clouds.air.bake(renderer)
   }
 
   prepareRehearsal() {

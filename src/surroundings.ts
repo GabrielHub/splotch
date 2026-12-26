@@ -1,8 +1,12 @@
+import { texture } from 'three/tsl'
 import { BufferGeometry, Color, Group, InstancedBufferAttribute, InstancedMesh, Object3D } from 'three'
 import { SHAFT } from './ascent'
 import { SOLID } from './layers.ts'
 import { cardOf } from './floorCards'
 import { CROWN, type Place } from './systems/tower'
+import { flowNoise } from './magic'
+import { Sea } from './sea.ts'
+import type { Shade } from './shade.ts'
 import { Shoal } from './shoal'
 import { noise } from './pigment.ts'
 import { layPaving } from './floorCast.ts'
@@ -1358,6 +1362,8 @@ export class Surroundings {
   private readonly strokes: Batch
   // Whatever lives in the water of the Drowned Quarter.
   readonly shoal: Shoal
+  // And the water that has come up round High Water.
+  readonly sea: Sea
   private readonly material: ReturnType<typeof printMaterial>
   // The stage that stands, and the next one, raised out of sight before the
   // climb needs it.
@@ -1367,6 +1373,7 @@ export class Surroundings {
   constructor(material: ReturnType<typeof printMaterial>, seconds: { value: number }) {
     this.material = material
     this.shoal = new Shoal(seconds)
+    this.sea = new Sea(texture(flowNoise()) as Shade, seconds)
     this.bays = batch(shaft(), 4, 144, material)
     this.strokes = batch(stroke(), 4, 64, material)
     for (const { stage, near } of [this.here, this.ahead]) this.root.add(stage, near)
@@ -1382,7 +1389,7 @@ export class Surroundings {
       this.clear(this.ahead)
     } else this.raise(this.here, place, seed)
     this.shoal.root.visible = place === 'Drowned Quarter'
-    this.here.near.add(this.shoal.root)
+    this.here.near.add(this.shoal.root, this.sea.mesh)
   }
 
   // Raise the next stage early. It stands far below the court for one frame,
@@ -1487,7 +1494,8 @@ export class Surroundings {
 
   // Hold the stage at its own height, or carry it `y` metres off.
   carry(y: number) {
-    const { stage, near } = this.here
+    const { stage, near, place } = this.here
+    this.sea.show(place === 'High Water')
     stage.position.y = y
     near.position.y = -Math.abs(y)
     stage.visible = near.visible = y > -58 && y < 46
@@ -1542,6 +1550,7 @@ export class Surroundings {
     this.clear(this.here)
     this.clear(this.ahead)
     this.shoal.dispose()
+    this.sea.dispose()
     for (const { mesh } of [this.bays, this.strokes]) {
       mesh.geometry.dispose()
       mesh.dispose()
