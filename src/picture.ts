@@ -49,7 +49,8 @@ import { Drawn, type Shade } from './shade.ts'
 // The fight is drawn straight to the canvas. When a look has something to do to
 // the whole picture, the picture is held back first and finished here.
 
-// The amount is how far it sharpens the lines afterwards, from 0 to 1.
+// The amount is how far it sharpens the lines afterwards, from 0 to 1. The cost
+// is for filling a 4K display, the most it is ever asked for.
 export const upscale = look('upscale', {
   title: 'A lowered resolution drawn large again with FSR 1',
   on: true,
@@ -62,7 +63,7 @@ export const sharpen = look('sharpen', {
   title: 'Sharper lines at any resolution',
   on: false,
   gpu: true,
-  ms: 0.5,
+  ms: 0.4,
   amount: 0.5,
   why: 'At its own size the picture is sharp already, and this mostly roughens the hatching',
 })
@@ -70,7 +71,7 @@ export const lensBend = look('lensBend', {
   title: 'Lens distortion, with its colored rim',
   on: false,
   gpu: true,
-  ms: 0.1,
+  ms: 0.5,
   amount: 0.5,
   why: 'Names and health bars are laid over the picture, and would come loose from their fighters',
 })
@@ -78,7 +79,7 @@ export const smooth = look('smooth', {
   title: 'Smoother edges, on top of the four samples each dot has: 1 FXAA, 2 SMAA',
   on: false,
   gpu: true,
-  ms: 1,
+  ms: 1.1,
   amount: 2,
   why: 'The four samples leave little to smooth. FXAA softens the pen lines, and SMAA changes next to nothing',
 })

@@ -36,7 +36,7 @@ export const curve = look('curve', {
   title: 'Tone curve: 1 ACES, 2 AgX, 3 filmic, 4 neutral',
   on: false,
   gpu: true,
-  ms: 0.3,
+  ms: 0.5,
   amount: 4,
   why: gray,
 })
@@ -46,6 +46,7 @@ export const exposure = look('exposure', {
   title: 'Exposure, in EV100. 15 is bright sun and changes nothing',
   on: false,
   gpu: true,
+  ms: 0.5,
   amount: 14,
   why: 'Every floor is already lit to suit its warnings',
 })
@@ -53,13 +54,14 @@ export const adaptation = look('adaptation', {
   title: 'Eyes that get used to the light',
   on: false,
   gpu: true,
-  ms: 1,
+  ms: 0.6,
   why: 'A warning would change its brightness because of a spell somewhere else',
 })
 export const localExposure = look('localExposure', {
   title: 'Exposure that differs across the picture',
   on: false,
   gpu: true,
+  ms: 0.6,
   amount: 0.5,
   why: gray,
 })
@@ -67,12 +69,14 @@ export const grade = look('grade', {
   title: 'Color grade: 1 warm, 2 cold, 3 newsprint, 4 to 6 for color blindness',
   on: false,
   gpu: true,
+  ms: 0.5,
   why: 'Every floor has a light of its own. 4 to 6 belong to a setting that players choose',
 })
 export const whiteBalance = look('whiteBalance', {
   title: 'Color of the light, in thousands of kelvin. 6.5 changes nothing',
   on: false,
   gpu: true,
+  ms: 0.5,
   amount: 5.2,
   why: 'Every floor has a light of its own',
 })
@@ -173,7 +177,7 @@ export const grain = look('grain', {
   title: 'Film grain',
   on: false,
   gpu: true,
-  ms: 0.1,
+  ms: 0.2,
   amount: 0.5,
   why: 'Still paper starts to crawl, and movement is what warns a player',
 })

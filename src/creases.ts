@@ -43,7 +43,7 @@ export const creases = look('creases', {
   title: 'Ink where parts of a fighter or of cover meet (horizon-based occlusion)',
   on: false,
   gpu: true,
-  ms: 0.9,
+  ms: 1.1,
   amount: 1.2,
   why: 'From this high up only slivers of anything are shut in, and the pen has hatched most of those',
 })
@@ -51,7 +51,7 @@ export const contact = look('contact', {
   title: 'Small shadows on fighters and cover, found in the picture',
   on: false,
   gpu: true,
-  ms: 0.6,
+  ms: 0.4,
   why: 'The shadow map is already finer than the hatching it is drawn with',
 })
 export const NEAR = [creases, contact]

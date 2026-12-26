@@ -8,11 +8,13 @@ import type { Shade } from './shade.ts'
 export const streak = look('streak', {
   title: 'Anamorphic flare: a streak across the brightest magic',
   on: false,
+  ms: 0.1,
   why: 'A line across the court reads as a beam, and beams hurt',
 })
 export const ghosts = look('ghosts', {
   title: 'Lens flare: ghosts of a bright spell across the picture',
   on: false,
+  ms: 0.1,
   why: 'Spots of color drift over the stone where nothing is happening',
 })
 

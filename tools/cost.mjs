@@ -4,7 +4,7 @@
 // it off, on, off and on again. On a busy computer ask for a dozen rounds. They
 // are shorter, and only the quietest third counts, since a neighbor can only ever
 // add to a frame. Runs wait for each other, since two at once would spoil both.
-import { existsSync, mkdirSync, mkdtempSync, rmSync, statSync } from 'node:fs'
+import { existsSync, mkdirSync, mkdtempSync, rmSync, statSync, utimesSync } from 'node:fs'
 import { tmpdir } from 'node:os'
 import { join } from 'node:path'
 import { chromium } from 'playwright'
@@ -106,6 +106,8 @@ try {
   const rows = {}
   if (!names.length) rows['the whole frame'] = { ms: +(await run()).toFixed(2) }
   for (const name of names) {
+    // Say that this run is still going.
+    utimesSync(lock, new Date(), new Date())
     const off = []
     const on = []
     for (let i = 0; i < rounds; i++)
@@ -114,7 +116,7 @@ try {
         [on, true],
       ]) {
         await set(name, wanted)
-        await page.waitForTimeout(many ? 250 : 500)
+        await page.waitForTimeout(500)
         list.push(await run())
       }
     const quiet = (l) => l.toSorted((a, b) => a - b).slice(0, many ? Math.ceil(rounds / 3) : rounds)
