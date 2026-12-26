@@ -66,6 +66,16 @@ body:not(.playing) #banner {
 .call.arrival span {
   background: var(--splash);
 }
+/* Rivals on one screen stand round the edge, so the name goes in the empty middle. */
+:root:has(#hud.shared) .call.round {
+  top: 50%;
+}
+:root:has(#hud.shared) .call.round b {
+  font-size: min(calc(8 * var(--unit)), calc(205vw / var(--letters)));
+}
+:root:has(#hud.shared) .call.round span {
+  font-size: max(15px, calc(2.8 * var(--unit)));
+}
 .call svg {
   position: absolute;
   z-index: -1;

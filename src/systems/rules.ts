@@ -9,11 +9,13 @@ export const POUR = { beat: 0.15, mana: 3, power: 8.5, least: 0.4, rise: 0.9, re
 export const STAGGER = 0.1
 export const DASH_COOLDOWN = 1.4
 
+// `heed` is how many seconds ahead a rival sees what the stage has coming.
 export const rivals = {
   easy: {
     pace: 0.74,
     aimTime: 0.08,
     recovery: 0.88,
+    heed: 0,
     opening: 1.4,
     hp: 0.81,
     strafe: 0.46,
@@ -23,12 +25,22 @@ export const rivals = {
     pace: 0.93,
     aimTime: 0.22,
     recovery: 0.39,
+    heed: 0.45,
     opening: 0.6,
     hp: 0.95,
     strafe: 0.8,
     mixes: [0.34, 0.77, 0.96],
   },
-  hard: { pace: 1, aimTime: 1, recovery: 0.05, opening: 0, hp: 1, strafe: 1, mixes: [0.21, 0.68, 0.89] },
+  hard: {
+    pace: 1,
+    aimTime: 1,
+    recovery: 0.05,
+    heed: 0.6,
+    opening: 0,
+    hp: 1,
+    strafe: 1,
+    mixes: [0.21, 0.68, 0.89],
+  },
 }
 export function rand(game: Game) {
   game.seed = (Math.imul(game.seed, 1664525) + 1013904223) >>> 0

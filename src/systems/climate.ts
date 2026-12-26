@@ -308,8 +308,8 @@ function bowl(game: Game) {
     for (const b of duel ? team : monsters) {
       if (a === b || b.hp <= 0 || b.invuln > 0 || !skids(game, b)) continue
       const met = knock(a, b, a.scale, b.scale, bounce)
-      // Whoever threw them only stops them.
-      if (met < strike || b.id === a.launch.owner) continue
+      // A rival who did the throwing only stops them.
+      if (met < strike || (duel && b.id === a.launch.owner)) continue
       const { owner, spell } = a.launch
       b.launch = { owner, spell, until: game.time + (duel ? DUEL.lane : WEATHER.lane).seconds }
       b.stun = Math.max(b.stun, duel ? DUEL.lane.stun : stun)

@@ -115,8 +115,8 @@ export class LampLight {
         const f = 1 - over.clock / paced(game, LAMPBLACK.smother.seconds)
         at.room = Math.max(0.01, held(f) * Math.min(1, (0.94 - f) / 0.1))
       } else if (oil || at.level < 0.02) at.room += (1 - at.room) * (1 - Math.exp(-9 * dt))
-      // The last of the oil burns low.
-      const want = oil ? 0.72 + 0.28 * Math.min(1, oil / 4) : 0
+      // The last of the oil burns low. Between rivals the pool is a rule, so there it keeps its size.
+      const want = oil ? (game.mode === 'pvp' ? 1 : 0.72 + 0.28 * Math.min(1, oil / 4)) : 0
       at.level += (want - at.level) * (1 - Math.exp(-(want ? 11 : 7) * dt))
       const waver = calm
         ? 0

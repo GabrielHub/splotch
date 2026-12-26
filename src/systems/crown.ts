@@ -398,6 +398,8 @@ function tumble(game: Game) {
     a.invuln = 0
     hurt(game, HAND, a, TUMBLE.share * a.maxHp * Math.min(1.2, tier(game).damage), 'ink', 0, -1)
     a.x = Math.max(-6, Math.min(6, a.x * 0.4))
+    // Not back over the hole they may have come through.
+    if (game.mode === 'pvp' && Math.abs(a.x) < 3) a.x = a.x < 0 ? -3 : 3
     a.z = -5
     a.vx = a.vz = a.dash = 0
     a.launch = undefined
@@ -413,7 +415,8 @@ function reprint(game: Game, before: number) {
   if (Math.floor(before / every) === Math.floor(game.time / every)) return
   const bodies = ecs(game).bodies
   for (const b of layout(game).covers) {
-    if (!broken(game, b)) continue
+    // Props look after themselves. See restock.
+    if (b.holds || !broken(game, b)) continue
     if (
       bodies.some((a) => a.hp > 0 && Math.abs(a.x - b.x) < b.w / 2 + 1 && Math.abs(a.z - b.z) < b.d / 2 + 1)
     )
@@ -430,14 +433,13 @@ const due = (game: Game, before: number, every: number) => {
 
 export function crown(game: Game, _dt: number, before: number) {
   if (game.phase !== 'playing') return
-  if (upright(game)) {
-    tumble(game)
-    reprint(game, before)
-  }
+  const place = placeOf(game)
+  if (upright(game)) tumble(game)
+  // Rivals on High Water need somewhere to hide for as long as the waves come.
+  if (upright(game) || (game.mode === 'pvp' && place === 'High Water')) reprint(game, before)
   if (isBare(game)) fade(game, before)
   // Nothing more is sent at a page that is already won.
   if (game.mode === 'horde' && !game.remaining && !ecs(game).monsters.some((a) => a.hp > 0)) return
-  const place = placeOf(game)
   if (place === 'Crown Press') {
     if (due(game, before, PRESS.every)) sendPress(game)
   } else if (place === 'High Water') {

@@ -1041,9 +1041,11 @@ export class MatchWorld {
     target = T.MathUtils.lerp(target, Math.max(boss ? 30 : 27, 9 / (slope * camera.aspect)), this.edged)
     if (group && !(edge && (boss || party.length < 2)))
       for (const a of subjects) {
+        // Whoever goes over the edge in Versus leaves the picture. The page stays put.
+        const held = edge && game.mode === 'pvp'
         // Project head and feet independently. The near plane consumes more room.
-        const z = a.z - this.focus.z,
-          x = Math.abs(a.x - this.focus.x)
+        const z = (held ? T.MathUtils.clamp(a.z, -6, 9) : a.z) - this.focus.z,
+          x = Math.abs((held ? T.MathUtils.clamp(a.x, -11, 11) : a.x) - this.focus.x)
         for (const h of [a.y - 0.6, a.y + (a.id === boss?.id ? 6.6 : 3.15)]) {
           const offset = c * z + s * (h - this.focus.y)
           const v = s * z - c * (h - this.focus.y)
@@ -1086,7 +1088,8 @@ export class MatchWorld {
         camera.rotateZ(force * 0.07 * Math.sin(t * 0.83 + 2))
       }
     } else camera.lookAt(this.focus)
-    if (shake && !stage && !this.spotlight)
+    // A page on its edge gets a close-up only in Versus, where a knockout is the point.
+    if (shake && !stage && !this.spotlight && (!this.edged || game.mode === 'pvp'))
       this.cut.apply(game, camera, elapsed, online, shared, this.edged > 0)
     else this.cut.clear()
     if (game.phase === 'playing') this.framedKO = this.cut.hit?.kind === 'ko'

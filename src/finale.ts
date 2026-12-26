@@ -33,7 +33,7 @@ export function roundCalls(g: Game, round: number) {
         title: stage.name,
         note: `Round ${round} · ${stage.rule}`,
         seconds,
-        tone: 'arrival' as const,
+        tone: 'arrival round' as const,
         color: stage.color,
       }
     : { title: 'Round ' + round, seconds }

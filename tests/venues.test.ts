@@ -3,7 +3,7 @@ import { describe, test } from 'vite-plus/test'
 import { placeField } from '../src/alchemy.ts'
 import { repertoire } from '../src/audio.ts'
 import { hurt, impact } from '../src/combat.ts'
-import { ground, hasContactMeta } from '../src/collision.ts'
+import { ground, hasContactMeta, obstacle } from '../src/collision.ts'
 import { ecs } from '../src/ecs/world.ts'
 import { cardOf } from '../src/floorCards.ts'
 import {
@@ -12,6 +12,7 @@ import {
   PVP_TIME,
   RECIPES,
   type Game,
+  type Hazard,
   type Input,
   type Player,
   type Role,
@@ -30,7 +31,7 @@ import { ARRIVAL, respawn, STANDOFF } from '../src/systems/match.ts'
 import { STOCK } from '../src/systems/props.ts'
 import { ledge, upright } from '../src/systems/upright.ts'
 import { PLACES, placeOf, type Place } from '../src/systems/tower.ts'
-import { CHOICES, isChoice, stepChoice, Tour, VENUES, venueOf } from '../src/systems/venues.ts'
+import { CHOICES, isChoice, stepChoice, Tour, VENUES, venueOf, type Choice } from '../src/systems/venues.ts'
 import { layout, tileAt } from '../src/terrain.ts'
 import { PART, settled } from '../src/pages.ts'
 import { STAGE_SONGS } from '../src/trackMeta.ts'
@@ -101,6 +102,30 @@ describe('the tour', () => {
       tour.choose('court')
       assert.equal(tour.stage, undefined)
     }
+  })
+
+  test('looking through the picker uses nothing up, and nobody is sent straight back to where they were', () => {
+    for (let seed = 1; seed <= 300; seed++) {
+      const tour = new Tour(seed)
+      const fought: Place[] = []
+      for (let round = 0; round < VENUES.length; round++) {
+        // Once round the whole list before every round, the only way the lineup offers.
+        do tour.choose(stepChoice(tour.pick, 1))
+        while (tour.pick !== 'shuffle')
+        fought.push(tour.stage!)
+        tour.move()
+      }
+      assert.equal(new Set(fought).size, VENUES.length)
+    }
+    for (const place of VENUES)
+      for (let seed = 1; seed <= 100; seed++) {
+        const tour = new Tour(seed)
+        while (tour.pick !== place) tour.choose(stepChoice(tour.pick, 1))
+        tour.move()
+        do tour.choose(stepChoice(tour.pick, 1))
+        while ((tour.pick as Choice) !== 'shuffle')
+        assert.notEqual(tour.stage, place)
+      }
   })
 
   test('the picker walks through every choice both ways, and nothing else counts as one', () => {
@@ -195,6 +220,22 @@ describe('a round on a stage', () => {
       assert.equal(layout(seen!), layout(game), 'the very same court')
       const late = decodeMessage(encodeState({ type: 'state', first: true, ack: {}, data: { ...game } }))
       assert.ok(late.type === 'state' && late.data.venue === venue)
+    }
+  }, 30000)
+
+  test('runs the same from a copy, tick for tick, on every stage', () => {
+    for (const venue of VENUES) {
+      const roster = (['mage', 'ranger', 'warrior', 'mage'] as const).map((role, i) =>
+        fighter('p' + i, i, role, true),
+      )
+      const game = createGame('pvp', roster, 23, 'normal', venue)
+      const copy = structuredClone(game)
+      // Long enough for a plate and a wave to burst some props.
+      for (let i = 0; i < 1100 && game.phase !== 'over'; i++) {
+        step(game, {}, 1 / 60)
+        step(copy, {}, 1 / 60)
+        if (i % 20 === 0) assert.deepEqual(JSON.stringify(copy), JSON.stringify(game), `${venue}, tick ${i}`)
+      }
     }
   }, 30000)
 
@@ -455,6 +496,26 @@ describe('what the stage does belongs to somebody', () => {
     assert.ok(foe.hp < foe.maxHp)
     assert.equal(foe.lastHit, 'a')
   })
+  test('a prop the plate sets off spills at once, not in whichever match comes next', () => {
+    const { game, a, foe, mate } = duel('Crown Press')
+    sendPress(game)
+    const plate = game.hazards.find((h) => h.kind === 'press')!
+    const prop = layout(game).vessels.find((b) => !spared(plate, b, 0.5))!
+    game.damage[prop.id] = 0
+    for (const who of [a, foe, mate]) Object.assign(who, { x: 0, z: 0, invuln: 99 })
+    plate.life = 1 / 120
+    step(game, {}, 1 / 60)
+    assert.ok(broken(game, prop))
+    assert.ok(game.fields.some((f) => Math.hypot(f.x - prop.x, f.z - prop.z) < 0.1))
+  })
+  test('there is somewhere to hide from the sea for as long as it comes', () => {
+    const { game } = duel('High Water')
+    const houses = layout(game).covers.filter((b) => !b.holds)
+    for (const b of houses) game.damage[b.id] = b.hp
+    for (const a of game.actors) a.invuln = 999
+    run(game, 16)
+    assert.ok(houses.filter((b) => !broken(game, b)).length >= 3)
+  })
   test('a wave leaves somebody who has only just come back alone', () => {
     const { game, a, foe } = duel('High Water')
     // Nowhere to hide.
@@ -521,6 +582,41 @@ describe('a page stood on its edge', () => {
     assert.ok(foe.x >= 3 && foe.z < 0, 'over the far side: ' + foe.x)
   })
 
+  test('nobody is sent back in over the hole at the bottom', () => {
+    const { game, a, foe, mate } = duel('Loose Leaf')
+    for (const b of layout(game).covers) if (b.d < 1.2) game.damage[b.id] = b.hp
+    for (const [x, z] of [
+      [-7.4, 7.82],
+      [7.4, 7.82],
+    ])
+      for (const lost of ['hit', 'fell']) {
+        Object.assign(a, { x, z, vx: 0, vz: 0, invuln: 0 })
+        Object.assign(mate, { x: -x, z, vx: 0, vz: 0, invuln: 0 })
+        if (lost === 'hit') respawn(game, foe)
+        else {
+          Object.assign(foe, { x: 0, z: 20, hp: foe.maxHp, lastHitAt: -10 })
+          step(game, {}, 1 / 60)
+        }
+        const { hp } = foe
+        run(game, 2)
+        assert.ok(ledge(game, foe), lost)
+        assert.equal(foe.hp, hp, lost)
+      }
+  })
+
+  test('a blow called down on a ledge finds whoever stands on it', () => {
+    const near: number[] = []
+    for (const z of [8.2, 8.36, 8.6]) {
+      const { game, a, foe, mate } = duel('Loose Leaf')
+      Object.assign(foe, { x: 6.6, z: 7.82 })
+      Object.assign(a, { x: -6.6, z: 7.82 })
+      Object.assign(mate, { x: -9, z: 7.82 })
+      impact(game, { x: 6.6, z }, blow('a', 'yy', { hazard: 'bolt', power: 40 }), 2.6)
+      near.push(foe.maxHp - foe.hp)
+    }
+    assert.ok(Math.min(...near) > 0.7 * near[0], near.join())
+  })
+
   test('a ledge shelters whoever is under it from a sweep, and an open page does not', () => {
     for (const torn of [false, true]) {
       const { game, a, foe, mate } = duel('Loose Leaf')
@@ -532,6 +628,106 @@ describe('a page stood on its edge', () => {
       impact(game, a, blow('a', 'ink', { dz: 1 }), 3.4, undefined, undefined, true)
       assert.equal(foe.hp < foe.maxHp, torn)
     }
+  })
+})
+
+describe('CPU rivals know where they are', () => {
+  // A bot of this difficulty with a dash it can't use, and a rival out of its reach.
+  function watch(venue: Place, difficulty: Game['difficulty'], role: Role = 'mage') {
+    const roster = [fighter('a', 0), fighter('bot', 1, role, true), fighter('mate', 1)]
+    const game = createGame('pvp', roster, 7, difficulty, venue)
+    const world = ecs(game)
+    world.clearSpells()
+    const [a, bot, mate] = ['a', 'bot', 'mate'].map((id) => world.fighter(id)!)
+    for (const [who, x, z] of [
+      [a, 0, 8],
+      [bot, 0, 0],
+      [mate, 9, -9],
+    ] as const)
+      Object.assign(who, { x, z, y: 0, vx: 0, vz: 0, invuln: 0 })
+    bot.dashCd = 99
+    bot.cooldown = 99
+    return { game, a, bot, mate }
+  }
+  const mark = (game: Game, kind: Hazard['kind'], owner: string, more: Partial<Hazard>) =>
+    ecs(game).spawnMark({
+      x: 0,
+      z: 0,
+      id: ++game.seq,
+      owner,
+      kind,
+      spell: 'ink',
+      color: '#fff',
+      r: 1.6,
+      life: 0.7,
+      duration: 0.7,
+      dx: 0,
+      dz: 1,
+      power: 40,
+      heavy: false,
+      charge: 0.4,
+      ...more,
+    })
+
+  test('they step out from under a falling rack and out of a cask, but not for a mate, and not on Easy', () => {
+    for (const [difficulty, owner, moves] of [
+      ['normal', 'a', true],
+      ['easy', 'a', false],
+      ['normal', 'mate', false],
+    ] as const) {
+      const { game, bot } = watch('Type Foundry', difficulty)
+      bot.root = 0
+      mark(game, 'quake', owner, {})
+      const still = watch('Type Foundry', difficulty)
+      run(game, 0.6)
+      run(still.game, 0.6)
+      const apart = Math.hypot(bot.x - still.bot.x, bot.z - still.bot.z)
+      assert.equal(apart > 0.5, moves, `${difficulty}, ${owner}: ${apart}`)
+    }
+    const { game, bot } = watch('Skittle Alley', 'hard')
+    mark(game, 'cask', 'a', { z: 5, dz: -1, r: 2.3, life: 2.4, duration: 2.4, spell: 'x' })
+    run(game, 0.45)
+    assert.ok(Math.abs(bot.x) > 0.8, 'sideways, out of its way: ' + bot.x)
+  })
+
+  test('they set off a prop beside a rival with the color that mixes', () => {
+    const { game, a, bot } = watch('Floodgate', 'normal', 'ranger')
+    const { vessels } = layout(game)
+    for (const b of vessels) game.damage[b.id] = b.hp
+    // One it has a clear line to.
+    const prop = vessels.find((b) => {
+      game.damage[b.id] = 0
+      const seen = obstacle(game, bot, b) === b && Math.hypot(b.x, b.z) > 5
+      game.damage[b.id] = b.hp
+      return seen
+    })!
+    game.damage[prop.id] = 0
+    const out = Math.hypot(prop.x, prop.z)
+    Object.assign(a, { x: prop.x * (1 + 1.6 / out), z: prop.z * (1 + 1.6 / out) })
+    bot.cooldown = 0
+    let reaction = false
+    for (let i = 0; i < 240 && !reaction; i++) {
+      Object.assign(a, { hp: a.maxHp, vx: 0, vz: 0 })
+      step(game, {}, 1 / 60)
+      reaction = game.events.some((e) => e.kind === 'reaction' && e.owner === 'bot')
+    }
+    assert.ok(reaction && broken(game, prop))
+  })
+
+  test('a warrior jumps the fold to get at a rival', () => {
+    const { game, a, bot } = watch('Bindery', 'normal', 'warrior')
+    a.invuln = bot.invuln = 999
+    run(game, 0.1)
+    while (settled(game.shift!)) step(game, {}, 1 / 60)
+    // On two pages that have just begun to part.
+    Object.assign(a, { x: 6, z: 6 })
+    Object.assign(bot, { x: -6, z: 6 })
+    let jumped = false
+    for (let t = 0; t < 6 && !jumped; t += 1 / 60) {
+      step(game, {}, 1 / 60)
+      jumped = bot.launch?.owner === 'bot'
+    }
+    assert.ok(jumped)
   })
 })
 

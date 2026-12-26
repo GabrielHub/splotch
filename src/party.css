@@ -424,6 +424,7 @@ body:has(#ui:is(.couch, .lobby)) .wash {
   gap: 0.45em;
   background: var(--black);
   color: white;
+  text-transform: inherit;
 }
 .venue small {
   font: 800 0.6em Barlow;

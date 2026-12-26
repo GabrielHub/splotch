@@ -30,26 +30,27 @@ export function venueOf(series: number, round: number): Place {
 // is still being talked about, so everyone can plan for it and get it ready.
 export class Tour {
   pick: Choice = 'shuffle'
-  // Where the next round is fought. Nothing is the plain court.
-  stage: Place | undefined
   private readonly series: number
   private dealt = 0
+  // Where the last round was fought.
+  private last: Place | undefined
   constructor(series: number) {
     this.series = series
-    this.move()
   }
-  // On to the next stage. A pick stays until somebody changes it.
+  // Where the next round is fought. Nothing is the plain court.
+  get stage(): Place | undefined {
+    if (this.pick === 'shuffle') return venueOf(this.series, this.dealt)
+    return this.pick === 'court' ? undefined : this.pick
+  }
+  // That round has been fought. A pick stays until somebody changes it.
   move() {
-    const last = this.stage
-    if (this.pick === 'court') this.stage = undefined
-    else if (this.pick !== 'shuffle') this.stage = this.pick
-    else
-      do this.stage = venueOf(this.series, this.dealt++)
-      while (this.stage === last)
+    this.last = this.stage
+    if (this.pick === 'shuffle') this.dealt++
   }
+  // Looking through the list uses nothing up, and the shuffle never opens on
+  // the stage they have just left.
   choose(pick: Choice) {
-    if (pick === this.pick) return
     this.pick = pick
-    this.move()
+    if (pick === 'shuffle' && this.stage === this.last) this.dealt++
   }
 }

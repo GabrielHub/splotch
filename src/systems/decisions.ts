@@ -12,18 +12,22 @@ import {
   type Actor,
   type Combatant,
   type Element,
+  broken,
   type Game,
+  type Hazard,
   type Input,
   type Prop,
   type Reagent,
 } from '../model.ts'
-import { reagent } from '../alchemy.ts'
+import { mix, reagent } from '../alchemy.ts'
 import { across, cast, emit, endPour, monsterCast, looms, opposed, pour, pouring } from '../combat.ts'
 import { hasContactMeta, distance, ground, obstacle, radius, route } from '../collision.ts'
 import { activeIn, layout, type Layout } from '../terrain.ts'
 import { ecs, type CombatWorld } from '../ecs/world.ts'
 import { BEATS, MANA, rivals, rand } from './rules.ts'
 import { resume } from './hitStop.ts'
+import { footing, isWeather, skids, swims } from './climate.ts'
+import { contents } from './props.ts'
 import { lands } from './drift.ts'
 import { mods } from './cards.ts'
 import { allied } from '../crews.ts'
@@ -325,7 +329,61 @@ function tactic(target: Combatant, rolled: Element) {
 const joint: BotPlan = {}
 function both(page: BotPlan | undefined, boss: BotPlan | undefined) {
   if (!page || !boss) return page ?? boss
-  return Object.assign(joint, boss, { move: page.move, dash: page.dash })
+  return Object.assign(joint, { target: undefined, rune: undefined, hold: undefined }, boss, {
+    move: page.move,
+    dash: page.dash,
+  })
+}
+
+// What the stage has coming, as opposed to what a rival aimed.
+const staged = (h: Hazard) => h.kind === 'cask' || isWeather(h) || (h.kind === 'quake' && h.spell === 'ink')
+const heeded: BotPlan = {}
+const clear = { x: 0, z: 0 }
+// A rival steps out from under a falling rack or an echo, and out of a cask's way.
+function sidestep(game: Game, a: Actor, heed: number): BotPlan | undefined {
+  if (!heed) return
+  for (const h of game.hazards) {
+    if (!staged(h) || !opposed(game, h.owner, a) || !looms(game, h, a, heed)) continue
+    const out = across(h, a) < 0 ? -1 : 1
+    const x = h.kind === 'cask' ? h.dz * out : a.x - h.x
+    const z = h.kind === 'cask' ? -h.dx * out : a.z - h.z
+    const d = Math.hypot(x, z) || 1
+    clear.x = a.x + (x / d) * 3
+    clear.z = a.z + (z / d) * 3
+    heeded.move = clear
+    return heeded
+  }
+}
+
+// A prop beside a foe is worth more than the foe alone. What it holds never hurts
+// whoever sets it off, so all it takes is the color that mixes and a clear line.
+const bait = { x: 0, y: 0, z: 0, vx: 0, vz: 0, hp: 1, maxHp: 1, id: 'bait', kind: 'player' } as Combatant
+const baited: BotPlan = {}
+const BAIT = { beside: 2.7, near: 3.4, far: 13 }
+function lure(game: Game, map: Layout, a: Actor, foe: Combatant): BotPlan | undefined {
+  // Mid-charge, only what is already loaded will do.
+  const loaded = a.queue.length === 1 ? reagent(a.queue[0]) : undefined
+  if (a.attack && !loaded) return
+  for (const b of map.vessels) {
+    const held = broken(game, b) ? undefined : contents(game, b)
+    if (!held || distance(b, foe) > BAIT.beside || (a.attack && !mix(loaded, held))) continue
+    const d = distance(a, b)
+    if (a.role === 'warrior' ? d > BAIT.near : d < BAIT.near || d > BAIT.far) continue
+    if (obstacle(game, a, b, map) !== b) continue
+    bait.x = b.x
+    bait.z = b.z
+    baited.target = bait
+    baited.rune = a.attack ? a.queue[0] : FOLLOW[held]
+    return baited
+  }
+}
+
+// What a bot knows that doesn't come from its own aim: the page, the boss in
+// Horde, and in Versus the stage.
+function planFor(game: Game, map: Layout, a: Actor, own: Combatant | undefined) {
+  if (game.mode !== 'pvp') return both(pagePlan(game, a), botPlan(game, a, own))
+  const { heed } = rivals[game.difficulty]
+  return both(pagePlan(game, a) ?? sidestep(game, a, heed), heed && own ? lure(game, map, a, own) : undefined)
 }
 
 // The pool of the team's own fire, live water or Growth this bot stands in, on
@@ -346,7 +404,7 @@ function bot(game: Game, world: CombatWorld, map: Layout, a: Actor, dt: number) 
   const own = targetFor(game, world, map, a)
   // A live boss gimmick may redirect a Horde bot's aim, rune, footing or patience.
   // Where it has to stand for the page to miss it comes before where the boss would have it.
-  const plan = both(pagePlan(game, a), game.mode === 'horde' ? botPlan(game, a, own) : undefined)
+  const plan = planFor(game, map, a, own)
   const target = plan?.target ?? own
   if (!target) return walk(game, a, 0, 0, 0, dt)
   const difficulty = game.mode === 'pvp' ? game.difficulty : 'hard'
@@ -492,7 +550,7 @@ function bot(game: Game, world: CombatWorld, map: Layout, a: Actor, dt: number) 
         if (!opposed(game, h.owner, a)) continue
         if (looms(game, h, a, 0.24)) {
           t.dash = true
-          if (h.kind === 'cask') {
+          if (game.mode === 'pvp' && h.kind === 'cask') {
             // Out of its way, to the side they already stand on.
             const out = across(h, a) < 0 ? -1 : 1
             t.mx = h.dz * out
@@ -506,6 +564,16 @@ function bot(game: Game, world: CombatWorld, map: Layout, a: Actor, dt: number) 
       }
     }
   }
+  // Off its feet, a dodge finds them again.
+  if (
+    game.mode === 'pvp' &&
+    skill.heed &&
+    a.dashCd <= 0 &&
+    !a.attack &&
+    a.stun <= 0 &&
+    (swims(game, a) || (a.launch && skids(game, a)) || footing(game, a).grip < 1)
+  )
+    t.dash = true
   if (t.dash && game.shift && !lands(game, a, t.mx, t.mz)) t.dash = false
   const casts = a.casts
   control(game, world, map, a, t, dt, true, detour ? undefined : target)

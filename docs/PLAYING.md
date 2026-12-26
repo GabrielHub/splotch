@@ -305,6 +305,6 @@ A round opens with the name of the stage and the one thing to know about it. The
 - **Mana is short** in the Counting House. Hits knock coins out of a rival, and the coin shows whose it was. They can't pick it up again for a moment, so get there first.
 - **The floor comes apart** in the Bindery. Fall in and you lose some health.
 - **The press comes down** in the Crown Press, so find a hole in the plate. In High Water, get behind a house before the wave. Spark still calls down its second bolt at the press.
-- **Loose Leaf stands on its edge.** Push up to jump and down to drop through a ledge. Ledges stop every blow, and falling off the page costs health.
+- **Loose Leaf stands on its edge.** Push up to jump and down to drop through a ledge. Ledges stop shots, sweeps and blasts, but lightning still jumps past them and a big mix can be called down on either side. Falling off the page costs health.
 
 If the stage finishes somebody off, the knockout belongs to the last rival who hit them, as long as that was only moments ago. Nobody gets away by jumping: without a rival to thank for it, the stage always leaves you a little health.

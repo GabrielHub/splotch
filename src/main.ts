@@ -40,7 +40,7 @@ import {
   type Part,
 } from './closet/parts'
 import { nextQuality } from './resolution'
-import { stepChoice, Tour } from './systems/venues.ts'
+import { stepChoice, Tour, type Choice } from './systems/venues.ts'
 
 type MatchRuntime = typeof import('./matchRuntime')
 
@@ -277,6 +277,8 @@ async function start() {
   // Where the next round against bots or on the couch is fought. It lasts for the
   // visit, so leaving for the menu doesn't start the tower over.
   const tour = new Tour(roll())
+  // What this host last asked the room for. Quick presses outrun its answers.
+  let asked: Choice | undefined
   function show(page: Page, rear = false) {
     capturing = undefined
     const online = page === 'lobby' || (page === 'results' && !!socket)
@@ -643,6 +645,7 @@ async function start() {
               if (msg.resuming) return
               if (game?.phase === 'over' && !waitingForLobby) return
               if (menu.page !== 'lobby') {
+                asked = undefined
                 ready = lobby.ready.includes(self)
                 mine = picker(lobby.players.find((p) => p.id === self)?.crew ?? 0)
               }
@@ -778,7 +781,10 @@ async function start() {
     if (cmd.startsWith('stage:')) {
       const step = cmd === 'stage:back' ? -1 : 1
       // The room answers everybody with the new one.
-      if (lobby) return socket!.stage(stepChoice(lobby.pick ?? 'shuffle', step))
+      if (lobby) {
+        asked = stepChoice(asked ?? lobby.pick ?? 'shuffle', step)
+        return socket!.stage(asked)
+      }
       tour.choose(stepChoice(tour.pick, step))
       show(page)
       return

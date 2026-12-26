@@ -37,7 +37,7 @@ See [Architecture](docs/ARCHITECTURE.md) for the path from player input to a ren
 
 For Horde difficulty, run `node tools/horde.mjs` before and after the change. It plays full runs with three bots and prints the clear rate and where runs end. `--runs`, `--difficulty`, `--seed` and `--roles` change the sample.
 
-For anything that reaches a stage in Versus, run `node tools/versus.mjs`. It plays rounds between bots on every stage and compares them with the plain court: how long they last, how often somebody falls and which class wins. `--rounds`, `--difficulty`, `--seed`, `--roles` and `--stage` change the sample.
+For anything that reaches a stage in Versus, run `node tools/versus.mjs`. It plays rounds between bots on every stage and sets them beside the plain court: how long they last, what did the damage and which class wins. `--rounds`, `--difficulty`, `--seed`, `--roles`, `--crews` and `--stages` change the sample. Add `--crews 0,1,0,1` for teams.
 
 ## Dev lab
 

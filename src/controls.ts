@@ -44,6 +44,7 @@ const menuKeys: Record<string, Nav> = {
   KeyQ: 'prev',
   KeyE: 'next',
   KeyK: 'join',
+  KeyY: 'stage',
 }
 const buttons: Hue[] = ['a', 'b', 'x', 'y']
 function stick(x = 0, z = 0) {

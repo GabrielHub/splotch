@@ -8,7 +8,7 @@ import './floorCards.css'
 
 // Calls run over live play. The full-screen introductions follow the
 // replicated phase and clock, including on reconnect and lab jumps.
-type Tone = 'call' | 'finish' | 'arrival'
+type Tone = 'call' | 'finish' | 'arrival' | 'arrival round'
 const banner = document.querySelector<HTMLElement>('#banner')!
 const bars = document.createElement('div')
 bars.id = 'letterbox'

@@ -1275,7 +1275,20 @@ function fuse(game: Game, p: Point, strike: Strike, r: number, sweep: boolean, p
 // Whether cover keeps a blast this wide off whoever is behind it. A big one goes
 // round. Between rivals on a page stood on its edge every ledge is worth having,
 // so there it stops a sweep or a blast as it stops a shot.
-const shelters = (game: Game, r: number) => r < 2 || (game.mode === 'pvp' && upright(game))
+const edge = (game: Game) => game.mode === 'pvp' && upright(game)
+const shelters = (game: Game, r: number) => r < 2 || edge(game)
+// A blow called down inside a ledge goes off at its nearer face. From in there it
+// would be sheltered from everybody, whoever is standing on it included.
+function face(game: Game, p: Point): Point {
+  if (!edge(game)) return p
+  const b = layout(game).covers.find(
+    (b) => !broken(game, b) && Math.abs(p.x - b.x) <= b.w / 2 && Math.abs(p.z - b.z) <= b.d / 2,
+  )
+  if (!b) return p
+  // Nobody is under the bottom row.
+  const above = p.z < b.z || b.d > 1.2
+  return { x: p.x, z: above ? b.z - b.d / 2 - 0.01 : b.z + b.d / 2 + 0.01 }
+}
 
 // Preview may be called for every rendered frame. Keep reaction selection
 // pure, including the exact position and radius of a triggered pool.
@@ -1320,6 +1333,7 @@ function resolve(
       const px = p.x,
         pz = p.z
       const checkObs = shelters(game, r)
+      const eye = face(game, p)
       for (let i = 0; i < bodies.length; i++) {
         const actor = bodies[i]
         if (actor.hp <= 0 || actor.invuln > 0 || actor.id === strike.owner) continue
@@ -1335,7 +1349,7 @@ function resolve(
           const d = Math.sqrt(d2)
           if (dx * strike.dx + dz * strike.dz < 0.23 * d) continue
         }
-        if (checkObs && obstacle(game, p, actor, map)) continue
+        if (checkObs && obstacle(game, eye, actor, map)) continue
         primed = actor
         status = statusMix(strike.spell, actor)
         if (status) break
@@ -1496,6 +1510,7 @@ function land(
   const falloff = sweep ? 0.38 : 0.5
   const invSplash = 1 / splash
   const checkObs = shelters(game, splash)
+  const eye = face(game, p)
   const skipSelf = ownerIsWarrior && spell !== 'xa'
   if (lit) {
     // The blast always catches the monster whose mark set it off, even where
@@ -1533,7 +1548,7 @@ function land(
       nz = d > 0.01 ? tdz / d : dz
     if (sweep && nx * dx + nz * dz < 0.23) continue
     if (hollow && d + tr < hollow) continue
-    if (checkObs && obstacle(game, p, target, map)) continue
+    if (checkObs && obstacle(game, eye, target, map)) continue
     const intensity = 1 - falloff * (d < splash ? d * invSplash : 1)
     if (
       home
@@ -2269,14 +2284,14 @@ function deliver(game: Game, h: Hazard, at: Facing & Point, b: Blow) {
     b.r * k,
   )
 }
-// Whether a body standing here is about to be struck. For bots that dodge.
 // How far to one side of a rolling cask's way a spot lies.
 export const across = (h: Hazard, p: Point) => (p.x - h.x) * h.dz - (p.z - h.z) * h.dx
+// Whether a body standing here is about to be struck. For bots that dodge.
 export function looms(game: Game, h: Hazard, p: Point, soon: number) {
   if (isPage(h)) return fallsOn(game, h, p, soon)
-  // One lying there threatens nobody.
-  if (h.kind === 'coin' && !h.heavy) return false
-  if (h.kind === 'cask') {
+  // Between rivals a coin lying there belongs to no side, but it threatens nobody.
+  if (game.mode === 'pvp' && h.kind === 'coin' && !h.heavy) return false
+  if (game.mode === 'pvp' && h.kind === 'cask') {
     const ahead = (p.x - h.x) * h.dx + (p.z - h.z) * h.dz
     return ahead > 0 && ahead < pace(h) * soon + 1.1 && Math.abs(across(h, p)) < 1.2
   }
@@ -2810,6 +2825,9 @@ export function projectiles(game: Game, dt: number) {
   }
   const marks = world.marks
   for (let i = 0; i < marks.length; i++) detonate(game, marks[i], dt)
+  // A plate, a wave or a cask can set a prop off here. It has to spill in this
+  // tick, or it would wait for the next one and find another room's match there.
+  if (game.mode === 'pvp') blasts()
   const timed = world.timed
   for (let i = 0; i < timed.length; i++) {
     const e = timed[i]

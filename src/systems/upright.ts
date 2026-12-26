@@ -56,8 +56,8 @@ export const perch = (i: number, count: number) => {
   const [x, z] = (SEATS[count] ?? SEATS[4])[i % Math.min(4, count)] ?? [0, -2.28]
   return { x, z }
 }
-// Where they come back in, over the page.
-export const HATCHES = [-6, -3, 0, 3, 6].map((x) => ({ x, z: -6 }))
+// Where they come back in, over the page and never over the hole in the bottom row.
+export const HATCHES = [-6, -3, 3, 6].map((x) => ({ x, z: -6 }))
 
 // Moths, and a boss with all its parts, hang in the air as they please.
 export const falls = (a: Pick<Combatant, 'kind'> & { prop?: unknown }) =>
