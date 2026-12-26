@@ -24,7 +24,12 @@ import { FIELD, sunlight } from './sunlight.ts'
 // How a map drawn in ink shows a hill: short strokes that run down its sides,
 // heavy where the sun doesn't reach and fine where it does. The slopes are gentle,
 // so without them raised ground would only show where something stands on it.
-const hills = look('hachures', { title: 'Pen strokes down the sides of raised ground', on: true, free: true })
+const hills = look('hachures', {
+  title: 'Pen strokes down the sides of raised ground',
+  on: true,
+  free: true,
+  ms: 0.18,
+})
 // Whether this court has anything to draw them on.
 export const hilly = crest.greaterThan(0).and((hills.value as Shade).greaterThan(0)) as Shade
 const EIGHTH = Math.PI / 4

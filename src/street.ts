@@ -10,7 +10,12 @@ import { batch } from './surroundings.ts'
 import type { Place } from './systems/tower.ts'
 import { GRID_HALF, GRID_SIZE, type Layout } from './terrain.ts'
 
-const paved = look('street', { title: 'Streets of worn stone across a court', on: true, free: true })
+const paved = look('street', {
+  title: 'Streets of worn stone across a court',
+  on: true,
+  free: true,
+  ms: 0.06,
+})
 const at = new Object3D()
 // Metres from one row of stones to the next, and how many lie side by side.
 const ROW = 0.52

@@ -9,6 +9,7 @@ export const dressing = look('dressing', {
   title: 'Pipes, railings and chains beyond the rim',
   on: true,
   free: true,
+  ms: 0,
 })
 
 const cross = (a: Spot, b: Spot): V => [
