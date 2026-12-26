@@ -1,16 +1,11 @@
 import {
   CanvasTexture,
-  Color,
-  DirectionalLight,
-  Fog,
-  HemisphereLight,
   Mesh,
   MeshBasicMaterial,
   LinearSRGBColorSpace,
   PCFShadowMap,
   PerspectiveCamera,
   PlaneGeometry,
-  PointLight,
   Scene,
   ShadowNodeMaterial,
   Vector3,
@@ -31,14 +26,13 @@ import type { Hit, Move } from './emotes/pose'
 import type { Room } from './emotes/performer'
 import { Hero, loadHeroRoster, type Mood } from './hero'
 import { SKINS } from './wardrobe'
-import { lit } from './layers'
 import type { MatchWorld } from './matchWorld'
 import type { Actor, Game, GameEvent, Player } from './model'
 import { frameOutlines } from './outline'
-import { castFrom, compiled, toScreen, type Renderer } from './passes'
-import { shadowEdge } from './printMaterial'
+import { compiled, toScreen, type Renderer } from './passes'
 import { penWeight, Resolution } from './resolution'
 import { display, onScreen, SCREEN, type Shade } from './shade'
+import { courtScene, lights } from './stageScene'
 import { useStock } from './stock'
 
 function makeShadow() {
@@ -126,6 +120,7 @@ export class World {
     // `?webgl` tries what a browser without WebGPU gets. Firefox gets it too:
     // there Three leaves out the setting that lets our shaders measure an edge
     // inside a branch, and nobody has seen the game on its WebGPU yet.
+    trackTimestamp: import.meta.env.DEV && new URLSearchParams(location.search).has('gputime'),
     forceWebGL: new URLSearchParams(location.search).has('webgl') || /firefox/i.test(navigator.userAgent),
   })
   private camera = new PerspectiveCamera(42, 1, 0.1, 235)
@@ -143,12 +138,9 @@ export class World {
   }
   private reducedMotion = window.matchMedia('(prefers-reduced-motion: reduce)')
   numbers = true
-  private sun = new DirectionalLight(0xfff7ef, 2.1)
-  private sky = new HemisphereLight(0xffffff, 0xe8dbe6, 1.4)
-  // Keep the three effect lights in the scene, dark, while the effects are hidden.
-  // Three keys programs by light count, so a stable count lets the menu and
-  // every match share them.
-  private emitters = Array.from({ length: 3 }, () => new PointLight(0xffffff, 0, 10, 1.62))
+  private readonly light = lights('menu')
+  // The fight has a scene of its own. See stageScene.ts.
+  private readonly court = courtScene()
   private portrait?: Hero
   // Replaced fighters, kept until the next one has been drawn. Three throws
   // shaders away with their last user, and building them again stops the page.
@@ -197,19 +189,9 @@ export class World {
     useStock(this.renderer)
     this.renderer.shadowMap.enabled = true
     this.renderer.shadowMap.type = PCFShadowMap
-    this.sun.position.set(-10, 20, 8)
-    this.sun.castShadow = true
-    this.sun.shadow.mapSize.set(2048, 2048)
-    this.sun.shadow.bias = -0.00016
-    this.sun.shadow.normalBias = 0.025
-    Object.assign(this.sun.shadow, { filterNode: shadowEdge })
-    castFrom(this.sun)
-    const rim = new DirectionalLight(0xfffaff, 0.6)
-    rim.position.set(8, 10, -18)
-    for (const light of [this.sun, rim, this.sky, ...this.emitters]) lit(light)
     this.plane.receiveShadow = true
     this.plane.rotation.x = -Math.PI / 2
-    this.scene.add(this.splatter.root, this.plane, this.sun, this.sun.target, rim, this.sky, ...this.emitters)
+    this.scene.add(this.splatter.root, this.plane, ...this.light.all, this.light.sun.target)
     window.addEventListener('resize', () => this.resize())
     this.getShadow()
   }
@@ -327,11 +309,8 @@ export class World {
         await this.yieldFrame()
         const match = new MatchWorld({
           renderer: this.renderer,
-          scene: this.scene,
+          ...this.court,
           camera: this.camera,
-          sun: this.sun,
-          sky: this.sky,
-          emitters: this.emitters,
           resolution: this.resolution,
           reducedMotion: this.reducedMotion,
           shadow: () => this.getShadow(),
@@ -432,21 +411,8 @@ export class World {
     cam.updateProjectionMatrix()
   }
 
-  private lighting(play: boolean) {
-    const size = play ? 25 : 3.4
-    this.sun.position.set(-10, 20, 8).multiplyScalar(play ? 1.9 : 1)
-    // A match brings each stage's own light. The menu keeps white paper.
-    this.sun.color.set(0xfff7ef)
-    this.sky.color.set(0xffffff)
-    this.sky.groundColor.set(0xe8dbe6)
-    const intensity = play ? 0.72 : 1
-    this.sun.intensity = intensity * 2.1
-    this.sky.intensity = intensity * 1.4
-    const c = this.sun.shadow.camera
-    Object.assign(c, { left: -size, right: size, top: size, bottom: -size, near: 0.1, far: 99 })
-    c.updateProjectionMatrix()
-    this.sun.shadow.normalBias = play ? 0.025 : 0.002
-    this.sun.shadow.radius = play ? 2.6 : 5
+  private onStage(play: boolean) {
+    this.light.spread(3.4)
     this.plane.visible = !play
     if (this.blob) this.blob.visible = !play
     this.playing = play
@@ -471,7 +437,7 @@ export class World {
     if (this.stage) {
       this.stage.leave()
       this.stage = undefined
-      this.spread(3.4)
+      this.light.spread(3.4)
       this.resize()
     }
     if (this.closet) {
@@ -491,17 +457,9 @@ export class World {
       this.resize()
     }
     if (this.playing || !this.portrait) {
-      this.scene.background = null
-      this.scene.fog = null
-      this.lighting(false)
+      this.onStage(false)
       this.match?.hide()
     }
-  }
-
-  // How far to either side the menu's shadows reach.
-  private spread(reach: number) {
-    Object.assign(this.sun.shadow.camera, { left: -reach, right: reach, top: reach, bottom: -reach })
-    this.sun.shadow.camera.updateProjectionMatrix()
   }
 
   // Stand everyone on the couch side by side, each dressed by its own seat.
@@ -516,7 +474,7 @@ export class World {
       stage ??
       new Lineup(this.scene, this.doorman, this.reducedMotion, (hero, colors) => this.listen(hero, colors))
     if (!stage) {
-      this.spread(5.4)
+      this.light.spread(5.4)
       this.resize()
     }
     this.stage.show(spots, this.camera)
@@ -772,9 +730,8 @@ export class World {
     this.vacate()
     this.resolution.begin()
     this.match!.begin()
-    this.lighting(true)
-    this.scene.background = new Color(0x383838)
-    this.scene.fog = new Fog(0x727272, 30, 64)
+    this.court.begin()
+    this.onStage(true)
   }
 
   aim(game: Game, x: number, y: number) {

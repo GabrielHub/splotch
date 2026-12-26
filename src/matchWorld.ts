@@ -31,7 +31,7 @@ import { ImpactCamera } from './impactCamera'
 import { Impacts } from './impacts'
 import { HitHold } from './hitHold'
 import { outlined } from './lampLight'
-import { lit, REFLECTED } from './layers'
+import { REFLECTED } from './layers'
 import { onPaving } from './floorCast'
 import { warmMagicTextures } from './magic'
 import { loaded, RECIPES, type Actor, type Field, type Game, type GameEvent, type Player } from './model'
@@ -42,8 +42,7 @@ import { createGame } from './sim'
 import { SwarmArt } from './swarmArt'
 import { Rewards } from './rewards'
 import { RINGS, type Draft } from './systems/chests'
-import { aside, castFrom, compiled, toScreen, type Renderer } from './passes'
-import { shadowEdge } from './printMaterial'
+import { aside, compiled, toScreen, type Renderer } from './passes'
 import { Air } from './weather'
 import { lean, rideTime, rush } from './ascent'
 import { SMOTHER } from './systems/bosses/lampblack'
@@ -374,11 +373,11 @@ export class MatchWorld {
       await this.warm(players).catch((e) => console.warn('Shader warm-up skipped', e))
     }
 
-    this.attachToMainScene()
+    this.joinCourt()
     this.ready = true
   }
 
-  private attachToMainScene() {
+  private joinCourt() {
     if (this.attached) return
     this.attached = true
     this.arena.root.visible = false
@@ -406,36 +405,11 @@ export class MatchWorld {
     const { host } = this
     const { renderer } = host
 
-    // Build an isolated rehearsal scene with the exact same light count, fog,
-    // background and reflection layers as a live match so menu rendering on
-    // host.scene is never disturbed or hidden.
-    const warmScene = new T.Scene()
-    warmScene.background = new T.Color(0x383838)
-    warmScene.fog = new T.Fog(0x727272, 30, 64)
-    const warmSun = new T.DirectionalLight(0xfff7ef, 2.1 * 0.72)
-    warmSun.position.set(-10, 20, 8).multiplyScalar(1.9)
-    warmSun.castShadow = true
-    castFrom(warmSun)
-    warmSun.shadow.mapSize.set(64, 64)
-    warmSun.shadow.bias = -0.00016
-    warmSun.shadow.normalBias = 0.025
-    warmSun.shadow.radius = 2.6
-    Object.assign(warmSun.shadow, { filterNode: shadowEdge })
-    Object.assign(warmSun.shadow.camera, { left: -25, right: 25, top: 25, bottom: -25, near: 0.1, far: 99 })
-    warmSun.shadow.camera.updateProjectionMatrix()
-    const warmRim = new T.DirectionalLight(0xfffaff, 0.6)
-    warmRim.position.set(8, 10, -18)
-    const warmSky = new T.HemisphereLight(0xffffff, 0xe8dbe6, 1.4 * 0.72)
-    const warmPoints = Array.from({ length: 3 }, () => new T.PointLight(0xffffff, 0, 10, 1.62))
-    for (const light of [warmSun, warmRim, warmSky, ...warmPoints]) lit(light)
-    // Every group that attachToMainScene adds and that holds new materials belongs
-    // here too, or its shaders compile in front of the player.
+    // Rehearse in the scene the fight is drawn in, with its own lights and fog.
+    // Every group that joinCourt adds and that holds new materials belongs here
+    // too, or its shaders are made in front of the player.
+    const { scene: warmScene, sun: warmSun, sky: warmSky } = host
     warmScene.add(
-      warmSun,
-      warmSun.target,
-      warmRim,
-      warmSky,
-      ...warmPoints,
       this.arena.root,
       this.stand,
       this.blobs,
@@ -486,8 +460,6 @@ export class MatchWorld {
       warmScene.add(monster.root)
       this.events(game.events, game, self)
       this.stageFrame(1 / 60, game, self, false, false, warmScene, warmCam, warmSun, warmSky)
-      // The menu shares these lights. Don't let a rehearsed spell shine on it.
-      for (const light of host.emitters) light.intensity = 0
       this.arena.prepareRehearsal()
       this.effects.prepareRehearsal()
       this.splotches.prepareRehearsal()
@@ -625,8 +597,6 @@ export class MatchWorld {
       this.impact.clear()
       this.blobs.count = 0
       this.blobs.visible = false
-      warmSun.shadow.dispose()
-      castFrom(host.sun)
     }
   }
 
@@ -636,7 +606,7 @@ export class MatchWorld {
     this.freed = undefined
     this.felled = Infinity
     this.layoutSeed = undefined
-    this.attachToMainScene()
+    this.joinCourt()
     this.kick.clear()
     this.cut.clear()
     this.framedKO = false
