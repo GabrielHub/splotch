@@ -124,3 +124,52 @@
   gap: 6px;
   margin-top: 8px;
 }
+#lab-pose {
+  position: fixed;
+  z-index: 51;
+  top: 64px;
+  left: 8px;
+  width: 414px;
+  padding: 6px;
+  pointer-events: auto;
+  color: #e8e8e8;
+  background: rgb(18 18 22 / 0.94);
+  border: 1px solid #555;
+  border-radius: 4px;
+  font:
+    12px/1.35 ui-monospace,
+    Consolas,
+    monospace;
+}
+#lab-pose[hidden] {
+  display: none;
+}
+#lab-pose canvas {
+  display: block;
+  width: 400px;
+  height: 460px;
+  touch-action: none;
+  cursor: grab;
+}
+#lab-pose .lab-row {
+  margin-top: 4px;
+  align-items: center;
+}
+#lab-pose :is(button, select, input) {
+  min-width: 0;
+  padding: 2px 5px;
+  color: #eee;
+  background: #2b2b33;
+  border: 1px solid #5a5a66;
+  border-radius: 3px;
+  font: inherit;
+  text-transform: none;
+  scale: none;
+}
+#lab-pose :is(select, input) {
+  flex: 1;
+}
+#lab-pose button[aria-pressed='true'] {
+  color: #111;
+  background: #9fe07c;
+}

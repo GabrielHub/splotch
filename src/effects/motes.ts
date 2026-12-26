@@ -12,7 +12,6 @@ import {
   float,
   floor,
   Fn,
-  fract,
   hash,
   If,
   instancedArray,

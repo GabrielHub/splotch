@@ -3,12 +3,14 @@
 import { BOSSES } from '../enemies.ts'
 import type { Game, GameEvent, Input, Player } from '../model.ts'
 import { createBossPractice, createGame, step } from '../sim.ts'
+import type { Renderer } from '../passes.ts'
 import { data, player } from '../profile.ts'
 import './entries.ts'
 import './cards.ts'
 import './bosses.ts'
 import './effects.ts'
 import './looks.ts'
+import './pose.ts'
 import { Panel } from './panel.ts'
 import { labEntries } from './registry.ts'
 import { build, fromQuery, scenario, type Scenario } from './scenario.ts'
@@ -40,6 +42,7 @@ export type LabHost = {
   local(): boolean
   // Start a local match once the match runtime and assets are ready.
   launch(make: () => Game): Promise<void>
+  renderer(): Renderer
 }
 
 export type LabApi = ReturnType<typeof scriptApi>
@@ -229,6 +232,7 @@ function scriptApi(lab: Lab) {
       return lab.host.game()
     },
     state: () => lab.state(),
+    renderer: () => lab.host.renderer(),
     act: <T>(fn: (game: Game) => T) => lab.act(fn),
     start: (s: Partial<Record<keyof Scenario, unknown>> | string = {}) =>
       lab
