@@ -21,13 +21,12 @@ export const onPaving = {
 // Scenery that stands in front of the court takes its marks away again.
 export function layPaving(mesh: Mesh, material: Material, scenery = false) {
   mesh.renderOrder = scenery ? 2.55 : 2.5
+  // Everything made of stone writes a mark, so the shader made ready before the
+  // fight is the one that is used. Only the mark differs from piece to piece.
+  material.stencilWrite = true
   material.stencilZPass = ReplaceStencilOp
   mesh.onBeforeRender = () => {
-    material.stencilWrite = true
     material.stencilRef = scenery ? 0 : FLOOR_INK
-  }
-  mesh.onAfterRender = () => {
-    material.stencilWrite = false
   }
 }
 

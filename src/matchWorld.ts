@@ -521,7 +521,7 @@ export class MatchWorld {
       })
       await host.yieldPace(40)
 
-      // 6a3: Shadow depth pass via standard renderTiny (Arena + Heroes already warmed).
+      // 6a3: Shadow depth pass. Three only makes its shaders when it is drawn.
       await host.runPreMenu((r) => {
         this.arena.root.visible = true
         renderTiny(r, warmScene, warmCam)
