@@ -35,7 +35,7 @@ describe('what Growth looks like in a place', () => {
 describe('the even grain', () => {
   const grain = evenGrain()
   it('has as many dots at every level', () => {
-    const levels = new Array<number>(8).fill(0)
+    const levels = Array.from({ length: 8 }, () => 0)
     for (const g of grain) levels[g >> 5]++
     for (const n of levels) expect(Math.abs(n - 512)).toBeLessThanOrEqual(8)
   })
