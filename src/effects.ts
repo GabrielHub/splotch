@@ -120,7 +120,6 @@ export class Effects {
     })
     m.surfaces.plume(0, 0.5, 0, 0.4, 0.4, pale, 0.2, 1, 0.5, 1)
     m.surfaces.sheet({ x: 0, z: 0, r: 1, spell: 'x' }, 1, 0.5, pale, 0.2, true, 0.5, 1)
-    m.heat.over(0, 0, 0, 1, 1, 0)
     m.end()
     const step: Footfall = { id: '', x: 0, z: 0, kind: 'step', weight: 1, surface: 'stone' }
     this.tracks.put(step, { vx: 0, vz: 1, scale: 1 }, 0, 'wet', 1)
@@ -346,7 +345,6 @@ export class Effects {
     }
     for (let i = 0; i < g.fields.length; i++) drawField(this.draw, g, g.fields[i])
     pruneFieldCache(g.fields)
-    for (const a of g.actors) if (a.hp > 0) m.heat.spare(a.x, a.y, a.z, a.scale)
     this.lighting.update(this.draw.lights)
     for (let i = 0; i < this.draw.all.length; i++) this.draw.all[i].flush()
     m.end()

@@ -54,7 +54,7 @@ import { Breakers } from './breakers'
 import { Backdrop, waterShader } from './water'
 import { SpellLights } from './spellLights'
 import { glazed } from './weather'
-import { Heat } from './heat.ts'
+import { heat } from './heat.ts'
 
 // Seamless turbulence in R, cell edges in G. The same coordinates advect
 // flames, mist and the web of foam on a wave. Generated lazily on first use.
@@ -1007,7 +1007,6 @@ export class Magic {
   private ribbons: Ribbons
   readonly breakers: Breakers
   readonly surfaces: SpellSurfaces
-  readonly heat: Heat
   readonly emitters: readonly T.Object3D[]
   private stone: T.InstancedMesh
   constructor(root: T.Group) {
@@ -1060,7 +1059,6 @@ export class Magic {
     this.ribbons = new Ribbons(uniforms, this.backdrop)
     this.breakers = new Breakers(uniforms, this.backdrop)
     this.surfaces = new SpellSurfaces(root, uniforms.flow, this.backdrop)
-    this.heat = new Heat(uniforms.flow, uniforms.clock, this.backdrop)
     this.stone = new T.InstancedMesh(
       new T.IcosahedronGeometry(1, 3),
       new Stamped(uniforms, magmaNodes(uniforms.flow)),
@@ -1078,7 +1076,6 @@ export class Magic {
       this.ribbons.mesh,
       this.stone,
       this.breakers.mesh,
-      ...this.heat.meshes,
     )
     const { fronts, clouds } = this.surfaces
     // Warnings and seat marks stay flat ink. Everything else here gives light.
@@ -1104,7 +1101,6 @@ export class Magic {
     this.ground.visible = this.mesh.visible = this.stone.visible = false
     this.ribbons.reset()
     this.breakers.reset()
-    this.heat.begin()
   }
   begin(t: number, camera: T.Camera, elevation: T.Texture) {
     this.uniforms.elevation.value = elevation
@@ -1113,6 +1109,7 @@ export class Magic {
     this.marks.begin(t)
     this.notes.begin(t)
     this.uniforms.clock.value = t
+    heat.begin(t)
     this.camera.copy(camera.quaternion)
     this.ribbons.eye.copy(camera.position)
   }
@@ -1333,7 +1330,6 @@ export class Magic {
     }
     this.ribbons.end()
     this.breakers.end()
-    this.heat.end()
     this.surfaces.end()
   }
 }

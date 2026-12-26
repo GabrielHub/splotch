@@ -59,6 +59,7 @@ import { carriedAt } from './floorPages.ts'
 import { penWeight as pen } from './resolution.ts'
 import { SCREEN, display, type Shade, toEye } from './shade.ts'
 import { FIELD, lampHue, sunlight, sunlightAt } from './sunlight.ts'
+import { heat } from './heat.ts'
 import { swirled } from './swirl.ts'
 import { weathered } from './weather.ts'
 import type { worldColor } from './worldColor.ts'
@@ -106,8 +107,11 @@ const chipKind = attribute('kind', 'float') as Shade
 const flat = (node: Shade, name: string) => (varying(node, name) as Shade).setInterpolation('flat') as Shade
 const worldP = varyingProperty('vec3', 'stoneWorld') as Shade
 const adrift = varyingProperty('vec2', 'stoneAdrift') as Shade
+const hot = varyingProperty('float', 'stoneHeat') as Shade
 const localP = varying(positionGeometry, 'stoneLocal') as Shade
 const faceUV = varying(uv(), 'stoneFace') as Shade
+// The same two under names of their own, for whoever bends them.
+const [stoneP, chipP] = [worldP, localP]
 const faceInfo = flat(vec3(normalGeometry.x.abs(), finish.z, normalGeometry.y), 'stoneInfo')
 const surface = flat(vec3(finish.xy, chipKind), 'stoneSurface')
 const state = flat(wear, 'stoneState')
@@ -182,6 +186,10 @@ function when(test: Shade | boolean, yes: () => void, no?: () => void) {
 
 function colorStage(m: Maps, { under, kind }: Kinds): Print {
   const { wet, wane } = m
+  // The drawing on the stone, as hot air throws it. See heat.ts.
+  const thrown = heat.thrown(stoneP, hot).toVar()
+  const worldP = stoneP.add(thrown).toVar()
+  const localP = chipP.add(thrown).toVar()
   // Splatter at this moment, as plain color and coverage.
   const thin = (c: Shade): Shade => vec4(c.rgb.div(max(c.a, 0.004)), c.a.mul(wane))
   const field = worldP.xz.div(FIELD).add(0.5).toVar()
@@ -747,6 +755,7 @@ class StoneMaterial extends MeshPhongNodeMaterial {
     })
     adrift.assign(away)
     worldP.assign(seen)
+    hot.assign(heat.above(seen))
     positionLocal.assign(at)
     return super.setupPosition(builder as never)
   }
