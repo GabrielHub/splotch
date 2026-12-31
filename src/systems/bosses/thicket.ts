@@ -6,7 +6,7 @@ import { reagent } from '../../alchemy.ts'
 import { ecs, type PropRow } from '../../ecs/world.ts'
 import { horde } from '../../enemies.ts'
 import { emit, restore } from '../../combat.ts'
-import { obstacle, radius } from '../../collision.ts'
+import { ground, obstacle, radius } from '../../collision.ts'
 import { offLine } from './lanes.ts'
 import { look } from '../motion.ts'
 import { rand } from '../rules.ts'
@@ -185,6 +185,8 @@ export const thicket: BossModule<'thicket'> = {
   equip(game, boss) {
     const t = attach(game, boss, 'thicket')
     boss.x = boss.z = 0
+    // It came up by the rim, where the ground may be higher.
+    boss.y = ground(game, boss)
     t.next = game.time + 1.5
     t.turn = rand(game) * TAU
     t.way = 1

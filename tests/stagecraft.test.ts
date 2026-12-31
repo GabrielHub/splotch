@@ -8,6 +8,9 @@ import { createGame, step } from '../src/sim.ts'
 import { Director, slowed } from '../src/stagecraft/director.ts'
 import { CUES } from '../src/stagecraft/cues.ts'
 import { bossFall, ENTRANCE, RUN_WAVES } from '../src/systems/tower.ts'
+import { activeIn, layout } from '../src/terrain.ts'
+import { setLook } from '../src/looks.ts'
+import { NORMAL } from '../src/optics.ts'
 
 const roster: Player[] = [{ id: 'p', name: 'Kit', skin: 0, role: 'mage' }]
 const tick = 1 / 60
@@ -191,4 +194,93 @@ test('the boss is in the picture on every layout, wide and tall', () => {
         }
       }
   assert.deepEqual(lost, [])
+})
+
+test('a longer lens never puts a wall in front of a boss, and a tall screen has none', () => {
+  const shots = (kind: (typeof BOSSES)[number], seed: number, aspect: number) => {
+    const game = createGame('horde', roster, seed)
+    jump(game, bossWave(game, kind))
+    step(game, {}, tick)
+    const d = new Director()
+    const fov = aspect < 1.15 ? 54 : 43
+    Object.assign(d.stage, { back: Math.min(2, Math.max(1, 1.15 / aspect)), aspect, fov })
+    const walls = layout(game).blocks.filter(
+      (b) => b.kind === 'wall' && activeIn(game, layout(game).blocks, b),
+    )
+    return [0.4, 0.8, 1.2, 1.6, 2, 2.4, 2.8, 3.2, 3.6, 4, 4.4].map((t) => {
+      game.timer = ENTRANCE - t
+      d.update(tick, game, false, false)
+      const { stage } = d
+      const camera = new PerspectiveCamera(fov, aspect, 0.1, 200)
+      const mm = stage.glass.mm ?? NORMAL
+      camera.zoom = mm / NORMAL
+      camera.updateProjectionMatrix()
+      camera.position.copy(stage.eye)
+      camera.lookAt(stage.look)
+      camera.updateMatrixWorld()
+      const near = stage.eye.distanceTo(stage.look) * 0.5
+      const blocked = walls.some(({ x, z, w, h, yaw }) =>
+        [-0.5, -0.25, 0, 0.25, 0.5].some((side) => {
+          const p = new Vector3(x + side * w * Math.cos(yaw), h, z - side * w * Math.sin(yaw))
+          if (p.distanceTo(stage.eye) > near) return false
+          p.project(camera)
+          return Math.abs(p.x) < 0.8 && p.z < 1 && p.y > -0.8
+        }),
+      )
+      return { t, mm, blocked }
+    })
+  }
+  const worse: string[] = []
+  let longer = 0
+  for (const kind of BOSSES)
+    for (let seed = 1; seed <= 8; seed++) {
+      setLook('lenses', { on: false })
+      const plain = shots(kind, seed, 16 / 9)
+      setLook('lenses', { on: true })
+      shots(kind, seed, 16 / 9).forEach(({ t, mm, blocked }, i) => {
+        if (mm > NORMAL) longer++
+        if (blocked && !plain[i].blocked) worse.push(`${kind}, seed ${seed} at ${t}`)
+      })
+      for (const { mm } of shots(kind, seed, 0.46)) assert.ok(mm <= NORMAL, kind)
+    }
+  assert.deepEqual(worse, [])
+  // Most of them do get one.
+  assert.ok(longer > 11 * 8 * BOSSES.length * 0.5, `${longer}`)
+})
+
+test('the camera goes through a move of two shots without a jump', () => {
+  const jumps = (kind: (typeof BOSSES)[number], seed: number) => {
+    const game = arrive(kind)
+    const d = new Director()
+    Object.assign(d.stage, { aspect: 16 / 9 })
+    game.timer = 0
+    game.phase = 'playing'
+    d.update(tick, game, false, false)
+    for (const a of game.actors) if (a.kind === 'player') Object.assign(a, { x: seed - 3, z: 4 - seed })
+    cull(game)
+    step(game, {}, tick)
+    let last: { shot: number; eye: Vector3; mm: number } | undefined
+    const found: { moved: number; mm: number }[] = []
+    for (let t = 0.02; t < 2.4; t += tick) {
+      game.timer = bossFall(game.wave) - t
+      d.update(tick, game, false, false)
+      const { stage } = d
+      const now = { shot: stage.shot, eye: stage.eye.clone(), mm: stage.glass.mm ?? NORMAL }
+      if (last && last.shot !== now.shot)
+        found.push({ moved: now.eye.distanceTo(last.eye), mm: Math.abs(now.mm - last.mm) })
+      last = now
+    }
+    return found
+  }
+  for (const kind of ['monolith', 'hush', 'undertow'] as const)
+    for (let seed = 0; seed < 8; seed++) {
+      setLook('lenses', { on: false })
+      const plain = jumps(kind, seed)
+      setLook('lenses', { on: true })
+      jumps(kind, seed).forEach(({ moved, mm }, i) => {
+        // Some of them are cuts, with or without a lens.
+        if (plain[i].moved > 0.8) return
+        assert.ok(moved < 1.2 && mm < 1, `${kind} ${seed}: ${moved.toFixed(1)} m, ${mm.toFixed(0)} mm`)
+      })
+    }
 })

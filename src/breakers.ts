@@ -1,5 +1,24 @@
 import * as T from 'three'
-import { type Backdrop, waterLight, waterShader } from './water.ts'
+import {
+  attribute,
+  cameraPosition,
+  cameraProjectionMatrix,
+  cameraViewMatrix,
+  Discard,
+  float,
+  Fn,
+  min,
+  normalGeometry,
+  normalize,
+  positionGeometry,
+  smoothstep,
+  uv,
+  vec2,
+  vec3,
+  vec4,
+} from 'three/tsl'
+import { Drawn, type Shade } from './shade.ts'
+import { type Backdrop, waterShader } from './water.ts'
 
 // A wave with a body: a smooth back, a crest that leans over and a hollow
 // face. One mesh holds every wave on the court.
@@ -45,15 +64,57 @@ const crests: Crest[] = Array.from({ length: COLUMNS }, () => ({
 }))
 const tint = new T.Color()
 
+function skin({ flow, clock }: Looks, backdrop: Backdrop) {
+  const { swell, airborne } = waterShader(backdrop.uniforms)
+  const dye = attribute('shade', 'vec4')
+  const foamy = attribute('froth', 'float')
+  const at = uv()
+  return Fn(() => {
+    // Water climbs the face as the wave takes it up.
+    const run = vec2(at.x.mul(0.075).add(dye.r.mul(0.3)), at.y.mul(0.07).sub(clock.mul(0.16))).toVar()
+    const a = flow.sample(run).r.toVar()
+    const b = flow.sample(run.mul(vec2(2.3, 1.9)).add(a.mul(0.018))).r
+    const torn = a.mul(0.55).add(b.mul(0.45)).toVar()
+    // The ends and the last of the wave break up instead of fading.
+    const whole = smoothstep(
+      -0.02,
+      0.06,
+      dye.a
+        .mul(1.15)
+        .sub(torn.mul(smoothstep(0.6, 1, dye.a).oneMinus()))
+        .sub(0.04),
+    )
+    // It rises out of the floor and thins to nothing at the foot.
+    const cover = whole
+      .mul(smoothstep(0, 0.5, at.y))
+      .mul(smoothstep(2.15, 2.4, at.y).oneMinus())
+      .toVar()
+    Discard(cover.lessThanEqual(0.01))
+    const eye = normalize(cameraPosition.sub(positionGeometry)).toVar()
+    const facing = normalize(normalGeometry).toVar()
+    const front = facing.dot(eye).lessThan(0).select(facing.negate(), facing)
+    const { slope: chop } = swell(
+      vec2(at.x.mul(1.15), at.y.mul(1.5).sub(clock.mul(3.2))),
+      float(0),
+      clock.mul(1.6),
+    )
+    const n = normalize(front.add(vec3(chop.x, chop.y.mul(0.4), chop.y).mul(2.1)))
+    const white = smoothstep(foamy.mul(-0.36).add(0.7), foamy.mul(-0.3).add(0.95), torn).mul(0.9)
+    const water = airborne(n, eye, dye.rgb, foamy.mul(-0.25).add(0.78), white).toVar()
+    return vec4(water.rgb, 1)
+      .mul(min(1, water.a.add(0.04)))
+      .mul(cover)
+  })()
+}
+
+type Looks = Record<'flow' | 'clock', Shade>
+
 export class Breakers {
   private count = 0
-  private readonly data = new T.InterleavedBuffer(
-    new Float32Array(LIMIT * COLUMNS * ROWS * STRIDE),
-    STRIDE,
-  ).setUsage(T.DynamicDrawUsage)
+  private readonly data = new T.InterleavedBuffer(new Float32Array(LIMIT * COLUMNS * ROWS * STRIDE), STRIDE)
   readonly mesh: T.Mesh
 
-  constructor(uniforms: Record<string, T.IUniform>, backdrop: Backdrop) {
+  constructor(uniforms: Looks, backdrop: Backdrop) {
     const geometry = new T.BufferGeometry()
     const index = new Uint16Array(LIMIT * (COLUMNS - 1) * (ROWS - 1) * 6)
     let i = 0
@@ -75,60 +136,23 @@ export class Breakers {
     geometry.setAttribute('froth', new T.InterleavedBufferAttribute(this.data, 1, 12))
     this.mesh = new T.Mesh(
       geometry,
-      new T.ShaderMaterial({
-        uniforms: { ...uniforms, ...backdrop.uniforms, ...waterLight },
-        transparent: true,
-        premultipliedAlpha: true,
-        // The curl hides its own back, so this water keeps its depth.
-        depthWrite: true,
-        side: T.DoubleSide,
-        forceSinglePass: true,
-        vertexShader: /* glsl */ `
-      attribute vec4 shade;
-      attribute float froth;
-      varying vec3 world,facing;
-      varying vec4 dye;
-      varying vec2 at;
-      varying float foamy;
-      void main(){
-        world=position; facing=normal; dye=shade; at=uv; foamy=froth;
-        gl_Position=projectionMatrix*viewMatrix*vec4(position,1.);
-      }`,
-        fragmentShader: /* glsl */ `
-      uniform sampler2D flow;
-      uniform float clock;
-      varying vec3 world,facing;
-      varying vec4 dye;
-      varying vec2 at;
-      varying float foamy;
-      ${waterShader}
-      void main(){
-        // Water climbs the face as the wave takes it up.
-        vec2 run=vec2(at.x*.075+dye.r*.3,at.y*.07-clock*.16);
-        vec4 a=texture2D(flow,run);
-        vec4 b=texture2D(flow,run*vec2(2.3,1.9)+.018*a.r);
-        float torn=a.r*.55+b.r*.45;
-        // The ends and the last of the wave break up instead of fading.
-        float cover=smoothstep(-.02,.06,dye.a*1.15-torn*(1.-smoothstep(.6,1.,dye.a))-.04);
-        // It rises out of the floor and thins to nothing at the foot.
-        cover*=smoothstep(0.,.5,at.y)*(1.-smoothstep(2.15,2.4,at.y));
-        if(cover<=.01) discard;
-        vec3 eye=normalize(cameraPosition-world);
-        vec3 n=normalize(facing);
-        if(dot(n,eye)<0.) n=-n;
-        vec2 chop; vec3 unused;
-        swell(vec2(at.x*1.15,at.y*1.5-clock*3.2),0.,clock*1.6,chop,unused);
-        n=normalize(n+vec3(chop.x,chop.y*.4,chop.y)*2.1);
-        float white=smoothstep(.7-foamy*.36,.95-foamy*.3,torn)*.9;
-        float shine;
-        vec4 water=airborne(n,eye,dye.rgb,.78-.25*foamy,white,shine);
-        gl_FragColor=vec4(water.rgb,1.)*min(1.,water.a+.04)*cover;
-      }`,
-      }),
+      new Drawn(
+        { ...uniforms, ...backdrop.uniforms },
+        {
+          vertexNode: cameraProjectionMatrix.mul(cameraViewMatrix).mul(vec4(positionGeometry, 1)),
+          fragmentNode: skin(uniforms, backdrop),
+          transparent: true,
+          premultipliedAlpha: true,
+          // The curl hides its own back, so this water keeps its depth.
+          depthWrite: true,
+          side: T.DoubleSide,
+          forceSinglePass: true,
+        },
+      ),
     )
     this.mesh.frustumCulled = false
     this.mesh.renderOrder = 8.5
-    this.mesh.onBeforeRender = backdrop.before
+    this.mesh.onBeforeRender = backdrop.before()
   }
 
   reset() {

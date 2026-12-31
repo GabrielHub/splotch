@@ -38,7 +38,15 @@ export const hush: Staging = {
       s.film(
         [
           { at: 0, eye: [-1.8, 2.3, 17], look: [0, 5, 0], toEye: [-1, 2.8, 14.4], toLook: [0, 4.9, 0] },
-          { at: 3, eye: [0.9, 3.9, 12], look: [0, 5.4, 0], toEye: [-0.6, 5, 9.6], toLook: [0, 6.6, 0] },
+          {
+            at: 3,
+            eye: [0.9, 3.9, 12],
+            look: [0, 5.4, 0],
+            toEye: [-0.6, 5, 9.6],
+            toLook: [0, 6.6, 0],
+            lens: { mm: 62 },
+            toLens: 130,
+          },
         ],
         [LAND + 0.55, 5.6],
       )
@@ -56,6 +64,7 @@ export const hush: Staging = {
         m.strip(line, 3.6 - i * 0.5, '#fff0c2', 0.13 * lit, false, 'beam')
       }
       fx.light(boss.x + boss.dx * 2.4, body.y + 5.4, boss.z + boss.dz * 2.4, '#fff0c2', 30 * lit)
+      fx.spot(boss.x, 0, boss.z, 0, 14, 0, 4.6, '#fff0c2', 34 * lit)
       shape.x = boss.x
       shape.z = boss.z
       shape.r = 3.4
@@ -93,8 +102,23 @@ export const hush: Staging = {
       s.dark = 0.72 * (1 - span(t, 0.7, AWAY + 0.5))
       s.film(
         [
-          { at: 0, eye: [2.2, 3, 14], look: [0, 4.8, 0], toEye: [-0.8, 3, 16.5], toLook: [0, 8, 0] },
-          { at: AWAY, eye: [-0.8, 3, 16.5], look: [0, 8, 0], toEye: [-1.4, 5, 14], toLook: [0, 4, 3] },
+          // The notes fly every way at once, and they are what this is about.
+          {
+            at: 0,
+            eye: [2.2, 3, 14],
+            look: [0, 4.8, 0],
+            toEye: [-0.8, 3, 16.5],
+            toLook: [0, 8, 0],
+            lens: { stop: 8 },
+          },
+          {
+            at: AWAY,
+            eye: [-0.8, 3, 16.5],
+            look: [0, 8, 0],
+            toEye: [-1.4, 5, 14],
+            toLook: [0, 4, 3],
+            lens: { stop: 8 },
+          },
         ],
         [2.5, 3.18],
       )

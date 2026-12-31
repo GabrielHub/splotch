@@ -1,22 +1,20 @@
 import {
   CanvasTexture,
-  Color,
-  DirectionalLight,
-  Fog,
-  HemisphereLight,
   Mesh,
   MeshBasicMaterial,
+  LinearSRGBColorSpace,
   PCFShadowMap,
   PerspectiveCamera,
   PlaneGeometry,
-  PointLight,
   Scene,
-  ShadowMaterial,
+  ShadowNodeMaterial,
   Vector3,
-  WebGLRenderer,
+  WebGPURenderer,
   type BufferGeometry,
   type Material,
-} from 'three'
+  type NodeBuilder,
+} from 'three/webgpu'
+import { fract, length, smoothstep, vec4 } from 'three/tsl'
 import { Closet, facing } from './closet/scene'
 import { Lineup, type Spot } from './closet/lineup'
 import type { Look, Part } from './closet/parts'
@@ -28,11 +26,17 @@ import type { Hit, Move } from './emotes/pose'
 import type { Room } from './emotes/performer'
 import { Hero, loadHeroRoster, type Mood } from './hero'
 import { SKINS } from './wardrobe'
-import { lit } from './layers'
 import type { MatchWorld } from './matchWorld'
 import type { Actor, Game, GameEvent, Player } from './model'
 import { frameOutlines } from './outline'
+import { compiled, toScreen, type Renderer } from './passes'
+import { Picture } from './picture'
 import { penWeight, Resolution } from './resolution'
+import { display, onScreen, SCREEN, type Shade } from './shade'
+import { courtScene, lights } from './stageScene'
+import { thinParts } from './fighterArt'
+import { useStock } from './stock'
+import { thrifty } from './thrift'
 
 function makeShadow() {
   const canvas = document.createElement('canvas')
@@ -60,28 +64,24 @@ function makeShadow() {
 
 // The menu is a printed page. Screen the fighter's shadow in dots that grow
 // with its depth, over a light wash that keeps the feet on the ground.
-function stageShadow() {
-  const material = new ShadowMaterial({ color: 0x1c0f2a })
-  material.onBeforeCompile = (shader) => {
-    shader.uniforms.pen = penWeight
-    shader.fragmentShader =
-      'uniform float pen;\n' +
-      shader.fragmentShader.replace(
-        '#include <tonemapping_fragment>',
-        /* glsl */ `
-      float dark=1.-getShadowMask();
-      vec2 grid=mat2(.92,.39,-.39,.92)*gl_FragCoord.xy/(8.*pen);
-      float dots=1.-smoothstep(-.09,.09,length(fract(grid)-.5)-.47*dark);
-      gl_FragColor.a=.1*dark+.42*dots*smoothstep(.02,.2,dark);
-      #include <tonemapping_fragment>`,
-      )
+class PageShadow extends ShadowNodeMaterial {
+  override setupOutput(builder: NodeBuilder, out: Shade) {
+    const dark = out.a
+    const grid = SCREEN.mul(onScreen).div(penWeight.mul(8))
+    const dots = smoothstep(-0.09, 0.09, length(fract(grid).sub(0.5)).sub(dark.mul(0.47))).oneMinus()
+    const cover = dark.mul(0.1).add(dots.mul(0.42).mul(smoothstep(0.02, 0.2, dark)))
+    return super.setupOutput(builder, vec4(display(out.rgb), cover) as never)
   }
-  return material
 }
 
 const inks = (skin: number) => {
   const { primary, secondary } = SKINS[skin] ?? SKINS[0]
   return [primary, secondary]
+}
+// The parts of either backend that say what it runs on and when it is done.
+type Graphics = {
+  device?: { adapterInfo?: { isFallbackAdapter?: boolean }; queue: { onSubmittedWorkDone(): Promise<void> } }
+  gl?: WebGL2RenderingContext
 }
 export type Standee = { player: Player; mood?: Mood }
 // The front fighter leads. Everyone else lines up over their shoulders.
@@ -114,34 +114,37 @@ const losers = [
 ]
 
 export class World {
-  renderer = new WebGLRenderer({
+  readonly renderer = new WebGPURenderer({
     canvas: document.querySelector('#scene')!,
     antialias: true,
     alpha: true,
     stencil: true,
     powerPreference: 'high-performance',
+    // `?webgl` tries what a browser without WebGPU gets. Firefox gets it too:
+    // there Three leaves out the setting that lets our shaders measure an edge
+    // inside a branch, and nobody has seen the game on its WebGPU yet.
+    trackTimestamp: import.meta.env.DEV && new URLSearchParams(location.search).has('gputime'),
+    forceWebGL: new URLSearchParams(location.search).has('webgl') || /firefox/i.test(navigator.userAgent),
   })
-  private camera = new PerspectiveCamera(42, 1, 0.1, 235)
+  private readonly picture = new Picture(this.renderer)
+  readonly camera = new PerspectiveCamera(42, 1, 0.1, 235)
   private scene = new Scene()
-  private match?: MatchWorld
+  match?: MatchWorld
   private preparing?: Promise<MatchWorld>
   private urgent = false
   progress = 0
   onProgress?: (amount: number) => void
   private wakeYield?: () => void
   private pendingDraw?: {
-    run: (renderer: WebGLRenderer) => void
+    run: (renderer: Renderer) => void
     resolve: () => void
     reject: (error: unknown) => void
   }
   private reducedMotion = window.matchMedia('(prefers-reduced-motion: reduce)')
   numbers = true
-  private sun = new DirectionalLight(0xfff7ef, 2.1)
-  private sky = new HemisphereLight(0xffffff, 0xe8dbe6, 1.4)
-  // Keep the three effect lights in the scene, dark, while the effects are hidden.
-  // Three keys programs by light count, so a stable count lets the menu and
-  // every match share them.
-  private emitters = Array.from({ length: 3 }, () => new PointLight(0xffffff, 0, 10, 1.62))
+  private readonly light = lights('menu')
+  // The fight has a scene of its own. See stageScene.ts.
+  readonly court = courtScene()
   private portrait?: Hero
   // Replaced fighters, kept until the next one has been drawn. Three throws
   // shaders away with their last user, and building them again stops the page.
@@ -160,7 +163,7 @@ export class World {
   private pointer?: [number, number]
   private shadowAsset?: { geometry: BufferGeometry; material: Material }
   private blob?: Mesh
-  private plane = new Mesh(new PlaneGeometry(42, 42), stageShadow())
+  private plane = new Mesh(new PlaneGeometry(42, 42), new PageShadow({ color: 0x1c0f2a }))
   private intro = 0
   spin = 0
   private rear = false
@@ -184,27 +187,50 @@ export class World {
   }
 
   constructor() {
-    this.renderer.debug.checkShaderErrors = import.meta.env.DEV
+    // Our shaders write finished colors, so nothing converts them afterwards.
+    // Say so before starting: the fallback settles its smoothing then.
+    this.renderer.outputColorSpace = LinearSRGBColorSpace
+    useStock(this.renderer)
     this.renderer.shadowMap.enabled = true
     this.renderer.shadowMap.type = PCFShadowMap
-    this.sun.position.set(-10, 20, 8)
-    this.sun.castShadow = true
-    this.sun.shadow.mapSize.set(2048, 2048)
-    this.sun.shadow.bias = -0.00016
-    this.sun.shadow.normalBias = 0.025
-    const rim = new DirectionalLight(0xfffaff, 0.6)
-    rim.position.set(8, 10, -18)
-    for (const light of [this.sun, rim, this.sky, ...this.emitters]) lit(light)
     this.plane.receiveShadow = true
     this.plane.rotation.x = -Math.PI / 2
-    this.scene.add(this.splatter.root, this.plane, this.sun, this.sun.target, rim, this.sky, ...this.emitters)
+    this.scene.add(this.splatter.root, this.plane, ...this.light.all, this.light.sun.target)
     window.addEventListener('resize', () => this.resize())
-    this.resize()
     this.getShadow()
-    if (!this.software) {
-      this.renderer.compile(this.scene, this.camera)
-      this.renderer.render(this.scene, this.camera)
+  }
+
+  // The graphics card is gone, and everything on it with it.
+  onLost?: () => void
+  lost = false
+
+  // Wait for the graphics card. Nothing can be drawn before this.
+  async start() {
+    const { renderer } = this
+    // Three takes any card with some WebGPU, and an old phone's can lack what the
+    // floor is drawn with. Ask for a whole one, or go on without.
+    const chosen = renderer.backend as unknown as { init(r: unknown): Promise<void> }
+    const init = chosen.init.bind(chosen)
+    if ((chosen as { isWebGPUBackend?: boolean }).isWebGPUBackend)
+      chosen.init = async (r) => {
+        const whole = await navigator.gpu?.requestAdapter({ powerPreference: 'high-performance' })
+        if (!whole) throw new Error('This browser has no full WebGPU')
+        return init(r)
+      }
+    const lost = renderer.onDeviceLost.bind(renderer) as (info: unknown) => void
+    renderer.onDeviceLost = (info: unknown) => {
+      lost(info)
+      this.lost = true
+      this.onLost?.()
     }
+    await renderer.init()
+    thrifty(this.renderer)
+    const { backend } = this.renderer as unknown as { backend: { isWebGPUBackend?: boolean } }
+    this.renderer.domElement.dataset.backend = backend.isWebGPUBackend ? 'webgpu' : 'webgl2'
+    this.resize()
+    if (this.software) return
+    await compiled(this.renderer, this.scene, this.camera)
+    this.renderer.render(this.scene, this.camera)
   }
 
   private getShadow() {
@@ -222,10 +248,11 @@ export class World {
   // A software rasteriser compiles one program at a time and draws slowly.
   // There the warm-up would hold the loading screen for several seconds.
   private get software() {
-    const gl = this.renderer.getContext()
-    const info = gl.getExtension('WEBGL_debug_renderer_info')
+    const { device, gl } = this.renderer.backend as unknown as Graphics
+    if (device) return !!device.adapterInfo?.isFallbackAdapter
+    const info = gl!.getExtension('WEBGL_debug_renderer_info')
     return /swiftshader|llvmpipe|software/i.test(
-      String(gl.getParameter(info ? info.UNMASKED_RENDERER_WEBGL : gl.RENDERER)),
+      String(gl!.getParameter(info ? info.UNMASKED_RENDERER_WEBGL : gl!.RENDERER)),
     )
   }
 
@@ -282,9 +309,10 @@ export class World {
     await this.calm()
   }
 
-  private runPreMenu(run: (renderer: WebGLRenderer) => void) {
+  private runPreMenu(run: (renderer: Renderer) => void) {
     if (this.urgent || this.playing || !this.portrait) {
       try {
+        toScreen(this.renderer)
         run(this.renderer)
         if (!this.playing) {
           this.renderer.setClearColor(0x000000, 0)
@@ -302,16 +330,16 @@ export class World {
 
   prepareMatch(players: Player[]) {
     if (this.preparing) return this.preparing
-    this.preparing = Promise.all([import('./matchWorld'), loadHeroRoster()])
+    // A crowd is drawn whole until its parts have been thinned.
+    const roster = loadHeroRoster()
+    void roster.then(thinParts).catch((e) => console.warn('Nobody was thinned', e))
+    this.preparing = Promise.all([import('./matchWorld'), roster])
       .then(async ([{ MatchWorld }]) => {
         await this.yieldFrame()
         const match = new MatchWorld({
           renderer: this.renderer,
-          scene: this.scene,
+          ...this.court,
           camera: this.camera,
-          sun: this.sun,
-          sky: this.sky,
-          emitters: this.emitters,
           resolution: this.resolution,
           reducedMotion: this.reducedMotion,
           shadow: () => this.getShadow(),
@@ -319,6 +347,7 @@ export class World {
           shake: () => this.shake,
           numbers: () => this.numbers,
           resize: () => this.resize(),
+          picture: this.picture,
           yieldFrame: () => this.yieldFrame(),
           yieldPace: (ms) => this.yieldPace(ms),
           calm: () => this.calm(),
@@ -351,6 +380,7 @@ export class World {
       const pending = this.pendingDraw
       this.pendingDraw = undefined
       try {
+        toScreen(this.renderer)
         pending.run(this.renderer)
         if (!this.playing) {
           this.renderer.setClearColor(0x000000, 0)
@@ -370,13 +400,15 @@ export class World {
     this.stale = true
     const w = innerWidth,
       h = innerHeight
-    this.renderer.setPixelRatio(this.resolution.fit(w, h, devicePixelRatio))
+    const ratio = this.resolution.fit(w, h, devicePixelRatio)
+    this.picture.fit(w, h, ratio, this.resolution.sharpest, this.playing)
     frameOutlines(w / h, this.closet || this.stage ? 2 : 1)
-    this.renderer.setSize(w, h, false)
     const cam = this.camera
     cam.clearViewOffset()
     cam.aspect = w / h
     if (!this.playing) {
+      // A match that was left in the middle of a shot still has its lens on.
+      cam.zoom = 1
       // The upper row of a portrait lineup has no floor to cast a shadow on.
       this.plane.visible = !this.stage || cam.aspect > 0.88
       const small = w / h < 0.88
@@ -411,21 +443,8 @@ export class World {
     cam.updateProjectionMatrix()
   }
 
-  private lighting(play: boolean) {
-    const size = play ? 25 : 3.4
-    this.sun.position.set(-10, 20, 8).multiplyScalar(play ? 1.9 : 1)
-    // A match brings each stage's own light. The menu keeps white paper.
-    this.sun.color.set(0xfff7ef)
-    this.sky.color.set(0xffffff)
-    this.sky.groundColor.set(0xe8dbe6)
-    const intensity = play ? 0.72 : 1
-    this.sun.intensity = intensity * 2.1
-    this.sky.intensity = intensity * 1.4
-    const c = this.sun.shadow.camera
-    Object.assign(c, { left: -size, right: size, top: size, bottom: -size, near: 0.1, far: 99 })
-    c.updateProjectionMatrix()
-    this.sun.shadow.normalBias = play ? 0.025 : 0.002
-    this.sun.shadow.radius = play ? 2.6 : 5
+  private onStage(play: boolean) {
+    this.light.spread(3.4)
     this.plane.visible = !play
     if (this.blob) this.blob.visible = !play
     this.playing = play
@@ -450,7 +469,7 @@ export class World {
     if (this.stage) {
       this.stage.leave()
       this.stage = undefined
-      this.spread(3.4)
+      this.light.spread(3.4)
       this.resize()
     }
     if (this.closet) {
@@ -470,17 +489,9 @@ export class World {
       this.resize()
     }
     if (this.playing || !this.portrait) {
-      this.scene.background = null
-      this.scene.fog = null
-      this.lighting(false)
+      this.onStage(false)
       this.match?.hide()
     }
-  }
-
-  // How far to either side the menu's shadows reach.
-  private spread(reach: number) {
-    Object.assign(this.sun.shadow.camera, { left: -reach, right: reach, top: reach, bottom: -reach })
-    this.sun.shadow.camera.updateProjectionMatrix()
   }
 
   // Stand everyone on the couch side by side, each dressed by its own seat.
@@ -495,7 +506,7 @@ export class World {
       stage ??
       new Lineup(this.scene, this.doorman, this.reducedMotion, (hero, colors) => this.listen(hero, colors))
     if (!stage) {
-      this.spread(5.4)
+      this.light.spread(5.4)
       this.resize()
     }
     this.stage.show(spots, this.camera)
@@ -633,9 +644,11 @@ export class World {
       // Submit main-pass and shadow-pass hero shaders together so DXBC and
       // driver pipeline compilation overlap, then wait non-blockingly for the
       // GPU fence before exposing .home nav so menu animation starts glitch-free.
-      this.renderer.compile(this.scene, this.camera)
+      await compiled(this.renderer, this.scene, this.camera)
       this.menu(0)
-      const gl = this.renderer.getContext() as WebGL2RenderingContext
+      const { device, gl } = this.renderer.backend as unknown as Graphics
+      if (device) return device.queue.onSubmittedWorkDone()
+      if (!gl) return
       const sync = gl.fenceSync?.(gl.SYNC_GPU_COMMANDS_COMPLETE, 0)
       if (sync) {
         gl.flush()
@@ -668,6 +681,7 @@ export class World {
       const pending = this.pendingDraw
       this.pendingDraw = undefined
       try {
+        toScreen(this.renderer)
         pending.run(this.renderer)
         pending.resolve()
       } catch (error) {
@@ -711,6 +725,7 @@ export class World {
   }
 
   private show() {
+    toScreen(this.renderer)
     this.renderer.render(this.scene, this.camera)
     this.release()
   }
@@ -747,9 +762,8 @@ export class World {
     this.vacate()
     this.resolution.begin()
     this.match!.begin()
-    this.lighting(true)
-    this.scene.background = new Color(0x383838)
-    this.scene.fog = new Fog(0x727272, 30, 64)
+    this.court.begin()
+    this.onStage(true)
   }
 
   aim(game: Game, x: number, y: number) {
@@ -790,6 +804,7 @@ export class World {
     return !!this.match?.staging
   }
   draw(dt: number, game: Game, self: string, online: boolean, couch = false, hidden = false) {
+    if (this.playing && this.picture.stale) this.resize()
     this.stale = false
     return this.match?.draw(dt, game, self, online, couch, hidden)
   }

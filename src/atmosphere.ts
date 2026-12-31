@@ -1,7 +1,45 @@
 import * as T from 'three'
+import {
+  cameraPosition,
+  cameraProjectionMatrix,
+  cameraViewMatrix,
+  dot,
+  exp,
+  float,
+  Fn,
+  If,
+  instanceIndex,
+  int,
+  inverseSqrt,
+  length,
+  Loop,
+  max,
+  min,
+  mix,
+  normalize,
+  positionGeometry,
+  screenCoordinate,
+  screenSize,
+  smoothstep,
+  texture,
+  texture3D,
+  textureStore,
+  uniform,
+  uniformArray,
+  uvec2,
+  uvec3,
+  varying,
+  vec2,
+  vec3,
+  vec4,
+} from 'three/tsl'
+import { Storage3DTexture, type ComputeNode } from 'three/webgpu'
+import { look, shown } from './looks.ts'
 import type { Game } from './model'
-import { spellLightShader, type SpellLights } from './spellLights'
-import { FIELD, sunlight, sunlightUniforms } from './sunlight.ts'
+import type { Renderer } from './passes.ts'
+import { Drawn, type Shade } from './shade.ts'
+import { LIGHTS, type SpellLights } from './spellLights'
+import { FIELD, sunlight } from './sunlight.ts'
 
 // Periodic, filtered 3D value noise. The two channels move independently
 // so the low fog folds in on itself as the wind carries it over the court.
@@ -82,140 +120,242 @@ function volume() {
 }
 
 // How fast the glow of a spell dies out in the air, by the square of its distance.
-const FALLOFF = '.018'
+const FALLOFF = 0.018
+const PUFFS = 6
+// Half the width of a slice, and how far out of its own size a puff can be seen.
+const WIDE = 106
+const FRAY = 1.3
+
+const elevationAt = (k: Shade): Shade =>
+  k.lessThan(0.34).select(k.mul(64).sub(24), k.sub(0.34).mul(12).sub(2.24))
+
+type Air = {
+  eyeAt: Shade
+  unproject: Shade
+  mist: Shade
+  contact: Shade
+  elapsed: Shade
+  layers: Shade
+  boost: Shade
+  above: Shade
+  plumes: Shade
+  low: Shade
+  cloud: Shade
+  steam: { value: T.Vector4[] }
+}
+
+// How much of the screen one cell of the volume covers, and how many there are.
+const ACROSS = 160
+const DOWN = 90
+const SLICES = 10
+
+export const froxelFog = look('froxelFog', {
+  title: 'Mist worked out once in a small volume, and not again for each pixel of each slice',
+  on: false,
+  gpu: true,
+  ms: 1.9,
+  why: 'It looks the same as the mist drawn slice by slice and costs more.',
+})
 
 // Integrate back to front in horizontal slices. From this steep camera the
 // ray always crosses slices in the same order. Depth testing stops the
 // integral on every solid surface, including animated limbs and debris.
-const vertex = `
-uniform float layers;
-uniform float above;
-uniform float boost;
-uniform vec2 slant;
-${spellLightShader}
-varying vec3 world;
-varying vec2 sunlight;
-flat varying vec4 layer;
-flat varying float glow;
-float elevationAt(float k){
- return k<.34 ? -24.+k*64. : (k-.34)*12.-2.24;
+function slices(u: Air, { sources, radiance }: SpellLights, volume: Storage3DTexture) {
+  const { layers, above, boost, elapsed, mist, contact } = u
+  const { gobo, veil, slant } = sunlight
+  const lights = Array.from({ length: LIGHTS }, (_, i): Shade => sources.element(i))
+  // What is the same all over a slice: its height, then how deep it is, how far
+  // under the court, how thick and by how much steam thickens it.
+  const sliceAt = (slice: Shade) => {
+    const h0 = elevationAt(slice.div(layers).add(above.mul(0.34)))
+    const h1 = elevationAt(slice.add(1).div(layers).add(above.mul(0.34)))
+    // Dense sampling near the fight, wider intervals down in the abyss.
+    const h = h0.add(h1).mul(0.5)
+    // Height and density are constant across a slice. Project the same
+    // opening in the mist down every layer along the key light.
+    const under = smoothstep(-9, -0.3, h).oneMinus().mul(above.oneMinus())
+    const floorLayer = exp(max(0, h.sub(0.15)).mul(-0.94))
+    const layer = vec4(
+      h1.sub(h0),
+      under,
+      floorLayer.mul(0.025).add(under.mul(0.03)).add(0.002),
+      mix(1, boost, smoothstep(-0.3, 1, h)),
+    )
+    // Spells light the air for a few metres. Most slices are out of their reach.
+    const reached = lights.map((light) => {
+      const rise = light.y.sub(h)
+      return light.w.greaterThan(0).and(rise.mul(rise).mul(FALLOFF).lessThan(1)).select(1, 0)
+    })
+    return { h, layer, glow: max(...reached) as Shade }
+  }
+  const lean = (world: Shade, h: Shade): Shade => world.xz.add(slant.mul(max(h, 0)))
+  // Everything here is constant across a slice, so its corners work it out.
+  const constant = (value: Shade): Shade => varying(value).setInterpolation(T.InterpolationSamplingType.FLAT)
+  const { h, layer: ofSlice, glow: near } = sliceAt(float(instanceIndex))
+  const spread = above.mul(-0.79).add(1)
+  // Only steam climbs into the top slices, so they are cut down to where it is.
+  const corner = float(instanceIndex)
+    .lessThan(u.low)
+    .select(positionGeometry.xy.mul(spread), positionGeometry.xy.div(WIDE).mul(u.cloud.zw).add(u.cloud.xy))
+    .toVar()
+  const world = varying(vec3(corner.x, h, corner.y))
+  const layer = constant(ofSlice)
+  const glow = constant(near)
+  const sunlit = varying(lean(world, h))
+
+  const steam = uniformArray(u.steam.value, 'vec4')
+  // The color of the air at a point of a slice, and how thick it is. `eye` looks
+  // back at the camera from there.
+  const thickness = Fn(([world, sunlit, layer, glow, eye]: Shade[]) => {
+    const drift = vec3(-0.49, 0.085, 0.32).mul(elapsed).toVar()
+    const a = mist
+      .sample(vec3(sunlit.add(drift.xz).mul(0.038), elapsed.mul(0.005)))
+      .level(0)
+      .rg.toVar()
+    const b = mist
+      .sample(world.sub(drift.mul(0.45)).mul(0.089).add(a.y.mul(0.157)))
+      .level(0)
+      .rg.toVar()
+    const cloudiness = smoothstep(0.31, 0.74, dot(vec4(a, b), vec4(0.48, 0.18, 0.22, 0.12))).toVar()
+    const spot = sunlit.div(FIELD).add(0.5).toVar()
+    const ao = contact.sample(spot).level(0).r.toVar()
+    const beam = smoothstep(0.54, 0.7, a.y.mul(0.84).add(b.y.mul(0.16)))
+      .mul(ao)
+      .toVar()
+    // The same light that falls on the stone hangs in the air above it.
+    If(veil.greaterThan(0), () => {
+      const open = gobo.sample(spot).level(0).r.toVar()
+      beam.assign(beam.mul(open.mul(0.65).add(0.35)).add(open.mul(ao).mul(0.5).mul(layer.y.oneMinus())))
+    })
+    const density = layer.z.mul(cloudiness).add(layer.y.mul(0.021)).add(beam.mul(0.009)).mul(layer.w).toVar()
+    const vapor = float(0).toVar()
+    Loop(u.plumes, ({ i }: { i: Shade }) => {
+      const puff = steam.element(i).toVar()
+      const delta = world.sub(puff.xyz).mul(vec3(1, 1.27, 1))
+      const edge = length(delta).div(puff.w).add(a.y.sub(0.5).mul(0.41))
+      vapor.addAssign(smoothstep(0.19, 1.08, edge).oneMinus().mul(cloudiness.mul(0.44).add(0.14)))
+    })
+    density.addAssign(min(vapor, 0.54))
+    const shade = mix(sunlight.mist, sunlight.abyss, layer.y).add(sunlight.shaft.mul(beam)).toVar()
+    shade.assign(mix(shade, vec3(0.96, 0.94, 1), min(1, vapor.mul(3))))
+    shade.mulAssign(ao.mul(0.41).add(0.59))
+    If(glow.greaterThan(0), () => {
+      // All three lights at once, one in each channel.
+      const each = (of: (light: Shade) => Shade): Shade => vec3(...lights.map(of))
+      const dx = each((l) => l.x)
+        .sub(world.x)
+        .toVar()
+      const dy = each((l) => l.y)
+        .sub(world.y)
+        .toVar()
+      const dz = each((l) => l.z)
+        .sub(world.z)
+        .toVar()
+      const d = dx.mul(dx).add(dy.mul(dy)).add(dz.mul(dz)).toVar()
+      const toward = max(
+        0,
+        eye.x
+          .mul(dx)
+          .add(eye.y.mul(dy))
+          .add(eye.z.mul(dz))
+          .negate()
+          .mul(inverseSqrt(max(d, 1e-6))),
+      )
+      const gain = each((l) => l.w)
+        .mul(max(0, d.mul(FALLOFF).oneMinus()))
+        .div(d.add(1.18))
+        .mul(toward.mul(0.2).add(0.17))
+        .toVar()
+      const light = [gain.x, gain.y, gain.z]
+        .map((g, i): Shade => radiance.element(i).mul(g))
+        .reduce((sum, one) => sum.add(one))
+        .toVar()
+      // Roll hot flashes into the mist without losing the light's hue.
+      const energy = max(light.r, max(light.g, light.b))
+      shade.addAssign(light.div(energy.mul(0.65).add(1)))
+    })
+    return vec4(shade, density)
+  })
+  // The mist is soft, so a few thousand points of the picture know all of it. Each
+  // cell looks along its own ray to where that crosses every slice.
+  const [eyeAt, unproject] = [u.eyeAt, u.unproject]
+  const fill = Fn(() => {
+    const i = int(instanceIndex).toVar()
+    const cell = vec2(i.mod(ACROSS), i.div(ACROSS).mod(DOWN)).toVar()
+    const slice = i.div(ACROSS * DOWN).toVar()
+    const st = cell.add(0.5).div(vec2(ACROSS, DOWN)).toVar()
+    const far = unproject.mul(vec4(st.x.mul(2).sub(1), st.y.mul(-2).add(1), 1, 1)).toVar()
+    const ray = far.xyz.div(far.w).sub(eyeAt).toVar()
+    const here = sliceAt(float(slice))
+    const t = here.h.sub(eyeAt.y).div(ray.y).toVar()
+    const found = vec4(0).toVar()
+    If(t.greaterThan(0).and(float(slice).lessThan(layers)), () => {
+      const p = eyeAt.add(ray.mul(min(t, 4))).toVar()
+      found.assign(thickness(p, lean(p, here.h), here.layer.toVar(), here.glow, normalize(ray.negate())))
+    })
+    textureStore(volume, uvec3(uvec2(cell), slice), found)
+  })().compute(ACROSS * DOWN * SLICES) as unknown as ComputeNode
+  const kept = texture3D(volume) as Shade
+
+  const air = Fn(() => {
+    const eye = normalize(cameraPosition.sub(world)).toVar()
+    const path = layer.x.div(max(0.25, eye.y))
+    const seen = vec4(0).toVar()
+    If(froxelFog.value.greaterThan(0), () => {
+      const cell = vec3(screenCoordinate.xy.div(screenSize), float(instanceIndex).add(0.5).div(SLICES))
+      seen.assign(kept.sample(cell).level(0))
+    }).Else(() => {
+      seen.assign(thickness(world, sunlit, layer, glow, eye))
+    })
+    return vec4(seen.rgb, exp(seen.a.mul(path).negate()).oneMinus())
+  })
+  return {
+    fill,
+    drawing: {
+      vertexNode: cameraProjectionMatrix.mul(cameraViewMatrix).mul(vec4(world, 1)),
+      fragmentNode: air(),
+    },
+  }
 }
-void main(){
- float k0=float(gl_InstanceID)/layers+.34*above;
- float k1=float(gl_InstanceID+1)/layers+.34*above;
- float h0=elevationAt(k0);
- float h1=elevationAt(k1);
- // Dense sampling near the fight, wider intervals down in the abyss.
- float h=.5*(h0+h1);
- world=vec3(position.x,h,position.y)*vec3(1.-.79*above,1.,1.-.79*above);
- // Height and density are constant across a slice. Project the same
- // opening in the mist down every layer along the key light.
- float under=(1.-smoothstep(-9.,-.3,h))*(1.-above);
- float floorLayer=exp(-max(0.,h-.15)*.94);
- layer=vec4(h1-h0,under,.002+.025*floorLayer+.03*under,mix(1.,boost,smoothstep(-.3,1.,h)));
- sunlight=world.xz+slant*max(h,0.);
- // Spells light the air for a few metres. Most slices are out of their reach.
- glow=0.;
- for(int i=0;i<LIGHTS;i++){
-   float rise=sources[i].y-h;
-   if(sources[i].w>0. && rise*rise*${FALLOFF}<1.) glow=1.;
- }
- gl_Position=projectionMatrix*viewMatrix*vec4(world,1.);
-}`
-const fragment = `
-precision highp sampler3D;
-uniform sampler3D mist;
-uniform sampler2D contact, gobo;
-uniform float veil;
-uniform vec3 mistTint, abyss, shaft;
-${spellLightShader}
-uniform vec4 steam[6];
-uniform int plumes;
-uniform float elapsed;
-varying vec3 world;
-varying vec2 sunlight;
-flat varying vec4 layer;
-flat varying float glow;
-void main(){
- vec3 eye=normalize(cameraPosition-world);
- float path=layer.x/max(.25,eye.y);
- vec3 drift=vec3(-.49,.085,.32)*elapsed;
- vec3 p=world;
- vec2 a=texture(mist,vec3((sunlight+drift.xz)*.038,elapsed*.005)).rg;
- vec2 b=texture(mist,(p-drift*.45)*.089+a.y*.157).rg;
- float n=dot(vec4(a,b),vec4(.48,.18,.22,.12));
- float cloudiness=smoothstep(.31,.74,n);
- float ao=texture2D(contact,sunlight/float(${FIELD})+.5).r;
- float beam=smoothstep(.54,.7,a.g*.84+b.g*.16)*ao;
- // The same light that falls on the stone hangs in the air above it.
- float open=1.;
- if(veil>0.){
-   open=texture2D(gobo,sunlight/float(${FIELD})+.5).r;
-   beam=beam*(.35+.65*open)+.5*open*ao*(1.-layer.y);
- }
- float density=(layer.z*cloudiness+.021*layer.y+beam*.009)*layer.w;
- float vapor=0.;
- for(int i=0;i<6;i++){
-   if(i>=plumes)break;
-   vec3 delta=p-steam[i].xyz;
-   delta.y*=1.27;
-   float inside=1.-smoothstep(.19,1.08,length(delta)/steam[i].w+.41*(a.y-.5));
-   vapor+=inside*(.14+.44*cloudiness);
- }
- density+=min(vapor,.54);
- vec3 shade=mix(mistTint,abyss,layer.y)+shaft*beam;
- shade=mix(shade,vec3(.96,.94,1.),min(1.,vapor*3.));
- shade*=.59+.41*ao;
- float haze=1.-exp(-density*path);
- // Leave early. A plain branch is not enough: some drivers work the lights out anyway.
- if(glow<=0.){
-   gl_FragColor=vec4(shade,haze);
-   return;
- }
- // All three lights at once, one in each channel.
- vec3 dx=vec3(sources[0].x,sources[1].x,sources[2].x)-p.x;
- vec3 dy=vec3(sources[0].y,sources[1].y,sources[2].y)-p.y;
- vec3 dz=vec3(sources[0].z,sources[1].z,sources[2].z)-p.z;
- vec3 d=dx*dx+dy*dy+dz*dz;
- vec3 gain=vec3(sources[0].w,sources[1].w,sources[2].w)*max(vec3(0.),1.-d*${FALLOFF})/(1.18+d);
- vec3 toward=max(vec3(0.),-(eye.x*dx+eye.y*dy+eye.z*dz)*inversesqrt(max(d,vec3(1e-6))));
- gain*=.17+.2*toward;
- vec3 light=radiance[0]*gain.x+radiance[1]*gain.y+radiance[2]*gain.z;
- // Roll hot flashes into the mist without losing the light's hue.
- float energy=max(light.r,max(light.g,light.b));
- gl_FragColor=vec4(shade+light/(1.+.65*energy),haze);
-}`
+
 export class Atmosphere {
   private uniforms = {
-    mist: { value: volume() },
-    contact: { value: null as T.Texture | null },
-    ...sunlightUniforms,
-    mistTint: sunlight.mist,
-    abyss: sunlight.abyss,
-    shaft: sunlight.shaft,
-    elapsed: { value: 0 },
-    layers: { value: 10 },
-    boost: { value: 1 },
+    eyeAt: uniform(new T.Vector3()),
+    unproject: uniform(new T.Matrix4()),
+    mist: texture3D(volume()),
+    contact: texture(new T.Texture()),
+    elapsed: uniform(0),
+    layers: uniform(10),
+    boost: uniform(1),
     // Over a sea of clouds there is no dark drop to fill, only air above the stone.
-    above: { value: 0 },
-    steam: { value: Array.from({ length: 6 }, () => new T.Vector4()) },
-    plumes: { value: 0 },
+    above: uniform(0),
+    steam: { value: Array.from({ length: PUFFS }, () => new T.Vector4()) },
+    plumes: uniform(0, 'int'),
+    // How many slices there are without steam, and the middle and half the size
+    // of the patch that steam covers.
+    low: uniform(7),
+    cloud: uniform(new T.Vector4()),
   }
-  readonly root = new T.InstancedMesh(
-    new T.PlaneGeometry(212, 212),
-    new T.ShaderMaterial({
-      uniforms: this.uniforms,
-      vertexShader: vertex,
-      fragmentShader: fragment,
-      transparent: true,
-      depthWrite: false,
-      side: T.DoubleSide,
-      forceSinglePass: true,
-    }),
-    10,
-  )
+  readonly root
+  private readonly fill: ComputeNode
   constructor(lighting: SpellLights) {
-    Object.assign(this.uniforms, lighting.uniforms)
+    const volume = new Storage3DTexture(ACROSS, DOWN, SLICES)
+    volume.type = T.HalfFloatType
+    volume.minFilter = volume.magFilter = T.LinearFilter
+    volume.generateMipmaps = false
+    const { fill, drawing } = slices(this.uniforms, lighting, volume)
+    this.fill = fill
+    this.root = new T.InstancedMesh(
+      new T.PlaneGeometry(2 * WIDE, 2 * WIDE),
+      new Drawn(this.uniforms, {
+        ...drawing,
+        transparent: true,
+        depthWrite: false,
+        side: T.DoubleSide,
+        forceSinglePass: true,
+      }),
+      SLICES,
+    )
     this.root.frustumCulled = false
     this.root.renderOrder = 5
   }
@@ -224,24 +364,37 @@ export class Atmosphere {
     u.elapsed.value += dt
     u.contact.value = contact
     u.plumes.value = 0
-    for (let i = game.fields.length - 1; i >= 0 && u.plumes.value < 6; i--) {
+    let [left, right, back, front] = [Infinity, -Infinity, Infinity, -Infinity]
+    for (let i = game.fields.length - 1; i >= 0 && u.plumes.value < PUFFS; i--) {
       const f = game.fields[i]
       if (f.kind !== 'steam' || f.life <= 0) continue
       const progress = 1 - f.life / f.duration
-      u.steam.value[u.plumes.value++].set(
-        f.x,
-        0.35 + 1.7 * progress,
-        f.z,
-        Math.max(0.04, f.r * Math.min(1, 0.68 + progress, f.life * 2)),
-      )
+      const size = Math.max(0.04, f.r * Math.min(1, 0.68 + progress, f.life * 2))
+      u.steam.value[u.plumes.value++].set(f.x, 0.35 + 1.7 * progress, f.z, size)
+      left = Math.min(left, f.x - FRAY * size)
+      right = Math.max(right, f.x + FRAY * size)
+      back = Math.min(back, f.z - FRAY * size)
+      front = Math.max(front, f.z + FRAY * size)
     }
     const total = high ? 10 : 6
-    // Only steam climbs into the top slices. The haze up there is too thin for
-    // a spell's light to show in it.
-    const clamped = u.plumes.value === 0
+    const steamy = u.plumes.value > 0
+    const under = above ? (high ? 3 : 2) : 0
     u.layers.value = total
-    this.root.count = (clamped ? (high ? 7 : 4) : total) - (above ? (high ? 3 : 2) : 0)
+    // The haze up there is too thin for a spell's light to show in it. What it
+    // would add is laid into the slices below.
+    u.low.value = (high ? 7 : 4) - under
+    this.root.count = steamy ? total - under : u.low.value
+    if (steamy)
+      u.cloud.value.set((left + right) / 2, (back + front) / 2, (right - left) / 2, (front - back) / 2)
     u.above.value = above ? 1 : 0
-    u.boost.value = clamped ? (high ? 1.12 : 1.14) : 1
+    u.boost.value = high ? 1.12 : 1.14
+  }
+  // Once the camera is where it will be for this frame.
+  render(renderer: Renderer, camera: T.Camera) {
+    if (!this.root.visible || !shown(froxelFog)) return
+    const { eyeAt, unproject } = this.uniforms
+    eyeAt.value.setFromMatrixPosition(camera.matrixWorld)
+    unproject.value.multiplyMatrices(camera.matrixWorld, camera.projectionMatrixInverse)
+    renderer.compute(this.fill)
   }
 }

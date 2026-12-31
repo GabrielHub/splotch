@@ -23,6 +23,7 @@ import { HATCHES, perch, upright } from './upright.ts'
 import { equipBoss } from './bosses/index.ts'
 import { isDropping, rise } from './revive.ts'
 import { COIN, lean, LEAN, settleUp, toss } from './coins.ts'
+import { layers } from './layers.ts'
 import { restock, STOCK } from './props.ts'
 import { illuminate, lightUp, trim } from './lamps.ts'
 import { STAGES, debut } from './stages.ts'
@@ -435,6 +436,7 @@ function newWave(game: Game) {
   if (lean(game) && (isBossWave(game.wave) || waveInFloor(game.wave) === 1))
     for (const a of world.team) a.mana = LEAN.start
   // Before the pack arrives, so nobody lands on one.
+  layers(game)
   restock(game)
   trim(game)
   const intro =
@@ -532,9 +534,10 @@ function settleIn(game: Game) {
   for (const a of team) {
     const p = edge ? perch(line.indexOf(a), team.length) : openGround(game, a)
     const d = Math.hypot(p.x, p.z) || 1
-    Object.assign(a, p, { dx: -p.x / d, dz: -p.z / d })
+    Object.assign(a, { y: ground(game, p) }, p, { dx: -p.x / d, dz: -p.z / d })
     if (lean(game)) a.mana = LEAN.start
   }
+  layers(game)
   restock(game, STOCK, 2)
   lightUp(game)
   // Something to race for, as far from one as from another.

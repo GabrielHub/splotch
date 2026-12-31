@@ -85,6 +85,7 @@ async function start() {
   // in a browser that has only just opened.
   await painted()
   const world = new World()
+  await world.start()
   world.onProgress = (amount) => menu.progress(amount)
 
   let touchCssLoaded = false
@@ -167,7 +168,7 @@ async function start() {
       sound?.event(e, g, focusX)
     },
     track(g: Game | undefined, scene?: 'menu' | 'audio') {
-      sound?.track(g, scene)
+      sound?.track(g, scene, world.focusX)
     },
   }
 
@@ -279,7 +280,10 @@ async function start() {
   const tour = new Tour(roll())
   // What this host last asked the room for. Quick presses outrun its answers.
   let asked: Choice | undefined
+  // The graphics card is gone. See below.
+  let lost = false
   function show(page: Page, rear = false) {
+    if (lost) return
     capturing = undefined
     const online = page === 'lobby' || (page === 'results' && !!socket)
     if (online ? lobby?.mode !== 'pvp' : page === 'play' || page === 'couch' || page === 'results')
@@ -726,7 +730,7 @@ async function start() {
     show('style')
   }
   function action(cmd: string) {
-    if (wiping()) return
+    if (lost || wiping()) return
     const page = menu.page
     const input = document.querySelector<HTMLInputElement>('#code')
     if (input) code = input.value
@@ -919,7 +923,7 @@ async function start() {
       show(page)
       // Show the new strength in the hand that chose it.
       touch('slam')
-    } else if (cmd === 'sound' || cmd === 'shake' || cmd === 'numbers') {
+    } else if (cmd === 'sound' || cmd === 'headphones' || cmd === 'shake' || cmd === 'numbers') {
       data[cmd] = !data[cmd]
       save()
       show(page)
@@ -1042,8 +1046,23 @@ async function start() {
         if (b) ctrl.feel(b, device)
       }
   }
+  // A driver that restarts takes the picture with it. A room keeps a seat for
+  // whoever comes back, so go straight back unless it has only just happened.
+  world.onLost = () => {
+    if (lost) return
+    if (socket && performance.now() > 20000) return location.reload()
+    // Whoever comes back to a room is paid when its run ends.
+    if (!socket) bank()
+    if (menu.page === 'fight') show('pause')
+    lost = true
+    audio.track(undefined)
+    card('Lost the picture', 'The graphics card restarted. Reload to go on.')
+  }
+  // Or it went while the game was loading.
+  if (world.lost) world.onLost()
   let last = performance.now()
   function frame(now: number) {
+    if (lost) return
     const dt = Math.max(0.001, Math.min(0.09, (now - last) * 0.001))
     last = now
     ctrl.poll()
@@ -1181,7 +1200,13 @@ async function start() {
   requestAnimationFrame(frame)
   if (import.meta.env.DEV)
     void import('./lab/index.ts').then(({ install }) => {
-      lab = install({ game: () => game, local: () => !!game && !socket && !game.tutorial, launch })
+      lab = install({
+        game: () => game,
+        local: () => !!game && !socket && !game.tutorial,
+        launch,
+        world,
+        renderer: () => world.renderer,
+      })
     })
   setTimeout(() => {
     void world
@@ -1192,8 +1217,12 @@ async function start() {
     setTimeout(() => void loadAudio(), 120)
   }, 110)
 }
+// For when there is nothing left to play on.
+function card(title: string, text: string) {
+  document.getElementById('ui')!.innerHTML =
+    `<section><h1>${title}</h1><p>${text}</p><button class="row active" onclick="location.reload()">Reload</button></section>`
+}
 start().catch((e) => {
   console.error(e)
-  document.getElementById('ui')!.innerHTML =
-    '<section><h1>Couldn’t load</h1><p>Check WebGL 2 and reload the game.</p><button class="row active" onclick="location.reload()">Reload</button></section>'
+  card('Couldn’t load', 'Your browser needs WebGPU or WebGL 2. Update it, then reload the game.')
 })

@@ -76,6 +76,24 @@ export function ledge(game: Game, a: Combatant, map: Layout = layout(game), reac
       return b
 }
 
+// Coyote time. For this long after running off a ledge a jump still counts, so a
+// press that was a moment late is not a fall. The end of it lies between two steps,
+// so rounding on the wire can't move it.
+export const GRACE = 0.11
+// Nothing about it has to be stored or sent. Gravity is steady, so how fast a body
+// falls says when it left and how far it has come, and a room, a snapshot and a
+// client's prediction all read the same answer from where it is.
+export function slipped(game: Game, a: Combatant, map: Layout = layout(game)) {
+  // Nobody knocked off gets it, and monsters look before they leap.
+  if (a.kind !== 'player' || a.launch || a.vz <= 0 || a.vz > FALL.gravity * GRACE) return
+  const r = radius(a)
+  const left = a.z + r - (a.vz * a.vz) / (2 * FALL.gravity) - a.vz / 120
+  // It counts from a ledge that tore away underfoot as well. The last meter is as
+  // far as anybody runs in that time.
+  for (const b of map.covers)
+    if (Math.abs(left - (b.z - b.d / 2)) < 0.07 && Math.abs(a.x - b.x) < b.w / 2 + r * 0.4 + 1) return b
+}
+
 export function scramble(game: Game, a: Combatant, mx: number, mz: number, speed: number, dt: number) {
   // A body that has been hit flies. It gets no say until the stun wears off.
   if (a.launch && a.stun > 0) {
@@ -87,8 +105,9 @@ export function scramble(game: Game, a: Combatant, mx: number, mz: number, speed
   const on = a.vz >= 0 ? ledge(game, a) : undefined
   const push = Math.max(-1, Math.min(1, mx))
   a.vx += (push * speed - a.vx) * (1 - Math.exp(-(on ? 16 : a.launch ? 2.5 : 7) * dt))
-  if (!on || !speed) return
-  if (mz < -0.5) a.vz = -FALL.jump
+  if (!speed) return
+  if (mz < -0.5 && (on || slipped(game, a))) a.vz = -FALL.jump
+  else if (!on) return
   // Down through a ledge. The bottom row is solid.
   else if (mz > 0.6 && on.d < 1.2) a.z += 0.12
   // Nothing on this side of the screen is told about the gaps, so it looks.

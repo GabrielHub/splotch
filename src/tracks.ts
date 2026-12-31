@@ -1,21 +1,45 @@
 import {
   CustomBlending,
   DstColorFactor,
-  DynamicDrawUsage,
   InstancedBufferAttribute,
   InstancedMesh,
   Matrix4,
   PlaneGeometry,
   Quaternion,
-  ShaderMaterial,
   Vector3,
   ZeroFactor,
 } from 'three'
+import {
+  attribute,
+  cameraProjectionMatrix,
+  cameraViewMatrix,
+  Discard,
+  Fn,
+  fract,
+  fwidth,
+  int,
+  length,
+  max,
+  min,
+  mix,
+  positionGeometry,
+  sin,
+  smoothstep,
+  step,
+  uniform,
+  uniformArray,
+  varying,
+  vec2,
+  vec3,
+  vec4,
+} from 'three/tsl'
 import { onPaving } from './floorCast.ts'
+import { flat, Stamped, standing } from './floorMarks.ts'
 import type { Footfall } from './footfalls.ts'
 import type { Actor } from './model.ts'
-import { floorPages, pagesShader } from './floorPages.ts'
+import { floorPages } from './floorPages.ts'
 import { closed, type Pages } from './pages.ts'
+import type { Shade } from './shade.ts'
 import { FORECAST, weather } from './weather.ts'
 
 // What a boot leaves on the stone. Wet and sooty prints are carried out of a
@@ -65,77 +89,95 @@ const at = new Vector3(),
   turn = new Quaternion(),
   matrix = new Matrix4()
 
+const pages = uniformArray(floorPages.pages.value, 'vec2') as Shade
+const { seam } = floorPages
+// A print stays on the page it was left on.
+const kept = (p: Shade, home: Shade) => {
+  const side = step(seam.xy, home)
+  const shift = pages.element(int(side.x.add(side.y.mul(2)).add(0.5)))
+  return p.add(seam.z.greaterThan(0.5).select(vec4(shift.x, 0, shift.y, 0), vec4(0)))
+}
+
+const oval = (p: Shade, r: Shade) => length(p.div(r)).sub(1).mul(min(r.x, r.y))
+// The mark of one sole. `look` holds which track it is, its age, how strong it
+// is and a number of its own.
+const sole = Fn(([at, look]: [Shade, Shade]) => {
+  const age = look.y
+  // Ball and heel, with the arch left bare.
+  const ball = at.sub(vec2(0, 0.3)).toVar()
+  const d = min(
+    oval(ball, vec2(ball.y.mul(-0.1).add(0.52), 0.58)),
+    oval(at.add(vec2(0, 0.68)), vec2(0.4, 0.27)),
+  ).toVar()
+  // Uneven at the rim, and drying inward from it.
+  d.addAssign(
+    sin(at.x.mul(11).add(look.w.mul(40)))
+      .mul(sin(at.y.mul(9).add(look.w.mul(17))))
+      .mul(0.05),
+  )
+  const wet = look.x.lessThan(0.5)
+  const soot = look.x.greaterThan(0.5).and(look.x.lessThan(1.5))
+  d.addAssign(wet.select(0.34, 0.08).mul(age).mul(age))
+  const px = max(0.02, fwidth(d)).toVar()
+  const body = smoothstep(px.negate(), px, d).oneMinus().toVar()
+  const lip = smoothstep(px, px.mul(1.6).add(0.05), d.add(0.03).abs()).oneMinus().toVar()
+  const lines = smoothstep(0.1, 0.3, fract(at.y.mul(3.4)).sub(0.5).abs())
+  const tread = mix(lines, 0.8, smoothstep(0.15, 0.5, fwidth(at.y).mul(3.4))).toVar()
+  const pressed = look.x
+    .lessThan(2.5)
+    .select(
+      vec3(0.52, 0.6, 0.76),
+      look.x.lessThan(3.5).select(vec3(0.33, 0.36, 0.27), vec3(0.58, 0.57, 0.64)),
+    )
+  const ink = wet.select(vec3(0.45, 0.52, 0.64), soot.select(vec3(0.2, 0.17, 0.2), pressed))
+  const amount = wet
+    .select(
+      body.mul(0.75).add(lip.mul(0.3)),
+      soot.select(body.mul(tread.mul(0.5).add(0.35)), body.mul(0.32).mul(tread).add(lip.mul(0.62))),
+    )
+    .mul(look.z)
+    .mul(smoothstep(0.55, 1, age).oneMinus())
+    .toVar()
+  Discard(amount.lessThan(0.01))
+  return vec4(mix(vec3(1), ink, min(1, amount)), 1)
+})
+
 // Each print is written once and then ages on the graphics card. It only ever
 // darkens the stone, so it takes the light and the color that are already there.
 export class Tracks {
-  private clock = { value: 0 }
+  private clock = uniform(0)
   private next = 0
   private marks = new InstancedBufferAttribute(new Float32Array(COUNT * 4), 4)
   readonly mesh: InstancedMesh
 
   constructor() {
     const plane = new PlaneGeometry(2, 2).rotateX(-Math.PI / 2)
-    this.marks.setUsage(DynamicDrawUsage)
     plane.setAttribute('mark', this.marks)
+    // Which track, when, how long it lasts and how strong it is.
+    const mark: Shade = attribute('mark', 'vec4')
+    const age = this.clock.sub(mark.y).div(max(mark.z, 0.01))
+    const at = varying(vec2(positionGeometry.x, positionGeometry.z.negate()))
+    const look = flat(vec4(mark.x, age, mark.w, fract(mark.y.mul(7.31))))
+    const p = kept(standing.mul(vec4(positionGeometry, 1)), standing.element(3).xz)
     this.mesh = new InstancedMesh(
       plane,
-      new ShaderMaterial({
-        uniforms: { clock: this.clock, ...floorPages },
-        transparent: true,
-        depthWrite: false,
-        ...onPaving,
-        blending: CustomBlending,
-        blendSrc: DstColorFactor,
-        blendDst: ZeroFactor,
-        vertexShader: /* glsl */ `
-        attribute vec4 mark; // track, when, how long, strength
-        uniform float clock;
-        ${pagesShader}
-        varying vec2 at;
-        flat varying vec4 look;
-        void main(){
-          float age=(clock-mark.y)/max(mark.z,.01);
-          at=vec2(position.x,-position.z);
-          look=vec4(mark.x,age,mark.w,fract(mark.y*7.31));
-          // A print stays on the page it was left on.
-          vec4 p=instanceMatrix*vec4(position,1.);
-          vec2 side=step(seam.xy,instanceMatrix[3].xz);
-          if(seam.z>.5) p.xz+=pages[int(side.x+2.*side.y+.5)];
-          gl_Position=age<1. ? projectionMatrix*viewMatrix*p : vec4(2.,2.,2.,1.);
-        }`,
-        fragmentShader: /* glsl */ `
-        varying vec2 at;
-        flat varying vec4 look;
-        float oval(vec2 p,vec2 r){ return (length(p/r)-1.)*min(r.x,r.y); }
-        void main(){
-          float age=look.y;
-          // Ball and heel, with the arch left bare.
-          vec2 ball=at-vec2(0.,.3);
-          float d=min(oval(ball,vec2(.52-.1*ball.y,.58)),oval(at+vec2(0.,.68),vec2(.4,.27)));
-          // Uneven at the rim, and drying inward from it.
-          d+=.05*sin(at.x*11.+look.w*40.)*sin(at.y*9.+look.w*17.);
-          bool wet=look.x<.5, soot=look.x>.5 && look.x<1.5;
-          d+=(wet ? .34 : .08)*age*age;
-          float px=max(.02,fwidth(d));
-          float body=1.-smoothstep(-px,px,d);
-          float lip=1.-smoothstep(px,px*1.6+.05,abs(d+.03));
-          float tread=smoothstep(.1,.3,abs(fract(at.y*3.4)-.5));
-          tread=mix(tread,.8,smoothstep(.15,.5,fwidth(at.y)*3.4));
-          vec3 ink=vec3(.45,.52,.64);
-          float amount=body*.75+lip*.3;
-          if(soot){ ink=vec3(.2,.17,.2); amount=body*(.35+.5*tread); }
-          else if(!wet){
-            ink=look.x<2.5 ? vec3(.52,.6,.76) : look.x<3.5 ? vec3(.33,.36,.27) : vec3(.58,.57,.64);
-            amount=body*.32*tread+lip*.62;
-          }
-          amount*=look.z*(1.-smoothstep(.55,1.,age));
-          if(amount<.01) discard;
-          gl_FragColor=vec4(mix(vec3(1.),ink,min(1.,amount)),1.);
-        }`,
-      }),
+      new Stamped(
+        { clock: this.clock, ...floorPages },
+        {
+          transparent: true,
+          depthWrite: false,
+          ...onPaving,
+          blending: CustomBlending,
+          blendSrc: DstColorFactor,
+          blendDst: ZeroFactor,
+          vertexNode: age
+            .lessThan(1)
+            .select(cameraProjectionMatrix.mul(cameraViewMatrix).mul(p), vec4(2, 2, 2, 1)),
+          fragmentNode: sole(at, look),
+        },
+      ),
       COUNT,
     )
-    this.mesh.instanceMatrix.setUsage(DynamicDrawUsage)
     this.mesh.frustumCulled = false
     // On the stone, under every spell and warning.
     this.mesh.renderOrder = 0.5

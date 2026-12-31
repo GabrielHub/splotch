@@ -441,7 +441,21 @@ const BODIES: Partial<Record<Spell, (s: Stage) => void>> = {
       const p = place(s, 0, i * 0.98)
       flame(s, p.x, p.y, p.z, (0.45 + 0.85 * (s.now < 0 ? s.grow * 0.4 : 1)) * s.out, 0.95, i * 31 + 200)
     }
-    if (s.now > 0) s.fx.light(s.x, s.y + 1.2, s.z, '#ff7726', 34 * s.out)
+    if (s.now <= 0) return
+    s.fx.light(s.x, s.y + 1.2, s.z, '#ff7726', 34 * s.out)
+    // It lights the court from one end to the other, not only round its middle.
+    const span = 7.8 * s.k
+    s.fx.along(
+      s.x + (s.dz * span) / 2,
+      s.y + 1,
+      s.z - (s.dx * span) / 2,
+      -s.dz * span,
+      0,
+      s.dx * span,
+      '#ff7726',
+      16 * s.out,
+      0.6,
+    )
   },
   xbb(s) {
     const { fx } = s,
@@ -794,6 +808,8 @@ const BODIES: Partial<Record<Spell, (s: Stage) => void>> = {
     }
     const p = place(s, 0.6 + 3 * reach * Math.cos(angle), 3 * reach * Math.sin(angle))
     fx.light(p.x, p.y + 1.2, p.z, '#ff7a26', 55 * heat * reach)
+    const { x, z } = place(s, 0.6 + 6 * reach * Math.cos(angle), 6 * reach * Math.sin(angle))
+    fx.along(s.x, s.y + 1.1, s.z, x - s.x, -0.3, z - s.z, '#ff7a26', 16 * heat * reach, 0.5)
   },
   yyyy(s) {
     // The air holds its breath. Leaders feel their way down, then it hits.
@@ -840,6 +856,7 @@ const BODIES: Partial<Record<Spell, (s: Stage) => void>> = {
       )
       fx.magic.strip(segment, 1.3 * s.k, '#ff8a1c', s.out, false, 'beam')
       fx.magic.strip(segment, 0.5 * s.k, pale, s.out, false, 'beam')
+      fx.along(s.x, y, s.z, p.x - s.x, -0.5, p.z - s.z, '#ff8a1c', 18 * s.out, 0.5)
     }
     fx.light(s.x, y, s.z, s.c, 50 * s.out)
   },

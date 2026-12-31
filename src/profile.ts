@@ -35,6 +35,8 @@ export type Profile = Omit<Player, 'id' | 'bot'> & {
   track: Track
   musicVolume: number
   effectsVolume: number
+  // Sound from all the way round, for one listener. Off, because a couch shares its speakers.
+  headphones: boolean
   shake: boolean
   vibration: Strength
   quality: Quality
@@ -60,6 +62,7 @@ export const data: Profile = {
   track: 'shuffle',
   musicVolume: 70,
   effectsVolume: 90,
+  headphones: false,
   shake: true,
   vibration: 'full',
   quality: 'auto',
@@ -108,6 +111,7 @@ try {
     if (costs[saved.skin] <= data.xp && Number.isInteger(saved.skin)) data.skin = saved.skin
     if (['easy', 'normal', 'hard'].includes(saved.difficulty)) data.difficulty = saved.difficulty
     for (const k of ['numbers', 'sound', 'shake'] as const) data[k] = saved[k] !== false
+    data.headphones = saved.headphones === true
     if (STRENGTHS.includes(saved.vibration)) data.vibration = saved.vibration
     if (tracks.includes(saved.track)) data.track = saved.track
     if (saved.music === false) data.musicVolume = 0

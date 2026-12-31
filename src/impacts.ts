@@ -107,19 +107,16 @@ export class Impacts {
       if (this.glyphs.has(key)) continue
       const [outlineGeo, frontGeo] = getGeometries(key)
       const backMesh = new T.InstancedMesh(outlineGeo, outline, capacity)
-      backMesh.instanceMatrix.setUsage(T.DynamicDrawUsage)
       backMesh.frustumCulled = false
       backMesh.renderOrder = 18
       backMesh.count = 0
       backMesh.visible = false
 
       const frontMesh = new T.InstancedMesh(frontGeo, front, capacity)
-      frontMesh.instanceMatrix.setUsage(T.DynamicDrawUsage)
       frontMesh.frustumCulled = false
       frontMesh.renderOrder = 19
       frontMesh.count = 0
       frontMesh.setColorAt(0, tint)
-      frontMesh.instanceColor!.setUsage(T.DynamicDrawUsage)
       frontMesh.visible = false
 
       this.root.add(backMesh, frontMesh)

@@ -203,7 +203,7 @@ test('vines warn, sweep every player they pass, spare a dash and cover, and turn
     Object.assign(hero, { x: Math.sin(bearing) * d, z: Math.cos(bearing) * d, invuln: 0, dash: 0 })
   world.fighter(ally.id)!.invuln = 1e4
   Object.assign(t, { vines: 2, turn: 0, way: 1, warn: 0.5, until: game.time + 50 })
-  game.damage = Object.fromEntries(layout(game).covers.map((b) => [b.id, b.hp]))
+  game.damage = Object.fromEntries(layout(game).structures.map((b) => [b.id, b.hp]))
   // Standing under a vine that has not moved yet is safe.
   at(0)
   bosses(game, 0.25)

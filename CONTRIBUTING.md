@@ -76,6 +76,8 @@ Scripts drive the same actions through `window.__lab`. Actions apply between sim
 | `act(fn)`, `run(id, ...args)`, `actions()`, `bosses()` | Run a function on the match or a panel entry by id, list entries and boss kinds   |
 | `open()`, `close()`, `form()`                          | Show the panel or the scenario form                                               |
 
+**Effects** throws the pieces that fly off a blow again and again while you change their recipe, and copies the result for `src/effects/throws.ts`. **Pose** opens a table with one fighter or monster on it: pick a move, stop the clock anywhere, then drag a glove, a boot, the hips or the head and the body follows.
+
 While a boss with a gimmick lives, the panel adds a **Bosses** group. Each entry sets that boss's own state so its own rule acts on the next tick, or deals damage through the normal path. Script it with `__lab.run(id)`.
 
 | Id                | Entry                          | Effect                                                                |
@@ -103,6 +105,25 @@ While a boss with a gimmick lives, the panel adds a **Bosses** group. Each entry
 | `piggy.sneeze`    | Penny: sneeze now              | Its next move is a sneeze, and falls due                              |
 | `piggy.stuff`     | Penny: stuff it full           | Fills it, so its next move is the leap                                |
 | `piggy.tip`       | Penny: tip it over             | A reaction catches it breathing in                                    |
+
+The **View**, **Light**, **Two metre figure**, **Ground** and **Kit** groups are for building and judging a stage. [Dressing a stage](docs/DRESSING.md) says when to reach for which.
+
+| Id                                     | Effect                                                                                                       |
+| -------------------------------------- | ------------------------------------------------------------------------------------------------------------ |
+| `view.color`, `view.gray`              | The game as it is, or without its color                                                                      |
+| `view.three-values`                    | Dark, middle and light, and nothing between                                                                  |
+| `view.bodies`, `view.every-solid`      | Creatures in flat black, alone or with everything that stands on the court                                   |
+| `view.lines`                           | Thirds, the area of the HUD, the way to every gate and where long cover points                               |
+| `view.stand-out`                       | Measures each body in view against the floor behind it and names the hardest to see. The table is in the log |
+| `light.panel`                          | Turn the light of this stage live, start from three-point lighting, and copy its row                         |
+| `figure.put` (where), `figure.clear`   | A person two metres tall, beside you or at the nearest piece, which it also measures                         |
+| `ground.raise`, `ground.lower`         | Shape the stones around you, by steps and by how many stones around                                          |
+| `ground.copy`                          | The hill you stand on, with its cover, as a row for `units.ts`                                               |
+| `unit.try` (unit, how many)            | Lay this court again with units on it, until the page is reloaded                                            |
+| `layer.hold` (set, up/down/as written) | Hold one of this court's sets of cover up or down                                                            |
+| `kit.sheet`                            | Save a picture of every part the courts are built from                                                       |
+
+`node tools/sheet.mjs stages <out.png>` photographs every stage onto one sheet over its colors, and `--view gray` or any other view does it through that view. `--only bindery,high-court` narrows it. `node tools/sheet.mjs kit <out.png>` prints the kit.
 
 The **Team** group knocks out a teammate (`team.fell`), ready to be called back.
 
@@ -145,7 +166,7 @@ The [street](art/concepts/street.png) and [arena](art/concepts/arena.png) sheets
 blender --background --factory-startup --python art/fighter.py
 ```
 
-Edges are softened when the model loads ([chamfer.ts](src/chamfer.ts)), so model hard edges and keep the download small. Enemies skip it, because they come in crowds and stay far from the camera. Outlines, silhouettes and raycasts use the shape from before that step, through `shapeOf`. [clear.ts](src/emotes/clear.ts) keeps hands and weapons out of the body, and the helmet out of the collar, in emotes and in fights, and measures each outfit by itself. After adding an outfit or weapon, run `vp test run tests/clearance.test.ts`.
+Edges are softened when the model loads ([chamfer.ts](src/chamfer.ts)), so model hard edges and keep the download small. Enemies skip it, because they come in crowds and stay far from the camera. In a match everyone is also [thinned](src/detail.ts) to what their size on the screen can show, and an outline follows the ink shells alone. Outlines, silhouettes and raycasts use the shape from before that step, through `shapeOf`. [clear.ts](src/emotes/clear.ts) keeps hands and weapons out of the body, and the helmet out of the collar, in emotes and in fights, and measures each outfit by itself. After adding an outfit or weapon, run `vp test run tests/clearance.test.ts`.
 
 ## Browser checks
 
@@ -155,11 +176,17 @@ To watch menus, the match HUD and results in motion, run the dev server and then
 
 The [hitch script](tools/hitches.mjs) checks for stutter on the local GPU. It opens a visible browser with a cold shader cache, enters a Versus match and casts every mix. It then lists long frames and any shaders compiled after loading. Run it after `vp run build` when you add a material, a render pass or an effect that appears mid-match.
 
+Run `node tools/looks.mjs <folder>` to photograph every stage, boss and spell surface at a fixed clock, and `node tools/looks.mjs --compare <folder a> <folder b>` to see which pictures changed. `--only` takes a few scenes, `--without` switches looks off, `--query webgl` draws with the fallback and `--root` photographs another checkout. Weather and drifting light differ a little from run to run, so compare a checkout with itself first.
+
+Run `node tools/cost.mjs <look>` to measure what a [look](src/looks.ts) costs at 3840 x 2160. Frames are counted with it off and on in turn. `--scene` picks a boss or an empty court, `--stage` a stage of Versus, and `--rounds 12` suits a busy computer. Write the result into the look. After raising the version of Three, run `node tools/shadeTypes.mjs`, and check [thrift](src/thrift.ts) and [the picture](src/picture.ts), which reach into parts of Three that are not public.
+
 Run `node tools/render.mjs` to compare rendering cost on the same machine before and after a change. The [render benchmark](tools/render.mjs) starts its own dev server and pauses combat in four views. Compare runs at the same pixel count and effect detail. GPU timing depends on browser support.
+
+To see where a frame goes, run `node tools/frame.mjs --scene crowd`. It counts whole frames with no cap, the page's own code and what is sent to the graphics card. `--passes` times each pass on the card, `--profile <file>` lists the functions that cost the most, and `--root <checkout>` measures another copy of the game.
 
 Run `node tools/measure.mjs <label>` to time every boss intro and fight at the display's own pace. `--amd` picks the low-power GPU, `--phone` a phone-sized screen, and `--bosses` and `--only` narrow the run. Close other browsers first, and alternate runs from before and after a change, because a busy machine skews the result.
 
-Run `node tools/loading.mjs <label>` after `vp run build` to time a first visit: the first picture, a usable menu, and how long play takes to start when pressed at once or after the warm-up. `--slow` imitates a phone on slow 4G. Run `node tools/shaders.mjs --eager` to list how long each shader takes to become ready during that wait.
+Run `node tools/loading.mjs <label>` after `vp run build` to time a first visit: the first picture, a usable menu, and how long play takes to start when pressed at once or after the warm-up. `--slow` imitates a phone on slow 4G. Run `node tools/shaders.mjs --eager` to list how long each shader takes to become ready during that wait. It marks those that a frame had to wait for.
 
 Run `node tools/bosses.mjs <outdir>` to film the entrance and death of every boss one picture at a time. `--bosses` narrows it, `--size=540x960` checks a phone held upright, and `--calm` turns on reduced motion.
 
@@ -168,5 +195,7 @@ Run `node tools/clipping.mjs` to measure how far each boss goes into the floor, 
 Run `node tools/emotes.mjs` to film the entrances, dances and sulks on the start screen, in the closet, on the couch and after a match. Add `--stills` for screenshots.
 
 With the dev server running, `node tools/listen.mjs <outdir> [song,song]` renders songs from the [songbook](src/songbook.ts) to WAV, rising from a quiet fight to a loud one. A song is a chart: sections of chords, and parts that play a tune, a rhythm, a figure or a bass line over them. Keep it in a key that holds F, A flat, C and E flat, which the elements sound.
+
+Run `node tools/earshot.mjs <outdir> [clip,clip]` after changing how a fight sounds. It plays short pieces of a real match through the game's own sound, writes a WAV of each, and prints levels, clipping, spectra and how far apart the two ears are. `--root` renders another checkout, to compare. It can't tell whether something sounds good, so listen to the files too.
 
 The main screen's trailer is filmed from the game. With the dev server running, `node tools/trailer/film.mjs` films every shot in [shots.mjs](tools/trailer/shots.mjs), and `--only=` picks a few. `node tools/trailer/cut.mjs` then cuts them to the music. Copy both files from `output/trailer` to `src`. Refilm when the look of the game changes.

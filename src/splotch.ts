@@ -1,7 +1,25 @@
 import * as T from 'three'
+import {
+  atan,
+  cameraProjectionMatrix,
+  Fn,
+  length,
+  max,
+  mix,
+  modelViewMatrix,
+  normalize,
+  positionGeometry,
+  pow,
+  sin,
+  step,
+  uniform,
+  varying,
+  vec3,
+} from 'three/tsl'
 import { tags } from './couch.ts'
 import type { Actor, Game } from './model.ts'
 import { ground } from './collision.ts'
+import { Drawn, type Shade } from './shade.ts'
 import { isDropping, isSplotch, REVIVE } from './systems/revive.ts'
 
 // What is left of a fallen teammate: a puddle of ink with a rim in their own
@@ -31,57 +49,64 @@ const white = new T.MeshBasicMaterial({ color: 0xfffdf0, transparent: true })
 const black = new T.MeshBasicMaterial({ color: 0x120d18, transparent: true })
 
 const OVER = 30
-const ink = () =>
-  new T.ShaderMaterial({
-    side: T.DoubleSide,
-    // Drawn after flames and smoke, so they never hide a teammate.
-    transparent: true,
-    uniforms: {
-      splotchTime: { value: 0 },
-      splotchRim: { value: new T.Color() },
-      splotchGather: { value: 0 },
-      splotchDrift: { value: new T.Vector2() },
+// The flat disc of a puddle, raised and stirred. `drift` is how it crawls.
+export const slosh = Fn(([p, t, gather, drift]: [Shade, Shade, Shade, Shade]) => {
+  const r = p.xz.length().toVar()
+  const a: Shade = atan(p.z, p.x).toVar()
+  const lobes = sin(a.mul(3).add(t.mul(1.9)))
+    .mul(0.13)
+    .add(sin(a.mul(5).sub(t.mul(2.7))).mul(0.09))
+    .add(sin(a.mul(8).add(t.mul(3.4))).mul(0.05))
+  const flat = p.xz.mul(lobes.mul(r).add(1)).toVar()
+  // It leans into a crawl and leaves a tail behind.
+  const back = max(0, flat.add(1e-4).normalize().dot(drift).negate()).toVar()
+  flat.subAssign(drift.mul(back).mul(back).mul(r).mul(0.75))
+  const dome: Shade = pow(max(0, r.mul(r).oneMinus()), 0.62)
+  const breath = sin(t.mul(3.1))
+    .mul(0.1)
+    .add(gather.mul(sin(t.mul(9))).mul(0.16))
+    .add(1)
+  const high = dome.mul(gather.mul(0.3).add(0.24)).mul(breath).add(0.02)
+  return vec3(flat.x, high, flat.y)
+})
+// Ink in flat steps of light, inside a rim that beats once it has gathered.
+// `seen` is the point in front of the camera, `edge` how far out it lies.
+export const puddleInk = Fn(([seen, edge, t, gather, color]: [Shade, Shade, Shade, Shade, Shade]) => {
+  const n = seen.dFdx().cross(seen.dFdy()).normalize().toVar()
+  const rim = color.sqrt().toVar()
+  const facing = n.z.lessThan(0).select(n.negate(), n)
+  const light = facing.dot(normalize(vec3(-0.45, 0.75, 0.5))).toVar()
+  const c = light
+    .step(0.62)
+    .mix(vec3(0.07, 0.05, 0.1), vec3(0.17, 0.13, 0.24))
+    .toVar()
+  c.assign(mix(c, rim, step(0.9, light).mul(0.5)))
+  c.assign(mix(c, vec3(1), step(0.972, light).mul(edge.lessThanEqual(0.8).select(1, 0))))
+  const beat: Shade = gather.greaterThanEqual(1).select(sin(t.mul(9)).mul(0.5).add(0.5), 0)
+  c.assign(mix(c, rim, edge.step(beat.mul(-0.1).add(0.84))))
+  return edge.step(0.955).mix(c, vec3(0.05, 0.03, 0.08))
+})
+const ink = () => {
+  const splotchTime = uniform(0)
+  const splotchRim = uniform(new T.Color())
+  const splotchGather = uniform(0)
+  const splotchDrift = uniform(new T.Vector2())
+  const at: Shade = slosh(positionGeometry, splotchTime, splotchGather, splotchDrift)
+  const view = (modelViewMatrix.mul(at.toVec4(1)) as Shade).toVar()
+  const seen: Shade = varying(view.xyz)
+  const edge: Shade = varying(length(positionGeometry.xz))
+  return new Drawn(
+    { splotchTime, splotchRim, splotchGather, splotchDrift },
+    {
+      side: T.DoubleSide,
+      // Drawn after flames and smoke, so they never hide a teammate.
+      transparent: true,
+      forceSinglePass: true,
+      vertexNode: cameraProjectionMatrix.mul(view),
+      fragmentNode: puddleInk(seen, edge, splotchTime, splotchGather, splotchRim).toVec4(1),
     },
-    vertexShader: /* glsl */ `
-    uniform float splotchTime,splotchGather;
-    uniform vec2 splotchDrift;
-    varying vec3 seen;
-    varying float edge;
-    void main(){
-      float r=length(position.xz),a=atan(position.z,position.x),t=splotchTime;
-      float lobes=.13*sin(3.*a+t*1.9)+.09*sin(5.*a-t*2.7)+.05*sin(8.*a+t*3.4);
-      vec3 p=position;
-      p.xz*=1.+lobes*r;
-      // It leans into a crawl and leaves a tail behind.
-      float back=max(0.,-dot(normalize(p.xz+1e-4),splotchDrift));
-      p.xz-=splotchDrift*back*back*r*.75;
-      float dome=pow(max(0.,1.-r*r),.62);
-      float breath=1.+.1*sin(t*3.1)+.16*splotchGather*sin(t*9.);
-      p.y=.02+dome*(.24+.3*splotchGather)*breath;
-      edge=r;
-      vec4 view=modelViewMatrix*vec4(p,1.);
-      seen=view.xyz;
-      gl_Position=projectionMatrix*view;
-    }`,
-    fragmentShader: /* glsl */ `
-    uniform vec3 splotchRim;
-    uniform float splotchGather,splotchTime;
-    varying vec3 seen;
-    varying float edge;
-    void main(){
-      vec3 n=normalize(cross(dFdx(seen),dFdy(seen)));
-      if(n.z<0.)n=-n;
-      vec3 rim=sqrt(splotchRim);
-      float light=dot(n,normalize(vec3(-.45,.75,.5)));
-      vec3 c=mix(vec3(.07,.05,.1),vec3(.17,.13,.24),step(.62,light));
-      c=mix(c,rim,.5*step(.9,light));
-      c=mix(c,vec3(1.),step(.972,light)*step(edge,.8));
-      float beat=splotchGather>=1.?.5+.5*sin(splotchTime*9.):0.;
-      c=mix(c,rim,step(.84-.1*beat,edge));
-      c=mix(c,vec3(.05,.03,.08),step(.955,edge));
-      gl_FragColor=vec4(c,1.);
-    }`,
-  })
+  )
+}
 
 class Puddle {
   readonly root = new T.Group()

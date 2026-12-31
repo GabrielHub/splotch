@@ -1,8 +1,8 @@
 // Measure first-use hitches in the built game on the local GPU. Each run starts
 // a fresh browser profile, so the GPU shader cache is cold, as it is for a new
 // player. It enters a solo Versus match and casts each direct mix, alternating light
-// and heavy. It reports long frames with the WebGL programs linked and the
-// WebGL calls that blocked during each one.
+// and heavy. It reports long frames with the shaders built and the calls to the
+// graphics card that blocked during each one. `--webgl` tries the fallback.
 //
 //   vp run build && node tools/hitches.mjs [--quick] [--programs] [--profile]
 //
@@ -11,7 +11,7 @@
 // given. --again quits and starts a second match. --programs
 // lists every link.
 // --profile writes a CPU profile of entering the match to output/. --load only
-// times the loading screen, without the probe's overhead.
+// times the loading screen, without the probe's overhead. --headless opens no window.
 import { createServer } from 'node:http'
 import { once } from 'node:events'
 import { existsSync, mkdirSync, writeFileSync } from 'node:fs'
@@ -79,15 +79,28 @@ function probe() {
   }
   wrap(WebGLRenderingContext.prototype)
   wrap(WebGL2RenderingContext.prototype)
+  // On WebGPU a pipeline is a finished shader. One built on the spot holds the
+  // frame up. One built ahead does not, so only the first kind counts.
+  if (!window.GPUDevice) return
+  const built = GPUDevice.prototype
+  for (const key of ['createRenderPipeline', 'createComputePipeline', 'createShaderModule']) {
+    const make = built[key]
+    built[key] = function (descriptor) {
+      const start = performance.now()
+      const result = make.call(this, descriptor)
+      const ms = performance.now() - start
+      const name = descriptor.label || key
+      if (key !== 'createShaderModule') log.links.push({ at: start, phase: log.phase, name })
+      if (ms > 4) log.calls.push({ at: start, ms, phase: log.phase, name: key + ' (' + name + ')' })
+      return result
+    }
+  }
 }
 
 // Enter a match, cast each direct mix and report the long frames.
 async function play(page, menuReady) {
   const phase = (name) => page.evaluate((name) => (window.__hitch.phase = name), name)
-  const gpu = await page.evaluate(() => {
-    const gl = document.createElement('canvas').getContext('webgl2')
-    return gl.getParameter(gl.getExtension('WEBGL_debug_renderer_info').UNMASKED_RENDERER_WEBGL)
-  })
+  const gpu = await page.evaluate(() => document.querySelector('#scene').dataset.backend)
   await phase('menu')
   await page.waitForTimeout(1500)
   const cdp = flag('profile') ? await page.context().newCDPSession(page) : undefined
@@ -149,7 +162,7 @@ async function play(page, menuReady) {
       linked: log.links.filter((l) => l.phase === name).length,
     }
   }
-  console.log('GPU:', gpu)
+  console.log('Renderer:', gpu)
   console.log('Menu ready after', Math.round(menuReady), 'ms')
   console.table(summary)
   for (const [at, ms, name] of log.frames.filter((f) => f[1] > 50 && f[2] !== 'load')) {
@@ -158,7 +171,7 @@ async function play(page, menuReady) {
     const calls = log.calls.filter(within)
     const blocked = calls.reduce((t, c) => t + c.ms, 0)
     console.log(
-      `${name.padEnd(6)} ${Math.round(ms)} ms, ${links.length} links, ${Math.round(blocked)} ms in slow GL calls`,
+      `${name.padEnd(6)} ${Math.round(ms)} ms, ${links.length} links, ${Math.round(blocked)} ms in slow graphics calls`,
     )
     for (const l of links) console.log('    link ' + l.name)
     for (const c of calls) console.log('    ' + c.name + ' ' + Math.round(c.ms) + ' ms')
@@ -167,7 +180,7 @@ async function play(page, menuReady) {
 }
 
 const browser = await chromium.launch({
-  headless: false,
+  headless: flag('headless'),
   channel: process.env.BROWSER_CHANNEL || (!existsSync(chromium.executablePath()) ? 'chrome' : undefined),
   args: ['--ignore-gpu-blocklist', '--enable-gpu', '--disable-renderer-backgrounding'],
 })
@@ -181,7 +194,7 @@ try {
   })
   if (!flag('load')) await page.addInitScript(probe)
   const started = performance.now()
-  await page.goto(url)
+  await page.goto(url + (flag('webgl') ? '?webgl' : ''))
   await page.locator('.home nav').waitFor()
   const menuReady = performance.now() - started
   if (flag('load')) console.log('Menu ready after', Math.round(menuReady), 'ms')

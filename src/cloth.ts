@@ -1,13 +1,4 @@
-import {
-  BufferAttribute,
-  BufferGeometry,
-  DynamicDrawUsage,
-  Matrix4,
-  Mesh,
-  Quaternion,
-  Vector3,
-  type Bone,
-} from 'three'
+import { BufferAttribute, BufferGeometry, Matrix4, Mesh, Quaternion, Vector3, type Bone } from 'three'
 import type { fighterArt, Joint } from './fighterArt.ts'
 import { clothMaterial } from './clothMaterial.ts'
 import { fireHeat } from './alchemy.ts'
@@ -232,10 +223,7 @@ class Cuff {
 export function shade(g: BufferGeometry) {
   const { position } = g.attributes
   if (!g.attributes.normal)
-    g.setAttribute(
-      'normal',
-      new BufferAttribute(new Float32Array(position.count * 3), 3).setUsage(DynamicDrawUsage),
-    )
+    g.setAttribute('normal', new BufferAttribute(new Float32Array(position.count * 3), 3))
   const p = position.array
   const n = g.attributes.normal.array
   const index = g.index!.array
@@ -312,7 +300,7 @@ export class Cloth {
     this.prev = new Float32Array(n * 3)
     // The first stitch stores moisture and scorch for the fitted pieces.
     // Keep that sample and cuff motion on a short suit without a loose mesh.
-    this.fabric = new BufferAttribute(new Float32Array(Math.max(1, n) * 2), 2).setUsage(DynamicDrawUsage)
+    this.fabric = new BufferAttribute(new Float32Array(Math.max(1, n) * 2), 2)
     if (!outfit) return
     const uv = new Float32Array(n * 2)
     for (let i = 0; i < n; i++) {
@@ -322,12 +310,10 @@ export class Cloth {
     const g = new BufferGeometry()
     g.setAttribute('fabric', this.fabric)
     g.setAttribute('uv', new BufferAttribute(uv, 2))
-    g.setAttribute('position', new BufferAttribute(new Float32Array(n * 3), 3).setUsage(DynamicDrawUsage))
+    g.setAttribute('position', new BufferAttribute(new Float32Array(n * 3), 3))
     g.setIndex(pattern.faces)
-    const { material, depth } = clothMaterial(outfit, effects)
-    this.mesh = new Mesh(g, material)
+    this.mesh = new Mesh(g, clothMaterial(outfit, effects))
     this.mesh.name = outfit + ' cloth'
-    this.mesh.customDepthMaterial = depth
     this.mesh.frustumCulled = false
     this.mesh.castShadow = this.mesh.receiveShadow = true
     this.mesh.renderOrder = 2
@@ -804,6 +790,5 @@ export class Cloth {
     if (!this.mesh) return
     this.mesh.geometry.dispose()
     this.mesh.material.dispose()
-    this.mesh.customDepthMaterial?.dispose()
   }
 }

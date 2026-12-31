@@ -42,7 +42,7 @@ Switch to **Free practice** to experiment on respawning targets. Open **Training
 | Menu navigation                  | D-pad, A, B | Arrows, Enter, Escape |
 | Cycle classes in menus           | LB / RB     | Q / E                 |
 
-Use a browser with WebGL 2. For controllers, open the game on localhost or HTTPS, focus the game and press A. Release the right stick for automatic targeting. Tilt partway to pick a landing distance. At full tilt, aim toward a target for assistance. If browser audio is suspended, click once or press a keyboard key. Touch controls support simultaneous movement, mixing and casting. Tap Light or Heavy for automatic aim or drag the button to aim.
+Use a current browser. One with WebGPU, such as Chrome or Edge, draws the fullest picture. Any other with WebGL 2 plays the same match with a few effects left out. For controllers, open the game on localhost or HTTPS, focus the game and press A. Release the right stick for automatic targeting. Tilt partway to pick a landing distance. At full tilt, aim toward a target for assistance. If browser audio is suspended, click once or press a keyboard key. Touch controls support simultaneous movement, mixing and casting. Tap Light or Heavy for automatic aim or drag the button to aim.
 
 Open **Settings** from the main menu or Pause to adjust effects and music volume or rebind either keyboard layout. Select an action and press a key. Assigned keys swap places. Escape cancels.
 
@@ -63,6 +63,8 @@ As you trade hits, the piano and sax trade phrases. When the fight gets crowded,
 Every Horde stage has its own songs, and bosses have two between them. A boss song holds its heaviest layer back until the boss is at half health. A round of Versus plays the songs of its stage. In training, one song follows another. Shuffle picks whatever you haven't heard for longest. To hear one song all the time, open **Settings → Audio** and turn the **Song** row left or right. Hush always plays its own.
 
 Drag the Music and SFX sliders or select a slider and press left or right. Set either to 0% to silence it. Master sound mutes both without changing your levels. The browser saves your choices.
+
+Turn on **Headphones** if you are the only one listening and wearing a pair. The fight is then all the way round you, with the top of the screen ahead. Leave it off for speakers. Either way, a shot that goes close by you drops in pitch as it passes, and cover dulls what happens behind it but never a warning.
 
 Each color has a note as you mix. A high chime marks full charge. On release, listen for the splash of Water, crackle of Fire, snap of Spark and woody knock of Growth.
 
@@ -143,7 +145,7 @@ The mix changes delivery for Mage and Ranger. Spark, Lightning and Storm fire in
 
 When you are the splotch, crawl to a teammate or out of the way, and steer your fall onto the creatures you want to hit. Creatures hit a team harder than they hit a lone fighter, so expect to need this.
 
-**Resolution** in Settings has three choices. Auto draws at the full resolution of the display, up to 4K, and eases off if the game slows down. Ultra never eases off. Low draws fewer pixels and simpler effects.
+**Resolution** in Settings has three choices. Auto draws at the full resolution of the display, up to 4K, and eases off if the game slows down. Ultra never eases off. Low draws fewer pixels and simpler effects. In a fight, a picture drawn with fewer pixels is sharpened back up to the size of the display if the browser has WebGPU.
 
 **Damage numbers** can be toggled in Settings. White and gold show ordinary and heavy damage, orange shows incoming damage, green shows healing and a pink exclamation marks friendly fire or recoil. The digits are extruded meshes in the arena. Continuous field effects change the health bars without flooding the scene with digits.
 
@@ -305,6 +307,6 @@ A round opens with the name of the stage and the one thing to know about it. The
 - **Mana is short** in the Counting House. Hits knock coins out of a rival, and the coin shows whose it was. They can't pick it up again for a moment, so get there first.
 - **The floor comes apart** in the Bindery. Fall in and you lose some health.
 - **The press comes down** in the Crown Press, so find a hole in the plate. In High Water, get behind a house before the wave. Spark still calls down its second bolt at the press.
-- **Loose Leaf stands on its edge.** Push up to jump and down to drop through a ledge. Ledges stop shots, sweeps and blasts, but lightning still jumps past them and a big mix can be called down on either side. Falling off the page costs health.
+- **Loose Leaf stands on its edge.** Push up to jump and down to drop through a ledge. A jump pressed just after you run off a ledge still counts. Ledges stop shots, sweeps and blasts, but lightning still jumps past them and a big mix can be called down on either side. Falling off the page costs health.
 
 If the stage finishes somebody off, the knockout belongs to the last rival who hit them, as long as that was only moments ago. Nobody gets away by jumping: without a rival to thank for it, the stage always leaves you a little health.

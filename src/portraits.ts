@@ -1,12 +1,9 @@
-import {
-  DirectionalLight,
-  HemisphereLight,
-  OrthographicCamera,
-  Scene,
-  Vector4,
-  type WebGLRenderer,
-} from 'three'
+import { DirectionalLight, HemisphereLight, OrthographicCamera, Scene, Vector4 } from 'three'
 import { Hero } from './hero'
+import { onPage } from './picture.ts'
+import { compiled, type Renderer } from './passes.ts'
+import { skyLevels } from './skyLight'
+import { spellLevel } from './spellMap'
 import { sunlight } from './sunlight.ts'
 
 const crew = {
@@ -32,16 +29,16 @@ function studio() {
 // Portraits have their own lights, so they need their own ink program. Three
 // drops a program with its last material. This model keeps it for the session.
 let sitter: Hero | undefined
-export function warmPortraits(renderer: WebGLRenderer) {
+export function warmPortraits(renderer: Renderer) {
   if (sitter) return Promise.resolve()
   const { scene, camera } = studio()
   sitter = new Hero(crew.Pulse)
   scene.add(sitter.root)
-  return renderer.compileAsync(scene, camera)
+  return compiled(renderer, scene, camera)
 }
 
 // Draw a shipped model just before the arena draws over it.
-function portrait(renderer: WebGLRenderer, name: Speaker) {
+function portrait(renderer: Renderer, name: Speaker) {
   const { scene, camera } = studio()
   const canvas = document.createElement('canvas')
   const size =
@@ -49,31 +46,32 @@ function portrait(renderer: WebGLRenderer, name: Speaker) {
     canvas.height =
       Math.min(256, renderer.domElement.width, renderer.domElement.height))
   const old = renderer.getViewport(new Vector4())
-  renderer.setViewport(0, 0, size / renderer.getPixelRatio(), size / renderer.getPixelRatio())
+  // The renderer drops what is left of a pixel, so leave it a little to drop.
+  const side = (size + 0.01) / renderer.getPixelRatio()
+  renderer.setViewport(0, 0, side, side)
   const hero = new Hero(crew[name])
   // A sitter stands in the studio, not in the shade of the court.
-  const { veil } = sunlight
-  const shade = veil.value
-  veil.value = 0
+  const court = [sunlight.veil, spellLevel, ...skyLevels]
+  const was = court.map((u) => u.value)
+  for (const u of court) u.value = 0
   try {
     hero.root.rotation.y = name === 'Pulse' ? -0.26 : 0.34
     hero.animate(0.05, { menu: true })
     scene.add(hero.root)
     renderer.render(scene, camera)
-    canvas
-      .getContext('2d')!
-      .drawImage(renderer.domElement, 0, renderer.domElement.height - size, size, size, 0, 0, size, size)
+    // The canvas keeps its picture until this task ends, so copy it right away.
+    canvas.getContext('2d')!.drawImage(renderer.domElement, 0, 0, size, size, 0, 0, size, size)
     return canvas
   } finally {
-    veil.value = shade
+    court.forEach((u, i) => (u.value = was[i]))
     hero.dispose()
     renderer.setViewport(old)
   }
 }
 
 // A speaker's face as an image address, captured once.
-export function face(renderer: WebGLRenderer, name: Speaker) {
+export function face(renderer: Renderer, name: Speaker) {
   let url = faces.get(name)
-  if (!url) faces.set(name, (url = portrait(renderer, name).toDataURL()))
+  if (!url) faces.set(name, (url = onPage(() => portrait(renderer, name)).toDataURL()))
   return url
 }

@@ -16,6 +16,7 @@ import { Figure } from './figures'
 import { Footwork } from './footfalls'
 import { Hero } from './hero'
 import { Glow } from './glow'
+import { CourtField } from './courtField'
 import { altitude, MELT, seatColor, Splotches } from './splotch'
 import { canRevive, isDropping, isSplotch } from './systems/revive'
 import { Director } from './stagecraft/director'
@@ -31,19 +32,31 @@ import { ImpactCamera } from './impactCamera'
 import { Impacts } from './impacts'
 import { HitHold } from './hitHold'
 import { outlined } from './lampLight'
-import { lit, REFLECTED } from './layers'
+import { PRINTED, REFLECTED } from './layers'
 import { onPaving } from './floorCast'
 import { warmMagicTextures } from './magic'
 import { loaded, RECIPES, type Actor, type Field, type Game, type GameEvent, type Player } from './model'
 import { snapshotAge } from './prediction'
+import { lunges } from './reach'
 import { inView } from './puppetBounds'
+import type { Picture } from './picture'
+import { lenses, Lens, NORMAL, shutter } from './optics'
 import type { Resolution } from './resolution'
 import { createGame } from './sim'
-import { compileShadowAsync } from './shadowWarm'
 import { SwarmArt } from './swarmArt'
+import { quieten } from './thrift'
 import { Rewards } from './rewards'
 import { RINGS, type Draft } from './systems/chests'
-import { Air } from './weather'
+import { aside, compiled, shadowsCompiled, toScreen, type Renderer } from './passes'
+import { canTrace, rays, type Solid, type SpellShadows } from './rays'
+import { clearUp } from './settle'
+import { fitLooks, shown } from './looks'
+import { detail } from './detail'
+import { compilePuddles, mirrorPuddles, puddleMirror } from './puddleMirror'
+import { compileFloor, floorDue, traceFloor } from './rayFloor'
+import { skyLight } from './skyLight'
+import { SoftShadow } from './softShadow'
+import { Air, inPuddle, rainfall } from './weather'
 import { lean, rideTime, rush } from './ascent'
 import { SMOTHER } from './systems/bosses/lampblack'
 import { handIndex } from './systems/bosses/maker'
@@ -71,7 +84,8 @@ const hexCache = new Map<string, number>()
 const savedViewport = new T.Vector4()
 const savedScissor = new T.Vector4()
 
-function renderTiny(renderer: T.WebGLRenderer, scene: T.Scene, camera: T.Camera) {
+function renderTiny(renderer: Renderer, scene: T.Scene, camera: T.Camera) {
+  toScreen(renderer)
   renderer.getViewport(savedViewport)
   renderer.getScissor(savedScissor)
   const scissorTest = renderer.getScissorTest()
@@ -91,11 +105,6 @@ function colorHex(css: string) {
   let v = hexCache.get(css)
   if (v === undefined) hexCache.set(css, (v = hex.set(css).getHex()))
   return v
-}
-
-function uniformsOf(material: T.Material) {
-  const uniforms = (material as T.ShaderMaterial).uniforms ?? {}
-  return Object.fromEntries(Object.entries(uniforms).map(([k, u]) => [k, u?.value]))
 }
 
 // A still frame with each class, a struck fighter and every kind of ground field.
@@ -135,12 +144,14 @@ function rehearsal(players: Player[]) {
 }
 
 export type MatchHost = {
-  renderer: T.WebGLRenderer
+  renderer: Renderer
   scene: T.Scene
   camera: T.PerspectiveCamera
   sun: T.DirectionalLight
   sky: T.HemisphereLight
+  rim: T.DirectionalLight
   emitters: T.PointLight[]
+  spellShadows: SpellShadows
   resolution: Resolution
   reducedMotion: MediaQueryList
   shadow: () => { geometry: T.BufferGeometry; material: T.Material }
@@ -148,13 +159,15 @@ export type MatchHost = {
   shake: () => boolean
   numbers: () => boolean
   resize: () => void
+  // Takes over a picture once it is drawn.
+  picture: Pick<Picture, 'compile' | 'warm' | 'begin' | 'lean' | 'finish' | 'films'>
   yieldFrame: () => Promise<void>
   yieldPace: (ms: number) => Promise<void>
   // Resolves once no fighter is making an entrance, or a player is waiting.
   calm: () => Promise<void>
   // How far along the loading is, from 0 to 1.
   progress: (amount: number) => void
-  runPreMenu: (fn: (renderer: T.WebGLRenderer) => void) => Promise<void>
+  runPreMenu: (fn: (renderer: Renderer) => void) => Promise<void>
 }
 
 // `armor` is the plating last drawn, so a hit that left it whole reads as a glance.
@@ -168,6 +181,8 @@ type Puppet = {
   hold: HitHold
   // Set while an entrance or a death moves it.
   staged?: boolean
+  // Whoever its last swing was at.
+  prey?: string
   // Where the match had the body on the last frame.
   x: number
   z: number
@@ -195,6 +210,31 @@ const melee = (game: Game, e: GameEvent) =>
       a.role === 'warrior' &&
       (a.x - e.x) ** 2 + (a.z - e.z) ** 2 < 16,
   )
+
+// How hard a hit of this much damage shoves the limbs. A burn only makes them twitch.
+const shoveOf = (value: number) => Math.min(value * 0.8, 3.2) + Math.min(8, value * 0.26)
+
+// Whoever a swing is most likely to land on: the nearest body in front of it.
+function preyOf(game: Game, e: GameEvent) {
+  const owner = game.actors.find((a) => a.id === e.owner)
+  if (owner?.role !== 'warrior') return
+  const against = (a: Actor) =>
+    game.mode === 'pvp'
+      ? a.crew === undefined || a.crew !== owner.crew
+      : (a.kind === 'player') !== (owner.kind === 'player')
+  let nearest = Infinity
+  let prey: string | undefined
+  for (const a of game.actors) {
+    if (a.hp <= 0 || a === owner || !against(a)) continue
+    const x = a.x - e.x,
+      z = a.z - e.z,
+      far = Math.hypot(x, z) - radius(a)
+    if (far > e.r + 0.3 || far > nearest || x * e.dx + z * e.dz < 0) continue
+    nearest = far
+    prey = a.id
+  }
+  return prey
+}
 
 // What the shared camera keeps in view of a boss fight. A body in the air,
 // below the floor or off the rim is framed by where it matters on the court.
@@ -266,15 +306,20 @@ export class MatchWorld {
   private readonly roll = new T.Quaternion()
   private host: MatchHost
   private effects!: Effects
-  private swarm!: SwarmArt
-  private arena!: Arena
+  swarm!: SwarmArt
+  arena!: Arena
   private air!: Atmosphere
   private sky!: Air
   private damage!: Impacts
   private impact!: ImpactFrames
   private glow = new Glow()
+  private readonly field = new CourtField()
+  private readonly soft = new SoftShadow()
   private kick = new CameraKick()
   readonly cut = new ImpactCamera()
+  // What a shot is seen through. Nothing while people play.
+  private readonly lens = new Lens()
+  private take = 0
   private framedKO = false
   private rewards!: Rewards
   // The entrances and deaths of bosses.
@@ -283,7 +328,7 @@ export class MatchWorld {
   // Seconds since the Maker let go, and where it was.
   private freed?: { age: number; x: number; z: number }
   private blobs!: T.InstancedMesh
-  private cast = new Map<string, Puppet>()
+  readonly cast = new Map<string, Puppet>()
   private view = new T.Frustum()
   private projection = new T.Matrix4()
   private keep: Puppet['hero'][] = []
@@ -335,12 +380,14 @@ export class MatchWorld {
 
   async init(players: Player[]) {
     const { host } = this
+    // A look that needs WebGPU must not be asked for before we know there is any.
+    fitLooks(host.resolution.fullEffects, canTrace(host.renderer))
     // Slice 1a: procedural flow & sigil textures used by Magic/Effects.
     warmMagicTextures()
     await host.yieldFrame()
 
     // Slice 1b: match effects, spell surfaces 3D noise, ground fields and water mirror.
-    this.effects = new Effects(host.emitters)
+    this.effects = new Effects(host.emitters, canTrace(host.renderer))
     await host.yieldFrame()
 
     // Slice 1c: swarm art, floating damage numerals, impact frames, shadow blobs.
@@ -351,13 +398,13 @@ export class MatchWorld {
     this.damage = new Impacts()
     this.impact = new ImpactFrames()
     this.blobs = new T.InstancedMesh(geometry, Object.assign(material.clone(), onPaving), 64)
-    this.blobs.instanceMatrix.setUsage(T.DynamicDrawUsage)
     // Ground the feet on top of spell surfaces, below warnings and seat marks.
     this.blobs.renderOrder = 6.5
     this.blobs.frustumCulled = false
     this.blobs.count = 0
     this.blobs.visible = false
     this.damage.warm()
+    for (const { root } of [this.damage, this.impact]) root.traverse((o) => o.layers.enable(PRINTED))
     await host.yieldFrame()
 
     // Slice 2: arena geometry, stands and procedural court/crack/mist textures.
@@ -377,11 +424,11 @@ export class MatchWorld {
       await this.warm(players).catch((e) => console.warn('Shader warm-up skipped', e))
     }
 
-    this.attachToMainScene()
+    this.joinCourt()
     this.ready = true
   }
 
-  private attachToMainScene() {
+  private joinCourt() {
     if (this.attached) return
     this.attached = true
     this.arena.root.visible = false
@@ -409,34 +456,11 @@ export class MatchWorld {
     const { host } = this
     const { renderer } = host
 
-    // Build an isolated rehearsal scene with the exact same light count, fog,
-    // background and reflection layers as a live match so menu rendering on
-    // host.scene is never disturbed or hidden.
-    const warmScene = new T.Scene()
-    warmScene.background = new T.Color(0x383838)
-    warmScene.fog = new T.Fog(0x727272, 30, 64)
-    const warmSun = new T.DirectionalLight(0xfff7ef, 2.1 * 0.72)
-    warmSun.position.set(-10, 20, 8).multiplyScalar(1.9)
-    warmSun.castShadow = true
-    warmSun.shadow.mapSize.set(64, 64)
-    warmSun.shadow.bias = -0.00016
-    warmSun.shadow.normalBias = 0.025
-    warmSun.shadow.radius = 2.6
-    Object.assign(warmSun.shadow.camera, { left: -25, right: 25, top: 25, bottom: -25, near: 0.1, far: 99 })
-    warmSun.shadow.camera.updateProjectionMatrix()
-    const warmRim = new T.DirectionalLight(0xfffaff, 0.6)
-    warmRim.position.set(8, 10, -18)
-    const warmSky = new T.HemisphereLight(0xffffff, 0xe8dbe6, 1.4 * 0.72)
-    const warmPoints = Array.from({ length: 3 }, () => new T.PointLight(0xffffff, 0, 10, 1.62))
-    for (const light of [warmSun, warmRim, warmSky, ...warmPoints]) lit(light)
-    // Every group that attachToMainScene adds and that holds new materials belongs
-    // here too, or its shaders compile in front of the player.
+    // Rehearse in the scene the fight is drawn in, with its own lights and fog.
+    // Every group that joinCourt adds and that holds new materials belongs here
+    // too, or its shaders are made in front of the player.
+    const { scene: warmScene, sun: warmSun, sky: warmSky } = host
     warmScene.add(
-      warmSun,
-      warmSun.target,
-      warmRim,
-      warmSky,
-      ...warmPoints,
       this.arena.root,
       this.stand,
       this.blobs,
@@ -478,12 +502,12 @@ export class MatchWorld {
       // Slice 4b: add monster, shock/damage events, and activate every remaining mesh variant.
       monster = new Hero({ role: 'fighter', skin: 0, kind: 'grunt' })
       monster.standOut()
-      monster.root.traverse((part) => part.layers.enable(REFLECTED))
       monster.root.position.set(0, 0, -2)
       // The Maker's hands thin out in front of a fighter, which nothing else does.
       hand = new Figure('tidehand')
       hand.standOut()
       monster.root.add(hand.root)
+      monster.root.traverse((part) => part.layers.enable(REFLECTED))
       warmScene.add(monster.root)
       this.events(game.events, game, self)
       this.stageFrame(1 / 60, game, self, false, false, warmScene, warmCam, warmSun, warmSky)
@@ -494,100 +518,34 @@ export class MatchWorld {
       this.impact.root.visible = true
       await host.yieldFrame()
 
-      // Slice 5: submit shader compilations in small batches per frame so ANGLE's
-      // GLSL->HLSL translator never stalls the menu animation loop, including
-      // shadow-depth variants, then upload textures while shaders compile off-thread.
+      // Slice 5: make every shader of the rehearsal ready. Three spreads the
+      // work over frames itself, so the menu keeps moving meanwhile.
       host.progress(0.18)
       warmScene.updateMatrixWorld()
-      const mainMeshes: T.Mesh[] = []
-      const shadowMeshes: T.Mesh[] = []
-      const seenVariants = new Set<string>()
-      const seenShadowVariants = new Set<string>()
-      const textures: T.Texture[] = []
-      const seenTextures = new Set<T.Texture>()
-      warmScene.traverse((o) => {
-        const mesh = o as T.Mesh
-        if (!mesh.isMesh) return
-        const mats = [mesh.material].flat()
-        for (const material of mats) {
-          for (const value of [...Object.values(material), ...Object.values(uniformsOf(material))]) {
-            if (value instanceof T.Texture && !seenTextures.has(value)) {
-              seenTextures.add(value)
-              textures.push(value)
-            }
-          }
-        }
-        const geomFlags =
-          '|' +
-          Number(!!(o as T.InstancedMesh).isInstancedMesh) +
-          '|' +
-          Number(!!(o as T.SkinnedMesh).isSkinnedMesh) +
-          '|' +
-          Number(!!(o as T.InstancedMesh).instanceColor)
-        const key = mats.map((m) => m.id).join(',') + geomFlags
-        if (!seenVariants.has(key)) {
-          seenVariants.add(key)
-          mainMeshes.push(mesh)
-        }
-        if (mesh.castShadow) {
-          // Thin leaves cast from both sides and need a different depth program from solid props.
-          const side = mats[0].shadowSide ?? mats[0].side
-          const skey = (mesh.customDepthMaterial?.id ?? 0) + '|' + side + geomFlags
-          if (!seenShadowVariants.has(skey)) {
-            seenShadowVariants.add(skey)
-            shadowMeshes.push(mesh)
-          }
-        }
-      })
-
-      const compilePromises: Promise<unknown>[] = []
-      const shadowTarget = new T.WebGLRenderTarget(1, 1)
-      try {
-        for (let i = 0; i < mainMeshes.length;) {
-          let budget = 2
-          while (i < mainMeshes.length && budget > 0) {
-            const mesh = mainMeshes[i++]
-            const heavy = [mesh.material].flat().some((m) => (m as T.ShaderMaterial).isShaderMaterial)
-            compilePromises.push(renderer.compileAsync(mesh, warmCam, warmScene))
-            budget -= heavy ? 2 : 1
-          }
-          await host.yieldFrame()
-        }
-        for (let i = 0; i < shadowMeshes.length; i += 2) {
-          for (let j = i; j < Math.min(i + 2, shadowMeshes.length); j++) {
-            compilePromises.push(
-              compileShadowAsync(renderer, shadowMeshes[j], warmCam, warmScene, shadowTarget),
-            )
-          }
-          await host.yieldFrame()
-        }
-        compilePromises.push(
-          this.effects.mirror.compileSliced(renderer, warmScene, warmCam, () => host.yieldFrame(), 2),
-        )
-        compilePromises.push(this.glow.compile(renderer, warmScene, warmCam, this.effects.emitters))
-        compilePromises.push(warmPortraits(renderer))
-        await host.yieldFrame()
-        void host.calm().then(rehearseSpread)
-        // Drawing with a shader that is still compiling freezes the page.
-        compilePromises.push(...this.arena.compile(renderer))
-        await host.yieldFrame()
-        for (let i = 0; i < textures.length; i += 3) {
-          for (let j = i; j < Math.min(i + 3, textures.length); j++) renderer.initTexture(textures[j])
-          await host.yieldFrame()
-        }
-        // Shaders are most of the wait, so they fill most of the bar.
-        let compiled = 0
-        for (const p of compilePromises)
-          void p.then(
-            () => host.progress(0.2 + (0.72 * ++compiled) / compilePromises.length),
-            () => {},
-          )
-        await Promise.all(compilePromises)
-        this.arena.warm(renderer)
-        await host.yieldPace(0)
-      } finally {
-        shadowTarget.dispose()
-      }
+      // Shaders are most of the wait, so they fill most of the bar.
+      toScreen(renderer)
+      const scene = compiled(renderer, warmScene, warmCam, null, (share) => host.progress(0.2 + 0.62 * share))
+      const passes = [
+        this.effects.mirror.compileSliced(renderer, warmScene, warmCam, () => host.yieldFrame(), 2),
+        this.glow.compile(renderer, warmScene, warmCam, this.effects.bright),
+        this.effects.compile(renderer),
+        host.spellShadows.compile(renderer),
+        compileFloor(renderer),
+        compilePuddles(renderer, inPuddle),
+        warmPortraits(renderer),
+        host.picture.compile(warmCam, this.moving()),
+        this.effects.spells.compile(renderer),
+        this.field.compile(renderer),
+        ...this.arena.compile(renderer),
+      ]
+      void host.calm().then(rehearseSpread)
+      await Promise.all([scene, ...passes])
+      await shadowsCompiled(renderer, warmScene)
+      host.progress(0.92)
+      this.arena.warm(renderer)
+      this.field.warm(renderer)
+      this.effects.spells.warm(renderer)
+      await host.yieldPace(0)
 
       // Slice 6 (pre-menu 16x16 draws): spread first-draw GPU pipeline creation
       // across small slices (~4-6 shaders per frame) so no single menu frame stalls
@@ -598,15 +556,7 @@ export class MatchWorld {
           effectChildren[i].visible = i >= start && i < end
         }
       }
-      const noShadowDraw = (r: T.WebGLRenderer, fn: () => void) => {
-        const autoShadow = r.shadowMap.autoUpdate
-        r.shadowMap.autoUpdate = false
-        try {
-          fn()
-        } finally {
-          r.shadowMap.autoUpdate = autoShadow
-        }
-      }
+      const noShadowDraw = (r: Renderer, fn: () => void) => aside(r, true, fn)
 
       // 6a1: Arena meshes only (printMaterial, outline, chips, clouds).
       await host.runPreMenu((r) => {
@@ -632,17 +582,19 @@ export class MatchWorld {
       })
       await host.yieldPace(40)
 
-      // 6a3: Shadow depth pass via standard renderTiny (Arena + Heroes already warmed).
+      // 6a3: Shadow depth pass.
       await host.runPreMenu((r) => {
         this.arena.root.visible = true
         renderTiny(r, warmScene, warmCam)
+        if (canTrace(r)) this.soft.render(r, warmSun)
       })
       await host.yieldPace(40)
 
       // 6b: WaterMirror reflection pass (linear target reflected materials).
       await host.runPreMenu((r) => {
         noShadowDraw(r, () => {
-          this.effects.warm(r)
+          this.effects.warm(r, game)
+          this.air.render(r, warmCam)
           this.effects.mirror.render(r, warmScene, warmCam, game.fields, this.arena.print, true)
         })
       })
@@ -682,6 +634,7 @@ export class MatchWorld {
       await host.runPreMenu((r) => {
         setEffects(halfEffects, effectChildren.length)
         noShadowDraw(r, () => renderTiny(r, warmScene, warmCam))
+        host.picture.warm(warmCam, this.moving())
         setEffects(0, effectChildren.length)
       })
 
@@ -708,17 +661,51 @@ export class MatchWorld {
       this.impact.clear()
       this.blobs.count = 0
       this.blobs.visible = false
-      warmSun.shadow.dispose()
     }
   }
 
+  // Nobody is drawn with more triangles than their size on the screen can show.
+  private thin() {
+    const { camera, renderer } = this.host
+    const metre = renderer.domElement.height / (2 * Math.tan((camera.fov * Math.PI) / 360))
+    for (const { hero } of this.cast.values())
+      if (hero instanceof Hero && hero.root.visible)
+        hero.seen(
+          shown(detail)
+            ? (metre * hero.root.scale.x) / camera.position.distanceTo(hero.root.position)
+            : undefined,
+        )
+  }
+
+  // Follow rays only while a spell is bright enough to throw a shadow.
+  private trace(dt: number, high: boolean, game: Game) {
+    const { camera, renderer, spellShadows } = this.host
+    fitLooks(high, canTrace(renderer))
+    this.soft.render(renderer, this.host.sun)
+    if (shown(skyLight) || this.effects.spells.all.length || spellShadows.simple)
+      this.field.render(renderer, game)
+    this.effects.spells.render(renderer, this.host.emitters)
+    if (!canTrace(renderer)) return spellShadows.trace(renderer)
+    const solids: Solid[] = this.arena.solids().map((mesh) => ({ mesh }))
+    for (const { hero } of this.cast.values()) if (hero.root.visible) solids.push(hero.solid)
+    rays.study(solids)
+    const puddles = shown(puddleMirror) && rainfall() > 0
+    const shade = floorDue(dt)
+    if (spellShadows.needed || shade || puddles) rays.update(solids)
+    spellShadows.trace(renderer)
+    if (shade) traceFloor(renderer)
+    if (puddles) mirrorPuddles(renderer, camera, inPuddle)
+  }
+
   begin() {
+    rays.tidy()
+    clearUp()
     this.director.reset()
     this.holders.clear()
     this.freed = undefined
     this.felled = Infinity
     this.layoutSeed = undefined
-    this.attachToMainScene()
+    this.joinCourt()
     this.kick.clear()
     this.cut.clear()
     this.framedKO = false
@@ -808,6 +795,15 @@ export class MatchWorld {
     return this.stand.worldToLocal(at)
   }
 
+  // The middle of a body as it is drawn, for a swing to aim at.
+  private struck(id: string) {
+    const root = this.cast.get(id)?.hero.root
+    if (!root) return
+    const { x, y, z } = root.position
+    const size = root.scale.x
+    return { x, y: y + Math.min(1.5, 0.9 * size), z, r: 0.53 * size }
+  }
+
   tag(a: Actor) {
     const model = this.cast.get(a.id)?.hero.root
     if (model && this.edged > 0 && model.parent === this.stand) {
@@ -843,6 +839,7 @@ export class MatchWorld {
       if (this.riding && game.phase === 'intro') {
         // The party rode up on the same stone. Keep them, their cloth and the
         // camera, and let the arena notice its new map.
+        rays.tidy()
         this.effects.reset()
         this.swarm.reset()
         this.splotches.reset()
@@ -878,10 +875,12 @@ export class MatchWorld {
       if (!puppet || shrugged) continue
       if (e.kind === 'cast' || e.kind === 'rake' || e.kind === 'stamp' || e.kind === 'fury')
         puppet.hero.attack(!!e.heavy)
+      if (e.kind === 'cast') puppet.prey = shown(lunges) ? preyOf(game, e) : undefined
       if (e.kind === 'crack') puppet.hit = 1
       if (e.kind === 'hit') {
         puppet.hit = 1
         if (e.shock) puppet.hero.shock()
+        if (!calm) puppet.hero.buffet(e.dx, e.dz, shoveOf(e.value ?? 0))
         if (e.target === self) this.impact.jar(e)
         // The local fighter answers the controls at once, so only its pose waits.
         if (!calm) puppet.hold.hit(e.value ?? 0, e.dx, e.dz, puppet.local ? 0 : give(puppet))
@@ -929,6 +928,10 @@ export class MatchWorld {
     // water, ragdolls and remote extrapolation on the paused fight clock.
     const elapsed = dt
     if (game.hitStop) dt = 0
+    if (camera.zoom !== 1) {
+      camera.zoom = 1
+      camera.updateProjectionMatrix()
+    }
     const moving = !game.hitStop && (online || game.time !== this.packet)
     const shown = game.time === this.packet ? this.drift : 0
     this.drift =
@@ -944,6 +947,8 @@ export class MatchWorld {
     const calm = this.host.reducedMotion.matches
     const { director } = this
     director.stage.back = T.MathUtils.clamp(1.15 / camera.aspect, 1, 2)
+    director.stage.aspect = camera.aspect
+    director.stage.fov = camera.fov
     if (director.update(dt, game, calm, online)) this.impact.finish(director.stage.boss)
     const stage = director.act && director.stage
     const last = boss?.maker || (stage && director.leaving && stage.boss.maker)
@@ -1080,6 +1085,7 @@ export class MatchWorld {
       const { eye, look, court } = stage
       camera.position.lerpVectors(eye, vector.copy(camera.position), court)
       camera.lookAt(vector.lerpVectors(look, this.focus, court))
+      if (!calm) camera.rotateZ(stage.roll * (1 - court))
       if (shake) {
         const force = stage.shake * 0.24,
           t = this.intro * 41
@@ -1116,10 +1122,13 @@ export class MatchWorld {
     }
     if (shake && !game.hitStop) this.kick.apply(camera, dt, group)
     else this.kick.clear()
+    this.film(camera, elapsed, stage || undefined, calm)
     camera.updateMatrixWorld()
     if (boss?.maker || stage?.boss.maker) veilAround(stage ? [] : live, camera, this.host.renderer)
     const fog = scene.fog as T.Fog
-    fog.near = dist + 8 + (front - back) * 0.35
+    // A long lens stands further back, and the haze goes back with it.
+    const further = stage ? stage.further * (1 - stage.court) : 0
+    fog.near = dist + 8 + (front - back) * 0.35 + further
     fog.far = fog.near + 32
     const dim = game.hazards.some(
       (h) => (h.kind !== 'work' && h.kind !== 'cask' && h.kind !== 'coin') || h.spell === 'yyyy',
@@ -1144,7 +1153,7 @@ export class MatchWorld {
     if (joining) this.inkId = Math.max(0, this.inkId)
     this.sky.update(dt, game, this.focus, high, calm)
     this.arena.update(dt, game, camera, this.host.reducedMotion.matches, this.drift)
-    this.arena.light.shine(scene, sun, sky, this.arena.groundTone)
+    this.arena.light.shine(scene, sun, sky, this.host.rim, this.arena.groundTone)
     this.rewards.update(game, dt, camera, calm, shared ? undefined : self, (x, z) => this.arena.offset(x, z))
     this.swarm.update(game, this.drift, stage?.bugs)
     let blobCount = 0
@@ -1175,6 +1184,7 @@ export class MatchWorld {
         else if (a.kind !== 'player') p.hero.standOut()
         if (a.kind === 'player' && game.mode === 'pvp' && p.hero instanceof Hero && (couch || !local))
           p.hero.standOut(seatColor(game, a.id), local)
+        quieten(p.hero.root)
         p.hero.root.scale.setScalar(a.scale)
         p.hero.root.position.set(a.x, a.y, a.z)
         p.hero.root.rotation.y = Math.atan2(a.dx, a.dz)
@@ -1297,7 +1307,7 @@ export class MatchWorld {
         const { x, z } = p.hero.root.position
         if (
           Math.hypot(x - camera.position.x, z - camera.position.z) <
-          (a.kind === 'player' ? 4.2 : 2.4) + 1.6 * radius(a)
+          director.stage.nearest - (a.kind === 'player' ? 0 : 1.8) + 1.6 * radius(a)
         )
           p.hero.root.visible = false
       }
@@ -1338,6 +1348,7 @@ export class MatchWorld {
               compression: calm ? 0 : Math.max(compression, jolt),
               gauge: a.prop?.fill,
               time: game.time + this.drift,
+              prey: p.prey ? this.struck(p.prey) : undefined,
             }
           : {},
         placed?.actor ?? a,
@@ -1382,8 +1393,64 @@ export class MatchWorld {
     this.air.update(dt, game, this.arena.contactMap, high, this.arena.heaps.root.visible)
     if (this.host.numbers()) this.damage.update(burst, camera, dist, this.cut.hud)
     else this.damage.clear()
-    this.impact.update(elapsed, camera, shake, this.cut, !this.host.resolution.busy)
+    // A shutter that knows what moves has no need of the print's own.
+    const blurs = this.take !== 0 && this.host.picture.films(shutter)
+    this.impact.update(elapsed, camera, shake, this.cut, !this.host.resolution.busy && !blurs)
     return high
+  }
+
+  private show({ renderer, scene, camera, sun, picture }: MatchHost) {
+    // A print that copies the picture has to be part of it.
+    const over =
+      this.take && !this.impact.copies && picture.films() ? [this.impact.root, this.damage.root] : []
+    const seen = over.map((o) => o.visible)
+    for (const o of over) o.visible = false
+    const straight = picture.lean(camera)
+    renderer.render(scene, camera)
+    straight()
+    over.forEach((o, i) => (o.visible = seen[i]))
+    picture.finish(camera, sun, this.moving(), () => {
+      if (!over.length) return
+      const { background } = scene
+      const layers = camera.layers.mask
+      // A background would be painted over the shot.
+      scene.background = null
+      camera.layers.set(PRINTED)
+      renderer.render(scene, camera)
+      camera.layers.mask = layers
+      scene.background = background
+    })
+  }
+
+  // Put the lens of the shot on the camera, if this is one.
+  private film(camera: T.PerspectiveCamera, dt: number, stage: Director['stage'] | undefined, calm: boolean) {
+    const { lens, cut } = this
+    const before = this.take
+    lens.open = this.take = 0
+    if (!shown(lenses)) return
+    const away = (at: T.Vector3) => camera.worldToLocal(at).z * -1
+    camera.updateMatrixWorld()
+    if (stage && stage.court < 1) {
+      this.take = stage.shot + 1
+      const deep = 1.5 + 0.8 * stage.boss.scale
+      lens.set(stage.glass, away(vector.copy(stage.focus)), deep, 1 - stage.court)
+      camera.zoom = T.MathUtils.lerp(lens.glass.mm / NORMAL, 1, stage.court)
+      lens.smear = (1 - stage.court) ** 2
+    } else if (cut.strength > 0 && cut.hit && cut.hit.kind !== 'smash') {
+      this.take = -1
+      lens.set(cut.glass, away(vector.copy(cut.focus)), cut.deep, cut.strength)
+      camera.zoom = cut.long
+    }
+    lens.passed = calm ? 0 : dt
+    lens.cut = this.take !== before
+    if (camera.zoom !== 1) camera.updateProjectionMatrix()
+  }
+  // Whatever leaves a trail behind it in a shot.
+  private *moving() {
+    for (const { hero } of this.cast.values()) yield hero.root
+    yield this.effects.root
+    // Cover, gates and debris. Rain and paper throw no shadow, nor do they count.
+    for (const o of this.arena.root.children) if (o instanceof T.InstancedMesh && o.castShadow) yield o
   }
 
   // While a title spread is `hidden` over the court, draw just the first frames,
@@ -1397,6 +1464,8 @@ export class MatchWorld {
     if (!skip && host.resolution.measure(dt)) host.resize()
     const high = this.stageFrame(dt, game, self, online, couch, host.scene, host.camera, host.sun, host.sky)
     if (game.hitStop) dt = 0
+    host.picture.begin(this.take && !skip ? this.lens : undefined)
+    toScreen(host.renderer)
     this.arena.upload(host.renderer)
     this.arena.foresee(game, host.renderer, host.scene, host.camera)
     if (skip) return this.effects.contacts
@@ -1404,8 +1473,11 @@ export class MatchWorld {
     host.scene.updateMatrixWorld()
     const autoUpdate = host.scene.matrixWorldAutoUpdate
     host.scene.matrixWorldAutoUpdate = false
+    this.thin()
+    this.trace(dt, high, game)
     try {
-      this.effects.flow(host.renderer, dt)
+      this.effects.flow(host.renderer, dt, game, host.reducedMotion.matches)
+      this.air.render(host.renderer, host.camera)
       this.effects.mirror.render(
         host.renderer,
         host.scene,
@@ -1413,13 +1485,14 @@ export class MatchWorld {
         game.fields,
         this.arena.print,
         high,
-        this.cast.values(),
+        [...this.cast.values()],
       )
       // Reflections can show actors behind the camera edge. Only trim the
       // main pass now, leaving a margin for shadows cast onto the court.
       // stageFrame restores visibility and keeps off-screen poses current.
       this.view.setFromProjectionMatrix(
         this.projection.multiplyMatrices(host.camera.projectionMatrix, host.camera.matrixWorldInverse),
+        host.camera.coordinateSystem,
       )
       for (const p of this.cast.values()) {
         const root = p.hero.root
@@ -1428,7 +1501,7 @@ export class MatchWorld {
       }
       this.arena.heaps.render(host.renderer, host.scene, host.camera, this.arena.now, high)
       this.glow.render(host.renderer, host.scene, host.camera, this.effects.emitters, high)
-      host.renderer.render(host.scene, host.camera)
+      this.show(host)
     } finally {
       host.scene.matrixWorldAutoUpdate = autoUpdate
     }

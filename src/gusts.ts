@@ -1,5 +1,7 @@
 import { Vector4, type IUniform } from 'three'
+import { exp, Fn, If, length, Loop, max, smoothstep, uniformArray, vec3 } from 'three/tsl'
 import type { GameEvent, Point } from './model.ts'
+import type { Shade } from './shade.ts'
 
 // The air a big blow shoves outward. Whatever is loose on the court leans on
 // it: flakes and seeds, tufts, scarves and coats. Nothing in the match reads
@@ -56,19 +58,23 @@ export function draught(x: number, z: number, out: Point) {
 
 // How far the same blows have carried something adrift, in metres. It eases
 // home again long after the front has passed, too slowly to look pulled.
-export const gustShader = /* glsl */ `
-uniform vec4 gusts[${MOST}];
-vec3 blown(vec2 p){
-  vec3 at=vec3(0.);
-  for(int i=0;i<${MOST};i++){
-    vec4 g=gusts[i];
-    if(g.w<=0.) continue;
-    vec2 away=p-g.xy;
-    float d=length(away), near=1.-d/(4.+5.*g.w), t=g.z-d/${FRONT.toFixed(1)};
-    if(near<=0. || t<=0.) continue;
-    float carry=g.w*near*(1.-exp(-9.*t))*(1.-smoothstep(.25,1.,g.z/${LIFE.toFixed(1)}));
-    at+=carry*vec3(6.*away/max(d,.3),1.5).xzy;
-  }
-  return at;
-}
-`
+const blasts = uniformArray(gusts.value, 'vec4')
+export const blown = Fn(([p]: [Shade]) => {
+  const at = vec3(0).toVar()
+  Loop(MOST, ({ i }: { i: Shade }) => {
+    const g = blasts.element(i).toVar()
+    const away = p.sub(g.xy).toVar()
+    const d = length(away).toVar()
+    const near = d.div(g.w.mul(5).add(4)).oneMinus()
+    const t = g.z.sub(d.div(FRONT))
+    If(g.w.greaterThan(0).and(near.greaterThan(0)).and(t.greaterThan(0)), () => {
+      const carry = g.w
+        .mul(near)
+        .mul(exp(t.mul(-9)).oneMinus())
+        .mul(smoothstep(0.25, 1, g.z.div(LIFE)).oneMinus())
+      const push = away.mul(6).div(max(d, 0.3))
+      at.addAssign(carry.mul(vec3(push.x, 1.5, push.y)))
+    })
+  })
+  return at
+})

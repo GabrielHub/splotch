@@ -1,9 +1,9 @@
-import type { WebGLRenderer } from 'three'
 import type { Game } from './model'
 import { introduce } from './chapterArt'
 import { chapter } from './floorCards'
 import { floorOf, introSeconds, isBossWave } from './systems/tower'
 import { play } from './motion'
+import type { Renderer } from './passes.ts'
 import './floorCards.css'
 
 // Calls run over live play. The full-screen introductions follow the
@@ -68,7 +68,7 @@ export function announce(...lines: Call[]) {
 }
 // Calls wait out a pause and the long first frame of a match. Returns whether
 // an opaque spread hides the whole court.
-export function updateBanner(dt: number, game: Game, renderer: WebGLRenderer) {
+export function updateBanner(dt: number, game: Game, renderer: Renderer) {
   if (game.phase === 'intro' && game.mode === 'horde') {
     if (introWave !== game.wave) {
       clearBanner()
@@ -95,9 +95,10 @@ export function updateBanner(dt: number, game: Game, renderer: WebGLRenderer) {
   }
   if (left > 0) {
     // The call that opens a round keeps to the match clock. In a room that runs on
-    // while a slow machine builds the stage, and 'Fight!' must not come late.
-    if (game.mode === 'pvp' && calls.length)
-      left = Math.min(left, game.phase === 'intro' ? Math.max(dt, game.timer) : OUT)
+    // while a slow machine builds the stage, and 'Fight!' must not come late. A match
+    // at this screen loses time in its first long frames, and it must not come early
+    // either, or whoever presses at once is not heard.
+    if (game.mode === 'pvp' && calls.length) left = game.phase === 'intro' ? game.timer + 2 * dt : dt
     const staying = left > OUT
     if ((left -= dt) <= 0) next()
     else if (staying && left <= OUT) dismiss()

@@ -1,3 +1,5 @@
+import { uniform } from 'three/tsl'
+
 // How many pixels to draw. Low and Ultra are fixed. Auto starts at the full
 // resolution of the display and gives some up if this computer can't keep pace.
 export type Quality = 'auto' | 'ultra' | 'low'
@@ -17,10 +19,14 @@ const WINDOW = 0.75
 const BUSY = 1 / 57
 
 // Weight of a pen line in device pixels, relative to a 1080p frame.
-export const penWeight = { value: 1 }
+export const penWeight = uniform(1)
 
 export class Resolution {
   quality: Quality = 'auto'
+  // Dots to a CSS pixel in the finished picture. More than were drawn, unless this
+  // computer has no time left to enlarge them well.
+  sharpest = 1
+  private plain = false
   private step = 0
   private native = UHD
   private frames = 0
@@ -28,6 +34,8 @@ export class Resolution {
   private settle = 0
   private last = 0
   private trim = false
+  // Matches that this computer had to give detail up in.
+  private tired = 0
   private depth = 0
   private pace = 0
 
@@ -51,13 +59,16 @@ export class Resolution {
   fit(width: number, height: number, ratio: number) {
     this.native = width * height * ratio ** 2
     const fitted = Math.sqrt(this.pixels / (width * height))
+    this.sharpest = this.plain ? fitted : Math.sqrt(Math.min(this.native, UHD) / (width * height))
     penWeight.value = Math.max(1, (height * fitted) / 1080)
     return fitted
   }
-  // Give a sharper picture another try with each match.
+  // Give a sharper picture another try with each match. Detail gets one more try.
+  // After that it stays off, or it would vanish in the middle of every match.
   begin() {
     this.step = Math.max(0, this.step - 1)
-    this.trim = false
+    this.trim = this.tired > 1
+    this.plain = false
     this.depth = 0
     this.last = 0
     this.rest(1.5)
@@ -70,7 +81,7 @@ export class Resolution {
   measure(dt: number) {
     const stalled = dt >= STALL && this.last < STALL
     this.last = dt
-    if (this.quality !== 'auto' || stalled || this.depth === soft.length) return false
+    if (this.quality !== 'auto' || stalled || this.plain) return false
     if (this.settle > 0) {
       this.settle -= dt
       return false
@@ -82,21 +93,21 @@ export class Resolution {
     const before = this.pixels
     this.rest(0)
     if (mean < SLOW) return false
-    if (this.trim) {
-      do this.depth++
-      while (this.depth < soft.length && this.pixels === before)
-      this.rest(0.5)
-      return this.pixels !== before
-    }
-    // Skip steps that are larger than the display or still far too slow.
-    const afford = Math.min(before * 0.95, (before / mean) * (SLOW * 0.9))
-    while (this.step < steps.length - 1 && this.pixels > afford) this.step++
-    if (this.pixels === before) {
-      this.trim = true
-      this.rest(0.5)
-      return false
-    }
+    if (this.depth === soft.length) return (this.plain = true)
     this.rest(0.5)
-    return true
+    if (!this.depth) {
+      // Skip steps that are larger than the display or still far too slow.
+      const afford = Math.min(before * 0.95, (before / mean) * (SLOW * 0.9))
+      while (this.step < steps.length - 1 && this.pixels > afford) this.step++
+      if (this.pixels !== before) return true
+      if (!this.trim) {
+        this.trim = true
+        this.tired++
+        return false
+      }
+    }
+    do this.depth++
+    while (this.depth < soft.length && this.pixels === before)
+    return this.pixels !== before
   }
 }

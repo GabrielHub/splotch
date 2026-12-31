@@ -1,4 +1,5 @@
 import * as T from 'three'
+import type { Renderer } from './passes'
 import { drawFall } from './effects/revive'
 import { seatColor } from './splotch'
 import { type Game, type GameEvent, type Actor } from './model'
@@ -11,7 +12,24 @@ import { tags } from './couch'
 import type { Footfall } from './footfalls'
 import { blow, gust, stillAir } from './gusts'
 import { Soles, Tracks } from './tracks'
-import { EffectDraw, axis, path, rot, up, element, pale, plating, saturate, tau } from './effects/draw'
+import { swirl } from './swirl.ts'
+import { bulk } from './bulk.ts'
+import { blaze } from './blaze.ts'
+import { heat } from './heat.ts'
+import { closed, type Pages } from './pages.ts'
+import {
+  colorOf,
+  EffectDraw,
+  axis,
+  path,
+  rot,
+  up,
+  element,
+  pale,
+  plating,
+  saturate,
+  tau,
+} from './effects/draw'
 import { drawActor } from './effects/actors'
 import { drawStreams, holdStream, type Stream } from './effects/washes'
 import { drawHazard } from './effects/warnings'
@@ -22,9 +40,24 @@ import { drawSeams } from './effects/seams'
 import { clearFieldCache, drawField, pruneFieldCache } from './effects/fields'
 import { drawLamps } from './effects/lamps'
 import { drawProjectile } from './effects/projectiles'
+import { Motes, motes } from './effects/motes'
+import { HOT, stuffOf, throwOf, THROWS } from './effects/throws'
+import { shown } from './looks'
 
 const rand = Math.random
 const sparkHot = ['#fff5df', '#ffc46a', '#f8651a']
+// Loose ink is a step duller than the spell that dropped it. Fire leaves soot,
+// because a red shape on the floor is a warning.
+const night = new T.Color('#2b2350'),
+  soot = new T.Color('#8a7487')
+const looseInks = new Map<string, T.Color>()
+function loose(color: string, spell: Parameters<typeof element>[0]) {
+  const burnt = element(spell) === 'flame' || element(spell) === 'meteor'
+  const key = burnt ? 'soot' : color
+  let c = looseInks.get(key)
+  if (!c) looseInks.set(key, (c = burnt ? soot : colorOf(color).clone().lerp(night, 0.3)))
+  return c
+}
 type Spark = {
   x: number
   y: number
@@ -60,12 +93,18 @@ export class Effects {
   private launches = new Map<number, number>()
   private streams = new Map<string, Stream>()
   private liveProjectiles = new Set<number>()
+  // Where the pages of a moving floor were on the last frame.
+  private pages?: Pages
   private soles = new Soles()
   private tracks = new Tracks()
-  constructor(lights?: T.PointLight[]) {
+  // Only a graphics card that can be asked to move things has these.
+  readonly motes?: Motes
+  constructor(lights?: T.PointLight[], gpu = false) {
+    if (gpu) this.motes = new Motes()
     this.draw = new EffectDraw(lights)
     this.root = this.draw.root
     this.root.add(this.tracks.mesh)
+    if (this.motes) this.root.add(this.motes.mesh)
     this.mirror = this.draw.magic.mirror
     this.emitters = this.draw.magic.emitters
     this.lighting = this.draw.magic.lighting
@@ -112,6 +151,8 @@ export class Effects {
     this.soles.clear()
     this.tracks.reset()
     stillAir()
+    swirl.reset()
+    this.motes?.reset()
     this.draw.magic.reset()
     for (const b of this.draw.all) {
       b.count = 0
@@ -119,6 +160,18 @@ export class Effects {
     }
     for (const l of this.draw.lights) l.intensity = 0
     this.draw.glows.length = 0
+    this.draw.spells.reset()
+  }
+  // A blow throws the air and some of its own ink outward.
+  private burst(e: GameEvent) {
+    const power = Math.min(1, e.r * (e.heavy || e.hazard ? 0.34 : 0.2))
+    const { x, z } = this.pages ? closed(this.pages, e) : e
+    swirl.push(x, z, 0.6 + 0.5 * e.r, e.dx * 3, e.dz * 3, {
+      strength: 0.9,
+      out: 5 + 6 * power,
+      ink: 0.6 + 0.4 * power,
+      color: loose(e.color, e.spell),
+    })
   }
   event(e: GameEvent, actors: readonly Actor[], calm = false) {
     // Water lands as ice on a cold stage and breaks up like it.
@@ -128,6 +181,7 @@ export class Effects {
     const impact = kind === 'impact',
       ko = kind === 'death',
       cast = kind === 'cast'
+    if (impact && !calm) this.burst(e)
     if (e.small && impact) {
       this.bursts.push({ e, t: 0, life: hazard === 'quake' ? 0.62 : 0.44, slash: false })
       if (this.bursts.length > 100) this.bursts.shift()
@@ -137,7 +191,10 @@ export class Effects {
     if (e.small && kind !== 'recall') {
       // Keep a local splash on each shell without a hero-sized flash or
       // a light, camera impulse and particle shower per member of a rank.
-      if (ko)
+      if (ko && this.tossing) {
+        const way = { dx: 0, dz: 0 }
+        this.motes!.toss('blot', { out: 2.4, up: 5, along: 0 }, 6, { x, y: y + 0.1, z }, way, color)
+      } else if (ko)
         for (let i = 0; i < 5 && this.sparks.length < 1900; i++) {
           const a = rand() * tau
           this.sparks.push({
@@ -184,6 +241,7 @@ export class Effects {
     if (ko || cast || impact) this.draw.light(x, Math.max(1.6, y), z, color, hazard ? 99 : big ? 47 : 13)
     // Each reaction is followed by its impact. Only that impact contributes
     // sparks and point lights, leaving the mixing cue clear of duplicate flashes.
+    if (this.tossing) return this.scatter(e, back ? crew : color)
     const count = back ? 90 : impact ? (hazard ? 72 : big ? 52 : 24) : (sparkCounts[kind] ?? 0)
     for (let i = 0; i < count && this.sparks.length < 1900; i++) {
       const a = rand() * tau
@@ -206,6 +264,35 @@ export class Effects {
         dust,
       })
     }
+  }
+  // Everything drawn into the picture of the light. Motes join it, but a few
+  // sparks alone are not worth taking one.
+  get bright(): readonly T.Object3D[] {
+    return this.motes ? [...this.emitters, this.motes.mesh] : this.emitters
+  }
+  private get tossing() {
+    return !!this.motes && shown(motes)
+  }
+  // What an event throws off, by the recipes in throws.ts.
+  private scatter(e: GameEvent, color: string) {
+    const name = throwOf(e)
+    if (!name) return
+    const m = this.motes!
+    // One blow can break a dozen stones. The blow itself matters more.
+    if (e.kind === 'break' && m.crowded) return
+    const { x, y, z, r, spell, dx, dz } = e
+    const recipe = THROWS[name]
+    // The bigger the blast, the further everything goes.
+    const reach = name === 'blast' || name === 'impact' ? Math.max(1, (r * 4) / recipe.out) : 1
+    const force = { ...recipe, out: recipe.out * reach }
+    const at = { x, y: y + 0.22, z },
+      way = { dx, dz }
+    const own = name === 'death' ? 'blot' : stuffOf(element(spell), isIcy())
+    const main = recipe.count * recipe.share
+    m.toss(own, force, main, at, way, own === 'ember' ? HOT : color)
+    m.toss('spark', force, (recipe.count - main) * 0.7, at, way, color)
+    m.toss('spark', force, (recipe.count - main) * 0.3, at, way, pale)
+    m.toss('chip', force, recipe.chips, at, way, name === 'crack' ? plating : '#8a8290')
   }
   indexActors(g: Game) {
     const byId = this.draw.actorById
@@ -239,11 +326,13 @@ export class Effects {
       m = this.draw.magic
     m.begin(t, cam, elevation)
     m.backdrop.begin(high)
+    this.draw.bodied = m.surfaces.body(high && g.fields.length <= 16, dt)
+    this.pages = layout(g).pages
     m.fields.update(
       g.fields,
       this.draw.age,
       (x, z, size) => m.stamp('surface', x, 0, z, size, pale),
-      layout(g).pages,
+      this.pages,
     )
     this.draw.dim(dt)
     for (let i = 0; i < this.draw.all.length; i++) this.draw.all[i].count = 0
@@ -288,6 +377,7 @@ export class Effects {
     this.bursts.length = nb
 
     this.updateSparks(g, dt)
+    this.motes?.update(dt, elevation)
     blow(dt)
     this.tracks.update(dt)
     this.footfalls(g)
@@ -307,6 +397,8 @@ export class Effects {
     }
     for (let i = 0; i < g.fields.length; i++) drawField(this.draw, g, g.fields[i])
     pruneFieldCache(g.fields)
+    if (m.smoky || m.surfaces.clouds.mesh.count) bulk.update(g)
+    else bulk.rest()
     this.lighting.update(this.draw.lights)
     for (let i = 0; i < this.draw.all.length; i++) this.draw.all[i].flush()
     m.end()
@@ -315,19 +407,56 @@ export class Effects {
   get glows() {
     return this.draw.glows
   }
+  get spells() {
+    return this.draw.spells
+  }
   get lights() {
     return this.draw.lights
   }
 
+  compile(renderer: Renderer) {
+    return this.draw.magic.fields.waves.compile(renderer)
+  }
   // Run the waves once, so the first pool of a match needs no new program.
-  warm(renderer: T.WebGLRenderer) {
+  warm(renderer: Renderer, g: Game) {
     this.draw.magic.fields.waves.warm(renderer)
+    swirl.warm(renderer, g)
+    blaze.warm(renderer)
+    bulk.warm(renderer)
+    this.motes?.warm(renderer)
   }
 
   // Move the water on by a frame. Needs the pools of this frame's update.
-  flow(renderer: T.WebGLRenderer, dt: number) {
+  flow(renderer: Renderer, dt: number, g: Game, calm: boolean) {
     const { fields } = this.draw.magic
+    if (!calm && swirl.due(dt)) this.breeze(g)
+    if (calm) heat.rest()
+    swirl.update(renderer, dt, g)
+    blaze.update(renderer, dt, this.draw.magic.burning)
+    bulk.render(renderer)
     fields.waves.update(renderer, dt, fields.flooded)
+    this.motes?.run(renderer)
+  }
+
+  // Whatever crosses the court stirs the air over it. Spells leave ink there.
+  private breeze(g: Game) {
+    const { pages } = layout(g)
+    const at = (p: Actor | Game['projectiles'][number]) => (pages ? closed(pages, p) : p)
+    for (const p of g.projectiles)
+      if (p.y < 2.4) {
+        const { x, z } = at(p)
+        swirl.push(x, z, 0.32 + 0.4 * p.r, p.vx * 0.4, p.vz * 0.4, {
+          strength: 0.6,
+          ink: p.heavy ? 0.36 : 0.26,
+          color: loose(p.color, p.spell),
+        })
+      }
+    for (const a of g.actors) {
+      const speed = a.vx * a.vx + a.vz * a.vz
+      if (a.hp <= 0 || a.y >= 1 || speed <= 9) continue
+      const { x, z } = at(a)
+      swirl.push(x, z, 0.55 * a.scale, a.vx * 0.6, a.vz * 0.6)
+    }
   }
 
   // Bodies shove the water as they cross it, and it falls from above on the
@@ -336,10 +465,10 @@ export class Effects {
     const { fields } = this.draw.magic
     if (!fields.flooded) return
     for (const a of g.actors)
-      if (a.hp > 0 && a.y < 0.5 && fields.surfaceAt(a.x, a.z) === 'water')
+      if (a.hp > 0 && a.y - ground(g, a) < 0.5 && fields.surfaceAt(a.x, a.z) === 'water')
         fields.wade(a.x, a.z, isBoss(a.kind) ? 1.1 : 0.42, a.vx, a.vz, dt)
     for (const p of g.projectiles)
-      if (p.y < 1.6 && fields.surfaceAt(p.x, p.z) === 'water')
+      if (p.y - ground(g, p) < 1.6 && fields.surfaceAt(p.x, p.z) === 'water')
         fields.wade(p.x, p.z, 0.34, p.vx * 0.4, p.vz * 0.4, dt)
     const rain = rainfall()
     if (!rain) return
@@ -395,6 +524,7 @@ export class Effects {
 
   private updateSparks(g: Game, dt: number) {
     const m = this.draw.magic
+    const { crest } = layout(g)
     let ns = 0
     for (let i = 0; i < this.sparks.length; i++) {
       const d = this.sparks[i]
@@ -404,7 +534,7 @@ export class Effects {
       d.z += d.w * dt
       d.y += d.v * dt
       d.v -= dt * 21
-      if (d.y < 0) {
+      if (d.y < crest) {
         const floor = ground(g, d)
         if (d.y < floor) {
           if (!d.dust || d.v > -2.8) continue

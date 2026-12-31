@@ -1,5 +1,22 @@
 import * as T from 'three'
+import {
+  attribute,
+  cameraProjectionMatrix,
+  Fn,
+  length,
+  modelViewMatrix,
+  positionGeometry,
+  reference,
+  referenceBuffer,
+  texture,
+  uniform,
+  varying,
+  vec2,
+  vec4,
+} from 'three/tsl'
 import { bind, creatures, joints, palm, rivals, type Joint } from './fighterArt.ts'
+import { boneNumbers } from './rig.ts'
+import { display, Drawn, type Shade } from './shade.ts'
 
 // Three brush stamps share a strip. Dark traps between the bones keep the
 // drawings legible over both the white discharge and the violet silhouette.
@@ -97,7 +114,7 @@ function drawing(rest: typeof bind, still = false) {
   const g = new T.BufferGeometry()
   g.setAttribute('position', new T.Float32BufferAttribute(base, 3))
   g.setAttribute('tip', new T.Float32BufferAttribute(tip, 3))
-  g.setAttribute('skinIndex', new T.Uint16BufferAttribute(rig, 4))
+  g.setAttribute('skinIndex', boneNumbers(rig))
   g.setAttribute('skinWeight', new T.Float32BufferAttribute(weights, 4))
   g.setAttribute('corner', new T.Float32BufferAttribute(corners, 4))
   g.setIndex(indices)
@@ -105,43 +122,55 @@ function drawing(rest: typeof bind, still = false) {
   return g
 }
 
+const corner = attribute('corner', 'vec4')
+// Stretch a stamp between two joints as the camera sees them.
+export const stamped = (a: Shade, b: Shade, corner: Shade, scale: Shade) => {
+  const p = a.add(b).mul(0.5).toVar()
+  const w = corner.z.mul(scale).toVar()
+  const axis = a.xy.sub(b.xy).toVar()
+  const span = length(axis).toVar()
+  const up = vec2(span.greaterThan(0.0001).select(axis.div(span), vec2(0, 1))).toVar()
+  const at = corner.xy
+    .sub(0.5)
+    .mul(vec2(w, w.add(span)))
+    .toVar()
+  p.xy.addAssign(vec2(up.y, up.x.negate()).mul(at.x).add(up.mul(at.y)))
+  // Print on the near face of the body while retaining scenery depth.
+  return p.mul(scale.mul(0.84).div(p.z).add(1))
+}
+export const tiled = (corner: Shade) => vec2(corner.x.add(corner.w).div(3), corner.y)
+
+const vertexNode = Fn((_: unknown, builder: { object: T.SkinnedMesh }) => {
+  const bones = referenceBuffer('skeleton.boneMatrices', 'mat4', builder.object.skeleton.bones.length)
+  const joint = (id: Shade, p: Shade): Shade =>
+    modelViewMatrix
+      .mul(reference('bindMatrixInverse', 'mat4'))
+      .mul(bones.element(id))
+      .mul(reference('bindMatrix', 'mat4'))
+      .mul(vec4(p, 1)).xyz
+  const rig = attribute('skinIndex', 'uvec4')
+  const a = joint(rig.x, positionGeometry).toVar()
+  const b = joint(rig.y, attribute('tip', 'vec3')).toVar()
+  const scale = length(modelViewMatrix.element(0).xyz).toVar()
+  return cameraProjectionMatrix.mul(vec4(stamped(a, b, corner, scale), 1))
+})()
+
+// Fighters share one shader. It asks whichever print is being drawn how strong
+// that one is, or each fighter would have Three build the shader again.
+type Print = { uniforms: { strength: { value: number } } }
+const strength = uniform(1).onObjectUpdate(
+  (frame: unknown) => (frame as { material: Print }).material.uniforms.strength.value,
+)
+let fragmentNode: Shade | undefined
+export const inked = (c: Shade, strength: Shade) => vec4(display(c.rgb), c.a.mul(strength))
+
 export function shockPrint(body: T.SkinnedMesh, kind: string) {
-  const material = new T.ShaderMaterial({
-    transparent: true,
-    depthWrite: false,
-    uniforms: { sheet: { value: (atlas ??= boneArt()) }, strength: { value: 1 } },
-    vertexShader: /* glsl */ `
-      #include <skinning_pars_vertex>
-      attribute vec3 tip;
-      attribute vec4 corner;
-      varying vec2 st;
-      vec3 joint(float id,vec3 p) {
-        return (modelViewMatrix*bindMatrixInverse*getBoneMatrix(id)*bindMatrix*vec4(p,1.)).xyz;
-      }
-      void main(){
-        vec3 a=joint(skinIndex.x,position), b=joint(skinIndex.y,tip);
-        vec3 p=(a+b)*.5;
-        float scale=length(modelViewMatrix[0].xyz);
-        float w=corner.z*scale;
-        vec2 axis=a.xy-b.xy;
-        float span=length(axis);
-        vec2 up=span>.0001 ? axis/span : vec2(0.,1.);
-        p.xy+=mat2(up.y,-up.x,up.x,up.y)*((corner.xy-.5)*vec2(w,w+span));
-        // Print on the near face of the body while retaining scenery depth.
-        p*=1.+.84*scale/p.z;
-        st=vec2((corner.x+corner.w)/3.,corner.y);
-        gl_Position=projectionMatrix*vec4(p,1.);
-      }`,
-    fragmentShader: /* glsl */ `
-      uniform sampler2D sheet;
-      uniform float strength;
-      varying vec2 st;
-      void main(){
-        vec4 c=texture2D(sheet,st);
-        gl_FragColor=vec4(c.rgb,c.a*strength);
-        #include <colorspace_fragment>
-      }`,
-  })
+  atlas ??= boneArt()
+  fragmentNode ??= inked(texture(atlas, varying(tiled(corner), 'st')), strength)
+  const material = new Drawn(
+    { sheet: { value: atlas }, strength: { value: 1 } },
+    { transparent: true, depthWrite: false, vertexNode, fragmentNode },
+  )
   const print = new T.SkinnedMesh(drawing(creatures[kind] ?? bind, rivals[kind]?.still), material)
   print.bind(body.skeleton, body.bindMatrix)
   print.boundingSphere = body.boundingSphere

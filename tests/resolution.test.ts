@@ -47,6 +47,27 @@ test('Auto steps down for sustained slow frames and sheds detail before it goes 
   assert.ok(r.pixels > 2450000)
 })
 
+test('a small picture is enlarged well until there is no time left for that either', () => {
+  const r = new Resolution()
+  const fit = () => r.fit(1920, 1080, 1)
+  const slower = () => {
+    for (let i = 0; i < 200; i++) if (r.measure(1 / 20)) return fit()
+    throw new Error('Never drew any less')
+  }
+  fit()
+  r.begin()
+  assert.ok(slower() < 1)
+  slower()
+  assert.equal(r.pixels, 1200000)
+  assert.equal(r.sharpest, 1)
+  assert.equal(slower(), r.sharpest)
+  assert.equal(r.pixels, 1200000)
+  assert.equal(play(r, 10, 1 / 20), 0)
+  r.begin()
+  fit()
+  assert.equal(r.sharpest, 1)
+})
+
 test('a lone stall or a fixed setting never changes the picture', () => {
   for (const quality of QUALITIES) {
     const r = new Resolution()
@@ -73,7 +94,7 @@ test('steps larger than the display are skipped', () => {
   assert.equal(play(small, 1, 1 / 20), 0)
   const phone = new Resolution()
   phone.fit(390, 844, 2)
-  assert.equal(play(phone, 10, 1 / 20), 1)
+  assert.equal(play(phone, 2.4, 1 / 20), 1)
   assert.equal(phone.pixels, 1200000)
 })
 
@@ -117,4 +138,32 @@ test('A computer counts as busy before Auto has to shed any detail', () => {
   assert.equal(r.busy, false)
   r.quality = 'low'
   assert.equal(r.busy, true)
+})
+
+test('a computer that had to give up detail in two matches starts the next without it', () => {
+  const r = new Resolution()
+  r.fit(1280, 720, 1)
+  for (const full of [true, true, false, false]) {
+    r.begin()
+    assert.equal(r.fullEffects, full)
+    play(r, 6, 1 / 30)
+    assert.equal(r.fullEffects, false)
+  }
+  r.quality = 'ultra'
+  assert.ok(r.fullEffects)
+})
+
+test('one that starts without the detail still tries the sharp steps first', () => {
+  // A computer that needs so many milliseconds for every million dots.
+  const drawn = (r: Resolution) => {
+    for (let i = 0; i < 4000; i++) r.measure(0.003 + r.pixels * (r.fullEffects ? 7.5e-9 : 5e-9))
+    return r.pixels
+  }
+  const r = new Resolution()
+  r.fit(3840, 2160, 1)
+  const matches = Array.from({ length: 6 }, () => (r.begin(), drawn(r)))
+  assert.ok(
+    matches.every((dots) => dots >= 2450000),
+    matches.join(' '),
+  )
 })

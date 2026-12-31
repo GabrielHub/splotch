@@ -8,7 +8,7 @@ import { createGame } from '../src/sim.ts'
 import { CLIMATES } from '../src/systems/climate.ts'
 import { PLACES, type Place } from '../src/systems/tower.ts'
 import { Soles } from '../src/tracks.ts'
-import { Air, FORECAST, PLAIN, weather, weatheredShader } from '../src/weather.ts'
+import { Air, FORECAST, PLAIN as plain, weather } from '../src/weather.ts'
 
 const blast: GameEvent = {
   id: 1,
@@ -82,16 +82,8 @@ test('frost keeps the print of a clean boot', () => {
   assert.equal(new Soles().step('p1')?.track, 'rime')
 })
 
-test('every climate has a look of its own in the paving and in the air, or is plain on purpose', () => {
-  const { vertexShader, fragmentShader } = new Air().mesh.material
-  for (const climate of new Set(Object.values(CLIMATES))) {
-    if (PLAIN.includes(climate)) continue
-    // Named as a condition to enter a branch, not to stay out of one.
-    const branch = new RegExp(`\\bif\\((IS_\\w+ \\|\\| )*IS_${climate.toUpperCase()}\\b`)
-    for (const [part, shader] of Object.entries({ paving: weatheredShader, vertexShader, fragmentShader }))
-      assert.match(shader, branch, `${climate} has no branch in the ${part}`)
-  }
-})
+// The type checker sees to it that every other climate has a look of its own.
+const PLAIN: readonly string[] = plain
 
 test('a plain stage has clean stone and still air, and the foundry keeps its heat', () => {
   const air = new Air()

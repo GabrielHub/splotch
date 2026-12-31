@@ -1,19 +1,11 @@
 // A rigid, jointed body on one skinned surface. Guardians and every other
 // carved figure share the fighter's ink, contour, hit flash and exit.
-import {
-  Bone,
-  Group,
-  Skeleton,
-  SkinnedMesh,
-  Vector3,
-  type BufferGeometry,
-  type Material,
-  type Mesh,
-} from 'three'
+import { Bone, Group, SkinnedMesh, Vector3, type BufferGeometry, type Material, type Mesh } from 'three'
 import { inkMaterial } from './fighterArt'
 import type { Pose } from './hero'
 import type { Actor } from './model'
 import { outline, outlineKey } from './outline'
+import { Frame } from './rig'
 import { LOCAL_INK } from './layers'
 
 // A material's core, cloth and glow. A sculpted creature has three more of its own.
@@ -128,6 +120,10 @@ const point = new Vector3()
 export abstract class Carved {
   readonly root = new Group()
   protected readonly skin: SkinnedMesh
+  // What a ray meets.
+  get solid() {
+    return { mesh: this.skin, colors: this.art.effects.palette.value }
+  }
   protected readonly bone: Record<string, Bone> = {}
   protected readonly pivots
   protected readonly art
@@ -161,7 +157,7 @@ export abstract class Carved {
       b.position.fromArray(origin)
       ;(this.bone[parents?.[key] ?? ''] ?? skin).add(b)
     }
-    skin.bind(new Skeleton(Object.values(this.bone)))
+    skin.bind(new Frame(Object.values(this.bone)))
   }
   abstract animate(dt: number, pose?: Pose, actor?: Actor, rig?: Rig, owner?: Actor): void
   // The part of every frame that all bodies share: time, and what blows and
@@ -227,6 +223,8 @@ export abstract class Carved {
     this.heavy = heavy
     this.attackTime = 0
   }
+  // A blow travelling this way across the court. Most of them don't budge.
+  buffet(_dx: number, _dz: number, _power: number) {}
   shock() {
     this.shockTime = 0.3
   }

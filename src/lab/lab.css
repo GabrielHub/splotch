@@ -1,6 +1,7 @@
 /* Development only. A plain tool panel that stays clear of the HUD. */
 #lab,
-#lab-form {
+#lab-form,
+#lab-light {
   position: fixed;
   z-index: 50;
   overflow: auto;
@@ -73,8 +74,11 @@
   width: 100%;
 }
 #lab button,
+#lab-light button,
 #lab input,
+#lab-light input,
 #lab select,
+#lab-light select,
 #lab-form button,
 #lab-form input,
 #lab-form select {
@@ -123,4 +127,131 @@
   display: flex;
   gap: 6px;
   margin-top: 8px;
+}
+
+#lab-light {
+  top: 64px;
+  left: 8px;
+  width: 268px;
+  max-height: calc(100vh - 175px);
+  padding: 6px;
+}
+#lab-light label {
+  display: grid;
+  grid-template-columns: 5.6em 1fr 3em;
+  align-items: center;
+  gap: 6px;
+  margin: 2px 0;
+}
+#lab-light input {
+  width: 100%;
+  padding: 0;
+}
+#lab-light pre {
+  margin: 4px 0 0;
+  color: #b9e6ff;
+  font: inherit;
+  white-space: pre-wrap;
+  user-select: text;
+}
+
+/* The values of a stage, without its colors. */
+[data-lab-view='gray'] :is(#scene, #hud) {
+  filter: grayscale(1);
+}
+[data-lab-view='three'] :is(#scene, #hud) {
+  filter: url('#lab-values');
+}
+#lab-lines {
+  position: fixed;
+  inset: 0;
+  z-index: 40;
+  width: 100%;
+  height: 100%;
+  pointer-events: none;
+  fill: none;
+}
+#lab-lines .third {
+  stroke: #0ff;
+  stroke-width: 1.5;
+}
+#lab-lines .hud {
+  fill: rgb(255 60 180 / 0.25);
+  stroke: #ff3cb4;
+}
+#lab-lines .gate {
+  stroke: #ffd400;
+  stroke-width: 3;
+}
+#lab-lines .open {
+  stroke: #34e07a;
+  stroke-width: 3;
+}
+#lab-lines .along {
+  stroke: #2456ff;
+  stroke-width: 2;
+  stroke-dasharray: 9 6;
+}
+#lab-lines circle {
+  fill: #ffd400;
+  stroke: #000;
+}
+#lab-lines text {
+  fill: #fff;
+  stroke: #000;
+  stroke-width: 4;
+  paint-order: stroke;
+  font:
+    15px ui-monospace,
+    Consolas,
+    monospace;
+}
+#lab-pose {
+  position: fixed;
+  z-index: 51;
+  top: 64px;
+  left: 8px;
+  width: 414px;
+  padding: 6px;
+  pointer-events: auto;
+  color: #e8e8e8;
+  background: rgb(18 18 22 / 0.94);
+  border: 1px solid #555;
+  border-radius: 4px;
+  font:
+    12px/1.35 ui-monospace,
+    Consolas,
+    monospace;
+}
+#lab-pose[hidden] {
+  display: none;
+}
+#lab-pose canvas {
+  display: block;
+  width: 400px;
+  height: 460px;
+  touch-action: none;
+  cursor: grab;
+}
+#lab-pose .lab-row {
+  margin-top: 4px;
+  align-items: center;
+}
+#lab-pose :is(button, select, input) {
+  min-width: 0;
+  padding: 2px 5px;
+  color: #eee;
+  background: #2b2b33;
+  border: 1px solid #5a5a66;
+  border-radius: 3px;
+  font: inherit;
+  text-transform: none;
+  scale: none;
+}
+#lab-pose :is(select, input) {
+  flex: 1;
+}
+#lab-pose button[aria-pressed='true'] {
+  color: #111;
+  background: #9fe07c;
 }

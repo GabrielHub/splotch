@@ -1,6 +1,7 @@
 import assert from 'node:assert/strict'
 import * as T from 'three'
 import { test } from 'vite-plus/test'
+import { castFrom, type Renderer } from '../src/passes.ts'
 import type { Field } from '../src/model.ts'
 import { inView } from '../src/puppetBounds.ts'
 import { WaterMirror } from '../src/waterMirror.ts'
@@ -61,28 +62,32 @@ test('only the mirror pass hides fighters outside the projected water and restor
   const cast = [puppet(6, 3), puppet(-6, -3), puppet(6, 3)]
   cast[2].hero.root.visible = false
   const visible = () => cast.map((p) => p.hero.root.visible)
-  let target: T.WebGLRenderTarget | null = null
+  let target: T.RenderTarget | null = null
+  const sun = new T.DirectionalLight()
+  castFrom(sun)
   const draws: boolean[][] = []
   const renderer = {
     domElement: { width: 1600, height: 900 },
-    shadowMap: { autoUpdate: true },
     getRenderTarget: () => target,
-    setRenderTarget: (next: T.WebGLRenderTarget | null) => {
+    setRenderTarget: (next: T.RenderTarget | null) => {
       target = next
     },
     render: () => {
       draws.push(visible())
+      // The mirror borrows the shadows of the main picture.
+      assert.equal(sun.shadow.autoUpdate, false)
       if (draws.length === 2) throw new Error('interrupted')
     },
-  } as unknown as T.WebGLRenderer
+  } as unknown as Renderer
   const draw = (field: Field, high = true) =>
     mirror.render(renderer, scene, camera, [field], paving, high, cast)
   draw(water)
   assert.deepEqual(draws, [[true, false, false]])
   assert.deepEqual(visible(), [true, true, false])
-  assert.ok(mirror.uniforms.reflection.value)
+  const picture = mirror.uniforms.reflection.value
+  assert.ok(picture)
   draw(water, false)
-  assert.equal(mirror.uniforms.reflection.value, null)
+  assert.notEqual(mirror.uniforms.reflection.value, picture)
   draw({ ...water, x: 100 })
   draw({ ...water, kind: 'fire' })
   assert.equal(draws.length, 1)
@@ -90,6 +95,6 @@ test('only the mirror pass hides fighters outside the projected water and restor
   assert.deepEqual(draws[1], [false, true, false])
   assert.deepEqual(visible(), [true, true, false])
   assert.equal(target, null)
-  assert.equal(renderer.shadowMap.autoUpdate, true)
+  assert.equal(sun.shadow.autoUpdate, true)
   assert.equal(scene.background, background)
 })

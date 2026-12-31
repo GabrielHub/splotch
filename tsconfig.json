@@ -1,5 +1,6 @@
 {
   "compilerOptions": {
+    "paths": { "three/tsl": ["./src/types/tsl.d.ts"] },
     "target": "ES2023",
     "module": "ESNext",
     "moduleResolution": "Bundler",

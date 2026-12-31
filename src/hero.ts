@@ -1,16 +1,16 @@
 import {
   Bone,
   Color,
+  type BufferGeometry,
   Group,
   Quaternion,
-  Skeleton,
   SkinnedMesh,
   Vector3,
-  MeshBasicMaterial,
   GreaterDepth,
   type Material,
   type Mesh,
 } from 'three'
+import { mod } from 'three/tsl'
 import {
   bind,
   creatures,
@@ -20,8 +20,12 @@ import {
   seams,
   fighterArt,
   shapeOf,
+  cutOf,
+  type Cut,
   clothName,
+  equipmentTips,
   heldBy,
+  palm,
   type Hinge,
   type Joint,
   type Kit,
@@ -32,19 +36,27 @@ import { bend, plant } from './limbs.ts'
 import { Clearance } from './emotes/clear.ts'
 import { Performer, type Room } from './emotes/performer.ts'
 import { duration, type Hit, type Move } from './emotes/pose.ts'
+import { Lunge, type Prey } from './reach.ts'
+import { Recoil } from './recoil.ts'
 import { Tumble } from './tumble.ts'
+import { Visor } from './visor.ts'
 import { shockPrint } from './shockPrint.ts'
 import { Cloth } from './cloth.ts'
-import { Crest } from './crest.ts'
+import { Bristles, Crest } from './crest.ts'
 import { Dangle } from './dangle.ts'
-import { markSilhouette, outline, outlineKey } from './outline.ts'
+import { stepFor } from './detail.ts'
+import { markSilhouette, outline, outlineKey, shell } from './outline.ts'
 import { LOCAL_INK } from './layers.ts'
 import { temper } from './creatures/temper.ts'
 import { Wild } from './creatures/wild.ts'
 import { penWeight } from './resolution.ts'
+import { onScreen } from './shade.ts'
+import type { InkMaterial } from './inkMaterial.ts'
+import { PlainBasic } from './stock.ts'
 import { plantedSide } from './footfalls.ts'
 import type { Field } from './model.ts'
 import { CHARMS, type Hold } from './wardrobe.ts'
+import { Frame } from './rig.ts'
 
 export { ACCESSORIES, AVATARS, GEAR, FACES, SKINS } from './wardrobe.ts'
 export {
@@ -80,6 +92,8 @@ export type Pose = {
   gauge?: number
   // The match clock, for a gait the rules keep time with.
   time?: number
+  // Whoever this fighter is hitting, for the swing to bend towards.
+  prey?: Prey
 }
 export type Mood = 'win' | 'lose'
 // Glow-slot colours a meter runs between. A pod's tip pales as it ripens.
@@ -90,19 +104,8 @@ const lamp = new Color()
 // A dim, striped print shows the local fighter, and teammates in Horde,
 // behind tall scenery and big bosses.
 function throughCover(color: number) {
-  const material = new MeshBasicMaterial({ color, depthFunc: GreaterDepth, depthWrite: false })
-  material.onBeforeCompile = (shader) => {
-    shader.uniforms.pen = penWeight
-    shader.fragmentShader =
-      'uniform float pen;\n' +
-      shader.fragmentShader.replace(
-        '#include <opaque_fragment>',
-        `
-    if(mod((gl_FragCoord.x+gl_FragCoord.y)/pen,5.)>2.)discard;
-    #include <opaque_fragment>
-  `,
-      )
-  }
+  const material = new PlainBasic({ color, depthFunc: GreaterDepth, depthWrite: false })
+  material.maskNode = mod(onScreen.x.add(onScreen.y).div(penWeight), 5).lessThanEqual(2)
   return material
 }
 const behind = { local: throughCover(0xffe300), team: throughCover(0xf4ecdd) }
@@ -111,6 +114,10 @@ const parents: Partial<Record<Joint, Joint>> = {
   ribs: 'chest',
   head: 'ribs',
   crest: 'head',
+  eyes: 'head',
+  wince: 'head',
+  out: 'head',
+  glad: 'head',
   armL: 'ribs',
   armR: 'ribs',
   handL: 'armL',
@@ -122,6 +129,7 @@ const parents: Partial<Record<Joint, Joint>> = {
   fistL: 'handL',
   fistR: 'handR',
   prop: 'fistR',
+  tuft: 'prop',
   tail: 'ribs',
   charm: 'prop',
   lamp: 'prop',
@@ -140,6 +148,20 @@ export class Hero {
   readonly root = new Group()
   private readonly rig = {} as Record<Joint, Bone>
   private readonly body: SkinnedMesh
+  // Every triangle of it. The body may be wearing a thinned one.
+  private readonly geometry: BufferGeometry
+  private cut?: Cut
+  private step = -1
+  // What a ray meets. The mesh without rolled edges has a third of the faces.
+  get solid() {
+    const { body, geometry } = this
+    const { effects } = body.material as InkMaterial
+    return {
+      mesh: body,
+      colors: effects.palette.value as Color[],
+      shape: this.cut?.rough ?? shapeOf(geometry),
+    }
+  }
   private readonly effects: ReturnType<typeof fighterArt>['effects']
   private readonly role: string
   private readonly kind: string
@@ -157,12 +179,18 @@ export class Hero {
   private gradeX = 0
   private gradeZ = 0
   private elapsed = 1
+  // How much of the stroke is left to see, and whether a dodge has cut it short.
+  private stroke = 1
+  private broken = false
+  private dodged = 0
   private ripe = 0
   private heavy = false
   private tumble?: Tumble
   private bones?: ReturnType<typeof shockPrint>
   private shockLeft = 0
   private contours: Mesh[] = []
+  // Its print through cover.
+  private behind?: Mesh
   private readonly hold: Hold
   private readonly held?: string
   private readonly swings: Dangle[] = []
@@ -170,6 +198,12 @@ export class Hero {
   private wild?: Wild
   private readonly clearance?: Clearance
   private readonly crest?: Crest
+  private readonly tuft?: Bristles
+  private readonly visor?: Visor
+  private readonly recoil = new Recoil(this.rig)
+  private readonly warp = new Lunge()
+  // The part of the weapon that lands, or the bare fist, from the elbow.
+  private readonly edge = new Vector3()
   // A move puts something down hard: a boot, a body or a weapon.
   onHit?: (hit: Hit) => void
 
@@ -207,6 +241,10 @@ export class Hero {
       this.hold = holds[this.role] ?? 'open'
     }
     this.effects = effects
+    this.geometry = geometry
+    this.edge.copy(palm.handR).divideScalar(375)
+    const tip = this.hold === 'blade' && this.held && equipmentTips.get(this.held)
+    if (tip) this.edge.lerp(tip, 0.7)
     this.body = new SkinnedMesh(geometry, material)
     // Sorting only needs a centre. Three would otherwise pose every vertex on
     // a fighter's first frame to find a bound.
@@ -216,10 +254,13 @@ export class Hero {
     // A pointer finds the shape. It has no use for the rims.
     const shape = shapeOf(geometry)
     this.body.raycast = (ray, hits) => {
+      const worn = this.body.geometry
       this.body.geometry = shape
       SkinnedMesh.prototype.raycast.call(this.body, ray, hits)
-      this.body.geometry = geometry
+      this.body.geometry = worn
     }
+    this.body.onBeforeShadow = () => this.roughly(true)
+    this.body.onAfterShadow = () => this.roughly(false)
     this.body.renderOrder = 2
     this.body.castShadow = this.body.receiveShadow = true
     this.root.add(this.body)
@@ -237,14 +278,16 @@ export class Hero {
       joint.position.multiplyScalar(1 / 375)
       ;(parent ? this.rig[parent] : this.body).add(joint)
     }
-    this.body.bind(new Skeleton(joints.map((name) => this.rig[name])))
+    this.body.bind(new Frame(joints.map((name) => this.rig[name])))
     if (kind === 'player' && this.held) {
       const { charm, lamp } = mounts[this.held]
       if (lamp) this.swings.push(new Dangle(this.rig.lamp, lamp, 0.3))
       if (kit.charm && CHARMS[kit.charm]) this.swings.push(new Dangle(this.rig.charm, charm, 0.2))
     }
     if (kind === 'player') this.crest = new Crest(this.rig)
+    if (this.held === 'Brush staff') this.tuft = new Bristles(this.rig)
     if (!(kind in creatures)) {
+      this.visor = new Visor(this.rig, kind !== 'player', effects.eyes)
       this.clearance = new Clearance(this.rig, this.body, geometry)
       this.cloth = new Cloth(
         kind === 'player' ? clothName(gear, accessory) : kind in rivals ? rivals[kind].hem : 'Jacket',
@@ -277,6 +320,7 @@ export class Hero {
       tempo = 1.8,
       pulse,
       gauge = 0,
+      prey,
     }: Pose = {},
   ) {
     dt = Math.min(0.1, dt)
@@ -302,9 +346,13 @@ export class Hero {
     if (meter && glow > own) fx.pigment.value.setHex(meter[0]).lerp(lamp.setHex(meter[1]), this.ripe)
     else fx.pigment.value.setHex(tint)
     fx.power.value = Math.max(own, glow)
+    const part = this.performing?.face
+    const acting = part && this.performed >= part.from ? part.sign : undefined
+    this.visor?.update(dt, { hit, charge, mood, acting, down: !!this.tumble })
     if (this.tumble) {
       this.tumble.update(dt)
       this.crest?.update(dt)
+      this.tuft?.update(dt)
       this.cloth?.update(dt, this.rig, { ground: this.fallGround, heat: fx.heat.value })
       for (const swing of this.swings) swing.update(dt)
       return
@@ -317,6 +365,15 @@ export class Hero {
       this.heavy = false
       this.elapsed = Math.min(this.elapsed, 0.12)
     }
+    // A dodge ends the stroke it interrupts. The blow has already landed, so the
+    // arm lets go of it from where it was as the body drops into the dive. One
+    // thrown in the same breath still shows, so nobody is hit by a blow unseen. A
+    // swing that bit is held at its start for a moment, which counts as well.
+    if (dodge > this.dodged + 0.3 && this.elapsed > 0.08) this.broken = true
+    this.dodged = dodge
+    if (pouring) this.broken = false
+    this.stroke = this.broken ? this.stroke * Math.exp(-30 * dt) : 1
+    if (this.broken) this.elapsed = this.stroke > 0.02 ? this.elapsed - dt : 1
     // The player aims independently of travel. Resolve the travel vector into
     // this pose's frame and blend across an aim reversal without flipping legs.
     const yawAngle = this.root.rotation.y
@@ -358,7 +415,7 @@ export class Hero {
     slope.setFromUnitVectors(offset.set(0, 1, 0), pole.set(-this.gradeX, 1, -this.gradeZ).normalize())
     // Cross the main arc quickly, linger through follow-through and recover.
     const t = Math.min(1, this.elapsed / (this.heavy ? 0.54 : 0.32))
-    const extension = Math.sin(t * (2 - t) * Math.PI)
+    const extension = Math.sin(t * (2 - t) * Math.PI) * this.stroke
     if (this.kind in creatures) return this.animateCreature(extension, air, compression, dt)
     const running = this.moving * (1 - air)
     const breath = Math.sin(this.clock * 2.5) * (1 - running)
@@ -386,8 +443,7 @@ export class Hero {
     const twist =
       0.16 * swing + 0.18 * this.beside + (blade ? 0.55 : 0.34) * strike - 0.28 * windup - 0.13 * idle
     const { chest, head, thighL, thighR, shinL, shinR } = this.rig
-    chest.position.x = 0.034 * kick
-    chest.position.y = 330 / 375 + lift
+    chest.position.set(0.034 * kick, 330 / 375 + lift, 0)
     chest.rotation.set(
       0.18 * this.forward +
         0.07 * running +
@@ -435,6 +491,7 @@ export class Hero {
       windup,
       extension,
       t,
+      stroke: this.stroke,
       heavy: this.heavy,
     })
     // An enemy bends the shared pose into its own.
@@ -456,7 +513,9 @@ export class Hero {
     let stepAround = 0
     if (spinning) {
       const phase = Math.min(1, Math.max(0, (t - 0.09) / 0.83))
-      const angle = 2 * Math.PI * phase * phase * (3 - 2 * phase)
+      let angle = 2 * Math.PI * phase * phase * (3 - 2 * phase)
+      // Cut short, it goes home whichever way is nearer.
+      if (this.broken) angle = (angle > Math.PI ? angle - 2 * Math.PI : angle) * this.stroke
       const c = Math.cos(angle),
         s = Math.sin(angle)
       turn.setFromAxisAngle(axisY, angle)
@@ -466,6 +525,15 @@ export class Hero {
       slope.setFromUnitVectors(axisY, pole.set(-gradeX, 1, -gradeZ).normalize())
       stepAround = s
     }
+    this.warp.aim(
+      spinning ? undefined : prey,
+      this.root.position,
+      yawAngle,
+      this.root.scale.x,
+      extension,
+      0.35 + this.edge.length(),
+    )
+    chest.position.add(this.recoil.hips).add(this.warp.hips)
     const sole = Math.hypot(1, gradeX, gradeZ)
     for (let side = -1; side <= 1; side += 2) {
       const thigh = side === 1 ? thighL : thighR
@@ -479,6 +547,7 @@ export class Hero {
       const foot = side === 1 ? this.rig.footL : this.rig.footR
       const angle = side * 0.062 + 0.27 * this.beside
       thigh.position.set((side * 48) / 375 + 0.021 * kick, 325 / 375 + lift - stance.drop, 0)
+      thigh.position.add(this.recoil.hips).add(this.warp.hips)
       const gradeHeight = side * width * gradeX - reach * gradeZ
       goal.set(
         side * width,
@@ -495,6 +564,7 @@ export class Hero {
         thigh.quaternion.premultiply(turn)
       }
     }
+    this.warp.bend(this.rig, this.edge)
     if (this.performer?.move) {
       const { move, time } = this.performer
       let step = dt
@@ -508,7 +578,9 @@ export class Hero {
     // The stances are keyed once for everyone. Bend each arm around whatever
     // this fighter wears. A move does the same for itself.
     else this.clearance?.settle(dt, this.hold === 'level')
+    this.recoil.update(dt)
     this.crest?.update(dt)
+    this.tuft?.update(dt)
     this.cloth?.update(dt, this.rig, { ground, heat, slow, fields })
     for (const swing of this.swings) swing.update(dt)
     if (this.kind === 'player' && ground && speed > 1.35 && air < 0.3 && !spinning && !dodge) {
@@ -563,17 +635,37 @@ export class Hero {
     )
   }
 
+  // Leave out what is too small to see when a metre of it is this many pixels.
+  // A player's rolled edges are half as fine as the first step allows. Without a
+  // number everything is drawn.
+  seen(pixels?: number) {
+    this.step = pixels ? stepFor(this.foe ? pixels : 2 * pixels, this.step) : -1
+    const cut = pixels ? cutOf(this.geometry, this.step) : undefined
+    if (cut === this.cut) return
+    this.cut = cut
+    this.body.geometry = cut?.whole ?? this.geometry
+    const [body] = this.contours
+    if (body) body.geometry = shell(cut?.edge ?? this.geometry)
+  }
+  // For a shadow or a reflection.
+  roughly(on: boolean) {
+    const { cut } = this
+    // The closet hangs up part of a body, which has no thinner copy to change to.
+    if (cut) this.body.geometry = on ? cut.rough : cut.whole
+  }
+
   trackThroughCover(teammate = false) {
     if (!teammate) {
       markSilhouette(this.body, LOCAL_INK)
       if (this.cloth?.mesh) markSilhouette(this.cloth.mesh, LOCAL_INK)
     }
-    const silhouette = new SkinnedMesh(shapeOf(this.body.geometry), teammate ? behind.team : behind.local)
+    const silhouette = new SkinnedMesh(shapeOf(this.geometry), teammate ? behind.team : behind.local)
     silhouette.boundingSphere = this.body.boundingSphere
     silhouette.bind(this.body.skeleton, this.body.bindMatrix)
     silhouette.renderOrder = 1
     silhouette.frustumCulled = false
     this.root.add(silhouette)
+    this.behind = silhouette
   }
   // Cut an opponent out from the scenery. A knockout drops back into it.
   // In Versus the line is the team's color, on people at this screen too.
@@ -590,7 +682,7 @@ export class Hero {
   // `at` starts part of the way in, or waits when it is below zero.
   perform(move: Move | undefined, cut = false, at = 0, room?: Room) {
     if (!move) return this.performer?.stop()
-    this.performer ??= new Performer(this.body, this.rig, this.body.geometry, this.hold, this.held)
+    this.performer ??= new Performer(this.body, this.rig, this.geometry, this.hold, this.held)
     this.performer.start(move, cut, at, room)
   }
   get performing() {
@@ -620,6 +712,15 @@ export class Hero {
   attack(heavy: boolean) {
     this.heavy = heavy
     this.elapsed = 0
+    this.broken = false
+  }
+  // A blow travelling this way across the court. It moves the drawing only.
+  buffet(dx: number, dz: number, power: number) {
+    if (this.tumble || this.kind in creatures) return
+    const { y } = this.root.rotation
+    const c = Math.cos(y),
+      s = Math.sin(y)
+    this.recoil.hit(dx * c - dz * s, dx * s + dz * c, power)
   }
   shock() {
     if (!this.bones) {
@@ -634,6 +735,7 @@ export class Hero {
   fall(vx: number, vz: number, vy = 4.8, ground?: (x: number, z: number) => number) {
     this.fallGround = ground
     this.performer?.stop()
+    this.recoil.rest()
     // The ragdoll throws the chest about in one piece. Hand it the lean of the
     // shoulders, so the head and arms start from where they were.
     const { chest, ribs } = this.rig
@@ -661,7 +763,8 @@ export class Hero {
     this.cloth?.reset()
     this.shockLeft = this.effects.scorch.value = 0
     this.elapsed = 1
-    this.flinch = this.ripe = 0
+    this.broken = false
+    this.flinch = this.ripe = this.dodged = 0
     this.moving =
       this.stride =
       this.forward =
@@ -673,11 +776,16 @@ export class Hero {
         0
     this.body.skeleton.pose()
     this.clearance?.reset()
+    this.visor?.reset()
+    this.recoil.rest()
     for (const swing of this.swings) swing.hang()
     this.animate(0)
   }
   dispose() {
     this.root.removeFromParent()
+    // It wears a material that every fighter shares. Three would remember the mesh
+    // for as long as that is there, and the whole fighter with it.
+    this.behind?.dispatchEvent({ type: 'dispose' } as never)
     this.bones?.material.dispose()
     for (const c of this.contours) (c.material as Material).dispose()
     this.cloth?.dispose()

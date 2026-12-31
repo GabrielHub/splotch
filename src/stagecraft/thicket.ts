@@ -1,5 +1,6 @@
 // The garden arrives before the gardener: green runs in across the stone from
 // every side, and what it was running to pushes up through the middle.
+import { NORMAL } from '../optics'
 import { ground } from '../collision'
 import { hash, saturate, tau } from '../effects/draw'
 import type { Footprint } from '../footprint'
@@ -33,7 +34,14 @@ export const thicket: Staging = {
       s.film(
         [
           { at: 0, eye: [-4, 8.5, 11], look: [0, 0, 0.5], toEye: [-1.5, 5.4, 9], toLook: [0, 0, 0] },
-          { at: 1.8, eye: [3.8, 1.7, 9.8], look: [0, 1.4, 0], toEye: [2.8, 1.6, 11.4], toLook: [0, 2.4, 0] },
+          {
+            at: 1.8,
+            eye: [3.8, 1.7, 9.8],
+            look: [0, 1.4, 0],
+            toEye: [2.8, 1.6, 11.4],
+            toLook: [0, 2.4, 0],
+            lens: { mm: NORMAL },
+          },
           { at: 3.3, eye: [2, 1.6, 12.5], look: [0, 2.6, 0], toEye: [-1.4, 1.9, 13.5], toLook: [0, 4, 0] },
         ],
         [LAND + 0.72, 5.5],

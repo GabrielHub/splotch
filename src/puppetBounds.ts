@@ -1,6 +1,6 @@
 import { Sphere, type Frustum, type Group } from 'three'
 
-export type PuppetBounds = { hero: { root: Group }; dead: number }
+export type PuppetBounds = { hero: { root: Group; roughly?(on: boolean): void }; dead: number }
 const body = new Sphere()
 
 // The root is at the feet, directly under the scene. Leave room for a

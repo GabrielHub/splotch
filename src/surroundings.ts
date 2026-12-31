@@ -1,16 +1,14 @@
-import {
-  BufferGeometry,
-  Color,
-  DynamicDrawUsage,
-  Group,
-  InstancedBufferAttribute,
-  InstancedMesh,
-  Object3D,
-} from 'three'
+import { texture } from 'three/tsl'
+import { BufferGeometry, Color, Group, InstancedBufferAttribute, InstancedMesh, Object3D } from 'three'
 import { SHAFT } from './ascent'
 import { SOLID } from './layers.ts'
+import { shown } from './looks.ts'
+import { dress, dressed, dressing } from './dressing.ts'
 import { cardOf } from './floorCards'
 import { CROWN, type Place } from './systems/tower'
+import { flowNoise } from './magic'
+import { Sea } from './sea.ts'
+import type { Shade } from './shade.ts'
 import { Shoal } from './shoal'
 import { noise } from './pigment.ts'
 import { layPaving } from './floorCast.ts'
@@ -35,8 +33,6 @@ export function batch(
   mesh.castShadow = kind > 0 && kind < 3
   mesh.receiveShadow = kind < 4
   mesh.frustumCulled = false
-  mesh.instanceMatrix.setUsage(DynamicDrawUsage)
-  wear.setUsage(DynamicDrawUsage)
   mesh.count = 0
   mesh.visible = false
   return {
@@ -869,7 +865,7 @@ const rocks = (count: number): Piece => ({
 // What stands around each court, by floor. The camera looks down, so the mass sits
 // from the rim of the court into the depths and little rises above it.
 // Angles run from the near side, 0, to the far side, pi.
-const stages: Record<string, Piece[]> = {
+export const stages: Record<string, Piece[]> = {
   Floodgate: [
     {
       geometry: sluice,
@@ -1345,6 +1341,8 @@ const wheels: Piece = { geometry: flywheel, limit: 14, lay() {} }
 type Raised = {
   place?: Place | null
   seed: number
+  // Whether it was raised with what runs in lines beyond the rim.
+  dressed?: boolean
   stage: Group
   near: Group
   pieces: Batch[]
@@ -1368,6 +1366,8 @@ export class Surroundings {
   private readonly strokes: Batch
   // Whatever lives in the water of the Drowned Quarter.
   readonly shoal: Shoal
+  // And the water that has come up round High Water.
+  readonly sea: Sea
   private readonly material: ReturnType<typeof printMaterial>
   // The stage that stands, and the next one, raised out of sight before the
   // climb needs it.
@@ -1377,6 +1377,7 @@ export class Surroundings {
   constructor(material: ReturnType<typeof printMaterial>, seconds: { value: number }) {
     this.material = material
     this.shoal = new Shoal(seconds)
+    this.sea = new Sea(texture(flowNoise()) as Shade, seconds)
     this.bays = batch(shaft(), 4, 144, material)
     this.strokes = batch(stroke(), 4, 64, material)
     for (const { stage, near } of [this.here, this.ahead]) this.root.add(stage, near)
@@ -1386,13 +1387,13 @@ export class Surroundings {
   // Everything here comes from the stage and its layout seed, so the next
   // stage can be raised before the match has moved on to it.
   build(place: Place | undefined, seed: number) {
-    if (place === this.here.place && seed === this.here.seed) return
+    if (place === this.here.place && seed === this.here.seed && this.here.dressed === shown(dressing)) return
     if (place === this.ahead.place && seed === this.ahead.seed) {
       ;[this.here, this.ahead] = [this.ahead, this.here]
       this.clear(this.ahead)
     } else this.raise(this.here, place, seed)
     this.shoal.root.visible = place === 'Drowned Quarter'
-    this.here.near.add(this.shoal.root)
+    this.here.near.add(this.shoal.root, this.sea.mesh)
   }
 
   // Raise the next stage early. It stands far below the court for one frame,
@@ -1409,11 +1410,20 @@ export class Surroundings {
     this.clear(to)
     to.place = place
     to.seed = seed
+    to.dressed = shown(dressing)
     const random = noise(seed * 0.618)
     const card = cardOf(place)
     const dye = card && new Color(card.color)
     // Floodgate stands among the old spires, like the courts of Versus.
     if (!place || place === 'Floodgate') this.skyline(to, random, dye)
+    if (to.dressed && place && dressed(place)) {
+      const lines = this.add(to, { geometry: () => dress(place), limit: 1 })
+      scratch.position.set(0, 0, 0)
+      scratch.rotation.set(0, 0, 0)
+      scratch.scale.setScalar(1)
+      lines.put(scratch, dye)
+      lines.flush()
+    }
     for (const piece of place ? stages[place] : [rocks(96)]) {
       const far = piece.under ? undefined : this.add(to, piece)
       const near = this.add(to, piece, to.near)
@@ -1457,7 +1467,7 @@ export class Surroundings {
     near.flush()
   }
 
-  private add(to: Raised, { geometry, limit }: Piece, group = to.stage) {
+  private add(to: Raised, { geometry, limit }: Pick<Piece, 'geometry' | 'limit'>, group = to.stage) {
     const b = batch(geometry(), 4, limit, this.material)
     to.pieces.push(b)
     b.mesh.layers.enable(SOLID)
@@ -1497,7 +1507,8 @@ export class Surroundings {
 
   // Hold the stage at its own height, or carry it `y` metres off.
   carry(y: number) {
-    const { stage, near } = this.here
+    const { stage, near, place } = this.here
+    this.sea.show(place === 'High Water')
     stage.position.y = y
     near.position.y = -Math.abs(y)
     stage.visible = near.visible = y > -58 && y < 46
@@ -1552,6 +1563,7 @@ export class Surroundings {
     this.clear(this.here)
     this.clear(this.ahead)
     this.shoal.dispose()
+    this.sea.dispose()
     for (const { mesh } of [this.bays, this.strokes]) {
       mesh.geometry.dispose()
       mesh.dispose()

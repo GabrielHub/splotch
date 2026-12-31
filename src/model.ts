@@ -748,6 +748,9 @@ export type Block = Point & {
   hz?: number
   gate?: number
   link?: number
+  // How far this stone, or the ground under this piece, stands above the court. A
+  // piece's height counts it in.
+  rise?: number
   hp: number
   // The element inside a stage prop. See src/systems/props.ts.
   holds?: Reagent
@@ -759,6 +762,8 @@ export type Block = Point & {
   weak?: Reagent
   // Tall cover comes down on whatever is behind it. See topple in combat.ts.
   falls?: boolean
+  // One of a set that stands for part of a floor. See src/systems/layers.ts.
+  layer?: string
   // Never breaks. Its damage is the oil it has left. See src/systems/lamps.ts.
   lamp?: boolean
 }

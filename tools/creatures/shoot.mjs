@@ -7,7 +7,9 @@ import { chromium } from 'playwright'
 
 const jobs = JSON.parse(fs.readFileSync(process.argv[2]))
 const browser = await chromium.launch({
-  executablePath: process.env.CHROME_PATH,
+  ...(process.env.CHROME_PATH
+    ? { executablePath: process.env.CHROME_PATH }
+    : { channel: process.env.BROWSER_CHANNEL }),
   args: ['--enable-unsafe-swiftshader', '--ignore-gpu-blocklist'],
 })
 const page = await browser.newPage()

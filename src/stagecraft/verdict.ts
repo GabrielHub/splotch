@@ -45,7 +45,15 @@ export const verdict: Staging = {
       s.film(
         [
           { at: 0, eye: [-3.4, 1.5, 16], look: [0, 6.6, 0], toEye: [-1.6, 1.7, 15], toLook: [0, 4.6, 0] },
-          { at: 2.1, eye: [3.6, 1.3, 11.5], look: [0, 7.4, 0], toEye: [2.2, 1.6, 14.5], toLook: [0, 4.2, 0] },
+          {
+            at: 2.1,
+            eye: [3.6, 1.3, 11.5],
+            look: [0, 7.4, 0],
+            toEye: [2.2, 1.6, 14.5],
+            toLook: [0, 4.2, 0],
+            lens: { mm: 48 },
+            toLens: 70,
+          },
         ],
         [LAND + 0.7, 5.55],
       )
@@ -69,6 +77,7 @@ export const verdict: Staging = {
         m.strip(line, 4.4 - i * 0.6, gold, 0.09 * lit, false, 'beam')
       }
       fx.light(boss.x, 4.5, boss.z + 4, gold, 34 * lit)
+      fx.spot(boss.x, 0, boss.z + 2, 8, 25, -12.5, 7, gold, 26 * lit)
       // Each chain runs up out of sight, and through the fist that comes down it.
       const slack = 26 * (1 - span(t, LAND - 0.5, LAND))
       for (const [i, sign] of [-1, 1].entries()) {

@@ -1,6 +1,7 @@
 // Rigid plates on articulated joints. Share the fighter ink, shadow and contour
 // passes, with a single skinned surface for all of a body's moving parts.
-import { BufferGeometry, Float32BufferAttribute, Uint16BufferAttribute, Vector3 } from 'three'
+import { BufferGeometry, Float32BufferAttribute, Vector3 } from 'three'
+import { boneNumbers } from './rig.ts'
 
 export type V = [number, number, number]
 type Section = [number, number, number, number]
@@ -214,7 +215,7 @@ export class Carving {
     const geometry = new BufferGeometry()
     geometry.setAttribute('position', new Float32BufferAttribute(this.positions, 3))
     geometry.setAttribute('art', new Float32BufferAttribute(this.colors, 3))
-    geometry.setAttribute('skinIndex', new Uint16BufferAttribute(this.joints, 4))
+    geometry.setAttribute('skinIndex', boneNumbers(this.joints))
     geometry.setAttribute('skinWeight', new Float32BufferAttribute(this.weights, 4))
     geometry.computeVertexNormals()
     geometry.computeBoundingSphere()

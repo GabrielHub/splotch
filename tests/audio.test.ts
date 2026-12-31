@@ -1,5 +1,7 @@
 import assert from 'node:assert/strict'
 import { test } from 'vite-plus/test'
+import { instruments } from '../src/band.ts'
+import { makeFoley } from '../src/foley.ts'
 import { Footwork } from '../src/footfalls.ts'
 import { CombatMix, ScoreClock, Shelf, bossEnergy, repertoire } from '../src/audio.ts'
 import { BOSSES } from '../src/enemies.ts'
@@ -7,6 +9,7 @@ import { PVP_KILLS, RECIPES, type GameEvent, type Spell } from '../src/model.ts'
 import { BOSS_SONGS, FIGHTS, STAGE_SONGS } from '../src/trackMeta.ts'
 import { arrangements, intensity, score, tracks, type Energy, type Song } from '../src/music.ts'
 import { effect, footfall, hoist } from '../src/sfx.ts'
+import { isPlayer } from '../src/orchestra.ts'
 import { climb, RIDE } from '../src/systems/tower.ts'
 import { createGame, step } from '../src/sim.ts'
 import type { Play } from '../src/synth.ts'
@@ -133,6 +136,19 @@ function voices(render: (play: Play) => void) {
   assert.ok(notes.length)
   return notes
 }
+
+// A note is looked up first in the band, then the orchestra, then the foley. When two
+// of them shared a name, every dodge and brushstroke was sent to a drum and lost.
+test('no two sounds go by the same name', () => {
+  const ctx = {
+    sampleRate: 8000,
+    createBuffer: (_: number, length: number) => ({ getChannelData: () => new Float32Array(length) }),
+  }
+  const foley = Object.keys(makeFoley(ctx as unknown as BaseAudioContext))
+  assert.ok(foley.includes('brush'))
+  for (const name of foley) assert.ok(!isPlayer(name) && !(name in instruments), name)
+  for (const name of Object.keys(instruments)) assert.ok(!isPlayer(name), name)
+})
 
 test('stone, water and growth have distinct footsteps and a heavier landing', () => {
   const tones = new Set<string>()

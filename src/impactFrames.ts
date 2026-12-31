@@ -1,6 +1,34 @@
 import * as T from 'three'
+import {
+  atan,
+  clamp,
+  dot,
+  float,
+  floor,
+  Fn,
+  fract,
+  If,
+  int,
+  length,
+  Loop,
+  max,
+  min,
+  mix,
+  positionGeometry,
+  smoothstep,
+  step,
+  texture,
+  textureSize,
+  uniform,
+  uv,
+  vec2,
+  vec3,
+  vec4,
+} from 'three/tsl'
 import { RECIPES, type Actor, type GameEvent } from './model'
 import type { ImpactCamera } from './impactCamera'
+import { rehearsing, spare, type Renderer } from './passes.ts'
+import { Drawn, SCREEN, type Shade } from './shade.ts'
 
 // Damage is capped at remaining HP. Recognize a charged finisher even when
 // its victim only had one HP, but never trigger on a miss or friendly fire.
@@ -76,6 +104,125 @@ export class CameraKick {
 // Seconds a contact print stays up.
 export const PRINT_SECONDS = 0.094
 
+// Each group of rays shares a point but has a different taper.
+export const rays = Fn(([angle, radius, count, reach]: [Shade, Shade, Shade, Shade]) => {
+  const cell = angle.mul(count).toVar()
+  const seed = fract(fract(floor(cell).mul(0.618034)).mul(52.531)).toVar()
+  const w = fract(cell).sub(0.5).abs()
+  const nib = clamp(radius.sub(reach.mul(seed)).mul(seed.add(0.21)), -0.04, 0.32).toVar()
+  return smoothstep(nib, nib.add(0.038), w).oneMinus()
+}).setLayout({
+  name: 'rays',
+  type: 'float',
+  inputs: [
+    { name: 'angle', type: 'float' },
+    { name: 'radius', type: 'float' },
+    { name: 'count', type: 'float' },
+    { name: 'reach', type: 'float' },
+  ],
+})
+
+const fresh = () => ({
+  slip: uniform(new T.Vector2()),
+  frame: texture(new T.FramebufferTexture(1, 1)),
+  center: uniform(new T.Vector2()),
+  accent: uniform(new T.Color()),
+  elapsed: uniform(0),
+  stroke: uniform(0),
+  shutter: uniform(0),
+  depth: uniform(0),
+  previous: uniform(new T.Matrix4()),
+})
+
+// `at` runs up the picture from its lower left corner, in shares of its size.
+export const printed = (from: ReturnType<typeof fresh>, at: Shade) => {
+  const { accent, elapsed, stroke, shutter, depth, previous, center, slip } = from
+  const ray = (angle: Shade, radius: Shade, count: number, reach: number): Shade =>
+    rays(angle, radius, float(count), float(reach))
+  // The copy is read from the top down.
+  const frame = (p: Shade): Shade => from.frame.sample(vec2(p.x, p.y.oneMinus())).level(0).rgb
+  return Fn(() => {
+    const out = vec4(0).toVar()
+    const st = vec2(at.xy).toVar()
+    const size = vec2(textureSize(from.frame, int(0))).toVar()
+    // A blow to the player knocks the color plates out of register.
+    If(dot(slip, slip).greaterThan(0), () => {
+      const off = slip.mul(size.y).div(size).toVar()
+      out.assign(vec4(frame(st.add(off)).r, frame(st).g, frame(st.sub(off)).b, 1))
+    }).Else(() => {
+      const delta = st.sub(center).mul(size).div(min(size.x, size.y)).toVar()
+      const r = length(delta).toVar()
+      const a = atan(delta.y, delta.x).mul(0.159155).add(0.5).toVar()
+      const ink = vec3(0.044, 0.032, 0.073)
+      const paper = vec3(1, 0.99, 0.93)
+      // Let the outer strokes of the print carry into the live shot.
+      const shadow = float(0).toVar()
+      If(stroke.greaterThan(0), () => {
+        const edge = smoothstep(0.24, 0.65, r)
+        const lines = ray(a, r, 93, 1.22).add(ray(a.add(0.013), r, 189, 0.85).mul(0.53))
+        const trim = smoothstep(0.4, 0.51, st.y.sub(0.5).abs())
+        shadow.assign(stroke.mul(edge.mul(lines.mul(0.37).add(0.18)).add(trim.mul(0.28))))
+      })
+      If(elapsed.greaterThanEqual(PRINT_SECONDS), () => {
+        If(shutter.greaterThan(0), () => {
+          // Project this point at the depth of the blow into the last
+          // view. Expose only the passing scenery along its direction
+          // of travel, never the fighter at the center of the print.
+          const prior = previous.mul(vec4(st.mul(2).sub(1), depth, 1)).toVar()
+          const v = prior.xy.mul(0.5).div(max(0.01, prior.w)).add(0.5).sub(st).toVar()
+          v.mulAssign(shutter.mul(smoothstep(0.15, 0.58, r)))
+          v.divAssign(max(1, length(v.mul(size)).div(min(size.x, size.y).mul(0.018))))
+          const scene = frame(st).mul(4).toVar()
+          Loop({ start: int(1), end: int(3), type: 'int', condition: '<=' }, ({ i }: { i: Shade }) => {
+            const offset = v.mul(i.toFloat().div(6)).toVar()
+            scene.addAssign(
+              frame(st.add(offset))
+                .add(frame(st.sub(offset)))
+                .mul(float(4).sub(i.toFloat())),
+            )
+          })
+          out.assign(vec4(mix(scene.div(16), ink, shadow), 1))
+        }).Else(() => {
+          out.assign(vec4(ink, shadow))
+        })
+      }).Else(() => {
+        const kick = smoothstep(smoothstep(0.1, 0.6, r).mul(0.028).add(0.015), PRINT_SECONDS, elapsed)
+          .oneMinus()
+          .toVar()
+        const source = frame(st).toVar()
+        const gray = dot(source, vec3(0.25, 0.63, 0.12)).toVar()
+        const chroma = max(source.r, max(source.g, source.b)).sub(min(source.r, min(source.g, source.b)))
+        const grid = SCREEN.mul(st.mul(size)).div(max(1, size.y.div(1080)).mul(6))
+        const dots = smoothstep(0.18, 0.29, length(fract(grid).sub(0.5))).oneMinus()
+        const print = mix(paper, ink, smoothstep(0.53, 0.59, gray)).toVar()
+        print.addAssign(
+          accent
+            .mul(dots)
+            .mul(0.3)
+            .mul(smoothstep(0.16, 0.49, r)),
+        )
+        print.assign(
+          mix(print, accent.mul(mix(0.42, 1, smoothstep(0.19, 0.58, gray))), smoothstep(0.19, 0.38, chroma)),
+        )
+        const rush = ray(a, r, 139, 0.9)
+          .mul(0.48)
+          .add(ray(a, r, 51, 1.06))
+        print.assign(mix(print, paper, min(1, rush).mul(smoothstep(0.14, 0.75, r))))
+        const burst = ray(a.add(0.013), float(0.35).sub(r), 23, 0.31)
+        const streak = ray(a, float(0.21).sub(r), 43, 0.19).toVar()
+        const flare = max(burst, streak)
+        print.assign(mix(print, accent, flare.mul(smoothstep(0.14, 0.36, r).oneMinus())))
+        print.assign(
+          mix(print, paper, max(smoothstep(0.025, 0.043, r).oneMinus(), streak.mul(step(r, 0.16)))),
+        )
+        const alpha = mix(shadow, 1, kick).toVar()
+        out.assign(vec4(mix(ink, print, kick.div(max(alpha, 0.0001))), alpha))
+      })
+    })
+    return out
+  })()
+}
+
 // Hold one print of the actual contact pose beneath the damage numbers.
 // A time stop keeps the opening view still until this print has lifted.
 export class ImpactFrames {
@@ -85,118 +232,27 @@ export class ImpactFrames {
   private readonly lastView = new T.Matrix4()
   private capture = false
   private readonly toward = new T.Vector2(1, 0)
-  private uniforms = {
-    slip: { value: new T.Vector2() },
-    frame: { value: new T.FramebufferTexture(1, 1) },
-    center: { value: new T.Vector2() },
-    accent: { value: new T.Color() },
-    elapsed: { value: 0 },
-    stroke: { value: 0 },
-    shutter: { value: 0 },
-    depth: { value: 0 },
-    previous: { value: new T.Matrix4() },
-  }
+  private uniforms = fresh()
   readonly root = new T.Mesh(
     new T.PlaneGeometry(2, 2),
-    new T.ShaderMaterial({
-      uniforms: this.uniforms,
+    new Drawn(this.uniforms, {
+      vertexNode: vec4(positionGeometry.xy, 0, 1),
+      fragmentNode: printed(this.uniforms, uv()),
       transparent: true,
       depthTest: false,
       depthWrite: false,
-      vertexShader: /* glsl */ `
-      varying vec2 st;
-      void main(){
-        st=uv;
-        gl_Position=vec4(position.xy,0.,1.);
-      }`,
-      fragmentShader: /* glsl */ `
-      uniform sampler2D frame;
-      uniform vec3 accent;
-      uniform float elapsed, stroke, shutter, depth;
-      uniform mat4 previous;
-      uniform vec2 center, slip;
-      varying vec2 st;
-
-      // Each group of rays shares a point but has a different taper.
-      float rays(float angle,float radius,float count,float reach){
-        float cell=angle*count;
-        float seed=fract(52.531*fract(floor(cell)*.618034));
-        float w=abs(fract(cell)-.5);
-        float nib=clamp((radius-reach*seed)*(.21+seed),-.04,.32);
-        return 1.-smoothstep(nib,nib+.038,w);
-      }
-      void main(){
-        vec2 size=vec2(textureSize(frame,0));
-        // A blow to the player knocks the color plates out of register.
-        if(dot(slip,slip)>0.){
-          vec2 off=slip*size.y/size;
-          gl_FragColor=vec4(texture2D(frame,st+off).r,texture2D(frame,st).g,texture2D(frame,st-off).b,1.);
-          return;
-        }
-        vec2 delta=(st-center)*size/min(size.x,size.y);
-        float r=length(delta);
-        float a=atan(delta.y,delta.x)*.159155+.5;
-        vec3 ink=vec3(.044,.032,.073), paper=vec3(1.,.99,.93);
-        // Let the outer strokes of the print carry into the live shot.
-        float shadow=0.;
-        if(stroke>0.){
-          float edge=smoothstep(.24,.65,r);
-          float lines=rays(a,r,93.,1.22)+.53*rays(a+.013,r,189.,.85);
-          float trim=smoothstep(.40,.51,abs(st.y-.5));
-          shadow=stroke*(edge*(.18+.37*lines)+trim*.28);
-        }
-        if(elapsed>=${PRINT_SECONDS}){
-          if(shutter>0.){
-            // Project this point at the depth of the blow into the last
-            // view. Expose only the passing scenery along its direction
-            // of travel, never the fighter at the center of the print.
-            vec4 prior=previous*vec4(2.*st-1.,depth,1.);
-            vec2 v=.5+.5*prior.xy/max(.01,prior.w)-st;
-            v*=shutter*smoothstep(.15,.58,r);
-            v/=max(1.,length(v*size)/(.018*min(size.x,size.y)));
-            vec3 scene=texture2D(frame,st).rgb*4.;
-            for(int i=1;i<=3;i++){
-              vec2 offset=v*(float(i)/6.);
-              scene+=(4.-float(i))*(texture2D(frame,st+offset).rgb+texture2D(frame,st-offset).rgb);
-            }
-            gl_FragColor=vec4(mix(scene/16.,ink,shadow),1.);
-          }else gl_FragColor=vec4(ink,shadow);
-          return;
-        }
-        float kick=1.-smoothstep(.015+.028*smoothstep(.1,.6,r),${PRINT_SECONDS},elapsed);
-        vec3 source=texture2D(frame,st).rgb;
-        float gray=dot(source,vec3(.25,.63,.12));
-        float chroma=max(source.r,max(source.g,source.b))-min(source.r,min(source.g,source.b));
-        vec2 grid=mat2(.92,.39,-.39,.92)*gl_FragCoord.xy/(6.*max(1.,size.y/1080.));
-        float dots=1.-smoothstep(.18,.29,length(fract(grid)-.5));
-        vec3 print=mix(paper,ink,smoothstep(.53,.59,gray));
-        print+=accent*dots*.3*smoothstep(.16,.49,r);
-        print=mix(print,accent*mix(.42,1.,smoothstep(.19,.58,gray)),smoothstep(.19,.38,chroma));
-        float rush=rays(a,r,139.,.9)*.48+rays(a,r,51.,1.06);
-        print=mix(print,paper,min(1.,rush)*smoothstep(.14,.75,r));
-        float burst=rays(a+.013,.35-r,23.,.31);
-        float streak=rays(a,.21-r,43.,.19);
-        float flare=max(burst,streak);
-        print=mix(print,accent,flare*(1.-smoothstep(.14,.36,r)));
-        print=mix(print,paper,max(1.-smoothstep(.025,.043,r),streak*step(r,.16)));
-        float alpha=mix(shadow,1.,kick);
-        gl_FragColor=vec4(mix(ink,print,kick/max(alpha,.0001)),alpha);
-      }`,
     }),
   )
 
   constructor() {
     this.root.renderOrder = 16
     this.root.visible = this.root.frustumCulled = false
-    this.root.onBeforeRender = (renderer) => {
-      if (!this.capture) return
+    this.root.onBeforeRender = (by) => {
+      if (!this.capture || rehearsing()) return
+      const renderer = by as unknown as Renderer
       const { width, height } = renderer.domElement
       const frame = this.uniforms.frame
-      if (frame.value.image.width !== width || frame.value.image.height !== height) {
-        frame.value.dispose()
-        frame.value = new T.FramebufferTexture(width, height)
-        frame.value.magFilter = frame.value.minFilter = T.LinearFilter
-      }
+      frame.value = spare(frame.value, width, height)
       renderer.copyFramebufferToTexture(frame.value)
     }
   }
@@ -206,6 +262,11 @@ export class ImpactFrames {
     this.capture = false
     this.slip = this.pending.length = 0
     this.root.visible = false
+  }
+
+  // Whether it needs a copy of the picture this frame.
+  get copies() {
+    return this.root.visible && (this.capture || this.elapsed < PRINT_SECONDS || this.slip > 0)
   }
 
   // The blow that ends a boss always prints, however light it was.

@@ -1,5 +1,7 @@
 import { Vector2, Vector3 } from 'three'
+import { Fn, step, uniform, uniformArray, vec3 } from 'three/tsl'
 import { pageAt, type Pages } from './pages.ts'
+import type { Shade } from './shade.ts'
 
 // Where the pages of a moving floor are. Every texture laid on the court is
 // kept as if the floor were whole, and the shaders look it up through these.
@@ -8,7 +10,7 @@ export const THREAD = '#43e0c8'
 export const floorPages = {
   pages: { value: Array.from({ length: 4 }, () => new Vector2()) },
   // The two seams, and whether the floor is apart.
-  seam: { value: new Vector3() },
+  seam: uniform(new Vector3()),
 }
 
 export function turnPages(p?: Pages) {
@@ -17,24 +19,23 @@ export function turnPages(p?: Pages) {
   for (let k = 0; k < 4; k++) pages.value[k].set(p?.off[k * 2] ?? 0, p?.off[k * 2 + 1] ?? 0)
 }
 
-export const pagesShader = /* glsl */ `
-uniform vec2 pages[4];
-uniform vec3 seam;
+const pageAt4 = uniformArray(floorPages.pages.value, 'vec2')
+const seams = floorPages.seam
 // A point of the world on the closed floor. z is 0 over a gap.
-vec3 board(vec2 p){
-  if(seam.z<.5) return vec3(p,1.);
-  for(int k=0;k<4;k++){
-    vec2 b=p-pages[k];
-    vec2 side=step(seam.xy,b);
-    if(int(side.x+2.*side.y+.5)==k) return vec3(b,1.);
+export const board = Fn(([p]: [Shade]) => {
+  const found = vec3(p, 0).toVar()
+  // The page a point lies on is the one whose corner of the seams it is in.
+  for (let k = 0; k < 4; k++) {
+    const b = p.sub(pageAt4.element(k))
+    const side = step(seams.xy, b)
+    // The first page that claims a point has it.
+    const mine = found.z.lessThan(0.5).and(side.x.add(side.y.mul(2)).sub(k).abs().lessThan(0.5))
+    found.assign(mine.select(vec3(b, 1), found))
   }
-  return vec3(p,0.);
-}
+  return seams.z.lessThan(0.5).select(vec3(p, 1), found)
+})
 // How far something standing at this point has been carried.
-vec2 carried(vec2 p){
-  return p-board(p).xy;
-}
-`
+export const carriedAt = Fn(([p]: [Shade]) => p.sub(board(p).xy))
 
 // The parts of the world where a square of the closed floor is now.
 export function strewn(
